@@ -38,17 +38,15 @@ The OLGA two-fluid model solves separate conservation equations for each phase:
 
 ```python
 # Import NeqSim - Direct Java Access via jneqsim gateway
-from neqsim import jneqsim
-import numpy as np
-import matplotlib.pyplot as plt
-from matplotlib.patches import Polygon, Circle, FancyBboxPatch
-from matplotlib.collections import LineCollection
-import matplotlib.colors as mcolors
-from IPython.display import display, clear_output, HTML
-import ipywidgets as widgets
-from ipywidgets import interact, interactive, fixed, HBox, VBox
 import time
-import uuid
+
+import ipywidgets as widgets
+import matplotlib.pyplot as plt
+import numpy as np
+from IPython.display import HTML, clear_output, display
+from ipywidgets import HBox, VBox
+from matplotlib.patches import Circle
+from neqsim import jneqsim
 
 # Java classes
 SystemSrkCPAstatoil = jneqsim.thermo.system.SystemSrkCPAstatoil
@@ -59,6 +57,7 @@ ProcessSystem = jneqsim.process.processmodel.ProcessSystem
 
 # Use Python's uuid for run IDs
 import jpype
+
 JavaUUID = jpype.JClass('java.util.UUID')
 
 # Set matplotlib style
@@ -309,7 +308,7 @@ ax.set_ylim(-450, 80)
 plt.tight_layout()
 plt.show()
 
-print(f"\n📍 Key elevations:")
+print("\n📍 Key elevations:")
 print(f"   Inlet (wellhead):    {elevations[0]:.1f} m")
 print(f"   Riser base (low):    {min(elevations[N_PIPELINE_SECTIONS:N_PIPELINE_SECTIONS+5]):.1f} m")
 print(f"   S-inflection:        {elevations[N_PIPELINE_SECTIONS + int(0.5*N_RISER_SECTIONS)]:.1f} m")
@@ -382,6 +381,7 @@ test_fluid = create_multiphase_fluid(INLET_TEMPERATURE, INLET_PRESSURE)
 
 # Run TPflash to check phases
 from neqsim import jneqsim
+
 ThermodynamicOperations = jneqsim.thermodynamicoperations.ThermodynamicOperations
 thermoOps = ThermodynamicOperations(test_fluid)
 thermoOps.TPflash()
@@ -473,9 +473,9 @@ def create_pipeline_system(mass_flow_rate, valve_opening=1.0):
 print("🔧 Creating pipeline-riser system...")
 pipe, inlet_stream = create_pipeline_system(MASS_FLOW_RATE)
 print("✅ System created with OLGA Full model")
-print(f"   - Lagrangian slug tracking: ENABLED")
-print(f"   - Terrain tracking: ENABLED")
-print(f"   - Severe slug model: ENABLED")
+print("   - Lagrangian slug tracking: ENABLED")
+print("   - Terrain tracking: ENABLED")
+print("   - Severe slug model: ENABLED")
 ```
 
 <details>
@@ -518,7 +518,7 @@ flow_regimes = pipe.getFlowRegimeProfile()
 # Get liquid inventory
 liquid_inventory = pipe.getLiquidInventory("m3")
 
-print(f"\n📊 Steady-State Results:")
+print("\n📊 Steady-State Results:")
 print(f"   Inlet pressure:  {pressure_profile[0]:.1f} bara")
 print(f"   Outlet pressure: {pressure_profile[-1]:.1f} bara")
 print(f"   Pressure drop:   {pressure_profile[0] - pressure_profile[-1]:.1f} bar")
@@ -1342,7 +1342,7 @@ Final state: Inlet P = 100.0 bara, Liquid = 594.4 m³
 
 ```python
 print("✅ Notebook complete!")
-print("")
+print()
 print("🔗 Related Resources:")
 print("   - NeqSim TwoFluidPipe documentation")
 print("   - OLGA two-fluid model comparison guide")

@@ -6,7 +6,6 @@ import unittest
 
 from devtools import industrial_sm_benchmark as benchmark
 
-
 BASELINE = "0123456789abcdef0123456789abcdef01234567"
 
 
@@ -82,7 +81,10 @@ def raw_report():
         },
     ]
     medium_modes = [success_mode("cold")]
-    medium_modes.extend(success_mode("unchanged", repetition=index, repeatability=0.0) for index in range(1, 6))
+    medium_modes.extend(
+        success_mode("unchanged", repetition=index, repeatability=0.0)
+        for index in range(1, 6)
+    )
     medium_modes.extend(
         [
             success_mode("nearby-state"),
@@ -132,33 +134,43 @@ class IndustrialSmBenchmarkTest(unittest.TestCase):
 
     def test_aggregate_preserves_raw_reports_and_recomputes_statistics(self):
         reports = [raw_report() for _ in range(5)]
-        aggregate = benchmark.build_aggregate(reports, [10, 11, 12, 13, 14], BASELINE, "2026-08-23")
+        aggregate = benchmark.build_aggregate(
+            reports, [10, 11, 12, 13, 14], BASELINE, "2026-08-23"
+        )
 
         benchmark.validate_aggregate(aggregate)
 
         self.assertEqual(aggregate["schemaVersion"], "2.0")
         self.assertEqual(aggregate["forks"][0]["rawReport"], reports[0])
         self.assertEqual(aggregate["statistics"]["externalWallTimeMs"]["median"], 12.0)
-        self.assertEqual(aggregate["statistics"]["mediumUnchangedElapsedMs"]["sampleCount"], 25)
+        self.assertEqual(
+            aggregate["statistics"]["mediumUnchangedElapsedMs"]["sampleCount"], 25
+        )
         self.assertEqual(aggregate["acceptance"]["successfulModeCount"], 70)
 
     def test_missing_per_equipment_execution_work_is_rejected(self):
         report = raw_report()
         del report["cases"][0]["modes"][0]["executionWork"]
 
-        with self.assertRaisesRegex(benchmark.BenchmarkValidationError, "executionWork"):
+        with self.assertRaisesRegex(
+            benchmark.BenchmarkValidationError, "executionWork"
+        ):
             benchmark.validate_raw_report(report, BASELINE, "fork-1")
 
     def test_non_finite_constraint_evidence_is_rejected(self):
         report = raw_report()
         report["cases"][1]["modes"][0]["bottleneck"]["utilization"] = float("nan")
 
-        with self.assertRaisesRegex(benchmark.BenchmarkValidationError, "must be finite"):
+        with self.assertRaisesRegex(
+            benchmark.BenchmarkValidationError, "must be finite"
+        ):
             benchmark.validate_raw_report(report, BASELINE, "fork-1")
 
     def test_tampered_summary_is_rejected(self):
         reports = [raw_report() for _ in range(5)]
-        aggregate = benchmark.build_aggregate(reports, [10, 11, 12, 13, 14], BASELINE, "2026-08-23")
+        aggregate = benchmark.build_aggregate(
+            reports, [10, 11, 12, 13, 14], BASELINE, "2026-08-23"
+        )
         tampered = copy.deepcopy(aggregate)
         tampered["statistics"]["externalWallTimeMs"]["median"] = 99.0
 
@@ -169,8 +181,12 @@ class IndustrialSmBenchmarkTest(unittest.TestCase):
         reports = [raw_report() for _ in range(5)]
         reports[3]["cases"][1]["modes"][0]["calculationIdentity"] = "different"
 
-        with self.assertRaisesRegex(benchmark.BenchmarkValidationError, "identities changed"):
-            benchmark.build_aggregate(reports, [10, 11, 12, 13, 14], BASELINE, "2026-08-23")
+        with self.assertRaisesRegex(
+            benchmark.BenchmarkValidationError, "identities changed"
+        ):
+            benchmark.build_aggregate(
+                reports, [10, 11, 12, 13, 14], BASELINE, "2026-08-23"
+            )
 
 
 if __name__ == "__main__":

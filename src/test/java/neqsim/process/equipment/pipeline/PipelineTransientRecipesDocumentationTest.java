@@ -12,6 +12,7 @@ import neqsim.process.equipment.pipeline.TwoFluidMassBalanceReport.Phase;
 import neqsim.process.equipment.pipeline.TwoFluidPipe.SlugTrackingMode;
 import neqsim.process.equipment.pipeline.twophasepipe.LagrangianSlugTracker;
 import neqsim.process.equipment.stream.Stream;
+import neqsim.process.processmodel.ProcessSystem;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 
@@ -19,6 +20,43 @@ import neqsim.thermo.system.SystemSrkEos;
 class PipelineTransientRecipesDocumentationTest extends NeqSimTest {
   private static final double ABSOLUTE_BALANCE_TOLERANCE_KG = 1.0e-7;
   private static final double RELATIVE_BALANCE_TOLERANCE = 1.0e-8;
+
+  @Test
+  void documentedAdiabaticPressureDropRecipeRuns() {
+    SystemSrkEos gas = new SystemSrkEos(278.15, 100.0);
+    gas.addComponent("methane", 95.0);
+    gas.addComponent("ethane", 5.0);
+    gas.setMixingRule("classic");
+
+    Stream inlet = new Stream("Pipeline inlet", gas);
+    inlet.setPressure(100.0, "bara");
+    inlet.setTemperature(25.0, "C");
+    inlet.setFlowRate(10.0, "MSm3/day");
+
+    AdiabaticPipe pipe = new AdiabaticPipe("Pipeline", inlet);
+    pipe.setLength(50000.0);
+    pipe.setDiameter(0.5);
+    pipe.setPipeWallRoughness(1.0e-5);
+
+    ProcessSystem process = new ProcessSystem();
+    process.add(inlet);
+    process.add(pipe);
+    process.run();
+
+    double inletPressure = inlet.getPressure("bara");
+    double outletPressure = pipe.getOutletStream().getPressure("bara");
+    double pressureDrop = pipe.getPressureDrop();
+    double inletMassFlow = inlet.getFlowRate("kg/hr");
+    double outletMassFlow = pipe.getOutletStream().getFlowRate("kg/hr");
+
+    assertTrue(Double.isFinite(inletPressure));
+    assertTrue(Double.isFinite(outletPressure));
+    assertTrue(Double.isFinite(pressureDrop));
+    assertTrue(outletPressure > 50.0);
+    assertTrue(outletPressure < inletPressure);
+    assertTrue(pressureDrop > 0.0);
+    assertEquals(inletMassFlow, outletMassFlow, inletMassFlow * 1.0e-4);
+  }
 
   @Test
   void documentedTransientUsesJavaUuidAndClosesMassBalance() {

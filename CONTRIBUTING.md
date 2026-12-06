@@ -116,8 +116,12 @@ pre-commit run --all-files
    build.
 2. Update the README.md with details of changes to the interface, this includes new environment
    variables, exposed ports, useful file locations and container parameters.
-3. Increase the version numbers in any examples files and the README.md to the new version that this
-   Pull Request would represent. The versioning scheme we use is [SemVer](http://semver.org/).
+3. For a proposed NeqSim core release, use [SemVer](https://semver.org/) and the
+   [version-bump decision guidance](.github/skills/neqsim-version-bump-decision/SKILL.md).
+   Consider all changes since the relevant published release: compatible fixes can warrant a
+   patch; backward-compatible additions warrant a minor. Breaking or unverified compatibility
+   requires manual review. Update release-facing examples and the README when preparing a release,
+   not merely because a routine PR was opened.
 4. You may merge the Pull Request in once you have the sign-off of two other developers, or if you
    do not have permission to do that, you may request the second reviewer to merge it for you.
 

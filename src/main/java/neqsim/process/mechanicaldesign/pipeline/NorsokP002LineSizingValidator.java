@@ -6,6 +6,7 @@ import java.util.Map;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import neqsim.process.equipment.pipeline.PipeLineInterface;
+import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.system.SystemInterface;
 
 /**
@@ -14,7 +15,8 @@ import neqsim.thermo.system.SystemInterface;
  * <p>
  * The validator checks a simulated pipeline against configurable screening limits for velocity, pressure gradient, and
  * erosional velocity. It intentionally uses {@link PipeLineInterface}, so it works with the empirical and mechanistic
- * pipe models already available in NeqSim.
+ * pipe models already available in NeqSim. The screen covers gas, oil, aqueous and generic liquid phases. Empty phases
+ * do not determine the service. Unsupported flowing phases give unknown service and cannot pass.
  * </p>
  *
  * @author NeqSim Development Team
@@ -169,6 +171,22 @@ public class NorsokP002LineSizingValidator implements Serializable {
     }
     double flow = getMixtureVolumetricFlowRate(fluid);
     double density = getMixtureDensity(fluid);
+    return recommendNominalPipeSize(service, flow, density, schedule);
+  }
+
+  /**
+   * Selects a size using the same mixture properties as the caller's hydraulic calculation.
+   *
+   * @param service classification of the phases carrying flow
+   * @param flow actual mixture volume flow in m3/s
+   * @param density homogeneous mixture density in kg/m3
+   * @param schedule supported pipe schedule
+   * @return nominal pipe size, or empty when the line cannot be sized
+   */
+  java.util.OptionalDouble recommendNominalPipeSize(ServiceType service, double flow, double density, String schedule) {
+    if (service == ServiceType.UNKNOWN || !Double.isFinite(density)) {
+      return java.util.OptionalDouble.empty();
+    }
     double erosionLimit = maximumErosionalVelocityFraction * erosionalVelocityConstant / Math.sqrt(density);
     double limit = Math.min(getUpperVelocityLimit(service, erosionLimit), erosionLimit);
     if (!(flow > 0 && density > 0 && limit > 0) || !Double.isFinite(flow) || !Double.isFinite(limit)) {
@@ -183,20 +201,42 @@ public class NorsokP002LineSizingValidator implements Serializable {
   }
 
   /**
-   * Detects the line service from the fluid phase state.
+   * Classifies phases carrying material for the homogeneous gas and liquid screen. Oil, aqueous and generic liquid
+   * share the liquid limits. An unsupported flowing phase or invalid inventory makes the service unknown. Empty phases
+   * do not contribute.
    *
    * @param fluid thermodynamic fluid
    * @return detected service type
    */
-  private ServiceType detectService(SystemInterface fluid) {
+  static ServiceType detectService(SystemInterface fluid) {
     if (fluid == null) {
       return ServiceType.UNKNOWN;
     }
     try {
-      boolean hasGas = fluid.hasPhaseType("gas");
-      boolean hasOil = fluid.hasPhaseType("oil");
-      boolean hasAqueous = fluid.hasPhaseType("aqueous");
-      boolean hasLiquid = hasOil || hasAqueous;
+      boolean hasGas = false;
+      boolean hasLiquid = false;
+      for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
+        PhaseInterface phase = fluid.getPhase(i);
+        double moles = phase.getNumberOfMolesInPhase();
+        if (!Double.isFinite(moles) || moles < 0.0) {
+          return ServiceType.UNKNOWN;
+        }
+        if (moles == 0.0) {
+          continue;
+        }
+        switch (phase.getType()) {
+        case GAS:
+          hasGas = true;
+          break;
+        case OIL:
+        case AQUEOUS:
+        case LIQUID:
+          hasLiquid = true;
+          break;
+        default:
+          return ServiceType.UNKNOWN;
+        }
+      }
       if (hasGas && hasLiquid) {
         return ServiceType.TWO_PHASE;
       }
@@ -277,7 +317,10 @@ public class NorsokP002LineSizingValidator implements Serializable {
     try {
       double volumetricFlowM3PerS = 0.0;
       for (int phaseIndex = 0; phaseIndex < fluid.getNumberOfPhases(); phaseIndex++) {
-        volumetricFlowM3PerS += fluid.getPhase(phaseIndex).getFlowRate("m3/sec");
+        PhaseInterface phase = fluid.getPhase(phaseIndex);
+        if (phase.getNumberOfMolesInPhase() != 0.0) {
+          volumetricFlowM3PerS += phase.getFlowRate("m3/sec");
+        }
       }
       if (volumetricFlowM3PerS > 0.0) {
         return volumetricFlowM3PerS;
@@ -413,12 +456,13 @@ public class NorsokP002LineSizingValidator implements Serializable {
     }
 
     /**
-     * Checks whether all configured limits are met.
+     * Checks whether the service is known and the screening checks pass.
      *
      * @return true if the line passes the screening checks
      */
     public boolean isAcceptable() {
-      return velocityAboveMinimum && velocityBelowMaximum && pressureGradientOk && erosionalVelocityOk;
+      return serviceType != ServiceType.UNKNOWN && velocityAboveMinimum && velocityBelowMaximum && pressureGradientOk
+          && erosionalVelocityOk;
     }
 
     /**

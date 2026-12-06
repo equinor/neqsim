@@ -12,6 +12,9 @@ description: The NeqSim `TwoFluidPipe` model implements a transient multiphase-f
 > live separator-pressure feedback to `setOutletPressure` remains outside that
 > qualification boundary.
 
+For well-screen inputs and dilute sand in process piping, see [Sand transport](pipeline-sand-transport.md).
+
+
 ## Release scope and current validation
 
 The canonical status vocabulary, row-by-row evidence, executable example, and
@@ -44,11 +47,34 @@ The separate `setConservativeSlugForceIntegrationEnabled(true)` option remains
 experimental and off by default. When it is paired with explicit
 `CONSERVATIVE_LAGRANGIAN` tracking, the unsplit route now keeps ordinary cell friction on
 untracked cells and applies reconstructed body/film friction once to accepted tracked cells.
+A first geometric overlap owns that implicit source even before an admissible body/film contrast
+can be reconstructed; that threshold cell uses its unchanged mean-cell friction closure. This keeps
+the friction owner independent of Newton's trial state while a marker enters a new cell.
+The friction impulse for a covered cell starts from the transported momentum divided by
+the phase mass, including when only a trace of gas or liquid is present.
+Proportional mixture wall resistance in tracked subcells uses the existing coupled
+frozen-resistance solve, not independent phase-velocity brackets: a stationary phase can
+receive a wall impulse from a moving mixture. Slug and churn closures, which split one
+mixture stress by phase volume fraction, select it; when a regime blend adds
+phase-specific resistance to such a closure, the same frozen solve advances both parts.
+A wall law without a proportional mixture part keeps its phase-velocity brackets: bubble
+flow, which assigns the whole mixture stress to the liquid, and the liquid-wetted slug body
+of the shared slug force balance. Gas-liquid drag retains its momentum-conserving slip solve.
+The change requires the unchanged sustained qualification before promotion.
+The nonlinear momentum residual retains probes at exactly zero phase mass. The physical face
+and source states keep that phase absent, preserving the tracked reconstruction of the other
+phases. Accepted endpoints require zero momentum for every absent phase. If the tracked cell-only solve exhausts line search at a closure
+transition, it can restart Newton once from its first admissible trial. The restart uses
+the existing iteration budget, and the endpoint must still pass the original nonlinear
+and independent conservation checks.
 Rejected attempts cannot advance marker state or publish a source impulse. Keep
 `setUnsplitPressureInterpolationEnabled(false)` when using reconstructed slug faces. The 0.1 s
 Tengesdal startup probe uses this configuration at 16 cells with 0.1 and 0.05 s steps and at
 24 cells with a 0.05 s step. It checks numerical conservation across these discretizations.
-The tracking-enabled five-second and 600 s publication gates remain open.
+An opt-in tracking-enabled five-second gate now repeats the same 16/0.1, 16/0.05 and
+24/0.05 mesh/time-step matrix with the accepted marker and subcell-force owner. It must
+complete conservatively before any tracking-enabled 180/600 s publication or experimental-cycle
+claim; an enforced sign or a short startup alone is not qualification.
 
 The earlier 65.163 kPa inlet-pressure amplitude is below
 the unchanged 68.6 kPa lower bound; the unchanged liquid-trough detector finds no
@@ -787,6 +813,25 @@ calibrated and then validated against independent public multicomponent rate dat
 is a conservative parameterized screening model—not a predictive pool-depletion, physical restart,
 severe-slugging or hydraulic-pigging qualification.
 
+#### Film-model interphase transfer
+
+`FilmInterphaseTransfer` replaces the relaxation time with non-equilibrium transfer rates from the
+multicomponent film model of the fluid-mechanics package. The model, its settings, verification, measured
+effects and limits are described in
+[Non-equilibrium two-phase pipe flow](non-equilibrium-two-phase-pipe-flow.md).
+
+```java
+pipe.run();
+pipe.prepareConservativeEnergyTransientFromSteadyState();
+FilmInterphaseTransfer film = new FilmInterphaseTransfer();
+film.setUpdateInterval(300.0);          // s; hold the film coefficients of a cell this long
+pipe.setFilmInterphaseTransfer(film);   // replaces the relaxation-time source
+pipe.runTransient(60.0, id);
+```
+
+It requires conservative-energy Euler with component transport and mass transfer, no slug tracking and no
+other finite-rate closure, and dry gas/oil of hydrocarbons and inert gases.
+
 The wall state can be initialized before `run()` with
 `setInitialWallTemperatureProfile(profile, "K")` (or `"C"`). The profile must match the physical
 cell count, is defensively copied, and is retained through accepted event intervals, serialization
@@ -841,8 +886,9 @@ add work; this opt-in path has no blanket process-simulation speedup claim.
 
 The conservative-energy Euler route integrates stiff wall and interfacial friction through
 one local, first-order source step after the transport/pressure predictor. The configured
-native wall and interface laws supply frozen resistance coefficients; no new empirical
-correlation or required user switch is introduced. Gas and bulk-liquid momentum are solved
+native wall and interface laws supply the resistance coefficients, evaluated at the phase
+velocities the step ends with, so that a balance between pressure gradient and friction does
+not depend on the step; no new empirical correlation or required user switch is introduced. Gas and bulk-liquid momentum are solved
 together. Gas-liquid forcing gives oil and water the same acceleration, while the existing
 oil-water law separately relaxes their relative motion. Regime-blended wall matrices retain
 each closure's driving velocity rather than replacing mixture friction with independent
@@ -854,8 +900,9 @@ stationary pipe. Dissipated kinetic energy is recovered as internal energy by th
 EOS solve, without adding a second frictional heat source. Exactly absent phases cannot carry
 material momentum; only floating-point roundoff is redistributed to present inertia while
 preserving total momentum. Nonfinite, nonpassive or inconsistent source states fail the whole
-transaction. This first-order frozen-resistance treatment requires time-step refinement and
-does not qualify hydrocarbon transfer rates, low-point pooling or a complete restart.
+transaction. The treatment is first order in time (see "Internal step of the
+conservative-energy transient" for the measured step dependence) and does not qualify
+hydrocarbon transfer rates, low-point pooling or a complete restart.
 
 Named-component presence now follows the same exact absence contract. Every representable
 nonzero phase source and signed face transfer carries component identity; the absolute mass
@@ -1044,15 +1091,108 @@ reclassifies 272 of 320 sections as stratified-wavy and moves the maximum holdup
 | Method | Default | Description |
 |--------|---------|-------------|
 | `setSeparatedFrictionModel(boolean)` | `true` | Charge each phase its own wall shear where the phases are separated |
+| `setAnnularFlowingDensityFriction(boolean)` | `false` | Charge the annular share of the wall friction at the flowing (no-slip) mixture density |
 
-The friction gradient uses per-phase wall shear, `-dP/dx = (tau_wG*S_G + tau_wL*S_L)/A`, in stratified flow, and the
-mixture correlation elsewhere. The mixture form charges the whole perimeter with a holdup-weighted density; on a
+The friction gradient uses per-phase wall shear, `-dP/dx = (tau_wG*S_G + tau_wL*S_L)/A`, in stratified flow, the
+optional flowing-density mixture form in annular flow, and otherwise the holdup-weighted mixture correlation. The holdup-weighted
+form charges the whole perimeter with a holdup-weighted density; on a
 stratified line that over-predicts the pressure drop by a factor of about 2.3 at 41 per cent holdup, and because it
 scales as `G^2 / rho_mix` it also makes extra liquid *reduce* the gradient, which inverts the terrain response.
 
 The separated form is scoped to stratified flow because its wetted perimeters come from a circular-segment layer at the
 bottom of the bore. Annular flow, whose film wets the whole perimeter, is not described by that geometry: including it
 moved the export-line error from +1.4 to +14.7 per cent at 10 MSm3/d and pushed 12 MSm3/d into the pressure floor.
+
+**Annular friction.** In annular flow the liquid travels as a wall film and as droplets in the gas core. The
+holdup-weighted density $\rho_m = \alpha_G\rho_G + \alpha_L\rho_L$ charges every kilogram of liquid in the bore at the
+mixture velocity, although the film moves several times slower. With `setAnnularFlowingDensityFriction(true)`, the annular share of a section is charged at
+the flowing density $\rho_f = G/j$, the total mass flux $G$ (kg/m²s) divided by the total volumetric flux $j$ (m/s):
+$-dP/dx|_f = f(\mathrm{Re}_f)\,\rho_f\,j^2/(2D)$. Without slip $\rho_f = \rho_m$ and nothing changes. The gravity term
+keeps $\rho_m$, and the holdup closure is unchanged. `setAnnularFlowingDensityFriction(false)` restores the
+holdup-weighted density.
+
+On a lean high-pressure line $\rho_m/\rho_f$ is 1.05 to 1.07 and the choice hardly shows. On a low-pressure line with a
+large liquid mass fraction it is 1.3 to 2.5, and so was the friction gradient. Measured 2026-11-25 against OLGA 2025.1.0
+on the same fluid, geometry and boundary conditions, with 78 sections here and 164 to 308 in OLGA. Rich gas: 15.5 km,
+285.7 mm, 121 m riser, 13 bara at the outlet, 38 per cent liquid by mass. Lean gas-condensate: 30 km, 355 mm, level,
+80 bara at the outlet, 69.4 kg/s.
+
+| Case | OLGA inlet pressure (bara) | Holdup-weighted density (bara) | Flowing density (bara) |
+|------|---------------------------:|-------------------------------:|-----------------------:|
+| Rich gas, 18 kg/s | 26.49 | 30.95 | 26.05 |
+| Rich gas, 37 kg/s | 49.71 | 59.27 | 47.22 |
+| Rich gas, 55 kg/s | 71.88 | 83.97 | 67.86 |
+| Lean gas-condensate | 113.85 | 114.04 | 112.44 |
+
+On pressure drop the flowing-density form is 3.3, 6.8 and 6.8 per cent below OLGA on the rich line, where the
+holdup-weighted form is 33, 26 and 21 per cent above. On the lean line it moves from 0.6 per cent above to 4.2 per cent
+below. On 312 sections the 37 kg/s case gives 47.62 bara. In OLGA the local friction gradient is 1.03 to 1.10 times the
+flowing-density value in all four cases. OLGA classifies these lines as stratified with 6 to 88 per cent of the liquid
+entrained; this model classifies them as annular. The comparison is against another simulator, not against measurements,
+and the low side is the non-conservative side for a pressure-drop design: add a margin.
+
+The annular holdup is not improved by this change. Its mean is 38 per cent below, 12 per cent above and 48 per cent
+above OLGA on the three rich cases and within 1 per cent on the lean case. The annular closure floors the holdup at a
+slip ratio that rises from 1.5 to 4 with gas velocity, while the slip of the total liquid in OLGA falls as more liquid
+is entrained. Do not quote the annular holdup of a rich low-pressure line as a design number.
+
+**Riser mesh and pressure location.** In the 78-cell rich-gas comparison above, the uniform cell length
+(201 m) exceeds the entire 150 m riser. Repeating the public cases with the same 78 cells, 72 equal
+flowline cells and six 25 m riser cells puts a face at the bend. Configure these lengths with
+`setSectionLengths`, supply the 79 physical face elevations with `setCellFaceElevationProfile`,
+and compare the upstream boundary using `getInletFacePressure("bara")`. All three cases converged.
+
+| Rich feed (kg/s) | Uniform, first cell (bara) | Bend-aligned, first cell (bara) | Bend-aligned, inlet face (bara) | Face-to-outlet pressure-drop error vs OLGA | Length-weighted liquid holdup, uniform / aligned |
+|---:|---:|---:|---:|---:|---:|
+| 18 | 26.05 | 26.33 | 26.40 | −0.7% | 0.0339 / 0.0341 |
+| 37 | 47.22 | 47.62 | 47.78 | −5.3% | 0.0679 / 0.0686 |
+| 55 | 67.86 | 68.46 | 68.69 | −5.4% | 0.1001 / 0.1012 |
+
+Both geometry and pressure sampling contribute to the change. All cells on both meshes were classified
+annular. The length-weighted holdup moves by less than 0.0012 absolute. The mesh resolves the riser
+geometry and leaves a material high-rate pressure deficit. The low-gas slug/stratified discrepancy
+in issue #5266 concerns a separate fluid for which a public composition is unavailable. In a public
+surrogate sweep with 33 flowline cells and six riser cells, the solver classified 33, 33, 27 and zero
+of the 39 cells as stratified-wavy at 6, 9, 12 and 15 kg/s respectively. The other cells were annular.
+
+As a diagnostic for the remaining pressure deficit, the change in axial momentum flux between the
+first and last cells, $\Delta\sum_k \alpha_k \rho_k u_k^2$, was 0.017, 0.105 and 0.251 bar in the
+three rich cases and 0.019 bar on the lean line (39 uniform cells). These endpoint values are small
+compared with the respective pressure deficits. They do not include any feedback from a new steady solve.
+
+A physical closure to investigate is the roughness of the liquid film deposited on the wall exposed
+to the gas. Kjølaas and Holm measured a pressure-drop dependence on liquid properties and water cut
+in an inclined 8-inch loop at approximately 60 bara. Figures 8 and 9 provide measurement series against
+which to test a film model independently of OLGA. The effect on the present fluids still needs to be
+measured or validated against representative data. [Kjølaas and Holm, 2019](https://www.sintef.no/en/publications/publication/0198cc67b483-67700e8b-ff61-4793-b83a-4ac39e38adb0/).
+
+**Transient reporting interval.** On the 39-cell public lines with flowing-density friction, energy
+enabled and fixed boundaries, select `TimeIntegrator.Method.IMEX_PRESSURE_CORRECTION`, enable
+interfacial pressure and enable coupled pressure–momentum. This integration method bounds its
+internal time step using the explicit drag relaxation time. The legacy RK4 pressure reconstruction
+admitted a first-cell pressure of 484.25 bara after one 1 s call on the lean line, even with a
+small integrated mass residual.
+
+| Case | Steady first cell (bara) | After 1 s, IMEX with 1 / 0.1 s calls (bara) | After 60 s, IMEX with 1 / 0.1 s calls (bara) |
+|---|---:|---:|---:|
+| Lean, 69.44 kg/s | 112.040 | 112.016 / 112.012 | 110.055 / 110.056 |
+| Rich, 37 kg/s | 46.784 | 46.846 / 46.851 | 49.061 / 49.061 |
+
+The maximum first-second difference anywhere on either pressure profile was 0.005 bar. Over 60 s the
+maximum per-phase mass residual was below 2e−10 kg per reporting interval, with zero coupled
+substep rejections or pressure-correction limits. A 2 bar drift from the steady solution persists
+at both reporting intervals. These fixed-boundary replays establish numerical time-step agreement
+over the reported duration. They do not validate the transient against a measured pressure trace.
+
+New pipes and models saved before this option use holdup-weighted friction by default. The historical
+73.8 km comparison used the earlier closure. Its full input is unavailable for replay.
+
+On the public 37 kg/s rich-gas line (39 cells, 0.25 s steps), a 60 s fixed-boundary replay with coupled
+pressure–momentum, interfacial pressure and the energy equation moved the inlet from 58.72 to 59.15 bara
+with holdup weighting and from 46.78 to 49.06 bara with flowing density. Maximum absolute pressure changes
+across all cells and times were 1.50 and 2.27 bar respectively. Both runs closed each phase to within
+4e-11 kg per step without a pressure limiter or coupled-solver failure. This configuration skips momentum
+calibration and uses its own transient wall friction. Its pressure profile drifts even with fixed boundaries.
 
 The steady stratified residual uses the calibrated depth-squared wave enhancement
 $f_i/f_G = 1 + 80(h_L/D)^2\min(U_{SG}/U_{SG,t}-1,4)$ above
@@ -1127,6 +1267,31 @@ Where λL = no-slip liquid holdup, Fr = Froude number = v²/(g×D)
 - Adaptive-minimum and disabled-minimum modes impose no absolute holdup floor. Oil and water split fractions are allowed to reach exact endpoints of zero and one.
 
 These values regularize local constitutive equations; they do not declare that a phase is present. The implementation is literature-inspired and does not claim numerical equivalence with OLGA, LedaFlow, or another commercial simulator.
+
+**Completed disappearance in the conservative-energy transient.** Equilibrium relaxation removes a phase whose
+equilibrium target is zero geometrically: each step takes the fraction `dt / relaxationTime` of what is left, so the
+inventory approaches zero without reaching it. In the conservative-energy route a phase that holds less than one
+molecule in a cell (sum of component mass over molar mass, times the Avogadro constant, below one) is therefore merged
+into the phase holding the most moles in that cell after every accepted substep. Component masses, phase mass and phase
+momentum move together and the phase is left at exactly zero; cell mass, momentum and total energy are unchanged, and
+the transfer is entered in the interphase ledgers. Positive traces of one molecule or more are transported as before.
+Before this step existed (found 2026-11-28) a revaporised liquid decayed to a subnormal mass about 740 relaxation times
+after it had physically gone, its volume fraction underflowed to zero and the run stopped with "Endpoint primitive
+values must be finite": 5.7 h into the restart of a 707 km rich-gas line at the default 30 s relaxation time.
+
+**Annular wall friction with a vanishing film.** The annular closure keeps the gas core off the wall and sends its
+friction through the film. Two limits now apply:
+
+- A film thinner than the wall roughness leaves the roughness elements in the gas core. The gas carries the
+  single-phase wall shear on the exposed fraction `1 - delta / roughness`. The linear exposure is a modelling
+  assumption, not a fitted correlation.
+- A film thinner than `1e-10` m (about one molecular diameter) is not a film. The wall is dry and the gas carries the
+  full single-phase wall shear.
+
+Before these limits a trace film (holdup below about `4e-10` in a 1 m bore) left both phases with zero wall force. In a
+60 s pressure refill of a 5 km, 1.01 m line the inlet-cell gas then reached 196 m/s; with the limits it peaks at 48 m/s
+and the cell pressure no longer jumps by 10 bar when the trace phase disappears. On the 707 km depressurisation and
+restart the trace-liquid cells were stratified or slug, never annular, so that case was not affected.
 
 ### Stratified Flow Holdup
 The `calculateStratifiedHoldupMomentumBalance()` method calculates liquid holdup from momentum balance:
@@ -1296,7 +1461,11 @@ a conservative screen but is not a high-specificity classifier and must not be d
 quantitative dynamic validation.
 
 The slow dynamic benchmark exercises large-facility Test 3 ($v_{SL}=0.50$ m/s and standard
-$v_{SG}=1.00$ m/s). Its active 180 s trajectories characterize coupled numerical progress,
+$v_{SG}=1.00$ m/s). The fixture selects `setUseStreamPhaseSplit(true)` so pressure
+oscillations in the first cell preserve the phase proportions of the supplied air–oil surrogate.
+At 2.3 bara the surrogate stream supplies 4.749 g/s of free gas. An equilibrium flash at the
+24-cell steady inlet pressure of 1.697 bara would supply 4.944 g/s. The stream split includes
+nitrogen dissolved in the oil surrogate at the feed conditions. The five 180 s trajectories characterize coupled numerical progress,
 conservation, repeatability, mesh sensitivity, and outer-step sensitivity. The exact 600 s
 qualification method remains disabled under #3298 until the amplitude, liquid-production-cycle,
 steady-flowline-hold-up, sticky-limiter, rejection, and conservation gates all pass together.
@@ -1876,6 +2045,27 @@ Avoid over-specifying the same side. For example, a `STREAM_CONNECTED` inlet alr
 temperature, pressure, and composition from the inlet stream; switch to `CONSTANT_FLOW` only when
 the flow should be independent of the stream flow rate.
 
+**Feed split with a prescribed outlet pressure.** When the outlet pressure is prescribed, the inlet
+pressure is a result of the steady solve and the pressure of the inlet stream is only a starting
+value. Without phase-transfer sources (`setIncludeMassTransfer(false)`, the default) the gas, oil and
+aqueous mass rates of the feed are carried unchanged down the line. They are flashed at the inlet
+temperature and the *solved* inlet pressure, and re-evaluated as the solve moves that pressure, so
+the result does not depend on the pressure the inlet stream happens to carry. Before 2026-11-25 the
+split was flashed once at the stream pressure: on a 30 km, 355 mm lean gas-condensate line with
+80 bara at the outlet the mean holdup was 0.021, 0.020, 0.017 and 0.009 for stream pressures of 90,
+100, 114 and 140 bara, and on a rich low-pressure line the solved inlet pressure moved by 1.6 bar
+between stream pressures of 30 and 90 bara. Both are now the same to four digits. A transient
+continued from that steady solution flashes the connected feed at its temperature and current inlet-cell
+pressure. A rate change scales the admitted phase rates immediately. The split is cached until the cell
+pressure changes by more than one part per million or the feed temperature or composition changes beyond
+round-off tolerance. Replacing the feed object also refreshes the split.
+
+For separately metered gas and liquid, select `setUseStreamPhaseSplit(true)` before the steady
+run. The source-free pipe then takes the gas, oil and aqueous mass fractions from the connected
+stream in both steady and transient operation. Changes to the stream split or prescribed total
+mass rate change the admitted phase rates. The caller must supply a stream with the intended
+phase proportions at its own conditions.
+
 ### Compressible upstream-volume boundary
 
 A real well, flowline, or laboratory loop normally has compressible inventory upstream of the
@@ -2057,8 +2247,125 @@ Guidelines:
 | Section length | Keep `dx = length / sections` small enough to resolve terrain and holdup changes. A low point or riser should span several sections, not one cell. |
 | Time step | Start with 0.5-2 s for compact regression models and 5-60 s for long slow-flow pipelines when adaptive time stepping is enabled. Reduce it for valve closures, slug fronts, or fast pressure waves. |
 | Adaptive stepping | `setEnableAdaptiveTimestepping(true)` is recommended for difficult multiphase transients. It recomputes the stable internal step as velocities and holdups change. |
-| CFL number | `setCflNumber(0.3-0.8)` is typical. Lower values provide more stability margin and temporal resolution; higher values are faster. |
+| CFL number | `setCflNumber(0.3-0.8)` is typical for stability. In the conservative-energy transient the results no longer depend on it beyond the first-order time error measured below; in the other transient routes a step check at half the CFL number is still needed. |
 | Settling time | Run until pressure and holdup profiles stop changing or match a new stationary reference. The required physical time scales with pipeline length, flow velocity, compressibility, and liquid inventory. |
+
+**Internal step of the conservative-energy transient (cause found and corrected 2026-11-30).** Until
+2026-11-29 the flows and liquid amounts of a long line-pack transient changed by 5 to 12 % each time the CFL
+number was halved and did not converge. Two parts of the step were proportional to the step itself:
+
+1. **Friction taken at the frictionless predictor (the larger part on long cells).** The friction source
+   step solved `m_new = m* / (1 + dt K / M)` with the resistance `K` evaluated at the predictor momentum `m*`,
+   which holds a full step of pressure-gradient acceleration and no friction. In turbulent flow `K` grows with
+   speed, so the resistance was too large by about the factor `1 + dt K / M` and a flow in balance between
+   pressure gradient and friction moved too slowly by half of that. With `K / M = f |u| / (2 D)` about 0.03 1/s
+   at 8 m/s in a 1 m line and a step of 12 s, that is up to 18 %. The step now solves the backward-Euler equation
+   with the resistance of the velocity it ends with (`TwoFluidConservationEquations.applyConservativeFriction`),
+   so the balance is the same for every step. One gas cell of 120 kg/m under a constant 30 N/m settled at 6.955,
+   6.894, 6.360 and 3.108 m/s for steps of 0.01, 0.5, 5 and 50 s before, and at 6.956 m/s for all four after
+   (`ConservativeFrictionStepIndependenceTest`).
+
+   The iteration for that velocity assumes a resistance that grows at most in proportion to the speed. Counted on
+   2026-11-30, it had not converged after 50 resistance evaluations in 10 of 10,800 solves in the two runs of
+   `TwoFluidPipeInternalStepConvergenceTest` and in 17 of 4,142 solves in 30 s of the 16-cell, 0.1 s
+   tracked-force Tengesdal case, and the step then used the last iterate:
+
+   - *Steep resistance.* The wall resistance of a thin oil film is constant while the film is laminar and then
+     rises about as the fourth power of its speed. In the worst blowdown solve it was evaluated at 1.83 m/s and
+     produced 1.29 m/s.
+   - *Jump.* The smooth-stratified interfacial friction factor steps from `16 / Re` to the Blasius value at a gas
+     Reynolds number of 2300 on the slip, a factor of 1.64. No gas velocity then reproduces itself: the laminar
+     resistance produces a velocity above the jump and the turbulent one a velocity below it. The Tengesdal solves
+     evaluated the resistance 1.6 to 2.0 m/s above the 7.1 to 8.6 m/s it produced.
+
+   Such a solve is now closed by bisection of the phase with the larger difference
+   (`TwoFluidConservationEquations.bisectImplicitBulkFriction`). A continuous resistance ends at the velocity
+   that reproduces itself. A jump ends at the jump, with the momenta the two resistances produce weighted so that
+   the phase has that velocity; for one phase this is the backward-Euler step with a resistance between the two
+   values. The other phase is re-evaluated at the velocity this gives it and the bisection repeated until that
+   velocity reproduces itself. All 27 solves above close: the 17 at the jump, with a weight of 0.02 to 0.35 on the
+   laminar resistance, and the 10 on a continuous resistance. They take 4 to 448 further linear solves each, 120
+   on average in the Tengesdal case and 82 in the blowdown. A solve that converged before is unchanged bit
+   for bit, because the bisection runs only after the 50 evaluations. A solve that the last iterate does not
+   bracket, or whose other phase does not settle, keeps its latest state and is logged at debug level; none
+   occurred in the two cases. `ConservativeFrictionStepIndependenceTest` holds one state of each kind; both fail
+   without the bisection.
+
+   Effect on the measurements below (same runs repeated with and without the bisection, 2026-11-30): on the
+   500 km line the largest change is 5e-7 of the total mass out, and the accepted steps at CFL 0.15 and 0.075
+   become 8,490 and 16,560 (8,468 and 16,558 before); on the 50 km line the largest change is 4e-5 of the liquid
+   through the outlet at CFL 0.3. No other printed digit of the two tables changes. In
+   `TwoFluidPipeInternalStepConvergenceTest` the liquid in the line changes by 3e-6 and the 30 s Tengesdal
+   endpoint (2.176492 g of gas, 134.081201 kg of liquid) by less than its printed digits.
+2. **Momentum interpolation proportional to the step (the part that did not converge).** Pressure and momentum
+   are stored in the same cells, so the mean of two cell momenta does not feel the pressure difference across
+   their common face. The coupled pressure correction therefore adds the face mass flow
+   `-dt * alpha * A * (face pressure gradient - mean of the two cell gradients)`. Added afresh in every step, it
+   vanishes with the step: the coupling between neighbouring cells weakened as the CFL number was reduced, and
+   the cell next to a closed end lost its velocity altogether (0.25 m/s at CFL 0.3 and -0.04 m/s at CFL 0.0375,
+   600 s into the 50 km blowdown below with methane alone). The conservative-energy route now carries this face flow from step to step,
+   `D_new = R * (D_old - dt * alpha * A * defect)`, with `R` the linear friction step of the cell the flow
+   leaves. It approaches `-(M / K) * alpha * A * defect` whatever the step, which makes the face flow follow the
+   compact face pressure gradient (`CoupledPressureMomentumSolver`, `TimeIntegrator.setCoupledRetainedMomentumInterpolation`).
+
+Measured on a 500 km, 1.01 m line of the six-component rich gas of `TwoFluidPipeInternalStepConvergenceTest`
+(10 cells of 50 km, closed inlet, outlet pressure lowered from 130 to 80 bara in 16 h, 30 s equilibrium
+relaxation, 60 s reporting interval):
+
+| Quantity | CFL 0.3 | CFL 0.15 | CFL 0.075 | CFL 0.0375 |
+|----------|---------|----------|-----------|------------|
+| Before: accepted internal steps | 4,474 | 8,614 | 17,057 | 33,185 |
+| Before: liquid in the line at the end (t) | 694.1 | 741.1 | 763.6 | 774.1 |
+| Before: liquid through the outlet (t) | 65.44 | 68.53 | 68.71 | 68.01 |
+| Before: total mass through the outlet (t) | 15,465 | 15,986 | 16,238 | 16,356 |
+| After: accepted internal steps | 4,423 | 8,490 | 16,560 | 32,162 |
+| After: liquid in the line at the end (t) | 789.57 | 789.51 | 789.49 | 789.47 |
+| After: liquid through the outlet (t) | 71.504 | 71.512 | 71.515 | 71.516 |
+| After: total mass through the outlet (t) | 16,551.5 | 16,549.8 | 16,549.1 | 16,548.8 |
+
+and on a 50 km line of the same gas (10 cells of 5 km, 130 to 80 bara in 30 min, 10 s reporting interval),
+where the step is short against the friction time and the first cause is small:
+
+| Quantity | CFL 0.3 | CFL 0.15 | CFL 0.075 | CFL 0.0375 |
+|----------|---------|----------|-----------|------------|
+| Before: liquid in the line at the end (t) | 120.63 | 121.02 | 120.16 | 120.67 |
+| Before: liquid through the outlet (t) | 3.296 | 3.179 | 3.032 | 2.936 |
+| Before: total mass through the outlet (t) | 1,612.3 | 1,616.7 | 1,609.3 | 1,574.9 |
+| After: liquid in the line at the end (t) | 121.57 | 121.58 | 121.57 | 121.57 |
+| After: liquid through the outlet (t) | 3.183 | 3.180 | 3.178 | 3.174 |
+| After: total mass through the outlet (t) | 1,627.9 | 1,627.8 | 1,627.6 | 1,627.6 |
+
+- After the correction each halving of the step changes the three quantities by 0.01 % or less on the long
+  line and the changes halve with the step, as a first-order time integration should. On the short line the
+  liquid through the outlet still changes by about 0.1 % per halving (before: 3.5, 4.6 and 3.2 %).
+- The short line was also held shut for 10 min and refilled from the inlet to 200 bara in 1 h at CFL 0.3, 0.15
+  and 0.075. Before: 3,300.0, 3,295.2 and 3,291.7 t of gas supplied and a liquid-free line after 1,320, 1,320
+  and 1,300 s. After: 3,330.5, 3,329.7 and 3,329.3 t and 1,390 s at all three.
+- With only the friction step corrected, the long line was within 0.1 % per halving in mass out and liquid in
+  the line (before: 3.4 and 6.8 % at the first halving), but the liquid through the outlet still drifted 1.0, 1.4
+  and 1.6 % per halving: the second cause.
+- `TwoFluidPipeInternalStepConvergenceTest` runs a 300 km, 6-cell blowdown at CFL 0.3 and 0.15 and requires
+  less than 1 % change in the liquid amounts and 0.1 % in the mass out (before: 63 %, 67 % and 6.8 %; after:
+  0.13 %, 0.55 % and 0.007 %).
+- The 707 km, 25-cell case that showed the defect (liquid at the end of blowdown 1,660, 1,855 and 1,994 t and
+  gas out 37,460, 39,011 and 39,590 t at CFL 0.3, 0.15 and 0.075; line-pack model 2,152 t and 39,466 t) has
+  not been repeated with the corrected step. Its numbers quoted elsewhere in this page are from before.
+- The corrected results are not the old ones at a small step: with the face flow carried in time the cells are
+  coupled as on a staggered mesh. On the 50 km line with methane alone at CFL 0.15 the mass out is 1,307.1,
+  1,307.4 and 1,305.3 t for 10, 20 and 40 cells, where the old step gave 1,290.9, 1,299.7 and 1,301.6 t.
+- Only the conservative-energy route carries the face flow in time. The other coupled routes keep friction in
+  the explicit right-hand side and the interpolation proportional to the step; their step dependence has not
+  been measured.
+- The internal step itself is `CFL * dx / (fastest wave)`. The liquid wave speed of a cell is a 1,200 m/s
+  placeholder until the cell has held liquid and keeps the last liquid value (about 750 m/s here) after the
+  liquid is gone: the 50 km line took 8 steps per 10 s while dry, 6 once wet and still 6 after it was liquid-free
+  again. The adaptive factor stayed at 1 in every run. Two runs can therefore use different steps; with the
+  corrected step that changes the cost, not the result beyond the first-order error above.
+- With the film closure in non-equilibrium mode (`FilmInterphaseTransfer`, update interval 60 s) the 50 km line
+  gave 121.3, 121.5 and 121.5 t of liquid in the line and 3.187, 3.184 and 3.221 t through the outlet at CFL 0.3,
+  0.15 and 0.075 (before: 120.3, 120.8, 120.0 t and 3.299, 3.169, 3.061 t). The 1 % step in the outlet liquid
+  comes with the closure and has not been traced. In equilibrium mode the closure gave 3.176, 3.177 and 3.176 t.
+- The oil-water slip of a three-phase cell is still relaxed with the resistance of the slip before the step.
 
 For a pressure-boundary step, a compact 300 m regression pipe may settle in a few seconds. A real
 long subsea line can require minutes to hours of simulated time, especially when liquid inventory,
@@ -2937,7 +3244,11 @@ inlet within `1e-10`. `TwoFluidUnsplitPublication` verifies this compatibility a
 downstream stream from positive accepted phase transfers. A negative outlet phase transfer
 requires `setOutletBoundaryFluid(...)`; it remains signed in the conservation ledger and uses
 that external phase as donor, while the downstream stream never cancels the inflow against
-another phase's positive export. Its TP flash preserves exported component totals and may change
+another phase's positive export. When outlet backflow is enabled, unsplit preparation reads the
+currently configured donor at the start of each interval, including the first interval after
+steady initialization. Preparation also computes the inlet phase split on a detached feed and leaves
+the live inlet flash cache unchanged. A reversing phase draws its density and holdup from that donor. For
+example, a gas-only reservoir supplies zero oil and water during reversal. The downstream TP flash preserves exported component totals and may change
 the downstream equilibrium phase split. General component advection and composition-dependent
 EOS updates are still required for evolving multicomponent multiphase transport.
 
@@ -3110,6 +3421,68 @@ depend on pressure, other phases and neighboring cells. Analytic drag/volume and
 tests cover both time methods, nonuniform areas and trace inventories down to `1e-100`;
 subnormal probes establish finite arithmetic, not unlimited derivative accuracy.
 
+Detached unsplit trial recovery now obtains positive trace-phase velocities from the trial
+momentum and mass rather than retaining the accepted template velocity below the legacy recovery
+threshold (`TwoFluidSection.LEGACY_TRACE_MASS_PER_LENGTH`, 1e-12 kg/m). The existing trial
+velocity bounds and uncapped conservative endpoint recovery are
+unchanged. The untruncated overfilled-trial holdup candidate was rejected on 30 November 2026: hosted
+run 46410870023 stalled the coarse five-second and 600-second realizations at 3.1015625 s,
+while the 180-second inventory disagreement persisted. Retain the previous trial extension
+until a replacement passes the unchanged qualification gates.
+
+Rejected tracked-force attempts log the actual attempted step, time, residual row,
+nonlinear termination reason and worst-cell state; completed tracked intervals log the
+accepted step range even when no rejection occurs. Both records are written at `DEBUG` on
+the `neqsim.process.equipment.pipeline.twophasepipe.numerics.TwoFluidUnsplitIntegrator`
+logger, so an operational run stays quiet; the rejection count remains available from
+`TwoFluidMassBalanceReport.getRejectedAttempts()`. A Euclidean residual merit fallback was evaluated on
+30 November 2026 and removed after hosted runs 46336074336 failed both sustained matrices.
+At 180 s the rejection counts changed from 9/7/7 to 10/7/7; at 600 s they remained 12/7/11.
+The 600 s final gas inventories remained 2.220534, 2.719920 and 3.114816 g. The original
+maximum-residual, active-set, conservation, iteration and subdivision gates still apply.
+
+A local replay of the two 16-cell realizations on 30 November 2026 (head `20da1b8e`, 180 s,
+reproducing the hosted 2.220534 and 2.719920 g) shows what that gas-inventory comparison
+measures. No tracked slug remains at the endpoint and the pipe is liquid-filled: gas holdup
+is 0.5–0.9% with the 0.1 s step and 0.6–1.2% with the 0.05 s step. Riser cells 10–15 at
+0.1 s, and the outlet cell at 0.05 s, each hold 4.9524e-5 kg/m of gas. That equals, to five
+digits, the admitted gas flow of 4.9524 g/s divided by the 100 m/s legacy gas-velocity guard
+of trial primitive recovery (`TwoFluidSection.LEGACY_MAXIMUM_GAS_VELOCITY`). The stored
+gas-liquid slip in those riser cells is 2.3 m/s at 0.1 s and 4.4 m/s at 0.05 s, a ratio of
+1.9 for a halved step. With friction split from the transport operator, the transport stage
+carries trace gas through a liquid-filled riser without drag until the guard limits it, and
+the following frozen friction step leaves a step-dependent stored velocity. The endpoint gas
+inventory is therefore set by the guard and by how many cells reach it, not by a drag
+balance. This is consistent with the Newton globalization, line-search and trial-holdup
+candidates leaving it unchanged; closing the 15% comparison needs a change to how friction
+is owned for trace gas, qualified on the unchanged matrices.
+
+Three local variants on 30 November 2026 bound that change. They used head `0dcff51b` merged
+with `master` at `4e47de5e` and one-second published intervals, so their local nonlinear
+tolerance differs from the single-interval gate. The hosted 180 s log of `0dcff51b` first
+confirms the link to the rejections: in 18 of its 23 rejected attempts the magnitude of the
+candidate gas velocity is at least 90 m/s.
+
+| Friction owner | Fixture | Gas inventory (g), 16 / 0.1 s, 16 / 0.05 s, 24 / 0.05 s | Rejections |
+| --- | --- | --- | --- |
+| Split from transport (committed) | Tracked, 180 s hosted | 2.2205, 2.7199, 3.1148 | 9, 7, 7 |
+| Newton residual, pressure-interpolated route | Untracked, 180 s | 6.2178, 6.2454, 6.8970 | 1, 2, 0 |
+| Newton residual for uncovered cells only | Tracked, 120 s | 6.2655, 13.7448, 18.5772 | 9, 0, 7 |
+| Newton residual for all cells | Tracked, 60 s | 6.2655, stalled at 1.50 s, stalled at 2.10 s | 11, –, – |
+
+The existing pressure-interpolated route without tracking keeps friction inside the Newton
+residual. Its inventories differ by 0.4% for the halved step and 10.9% for the refined mesh,
+which supports the split owner as the cause of the step dependence. The same ownership does
+not transfer to the tracked fixture without pressure interpolation. With only uncovered-cell
+friction in the residual, the coarse-step endpoint keeps slug flow in the riser while both
+0.05 s endpoints switch to bubble flow, so regime selection sets the inventory. Adding the
+tracked body and film forces to the residual stalls both 0.05 s realizations in riser slug
+cells with falling liquid. In every variant, including the committed operator, liquid enters
+through the pressure outlet during the first 6–8 s, because the fixture's outlet reservoir is
+the two-phase feed. In the committed 16-cell / 0.1 s case that inflow reaches 11.8 kg in one
+second against 1.95 kg/s fed. The endpoint is a liquid-filled pipe at steady flow, not a
+severe-slugging cycle. None of these variants is on the branch.
+
 With both changes enabled and the consistent outlet flux above, all six explicit five-second
 riser preparations still reject their complete local prefixes:
 
@@ -3212,7 +3585,7 @@ regression success is not a full-suite or general-flow qualification claim.
 
 The transactional unsplit integrator now removes wall, gas/liquid and oil/water
 friction from the nonlinear transport residual and advances the existing
-frozen-resistance conservative source exactly once after a transport candidate
+implicit conservative friction source exactly once after a transport candidate
 converges. The source step preserves every phase mass and total energy, cannot
 increase phase kinetic energy, and returns its exact gas/oil/water momentum
 impulse per pipe length through
@@ -3242,6 +3615,23 @@ are 0.000390625, 0.0001953125 and 0.0001953125 s. Thus the matrix improves from
 zero to three of six five-second lanes, but it does not pass as a whole and does
 not authorize the 180/600 s sequence, physical restart, severe slugging or
 hydraulic pigging.
+
+In tracked backward-Euler preparation without pressure interpolation, the accepted
+marker geometry determines which cell owns each friction impulse. Covered cells
+retain the body/film update. In uncovered cells with at most one mobile liquid,
+the transport solve applies the frozen wall and interfacial friction matrix to
+the momentum predictor. Uncovered cells containing both oil and water retain
+the native oil/water slip update. The accepted ledger records each impulse once.
+
+The reconstruction limits body and film velocity contrast while preserving mean
+momentum. If primitive recovery has clipped a phase velocity, the reconstruction
+retains the mean cell when that primitive cannot represent the transported
+momentum. Detached trials that recover the full velocity can still reconstruct
+the subcells. The energy limit uses the available sensible heat and verifies both
+recovered temperatures. Near a stalled backward-Euler root, the solver checks
+neighboring floating-point values in the stencil of the largest residual.
+It evaluates those candidates against the same nonlinear and conservation
+criteria as the ordinary Newton iterations.
 
 #### Conservative signed-donor AUSM transport at flow reversal
 

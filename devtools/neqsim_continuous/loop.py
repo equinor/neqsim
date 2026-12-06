@@ -18,7 +18,7 @@ import importlib.util
 import os
 import time
 import traceback
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from .cycle import run_cycle
 from .plan import continuous_dir, read_json, write_json
@@ -36,27 +36,46 @@ def _load_hook(task_dir, spec):
 
 
 def _log(cont, line):
-    stamp = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    stamp = datetime.now(UTC).replace(microsecond=0).isoformat()
     with open(os.path.join(cont, "loop.log"), "a", encoding="utf-8") as f:
-        f.write("{} {}\n".format(stamp, line))
+        f.write(f"{stamp} {line}\n")
 
 
-def run_loop(task_dir, every_minutes, for_hours, mode="monitor", no_agent=False, hook=None,
-             max_cycles=None, sleep=time.sleep, clock=None):
+def run_loop(
+    task_dir,
+    every_minutes,
+    for_hours,
+    mode="monitor",
+    no_agent=False,
+    hook=None,
+    max_cycles=None,
+    sleep=time.sleep,
+    clock=None,
+):
     """Run cycles every ``every_minutes`` for ``for_hours``; return a summary dict."""
     task_dir = os.path.abspath(str(task_dir))
     cont = continuous_dir(task_dir)
     os.makedirs(cont, exist_ok=True)
-    clock = clock or (lambda: datetime.now(timezone.utc).replace(microsecond=0))
-    _load_hook(task_dir, hook)   # fail early on a bad hook path
+    clock = clock or (lambda: datetime.now(UTC).replace(microsecond=0))
+    _load_hook(task_dir, hook)  # fail early on a bad hook path
     period = timedelta(minutes=float(every_minutes))
     start = clock()
     end = start + timedelta(hours=float(for_hours))
     stop_file = os.path.join(cont, "STOP")
-    state = {"started": start.isoformat(), "ends": end.isoformat(), "every_minutes": float(every_minutes),
-             "mode": mode, "hook": hook, "cycles": [], "stopped": None}
+    state = {
+        "started": start.isoformat(),
+        "ends": end.isoformat(),
+        "every_minutes": float(every_minutes),
+        "mode": mode,
+        "hook": hook,
+        "cycles": [],
+        "stopped": None,
+    }
     write_json(os.path.join(cont, "loop_state.json"), state)
-    _log(cont, "loop start every {} min until {} (mode {})".format(every_minutes, end.isoformat(), mode))
+    _log(
+        cont,
+        f"loop start every {every_minutes} min until {end.isoformat()} (mode {mode})",
+    )
     index = 0
     while True:
         now = clock()
@@ -70,39 +89,65 @@ def run_loop(task_dir, every_minutes, for_hours, mode="monitor", no_agent=False,
         if now < due:
             sleep(min((due - now).total_seconds(), 60.0))
             continue
-        entry = {"index": index, "scheduled": due.isoformat(), "started": now.isoformat()}
+        entry = {
+            "index": index,
+            "scheduled": due.isoformat(),
+            "started": now.isoformat(),
+        }
         t0 = time.time()
         try:
             before = _load_hook(task_dir, hook)
             if before is not None:
                 before(task_dir, index, now)
             manifest = run_cycle(task_dir, mode=mode, no_agent=no_agent)
-            entry.update(cycle_id=manifest.get("cycle_id"), status=manifest.get("status"),
-                         degraded=manifest.get("degraded"), triggers=manifest.get("triggers", []))
+            entry.update(
+                cycle_id=manifest.get("cycle_id"),
+                status=manifest.get("status"),
+                degraded=manifest.get("degraded"),
+                triggers=manifest.get("triggers", []),
+            )
         except Exception as exc:  # noqa: BLE001 - the loop must survive a bad cycle
-            entry.update(status="error", error="{}: {}".format(type(exc).__name__, exc))
-            _log(cont, "cycle {} error\n{}".format(index, traceback.format_exc()))
+            entry.update(status="error", error=f"{type(exc).__name__}: {exc}")
+            _log(cont, f"cycle {index} error\n{traceback.format_exc()}")
         entry["seconds"] = round(time.time() - t0, 1)
         state["cycles"].append(entry)
         write_json(os.path.join(cont, "loop_state.json"), state)
-        _log(cont, "cycle {} {} {} in {} s triggers={}".format(index, entry.get("cycle_id"), entry.get("status"),
-                                                               entry["seconds"], entry.get("triggers")))
+        _log(
+            cont,
+            "cycle {} {} {} in {} s triggers={}".format(
+                index,
+                entry.get("cycle_id"),
+                entry.get("status"),
+                entry["seconds"],
+                entry.get("triggers"),
+            ),
+        )
         index += 1
         if entry["seconds"] > period.total_seconds():
-            _log(cont, "cycle {} overran the period ({} s > {} s)".format(index - 1, entry["seconds"],
-                                                                         period.total_seconds()))
+            _log(
+                cont,
+                "cycle {} overran the period ({} s > {} s)".format(
+                    index - 1, entry["seconds"], period.total_seconds()
+                ),
+            )
     state["finished"] = clock().isoformat()
     write_json(os.path.join(cont, "loop_state.json"), state)
     _log(cont, "loop stop: {} after {} cycle(s)".format(state["stopped"], index))
     if os.path.exists(stop_file):
         os.remove(stop_file)
-    summary = {k: state[k] for k in ("started", "finished", "stopped", "every_minutes", "mode")}
+    summary = {
+        k: state[k] for k in ("started", "finished", "stopped", "every_minutes", "mode")
+    }
     summary["cycles"] = len(state["cycles"])
     summary["errors"] = sum(1 for c in state["cycles"] if c.get("status") == "error")
     summary["degraded"] = sum(1 for c in state["cycles"] if c.get("degraded"))
-    summary["overruns"] = sum(1 for c in state["cycles"] if c["seconds"] > period.total_seconds())
+    summary["overruns"] = sum(
+        1 for c in state["cycles"] if c["seconds"] > period.total_seconds()
+    )
     return summary
 
 
 def loop_status(task_dir):
-    return read_json(os.path.join(continuous_dir(task_dir), "loop_state.json"), {}) or {}
+    return (
+        read_json(os.path.join(continuous_dir(task_dir), "loop_state.json"), {}) or {}
+    )

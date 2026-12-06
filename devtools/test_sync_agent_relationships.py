@@ -1,4 +1,5 @@
 """Regression tests for devtools/sync_agent_relationships.py."""
+
 import os
 import sys
 import tempfile
@@ -7,8 +8,8 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(__file__))
 
-import agent_frontmatter as af  # noqa: E402
-import sync_agent_relationships as sar  # noqa: E402
+import agent_frontmatter as af
+import sync_agent_relationships as sar
 
 AGENT_MD = "---\nname: demo-agent\ndescription: Demo.\nrequired_skills:\n- skill-a\n---\n\n# Purpose\n"
 AGENT_YAML = (
@@ -31,7 +32,9 @@ class SyncAgentRelationshipsTest(unittest.TestCase):
             repo = _make_repo(Path(tmp))
             self.assertEqual(1, sar.main(["--repo", str(repo), "--check"]))
             self.assertEqual(0, sar.main(["--repo", str(repo), "--apply"]))
-            text = (repo / "agents" / "demo-agent" / "AGENT.md").read_text(encoding="utf-8")
+            text = (repo / "agents" / "demo-agent" / "AGENT.md").read_text(
+                encoding="utf-8"
+            )
             front = af.parse_frontmatter(text)
             self.assertEqual(["skill-b", "skill-c"], list(front["context_skills"]))
             self.assertEqual(["other-agent"], list(front["coordinated_agents"]))
@@ -43,7 +46,9 @@ class SyncAgentRelationshipsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             repo = _make_repo(Path(tmp))
             sar.main(["--repo", str(repo)])
-            text = (repo / "agents" / "demo-agent" / "AGENT.md").read_text(encoding="utf-8")
+            text = (repo / "agents" / "demo-agent" / "AGENT.md").read_text(
+                encoding="utf-8"
+            )
             self.assertEqual(AGENT_MD, text)
 
 

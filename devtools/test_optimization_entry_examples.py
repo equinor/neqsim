@@ -7,9 +7,9 @@ test_practical_optimization_examples. Otherwise the installed neqsim JAR is used
 import contextlib
 import io
 import os
-from pathlib import Path
 import re
 import unittest
+from pathlib import Path
 
 
 class OptimizationEntryExamplesTest(unittest.TestCase):
@@ -24,12 +24,23 @@ class OptimizationEntryExamplesTest(unittest.TestCase):
             jpype.startJVM(classpath=classpath.split(os.pathsep))
 
     def test_all_overview_python_blocks_and_headroom(self):
-        document = Path(__file__).resolve().parents[1] / "docs/process/optimization/OPTIMIZATION_OVERVIEW.md"
-        blocks = re.findall(r"```python\n(.*?)```", document.read_text(encoding="utf-8"), re.S)
+        document = (
+            Path(__file__).resolve().parents[1]
+            / "docs/process/optimization/OPTIMIZATION_OVERVIEW.md"
+        )
+        blocks = re.findall(
+            r"```python\n(.*?)```", document.read_text(encoding="utf-8"), re.DOTALL
+        )
         self.assertEqual(3, len(blocks), "Execute every published Python block")
-        lifecycle_block = next(block for block in blocks if "proposal_from_lifecycle_context" in block)
-        engine_block = next(block for block in blocks if "findMaximumThroughput" in block)
-        optimizer_block = next(block for block in blocks if "ThroughputObjective" in block)
+        lifecycle_block = next(
+            block for block in blocks if "proposal_from_lifecycle_context" in block
+        )
+        engine_block = next(
+            block for block in blocks if "findMaximumThroughput" in block
+        )
+        optimizer_block = next(
+            block for block in blocks if "ThroughputObjective" in block
+        )
         state = {"__name__": "__main__"}
         with contextlib.redirect_stdout(io.StringIO()):
             exec(compile(engine_block, str(document) + ":python:engine", "exec"), state)
@@ -44,7 +55,10 @@ class OptimizationEntryExamplesTest(unittest.TestCase):
         self.assertAlmostEqual(maximum_flow, outlet.getFlowRate("kg/hr"), delta=1e-6)
         self.assertAlmostEqual(150.0, outlet.getPressure("bara"), delta=1e-8)
         with contextlib.redirect_stdout(io.StringIO()):
-            exec(compile(optimizer_block, str(document) + ":python:optimizer", "exec"), state)
+            exec(
+                compile(optimizer_block, str(document) + ":python:optimizer", "exec"),
+                state,
+            )
         selected_flow = state["result"].getOptimalRate()
         selected_power = compressor.getPower("kW")
         self.assertTrue(state["result"].isFeasible())
@@ -54,7 +68,10 @@ class OptimizationEntryExamplesTest(unittest.TestCase):
         self.assertAlmostEqual(selected_flow, feed.getFlowRate("kg/hr"), delta=1e-6)
         self.assertAlmostEqual(selected_flow, outlet.getFlowRate("kg/hr"), delta=1e-6)
         with contextlib.redirect_stdout(io.StringIO()):
-            exec(compile(lifecycle_block, str(document) + ":python:lifecycle", "exec"), state)
+            exec(
+                compile(lifecycle_block, str(document) + ":python:lifecycle", "exec"),
+                state,
+            )
         self.assertTrue(callable(state["run"]))
 
 

@@ -19,22 +19,22 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from neqsim_studio.edit import parse_edit_command  # noqa: E402
-from neqsim_studio.gallery import (  # noqa: E402
+from neqsim_studio.edit import parse_edit_command
+from neqsim_studio.gallery import (
     RECIPES,
     find_recipes,
     get_recipe,
     list_recipes,
 )
-from neqsim_studio.jsonspec import FlowsheetSpec, quantity  # noqa: E402
-from neqsim_studio.templates import (  # noqa: E402
+from neqsim_studio.jsonspec import FlowsheetSpec, quantity
+from neqsim_studio.templates import (
     co2_capture_spec,
     gas_compression_spec,
     list_templates,
     three_stage_separation_spec,
 )
-from neqsim_studio.text import text_to_json, text_to_spec  # noqa: E402
-from neqsim_studio.wizard import plan_from_answers  # noqa: E402
+from neqsim_studio.text import text_to_json, text_to_spec
+from neqsim_studio.wizard import plan_from_answers
 
 
 # ── jsonspec ──
@@ -43,11 +43,19 @@ def test_quantity_pair():
 
 
 def test_flowsheet_spec_to_dict_structure():
-    spec = (FlowsheetSpec("demo")
-            .fluid({"methane": 0.9, "ethane": 0.1}, temperature_c=20.0, pressure_bara=50.0)
-            .stream("feed", flow=100.0, flow_unit="kg/hr", temperature_c=40.0, pressure_bara=60.0)
-            .cooler("Cooler 1", outlet_temperature_c=25.0)
-            .compressor("Comp 1", outlet_pressure_bara=120.0))
+    spec = (
+        FlowsheetSpec("demo")
+        .fluid({"methane": 0.9, "ethane": 0.1}, temperature_c=20.0, pressure_bara=50.0)
+        .stream(
+            "feed",
+            flow=100.0,
+            flow_unit="kg/hr",
+            temperature_c=40.0,
+            pressure_bara=60.0,
+        )
+        .cooler("Cooler 1", outlet_temperature_c=25.0)
+        .compressor("Comp 1", outlet_pressure_bara=120.0)
+    )
     definition = spec.to_dict()
     assert definition["autoRun"] is True
     assert definition["fluid"]["model"] == "SRK"
@@ -78,10 +86,12 @@ def test_flowsheet_spec_include_fluid_false_skips_fluid():
 
 
 def test_mixer_uses_inlets_list():
-    spec = (FlowsheetSpec("m")
-            .stream("a", flow=1.0)
-            .stream("b", flow=1.0)
-            .mixer("Mix", inlets=["a", "b"]))
+    spec = (
+        FlowsheetSpec("m")
+        .stream("a", flow=1.0)
+        .stream("b", flow=1.0)
+        .mixer("Mix", inlets=["a", "b"])
+    )
     mixer = spec.to_dict(include_fluid=False)["process"][-1]
     assert mixer["inlets"] == ["a", "b"]
 
@@ -89,13 +99,19 @@ def test_mixer_uses_inlets_list():
 # ── templates ──
 def test_list_templates_has_core_recipes():
     names = list_templates()
-    for expected in ("gas_compression", "three_stage_separation", "dehydration", "co2_capture"):
+    for expected in (
+        "gas_compression",
+        "three_stage_separation",
+        "dehydration",
+        "co2_capture",
+    ):
         assert expected in names
 
 
 def test_gas_compression_spec_stage_count_and_pressures():
-    spec = gas_compression_spec(stages=3, suction_pressure_bara=10.0,
-                                discharge_pressure_bara=80.0)
+    spec = gas_compression_spec(
+        stages=3, suction_pressure_bara=10.0, discharge_pressure_bara=80.0
+    )
     definition = spec.to_dict(include_fluid=False)
     types = [u["type"] for u in definition["process"]]
     # feed + 3 compressors + 2 intercoolers
@@ -123,8 +139,9 @@ def test_three_stage_separation_uses_oil_refs():
 
 def test_three_stage_separation_validates_pressure_order():
     try:
-        three_stage_separation_spec(hp_pressure_bara=10.0, mp_pressure_bara=20.0,
-                                    lp_pressure_bara=3.0)
+        three_stage_separation_spec(
+            hp_pressure_bara=10.0, mp_pressure_bara=20.0, lp_pressure_bara=3.0
+        )
     except ValueError:
         return
     raise AssertionError("expected ValueError for non-decreasing pressures")
@@ -147,7 +164,9 @@ def test_text_to_spec_linear_chain():
 
 
 def test_text_to_json_detects_feed_conditions():
-    definition = text_to_json("Compress 5 MSm3/day of lean gas at 25 C and 40 bara to 150 bara")
+    definition = text_to_json(
+        "Compress 5 MSm3/day of lean gas at 25 C and 40 bara to 150 bara"
+    )
     feed = definition["process"][0]
     assert feed["type"] == "Stream"
     assert feed["properties"]["pressure"] == [40.0, "bara"]
@@ -186,8 +205,10 @@ def test_parse_edit_command_temperature_alias():
 
 
 def test_parse_edit_command_known_units_match():
-    edit = parse_edit_command("make the export compressor discharge pressure 200 bara",
-                              known_units=["Export Compressor", "Cooler 1"])
+    edit = parse_edit_command(
+        "make the export compressor discharge pressure 200 bara",
+        known_units=["Export Compressor", "Cooler 1"],
+    )
     assert edit["unit"] == "Export Compressor"
     assert edit["property"] == "outletPressure"
     assert edit["value"] == 200.0
@@ -203,12 +224,14 @@ def test_parse_edit_command_returns_none_without_property():
 
 # ── wizard router ──
 def test_plan_from_answers_compression():
-    plan = plan_from_answers({
-        "objective": "compress the gas",
-        "fluid": "natural_gas",
-        "feed_pressure_bara": "20",
-        "target_pressure_bara": "120",
-    })
+    plan = plan_from_answers(
+        {
+            "objective": "compress the gas",
+            "fluid": "natural_gas",
+            "feed_pressure_bara": "20",
+            "target_pressure_bara": "120",
+        }
+    )
     assert plan["recipe"] == "gas_compression"
     assert plan["fluid_preset"] == "natural_gas"
     assert plan["params"]["suction_pressure_bara"] == 20.0
@@ -216,8 +239,9 @@ def test_plan_from_answers_compression():
 
 
 def test_plan_from_answers_separation():
-    plan = plan_from_answers({"objective": "separate oil and gas",
-                              "feed_pressure_bara": "70"})
+    plan = plan_from_answers(
+        {"objective": "separate oil and gas", "feed_pressure_bara": "70"}
+    )
     assert plan["recipe"] == "three_stage_separation"
     assert plan["params"]["hp_pressure_bara"] == 70.0
 
@@ -276,8 +300,11 @@ def _run_all():
     int
         Process exit code (0 on success, 1 on any failure).
     """
-    funcs = [(name, obj) for name, obj in sorted(globals().items())
-             if name.startswith("test_") and callable(obj)]
+    funcs = [
+        (name, obj)
+        for name, obj in sorted(globals().items())
+        if name.startswith("test_") and callable(obj)
+    ]
     failures = []
     for name, func in funcs:
         try:

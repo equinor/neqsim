@@ -91,8 +91,8 @@ class OnePhaseConservativeSpeciesTest extends neqsim.NeqSimTest {
     // Keep this comparison at roundoff scale, independently of the conservation gates above.
     assertRepeatabilityWithinRoundoff(firstSpecies.getFinalInventoryKg(),
         repeated.getSpeciesConservationReport().getFinalInventoryKg());
-    assertRepeatabilityWithinRoundoff(firstSpecies.getMassFractionProfile()[1],
-        repeated.getSpeciesConservationReport().getMassFractionProfile()[1]);
+    assertBinaryProfileRepeatability(firstSpecies.getMassFractionProfile(),
+        repeated.getSpeciesConservationReport().getMassFractionProfile());
 
     OnePhaseFlowConvergenceReport nearbyFlow = nearby.getConvergenceReport();
     assertTrue(nearbyFlow.isConverged(), nearbyFlow.getMessage());
@@ -103,6 +103,21 @@ class OnePhaseConservativeSpeciesTest extends neqsim.NeqSimTest {
       assertTrue(nearby.getNode(node).getVelocity() > 0.0,
           "Supported positive-flow initialization must remain positive at node " + node);
     }
+  }
+
+  /** Nitrogen is the remainder after solving for methane. Its ULP is smaller than a methane ULP in this case. */
+  @Test
+  void binaryProfileComparisonPreservesIndependentRoundoffAndCompositionClosure() {
+    double firstNitrogen = 0.08778459587705312;
+    double repeatedNitrogen = 0.0877845958770529;
+    double methane = 1.0 - firstNitrogen;
+    double[][] first = {{methane}, {firstNitrogen}};
+    assertBinaryProfileRepeatability(first, new double[][] {{1.0 - repeatedNitrogen}, {repeatedNitrogen}});
+    double outsideBudget = methane + 9.0 * Math.ulp(methane);
+    assertThrows(AssertionError.class,
+        () -> assertBinaryProfileRepeatability(first, new double[][] {{outsideBudget}, {1.0 - outsideBudget}}));
+    assertThrows(AssertionError.class,
+        () -> assertBinaryProfileRepeatability(first, new double[][] {{methane}, {Math.nextUp(firstNitrogen)}}));
   }
 
   @Test
@@ -587,6 +602,20 @@ class OnePhaseConservativeSpeciesTest extends neqsim.NeqSimTest {
       result += value;
     }
     return result;
+  }
+
+  /**
+   * Compare the solved methane field and verify the dependent nitrogen fraction in both binary profiles.
+   *
+   * @param first first run's component-by-cell mass fractions
+   * @param repeated repeated run's component-by-cell mass fractions
+   */
+  private static void assertBinaryProfileRepeatability(double[][] first, double[][] repeated) {
+    assertRepeatabilityWithinRoundoff(first[0], repeated[0]);
+    for (int cell = 0; cell < first[0].length; cell++) {
+      assertEquals(1.0 - first[0][cell], first[1][cell], 0.0, "First run nitrogen closure at cell " + cell);
+      assertEquals(1.0 - repeated[0][cell], repeated[1][cell], 0.0, "Repeated run nitrogen closure at cell " + cell);
+    }
   }
 
   /**

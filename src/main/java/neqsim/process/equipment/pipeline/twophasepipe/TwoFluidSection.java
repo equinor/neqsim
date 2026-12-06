@@ -39,6 +39,17 @@ public class TwoFluidSection extends PipeSection {
 
   private static final long serialVersionUID = 1L;
 
+  /**
+   * Phase mass per length in kg/m at or below which legacy primitive recovery keeps the previous phase velocity.
+   */
+  public static final double LEGACY_TRACE_MASS_PER_LENGTH = 1.0e-12;
+
+  /** Magnitude limit in m/s that legacy primitive recovery applies to the gas velocity. */
+  public static final double LEGACY_MAXIMUM_GAS_VELOCITY = 100.0;
+
+  /** Magnitude limit in m/s that legacy primitive recovery applies to bulk-liquid, oil and water velocities. */
+  public static final double LEGACY_MAXIMUM_LIQUID_VELOCITY = 50.0;
+
   // ============ Geometry for two-fluid model ============
 
   /** Gas wetted perimeter (m). */
@@ -485,13 +496,14 @@ public class TwoFluidSection extends PipeSection {
 
     // Preserve established guards: unbounded recovery exposes unstable trace-phase
     // momentum and collapses the current explicit/implicit solver's CFL timestep.
-    if (gasMassPerLength > 1e-12) {
-      setGasVelocity(Math.max(-100.0, Math.min(100.0, gasMomentumPerLength / gasMassPerLength)));
+    if (gasMassPerLength > LEGACY_TRACE_MASS_PER_LENGTH) {
+      setGasVelocity(boundedVelocity(gasMomentumPerLength, gasMassPerLength, LEGACY_MAXIMUM_GAS_VELOCITY));
     } else if (gasMassPerLength == 0.0) {
       setGasVelocity(0.0);
     }
-    if (liquidMassPerLength > 1e-12) {
-      super.setLiquidVelocity(Math.max(-50.0, Math.min(50.0, liquidMomentumPerLength / liquidMassPerLength)));
+    if (liquidMassPerLength > LEGACY_TRACE_MASS_PER_LENGTH) {
+      super.setLiquidVelocity(
+          boundedVelocity(liquidMomentumPerLength, liquidMassPerLength, LEGACY_MAXIMUM_LIQUID_VELOCITY));
     } else if (liquidMassPerLength == 0.0) {
       super.setLiquidVelocity(0.0);
     }
@@ -559,7 +571,9 @@ public class TwoFluidSection extends PipeSection {
       holdups[phase] = (state[phase] / densities[phase]) / area;
       if (!Double.isFinite(velocities[phase]) || !Double.isFinite(holdups[phase])
           || state[phase] > 0.0 && !(holdups[phase] > 0.0)) {
-        throw new IllegalArgumentException("Endpoint primitive values must be finite");
+        throw new IllegalArgumentException("Endpoint primitive values must be finite: phase " + phase + " mass="
+            + state[phase] + " kg/m, momentum=" + state[phase + 3] + " kg/s, density=" + densities[phase]
+            + " kg/m3, velocity=" + velocities[phase] + " m/s, holdup=" + holdups[phase]);
       }
       occupiedFraction += holdups[phase];
     }
@@ -662,16 +676,28 @@ public class TwoFluidSection extends PipeSection {
    * exact-zero phases have zero velocity. This does not modify transported mass or momentum.
    */
   public void updateWaterOilHoldups() {
-    if (oilMassPerLength > 1e-12) {
-      oilVelocity = Math.max(-50.0, Math.min(50.0, oilMomentumPerLength / oilMassPerLength));
+    if (oilMassPerLength > LEGACY_TRACE_MASS_PER_LENGTH) {
+      oilVelocity = boundedVelocity(oilMomentumPerLength, oilMassPerLength, LEGACY_MAXIMUM_LIQUID_VELOCITY);
     } else if (oilMassPerLength == 0.0) {
       oilVelocity = 0.0;
     }
-    if (waterMassPerLength > 1e-12) {
-      waterVelocity = Math.max(-50.0, Math.min(50.0, waterMomentumPerLength / waterMassPerLength));
+    if (waterMassPerLength > LEGACY_TRACE_MASS_PER_LENGTH) {
+      waterVelocity = boundedVelocity(waterMomentumPerLength, waterMassPerLength, LEGACY_MAXIMUM_LIQUID_VELOCITY);
     } else if (waterMassPerLength == 0.0) {
       waterVelocity = 0.0;
     }
+  }
+
+  /**
+   * Recover a phase velocity from its transported momentum with a legacy magnitude limit.
+   *
+   * @param momentumPerLength phase momentum per length in kg/s
+   * @param massPerLength positive phase mass per length in kg/m
+   * @param maximumMagnitude velocity magnitude limit in m/s
+   * @return momentum divided by mass, limited to the given magnitude, in m/s
+   */
+  public static double boundedVelocity(double momentumPerLength, double massPerLength, double maximumMagnitude) {
+    return Math.max(-maximumMagnitude, Math.min(maximumMagnitude, momentumPerLength / massPerLength));
   }
 
   /**

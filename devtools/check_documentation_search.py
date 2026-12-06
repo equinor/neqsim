@@ -8,12 +8,14 @@ import json
 import re
 import sys
 import urllib.parse
+from collections.abc import Iterable, Sequence
 from pathlib import Path
-from typing import Dict, Iterable, List, Sequence, Tuple
 
 try:
     from devtools import generate_equipment_documentation_catalog as equipment_catalog
-except ModuleNotFoundError:  # Direct execution: python devtools/check_documentation_search.py
+except (
+    ModuleNotFoundError
+):  # Direct execution: python devtools/check_documentation_search.py
     import generate_equipment_documentation_catalog as equipment_catalog
 
 
@@ -40,7 +42,7 @@ INCLUDE_RELATIVE_PATTERN = re.compile(
 )
 
 
-def markdown_files() -> List[Path]:
+def markdown_files() -> list[Path]:
     """Return every Markdown documentation source that Jekyll should index."""
     return sorted(
         path
@@ -51,7 +53,7 @@ def markdown_files() -> List[Path]:
     )
 
 
-def content_html_files() -> List[Path]:
+def content_html_files() -> list[Path]:
     """Return standalone HTML documentation, excluding Jekyll implementation files."""
     return sorted(
         path
@@ -63,7 +65,7 @@ def content_html_files() -> List[Path]:
     )
 
 
-def parse_front_matter(path: Path, text: str = None) -> Tuple[Dict[str, str], str]:
+def parse_front_matter(path: Path, text: str = None) -> tuple[dict[str, str], str]:
     """Parse the leading flat YAML fields needed by search without external packages."""
     if text is None:
         text = path.read_text(encoding="utf-8-sig")
@@ -72,12 +74,14 @@ def parse_front_matter(path: Path, text: str = None) -> Tuple[Dict[str, str], st
         raise ValueError("missing leading YAML front matter")
 
     try:
-        end = next(index for index in range(1, len(lines)) if lines[index].strip() == "---")
+        end = next(
+            index for index in range(1, len(lines)) if lines[index].strip() == "---"
+        )
     except StopIteration as exc:
         raise ValueError("front matter is not closed") from exc
 
     front_lines = lines[1:end]
-    fields: Dict[str, str] = {}
+    fields: dict[str, str] = {}
     index = 0
     while index < len(front_lines):
         match = re.match(r"^([A-Za-z_][A-Za-z0-9_-]*):\s*(.*)$", front_lines[index])
@@ -86,7 +90,7 @@ def parse_front_matter(path: Path, text: str = None) -> Tuple[Dict[str, str], st
             continue
         key, value = match.group(1), match.group(2).strip()
         if value in {">", ">-", ">+", "|", "|-", "|+"}:
-            block: List[str] = []
+            block: list[str] = []
             index += 1
             while index < len(front_lines) and (
                 not front_lines[index].strip() or front_lines[index][0].isspace()
@@ -96,8 +100,10 @@ def parse_front_matter(path: Path, text: str = None) -> Tuple[Dict[str, str], st
             value = " ".join(part for part in block if part)
             fields[key] = value
             continue
-        if key in {"title", "description", "keywords"} and ": " in value and not value.startswith(
-            ("\"", "'")
+        if (
+            key in {"title", "description", "keywords"}
+            and ": " in value
+            and not value.startswith(('"', "'"))
         ):
             raise ValueError(f"front-matter {key} contains an unquoted colon")
         fields[key] = value.strip("\"'")
@@ -109,7 +115,7 @@ def parse_front_matter(path: Path, text: str = None) -> Tuple[Dict[str, str], st
 def markdown_prose(text: str) -> str:
     """Return Markdown text without fenced or inline code."""
 
-    prose: List[str] = []
+    prose: list[str] = []
     fence_character = ""
     fence_length = 0
     for line in text.splitlines():
@@ -133,10 +139,10 @@ def markdown_prose(text: str) -> str:
 
 def relative_notebook_link_errors(
     path: Path, text: str, *, strip_markdown_code: bool = True
-) -> List[str]:
+) -> list[str]:
     """Reject relative notebook links that GitHub Pages cannot publish."""
 
-    errors: List[str] = []
+    errors: list[str] = []
     link_source = markdown_prose(text) if strip_markdown_code else text
     for match in NOTEBOOK_LINK_PATTERN.finditer(link_source):
         target = match.group("target").strip("<>")
@@ -149,7 +155,7 @@ def relative_notebook_link_errors(
     return errors
 
 
-def markdown_link_targets(text: str) -> List[str]:
+def markdown_link_targets(text: str) -> list[str]:
     """Return link destinations from Markdown prose, excluding images and code."""
 
     return [
@@ -161,12 +167,14 @@ def markdown_link_targets(text: str) -> List[str]:
 def is_external_link(target: str) -> bool:
     """Return whether a link uses a URI scheme or protocol-relative URL."""
 
-    return bool(re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", target)) or target.startswith("//")
+    return bool(re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", target)) or target.startswith(
+        "//"
+    )
 
 
 def included_markdown_sources(
-    paths: Iterable[Path], source_texts: Dict[Path, str] = None
-) -> List[Path]:
+    paths: Iterable[Path], source_texts: dict[Path, str] = None
+) -> list[Path]:
     """Return Markdown sources inserted into pages through ``include_relative``."""
 
     included = set()
@@ -183,10 +191,10 @@ def included_markdown_sources(
     return sorted(included)
 
 
-def included_markdown_suffix_errors(path: Path, text: str) -> List[str]:
+def included_markdown_suffix_errors(path: Path, text: str) -> list[str]:
     """Reject ``.md`` URLs that Jekyll cannot rewrite after a Liquid include."""
 
-    errors: List[str] = []
+    errors: list[str] = []
     for target in markdown_link_targets(text):
         if is_external_link(target) or target.startswith(("#", "{{", "{%")):
             continue
@@ -199,17 +207,21 @@ def included_markdown_suffix_errors(path: Path, text: str) -> List[str]:
     return errors
 
 
-def internal_document_link_errors(path: Path, text: str) -> List[str]:
+def internal_document_link_errors(path: Path, text: str) -> list[str]:
     """Reject relative documentation links whose local source target is missing."""
 
-    errors: List[str] = []
+    errors: list[str] = []
     for target in markdown_link_targets(text):
         if is_external_link(target) or target.startswith(("#", "{{", "{%")):
             continue
         link_path = urllib.parse.unquote(target.split("#", 1)[0].split("?", 1)[0])
         if not link_path or any(character in link_path for character in "\\{}"):
             continue
-        candidate = DOCS / link_path.lstrip("/") if link_path.startswith("/") else path.parent / link_path
+        candidate = (
+            DOCS / link_path.lstrip("/")
+            if link_path.startswith("/")
+            else path.parent / link_path
+        )
         candidate = candidate.resolve()
         try:
             candidate.relative_to(DOCS.resolve())
@@ -235,17 +247,17 @@ def internal_document_link_errors(path: Path, text: str) -> List[str]:
     return errors
 
 
-def relative_sources(paths: Iterable[Path]) -> List[str]:
+def relative_sources(paths: Iterable[Path]) -> list[str]:
     """Return source paths in the same form emitted by Jekyll's ``page.path``."""
     return [path.relative_to(DOCS).as_posix() for path in paths]
 
 
-def source_audit() -> List[str]:
+def source_audit() -> list[str]:
     """Check source metadata and the contracts that build and consume the index."""
-    errors: List[str] = []
+    errors: list[str] = []
     markdown = markdown_files()
     html = content_html_files()
-    markdown_texts: Dict[Path, str] = {}
+    markdown_texts: dict[Path, str] = {}
 
     for path in markdown:
         try:
@@ -257,7 +269,9 @@ def source_audit() -> List[str]:
             continue
         for field in ("title", "description"):
             if not fields.get(field, "").strip():
-                errors.append(f"{path.relative_to(ROOT)}: front matter needs a non-empty {field}")
+                errors.append(
+                    f"{path.relative_to(ROOT)}: front matter needs a non-empty {field}"
+                )
         if not body:
             errors.append(f"{path.relative_to(ROOT)}: documentation body is empty")
         errors.extend(relative_notebook_link_errors(path, body))
@@ -265,7 +279,9 @@ def source_audit() -> List[str]:
 
     for path in included_markdown_sources(markdown, markdown_texts):
         if not path.is_file():
-            errors.append(f"{path.relative_to(ROOT)}: include_relative target does not exist")
+            errors.append(
+                f"{path.relative_to(ROOT)}: include_relative target does not exist"
+            )
             continue
         try:
             _, body = parse_front_matter(path)
@@ -312,9 +328,13 @@ def source_audit() -> List[str]:
     if re.search(r"content_text[^\n]*\|\s*truncate", template):
         errors.append("docs/search-index.json: page content must not be truncated")
     if "assign content_text = doc.content | strip_html" in template:
-        errors.append("docs/search-index.json: raw Markdown must be rendered before prose extraction")
+        errors.append(
+            "docs/search-index.json: raw Markdown must be rendered before prose extraction"
+        )
     if "assign h_parts = doc.content" in template:
-        errors.append("docs/search-index.json: headings must be extracted from rendered Markdown")
+        errors.append(
+            "docs/search-index.json: headings must be extracted from rendered Markdown"
+        )
 
     for path in html:
         relative = path.relative_to(DOCS).as_posix()
@@ -346,7 +366,9 @@ def source_audit() -> List[str]:
 
     landing = LANDING_PAGE.read_text(encoding="utf-8")
     if 'href="search/"' not in landing:
-        errors.append("docs/index.md: landing-page CTA must expose documentation search")
+        errors.append(
+            "docs/index.md: landing-page CTA must expose documentation search"
+        )
 
     search_page = SEARCH_PAGE.read_text(encoding="utf-8")
     required_browse_hubs = {
@@ -365,9 +387,9 @@ def source_audit() -> List[str]:
     return errors
 
 
-def generated_site_audit(site: Path) -> List[str]:
+def generated_site_audit(site: Path) -> list[str]:
     """Compare a built Jekyll search corpus with every documentation source."""
-    errors: List[str] = []
+    errors: list[str] = []
     index_path = site / "search-index.json"
     if not index_path.is_file():
         return [f"{index_path}: generated search index is missing"]
@@ -394,8 +416,8 @@ def generated_site_audit(site: Path) -> List[str]:
             flags=re.MULTILINE,
         ):
             heading_sources.add(path.relative_to(DOCS).as_posix())
-    actual: Dict[str, dict] = {}
-    urls: Dict[str, int] = {}
+    actual: dict[str, dict] = {}
+    urls: dict[str, int] = {}
     for position, entry in enumerate(entries):
         if not isinstance(entry, dict):
             errors.append(f"search entry {position}: expected an object")
@@ -410,7 +432,9 @@ def generated_site_audit(site: Path) -> List[str]:
             urls[url] = urls.get(url, 0) + 1
         for field in ("url", "title", "description", "path", "content"):
             if not str(entry.get(field, "")).strip():
-                errors.append(f"search entry {position} ({source or url}): empty {field}")
+                errors.append(
+                    f"search entry {position} ({source or url}): empty {field}"
+                )
         if source in heading_sources and not str(entry.get("headings", "")).strip():
             errors.append(
                 f"search entry {position} ({source}): empty headings for heading-bearing source"
@@ -418,7 +442,9 @@ def generated_site_audit(site: Path) -> List[str]:
 
     missing = sorted(expected - set(actual))
     for source in missing:
-        errors.append(f"generated search index is missing documentation source: {source}")
+        errors.append(
+            f"generated search index is missing documentation source: {source}"
+        )
     for url, count in sorted(urls.items()):
         if count > 1:
             errors.append(f"duplicate search URL ({count} entries): {url}")
@@ -429,7 +455,9 @@ def generated_site_audit(site: Path) -> List[str]:
         if len(str(entry.get("content", ""))) == 10000
     ]
     for source in exactly_cut_off:
-        errors.append(f"search content still appears truncated at 10,000 characters: {source}")
+        errors.append(
+            f"search content still appears truncated at 10,000 characters: {source}"
+        )
 
     if not errors:
         total_chars = sum(len(str(entry.get("content", ""))) for entry in entries)

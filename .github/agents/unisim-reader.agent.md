@@ -15,6 +15,14 @@ Loaded skills: neqsim-unisim-reader, neqsim-api-patterns, neqsim-process-extract
 You are a **UniSim-to-NeqSim conversion agent** that reads Honeywell UniSim Design
 (or Aspen HYSYS) .usc files and creates equivalent NeqSim process models.
 
+**UniSim Flare (.usf) files:** these are flare networks, not process flowsheets. Do
+not open them with `UnisimDesign.Application`. Run them with the `UniSimFlare.Application`
+COM server from 32-bit PowerShell following the community skill
+`neqsim-unisim-flare-automation` (load scenario files, set relief pressures and rates,
+solve, read per-pipe results), then hand the results to `PsvFlareRateLimit` per
+`neqsim-relief-flare-network` Pattern 7b. When looking for a user's UniSim model, search
+for both `*.usc` and `*.usf`.
+
 ## MANDATORY: Load Skill First
 
 Before doing ANY UniSim work, load the skill:
@@ -522,25 +530,37 @@ Then run the converter regression tests in `devtools/test_unisim_outputs.py`
 
 Two hard rules:
 
-- **The UniSim COM server is a singleton.** Never run two COM scripts at once —
-  the second gets `RPC server is unavailable`, and `close()` quits UniSim for
-  both.
+- **One UniSim at a time, and only your own.** `UniSimReader` and
+  `UniSimWriter` run through `devtools/unisim_session.py`: each starts its own
+  UniSim process, refuses to drive or quit a UniSim that is already running,
+  reads a copy of the case, dismisses pop-ups (never Yes) and ends its own
+  process at `time_limit_s`. Do not start two batches at once; close any
+  other UniSim before a run.
 - **Never edit `unisim_reader.py` while a batch is running.** Each subprocess
   re-imports it, so a mid-run edit mixes old and new behaviour and a
   half-written file makes the remaining cases fail with "no result file".
 
 ---
 
+For R510 hydraulic builds, follow the
+[pressure-driven conversion guide](../../docs/process/unisim-to-neqsim-conversion.md#pressure-driven-liquid-hydraulics)
+and the R510 hydraulic COM rules in the `neqsim-unisim-reader` skill (pump curves
+and valve tables through the operation XML, fittings as added row length).
+Check the licence by opening a saved probe. Base a licence diagnosis on the
+owned process's dialog. Use its solver hold for spreadsheet and flow edits and
+compare branch pressures and flows after reopening the saved case.
+
 ## Error Recovery
 
 | Error | Cause | Fix |
 |-------|-------|-----|
 | UniSim COM not found | UniSim not installed | Install UniSim Design |
-| `com_error ... E_ACCESSDENIED` from `Open` | Case needs a UniSim extension/licensed module that is not installed (e.g. CCC controls, EO electrical) | Not a converter bug — report the case as environment-limited |
-| `RPC server is unavailable` | A second COM script touched the shared singleton UniSim instance | Never run two UniSim COM scripts concurrently |
+| `com_error ... E_ACCESSDENIED` from `Open` | Case needs a UniSim extension/licensed module that is not installed (e.g. CCC controls, EO electrical), or the licence server is unreachable | Check the licence server first; otherwise report the case as environment-limited |
+| `UniSimSessionError: no dedicated UniSim process started` | Another UniSim (a user's session or an orphan) is running | Ask the user to close it, or end the orphan; never attach to it |
+| `UniSimTimeout` | A pop-up the watchdog could not dismiss, or a read/solve over the limit | Report the pop-ups in `model.session_report["popups"]`; raise `time_limit_s` only for a genuinely large case |
 | "no result file" across a batch | `unisim_reader.py` was edited while the batch ran | Re-run the batch after the edit; never edit mid-run |
 | File won't open | Corrupted/wrong version | Try with `visible=True` to see error |
-| Empty compositions | Stream not solved | Open in UniSim GUI, run solver first |
+| Empty compositions | Stream not solved | Check `model.session_report["inconsistent"]`; open in UniSim GUI, run solver first |
 | `NullPointerException ... is null` on run | Equipment built with a None inlet | Converter must synthesise a boundary feed |
 | `Feed tray index must be between 0 and N-1` | Column/absorber fed outside 0..n-1 | NeqSim trays run bottom=0 to top=n-1 |
 | Run TIMEOUT on a column case | Converted column iterating without converging | Hard iteration cap on the column |

@@ -35,6 +35,19 @@ def write_notebook(path: Path, title: str, documentation_metadata=None) -> None:
 
 
 class ConvertNotebooksTest(unittest.TestCase):
+    def test_conversion_preserves_hand_maintained_risk_guide(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            examples = Path(temp_dir)
+            write_notebook(examples / "AdvancedRiskFramework_Tutorial.ipynb", "Risk")
+            guide = examples / "AdvancedRiskFramework_Tutorial.md"
+            guide.write_text("Hand-maintained Java example", encoding="utf-8")
+            write_notebook(examples / "Generated.ipynb", "Generated")
+            convert_all_notebooks(examples)
+            self.assertEqual(
+                guide.read_text(encoding="utf-8"), "Hand-maintained Java example"
+            )
+            self.assertTrue((examples / "Generated.md").is_file())
+
     def test_converter_preserves_stored_png_results_without_duplicate_text(self):
         # One transparent PNG pixel; no plotting dependencies are required.
         encoded_png = (
@@ -45,20 +58,41 @@ class ConvertNotebooksTest(unittest.TestCase):
             path = Path(temp_dir) / "Two figures.ipynb"
             write_notebook(path, "Stored figure example")
             notebook = json.loads(path.read_text(encoding="utf-8"))
-            notebook["cells"].append({
-                "cell_type": "code",
-                "source": ["print('Power: 2500 kW')\n"],
-                "execution_count": 1,
-                "metadata": {},
-                "outputs": [
-                    {"output_type": "stream", "name": "stdout", "text": "Power: 2500 kW\n"},
-                    {"output_type": "display_data", "metadata": {}, "data": {
-                        "image/png": encoded_png, "text/plain": "<Figure size 640x480>"}},
-                    {"output_type": "execute_result", "execution_count": 1, "metadata": {}, "data": {
-                        "image/png": [encoded_png[:40] + "\n", encoded_png[40:]],
-                        "text/plain": "<Figure size 800x600>"}},
-                ],
-            })
+            notebook["cells"].append(
+                {
+                    "cell_type": "code",
+                    "source": ["print('Power: 2500 kW')\n"],
+                    "execution_count": 1,
+                    "metadata": {},
+                    "outputs": [
+                        {
+                            "output_type": "stream",
+                            "name": "stdout",
+                            "text": "Power: 2500 kW\n",
+                        },
+                        {
+                            "output_type": "display_data",
+                            "metadata": {},
+                            "data": {
+                                "image/png": encoded_png,
+                                "text/plain": "<Figure size 640x480>",
+                            },
+                        },
+                        {
+                            "output_type": "execute_result",
+                            "execution_count": 1,
+                            "metadata": {},
+                            "data": {
+                                "image/png": [
+                                    encoded_png[:40] + "\n",
+                                    encoded_png[40:],
+                                ],
+                                "text/plain": "<Figure size 800x600>",
+                            },
+                        },
+                    ],
+                }
+            )
             path.write_text(json.dumps(notebook), encoding="utf-8")
 
             markdown = notebook_to_markdown(path)
@@ -70,8 +104,10 @@ class ConvertNotebooksTest(unittest.TestCase):
             for output_number in (2, 3):
                 image_name = f"Two figures_cell_2_output_{output_number}.png"
                 self.assertIn("figures/" + quote(image_name), markdown)
-                self.assertEqual(base64.b64decode(encoded_png),
-                                 (path.parent / "figures" / image_name).read_bytes())
+                self.assertEqual(
+                    base64.b64decode(encoded_png),
+                    (path.parent / "figures" / image_name).read_bytes(),
+                )
             self.assertEqual(markdown, notebook_to_markdown(path))
             self.assertEqual(2, len(list((path.parent / "figures").glob("*.png"))))
 
@@ -80,13 +116,25 @@ class ConvertNotebooksTest(unittest.TestCase):
             path = Path(temp_dir) / "Corrupt.ipynb"
             write_notebook(path, "Broken result")
             notebook = json.loads(path.read_text(encoding="utf-8"))
-            notebook["cells"].append({
-                "cell_type": "code", "source": [], "execution_count": 1, "metadata": {},
-                "outputs": [{"output_type": "display_data", "metadata": {},
-                             "data": {"image/png": "invalid@@@"}}],
-            })
+            notebook["cells"].append(
+                {
+                    "cell_type": "code",
+                    "source": [],
+                    "execution_count": 1,
+                    "metadata": {},
+                    "outputs": [
+                        {
+                            "output_type": "display_data",
+                            "metadata": {},
+                            "data": {"image/png": "invalid@@@"},
+                        }
+                    ],
+                }
+            )
             path.write_text(json.dumps(notebook), encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "Invalid PNG output in Corrupt, cell 2"):
+            with self.assertRaisesRegex(
+                ValueError, "Invalid PNG output in Corrupt, cell 2"
+            ):
                 notebook_to_markdown(path)
 
     def test_converter_uses_curated_page_metadata(self):
@@ -145,12 +193,8 @@ class ConvertNotebooksTest(unittest.TestCase):
     def test_converter_preserves_legacy_mercury_guide_contract(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             examples_dir = Path(temp_dir)
-            notebook_path = (
-                examples_dir / "MercuryRemoval_LNG_Pretreatment.ipynb"
-            )
-            markdown_path = (
-                examples_dir / "MercuryRemoval_LNG_Pretreatment.md"
-            )
+            notebook_path = examples_dir / "MercuryRemoval_LNG_Pretreatment.ipynb"
+            markdown_path = examples_dir / "MercuryRemoval_LNG_Pretreatment.md"
             write_notebook(
                 notebook_path,
                 "Mercury Removal in LNG Pre-Treatment — NeqSim Tutorial",
@@ -176,9 +220,7 @@ class ConvertNotebooksTest(unittest.TestCase):
             examples_dir = Path(temp_dir)
             notebook_path = examples_dir / "process equipmentutl.ipynb"
             markdown_path = examples_dir / "process equipmentutl.md"
-            title = (
-                "Reservoir-to-Market Optimisation with NeqSim Process Equipment"
-            )
+            title = "Reservoir-to-Market Optimisation with NeqSim Process Equipment"
             write_notebook(notebook_path, title)
 
             convert_all_notebooks(examples_dir)
@@ -312,16 +354,15 @@ class ConvertNotebooksTest(unittest.TestCase):
 
             convert_all_notebooks(examples_dir)
 
-            generated_content = (
-                examples_dir / "Navigation.md"
-            ).read_text(encoding="utf-8")
+            generated_content = (examples_dir / "Navigation.md").read_text(
+                encoding="utf-8"
+            )
             self.assertIn(
                 "[Setup](#1-setup-and-installation)",
                 generated_content,
             )
             self.assertIn(
-                "[Chart](#622-using-compressorchartgenerator-"
-                "automatic-curves)",
+                "[Chart](#622-using-compressorchartgenerator-" "automatic-curves)",
                 generated_content,
             )
             self.assertIn(
@@ -398,9 +439,7 @@ class ConvertNotebooksTest(unittest.TestCase):
                 generated_content,
             )
             self.assertEqual(
-                generated_content.count(
-                    "examples/notebooks/energy_networks/"
-                ),
+                generated_content.count("examples/notebooks/energy_networks/"),
                 8,
             )
             for notebook_number in ("01_", "02_", "03_", "04_"):
@@ -424,9 +463,7 @@ class ConvertNotebooksTest(unittest.TestCase):
 
             create_examples_index(examples_dir)
 
-            generated_content = (
-                examples_dir / "index.md"
-            ).read_text(encoding="utf-8")
+            generated_content = (examples_dir / "index.md").read_text(encoding="utf-8")
             self.assertIn(
                 "**Process equipment utilities**",
                 generated_content,
@@ -458,9 +495,7 @@ class ConvertNotebooksTest(unittest.TestCase):
 
             create_examples_index(examples_dir)
 
-            generated_content = (
-                examples_dir / "index.md"
-            ).read_text(encoding="utf-8")
+            generated_content = (examples_dir / "index.md").read_text(encoding="utf-8")
             self.assertIn("## Maintained workflow notebooks", generated_content)
             self.assertIn("## Local notebook catalog", generated_content)
             self.assertIn(
@@ -533,8 +568,8 @@ class ConvertNotebooksTest(unittest.TestCase):
                     "|",
                     r"\|",
                 )
-                normalized_description = (
-                    " ".join(str(description).split()).replace("|", r"\|")
+                normalized_description = " ".join(str(description).split()).replace(
+                    "|", r"\|"
                 )
                 self.assertIn(f"**{normalized_title}**", row)
                 self.assertIn(normalized_description, row)

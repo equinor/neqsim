@@ -4,10 +4,10 @@ import contextlib
 import csv
 import io
 import json
-from pathlib import Path
 import shutil
 import tempfile
 import unittest
+from pathlib import Path
 
 from summarize_huron_vidal_clone import summarize
 
@@ -22,16 +22,37 @@ class HuronVidalSummaryTest(unittest.TestCase):
         self.rounds = []
         self.states = []
         for sample in ("baseline-0", "candidate-1", "candidate-2", "baseline-3"):
-            cell = dict(eos="SRK", components="1", operation="phase", init="3", rule="4", sample=sample)
+            cell = dict(
+                eos="SRK",
+                components="1",
+                operation="phase",
+                init="3",
+                rule="4",
+                sample=sample,
+            )
             for round_id in range(3):
-                self.rounds.append(dict(cell, round=round_id, ns_per_op=100,
-                                        allocated_bytes_per_op=32, phases=1, max_balance=0, max_logfugacity=0))
-            self.states.append(dict(cell, phase="gas", component="methane", beta=1, x=1, logphi=0))
+                self.rounds.append(
+                    dict(
+                        cell,
+                        round=round_id,
+                        ns_per_op=100,
+                        allocated_bytes_per_op=32,
+                        phases=1,
+                        max_balance=0,
+                        max_logfugacity=0,
+                    )
+                )
+            self.states.append(
+                dict(cell, phase="gas", component="methane", beta=1, x=1, logphi=0)
+            )
         self.state_fields = list(self.states[0])
 
     def write(self):
         """Write fresh raw evidence after each controlled corruption."""
-        for name, rows in (("rounds.csv", self.rounds), ("rounds.csv.states.csv", self.states)):
+        for name, rows in (
+            ("rounds.csv", self.rounds),
+            ("rounds.csv.states.csv", self.states),
+        ):
             with (self.directory / name).open("w", newline="") as output:
                 fields = list(rows[0]) if rows else self.state_fields
                 writer = csv.DictWriter(output, fieldnames=fields)
@@ -43,7 +64,9 @@ class HuronVidalSummaryTest(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             summarize(self.directory, expected_cells=1, expected_rounds=3)
         result = json.loads((self.directory / "numerical-summary.json").read_text())
-        self.assertEqual((result["cells"], result["jvms"], result["raw_rounds"]), (1, 4, 12))
+        self.assertEqual(
+            (result["cells"], result["jvms"], result["raw_rounds"]), (1, 4, 12)
+        )
         with self.assertRaisesRegex(ValueError, "Incomplete matrix"):
             summarize(self.directory)
 
@@ -135,31 +158,51 @@ class HuronVidalSummaryTest(unittest.TestCase):
 
     def test_all_published_allocation_matrices_remain_supported(self):
         root = Path(__file__).resolve().parents[1]
-        fixture = root / "src/test/resources/neqsim/thermo/mixingrule/hv-allocation-performance"
-        configurations = [("", 64, 8), ("phase-quiet", 16, 16),
-                          ("clone-flash-quiet", 4, 16), ("clone-flash-pinned", 4, 16),
-                          ("identity-pinned", 1, 16)]
+        fixture = (
+            root
+            / "src/test/resources/neqsim/thermo/mixingrule/hv-allocation-performance"
+        )
+        configurations = [
+            ("", 64, 8),
+            ("phase-quiet", 16, 16),
+            ("clone-flash-quiet", 4, 16),
+            ("clone-flash-pinned", 4, 16),
+            ("identity-pinned", 1, 16),
+        ]
         for name, cells, rounds in configurations:
             with self.subTest(matrix=name or "full"):
                 for filename in ("rounds.csv.gz", "states.csv.gz"):
-                    shutil.copyfile(fixture / name / filename, self.directory / filename)
+                    shutil.copyfile(
+                        fixture / name / filename, self.directory / filename
+                    )
                 with contextlib.redirect_stdout(io.StringIO()):
                     summarize(self.directory, cells, rounds)
-                result = json.loads((self.directory / "numerical-summary.json").read_text())
+                result = json.loads(
+                    (self.directory / "numerical-summary.json").read_text()
+                )
                 self.assertEqual(result["jvms"], 4 * cells)
-                self.assertEqual(result["max_baseline_candidate_state_difference"],
-                                 dict(beta=0.0, x=0.0, logphi=0.0))
+                self.assertEqual(
+                    result["max_baseline_candidate_state_difference"],
+                    dict(beta=0.0, x=0.0, logphi=0.0),
+                )
 
     def test_original_published_default_matrix_remains_supported(self):
         root = Path(__file__).resolve().parents[1]
-        fixture = root / "src/test/resources/neqsim/thermo/mixingrule/hv-clone-performance"
+        fixture = (
+            root / "src/test/resources/neqsim/thermo/mixingrule/hv-clone-performance"
+        )
         for name in ("rounds.csv.gz", "states.csv.gz"):
             shutil.copyfile(fixture / name, self.directory / name)
         with contextlib.redirect_stdout(io.StringIO()):
             summarize(self.directory)
         result = json.loads((self.directory / "numerical-summary.json").read_text())
-        self.assertEqual((result["cells"], result["jvms"], result["raw_rounds"]), (64, 256, 2048))
-        self.assertEqual(result["max_baseline_candidate_state_difference"], dict(beta=0.0, x=0.0, logphi=0.0))
+        self.assertEqual(
+            (result["cells"], result["jvms"], result["raw_rounds"]), (64, 256, 2048)
+        )
+        self.assertEqual(
+            result["max_baseline_candidate_state_difference"],
+            dict(beta=0.0, x=0.0, logphi=0.0),
+        )
 
 
 if __name__ == "__main__":

@@ -2,12 +2,11 @@
 
 import copy
 import importlib.util
-from pathlib import Path
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-
 
 SPEC = importlib.util.spec_from_file_location(
     "hv_columns", Path(__file__).with_name("benchmark_huron_vidal_columns.py")
@@ -19,12 +18,23 @@ SPEC.loader.exec_module(BENCHMARK)
 def environment():
     """Return a complete bounded resume identity without requiring a Java installation."""
     return {
-        "protocol_version": 2, "base_sha": "base", "component_class_sha256": {"baseline": "a", "candidate": "b"},
-        "component_class_versions": {"baseline": 52, "candidate": 52}, "harness_class_sha256": "harness",
-        "classpath_sha256": "artifacts", "java": "JDK17", "matrix": [["SRK", 4, "flash", 3]],
-        "forks": 2, "warmup_batches": 30, "measurement_batches": 2, "cpu_affinity": None,
-        "jvm_options": ["-Xbatch"], "phase_iterations": {"4": 2000}, "flash_iterations": {"4": 20},
-        "platform": "mock-host", "host_sha256": "host-identity",
+        "protocol_version": 2,
+        "base_sha": "base",
+        "component_class_sha256": {"baseline": "a", "candidate": "b"},
+        "component_class_versions": {"baseline": 52, "candidate": 52},
+        "harness_class_sha256": "harness",
+        "classpath_sha256": "artifacts",
+        "java": "JDK17",
+        "matrix": [["SRK", 4, "flash", 3]],
+        "forks": 2,
+        "warmup_batches": 30,
+        "measurement_batches": 2,
+        "cpu_affinity": None,
+        "jvm_options": ["-Xbatch"],
+        "phase_iterations": {"4": 2000},
+        "flash_iterations": {"4": 20},
+        "platform": "mock-host",
+        "host_sha256": "host-identity",
     }
 
 
@@ -75,10 +85,20 @@ def receipts():
     summaries, rounds = [], []
     for fork in range(2):
         for arm in BENCHMARK.ARMS:
-            summaries.append({"fork": fork, "eos": "SRK", "components": 4, "operation": "flash", "init": 3,
-                              "arm": arm})
+            summaries.append(
+                {
+                    "fork": fork,
+                    "eos": "SRK",
+                    "components": 4,
+                    "operation": "flash",
+                    "init": 3,
+                    "arm": arm,
+                }
+            )
             for number in range(2):
-                rounds.append({"sample": f"f{fork}-SRK-4-flash-i3-{arm}", "round": number})
+                rounds.append(
+                    {"sample": f"f{fork}-SRK-4-flash-i3-{arm}", "round": number}
+                )
     return summaries, rounds
 
 
@@ -92,7 +112,10 @@ def test_complete_and_partial_receipts_are_distinct():
         BENCHMARK.validate_receipts(summaries[:-1], rounds, cells, 2, 2, complete=True)
 
 
-@pytest.mark.parametrize("corruption", ["missing_round", "duplicate_round", "duplicate_jvm", "outside_matrix"])
+@pytest.mark.parametrize(
+    "corruption",
+    ["missing_round", "duplicate_round", "duplicate_jvm", "outside_matrix"],
+)
 def test_resume_rejects_incomplete_duplicate_or_mislabeled_evidence(corruption):
     """Complete-receipt reuse cannot fill holes by duplicate rows or another scenario."""
     summaries, rounds = receipts()
@@ -123,7 +146,11 @@ def mock_runtime(tmp_path, monkeypatch):
     project = tmp_path / "project"
     for root in (project / "target/classes", project / "target/test-classes"):
         root.mkdir(parents=True)
-    harness = project / "target/test-classes" / Path(BENCHMARK.HARNESS.replace(".", "/") + ".class")
+    harness = (
+        project
+        / "target/test-classes"
+        / Path(BENCHMARK.HARNESS.replace(".", "/") + ".class")
+    )
     harness.parent.mkdir(parents=True)
     harness.write_bytes(b"harness")
     for variant in ("baseline", "candidate"):
@@ -135,11 +162,35 @@ def mock_runtime(tmp_path, monkeypatch):
     dependencies = tmp_path / "classpath.txt"
     dependencies.write_text(str(jar))
     output = tmp_path / "evidence"
-    argv = ["benchmark", "--project", str(project), "--baseline", str(tmp_path / "baseline"),
-            "--candidate", str(tmp_path / "candidate"), "--dependencies", str(dependencies),
-            "--output", str(output), "--base-sha", "frozen", "--forks", "2", "--warmups", "1",
-            "--rounds", "2", "--eos", "SRK", "--components", "4", "--operations", "phase",
-            "--initializations", "1"]
+    argv = [
+        "benchmark",
+        "--project",
+        str(project),
+        "--baseline",
+        str(tmp_path / "baseline"),
+        "--candidate",
+        str(tmp_path / "candidate"),
+        "--dependencies",
+        str(dependencies),
+        "--output",
+        str(output),
+        "--base-sha",
+        "frozen",
+        "--forks",
+        "2",
+        "--warmups",
+        "1",
+        "--rounds",
+        "2",
+        "--eos",
+        "SRK",
+        "--components",
+        "4",
+        "--operations",
+        "phase",
+        "--initializations",
+        "1",
+    ]
     calls = []
 
     def run(command, **kwargs):
@@ -147,14 +198,35 @@ def mock_runtime(tmp_path, monkeypatch):
             return SimpleNamespace(stderr="Mock JDK")
         label, path, eos, size, operation, init, rule, _, count, _ = command[-10:]
         calls.append(label)
-        BENCHMARK.write_csv(Path(path), [
-            {"sample": label, "round": number, "ns_per_op": 1, "checksum": 1,
-             "max_balance": 0, "max_logfugacity": 0} for number in range(int(count))
-        ])
-        BENCHMARK.write_csv(Path(path + ".states.csv"), [
-            {"sample": label, "eos": eos, "components": size, "operation": operation, "init": init,
-             "rule": rule, "phase": "gas", "x": 1}
-        ])
+        BENCHMARK.write_csv(
+            Path(path),
+            [
+                {
+                    "sample": label,
+                    "round": number,
+                    "ns_per_op": 1,
+                    "checksum": 1,
+                    "max_balance": 0,
+                    "max_logfugacity": 0,
+                }
+                for number in range(int(count))
+            ],
+        )
+        BENCHMARK.write_csv(
+            Path(path + ".states.csv"),
+            [
+                {
+                    "sample": label,
+                    "eos": eos,
+                    "components": size,
+                    "operation": operation,
+                    "init": init,
+                    "rule": rule,
+                    "phase": "gas",
+                    "x": 1,
+                }
+            ],
+        )
         return SimpleNamespace(returncode=0)
 
     monkeypatch.setattr(BENCHMARK.shutil, "which", lambda _: "mock-java")
@@ -164,7 +236,9 @@ def mock_runtime(tmp_path, monkeypatch):
     return SimpleNamespace(argv=argv, output=output, jar=jar, calls=calls)
 
 
-def test_orchestrator_completes_and_resumes_without_duplicate_jvms(mock_runtime, monkeypatch):
+def test_orchestrator_completes_and_resumes_without_duplicate_jvms(
+    mock_runtime, monkeypatch
+):
     """A complete mocked run must resume without repeating work or losing receipts."""
     import json
 
@@ -181,7 +255,9 @@ def test_orchestrator_completes_and_resumes_without_duplicate_jvms(mock_runtime,
 
 
 @pytest.mark.parametrize("changed", ["matrix", "dependency"])
-def test_cli_resume_rejects_changed_identity_before_starting_a_jvm(mock_runtime, monkeypatch, changed):
+def test_cli_resume_rejects_changed_identity_before_starting_a_jvm(
+    mock_runtime, monkeypatch, changed
+):
     """Reproduce the previously accepted matrix/dependency switch through the actual CLI path."""
     BENCHMARK.main()
     argv = mock_runtime.argv + ["--resume"]

@@ -14,7 +14,11 @@ public class SystemElectrolyteCPAstatoil extends SystemFurstElectrolyteEos {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Whether carbonate chemistry uses the molality-based reaction data. */
   private boolean useMolalCarbonateChemistry;
+
+  /** An isolated TP solver trial; the outer operation owns its endpoint validation. */
+  transient boolean reactiveMegFlashTrial;
 
   /**
    * Constructor for SystemElectrolyteCPAstatoil.

@@ -154,14 +154,41 @@ def title_band(ax, text):
 def cylinder(ax, x, y, w, h, fc=SKY, ec=TEAL, z=3):
     ax.add_patch(Rectangle((x, y), w, h, facecolor=fc, edgecolor="none", zorder=z))
     ax.add_patch(
-        Arc((x + w / 2, y + h), w, 0.9, theta1=0, theta2=360, edgecolor=ec, lw=1.6, zorder=z + 1)
+        Arc(
+            (x + w / 2, y + h),
+            w,
+            0.9,
+            theta1=0,
+            theta2=360,
+            edgecolor=ec,
+            lw=1.6,
+            zorder=z + 1,
+        )
     )
     ax.add_patch(Wedge((x + w / 2, y + h), w / 2, 0, 360, width=0.001, zorder=z))
     ax.add_patch(
-        Arc((x + w / 2, y + h), w, 0.9, theta1=180, theta2=360, edgecolor=ec, lw=1.6, zorder=z + 1)
+        Arc(
+            (x + w / 2, y + h),
+            w,
+            0.9,
+            theta1=180,
+            theta2=360,
+            edgecolor=ec,
+            lw=1.6,
+            zorder=z + 1,
+        )
     )
     ax.add_patch(
-        Arc((x + w / 2, y), w, 0.9, theta1=180, theta2=360, edgecolor=ec, lw=1.6, zorder=z + 1)
+        Arc(
+            (x + w / 2, y),
+            w,
+            0.9,
+            theta1=180,
+            theta2=360,
+            edgecolor=ec,
+            lw=1.6,
+            zorder=z + 1,
+        )
     )
     ax.plot([x, x], [y, y + h], color=ec, lw=1.6, zorder=z + 1)
     ax.plot([x + w, x + w], [y, y + h], color=ec, lw=1.6, zorder=z + 1)
@@ -171,7 +198,15 @@ def cylinder(ax, x, y, w, h, fc=SKY, ec=TEAL, z=3):
 def m_quickstart(ax):
     title_band(ax, "30-Minute Quickstart")
     # play triangle
-    ax.add_patch(Polygon([[2.4, 3.6], [2.4, 6.4], [4.6, 5.0]], closed=True, facecolor=ORANGE, edgecolor="none", zorder=3))
+    ax.add_patch(
+        Polygon(
+            [[2.4, 3.6], [2.4, 6.4], [4.6, 5.0]],
+            closed=True,
+            facecolor=ORANGE,
+            edgecolor="none",
+            zorder=3,
+        )
+    )
     steps = ["Install", "Build\nfluid", "Run\nprocess"]
     xs = [6.0, 9.2, 12.4]
     for i, (sx, lab) in enumerate(zip(xs, steps)):
@@ -185,10 +220,33 @@ def m_quickstart(ax):
 def m_intro(ax):
     title_band(ax, "Python meets NeqSim")
     box(ax, 2.2, 4.0, 3.2, 2.2, "Python", fc="#eaf2fb", ec=STEEL, tc=NAVY, fs=14)
-    box(ax, 10.6, 4.0, 3.2, 2.2, "NeqSim\n(Java)", fc="#eef6f3", ec=TEAL, tc=TEAL, fs=13)
+    box(
+        ax, 10.6, 4.0, 3.2, 2.2, "NeqSim\n(Java)", fc="#eef6f3", ec=TEAL, tc=TEAL, fs=13
+    )
     # bridge
-    ax.add_patch(FancyBboxPatch((5.8, 4.6), 4.4, 1.0, boxstyle="round,pad=0,rounding_size=0.25", facecolor=SAND, edgecolor=ORANGE, lw=1.6, zorder=3))
-    ax.text(8.0, 5.1, "jpype bridge", ha="center", va="center", fontsize=11, color=INK, weight="bold", zorder=4)
+    ax.add_patch(
+        FancyBboxPatch(
+            (5.8, 4.6),
+            4.4,
+            1.0,
+            boxstyle="round,pad=0,rounding_size=0.25",
+            facecolor=SAND,
+            edgecolor=ORANGE,
+            lw=1.6,
+            zorder=3,
+        )
+    )
+    ax.text(
+        8.0,
+        5.1,
+        "jpype bridge",
+        ha="center",
+        va="center",
+        fontsize=11,
+        color=INK,
+        weight="bold",
+        zorder=4,
+    )
     arrow(ax, 5.45, 5.1, 5.75, 5.1, color=NAVY)
     arrow(ax, 10.25, 5.1, 10.55, 5.1, color=NAVY)
     caption(ax, "Why drive a mature Java thermodynamics engine from Python")
@@ -196,7 +254,12 @@ def m_intro(ax):
 
 def m_architecture(ax):
     title_band(ax, "Layered Java Architecture")
-    layers = [("Thermodynamics", SKY), ("Physical properties", STEEL), ("Process equipment", TEAL), ("Process system", NAVY)]
+    layers = [
+        ("Thermodynamics", SKY),
+        ("Physical properties", STEEL),
+        ("Process equipment", TEAL),
+        ("Process system", NAVY),
+    ]
     for i, (lab, c) in enumerate(layers):
         y = 2.6 + i * 1.15
         box(ax, 4.4, y, 7.2, 1.0, lab, fc=c, ec=c, tc=WHITE, fs=12)
@@ -216,10 +279,41 @@ def m_package(ax):
 
 def m_java_access(ax):
     title_band(ax, "Direct Java Access")
-    box(ax, 2.2, 4.0, 3.4, 2.2, "import\njneqsim", fc="#eaf2fb", ec=STEEL, tc=NAVY, fs=12)
-    ax.add_patch(Polygon([[7.0, 3.6], [7.0, 6.6], [9.4, 5.1]], closed=True, facecolor=NAVY, edgecolor="none", zorder=3))
-    ax.text(7.55, 5.1, "JVM", ha="center", va="center", fontsize=10, color=WHITE, weight="bold", zorder=4)
-    box(ax, 10.4, 4.0, 3.4, 2.2, "Full\nJava API", fc="#eef6f3", ec=TEAL, tc=TEAL, fs=12)
+    box(
+        ax,
+        2.2,
+        4.0,
+        3.4,
+        2.2,
+        "import\njneqsim",
+        fc="#eaf2fb",
+        ec=STEEL,
+        tc=NAVY,
+        fs=12,
+    )
+    ax.add_patch(
+        Polygon(
+            [[7.0, 3.6], [7.0, 6.6], [9.4, 5.1]],
+            closed=True,
+            facecolor=NAVY,
+            edgecolor="none",
+            zorder=3,
+        )
+    )
+    ax.text(
+        7.55,
+        5.1,
+        "JVM",
+        ha="center",
+        va="center",
+        fontsize=10,
+        color=WHITE,
+        weight="bold",
+        zorder=4,
+    )
+    box(
+        ax, 10.4, 4.0, 3.4, 2.2, "Full\nJava API", fc="#eef6f3", ec=TEAL, tc=TEAL, fs=12
+    )
     arrow(ax, 5.6, 5.1, 6.9, 5.1)
     arrow(ax, 9.5, 5.1, 10.35, 5.1)
     caption(ax, "Complete control over every NeqSim class and method")
@@ -228,17 +322,45 @@ def m_java_access(ax):
 def m_fluid(ax):
     title_band(ax, "Fluid Creation")
     # beaker
-    ax.add_patch(Polygon([[6.4, 2.2], [9.6, 2.2], [9.2, 6.4], [6.8, 6.4]], closed=True, facecolor="none", edgecolor=TEAL, lw=2.0, zorder=3))
-    ax.add_patch(Polygon([[6.62, 3.0], [9.38, 3.0], [9.18, 5.2], [6.82, 5.2]], closed=True, facecolor="#dceefb", edgecolor="none", zorder=2))
+    ax.add_patch(
+        Polygon(
+            [[6.4, 2.2], [9.6, 2.2], [9.2, 6.4], [6.8, 6.4]],
+            closed=True,
+            facecolor="none",
+            edgecolor=TEAL,
+            lw=2.0,
+            zorder=3,
+        )
+    )
+    ax.add_patch(
+        Polygon(
+            [[6.62, 3.0], [9.38, 3.0], [9.18, 5.2], [6.82, 5.2]],
+            closed=True,
+            facecolor="#dceefb",
+            edgecolor="none",
+            zorder=2,
+        )
+    )
     import numpy as np
+
     rng = np.random.default_rng(7)
     for _ in range(16):
         cx = 6.9 + rng.random() * 2.1
         cy = 3.2 + rng.random() * 1.7
-        ax.add_patch(Circle((cx, cy), 0.12, facecolor=ORANGE if rng.random() > 0.5 else STEEL, edgecolor="none", zorder=4))
+        ax.add_patch(
+            Circle(
+                (cx, cy),
+                0.12,
+                facecolor=ORANGE if rng.random() > 0.5 else STEEL,
+                edgecolor="none",
+                zorder=4,
+            )
+        )
     box(ax, 1.6, 4.4, 3.0, 1.4, "components", fc=WHITE, ec=STEEL, tc=NAVY, fs=11)
     arrow(ax, 4.6, 5.1, 6.5, 4.6, color=NAVY)
-    box(ax, 11.4, 4.4, 3.2, 1.4, "EOS +\nmixing rule", fc=WHITE, ec=TEAL, tc=TEAL, fs=11)
+    box(
+        ax, 11.4, 4.4, 3.2, 1.4, "EOS +\nmixing rule", fc=WHITE, ec=TEAL, tc=TEAL, fs=11
+    )
     arrow(ax, 9.5, 4.6, 11.3, 5.1, color=NAVY)
     caption(ax, "Components, an equation of state, and a mixing rule")
 
@@ -246,20 +368,51 @@ def m_fluid(ax):
 def m_characterization(ax):
     title_band(ax, "Characterization & Plus Fractions")
     import numpy as np
+
     x = np.linspace(3.0, 13.0, 100)
     y = 2.8 + 2.8 * (1 - np.exp(-(x - 3.0) / 3.2))
     ax.plot(x, y, color=NAVY, lw=2.4, zorder=3)
     for cx in [4.2, 5.6, 7.0, 8.4]:
-        ax.plot([cx, cx], [2.8, 2.8 + 2.8 * (1 - np.exp(-(cx - 3.0) / 3.2))], color=STEEL, lw=1.4, zorder=2)
-        ax.add_patch(Circle((cx, 2.8), 0.13, facecolor=STEEL, edgecolor="none", zorder=4))
-    ax.add_patch(FancyBboxPatch((9.4, 2.8), 3.4, 2.4, boxstyle="round,pad=0,rounding_size=0.2", facecolor="#fbeee2", edgecolor=ORANGE, lw=1.6, zorder=2))
-    ax.text(11.1, 4.0, "C7+\nplus fraction", ha="center", va="center", fontsize=11, color=ORANGE, weight="bold", zorder=4)
+        ax.plot(
+            [cx, cx],
+            [2.8, 2.8 + 2.8 * (1 - np.exp(-(cx - 3.0) / 3.2))],
+            color=STEEL,
+            lw=1.4,
+            zorder=2,
+        )
+        ax.add_patch(
+            Circle((cx, 2.8), 0.13, facecolor=STEEL, edgecolor="none", zorder=4)
+        )
+    ax.add_patch(
+        FancyBboxPatch(
+            (9.4, 2.8),
+            3.4,
+            2.4,
+            boxstyle="round,pad=0,rounding_size=0.2",
+            facecolor="#fbeee2",
+            edgecolor=ORANGE,
+            lw=1.6,
+            zorder=2,
+        )
+    )
+    ax.text(
+        11.1,
+        4.0,
+        "C7+\nplus fraction",
+        ha="center",
+        va="center",
+        fontsize=11,
+        color=ORANGE,
+        weight="bold",
+        zorder=4,
+    )
     caption(ax, "Lumping the heavy tail into characterized pseudo-components")
 
 
 def m_pvt(ax):
     title_band(ax, "PVT Phase Behaviour")
     import numpy as np
+
     t = np.linspace(0, 2 * np.pi, 200)
     x = 8.0 + 3.6 * np.cos(t) * (0.7 + 0.3 * np.sin(t))
     y = 4.6 + 2.0 * np.sin(t)
@@ -275,15 +428,54 @@ def m_units(ax):
     title_band(ax, "Unit Operations")
     # separator (vessel)
     box(ax, 2.0, 3.6, 2.6, 2.4, "", fc="#eef6f3", ec=TEAL)
-    ax.text(3.3, 4.8, "Separator", ha="center", fontsize=10, color=TEAL, weight="bold", zorder=4)
+    ax.text(
+        3.3,
+        4.8,
+        "Separator",
+        ha="center",
+        fontsize=10,
+        color=TEAL,
+        weight="bold",
+        zorder=4,
+    )
     # valve (bowtie)
-    ax.add_patch(Polygon([[6.4, 4.0], [6.4, 5.8], [7.6, 4.9]], closed=True, facecolor=STEEL, edgecolor="none", zorder=3))
-    ax.add_patch(Polygon([[8.8, 4.0], [8.8, 5.8], [7.6, 4.9]], closed=True, facecolor=STEEL, edgecolor="none", zorder=3))
-    ax.text(7.6, 3.5, "Valve", ha="center", fontsize=10, color=NAVY, weight="bold", zorder=4)
+    ax.add_patch(
+        Polygon(
+            [[6.4, 4.0], [6.4, 5.8], [7.6, 4.9]],
+            closed=True,
+            facecolor=STEEL,
+            edgecolor="none",
+            zorder=3,
+        )
+    )
+    ax.add_patch(
+        Polygon(
+            [[8.8, 4.0], [8.8, 5.8], [7.6, 4.9]],
+            closed=True,
+            facecolor=STEEL,
+            edgecolor="none",
+            zorder=3,
+        )
+    )
+    ax.text(
+        7.6, 3.5, "Valve", ha="center", fontsize=10, color=NAVY, weight="bold", zorder=4
+    )
     # pump (circle)
-    ax.add_patch(Circle((11.8, 4.9), 1.1, facecolor="#eaf2fb", edgecolor=STEEL, lw=1.8, zorder=3))
-    ax.add_patch(Polygon([[11.8, 4.9], [12.9, 4.9], [11.8, 5.6]], closed=True, facecolor=NAVY, edgecolor="none", zorder=4))
-    ax.text(11.8, 3.5, "Pump", ha="center", fontsize=10, color=NAVY, weight="bold", zorder=4)
+    ax.add_patch(
+        Circle((11.8, 4.9), 1.1, facecolor="#eaf2fb", edgecolor=STEEL, lw=1.8, zorder=3)
+    )
+    ax.add_patch(
+        Polygon(
+            [[11.8, 4.9], [12.9, 4.9], [11.8, 5.6]],
+            closed=True,
+            facecolor=NAVY,
+            edgecolor="none",
+            zorder=4,
+        )
+    )
+    ax.text(
+        11.8, 3.5, "Pump", ha="center", fontsize=10, color=NAVY, weight="bold", zorder=4
+    )
     caption(ax, "Building blocks: separators, valves, pumps, exchangers")
 
 
@@ -319,6 +511,7 @@ def m_distill(ax):
 def m_dynamic(ax):
     title_band(ax, "Dynamic Process Simulation")
     import numpy as np
+
     x = np.linspace(2.2, 13.4, 200)
     y = 4.6 + 1.7 * (1 - np.exp(-(x - 2.2) / 1.6) * np.cos((x - 2.2) * 1.5))
     ax.plot(x, y, color=NAVY, lw=2.6, zorder=3)
@@ -330,7 +523,9 @@ def m_dynamic(ax):
 
 def m_automation(ax):
     title_band(ax, "Automation API & Plant Data")
-    box(ax, 5.8, 5.4, 4.4, 1.4, '"Unit.property"', fc="#eef6f3", ec=TEAL, tc=TEAL, fs=12)
+    box(
+        ax, 5.8, 5.4, 4.4, 1.4, '"Unit.property"', fc="#eef6f3", ec=TEAL, tc=TEAL, fs=12
+    )
     taps = ["read", "write", "evaluate"]
     xs = [2.4, 6.4, 10.4]
     for sx, lab in zip(xs, taps):
@@ -344,26 +539,61 @@ def m_automation(ax):
 def m_reporting(ax):
     title_band(ax, "Reporting & Visualization")
     # document
-    ax.add_patch(FancyBboxPatch((2.4, 2.6), 4.2, 4.0, boxstyle="round,pad=0,rounding_size=0.15", facecolor=WHITE, edgecolor=STEEL, lw=1.8, zorder=3))
+    ax.add_patch(
+        FancyBboxPatch(
+            (2.4, 2.6),
+            4.2,
+            4.0,
+            boxstyle="round,pad=0,rounding_size=0.15",
+            facecolor=WHITE,
+            edgecolor=STEEL,
+            lw=1.8,
+            zorder=3,
+        )
+    )
     for i in range(5):
-        ax.plot([2.9, 6.1], [5.9 - i * 0.55, 5.9 - i * 0.55], color=LINE, lw=1.6, zorder=4)
+        ax.plot(
+            [2.9, 6.1], [5.9 - i * 0.55, 5.9 - i * 0.55], color=LINE, lw=1.6, zorder=4
+        )
     # bar chart
-    import numpy as np
+
     heights = [1.2, 2.4, 1.8, 3.0]
     cols = [STEEL, ORANGE, SKY, NAVY]
     for i, (h, c) in enumerate(zip(heights, cols)):
-        ax.add_patch(Rectangle((8.6 + i * 1.3, 2.6), 1.0, h, facecolor=c, edgecolor="none", zorder=3))
+        ax.add_patch(
+            Rectangle(
+                (8.6 + i * 1.3, 2.6), 1.0, h, facecolor=c, edgecolor="none", zorder=3
+            )
+        )
     caption(ax, "Turning results into tables, figures, and JSON reports")
 
 
 def m_apis(ax):
     title_band(ax, "Web APIs & Operations Interfaces")
     # cloud
-    ax.add_patch(Circle((7.0, 5.6), 1.2, facecolor="#eaf2fb", edgecolor=STEEL, lw=1.6, zorder=3))
-    ax.add_patch(Circle((8.4, 5.9), 1.0, facecolor="#eaf2fb", edgecolor=STEEL, lw=1.6, zorder=3))
-    ax.add_patch(Circle((9.4, 5.5), 0.9, facecolor="#eaf2fb", edgecolor=STEEL, lw=1.6, zorder=3))
-    ax.add_patch(Rectangle((6.6, 4.9), 3.6, 0.9, facecolor="#eaf2fb", edgecolor="none", zorder=3))
-    ax.text(8.2, 5.5, "{ REST API }", ha="center", va="center", fontsize=11, color=NAVY, weight="bold", zorder=5)
+    ax.add_patch(
+        Circle((7.0, 5.6), 1.2, facecolor="#eaf2fb", edgecolor=STEEL, lw=1.6, zorder=3)
+    )
+    ax.add_patch(
+        Circle((8.4, 5.9), 1.0, facecolor="#eaf2fb", edgecolor=STEEL, lw=1.6, zorder=3)
+    )
+    ax.add_patch(
+        Circle((9.4, 5.5), 0.9, facecolor="#eaf2fb", edgecolor=STEEL, lw=1.6, zorder=3)
+    )
+    ax.add_patch(
+        Rectangle((6.6, 4.9), 3.6, 0.9, facecolor="#eaf2fb", edgecolor="none", zorder=3)
+    )
+    ax.text(
+        8.2,
+        5.5,
+        "{ REST API }",
+        ha="center",
+        va="center",
+        fontsize=11,
+        color=NAVY,
+        weight="bold",
+        zorder=5,
+    )
     box(ax, 2.0, 4.8, 2.8, 1.3, "client", fc=WHITE, ec=TEAL, tc=TEAL, fs=11)
     box(ax, 11.4, 4.8, 2.8, 1.3, "NeqSim", fc="#eef6f3", ec=TEAL, tc=TEAL, fs=11)
     arrow(ax, 4.8, 5.45, 6.0, 5.45)
@@ -374,9 +604,21 @@ def m_apis(ax):
 def m_compressor(ax):
     title_band(ax, "Compressors, Curves & Anti-Surge")
     # compressor trapezoid
-    ax.add_patch(Polygon([[2.2, 4.2], [4.6, 3.4], [4.6, 6.4], [2.2, 5.6]], closed=True, facecolor="#eef6f3", edgecolor=TEAL, lw=1.8, zorder=3))
-    ax.text(3.4, 4.9, "comp", ha="center", fontsize=10, color=TEAL, weight="bold", zorder=4)
+    ax.add_patch(
+        Polygon(
+            [[2.2, 4.2], [4.6, 3.4], [4.6, 6.4], [2.2, 5.6]],
+            closed=True,
+            facecolor="#eef6f3",
+            edgecolor=TEAL,
+            lw=1.8,
+            zorder=3,
+        )
+    )
+    ax.text(
+        3.4, 4.9, "comp", ha="center", fontsize=10, color=TEAL, weight="bold", zorder=4
+    )
     import numpy as np
+
     x = np.linspace(6.4, 13.2, 120)
     for k, c in [(0.0, SKY), (0.6, STEEL), (1.2, NAVY)]:
         y = 6.4 - 0.05 * (x - 6.4 + k) ** 2 + k * 0.2
@@ -392,22 +634,39 @@ def m_distill_deep(ax):
     for i in range(9):
         yy = 2.2 + i * 0.55
         ax.plot([6.5, 9.5], [yy, yy], color=TEAL, lw=1.0, zorder=4)
-        ax.add_patch(Circle((8.0, yy + 0.05), 0.06, facecolor=STEEL, edgecolor="none", zorder=5))
+        ax.add_patch(
+            Circle((8.0, yy + 0.05), 0.06, facecolor=STEEL, edgecolor="none", zorder=5)
+        )
     arrow(ax, 9.6, 7.0, 11.2, 7.0, color=NAVY)
     arrow(ax, 11.2, 6.3, 9.6, 6.0, color=STEEL)  # reflux
     ax.text(12.0, 7.0, "distillate", fontsize=9, color=NAVY, zorder=4)
-    ax.text(2.6, 4.4, "specs &\nsolvers", ha="center", fontsize=11, color=TEAL, weight="bold", zorder=4)
+    ax.text(
+        2.6,
+        4.4,
+        "specs &\nsolvers",
+        ha="center",
+        fontsize=11,
+        color=TEAL,
+        weight="bold",
+        zorder=4,
+    )
     caption(ax, "Stage-by-stage equilibrium with specifications and solvers")
 
 
 def m_advanced(ax):
     title_band(ax, "Advanced & Custom Equipment")
     # gear-like
-    ax.add_patch(Circle((3.6, 5.0), 1.2, facecolor="#eef6f3", edgecolor=TEAL, lw=1.8, zorder=3))
-    ax.add_patch(Circle((3.6, 5.0), 0.45, facecolor=PAPER, edgecolor=TEAL, lw=1.4, zorder=4))
+    ax.add_patch(
+        Circle((3.6, 5.0), 1.2, facecolor="#eef6f3", edgecolor=TEAL, lw=1.8, zorder=3)
+    )
+    ax.add_patch(
+        Circle((3.6, 5.0), 0.45, facecolor=PAPER, edgecolor=TEAL, lw=1.4, zorder=4)
+    )
     box(ax, 6.4, 4.0, 3.2, 2.0, "custom\nunit", fc=WHITE, ec=STEEL, tc=NAVY, fs=11)
     cylinder(ax, 11.2, 3.6, 2.6, 2.4, fc="#eaf2fb", ec=STEEL)
-    ax.text(12.5, 4.7, "DB", ha="center", fontsize=11, color=NAVY, weight="bold", zorder=6)
+    ax.text(
+        12.5, 4.7, "DB", ha="center", fontsize=11, color=NAVY, weight="bold", zorder=6
+    )
     arrow(ax, 4.85, 5.0, 6.35, 5.0)
     arrow(ax, 9.6, 5.0, 11.15, 5.0)
     caption(ax, "Extending NeqSim with new units and parameter databases")
@@ -416,6 +675,7 @@ def m_advanced(ax):
 def m_optimization(ax):
     title_band(ax, "Process Optimization")
     import numpy as np
+
     xs = np.linspace(3.0, 13.0, 60)
     ys = np.linspace(2.4, 7.0, 40)
     X, Y = np.meshgrid(xs, ys)
@@ -433,7 +693,9 @@ def m_optimization(ax):
 def m_offshore(ax):
     title_band(ax, "Integrated Offshore Process Model")
     # platform deck
-    ax.add_patch(Rectangle((2.0, 5.6), 12.0, 0.5, facecolor=NAVY, edgecolor="none", zorder=3))
+    ax.add_patch(
+        Rectangle((2.0, 5.6), 12.0, 0.5, facecolor=NAVY, edgecolor="none", zorder=3)
+    )
     for lx in [3.0, 7.5, 12.5]:
         ax.plot([lx, lx], [2.4, 5.6], color=NAVY, lw=2.2, zorder=2)
     ax.plot([2.0, 14.0], [2.4, 2.4], color=SKY, lw=2.0, zorder=1)
@@ -452,11 +714,48 @@ def m_colab(ax):
     title_band(ax, "Learning from the Colab Notebooks")
     for i in range(3):
         y = 5.4 - i * 1.5
-        ax.add_patch(FancyBboxPatch((3.0, y), 1.2, 1.1, boxstyle="round,pad=0,rounding_size=0.12", facecolor=ORANGE if i == 0 else "#eaf2fb", edgecolor=STEEL, lw=1.4, zorder=3))
-        ax.text(3.6, y + 0.55, "[ ]", ha="center", va="center", fontsize=11, color=NAVY, zorder=4)
-        ax.add_patch(FancyBboxPatch((4.6, y), 8.4, 1.1, boxstyle="round,pad=0,rounding_size=0.1", facecolor=WHITE, edgecolor=LINE, lw=1.2, zorder=3))
+        ax.add_patch(
+            FancyBboxPatch(
+                (3.0, y),
+                1.2,
+                1.1,
+                boxstyle="round,pad=0,rounding_size=0.12",
+                facecolor=ORANGE if i == 0 else "#eaf2fb",
+                edgecolor=STEEL,
+                lw=1.4,
+                zorder=3,
+            )
+        )
+        ax.text(
+            3.6,
+            y + 0.55,
+            "[ ]",
+            ha="center",
+            va="center",
+            fontsize=11,
+            color=NAVY,
+            zorder=4,
+        )
+        ax.add_patch(
+            FancyBboxPatch(
+                (4.6, y),
+                8.4,
+                1.1,
+                boxstyle="round,pad=0,rounding_size=0.1",
+                facecolor=WHITE,
+                edgecolor=LINE,
+                lw=1.2,
+                zorder=3,
+            )
+        )
         for j in range(3):
-            ax.plot([5.0, 12.4], [y + 0.78 - j * 0.3, y + 0.78 - j * 0.3], color=LINE, lw=1.2, zorder=4)
+            ax.plot(
+                [5.0, 12.4],
+                [y + 0.78 - j * 0.3, y + 0.78 - j * 0.3],
+                color=LINE,
+                lw=1.2,
+                zorder=4,
+            )
     caption(ax, "Runnable notebooks as a guided tour of NeqSim")
 
 

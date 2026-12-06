@@ -6,6 +6,7 @@ Covers the two guarantees that make the quality gate meaningful:
   * the canonical report generator can be pointed at any task folder, so a fix
     in devtools reaches tasks that vendored an older generator.
 """
+
 import json
 import os
 import subprocess
@@ -31,7 +32,8 @@ def _write_task(root, results):
 def _run_validator(task, *extra):
     return subprocess.run(
         [sys.executable, VALIDATOR, str(task)] + list(extra),
-        capture_output=True, text=True,
+        capture_output=True,
+        text=True,
     )
 
 
@@ -71,8 +73,8 @@ def test_enterprise_gate_accepts_benchmarked_task(tmp_path):
 
 def _waive(task, *gates):
     """Write a study_config.yaml that skips the named quality gates."""
-    lines = ["study:", "  title: \"Waiver test\"", "quality_gates:"]
-    lines.extend("  {}: skip".format(gate) for gate in gates)
+    lines = ["study:", '  title: "Waiver test"', "quality_gates:"]
+    lines.extend(f"  {gate}: skip" for gate in gates)
     (task / "study_config.yaml").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -107,7 +109,8 @@ def test_auto_gate_is_not_treated_as_a_waiver(tmp_path):
     """Only an explicit `skip` waives a gate; `auto` leaves it in force."""
     task = _write_task(tmp_path, BASE_RESULTS)
     (task / "study_config.yaml").write_text(
-        "quality_gates:\n  benchmark_validation: auto\n", encoding="utf-8")
+        "quality_gates:\n  benchmark_validation: auto\n", encoding="utf-8"
+    )
 
     strict = _run_validator(task, "--enterprise-gate")
     assert strict.returncode == 1
@@ -140,7 +143,8 @@ def test_enterprise_gate_skips_quick_tasks(tmp_path):
 def test_report_command_rejects_non_task_folder(tmp_path):
     proc = subprocess.run(
         [sys.executable, CLI, "report", str(tmp_path)],
-        capture_output=True, text=True,
+        capture_output=True,
+        text=True,
     )
     assert proc.returncode == 2
     assert "does not look like a task folder" in proc.stdout
@@ -159,7 +163,8 @@ def test_report_command_generates_into_external_task_folder(tmp_path):
 
     proc = subprocess.run(
         [sys.executable, CLI, "report", str(task), "--no-template"],
-        capture_output=True, text=True,
+        capture_output=True,
+        text=True,
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
     # File names follow the report title, which here comes from the folder name.

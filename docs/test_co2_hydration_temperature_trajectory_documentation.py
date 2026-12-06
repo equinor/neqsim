@@ -1,8 +1,7 @@
 """Contracts for the qualified aqueous CO2 hydration temperature-trajectory guide."""
 
-from pathlib import Path
 import unittest
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/chemicalreactions/co2_hydration_temperature_trajectory.md"

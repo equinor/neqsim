@@ -8,10 +8,8 @@ import java.io.Writer;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
-
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-
 import neqsim.thermo.ThermodynamicConstantsInterface;
 import neqsim.thermo.phase.PhaseEosInterface;
 import neqsim.thermo.phase.PhaseInterface;
@@ -1054,7 +1052,11 @@ public class OLGApropertyTableGeneratorWaterKeywordFormat extends neqsim.thermod
         / (thermoSystem.getTotalNumberOfMoles() * thermoSystem.getMolarMass());
   }
 
-  /** {@inheritDoc} */
+  /**
+   * {@inheritDoc}
+   *
+   * @throws RuntimeException if a flash at a grid point fails
+   */
   @Override
   public void run() {
     logger.info("Start creating arrays");
@@ -1090,12 +1092,8 @@ public class OLGApropertyTableGeneratorWaterKeywordFormat extends neqsim.thermod
       thermoSystem.setPressure(pressures[i]);
       for (int j = 0; j < temperatures.length; j++) {
         thermoSystem.setTemperature(temperatures[j]);
-        try {
-          thermoOps.TPflash();
-        } catch (Exception ex) {
-          logger.error(ex.getMessage(), ex);
-        }
-        thermoSystem.init(3);
+        thermoOps.TPflash();
+        thermoSystem.init(2);
         thermoSystem.initPhysicalProperties();
         /*
          * ROG[i][j] = thermoSystem.getPhase(0).getPhysicalProperties().getDensity(); ROL[i][j] =

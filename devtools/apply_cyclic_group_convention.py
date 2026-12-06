@@ -37,7 +37,15 @@ SUBGROUP_COLUMNS = 140
 
 # Carbon and hydrogen contributed by each subgroup, used to prove the rewrite
 # conserves the molecular formula.
-ATOMS = {1: (1, 3), 2: (1, 2), 3: (1, 1), 4: (1, 0), 136: (1, 2), 137: (1, 1), 138: (1, 0)}
+ATOMS = {
+    1: (1, 3),
+    2: (1, 2),
+    3: (1, 1),
+    4: (1, 0),
+    136: (1, 2),
+    137: (1, 1),
+    138: (1, 0),
+}
 
 # name -> corrected assignment. Ring atoms use 136/137/138, substituents keep 1/2/3/4.
 CORRECTED = {
@@ -128,7 +136,7 @@ def main() -> None:
     print(f"naphthene rows to correct: {len(changes)}")
     print(f"{'component':<24}{'C':>3}{'H':>4}  {'before':<32}{'after'}")
     for name, existing, corrected, (carbon, hydrogen) in changes:
-        print(f"{name:<24}{carbon:>3}{hydrogen:>4}  {str(existing):<32}{corrected}")
+        print(f"{name:<24}{carbon:>3}{hydrogen:>4}  {existing!s:<32}{corrected}")
 
     if args.check or not changes:
         return
@@ -150,13 +158,19 @@ def main() -> None:
             counts[subgroup - 1] = str(count)
         lines[index] = ",".join(fields[:4] + counts)
 
-    TABLE.write_bytes(("\n".join(lines) + ("\n" if trailing_newline else "")).encode("utf-8"))
+    TABLE.write_bytes(
+        ("\n".join(lines) + ("\n" if trailing_newline else "")).encode("utf-8")
+    )
 
     with TABLE.open(newline="", encoding="utf-8") as handle:
-        written = {row["Name"].strip(): assignment_of(row) for row in csv.DictReader(handle)}
+        written = {
+            row["Name"].strip(): assignment_of(row) for row in csv.DictReader(handle)
+        }
     for name, corrected in corrected_by_name.items():
         if written[name] != corrected:
-            raise AssertionError(f"{name} read back as {written[name]}, expected {corrected}")
+            raise AssertionError(
+                f"{name} read back as {written[name]}, expected {corrected}"
+            )
     print(f"\nwrote and verified {len(changes)} rows")
 
 

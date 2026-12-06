@@ -44,6 +44,8 @@ identity, version and diagnostics with every frame:
 | Model | Intended use | Required behavior |
 |---|---|---|
 | `HomogeneousEquilibriumReleaseModel` | Short-opening equilibrium gas, liquid and flashing calculations. | EOS/flash closure is strict; unsupported phase physics and failed required properties return no numeric payload. |
+| `EquilibriumSolidCo2ReleaseModel` | Pure-CO2 choked short opening with an equilibrium gas/dry-ice ambient station below the CO2 triple pressure. | Delegates only the solid-free restriction rate to HEM and requires that boundary to remain choked. Resolves an isentropic, zero-slip gas/solid ambient state; mixtures, solid at the restriction and transport/deposition physics fail closed or remain outside scope. |
+| `EquilibriumSelectedSolidReleaseModel` | Water-free mixture with one explicitly selected pure solid at the equilibrium ambient station. | Requires a caller-declared solid-free restriction pressure where HEM remains choked and clear. Resolves phase/component fractions at the receiving pressure; discontinuous entropy/carrier roots, water, another stable solid and solid restriction flow fail closed. |
 | `SlipCorrectedHomogeneousEquilibriumReleaseModel` | Short-opening gas/liquid flow with equilibrium thermodynamics and caller-declared velocity slip. | Requires exactly one gas and one liquid phase at the opening, exposes phase densities and velocities, and closes phase area and kinetic energy. It does not infer a slip or entrainment correlation. |
 | `DriftFluxHomogeneousEquilibriumReleaseModel` | Vertical-upward, short-opening gas/liquid screening with equilibrium thermodynamics and predictive slip. | Solves Zuber-Findlay/Harmathy drift flux together with phase-area and kinetic-energy closure. Exactly one gas and one liquid phase, caller-declared positive interfacial tension and gas area fraction at most 0.80 are required. |
 | `FiniteRateDriftFluxReleaseModel` | Sensitivity screening for delayed gas/liquid phase-split response at a vertical short opening. | Applies an exact first-order relaxation between upstream and equilibrium phase mass fractions, then solves the bounded drift-flux closure. Relaxation time, residence time, surface tension and parameter provenance are mandatory. |
@@ -476,6 +478,23 @@ spatial/CFL refinement receipts. Optional boundaries cover a finite rigid well-m
 vessel and prescribed constant-$U$, finite-capacitance, lumped-cylinder or two-node radial wall
 sensitivities with explicit energy accounting.
 
+The two-node cylindrical wall can instead predict its local gas-side film coefficient from each
+cell's recovered EOS density, heat capacity, viscosity and thermal conductivity. The bounded
+smooth-tube model uses the fully developed constant-wall-temperature laminar limit,
+$Nu_D=3.66$, a continuous transition from $Re_D=2300$ to 3000, and the Gnielinski relation
+
+$$Nu_D=\frac{(f/8)(Re_D-1000)Pr}{1+12.7\sqrt{f/8}(Pr^{2/3}-1)},\qquad
+f=(0.79\ln Re_D-1.64)^{-2},\qquad h_i=Nu_D k/D.$$
+
+The implementation fails closed above $Re_D=5\times10^6$ or outside
+$0.5\leq Pr\leq2000$. Provenance retains the correlation identity and the cell-wise ranges of
+$Re_D$, $Pr$ and inner-area $h_i$; the conservative wall transaction converts $h_i$ to the outer
+wall area basis. This opt-in path initializes transport properties only when selected. It assumes
+a smooth circular tube and fully developed forced convection. It does not model entrance effects,
+roughness, natural convection, multiphase/solid-bearing flow or an external fire, ambient, soil or
+seawater correlation. The reference is V. Gnielinski, *International Chemical Engineering* 16(2),
+359--368 (1976).
+
 `TwoSidedRealGasPipeRupture` divides an initially uniform finite pipe at an interior rupture plane
 and creates two independently conservative `RealGasPipeDecompression` branches. Cell counts are
 allocated in proportion to branch length while retaining at least eight cells per branch. The
@@ -546,6 +565,83 @@ always invalidate the calculation. No ideal-gas property defaults or replacement
 For upstream pressure at or below back pressure, the result is valid zero forward flow, with
 `NO_FORWARD_FLOW`; there is no ambient-expanded station and no reverse-flow calculation.
 
+## Pure-CO2 equilibrium dry-ice ambient expansion
+
+`EquilibriumSolidCo2ReleaseModel` is a separate opt-in model for a narrow boundary that the
+ordinary HEM deliberately rejects. It accepts pure CO2, a short opening, receiving pressure below
+the CO2 triple pressure, and a solid-free choked restriction. The model evaluates HEM at
+$1.02p_{triple}$ and accepts the rate only when the restriction remains choked, so the auxiliary
+pressure cannot determine the mass flow. The ordinary `HomogeneousEquilibriumReleaseModel`
+continues to return `UNSUPPORTED`/`SOLID_RISK` for the same ambient path.
+
+At receiving pressure $p_b$, the model solves the NeqSim CO2 sublimation-pressure correlation for
+$T_{sub}$. The sublimation enthalpy is derived from its Clausius--Clapeyron slope,
+
+$$h_{sub}=\frac{RT_{sub}^2}{M p_{sat}}\frac{dp_{sat}}{dT},$$
+
+where $R$ is in J/(mol K), $M$ in kg/mol and consistent pressure units cancel in the derivative
+ratio. With gas entropy $s_g$ and gas enthalpy $h_g$ at $(p_b,T_{sub})$, the dry-ice entropy and
+isentropic gas mass fraction are
+
+$$s_s=s_g-\frac{h_{sub}}{T_{sub}},\qquad
+y_g=\frac{s_0-s_s}{s_g-s_s},\qquad y_s=1-y_g.$$
+
+The ambient mixture enthalpy and velocity close the upstream stagnation energy,
+
+$$h_{mix}=h_g-y_s h_{sub},\qquad
+u=\sqrt{2(h_0-h_{mix})}.$$
+
+The immutable ambient snapshot reports explicit `GAS` and `SOLID` mass fractions, pure-CO2
+component fractions in each phase, phase densities, SI quantities and model/evidence provenance.
+Mixture density is the mass-fraction-weighted harmonic density. The Hammer cases at 101325 Pa
+resolve 194.654 K, predicted dry-ice mass fractions from 0.4096 to 0.4159 and ambient velocities
+from about 373 to 381 m/s while closing entropy and stagnation energy. These solid fractions were
+not measured in the source experiment.
+
+This is an equilibrium thermodynamic ambient adapter, not a solid-flow or dispersion
+qualification. It assumes one common temperature and zero gas/solid slip and does not model
+particle size, nucleation, deposition, shocks, atmospheric mixing, dry ice inside the restriction
+or mixtures. Results remain `UNQUALIFIED`; use the reported gas/solid station only inside this
+declared applicability boundary.
+
+## Selected-solid mixture ambient expansion
+
+`EquilibriumSelectedSolidReleaseModel(solidComponentName,
+solidFreeRestrictionPressurePa)` extends the same separation between restriction-rate physics and
+ambient thermodynamics to a bounded mixture case. The component and restriction pressure are
+explicit caller decisions; the model does not infer either from a failed HEM result. HEM is first
+evaluated at the declared absolute restriction pressure. The adapter proceeds only when that path
+is numerically usable, solid-free and choked, so the lower receiving pressure cannot change the
+accepted rate.
+
+At the receiving pressure, selected-component TP-solid flashes scan from 0.25 times the selected
+component triple-point temperature to the triple point. Temperature bisection is allowed only
+inside adjacent successfully evaluated points that bracket the upstream specific entropy. The
+accepted residual is at most the larger of 0.1 J/(kg K) and $10^{-4}|s_0|$. This explicit tolerance
+reflects the resolution of the selected-solid phase-fraction solve; it is retained in the result
+diagnostics. A discontinuous carrier root or an unclosed phase/component basis returns
+`INVALID`. A scan that finds no continuous entropy bracket returns `UNSUPPORTED`. Both
+statuses provide no stations or rate.
+
+The resolved EOS state supplies the complete ambient phase mass fractions, phase component mass
+fractions and phase densities. Velocity follows from upstream stagnation enthalpy. The model then
+checks every other database component independently and refuses a second stable pure solid. Water
+is outside scope because ice/hydrate coexistence is not represented.
+
+Repository analytical-closure evidence covers methane/CO2 feeds at 300 K and 60 bara with 40--90
+mol% CO2, a 15 bara declared restriction boundary and 1--3 bara selected receiving pressures. Six
+resolved cases produce 0.7136--0.9349 kg/s, 111.69--130.96 K and 0.6465--0.9611 modeled solid mass
+fraction. The maximum absolute entropy residual is 0.0844 J/(kg K); stagnation-energy residual is
+at most $5.9\times10^{-11}$ J/kg. A separate 50 mol% pressure sweep retains the same choked rate,
+while the 70 and 90 mol% cases at 1.5 bara both return `INVALID` with no stations or release
+rate. The 90 mol% case can report either a missing carrier-root bracket during a TP-solid flash
+or an entropy residual outside tolerance, depending on the Java runtime.
+
+These results test conservation and numerical boundaries only. No mixture solid-fraction,
+particle-size, particle-slip, nucleation, deposition or transport data are available, and no solid
+is accepted at the restriction. The model remains `UNQUALIFIED` and is not a solid-flow or
+dispersion qualification.
+
 ## Applicability and evidence
 
 | Case | Behavior |
@@ -554,6 +650,8 @@ For upstream pressure at or below back pressure, the result is valid zero forwar
 | Flashing hydrocarbon liquid | Supports equilibrium phase redistribution with zero slip. |
 | Forced phases, reactions, solid or hydrate checking enabled | `UNSUPPORTED`. |
 | Mixture-specific equilibrium solid or hydrate risk at a resolved station | `UNSUPPORTED`; a separately assessed solid-capable model is required. |
+| Pure CO2, solid-free choked short opening, receiving pressure below the CO2 triple pressure | Select `EquilibriumSolidCo2ReleaseModel` for the bounded equilibrium gas/dry-ice ambient station. |
+| Water-free mixture, one selected pure solid and a declared solid-free choked restriction boundary | Select `EquilibriumSelectedSolidReleaseModel`; unresolved entropy/carrier roots and any second solid fail closed. |
 | Required solid or hydrate assessment cannot resolve | `INVALID`; absence of risk is never inferred from a failed check. |
 | Full-bore calorically perfect gas pipe with specified constant Darcy friction | Select `IdealGasFannoPipeReleaseModel`; outside HEM physics. |
 | Full-bore single-equilibrium-gas pipe requiring EOS departure | Select `RealGasFannoPipeReleaseModel`; phase appearance fails closed. |
@@ -573,6 +671,14 @@ These are applicability controls, not solid-bearing release physics or experimen
 qualification. Candidate screening is limited by the component data and hydrate model available
 to the selected NeqSim thermodynamic system. Turning off solid checks on the caller does not
 disable the defensive assessment or establish absence of solids outside the checked stations.
+The selected-component flash conserves non-solid component inventory when precipitation collapses
+the fluid split to one carrier phase, including defensive clones of initialized process states.
+It searches gas and liquid cubic-EOS roots independently and pins the selected root during each
+fugacity trial. The methane/CO2 case at 180 K and 2 bara therefore returns a conservative
+`SOLID_RISK` assessment instead of crossing discontinuously to a metastable liquid root; nearby
+pressure/temperature regressions retain fugacity and component closure. A case with no continuous
+bracket on either root still fails closed. This removes an initialization-path-dependent screening
+defect; it does not add mixture-solid source physics or make a solid-bearing release result usable.
 
 The HEM manifest also retains one independent experimental accuracy case without converting it
 into qualification. Table 1 of Witlox et al., *Journal of Hazardous Materials* 142 (2007)
@@ -615,8 +721,12 @@ six cases the mean absolute relative error is 19.39%, the
 signed bias is +9.86%, the relative RMSE is 21.19%, and the maximum absolute error is 34.26%. Only
 one of six predictions is inside the reported experimental uncertainty; the largest deviation is
 10.27 reported uncertainty intervals. These results are independent accuracy evidence and a clear
-model limitation, not calibration or qualification. The live ambient path remains fail-closed and
-solid-capable physics plus accountable domain review are still required.
+model limitation, not calibration or qualification. The separate opt-in
+`EquilibriumSolidCo2ReleaseModel` now exports schema-valid gas/dry-ice ambient stations for these
+pure-CO2 cases without changing the rate error. Its predicted 40.96--41.59% dry-ice fractions are
+analytical closure results rather than measured validation evidence. Mixture solids, restriction
+solids, particle transport/deposition, rate-error resolution and accountable domain review remain
+required.
 
 Richardson et al., *Process Safety and Environmental Protection* 84(B1) (2006) 40--53,
 DOI `10.1205/psep.04298`, report measured rates for well-mixed natural-gas/commercial-propane
@@ -725,6 +835,46 @@ This is a first-order, one-sided, calorically perfect single-gas model. It exclu
 evolution, pipe elasticity, heat transfer, an upstream vessel, two-sided rupture, phase change,
 non-equilibrium multiphase flow and solids. Its evidence is numerical/conservative and remains
 `UNQUALIFIED`; it is not an experimental dense-gas validation.
+
+## Accountable qualification decisions
+
+`ReleaseModelEvidence` records applicability, limitations and validation references, but evidence
+does not approve its own model. `ReleaseQualificationDecision` is a separate immutable audit
+artifact for an accountable engineering decision. The default factory is deliberately fail closed:
+
+```java
+ReleaseQualificationDecision decision =
+    ReleaseQualificationDecision.unqualified(
+        model.getEvidence(),
+        Arrays.asList(
+            "INDEPENDENT_DOMAIN_REVIEW",
+            "EXPERIMENTAL_VALIDATION"));
+```
+
+The resulting JSON uses
+`urn:neqsim:schema:safety-release-qualification:v1`, carries the evidence-manifest identity,
+declared applicability, retained limitations and pending actions, and includes a deterministic
+SHA-256 fingerprint. Its bundled schema is
+`schema/release-qualification.schema.json`.
+
+A reviewed `QUALIFIED_FOR_SCOPE` decision requires all of the following:
+
+- a reviewer identity and organization;
+- an accountable owner identity different from the reviewer;
+- an explicit independent-review attestation;
+- a nonempty applicability subset already declared by the evidence manifest;
+- reviewed evidence identifiers already present in the manifest;
+- at least one reviewed record marked as independently produced;
+- a durable decision reference and UTC review timestamp.
+
+`REJECTED` retains the reviewed evidence and accountable identities without creating a qualified
+scope. An unqualified decision cannot contain reviewer fields, reviewed applicability or evidence
+identifiers. `verifyEnvelope` checks the version, fingerprint and these fail-closed invariants.
+
+The class cannot establish that a reviewer is competent, independent or authorized. Those are
+governance facts that must be supported by the referenced review. Software checks, publication
+references, successful calculations and CI remain insufficient to create qualification. Current
+built-in NeqSim release models remain `UNQUALIFIED`.
 
 ## Compatibility and extension
 

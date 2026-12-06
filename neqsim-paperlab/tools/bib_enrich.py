@@ -21,11 +21,11 @@ Usage
     python paperflow.py book-enrich-bib books/<book_dir>
     python paperflow.py book-enrich-bib books/<book_dir> --in-place --min-score 80
 """
+
 from __future__ import annotations
 
 import json
 import re
-import sys
 import time
 import urllib.error
 import urllib.parse
@@ -69,14 +69,16 @@ def _parse_bib(path: Path) -> list[dict]:
             elif c == "}":
                 depth -= 1
             j += 1
-        body = text[k + 1: j - 1]
-        entries.append({
-            "type": m.group(1).lower(),
-            "key": m.group(2).strip(),
-            "raw": text[start:j],
-            "body": body,
-            "span": (start, j),
-        })
+        body = text[k + 1 : j - 1]
+        entries.append(
+            {
+                "type": m.group(1).lower(),
+                "key": m.group(2).strip(),
+                "raw": text[start:j],
+                "body": body,
+                "span": (start, j),
+            }
+        )
         i = j
     return entries
 
@@ -111,12 +113,20 @@ def _set_field(entry: dict, name: str, value: str) -> None:
 # Crossref client
 # ---------------------------------------------------------------------------
 
+
 def _http_json(url: str, timeout: float = 10.0) -> dict | None:
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+    req = urllib.request.Request(
+        url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"}
+    )
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode("utf-8"))
-    except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, json.JSONDecodeError) as exc:
+    except (
+        urllib.error.URLError,
+        urllib.error.HTTPError,
+        TimeoutError,
+        json.JSONDecodeError,
+    ) as exc:
         print(f"[bib_enrich] HTTP {url}: {exc}")
         return None
 
@@ -141,6 +151,7 @@ def crossref_search(title: str, author: str = "", year: str = "") -> list[dict]:
                 return int(it.get("issued", {}).get("date-parts", [[0]])[0][0])
             except Exception:
                 return 0
+
         items.sort(key=lambda it: 0 if _y(it) == int(year) else 1)
     return items
 
@@ -148,6 +159,7 @@ def crossref_search(title: str, author: str = "", year: str = "") -> list[dict]:
 # ---------------------------------------------------------------------------
 # Matching utilities
 # ---------------------------------------------------------------------------
+
 
 def _score(a: str, b: str) -> float:
     """Token-Jaccard percentage."""
@@ -185,6 +197,7 @@ def _crossref_year(item: dict) -> str:
 # Per-entry enrichment
 # ---------------------------------------------------------------------------
 
+
 def enrich_entry(entry: dict, min_score: float = DEFAULT_MIN_SCORE) -> dict:
     """Return a report dict; mutates `entry["raw"]` when changes are made."""
     fields = _fields(entry)
@@ -219,7 +232,11 @@ def enrich_entry(entry: dict, min_score: float = DEFAULT_MIN_SCORE) -> dict:
             problems.append(f"title mismatch ({title_score:.0f}%)")
         if year and cr_year and year != cr_year:
             problems.append(f"year {year} vs Crossref {cr_year}")
-        if surname and cr_authors and not any(surname.lower() == s.lower() for s in cr_authors):
+        if (
+            surname
+            and cr_authors
+            and not any(surname.lower() == s.lower() for s in cr_authors)
+        ):
             problems.append(f"first-author surname '{surname}' not in {cr_authors[:3]}")
         if problems:
             report["action"] = "doi_warning"
@@ -253,7 +270,9 @@ def enrich_entry(entry: dict, min_score: float = DEFAULT_MIN_SCORE) -> dict:
         report["details"] = f"DOI={best['DOI']} (title score {title_score:.0f}%)"
     else:
         report["action"] = "no_confident_match"
-        report["details"] = f"best score {title_score:.0f}%, surname_ok={surname_ok}, year_ok={year_ok}"
+        report["details"] = (
+            f"best score {title_score:.0f}%, surname_ok={surname_ok}, year_ok={year_ok}"
+        )
     return report
 
 
@@ -261,8 +280,14 @@ def enrich_entry(entry: dict, min_score: float = DEFAULT_MIN_SCORE) -> dict:
 # Public API
 # ---------------------------------------------------------------------------
 
-def enrich_bibfile(bib_path, in_place: bool = False, min_score: float = DEFAULT_MIN_SCORE,
-                   delay: float = 0.2, limit: int | None = None) -> Path:
+
+def enrich_bibfile(
+    bib_path,
+    in_place: bool = False,
+    min_score: float = DEFAULT_MIN_SCORE,
+    delay: float = 0.2,
+    limit: int | None = None,
+) -> Path:
     bib_path = Path(bib_path).resolve()
     if not bib_path.exists():
         raise FileNotFoundError(bib_path)
@@ -279,8 +304,10 @@ def enrich_bibfile(bib_path, in_place: bool = False, min_score: float = DEFAULT_
         except Exception as exc:
             r = {"key": entry["key"], "action": "error", "details": str(exc)}
         reports.append(r)
-        print(f"  [{n}/{len(entries)}] {entry['key']:40s} {r['action']}"
-              + (f"  — {r['details']}" if r['details'] else ""))
+        print(
+            f"  [{n}/{len(entries)}] {entry['key']:40s} {r['action']}"
+            + (f"  — {r['details']}" if r["details"] else "")
+        )
         time.sleep(delay)
 
     # Reassemble the file
@@ -298,8 +325,10 @@ def enrich_bibfile(bib_path, in_place: bool = False, min_score: float = DEFAULT_
         "input": str(bib_path),
         "output": str(out),
         "n_entries": len(entries),
-        "by_action": {a: sum(1 for r in reports if r["action"] == a)
-                      for a in sorted({r["action"] for r in reports})},
+        "by_action": {
+            a: sum(1 for r in reports if r["action"] == a)
+            for a in sorted({r["action"] for r in reports})
+        },
         "details": reports,
     }
     report_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")

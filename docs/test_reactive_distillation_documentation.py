@@ -1,10 +1,9 @@
 """Contracts for the reactive-distillation Java and Python guide examples."""
 
 import ast
-from pathlib import Path
 import re
 import unittest
-
+from pathlib import Path
 
 GUIDE = Path(__file__).resolve().parent / "process/reactive_distillation.md"
 PYTHON_SECTION = re.compile(
@@ -48,7 +47,7 @@ class ReactiveDistillationDocumentationContractTest(unittest.TestCase):
         required_in_order = (
             "import math",
             "from neqsim import jneqsim",
-            'fluid = SystemSrkEos(273.15 + 250.0, 10.0)',
+            "fluid = SystemSrkEos(273.15 + 250.0, 10.0)",
             'feed = Stream("WGS feed", fluid)',
             'feed.setPressure(10.0, "bara")',
             "feed.run()",

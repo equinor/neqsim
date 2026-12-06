@@ -27,7 +27,4 @@ def test_economics_scenario_delta_receipt_contract_is_documented():
         "refinery_hydrotreating_sulfur_nitrogen_economics_scenario_delta_receipt"
         in index
     )
-    assert (
-        "same-physical-case economics scenario-delta attribution receipts"
-        in index
-    )
+    assert "same-physical-case economics scenario-delta attribution receipts" in index

@@ -36,11 +36,9 @@ Requires: pymupdf  (pip install pymupdf)
 """
 
 import argparse
-import os
 import re
 import sys
 from pathlib import Path
-from typing import List, Optional
 
 
 def _slugify(name: str) -> str:
@@ -53,10 +51,10 @@ def _slugify(name: str) -> str:
 
 def pdf_to_pngs(
     pdf_path: str,
-    outdir: Optional[str] = None,
+    outdir: str | None = None,
     dpi: int = 200,
-    pages: Optional[List[int]] = None,
-) -> List[str]:
+    pages: list[int] | None = None,
+) -> list[str]:
     """
     Convert PDF pages to PNG images.
 
@@ -100,9 +98,7 @@ def pdf_to_pngs(
     if pages is not None:
         for p in pages:
             if p < 1 or p > total_pages:
-                raise ValueError(
-                    f"Page {p} out of range (PDF has {total_pages} pages)"
-                )
+                raise ValueError(f"Page {p} out of range (PDF has {total_pages} pages)")
         page_indices = [p - 1 for p in pages]  # convert to 0-indexed
     else:
         page_indices = list(range(total_pages))
@@ -131,10 +127,10 @@ def pdf_to_pngs(
 
 def pdf_folder_to_pngs(
     folder: str,
-    outdir: Optional[str] = None,
+    outdir: str | None = None,
     dpi: int = 200,
-    pages: Optional[List[int]] = None,
-) -> List[str]:
+    pages: list[int] | None = None,
+) -> list[str]:
     """
     Convert all PDFs in a folder to PNG images.
 
@@ -182,18 +178,21 @@ def main():
         help="Path to a PDF file or a folder of PDFs",
     )
     parser.add_argument(
-        "--outdir", "-o",
+        "--outdir",
+        "-o",
         default=None,
         help="Output directory for PNGs (default: same as input)",
     )
     parser.add_argument(
-        "--dpi", "-d",
+        "--dpi",
+        "-d",
         type=int,
         default=200,
         help="Resolution in DPI (default: 200)",
     )
     parser.add_argument(
-        "--pages", "-p",
+        "--pages",
+        "-p",
         type=int,
         nargs="+",
         default=None,
@@ -209,9 +208,7 @@ def main():
         )
     elif input_path.is_file() and input_path.suffix.lower() == ".pdf":
         print(f"Converting: {input_path.name}")
-        pdf_to_pngs(
-            str(input_path), outdir=args.outdir, dpi=args.dpi, pages=args.pages
-        )
+        pdf_to_pngs(str(input_path), outdir=args.outdir, dpi=args.dpi, pages=args.pages)
     else:
         print(f"ERROR: {input_path} is not a PDF file or directory")
         sys.exit(1)

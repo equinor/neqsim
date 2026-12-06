@@ -582,7 +582,8 @@ public class ThreePhaseSeparator extends Separator {
     } else {
       finalizePhaseOutlet(gasOutStream, id);
     }
-    if (thermoSystem2.hasPhaseType("oil") && thermoSystem2.getNumberOfComponents() > 1) {
+    if (thermoSystem2.hasPhaseType("oil") && thermoSystem2.getNumberOfComponents() > 1
+        && (gasInOil != 0.0 || aqueousInOil != 0.0)) {
       liquidOutStream.run(id);
     } else {
       finalizePhaseOutlet(liquidOutStream, id);

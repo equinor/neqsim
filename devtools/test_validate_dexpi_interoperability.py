@@ -1,12 +1,11 @@
 import csv
 import importlib.util
 import json
-from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 import unittest.mock
-
+from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("validate_dexpi_interoperability.py")
 SPEC = importlib.util.spec_from_file_location("validate_dexpi_interoperability", SCRIPT)
@@ -101,15 +100,21 @@ class ValidateDexpiInteroperabilityTest(unittest.TestCase):
                             "Add controlled provenance",
                         ]
                     )
-                return subprocess.CompletedProcess(command, 1, stdout="issues", stderr="")
+                return subprocess.CompletedProcess(
+                    command, 1, stdout="issues", stderr=""
+                )
 
-            with unittest.mock.patch.object(MODULE.subprocess, "run", side_effect=fake_run):
+            with unittest.mock.patch.object(
+                MODULE.subprocess, "run", side_effect=fake_run
+            ):
                 result = MODULE.run_dexpi_viewer(
                     native, root, MODULE.DEXPI_VIEWER_COMMIT
                 )
 
             self.assertEqual("ISSUES_FOUND", result["status"])
-            self.assertEqual({"errors": 1, "warnings": 0, "infos": 0}, result["issueCounts"])
+            self.assertEqual(
+                {"errors": 1, "warnings": 0, "infos": 0}, result["issueCounts"]
+            )
             self.assertEqual(MODULE.DEXPI_VIEWER_COMMIT, result["commit"])
             self.assertEqual(1, len(result["findings"]))
 

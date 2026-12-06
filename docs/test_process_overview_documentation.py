@@ -3,14 +3,12 @@ import unittest
 from pathlib import Path
 from urllib.parse import unquote
 
-
 DOCS_DIR = Path(__file__).resolve().parent
 REPOSITORY_ROOT = DOCS_DIR.parent
 PROCESS_OVERVIEW = DOCS_DIR / "process" / "README.md"
 EQUIPMENT_OVERVIEW = DOCS_DIR / "process" / "equipment" / "README.md"
 PROCESS_SYSTEM = (
-    REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/processmodel/ProcessSystem.java"
+    REPOSITORY_ROOT / "src/main/java/neqsim/process/processmodel/ProcessSystem.java"
 )
 PROCESS_EQUIPMENT_INTERFACE = (
     REPOSITORY_ROOT
@@ -21,20 +19,16 @@ PROCESS_EQUIPMENT_BASE = (
     / "src/main/java/neqsim/process/equipment/ProcessEquipmentBaseClass.java"
 )
 TWO_PORT_INTERFACE = (
-    REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/equipment/TwoPortInterface.java"
+    REPOSITORY_ROOT / "src/main/java/neqsim/process/equipment/TwoPortInterface.java"
 )
 TWO_PORT_EQUIPMENT = (
-    REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/equipment/TwoPortEquipment.java"
+    REPOSITORY_ROOT / "src/main/java/neqsim/process/equipment/TwoPortEquipment.java"
 )
 SEPARATOR = (
-    REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/equipment/separator/Separator.java"
+    REPOSITORY_ROOT / "src/main/java/neqsim/process/equipment/separator/Separator.java"
 )
 SAFETY_VALVE = (
-    REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/equipment/valve/SafetyValve.java"
+    REPOSITORY_ROOT / "src/main/java/neqsim/process/equipment/valve/SafetyValve.java"
 )
 
 
@@ -46,9 +40,7 @@ def heading_slugs(content):
         flags=re.DOTALL,
     )
     return {
-        re.sub(r"[^a-z0-9 -]", "", heading.lower())
-        .strip()
-        .replace(" ", "-")
+        re.sub(r"[^a-z0-9 -]", "", heading.lower()).strip().replace(" ", "-")
         for heading in re.findall(
             r"^#{1,6}\s+(.+)$",
             content_without_fences,
@@ -69,7 +61,7 @@ def resolve_internal_target(source_path, destination):
     elif not Path(target).suffix:
         candidates.extend(
             (
-                Path("{}.md".format(raw_target)),
+                Path(f"{raw_target}.md"),
                 raw_target / "README.md",
                 raw_target / "index.md",
             )
@@ -78,9 +70,7 @@ def resolve_internal_target(source_path, destination):
     for candidate in candidates:
         if candidate.is_file():
             return candidate.resolve(), fragment
-    raise AssertionError(
-        "Unresolved link from {}: {}".format(source_path, destination)
-    )
+    raise AssertionError(f"Unresolved link from {source_path}: {destination}")
 
 
 class ProcessOverviewDocumentationContractTest(unittest.TestCase):
@@ -88,25 +78,17 @@ class ProcessOverviewDocumentationContractTest(unittest.TestCase):
     def setUpClass(cls):
         cls.pages = {
             PROCESS_OVERVIEW: PROCESS_OVERVIEW.read_text(encoding="utf-8"),
-            EQUIPMENT_OVERVIEW: EQUIPMENT_OVERVIEW.read_text(
-                encoding="utf-8"
-            ),
+            EQUIPMENT_OVERVIEW: EQUIPMENT_OVERVIEW.read_text(encoding="utf-8"),
         }
         cls.overview = cls.pages[PROCESS_OVERVIEW]
         cls.equipment_overview = cls.pages[EQUIPMENT_OVERVIEW]
         cls.process_system = PROCESS_SYSTEM.read_text(encoding="utf-8")
-        cls.process_equipment_interface = (
-            PROCESS_EQUIPMENT_INTERFACE.read_text(encoding="utf-8")
-        )
-        cls.process_equipment_base = PROCESS_EQUIPMENT_BASE.read_text(
+        cls.process_equipment_interface = PROCESS_EQUIPMENT_INTERFACE.read_text(
             encoding="utf-8"
         )
-        cls.two_port_interface = TWO_PORT_INTERFACE.read_text(
-            encoding="utf-8"
-        )
-        cls.two_port_equipment = TWO_PORT_EQUIPMENT.read_text(
-            encoding="utf-8"
-        )
+        cls.process_equipment_base = PROCESS_EQUIPMENT_BASE.read_text(encoding="utf-8")
+        cls.two_port_interface = TWO_PORT_INTERFACE.read_text(encoding="utf-8")
+        cls.two_port_equipment = TWO_PORT_EQUIPMENT.read_text(encoding="utf-8")
         cls.separator = SEPARATOR.read_text(encoding="utf-8")
         cls.safety_valve = SAFETY_VALVE.read_text(encoding="utf-8")
 
@@ -130,9 +112,7 @@ class ProcessOverviewDocumentationContractTest(unittest.TestCase):
                 )
 
             for destination in markdown_links.findall(content):
-                if destination.startswith(
-                    ("http://", "https://", "mailto:")
-                ):
+                if destination.startswith(("http://", "https://", "mailto:")):
                     continue
 
                 _target, _, fragment = destination.partition("#")
@@ -149,9 +129,7 @@ class ProcessOverviewDocumentationContractTest(unittest.TestCase):
                         self.assertEqual(fragment, resolved_fragment)
                         self.assertIn(
                             resolved_fragment,
-                            heading_slugs(
-                                target_path.read_text(encoding="utf-8")
-                            ),
+                            heading_slugs(target_path.read_text(encoding="utf-8")),
                         )
 
     def test_process_system_claims_match_current_source(self):
@@ -238,16 +216,14 @@ class ProcessOverviewDocumentationContractTest(unittest.TestCase):
             "equipment.setParameter(value)",
             "System.out.println",
             "psv.setSetPressure(",
-            "new SafetyValve(\"PSV-100\", vessel)",
+            'new SafetyValve("PSV-100", vessel)',
             "All equipment follows similar pattern",
         ):
             with self.subTest(stale_pattern=stale_pattern):
                 self.assertNotIn(stale_pattern, combined)
 
         self.assertEqual(
-            self.overview.count(
-                "public final class ProcessSystemQuickStart"
-            ),
+            self.overview.count("public final class ProcessSystemQuickStart"),
             1,
         )
         self.assertIn(

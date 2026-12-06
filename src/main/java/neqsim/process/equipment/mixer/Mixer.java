@@ -27,6 +27,9 @@ import neqsim.process.mechanicaldesign.mixer.MixerMechanicalDesign;
 import neqsim.process.util.monitor.MixerResponse;
 import neqsim.process.util.report.ReportConfig;
 import neqsim.process.util.report.ReportConfig.DetailLevel;
+import neqsim.thermo.mixingrule.EosMixingRuleType;
+import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSoreideWhitson;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -60,13 +63,19 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
   /** Maximum design velocity [m/s]. */
   private double maxDesignVelocity = 30.0;
 
+  /** Mixer inlet streams. */
   protected ArrayList<StreamInterface> streams = new ArrayList<StreamInterface>(0);
+  /** Number of inlet streams. */
   private int numberOfInputStreams = 0;
+  /** Mixed outlet stream. */
   protected StreamInterface mixedStream;
   /** Inlet cloned as the thermodynamic template for the current run. */
   private int templateStreamIndex = 0;
+  /** Whether an outlet temperature has been specified. */
   private boolean isSetOutTemperature = false;
+  /** Specified outlet temperature in K. */
   private double outTemperature = Double.NaN;
+  /** Pressure selected for the last mix in bara. */
   double lowestPressure = Double.NEGATIVE_INFINITY;
 
   /** Highest active inlet pressure seen in the last mix, in the thermo-system pressure unit (bara). */
@@ -89,34 +98,47 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
    */
   private double specifiedOutletPressure = Double.NaN;
 
+  /** Whether the mixed fluid may inherit multiphase checking from an active inlet. */
   private boolean doMultiPhaseCheck = true;
+  /** Inlet temperatures in K at the last run. */
   private double[] lastInletTemperatures = null;
+  /** Inlet pressures in bara at the last run. */
   private double[] lastInletPressures = null;
+  /** Inlet mass flow rates in kg/h at the last run. */
   private double[] lastInletFlowRates = null;
+  /** Inlet molar compositions at the last run. */
   private double[][] lastInletCompositions = null;
+  // Replaced as a whole after each run; never mutate a published snapshot or its rows.
+  private String[][] lastInletComponentNames;
+  /** Inlet stream specifications at the last run. */
   private String[] lastInletSpecifications = null;
+  /** Inlet stream count at the last run. */
   private int lastNumberOfInputStreams = -1;
+  /** Outlet temperature specification flag at the last run. */
   private boolean lastIsSetOutTemperature = false;
+  /** Multiphase-check setting at the last run. */
   private boolean lastDoMultiPhaseCheck = true;
+  /** Specified outlet temperature in K at the last run. */
   private double lastOutTemperature = Double.NaN;
+  /** Specified outlet pressure in bara at the last run. */
   private double lastSpecifiedOutletPressure = Double.NaN;
 
   /** Stable identity used to reject a checkpoint captured from another mixer. */
   private String transientStateIdentity = UUID.randomUUID().toString();
 
   /**
-   * Setter for the field <code>doMultiPhaseCheck</code>.
+   * Controls whether the mixed fluid inherits multiphase checking from any active inlet that requests it.
    *
-   * @param doMultiPhaseCheck a boolean
+   * @param doMultiPhaseCheck {@code true} to honor inlet requests, {@code false} to disable checking
    */
   public void setMultiPhaseCheck(boolean doMultiPhaseCheck) {
     this.doMultiPhaseCheck = doMultiPhaseCheck;
   }
 
   /**
-   * Getter for the field <code>doMultiPhaseCheck</code>.
+   * Returns whether the mixer permits multiphase checking.
    *
-   * @return a boolean
+   * @return {@code true} if an active inlet can enable multiphase checking in the mixed fluid
    */
   public boolean isDoMultiPhaseCheck() {
     return doMultiPhaseCheck;
@@ -154,12 +176,14 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
   @Override
   public void replaceStream(int i, StreamInterface newStream) {
     streams.set(i, newStream);
+    lastInletComponentNames = null;
   }
 
   /** {@inheritDoc} */
   @Override
   public void removeInputStream(int i) {
     streams.remove(i);
+    lastInletComponentNames = null;
     numberOfInputStreams--;
   }
 
@@ -167,6 +191,7 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
   @Override
   public void addStream(StreamInterface newStream) {
     streams.add(newStream);
+    lastInletComponentNames = null;
 
     try {
       if (getNumberOfInputStreams() == 0) {
@@ -452,7 +477,11 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
    * @param toleranceBar the tolerance in bar (must be non-negative)
    */
   public void setPressureMismatchTolerance(double toleranceBar) {
-    this.pressureMismatchToleranceBar = Math.max(0.0, toleranceBar);
+    double tolerance = Math.max(0.0, toleranceBar);
+    if (Double.compare(pressureMismatchToleranceBar, tolerance) != 0) {
+      lastInletComponentNames = null;
+    }
+    this.pressureMismatchToleranceBar = tolerance;
   }
 
   /**
@@ -624,6 +653,8 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
     lastInletPressures = cloneArray(snapshot.lastInletPressures);
     lastInletFlowRates = cloneArray(snapshot.lastInletFlowRates);
     lastInletCompositions = cloneArray(snapshot.lastInletCompositions);
+    cachedInlets = null;
+    lastInletComponentNames = snapshot.lastInletComponentNames;
     lastInletSpecifications = snapshot.lastInletSpecifications == null ? null
         : snapshot.lastInletSpecifications.clone();
     lastNumberOfInputStreams = snapshot.lastNumberOfInputStreams;
@@ -672,25 +703,48 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
     return result;
   }
 
-  /** Serializable checkpoint for state mutated by one mixer run. */
+  /**
+   * Serializable checkpoint for state mutated by one mixer run. The fields prefixed with {@code last} hold the
+   * comparison values used by {@link Mixer#needRecalculation()}. A setting changed after a run can therefore differ
+   * from its checkpointed comparison value.
+   */
   public static final class TransientState implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
+    /** Identity of the mixer that owns this checkpoint. */
     private final String stateIdentity;
+    /** Captured base equipment state. */
     private final ProcessEquipmentTransientState baseState;
+    /** Captured mixed outlet stream state. */
     private final Stream.TransientState mixedStreamState;
+    /** Captured thermodynamic template inlet index. */
     private final int templateStreamIndex;
+    /** Captured selected mix pressure in bara. */
     private final double lowestPressure;
+    /** Captured highest active inlet pressure in bara. */
     private final double highestInletPressure;
+    /** Captured inlet pressure mismatch flag. */
     private final boolean pressureMismatch;
+    /** Captured inlet temperatures in K. */
     private final double[] lastInletTemperatures;
+    /** Captured inlet pressures in bara. */
     private final double[] lastInletPressures;
+    /** Captured inlet mass flow rates in kg/h. */
     private final double[] lastInletFlowRates;
+    /** Captured inlet molar compositions. */
     private final double[][] lastInletCompositions;
+    private final String[][] lastInletComponentNames;
+    /** Captured inlet stream specifications. */
     private final String[] lastInletSpecifications;
+    /** Captured inlet stream count. */
     private final int lastNumberOfInputStreams;
+    /** Captured outlet temperature specification flag. */
     private final boolean lastIsSetOutTemperature;
+    /** Captured multiphase-check setting. */
     private final boolean lastDoMultiPhaseCheck;
+    /** Captured specified outlet temperature in K. */
     private final double lastOutTemperature;
+    /** Captured specified outlet pressure in bara. */
     private final double lastSpecifiedOutletPressure;
 
     /**
@@ -710,6 +764,7 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
       lastInletPressures = cloneArray(source.lastInletPressures);
       lastInletFlowRates = cloneArray(source.lastInletFlowRates);
       lastInletCompositions = cloneArray(source.lastInletCompositions);
+      lastInletComponentNames = source.lastInletComponentNames;
       lastInletSpecifications = source.lastInletSpecifications == null ? null : source.lastInletSpecifications.clone();
       lastNumberOfInputStreams = source.lastNumberOfInputStreams;
       lastIsSetOutTemperature = source.lastIsSetOutTemperature;
@@ -719,13 +774,64 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
     }
   }
 
+  private volatile boolean reuseAdiabaticResult;
+  private transient volatile InletState[] cachedInlets;
+
+  /**
+   * Allows process reruns to reuse an adiabatic result for unchanged single-phase classic SRK feeds. Disabled by
+   * default. Enable only while model parameters, flash settings and the solved outlet are held fixed. After editing
+   * them in place, call run() directly or reset this option.
+   *
+   * @param enabled whether the caller guarantees fixed model configuration
+   */
+  public void setReuseAdiabaticResult(boolean enabled) {
+    cachedInlets = null;
+    reuseAdiabaticResult = enabled;
+  }
+
+  private boolean canCacheResult() {
+    return isSetOutTemperature || (reuseAdiabaticResult && getClass() == Mixer.class);
+  }
+
+  private boolean canCacheFeed(SystemInterface fluid) {
+    return isSetOutTemperature || (fluid.getClass() == SystemSrkEos.class && !fluid.isChemicalSystem()
+        && fluid.getMixingRule() == EosMixingRuleType.CLASSIC && fluid.getNumberOfPhases() == 1 && fluid.isInitialized()
+        && fluid.getFlowRate("kg/hr") > getMinimumFlow());
+  }
+
+  private static final class InletState {
+    final SystemInterface fluid;
+    final PhaseType phase;
+    final boolean multiPhaseCheck;
+    final double enthalpy;
+
+    InletState(SystemInterface fluid, boolean adiabatic) {
+      this.fluid = fluid;
+      phase = fluid.getPhase(0).getType();
+      multiPhaseCheck = fluid.doMultiPhaseCheck();
+      enthalpy = adiabatic ? initializedEnthalpy(fluid) : 0.0;
+    }
+
+    private static double initializedEnthalpy(SystemInterface fluid) {
+      fluid.init(2);
+      return fluid.getEnthalpy();
+    }
+
+    boolean matches(SystemInterface current, boolean adiabatic) {
+      return current == fluid && phase == current.getPhase(0).getType()
+          && multiPhaseCheck == current.doMultiPhaseCheck()
+          && (!adiabatic || (Double.isFinite(enthalpy) && Double.compare(enthalpy, initializedEnthalpy(current)) == 0));
+    }
+  }
+
   /** {@inheritDoc} */
   @Override
   public boolean needRecalculation() {
-    if (streams.isEmpty() || mixedStream == null || lastInletCompositions == null
-        || streams.size() != lastNumberOfInputStreams || streams.size() != lastInletFlowRates.length
-        || isSetOutTemperature != lastIsSetOutTemperature || doMultiPhaseCheck != lastDoMultiPhaseCheck
-        || outTemperature != lastOutTemperature
+    InletState[] inlets = cachedInlets;
+    if (!canCacheResult() || inlets == null || streams.isEmpty() || mixedStream == null || lastInletCompositions == null
+        || lastInletComponentNames == null || streams.size() != lastNumberOfInputStreams
+        || streams.size() != lastInletFlowRates.length || isSetOutTemperature != lastIsSetOutTemperature
+        || doMultiPhaseCheck != lastDoMultiPhaseCheck || Double.compare(outTemperature, lastOutTemperature) != 0
         || Double.compare(specifiedOutletPressure, lastSpecifiedOutletPressure) != 0) {
       return true;
     }
@@ -735,7 +841,7 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
         return true;
       }
       SystemInterface inletSystem = stream.getThermoSystem();
-      if (inletSystem.getTemperature() != lastInletTemperatures[streamIndex]
+      if (!canCacheFeed(inletSystem) || inletSystem.getTemperature() != lastInletTemperatures[streamIndex]
           || inletSystem.getPressure() != lastInletPressures[streamIndex]
           || !java.util.Objects.equals(stream.getSpecification(), lastInletSpecifications[streamIndex])) {
         return true;
@@ -755,37 +861,61 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
         return true;
       }
       for (int componentIndex = 0; componentIndex < numberOfComponents; componentIndex++) {
-        if (phase.getComponent(componentIndex).getz() != lastComposition[componentIndex]) {
+        if (phase.getComponent(componentIndex).getz() != lastComposition[componentIndex]
+            || !Objects.equals(phase.getComponent(componentIndex).getName(),
+                lastInletComponentNames[streamIndex][componentIndex])) {
           return true;
         }
+      }
+      if (!inlets[streamIndex].matches(inletSystem, !isSetOutTemperature)) {
+        return true;
       }
     }
     return false;
   }
 
+  /** Records the current inlet and mixer settings for subsequent recalculation checks. */
   private void updateRecalculationState() {
+    cachedInlets = null;
+    if (!canCacheResult()) {
+      return;
+    }
     int streamCount = streams.size();
+    InletState[] inlets = new InletState[streamCount];
     lastNumberOfInputStreams = streamCount;
     lastInletTemperatures = new double[streamCount];
     lastInletPressures = new double[streamCount];
     lastInletFlowRates = new double[streamCount];
     lastInletCompositions = new double[streamCount][];
+    String[][] componentNames = new String[streamCount][];
     lastInletSpecifications = new String[streamCount];
     for (int streamIndex = 0; streamIndex < streamCount; streamIndex++) {
       StreamInterface stream = streams.get(streamIndex);
       SystemInterface inletSystem = stream.getThermoSystem();
+      if (!canCacheFeed(inletSystem)) {
+        return;
+      }
+      inlets[streamIndex] = new InletState(inletSystem, !isSetOutTemperature);
       lastInletTemperatures[streamIndex] = inletSystem.getTemperature();
       lastInletPressures[streamIndex] = inletSystem.getPressure();
       lastInletFlowRates[streamIndex] = inletSystem.getFlowRate("kg/hr");
       lastInletCompositions[streamIndex] = inletSystem.getMolarComposition();
+      componentNames[streamIndex] = inletSystem.getComponentNames().clone();
       lastInletSpecifications[streamIndex] = stream.getSpecification();
     }
+    lastInletComponentNames = componentNames;
     lastIsSetOutTemperature = isSetOutTemperature;
     lastDoMultiPhaseCheck = doMultiPhaseCheck;
     lastOutTemperature = outTemperature;
     lastSpecifiedOutletPressure = specifiedOutletPressure;
+    cachedInlets = inlets;
   }
 
+  /**
+   * Updates the recalculation state and calculation identifiers after a run.
+   *
+   * @param id calculation identifier
+   */
   private void finishRun(UUID id) {
     updateRecalculationState();
     mixedStream.setCalculationIdentifier(id);
@@ -795,6 +925,8 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
+    cachedInlets = null;
+    boolean fallback = false;
     double enthalpy = 0.0;
     // ((Stream) streams.get(0)).getThermoSystem().display();
 
@@ -866,6 +998,7 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
           try {
             testOps.PHflash(enthalpy);
           } catch (Exception ex) {
+            fallback = true;
             logger.error(ex.getMessage(), ex);
             if (!Double.isNaN(guessTemperature())) {
               mixedStream.getThermoSystem().setTemperature(guessTemperature());
@@ -887,6 +1020,9 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
     }
 
     finishRun(id);
+    if (fallback) {
+      cachedInlets = null;
+    }
   }
 
   /**

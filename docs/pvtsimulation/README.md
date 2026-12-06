@@ -139,8 +139,10 @@ Javadocs before building an automated regression workflow.
 
 ## Related documentation
 
+- [Process-scale troubleshooting](process_scale_troubleshooting) — route station evidence through a solved process and bracket the first supersaturated wet location.
 - [PVT laboratory-test guide](pvt_lab_tests)
 - [Phase-envelope guide](phase_envelope_guide)
+- [Gas pseudopressure and pseudocritical-property screening](gas_pseudopressure_pseudocritical) — SI units, Standing/Sutton/Piper correlations, Wichert-Aziz correction, and screening boundaries.
 - [PVT and fluid characterization](../thermo/pvt_fluid_characterization)
 - [Eclipse E300 fluid import](eclipse_e300_fluid_import)
 - [NeqSim JSON fluid format](json_fluid_format)

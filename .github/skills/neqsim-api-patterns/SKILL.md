@@ -1,7 +1,7 @@
 ---
 name: neqsim-api-patterns
 description: "NeqSim Java/Python API patterns for fluids, flashes, process equipment and units. USE WHEN: selecting EOS/mixing-rule selection and property retrieval, including viscosity, thermal conductivity, binary/effective diffusion, gas-oil-water interfacial tension and black-oil PVT table conversion. Follow linked references for exact model selection, initialization and tested examples."
-last_verified: "2026-11-24"
+last_verified: "2026-12-05"
 ---
 
 # NeqSim API Patterns
@@ -190,12 +190,12 @@ SystemInterface fluid = EclipseFluidReadWrite.read("path/to/fluid.e300");
 ```
 
 **Required E300 sections**: `CNAMES`, `TCRIT`, `PCRIT`, `ACF`, `MW`, `TBOIL`,
-`VCRIT`, `PARACHOR`, `SSHIFT`, `BIC`, `ZI`.
+`VCRIT`, `PARACHOR`, `BIC`, `ZI`.
 
 **Optional E300 sections** (NeqSim parses and applies these):
 - `OMEGAA` / `OMEGAB` — per-component OmegaA/B overrides (applied after `init(0)`)
 - `BICS` — surface-condition BICs (parsed, same lower-triangular format as `BIC`)
-- `SSHIFTS` — surface-condition volume shift
+- `SSHIFT` / `SSHIFTS` — optional reservoir and surface volume shifts. An explicit zero means zero translation. If both arrays are present, the surface shifts take precedence.
 - `PEDERSEN` — activates Pedersen viscosity model
 
 **EOS keyword determines fluid class:**
@@ -343,6 +343,7 @@ between propagating uncertainty through the model and deciding not to.
 |------|---------|------|
 | `Standard_ISO6976(sys, 15, 15, "volume").getValue("GCV")` | **kJ/Sm³** (~40 000) | Dividing by 1e6 gives a nonsense 0.04 MJ/Sm³ — divide by **1e3** |
 | `Standard_ISO6976(...).getValue("WI")` | **kJ/Sm³** | Same |
+| `Standard_ISO6976(...).getValue("GCV")` on a fluid never initialised | **0.0** (WI `NaN`) | Call `fluid.init(0)` after `setMixingRule`, before `calculate()`; `init(0)` alone is enough (tested 2026-11-26, 90 % CH4 / 10 % C2H6: 40 641 kJ/Sm³ GCV at 15/15) |
 | `SURFCostEstimator.setContingencyPct(x)` | — | Takes a **fraction** (0.35), not a percent, despite the name. Same for `WellCostEstimator` |
 | `Cooler.getDuty()` | **W** | Divide by 1e3 for kW |
 
@@ -1395,6 +1396,11 @@ EngineeringDeliverablesPackage pkg = orchestrator.getEngineeringDeliverables();
 | **CLASS_B** (Concept/Pre-FEED) | PFD, Thermal Utilities, Fire Scenarios, Instrument Schedule |
 | **CLASS_C** (Screening) | PFD only |
 
+`StudyClass` letters are NeqSim deliverable tiers. The letters are reversed relative to
+company estimate classes (Equinor GL0430 / WR1244: A at DG0, B feasibility, C concept study,
+D FEED). For a company class study, use the energy-project-agents skill
+`enterprise-facilities-study-class`.
+
 ### Instrument Schedule Generator (with Live Device Bridge)
 
 Creates ISA-5.1 tagged instruments and optionally registers real `MeasurementDeviceInterface`
@@ -1425,6 +1431,35 @@ String instrJson = instrGen.toJson();
 ```
 
 Tag numbering convention: PT-100+, TT-200+, LT-300+, FT-400+ (ISA-5.1).
+
+SAS signal budget (class C I/O count): `instrGen.getSignalBudget()` returns a
+`Map<String,Integer>` per I/O type (AI, AO, DI, DO; sums to `getInstrumentCount()`);
+`instrGen.getSignalBudget(0.20)` returns installed + ceil(20 %) spare per type. `toJson()` carries it
+as `signalBudget`.
+
+### Line list with line sizing
+
+```java
+LineList lineList = new LineList(process);           // or new LineList(processModel)
+lineList.setSchedule("40").setLineNumberPrefix("20"); // optional; setDesignPressureMargin(0.10, 2.0)
+lineList.generate();                                  // skips zero-flow streams with a warning
+for (LineListItem item : lineList.getItems()) {
+  item.getLineNumber();          // "20-G-002" (<area>-<service>-<seq>)
+  item.getFromEquipment();       // "Battery limit" at feeds/products
+  item.getService();             // gas | liquid | multiphase
+  item.getNominalPipeSizeInch(); // NorsokP002LineSizingValidator size, upsized for 500 Pa/m
+  item.getVelocityMPerS();
+  item.getDesignPressureBarg();  // NORSOK P-002 5.2.1 by default
+}
+String csv = lineList.toCsv();
+String json = lineList.toJson();
+```
+
+Generic liquid phases use the liquid velocity limit. Check `isAcceptable()` and the warnings before
+using a size. Unsupported flowing phases, including solids, cannot be sized by this screen.
+
+Classes: `neqsim.process.mechanicaldesign.pipeline.LineList` / `LineListItem`. Guide:
+`docs/process/mechanical_design/line_list_and_signal_budget.md`.
 
 ## Phase Envelope Calculation and Interpretation
 

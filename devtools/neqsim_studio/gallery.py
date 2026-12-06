@@ -14,8 +14,6 @@ template recipes, guaranteeing the JSON stays valid as the schema evolves.
 
 from __future__ import annotations
 
-from typing import Dict, List
-
 from . import fluids as _fluids
 from . import templates as _templates
 
@@ -39,12 +37,15 @@ def _with_fluid(spec, preset: str, temperature_c: float, pressure_bara: float) -
     dict
         The complete flowsheet definition including the fluid section.
     """
-    spec.fluid(_fluids.PRESET_FLUIDS[preset], temperature_c=temperature_c,
-               pressure_bara=pressure_bara)
+    spec.fluid(
+        _fluids.PRESET_FLUIDS[preset],
+        temperature_c=temperature_c,
+        pressure_bara=pressure_bara,
+    )
     return spec.to_dict(auto_run=True, include_fluid=True)
 
 
-def _build_catalog() -> Dict[str, dict]:
+def _build_catalog() -> dict[str, dict]:
     """Assemble the recipe catalog.
 
     Returns
@@ -52,65 +53,95 @@ def _build_catalog() -> Dict[str, dict]:
     dict
         Mapping of recipe key to ``{title, description, tags, json}``.
     """
-    catalog: Dict[str, dict] = {}
+    catalog: dict[str, dict] = {}
 
     catalog["two_stage_export_compression"] = {
         "title": "Two-stage export gas compression",
         "description": "Boost natural gas from 20 to 120 bara in two stages with "
-                       "intercooling to 30 C — the classic export compression train.",
+        "intercooling to 30 C — the classic export compression train.",
         "tags": ["compression", "export", "gas"],
         "json": _with_fluid(
             _templates.gas_compression_spec(
-                stages=2, suction_pressure_bara=20.0, discharge_pressure_bara=120.0,
-                interstage_temperature_c=30.0, feed_temperature_c=40.0,
-                flow=5.0, flow_unit="MSm3/day"),
-            "natural_gas", 40.0, 20.0),
+                stages=2,
+                suction_pressure_bara=20.0,
+                discharge_pressure_bara=120.0,
+                interstage_temperature_c=30.0,
+                feed_temperature_c=40.0,
+                flow=5.0,
+                flow_unit="MSm3/day",
+            ),
+            "natural_gas",
+            40.0,
+            20.0,
+        ),
     }
 
     catalog["three_stage_separation"] = {
         "title": "Three-stage oil/gas separation",
         "description": "Stabilise a rich gas/condensate through HP/MP/LP three-phase "
-                       "separators at 70 / 20 / 3 bara.",
+        "separators at 70 / 20 / 3 bara.",
         "tags": ["separation", "stabilisation", "oil"],
         "json": _with_fluid(
             _templates.three_stage_separation_spec(
-                hp_pressure_bara=70.0, mp_pressure_bara=20.0, lp_pressure_bara=3.0,
-                feed_temperature_c=60.0, flow=1000.0, flow_unit="kg/hr"),
-            "rich_gas", 60.0, 70.0),
+                hp_pressure_bara=70.0,
+                mp_pressure_bara=20.0,
+                lp_pressure_bara=3.0,
+                feed_temperature_c=60.0,
+                flow=1000.0,
+                flow_unit="kg/hr",
+            ),
+            "rich_gas",
+            60.0,
+            70.0,
+        ),
     }
 
     catalog["water_knockout"] = {
         "title": "Inlet cooling + water knockout",
         "description": "Cool wet gas to 25 C and drop free water in a three-phase "
-                       "knockout — a dehydration pre-treatment topology.",
+        "knockout — a dehydration pre-treatment topology.",
         "tags": ["dehydration", "water", "pretreatment"],
         "json": _with_fluid(
             _templates.dehydration_spec(
-                feed_temperature_c=40.0, contactor_temperature_c=25.0,
-                feed_pressure_bara=70.0, flow=1000.0, flow_unit="kg/hr"),
-            "wet_gas", 40.0, 70.0),
+                feed_temperature_c=40.0,
+                contactor_temperature_c=25.0,
+                feed_pressure_bara=70.0,
+                flow=1000.0,
+                flow_unit="kg/hr",
+            ),
+            "wet_gas",
+            40.0,
+            70.0,
+        ),
     }
 
     catalog["co2_conditioning"] = {
         "title": "CO2-rich gas conditioning",
         "description": "Cool a CO2-rich acid gas, knock out condensate, and compress "
-                       "to 120 bara for export/injection.",
+        "to 120 bara for export/injection.",
         "tags": ["co2", "capture", "compression"],
         "json": _with_fluid(
             _templates.co2_capture_spec(
-                feed_temperature_c=50.0, cooled_temperature_c=30.0,
-                feed_pressure_bara=40.0, export_pressure_bara=120.0,
-                flow=1000.0, flow_unit="kg/hr"),
-            "rich_gas", 50.0, 40.0),
+                feed_temperature_c=50.0,
+                cooled_temperature_c=30.0,
+                feed_pressure_bara=40.0,
+                export_pressure_bara=120.0,
+                flow=1000.0,
+                flow_unit="kg/hr",
+            ),
+            "rich_gas",
+            50.0,
+            40.0,
+        ),
     }
 
     return catalog
 
 
-RECIPES: Dict[str, dict] = _build_catalog()
+RECIPES: dict[str, dict] = _build_catalog()
 
 
-def list_recipes() -> Dict[str, str]:
+def list_recipes() -> dict[str, str]:
     """List the gallery recipes.
 
     Returns
@@ -142,13 +173,12 @@ def get_recipe(name: str) -> dict:
     key = name.strip().lower()
     if key not in RECIPES:
         raise ValueError(
-            "Unknown recipe '%s'. Available: %s"
-            % (name, ", ".join(sorted(RECIPES)))
+            "Unknown recipe '%s'. Available: %s" % (name, ", ".join(sorted(RECIPES)))
         )
     return RECIPES[key]
 
 
-def find_recipes(tag: str) -> List[str]:
+def find_recipes(tag: str) -> list[str]:
     """Find recipe keys carrying a given tag.
 
     Parameters
@@ -162,8 +192,11 @@ def find_recipes(tag: str) -> List[str]:
         Matching recipe keys.
     """
     low = tag.strip().lower()
-    return [key for key, value in RECIPES.items()
-            if low in [t.lower() for t in value.get("tags", [])]]
+    return [
+        key
+        for key, value in RECIPES.items()
+        if low in [t.lower() for t in value.get("tags", [])]
+    ]
 
 
 def print_gallery() -> None:
@@ -182,4 +215,4 @@ def print_gallery() -> None:
         print("  tags:  %s" % ", ".join(value.get("tags", [])))
         print("  units: %s" % " -> ".join(units))
         print("  %s" % value["description"])
-    print("\nBuild one with:  studio.build_recipe(\"<key>\")")
+    print('\nBuild one with:  studio.build_recipe("<key>")')

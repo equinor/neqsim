@@ -75,14 +75,14 @@ class ParseFrontMatterTests(unittest.TestCase):
                 self.assertEqual(
                     verifier.parse_front_matter(text),
                     {
-                        "description": 'First line with \'quotes\'. Second line with "quotes".',
+                        "description": "First line with 'quotes'. Second line with \"quotes\".",
                         "name": "example-skill",
                     },
                 )
 
     def test_only_matching_outer_quotes_are_removed(self):
         cases = (
-            ('"\'quoted\'"', "'quoted'"),
+            ("\"'quoted'\"", "'quoted'"),
             ("'\"quoted\"'", '"quoted"'),
             ('""quoted""', '"quoted"'),
             ("'''quoted'''", "''quoted''"),
@@ -116,7 +116,7 @@ class ParseFrontMatterTests(unittest.TestCase):
     def test_empty_values_remain_omitted(self):
         self.assertEqual(
             verifier.parse_front_matter(
-                '---\nname: example-skill\nempty: ""\nblank: \'\'\nblock: >\n---\n'
+                "---\nname: example-skill\nempty: \"\"\nblank: ''\nblock: >\n---\n"
             ),
             {"name": "example-skill"},
         )
@@ -134,7 +134,11 @@ class CheckAgentsTests(unittest.TestCase):
             agent = agents / "example-agent.agent.md"
             for declaration, body, stale in (
                 ("required_skills: [alpha-skill]", "Loaded skills: alpha-skill", False),
-                ("required_skills:\n  - alpha-skill", "Loaded skills: alpha-skill", False),
+                (
+                    "required_skills:\n  - alpha-skill",
+                    "Loaded skills: alpha-skill",
+                    False,
+                ),
                 ("required_skills: []", "", False),
                 ("required_skills: [alpha-skill]", "Loaded skills: beta-skill", True),
             ):
@@ -158,7 +162,6 @@ class CheckAgentsTests(unittest.TestCase):
                         self.assertIn("required_skills is stale", errors[0])
                     else:
                         self.assertEqual(errors, [])
-
 
 
 if __name__ == "__main__":

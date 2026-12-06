@@ -15,10 +15,15 @@ public class PhaseDuanSun extends PhaseGE {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** NRTL non-randomness parameters. */
   double[][] alpha;
+  /** Stored names of component-pair mixing rules. */
   String[][] mixRule;
+  /** Stored component-pair interaction parameters. */
   double[][] intparam;
+  /** NRTL binary interaction parameters. */
   double[][] Dij;
+  /** Stored dimensionless excess Gibbs-energy sum. */
   double GE = 0.0;
 
   /**

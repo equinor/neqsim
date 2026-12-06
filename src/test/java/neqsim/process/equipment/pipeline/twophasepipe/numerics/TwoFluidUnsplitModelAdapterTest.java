@@ -12,6 +12,8 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
+import java.util.Collections;
+import neqsim.process.equipment.pipeline.twophasepipe.LagrangianSlugTracker.SlugBubbleUnit;
 import neqsim.process.equipment.pipeline.twophasepipe.TwoFluidConservationEquations;
 import neqsim.process.equipment.pipeline.twophasepipe.TwoFluidConservationEquations.MassBalanceRate;
 import neqsim.process.equipment.pipeline.twophasepipe.TwoFluidSection;
@@ -150,6 +152,78 @@ class TwoFluidUnsplitModelAdapterTest {
     for (double residual : prepared.getMassResidualKg()) {
       assertEquals(0.0, residual, 1.0e-7);
     }
+  }
+
+  /**
+   * A probe of an absent liquid's momentum must leave tracked transport unchanged and retain its own residual.
+   *
+   * @param absentPhase index of the exactly absent liquid phase
+   */
+  @ParameterizedTest
+  @CsvSource({"1", "2"})
+  void absentPhaseMomentumProbeDoesNotDisableTrackedReconstruction(int absentPhase) {
+    TwoFluidSection[] accepted = {section(5.0), section(15.0)};
+    int presentLiquid = 3 - absentPhase;
+    int absentMomentum = absentPhase + 3;
+    for (TwoFluidSection cell : accepted) {
+      double[] state = cell.getStateVector();
+      double absentDensity = absentPhase == 1 ? cell.getOilDensity() : cell.getWaterDensity();
+      double presentDensity = presentLiquid == 1 ? cell.getOilDensity() : cell.getWaterDensity();
+      state[presentLiquid] += state[absentPhase] / absentDensity * presentDensity;
+      state[absentPhase] = 0.0;
+      state[absentMomentum] = 0.0;
+      cell.setConservativeEndpoint(state, 1.0e-10);
+    }
+    TwoFluidConservationEquations equations = isothermalEquations();
+    equations.getFluxCalculator().setSignedDonorTransportEnabled(true);
+    equations.setConservativeSlugForceIntegrationEnabled(true);
+    SlugBubbleUnit slug = new SlugBubbleUnit();
+    slug.tailPosition = 2.0;
+    slug.frontPosition = 7.0;
+    slug.slugHoldup = 0.9;
+    equations.setConservativeSlugs(Collections.singletonList(slug));
+    TwoFluidUnsplitModelAdapter adapter = adapter(equations, accepted);
+    UnsplitTransientSolver solver = solver();
+    double[][] state = states(accepted);
+    double[][] probe = states(accepted);
+    double[] pressure = pressures(accepted);
+    double[] area = areas(accepted);
+    double timeStep = 0.01;
+    double perturbation = 1.0e-6;
+    probe[0][absentMomentum] = perturbation;
+    double[] expected = solver.residual(state, pressure, state, pressure, area, timeStep, 0.0, Double.NaN, false,
+        adapter);
+    expected[absentMomentum] += perturbation;
+    assertArrayEquals(expected,
+        solver.residual(state, pressure, probe, pressure, area, timeStep, 0.0, Double.NaN, false, adapter), 0.0);
+    assertEquals(perturbation, probe[0][absentMomentum], 0.0);
+    assertMatrixEquals(state, states(accepted));
+  }
+
+  /**
+   * Detached trace-phase closure follows the transported momentum rather than the prior template velocity.
+   */
+  @Test
+  void traceTrialVelocityFollowsMomentumWithoutChangingInventory() {
+    TwoFluidSection trial = section(5.0);
+    double[] state = trial.getStateVector();
+    state[0] = 5.0e-13;
+    state[1] = 2.0e-13;
+    state[2] = 3.0e-13;
+    state[3] = -2.0 * state[0];
+    state[4] = -3.0 * state[1];
+    state[5] = 4.0 * state[2];
+    trial.setStateVector(state);
+    trial.extractPrimitiveVariables();
+    double[] before = trial.getStateVector();
+
+    TwoFluidUnsplitModelAdapter.recoverTraceTrialVelocities(trial, before);
+
+    assertEquals(-2.0, trial.getGasVelocity(), 1.0e-12);
+    assertEquals(-3.0, trial.getOilVelocity(), 1.0e-12);
+    assertEquals(4.0, trial.getWaterVelocity(), 1.0e-12);
+    assertEquals(1.2, trial.getLiquidVelocity(), 1.0e-12);
+    assertArrayEquals(before, trial.getStateVector(), 0.0);
   }
 
   @Test
@@ -312,15 +386,26 @@ class TwoFluidUnsplitModelAdapterTest {
     assertMatrixEquals(before, states(accepted));
   }
 
+  /** Keep the mean-cell source and ledger after every tracked marker has left the mesh. */
   @Test
-  void rejectsOverlappingFrictionOwners() {
+  void retainsMeanCellFrictionAfterTheLastMarkerExits() {
     TwoFluidSection[] accepted = {section(0.0), section(10.0)};
     TwoFluidConservationEquations equations = isothermalEquations();
-    equations.setConservativeSlugForceIntegrationEnabled(true);
-    adapter(equations, accepted).validatePreparedOperator();
     TwoFluidUnsplitModelAdapter adapter = new TwoFluidUnsplitModelAdapter(equations, accepted, 10.0,
         (cell, state, pressure, time) -> new double[] {40.0, 700.0, 1000.0}, 0.0, true);
-    assertThrows(IllegalStateException.class, adapter::validatePreparedOperator);
+    double dt = 0.002;
+    double outletPressure = 4.999e6;
+    UnsplitTransientSolver.Result result = solver().solve(states(accepted), pressures(accepted), areas(accepted), dt,
+        0.0, outletPressure, true, adapter);
+    assertTrue(result.isConverged());
+    PreparedStep mean = adapter.prepareStep(result, dt, 0.0, outletPressure, true, 1.0e-8);
+
+    equations.setConservativeSlugForceIntegrationEnabled(true);
+    PreparedStep afterMarkerExit = adapter.prepareStep(result, dt, 0.0, outletPressure, true, 1.0e-8);
+    assertMatrixEquals(states(mean.getEndpointSections()), states(afterMarkerExit.getEndpointSections()));
+    assertMatrixEquals(mean.getConservativeFrictionImpulsePerLength(),
+        afterMarkerExit.getConservativeFrictionImpulsePerLength());
+    assertArrayEquals(mean.getMassResidualKg(), afterMarkerExit.getMassResidualKg(), 0.0);
   }
 
   @Test

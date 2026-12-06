@@ -12,90 +12,311 @@ import hashlib
 import io
 import json
 import os
-from pathlib import Path
 import platform
 import re
 import shutil
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
-
+from pathlib import Path
 
 PACKAGE = "neqsim.thermodynamicoperations.flashops.saturationops."
 SOURCE_DIR = "src/test/java/neqsim/thermodynamicoperations/flashops/saturationops/"
 FIXTURE_DIR = "src/test/resources/data/chemistry_benchmarks/"
 ASSESSMENTS = (
-    ("CO2KClHydrateAccuracyAssessmentTest",
-     "co2-kcl-hydrate-dholabhai1993-assessment.csv", 28,
-     "co2_kcl_hydrate_dholabhai1993.csv"),
-    ("KClWaterActivityReferenceAssessmentTest",
-     "kcl-water-activity-archer-assessment.csv", 10, None),
-    ("KClCO2SolubilityReferenceAssessmentTest",
-     "kcl-co2-solubility-he-morse1993-assessment.csv", 26,
-     "co2_kcl_solubility_he_morse1993.csv"),
-    ("CO2BrineSolubilityBurgassTohidi1995AssessmentTest",
-     "co2-brine-solubility-burgass-tohidi1995-assessment.csv", 20,
-     "co2_brine_solubility_burgass_tohidi1995.csv"),
-    ("KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest",
-     "co2-kcl-solubility-mousavi-chapoy-burgass2024-assessment.csv", 26,
-     "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv"),
-    ("CO2ElectrolyteFurstScaleIdentifiabilityAssessmentTest",
-     "co2-electrolyte-furst-scale-identifiability-assessment.csv", 78, None),
-    ("CO2KClInteractionLayerIsolationAssessmentTest",
-     "co2-kcl-interaction-layer-isolation-assessment.csv", 36,
-     "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv"),
-    ("MixedBrineCO2SolubilityMousaviChapoyBurgass2024AssessmentTest",
-     "co2-mixed-brine-solubility-mousavi-chapoy-burgass2024-table-a24-assessment.csv", 18,
-     "co2_mixed_brine_solubility_mousavi_chapoy_burgass2024_table_a24.csv"),
-    ("WaterNaClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest",
-     "co2-water-nacl-solubility-mousavi-chapoy-burgass2024-assessment.csv", 34,
-     "co2_water_nacl_solubility_mousavi_chapoy_burgass2024.csv"),
-    ("LowSalinityNaClCO2SolubilityLiu2021AssessmentTest",
-     "co2-water-nacl-solubility-liu2021-assessment.csv", 48,
-     "co2_water_nacl_solubility_liu2021.csv"),
-    ("LowSalinityDivalentBrineCO2SolubilityLiu2021AssessmentTest",
-     "co2-water-cacl2-mgcl2-solubility-liu2021-assessment.csv", 84,
-     "co2_water_cacl2_mgcl2_solubility_liu2021.csv"),
-    ("KClCO2OstwaldReferenceAssessmentTest",
-     "kcl-co2-ostwald-yasunishi-yoshida1979-assessment.csv", 7,
-     "co2_kcl_ostwald_yasunishi_yoshida1979.csv"),
-    ("CO2ChlorideSaltPairCurvatureAssessmentTest",
-     "co2-chloride-salt-pair-curvature-assessment.csv", 7,
-     ("co2_kcl_solubility_he_morse1993.csv",
-      "co2_kcl_ostwald_yasunishi_yoshida1979.csv",
-      "co2_water_nacl_solubility_liu2021.csv")),
-    ("CO2HeMorseStandardStateAuditTest",
-     "co2-he-morse-standard-state-audit.csv", 6,
-     "co2_kcl_solubility_he_morse1993.csv"),
-    ("CO2BrineHydrateReferenceAssessmentTest",
-     "co2-brine-hydrate-reference-assessment.csv", 12,
-     "co2_brine_hydrate_phase_state_burgass2023.csv"),
-    ("CO2WaterBaselineReferenceAssessmentTest",
-     "co2-water-baseline-carroll1991-assessment.csv", 57,
-     "co2_water_carroll1991_evaluation.csv"),
-    ("CO2SaltPairHelmholtzCompositionAssessmentTest",
-     "co2-salt-pair-helmholtz-composition-assessment.csv", 7, None),
-    ("CO2SaltPairTemperatureLawAssessmentTest",
-     "co2-salt-pair-temperature-law-assessment.csv", 10,
-     ("co2_kcl_solubility_he_morse1993.csv",
-      "co2_kcl_ostwald_yasunishi_yoshida1979.csv")),
-    ("KClCO2SaltPairTransferAssessmentTest",
-     "co2-kcl-salt-pair-transfer-assessment.csv", 13,
-     "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv"),
-    ("CO2BrineHydrateFullFamilyAssessmentTest",
-     "co2-brine-hydrate-dholabhai1993-full-assessment.csv", 110,
-     "co2_brine_hydrate_dholabhai1993_full.csv"),
-    ("CO2BrineHydrateMeasuredStateAssessmentTest",
-     "co2-brine-hydrate-measured-state-assessment.csv", 110,
-     "co2_brine_hydrate_dholabhai1993_full.csv"),
+    (
+        "CO2KClHydrateAccuracyAssessmentTest",
+        "co2-kcl-hydrate-dholabhai1993-assessment.csv",
+        28,
+        "co2_kcl_hydrate_dholabhai1993.csv",
+    ),
+    (
+        "KClWaterActivityReferenceAssessmentTest",
+        "kcl-water-activity-archer-assessment.csv",
+        10,
+        None,
+    ),
+    (
+        "KClCO2SolubilityReferenceAssessmentTest",
+        "kcl-co2-solubility-he-morse1993-assessment.csv",
+        26,
+        "co2_kcl_solubility_he_morse1993.csv",
+    ),
+    (
+        "CO2BrineSolubilityBurgassTohidi1995AssessmentTest",
+        "co2-brine-solubility-burgass-tohidi1995-assessment.csv",
+        20,
+        "co2_brine_solubility_burgass_tohidi1995.csv",
+    ),
+    (
+        "KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest",
+        "co2-kcl-solubility-mousavi-chapoy-burgass2024-assessment.csv",
+        26,
+        "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv",
+    ),
+    (
+        "KClCO2MousaviLoadingKernelAssessmentTest",
+        "co2-kcl-mousavi-loading-kernel-assessment.csv",
+        29,
+        "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv",
+    ),
+    (
+        "ElectrolyteCPAMMMousaviLoadingKernelAssessmentTest",
+        "electrolyte-cpa-mm-mousavi-loading-kernel-assessment.csv",
+        29,
+        "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv",
+    ),
+    (
+        "KClCO2MousaviFurstLoadingCouplingAssessmentTest",
+        "co2-kcl-mousavi-furst-loading-coupling-assessment.csv",
+        28,
+        "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv",
+    ),
+    (
+        "CO2ElectrolyteFurstScaleIdentifiabilityAssessmentTest",
+        "co2-electrolyte-furst-scale-identifiability-assessment.csv",
+        78,
+        None,
+    ),
+    (
+        "CO2KClInteractionLayerIsolationAssessmentTest",
+        "co2-kcl-interaction-layer-isolation-assessment.csv",
+        36,
+        "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv",
+    ),
+    (
+        "KClCO2SourceMatchedSaltEffectAssessmentTest",
+        "co2-kcl-source-matched-salt-effect-assessment.csv",
+        16,
+        (
+            "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv",
+            "co2_water_nacl_solubility_mousavi_chapoy_burgass2024.csv",
+        ),
+    ),
+    (
+        "KClCO2SmoothSaltPairLawAssessmentTest",
+        "co2-kcl-smooth-salt-pair-law-assessment.csv",
+        44,
+        (
+            "co2_kcl_solubility_he_morse1993.csv",
+            "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv",
+            "co2_water_nacl_solubility_mousavi_chapoy_burgass2024.csv",
+        ),
+    ),
+    (
+        "KClCO2Kamps2007IndependentTransferAssessmentTest",
+        "co2-kcl-kamps2007-independent-transfer-assessment.csv",
+        18,
+        "co2_kcl_solubility_kamps2007_thermoml.csv",
+    ),
+    (
+        "KClCO2Kamps2007LoadingTrendAssessmentTest",
+        "co2-kcl-kamps2007-loading-trend-assessment.csv",
+        124,
+        "co2_kcl_solubility_kamps2007_thermoml.csv",
+    ),
+    (
+        "KClCO2Kamps2007FurstLoadingSensitivityAssessmentTest",
+        "co2-kcl-kamps2007-furst-loading-sensitivity-assessment.csv",
+        144,
+        "co2_kcl_solubility_kamps2007_thermoml.csv",
+    ),
+    (
+        "ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest",
+        "electrolyte-cpa-mm-co2-brine-holdout-assessment.csv",
+        45,
+        (
+            "co2_kcl_solubility_kamps2007_thermoml.csv",
+            "co2_mixed_brine_solubility_mousavi_chapoy_burgass2024_table_a24.csv",
+            "co2_kcl_hydrate_dholabhai1993.csv",
+        ),
+    ),
+    (
+        "ElectrolyteCPAMMKampsLoadingShapeAssessmentTest",
+        "electrolyte-cpa-mm-kamps-loading-shape-assessment.csv",
+        105,
+        "co2_kcl_solubility_kamps2007_thermoml.csv",
+    ),
+    (
+        "ElectrolyteCPAMMPureWaterReferenceAssessmentTest",
+        "electrolyte-cpa-mm-pure-water-reference-assessment.csv",
+        24,
+        (
+            "co2_water_nacl_solubility_mousavi_chapoy_burgass2024.csv",
+            "co2_water_nacl_solubility_liu2021.csv",
+            "co2_brine_hydrate_dholabhai1993_full.csv",
+        ),
+    ),
+    (
+        "KClCO2CPAMMDielectricRuleAssessmentTest",
+        "co2-kcl-cpa-mm-dielectric-rule-assessment.csv",
+        77,
+        "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv",
+    ),
+    (
+        "MixedBrineCO2SolubilityMousaviChapoyBurgass2024AssessmentTest",
+        "co2-mixed-brine-solubility-mousavi-chapoy-burgass2024-table-a24-assessment.csv",
+        18,
+        "co2_mixed_brine_solubility_mousavi_chapoy_burgass2024_table_a24.csv",
+    ),
+    (
+        "WaterNaClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest",
+        "co2-water-nacl-solubility-mousavi-chapoy-burgass2024-assessment.csv",
+        34,
+        "co2_water_nacl_solubility_mousavi_chapoy_burgass2024.csv",
+    ),
+    (
+        "LowSalinityNaClCO2SolubilityLiu2021AssessmentTest",
+        "co2-water-nacl-solubility-liu2021-assessment.csv",
+        48,
+        "co2_water_nacl_solubility_liu2021.csv",
+    ),
+    (
+        "LowSalinityDivalentBrineCO2SolubilityLiu2021AssessmentTest",
+        "co2-water-cacl2-mgcl2-solubility-liu2021-assessment.csv",
+        84,
+        "co2_water_cacl2_mgcl2_solubility_liu2021.csv",
+    ),
+    (
+        "KClCO2OstwaldReferenceAssessmentTest",
+        "kcl-co2-ostwald-yasunishi-yoshida1979-assessment.csv",
+        7,
+        "co2_kcl_ostwald_yasunishi_yoshida1979.csv",
+    ),
+    (
+        "CO2ChlorideSaltPairCurvatureAssessmentTest",
+        "co2-chloride-salt-pair-curvature-assessment.csv",
+        7,
+        (
+            "co2_kcl_solubility_he_morse1993.csv",
+            "co2_kcl_ostwald_yasunishi_yoshida1979.csv",
+            "co2_water_nacl_solubility_liu2021.csv",
+        ),
+    ),
+    (
+        "CO2HeMorseStandardStateAuditTest",
+        "co2-he-morse-standard-state-audit.csv",
+        6,
+        "co2_kcl_solubility_he_morse1993.csv",
+    ),
+    (
+        "CO2BrineHydrateReferenceAssessmentTest",
+        "co2-brine-hydrate-reference-assessment.csv",
+        12,
+        "co2_brine_hydrate_phase_state_burgass2023.csv",
+    ),
+    (
+        "CO2WaterBaselineReferenceAssessmentTest",
+        "co2-water-baseline-carroll1991-assessment.csv",
+        57,
+        "co2_water_carroll1991_evaluation.csv",
+    ),
+    (
+        "CO2SaltPairHelmholtzCompositionAssessmentTest",
+        "co2-salt-pair-helmholtz-composition-assessment.csv",
+        7,
+        None,
+    ),
+    (
+        "CO2SaltPairTemperatureLawAssessmentTest",
+        "co2-salt-pair-temperature-law-assessment.csv",
+        10,
+        (
+            "co2_kcl_solubility_he_morse1993.csv",
+            "co2_kcl_ostwald_yasunishi_yoshida1979.csv",
+        ),
+    ),
+    (
+        "KClCO2SaltPairTransferAssessmentTest",
+        "co2-kcl-salt-pair-transfer-assessment.csv",
+        13,
+        "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv",
+    ),
+    (
+        "CO2BrineHydrateFullFamilyAssessmentTest",
+        "co2-brine-hydrate-dholabhai1993-full-assessment.csv",
+        110,
+        "co2_brine_hydrate_dholabhai1993_full.csv",
+    ),
+    (
+        "CO2BrineHydrateMeasuredStateAssessmentTest",
+        "co2-brine-hydrate-measured-state-assessment.csv",
+        110,
+        "co2_brine_hydrate_dholabhai1993_full.csv",
+    ),
+    (
+        "PitzerPureWaterFourPhaseReferenceAssessmentTest",
+        "pitzer-pure-water-four-phase-reference-assessment.csv",
+        7,
+        "co2_water_four_phase_q1_melnikov2023.csv",
+    ),
+    (
+        "PitzerPureWaterHydrateCurveAssessmentTest",
+        "pitzer-pure-water-hydrate-curve-assessment.csv",
+        10,
+        "co2_water_hydrate_semenov2022.csv",
+    ),
+    (
+        "PitzerKClHydrateDomainAssessmentTest",
+        "pitzer-kcl-hydrate-domain-assessment.csv",
+        8,
+        "co2_kcl_hydrate_dholabhai1993.csv",
+    ),
+    (
+        "PitzerKClLatrach2025TransferAssessmentTest",
+        "pitzer-kcl-latrach2025-transfer-assessment.csv",
+        105,
+        (
+            "co2_kcl_solubility_kamps2007_thermoml.csv",
+            "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv",
+            "co2_mixed_brine_solubility_mousavi_chapoy_burgass2024_table_a24.csv",
+            "co2_kcl_hydrate_dholabhai1993.csv",
+            "co2_water_nacl_solubility_mousavi_chapoy_burgass2024.csv",
+            "co2_water_cacl2_mgcl2_solubility_liu2021.csv",
+        ),
+    ),
 )
 PROVENANCE = "docs/thermo/co2_kcl_interaction_provenance.md"
+PROVENANCE_BY_PRODUCER = {
+    "PitzerPureWaterFourPhaseReferenceAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "co2_water_four_phase_q1_melnikov2023.md"
+    ),
+    "PitzerPureWaterHydrateCurveAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "co2_water_hydrate_semenov2022.md"
+    ),
+    "PitzerKClHydrateDomainAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "co2_kcl_hydrate_dholabhai1993.md"
+    ),
+    "PitzerKClLatrach2025TransferAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "pitzer_kcl_latrach2025_transfer_matrix.md"
+    ),
+    "ElectrolyteCPAMMMousaviLoadingKernelAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "electrolyte_cpa_mm_mousavi_loading_kernel_matrix.md"
+    ),
+    "ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "electrolyte_cpa_mm_co2_brine_holdout_matrix.md"
+    ),
+    "ElectrolyteCPAMMKampsLoadingShapeAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "electrolyte_cpa_mm_kamps_loading_shape_matrix.md"
+    ),
+    "ElectrolyteCPAMMPureWaterReferenceAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "electrolyte_cpa_mm_pure_water_reference_matrix.md"
+    ),
+}
 
 
 def digest(path):
     """Hash one regular, non-symlink file without interpreting its data."""
     if path.is_symlink() or not path.is_file():
-        raise ValueError("Not a regular evidence file: {}".format(path))
+        raise ValueError(f"Not a regular evidence file: {path}")
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
@@ -120,8 +341,10 @@ def producer_result(path, class_name):
     suite = ET.parse(path).getroot()
     if suite.tag != "testsuite" or suite.get("name") != class_name:
         raise ValueError("Surefire suite identity does not match producer")
-    counts = {key: int(suite.attrib[key])
-              for key in ("tests", "failures", "errors", "skipped")}
+    counts = {
+        key: int(suite.attrib[key])
+        for key in ("tests", "failures", "errors", "skipped")
+    }
     if any(value < 0 for value in counts.values()):
         raise ValueError("Surefire counts must be non-negative")
     if counts["failures"] or counts["errors"]:
@@ -130,9 +353,12 @@ def producer_result(path, class_name):
         status = "not_fully_executed"
     else:
         status = "passed"
-    runtime = {item.get("name"): item.get("value")
-               for item in suite.findall("./properties/property")
-               if item.get("name") in ("java.version", "java.vendor", "java.vm.name", "os.name")}
+    runtime = {
+        item.get("name"): item.get("value")
+        for item in suite.findall("./properties/property")
+        if item.get("name")
+        in ("java.version", "java.vendor", "java.vm.name", "os.name")
+    }
     return dict(counts, status=status, runtime=runtime)
 
 
@@ -156,35 +382,47 @@ def collect(root, output, selected, context, checkout_sha):
     for producer, filename, expected_rows, fixture in ASSESSMENTS:
         class_name = PACKAGE + producer
         entry = {
-            "producer": class_name, "output": filename,
+            "producer": class_name,
+            "output": filename,
             "expected_data_rows": expected_rows,
             "selected": None if selected is None else class_name in selected,
             "output_present": False,
         }
         manifest["assessments"].append(entry)
         if selected is None or class_name not in selected:
-            entry["producer_result"] = {"status": "selection_unknown" if selected is None
-                                        else "not_selected"}
+            entry["producer_result"] = {
+                "status": "selection_unknown" if selected is None else "not_selected"
+            }
             # Ignore leftover outputs and reports from tests not in this shard.
             continue
         try:
-            xml_path = root / "target/surefire-reports" / ("TEST-" + class_name + ".xml")
+            xml_path = (
+                root / "target/surefire-reports" / ("TEST-" + class_name + ".xml")
+            )
             entry["producer_result"] = producer_result(xml_path, class_name)
             if xml_path.is_file():
                 entry["surefire_sha256"] = digest(xml_path)
             source = SOURCE_DIR + producer + ".java"
             entry["producer_source"] = {"path": source, "sha256": digest(root / source)}
-            entry["provenance"] = {"path": PROVENANCE, "sha256": digest(root / PROVENANCE)}
+            provenance = PROVENANCE_BY_PRODUCER.get(producer, PROVENANCE)
+            entry["provenance"] = {
+                "path": provenance,
+                "sha256": digest(root / provenance),
+            }
             if isinstance(fixture, tuple):
                 entry["fixtures"] = [
-                    {"path": FIXTURE_DIR + name,
-                     "sha256": digest(root / FIXTURE_DIR / name)}
+                    {
+                        "path": FIXTURE_DIR + name,
+                        "sha256": digest(root / FIXTURE_DIR / name),
+                    }
                     for name in fixture
                 ]
             elif fixture:
                 fixture_path = FIXTURE_DIR + fixture
-                entry["fixture"] = {"path": fixture_path,
-                                    "sha256": digest(root / fixture_path)}
+                entry["fixture"] = {
+                    "path": fixture_path,
+                    "sha256": digest(root / fixture_path),
+                }
             else:
                 entry["fixture"] = {"path": source, "basis": "inline reference values"}
             report = root / "target" / filename
@@ -194,30 +432,43 @@ def collect(root, output, selected, context, checkout_sha):
                 # Copy before structural validation to retain malformed/partial
                 # output on failed runs too. Never rewrite its values or header.
                 shutil.copyfile(report, output / filename)
-                entry.update(output_present=True, sha256=digest(report),
-                             size_bytes=report.stat().st_size)
+                entry.update(
+                    output_present=True,
+                    sha256=digest(report),
+                    size_bytes=report.stat().st_size,
+                )
                 entry.update(csv_shape(report))
                 if entry["data_rows"] != expected_rows:
-                    raise ValueError("Expected {} data rows, found {}".format(
-                        expected_rows, entry["data_rows"]))
+                    raise ValueError(
+                        "Expected {} data rows, found {}".format(
+                            expected_rows, entry["data_rows"]
+                        )
+                    )
             elif entry["producer_result"]["status"] == "passed":
                 raise ValueError("Passed assessment did not produce its CSV")
-        except (ValueError, OSError, UnicodeError, csv.Error, ET.ParseError, KeyError) as exc:
+        except (
+            ValueError,
+            OSError,
+            UnicodeError,
+            csv.Error,
+            ET.ParseError,
+            KeyError,
+        ) as exc:
             entry["packaging_error"] = str(exc)
-            errors.append("{}: {}".format(producer, exc))
+            errors.append(f"{producer}: {exc}")
 
     selected_entries = [entry for entry in manifest["assessments"] if entry["selected"]]
-    manifest["selected_evidence_complete"] = (
-        selected is not None and all(
-            entry.get("producer_result", {}).get("status") == "passed"
-            and entry["output_present"] and "packaging_error" not in entry
-            for entry in selected_entries
-        )
+    manifest["selected_evidence_complete"] = selected is not None and all(
+        entry.get("producer_result", {}).get("status") == "passed"
+        and entry["output_present"]
+        and "packaging_error" not in entry
+        for entry in selected_entries
     )
     manifest["selected_assessment_count"] = len(selected_entries)
     manifest["packaging_errors"] = errors
     (output / "manifest.json").write_text(
-        json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
     return manifest, errors
 
 
@@ -229,19 +480,34 @@ def main():
     args = parser.parse_args()
     root = Path(__file__).resolve().parent.parent
     checkout_sha = subprocess.check_output(
-        ["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
-    selected = (set(args.selected_tests.read_text(encoding="utf-8").splitlines())
-                if args.selected_tests.is_file() else None)
-    context = {key: os.environ.get(key) for key in (
-        "GITHUB_REPOSITORY", "GITHUB_SHA", "GITHUB_EVENT_NAME", "GITHUB_REF",
-        "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_JOB", "JAVA_HOME",
-        "NEQSIM_PR_HEAD_SHA")}
+        ["git", "rev-parse", "HEAD"], cwd=root, text=True
+    ).strip()
+    selected = (
+        set(args.selected_tests.read_text(encoding="utf-8").splitlines())
+        if args.selected_tests.is_file()
+        else None
+    )
+    context = {
+        key: os.environ.get(key)
+        for key in (
+            "GITHUB_REPOSITORY",
+            "GITHUB_SHA",
+            "GITHUB_EVENT_NAME",
+            "GITHUB_REF",
+            "GITHUB_RUN_ID",
+            "GITHUB_RUN_ATTEMPT",
+            "GITHUB_JOB",
+            "JAVA_HOME",
+            "NEQSIM_PR_HEAD_SHA",
+        )
+    }
     context["shard"] = args.shard
     try:
-        _, errors = collect(root, root / "target/electrolyte-evidence", selected,
-                            context, checkout_sha)
+        _, errors = collect(
+            root, root / "target/electrolyte-evidence", selected, context, checkout_sha
+        )
     except (ValueError, OSError) as exc:
-        print("Evidence collection failed: {}".format(exc), file=sys.stderr)
+        print(f"Evidence collection failed: {exc}", file=sys.stderr)
         return 1
     for error in errors:
         print(error, file=sys.stderr)

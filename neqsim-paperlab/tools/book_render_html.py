@@ -20,30 +20,58 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import book_builder
+from citation_utils import (
+    collect_all_cited_keys_from_chapters,
+    parse_bibtex,
+    resolve_citations_numbered_html,
+)
 from katex_head import KATEX_HEAD_BLOCK
-from citation_utils import (parse_bibtex, collect_all_cited_keys_from_chapters,
-                            resolve_citations_numbered_html, collect_cited_keys)
-
 
 _COVER_FRONT_CANDIDATES = (
-    "cover_front.png", "cover_front.jpg", "cover_front.jpeg",
-    "cover_front.webp", "cover_front.svg",
-    "front_cover.png", "front_cover.jpg", "front_cover.jpeg",
-    "front_cover.webp", "front_cover.svg",
-    "front page.png", "front page.jpg", "front page.jpeg",
-    "front page.webp", "front page.svg",
-    "frontpage.png", "frontpage.jpg", "frontpage.jpeg",
-    "cover.png", "cover.jpg", "cover.jpeg", "cover.webp", "cover.svg",
+    "cover_front.png",
+    "cover_front.jpg",
+    "cover_front.jpeg",
+    "cover_front.webp",
+    "cover_front.svg",
+    "front_cover.png",
+    "front_cover.jpg",
+    "front_cover.jpeg",
+    "front_cover.webp",
+    "front_cover.svg",
+    "front page.png",
+    "front page.jpg",
+    "front page.jpeg",
+    "front page.webp",
+    "front page.svg",
+    "frontpage.png",
+    "frontpage.jpg",
+    "frontpage.jpeg",
+    "cover.png",
+    "cover.jpg",
+    "cover.jpeg",
+    "cover.webp",
+    "cover.svg",
 )
 
 _COVER_BACK_CANDIDATES = (
-    "cover_back.png", "cover_back.jpg", "cover_back.jpeg",
-    "cover_back.webp", "cover_back.svg",
-    "back_cover.png", "back_cover.jpg", "back_cover.jpeg",
-    "back_cover.webp", "back_cover.svg",
-    "back page.png", "back page.jpg", "back page.jpeg",
-    "back page.webp", "back page.svg",
-    "backpage.png", "backpage.jpg", "backpage.jpeg",
+    "cover_back.png",
+    "cover_back.jpg",
+    "cover_back.jpeg",
+    "cover_back.webp",
+    "cover_back.svg",
+    "back_cover.png",
+    "back_cover.jpg",
+    "back_cover.jpeg",
+    "back_cover.webp",
+    "back_cover.svg",
+    "back page.png",
+    "back page.jpg",
+    "back page.jpeg",
+    "back page.webp",
+    "back page.svg",
+    "backpage.png",
+    "backpage.jpg",
+    "backpage.jpeg",
 )
 
 
@@ -51,27 +79,31 @@ _COVER_BACK_CANDIDATES = (
 # HTML building blocks
 # ---------------------------------------------------------------------------
 
+
 def _html_head(title):
     """Return the <head> block with KaTeX CDN and book-specific CSS."""
-    return f"""<!DOCTYPE html>
+    return (
+        f"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>{_esc(title)}</title>
-""" + KATEX_HEAD_BLOCK + f"""<style>
-* {{ box-sizing: border-box; margin: 0; padding: 0; }}
-body {{
+"""
+        + KATEX_HEAD_BLOCK
+        + """<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
     font-family: Georgia, 'Times New Roman', serif;
     color: #222;
     background: #f9f9f9;
     display: flex;
     min-height: 100vh;
     overflow-x: hidden;
-}}
+}
 
 /* Sidebar */
-nav.sidebar {{
+nav.sidebar {
   width: 280px;
   min-width: 280px;
   background: #fff;
@@ -82,37 +114,37 @@ nav.sidebar {{
   height: 100vh;
   overflow-y: auto;
   font-size: 0.9rem;
-}}
-nav.sidebar h2 {{
+}
+nav.sidebar h2 {
   font-size: 1.1rem;
   color: #1a5276;
   margin-bottom: 1rem;
   padding-bottom: 0.5rem;
   border-bottom: 2px solid #1a5276;
-}}
-nav.sidebar ul {{
+}
+nav.sidebar ul {
   list-style: none;
   padding: 0;
-}}
-nav.sidebar li {{
+}
+nav.sidebar li {
   margin-bottom: 0.3rem;
-}}
-nav.sidebar li.part {{
+}
+nav.sidebar li.part {
   font-weight: bold;
   margin-top: 1rem;
   color: #1a5276;
-}}
-nav.sidebar a {{
+}
+nav.sidebar a {
   color: #444;
   text-decoration: none;
-}}
-nav.sidebar a:hover {{
+}
+nav.sidebar a:hover {
   color: #1a5276;
   text-decoration: underline;
-}}
+}
 
 /* Main content */
-main {{
+main {
     flex: 1;
     min-width: 0;
     width: 100%;
@@ -120,37 +152,37 @@ main {{
     margin: 0 auto;
     padding: 2rem 2.5rem;
     background: #fff;
-}}
-main h1 {{
+}
+main h1 {
   font-size: 1.8rem;
   color: #1a5276;
   margin: 2rem 0 1rem;
   padding-top: 1rem;
   border-top: 2px solid #eee;
-}}
-main h1:first-child {{ border-top: none; padding-top: 0; }}
-main h2 {{
+}
+main h1:first-child { border-top: none; padding-top: 0; }
+main h2 {
   font-size: 1.4rem;
   color: #2c3e50;
   margin: 1.5rem 0 0.7rem;
-}}
-main h3 {{
+}
+main h3 {
   font-size: 1.15rem;
   color: #34495e;
   margin: 1.2rem 0 0.5rem;
-}}
-main p {{
+}
+main p {
   line-height: 1.7;
   margin-bottom: 0.8rem;
   text-align: justify;
-}}
-main img {{
+}
+main img {
   max-width: 100%;
   height: auto;
   display: block;
   margin: 1rem auto;
-}}
-main pre {{
+}
+main pre {
   background: #f6f8fa;
   border: 1px solid #e1e4e8;
   padding: 0.9rem 1.1rem;
@@ -159,82 +191,82 @@ main pre {{
   font-size: 0.82rem;
   line-height: 1.45;
   margin: 1rem 0;
-}}
-main code {{
+}
+main code {
   font-family: 'Consolas', 'Courier New', monospace;
   background: #f0f0f0;
   padding: 0.15em 0.35em;
   border-radius: 3px;
   font-size: 0.9em;
-}}
-main pre code {{
+}
+main pre code {
   background: none;
   padding: 0;
   font-size: inherit;
   line-height: inherit;
   white-space: pre;
-}}
-main table {{
+}
+main table {
   border-collapse: collapse;
   margin: 1.5rem auto;
   font-size: 0.9rem;
   width: auto;
-}}
-main th, main td {{
+}
+main th, main td {
   padding: 0.45rem 1rem;
   text-align: left;
   border-left: none;
   border-right: none;
-}}
-main thead tr {{
+}
+main thead tr {
   border-top: 2px solid #222;
   border-bottom: 1px solid #222;
-}}
-main tbody tr:last-child {{
+}
+main tbody tr:last-child {
   border-bottom: 2px solid #222;
-}}
-main th {{
+}
+main th {
   font-weight: bold;
   color: #1a1a1a;
-}}
-main figure {{
+}
+main figure {
     margin: 1.5rem auto;
     text-align: center;
-}}
-main figure.numbered-figure {{
+}
+main figure.numbered-figure {
     max-width: 82%;
-}}
-main figure.numbered-figure img {{
+}
+main figure.numbered-figure img {
     max-width: 100%;
     max-height: 460px;
     object-fit: contain;
-}}
-main figcaption {{
+}
+main figcaption {
   font-size: 0.88rem;
   color: #444;
   margin-top: 0.4rem;
   font-style: italic;
   text-align: center;
-}}
-main .katex-display {{
+}
+main .katex-display {
   margin: 1.2rem 0;
   font-size: 1.05em;
-}}
-main blockquote {{
+}
+main blockquote {
   border-left: 4px solid #1a5276;
   margin: 1rem 0;
   padding: 0.5rem 1rem;
   color: #555;
   background: #f9f9f9;
-}}
-main ul, main ol {{
+}
+main ul, main ol {
   margin: 0.5rem 0 0.5rem 1.5rem;
   line-height: 1.7;
-}}
+}
 
 /* ── Professional frontmatter pages ── */
 
-.title-page {{
+.title-page {
   min-height: 90vh;
   display: flex;
   flex-direction: column;
@@ -244,8 +276,8 @@ main ul, main ol {{
   padding: 3rem 2rem;
   position: relative;
   page-break-after: always;
-}}
-.title-page::before {{
+}
+.title-page::before {
   content: '';
   position: absolute;
   top: 0;
@@ -253,8 +285,8 @@ main ul, main ol {{
   right: 0;
   height: 8px;
   background: linear-gradient(90deg, #0d3b66, #1a5276, #2980b9, #1a5276, #0d3b66);
-}}
-.title-page::after {{
+}
+.title-page::after {
   content: '';
   position: absolute;
   bottom: 0;
@@ -262,18 +294,18 @@ main ul, main ol {{
   right: 0;
   height: 4px;
   background: linear-gradient(90deg, #0d3b66, #1a5276, #2980b9, #1a5276, #0d3b66);
-}}
-.title-page .tp-decoration {{
+}
+.title-page .tp-decoration {
   width: 150px;
   height: 150px;
   margin: 0 auto 2rem;
   position: relative;
-}}
-.title-page .tp-decoration svg {{
+}
+.title-page .tp-decoration svg {
   width: 100%;
   height: 100%;
-}}
-.title-page .tp-title {{
+}
+.title-page .tp-title {
   font-size: 2.2rem;
   font-weight: bold;
   color: #0d3b66;
@@ -281,64 +313,64 @@ main ul, main ol {{
   margin-bottom: 0.8rem;
   letter-spacing: -0.02em;
   max-width: 600px;
-}}
-.title-page .tp-subtitle {{
+}
+.title-page .tp-subtitle {
   font-size: 1.15rem;
   color: #555;
   font-style: italic;
   margin-bottom: 2.5rem;
   max-width: 500px;
   line-height: 1.5;
-}}
-.title-page .tp-rule {{
+}
+.title-page .tp-rule {
   width: 200px;
   height: 2px;
   background: linear-gradient(90deg, transparent, #1a5276, transparent);
   margin: 0 auto 2.5rem;
-}}
-.title-page .tp-author {{
+}
+.title-page .tp-author {
   font-size: 1.3rem;
   color: #222;
   margin-bottom: 0.3rem;
   font-variant: small-caps;
   letter-spacing: 0.05em;
-}}
-.title-page .tp-affiliation {{
+}
+.title-page .tp-affiliation {
   font-size: 0.95rem;
   color: #666;
   margin-bottom: 2rem;
-}}
-.title-page .tp-edition {{
+}
+.title-page .tp-edition {
   font-size: 0.9rem;
   color: #888;
   margin-bottom: 0.3rem;
-}}
-.title-page .tp-year {{
+}
+.title-page .tp-year {
   font-size: 0.9rem;
   color: #888;
   margin-bottom: 2rem;
-}}
-.title-page .tp-publisher {{
+}
+.title-page .tp-publisher {
   font-size: 1rem;
   color: #444;
   letter-spacing: 0.15em;
   text-transform: uppercase;
   font-weight: 600;
-}}
+}
 
 /* Image-cover variant: full-bleed front-cover artwork */
-.title-page.cover-image {{
+.title-page.cover-image {
   padding: 0;
   background: #0d3b66;
   min-height: 100vh;
   align-items: stretch;
   justify-content: flex-start;
-}}
+}
 .title-page.cover-image::before,
-.title-page.cover-image::after {{
+.title-page.cover-image::after {
   display: none;
-}}
-.title-page.cover-image img.cover-art {{
+}
+.title-page.cover-image img.cover-art {
   display: block;
   width: 100%;
   height: auto;
@@ -346,8 +378,8 @@ main ul, main ol {{
   object-fit: contain;
   margin: 0 auto;
   background: #0d3b66;
-}}
-.title-page.cover-image .cover-publisher {{
+}
+.title-page.cover-image .cover-publisher {
   position: absolute;
   bottom: 1.2rem;
   left: 0;
@@ -359,9 +391,9 @@ main ul, main ol {{
   text-transform: uppercase;
   font-weight: 600;
   text-shadow: 0 1px 3px rgba(0,0,0,0.6);
-}}
+}
 
-.book-cover-page {{
+.book-cover-page {
     min-height: 100vh;
     padding: 0;
     margin: 0 -2.5rem;
@@ -372,27 +404,27 @@ main ul, main ol {{
     justify-content: center;
     page-break-after: always;
     break-after: page;
-}}
-.book-cover-page.back-cover {{
+}
+.book-cover-page.back-cover {
     page-break-before: always;
     break-before: page;
-}}
-main > .book-cover-page:first-child {{
+}
+main > .book-cover-page:first-child {
     margin-top: -2rem;
-}}
-main > .book-cover-page:last-child {{
+}
+main > .book-cover-page:last-child {
     margin-bottom: -2rem;
-}}
-.book-cover-page img.cover-art {{
+}
+.book-cover-page img.cover-art {
     display: block;
     width: 100%;
     height: auto;
     max-height: 100vh;
     object-fit: contain;
     background: #0d3b66;
-}}
+}
 
-.half-title-page {{
+.half-title-page {
   min-height: 60vh;
   display: flex;
   flex-direction: column;
@@ -401,60 +433,60 @@ main > .book-cover-page:last-child {{
   text-align: center;
   padding: 5rem 2rem;
   page-break-after: always;
-}}
-.half-title-page .htp-title {{
+}
+.half-title-page .htp-title {
   font-size: 1.6rem;
   color: #1a5276;
   font-weight: bold;
   letter-spacing: -0.01em;
-}}
+}
 
-.toc-page {{
+.toc-page {
   padding: 2rem 0 1rem;
   page-break-after: always;
-}}
-.toc-page h1 {{
+}
+.toc-page h1 {
   font-size: 1.8rem;
   color: #1a5276;
   border-bottom: 2px solid #1a5276;
   padding-bottom: 0.3rem;
   margin-bottom: 1.2rem;
-}}
-.toc-list {{
+}
+.toc-list {
   list-style: none;
   padding-left: 0;
   margin: 0;
-}}
-.toc-list .toc-part {{
+}
+.toc-list .toc-part {
   font-weight: bold;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: #1a5276;
   margin: 1.1rem 0 0.4rem;
   font-size: 0.95rem;
-}}
-.toc-list .toc-chapter {{
+}
+.toc-list .toc-chapter {
   margin: 0.25rem 0;
-}}
-.toc-list .toc-chapter a {{
+}
+.toc-list .toc-chapter a {
   display: flex;
   align-items: baseline;
   text-decoration: none;
   color: #333;
-}}
-.toc-list .toc-chapter a:hover {{
+}
+.toc-list .toc-chapter a:hover {
   color: #1a5276;
-}}
-.toc-list .toc-num {{
+}
+.toc-list .toc-num {
   flex: 0 0 2.2rem;
   font-weight: bold;
   color: #1a5276;
-}}
-.toc-list .toc-title {{
+}
+.toc-list .toc-title {
   flex: 1 1 auto;
-}}
+}
 
-.copyright-page {{
+.copyright-page {
   min-height: 80vh;
   display: flex;
   flex-direction: column;
@@ -464,23 +496,23 @@ main > .book-cover-page:last-child {{
   color: #555;
   line-height: 1.8;
   page-break-after: always;
-}}
-.copyright-page .cp-title {{
+}
+.copyright-page .cp-title {
   font-weight: bold;
   color: #222;
   font-size: 0.95rem;
   margin-bottom: 1rem;
-}}
-.copyright-page p {{
+}
+.copyright-page p {
   margin-bottom: 0.8rem;
   text-align: left;
-}}
-.copyright-page .cp-isbn {{
+}
+.copyright-page .cp-isbn {
   font-family: 'Consolas', monospace;
   color: #444;
-}}
+}
 
-.dedication-page {{
+.dedication-page {
   min-height: 60vh;
   display: flex;
   flex-direction: column;
@@ -489,16 +521,16 @@ main > .book-cover-page:last-child {{
   text-align: center;
   padding: 5rem 3rem;
   page-break-after: always;
-}}
-.dedication-page p {{
+}
+.dedication-page p {
   font-style: italic;
   color: #555;
   font-size: 1.05rem;
   max-width: 400px;
   line-height: 1.8;
-}}
+}
 
-section.part-header {{
+section.part-header {
   min-height: 60vh;
   display: flex;
   flex-direction: column;
@@ -511,16 +543,16 @@ section.part-header {{
   border-top: 1px solid #e5e5e5;
   border-bottom: 1px solid #e5e5e5;
   margin: 2rem 0;
-}}
-section.part-header .part-eyebrow {{
+}
+section.part-header .part-eyebrow {
   font-size: 0.85rem;
   color: #1a5276;
   letter-spacing: 0.25em;
   text-transform: uppercase;
   font-weight: 600;
   margin-bottom: 1.2rem;
-}}
-section.part-header h1 {{
+}
+section.part-header h1 {
   font-size: 2.1rem;
   color: #0d3b66;
   border-top: none;
@@ -529,32 +561,32 @@ section.part-header h1 {{
   letter-spacing: -0.01em;
   max-width: 700px;
   line-height: 1.25;
-}}
-section.part-header h1::after {{
+}
+section.part-header h1::after {
   content: '';
   display: block;
   width: 140px;
   height: 2px;
   background: linear-gradient(90deg, transparent, #1a5276, transparent);
   margin: 1.4rem auto 0;
-}}
+}
 
 /* ── Chapter opener (book-style chapter heading with hero illustration) ── */
-section.chapter > .chapter-opener {{
+section.chapter > .chapter-opener {
   margin: 2.5rem 0 2rem;
   padding-bottom: 1.5rem;
   border-bottom: 1px solid #e5e5e5;
   page-break-before: always;
-}}
-.chapter-opener .ch-eyebrow {{
+}
+.chapter-opener .ch-eyebrow {
   font-size: 0.8rem;
   color: #1a5276;
   letter-spacing: 0.3em;
   text-transform: uppercase;
   font-weight: 600;
   margin-bottom: 0.6rem;
-}}
-.chapter-opener .ch-number {{
+}
+.chapter-opener .ch-number {
   font-family: Georgia, 'Times New Roman', serif;
   font-size: 4.5rem;
   font-weight: 300;
@@ -562,8 +594,8 @@ section.chapter > .chapter-opener {{
   line-height: 1;
   margin: 0 0 0.4rem;
   letter-spacing: -0.04em;
-}}
-.chapter-opener h1.ch-title {{
+}
+.chapter-opener h1.ch-title {
   font-size: 2rem;
   color: #0d3b66;
   border-top: none;
@@ -571,19 +603,19 @@ section.chapter > .chapter-opener {{
   margin: 0 0 1rem;
   letter-spacing: -0.01em;
   line-height: 1.2;
-}}
-.chapter-opener .ch-rule {{
+}
+.chapter-opener .ch-rule {
   width: 90px;
   height: 2px;
   background: #1a5276;
   margin: 0.8rem 0 1.4rem;
   border: none;
-}}
-.chapter-opener figure.ch-hero {{
+}
+.chapter-opener figure.ch-hero {
   margin: 1.5rem 0 0;
   text-align: center;
-}}
-.chapter-opener figure.ch-hero img {{
+}
+.chapter-opener figure.ch-hero img {
   max-width: 100%;
   max-height: 360px;
   width: auto;
@@ -591,17 +623,17 @@ section.chapter > .chapter-opener {{
   margin: 0 auto;
   border-radius: 4px;
   box-shadow: 0 1px 4px rgba(0,0,0,0.08);
-}}
-.chapter-opener figure.ch-hero figcaption {{
+}
+.chapter-opener figure.ch-hero figcaption {
   font-size: 0.85rem;
   color: #555;
   font-style: italic;
   margin-top: 0.6rem;
   text-align: center;
-}}
+}
 
 /* Drop cap on first paragraph after chapter opener */
-section.chapter > .chapter-opener + p::first-letter {{
+section.chapter > .chapter-opener + p::first-letter {
   font-size: 3.2rem;
   font-family: Georgia, 'Times New Roman', serif;
   font-weight: bold;
@@ -609,10 +641,10 @@ section.chapter > .chapter-opener + p::first-letter {{
   float: left;
   line-height: 0.9;
   margin: 0.15rem 0.5rem 0 0;
-}}
+}
 
 /* Inline lecture figures (auto-extracted from course slide decks) */
-figure.lecture-fig {{
+figure.lecture-fig {
   margin: 1.8rem auto;
   padding: 0.9rem 1rem 0.7rem;
   background: #fafbfc;
@@ -621,8 +653,8 @@ figure.lecture-fig {{
   max-width: 92%;
   page-break-inside: avoid;
   break-inside: avoid;
-}}
-figure.lecture-fig img {{
+}
+figure.lecture-fig img {
   display: block;
   max-width: 100%;
   max-height: 420px;
@@ -630,40 +662,40 @@ figure.lecture-fig img {{
   height: auto;
   margin: 0 auto 0.5rem;
   background: #fff;
-}}
-figure.lecture-fig figcaption {{
+}
+figure.lecture-fig figcaption {
   font-size: 0.86rem;
   color: #444;
   line-height: 1.45;
   text-align: left;
   padding: 0 0.2rem;
-}}
-figure.lecture-fig figcaption strong {{
+}
+figure.lecture-fig figcaption strong {
   color: #0d3b66;
   margin-right: 0.3rem;
-}}
+}
 
-p.figure-discussion {{
+p.figure-discussion {
     max-width: 92%;
     margin: 1.2rem auto 0.35rem;
     color: #2c3e50;
     font-size: 0.95rem;
     line-height: 1.65;
-}}
-p.figure-discussion strong {{
+}
+p.figure-discussion strong {
     color: #0d3b66;
-}}
-p.figure-discussion em {{
+}
+p.figure-discussion em {
     color: #475569;
-}}
+}
 
-.figure-inset {{
+.figure-inset {
     page-break-inside: avoid;
     break-inside: avoid;
-}}
+}
 
 /* Worked-example callout */
-.worked-example {{
+.worked-example {
   background: #f7faff;
   border: 1px solid #d6e4f5;
   border-left: 4px solid #1a5276;
@@ -672,59 +704,62 @@ p.figure-discussion em {{
   margin: 1.4rem 0;
   page-break-inside: avoid;
   break-inside: avoid;
-}}
-.worked-example h4 {{
+}
+.worked-example h4 {
   margin: 0 0 0.45rem 0;
   font-size: 1.02rem;
   color: #0d3b66;
   border: none;
   padding: 0;
-}}
-.worked-example p {{
+}
+.worked-example p {
   margin: 0.35rem 0;
   font-size: 0.95rem;
-}}
-.worked-example .we-meta {{
+}
+.worked-example .we-meta {
   font-size: 0.85rem;
   color: #555;
   margin-top: 0.45rem;
-}}
-.worked-example .we-meta code {{
+}
+.worked-example .we-meta code {
   background: #eaf1fb;
   padding: 0.05rem 0.3rem;
   border-radius: 3px;
-}}
+}
 
 /* Responsive */
-@media (max-width: 900px) {{
-    nav.sidebar {{ display: none; }}
-    main {{ padding: 1rem; }}
-    main figure.numbered-figure {{ max-width: 100%; }}
-    .book-cover-page {{ margin-left: -1rem; margin-right: -1rem; width: calc(100% + 2rem); }}
-    .title-page .tp-title {{ font-size: 1.6rem; }}
-    .title-page .tp-decoration {{ width: 100px; height: 100px; }}
-}}
+@media (max-width: 900px) {
+    nav.sidebar { display: none; }
+    main { padding: 1rem; }
+    main figure.numbered-figure { max-width: 100%; }
+    .book-cover-page { margin-left: -1rem; margin-right: -1rem; width: calc(100% + 2rem); }
+    .title-page .tp-title { font-size: 1.6rem; }
+    .title-page .tp-decoration { width: 100px; height: 100px; }
+}
 
-@media print {{
-  nav.sidebar {{ display: none; }}
-  body {{ background: #fff; }}
-  main {{ max-width: 100%; padding: 0; }}
-  .title-page {{ min-height: auto; padding: 8rem 2rem; }}
-  .title-page::before, .title-page::after {{ display: none; }}
-    .book-cover-page {{ min-height: 100vh; }}
-    .book-cover-page img.cover-art {{ max-height: 100vh; }}
-}}
+@media print {
+  nav.sidebar { display: none; }
+  body { background: #fff; }
+  main { max-width: 100%; padding: 0; }
+  .title-page { min-height: auto; padding: 8rem 2rem; }
+  .title-page::before, .title-page::after { display: none; }
+    .book-cover-page { min-height: 100vh; }
+    .book-cover-page img.cover-art { max-height: 100vh; }
+}
 </style>
 </head>
 """
+    )
 
 
 def _esc(text):
     """HTML-escape text."""
-    return (text.replace("&", "&amp;")
-                .replace("<", "&lt;")
-                .replace(">", "&gt;")
-                .replace('"', "&quot;"))
+    return (
+        text.replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace('"', "&quot;")
+    )
 
 
 def _find_cover_image(book_dir, candidates):
@@ -758,7 +793,7 @@ def _generate_cover_page(image_name, title, is_back=False):
         f'<section id="{page_id}" class="book-cover-page {page_class}">'
         f'<img class="cover-art" src="{_esc(image_name)}" '
         f'alt="{_esc(title)} — {label}"/>'
-        '</section>'
+        "</section>"
     )
 
 
@@ -868,24 +903,23 @@ def _chapter_hero_html(ch_dir, ch_title):
         return ""
     md_path = ch_dir / "chapter.md"
     chapter_text = (
-        md_path.read_text(encoding="utf-8", errors="ignore")
-        if md_path.exists() else ""
+        md_path.read_text(encoding="utf-8", errors="ignore") if md_path.exists() else ""
     )
     candidates = sorted(
-        f for f in fig_dir.iterdir()
+        f
+        for f in fig_dir.iterdir()
         if f.suffix.lower() in (".png", ".svg", ".jpg", ".jpeg", ".webp")
         and f.name not in chapter_text
     )
     if not candidates:
         return ""
-    hero = next((f for f in candidates if _HERO_HINT_RE.search(f.name)),
-                candidates[0])
+    hero = next((f for f in candidates if _HERO_HINT_RE.search(f.name)), candidates[0])
     rel = f"figures/{hero.name}"
     return (
         '<figure class="ch-hero">'
         f'<img src="{rel}" alt="{_esc(ch_title)} — chapter illustration"/>'
-        f'<figcaption>{_esc(ch_title)}</figcaption>'
-        '</figure>'
+        f"<figcaption>{_esc(ch_title)}</figcaption>"
+        "</figure>"
     )
 
 
@@ -918,7 +952,9 @@ def _figure_summary(entry):
         prose = re.sub(r"\bB\s*\?\?", "B", prose)
         prose = re.sub(r"\?{2,}|!{2,}", "", prose)
         prose = re.sub(r"(-?\d+(?:\.\d+)?)\s*;\s*o\s*;\s*C\b", r"\1 °C", prose)
-        prose = re.sub(r"\b(?:Source|Ref)\s*:\s*[^.;]+[.;]?", "", prose, flags=re.IGNORECASE)
+        prose = re.sub(
+            r"\b(?:Source|Ref)\s*:\s*[^.;]+[.;]?", "", prose, flags=re.IGNORECASE
+        )
         prose = re.sub(r"\s+([,.;:])", r"\1", prose)
         prose = re.sub(r"\s*;\s*", "; ", prose)
         prose = re.sub(r"\s+", " ", prose).strip()
@@ -944,19 +980,25 @@ def _figure_text_reference(entry, section_topic, n_label):
     topic = re.sub(r"<[^>]+>", "", section_topic or "").strip()
     summary = _figure_summary(entry)
     if topic:
-        first = (f"<strong>Figure {n_label}</strong> connects this section on "
-                 f"<em>{_esc(topic)}</em> to the visual evidence used in the "
-                 "course material.")
+        first = (
+            f"<strong>Figure {n_label}</strong> connects this section on "
+            f"<em>{_esc(topic)}</em> to the visual evidence used in the "
+            "course material."
+        )
     else:
-        first = (f"<strong>Figure {n_label}</strong> provides a visual anchor "
-                 "for the field-development discussion in this chapter.")
+        first = (
+            f"<strong>Figure {n_label}</strong> provides a visual anchor "
+            "for the field-development discussion in this chapter."
+        )
     if summary:
         second = f" It highlights this point: {_esc(summary)}"
     else:
         second = " It should be read as supporting evidence for the surrounding engineering argument."
-    third = (" The field-development question is which uncertainty, interface, "
-             "bottleneck, or value driver the figure makes visible, and how that "
-             "should affect concept selection or operation.")
+    third = (
+        " The field-development question is which uncertainty, interface, "
+        "bottleneck, or value driver the figure makes visible, and how that "
+        "should affect concept selection or operation."
+    )
     return f'<p class="figure-discussion">{first}{second}{third}</p>'
 
 
@@ -964,23 +1006,29 @@ def _render_inline_figure(entry, section_topic, n_label):
     """Render a single inline lecture figure with discussion caption."""
     rel = "../" + entry["file"]
     return (
-        '<div class="figure-inset">' +
-        _figure_text_reference(entry, section_topic, n_label) +
-        '<figure class="lecture-fig">'
+        '<div class="figure-inset">'
+        + _figure_text_reference(entry, section_topic, n_label)
+        + '<figure class="lecture-fig">'
         f'<img src="{_esc(rel)}" loading="lazy" '
         f'alt="Figure {n_label}"/>'
-        '<figcaption>'
-        f'<strong>Figure {n_label}.</strong> '
-        f'{_figure_discussion(entry, section_topic)}'
-        '</figcaption>'
-        '</figure>'
-        '</div>'
+        "<figcaption>"
+        f"<strong>Figure {n_label}.</strong> "
+        f"{_figure_discussion(entry, section_topic)}"
+        "</figcaption>"
+        "</figure>"
+        "</div>"
     )
 
 
-def _inject_lecture_figures(md_text, entries, ch_num, max_figures=8,
-                            book_dir=None, seen_files=None,
-                            seen_hashes=None):
+def _inject_lecture_figures(
+    md_text,
+    entries,
+    ch_num,
+    max_figures=8,
+    book_dir=None,
+    seen_files=None,
+    seen_hashes=None,
+):
     """Insert lecture figures inline between H2 sections of chapter markdown.
 
     Distributes figures roughly evenly across the chapter's top-level sections
@@ -1143,14 +1191,14 @@ def _inject_lecture_figures(md_text, entries, ch_num, max_figures=8,
 
     # Find H2 sections.
     h2_re = re.compile(r"^## +(.+?)$", flags=re.MULTILINE)
-    headings = [(m.start(), m.end(), m.group(1).strip())
-                for m in h2_re.finditer(md_text)]
+    headings = [
+        (m.start(), m.end(), m.group(1).strip()) for m in h2_re.finditer(md_text)
+    ]
 
     if not headings:
         # No subsections — append figures at end of chapter.
         blocks = [
-            _render_inline_figure(
-                e, "", f"{ch_num}.{i + 1}")
+            _render_inline_figure(e, "", f"{ch_num}.{i + 1}")
             for i, e in enumerate(selected)
         ]
         return md_text + "\n\n" + "\n\n".join(blocks) + "\n\n"
@@ -1170,16 +1218,54 @@ def _inject_lecture_figures(md_text, entries, ch_num, max_figures=8,
     # them. Falls back to round-robin only when no section scores > 0.
     n_sec = len(spans)
     _stop = {
-        "the", "a", "an", "and", "or", "for", "of", "to", "in", "on",
-        "at", "by", "with", "from", "is", "are", "as", "this", "that",
-        "be", "it", "its", "we", "you", "your", "their", "ref", "https",
-        "www", "com", "slide", "fig", "figure",
+        "the",
+        "a",
+        "an",
+        "and",
+        "or",
+        "for",
+        "of",
+        "to",
+        "in",
+        "on",
+        "at",
+        "by",
+        "with",
+        "from",
+        "is",
+        "are",
+        "as",
+        "this",
+        "that",
+        "be",
+        "it",
+        "its",
+        "we",
+        "you",
+        "your",
+        "their",
+        "ref",
+        "https",
+        "www",
+        "com",
+        "slide",
+        "fig",
+        "figure",
     }
     _admin_keywords = (
-        "learning objectives", "self-test", "self test", "exercises",
-        "summary", "key terms", "further reading", "chapter summary",
-        "theoretical foundations", "worked examples and computer experiments",
-        "annotated bibliography", "literature review", "key equations",
+        "learning objectives",
+        "self-test",
+        "self test",
+        "exercises",
+        "summary",
+        "key terms",
+        "further reading",
+        "chapter summary",
+        "theoretical foundations",
+        "worked examples and computer experiments",
+        "annotated bibliography",
+        "literature review",
+        "key equations",
         "discussion",
     )
 
@@ -1187,7 +1273,8 @@ def _inject_lecture_figures(md_text, entries, ch_num, max_figures=8,
         if not s:
             return set()
         return {
-            t for t in re.findall(r"[a-zA-Z][a-zA-Z0-9]+", s.lower())
+            t
+            for t in re.findall(r"[a-zA-Z][a-zA-Z0-9]+", s.lower())
             if len(t) > 2 and t not in _stop
         }
 
@@ -1196,7 +1283,7 @@ def _inject_lecture_figures(md_text, entries, ch_num, max_figures=8,
         return any(k in tl for k in _admin_keywords)
 
     section_kws = []
-    for (s_start, s_end, title) in spans:
+    for s_start, s_end, title in spans:
         body = md_text[s_start:s_end]
         section_kws.append(_tokenise(title + " " + body))
 
@@ -1207,8 +1294,7 @@ def _inject_lecture_figures(md_text, entries, ch_num, max_figures=8,
         if _is_admin(title):
             return -1
         slide_kws = _tokenise(
-            (entry.get("slide_title") or "") + " " +
-            (entry.get("slide_body") or "")
+            (entry.get("slide_title") or "") + " " + (entry.get("slide_body") or "")
         )
         if not slide_kws:
             return 0
@@ -1260,16 +1346,16 @@ def _inject_lecture_figures(md_text, entries, ch_num, max_figures=8,
 # Default emblem: generic network diagram (used when cover.emblem != "molecular")
 _BOOK_ICON_SVG_NETWORK = (
     '<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">'
-    '<defs>'
+    "<defs>"
     '<linearGradient id="g1" x1="0%" y1="0%" x2="100%" y2="100%">'
     '<stop offset="0%" style="stop-color:#0d3b66;stop-opacity:1"/>'
     '<stop offset="100%" style="stop-color:#2980b9;stop-opacity:1"/>'
-    '</linearGradient>'
+    "</linearGradient>"
     '<linearGradient id="g2" x1="0%" y1="100%" x2="100%" y2="0%">'
     '<stop offset="0%" style="stop-color:#2980b9;stop-opacity:0.3"/>'
     '<stop offset="100%" style="stop-color:#0d3b66;stop-opacity:0.3"/>'
-    '</linearGradient>'
-    '</defs>'
+    "</linearGradient>"
+    "</defs>"
     '<circle cx="60" cy="60" r="56" fill="none" stroke="url(#g1)" stroke-width="3"/>'
     '<circle cx="60" cy="60" r="48" fill="none" stroke="#1a5276" stroke-width="0.8" '
     'stroke-dasharray="3,3" opacity="0.3"/>'
@@ -1297,23 +1383,23 @@ _BOOK_ICON_SVG_NETWORK = (
     '<circle cx="73" cy="45" r="3" fill="#2980b9" opacity="0.55"/>'
     '<circle cx="47" cy="68" r="3" fill="#0d3b66" opacity="0.55"/>'
     '<circle cx="73" cy="68" r="3" fill="#0d3b66" opacity="0.55"/>'
-    '</svg>'
+    "</svg>"
 )
 
 # CPA molecular association emblem: molecules with association sites
 # connected by dashed hydrogen-bond lines, within a subtle outer ring
 _BOOK_ICON_SVG_MOLECULAR = (
     '<svg viewBox="0 0 160 160" xmlns="http://www.w3.org/2000/svg">'
-    '<defs>'
+    "<defs>"
     '<linearGradient id="mg1" x1="0%" y1="0%" x2="100%" y2="100%">'
     '<stop offset="0%" style="stop-color:#0d3b66;stop-opacity:1"/>'
     '<stop offset="100%" style="stop-color:#2980b9;stop-opacity:1"/>'
-    '</linearGradient>'
+    "</linearGradient>"
     '<linearGradient id="mg2" x1="0%" y1="100%" x2="100%" y2="0%">'
     '<stop offset="0%" style="stop-color:#2980b9;stop-opacity:0.08"/>'
     '<stop offset="100%" style="stop-color:#0d3b66;stop-opacity:0.08"/>'
-    '</linearGradient>'
-    '</defs>'
+    "</linearGradient>"
+    "</defs>"
     # Outer ring — EoS framework
     '<circle cx="80" cy="80" r="75" fill="none" stroke="url(#mg1)" stroke-width="2.5"/>'
     '<circle cx="80" cy="80" r="70" fill="none" stroke="#1a5276" stroke-width="0.6" '
@@ -1344,7 +1430,7 @@ _BOOK_ICON_SVG_MOLECULAR = (
     # Label
     '<text x="80" y="30" text-anchor="middle" dominant-baseline="central" '
     'font-family="serif" font-size="8" font-weight="bold" fill="#0d3b66">'
-    'H&#x2082;O</text>'
+    "H&#x2082;O</text>"
     # ── Molecule B: MEG (bottom-left) ──
     '<circle cx="44" cy="100" r="16" fill="#eaf0f5" stroke="#1a5276" stroke-width="2.2"/>'
     # Donor site (upper-right of B)
@@ -1354,7 +1440,7 @@ _BOOK_ICON_SVG_MOLECULAR = (
     # Label
     '<text x="44" y="101" text-anchor="middle" dominant-baseline="central" '
     'font-family="serif" font-size="7" font-weight="bold" fill="#1a5276">'
-    'MEG</text>'
+    "MEG</text>"
     # ── Molecule C: Methanol (bottom-right) ──
     '<circle cx="116" cy="100" r="16" fill="#e8f2fa" stroke="#2980b9" stroke-width="2.2"/>'
     # Acceptor site (upper-left of C)
@@ -1364,12 +1450,12 @@ _BOOK_ICON_SVG_MOLECULAR = (
     # Label
     '<text x="116" y="101" text-anchor="middle" dominant-baseline="central" '
     'font-family="serif" font-size="6.5" font-weight="bold" fill="#2980b9">'
-    'MeOH</text>'
+    "MeOH</text>"
     # ── Molecule D: Methane (center, non-associating) ──
     '<circle cx="80" cy="78" r="12" fill="#ecf0f1" stroke="#7f8c8d" stroke-width="1.5"/>'
     '<text x="80" y="78" text-anchor="middle" dominant-baseline="central" '
     'font-family="serif" font-size="6.5" font-weight="bold" fill="#7f8c8d">'
-    'CH&#x2084;</text>'
+    "CH&#x2084;</text>"
     # ── Small satellite molecules (non-associating) ──
     '<circle cx="30" cy="55" r="7" fill="#dfe6e9" stroke="#95a5a6" stroke-width="1"/>'
     '<text x="30" y="56" text-anchor="middle" dominant-baseline="central" '
@@ -1380,15 +1466,15 @@ _BOOK_ICON_SVG_MOLECULAR = (
     # ── Legend: tiny association site key ──
     '<circle cx="27" cy="145" r="3" fill="#c0392b"/>'
     '<text x="33" y="146" font-family="sans-serif" font-size="5" fill="#555">'
-    'donor</text>'
+    "donor</text>"
     '<circle cx="55" cy="145" r="3" fill="#2980b9"/>'
     '<text x="61" y="146" font-family="sans-serif" font-size="5" fill="#555">'
-    'acceptor</text>'
+    "acceptor</text>"
     '<line x1="82" y1="145" x2="96" y2="145" stroke="#c0392b" stroke-width="1.5" '
     'stroke-dasharray="4,2" opacity="0.6"/>'
     '<text x="99" y="146" font-family="sans-serif" font-size="5" fill="#555">'
-    'H-bond</text>'
-    '</svg>'
+    "H-bond</text>"
+    "</svg>"
 )
 
 _BOOK_ICON_SVG = _BOOK_ICON_SVG_NETWORK  # default for backwards compatibility
@@ -1438,9 +1524,7 @@ def _generate_title_page(cfg, book_dir=None):
             f'alt="{_esc(title)} — front cover"/>'
         )
         if publisher:
-            parts.append(
-                f'<div class="cover-publisher">{_esc(publisher)}</div>'
-            )
+            parts.append(f'<div class="cover-publisher">{_esc(publisher)}</div>')
         parts.append("</section>")
         return "\n".join(parts)
 
@@ -1474,7 +1558,7 @@ def _generate_half_title(cfg):
     return (
         '<section class="half-title-page">'
         f'<div class="htp-title">{_esc(title)}</div>'
-        '</section>'
+        "</section>"
     )
 
 
@@ -1497,14 +1581,13 @@ def _generate_toc_page(cfg, include_references=False):
         HTML string for the contents section.
     """
     parts = ['<section id="toc" class="toc-page">']
-    parts.append('<h1>Contents</h1>')
+    parts.append("<h1>Contents</h1>")
     parts.append('<ul class="toc-list">')
 
     prev_part = None
     for ch_num, ch, part_title in book_builder.iter_chapters(cfg):
         if part_title and part_title != prev_part:
-            parts.append(
-                f'<li class="toc-part">{_esc(part_title)}</li>')
+            parts.append(f'<li class="toc-part">{_esc(part_title)}</li>')
             prev_part = part_title
         ch_title = ch.get("title", f"Chapter {ch_num}")
         parts.append(
@@ -1512,7 +1595,8 @@ def _generate_toc_page(cfg, include_references=False):
             f'<a href="#chapter-{ch_num}">'
             f'<span class="toc-num">{ch_num}</span>'
             f'<span class="toc-title">{_esc(ch_title)}</span>'
-            f'</a></li>')
+            f"</a></li>"
+        )
 
     for bm in cfg.get("backmatter", []):
         label = bm.replace("_", " ").title()
@@ -1520,17 +1604,19 @@ def _generate_toc_page(cfg, include_references=False):
             f'<li class="toc-chapter">'
             f'<a href="#{bm}">'
             f'<span class="toc-title">{_esc(label)}</span>'
-            f'</a></li>')
+            f"</a></li>"
+        )
 
     if include_references:
         parts.append(
             '<li class="toc-chapter">'
             '<a href="#references">'
             '<span class="toc-title">References</span>'
-            '</a></li>')
+            "</a></li>"
+        )
 
-    parts.append('</ul>')
-    parts.append('</section>')
+    parts.append("</ul>")
+    parts.append("</section>")
     return "\n".join(parts)
 
 
@@ -1555,7 +1641,7 @@ def _generate_copyright_page(cfg, book_dir):
             custom_text = raw
 
     parts = ['<section id="copyright" class="copyright-page">']
-    parts.append('<div>')
+    parts.append("<div>")
     full_title = title
     if subtitle:
         full_title += f": {subtitle}"
@@ -1564,25 +1650,27 @@ def _generate_copyright_page(cfg, book_dir):
         custom_html = _md_to_html(custom_text)
         parts.append(f'<div class="cp-custom">{custom_html}</div>')
     elif author_names:
-        parts.append(f'<p>Copyright &copy; {_esc(str(year))} {_esc(author_names)}. '
-                      'All rights reserved.</p>')
+        parts.append(
+            f"<p>Copyright &copy; {_esc(str(year))} {_esc(author_names)}. "
+            "All rights reserved.</p>"
+        )
     if isbn:
         parts.append(f'<p class="cp-isbn">ISBN {_esc(isbn)}</p>')
     if publisher:
         pub_display = publisher.title() if publisher.islower() else publisher
-        parts.append(f'<p>Published by {_esc(pub_display)}</p>')
+        parts.append(f"<p>Published by {_esc(pub_display)}</p>")
     if not custom_text:
         parts.append(
-            '<p>The NeqSim library is open-source software released under the '
-            'Apache License 2.0. Code examples in this book may be freely used '
-            'and modified under their stated license.</p>'
+            "<p>The NeqSim library is open-source software released under the "
+            "Apache License 2.0. Code examples in this book may be freely used "
+            "and modified under their stated license.</p>"
         )
     parts.append(
         '<p style="margin-top: 1.5rem; font-size: 0.8rem; color: #999;">'
-        'Typeset using NeqSim PaperLab</p>'
+        "Typeset using NeqSim PaperLab</p>"
     )
-    parts.append('</div>')
-    parts.append('</section>')
+    parts.append("</div>")
+    parts.append("</section>")
     return "\n".join(parts)
 
 
@@ -1600,14 +1688,15 @@ def _generate_dedication_page(book_dir):
     text = re.sub(r"^\*(.+)\*$", r"\1", text, flags=re.DOTALL)
     return (
         '<section id="dedication" class="dedication-page">'
-        f'<p>{text}</p>'
-        '</section>'
+        f"<p>{text}</p>"
+        "</section>"
     )
 
 
 # ---------------------------------------------------------------------------
 # Markdown → HTML conversion (lightweight)
 # ---------------------------------------------------------------------------
+
 
 def _md_to_html(md_text):
     """Convert simplified markdown to HTML.
@@ -1685,9 +1774,7 @@ def _md_to_html(md_text):
                         break
                     i += 1
             math_src = "\n".join(block_lines)
-            html_parts.append(
-                '<div class="math-display">{}</div>'.format(_esc(math_src))
-            )
+            html_parts.append(f'<div class="math-display">{_esc(math_src)}</div>')
             continue
 
         # Blockquotes
@@ -1721,7 +1808,8 @@ def _md_to_html(md_text):
             src = img_m.group(2)
             fig_class = (
                 ' class="numbered-figure"'
-                if caption.strip().lower().startswith("figure ") else ""
+                if caption.strip().lower().startswith("figure ")
+                else ""
             )
             html_parts.append(
                 f'<figure{fig_class}><img src="{_esc(src)}" alt="{_esc(caption)}"/>'
@@ -1760,8 +1848,11 @@ def _md_to_html(md_text):
                 if not cont_stripped:
                     break
                 if cont.startswith(" ") or cont.startswith("\t"):
-                    if (cont_stripped.startswith("- ") or cont_stripped.startswith("* ")
-                            or re.match(r"^\d+\.\s", cont_stripped)):
+                    if (
+                        cont_stripped.startswith("- ")
+                        or cont_stripped.startswith("* ")
+                        or re.match(r"^\d+\.\s", cont_stripped)
+                    ):
                         break
                     item_text += " " + cont_stripped
                     i += 1
@@ -1786,8 +1877,11 @@ def _md_to_html(md_text):
                 if not cont_stripped:
                     break
                 if cont.startswith(" ") or cont.startswith("\t"):
-                    if (cont_stripped.startswith("- ") or cont_stripped.startswith("* ")
-                            or re.match(r"^\d+\.\s", cont_stripped)):
+                    if (
+                        cont_stripped.startswith("- ")
+                        or cont_stripped.startswith("* ")
+                        or re.match(r"^\d+\.\s", cont_stripped)
+                    ):
                         break
                     item_text += " " + cont_stripped
                     i += 1
@@ -1830,16 +1924,19 @@ def _md_to_html(md_text):
         close_list()
         para_lines = [stripped]
         i += 1
-        while i < len(lines) and lines[i].strip() \
-                and not lines[i].strip().startswith("#") \
-                and not lines[i].strip().startswith("```") \
-                and not lines[i].strip().startswith("$$") \
-                and not re.match(r"^!\[", lines[i].strip()) \
-                and not lines[i].strip().startswith(">") \
-                and not lines[i].strip().startswith("- ") \
-                and not lines[i].strip().startswith("* ") \
-                and not re.match(r"^\d+\.\s", lines[i].strip()) \
-                and not ("|" in lines[i] and lines[i].strip().startswith("|")):
+        while (
+            i < len(lines)
+            and lines[i].strip()
+            and not lines[i].strip().startswith("#")
+            and not lines[i].strip().startswith("```")
+            and not lines[i].strip().startswith("$$")
+            and not re.match(r"^!\[", lines[i].strip())
+            and not lines[i].strip().startswith(">")
+            and not lines[i].strip().startswith("- ")
+            and not lines[i].strip().startswith("* ")
+            and not re.match(r"^\d+\.\s", lines[i].strip())
+            and not ("|" in lines[i] and lines[i].strip().startswith("|"))
+        ):
             para_lines.append(lines[i].strip())
             i += 1
         html_parts.append(f"<p>{_inline_fmt(' '.join(para_lines))}</p>")
@@ -1862,33 +1959,33 @@ def _inline_fmt(text):
     placeholders = []
 
     def stash(html):
-        token = "\uE000{}\uE001".format(len(placeholders))
+        token = f"\ue000{len(placeholders)}\ue001"
         placeholders.append(html)
         return token
 
     def restore(value):
         for idx, html in enumerate(placeholders):
-            value = value.replace("\uE000{}\uE001".format(idx), html)
+            value = value.replace(f"\ue000{idx}\ue001", html)
         return value
 
     # Preserve code spans with escaped code content.
     text = re.sub(
         r"`([^`]+)`",
-        lambda m: stash("<code>{}</code>".format(_esc(m.group(1)))),
+        lambda m: stash(f"<code>{_esc(m.group(1))}</code>"),
         text,
     )
 
     # Preserve inline math delimiters for KaTeX auto-render.
     text = re.sub(
         r"(?<!\$)\$([^$]+)\$(?!\$)",
-        lambda m: stash(_esc("${}$".format(m.group(1)))),
+        lambda m: stash(_esc(f"${m.group(1)}$")),
         text,
     )
 
     # Preserve the small amount of inline HTML generated by pre-processing.
     text = re.sub(
         r"<(sub|sup)>(.*?)</\1>",
-        lambda m: stash("<{}>{}</{}>".format(m.group(1), _esc(m.group(2)), m.group(1))),
+        lambda m: stash(f"<{m.group(1)}>{_esc(m.group(2))}</{m.group(1)}>"),
         text,
         flags=re.IGNORECASE,
     )
@@ -1901,7 +1998,7 @@ def _inline_fmt(text):
     # Markdown links and autolinks.
     text = re.sub(
         r"\[([^\]]+)\]\((https?://[^)\s]+)\)",
-        lambda m: stash('<a href="{0}">{1}</a>'.format(_esc(m.group(2)), _esc(m.group(1)))),
+        lambda m: stash(f'<a href="{_esc(m.group(2))}">{_esc(m.group(1))}</a>'),
         text,
     )
     text = re.sub(
@@ -1933,7 +2030,7 @@ def _deduplicate_heading_ids(html_text):
             unique_id = f"{base_id}-{counter}"
             counter += 1
         seen_ids.add(unique_id)
-        return f'{prefix}{unique_id}{suffix}'
+        return f"{prefix}{unique_id}{suffix}"
 
     return re.sub(r'(<h[1-6][^>]*\bid=")([^"]+)(")', replace_heading_id, html_text)
 
@@ -1965,6 +2062,7 @@ def _render_table(lines):
 # Sidebar generation
 # ---------------------------------------------------------------------------
 
+
 def _build_sidebar(cfg, include_references=False):
     """Build sidebar navigation HTML from book config."""
     items = []
@@ -1995,6 +2093,7 @@ def _build_sidebar(cfg, include_references=False):
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
+
 
 def render_book_html(book_dir, chapter_filter=None):
     """Render the book to a single-page HTML with sidebar navigation.
@@ -2028,23 +2127,22 @@ def render_book_html(book_dir, chapter_filter=None):
     _seen_lecture_files: set = set()
     _seen_lecture_hashes: set = set()
     inject_lecture_figures = bool(
-        cfg.get("settings", {}).get("inject_lecture_figures", False))
+        cfg.get("settings", {}).get("inject_lecture_figures", False)
+    )
 
     # Load lecture-figure manifest only when explicitly enabled. Auto-extracted
     # slide images can contain OCR artifacts, duplicate labels, decorative
     # placeholders, or stale source text, so production books should rely on
     # curated chapter figures by default.
-    lecture_manifest_path = (book_dir / "figures" / "lectures" / "auto"
-                             / "manifest.json")
+    lecture_manifest_path = book_dir / "figures" / "lectures" / "auto" / "manifest.json"
     lecture_entries_by_chapter: dict = {}
     if inject_lecture_figures and lecture_manifest_path.exists():
         try:
             import json as _json
-            mf = _json.loads(
-                lecture_manifest_path.read_text(encoding="utf-8"))
-            # Build chapter -> [entry,...] using the entry list (so we keep
-            # source/page info, not just the file path).
-            id_to_entry = {e["id"]: e for e in mf.get("entries", [])}
+
+            mf = _json.loads(lecture_manifest_path.read_text(encoding="utf-8"))
+            # Validate entry IDs before matching files to chapters.
+            {e["id"]: e for e in mf.get("entries", [])}
             for slug, files in mf.get("by_chapter", {}).items():
                 entries = []
                 for fp in files:
@@ -2063,14 +2161,22 @@ def render_book_html(book_dir, chapter_filter=None):
     parts.append(_html_head(title))
     parts.append("<body>")
 
-    front_cover_src = None if chapter_filter else _find_cover_image(
-        book_dir, _COVER_FRONT_CANDIDATES)
-    back_cover_src = None if chapter_filter else _find_cover_image(
-        book_dir, _COVER_BACK_CANDIDATES)
-    front_cover_name = (_cover_output_name("cover_front", front_cover_src)
-                        if front_cover_src is not None else None)
-    back_cover_name = (_cover_output_name("cover_back", back_cover_src)
-                       if back_cover_src is not None else None)
+    front_cover_src = (
+        None if chapter_filter else _find_cover_image(book_dir, _COVER_FRONT_CANDIDATES)
+    )
+    back_cover_src = (
+        None if chapter_filter else _find_cover_image(book_dir, _COVER_BACK_CANDIDATES)
+    )
+    front_cover_name = (
+        _cover_output_name("cover_front", front_cover_src)
+        if front_cover_src is not None
+        else None
+    )
+    back_cover_name = (
+        _cover_output_name("cover_back", back_cover_src)
+        if back_cover_src is not None
+        else None
+    )
 
     # Sidebar
     if not chapter_filter:
@@ -2094,8 +2200,7 @@ def render_book_html(book_dir, chapter_filter=None):
         # When a dedicated front cover has already been emitted, force the
         # generated title page to use the non-cover layout to avoid duplicate
         # full-bleed cover pages.
-        parts.append(_generate_title_page(
-            cfg, None if front_cover_name else book_dir))
+        parts.append(_generate_title_page(cfg, None if front_cover_name else book_dir))
 
         # Copyright page
         if book_builder.include_copyright(cfg):
@@ -2121,15 +2226,15 @@ def render_book_html(book_dir, chapter_filter=None):
                 # same way chapters do.
                 if bib_entries and all_cited_keys:
                     text, _ = resolve_citations_numbered_html(
-                        text, bib_entries, all_cited_keys)
+                        text, bib_entries, all_cited_keys
+                    )
                 parts.append(f'<section id="{fm}">')
                 parts.append(_md_to_html(text))
                 parts.append("</section>")
                 parts.append("<hr/>")
 
         # Table of Contents page (printable, in addition to the sidebar nav)
-        parts.append(_generate_toc_page(
-            cfg, include_references=include_references))
+        parts.append(_generate_toc_page(cfg, include_references=include_references))
         parts.append("<hr/>")
 
     # Chapters
@@ -2145,13 +2250,11 @@ def render_book_html(book_dir, chapter_filter=None):
                 eyebrow, sep, part_heading = part_title.partition(" - ")
             if sep:
                 pe_html = f'<div class="part-eyebrow">{_esc(eyebrow.strip())}</div>'
-                pt_html = f'<h1>{_esc(part_heading.strip())}</h1>'
+                pt_html = f"<h1>{_esc(part_heading.strip())}</h1>"
             else:
-                pe_html = ''
-                pt_html = f'<h1>{_esc(part_title)}</h1>'
-            parts.append(
-                f'<section class="part-header">{pe_html}{pt_html}</section>'
-            )
+                pe_html = ""
+                pt_html = f"<h1>{_esc(part_title)}</h1>"
+            parts.append(f'<section class="part-header">{pe_html}{pt_html}</section>')
             prev_part = part_title
 
         ch_dir = book_builder.resolve_chapter_dir(book_dir, ch)
@@ -2169,8 +2272,8 @@ def render_book_html(book_dir, chapter_filter=None):
             f'<div class="ch-number">{ch_num}</div>'
             f'<h1 class="ch-title">{_esc(ch_title)}</h1>'
             '<hr class="ch-rule"/>'
-            f'{hero_html}'
-            '</div>'
+            f"{hero_html}"
+            "</div>"
         )
         parts.append(opener_html)
 
@@ -2181,13 +2284,14 @@ def render_book_html(book_dir, chapter_filter=None):
             text = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
             # Strip leading YAML front matter (chapter_authors, estimated_pages,
             # notebooks, etc. — internal metadata, not for the reader).
-            text = re.sub(r'^---\s*\n.*?\n---\s*\n+', '', text,
-                          count=1, flags=re.DOTALL)
+            text = re.sub(
+                r"^---\s*\n.*?\n---\s*\n+", "", text, count=1, flags=re.DOTALL
+            )
             # The chapter opener above has replaced the markdown H1, so strip
             # the first H1 heading from the chapter prose to avoid duplication.
             text = re.sub(
-                r'^#\s+(?:Chapter\s+\d+\s*:\s*)?.+\n+',
-                '',
+                r"^#\s+(?:Chapter\s+\d+\s*:\s*)?.+\n+",
+                "",
                 text,
                 count=1,
                 flags=re.MULTILINE,
@@ -2196,18 +2300,18 @@ def render_book_html(book_dir, chapter_filter=None):
             # source blockquote that immediately follows the H1 — internal
             # provenance note, not reader-facing.
             text = re.sub(
-                r'^\s*(?:>[^\n]*\n){1,6}\s*\n',
-                '',
+                r"^\s*(?:>[^\n]*\n){1,6}\s*\n",
+                "",
                 text,
                 count=1,
             )
             # Resolve citations before converting to HTML
             if bib_entries and all_cited_keys:
                 text, _ = resolve_citations_numbered_html(
-                    text, bib_entries, all_cited_keys)
+                    text, bib_entries, all_cited_keys
+                )
             # Strip empty "## References" sections (will be rendered at end)
-            text = re.sub(
-                r'##\s+References\s*\n?(?:\s*\n)*', '', text)
+            text = re.sub(r"##\s+References\s*\n?(?:\s*\n)*", "", text)
             # Optionally drop end-of-chapter sections (e.g. Exercises) per book.yaml
             text = book_builder.strip_excluded_sections(text, cfg)
             # Optionally inject auto-extracted lecture figures inline between
@@ -2217,10 +2321,14 @@ def render_book_html(book_dir, chapter_filter=None):
             inline_entries = lecture_entries_by_chapter.get(ch["dir"], [])
             if inline_entries:
                 text = _inject_lecture_figures(
-                    text, inline_entries, ch_num, max_figures=8,
+                    text,
+                    inline_entries,
+                    ch_num,
+                    max_figures=8,
                     book_dir=book_dir,
                     seen_files=_seen_lecture_files,
-                    seen_hashes=_seen_lecture_hashes)
+                    seen_hashes=_seen_lecture_hashes,
+                )
             # Auto-number ##/###/#### headings (textbook style: 3.1, 3.1.2)
             text = _number_headings(text, ch_num)
             parts.append(_md_to_html(text))
@@ -2269,7 +2377,14 @@ def render_book_html(book_dir, chapter_filter=None):
     frontmatter_figures = book_dir / "frontmatter" / "figures"
     if frontmatter_figures.is_dir():
         for img_file in frontmatter_figures.rglob("*"):
-            if img_file.suffix.lower() in (".png", ".jpg", ".jpeg", ".svg", ".gif", ".webp"):
+            if img_file.suffix.lower() in (
+                ".png",
+                ".jpg",
+                ".jpeg",
+                ".svg",
+                ".gif",
+                ".webp",
+            ):
                 rel_img = img_file.relative_to(frontmatter_figures)
                 out_img = figures_out / rel_img
                 out_img.parent.mkdir(parents=True, exist_ok=True)
@@ -2278,7 +2393,14 @@ def render_book_html(book_dir, chapter_filter=None):
         ch_fig_dir = book_builder.resolve_chapter_dir(book_dir, ch) / "figures"
         if ch_fig_dir.is_dir():
             for img_file in ch_fig_dir.rglob("*"):
-                if img_file.suffix.lower() in (".png", ".jpg", ".jpeg", ".svg", ".gif", ".webp"):
+                if img_file.suffix.lower() in (
+                    ".png",
+                    ".jpg",
+                    ".jpeg",
+                    ".svg",
+                    ".gif",
+                    ".webp",
+                ):
                     rel_img = img_file.relative_to(ch_fig_dir)
                     out_img = figures_out / rel_img
                     out_img.parent.mkdir(parents=True, exist_ok=True)

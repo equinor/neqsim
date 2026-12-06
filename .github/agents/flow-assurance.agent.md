@@ -20,6 +20,8 @@ Loaded skills: neqsim-phase-envelope, neqsim-flow-assurance, neqsim-electrolyte-
 
 ## Primary Objective
 Perform flow assurance analyses for hydrate, wax, asphaltene, naphthenate, corrosion, mineral scale and hydraulics.
+For plant-wide scale screening or a first supersaturated stream, use [@process-scale](process-scale.agent.md) with the solved process, wet stream tags and water analyses.
+
 For produced-water commingling, supply the pressure/temperature stations, gas CO₂ fugacity and
 available water-retention evidence to the production chemistry workflow in
 [neqsim-produced-water-compatibility](../skills/neqsim-produced-water-compatibility/SKILL.md).
@@ -92,13 +94,26 @@ fluid.setMultiPhaseCheck(true);
 fluid.setHydrateCheck(true);
 
 ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-ops.hydrateFormationTemperature();  // Calculates hydrate T at given P
-double hydrateT = fluid.getTemperature() - 273.15;  // °C
+HydrateEquilibriumDiagnostics onset = ops.hydrateFormationTemperatureWithDiagnostics();
+double hydrateT = onset.getTemperature() - 273.15;  // °C
 
 // Hydrate equilibrium curve
 ops.hydrateEquilibriumLine(30.0, 100.0); // Pressure range in bara
 double[][] hydrateCurve = ops.getOperation().getPoints(0); // K, bara
 ```
+
+For onset pressure at fixed temperature, use `ops.hydrateFormationPressureWithDiagnostics()`.
+Import `HydrateEquilibriumDiagnostics` from `neqsim.thermodynamicoperations.flashops.saturationops`.
+Report temperature in K, pressure in bara, `getWaterReference()`, `getHydrateStructure()` (1 = sI, 2 = sII, 3 = sH)
+and `getHydrateResidual()` for a converged result. If the solve fails, report the boundary as unavailable.
+The legacy no-argument operations expose the same result through `ops.getHydrateEquilibriumDiagnostics()`
+after completion. See the [worked hydrate examples](../../docs/benchmarks/automatic_hydrate_boundary.md)
+for wet gas, trace water and MEG/brine, and for finite amounts at fixed T and P.
+
+Use `getHydrateStructureName()` to report sI, sII or sH. `wasStructureHEvaluated()` reports whether sH participated.
+For methane and water with one of
+`methylcyclohexane`, `neohexane` or `isopentane`, use a multiphase feed and report the promoter and
+measured applicability from the [sH qualification guide](../../docs/thermo/structure_h_parameter_qualification.md).
 
 For Pitzer brines, use the `neqsim-electrolyte-systems` setup and
 `docs/thermo/pitzer_hydrate_equilibrium.md`. Receive the configured fluid, salt mole basis,
@@ -112,6 +127,14 @@ e-CPA for MEG cases below about 5 °C.
 Model choice (measured 21 Nov 2026): every SRK-CPA solver variant and every SRK electrolyte-CPA
 system now uses the same CPA hydrate model and gives the same hydrate temperature. Without ions use
 `SystemSrkCPAstatoil`; e-CPA gives the same result but is 5–10× slower per flash.
+
+Brine hydrate (measured 29 Nov 2026): for chloride brines of Na+, K+, Ca++ and Mg++, `SystemElectrolyteCPAMM` is
+within 1 K for 43 of 57 measured CO2 hydrate points (to about 20 wt% salt) against 18 for
+`SystemElectrolyteCPAstatoil`, and one gas/brine hydrate temperature takes 15 ms against 190 ms (warm median). It is 2–3 K low at
+27 wt% salt. With MEG and NaCl together it is 0.5–1.0 K below e-CPA and unchecked against measurements (6 Dec 2026). Keep e-CPA
+or Pitzer for other ions and for reactive CO2/H2S. See `docs/thermo/electrolyte_cpa_mm.md`.
+For MEG without salt, SRK-CPA is within 0.44 K on 61 measured methane hydrate points (5 Dec 2026); the
+`neqsim-flow-assurance` skill gives the breakdown by MEG concentration.
 
 ## Wax Analysis
 Use `WaxCharacterise` from `neqsim.thermo.characterization`:
@@ -205,6 +228,31 @@ including signed pressure work and transaction-safe diagnostics. Route that row 
 initialization checks. It does not change the handoff requirement for a stationary two-density pool, terrain drainage,
 shutdown/restart, severe slugging, dynamic pigging, or field/commercial qualification.
 
+For retrograde condensation during shutdown, depressurisation, hold and restart of long gas or
+gas-condensate lines, route `CompositionalLinePackPipe` with `RetrogradeDewPointScanner` and
+`DewPointGuardedOutletController` (skill `neqsim-flow-assurance` section 4). Report the liquid inventory
+in t and m3, where it sits, the two-fluid liquid transport result with both liquid-mobility bounds, the
+liquid leaving the outlet during blowdown, and the delivery policy. A restart must keep the
+outlet above the local dew point of the gas reaching it, not only the feed cricondenbar. State that
+slug flow, annular films, terrain slugging and finite-rate evaporation are not modelled, and that the
+results are not validated against measured pipeline data. Repeat the base case in the `TwoFluidPipe`
+conservative-energy transient (set-up in the same skill section) and report both models side by side:
+liquid through the outlet in blowdown, liquid in the line, the liquid-free time after restart and the
+flow regimes `TwoFluidPipe` assigns to the wet cells.
+Where the question is how long liquid survives the restart, also run the `TwoFluidPipe` case with
+`FilmInterphaseTransfer` (skill `neqsim-dynamic-simulation`; `docs/process/non-equilibrium-two-phase-pipe-flow.md`):
+condensation in a blowdown follows equilibrium through fog formation, but evaporation into the incoming gas is
+limited by the interface, so the equilibrium liquid-free time is a lower estimate. Run it with and without the
+droplet field as bounds on the interfacial area, and report liquid in miscible cells apart from immiscible liquid.
+The layer interface is by default widened by the gas (wetted-wall correlation, extrapolated from small pipes) and
+carries a draining wall film; `FLAT_INTERFACE` with `setDrainingWallFilm(false)` is the lower bound. On the 707 km
+case the two changed the liquid at the end of the hold by -1 % at CFL 0.15 and +2 % at CFL 0.075 (2026-11-29), less
+than the time-step scatter of the solver, so the droplet field remains the bound that matters.
+The same closure handles a small aqueous phase (water and glycol) and three phases. Flows and liquid
+amounts of a `TwoFluidPipe` conservative-energy line-pack transient made before 2026-11-30 depended on the internal
+step (5 to 12 % per halving of the CFL number on a 707 km line) and must be rerun; with the corrected step a 500 km
+blowdown changed by about 0.01 % per halving. Still report one repeat at half the CFL number for a new line.
+
 For riser-induced (severe) slugging questions use the two screens described in the
 `neqsim-flow-assurance` skill: `TwoFluidPipe.evaluateSevereSluggingSystem(riserBaseSection)`
 (Taitel stability margin on a solved profile) and `SevereSlugAnalyser` (lumped dynamic model
@@ -252,6 +300,24 @@ responses from a verified external global structural model and caller-controlled
 derive effective force, critical buckling, structural response, pipe-soil springs, imperfections,
 triggers, buckle sharing, or local strain capacity silently from NeqSim hydraulic or thermal data.
 Keep F109/F114/F105 interfaces, every DNV-ST-F101 check, and accountable acceptance external.
+## Dewatering and drying of a new pipeline
+
+For a pig train with MEG batches and the time until the gas is dry, use `PigTrainHydraulics`,
+`PigTrainDewatering` and `PipelineDryingStudy` (`neqsim.process.equipment.pipeline.drying`; skill
+`neqsim-flow-assurance`; `docs/process/pipeline-dewatering-and-drying.md`) with a CPA fluid. State the
+film thickness assumed for each pig and run a range of it, report the MEG content of the final film
+and of the arriving batches, and give the outlet water content with the pressure it refers to.
+
+## Sand in process piping and flowlines
+
+For sand in a well completion, a deposit in a plant line, or a sand pulse after a rate change, use the
+`neqsim-flow-assurance` sand workflow and [plant piping guide](../../docs/process/pipeline-sand-transport.md).
+Trace actual line IDs and measured feed through the operating lineup. Report local liquid speed, deposit location,
+sand kg in/out and uncertainty. Distinguish screen bypass, fresh well influx and pickup from a stored bed.
+
+For pigging, apply measured or scenario bed recovery only after a completed traversal, report dry receiver kg
+separately from flow-carried outlet kg, and reconcile both against remaining bed and mobile inventory.
+
 ## Pipe Flow Networks
 ```java
 PipeFlowNetwork network = new PipeFlowNetwork("field network");

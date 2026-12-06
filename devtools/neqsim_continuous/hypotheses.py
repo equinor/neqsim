@@ -75,6 +75,7 @@ def load(task_dir):
     if not os.path.isfile(path):
         return None
     import yaml
+
     with open(path, "r", encoding="utf-8") as handle:
         return yaml.safe_load(handle) or {}
 
@@ -93,7 +94,11 @@ def validate(spec):
         problems.append("hypothesis ids must be unique")
     for hyp in spec.get("hypotheses") or []:
         if not isinstance(hyp.get("prior", 0), (int, float)) or hyp.get("prior", 0) < 0:
-            problems.append("hypothesis {}: prior must be a non-negative number".format(hyp.get("id")))
+            problems.append(
+                "hypothesis {}: prior must be a non-negative number".format(
+                    hyp.get("id")
+                )
+            )
     floor = spec.get("floor", 0.0)
     if not isinstance(floor, (int, float)) or floor < 0 or floor >= 0.5:
         problems.append("floor must be within 0..0.5 (it is a reporting threshold)")
@@ -118,7 +123,9 @@ def validate(spec):
         if not isinstance(reliability, (int, float)) or not 0 <= reliability <= 1:
             problems.append(name + ": reliability must be within 0..1")
         weight = obs.get("weight")
-        if weight is not None and (not isinstance(weight, (int, float)) or not 0 <= weight <= 1):
+        if weight is not None and (
+            not isinstance(weight, (int, float)) or not 0 <= weight <= 1
+        ):
             problems.append(name + ": weight must be within 0..1")
     for test in spec.get("tests") or []:
         name = "test {}".format(test.get("id"))
@@ -127,12 +134,17 @@ def validate(spec):
             problems.append(name + ": needs at least two outcomes")
             continue
         for outcome, row in outcomes.items():
-            problems += _check_row(row, ids, "{} outcome {}".format(name, outcome))
+            problems += _check_row(row, ids, f"{name} outcome {outcome}")
         for hyp in ids:
             total = sum(float((row or {}).get(hyp, 0.0)) for row in outcomes.values())
             if abs(total - 1.0) > 0.02:
-                problems.append("{}: outcome probabilities for {} sum to {:.2f}, not 1".format(name, hyp, total))
-        if not isinstance(test.get("cost", 1.0), (int, float)) or test.get("cost", 1.0) <= 0:
+                problems.append(
+                    f"{name}: outcome probabilities for {hyp} sum to {total:.2f}, not 1"
+                )
+        if (
+            not isinstance(test.get("cost", 1.0), (int, float))
+            or test.get("cost", 1.0) <= 0
+        ):
             problems.append(name + ": cost must be positive")
     return problems
 
@@ -146,10 +158,12 @@ def _check_row(row, ids, name):
         problems.append("{}: missing {}".format(name, ", ".join(missing)))
     unknown = [h for h in row if h not in ids]
     if unknown:
-        problems.append("{}: unknown hypothesis {}".format(name, ", ".join(map(str, unknown))))
+        problems.append(
+            "{}: unknown hypothesis {}".format(name, ", ".join(map(str, unknown)))
+        )
     for hyp, value in row.items():
         if not isinstance(value, (int, float)) or not 0 <= value <= 1:
-            problems.append("{}: {} must be within 0..1".format(name, hyp))
+            problems.append(f"{name}: {hyp} must be within 0..1")
     return problems
 
 
@@ -163,7 +177,10 @@ def _effective(row, reliability, ids, weight=1.0):
     temper a repeated one (likelihood raised to ``weight`` in 0..1)."""
     values = [max(float(row[h]), _MIN_LIKELIHOOD) for h in ids]
     mean = sum(values) / len(values)
-    return OrderedDict((h, (reliability * v + (1.0 - reliability) * mean) ** weight) for h, v in zip(ids, values))
+    return OrderedDict(
+        (h, (reliability * v + (1.0 - reliability) * mean) ** weight)
+        for h, v in zip(ids, values)
+    )
 
 
 def _weights(observations, decay):
@@ -177,14 +194,19 @@ def _weights(observations, decay):
         index = seen.get(family, 0) if family else 0
         if family:
             seen[family] = index + 1
-        out.append(decay ** index)
+        out.append(decay**index)
     return out
 
 
 def _posterior(prior, observations, ids, decay):
     probs = _normalise(prior)
     for obs, weight in zip(observations, _weights(observations, decay)):
-        probs = _update(probs, _effective(obs["likelihood"], float(obs.get("reliability", 1.0)), ids, weight))
+        probs = _update(
+            probs,
+            _effective(
+                obs["likelihood"], float(obs.get("reliability", 1.0)), ids, weight
+            ),
+        )
     return probs
 
 
@@ -193,7 +215,9 @@ def _entropy(probs):
 
 
 def _group_probs(probs, groups):
-    return OrderedDict((g, sum(probs[h] for h in members)) for g, members in groups.items())
+    return OrderedDict(
+        (g, sum(probs[h] for h in members)) for g, members in groups.items()
+    )
 
 
 def _update(probs, likelihood):
@@ -205,65 +229,123 @@ def compute(spec):
     ids = _ids(spec)
     floor = float(spec.get("floor", 0.0))
     excluded = {str(h["id"]) for h in spec.get("hypotheses") or [] if h.get("excluded")}
-    names = OrderedDict((str(h["id"]), h.get("name", h["id"])) for h in spec.get("hypotheses") or [])
+    names = OrderedDict(
+        (str(h["id"]), h.get("name", h["id"])) for h in spec.get("hypotheses") or []
+    )
     # Short label for tables and legends: explicit ``short`` or the name up to its first parenthesis.
-    short = OrderedDict((str(h["id"]), h.get("short") or str(h.get("name", h["id"])).split(" (")[0])
-                        for h in spec.get("hypotheses") or [])
-    groups = OrderedDict((str(g), [str(m) for m in members]) for g, members in (spec.get("decision_groups") or {}).items())
-    prior = OrderedDict((str(h["id"]), 0.0 if str(h["id"]) in excluded else float(h.get("prior", 1.0)))
-                        for h in spec.get("hypotheses") or [])
+    short = OrderedDict(
+        (str(h["id"]), h.get("short") or str(h.get("name", h["id"])).split(" (")[0])
+        for h in spec.get("hypotheses") or []
+    )
+    groups = OrderedDict(
+        (str(g), [str(m) for m in members])
+        for g, members in (spec.get("decision_groups") or {}).items()
+    )
+    prior = OrderedDict(
+        (str(h["id"]), 0.0 if str(h["id"]) in excluded else float(h.get("prior", 1.0)))
+        for h in spec.get("hypotheses") or []
+    )
     probs = _normalise(prior)
     history = [{"after": "prior", "date": None, "probabilities": dict(probs)}]
     weights = []
     decay = float(spec.get("family_decay", 0.5))
-    observations = sorted(spec.get("observations") or [], key=lambda o: (str(o.get("date", "")), str(o.get("t_utc", ""))))
+    observations = sorted(
+        spec.get("observations") or [],
+        key=lambda o: (str(o.get("date", "")), str(o.get("t_utc", ""))),
+    )
     for obs, weight in zip(observations, _weights(observations, decay)):
-        likelihood = _effective(obs["likelihood"], float(obs.get("reliability", 1.0)), ids, weight)
+        likelihood = _effective(
+            obs["likelihood"], float(obs.get("reliability", 1.0)), ids, weight
+        )
         before = probs
         probs = _update(probs, likelihood)
         if groups:
             # Odds factor of the first decision group against the rest, at the state before the observation.
             first = next(iter(groups))
-            inside = sum(before[h] * likelihood[h] for h in groups[first]) / max(sum(before[h] for h in groups[first]), 1e-12)
+            inside = sum(before[h] * likelihood[h] for h in groups[first]) / max(
+                sum(before[h] for h in groups[first]), 1e-12
+            )
             rest = [h for h in ids if h not in groups[first]]
-            outside = sum(before[h] * likelihood[h] for h in rest) / max(sum(before[h] for h in rest), 1e-12)
+            outside = sum(before[h] * likelihood[h] for h in rest) / max(
+                sum(before[h] for h in rest), 1e-12
+            )
             label = first
         else:
             leader = max(before, key=before.get)
             rest = [h for h in ids if h != leader]
             inside = likelihood[leader]
-            outside = sum(before[h] * likelihood[h] for h in rest) / max(sum(before[h] for h in rest), 1e-12)
+            outside = sum(before[h] * likelihood[h] for h in rest) / max(
+                sum(before[h] for h in rest), 1e-12
+            )
             label = leader
-        weights.append({"id": obs.get("id"), "date": obs.get("date"), "description": obs.get("description", ""),
-                        "source": obs.get("source", ""), "reliability": float(obs.get("reliability", 1.0)),
-                        "family": obs.get("family", ""), "weight": weight,
-                        "odds_factor": inside / outside if outside > 0 else float("inf"), "odds_for": label,
-                        "after": dict(probs)})
-        history.append({"after": obs.get("id"), "date": obs.get("date"), "probabilities": dict(probs)})
+        weights.append(
+            {
+                "id": obs.get("id"),
+                "date": obs.get("date"),
+                "description": obs.get("description", ""),
+                "source": obs.get("source", ""),
+                "reliability": float(obs.get("reliability", 1.0)),
+                "family": obs.get("family", ""),
+                "weight": weight,
+                "odds_factor": inside / outside if outside > 0 else float("inf"),
+                "odds_for": label,
+                "after": dict(probs),
+            }
+        )
+        history.append(
+            {
+                "after": obs.get("id"),
+                "date": obs.get("date"),
+                "probabilities": dict(probs),
+            }
+        )
     tests = [_score_test(test, probs, ids, groups) for test in spec.get("tests") or []]
     rank_by = spec.get("rank_by", "auto")
     group_now = _group_probs(probs, groups) if groups else {}
     if rank_by == "auto":
         # Once the decision is settled the useful question is which cause: rank on the cause then.
         settled = float(spec.get("decision_settled", 0.9))
-        rank_by = "decision" if groups and max(group_now.values()) < settled else "cause"
-    key = "info_decision_bits" if groups and rank_by == "decision" else "info_cause_bits"
+        rank_by = (
+            "decision" if groups and max(group_now.values()) < settled else "cause"
+        )
+    key = (
+        "info_decision_bits" if groups and rank_by == "decision" else "info_cause_bits"
+    )
     for test in tests:
         test["rank_value"] = test[key] / test["cost"]
     tests.sort(key=lambda t: t["rank_value"], reverse=True)
     leader = max(probs, key=probs.get)
     robustness = []
     for index, obs in enumerate(observations):
-        without = _posterior(prior, observations[:index] + observations[index + 1:], ids, decay)
-        robustness.append({"id": obs.get("id"), "leader_without": without[leader], "shift": without[leader] - probs[leader],
-                           "groups_without": dict(_group_probs(without, groups)) if groups else {}})
-    return {"schema_version": "1.0", "question": spec.get("question", ""), "names": dict(names), "short": dict(short),
-            "posterior": dict(probs), "leader": leader, "groups": {g: m for g, m in groups.items()},
-            "group_posterior": dict(_group_probs(probs, groups)) if groups else {},
-            "entropy_bits": _entropy(probs.values()), "history": history, "weights": weights,
-            "below_floor": sorted(
-                h for h in ids if h not in excluded and probs[h] < floor),
-            "tests": tests, "rank_by": key, "floor": floor, "robustness": robustness}
+        without = _posterior(
+            prior, observations[:index] + observations[index + 1 :], ids, decay
+        )
+        robustness.append(
+            {
+                "id": obs.get("id"),
+                "leader_without": without[leader],
+                "shift": without[leader] - probs[leader],
+                "groups_without": dict(_group_probs(without, groups)) if groups else {},
+            }
+        )
+    return {
+        "schema_version": "1.0",
+        "question": spec.get("question", ""),
+        "names": dict(names),
+        "short": dict(short),
+        "posterior": dict(probs),
+        "leader": leader,
+        "groups": {g: m for g, m in groups.items()},
+        "group_posterior": dict(_group_probs(probs, groups)) if groups else {},
+        "entropy_bits": _entropy(probs.values()),
+        "history": history,
+        "weights": weights,
+        "below_floor": sorted(h for h in ids if h not in excluded and probs[h] < floor),
+        "tests": tests,
+        "rank_by": key,
+        "floor": floor,
+        "robustness": robustness,
+    }
 
 
 def _score_test(test, probs, ids, groups):
@@ -277,22 +359,39 @@ def _score_test(test, probs, ids, groups):
         posterior = _update(probs, likelihood) if chance > 0 else probs
         expected_cause += chance * _entropy(posterior.values())
         if groups:
-            expected_group += chance * _entropy(_group_probs(posterior, groups).values())
+            expected_group += chance * _entropy(
+                _group_probs(posterior, groups).values()
+            )
         leader = max(posterior, key=posterior.get)
-        outcomes.append({"outcome": outcome, "chance": chance, "posterior": dict(posterior), "leader": leader,
-                         "leader_probability": posterior[leader],
-                         "group_posterior": dict(_group_probs(posterior, groups)) if groups else {}})
-    return {"id": test.get("id"), "name": test.get("name", test.get("id")), "owner": test.get("owner", ""),
-            "cost": float(test.get("cost", 1.0)), "cost_unit": test.get("cost_unit", ""),
-            "info_cause_bits": info_cause - expected_cause,
-            "info_decision_bits": (info_group - expected_group) if groups else 0.0, "outcomes": outcomes}
+        outcomes.append(
+            {
+                "outcome": outcome,
+                "chance": chance,
+                "posterior": dict(posterior),
+                "leader": leader,
+                "leader_probability": posterior[leader],
+                "group_posterior": (
+                    dict(_group_probs(posterior, groups)) if groups else {}
+                ),
+            }
+        )
+    return {
+        "id": test.get("id"),
+        "name": test.get("name", test.get("id")),
+        "owner": test.get("owner", ""),
+        "cost": float(test.get("cost", 1.0)),
+        "cost_unit": test.get("cost_unit", ""),
+        "info_cause_bits": info_cause - expected_cause,
+        "info_decision_bits": (info_group - expected_group) if groups else 0.0,
+        "outcomes": outcomes,
+    }
 
 
 def run(task_dir):
     """Load, validate, compute and write ``continuous/hypotheses_state.json``; returns (result, problems)."""
     spec = load(task_dir)
     if spec is None:
-        return None, ["no continuous/{} in the task".format(HYPOTHESES_FILE)]
+        return None, [f"no continuous/{HYPOTHESES_FILE} in the task"]
     problems = validate(spec)
     if problems:
         return None, problems
@@ -304,8 +403,8 @@ def run(task_dir):
 def format_probability(value, floor=0.0):
     """Percent text; a live value below the reporting floor is shown as "< floor" rather than a false zero."""
     if floor and value < floor:
-        return "< {:.0%}".format(floor)
-    return "{:.0%}".format(value) if value >= 0.1 else "{:.1%}".format(value)
+        return f"< {floor:.0%}"
+    return f"{value:.0%}" if value >= 0.1 else f"{value:.1%}"
 
 
 def robustness_text(result):
@@ -314,9 +413,12 @@ def robustness_text(result):
         return ""
     biggest = max(result["robustness"], key=lambda r: abs(r["shift"]))
     leader = result["names"].get(result["leader"], result["leader"])
-    return ("the leading cause ({}, {}) depends most on '{}': without it, {}.".format(
-        leader, format_probability(result["posterior"][result["leader"]]), biggest["id"].replace("_", " "),
-        format_probability(biggest["leader_without"])))
+    return "the leading cause ({}, {}) depends most on '{}': without it, {}.".format(
+        leader,
+        format_probability(result["posterior"][result["leader"]]),
+        biggest["id"].replace("_", " "),
+        format_probability(biggest["leader_without"]),
+    )
 
 
 def summary(result, tests=3):
@@ -324,20 +426,45 @@ def summary(result, tests=3):
     floor = result.get("floor", 0.0)
     lines = ["Question: " + result["question"], "", "Candidate causes now:"]
     for hyp, value in sorted(result["posterior"].items(), key=lambda item: -item[1]):
-        lines.append("  {:>7}  {}".format(format_probability(value, floor), result["names"].get(hyp, hyp)))
+        lines.append(
+            "  {:>7}  {}".format(
+                format_probability(value, floor), result["names"].get(hyp, hyp)
+            )
+        )
     if result["group_posterior"]:
-        lines += ["", "Decision groups: " + ", ".join(
-            "{} {}".format(g, format_probability(p, floor)) for g, p in result["group_posterior"].items())]
+        lines += [
+            "",
+            "Decision groups: "
+            + ", ".join(
+                f"{g} {format_probability(p, floor)}"
+                for g, p in result["group_posterior"].items()
+            ),
+        ]
     if result.get("robustness"):
         lines += ["", "Robustness: " + robustness_text(result)]
     basis = "decision" if result["rank_by"] == "info_decision_bits" else "cause"
-    lines += ["", "Next most informative tests, ranked by information on the {} per unit cost:".format(basis)]
+    lines += [
+        "",
+        f"Next most informative tests, ranked by information on the {basis} per unit cost:",
+    ]
     for test in result["tests"][:tests]:
-        lines.append("  {} ({}): {:.2f} bits on the decision, {:.2f} bits on the cause, cost {:g} {}".format(
-            test["name"], test["owner"], test["info_decision_bits"], test["info_cause_bits"], test["cost"],
-            test["cost_unit"]).rstrip())
+        lines.append(
+            "  {} ({}): {:.2f} bits on the decision, {:.2f} bits on the cause, cost {:g} {}".format(
+                test["name"],
+                test["owner"],
+                test["info_decision_bits"],
+                test["info_cause_bits"],
+                test["cost"],
+                test["cost_unit"],
+            ).rstrip()
+        )
         for outcome in test["outcomes"]:
-            lines.append("      if {} (chance {:.0%}): leader {} at {}".format(
-                outcome["outcome"], outcome["chance"], result["names"].get(outcome["leader"], outcome["leader"]),
-                format_probability(outcome["leader_probability"])))
+            lines.append(
+                "      if {} (chance {:.0%}): leader {} at {}".format(
+                    outcome["outcome"],
+                    outcome["chance"],
+                    result["names"].get(outcome["leader"], outcome["leader"]),
+                    format_probability(outcome["leader_probability"]),
+                )
+            )
     return "\n".join(lines)

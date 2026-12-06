@@ -6,18 +6,18 @@ classification and issue reporting only: no simulation is executed, and the
 contract does not establish convergence, conservation, numerical fidelity,
 facility authority, or engineering approval.
 """
+
 import json
 import subprocess
 import sys
 import time
-
 from pathlib import Path
 
 TESTS_ROOT = Path(__file__).resolve().parents[1]
 if str(TESTS_ROOT) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT))
 
-from support.mcp_test_client import require  # noqa: E402
+from support.mcp_test_client import require
 
 JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
 
@@ -68,7 +68,9 @@ class McpClient:
             }
         )
         response = self.receive()
-        require("result" in response, "MCP initialize did not return a result", response)
+        require(
+            "result" in response, "MCP initialize did not return a result", response
+        )
         self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         time.sleep(0.2)
 
@@ -88,9 +90,7 @@ class McpClient:
         try:
             return json.loads(text)
         except json.JSONDecodeError as error:
-            raise AssertionError(
-                f"MCP tool returned non-JSON content: {error}: {text}"
-            )
+            raise AssertionError(f"MCP tool returned non-JSON content: {error}: {text}")
 
     def manage_model(self, request):
         return self.call_tool("manageModel", {"modelJson": json.dumps(request)})
@@ -168,7 +168,9 @@ def canonical_process(client):
     )
     if isinstance(example, dict) and isinstance(example.get("data"), dict):
         example = example["data"]
-    require(isinstance(example, dict), "simple-separation example is not an object", example)
+    require(
+        isinstance(example, dict), "simple-separation example is not an object", example
+    )
     require("process" in example, "simple-separation example omitted process", example)
     return example
 
@@ -188,9 +190,15 @@ def test_process_and_handle_equivalence(client):
             }
         )
     )
-    require(registered.get("status") == "success", "model registration failed", registered)
+    require(
+        registered.get("status") == "success", "model registration failed", registered
+    )
     model_id = registered.get("modelId")
-    require(isinstance(model_id, str) and model_id, "registration omitted modelId", registered)
+    require(
+        isinstance(model_id, str) and model_id,
+        "registration omitted modelId",
+        registered,
+    )
     try:
         handled = assert_validation(client.validate(model_id))
         require(
@@ -200,7 +208,9 @@ def test_process_and_handle_equivalence(client):
             {"direct": direct, "handled": handled},
         )
     finally:
-        deleted = payload(client.manage_model({"action": "delete", "modelId": model_id}))
+        deleted = payload(
+            client.manage_model({"action": "delete", "modelId": model_id})
+        )
         require(deleted.get("status") == "success", "model cleanup failed", deleted)
 
 
@@ -221,7 +231,11 @@ def test_malformed_input_fails_closed(client):
     result = assert_validation(client.validate("{bad json}"))
     issue = issue_by_code(result, "JSON_PARSE_ERROR")
     require(result.get("valid") is False, "malformed JSON was accepted", result)
-    require(issue is not None and issue.get("severity") == "error", "parse error drifted", result)
+    require(
+        issue is not None and issue.get("severity") == "error",
+        "parse error drifted",
+        result,
+    )
 
 
 def test_component_typo_has_remediation(client):
@@ -229,7 +243,9 @@ def test_component_typo_has_remediation(client):
     issue = issue_by_code(result, "UNKNOWN_COMPONENT")
     require(result.get("valid") is False, "unknown component was accepted", result)
     require(issue is not None, "unknown-component issue is absent", result)
-    require("methane" in issue.get("message", ""), "component suggestion drifted", issue)
+    require(
+        "methane" in issue.get("message", ""), "component suggestion drifted", issue
+    )
     require(bool(issue.get("remediation")), "component remediation is empty", issue)
 
 
@@ -238,15 +254,27 @@ def test_warning_does_not_invalidate(client):
         client.validate({"components": {"methane": 0.5, "ethane": 0.3}})
     )
     issue = issue_by_code(result, "COMPOSITION_SUM")
-    require(result.get("valid") is True, "warning incorrectly invalidated input", result)
-    require(issue is not None and issue.get("severity") == "warning", "warning drifted", result)
+    require(
+        result.get("valid") is True, "warning incorrectly invalidated input", result
+    )
+    require(
+        issue is not None and issue.get("severity") == "warning",
+        "warning drifted",
+        result,
+    )
 
 
 def test_phase0_contract_is_promoted(client):
     result = payload(client.call_tool("getCapabilities", {}))
     inventory = result.get("phase0EvidenceInventory")
-    require(isinstance(inventory, dict), "capabilities omitted Phase 0 inventory", result)
-    require(inventory.get("inventoryVersion") == "1.50", "inventory version drifted", inventory)
+    require(
+        isinstance(inventory, dict), "capabilities omitted Phase 0 inventory", result
+    )
+    require(
+        inventory.get("inventoryVersion") == "1.50",
+        "inventory version drifted",
+        inventory,
+    )
     limitations = inventory.get("knownLimitations", {})
     record = limitations.get("coverageRecords", {}).get("validateInput", {})
     require(

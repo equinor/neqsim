@@ -1,7 +1,7 @@
 ---
 name: neqsim-pipeline-and-terminal-networks
 description: "Guides agents through NeqSim pipeline and terminal networks. USE WHEN: users ask to solve a looped gathering/export network, optimize well and choke settings, apply nominations or quality limits, track gas linepack or transient composition, blend crude, or schedule terminal tanks and cargoes. Anchors: LoopedPipeNetwork, NetworkOptimizer, TransientGasNetwork, TransientCompositionalPipeNetwork, NetworkQualityProfile, OilNetworkSchedule."
-last_verified: "2026-11-23"
+last_verified: "2026-12-04"
 ---
 
 # Pipeline and Terminal Networks
@@ -69,14 +69,46 @@ Use `NetworkHydraulicModelComparison` to replay selected canonical edges with bo
 Beggs-Brill and two-fluid hydraulics. Its normalized position/pressure/temperature/
 holdup/phase-velocity profiles include segmented terrain routes, and
 `compareMeshSensitivity` evaluates selected edges on detached meshes without changing
-the caller topology. Inspect every convergence status and mass-balance residual; these
-comparisons are integration evidence until independently qualified.
+the caller topology. For equal-ratio three-grid sequences, call
+`MeshSensitivityResult.getSpatialConvergenceReport` separately for the Beggs-Brill or
+two-fluid pressure, temperature, holdup and superficial phase-velocity profiles. It returns
+`MONOTONIC`, `NON_MONOTONIC` or `ROUND_OFF_LIMITED` and publishes order/GCI only for resolved
+monotonic evidence. For unresolved sequences, inspect the signed native-unit discrepancies,
+normalization scale and maximum-discrepancy route positions before changing a closure or mesh.
+Inspect every status and mass-balance residual. Continue a localized 4/6/9 receipt with
+8/12/18 cells before treating one non-monotonic coarse sequence as resolved. On the maintained
+20 km production route, the finer sequence leaves Beggs-Brill holdup non-monotonic and a roughly
+0.76 normalized two-fluid holdup discrepancy; both remain explicit blockers. These comparisons
+are integration evidence until independently qualified.
+Repeat the same 8/12/18 receipt across lean, liquid-rich and CO2-rich fluids before claiming a
+fluid envelope. The maintained composition sweep keeps production two-fluid holdup differences
+above 0.70; its CO2-rich injection state remains single gas phase. Treat those results as localized
+software evidence, not dense-phase CO2, phase-appearance or independent hydraulic qualification.
+For an explicit phase-boundary study, leave hydraulic fidelity on the same edge and call
+`NetworkPipe.setTwoFluidEquilibriumMassTransferEnabled(true)` before the comparison. The default is
+source-free phase transport; enabling equilibrium mass transfer reflashes the distributed
+composition and allows phase appearance/disappearance in the two-fluid steady solve. The setting
+survives typed-topology JSON replay and controlled two-fluid initialization. The maintained 85 mol%
+CO2 injection case exercises liquid appearance, but Beggs-Brill and two-fluid pressure, temperature
+and holdup paths differ materially. Treat it as discriminating software evidence, not mutual model
+agreement, dense-phase qualification or permission to tune one model to the other.
 After an accepted two-fluid solve, use `Result.compareTransientRateStep` for controlled
 steady-to-transient initialization and outer-time-step sensitivity. It starts every
 requested step size from the same detached steady state, advances to one common time and
 retains mass, named-component and conservative-energy ledgers plus final normalized profiles.
 Treat its microsecond production/injection acceptance cases as numerical handoff evidence,
 not moving-slug, closure, fluid or field-duration qualification.
+For a conservative multi-branch transient, use `TwoFluidPipeNetworkRefinementStudy`
+to replay one serialized network at common physical time while varying outer time step,
+branch subcycles and explicit per-branch section counts. Mesh overrides preserve length and
+resample cell-face terrain; non-flat legacy section-indexed terrain fails closed. Compare
+pressure, temperature, holdup and both phase-velocity profiles with
+`getMaximumNormalizedBranchProfileDifference`. For an equally refined 8/12/18-cell sequence,
+use `getSpatialConvergenceReport`; it rejects timestep/subcycle or unequal-grid-ratio confounding
+and returns an explicit `MONOTONIC`, `NON_MONOTONIC` or `ROUND_OFF_LIMITED` status. Only a monotonic
+receipt carries a finite observed order and fine-grid convergence index. The synthetic 5 km
+production/injection cases retain unresolved pressure/holdup/velocity statuses as blockers; they do
+not establish field-duration mesh independence or physical qualification.
 Use `FieldNetworkTopology` for stable production/injection node, edge, tag and port
 identity over that same graph. Its typed `addChoke`, `addPump`,
 `addPumpDifferentialPressure` and `addCompressor` methods create the existing canonical
@@ -110,6 +142,9 @@ stability screening is required. Evaluate them with
 material, fabrication, load, environmental and soil values remain explicit
 project inputs outside the hydraulic topology. Treat results as review-required
 screening, never conformity, independent verification or AFC approval.
+For DNV-ST-F101, provide reviewed collapse and propagation wall bases through
+`limitStateWallThicknesses(...)`; do not automatically reuse the pressure-containment characteristic
+wall. The compatibility fallback retains the original shared wall only with a review warning.
 For exact staged rigid-route studies, pass complete `LineDesign` alternatives to
 `createLineDesignDecisionVariable` and add `createLineDesignScreeningConstraints`
 to the existing `NetworkOptimizer`. One selection transaction updates canonical
@@ -156,6 +191,11 @@ failure must remain infeasible rather than falling through to simplified polytro
 Recheck chart availability and the equipment's `solved()` contract for every mapped
 calculation. Finite forward results from a failed pressure-target speed search are not
 accepted operating points; rejected results must invalidate power and clear stored thermal state.
+For fixed-suction single-liquid export trains, solve with Newton and preserve both
+the pump-side discharge pressure and the check-valve differential for shut-out
+branches. Include hydrostatic head at zero flow. Use actual m3/h and liquid
+specific gravity for choke Kv comparisons. The [oil network guide](../../../docs/process/oil_network_operations.md)
+covers pump run modes, liquid choke tables and Darcy fitting inputs.
 For curve-backed pump edges, require the registered model and enabled chart on every
 positive-flow evaluation; a missing runtime binding must not create a fixed-pressure
 replacement. Invalid pump results must clear head, NPSH, limit residuals and thermal state
@@ -225,7 +265,7 @@ replace it. Live well/injection coupling must reuse WellSystem/WellFlow physics.
 | Quality tracking and mixing: `NetworkQualitySpecification`, `NetworkQualityProfile`, `NetworkQualityLimit`, `NetworkQualityEvaluator`, `NetworkQualityComplianceReport`, `NetworkMixingResult` | `neqsim.process.equipment.network` | Point-specific calculated and measured attributes, component limits, mixing evidence, and compliance status. | `NetworkQualityProfile.addUpperLimit`, `addRange`, `addMeasuredAttributeLimit`, `LoopedPipeNetwork.evaluateQualityProfiles`, `report.isCompliant`, `report.getResults` |
 | Gas linepack and transient history: `GasLinepackState`, `TransientGasNetwork`, `TransientGasNetworkHistory`, `TransientGasNetworkStepReport` | `neqsim.process.equipment.network` | Advances edge inventory and solves transient gas pressure, flow, composition, and conservation histories. | `GasLinepackState.fromSolvedState`, `GasLinepackState.advance`, `setSourceSchedule`, `setFixedPressureBoundary`, `run`, `getHistory` |
 | Prescribed-flow composition transport: `TransientCompositionalPipeNetwork`, `TransientCompositionalPipeNetworkHistory`, `TransientSpeciesConservationReport` | `neqsim.process.equipment.network` | Tracks named component mass fractions through finite-volume gas-pipe cells and junctions. | `addNode`, `addPipe`, `setSourceSchedule`, `run`, `getSpeciesHistory`, `getNodeMassFractionHistory` |
-| Two-fluid transient pipes: `TwoFluidPipeNetwork`, `TwoFluidPipe`, `TwoFluidPipeNetworkRefinementStudy` | `neqsim.process.equipment.network` and `neqsim.process.equipment.pipeline` | Couples storage nodes and one or more conservative zero-volume equilibrium junctions to two-fluid pipe state, with optional synchronous branch-local subcycles and phase, component and energy balances. The scalar algebraic-junction path under-relaxes donor-state updates without relaxing conservation tolerances. The study harness replays one serialized topology at common times while varying outer step/subcycles and retaining runtime, residuals and complete branch profiles. | `addCompressibleNode`, `addConservativeCompressibleNode`, `addAlgebraicJunction`, `addFixedPressureNode`, `addPipe`, `setBranchSubcycles`, `runTransient`, `addConfiguration`, `getNodePressurePa`, `getLastBalanceReport`, `getLastAlgebraicJunctionNames`, `getLastAlgebraicJunctionReport` |
+| Two-fluid transient pipes: `TwoFluidPipeNetwork`, `TwoFluidPipe`, `TwoFluidPipeNetworkRefinementStudy` | `neqsim.process.equipment.network` and `neqsim.process.equipment.pipeline` | Couples storage nodes and one or more conservative zero-volume equilibrium junctions to two-fluid pipe state, with optional synchronous branch-local subcycles and phase, component and energy balances. The scalar algebraic-junction path under-relaxes donor-state updates without relaxing conservation tolerances. The study harness replays one serialized topology at common times while varying outer step, subcycles and branch section counts, retaining runtime, residuals and position-aware complete branch profiles, and classifying equally refined three-grid sequences without inventing error estimates for unresolved quantities. | `addCompressibleNode`, `addConservativeCompressibleNode`, `addAlgebraicJunction`, `addFixedPressureNode`, `addPipe`, `setBranchSubcycles`, `runTransient`, `addConfiguration`, `getMaximumNormalizedBranchProfileDifference`, `getSpatialConvergenceReport`, `getNodePressurePa`, `getLastBalanceReport`, `getLastAlgebraicJunctionNames`, `getLastAlgebraicJunctionReport` |
 | Oil terminal, cargo, and assay: `OilNetworkSchedule`, `OilTerminalNode`, `OilTerminalTank`, `CrudeAssay`, `CrudeParcel`, `CargoNomination`, `CrudeBlendResult` | `neqsim.process.equipment.network` | Receipts, segregated or mixed inventory, compatible assay blending, and cargo scheduling by period/berth. | `addHourlyPeriods`, `addReceipt`, `addCargoNomination`, `OilNetworkSchedule.optimize`, `CrudeAssay.blend`, `getMassBalanceResidualKg` |
 | Benchmarks and adjacent equipment: `NetworkValidationBenchmarks`, `Manifold`, `PipeBeggsAndBrills` | `neqsim.process.equipment.network`, `neqsim.process.equipment.manifold`, `neqsim.process.equipment.pipeline` | Reproducible network checks; ordinary process-manifold routing and standalone multiphase pipe calculations remain separate. | `NetworkValidationBenchmarks.runAllBenchmarks`, `Manifold.addStream`, `PipeBeggsAndBrills.run` |
 

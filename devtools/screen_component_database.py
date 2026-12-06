@@ -58,11 +58,28 @@ MAX_COMPONENTS_PER_PROPERTY_VALUE = 3
 PROPERTY_COLUMNS = ("MOLARMASS", "LIQDENS", "NORMBOIL", "FORMULA")
 
 ATOMIC_MASS = {
-    "C": 12.011, "H": 1.008, "N": 14.007, "O": 15.999, "S": 32.06,
-    "He": 4.0026, "Ne": 20.180, "Ar": 39.948, "Kr": 83.798, "Xe": 131.29,
-    "F": 18.998, "Cl": 35.45, "Br": 79.904, "I": 126.90,
-    "Na": 22.990, "K": 39.098, "Mg": 24.305, "Ca": 40.078,
-    "Ba": 137.33, "Sr": 87.62, "Li": 6.94, "Fe": 55.845,
+    "C": 12.011,
+    "H": 1.008,
+    "N": 14.007,
+    "O": 15.999,
+    "S": 32.06,
+    "He": 4.0026,
+    "Ne": 20.180,
+    "Ar": 39.948,
+    "Kr": 83.798,
+    "Xe": 131.29,
+    "F": 18.998,
+    "Cl": 35.45,
+    "Br": 79.904,
+    "I": 126.90,
+    "Na": 22.990,
+    "K": 39.098,
+    "Mg": 24.305,
+    "Ca": 40.078,
+    "Ba": 137.33,
+    "Sr": 87.62,
+    "Li": 6.94,
+    "Fe": 55.845,
 }
 
 FORMULA_TOKEN = re.compile(r"([A-Z][a-z]?)(\d*)")
@@ -84,7 +101,8 @@ WATSON_MIN_NORMBOIL_C = 0.0
 # trimethyl or tetramethyl, so the locant count decides the substituent count.
 SUBSTITUENT_NAME = re.compile(
     r"^(?P<locants>[\d.]+)-(?P<abbrev>[A-Za-z]+)-(?P<ring>cy-)?C(?P<base>\d+)$",
-    re.IGNORECASE)
+    re.IGNORECASE,
+)
 METHYL_ABBREVIATIONS = frozenset(("M", "DM", "TM", "TRM", "TEM", "TETM"))
 CH2_MASS = 14.02658
 H2_MASS = 2.01588
@@ -169,7 +187,7 @@ def methyls_from_mass(molar_mass, base_carbons, is_ring):
     :param is_ring: bool, True when the parent is a cycloalkane
     :return: int methyl count, or None when no integer count fits the mass
     """
-    for methyls in range(0, MAX_METHYL_GROUPS + 1):
+    for methyls in range(MAX_METHYL_GROUPS + 1):
         carbons = base_carbons + methyls
         expected = CH2_MASS * carbons + (0.0 if is_ring else H2_MASS)
         if abs(molar_mass - expected) <= SUBSTITUENT_MASS_TOLERANCE:
@@ -207,8 +225,9 @@ def cas_is_valid(cas):
     if match is None:
         return False
     body = match.group(1) + match.group(2)
-    total = sum(int(digit) * (position + 1)
-                for position, digit in enumerate(reversed(body)))
+    total = sum(
+        int(digit) * (position + 1) for position, digit in enumerate(reversed(body))
+    )
     return total % 10 == int(match.group(3))
 
 
@@ -235,66 +254,110 @@ def screen(rows):
         formula = (row.get("FORMULA") or "").strip()
 
         if any(ord(char) > 127 for char in name):
-            findings.append((
-                "non_ascii_name", name,
-                "name contains characters that cannot be typed from code"))
+            findings.append(
+                (
+                    "non_ascii_name",
+                    name,
+                    "name contains characters that cannot be typed from code",
+                )
+            )
 
         derived = formula_mass(formula)
         if derived is not None and molar_mass and molar_mass > 0.0:
             deviation = abs(derived - molar_mass) / molar_mass
             if deviation > FORMULA_MASS_TOLERANCE:
-                findings.append((
-                    "formula_mass_mismatch", name,
-                    "FORMULA %s implies %.3f g/mol but MOLARMASS is %.3f"
-                    % (formula, derived, molar_mass)))
+                findings.append(
+                    (
+                        "formula_mass_mismatch",
+                        name,
+                        "FORMULA %s implies %.3f g/mol but MOLARMASS is %.3f"
+                        % (formula, derived, molar_mass),
+                    )
+                )
 
         if tc is not None and normboil is not None and tc <= normboil:
-            findings.append((
-                "critical_below_boiling", name,
-                "TC %.2f degC is not above NORMBOIL %.2f degC" % (tc, normboil)))
+            findings.append(
+                (
+                    "critical_below_boiling",
+                    name,
+                    "TC %.2f degC is not above NORMBOIL %.2f degC" % (tc, normboil),
+                )
+            )
 
         substituted = SUBSTITUENT_NAME.match(name)
-        if (substituted is not None
-                and substituted.group("abbrev").upper() in METHYL_ABBREVIATIONS
-                and molar_mass is not None):
+        if (
+            substituted is not None
+            and substituted.group("abbrev").upper() in METHYL_ABBREVIATIONS
+            and molar_mass is not None
+        ):
             locants = count_locants(substituted.group("locants"))
             implied = methyls_from_mass(
-                molar_mass, int(substituted.group("base")),
-                substituted.group("ring") is not None)
+                molar_mass,
+                int(substituted.group("base")),
+                substituted.group("ring") is not None,
+            )
             if implied != locants:
-                findings.append((
-                    "substituent_count_mismatch", name,
-                    "name states %d substituent position(s) but MOLARMASS %.3f "
-                    "implies %s"
-                    % (locants, molar_mass,
-                       "no whole number of methyl groups" if implied is None
-                       else "%d" % implied)))
+                findings.append(
+                    (
+                        "substituent_count_mismatch",
+                        name,
+                        "name states %d substituent position(s) but MOLARMASS %.3f "
+                        "implies %s"
+                        % (
+                            locants,
+                            molar_mass,
+                            (
+                                "no whole number of methyl groups"
+                                if implied is None
+                                else "%d" % implied
+                            ),
+                        ),
+                    )
+                )
 
-        if comptype == "hc" and normboil is not None and normboil > WATSON_MIN_NORMBOIL_C:
+        if (
+            comptype == "hc"
+            and normboil is not None
+            and normboil > WATSON_MIN_NORMBOIL_C
+        ):
             kw = watson_k(normboil, liqdens)
             if kw is not None and not (WATSON_K_MIN <= kw <= WATSON_K_MAX):
-                findings.append((
-                    "implausible_watson_k", name,
-                    "NORMBOIL %.2f degC with LIQDENS %s gives Watson K %.2f"
-                    % (normboil, (row.get("LIQDENS") or "").strip(), kw)))
+                findings.append(
+                    (
+                        "implausible_watson_k",
+                        name,
+                        "NORMBOIL %.2f degC with LIQDENS %s gives Watson K %.2f"
+                        % (normboil, (row.get("LIQDENS") or "").strip(), kw),
+                    )
+                )
 
         cas = (row.get("CASnumber") or "").strip()
         if cas:
             by_cas[cas].append(name)
             if cas != UNKNOWN_CAS and not cas_is_valid(cas):
-                findings.append((
-                    "cas_checksum_invalid", name,
-                    "CASnumber %s is not a valid registry number" % cas))
+                findings.append(
+                    (
+                        "cas_checksum_invalid",
+                        name,
+                        "CASnumber %s is not a valid registry number" % cas,
+                    )
+                )
         for column in PROPERTY_COLUMNS:
             value = (row.get(column) or "").strip()
             if value:
                 by_property[column][value].append(name)
 
-        if comptype != "ion" and molar_mass and normboil is not None and liqdens is not None:
+        if (
+            comptype != "ion"
+            and molar_mass
+            and normboil is not None
+            and liqdens is not None
+        ):
             raw_triplet = "%s|%s|%s" % (
                 (row.get("MOLARMASS") or "").strip(),
                 (row.get("NORMBOIL") or "").strip(),
-                (row.get("LIQDENS") or "").strip())
+                (row.get("LIQDENS") or "").strip(),
+            )
             by_triplet[raw_triplet].append(name)
 
     # Group findings are keyed on the group rather than its members so that
@@ -302,23 +365,32 @@ def screen(rows):
     for cas in sorted(by_cas):
         names = sorted(by_cas[cas])
         if len(names) > MAX_COMPONENTS_PER_CAS and not one_parent(names):
-            findings.append((
-                "shared_cas_number", cas, "shared by %s" % ", ".join(names)))
+            findings.append(
+                ("shared_cas_number", cas, "shared by %s" % ", ".join(names))
+            )
 
     for column in PROPERTY_COLUMNS:
         for value in sorted(by_property[column]):
             names = sorted(by_property[column][value])
             if len(names) > MAX_COMPONENTS_PER_PROPERTY_VALUE:
-                findings.append((
-                    "over_shared_" + column.lower(), value,
-                    "shared by %d components: %s" % (len(names), ", ".join(names))))
+                findings.append(
+                    (
+                        "over_shared_" + column.lower(),
+                        value,
+                        "shared by %d components: %s" % (len(names), ", ".join(names)),
+                    )
+                )
 
     for triplet in sorted(by_triplet):
         names = sorted(by_triplet[triplet])
         if len(names) > 1:
-            findings.append((
-                "duplicate_property_triplet", triplet,
-                "MOLARMASS|NORMBOIL|LIQDENS shared by %s" % ", ".join(names)))
+            findings.append(
+                (
+                    "duplicate_property_triplet",
+                    triplet,
+                    "MOLARMASS|NORMBOIL|LIQDENS shared by %s" % ", ".join(names),
+                )
+            )
 
     return sorted(set(findings))
 
@@ -340,7 +412,8 @@ def default_database_path():
     """
     here = os.path.dirname(os.path.abspath(__file__))
     return os.path.abspath(
-        os.path.join(here, os.pardir, "src", "main", "resources", "data", "COMP.csv"))
+        os.path.join(here, os.pardir, "src", "main", "resources", "data", "COMP.csv")
+    )
 
 
 def main(argv):
@@ -352,8 +425,11 @@ def main(argv):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--database", help="path to COMP.csv")
     parser.add_argument("--category", help="show only this finding category")
-    parser.add_argument("--tsv", action="store_true",
-                        help="emit the two-column category/subject baseline form")
+    parser.add_argument(
+        "--tsv",
+        action="store_true",
+        help="emit the two-column category/subject baseline form",
+    )
     args = parser.parse_args(argv)
 
     path = os.path.abspath(args.database) if args.database else default_database_path()
@@ -374,7 +450,7 @@ def main(argv):
         by_category[category].append((subject, detail))
     for category in sorted(by_category):
         entries = by_category[category]
-        print("")
+        print()
         print("=== %s (%d) ===" % (category, len(entries)))
         for subject, detail in entries:
             print("    %-34s %s" % (subject, detail))

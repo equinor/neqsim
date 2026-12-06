@@ -8,10 +8,8 @@ from itertools import product
 from pathlib import Path
 
 import pytest
-
 from pvt_data import PVTStudyError, identity
 from pvt_separator_mass import UNITS, audit_separator_mass
-
 
 EXAMPLE = Path(__file__).with_name("pvt_examples") / "separator_mass_audit.json"
 MASS = "mass_balance_kg_per_m3_stock_tank_oil"
@@ -62,7 +60,9 @@ def test_documented_example_and_input_identity():
 def test_documented_code_runs(monkeypatch, capsys):
     root = EXAMPLE.parents[2]
     guide = root / "docs/pvtsimulation/separator_mass_audit.md"
-    code, = re.findall(r"```python\n(.*?)```", guide.read_text(encoding="utf-8"), re.DOTALL)
+    (code,) = re.findall(
+        r"```python\n(.*?)```", guide.read_text(encoding="utf-8"), re.DOTALL
+    )
     monkeypatch.chdir(root)
     exec(compile(code, str(guide), "exec"), {})
     assert capsys.readouterr().out.count("'compatible'") == 2
@@ -75,33 +75,54 @@ def test_conservative_exact_rational_vertices(offset):
     feed["oil_density"] = bound(749 + offset, 751 + offset, UNITS["oil_density"])
     separator["oil_volume_ratio"] = bound("1.049", "1.051", UNITS["oil_volume_ratio"])
     separator["released_gas"] = bound("59.99", "60.01", UNITS["released_gas"])
-    separator["standard_gas_density"] = bound("0.997", "1.003", UNITS["standard_gas_density"])
+    separator["standard_gas_density"] = bound(
+        "0.997", "1.003", UNITS["standard_gas_density"]
+    )
     tank["released_gas"] = bound("39.98", "40.02", UNITS["released_gas"])
     tank.pop("standard_gas_density")
-    tank["released_gas_molar_mass"] = bound("0.0233", "0.0235", UNITS["released_gas_molar_mass"])
+    tank["released_gas_molar_mass"] = bound(
+        "0.0233", "0.0235", UNITS["released_gas_molar_mass"]
+    )
     tank["standard_gas_z"] = bound("0.987", "0.994", UNITS["standard_gas_z"])
     standard = study["standard_gas"]
     standard["temperature"] = bound("288.1", "288.2", "K")
     standard["pressure"] = bound("101320", "101330", "Pa")
 
-    v0 = [v*rho for v, rho in product(ends(feed, "oil_volume_ratio"), ends(feed, "oil_density"))]
-    v1 = [v*rho for v, rho in product(ends(separator, "oil_volume_ratio"), ends(separator, "oil_density"))]
+    v0 = [
+        v * rho
+        for v, rho in product(ends(feed, "oil_volume_ratio"), ends(feed, "oil_density"))
+    ]
+    v1 = [
+        v * rho
+        for v, rho in product(
+            ends(separator, "oil_volume_ratio"), ends(separator, "oil_density")
+        )
+    ]
     v2 = ends(tank, "oil_density")  # Unit final volume ratio.
     q1, q2 = ends(separator, "released_gas"), ends(tank, "released_gas")
-    gas1 = [q*rho for q, rho in product(q1, ends(separator, "standard_gas_density"))]
-    gas2 = [q*m*p / (Fraction("8.31446261815324")*t*z) for q, m, p, t, z in
-            product(q2, ends(tank, "released_gas_molar_mass"), ends(standard, "pressure"),
-                    ends(standard, "temperature"), ends(tank, "standard_gas_z"))]
+    gas1 = [q * rho for q, rho in product(q1, ends(separator, "standard_gas_density"))]
+    gas2 = [
+        q * m * p / (Fraction("8.31446261815324") * t * z)
+        for q, m, p, t, z in product(
+            q2,
+            ends(tank, "released_gas_molar_mass"),
+            ends(standard, "pressure"),
+            ends(standard, "temperature"),
+            ends(tank, "standard_gas_z"),
+        )
+    ]
     r0, r1 = ends(feed, "solution_gor"), ends(separator, "solution_gor")
     result = audit_separator_mass(study)
     one, two = result["transitions"]
     total = result["whole_train"]
-    require_enclosure(one[MASS], [a-b-c for a, b, c in product(v0, v1, gas1)])
-    require_enclosure(two[MASS], [a-b-c for a, b, c in product(v1, v2, gas2)])
-    require_enclosure(total[MASS], [a-b-c-d for a, b, c, d in product(v0, v2, gas1, gas2)])
-    require_enclosure(one[GOR], [a-b-c for a, b, c in product(r0, r1, q1)])
-    require_enclosure(two[GOR], [a-b for a, b in product(r1, q2)])
-    require_enclosure(total[GOR], [a-b-c for a, b, c in product(r0, q1, q2)])
+    require_enclosure(one[MASS], [a - b - c for a, b, c in product(v0, v1, gas1)])
+    require_enclosure(two[MASS], [a - b - c for a, b, c in product(v1, v2, gas2)])
+    require_enclosure(
+        total[MASS], [a - b - c - d for a, b, c, d in product(v0, v2, gas1, gas2)]
+    )
+    require_enclosure(one[GOR], [a - b - c for a, b, c in product(r0, r1, q1)])
+    require_enclosure(two[GOR], [a - b for a, b in product(r1, q2)])
+    require_enclosure(total[GOR], [a - b - c for a, b, c in product(r0, q1, q2)])
 
 
 def test_bad_endpoint_retains_raw_measurement_and_prevents_false_mass_closure():
@@ -123,8 +144,10 @@ def test_telescoping_uses_independent_feed_final_and_releases():
     for name in ("solution_gor", "oil_density", "oil_volume_ratio"):
         intermediate.pop(name)
     result = audit_separator_mass(study)
-    assert all(row[MASS]["status"] == row[GOR]["status"] == "unresolved"
-               for row in result["transitions"])
+    assert all(
+        row[MASS]["status"] == row[GOR]["status"] == "unresolved"
+        for row in result["transitions"]
+    )
     for quantity in (MASS, GOR):
         require_enclosure(result["whole_train"][quantity], [Fraction(0)])
 
@@ -143,9 +166,13 @@ def test_molar_mass_alone_cannot_validate_positive_release():
     study = example()
     first_withdrawal = study["stages"][1]
     first_withdrawal.pop("standard_gas_density")
-    first_withdrawal["released_gas_molar_mass"] = bound("0.025", "0.026", UNITS["released_gas_molar_mass"])
+    first_withdrawal["released_gas_molar_mass"] = bound(
+        "0.025", "0.026", UNITS["released_gas_molar_mass"]
+    )
     result = audit_separator_mass(study)
-    assert result["transitions"][0]["gas"]["missing"] == ["standard_gas_density_or_molar_mass_and_z"]
+    assert result["transitions"][0]["gas"]["missing"] == [
+        "standard_gas_density_or_molar_mass_and_z"
+    ]
     assert result["transitions"][0][GOR]["status"] == "compatible"
     assert result["whole_train"][MASS]["status"] == "unresolved"
 
@@ -153,14 +180,22 @@ def test_molar_mass_alone_cannot_validate_positive_release():
 def test_complete_gas_routes_check_intersection_and_disagreement():
     study = example()
     stage = study["stages"][1]
-    stage["released_gas_molar_mass"] = bound("0.023", "0.025", UNITS["released_gas_molar_mass"])
+    stage["released_gas_molar_mass"] = bound(
+        "0.023", "0.025", UNITS["released_gas_molar_mass"]
+    )
     stage["standard_gas_z"] = bound("0.99", "1.01", UNITS["standard_gas_z"])
     gas = audit_separator_mass(study)["transitions"][0]["gas"]
-    assert set(gas["density_routes_kg_per_sm3"]) == {"reported_density", "molar_mass_and_z"}
+    assert set(gas["density_routes_kg_per_sm3"]) == {
+        "reported_density",
+        "molar_mass_and_z",
+    }
     assert list(map(Fraction, gas["mass_kg_per_m3_stock_tank_oil"])) == [60, 60]
     stage["standard_gas_z"] = bound("0.49", "0.51", UNITS["standard_gas_z"])
     result = audit_separator_mass(study)
-    assert result["transitions"][0]["gas"]["reason"] == "standard_gas_density_routes_disagree"
+    assert (
+        result["transitions"][0]["gas"]["reason"]
+        == "standard_gas_density_routes_disagree"
+    )
     assert result["transitions"][0][MASS]["status"] == "unresolved"
     assert result["whole_train"][MASS]["status"] == "unresolved"
 
@@ -177,24 +212,51 @@ def test_explicit_zero_release_requires_no_gas_properties():
     require_enclosure(check[MASS], [Fraction(0)])
     middle.pop("released_gas")
     check = audit_separator_mass(study)["transitions"][0]
-    assert check["gas"]["status"] == check[MASS]["status"] == check[GOR]["status"] == "unresolved"
+    assert (
+        check["gas"]["status"]
+        == check[MASS]["status"]
+        == check[GOR]["status"]
+        == "unresolved"
+    )
 
 
-@pytest.mark.parametrize("change,match", [
-    (lambda s: s.update(protocol="DLE"), "SEPARATOR protocol"),
-    (lambda s: s.pop("standard_gas"), "standard gas state"),
-    (lambda s: s["standard_gas"]["pressure"].update(unit="bar"), "unit Pa"),
-    (lambda s: s.pop("stock_tank_oil_reference"), "stock_tank_oil_reference"),
-    (lambda s: s.update(stages=s["stages"][:1]), "feed and at least one"),
-    (lambda s: s["stages"][0].update(released_gas=s["stages"][1]["released_gas"]), "follow the feed"),
-    (lambda s: s["stages"][1].pop("oil_density_reference"), "oil_density_reference"),
-    (lambda s: s["stages"][1].pop("standard_gas_property_reference"), "standard_gas_property_reference"),
-    (lambda s: s["stages"][1].pop("temperature"), "temperature"),
-    (lambda s: s["stages"][1].update(id="feed"), "Duplicate"),
-    (lambda s: s["stages"][1].update(pressure=s["stages"][0]["pressure"]), "decrease"),
-    (lambda s: s["stages"][1]["released_gas"].update(lower="-1"), "order or sign"),
-    (lambda s: s["stages"][1]["oil_volume_ratio"].update(unit="m3/m3 residual oil"), "stock tank oil"),
-])
+@pytest.mark.parametrize(
+    "change,match",
+    [
+        (lambda s: s.update(protocol="DLE"), "SEPARATOR protocol"),
+        (lambda s: s.pop("standard_gas"), "standard gas state"),
+        (lambda s: s["standard_gas"]["pressure"].update(unit="bar"), "unit Pa"),
+        (lambda s: s.pop("stock_tank_oil_reference"), "stock_tank_oil_reference"),
+        (lambda s: s.update(stages=s["stages"][:1]), "feed and at least one"),
+        (
+            lambda s: s["stages"][0].update(
+                released_gas=s["stages"][1]["released_gas"]
+            ),
+            "follow the feed",
+        ),
+        (
+            lambda s: s["stages"][1].pop("oil_density_reference"),
+            "oil_density_reference",
+        ),
+        (
+            lambda s: s["stages"][1].pop("standard_gas_property_reference"),
+            "standard_gas_property_reference",
+        ),
+        (lambda s: s["stages"][1].pop("temperature"), "temperature"),
+        (lambda s: s["stages"][1].update(id="feed"), "Duplicate"),
+        (
+            lambda s: s["stages"][1].update(pressure=s["stages"][0]["pressure"]),
+            "decrease",
+        ),
+        (lambda s: s["stages"][1]["released_gas"].update(lower="-1"), "order or sign"),
+        (
+            lambda s: s["stages"][1]["oil_volume_ratio"].update(
+                unit="m3/m3 residual oil"
+            ),
+            "stock tank oil",
+        ),
+    ],
+)
 def test_invalid_observations(change, match):
     study = example()
     change(study)
@@ -210,7 +272,13 @@ def test_implied_gas_density_is_a_diagnostic():
     result = audit_separator_mass(study)["transitions"][0]
     assert result[MASS]["status"] == "unresolved"
     lo, hi = map(Fraction, result["implied_gas_density_kg_per_sm3"])
-    assert lo <= Fraction(60) / Fraction("60.01") < Fraction(1) < Fraction(60) / Fraction("59.99") <= hi
+    assert (
+        lo
+        <= Fraction(60) / Fraction("60.01")
+        < Fraction(1)
+        < Fraction(60) / Fraction("59.99")
+        <= hi
+    )
 
 
 def test_increasing_oil_mass_is_incompatible_without_gas_properties():

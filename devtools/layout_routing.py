@@ -19,13 +19,22 @@ import math
 
 from layout_model import equipment_bounds
 
-SOURCE = {"kind": "software_model",
-          "reference": "plant_layout_study.v1 orthogonal route estimate; not a physical route"}
+SOURCE = {
+    "kind": "software_model",
+    "reference": "plant_layout_study.v1 orthogonal route estimate; not a physical route",
+}
 METHOD = "A* search on an orthogonal grid, cost = length + bend and deck-penetration penalties"
 DIRECTIONS = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
-DEFAULTS = {"enabled": False, "clearance_m": 0.0, "bend_penalty_m": 1.0,
-            "deck_penetration_penalty_m": 5.0, "avoid_envelopes": True,
-            "corridor_overhead_clearance_m": None, "headroom_m": 3.0, "max_cells": 250000}
+DEFAULTS = {
+    "enabled": False,
+    "clearance_m": 0.0,
+    "bend_penalty_m": 1.0,
+    "deck_penetration_penalty_m": 5.0,
+    "avoid_envelopes": True,
+    "corridor_overhead_clearance_m": None,
+    "headroom_m": 3.0,
+    "max_cells": 250000,
+}
 
 
 def routing_settings(study):
@@ -39,8 +48,14 @@ def routing_settings(study):
 
 def _expanded(bounds, margin):
     """Return bounds grown by a margin on every side."""
-    return [bounds[0] - margin, bounds[1] - margin, bounds[2] - margin,
-            bounds[3] + margin, bounds[4] + margin, bounds[5] + margin]
+    return [
+        bounds[0] - margin,
+        bounds[1] - margin,
+        bounds[2] - margin,
+        bounds[3] + margin,
+        bounds[4] + margin,
+        bounds[5] + margin,
+    ]
 
 
 class _Grid:
@@ -50,7 +65,9 @@ class _Grid:
         """Create the grid between two corner points with a cubic cell size."""
         self.low = list(low)
         self.step = step
-        self.shape = [max(1, int(math.ceil((high[i] - low[i]) / step - 1.0e-9))) for i in range(3)]
+        self.shape = [
+            max(1, int(math.ceil((high[i] - low[i]) / step - 1.0e-9))) for i in range(3)
+        ]
         self.blocked = bytearray(self.shape[0] * self.shape[1] * self.shape[2])
 
     def index(self, i, j, k):
@@ -59,7 +76,9 @@ class _Grid:
 
     def inside(self, i, j, k):
         """Return whether a cell lies in the grid."""
-        return 0 <= i < self.shape[0] and 0 <= j < self.shape[1] and 0 <= k < self.shape[2]
+        return (
+            0 <= i < self.shape[0] and 0 <= j < self.shape[1] and 0 <= k < self.shape[2]
+        )
 
     def centre(self, cell):
         """Return the centre point of a cell in metres."""
@@ -69,8 +88,14 @@ class _Grid:
         """Return the index ranges of the cells whose centre lies inside bounds."""
         ranges = []
         for axis in range(3):
-            first = int(math.ceil((bounds[axis] - self.low[axis]) / self.step - 0.5 - 1.0e-9))
-            last = int(math.floor((bounds[axis + 3] - self.low[axis]) / self.step - 0.5 + 1.0e-9))
+            first = int(
+                math.ceil((bounds[axis] - self.low[axis]) / self.step - 0.5 - 1.0e-9)
+            )
+            last = int(
+                math.floor(
+                    (bounds[axis + 3] - self.low[axis]) / self.step - 0.5 + 1.0e-9
+                )
+            )
             ranges.append((max(first, 0), min(last, self.shape[axis] - 1)))
         return ranges
 
@@ -103,11 +128,21 @@ def _volume(study, placements, settings):
         else:
             top = max(top, deck["elevation_m"] + settings["headroom_m"])
     for placement in placements:
-        bounds = equipment_bounds(equipment[placement["tag"]], placement, decks[placement["deck"]])
-        top = max(top, bounds[5] + (0.0 if placement["deck"] in limited else settings["headroom_m"]))
+        bounds = equipment_bounds(
+            equipment[placement["tag"]], placement, decks[placement["deck"]]
+        )
+        top = max(
+            top,
+            bounds[5]
+            + (0.0 if placement["deck"] in limited else settings["headroom_m"]),
+        )
     step = settings["grid_m"]
-    while (math.ceil(width / step) * math.ceil(depth / step) * math.ceil((top - bottom) / step)
-           > settings["max_cells"]):
+    while (
+        math.ceil(width / step)
+        * math.ceil(depth / step)
+        * math.ceil((top - bottom) / step)
+        > settings["max_cells"]
+    ):
         step *= 2.0
     return [0.0, 0.0, bottom], [width, depth, top], step
 
@@ -126,8 +161,10 @@ def _search(grid, sources, targets, target_box, settings, deck_levels):
     def heuristic(cell):
         """Admissible remaining length: axis distances to the target box."""
         point = grid.centre(cell)
-        return sum(max(target_box[axis] - point[axis], 0.0, point[axis] - target_box[axis + 3])
-                   for axis in range(3))
+        return sum(
+            max(target_box[axis] - point[axis], 0.0, point[axis] - target_box[axis + 3])
+            for axis in range(3)
+        )
 
     queue = []
     best = {}
@@ -164,7 +201,15 @@ def _search(grid, sources, targets, target_box, settings, deck_levels):
             if new_cost < best.get(state, math.inf) - 1.0e-12:
                 best[state] = new_cost
                 parents[state] = (cell, direction)
-                heapq.heappush(queue, (new_cost + heuristic((i, j, k)), new_cost, (i, j, k), new_direction))
+                heapq.heappush(
+                    queue,
+                    (
+                        new_cost + heuristic((i, j, k)),
+                        new_cost,
+                        (i, j, k),
+                        new_direction,
+                    ),
+                )
     return None
 
 
@@ -182,8 +227,11 @@ def _surface_cells(grid, box, free):
                 position = grid.index(i, j, k)
                 if position in inside or not free(position):
                     continue
-                if any(grid.inside(i + di, j + dj, k + dk) and grid.index(i + di, j + dj, k + dk) in inside
-                       for di, dj, dk in DIRECTIONS):
+                if any(
+                    grid.inside(i + di, j + dj, k + dk)
+                    and grid.index(i + di, j + dj, k + dk) in inside
+                    for di, dj, dk in DIRECTIONS
+                ):
                     cells.add((i, j, k))
     return cells
 
@@ -194,8 +242,11 @@ def _corners(points):
     for before, point, after in zip(points[:-2], points[1:-1], points[2:]):
         first = [point[i] - before[i] for i in range(3)]
         second = [after[i] - point[i] for i in range(3)]
-        cross = [first[1] * second[2] - first[2] * second[1], first[2] * second[0] - first[0] * second[2],
-                 first[0] * second[1] - first[1] * second[0]]
+        cross = [
+            first[1] * second[2] - first[2] * second[1],
+            first[2] * second[0] - first[0] * second[2],
+            first[0] * second[1] - first[1] * second[0],
+        ]
         if any(abs(value) > 1.0e-9 for value in cross):
             kept.append(point)
     if len(points) > 1:
@@ -225,11 +276,21 @@ def estimate_routes(study, alternative):
     placed = {p["tag"]: p for p in placements}
     low, high, step = _volume(study, placements, settings)
     margin = settings["clearance_m"]
-    deck_levels = sorted(d["elevation_m"] for d in study["decks"] if d["elevation_m"] > low[2] + 1.0e-9)
+    deck_levels = sorted(
+        d["elevation_m"] for d in study["decks"] if d["elevation_m"] > low[2] + 1.0e-9
+    )
 
-    boxes = {tag: equipment_bounds(equipment[tag], p, decks[p["deck"]]) for tag, p in placed.items()}
-    envelopes = {tag: [equipment_bounds(equipment[tag], p, decks[p["deck"]], e)
-                       for e in equipment[tag]["envelopes"]] for tag, p in placed.items()}
+    boxes = {
+        tag: equipment_bounds(equipment[tag], p, decks[p["deck"]])
+        for tag, p in placed.items()
+    }
+    envelopes = {
+        tag: [
+            equipment_bounds(equipment[tag], p, decks[p["deck"]], e)
+            for e in equipment[tag]["envelopes"]
+        ]
+        for tag, p in placed.items()
+    }
 
     def build(with_envelopes, skip):
         """Block equipment, obstacles and corridors; envelopes of the two ends stay open."""
@@ -249,16 +310,36 @@ def estimate_routes(study, alternative):
             deck = decks[corridor["deck"]]
             bounds = corridor["bounds_m"]
             clear = settings["corridor_overhead_clearance_m"]
-            ceiling = (deck["elevation_m"] + clear if clear is not None
-                       else deck["elevation_m"] + deck.get("height_limit_m", high[2] - deck["elevation_m"]))
-            grid.mark([bounds[0], bounds[1], deck["elevation_m"], bounds[2], bounds[3], ceiling])
+            ceiling = (
+                deck["elevation_m"] + clear
+                if clear is not None
+                else deck["elevation_m"]
+                + deck.get("height_limit_m", high[2] - deck["elevation_m"])
+            )
+            grid.mark(
+                [
+                    bounds[0],
+                    bounds[1],
+                    deck["elevation_m"],
+                    bounds[2],
+                    bounds[3],
+                    ceiling,
+                ]
+            )
         return grid
 
     routes = []
     for connection in study["connections"]:
         first, second = connection["from_tag"], connection["to_tag"]
-        record = {"connection_id": connection["id"], "from_tag": first, "to_tag": second,
-                  "points_m": [], "length_m": None, "bends": None, "deck_penetrations": None}
+        record = {
+            "connection_id": connection["id"],
+            "from_tag": first,
+            "to_tag": second,
+            "points_m": [],
+            "length_m": None,
+            "bends": None,
+            "deck_penetrations": None,
+        }
         if first not in placed or second not in placed:
             record["status"] = "NOT_PLACED"
             routes.append(record)
@@ -269,11 +350,14 @@ def estimate_routes(study, alternative):
             continue
         path = grid = None
         status = "NO_ROUTE_FOUND"
-        attempts = [(True, "ROUTED"), (False, "ROUTED_THROUGH_ENVELOPE")] if settings["avoid_envelopes"] \
+        attempts = (
+            [(True, "ROUTED"), (False, "ROUTED_THROUGH_ENVELOPE")]
+            if settings["avoid_envelopes"]
             else [(False, "ROUTED")]
+        )
         for with_envelopes, label in attempts:
             grid = build(with_envelopes, (first, second))
-            free = lambda position, g=grid: not g.blocked[position]  # noqa: E731
+            free = lambda position, g=grid: not g.blocked[position]
             sources = _surface_cells(grid, _expanded(boxes[first], margin), free)
             goals = _surface_cells(grid, _expanded(boxes[second], margin), free)
             if not sources or not goals:
@@ -286,15 +370,32 @@ def estimate_routes(study, alternative):
         record["status"] = status
         if path is not None:
             centres = [grid.centre(cell) for cell in path]
-            points = [_face_point(centres[0], boxes[first])] + centres + [_face_point(centres[-1], boxes[second])]
-            points = _corners([point for index, point in enumerate(points)
-                               if index == 0 or point != points[index - 1]])
+            points = (
+                [_face_point(centres[0], boxes[first])]
+                + centres
+                + [_face_point(centres[-1], boxes[second])]
+            )
+            points = _corners(
+                [
+                    point
+                    for index, point in enumerate(points)
+                    if index == 0 or point != points[index - 1]
+                ]
+            )
             length = sum(math.dist(a, b) for a, b in zip(points[:-1], points[1:]))
-            crossings = sum(1 for a, b in zip(points[:-1], points[1:]) for level in deck_levels
-                            if min(a[2], b[2]) < level <= max(a[2], b[2]) and abs(a[2] - b[2]) > 1.0e-9)
-            record.update(points_m=[[round(v, 6) for v in point] for point in points],
-                          length_m=round(length, 6), bends=max(len(points) - 2, 0),
-                          deck_penetrations=crossings)
+            crossings = sum(
+                1
+                for a, b in zip(points[:-1], points[1:])
+                for level in deck_levels
+                if min(a[2], b[2]) < level <= max(a[2], b[2])
+                and abs(a[2] - b[2]) > 1.0e-9
+            )
+            record.update(
+                points_m=[[round(v, 6) for v in point] for point in points],
+                length_m=round(length, 6),
+                bends=max(len(points) - 2, 0),
+                deck_penetrations=crossings,
+            )
         routes.append(record)
 
     routed = [r for r in routes if r["length_m"] is not None]
@@ -304,14 +405,18 @@ def estimate_routes(study, alternative):
         "method": METHOD,
         "source": dict(SOURCE),
         "evidence_class": "SCREENING_ESTIMATE",
-        "settings": {key: settings[key] for key in sorted(settings) if key != "enabled"},
+        "settings": {
+            key: settings[key] for key in sorted(settings) if key != "enabled"
+        },
         "grid_m": step,
         "routes": routes,
         "total_length_m": round(sum(r["length_m"] for r in routed), 6),
         "routed": len(routed),
         "unrouted": unrouted,
-        "limitations": ["No nozzle positions: a route runs from face to face of the equipment boxes.",
-                        "Routes do not avoid each other and no pipe rack is allocated.",
-                        "No line size, slope, support, flexibility or stress check.",
-                        "Not physical-route evidence; never enter these in physical_routes."],
+        "limitations": [
+            "No nozzle positions: a route runs from face to face of the equipment boxes.",
+            "Routes do not avoid each other and no pipe rack is allocated.",
+            "No line size, slope, support, flexibility or stress check.",
+            "Not physical-route evidence; never enter these in physical_routes.",
+        ],
     }

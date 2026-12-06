@@ -27,15 +27,24 @@ public class CPAMixingRuleHandler extends MixingRuleHandler {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(CPAMixingRuleHandler.class);
 
+  /** Association combining-rule type for each component pair. */
   int[][] assosSchemeType = null; // 0- ER - 1 - CR1
+  /** Cross-association volume parameters for component pairs. */
   double[][] cpaBetaCross = null;
+  /** Cross-association energy parameters for component pairs. */
   double[][] cpaEpsCross = null;
+  /** Site selector signs for the 4C association scheme. */
   final int[] charge4C = {1, 1, -1, -1};
+  /** Site selector signs for the 1A association scheme. */
   final int[] charge1A = {-1};
+  /** Site selector signs for the 2A association scheme. */
   final int[] charge2A = {-1, -1};
+  /** Site selector signs for the 2B association scheme. */
   final int[] charge2B = {1, -1};
   // P/N are association-site selector signs, not electrical charges.
+  /** Site selector signs for the 4P association scheme. */
   final int[] charge4P = {1, 1, 1, 1};
+  /** Site selector signs for the 4N association scheme. */
   final int[] charge4N = {-1, -1, -1, -1};
 
   /**
@@ -188,16 +197,32 @@ public class CPAMixingRuleHandler extends MixingRuleHandler {
     return clonedSystem;
   }
 
+  /** Base implementation of CPA association mixing-rule operations. */
   public abstract class CPA_Radoch_base implements CPAMixingRulesInterface {
     /** Serialization version UID. */
     private static final long serialVersionUID = 1000;
 
+    /** Default association energy used to initialize the site matrix. */
     double eps = 12000.76;
+    /** Default association volume used to initialize the site matrix. */
     double beta = 0.03;
+    /** Association energy matrix for four sites. */
     protected double[][] epsab = {{0, eps, eps, eps}, {eps, 0, eps, eps}, {eps, eps, 0, eps}, {eps, eps, eps, 0}};
+    /** Association volume matrix for four sites. */
     protected double[][] betamat = {{0, beta, beta, beta}, {beta, 0, beta, beta}, {beta, beta, 0, beta},
         {beta, beta, beta, 0}};
 
+    /**
+     * Returns the base association-site fraction placeholder.
+     *
+     * @param siteNumber association site index
+     * @param compnumb component index
+     * @param phase phase containing the component
+     * @param temperature temperature in K
+     * @param pressure pressure in bara
+     * @param numbcomp number of components
+     * @return the base placeholder value, 1.0
+     */
     public double calcXi(int siteNumber, int compnumb, PhaseInterface phase, double temperature, double pressure,
         int numbcomp) {
       return 1.0;
@@ -260,6 +285,7 @@ public class CPAMixingRuleHandler extends MixingRuleHandler {
     }
   }
 
+  /** CPA association mixing rule using the Radoch combining rules. */
   public class CPA_Radoch extends CPA_Radoch_base {
     /** Serialization version UID. */
     private static final long serialVersionUID = 1000;
@@ -270,6 +296,17 @@ public class CPAMixingRuleHandler extends MixingRuleHandler {
       return mixingRuleName;
     }
 
+    /**
+     * Returns the explicit cross-association energy or the arithmetic mean of the component energies.
+     *
+     * @param compnumb1 first component index
+     * @param compnumb2 second component index
+     * @param phase phase containing the components
+     * @param temperature temperature in K
+     * @param pressure pressure in bara
+     * @param numbcomp number of components
+     * @return cross-association energy in J/mol
+     */
     public double getCrossAssociationEnergy(int compnumb1, int compnumb2, PhaseInterface phase, double temperature,
         double pressure, int numbcomp) {
       if (Math.abs(cpaEpsCross[compnumb1][compnumb2]) > 1e-10) {
@@ -284,6 +321,17 @@ public class CPAMixingRuleHandler extends MixingRuleHandler {
           + phase.getComponent(compnumb2).getAssociationEnergy()) / 2.0;
     }
 
+    /**
+     * Returns the explicit cross-association volume or the geometric mean of the component volumes.
+     *
+     * @param compnumb1 first component index
+     * @param compnumb2 second component index
+     * @param phase phase containing the components
+     * @param temperature temperature in K
+     * @param pressure pressure in bara
+     * @param numbcomp number of components
+     * @return dimensionless cross-association volume parameter
+     */
     public double getCrossAssociationVolume(int compnumb1, int compnumb2, PhaseInterface phase, double temperature,
         double pressure, int numbcomp) {
       // System.out.println("ass vol " +
@@ -332,6 +380,17 @@ public class CPAMixingRuleHandler extends MixingRuleHandler {
           * ((PhaseCPAInterface) phase).getGcpa();
     }
 
+    /**
+     * Calculates the component-pair association strength without a site selector.
+     *
+     * @param compnumb1 first component index
+     * @param compnumb2 second component index
+     * @param phase phase containing the components
+     * @param temperature temperature in K
+     * @param pressure pressure in bara
+     * @param numbcomp number of components
+     * @return component-pair association strength
+     */
     public double calcDelta(int compnumb1, int compnumb2, PhaseInterface phase, double temperature, double pressure,
         int numbcomp) {
       if (assosSchemeType[compnumb1][compnumb2] == 0) {
@@ -639,16 +698,43 @@ public class CPAMixingRuleHandler extends MixingRuleHandler {
     // }
   }
 
+  /** PC-SAFT association mixing rule using the Radoch combining rules. */
   public class PCSAFTa_Radoch extends CPA_Radoch {
     /** Serialization version UID. */
     private static final long serialVersionUID = 1000;
 
+    /**
+     * Returns the arithmetic mean of the PC-SAFT component association energies.
+     *
+     * @param siteNumber1 first association site index
+     * @param siteNumber2 second association site index
+     * @param compnumb1 first component index
+     * @param compnumb2 second component index
+     * @param phase phase containing the components
+     * @param temperature temperature in K
+     * @param pressure pressure in bara
+     * @param numbcomp number of components
+     * @return cross-association energy
+     */
     public double getCrossAssociationEnergy(int siteNumber1, int siteNumber2, int compnumb1, int compnumb2,
         PhaseInterface phase, double temperature, double pressure, int numbcomp) {
       return (phase.getComponent(compnumb1).getAssociationEnergySAFT()
           + phase.getComponent(compnumb2).getAssociationEnergySAFT()) / 2.0;
     }
 
+    /**
+     * Returns the PC-SAFT cross-association volume with the molecular-size correction.
+     *
+     * @param siteNumber1 first association site index
+     * @param siteNumber2 second association site index
+     * @param compnumb1 first component index
+     * @param compnumb2 second component index
+     * @param phase phase containing the components
+     * @param temperature temperature in K
+     * @param pressure pressure in bara
+     * @param numbcomp number of components
+     * @return cross-association volume parameter
+     */
     public double getCrossAssociationVolume(int siteNumber1, int siteNumber2, int compnumb1, int compnumb2,
         PhaseInterface phase, double temperature, double pressure, int numbcomp) {
       double extrwterm = Math.pow(

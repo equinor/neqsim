@@ -3,9 +3,9 @@
 import copy
 import hashlib
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 
 from benchmark_qualification import (
     QualificationInputError,
@@ -14,7 +14,6 @@ from benchmark_qualification import (
     validate_catalog,
     verify_mechanism,
 )
-
 
 CATALOG_PATH = Path(__file__).with_name("benchmark_catalog.json")
 C2_QUANTITATIVE_ID = "cong-bedjanian-dagaut-2010-ethylene-jsr-phi-0.5"
@@ -54,7 +53,9 @@ class BenchmarkQualificationTest(unittest.TestCase):
         self.assertEqual(benchmark["dataSource"]["licenseSpdxId"], "CC-BY-4.0")
         self.assertFalse(benchmark["uncertainty"]["reported"])
         self.assertEqual(benchmark["uncertainty"]["sourceType"], "estimated")
-        self.assertIn("no dry or reference-O2 correction", benchmark["measurementBasis"])
+        self.assertIn(
+            "no dry or reference-O2 correction", benchmark["measurementBasis"]
+        )
 
     def test_methane_shock_tube_record_preserves_pressure_marker_and_uncertainty(self):
         catalog = load_catalog(CATALOG_PATH)
@@ -93,7 +94,9 @@ class BenchmarkQualificationTest(unittest.TestCase):
     def test_conditions_only_record_cannot_smuggle_observations(self):
         catalog = copy.deepcopy(self.catalog)
         catalog["benchmarks"][0]["observations"] = [{"temperatureK": 1000.0}]
-        with self.assertRaisesRegex(QualificationInputError, "cannot contain observations"):
+        with self.assertRaisesRegex(
+            QualificationInputError, "cannot contain observations"
+        ):
             validate_catalog(catalog)
 
     def test_quantitative_record_requires_verified_data_rights(self):
@@ -102,7 +105,9 @@ class BenchmarkQualificationTest(unittest.TestCase):
             item for item in catalog["benchmarks"] if item["id"] == C2_QUANTITATIVE_ID
         )
         benchmark["dataSource"]["redistributionVerified"] = False
-        with self.assertRaisesRegex(QualificationInputError, "data rights are unverified"):
+        with self.assertRaisesRegex(
+            QualificationInputError, "data rights are unverified"
+        ):
             validate_catalog(catalog)
 
     def test_estimated_uncertainty_is_accepted_but_not_mislabeled_as_reported(self):
@@ -190,7 +195,9 @@ class BenchmarkQualificationTest(unittest.TestCase):
                 mechanism["expectedSha256"],
             )
             mechanism_path.write_bytes(payload + b"changed")
-            with self.assertRaisesRegex(QualificationInputError, "fingerprint mismatch"):
+            with self.assertRaisesRegex(
+                QualificationInputError, "fingerprint mismatch"
+            ):
                 verify_mechanism(mechanism, mechanism_path, for_qualification=True)
 
     def test_demonstration_mechanism_cannot_qualify(self):
@@ -200,7 +207,9 @@ class BenchmarkQualificationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary_directory:
             mechanism_path = Path(temporary_directory) / "mechanism.yaml"
             mechanism_path.write_bytes(payload)
-            with self.assertRaisesRegex(QualificationInputError, "only a software demonstration"):
+            with self.assertRaisesRegex(
+                QualificationInputError, "only a software demonstration"
+            ):
                 verify_mechanism(mechanism, mechanism_path, for_qualification=True)
 
 

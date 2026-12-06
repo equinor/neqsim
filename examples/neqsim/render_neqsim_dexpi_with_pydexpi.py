@@ -41,7 +41,7 @@ def _bootstrap_neqsim():
         setup = cand / "devtools" / "neqsim_dev_setup.py"
         if (cand / "pom.xml").exists() and setup.exists():
             sys.path.insert(0, str(cand / "devtools"))
-            from neqsim_dev_setup import neqsim_init, neqsim_classes
+            from neqsim_dev_setup import neqsim_classes, neqsim_init
 
             ns = neqsim_init(project_root=cand, recompile=False, verbose=False)
             return neqsim_classes(ns), cand
@@ -63,15 +63,22 @@ def build_process(ns):
     SystemSrkEos = ns.JClass("neqsim.thermo.system.SystemSrkEos")
     Stream = ns.JClass("neqsim.process.equipment.stream.Stream")
     ThreePhaseSeparator = ns.JClass(
-        "neqsim.process.equipment.separator.ThreePhaseSeparator")
+        "neqsim.process.equipment.separator.ThreePhaseSeparator"
+    )
     Cooler = ns.JClass("neqsim.process.equipment.heatexchanger.Cooler")
     Compressor = ns.JClass("neqsim.process.equipment.compressor.Compressor")
     ThrottlingValve = ns.JClass("neqsim.process.equipment.valve.ThrottlingValve")
     ProcessSystem = ns.JClass("neqsim.process.processmodel.ProcessSystem")
 
     fluid = SystemSrkEos(273.15 + 60.0, 60.0)
-    for comp, frac in [("methane", 0.80), ("ethane", 0.07), ("propane", 0.05),
-                       ("n-butane", 0.03), ("water", 0.03), ("nC10", 0.02)]:
+    for comp, frac in [
+        ("methane", 0.80),
+        ("ethane", 0.07),
+        ("propane", 0.05),
+        ("n-butane", 0.03),
+        ("water", 0.03),
+        ("nC10", 0.02),
+    ]:
         fluid.addComponent(comp, frac)
     fluid.setMixingRule("classic")
     fluid.setMultiPhaseCheck(True)
@@ -110,15 +117,17 @@ def export_dexpi(ns, process, xml_path):
 # --------------------------------------------------------------------------- #
 def _ensure_graphviz_on_path():
     """Add the default Windows Graphviz bin folder to PATH if present."""
-    for candidate in (r"C:\Program Files\Graphviz\bin",
-                      r"C:\Program Files (x86)\Graphviz\bin"):
+    for candidate in (
+        r"C:\Program Files\Graphviz\bin",
+        r"C:\Program Files (x86)\Graphviz\bin",
+    ):
         if os.path.isdir(candidate) and candidate not in os.environ.get("PATH", ""):
             os.environ["PATH"] = candidate + os.pathsep + os.environ.get("PATH", "")
 
 
 _NODE_COLORS = {
-    "equipment": "#2E86C1",   # blue  - process equipment
-    "piping": "#CB4335",      # red   - piping components / valves
+    "equipment": "#2E86C1",  # blue  - process equipment
+    "piping": "#CB4335",  # red   - piping components / valves
     "instrument": "#F1C40F",  # amber - instrumentation
 }
 
@@ -135,22 +144,26 @@ def _node_category(dexpi_class):
 def render(xml_dir, xml_name, png_path, svg_path):
     """Load the Proteus XML with pyDEXPI and render the process graph."""
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     import networkx as nx
-    from pydexpi.loaders import ProteusSerializer, MLGraphLoader
+    from pydexpi.loaders import MLGraphLoader, ProteusSerializer
 
     model = ProteusSerializer().load(str(xml_dir), xml_name)
     loader = MLGraphLoader(plant_model=model)
     graph = loader.dexpi_to_graph(model)
-    print("Process graph: %d nodes, %d edges"
-          % (graph.number_of_nodes(), graph.number_of_edges()))
+    print(
+        "Process graph: %d nodes, %d edges"
+        % (graph.number_of_nodes(), graph.number_of_edges())
+    )
 
     # Clean left-to-right layout via Graphviz 'dot' when available.
     _ensure_graphviz_on_path()
     pos = None
     try:
         from networkx.drawing.nx_pydot import graphviz_layout
+
         pos = graphviz_layout(graph, prog="dot")
     except Exception as exc:  # pragma: no cover - layout fallback
         print("Graphviz 'dot' layout unavailable (%s); using spring layout." % exc)
@@ -163,14 +176,32 @@ def render(xml_dir, xml_name, png_path, svg_path):
         colors.append(_NODE_COLORS[_node_category(dexpi_class)])
 
     fig, ax = plt.subplots(figsize=(16, 9))
-    nx.draw_networkx_edges(graph, pos, ax=ax, edge_color="#566573",
-                           width=1.6, arrows=True, arrowsize=14)
-    nx.draw_networkx_nodes(graph, pos, ax=ax, node_color=colors,
-                           node_size=1400, edgecolors="white", linewidths=1.5)
-    nx.draw_networkx_labels(graph, pos, labels=labels, ax=ax, font_size=9,
-                            font_color="#1B2631", verticalalignment="bottom")
-    ax.set_title("NeqSim process rendered via DEXPI/Proteus + pyDEXPI",
-                 fontsize=14, fontweight="bold")
+    nx.draw_networkx_edges(
+        graph, pos, ax=ax, edge_color="#566573", width=1.6, arrows=True, arrowsize=14
+    )
+    nx.draw_networkx_nodes(
+        graph,
+        pos,
+        ax=ax,
+        node_color=colors,
+        node_size=1400,
+        edgecolors="white",
+        linewidths=1.5,
+    )
+    nx.draw_networkx_labels(
+        graph,
+        pos,
+        labels=labels,
+        ax=ax,
+        font_size=9,
+        font_color="#1B2631",
+        verticalalignment="bottom",
+    )
+    ax.set_title(
+        "NeqSim process rendered via DEXPI/Proteus + pyDEXPI",
+        fontsize=14,
+        fontweight="bold",
+    )
     ax.axis("off")
     fig.tight_layout()
 
@@ -191,9 +222,12 @@ def main():
     compat_xml = export_dexpi(ns, process, out_dir / "neqsim_process_pydexpi.xml")
     print("Exported pyDEXPI-ready DEXPI XML:", compat_xml)
 
-    render(out_dir, compat_xml.name,
-           out_dir / "neqsim_pydexpi_pid.png",
-           out_dir / "neqsim_pydexpi_pid.svg")
+    render(
+        out_dir,
+        compat_xml.name,
+        out_dir / "neqsim_pydexpi_pid.png",
+        out_dir / "neqsim_pydexpi_pid.svg",
+    )
     print("Done.")
 
 

@@ -1,10 +1,11 @@
-from pathlib import Path
 import re
 import unittest
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-GUIDE = ROOT / "docs/chemicalreactions/h2s_oxygen_s8_stream_application_batch_receipt.md"
+GUIDE = (
+    ROOT / "docs/chemicalreactions/h2s_oxygen_s8_stream_application_batch_receipt.md"
+)
 SOURCE = ROOT / (
     "src/main/java/neqsim/process/equipment/reactor/"
     "AqueousHydrogenSulfideOxidationS8StreamApplicationBatchReceipt.java"

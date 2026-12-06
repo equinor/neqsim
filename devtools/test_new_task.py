@@ -1,12 +1,12 @@
 """Task output destination regression tests, isolated from user settings."""
+
 import json
 import os
 import sys
 from pathlib import Path
 
-import pytest
-
 import new_task
+import pytest
 
 
 @pytest.fixture
@@ -30,14 +30,19 @@ def test_task_root_precedence(defaults, tmp_path, monkeypatch):
     assert new_task.resolve_task_root() == saved
     monkeypatch.setenv("NEQSIM_TASK_ROOT", str(tmp_path / "environment"))
     assert new_task.resolve_task_root() == str(tmp_path / "environment")
-    assert new_task.resolve_task_root(str(tmp_path / "explicit")) == str(tmp_path / "explicit")
+    assert new_task.resolve_task_root(str(tmp_path / "explicit")) == str(
+        tmp_path / "explicit"
+    )
 
 
 def test_default_task_root_outside_checkout(tmp_path):
     assert new_task.default_task_solve_dir(str(tmp_path)) == os.path.join(
-        os.path.expanduser("~"), "neqsim_tasks")
+        os.path.expanduser("~"), "neqsim_tasks"
+    )
     (tmp_path / "pom.xml").write_text("<project/>")
-    assert new_task.default_task_solve_dir(str(tmp_path)) == str(tmp_path / "task_solve")
+    assert new_task.default_task_solve_dir(str(tmp_path)) == str(
+        tmp_path / "task_solve"
+    )
 
 
 def test_create_and_list_external_task(defaults, tmp_path, capsys):
@@ -80,9 +85,14 @@ def test_word_brief_becomes_prompt_and_is_kept(defaults, tmp_path):
     task = Path(new_task.create_task("Brief task", prompt_file=str(brief)))
     kept = task / "step1_scope_and_research" / "references" / "manual" / brief.name
     assert kept.is_file()
-    assert "Find operational levers" in (task / "user_input.md").read_text(encoding="utf-8")
+    assert "Find operational levers" in (task / "user_input.md").read_text(
+        encoding="utf-8"
+    )
     config = (task / "study_config.yaml").read_text(encoding="utf-8")
-    assert 'prompt_file: "step1_scope_and_research/references/manual/{}"'.format(brief.name) in config
+    assert (
+        f'prompt_file: "step1_scope_and_research/references/manual/{brief.name}"'
+        in config
+    )
 
 
 def test_markdown_brief_and_legacy_text_files(tmp_path, defaults, monkeypatch, capsys):
@@ -100,8 +110,18 @@ def test_markdown_brief_and_legacy_text_files(tmp_path, defaults, monkeypatch, c
         new_task.read_prompt_file(str(tmp_path / "missing.md"))
     # Unreadable prompt files keep the historical behaviour: warn and still create the task.
     root = tmp_path / "cli tasks"
-    monkeypatch.setattr(sys, "argv", ["new_task", "Legacy prompt", "--task-root", str(root),
-                                     "--prompt-file", str(pdf)])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "new_task",
+            "Legacy prompt",
+            "--task-root",
+            str(root),
+            "--prompt-file",
+            str(pdf),
+        ],
+    )
     new_task.main()
     assert "WARNING: could not read --prompt-file" in capsys.readouterr().out
     assert len(list(root.glob("*_legacy_prompt"))) == 1
@@ -115,8 +135,20 @@ def test_cli_settings_and_override(defaults, tmp_path, monkeypatch, capsys):
     new_task.main()
     assert saved in capsys.readouterr().out
     explicit = str(tmp_path / "one off")
-    monkeypatch.setattr(sys, "argv", ["new_task", "CLI task", "--task-root", explicit,
-                                     "--type", "A", "--scale", "quick"])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "new_task",
+            "CLI task",
+            "--task-root",
+            explicit,
+            "--type",
+            "A",
+            "--scale",
+            "quick",
+        ],
+    )
     new_task.main()
     tasks = list(Path(explicit).glob("*_cli_task"))
     assert len(tasks) == 1
@@ -128,13 +160,15 @@ def test_cli_settings_and_override(defaults, tmp_path, monkeypatch, capsys):
     assert tasks[0].exists()
 
 
-def test_unified_cli_resolves_relative_destination_from_caller(defaults, tmp_path,
-                                                             monkeypatch):
+def test_unified_cli_resolves_relative_destination_from_caller(
+    defaults, tmp_path, monkeypatch
+):
     import neqsim_cli
 
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(sys, "argv", ["neqsim", "new-task", "--set-default-folder",
-                                     "relative tasks"])
+    monkeypatch.setattr(
+        sys, "argv", ["neqsim", "new-task", "--set-default-folder", "relative tasks"]
+    )
     neqsim_cli.main()
     assert new_task.resolve_task_root() == str(tmp_path / "relative tasks")
 
@@ -191,7 +225,9 @@ def test_report_template_precedence_and_validation(defaults, tmp_path, monkeypat
         new_task.resolve_report_template(str(tmp_path / "template.pdf"))
 
 
-def test_report_template_and_task_root_settings_coexist(defaults, tmp_path, monkeypatch):
+def test_report_template_and_task_root_settings_coexist(
+    defaults, tmp_path, monkeypatch
+):
     import neqsim_cli
 
     template = tmp_path / "brand.docx"
@@ -204,7 +240,9 @@ def test_report_template_and_task_root_settings_coexist(defaults, tmp_path, monk
     assert exit_info.value.code == 0
 
     assert json.loads(defaults.read_text()) == {
-        "task_root": saved_root, "report_template": str(template)}
+        "task_root": saved_root,
+        "report_template": str(template),
+    }
 
     monkeypatch.setattr(sys, "argv", ["neqsim", "--reset-task-root"])
     with pytest.raises(SystemExit):
@@ -218,11 +256,14 @@ def test_report_template_and_task_root_settings_coexist(defaults, tmp_path, monk
     assert not defaults.exists()
 
 
-def test_report_template_cli_rejects_unusable_path(defaults, tmp_path, monkeypatch, capsys):
+def test_report_template_cli_rejects_unusable_path(
+    defaults, tmp_path, monkeypatch, capsys
+):
     import neqsim_cli
 
-    monkeypatch.setattr(sys, "argv", ["neqsim", "--set-report-template",
-                                      str(tmp_path / "missing.docx")])
+    monkeypatch.setattr(
+        sys, "argv", ["neqsim", "--set-report-template", str(tmp_path / "missing.docx")]
+    )
     with pytest.raises(SystemExit) as exit_info:
         neqsim_cli.main()
     assert exit_info.value.code == 2
@@ -261,7 +302,8 @@ def test_find_documents_walks_subfolders(defaults, tmp_path):
         str(documents / "stid" / "pid" / "C-12345.pdf"),
     ]
     assert new_task.find_documents("c-123") == [
-        str(documents / "stid" / "pid" / "C-12345.pdf")]
+        str(documents / "stid" / "pid" / "C-12345.pdf")
+    ]
     assert new_task.find_documents(limit=1) == [str(documents / "datasheet.pdf")]
 
 
@@ -303,7 +345,9 @@ def test_document_root_cli_and_listing(defaults, tmp_path, monkeypatch, capsys):
     assert new_task.resolve_document_root() is None
 
 
-def test_document_root_cli_creates_missing_folder(defaults, tmp_path, monkeypatch, capsys):
+def test_document_root_cli_creates_missing_folder(
+    defaults, tmp_path, monkeypatch, capsys
+):
     import neqsim_cli
 
     library = tmp_path / "standards library"
@@ -342,13 +386,17 @@ def test_setting_an_existing_root_keeps_its_content(defaults, tmp_path):
     assert (tasks / "2026-01-01_existing").is_dir()
 
 
-def test_set_root_adds_folder_to_vscode_only_when_asked(defaults, tmp_path, monkeypatch,
-                                                        capsys):
+def test_set_root_adds_folder_to_vscode_only_when_asked(
+    defaults, tmp_path, monkeypatch, capsys
+):
     import neqsim_cli
 
     added = []
-    monkeypatch.setattr(new_task, "add_folder_to_vscode_workspace",
-                        lambda path: (added.append(path), (True, ""))[1])
+    monkeypatch.setattr(
+        new_task,
+        "add_folder_to_vscode_workspace",
+        lambda path: (added.append(path), (True, ""))[1],
+    )
 
     tasks = tmp_path / "my tasks"
     monkeypatch.setattr(sys, "argv", ["neqsim", "--set-task-root", str(tasks)])
@@ -358,7 +406,9 @@ def test_set_root_adds_folder_to_vscode_only_when_asked(defaults, tmp_path, monk
     assert added == []
     assert "Add Folder to Workspace" in capsys.readouterr().out
 
-    monkeypatch.setattr(sys, "argv", ["neqsim", "--set-task-root", str(tasks), "--vscode"])
+    monkeypatch.setattr(
+        sys, "argv", ["neqsim", "--set-task-root", str(tasks), "--vscode"]
+    )
     with pytest.raises(SystemExit):
         neqsim_cli.main()
     assert added == [str(tasks)]
@@ -372,12 +422,17 @@ def test_set_root_adds_folder_to_vscode_only_when_asked(defaults, tmp_path, monk
     assert added == []
 
 
-def test_set_root_opens_file_explorer_only_when_asked(defaults, tmp_path, monkeypatch, capsys):
+def test_set_root_opens_file_explorer_only_when_asked(
+    defaults, tmp_path, monkeypatch, capsys
+):
     import neqsim_cli
 
     opened = []
-    monkeypatch.setattr(new_task, "open_folder_in_file_manager",
-                        lambda path: (opened.append(path), (True, ""))[1])
+    monkeypatch.setattr(
+        new_task,
+        "open_folder_in_file_manager",
+        lambda path: (opened.append(path), (True, ""))[1],
+    )
 
     tasks = tmp_path / "my tasks"
     monkeypatch.setattr(sys, "argv", ["neqsim", "--set-task-root", str(tasks)])
@@ -386,20 +441,26 @@ def test_set_root_opens_file_explorer_only_when_asked(defaults, tmp_path, monkey
     assert opened == []
     assert "--explorer" in capsys.readouterr().out
 
-    monkeypatch.setattr(sys, "argv", ["neqsim", "--set-task-root", str(tasks), "--explorer"])
+    monkeypatch.setattr(
+        sys, "argv", ["neqsim", "--set-task-root", str(tasks), "--explorer"]
+    )
     with pytest.raises(SystemExit):
         neqsim_cli.main()
     assert opened == [str(tasks)]
     assert "Opened in the file explorer." in capsys.readouterr().out
 
 
-def test_set_document_root_opens_file_explorer_only_when_asked(defaults, tmp_path, monkeypatch,
-                                                                capsys):
+def test_set_document_root_opens_file_explorer_only_when_asked(
+    defaults, tmp_path, monkeypatch, capsys
+):
     import neqsim_cli
 
     opened = []
-    monkeypatch.setattr(new_task, "open_folder_in_file_manager",
-                        lambda path: (opened.append(path), (True, ""))[1])
+    monkeypatch.setattr(
+        new_task,
+        "open_folder_in_file_manager",
+        lambda path: (opened.append(path), (True, ""))[1],
+    )
 
     documents = tmp_path / "standards"
     monkeypatch.setattr(sys, "argv", ["neqsim", "--set-document-root", str(documents)])
@@ -408,27 +469,37 @@ def test_set_document_root_opens_file_explorer_only_when_asked(defaults, tmp_pat
     assert opened == []
     assert "--explorer" in capsys.readouterr().out
 
-    monkeypatch.setattr(sys, "argv",
-                        ["neqsim", "--set-document-root", str(documents), "--explorer"])
+    monkeypatch.setattr(
+        sys, "argv", ["neqsim", "--set-document-root", str(documents), "--explorer"]
+    )
     with pytest.raises(SystemExit):
         neqsim_cli.main()
     assert opened == [str(documents)]
     assert "Opened in the file explorer." in capsys.readouterr().out
 
 
-def test_set_root_accepts_both_vscode_and_explorer_flags_together(defaults, tmp_path, monkeypatch):
+def test_set_root_accepts_both_vscode_and_explorer_flags_together(
+    defaults, tmp_path, monkeypatch
+):
     import neqsim_cli
 
     added = []
     opened = []
-    monkeypatch.setattr(new_task, "add_folder_to_vscode_workspace",
-                        lambda path: (added.append(path), (True, ""))[1])
-    monkeypatch.setattr(new_task, "open_folder_in_file_manager",
-                        lambda path: (opened.append(path), (True, ""))[1])
+    monkeypatch.setattr(
+        new_task,
+        "add_folder_to_vscode_workspace",
+        lambda path: (added.append(path), (True, ""))[1],
+    )
+    monkeypatch.setattr(
+        new_task,
+        "open_folder_in_file_manager",
+        lambda path: (opened.append(path), (True, ""))[1],
+    )
 
     tasks = tmp_path / "my tasks"
-    monkeypatch.setattr(sys, "argv",
-                        ["neqsim", "--set-task-root", str(tasks), "--vscode", "--explorer"])
+    monkeypatch.setattr(
+        sys, "argv", ["neqsim", "--set-task-root", str(tasks), "--vscode", "--explorer"]
+    )
     with pytest.raises(SystemExit):
         neqsim_cli.main()
     assert added == [str(tasks)]
@@ -444,7 +515,9 @@ def test_open_folder_in_file_manager_disabled_by_env(defaults, tmp_path, monkeyp
     assert "NEQSIM_NO_EXPLORER" in reason
 
 
-def test_open_folder_in_file_manager_rejects_missing_folder(defaults, tmp_path, monkeypatch):
+def test_open_folder_in_file_manager_rejects_missing_folder(
+    defaults, tmp_path, monkeypatch
+):
     monkeypatch.delenv("NEQSIM_NO_EXPLORER", raising=False)
     missing = tmp_path / "does-not-exist"
     opened, reason = new_task.open_folder_in_file_manager(str(missing))
@@ -452,7 +525,9 @@ def test_open_folder_in_file_manager_rejects_missing_folder(defaults, tmp_path, 
     assert "not a folder" in reason
 
 
-def test_open_folder_in_file_manager_launches_platform_handler(defaults, tmp_path, monkeypatch):
+def test_open_folder_in_file_manager_launches_platform_handler(
+    defaults, tmp_path, monkeypatch
+):
     monkeypatch.delenv("NEQSIM_NO_EXPLORER", raising=False)
     folder = tmp_path / "docs"
     folder.mkdir()
@@ -471,14 +546,17 @@ def test_setting_accepts_bare_flag_and_unquoted_path(defaults, tmp_path, monkeyp
     documents = tmp_path / "equinor work" / "TR and standards"
     documents.mkdir(parents=True)
     # A path typed without quotes reaches the CLI as several arguments.
-    monkeypatch.setattr(sys, "argv",
-                        ["neqsim", "set-document-root"] + str(documents).split(" "))
+    monkeypatch.setattr(
+        sys, "argv", ["neqsim", "set-document-root"] + str(documents).split(" ")
+    )
     with pytest.raises(SystemExit) as exit_info:
         neqsim_cli.main()
     assert exit_info.value.code == 0
     assert new_task.resolve_document_root() == str(documents)
 
-    monkeypatch.setattr(sys, "argv", ["neqsim", "set-task-root"] + str(tmp_path / "my tasks").split(" "))
+    monkeypatch.setattr(
+        sys, "argv", ["neqsim", "set-task-root"] + str(tmp_path / "my tasks").split(" ")
+    )
     with pytest.raises(SystemExit):
         neqsim_cli.main()
     assert new_task.resolve_task_root() == str(tmp_path / "my tasks")
@@ -538,8 +616,12 @@ def test_document_search_reaches_every_subfolder(defaults, tmp_path):
     new_task.save_default_document_root(str(documents))
 
     found = [os.path.relpath(p, str(documents)) for p in new_task.find_documents()]
-    assert os.path.join("field development", "instructions", "appendix",
-                        "buried datasheet.pdf") in found
+    assert (
+        os.path.join(
+            "field development", "instructions", "appendix", "buried datasheet.pdf"
+        )
+        in found
+    )
     assert "top.pdf" in found
     # Dot-folders are deliberately out of scope: superseded copies are not evidence.
     assert not any(name.startswith(".") for name in found)

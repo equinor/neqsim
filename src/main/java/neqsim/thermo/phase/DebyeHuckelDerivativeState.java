@@ -27,6 +27,10 @@ final class DebyeHuckelDerivativeState {
   private static final double BOLTZMANN = ThermodynamicConstantsInterface.R / AVOGADRO;
   /** Helmholtz prefactor, {@code 1/(12*pi*N_A)}. */
   private static final double HELMHOLTZ_FACTOR = 1.0 / (12.0 * Math.PI * AVOGADRO);
+  /** Amount derivatives of a state that holds volume derivatives only. */
+  private static final double[] EMPTY_VECTOR = new double[0];
+  /** Amount Hessian of a state that holds volume derivatives only. */
+  private static final double[][] EMPTY_MATRIX = new double[0][0];
 
   /** Scalar contribution. */
   private final double value;
@@ -131,37 +135,181 @@ final class DebyeHuckelDerivativeState {
     }
   }
 
-  /** @return scalar extended Debye-Huckel contribution */
+  /**
+   * Builds the value and the volume derivatives only, for a trial volume of the molar-volume iteration.
+   *
+   * <p>
+   * Temperature and amounts are fixed during that iteration, so everything that depends on them is taken from the
+   * basis. The formulas are those of the complete state. The temperature derivatives are NaN and the amount derivatives
+   * are empty: a state built here must be replaced by a complete state before anything but the volume derivatives is
+   * read.
+   * </p>
+   *
+   * @param basis temperature- and amount-dependent inputs
+   * @param volume total SI volume [m3]
+   */
+  DebyeHuckelDerivativeState(VolumeBasis basis, double volume) {
+    dN = EMPTY_VECTOR;
+    dNT = EMPTY_VECTOR;
+    dNV = EMPTY_VECTOR;
+    dNN = EMPTY_MATRIX;
+    dT = Double.NaN;
+    dTT = Double.NaN;
+    dTV = Double.NaN;
+
+    double kappa = 0.0;
+    double eta = 0.0;
+    if (basis.ionicStrength >= 1e-30 && volume >= 1e-30 && basis.temperature > 0.0) {
+      eta = basis.packingMoment / volume;
+      double mixturePermittivity = basis.solventPermittivity * (1.0 - eta) / (1.0 + eta / 2.0);
+      if (mixturePermittivity > 0.0 && Double.isFinite(mixturePermittivity)) {
+        kappa = Math.sqrt(ELECTRON_CHARGE * ELECTRON_CHARGE * AVOGADRO * basis.ionicStrength
+            / (VACUUM_PERMITTIVITY * mixturePermittivity * BOLTZMANN * basis.temperature * volume));
+      }
+    }
+    if (!(kappa > 0.0) || !Double.isFinite(kappa)) {
+      value = 0.0;
+      dV = 0.0;
+      dVV = 0.0;
+      dVVV = 0.0;
+      return;
+    }
+
+    double d = (1.0 - eta) * (2.0 + eta);
+    double q = 3.0 * eta / d;
+    double qEta = 3.0 * (2.0 + eta * eta) / (d * d);
+    double qEtaEta = 6.0 * (2.0 + 6.0 * eta + eta * eta * eta) / (d * d * d);
+    double logKappaV = -(1.0 + q) / (2.0 * volume);
+    double logKappaVV = (1.0 + q + eta * qEta) / (2.0 * volume * volume);
+    double logKappaVVV = -(2.0 + 2.0 * q + 4.0 * eta * qEta + eta * eta * qEtaEta) / (2.0 * volume * volume * volume);
+
+    Kernel kernel = new Kernel(kappa, basis.meanDiameter);
+    value = -HELMHOLTZ_FACTOR * volume * kernel.value;
+    double kappaV = kappa * logKappaV;
+    double kappaVV = kappa * (logKappaVV + logKappaV * logKappaV);
+    double kappaVVV = kappa * (logKappaVVV + 3.0 * logKappaV * logKappaVV + logKappaV * logKappaV * logKappaV);
+    double kernelV = kernel.kappa * kappaV;
+    double kernelVV = kernel.kappaKappa * kappaV * kappaV + kernel.kappa * kappaVV;
+    double kernelVVV = kernel.kappaKappaKappa * kappaV * kappaV * kappaV + 3.0 * kernel.kappaKappa * kappaV * kappaVV
+        + kernel.kappa * kappaVVV;
+    dV = -HELMHOLTZ_FACTOR * (kernel.value + volume * kernelV);
+    dVV = -HELMHOLTZ_FACTOR * (2.0 * kernelV + volume * kernelVV);
+    dVVV = -HELMHOLTZ_FACTOR * (3.0 * kernelVV + volume * kernelVVV);
+  }
+
+  /**
+   * Temperature- and amount-dependent inputs of the Debye-Huckel term, constant during a molar-volume iteration.
+   *
+   * @author Even Solbraa
+   * @version 1.0
+   */
+  static final class VolumeBasis {
+    /** Temperature [K]. */
+    private final double temperature;
+    /** Sum of amount times squared charge [mol]. */
+    private final double ionicStrength;
+    /** Charge-weighted mean ion diameter [m]. */
+    private final double meanDiameter;
+    /** Packing fraction of the ions times total volume [m3]. */
+    private final double packingMoment;
+    /** Solvent permittivity. */
+    private final double solventPermittivity;
+
+    /**
+     * Collects the inputs from a phase.
+     *
+     * @param phase electrolyte phase with current temperature and amounts
+     */
+    VolumeBasis(PhaseElectrolyteCPAMM phase) {
+      temperature = phase.getTemperature();
+      double strength = 0.0;
+      double diameterMoment = 0.0;
+      double packing = 0.0;
+      int count = phase.getNumberOfComponents();
+      for (int i = 0; i < count; i++) {
+        ComponentInterface component = phase.getComponent(i);
+        double charge = component.getIonicCharge();
+        if (charge != 0.0) {
+          double sigma = component.getLennardJonesMolecularDiameter() * 1e-10;
+          double amount = component.getNumberOfMolesInPhase();
+          strength += amount * charge * charge;
+          diameterMoment += amount * charge * charge * sigma;
+          if (phase.reducesPermittivityWithIons()) {
+            packing += amount * (AVOGADRO * Math.PI / 6.0 * sigma * sigma * sigma);
+          }
+        }
+      }
+      ionicStrength = strength;
+      packingMoment = packing;
+      if (strength < 1e-30 || temperature <= 0.0) {
+        meanDiameter = 0.0;
+        solventPermittivity = 0.0;
+      } else {
+        meanDiameter = diameterMoment / strength;
+        solventPermittivity = new SolventState(phase, temperature).value;
+      }
+    }
+  }
+
+  /**
+   * Gets the scalar extended Debye-Huckel contribution.
+   *
+   * @return scalar contribution
+   */
   double getValue() {
     return value;
   }
 
-  /** @return first temperature derivative */
+  /**
+   * Gets the first temperature derivative.
+   *
+   * @return first temperature derivative
+   */
   double getDT() {
     return dT;
   }
 
-  /** @return second temperature derivative */
+  /**
+   * Gets the second temperature derivative.
+   *
+   * @return second temperature derivative
+   */
   double getDTT() {
     return dTT;
   }
 
-  /** @return first SI-volume derivative */
+  /**
+   * Gets the first SI-volume derivative.
+   *
+   * @return first SI-volume derivative
+   */
   double getDV() {
     return dV;
   }
 
-  /** @return second SI-volume derivative */
+  /**
+   * Gets the second SI-volume derivative.
+   *
+   * @return second SI-volume derivative
+   */
   double getDVV() {
     return dVV;
   }
 
-  /** @return third SI-volume derivative */
+  /**
+   * Gets the third SI-volume derivative.
+   *
+   * @return third SI-volume derivative
+   */
   double getDVVV() {
     return dVVV;
   }
 
-  /** @return mixed temperature/SI-volume derivative */
+  /**
+   * Gets the mixed temperature and SI-volume derivative.
+   *
+   * @return mixed temperature/SI-volume derivative
+   */
   double getDTV() {
     return dTV;
   }
@@ -273,7 +421,8 @@ final class DebyeHuckelDerivativeState {
         chargeSquared[i] = charge * charge;
         diameterWeightedCharge[i] = chargeSquared[i] * sigma;
         if (charge != 0.0) {
-          packingCoefficient[i] = AVOGADRO * Math.PI / 6.0 * sigma * sigma * sigma;
+          packingCoefficient[i] = phase.reducesPermittivityWithIons() ? AVOGADRO * Math.PI / 6.0 * sigma * sigma * sigma
+              : 0.0;
         }
         ionicStrength += amount * chargeSquared[i];
         diameterMoment += amount * diameterWeightedCharge[i];
@@ -366,7 +515,11 @@ final class DebyeHuckelDerivativeState {
       }
     }
 
-    /** @return true when the state has a finite ionic screening parameter */
+    /**
+     * Checks whether ionic screening is active.
+     *
+     * @return true when the screening parameter is finite and positive
+     */
     private boolean isActive() {
       return kappa > 0.0 && Double.isFinite(kappa);
     }

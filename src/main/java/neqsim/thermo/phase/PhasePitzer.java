@@ -176,6 +176,23 @@ public class PhasePitzer extends PhaseGE {
   }
 
   /**
+   * Adds a PHREEQC aqueous magnesium complex for evaluation of free-species activities in a single liquid. These
+   * species carry no gas phase or EOS property definition.
+   *
+   * @param name MgOH+ or MgCO3
+   * @param moles moles of dissolved species
+   */
+  public void addAqueousMagnesiumComplex(String name, double moles) {
+    int index = getNumberOfComponents();
+    ComponentGePitzer complex = ComponentGePitzer.aqueousMagnesiumComplex(name, moles, index);
+    super.addComponent(name, moles, index);
+    componentArray[index] = complex;
+    complex.setNeutralPitzerInteractionsActive(hasNeutralInteractions);
+    unequalChargeSameSignPairState = 0;
+    neutralParameterCoverageValidated = false;
+  }
+
+  /**
    * Returns whether the component topology contains a same-sign pair with unequal ionic charges.
    *
    * <p>
@@ -637,7 +654,7 @@ public class PhasePitzer extends PhaseGE {
       if (PitzerParameterDatasets.tryApplyAutomaticReactiveCarbonate(this)) {
         return;
       }
-      if (PitzerParameterDatasets.PHREEQC_AUTOMATIC_REACTIVE_CARBONATE_ID.equals(parameterDatasetId)) {
+      if (isParameterBase(PitzerParameterDatasets.PHREEQC_AUTOMATIC_REACTIVE_CARBONATE_ID)) {
         throw new IllegalStateException("The automatically selected carbonate dataset no longer covers the component "
             + "topology; select a complete supported parameter dataset before evaluating properties");
       }
@@ -798,9 +815,9 @@ public class PhasePitzer extends PhaseGE {
     if (!usePhreeqcCatalogByDefault) {
       return;
     }
-    boolean automaticIdentity = DEFAULT_PARAMETER_DATASET_ID.equals(parameterDatasetId)
-        || PitzerParameterDatasets.PHREEQC_PITZER_CATALOG_ID.equals(parameterDatasetId)
-        || PitzerParameterDatasets.PHREEQC_AUTOMATIC_REACTIVE_CARBONATE_ID.equals(parameterDatasetId);
+    boolean automaticIdentity = isParameterBase(DEFAULT_PARAMETER_DATASET_ID)
+        || isParameterBase(PitzerParameterDatasets.PHREEQC_PITZER_CATALOG_ID)
+        || isParameterBase(PitzerParameterDatasets.PHREEQC_AUTOMATIC_REACTIVE_CARBONATE_ID);
     if (!automaticIdentity || (!parametersLoaded && definedBinaryPairs != null && !definedBinaryPairs.isEmpty())) {
       return;
     }
@@ -808,6 +825,16 @@ public class PhasePitzer extends PhaseGE {
     parametersLoaded = false;
     reactiveCarbonateSourceZeros = Collections.emptyList();
     invalidateCoverageCache();
+  }
+
+  /**
+   * Matches a named base dataset with its optional fitted MEG overlay.
+   *
+   * @param base base dataset identifier
+   * @return whether this base owns the current ion parameters
+   */
+  private boolean isParameterBase(String base) {
+    return base.equals(parameterDatasetId) || (base + "+" + PitzerMegParameters.DATASET_ID).equals(parameterDatasetId);
   }
 
   /**
@@ -882,7 +909,7 @@ public class PhasePitzer extends PhaseGE {
       throw new IllegalArgumentException("Pitzer parameter dataset identity must not be empty");
     }
     parameterDatasetId = datasetId.trim();
-    if (!PitzerParameterDatasets.PHREEQC_AUTOMATIC_REACTIVE_CARBONATE_ID.equals(parameterDatasetId)) {
+    if (!isParameterBase(PitzerParameterDatasets.PHREEQC_AUTOMATIC_REACTIVE_CARBONATE_ID)) {
       reactiveCarbonateSourceZeros = Collections.emptyList();
     }
     invalidateCoverageCache();
@@ -1853,8 +1880,14 @@ public class PhasePitzer extends PhaseGE {
     List<Integer> anions = new ArrayList<Integer>();
     List<String> neutralNames = new ArrayList<String>();
     double activeMoles = ACTIVE_ION_MOLALITY * getSolventWeight();
+    // A reactive mixed-solvent flash can redistribute the same alkalinity between OH-, HCO3- and CO3--.
+    // Audit this reaction basis even when an individual iterate contains only a trace of a reaction product.
+    boolean reactiveMeg = (PitzerParameterDatasets.PHREEQC_AUTOMATIC_REACTIVE_CARBONATE_ID + "+"
+        + PitzerMegParameters.DATASET_ID).equals(parameterDatasetId);
     for (int index = 0; index < numberOfComponents; index++) {
-      if (getComponent(index).getNumberOfMolesInPhase() <= activeMoles) {
+      boolean required = reactiveMeg
+          && (getComponent(index).getNumberOfmoles() > 0.0 || !isPrimarySaltCoverageSpecies(componentName(index)));
+      if (!required && getComponent(index).getNumberOfMolesInPhase() <= activeMoles) {
         continue;
       }
       double charge = getComponent(index).getIonicCharge();

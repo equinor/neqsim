@@ -201,6 +201,19 @@ is assigned to Na+. A fitted $\zeta$ lowered the rms to 0.48 K but drifted 1.5 K
 With gas + oil + 30 wt% MEG, Pitzer's MEG suppression agrees with CPA within 0.3 K at 50–250 bara. These are
 model-to-model comparisons, not validation against hydrate measurements.
 
+**Gas with ethane or propane and no oil (fixed 2026-11-29).** Such a gas keeps the oil role of the hybrid flash
+active. The oil object converged to the gas root and the flash could not divide the amount between two identical
+phases: at some temperatures it threw `Hybrid EOS-GE TPflash did not produce an acceptable state` with a water balance
+error of 1e-7 to 5e-7. For methane 40, ethane 4 and propane 2 mol per kg water this affected 3.5 wt% NaCl at 50 bara,
+10 and 15 wt% NaCl at 200 bara and 30 wt% MEG with 3 wt% NaCl at 50 to 200 bara. Identical gas and oil phases are now
+merged, and these states give 15.23, 19.81, 16.44 and 5.09 to 12.20 °C (e-CPA: 15.46, 19.83, 16.29 and 5.62 to
+12.49 °C). Temperatures of states that converged before are unchanged, and one hydrate temperature takes 76 ms instead of
+248 ms. A dry gas now reports one hydrocarbon phase where it reported a gas and an identical oil phase.
+
+With 40 wt% MEG and 5 wt% NaCl at 50 and 100 bara (and 4 wt% NaCl at 100 bara) the hydrate temperature of this gas is below the
+Henry-reference limit of 275.46 K, and the search throws `No Pitzer hydrate equilibrium bracket`; the message now
+names the limit. At 200 bara the result is 3.45 °C.
+
 **Scope.** MEG molality up to `PitzerMegParameters.MAX_MEG_MOLALITY` = 17.6 mol/kg (about 52 wt%); the hydrate
 flash throws above it (the fitted polynomial is not monotonic beyond the data). Na+ and Cl- are the only ions with
 MEG rows; K+, Ca++ or Mg++ with MEG fail the neutral coverage audit with a diagnostic. MEG with methanol or another
@@ -307,3 +320,91 @@ slower tests. It writes every outcome to `target/pitzer-hydrate-reference-assess
 `src/test/resources/data/chemistry_benchmarks/pitzer_co2_hydrate_dissociation.csv` and
 `pitzer_co2_hydrate_references.md`. A passing regression run preserves the documented accuracy
 gaps; it does not mean that all reference rows passed scientific validation.
+
+## Pure-water curve across the Henry lower boundary
+
+Semenov et al. (2022),
+[doi:10.1016/j.dib.2022.108289](https://doi.org/10.1016/j.dib.2022.108289),
+report ten CC BY 4.0 pure-water CO2 hydrate equilibrium points from 272.35 to
+283.16 K and 1.12 to 4.52 MPa. The expanded source uncertainties are 0.1 K and
+0.02 MPa ($k=2$). The fixture excludes the literature Q1 row, which remains a
+separate holdout below, and retains the source-calculated GERG-2008 fugacity as
+metadata rather than a measurement.
+
+`PitzerPureWaterHydrateCurveAssessmentTest` evaluates the current hydrate
+temperature at every measured pressure. Points 1-2 challenge metastable
+supercooled aqueous water, point 3 lies below the current 274.19 K CO2 fitted
+Henry limit, points 4-9 validate the in-domain vapor-aqueous-hydrate curve, and
+point 10 is an upper phase-boundary control where the source notes that traces
+of liquid CO2 may be present. The root-state and measured-state CO2-rich phase
+types are retained separately because either gas or liquid is admissible for
+that control. The retained output includes the measured-state Henry status,
+model temperature and error, terminal residual, water activity and guest
+fugacity. For the seven supported measured
+states, it also partitions the logarithmic hydrate residual into the aqueous
+water-activity term, the shift obtained by replacing the model guest fugacity
+with the source-calculated GERG-2008 value, and the remaining hydrate-lattice
+plus pure-water-reference term. The partition identity must close within
+$10^{-12}$, and the aqueous/CO2-rich-phase log-fugacity residual must remain
+below $10^{-8}$. Every supported and domain-limited outcome also retains the
+maximum component-inventory residual, maximum phase-composition sum residual,
+active-phase-fraction sum residual, bulk-inventory mutation residual and active
+phase count. Component balance and bulk inventory must close within
+$10^{-10}$ mol; phase compositions and phase fractions must close within
+$10^{-12}$. The three no-bracket exits additionally require bulk inventory
+mutation below $10^{-12}$ mol. These numerical gates qualify state handling
+only and do not extend the aqueous-reference validity range. Source fugacity
+remains metadata and is not treated as an independent measurement.
+
+On the current baseline, the measured-state model guest fugacity differs from
+the source GERG value by 0.13-0.84%, while aqueous/CO2-rich-phase log-fugacity
+closure is below $5.2\times10^{-15}$. Replacing the model guest input with the
+source value shifts the hydrate residual by only 0.00021-0.00131. The opposing
+water-activity and hydrate/reference terms are much larger: 0.01648-0.03087
+and -0.01746 to -0.02292, respectively. At points 7-10 the residual after the
+source guest substitution remains positive at 0.00306-0.00795, so guest
+fugacity mismatch alone cannot explain the increasing temperature
+underprediction. Point 10 converges to a CO2-rich liquid at the hydrate root
+but retains a CO2-rich gas at the measured-state flash, as expected for a
+phase-boundary control.
+Points 1-2 are outside the liquid-water correlation domain (273.15 K lower
+limit); point 3 is a guideline extrapolation, not outside that broader domain.
+All three still require the hydrate flash to report no bracket in the fitted
+CO2 range. Points 4-10 must report a fitted-range measured Henry status.
+
+This curve constrains the combined aqueous-reference and hydrate-lattice
+chemical-potential balance. It cannot by itself identify a low-temperature
+Henry law separately from the hydrate lattice, and it contains no CO2-ion
+information. No model parameter is fitted to it. Independent dissolved-CO2
+data on a compatible standard-state basis are required before a formulation
+change; the Q1, KCl, mixed-brine and Burgass data remain holdouts.
+
+## Independent lower quadruple-point holdout
+
+Melnikov et al. (2023),
+[doi:10.3390/ijms24119321](https://doi.org/10.3390/ijms24119321),
+directly measured the non-variant CO2-water lower quadruple point in six
+independent runs. The CC BY 4.0 source reports 271.60 K and 1.044 MPa, with
+combined standard uncertainties of 0.023 K and 0.021 MPa. The retained fixture
+keeps all six run temperatures, pressures and within-run standard deviations;
+the published average is evaluated separately.
+
+This is a vapor-aqueous-ice-hydrate state. It is an independent
+pure-composition phase-regime holdout, not a KCl parameter calibration and not
+an ordinary vapor-liquid-water-hydrate point. The measured temperature is below
+both the 273.15 K liquid-water equation domain and the 274.19 K CO2 fitted
+Henry-reference limit.
+
+`PitzerPureWaterFourPhaseReferenceAssessmentTest` evaluates the existing
+Pitzer operation at the six measured pressures and at the published average
+pressure. It retains the explicit IAPWS status, calculated temperature when
+available, terminal water-fugacity residual and solver disposition in
+`pitzer-pure-water-four-phase-reference-assessment.csv`.
+
+The expected current disposition is domain-limited. No extrapolated Henry
+coefficient, empirical hydrate offset, relaxed solver tolerance or production
+validity extension is installed. A future subzero formulation must place the
+supercooled aqueous CO2 standard state, ice chemical potential and hydrate
+lattice on one consistent reference basis. The quadruple point can reject that
+combined formulation, but cannot by itself identify a temperature law or an
+electrolyte interaction.

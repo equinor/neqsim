@@ -127,6 +127,25 @@ class FieldNetworkTopologyTest {
     assertEquals("XT-202", topology.getNode("injector-b").getEquipmentTag());
   }
 
+  /** A profiled Beggs and Brill pipe is an accepted well-conduit model for the TUBING role. */
+  @Test
+  void tubingRoleAcceptsProfiledBeggsBrillPipe() {
+    FieldNetworkTopology topology = new FieldNetworkTopology("tubing as pipe");
+    topology.getHydraulicNetwork().setFluidTemplate(gas());
+    topology.getHydraulicNetwork().setSolverType(LoopedPipeNetwork.SolverType.NEWTON_RAPHSON);
+    topology.addPressureSource("bottom-hole", "BH-501", NodeRole.PRODUCTION_WELL, Service.PRODUCTION, 300.0, 3600.0,
+        -3300.0);
+    topology.addJunction("tree", "XT-501", NodeRole.TREE, Service.PRODUCTION, -300.0);
+    topology.addFixedPressureSink("host", "HOST-01", NodeRole.HOST, Service.PRODUCTION, 40.0, 0.0);
+    topology.addPipe("tubing", "TB-501", EdgeRole.TUBING, Service.PRODUCTION, FlowDirection.FROM_TO, "bottom-hole",
+        "production", "tree", "master", 3300.0, 0.157, LoopedPipeNetwork.PipeModelType.BEGGS_BRILL);
+    topology.addPipe("riser", "RI-501", EdgeRole.RISER, Service.PRODUCTION, FlowDirection.FROM_TO, "tree", "wing",
+        "host", "arrival", 1000.0, 0.20, LoopedPipeNetwork.PipeModelType.BEGGS_BRILL);
+    List<ValidationIssue> issues = topology.validate();
+    assertFalse(hasIssue(issues, "EDGE_ROLE_ELEMENT_MISMATCH"), issues.toString());
+    assertFalse(hasError(issues), issues.toString());
+  }
+
   /** Verify definition replay preserves field metadata and hydraulic fidelity without equipment duplication. */
   @Test
   void replayPreservesTypedIdentityPortsAndHydraulicSelection() {

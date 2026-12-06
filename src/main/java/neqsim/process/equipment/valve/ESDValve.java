@@ -465,18 +465,31 @@ public class ESDValve extends ThrottlingValve {
 
   /** Serializable checkpoint for ESD actuator and trip state. */
   public static final class EsdTransientState extends TransientState {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
+    /** Last step that advanced safety state. */
     private final UUID lastSafetyStepId;
+    /** Last step owned by safety motion or partial stroke testing. */
     private final UUID lastSafetyOwnedStepId;
+    /** Actuator availability at capture. */
     private final boolean actuatorAvailable;
+    /** Energization state at capture. */
     private final boolean energized;
+    /** Configured stroke time in seconds. */
     private final double strokeTime;
+    /** Elapsed trip time in seconds. */
     private final double timeElapsedSinceTrip;
+    /** Opening percentage at trip initiation. */
     private final double openingAtTripStart;
+    /** Whether the actuator was closing. */
     private final boolean closing;
+    /** Configured fail-safe opening percentage. */
     private final double failSafePosition;
+    /** Whether a partial stroke test was active. */
     private final boolean partialStrokeTestActive;
+    /** Partial stroke test target opening percentage. */
     private final double partialStrokeTestPosition;
+    /** Whether the trip motion had completed. */
     private final boolean tripCompleted;
 
     /**

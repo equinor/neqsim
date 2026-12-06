@@ -35,7 +35,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.13"
           enable-cache: true
@@ -72,13 +72,57 @@ jobs:
             exit 0
           fi
 
-          git fetch --no-tags origin "refs/heads/$TARGET_BRANCH"
-          if [ "$(git rev-parse FETCH_HEAD)" != "$EXPECTED_SHA" ]; then
-            echo "Source branch has advanced; leaving regeneration to its newer workflow run."
-            exit 0
+          target_ref="refs/heads/$TARGET_BRANCH"
+
+          # Return 2 only when the original target no longer exists at EXPECTED_SHA.
+          # Authentication, network and other query failures remain errors.
+          check_target() {
+            local remote_ref status
+            if remote_ref=$(git ls-remote --exit-code --refs origin "$target_ref"); then
+              if [ "$remote_ref" = "$(printf '%s\t%s' "$EXPECTED_SHA" "$target_ref")" ]; then
+                return 0
+              fi
+              echo "Source branch has advanced; leaving regeneration to its newer workflow run."
+              return 2
+            else
+              status=$?
+              if [ "$status" -eq 2 ]; then
+                echo "Source branch was deleted; retaining validated inventory artifact."
+                return 2
+              fi
+              echo "Cannot verify source branch; refusing inventory push." >&2
+              return 1
+            fi
+          }
+
+          if check_target; then
+            :
+          else
+            status=$?
+            if [ "$status" -eq 2 ]; then exit 0; fi
+            exit "$status"
           fi
 
+          # Only append one inventory commit to the exact checked-out PR head.
+          if [ "$(git rev-parse HEAD)" != "$EXPECTED_SHA" ]; then
+            echo "Checkout differs from expected PR head; refusing inventory push." >&2
+            exit 1
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "chore: regenerate engineering coverage inventory"
-          git push origin "HEAD:refs/heads/$TARGET_BRANCH"
+          # Explicit lease prevents recreating a deleted ref or overwriting a newer head.
+          if git push --force-with-lease="$target_ref:$EXPECTED_SHA" origin "HEAD:$target_ref"; then
+            exit 0
+          fi
+
+          # The branch may have been merged/deleted or advanced during the push.
+          # Only a confirmed obsolete ref can turn a failed push into a benign skip.
+          if check_target; then
+            echo "Inventory push failed for unchanged source branch." >&2
+            exit 1
+          else
+            status=$?
+            if [ "$status" -eq 2 ]; then exit 0; fi
+            exit "$status"
+          fi

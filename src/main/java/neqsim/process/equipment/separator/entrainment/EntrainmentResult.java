@@ -31,13 +31,20 @@ import java.io.Serializable;
  * @version 1.0
  */
 public final class EntrainmentResult implements Serializable {
+  /** Serialization version identifier. */
   private static final long serialVersionUID = 1L;
 
+  /** Identifier of the provider producing the result. */
   private final String providerId;
+  /** Version of the provider producing the result. */
   private final String providerVersion;
+  /** Oil carry-over into the gas outlet in kg/h. */
   private final double oilInGasKgPerHr;
+  /** Water carry-over into the gas outlet in kg/h. */
   private final double waterInGasKgPerHr;
+  /** Gas carry-under into the liquid outlets in kg/h. */
   private final double gasInLiquidKgPerHr;
+  /** One-sigma uncertainty estimate in kg/h, or NaN if unavailable. */
   private final double confidenceBandKgPerHr;
 
   /**

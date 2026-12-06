@@ -6,18 +6,18 @@ software contracts. It uses synthetic data and does not execute a simulation,
 persist a report, render Word/HTML, validate physical fidelity, or grant plant,
 design, control, certification, or engineering-approval authority.
 """
+
 import json
 import subprocess
 import sys
 import time
-
 from pathlib import Path
 
 TESTS_ROOT = Path(__file__).resolve().parents[1]
 if str(TESTS_ROOT) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT))
 
-from support.mcp_test_client import require  # noqa: E402
+from support.mcp_test_client import require
 
 JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
 
@@ -68,7 +68,9 @@ class McpClient:
             }
         )
         response = self.receive()
-        require("result" in response, "MCP initialize did not return a result", response)
+        require(
+            "result" in response, "MCP initialize did not return a result", response
+        )
         self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         time.sleep(0.2)
 
@@ -91,9 +93,7 @@ class McpClient:
         try:
             return json.loads(text)
         except json.JSONDecodeError as error:
-            raise AssertionError(
-                f"MCP tool returned non-JSON content: {error}: {text}"
-            )
+            raise AssertionError(f"MCP tool returned non-JSON content: {error}: {text}")
 
     def call_no_arg_tool(self, name):
         self.send(
@@ -169,15 +169,35 @@ def test_structured_report(client):
     result = payload(response)
     require(result.get("status") == "success", "report transport failed", result)
     require(result.get("title") == "Compression review", "report title drifted", result)
-    require(result.get("author") == "Packaged MCP contract", "report author drifted", result)
+    require(
+        result.get("author") == "Packaged MCP contract", "report author drifted", result
+    )
     require(result.get("reportType") == "custom", "report type drifted", result)
-    require(isinstance(result.get("generatedAt"), str), "generation timestamp is absent", result)
-    require("# Compression review" in result.get("markdown", ""), "Markdown title is absent", result)
-    require("Synthetic evidence only." in result.get("markdown", ""), "conclusion is absent", result)
+    require(
+        isinstance(result.get("generatedAt"), str),
+        "generation timestamp is absent",
+        result,
+    )
+    require(
+        "# Compression review" in result.get("markdown", ""),
+        "Markdown title is absent",
+        result,
+    )
+    require(
+        "Synthetic evidence only." in result.get("markdown", ""),
+        "conclusion is absent",
+        result,
+    )
     require(len(result.get("tables", [])) == 1, "structured table is absent", result)
-    require(len(result.get("chartData", [])) == 1, "chart-ready array is absent", result)
-    require(result["chartData"][0].get("name") == "curve", "chart source drifted", result)
-    require("validation" not in report, "disabled report validation was emitted", report)
+    require(
+        len(result.get("chartData", [])) == 1, "chart-ready array is absent", result
+    )
+    require(
+        result["chartData"][0].get("name") == "curve", "chart source drifted", result
+    )
+    require(
+        "validation" not in report, "disabled report validation was emitted", report
+    )
     require(
         response.get("validation", {}).get("valid") is True,
         "standard MCP envelope validation is absent",
@@ -202,14 +222,22 @@ def test_report_switches_and_fail_closed_input(client):
     result = payload(response)
     require(result.get("status") == "success", "minimal report failed", result)
     require("chartData" not in report, "disabled chart data was emitted", report)
-    require("validation" not in report, "disabled report validation was emitted", report)
+    require(
+        "validation" not in report, "disabled report validation was emitted", report
+    )
     require(isinstance(result.get("tables"), list), "tables field is absent", result)
 
     for malformed in ("{bad json}", "[]"):
         error = payload(client.report(malformed))
-        require(error.get("status") == "error", "malformed report input was accepted", error)
+        require(
+            error.get("status") == "error", "malformed report input was accepted", error
+        )
         errors = error.get("errors", [])
-        require(errors and errors[0].get("code") == "REPORT_ERROR", "report error code drifted", error)
+        require(
+            errors and errors[0].get("code") == "REPORT_ERROR",
+            "report error code drifted",
+            error,
+        )
 
 
 def test_bridge_results_json(client):
@@ -240,14 +268,34 @@ def test_bridge_results_json(client):
     require(result.get("status") == "success", "bridge transport failed", result)
     handoff = result.get("resultsJson", {})
     key_results = handoff.get("key_results", {})
-    require(abs(key_results.get("temperature_C", 0.0) - 26.85) < 1.0e-10, "temperature conversion drifted", handoff)
-    require(key_results.get("pressure_bar") == 42.0, "pressure handoff drifted", handoff)
+    require(
+        abs(key_results.get("temperature_C", 0.0) - 26.85) < 1.0e-10,
+        "temperature conversion drifted",
+        handoff,
+    )
+    require(
+        key_results.get("pressure_bar") == 42.0, "pressure handoff drifted", handoff
+    )
     require(key_results.get("density_kgm3") == 10.5, "density handoff drifted", handoff)
     require(key_results.get("number_of_phases") == 2, "phase count drifted", handoff)
-    require(handoff.get("validation", {}).get("acceptance_criteria_met") is True, "validation handoff drifted", handoff)
-    require(handoff.get("approach") == "Synthetic SRK handoff", "approach drifted", handoff)
-    require(handoff.get("conclusions") == "Contract shape only", "conclusions drifted", handoff)
-    require(handoff.get("_meta", {}).get("tool") == "runFlash", "source metadata drifted", handoff)
+    require(
+        handoff.get("validation", {}).get("acceptance_criteria_met") is True,
+        "validation handoff drifted",
+        handoff,
+    )
+    require(
+        handoff.get("approach") == "Synthetic SRK handoff", "approach drifted", handoff
+    )
+    require(
+        handoff.get("conclusions") == "Contract shape only",
+        "conclusions drifted",
+        handoff,
+    )
+    require(
+        handoff.get("_meta", {}).get("tool") == "runFlash",
+        "source metadata drifted",
+        handoff,
+    )
     for field, expected_type in (
         ("figure_captions", dict),
         ("figure_discussion", list),
@@ -255,7 +303,11 @@ def test_bridge_results_json(client):
         ("tables", list),
         ("references", list),
     ):
-        require(isinstance(handoff.get(field), expected_type), field + " shape drifted", handoff)
+        require(
+            isinstance(handoff.get(field), expected_type),
+            field + " shape drifted",
+            handoff,
+        )
 
 
 def test_bridge_schema(client):
@@ -287,17 +339,31 @@ def test_bridge_fail_closed_input(client):
         {"action": "toResultsJson"},
     ):
         result = payload(client.bridge(request))
-        require(result.get("status") == "error", "invalid bridge request was accepted", result)
-        require(isinstance(result.get("message"), str), "bridge error message is absent", result)
+        require(
+            result.get("status") == "error",
+            "invalid bridge request was accepted",
+            result,
+        )
+        require(
+            isinstance(result.get("message"), str),
+            "bridge error message is absent",
+            result,
+        )
 
 
 def test_phase0_inventory_promotes_reporting_contracts(client):
     result = payload(client.call_no_arg_tool("getCapabilities"))
     inventory = result.get("phase0EvidenceInventory")
-    require(isinstance(inventory, dict), "capabilities omitted Phase 0 inventory", result)
+    require(
+        isinstance(inventory, dict), "capabilities omitted Phase 0 inventory", result
+    )
     limitations = inventory.get("knownLimitations", {})
     records = limitations.get("coverageRecords", {})
-    require(inventory.get("inventoryVersion") == "1.50", "inventory version drifted", inventory)
+    require(
+        inventory.get("inventoryVersion") == "1.50",
+        "inventory version drifted",
+        inventory,
+    )
     require(
         limitations.get("contractTestedToolCount") == 50
         and limitations.get("confirmedGapToolCount") == 1
@@ -338,11 +404,17 @@ def main():
     client = McpClient()
     tests = [
         ("structured report", test_structured_report),
-        ("report switches and fail-closed input", test_report_switches_and_fail_closed_input),
+        (
+            "report switches and fail-closed input",
+            test_report_switches_and_fail_closed_input,
+        ),
         ("results.json bridge", test_bridge_results_json),
         ("bridge schema", test_bridge_schema),
         ("bridge fail-closed input", test_bridge_fail_closed_input),
-        ("Phase 0 reporting promotion", test_phase0_inventory_promotes_reporting_contracts),
+        (
+            "Phase 0 reporting promotion",
+            test_phase0_inventory_promotes_reporting_contracts,
+        ),
     ]
     try:
         client.start()

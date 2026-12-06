@@ -13,15 +13,18 @@ Usage in any notebook::
 Re-running the init cell after editing Java code will compile, restart
 the kernel, and load fresh classes automatically.
 """
-import jpype
-from pathlib import Path
-import subprocess
+
 import os
+import subprocess
 import sys
 import types
+from pathlib import Path
+
+import jpype
 
 try:
     import quiet_subprocess
+
     quiet_subprocess.install()
 except ImportError:
     pass
@@ -89,6 +92,7 @@ def _find_packaged_jars():
             return sorted(p.glob("*.jar"))
     try:
         import importlib.util
+
         spec = importlib.util.find_spec("neqsim")
     except (ImportError, ValueError):
         spec = None
@@ -223,8 +227,13 @@ def _build_dependency_classpath(root):
     return [entry for entry in text.split(os.pathsep) if entry]
 
 
-def neqsim_init(project_root=None, extra_classpath=None, recompile=False, verbose=True,
-                convert_strings=True):
+def neqsim_init(
+    project_root=None,
+    extra_classpath=None,
+    recompile=False,
+    verbose=True,
+    convert_strings=True,
+):
     """
     Start the JVM with the NeqSim project classpath.
 
@@ -259,7 +268,8 @@ def neqsim_init(project_root=None, extra_classpath=None, recompile=False, verbos
         Object with PROJECT_ROOT and JClass shortcut.
         Pass to ``neqsim_classes(ns)`` to add class imports.
     """
-    root = Path(project_root) if project_root else _PROJECT_ROOT
+    # Absolute: Maven is launched with cwd=root, so a relative root would be resolved twice.
+    root = Path(project_root).resolve() if project_root else _PROJECT_ROOT
 
     # The pip wheel checks this before auto-starting its own JVM on import.
     os.environ["NEQSIM_JVM_AUTOSTART"] = "0"
@@ -274,8 +284,10 @@ def neqsim_init(project_root=None, extra_classpath=None, recompile=False, verbos
                 "`pip install neqsim` (or set NEQSIM_JAR) to run against the released JAR."
             )
         if recompile:
-            raise RuntimeError("recompile=True needs a source checkout (pom.xml); running from "
-                               "a packaged JAR instead.")
+            raise RuntimeError(
+                "recompile=True needs a source checkout (pom.xml); running from "
+                "a packaged JAR instead."
+            )
         return _init_from_jars(jars, extra_classpath, verbose, convert_strings)
 
     if verbose:
@@ -287,10 +299,14 @@ def neqsim_init(project_root=None, extra_classpath=None, recompile=False, verbos
     if jpype.isJVMStarted():
         if recompile:
             # Must restart to reload freshly compiled classes
-            print("JVM already running — compiling before kernel restart... ",
-                  end="", flush=True)
+            print(
+                "JVM already running — compiling before kernel restart... ",
+                end="",
+                flush=True,
+            )
             _run_compile(root)
             import IPython
+
             IPython.Application.instance().kernel.do_shutdown(restart=True)
             return None  # won't reach here (kernel restarts)
         else:
@@ -313,7 +329,8 @@ def neqsim_init(project_root=None, extra_classpath=None, recompile=False, verbos
     # Exclude original-*, -sources, -javadoc JARs.
     all_jars = sorted(root.glob("target/neqsim-*.jar"))
     shaded_jars = [
-        j for j in all_jars
+        j
+        for j in all_jars
         if not j.name.startswith("original-")
         and "-sources" not in j.name
         and "-javadoc" not in j.name
@@ -355,8 +372,11 @@ def _jvm_args():
     """JVM flags that depend on the installed Java version."""
     args = []
     import re
+
     try:
-        ver = subprocess.check_output(["java", "-version"], stderr=subprocess.STDOUT, text=True)
+        ver = subprocess.check_output(
+            ["java", "-version"], stderr=subprocess.STDOUT, text=True
+        )
         m = re.search(r'"(\d+)', ver)
         # Java 22+ warns on JPype's native access unless enabled explicitly.
         if m and int(m.group(1)) >= 22:
@@ -389,9 +409,10 @@ def _ensure_jvm_available(verbose=True):
             "No Java runtime found. NeqSim needs a JDK (21+ recommended).\n"
             "  - If Java is installed, run: python devtools/java_locator.py\n"
             "  - Otherwise unpack a Temurin JDK into your user profile (no admin "
-            "required) and set JAVA_HOME to it.")
+            "required) and set JAVA_HOME to it."
+        )
     if verbose and not os.environ.get("_NEQSIM_JAVA_HOME_REPORTED"):
-        print("Java home: {h}".format(h=java_home))
+        print(f"Java home: {java_home}")
         os.environ["_NEQSIM_JAVA_HOME_REPORTED"] = "1"
     return java_home
 
@@ -400,7 +421,9 @@ def _init_from_jars(jars, extra_classpath, verbose, convert_strings):
     """Start the JVM on packaged NeqSim JAR(s); same ``ns`` contract as a checkout."""
     classpath = [str(j) for j in jars] + list(extra_classpath or [])
     if verbose:
-        print("NeqSim source checkout not found - running from packaged JAR (plugin mode).")
+        print(
+            "NeqSim source checkout not found - running from packaged JAR (plugin mode)."
+        )
         print("Classpath:")
         for i, cp in enumerate(classpath, 1):
             print(f"  {i}. {cp}")
@@ -409,7 +432,9 @@ def _init_from_jars(jars, extra_classpath, verbose, convert_strings):
             print("JVM already running — reusing existing JVM")
     else:
         _ensure_jvm_available(verbose)
-        jpype.startJVM(*_jvm_args(), classpath=classpath, convertStrings=convert_strings)
+        jpype.startJVM(
+            *_jvm_args(), classpath=classpath, convertStrings=convert_strings
+        )
         if verbose:
             print(f"\nJVM started: {jpype.getDefaultJVMPath()}")
     ns = types.SimpleNamespace()
@@ -468,15 +493,11 @@ def neqsim_classes(ns):
     ns.Compressor = JClass("neqsim.process.equipment.compressor.Compressor")
     ns.Cooler = JClass("neqsim.process.equipment.heatexchanger.Cooler")
     ns.Heater = JClass("neqsim.process.equipment.heatexchanger.Heater")
-    ns.HeatExchanger = JClass(
-        "neqsim.process.equipment.heatexchanger.HeatExchanger"
-    )
+    ns.HeatExchanger = JClass("neqsim.process.equipment.heatexchanger.HeatExchanger")
     ns.Mixer = JClass("neqsim.process.equipment.mixer.Mixer")
     ns.Splitter = JClass("neqsim.process.equipment.splitter.Splitter")
-    ns.ThrottlingValve = JClass(
-        "neqsim.process.equipment.valve.ThrottlingValve")
-    ns.AdiabaticPipe = JClass(
-        "neqsim.process.equipment.pipeline.AdiabaticPipe")
+    ns.ThrottlingValve = JClass("neqsim.process.equipment.valve.ThrottlingValve")
+    ns.AdiabaticPipe = JClass("neqsim.process.equipment.pipeline.AdiabaticPipe")
     ns.PipeBeggsAndBrills = JClass(
         "neqsim.process.equipment.pipeline.PipeBeggsAndBrills"
     )
@@ -501,9 +522,7 @@ def neqsim_classes(ns):
     )
     ns.Pump = JClass("neqsim.process.equipment.pump.Pump")
     ns.Manifold = JClass("neqsim.process.equipment.manifold.Manifold")
-    ns.StreamSaturatorUtil = JClass(
-        "neqsim.process.equipment.util.StreamSaturatorUtil"
-    )
+    ns.StreamSaturatorUtil = JClass("neqsim.process.equipment.util.StreamSaturatorUtil")
     ns.Recycle = JClass("neqsim.process.equipment.util.Recycle")
     ns.Adjuster = JClass("neqsim.process.equipment.util.Adjuster")
     ns.SetPoint = JClass("neqsim.process.equipment.util.SetPoint")
@@ -512,33 +531,23 @@ def neqsim_classes(ns):
     ns.DistillationColumn = JClass(
         "neqsim.process.equipment.distillation.DistillationColumn"
     )
-    ns.SimpleAbsorber = JClass(
-        "neqsim.process.equipment.absorber.SimpleAbsorber"
-    )
-    ns.ComponentSplitter = JClass(
-        "neqsim.process.equipment.splitter.ComponentSplitter"
-    )
+    ns.SimpleAbsorber = JClass("neqsim.process.equipment.absorber.SimpleAbsorber")
+    ns.ComponentSplitter = JClass("neqsim.process.equipment.splitter.ComponentSplitter")
     ns.GibbsReactor = JClass("neqsim.process.equipment.reactor.GibbsReactor")
-    ns.PlugFlowReactor = JClass(
-        "neqsim.process.equipment.reactor.PlugFlowReactor"
-    )
+    ns.PlugFlowReactor = JClass("neqsim.process.equipment.reactor.PlugFlowReactor")
     ns.StirredTankReactor = JClass(
         "neqsim.process.equipment.reactor.StirredTankReactor"
     )
 
     # Bioprocessing / bioenergy
-    ns.AnaerobicDigester = JClass(
-        "neqsim.process.equipment.reactor.AnaerobicDigester"
-    )
+    ns.AnaerobicDigester = JClass("neqsim.process.equipment.reactor.AnaerobicDigester")
     ns.FermentationReactor = JClass(
         "neqsim.process.equipment.reactor.FermentationReactor"
     )
     ns.BiomassCharacterization = JClass(
         "neqsim.thermo.characterization.BiomassCharacterization"
     )
-    ns.BiogasUpgrader = JClass(
-        "neqsim.process.equipment.splitter.BiogasUpgrader"
-    )
+    ns.BiogasUpgrader = JClass("neqsim.process.equipment.splitter.BiogasUpgrader")
     ns.SustainabilityMetrics = JClass(
         "neqsim.process.util.fielddevelopment.SustainabilityMetrics"
     )
@@ -554,9 +563,11 @@ def neqsim_classes(ns):
 
     ns.MISSING_CLASSES = _missing
     if _missing:
-        print(f"NeqSim classes imported; {len(_missing)} not in this NeqSim build "
-              f"(e.g. {_missing[0].rsplit('.', 1)[-1]}) - use a newer JAR or a source checkout "
-              "if you need them; see ns.MISSING_CLASSES")
+        print(
+            f"NeqSim classes imported; {len(_missing)} not in this NeqSim build "
+            f"(e.g. {_missing[0].rsplit('.', 1)[-1]}) - use a newer JAR or a source checkout "
+            "if you need them; see ns.MISSING_CLASSES"
+        )
     else:
         print("All NeqSim classes imported OK")
     return ns
@@ -578,4 +589,5 @@ def neqsim_compile(project_root=None, restart_kernel=True):
     if restart_kernel:
         print("Restarting kernel to pick up changes...")
         import IPython
+
         IPython.Application.instance().kernel.do_shutdown(restart=True)

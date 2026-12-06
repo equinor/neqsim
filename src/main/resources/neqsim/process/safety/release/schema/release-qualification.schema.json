@@ -1,0 +1,167 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:neqsim:schema:safety-release-qualification:v1",
+  "title": "NeqSim supplier-neutral release-model qualification decision",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "schemaUri",
+    "manifestId",
+    "disposition",
+    "declaredApplicability",
+    "reviewedApplicability",
+    "retainedLimitations",
+    "evidenceRecordIds",
+    "pendingActions",
+    "fingerprint"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "neqsim_release_qualification.v1"
+    },
+    "schemaUri": {
+      "const": "urn:neqsim:schema:safety-release-qualification:v1"
+    },
+    "manifestId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "disposition": {
+      "enum": [
+        "UNQUALIFIED",
+        "QUALIFIED_FOR_SCOPE",
+        "REJECTED"
+      ]
+    },
+    "declaredApplicability": {
+      "$ref": "#/$defs/codes"
+    },
+    "reviewedApplicability": {
+      "$ref": "#/$defs/codes"
+    },
+    "retainedLimitations": {
+      "$ref": "#/$defs/codes"
+    },
+    "evidenceRecordIds": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "pendingActions": {
+      "$ref": "#/$defs/codes"
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reviewerId",
+        "reviewerOrganization",
+        "independent",
+        "accountableOwnerId",
+        "decisionReference",
+        "reviewedAt"
+      ],
+      "properties": {
+        "reviewerId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reviewerOrganization": {
+          "type": "string",
+          "minLength": 1
+        },
+        "independent": {
+          "const": true
+        },
+        "accountableOwnerId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "decisionReference": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reviewedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "fingerprint": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  },
+  "$defs": {
+    "codes": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Z][A-Z0-9_]*$"
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "disposition": {
+            "const": "UNQUALIFIED"
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "required": [
+            "review"
+          ]
+        },
+        "properties": {
+          "reviewedApplicability": {
+            "maxItems": 0
+          },
+          "evidenceRecordIds": {
+            "maxItems": 0
+          },
+          "pendingActions": {
+            "minItems": 1
+          }
+        }
+      },
+      "else": {
+        "required": [
+          "review"
+        ],
+        "properties": {
+          "evidenceRecordIds": {
+            "minItems": 1
+          },
+          "pendingActions": {
+            "maxItems": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "disposition": {
+            "const": "QUALIFIED_FOR_SCOPE"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reviewedApplicability": {
+            "minItems": 1
+          }
+        }
+      }
+    }
+  ]
+}

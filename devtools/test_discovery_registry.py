@@ -1,4 +1,5 @@
 """Tests for devtools/discovery_registry.py: one registry behind agent and skill search."""
+
 import os
 import sys
 import tempfile
@@ -8,9 +9,9 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(__file__))
 
-import agent_search  # noqa: E402
-import discovery_registry as registry  # noqa: E402
-import skill_search  # noqa: E402
+import agent_search
+import discovery_registry as registry
+import skill_search
 
 
 def _write(path: Path, text: str) -> None:
@@ -18,22 +19,30 @@ def _write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
-def _skill(path: Path, name: str, desc: str = "does a thing", version: str = "") -> None:
-    extra = "version: {}\n".format(version) if version else ""
-    _write(path / "SKILL.md", "---\nname: {}\ndescription: \"{}\"\n{}---\n".format(name, desc, extra))
+def _skill(
+    path: Path, name: str, desc: str = "does a thing", version: str = ""
+) -> None:
+    extra = f"version: {version}\n" if version else ""
+    _write(
+        path / "SKILL.md",
+        f'---\nname: {name}\ndescription: "{desc}"\n{extra}---\n',
+    )
 
 
 def _env(root: Path, installed: Path = None, plugins: Path = None):
-    return mock.patch.dict(os.environ, {
-        "NEQSIM_AGENTS_HOME": str(root / "no_agents"),
-        "NEQSIM_SKILLS_HOME": str(installed or root / "no_skills"),
-        "NEQSIM_AGENT_PLUGINS_HOME": str(plugins or root / "no_plugins"),
-    })
+    return mock.patch.dict(
+        os.environ,
+        {
+            "NEQSIM_AGENTS_HOME": str(root / "no_agents"),
+            "NEQSIM_SKILLS_HOME": str(installed or root / "no_skills"),
+            "NEQSIM_AGENT_PLUGINS_HOME": str(plugins or root / "no_plugins"),
+        },
+    )
 
 
 def _plugin(plugins: Path, name: str, version: str = "1.2.3") -> Path:
     pdir = plugins / "github.com" / "equinor" / "repo" / name
-    _write(pdir / "plugin.json", '{{"name": "{}", "version": "{}"}}'.format(name, version))
+    _write(pdir / "plugin.json", f'{{"name": "{name}", "version": "{version}"}}')
     return pdir
 
 
@@ -43,12 +52,23 @@ class PluginSkillDiscoveryTest(unittest.TestCase):
             root = Path(tmp)
             plugins = root / "plugins"
             pdir = _plugin(plugins, "neqsim-enterprise", "1.0.25")
-            _skill(pdir / "skills" / "enterprise-pepr-actions", "enterprise-pepr-actions")
+            _skill(
+                pdir / "skills" / "enterprise-pepr-actions", "enterprise-pepr-actions"
+            )
             with _env(root, plugins=plugins):
-                entries = [e for e, _ in registry.skill_entries(root / "neqsim" / ".github" / "skills")]
-                tuples = skill_search._load_skills(root / "neqsim" / ".github" / "skills")
-            self.assertEqual([(e.id, e.source, e.version) for e in entries],
-                             [("enterprise-pepr-actions", "plugin:neqsim-enterprise", "1.0.25")])
+                entries = [
+                    e
+                    for e, _ in registry.skill_entries(
+                        root / "neqsim" / ".github" / "skills"
+                    )
+                ]
+                tuples = skill_search._load_skills(
+                    root / "neqsim" / ".github" / "skills"
+                )
+            self.assertEqual(
+                [(e.id, e.source, e.version) for e in entries],
+                [("enterprise-pepr-actions", "plugin:neqsim-enterprise", "1.0.25")],
+            )
             self.assertEqual([t[0] for t in tuples], ["enterprise-pepr-actions"])
 
     def test_unrelated_skills_folder_is_not_a_plugin(self):
@@ -57,7 +77,9 @@ class PluginSkillDiscoveryTest(unittest.TestCase):
             plugins = root / "plugins"
             _skill(plugins / "a" / "b" / "c" / "d" / "skills" / "stray", "stray")
             with _env(root, plugins=plugins):
-                self.assertEqual(registry.skill_entries(root / "neqsim" / ".github" / "skills"), [])
+                self.assertEqual(
+                    registry.skill_entries(root / "neqsim" / ".github" / "skills"), []
+                )
 
     def test_installed_skills_are_found_and_primary_wins(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -80,9 +102,11 @@ class AgentAvailabilityTest(unittest.TestCase):
             root = Path(tmp)
             plugins = root / "plugins"
             pdir = _plugin(plugins, "neqsim-enterprise")
-            _write(pdir / "com.github.copilot" / "agents" / "demo-agent.agent.md",
-                   "---\nname: demo-agent\ndescription: \"Demo.\"\nrequired_skills:\n"
-                   "- enterprise-here\n- enterprise-gone\n---\n")
+            _write(
+                pdir / "com.github.copilot" / "agents" / "demo-agent.agent.md",
+                '---\nname: demo-agent\ndescription: "Demo."\nrequired_skills:\n'
+                "- enterprise-here\n- enterprise-gone\n---\n",
+            )
             _skill(pdir / "skills" / "enterprise-here", "enterprise-here")
             with _env(root, plugins=plugins):
                 agents = registry.agent_entries(root / "nonexistent_repo")
@@ -96,8 +120,10 @@ class AgentAvailabilityTest(unittest.TestCase):
         rec = ("demo", "demo", "/x/AGENT.md", ["have", "lack"], "repo", "demo")
         payload = agent_search._results_to_payload("q", [(1.0, rec)], {"have"})
         self.assertEqual(payload["results"][0]["missing_skills"], ["lack"])
-        self.assertNotIn("missing_skills",
-                         agent_search._results_to_payload("q", [(1.0, rec)])["results"][0])
+        self.assertNotIn(
+            "missing_skills",
+            agent_search._results_to_payload("q", [(1.0, rec)])["results"][0],
+        )
 
 
 if __name__ == "__main__":

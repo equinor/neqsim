@@ -8,7 +8,7 @@ an actionable error instead of being silently rewritten by an older runner.
 
 import os
 import platform
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from .plan import continuous_dir, read_json, write_json
 
@@ -21,12 +21,16 @@ class StateSchemaError(ValueError):
 
 
 def _now():
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
 def host_id():
     """Return a stable, non-secret host label for recovery provenance."""
-    value = os.environ.get("NEQSIM_CONTINUOUS_HOST", "") or platform.node().split(".")[0] or "host"
+    value = (
+        os.environ.get("NEQSIM_CONTINUOUS_HOST", "")
+        or platform.node().split(".")[0]
+        or "host"
+    )
     return "".join(c for c in value.lower() if c.isalnum() or c in ("_", "-")) or "host"
 
 
@@ -36,7 +40,7 @@ def _version(value):
         major, minor = text.split(".", 1)
         return int(major), int(minor)
     except (TypeError, ValueError):
-        raise StateSchemaError("Invalid continuous task state schema_version '{}'".format(text))
+        raise StateSchemaError(f"Invalid continuous task state schema_version '{text}'")
 
 
 def _normalize(task_dir, raw):
@@ -46,8 +50,9 @@ def _normalize(task_dir, raw):
     version = _version(original)
     if version[0] != _SUPPORTED[0] or version > _SUPPORTED:
         raise StateSchemaError(
-            "continuous/state.json uses schema {} but this NeqSim runner supports up to {}. "
-            "Upgrade NeqSim before resuming the task.".format(original, STATE_SCHEMA_VERSION))
+            f"continuous/state.json uses schema {original} but this NeqSim runner supports up to {STATE_SCHEMA_VERSION}. "
+            "Upgrade NeqSim before resuming the task."
+        )
     data = dict(raw)
     migrated = version < _SUPPORTED
     if migrated:
@@ -95,5 +100,11 @@ def update_state(task_dir, **changes):
     return write_state(task_dir, changes, merge=True)
 
 
-__all__ = ["STATE_SCHEMA_VERSION", "StateSchemaError", "host_id", "read_state", "write_state",
-           "update_state"]
+__all__ = [
+    "STATE_SCHEMA_VERSION",
+    "StateSchemaError",
+    "host_id",
+    "read_state",
+    "update_state",
+    "write_state",
+]

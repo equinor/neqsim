@@ -6,9 +6,9 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE_ROOT = ROOT / "src" / "main" / "java" / "neqsim" / "process" / "equipment"
@@ -25,12 +25,12 @@ class JavaType:
     source_package: str
     kind: str
     is_abstract: bool
-    superclass: Optional[str]
-    interfaces: Tuple[str, ...]
+    superclass: str | None
+    interfaces: tuple[str, ...]
     imports: Mapping[str, str]
 
 
-PACKAGE_GUIDES: Mapping[str, Tuple[str, str]] = {
+PACKAGE_GUIDES: Mapping[str, tuple[str, str]] = {
     "absorber": (
         "[Absorbers and strippers](absorbers)",
         "Gas absorption, stripping, amine, and TEG contactors",
@@ -101,6 +101,10 @@ PACKAGE_GUIDES: Mapping[str, Tuple[str, str]] = {
         "Turbines, fuel cells, renewables, and combined-cycle systems",
     ),
     "pump": ("[Pumps](pumps)", "Centrifugal, ESP, jet, and sucker-rod pumps"),
+    "refrigeration": (
+        "[Refrigeration systems](refrigeration)",
+        "Multi-level vapour-compression refrigeration plants",
+    ),
     "reactor": (
         "[Reactors](reactors) and [multi-burner hot-oil heater](multi_burner_fired_heater)",
         "Chemical reactors and optional finite-rate gas-fired hot-oil equipment",
@@ -155,10 +159,10 @@ PACKAGE = re.compile(r"^package\s+([\w.]+);", re.MULTILINE)
 IMPORT = re.compile(r"^import\s+([\w.]+);", re.MULTILINE)
 
 
-def read_java_types() -> Dict[str, JavaType]:
+def read_java_types() -> dict[str, JavaType]:
     """Read public top-level classes and interfaces under the equipment package."""
 
-    types: Dict[str, JavaType] = {}
+    types: dict[str, JavaType] = {}
     for path in sorted(SOURCE_ROOT.rglob("*.java")):
         # The \\?\ prefix lets Windows open paths longer than MAX_PATH.
         long_path = Path("\\\\?\\" + str(path)) if sys.platform == "win32" else path
@@ -214,10 +218,10 @@ def resolve_reference(
     return matches[0] if len(matches) == 1 else plain
 
 
-def concrete_equipment(types: Mapping[str, JavaType]) -> List[JavaType]:
+def concrete_equipment(types: Mapping[str, JavaType]) -> list[JavaType]:
     """Return every non-abstract class that implements the equipment contract."""
 
-    equipment: Set[str] = {
+    equipment: set[str] = {
         "neqsim.process.equipment.ProcessEquipmentInterface",
         "neqsim.process.equipment.ProcessEquipmentBaseClass",
     }
@@ -251,7 +255,7 @@ def concrete_equipment(types: Mapping[str, JavaType]) -> List[JavaType]:
 def render_catalog(equipment: Sequence[JavaType]) -> str:
     """Render the complete Markdown catalog."""
 
-    grouped: Dict[str, List[JavaType]] = {}
+    grouped: dict[str, list[JavaType]] = {}
     for java_type in equipment:
         grouped.setdefault(java_type.source_package, []).append(java_type)
     missing_guides = sorted(set(grouped) - set(PACKAGE_GUIDES))

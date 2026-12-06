@@ -12,6 +12,7 @@ public class AttractiveTermPrDelft1998 extends AttractiveTermPr1978 {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Selects the methane-specific alpha polynomial when the component is methane. */
   boolean isMethane = false;
 
   /**

@@ -1,9 +1,8 @@
 """Regression contracts for the safety documentation hubs."""
 
-from pathlib import Path
 import re
 import unittest
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SAFETY_HUB = ROOT / "docs" / "safety" / "README.md"
@@ -25,9 +24,7 @@ class SafetyHubNavigationTest(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertTrue(content.startswith("---\ntitle:"))
                 body = content.split("---", 2)[2]
-                body_without_fences = re.sub(
-                    r"```.*?```", "", body, flags=re.DOTALL
-                )
+                body_without_fences = re.sub(r"```.*?```", "", body, flags=re.DOTALL)
                 self.assertNotRegex(body_without_fences, r"(?m)^# ")
 
     def test_included_hubs_use_extensionless_published_targets(self):
@@ -70,15 +67,9 @@ class SafetyHubNavigationTest(unittest.TestCase):
                 self.assertIn(f"]({target})", safety_hub)
 
     def test_hubs_cross_link_and_remain_indexed(self):
-        self.assertIn(
-            "](../process/safety/README)", self.hubs[SAFETY_HUB]
-        )
-        self.assertIn(
-            "](../../safety/README)", self.hubs[PROCESS_SAFETY_HUB]
-        )
-        self.assertIn(
-            "[docs/safety/README.md](safety/README.md)", self.reference_index
-        )
+        self.assertIn("](../process/safety/README)", self.hubs[SAFETY_HUB])
+        self.assertIn("](../../safety/README)", self.hubs[PROCESS_SAFETY_HUB])
+        self.assertIn("[docs/safety/README.md](safety/README.md)", self.reference_index)
         self.assertIn(
             "[docs/process/safety/README.md](process/safety/README.md)",
             self.reference_index,

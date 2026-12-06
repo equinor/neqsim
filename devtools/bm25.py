@@ -7,20 +7,73 @@ Plain Jaccard treated "neqsim", "model" and "process" as informative as
 stem lets "compression" match "compressor" and "hydrates" match "hydrate".
 Scores are normalised to 0..1 per query so callers can add curated boosts.
 """
+
 from __future__ import annotations
 
 import math
 import re
-from typing import Dict, List, Sequence
+from collections.abc import Sequence
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
-_SUFFIXES = ("ations", "ation", "ising", "izing", "ings", "ness", "ies", "ing", "ers", "ion",
-             "ed", "es", "er", "ly", "s")
+_SUFFIXES = (
+    "ations",
+    "ation",
+    "ising",
+    "izing",
+    "ings",
+    "ness",
+    "ies",
+    "ing",
+    "ers",
+    "ion",
+    "ed",
+    "es",
+    "er",
+    "ly",
+    "s",
+)
 # Words that carry no routing signal in this catalogue.
-STOPWORDS = frozenset("""
-a an and are as at be by for from in into is it its of on or that the this to with
-neqsim use when using used task tasks agent agents skill skills model models results
-""".split())
+STOPWORDS = frozenset(
+    [
+        "a",
+        "an",
+        "and",
+        "are",
+        "as",
+        "at",
+        "be",
+        "by",
+        "for",
+        "from",
+        "in",
+        "into",
+        "is",
+        "it",
+        "its",
+        "of",
+        "on",
+        "or",
+        "that",
+        "the",
+        "this",
+        "to",
+        "with",
+        "neqsim",
+        "use",
+        "when",
+        "using",
+        "used",
+        "task",
+        "tasks",
+        "agent",
+        "agents",
+        "skill",
+        "skills",
+        "model",
+        "models",
+        "results",
+    ]
+)
 
 
 def stem(token: str) -> str:
@@ -32,8 +85,8 @@ def stem(token: str) -> str:
     return token
 
 
-def tokenize(text: str) -> List[str]:
-    out: List[str] = []
+def tokenize(text: str) -> list[str]:
+    out: list[str] = []
     for tok in _TOKEN_RE.findall(text.lower()):
         if tok in STOPWORDS:
             continue
@@ -54,34 +107,39 @@ class BM25:
     shared words each seen once beat one shared word seen three times.
     """
 
-    def __init__(self, docs: Sequence[str], k1: float = 1.5, b: float = 0.15,
-                 coverage_weight: float = 0.5) -> None:
+    def __init__(
+        self,
+        docs: Sequence[str],
+        k1: float = 1.5,
+        b: float = 0.15,
+        coverage_weight: float = 0.5,
+    ) -> None:
         self.k1 = k1
         self.b = b
         self.coverage_weight = coverage_weight
         self.tokens = [tokenize(d) for d in docs]
         self.lengths = [len(t) for t in self.tokens]
         self.avgdl = (sum(self.lengths) / len(self.lengths)) if self.lengths else 1.0
-        df: Dict[str, int] = {}
+        df: dict[str, int] = {}
         for toks in self.tokens:
             for t in set(toks):
                 df[t] = df.get(t, 0) + 1
         n = len(self.tokens)
         self.idf = {t: math.log(1.0 + (n - f + 0.5) / (f + 0.5)) for t, f in df.items()}
-        self.tf: List[Dict[str, int]] = []
+        self.tf: list[dict[str, int]] = []
         for toks in self.tokens:
-            counts: Dict[str, int] = {}
+            counts: dict[str, int] = {}
             for t in toks:
                 counts[t] = counts.get(t, 0) + 1
             self.tf.append(counts)
 
-    def scores(self, query: str) -> List[float]:
+    def scores(self, query: str) -> list[float]:
         q = tokenize(query)
         if not q or not self.tokens:
             return [0.0] * len(self.tokens)
         q_distinct = set(q)
         q_idf_total = sum(self.idf.get(t, 0.0) for t in q_distinct) or 1.0
-        out: List[float] = []
+        out: list[float] = []
         for tf, dl in zip(self.tf, self.lengths):
             score = 0.0
             covered = 0.0

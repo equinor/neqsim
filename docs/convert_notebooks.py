@@ -14,13 +14,14 @@ Requirements:
 
 import base64
 import binascii
-import os
-import sys
 import json
 import re
+import sys
 from pathlib import Path
-from datetime import datetime
 from urllib.parse import quote
+
+# These companion guides contain independently tested examples and are edited as Markdown.
+HAND_MAINTAINED_GUIDES = {"AdvancedRiskFramework_Tutorial.md"}
 
 NOTEBOOK_DOCUMENTATION_OVERRIDES = {
     "ESP_Pump_Tutorial": {
@@ -38,9 +39,7 @@ NOTEBOOK_DOCUMENTATION_OVERRIDES = {
         "colab_link_text": "open it in Google Colab",
     },
     "process equipmentutl": {
-        "title": (
-            "Reservoir-to-Market Optimisation with NeqSim Process Equipment"
-        ),
+        "title": ("Reservoir-to-Market Optimisation with NeqSim Process Equipment"),
         "description": (
             "Executed reservoir-to-market process-equipment workflow with "
             "field-life depletion, well and flowline hydraulics, export "
@@ -83,10 +82,9 @@ def resolve_notebook_documentation(notebook, notebook_name):
         notebook,
         notebook_name,
     )
-    default_title = (
-        get_first_markdown_h1(notebook)
-        or notebook_name.replace("_", " ").replace("-", " ")
-    )
+    default_title = get_first_markdown_h1(notebook) or notebook_name.replace(
+        "_", " "
+    ).replace("-", " ")
     title = documentation_metadata.get("title", default_title)
     description = documentation_metadata.get(
         "description",
@@ -123,10 +121,10 @@ def escape_liquid_tags(content):
         inner = match.group(1)
         # If it looks like a Liquid variable (word chars, dots, brackets, pipes)
         if re.match(r'^[\s\w\.\[\]\|\'":\-]+$', inner):
-            return '{% raw %}{{' + inner + '}}{% endraw %}'
+            return "{% raw %}{{" + inner + "}}{% endraw %}"
         return match.group(0)
 
-    content = re.sub(r'\{\{([^{}]*)\}\}', escape_liquid_var, content)
+    content = re.sub(r"\{\{([^{}]*)\}\}", escape_liquid_var, content)
     return content
 
 
@@ -142,9 +140,7 @@ def markdown_heading_anchor(heading):
 def anchor_comparison_key(anchor):
     """Return punctuation-insensitive text for matching a legacy fragment."""
 
-    return "".join(
-        character for character in anchor.lower() if character.isalnum()
-    )
+    return "".join(character for character in anchor.lower() if character.isalnum())
 
 
 def repair_local_heading_links(content):
@@ -195,11 +191,7 @@ def repair_local_heading_links(content):
         ]
         if not target_key or len(candidates) != 1:
             return match.group(0)
-        return (
-            match.group("prefix")
-            + candidates[0]
-            + match.group("suffix")
-        )
+        return match.group("prefix") + candidates[0] + match.group("suffix")
 
     for line in lines:
         fence = re.match(r"^\s*(?P<fence>[\x60~]{3,})", line)
@@ -232,28 +224,26 @@ def notebook_to_markdown(notebook_path):
     Returns:
         Markdown string with Jekyll front matter
     """
-    with open(notebook_path, 'r', encoding='utf-8') as f:
+    with open(notebook_path, "r", encoding="utf-8") as f:
         nb = json.load(f)
 
     notebook_name = Path(notebook_path).stem
-    documentation_metadata, title, description = (
-        resolve_notebook_documentation(
-            nb,
-            notebook_name,
-        )
+    documentation_metadata, title, description = resolve_notebook_documentation(
+        nb,
+        notebook_name,
     )
     generated_title = (
         f"# {title}\n\n"
-        if documentation_metadata.get('show_generated_title', False)
-        else ''
+        if documentation_metadata.get("show_generated_title", False)
+        else ""
     )
     colab_link_text = documentation_metadata.get(
-        'colab_link_text',
-        'open in Google Colab',
+        "colab_link_text",
+        "open in Google Colab",
     )
     strip_first_h1 = documentation_metadata.get(
-        'strip_first_h1',
-        documentation_metadata.get('strip_notebook_title', True),
+        "strip_first_h1",
+        documentation_metadata.get("strip_notebook_title", True),
     )
     title_yaml = json.dumps(str(title), ensure_ascii=False)
     description_yaml = json.dumps(str(description), ensure_ascii=False)
@@ -283,64 +273,72 @@ nav_order: 1
     markdown_content = []
     first_h1_stripped = False
 
-    for cell_index, cell in enumerate(nb.get('cells', [])):
-        cell_type = cell.get('cell_type', '')
-        source = ''.join(cell.get('source', []))
+    for cell_index, cell in enumerate(nb.get("cells", [])):
+        cell_type = cell.get("cell_type", "")
+        source = "".join(cell.get("source", []))
 
-        if cell_type == 'markdown':
+        if cell_type == "markdown":
             if strip_first_h1 and not first_h1_stripped:
                 # The Jekyll page title is supplied by front matter. Keep the
                 # notebook's H1 for Colab while avoiding a duplicate page H1.
                 source, replacements = re.subn(
-                    r'(?m)^# [^\r\n]*(?:\r?\n){0,2}',
-                    '',
+                    r"(?m)^# [^\r\n]*(?:\r?\n){0,2}",
+                    "",
                     source,
                     count=1,
                 )
                 first_h1_stripped = replacements == 1
             # Add markdown content directly
             markdown_content.append(source)
-            markdown_content.append('\n\n')
+            markdown_content.append("\n\n")
 
-        elif cell_type == 'code':
+        elif cell_type == "code":
             # Determine language from notebook metadata
-            language = nb.get('metadata', {}).get('language_info', {}).get('name', 'python')
+            language = (
+                nb.get("metadata", {}).get("language_info", {}).get("name", "python")
+            )
 
             # Add code block
-            markdown_content.append(f'```{language}\n')
+            markdown_content.append(f"```{language}\n")
             markdown_content.append(source)
-            if not source.endswith('\n'):
-                markdown_content.append('\n')
-            markdown_content.append('```\n\n')
+            if not source.endswith("\n"):
+                markdown_content.append("\n")
+            markdown_content.append("```\n\n")
 
             # Add outputs if present
-            outputs = cell.get('outputs', [])
+            outputs = cell.get("outputs", [])
             if outputs:
                 has_output = False
                 output_text = []
                 image_links = []
 
                 for output_index, output in enumerate(outputs):
-                    output_type = output.get('output_type', '')
+                    output_type = output.get("output_type", "")
 
-                    if output_type in ('display_data', 'execute_result'):
-                        image_data = output.get('data', {}).get('image/png')
+                    if output_type in ("display_data", "execute_result"):
+                        image_data = output.get("data", {}).get("image/png")
                         if image_data is not None:
-                            encoded = ''.join(image_data) if isinstance(image_data, list) else image_data
+                            encoded = (
+                                "".join(image_data)
+                                if isinstance(image_data, list)
+                                else image_data
+                            )
                             try:
-                                image_bytes = base64.b64decode(''.join(encoded.split()), validate=True)
+                                image_bytes = base64.b64decode(
+                                    "".join(encoded.split()), validate=True
+                                )
                             except (binascii.Error, ValueError, TypeError) as error:
                                 raise ValueError(
                                     f"Invalid PNG output in {notebook_name}, cell {cell_index + 1}"
                                 ) from error
-                            if not image_bytes.startswith(b'\x89PNG\r\n\x1a\n'):
+                            if not image_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
                                 raise ValueError(
                                     f"Output is not PNG in {notebook_name}, cell {cell_index + 1}"
                                 )
-                            image_name = (
-                                f"{notebook_name}_cell_{cell_index + 1}_output_{output_index + 1}.png"
+                            image_name = f"{notebook_name}_cell_{cell_index + 1}_output_{output_index + 1}.png"
+                            image_path = (
+                                Path(notebook_path).parent / "figures" / image_name
                             )
-                            image_path = Path(notebook_path).parent / 'figures' / image_name
                             image_path.parent.mkdir(parents=True, exist_ok=True)
                             image_path.write_bytes(image_bytes)
                             image_links.append(
@@ -351,42 +349,42 @@ nav_order: 1
                             # accompanying '<Figure size ...>' text/plain fallback.
                             continue
 
-                    if output_type == 'stream':
-                        text = ''.join(output.get('text', []))
+                    if output_type == "stream":
+                        text = "".join(output.get("text", []))
                         if text.strip():
                             output_text.append(text)
                             has_output = True
 
-                    elif output_type == 'execute_result':
-                        data = output.get('data', {})
-                        if 'text/plain' in data:
-                            text = ''.join(data['text/plain'])
+                    elif output_type == "execute_result":
+                        data = output.get("data", {})
+                        if "text/plain" in data:
+                            text = "".join(data["text/plain"])
                             if text.strip():
                                 output_text.append(text)
                                 has_output = True
 
-                    elif output_type == 'error':
+                    elif output_type == "error":
                         # Include error traceback
-                        traceback = output.get('traceback', [])
+                        traceback = output.get("traceback", [])
                         if traceback:
                             # Strip ANSI codes
-                            error_text = '\n'.join(traceback)
-                            error_text = re.sub(r'\x1b\[[0-9;]*m', '', error_text)
+                            error_text = "\n".join(traceback)
+                            error_text = re.sub(r"\x1b\[[0-9;]*m", "", error_text)
                             output_text.append(f"Error: {error_text}")
                             has_output = True
 
                 if has_output:
-                    markdown_content.append('<details>\n<summary>Output</summary>\n\n')
-                    markdown_content.append('```\n')
-                    markdown_content.append('\n'.join(output_text))
-                    if not output_text[-1].endswith('\n'):
-                        markdown_content.append('\n')
-                    markdown_content.append('```\n\n')
-                    markdown_content.append('</details>\n\n')
+                    markdown_content.append("<details>\n<summary>Output</summary>\n\n")
+                    markdown_content.append("```\n")
+                    markdown_content.append("\n".join(output_text))
+                    if not output_text[-1].endswith("\n"):
+                        markdown_content.append("\n")
+                    markdown_content.append("```\n\n")
+                    markdown_content.append("</details>\n\n")
 
                 markdown_content.extend(image_links)
 
-    full_content = front_matter + ''.join(markdown_content)
+    full_content = front_matter + "".join(markdown_content)
     full_content = repair_local_heading_links(full_content)
 
     # Escape Liquid tags
@@ -408,7 +406,7 @@ def convert_all_notebooks(examples_dir):
         print(f"Error: Directory not found: {examples_dir}")
         return
 
-    notebooks = list(examples_path.glob('*.ipynb'))
+    notebooks = list(examples_path.glob("*.ipynb"))
 
     if not notebooks:
         print("No notebooks found in examples directory")
@@ -417,21 +415,22 @@ def convert_all_notebooks(examples_dir):
     print(f"Found {len(notebooks)} notebooks to convert:")
 
     for nb_path in notebooks:
-        md_filename = nb_path.stem + '.md'
+        md_filename = nb_path.stem + ".md"
+        if md_filename in HAND_MAINTAINED_GUIDES:
+            continue
         md_path = examples_path / md_filename
 
         print(f"  Converting: {nb_path.name} -> {md_filename}")
 
         try:
             markdown = notebook_to_markdown(nb_path)
-            with open(md_path, 'w', encoding='utf-8') as f:
+            with open(md_path, "w", encoding="utf-8") as f:
                 f.write(markdown)
             print(f"    ✓ Successfully created {md_filename}")
         except Exception as e:
             print(f"    ✗ Error converting {nb_path.name}: {e}")
 
     print("\nDone!")
-
 
 
 CURATED_NOTEBOOKS = (
@@ -444,8 +443,7 @@ CURATED_NOTEBOOKS = (
             "revalidation, method benchmarks, and inline PyDEXPI P&ID rendering"
         ),
         "path": (
-            "examples/notebooks/"
-            "complete_offshore_process_engineering_study.ipynb"
+            "examples/notebooks/" "complete_offshore_process_engineering_study.ipynb"
         ),
         "guide": "../integration/complete-offshore-process-engineering-study.md",
     },
@@ -455,10 +453,7 @@ CURATED_NOTEBOOKS = (
             "Executed line-list, relief, SIL/PFD/voting, shutdown, PSV, "
             "blowdown/flare, materials, readiness, and governed DEXPI workflow"
         ),
-        "path": (
-            "examples/notebooks/"
-            "dexpi_engineering_full_processsystem.ipynb"
-        ),
+        "path": ("examples/notebooks/" "dexpi_engineering_full_processsystem.ipynb"),
     },
     {
         "title": "DEXPI Engineering ProcessModel",
@@ -466,10 +461,7 @@ CURATED_NOTEBOOKS = (
             "Executed multi-area packages with area-specific engineering "
             "inputs and readiness comparison"
         ),
-        "path": (
-            "examples/notebooks/"
-            "dexpi_engineering_processmodel.ipynb"
-        ),
+        "path": ("examples/notebooks/" "dexpi_engineering_processmodel.ipynb"),
     },
     {
         "title": "DEXPI P&ID Visualization",
@@ -528,28 +520,26 @@ CURATED_NOTEBOOKS = (
 )
 
 JAVA_EXAMPLE_DESCRIPTIONS = {
-    'EclipseE300ExportImportExample': 'Eclipse E300 fluid export and import workflow',
-    'FlowRegimeDebug': 'Flow-regime diagnostic calculations',
-    'FlowRegimeDetectionExample': 'Flow-regime detection across operating cases',
-    'MultiScenarioVFPExample': 'Multi-scenario vertical-flow-performance comparison',
-    'MultiphaseModelPressureDropComparison': (
-        'Multiphase pressure-drop model comparison'
+    "EclipseE300ExportImportExample": "Eclipse E300 fluid export and import workflow",
+    "FlowRegimeDebug": "Flow-regime diagnostic calculations",
+    "FlowRegimeDetectionExample": "Flow-regime detection across operating cases",
+    "MultiScenarioVFPExample": "Multi-scenario vertical-flow-performance comparison",
+    "MultiphaseModelPressureDropComparison": (
+        "Multiphase pressure-drop model comparison"
     ),
-    'OffshoreEmissionReportingExample': 'Offshore emissions accounting workflow',
-    'RealTimeIntegrationExample': 'Real-time process-data integration pattern',
-    'SlugTrackingComparisonExample': 'Slug-tracking model comparison',
-    'TransientPipelineLiquidAccumulationExample': (
-        'Transient pipeline liquid-accumulation study'
+    "OffshoreEmissionReportingExample": "Offshore emissions accounting workflow",
+    "RealTimeIntegrationExample": "Real-time process-data integration pattern",
+    "SlugTrackingComparisonExample": "Slug-tracking model comparison",
+    "TransientPipelineLiquidAccumulationExample": (
+        "Transient pipeline liquid-accumulation study"
     ),
-    'TwoFluidPipeExample': 'Two-fluid pipe setup and reporting',
-    'TwoFluidPipeSlugTrackingExample': 'Two-fluid slug-tracking workflow',
-    'TwoFluidPipelineLiquidAccumulationExample': (
-        'Two-fluid pipeline accumulation study'
+    "TwoFluidPipeExample": "Two-fluid pipe setup and reporting",
+    "TwoFluidPipeSlugTrackingExample": "Two-fluid slug-tracking workflow",
+    "TwoFluidPipelineLiquidAccumulationExample": (
+        "Two-fluid pipeline accumulation study"
     ),
-    'TwoFluidVsDriftFluxComparisonExample': (
-        'Two-fluid and drift-flux comparison'
-    ),
-    'WellToOilStabilizationExample': 'Well-to-oil-stabilization process workflow',
+    "TwoFluidVsDriftFluxComparisonExample": ("Two-fluid and drift-flux comparison"),
+    "WellToOilStabilizationExample": "Well-to-oil-stabilization process workflow",
 }
 
 
@@ -585,28 +575,22 @@ def notebook_stored_status(notebook):
     """Describe the execution evidence stored in one notebook."""
 
     code_cells = [
-        cell
-        for cell in notebook.get('cells', [])
-        if cell.get('cell_type') == 'code'
+        cell for cell in notebook.get("cells", []) if cell.get("cell_type") == "code"
     ]
-    execution_counts = [cell.get('execution_count') for cell in code_cells]
-    outputs = [
-        output
-        for cell in code_cells
-        for output in cell.get('outputs', [])
-    ]
+    execution_counts = [cell.get("execution_count") for cell in code_cells]
+    outputs = [output for cell in code_cells for output in cell.get("outputs", [])]
 
-    has_error = any(output.get('output_type') == 'error' for output in outputs)
-    has_stderr = any(output.get('name') == 'stderr' for output in outputs)
+    has_error = any(output.get("output_type") == "error" for output in outputs)
+    has_stderr = any(output.get("name") == "stderr" for output in outputs)
     if has_error or has_stderr:
-        raise ValueError('Notebook retains an exception or stderr output')
+        raise ValueError("Notebook retains an exception or stderr output")
 
     executed_count = sum(count is not None for count in execution_counts)
     if executed_count == len(code_cells):
-        return 'Executed'
+        return "Executed"
     if executed_count:
-        return 'Partial'
-    return 'Source only'
+        return "Partial"
+    return "Source only"
 
 
 def create_examples_index(examples_dir):
@@ -617,11 +601,16 @@ def create_examples_index(examples_dir):
         examples_dir: Path to the docs/examples directory
     """
     examples_path = Path(examples_dir)
-    notebooks = sorted(examples_path.glob('*.ipynb'))
-    java_files = sorted(examples_path.glob('*.java'))
-    md_files = sorted([f for f in examples_path.glob('*.md')
-                       if f.name not in ['index.md', 'README.md']
-                       and not any(nb.stem == f.stem for nb in notebooks)])
+    notebooks = sorted(examples_path.glob("*.ipynb"))
+    java_files = sorted(examples_path.glob("*.java"))
+    md_files = sorted(
+        [
+            f
+            for f in examples_path.glob("*.md")
+            if f.name not in ["index.md", "README.md"]
+            and not any(nb.stem == f.stem for nb in notebooks)
+        ]
+    )
 
     content = """---
 layout: default
@@ -671,7 +660,7 @@ reading aid, not execution evidence.
 
     for nb in notebooks:
         name = nb.stem
-        with open(nb, 'r', encoding='utf-8') as notebook_file:
+        with open(nb, "r", encoding="utf-8") as notebook_file:
             notebook = json.load(notebook_file)
         _, title, description = resolve_notebook_documentation(
             notebook,
@@ -704,9 +693,9 @@ required workflow before engineering reuse. For a supported starting point, use 
 """
         for java_file in java_files:
             name = java_file.stem
-            title = name.replace('_', ' ')
-            encoded_name = quote(java_file.name, safe='')
-            description = JAVA_EXAMPLE_DESCRIPTIONS.get(name, 'Java example')
+            title = name.replace("_", " ")
+            encoded_name = quote(java_file.name, safe="")
+            description = JAVA_EXAMPLE_DESCRIPTIONS.get(name, "Java example")
             content += (
                 f"| [{title}]({encoded_name}) | **Build-verified source** | "
                 f"{description} |\n"
@@ -721,7 +710,7 @@ Additional documentation and guides:
 """
         for md_file in md_files:
             name = md_file.stem
-            title = name.replace('_', ' ').replace('-', ' ').title()
+            title = name.replace("_", " ").replace("-", " ").title()
             content += f"- [{title}]({quote(md_file.name, safe='')})\n"
 
     content += """
@@ -755,17 +744,17 @@ jupyter notebook
 Then open any of the `.ipynb` files from this directory.
 """
 
-    index_path = examples_path / 'index.md'
-    with open(index_path, 'w', encoding='utf-8') as f:
+    index_path = examples_path / "index.md"
+    with open(index_path, "w", encoding="utf-8") as f:
         f.write(content)
 
     print(f"Created examples index: {index_path}")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     # Get the docs/examples directory
     script_dir = Path(__file__).parent
-    examples_dir = script_dir / 'examples'
+    examples_dir = script_dir / "examples"
 
     print("NeqSim Notebook Converter")
     print("=" * 50)

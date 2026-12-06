@@ -1,9 +1,9 @@
 """Tests for the daily engineering update and the agent-launch failure reporting of living tasks."""
+
 import json
 import os
 
 import pytest
-
 from neqsim_continuous import agent_launch, daily_report
 
 
@@ -14,9 +14,15 @@ def _write(path, data):
 
 
 def _entry(date, headline="Cause found", **extra):
-    entry = {"date": date, "headline": headline, "what_changed": ["x"],
-             "hypotheses": [{"id": "a", "name": "A", "old": 0.5, "new": 0.6},
-                            {"id": "b", "name": "B", "old": 0.5, "new": 0.4}]}
+    entry = {
+        "date": date,
+        "headline": headline,
+        "what_changed": ["x"],
+        "hypotheses": [
+            {"id": "a", "name": "A", "old": 0.5, "new": 0.6},
+            {"id": "b", "name": "B", "old": 0.5, "new": 0.4},
+        ],
+    }
     entry.update(extra)
     return entry
 
@@ -40,17 +46,36 @@ def test_build_puts_newest_day_first_and_flags_days_without_review(tmp_path):
     cont = os.path.join(task, "continuous")
     os.makedirs(os.path.join(cont, "cycles", "2026-01-03T0530Z@h"))
     with open(os.path.join(cont, "cycle_plan.yaml"), "w", encoding="utf-8") as handle:
-        handle.write("schema_version: '1.0'\ndaily_report: {enabled: true, title: Test task}\n")
-    _write(os.path.join(cont, "daily", "2026-01-01.json"), _entry("2026-01-01", "Older day"))
-    _write(os.path.join(cont, "daily", "2026-01-02.json"), _entry("2026-01-02", "Newest reviewed day"))
-    _write(os.path.join(cont, "cycles", "2026-01-03T0530Z@h", "cycle.json"), {
-        "now": "2026-01-03T05:30:00+00:00",
-        "stages": [{"name": "script:agent_review", "status": "warn", "message": "agent review FAILED"}]})
+        handle.write(
+            "schema_version: '1.0'\ndaily_report: {enabled: true, title: Test task}\n"
+        )
+    _write(
+        os.path.join(cont, "daily", "2026-01-01.json"),
+        _entry("2026-01-01", "Older day"),
+    )
+    _write(
+        os.path.join(cont, "daily", "2026-01-02.json"),
+        _entry("2026-01-02", "Newest reviewed day"),
+    )
+    _write(
+        os.path.join(cont, "cycles", "2026-01-03T0530Z@h", "cycle.json"),
+        {
+            "now": "2026-01-03T05:30:00+00:00",
+            "stages": [
+                {
+                    "name": "script:agent_review",
+                    "status": "warn",
+                    "message": "agent review FAILED",
+                }
+            ],
+        },
+    )
 
     path = daily_report.build(task)
     assert path and os.path.isfile(path)
 
     from docx import Document
+
     document = Document(path)
     text = "\n".join(p.text for p in document.paragraphs)
     cells = "\n".join(c.text for t in document.tables for r in t.rows for c in r.cells)
@@ -63,13 +88,18 @@ def test_build_puts_newest_day_first_and_flags_days_without_review(tmp_path):
 def test_update_is_silent_when_not_enabled(tmp_path):
     task = str(tmp_path / "task")
     os.makedirs(os.path.join(task, "continuous"))
-    with open(os.path.join(task, "continuous", "cycle_plan.yaml"), "w", encoding="utf-8") as handle:
+    with open(
+        os.path.join(task, "continuous", "cycle_plan.yaml"), "w", encoding="utf-8"
+    ) as handle:
         handle.write("schema_version: '1.0'\n")
     assert daily_report.update(task) is None
 
 
 def test_agent_failure_reason_names_unavailable_model():
-    assert agent_launch.classify_failure('Execution failed: Model "x" is not available.') == "model_unavailable"
+    assert (
+        agent_launch.classify_failure('Execution failed: Model "x" is not available.')
+        == "model_unavailable"
+    )
     assert agent_launch.classify_failure("429 rate limit") == "quota_or_rate_limit"
     assert agent_launch.classify_failure("fine") == ""
 
@@ -99,12 +129,27 @@ def test_fallback_tries_next_model_only_when_unavailable(monkeypatch, tmp_path):
 
 
 def test_fallback_does_not_hide_other_failures_or_missing_output(monkeypatch, tmp_path):
-    monkeypatch.setattr(agent_launch, "launch", lambda argv, timeout=1800, cwd=None: {
-        "status": "fail", "returncode": 1, "reason": "not_authenticated"})
-    result = agent_launch.run_with_fallback(str(tmp_path), str(tmp_path), "go", {"model": "m"})
+    monkeypatch.setattr(
+        agent_launch,
+        "launch",
+        lambda argv, timeout=1800, cwd=None: {
+            "status": "fail",
+            "returncode": 1,
+            "reason": "not_authenticated",
+        },
+    )
+    result = agent_launch.run_with_fallback(
+        str(tmp_path), str(tmp_path), "go", {"model": "m"}
+    )
     assert result["status"] == "fail" and len(result["attempts"]) == 1
-    monkeypatch.setattr(agent_launch, "launch", lambda argv, timeout=1800, cwd=None: {"status": "ok", "returncode": 0})
-    result = agent_launch.run_with_fallback(str(tmp_path), str(tmp_path), "go", {"model": "m"}, success=lambda: False)
+    monkeypatch.setattr(
+        agent_launch,
+        "launch",
+        lambda argv, timeout=1800, cwd=None: {"status": "ok", "returncode": 0},
+    )
+    result = agent_launch.run_with_fallback(
+        str(tmp_path), str(tmp_path), "go", {"model": "m"}, success=lambda: False
+    )
     assert result["status"] == "fail" and result["reason"] == "no_output"
 
 
@@ -115,8 +160,21 @@ def test_model_candidates_defaults_and_unpinned_first():
 
 def test_bulk_evidence_changes_collapse_to_one_row():
     from neqsim_continuous import figures
-    changes = [{"path": "refs/f%d.txt" % i, "change": "removed", "kind": "evidence_file"} for i in range(50)]
-    data = {"plan": {}, "cycles": [{"cycle_id": "c1", "now": "2026-01-01T00:00:00", "evidence": {"changes": changes}}]}
+
+    changes = [
+        {"path": "refs/f%d.txt" % i, "change": "removed", "kind": "evidence_file"}
+        for i in range(50)
+    ]
+    data = {
+        "plan": {},
+        "cycles": [
+            {
+                "cycle_id": "c1",
+                "now": "2026-01-01T00:00:00",
+                "evidence": {"changes": changes},
+            }
+        ],
+    }
     _, rows = figures.input_summary(data)
     assert len(rows) == 1 and rows[0]["what"].startswith("50 files")
 
@@ -124,26 +182,44 @@ def test_bulk_evidence_changes_collapse_to_one_row():
 def test_make_living_scaffolds_daily_report_and_pinned_agent(tmp_path):
     import yaml
     from neqsim_continuous.living import make_living
+
     task = str(tmp_path / "t")
     os.makedirs(task)
     make_living(task)
-    plan = yaml.safe_load(open(os.path.join(task, "continuous", "cycle_plan.yaml"), encoding="utf-8"))
+    plan = yaml.safe_load(
+        open(os.path.join(task, "continuous", "cycle_plan.yaml"), encoding="utf-8")
+    )
     assert plan["daily_report"]["enabled"] is False and plan["agent"]["fallback_models"]
     assert os.path.isfile(os.path.join(task, "continuous", "daily", "_standing.json"))
 
 
 def test_drift_reset_clears_alarm(tmp_path):
     from neqsim_continuous import cli
+
     task = str(tmp_path / "t")
     os.makedirs(os.path.join(task, "continuous"))
-    _write(os.path.join(task, "continuous", "drift_state.json"),
-           {"x": {"alarm": True, "streak": 9, "cusum_pos": 5.0, "cusum_neg": 0.0, "alarms": 1, "in_control_streak": 0}})
+    _write(
+        os.path.join(task, "continuous", "drift_state.json"),
+        {
+            "x": {
+                "alarm": True,
+                "streak": 9,
+                "cusum_pos": 5.0,
+                "cusum_neg": 0.0,
+                "alarms": 1,
+                "in_control_streak": 0,
+            }
+        },
+    )
     cli.main(["drift", task, "--reset"])
-    state = json.load(open(os.path.join(task, "continuous", "drift_state.json"), encoding="utf-8"))
+    state = json.load(
+        open(os.path.join(task, "continuous", "drift_state.json"), encoding="utf-8")
+    )
     assert state["x"]["alarm"] is False and state["x"]["streak"] == 0
 
 
 def test_schedule_hardening_quotes_task_name():
     from neqsim_continuous import schedule
+
     command = schedule.harden_command("it's a task")
     assert "'it''s a task'" in command and "StartWhenAvailable" in command

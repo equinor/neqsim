@@ -334,6 +334,7 @@ public class PTphaseEnvelope extends BaseOperation {
           // System.out.println("critical point");
           nonLinSolver.npCrit = np;
           system.invertPhaseTypes();
+          nonLinSolver.invalidateState();
           nonLinSolver.etterCP = true;
           // the critical point is found from interpolation polynomials based on K=1 of
           // the most or least volatile component

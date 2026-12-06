@@ -1,7 +1,7 @@
 ---
 name: neqsim-flow-assurance
 description: "Flow assurance patterns for NeqSim. USE WHEN: predicting hydrate, wax, asphaltene, CO2/H2S corrosion (NORSOK M-506), mineral scale and brine mixing, valve scale drift and remediation, sulfur S8 deposition, metal-loss screening, pipeline hydraulics, DNV-RP-F109/F105/F104/F110/F114 screening, water hammer, slug flow, thermal analysis or inhibitor dosing. Code patterns plus the governing standards for every threat."
-last_verified: "2026-11-24"
+last_verified: "2026-12-06"
 ---
 
 # Flow Assurance Analysis with NeqSim
@@ -28,8 +28,9 @@ slug/film geometry is accepted transactionally by the unsplit route and has clos
 four/eight-cell and one/two-step conservation checks. Accepted tracked cells can also use the
 reconstructed body/film friction owner while untracked cells retain ordinary friction; the 0.1 s
 16/24-cell startup matrix checks rollback, passive impulse, mass closure and time-step refinement.
-The full five-second publication matrix with tracking enabled and the experimental cycle gates
-remain open; keep the gate opt-in until all of them pass.
+Run the opt-in tracking-enabled five-second 16/0.1, 16/0.05 and 24/0.05 matrix as the next hosted
+numerical gate. Do not advance to tracking-enabled 180/600 s publication or the experimental cycle
+gates until it passes; completion and an enforced sign alone are not physical qualification.
 
 > A complete study report with pipeline drawings (route, profiles, hydrate margin, threat matrix,
 > validation) is produced by `neqsim flow-assurance-report` — see the
@@ -87,10 +88,20 @@ computed here.
 For local dry hydrocarbon gas/oil interface investigations, the existing film boundary
 has a default-off `setCoupledMassHeatTransferEnabled(true)` numerical option. Read
 `docs/fluidmechanics/InterphaseHeatMassTransfer.md` for its residual gates and limited
-positive-composition/finite-transport range. It is not connected to the transient
-`TwoFluidPipe` source. Zero liquid Reynolds number currently gives an unsupported
-stratified transfer coefficient and rejects; never interpret the old unit-matrix
-fallback as stationary-pool evaporation. Keep #4674 physical boundary/full-cycle and
+positive-composition/finite-transport range. Since 2026-11-28 it accepts inert gases
+(N2, CO2, H2S) beside hydrocarbons, a liquid at rest uses the laminar-layer diffusion
+limit `3.41 D / depth`, reversed phases use the magnitude of their Reynolds number, and
+the turbulent gas-side coefficients use the Darcy friction factor divided by eight (they
+were four times too high). When the bulk as a whole is single phase (liquid evaporating
+into gas that can hold all of it) the interface now starts from a tie line of a gas/liquid
+mixture that splits. Above the critical pressure of the gas/liquid mixing line the two are
+miscible and the film has no meaning: test for it before solving. The route also accepts a
+gas/aqueous pair (water, glycols; CPA) and updates interface fractions in their logarithm,
+so trace components such as TEG in the gas converge. The opt-in
+`FilmInterphaseTransfer` closure does, and connects the film to the
+transient `TwoFluidPipe` source (skill `neqsim-dynamic-simulation`). The stagnant-liquid
+limit is not validated against pool data and has no natural convection, so do not quote
+a stationary-pool evaporation time from it. Keep #4674 physical boundary/full-cycle and
 #4675 heat/area/diffusion qualification separate from numerical convergence.
 
 ## 1. Hydrate Analysis
@@ -113,6 +124,14 @@ use PVTsim parameters. Check with `((PhaseHydrate) fluid.getPhases()[4]).getHydr
 When no ions are present, prefer `SystemSrkCPAstatoil` over `SystemElectrolyteCPAstatoil`: same hydrate
 temperature, 5–10× faster flash (e-CPA hydrate point 1–3 s, measured 21 Nov 2026).
 
+Methane hydrate with MEG, SRK-CPA rule 10 (measured 5 Dec 2026, binary-fitted water–MEG pair in INTER row 7227):
+0.442 K mean absolute error on 61 points at 6.9-65 wt% (MultiFlash 7.0 0.419 K, CSMGem 0.940 K) and 0.492 K on the
+25 Semenov et al. (2023) points; still −0.5 to −0.7 K cold at 20-40 wt% and +1.5 K at 65 wt%. Report that
+uncertainty with any MEG dose. The pair also changes regeneration and drying results (water activity of rich MEG
+is lower); see the [hydrate guide](../../../docs/thermo/hydrate_models.md#srk-cpa-watermeg-pair-fitted-to-binary-water--meg-data).
+Ion-free `SystemElectrolyteCPAstatoil` gives the same MEG and TEG results as `SystemSrkCPAstatoil` (it now reads the
+composition-dependent CPA pairs; before 6 Dec 2026 its TEG contactor water content was 7 % lower).
+
 `SystemPitzer` handles MEG (+ NaCl) through a fitted dataset (MEG ≤ 17.6 mol/kg). With N2 present the Pitzer
 hydrate search cannot go below 278.12 K, so for MEG-inhibited low-temperature cases use e-CPA.
 
@@ -131,7 +150,7 @@ Do not label onset calculations as hydrate amounts, kinetics or validated comple
 Carry forward the experimental assessment separately from convergence: the mixed-chloride high-pressure cases
 include errors exceeding 1 K. Do not generalize the NaCl benchmark to all salts, concentrations or pressures.
 
-### Hydrate Formation Temperature
+### Hydrate formation temperature, pressure and diagnostics
 
 ```java
 // CPA EOS required for accurate water-hydrocarbon modeling
@@ -146,9 +165,25 @@ fluid.setMultiPhaseCheck(true);
 fluid.setHydrateCheck(true);
 
 ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-ops.hydrateFormationTemperature();
-double hydrateT_C = fluid.getTemperature() - 273.15;
+HydrateEquilibriumDiagnostics onset = ops.hydrateFormationTemperatureWithDiagnostics();
+double hydrateT_C = onset.getTemperature() - 273.15;
+double residual = onset.getHydrateResidual();
 ```
+
+Import `HydrateEquilibriumDiagnostics` from `neqsim.thermodynamicoperations.flashops.saturationops`.
+At fixed temperature use `ops.hydrateFormationPressureWithDiagnostics()` and read `getPressure()` in bara.
+The legacy temperature and pressure calls also update the fluid. Read `ops.getHydrateEquilibriumDiagnostics()`
+after completion and save it before the next flash. Report `isConverged()`, the dimensionless residual,
+`getWaterReference()` and `getHydrateStructure()` (1 = sI, 2 = sII, 3 = sH, 0 = unresolved).
+GF and PVTsim compare ice Ih and fluid water. `GAS_WATER` denotes equilibrium with water vapor.
+Use `getPhaseTypes()` for the material fluid phases and `gasHydrateTPflash()` for a finite amount
+at fixed T and P when ice is absent. The [worked examples](../../../docs/benchmarks/automatic_hydrate_boundary.md)
+include methane, mixed gas, MEG and salts.
+
+Use `getHydrateStructureName()` to report sI, sII or sH. `wasStructureHEvaluated()` reports whether sH participated.
+For methane and water with one of
+`methylcyclohexane`, `neohexane` or `isopentane`, use a multiphase feed and report the promoter and
+measured applicability from the [sH qualification guide](../../../docs/thermo/structure_h_parameter_qualification.md).
 
 Call `setHydrateCheck(true)`. Since 21 Nov 2026 `hydrateFormationTemperature()` and
 `hydrateFormationPressure()` add the hydrate phase themselves if it is missing, but older releases fail
@@ -519,6 +554,61 @@ m.calculateArnOnsetPH(); m.calculateCalciumSoapOnsetPH();
 
 ## 4. Pipeline Hydraulics
 
+### Retrograde condensation in long gas lines (shutdown, depressurisation, restart)
+
+For a rich gas line taken below its cricondenbar (settle-out, blowdown, hold, packing, restart) use
+`CompositionalLinePackPipe` with `RetrogradeDewPointScanner` and `DewPointGuardedOutletController`
+([docs](../../../docs/process/compositional-linepack-pipe.md)). It conserves component masses and energy and
+recovers the phase split from NeqSim flashes, so condensate forms and revaporises with the EOS.
+
+Liquid movement: use `setLiquidTransportModel(LiquidTransportModel.STRATIFIED_TWO_FLUID)` for a predicted film
+velocity (Taitel-Dukler combined momentum equation with the `TwoFluidPipe` closures, level gradient for pooling,
+entrainment above the Kelvin-Helmholtz limit). Also run the two bounds (`BOUNDED_SLIP` with
+`setLiquidSlipFactor` 0 and 1) and report all three. Measured 2026-11-27 against converged `TwoFluidPipe`
+steady states on 18 cases: holdup ratio 0.89–1.10 in stratified flow (7 cases), 0.50–0.92 where
+`TwoFluidPipe` classifies slug (8), 1.43–1.81 in annular (3). Do not quote slug or annular holdup from it.
+
+```java
+CompositionalLinePackPipe pipe = new CompositionalLinePackPipe("export", feed); // feed: composition, kg/s, P, T
+pipe.setLength(707e3); pipe.setDiameter(1.013); pipe.setNumberOfSections(100);
+pipe.setElevationProfileFromPoints(chainageM, elevationM);   // after setLength/setNumberOfSections
+pipe.setHeatTransferCoefficient(5.0); pipe.setConstantSurfaceTemperature(278.15);
+pipe.initializeUniform(130.0, 283.15);                      // or pipe.run() for the steady flowing state
+pipe.setOutletMassFlowRate(400.0); pipe.runTransient(3600.0, UUID.randomUUID());
+double liquidKg = pipe.getLiquidInventory("kg");            // "kg", "tonnes", "m3"; other units throw
+```
+
+- **Restart without liquid at the receiving end.** Feeding the guard only the feed cricondenbar is not
+  enough: revaporised condensate leaves C3+-rich gas whose dew point is far higher. Measured 2026-11-26 on a
+  707 km rich-gas case: about 130 bara local against 103 bara feed. A fixed cricondenbar + 2 bar trigger let
+  170–180 t of liquid out under the no-slip bound; the local-dew-point guard let none out. Run both
+  `setLiquidSlipFactor(0)` and `(1)` and report liquid delivered from the no-slip run.
+- **Enable `TwoFluidPipe.setIncludeMassTransfer(true)` before using it to find in-line condensation.**
+  With the default frozen phase composition, steady initialisation of a cold 251 km blowdown section returned
+  single-phase gas where the EOS gives retrograde liquid. With mass transfer on, the same case gave 1,169 t
+  (max holdup 2.7 %, annular/stratified) against 1,586 t of accumulated, immobile liquid in
+  `CompositionalLinePackPipe` (2026-11-26). Use `TwoFluidPipe` (mass transfer on) for slip, holdup and
+  regime at a flowing state; use `CompositionalLinePackPipe` for the hours-to-days sequence. For pressure
+  drop the two agreed within 1.4–2 % on the same 707 km route.
+- **Blowdown from the receiving end delivers liquid.** On the 707 km case the two-fluid transport sent
+  1,177 t of condensate through the outlet during blowdown to 80 bara average (bounds: 0 immobile, 2,072 t
+  no-slip; 2026-11-27). Report it; the guard only protects the restart.
+- **`TwoFluidPipe` runs this sequence too; use it to check the line-pack base case.** Set it up as: steady
+  `run()`, `prepareConservativeEnergyTransientFromSteadyState()`, `closeInlet()`, then
+  `setGasOnlyOutletTakeoff(true)` or `setOutletBoundaryFluid(...)` with `setAllowOutletPhaseBackflow(true)`;
+  undo those before `closeOutlet()`; restart with `CONSTANT_PRESSURE` inlet, `setInletBoundaryFluid(...)` and
+  `setInletPressure(Pa)`. Without that set-up it stops within minutes (10 s and 180 s in a 2026-11-27 probe);
+  that is a set-up error. Measured 2026-11-28 on the 707 km case, 50 cells, end pressures from the line-pack
+  base case: 1,092 t of liquid through the outlet in blowdown (line-pack 1,167 t), 1,878 t in the line at
+  the end of blowdown (2,152 t), line liquid-free 14.2 h after restart (16.5 h), 19.5 h with a gas-only
+  outlet; 84.5 h simulated in 59 min. It removed 2.5 % less mass in blowdown and stayed 4 K warmer, so it
+  condensed less. From 25 to 50 cells these results moved 3–17 % toward the line-pack values (1,057 t,
+  1,660 t, 12.3 h and 18.5 h at 25 cells), so run a mesh pair and say `TwoFluidPipe` is not mesh-converged
+  at 50 cells. Report both models and say that neither is validated against field data.
+- Equilibrium is instantaneous, so "line liquid-free" times are optimistic. Slug flow, annular films and
+  terrain slugging are not modelled, and nothing here is validated against measured pipeline data.
+
+
 ### Simple Adiabatic Pipe
 
 ```java
@@ -874,6 +964,32 @@ for (double qgMSm3d : gasRates) {
 > REDUCE the gradient, inverting the terrain response. The separated form is scoped to
 > stratified flow because its perimeters come from a circular-segment layer; annular flow,
 > whose film wets the whole perimeter, is not that geometry.
+>
+> **Annular friction can use the flowing (no-slip) density.** In annular flow the film
+> moves several times slower than the mixture, so the holdup-weighted density over-charged the
+> wall by `rho_m / rho_f` (1.05 on a lean high-pressure line, 1.3 to 2.5 on a rich low-pressure
+> line). Select `setAnnularFlowingDensityFriction(true)` for this comparison. Holdup weighting is the default.
+> Measured 2026-11-25 against OLGA 2025.1.0, same fluid, geometry and boundaries, inlet pressure
+> for a fixed outlet (OLGA / holdup-weighted / flowing density, bara): rich gas with 38 % liquid
+> by mass on 15.5 km x 285.7 mm with a 121 m riser and 13 bara at the outlet, 18 kg/s
+> 26.49 / 30.95 / 26.05, 37 kg/s 49.71 / 59.27 / 47.22, 55 kg/s 71.88 / 83.97 / 67.86; lean
+> gas-condensate on 30 km x 355 mm with 80 bara at the outlet 113.85 / 114.04 / 112.44. On ΔP
+> that is 3 to 7 % BELOW OLGA (non-conservative: add a margin) where the earlier form was 21 to
+> 33 % above on the rich line and 0.6 % above on the lean line. Annular holdup is NOT improved
+> (−38 %, +12 %, +48 % and −1 % against OLGA on those four cases); do not quote it on a rich
+> low-pressure line.
+>
+> **With a prescribed outlet pressure the feed split is flashed at the solved inlet pressure.**
+> The inlet stream pressure is only a starting value and no longer changes the answer; before
+> 2026-11-25 it set the gas/liquid split carried down the line (lean line above: mean holdup
+> 0.021 to 0.009 for stream pressures of 90 to 140 bara). There is no need to iterate the stream
+> pressure to the solved inlet pressure for a steady solve. A transient continued from that
+> solution uses the current inlet-cell pressure and feed temperature and composition for the split.
+> For separately metered phases, configure the connected stream with the intended phase proportions
+> and select `setUseStreamPhaseSplit(true)` before the steady run.
+> For the 39-cell rich and lean gas transient hand-offs, IMEX pressure correction with interfacial pressure
+> and coupled pressure–momentum passed 1 s versus 0.1 s reporting-interval checks. Compare the first-cell
+> pressure history and phase balances. The 60 s runs still drift from the steady pressure.
 
 > **The historical 73.8 km comparison is not a public qualification basis.**
 > Its complete input and measurement package is unavailable in the repository,
@@ -1381,15 +1497,27 @@ List<String> violations = net.getSandViolations();
 Erosion per DNV RP O501: E = K * Csand * v^2.6 * dp^0.2.
 Deposition flagged when v < 1 m/s.
 
+### Diagnose sand in a well screen, flowline or plant line
+
+On a revision exposing `TwoFluidPipe.createSandTransportStudy`, use the
+[well-to-piping example](../../../docs/process/pipeline-sand-transport.md). Check release availability.
+Use one grain-class inventory per tagged line and externally supported screen-retention curve, or a measured
+post-screen feed. Carry interval mass between equipment exactly once. Compare clean-feed rate increases with
+a new-sand-source scenario. Record supplier/test provenance, input uncertainty and observed cleanout kilograms.
+Flag blind branches, recirculating tees, dry-gas and reverse-flow sections separately. Use local component
+geometry for erosion; a diameter alone cannot settle either wear or deposition.
+
+For pigging, apply measured or scenario bed recovery only after a completed traversal, report dry receiver kg
+separately from flow-carried outlet kg, and reconcile both against remaining bed and mobile inventory.
+
 ### Sand TRANSPORT is a different question from sand EROSION
 
 Erosion asks "is the fluid too fast?"; transport asks "is the fluid fast enough
 to keep the sand moving?". They pull in **opposite directions**, so a line can
 be comfortably inside its erosional limit and still be laying down a sand bed.
-NeqSim currently models erosion only (`ErosionPredictionCalculator`,
-`LoopedPipeNetwork.calculateSandTransport()`), and the network deposition rule
-above is a hard-coded `v < 1 m/s`, not a transport criterion. Compute the
-transport check explicitly.
+The legacy network deposition flag uses a fixed 1 m/s mixture velocity. The opt-in pipe study above
+provides size-class inventory for externally specified liquid-speed thresholds. For a first threshold estimate
+with a documented applicability basis, consider the following screening methods.
 
 **Evaluate transport on the in-situ LIQUID velocity, never on the mixture
 velocity.** Sand is carried by the liquid, and because of slip
@@ -1431,7 +1559,8 @@ A line is not "flat plus a riser" once it is longer than about 2 km, and one rat
    bed of the same length and riser on the SAME model before saying the seabed does not matter.
 2. **Fix the outlet, solve the inlet.** `TwoFluidPipe.setOutletPressure(p, "bara")` gives the inlet
    pressure the line needs, which is the number a VFP or nodal curve wants. Fixing the inlet and
-   reading the outlet hides how fast the line pressure runs away at low rate.
+   reading the outlet hides how fast the line pressure runs away at low rate. The pressure of the
+   inlet stream is only a starting value: the feed split is flashed at the solved inlet pressure.
 3. **Sweep the rate downwards** (about 10 to 200 % of plateau, with and without lift gas, at the lowest and
    highest water cut) and report each limit by name; the minimum flow is the largest of them:
    - hydraulic: the rate where the required inlet pressure stops falling (U-shape: friction falls,
@@ -1527,6 +1656,8 @@ commercial-simulator comparison.
   boundary consistency separately.
 
 ### Mineral Scale (thermodynamics + kinetics + brine mixing)
+
+For a plant-wide scale investigation, use [neqsim-process-scale](../neqsim-process-scale/SKILL.md) to trace water, screen solved stations and localize the first supersaturated interval.
 
 For commingled formation waters with dissolved silica, follow the
 [produced-water route](../neqsim-produced-water-compatibility/SKILL.md)
@@ -2032,6 +2163,30 @@ The enabled historical 12/24-cell ramp currently stops at 0.25 s on the unchange
 closure guard. Keep the executable coupling rejection record attached; instantaneous operator
 identities do not qualify full elapsed transient operation.
 
+## Dewatering with a pig train and drying time
+
+For "how long until the gas is dry after dewatering", use the three classes in
+`neqsim.process.equipment.pipeline.drying` (read `docs/process/pipeline-dewatering-and-drying.md`):
+`PigTrainHydraulics` (train position, gas pressure and discharge on an elevation profile),
+`PigTrainDewatering` (film left behind the last pig of a train with MEG batches) and
+`PipelineDryingStudy` (outlet water content against time, `getDryingTimeSeconds(limit)`). Build the
+drying gas with CPA (`SystemSrkCPAstatoil`, mixing rule 10, `setMultiPhaseCheck(true)`) and include
+water and MEG in it in the amounts the dry gas carries. A batch is completely mixed by default (most
+water in the final film); `setBatchMixing(20, PigTrainDewatering.taylorDispersionLength(D, f))` is the
+turbulent estimate and `setBatchMixing(20, 0.0)` the no-mixing bound: report the range. The film thickness a pig leaves is an input
+with no correlation behind it: run 0.05 to 0.3 mm. Drying is limited by what the gas can carry, not by
+the transfer coefficient, and the MEG content of the film sets the water content of the gas from the
+first moment: on a 5 km, 0.3 m pipe at 5 C with nitrogen at 10 bara and 1 m/s (2026-11-29), three
+98 wt% MEG batches gave -30 C dew point at once, three 90 wt% batches needed 102 h to reach -20 C, and
+no MEG needed 279 h. Report the dew point with its pressure; below 0 C it refers to subcooled water.
+Hydrates, ice and salt are not modelled.
+
+`PipelineDryingStudy` and `TwoFluidPipe` (film route below) agree within 1 % on the outlet water content for
+a 0.1 mm film on that pipe (`PipelineDryingTwoFluidComparisonTest`). `PipelineDryingStudy` leaves out the
+water stored in the gas in the line (about 0.5 kg there): for a film with less than about ten times that
+much water, expect the two-fluid result to be up to 10 % slower. Use `PipelineDryingStudy` for drying times
+(seconds per run against minutes per simulated hour) and `TwoFluidPipe` when the liquid moves.
+
 ## Residual MEG/water liquid after pigging
 
 For the bounded experimental Java/Python route, use `TwoFluidPipe` with
@@ -2039,7 +2194,12 @@ For the bounded experimental Java/Python route, use `TwoFluidPipe` with
 Inspect `docs/process/TwoFluidPipeFilmDrying.md` and `TwoFluidPipeFilmDryingTest` before setup.
 The inlet gas and initial liquid compositions are independent; water can absorb while MEG
 evaporates. Select isothermal Euler, CFL <= 0.5, and disable tracked slugs/heating. Coefficients
-are user inputs, not calibrated defaults. This is a gas/aqueous two-fluid route; the axial
+are user inputs, not calibrated defaults. Give the pipe a cell-face elevation profile (zeros for a
+level pipe) and an outlet pressure, so the outlet pressure acts on the outlet face. A seeded film
+selects the coupled pressure-momentum correction and implicit friction by itself; do not switch the
+coupled correction off for it (measured 2026-11-29 on a 5 km nitrogen purge: the split pressure
+reconstruction lost a quarter of the gas flow in 9 min). Films down to 0.01 mm and 500 m cells run;
+about 4 min of computing per simulated hour on 10 cells. This is a gas/aqueous two-fluid route; the axial
 `PipelineEvaporationStudy` wall-film option does not calculate elapsed post-pigging drying time.
 Use `getFilmDryingStatus` with a positive residual threshold and horizon, preserve boundary
 and component ledgers, and distinguish seeded pool motion from validated terrain trapping.

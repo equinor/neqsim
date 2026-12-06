@@ -62,6 +62,38 @@ pump.run();
 Do not use `setHeadCurve`, `setEfficiencyCurve`, or `setNPSHRequiredCurve`; those convenience
 methods are not part of the current `Pump` API.
 
+For a manufacturer polynomial, pass a `PumpReferenceCurve.polynomial(...)` to
+`pump.getPumpChart().setReferenceCurve(...)` on the default fan-law chart. Coefficients
+are ordered **constant term first** in actual reference flow (m³/h). Enter head in the
+configured chart unit, exactly one of efficiency (%) or shaft power (W), and optional
+NPSHr (m). For a single tabulated speed line, `PumpReferenceCurve.table(...)` preserves the
+knots and linearly interpolates between them. Both representations warn and use the nearest
+endpoint outside the reference-flow range.
+
+For a fixed impeller and speed ratio $r=N/N_0$, evaluate the reference curves at $Q/r$.
+Multiply head and NPSHr by $r^2$. Efficiency at the equivalent flow is independent of speed.
+Shaft power scales as $r^3\rho/\rho_0$. The density supplied with a power curve is the test
+liquid density in kg/m³. It determines efficiency from the measured head and power.
+The chart's optional head-density and viscosity corrections are separate settings.
+Supply a separate curve for each impeller diameter or trim.
+
+For example, the synthetic coefficient array `{200, -0.010, 2e-5, -3e-8, 5e-12}`
+describes a fourth-degree head curve at 1500 rpm. A flow of 1066.4 m³/h at 1200 rpm
+uses the 1333 m³/h reference point and 0.64 of its head. The chart also accepts a
+final integer degree argument to `setCurves(..., degree)` for a least-squares fit of
+head, efficiency, and subsequently supplied NPSHr. The default degree is two.
+At least $d+1$ distinct reduced flows are required for degree $d$. With
+fitted input, the speed array selects the leading rows and each flow row selects
+the corresponding head and efficiency points. Larger manufacturer tables can
+therefore be reused for a subset of speeds.
+`getShutoffHead(rpm)` returns head in the configured unit before fluid corrections.
+For explicit vendor data it returns NaN when zero flow is outside the stated domain.
+For a fitted chart it evaluates the zero-flow intercept. Below the first measured positive
+flow, the curve joins that intercept to the fitted first-point head with a quadratic in
+flow, bounded by the two endpoint heads. The chart warns on first use of this estimated
+region. A measured zero-flow point removes the need for the extension. A positive-flow
+pump run requires positive finite operating efficiency before the energy balance can be solved.
+
 The default `PumpChart` evaluates operating status in the same reduced-flow coordinate
 ($Q/N$) as its head and efficiency curves. The positive-head-slope check, high-flow
 boundary and best-efficiency-point comparison therefore follow the requested speed,

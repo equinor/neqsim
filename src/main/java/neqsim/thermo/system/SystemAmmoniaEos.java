@@ -9,6 +9,7 @@ import neqsim.thermo.phase.PhaseAmmoniaEos;
  * @author esol
  */
 public class SystemAmmoniaEos extends SystemEos {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
   /**

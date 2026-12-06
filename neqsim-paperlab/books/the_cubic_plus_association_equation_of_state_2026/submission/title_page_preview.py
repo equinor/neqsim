@@ -1,15 +1,19 @@
 """Generate a standalone HTML preview of the CPA book title page."""
-import sys, os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', '..', 'tools'))
-import book_builder
-from book_render_html import _generate_title_page, _get_book_icon_svg
 
-book_dir = os.path.join(os.path.dirname(__file__), '..')
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "..", "tools"))
+import book_builder
+from book_render_html import _generate_title_page
+
+book_dir = os.path.join(os.path.dirname(__file__), "..")
 cfg = book_builder.load_book_config(book_dir)
 
 html = _generate_title_page(cfg)
 
-preview = """<!DOCTYPE html>
+preview = (
+    """<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -110,13 +114,16 @@ body {
 </style>
 </head>
 <body>
-""" + html + """
+"""
+    + html
+    + """
 </body>
 </html>
 """
+)
 
-out_path = os.path.join(os.path.dirname(__file__), 'title_page_preview.html')
-with open(out_path, 'w', encoding='utf-8') as f:
+out_path = os.path.join(os.path.dirname(__file__), "title_page_preview.html")
+with open(out_path, "w", encoding="utf-8") as f:
     f.write(preview)
 print(f"Preview written to: {out_path}")
 print("Open in a browser to see the CPA molecular association emblem.")

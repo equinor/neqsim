@@ -1,0 +1,1205 @@
+CAS,substance,basis,Tmin_K,Tmax_K,Tref_K,epsilon_ref,n_D,A,B,C,D,canonical,standard_names,extended_names
+100-00-5,1-Chloro-4-nitrobenzene,CRC point,,,393.2,8.09,,8.09,0,0,0,,,4-chloronitrobenzene
+100-01-6,4-Nitroaniline,CRC curve,428,468,428,78.5,,486.73,-1.504,0.0012857,0,,,4-nitroaniline
+100-06-1,4-Acetylanisole,CRC point,,,313.2,17.3,,17.3,0,0,0,,,4'-methoxyacetophenone
+100-17-4,4-Nitroanisole,CRC curve,338,443,338.2,26.95,,59.811,-0.10955,3.6042e-05,0,,,4-nitroanisole
+100-39-0,(Bromomethyl)benzene,CRC curve,273,323,293.2,6.658,,18.482,-0.057207,5.7321e-05,0,,,benzyl bromide
+100-41-4,Ethylbenzene,CRC curve,293,323,293.2,2.4463,,3.5969,-0.0053169,4.75e-06,0,,ethylbenzene,ethylbenzene
+100-42-5,Styrene,CRC curve,293,313,293.2,2.4737,,4.4473,-0.011422,1.6e-05,0,,,styrene
+100-43-6,4-Vinylpyridine,CRC point,,,293.2,10.5,,10.5,0,0,0,,,4-vinylpyridine
+100-44-7,(Chloromethyl)benzene,CRC curve,273,323,293.2,6.854,,17.108,-0.045285,3.5e-05,0,,,benzyl chloride
+100-46-9,Benzylamine,CRC point,,,293.2,5.18,,5.18,0,0,0,,,benzylamine
+100-47-0,Benzonitrile,CRC curve,273,453,293.2,25.9,,57.605,-0.13354,8.7767e-05,0,,,benzonitrile
+100-48-1,4-Pyridinecarbonitrile,CRC curve,353,398,353.2,5.23,,12.533,-0.030115,2.6674e-05,0,,,4-cyanopyridine
+100-49-2,Cyclohexanemethanol,CRC curve,333,368,333.2,9.7,,101.64,-0.45839,0.00054762,0,,,cyclohexanemethanol
+100-51-6,Benzyl alcohol,CRC curve,303,333,303.2,11.916,,136.61,-0.72127,0.0010225,0,,,benzyl alcohol
+100-52-7,Benzaldehyde,CRC curve,301,346,293.2,17.85,,35.046,-0.061271,1.6222e-05,0,,,benzaldehyde
+100-53-8,Benzenemethanethiol,CRC curve,298,358,298.2,4.705,,16.628,-0.068276,9.4636e-05,0,,,benzyl mercaptan
+100-54-9,3-Pyridinecarbonitrile,CRC curve,323,398,323.2,20.54,,60.484,-0.1728,0.00015218,0,,,3-cyanopyridine
+100-61-8,N-Methylaniline,CRC point,,,293.2,5.96,,5.96,0,0,0,,,n-methylaniline
+100-63-0,Phenylhydrazine,CRC point,,,293.2,7.15,,7.15,0,0,0,,,phenylhydrazine
+100-64-1,Cyclohexanone oxime,CRC point,,,362.2,3.04,,3.04,0,0,0,,,cyclohexanone oxime
+100-66-3,Anisole,CRC curve,294,413,294.2,4.3,,10.887,-0.032372,3.3629e-05,0,,,anisole
+100-68-5,(Methylthio)benzene,CRC curve,303,343,303.2,4.88,,21.841,-0.09763,0.0001375,0,,,thioanisole
+100-69-6,2-Vinylpyridine,CRC point,,,293.2,9.126,,9.126,0,0,0,,,2-vinylpyridine
+100-71-0,2-Ethylpyridine,CRC curve,293,333,293.2,8.33,,36.397,-0.1507,0.0001875,0,,,2-ethylpyridine
+100-84-5,3-Methylanisole,CRC curve,293,333,293.2,3.967,,12.83,-0.049701,6.6429e-05,0,,,3-methylanisole
+100-86-7,1-Phenyl-2-methyl-2-propanol,CRC curve,298,423,298.2,5.71,,21.922,-0.084231,9.9475e-05,0,,,2-methyl-1-phenyl-2-propanol
+1001-89-4,2-Chloroheptane,CRC point,,,295.2,6.52,,6.52,0,0,0,,,2-chloroheptane
+1002-43-3,3-methylundecane,optical estimate,,,298.15,,1.4208,2.018673,0,0,0,,,3-methylundecane
+1002-69-3,1-Chlorodecane,CRC curve,293,323,293.2,4.581,,6.8741,-0.001221,-2.25e-05,0,,,1-chlorodecane
+10025-67-9,Sulfur chloride [SSCl2],CRC point,,,288.2,4.79,,4.79,0,0,0,,,sulfur monochloride
+10025-87-3,Phosphoryl chloride,CRC point,,,293.2,14.1,,14.1,0,0,0,,,phosphoryl chloride
+10026-04-7,Tetrachlorosilane,CRC curve,207,273,273.2,2.248,,5.8041,-0.027129,5.1678e-05,0,,,tetrachlorosilane
+10026-13-8,Phosphorus(V) chloride,CRC point,,,433.2,2.85,,2.85,0,0,0,,,phosphorus pentachloride
+1003-73-2,3-Methylpyridine-1-oxide,CRC curve,318,398,318.2,28.26,,59.851,-0.12682,8.6622e-05,0,,,3-methylpyridine 1-oxide
+10038-98-9,Germanium(IV) chloride,CRC curve,246,273,273.2,2.463,,-5.5078,0.064881,-0.00013091,0,,,germanium tetrachloride
+1004-66-6,"2,6-Dimethylanisole",CRC curve,293,333,293.2,3.78,,7.67,-0.018298,1.7143e-05,0,,,"2,6-dimethylanisole"
+101-81-5,Diphenylmethane,CRC curve,303,333,303.2,2.54,,3.0638,-0.0017286,0,0,,,diphenylmethane
+101-84-8,Diphenyl ether,NBS curve,303.15,323.15,303.15,3.65,,5.77205,-0.007,0,0,,,diphenyl oxide
+101-97-3,Ethyl phenylacetate,CRC point,,,293.2,5.32,,5.32,0,0,0,,,ethyl phenylacetate
+102-25-0,"1,3,5-Triethylbenzene",CRC point,,,293.2,2.256,,2.256,0,0,0,,"1,3,5-triethylbenzene","1,3,5-triethylbenzene"
+102-69-2,Tripropylamine,CRC curve,243,293,293.2,2.38,,3.338,-0.0086332,1.8322e-05,0,,,tripropylamine
+102-76-1,Glycerol triacetate,CRC curve,219,304,293.6,7.11,,17.819,-0.053656,5.7759e-05,0,,,triacetin
+102-82-9,Tributylamine,CRC curve,233,293,293.2,2.34,,1.9846,0.0028108,-5.4545e-06,0,,,tributylamine
+10294-33-4,Boron tribromide,CRC point,,,273.2,2.58,,2.58,0,0,0,,,boron tribromide
+103-29-7,"1,2-Diphenylethane",CRC curve,331,451,331.2,2.47,,3.1178,-0.0021572,5.98e-07,0,,,bibenzyl
+103-37-7,Benzyl butanoate,CRC point,,,301.2,4.55,,4.55,0,0,0,,,benzyl butyrate
+103-45-7,2-Phenylethyl acetate,CRC point,,,297.2,4.93,,4.93,0,0,0,,,phenethyl acetate
+103-49-1,Dibenzylamine,CRC point,,,293.2,3.446,,3.446,0,0,0,,,dibenzylamine
+103-50-4,Dibenzyl ether,CRC curve,293,333,293.2,3.821,,8.0154,-0.020536,2.125e-05,0,,,benzyl ether
+103-65-1,Propylbenzene,CRC curve,273,323,293.2,2.37,,2.6933,0.00021679,-4.4643e-06,0,,propylbenzene,propylbenzene
+103-69-5,N-Ethylaniline,CRC point,,,293.2,5.87,,5.87,0,0,0,,,n-ethylaniline
+103-71-9,Phenyl isocyanate,CRC curve,293,353,293.2,8.94,,17.541,-0.02979,1.5476e-06,0,,,phenyl isocyanate
+103-73-1,Ethoxybenzene,CRC curve,293,313,293.2,4.216,,-15.043,0.13752,-0.000245,0,,,phenetole
+103-82-2,Benzeneacetic acid,CRC curve,353,393,353.2,3.47,,2.4104,0.003,0,0,,,phenylacetic acid
+104-12-1,4-Chlorophenyl isocyanate,CRC curve,288,348,288.2,3.177,,4.0896,-0.0031667,0,0,,,4-chlorophenyl isocyanate
+104-51-8,Butylbenzene,CRC point,,,293.2,2.359,,2.359,0,0,0,,butylbenzene,butylbenzene
+104-57-4,Benzyl formate,CRC curve,303,358,303.2,6.34,,26.162,-0.11026,0.00014787,0,,,benzyl formate
+104-76-7,2-Ethyl-1-hexanol,CRC curve,208,318,298.2,7.58,,86.074,-0.42636,0.00055078,0,,,2-ethylhexanol
+104-92-7,4-Bromoanisole,CRC curve,303,358,303.2,7.4,,7.4367,0.012648,-4.2128e-05,0,,,4-bromoanisole
+104-93-8,4-Methylanisole,CRC curve,293,333,293.2,3.914,,8.6608,-0.02351,2.5e-05,0,,,4-methylanisole
+104-94-9,4-Methoxyaniline,CRC curve,333,453,333.2,7.85,,30.149,-0.10523,0.00011467,0,,,p-anisidine
+105-05-5,p-Diethylbenzene,CRC point,,,293.2,2.259,,2.259,0,0,0,,"1,4-diethylbenzene","1,4-diethylbenzene"
+105-36-2,Ethyl bromoacetate,CRC curve,303,333,303.2,9.75,,15.627,-0.0196,0,0,,,ethyl bromoacetate
+105-37-3,Ethyl propanoate,CRC point,,,293.2,5.76,,5.76,0,0,0,,,ethyl propionate
+105-40-8,Ethyl N-methylcarbamate,CRC curve,298,373,298.2,21.1,,114.77,-0.47568,0.00054127,0,,,ethyl methylcarbamate
+105-46-4,sec-Butyl acetate,CRC curve,273,323,293.2,5.135,,12.427,-0.032035,2.4286e-05,0,,,sec-butyl acetate
+105-53-3,Diethyl malonate,CRC curve,304,393,304.2,7.55,,14.809,-0.031207,2.4066e-05,0,,,diethyl malonate
+105-54-4,Ethyl butanoate,CRC curve,301,343,301.2,5.18,,48.698,-0.2566,0.00037237,0,,,ethyl butyrate
+105-56-6,Ethyl cyanoacetate,CRC point,,,263.2,31.62,,31.62,0,0,0,,,ethyl cyanoacetate
+105-58-8,Diethyl carbonate,CRC point,,,297.2,2.82,,2.82,0,0,0,,,diethyl carbonate
+105-59-9,MDEA,canonical,,,298.15,,,,,,,MDEA,,n-methyldiethanolamine
+105-66-8,Propyl butanoate,CRC point,,,293.2,4.3,,4.3,0,0,0,,,propyl butyrate
+105-67-9,"2,4-Xylenol",CRC curve,303,363,303.2,5.06,,22.125,-0.085543,9.6548e-05,0,,,"2,4-Dimethylphenol"
+105-68-0,Isopentyl propanoate,CRC curve,273,373,273.2,5.21,,17.665,-0.071718,9.5635e-05,0,,,isoamyl propionate
+105-70-4,"Glycerol 1,3-diacetate",CRC curve,258,374,288.2,9.8,,28.321,-0.089073,8.6891e-05,0,,,"1,3-diacetin"
+10544-63-5,Ethyl 2-butenoate,CRC point,,,293.2,5.4,,5.4,0,0,0,,,"2-butenoic acid, ethyl ester"
+10545-99-0,Sulfur dichloride,CRC point,,,298.2,2.915,,2.915,0,0,0,,,sulfur chloride (scl2)
+10588-10-0,Isobutyl pentanoate,CRC point,,,292.2,3.8,,3.8,0,0,0,,,isobutyl valerate
+106-27-4,Isopentyl butanoate,CRC point,,,293.2,4,,4,0,0,0,,,isoamyl butyrate
+106-31-0,Butanoic anhydride,CRC point,,,293.2,12.8,,12.8,0,0,0,,,butyric anhydride
+106-33-2,Ethyl laurate,CRC point,,,273.2,3.94,,3.94,0,0,0,,,ethyl laurate
+106-35-4,3-Heptanone,CRC point,,,293.2,12.7,,12.7,0,0,0,,,3-heptanone
+106-36-5,Propyl propanoate,CRC point,,,293.2,5.249,,5.249,0,0,0,,,propyl propionate
+106-37-6,p-Dibromobenzene,CRC point,,,368.2,2.57,,2.57,0,0,0,,,"1,4-dibromobenzene"
+106-38-7,4-Bromotoluene,CRC curve,273,293,293.2,5.503,,10.014,-0.013918,-5e-06,0,,,4-bromotoluene
+106-42-3,p-Xylene,CRC curve,293,363,293.2,2.2735,,2.314,0.00097221,-3.75e-06,0,,p-Xylene,p-Xylene|p-xylene
+106-43-4,4-Chlorotoluene,CRC curve,293,333,293.2,6.25,,2.0265,0.04006,-8.75e-05,0,,,4-chlorotoluene
+106-44-5,p-Cresol,CRC curve,298,453,298.2,13.05,,70.253,-0.2887,0.00031979,0,,,p-cresol
+106-45-6,4-Methylbenzenethiol,CRC curve,323,358,323.2,4.74,,8.7052,-0.015347,9.5238e-06,0,,,p-toluenethiol
+106-46-7,p-Dichlorobenzene,CRC curve,328,363,328.2,2.3943,,2.6999,-0.00035325,-1.7619e-06,0,,,"1,4-dichlorobenzene"
+106-48-9,4-Chlorophenol,CRC curve,314,453,314.2,11.18,,31.997,-0.094241,8.8392e-05,0,,,4-chlorophenol
+106-49-0,4-Methylaniline,CRC curve,333,403,333.2,5.058,,7.8897,-0.010196,5.119e-06,0,,,p-toluidine
+106-54-7,4-Chlorobenzenethiol,CRC point,,,338.2,3.59,,3.59,0,0,0,,,4-chlorothiophenol
+106-65-0,Dimethyl succinate,CRC curve,293,433,293.2,7.19,,13.551,-0.023109,5.544e-06,0,,,dimethyl succinate
+106-68-3,3-Octanone,CRC point,,,303.2,10.5,,10.5,0,0,0,,,3-octanone
+106-69-4,"1,2,6-Hexanetriol",CRC curve,261,285,285.3,31.5,,261.27,-1.4552,0.0022765,0,,,"1,2,6-hexanetriol"
+106-70-7,Methyl hexanoate,CRC point,,,293.2,4.615,,4.615,0,0,0,,,methyl hexanoate
+106-73-0,Methyl heptanoate,CRC point,,,293.2,4.355,,4.355,0,0,0,,,methyl heptanoate
+106-93-4,"1,2-Dibromoethane",CRC curve,293,313,293.2,4.9612,,6.7142,-0.00598,0,0,,,"1,2-dibromoethane"
+106-94-5,1-Bromopropane,CRC curve,274,328,293.2,8.09,,17.769,-0.032599,0,0,,,1-bromopropane
+106-95-6,3-Bromopropene,CRC point,,,293.2,7,,7,0,0,0,,,allyl bromide
+1067-08-9,3-Ethyl-3-methylpentane,CRC curve,292,324,291.49,1.9869,,2.5983,-0.0028027,2.4195e-06,0,,,3-ethyl-3-methylpentane
+1068-87-7,"2,4-dimethyl-3-ethylpentane",optical estimate,,,293.15,,1.4131,1.996852,0,0,0,,,"2,4-dimethyl-3-ethylpentane"
+1069-53-0,"2,3,5-trimethylhexane",optical estimate,,,293.15,,1.4051,1.974306,0,0,0,,"2,3,5-trimethylhexane","2,3,5-trimethylhexane"
+107-03-9,1-Propanethiol,CRC curve,273,318,288.2,5.937,,11.602,-0.01958,0,0,,,1-propanethiol
+107-04-0,1-Bromo-2-chloroethane,CRC curve,263,363,283.2,7.41,,19.493,-0.059054,5.8036e-05,0,,,1-bromo-2-chloroethane
+107-05-1,3-Chloropropene,CRC point,,,293.2,8.2,,8.2,0,0,0,,,allyl chloride
+107-06-2,"1,2-Dichloroethane",CRC curve,293,343,293.2,10.42,,24.404,-0.047892,0,0,,,"1,2-dichloroethane"
+107-07-3,2-Chloroethanol,CRC point,,,293.2,25.8,,25.8,0,0,0,,,2-chloroethanol
+107-08-4,1-Iodopropane,CRC curve,293,323,293.2,7.07,,13.744,-0.022745,0,0,,,1-Iodopropane
+107-10-8,Propylamine,CRC curve,204,296,296.2,5.08,,17.719,-0.059022,5.478e-05,0,,,propylamine
+107-12-0,Propanenitrile,CRC curve,213,473,293.2,29.7,,82.222,-0.22937,0.00017424,0,,,propanenitrile
+107-13-1,Acrylonitrile,CRC curve,233,413,293.2,33,,111.09,-0.36806,0.00034879,0,,,acrylonitrile
+107-15-3,"1,2-Ethanediamine",CRC curve,273,333,293.2,13.82,,48.922,-0.17021,0.00017262,0,,,ethylenediamine
+107-18-6,Allyl alcohol,CRC curve,213,303,293.2,19.7,,62.714,-0.14771,3.7879e-06,0,,,allyl alcohol
+107-19-7,Propargyl alcohol,CRC curve,213,293,293.2,20.8,,99.895,-0.38911,0.00040776,0,,,propargyl alcohol
+107-31-3,Methyl formate,CRC curve,288,302,288.2,9.2,,19.699,-0.036429,0,0,,,methyl formate
+107-39-1,"2,4,4-Trimethyl-1-pentene",CRC point,,,298.2,2.0908,,2.0908,0,0,0,,,diisobutylene
+107-41-5,"2-Methyl-2,4-pentanediol",CRC curve,203,333,293.2,25.86,,145.31,-0.65285,0.00083503,0,,,hexylene glycol
+107-46-0,Hexamethyldisiloxane,CRC curve,213,313,293.2,2.179,,3.4537,-0.006153,6.1544e-06,0,,,hexamethyldisiloxane
+107-80-2,"1,3-Dibromobutane",CRC curve,293,333,293.2,9.14,,34.031,-0.13254,0.0001625,0,,,"1,3-dibromobutane"
+107-82-4,1-Bromo-3-methylbutane,CRC curve,123,292,291.5,6.33,,27.743,-0.13927,0.00022627,0,,,isoamyl bromide
+107-83-5,2-Methylpentane,CRC curve,273,323,293.2,1.886,,2.0745,0.00050871,-3.9286e-06,0,,2-m-C5,2-Methylpentane|2-m-C5
+107-84-6,1-Chloro-3-methylbutane,CRC curve,171,297,292,6.1,,22.228,-0.093189,0.00012991,0,,,1-chloro-3-methylbutane
+107-87-9,2-Pentanone,CRC curve,204,353,293.2,15.45,,40.893,-0.10423,6.0557e-05,0,,,2-pentanone
+107-88-0,"1,3-Butanediol",CRC curve,278,323,298.2,28.8,,72.883,-0.1477,0,0,,,"1,3-butanediol"
+107-92-6,Butanoic acid,CRC curve,287,403,287.2,2.98,,1.501,0.0050046,0,0,,,butyric acid
+1070-32-2,3-Methyl-1-heptanol,CRC curve,241,316,290.3,2.884,,8.4687,-0.033712,4.9793e-05,0,,,3-methyl-1-heptanol
+1070-71-9,Cyanoacetylene,CRC curve,281,314,291.9,72.3,,918.03,-4.9149,0.0069104,0,,,cyanoacetylene
+1070-83-3,tert-Butylacetic acid,CRC point,,,296.2,2.85,,2.85,0,0,0,,,"3,3-dimethylbutyric acid"
+1070-87-7,"2,2,4,4-tetramethylpentane",optical estimate,,,293.15,,1.4069,1.979368,0,0,0,,,"2,2,4,4-tetramethylpentane"
+1071-26-7,2.2-DM-C7,optical estimate,,,293.15,,1.4016,1.964483,0,0,0,,2.2-DM-C7,"2,2-dimethylheptane|2.2-DM-C7"
+1071-81-4,bineopentyl,optical estimate,,,293.15,,1.4055,1.97543,0,0,0,,,bineopentyl
+1072-05-5,"2,6-Dimethylheptane",CRC point,,,293.2,1.987,,1.987,0,0,0,,2.6-DM-C7,"2.6-DM-C7|heptane, 2,6-dimethyl-"
+1072-16-8,"2,7-Dimethyloctane",NBS curve,293.15,393.15,293.15,1.983,,2.3846155,-0.00137,0,0,,"2,7-dimethyloctane","octane, 2,7-dimethyl-"
+1072-85-1,1-Bromo-2-fluorobenzene,CRC point,,,298.2,4.72,,4.72,0,0,0,,,1-bromo-2-fluorobenzene
+1073-06-9,1-Bromo-3-fluorobenzene,CRC point,,,298.2,4.85,,4.85,0,0,0,,,1-bromo-3-fluorobenzene
+1073-23-0,"2,6-Dimethylpyridine-1-oxide",CRC curve,298,398,298.2,46.11,,227.65,-0.9076,0.0010011,0,,,"2,6-dimethylpyridine n-oxide"
+1077-16-3,Hexylbenzene,CRC point,,,293.2,2.3,,2.3,0,0,0,,nC6-Benzene,1-phenylhexane|nC6-Benzene
+1078-71-3,Heptylbenzene,CRC point,,,293.2,2.26,,2.26,0,0,0,,nC7-Benzene,heptylbenzene|nC7-Benzene
+108-03-2,1-Nitropropane,CRC curve,276,333,288.2,24.7,,94.999,-0.38358,0.0004848,0,,,1-nitropropane
+108-08-7,"2,4-Dimethylpentane",CRC curve,273,323,293.2,1.902,,2.3979,-0.0017436,1.7857e-07,0,,24-DM-C5,"2,4-dimethylpentane|24-DM-C5"
+108-10-1,4-Methyl-2-pentanone,CRC curve,204,373,293.2,13.11,,36.341,-0.097119,6.1896e-05,0,,,4-methyl-2-pentanone
+108-20-3,Diisopropyl ether,CRC point,,,303.2,3.805,,3.805,0,0,0,,,diisopropyl ether
+108-24-7,Acetic anhydride,CRC point,,,293.2,22.45,,22.45,0,0,0,,,acetic anhydride
+108-31-6,Maleic anhydride,CRC point,,,326.2,52.75,,52.75,0,0,0,,,maleic anhydride
+108-32-7,Propylene carbonate,CRC curve,273,333,293,66.14,,159.4,-0.3953,0.00026284,0,,,propylene carbonate
+108-36-1,m-Dibromobenzene,CRC curve,293,353,293.2,4.81,,9.3214,-0.020273,1.6667e-05,0,,,"1,3-dibromobenzene"
+108-38-3,m-Xylene,CRC curve,273,323,293.2,2.359,,2.8421,-0.0010191,-2.1429e-06,0,,m-Xylene,m-Xylene|m-xylene
+108-39-4,m-Cresol,CRC curve,274,463,298.2,12.44,,81.716,-0.35039,0.00039878,0,,,m-cresol
+108-41-8,3-Chlorotoluene,CRC curve,273,323,293.2,5.763,,13.921,-0.037186,3.1786e-05,0,,,3-chlorotoluene
+108-42-9,3-Chloroaniline,CRC point,,,293.2,13.3,,13.3,0,0,0,,,3-chloroaniline
+108-44-1,3-Methylaniline,CRC curve,298,398,298.2,5.816,,13.477,-0.035551,3.3135e-05,0,,,m-toluidine
+108-46-3,Resorcinol,CRC curve,393,463,393.2,13.55,,30.252,-0.056443,3.5578e-05,0,,,resorcinol
+108-47-4,"2,4-Dimethylpyridine",CRC curve,293,333,293.2,9.6,,25.895,-0.0739,6.25e-05,0,,,"2,4-Dimethylpyridine"
+108-48-5,"2,6-Dimethylpyridine",CRC curve,293,333,293.2,7.33,,17.714,-0.03908,1.25e-05,0,,,"2,6-Lutidine"
+108-59-8,Dimethyl malonate,CRC curve,293,433,293.2,9.82,,26.47,-0.076656,6.7888e-05,0,,,dimethyl malonate
+108-64-5,Ethyl 3-methylbutanoate,CRC point,,,293.2,4.71,,4.71,0,0,0,,,ethyl isovalerate
+108-67-8,"1,3,5-Trimethylbenzene",CRC curve,288,358,293.2,2.279,,3.8998,-0.0088072,1.1149e-05,0,,mesitylene,mesitylene
+108-68-9,"3,5-Xylenol",CRC curve,323,453,323.2,9.06,,54.251,-0.21647,0.00023542,0,,,"3,5-Dimethylphenol"
+108-75-8,"2,4,6-Trimethylpyridine",CRC curve,298,358,298.2,7.807,,20.99,-0.057419,4.4286e-05,0,,,"2,4,6-trimethylpyridine"
+108-83-8,"2,6-Dimethyl-4-heptanone",CRC curve,273,393,293.2,9.91,,33.178,-0.1129,0.00011454,0,,,"2,6-dimethyl-4-heptanone"
+108-85-0,Bromocyclohexane,CRC point,,,303.2,8.0026,,8.0026,0,0,0,,,bromocyclohexane
+108-86-1,Bromobenzene,CRC curve,234,333,293.2,5.45,,9.41,-0.012537,-3.1127e-06,0,,,bromobenzene
+108-87-2,Methylcyclohexane,CRC point,,,293.2,2.024,,2.024,0,0,0,,M-cy-C6,M-cy-C6|methylcyclohexane
+108-88-3,Toluene,CRC curve,207,316,296.35,2.379,,3.2584,-0.003441,1.5937e-06,0,,toluene,toluene
+108-89-4,4-Methylpyridine,CRC curve,274,333,293,12.2,,33.765,-0.10113,9.386e-05,0,,,4-methylpyridine
+108-90-7,Chlorobenzene,CRC curve,293,430,293.2,5.6895,,19.471,-0.070786,8.2466e-05,0,,,chlorobenzene
+108-91-8,Cyclohexylamine,CRC point,,,293.2,4.547,,4.547,0,0,0,,,cyclohexylamine
+108-93-0,Cyclohexanol,CRC curve,293,423,293.2,16.4,,101.73,-0.43072,0.00047926,0,,,cyclohexanol
+108-94-1,Cyclohexanone,CRC curve,253,423,293,16.1,,41.577,-0.11463,9.2454e-05,0,,,cyclohexanone
+108-95-2,Phenol,CRC curve,303,433,303.2,12.4,,63.391,-0.24988,0.0002693,0,,,phenol
+108-98-5,Benzenethiol,CRC curve,303,358,303.2,4.26,,5.7155,-0.0070336,7.3617e-06,0,,,benzenethiol
+108-99-6,3-Methylpyridine,CRC curve,303,333,303,11.1,,196.43,-1.1167,0.0016667,0,,,3-methylpyridine
+109-04-6,2-Bromopyridine,CRC curve,298,398,298.2,23.18,,73.391,-0.23678,0.0002293,0,,,2-bromopyridine
+109-06-8,2-Methylpyridine,CRC curve,293,333,293.2,10.18,,34.56,-0.1198,0.000125,0,,,2-methylpyridine
+109-09-1,2-Chloropyridine,CRC curve,298,398,298.2,27.32,,98.702,-0.34237,0.00034502,0,,,2-chloropyridine
+109-21-7,Butyl butanoate,CRC curve,298,318,298.2,4.39,,7.9684,-0.012,1.5266e-14,0,,,butyl butyrate
+109-43-3,Dibutyl sebacate,CRC point,,,293.2,4.54,,4.54,0,0,0,,,dibutyl sebacate
+109-52-4,Pentanoic acid,CRC curve,250,344,294.4,2.661,,3.3491,-0.0075156,1.782e-05,0,,,valeric acid
+109-53-5,Isobutyl vinyl ether,CRC curve,293,323,293.2,3.34,,4.806,-0.005,-4.1495e-15,0,,,isobutyl vinyl ether
+109-60-4,Propyl acetate,CRC curve,253,353,293.2,5.62,,17.677,-0.061404,6.9196e-05,0,,,propyl acetate
+109-61-5,Propyl chlorocarbonate,CRC point,,,293.2,11.2,,11.2,0,0,0,,,propyl chloroformate
+109-64-8,"1,3-Dibromopropane",CRC curve,293,368,293.2,9.482,,29.193,-0.09445,9.28e-05,0,,,"1,3-dibromopropane"
+109-65-9,1-Bromobutane,CRC curve,183,363,283.2,7.315,,22.542,-0.079306,8.9867e-05,0,,,1-bromobutane
+109-67-1,1-Pentene,CRC curve,273,293,293.2,2.011,,-1.1438,0.02542,-5e-05,0,,1-pentene,1-pentene
+109-69-3,1-Chlorobutane,CRC curve,273,323,293.2,7.276,,13.565,-0.010161,-3.875e-05,0,,,1-chlorobutane
+109-73-9,Butylamine,CRC curve,223,333,293.2,4.71,,13.322,-0.044176,5.025e-05,0,,,butylamine
+109-74-0,Butanenitrile,CRC curve,293,333,293.2,24.83,,53.884,-0.099257,0,0,,,butyronitrile
+109-79-5,1-Butanethiol,CRC curve,273,318,288.2,5.204,,11.201,-0.020767,0,0,,,1-butanethiol
+109-80-8,"1,3-Propanedithiol",CRC curve,303,343,303.2,8.11,,6.6607,0.03131,-8.75e-05,0,,,"1,3-propanedithiol"
+109-86-4,2-Methoxyethanol,CRC curve,254,318,298.2,17.2,,118.03,-0.58,0.00081001,0,,,2-methoxyethanol
+109-87-5,Dimethoxymethane,CRC curve,171,293,293.2,2.644,,2.5877,-0.00093019,3.8472e-06,0,,,dimethoxymethane
+109-89-7,Diethylamine,CRC curve,243,323,293.2,3.68,,26.462,-0.1375,0.00020373,0,,,diethylamine
+109-90-0,Ethyl isocyanate,CRC point,,,293.2,19.7,,19.7,0,0,0,,,ethyl isocyanate
+109-93-3,Divinyl ether,CRC point,,,288.2,3.94,,3.94,0,0,0,,,vinyl ether
+109-94-4,Ethyl formate,CRC curve,288,318,288.2,8.57,,15.884,-0.025333,0,0,,,ethyl formate
+109-97-7,Pyrrole,CRC curve,293,357,293,8,,12.672,-0.014075,-6.2671e-06,0,,,pyrrole
+109-99-9,Tetrahydrofuran,CRC curve,224,295,295.2,7.52,,30.739,-0.12946,0.00017195,0,,,tetrahydrofuran
+110-00-9,Furan,CRC curve,188,277,298.2,2.94,,1.3636,0.012864,-2.2701e-05,0,,,furan
+110-02-1,Thiophene,CRC curve,253,293,293.2,2.739,,3.2941,-0.0019019,0,0,,,thiophene
+110-12-3,5-Methyl-2-hexanone,CRC curve,293,333,293.2,13.53,,52.353,-0.17695,0.00015195,0,,,5-methyl-2-hexanone
+110-19-0,Isobutyl acetate,CRC curve,273,323,293.2,5.068,,14.323,-0.046048,4.9286e-05,0,,,isobutyl acetate
+110-38-3,Ethyl decanoate,CRC curve,293,353,293.2,3.75,,7.0969,-0.01508,1.25e-05,0,,,ethyl caprate
+110-40-7,Diethyl sebacate,CRC curve,303,313,303.2,4.995,,39.143,-0.20965,0.00032,0,,,diethyl sebacate
+110-43-0,2-Heptanone,CRC curve,253,413,293.2,11.95,,38.348,-0.12531,0.00012005,0,,,2-heptanone
+110-45-2,Isopentyl formate,CRC curve,288,323,288.2,5.44,,29.257,-0.14028,0.0002,0,,,isopentyl formate
+110-52-1,"1,4-Dibromobutane",CRC curve,303,333,303.2,8.68,,20.944,-0.05562,5e-05,0,,,"1,4-dibromobutane"
+110-53-2,1-Bromopentane,CRC curve,183,328,299.2,6.31,,20.954,-0.078743,9.8908e-05,0,,,1-bromopentane
+110-56-5,"1,4-Dichlorobutane",CRC curve,308,338,308.2,9.3,,5.9766,0.0493,-0.000125,0,,,"1,4-dichlorobutane"
+110-58-7,Pentylamine,CRC curve,223,353,293.2,4.27,,11.274,-0.034965,3.7706e-05,0,,,amylamine
+110-59-8,Pentanenitrile,CRC curve,183,333,293.2,20.04,,55.793,-0.1575,0.00012432,0,,,valeronitrile
+110-61-2,Succinonitrile,CRC curve,236,351,298.2,62.6,,177.24,-0.54654,0.00054046,0,,,succinonitrile
+110-62-3,Pentanal,CRC point,,,293.2,10,,10,0,0,0,,,pentanal
+110-63-4,"1,4-Butanediol",CRC curve,288,328,298.2,31.9,,130.79,-0.46985,0.0004632,0,,,"1,4-butanediol"
+110-66-7,1-Pentanethiol,CRC curve,273,333,293.2,4.847,,7.1131,-0.0030228,-1.6414e-05,0,,,1-pentanethiol
+110-71-4,"1,2-Dimethoxyethane",CRC curve,256,318,296.7,7.3,,48.832,-0.24218,0.00034413,0,,,"1,2-dimethoxyethane"
+110-74-7,Propyl formate,CRC point,,,303.2,6.92,,6.92,0,0,0,,,propyl formate
+110-80-5,2-Ethoxyethanol,CRC point,,,298.2,13.38,,13.38,0,0,0,,,2-ethoxyethanol
+110-82-7,Cyclohexane,CRC curve,283,333,293.2,2.0243,,2.4293,-0.0012095,-5.8741e-07,0,,c-hexane,c-hexane|cyclohexane
+110-83-8,Cyclohexene,CRC curve,141,313,293.2,2.2176,,3.0598,-0.0039841,3.7554e-06,0,,cyclohexene,cyclohexene
+110-85-0,Piperazine,canonical,,,298.15,,,,,,,Piperazine,,piperazine
+110-86-1,Pyridine,CRC curve,293,323,293.2,13.26,,43.991,-0.1515,0.00015925,0,,,pyridine
+110-88-3,"1,3,5-Trioxane",CRC point,,,338.2,15.55,,15.55,0,0,0,,,"1,3,5-Trioxane"
+110-89-4,Piperidine,CRC curve,293,333,293,4.33,,8.2317,-0.011229,-7.1429e-06,0,,,piperidine
+110-91-8,Morpholine,CRC point,,,298.2,7.42,,7.42,0,0,0,,,morpholine
+111-01-3,"2,6,10,15,19,23-Hexamethyltetracosane",CRC point,,,373.2,1.9106,,1.9106,0,0,0,,,squalane
+111-11-5,Methyl octanoate,CRC point,,,293.2,4.101,,4.101,0,0,0,,,methyl octanoate
+111-13-7,2-Octanone,CRC curve,293,333,293.2,9.51,,-16.219,0.18799,-0.00034156,0,,,2-octanone
+111-14-8,Heptanoic acid,CRC curve,288,423,288.2,3.04,,3.6423,-0.0031996,3.9362e-06,0,,,heptanoic acid
+111-15-9,2-Ethoxyethyl acetate,CRC curve,303,323,303.2,7.567,,23.29,-0.071566,6.5e-05,0,,,2-ethoxyethyl acetate
+111-24-0,"1,5-Dibromopentane",CRC curve,303,333,303.2,9.14,,38.192,-0.15648,0.0002,0,,,"1,5-dibromopentane"
+111-25-1,1-Bromohexane,CRC curve,274,328,298.2,5.82,,15.233,-0.044385,4.3039e-05,0,,,1-bromohexane
+111-26-2,Hexylamine,CRC curve,253,373,293.2,4.08,,8.0244,-0.016627,1.0874e-05,0,,,hexylamine
+111-27-3,1-Hexanol,CRC curve,233,513,293.2,13.03,,62.744,-0.24214,0.00024704,0,,,1-hexanol
+111-29-5,"1,5-Pentanediol",CRC curve,243,343,293.2,26.2,,118.58,-0.4592,0.00049341,0,,,"1,5-pentanediol"
+111-31-9,1-Hexanethiol,CRC curve,273,333,293.2,4.436,,11.774,-0.037298,4.1875e-05,0,,,1-hexanethiol
+111-40-0,Bis(2-aminoethyl)amine,CRC curve,213,333,293.2,12.62,,57.84,-0.23873,0.00028841,0,,,diethylenetriamine
+111-42-2,Diethanolamine,canonical,,,293.2,25.75,,,,,,DEA,,diethanolamine
+111-43-3,Dipropyl ether,CRC curve,161,297,297,3.38,,14.6,-0.07267,0.00011742,0,,,propyl ether
+111-44-4,Bis(2-chloroethyl) ether,CRC point,,,293.2,21.2,,21.2,0,0,0,,,bis(2-chloroethyl) ether
+111-46-6,Diethylene glycol,canonical,,,293.2,31.82,,,,,,DEG,,diethylene glycol
+111-48-8,Bis(2-hydroxyethyl) sulfide,CRC curve,253,333,293.2,28.61,,131.28,-0.52719,0.00060465,0,,,thiodiglycol
+111-55-7,"1,2-Ethanediol, diacetate",CRC curve,223,290,290.2,7.7,,25.093,-0.095171,0.00012224,0,,,glycol diacetate
+111-61-5,Ethyl stearate,CRC curve,331,440,313.2,2.958,,7.093,-0.019081,1.9555e-05,0,,,ethyl stearate
+111-62-6,Ethyl cis-9-octadecenoate,CRC curve,301,423,301.2,3.17,,5.7033,-0.011223,9.3447e-06,0,,,ethyl oleate
+111-65-9,Octane,CRC curve,233,393,293.2,1.948,,2.259,-0.00084212,-7.5758e-07,0,,n-octane,n-octane|octane
+111-66-0,1-Octene,CRC curve,273,323,293.2,2.113,,2.4348,0.000342,-5e-06,0,,,1-octene
+111-68-2,Heptylamine,CRC curve,253,373,293.2,3.81,,8.7794,-0.024363,2.5325e-05,0,,,heptylamine
+111-70-6,1-Heptanol,CRC curve,239,513,293.2,11.75,,60.662,-0.24049,0.00025155,0,,,1-heptanol
+111-71-7,Heptanal,CRC point,,,295.2,9.07,,9.07,0,0,0,,,heptanal
+111-82-0,Methyl dodecanoate,CRC point,,,293.2,3.539,,3.539,0,0,0,,,methyl laurate
+111-83-1,1-Bromooctane,CRC curve,283,353,293.2,5.0957,,12.404,-0.03505,3.4542e-05,0,,,1-bromooctane
+111-84-2,Nonane,CRC curve,253,393,293.2,1.9722,,2.3894,-0.001483,1.4881e-07,0,,n-nonane,n-nonane|nonane
+111-85-3,1-Chlorooctane,CRC curve,274,328,298.2,5.05,,11.346,-0.02512,1.345e-05,0,,,1-chlorooctane
+111-86-4,Octylamine,CRC curve,273,373,293.2,3.58,,7.7931,-0.020015,1.9347e-05,0,,,octylamine
+111-87-5,1-Octanol,CRC curve,258,513,293.2,10.3,,51.647,-0.20371,0.0002132,0,,,1-octanol
+111-88-6,1-Octanethiol,CRC curve,273,333,293.2,3.949,,6.3667,-0.008792,1.875e-06,0,,,1-octanethiol
+111-92-2,Dibutylamine,CRC curve,243,323,293.2,2.765,,5.2504,-0.010538,7.1485e-06,0,,,dibutylamine
+111-96-6,Diethylene glycol dimethyl ether,CRC curve,298,333,298.2,7.23,,28.291,-0.11236,0.00014,0,,,diglyme
+1112-39-6,Dimethoxydimethylsilane,CRC point,,,298.2,3.663,,3.663,0,0,0,,,dimethoxydimethylsilane
+1116-61-6,Tripropylborane,CRC point,,,293.2,2.026,,2.026,0,0,0,,,tripropylborane
+1119-40-0,Dimethyl glutarate,CRC curve,293,433,293.2,7.87,,20.697,-0.057794,4.8405e-05,0,,,dimethyl glutarate
+1119-49-9,N-Butylacetamide,CRC curve,253,493,293.2,104,,707.39,-3.7369,0.0071585,-4.8716e-06,,,n-butylacetamide
+112-05-0,Nonanoic acid,CRC curve,295,365,294.9,2.475,,2.5039,0.00067274,-2.418e-06,0,,,nonanoic acid
+112-06-1,Heptyl acetate,CRC point,,,293.2,4.2,,4.2,0,0,0,,,heptyl acetate
+112-12-9,2-Undecanone,CRC point,,,285.3,8.3,,8.3,0,0,0,,,2-undecanone
+112-14-1,Octyl acetate,CRC curve,288,323,288.2,4.18,,-3.4691,0.058106,-0.00010952,0,,,octyl acetate
+112-17-4,Decyl acetate,CRC point,,,293.2,3.75,,3.75,0,0,0,,,decyl acetate
+112-20-9,Nonylamine,CRC curve,293,373,293.2,3.42,,5.3575,-0.0071982,1.9481e-06,0,,,nonylamine
+112-24-3,"N,N'-Bis(2-aminoethyl)-1,2-ethanediamine",CRC curve,213,333,293.2,10.76,,50.699,-0.2173,0.00027582,0,,,triethylenetetramine
+112-27-6,Triethylene glycol,canonical,,,293.2,23.69,,,,,,TEG,,triethylene glycol
+112-29-8,1-Bromodecane,CRC curve,274,328,298.2,4.44,,11.202,-0.033491,3.6314e-05,0,,,1-bromodecane
+112-30-1,1-Decanol,CRC curve,293,343,293.2,7.93,,47.195,-0.2074,0.00024942,0,,,1-decanol
+112-39-0,Methyl palmitate,CRC point,,,313.2,3.124,,3.124,0,0,0,,,methyl palmitate
+112-40-3,Dodecane,CRC curve,283,363,293.2,2.012,,2.3697,-0.00122,-3.6375e-17,0,,nC12,dodecane|nC12
+112-41-4,1-Dodecene,CRC curve,273,323,293.2,2.152,,2.2581,0.0011106,-5e-06,0,,,1-dodecene
+112-42-5,1-Undecanol,CRC point,,,313.2,5.98,,5.98,0,0,0,,,1-undecanol
+112-49-2,Triethylene glycol dimethyl ether,CRC point,,,298.2,7.62,,7.62,0,0,0,,,triglyme
+112-52-7,1-Chlorododecane,CRC curve,274,328,298.2,4.17,,10.002,-0.027798,2.7559e-05,0,,,lauryl chloride
+112-53-8,1-Dodecanol,CRC curve,303,358,303.2,5.82,,18.518,-0.044859,9.99e-06,0,,,1-dodecanol
+112-57-2,Tetraethylenepentamine,CRC curve,213,333,293.2,9.4,,40.553,-0.16681,0.00020659,0,,,tetraethylenepentamine
+112-60-7,Tetraethylene glycol,CRC curve,253,333,293.2,20.44,,83.547,-0.31691,0.00034689,0,,,tetraethylene glycol
+112-61-8,Methyl stearate,CRC point,,,313.2,3.021,,3.021,0,0,0,,,methyl stearate
+112-62-9,Methyl oleate,CRC point,,,293.2,3.211,,3.211,0,0,0,,,methyl oleate
+112-63-0,Methyl linoleate,CRC point,,,293.2,3.466,,3.466,0,0,0,,,methyl linoleate
+112-66-3,Dodecyl acetate,CRC point,,,293.2,3.6,,3.6,0,0,0,,,dodecyl acetate
+112-70-9,1-Tridecanol,CRC point,,,333.2,4.02,,4.02,0,0,0,,,1-tridecanol
+112-71-0,1-Bromotetradecane,CRC curve,274,328,293.2,3.84,,10.058,-0.033905,4.3528e-05,0,,,1-bromotetradecane
+112-72-1,1-Tetradecanol,CRC curve,318,358,318.2,4.42,,12.272,-0.024667,-1.3168e-14,0,,,1-tetradecanol
+112-80-1,cis-9-Octadecenoic acid,CRC curve,275,368,293.2,2.336,,2.5385,-0.00069448,0,0,,,oleic acid
+112-82-3,1-Bromohexadecane,CRC curve,298,328,298.2,3.68,,5.8668,-0.0073333,-5.2666e-15,0,,,1-bromohexadecane
+112-89-0,1-Bromooctadecane,CRC curve,303,332,303.35,3.53,,4.679,-0.0030355,-2.4798e-06,0,,,1-bromooctadecane
+112-92-5,1-Octadecanol,CRC curve,333,363,333.2,3.38,,7.3784,-0.012,-2.2871e-14,0,,,1-octadecanol
+1120-21-4,Undecane,CRC curve,283,363,293.2,1.9972,,2.3637,-0.00125,-8.5869e-17,0,,nC11,nC11|undecane
+1122-83-4,N-Sulfinylaniline,CRC point,,,298.2,6.97,,6.97,0,0,0,,,n-thionylaniline
+1123-84-8,"2,5-Dichlorostyrene",CRC point,,,298.2,2.58,,2.58,0,0,0,,,"2,5-dichlorostyrene"
+1126-79-0,Butyl phenyl ether,CRC point,,,293.2,3.734,,3.734,0,0,0,,,butoxybenzene
+1131-60-8,4-Cyclohexylphenol,CRC point,,,404.2,4.42,,4.42,0,0,0,,,4-cyclohexylphenol
+115-17-3,Tribromoacetaldehyde,CRC point,,,293.2,7.6,,7.6,0,0,0,,,tribromoacetaldehyde
+116-16-5,Hexachloroacetone,CRC curve,269,303,291.9,3.925,,7.6423,-0.015838,1.0618e-05,0,,,hexachloroacetone
+117-84-0,Dioctyl phthalate,CRC point,,,293.2,5.22,,5.22,0,0,0,,,dioctyl phthalate
+1174-72-7,Phenyl silicate,CRC point,,,333.2,3.4915,,3.4915,0,0,0,,,tetraphenoxysilane
+118-55-8,Phenyl salicylate,CRC curve,290,358,290.2,6.92,,26.545,-0.1118,0.0001522,0,,,phenyl salicylate
+118-61-6,Ethyl salicylate,CRC curve,225,321,308.2,8.48,,18.91,-0.035623,4.6529e-06,0,,,ethyl salicylate
+118-69-4,"2,6-Dichlorotoluene",CRC point,,,301.2,3.36,,3.36,0,0,0,,,"2,6-dichlorotoluene"
+1185-33-7,"2,2-Dimethyl-1-butanol",CRC curve,243,393,293.2,10.5,,140.54,-0.72925,0.00097821,0,,,"2,2-dimethylbutan-1-ol"
+1185-55-3,Trimethoxymethylsilane,CRC point,,,298.2,4.9,,4.9,0,0,0,,,methyltrimethoxysilane
+1186-53-4,"2,2,3,4-tetramethylpentane",optical estimate,,,293.15,,1.4147,2.001376,0,0,0,,,"2,2,3,4-tetramethylpentane"
+1187-03-7,Tetraethylurea,CRC curve,205,411,296.8,14.29,,52.82,-0.1879,0.0001958,0,,,tetraethylurea
+1187-58-2,N-Methylpropanamide,CRC point,,,293.2,170,,170,0,0,0,,,n-methylpropionamide
+119-36-8,Methyl salicylate,CRC curve,223,398,314.4,8.8,,20.501,-0.039045,6.8298e-06,0,,,methyl salicylate
+119-42-6,2-Cyclohexylphenol,CRC point,,,328.2,3.97,,3.97,0,0,0,,,2-cyclohexylphenol
+119-61-9,Benzophenone,CRC curve,300,420,300.2,12.62,,34.13,-0.10249,0.00010268,0,,,benzophenone
+119-64-2,"1,2,3,4-Tetrahydronaphthalene",CRC curve,298,343,298.2,2.771,,2.9172,0.0012832,-5.9453e-06,0,,,"1,2,3,4-tetrahydronaphthalene"
+119-65-3,Isoquinoline,CRC curve,298,323,298.2,11,,144.12,-0.79935,0.0011839,0,,,isoquinoline
+1190-63-2,Hexadecyl stearate,CRC point,,,333.2,2.61,,2.61,0,0,0,,,cetyl stearate
+1190-83-6,"2,2,6-trimethylheptane",optical estimate,,,293.15,,1.4078,1.981901,0,0,0,,,"2,2,6-trimethylheptane"
+1191-95-3,Cyclobutanone,CRC curve,220,317,298.2,14.27,,43.974,-0.15712,0.00019264,0,,,cyclobutanone
+1191-96-4,Ethylcyclopropane,CRC point,,,293.2,1.933,,1.933,0,0,0,,,ethylcyclopropane
+1192-18-3,"cis-1,2-dimethylcyclopentane",optical estimate,,,293.15,,1.4222,2.022653,0,0,0,,,"cis-1,2-dimethylcyclopentane"
+120-12-7,Anthracene,CRC curve,502,516,502,2.649,,20.571,-0.069169,6.6667e-05,0,,,anthracene
+120-50-3,Isobutyl benzoate,CRC point,,,291.2,5.39,,5.39,0,0,0,,,isobutyl benzoate
+120-51-4,Benzyl benzoate,CRC curve,303,358,303.2,5.26,,7.6856,-0.008,-8.0361e-16,0,,,benzyl benzoate
+120-80-9,Pyrocatechol,CRC curve,388,463,388.2,17.57,,74.93,-0.22142,0.00018919,0,,,catechol
+120-92-3,Cyclopentanone,CRC curve,219,298,298.2,13.58,,24.083,-0.030286,-1.6802e-05,0,,,cyclopentanone
+120-94-5,N-Methylpyrrolidine,CRC point,,,298.2,32.2,,32.2,0,0,0,,,n-methylpyrrolidine
+12057-92-0,Manganese(VII) oxide,CRC curve,283,312,293.2,3.28,,3.7655,-0.0016463,0,0,,,dimanganese heptaoxide
+121-43-7,Trimethyl borate,CRC point,,,293.2,2.2762,,2.2762,0,0,0,,,trimethyl borate
+121-44-8,Triethylamine,CRC curve,233,323,293.2,2.418,,2.9205,-0.0014007,-1.3469e-06,0,,,triethylamine
+121-69-7,"N,N-Dimethylaniline",CRC curve,289,453,298.2,4.9,,8.4052,-0.013549,6.2835e-06,0,,,"n,n-dimethylaniline"
+121-73-3,1-Chloro-3-nitrobenzene,CRC curve,323,433,323.2,20.9,,77.193,-0.25118,0.00023798,0,,,1-chloro-3-nitrobenzene
+122-03-2,4-Isopropylbenzaldehyde,CRC point,,,288.2,10.68,,10.68,0,0,0,,,cuminaldehyde
+122-32-7,Glycerol trioleate,CRC point,,,293.2,3.109,,3.109,0,0,0,,,triolein
+122-39-4,Diphenylamine,CRC point,,,323.2,3.73,,3.73,0,0,0,,,diphenylamine
+122-51-0,Triethoxymethane,CRC point,,,293.2,4.779,,4.779,0,0,0,,,triethyl orthoformate
+122-63-4,Benzyl propanoate,CRC curve,303,358,303,5.11,,4.2301,0.013962,-3.6426e-05,0,,,benzyl propionate
+122-79-2,Phenyl acetate,CRC curve,298,404,298.2,5.403,,11.327,-0.026707,2.2938e-05,0,,,phenyl acetate
+122-97-4,Benzenepropanol,CRC curve,213,303,293.2,11.97,,94.482,-0.4554,0.00059307,0,,,benzenepropanol
+123-11-5,4-Methoxybenzaldehyde,CRC point,,,303.2,22,,22,0,0,0,,,4-methoxybenzaldehyde
+123-19-3,4-Heptanone,CRC curve,253,393,293.2,12.6,,41.52,-0.13839,0.00013497,0,,,4-heptanone
+123-25-1,Diethyl succinate,CRC curve,293,343,293.2,6.098,,8.0213,0.001181,-2.64e-05,0,,,diethyl succinate
+123-32-0,"2,5-Dimethylpyrazine",CRC point,,,293.2,2.436,,2.436,0,0,0,,,"2,5-dimethylpyrazine"
+123-35-3,-Myrcene,CRC point,,,298.2,2.3,,2.3,0,0,0,,,myrcene
+123-38-6,Propanal,CRC point,,,290.2,18.5,,18.5,0,0,0,,,propionaldehyde
+123-39-7,N-Methylformamide,CRC curve,276,353,293.2,189,,1038.3,-4.3165,0.0048398,0,,,n-methylformamide
+123-42-2,Diacetone alcohol,CRC point,,,298.2,18.2,,18.2,0,0,0,,,diacetone alcohol
+123-51-3,3-Methyl-1-butanol,CRC curve,173,513,293.2,15.63,,79.733,-0.31272,0.00032014,0,,,3-methyl-1-butanol
+123-54-6,"2,4-Pentanedione",CRC point,,,303.2,26.524,,26.524,0,0,0,,,"2,4-pentanedione"
+123-62-6,Propanoic anhydride,CRC point,,,293.2,18.3,,18.3,0,0,0,,,propionic anhydride
+123-66-0,Ethyl hexanoate,CRC curve,253,353,293.2,4.45,,11.007,-0.0328,3.5714e-05,0,,,ethyl caproate
+123-72-8,Butanal,CRC point,,,298.2,13.45,,13.45,0,0,0,,,butyraldehyde
+123-75-1,Pyrrolidine,CRC curve,274,333,293,8.3,,38.191,-0.15462,0.00017941,0,,,pyrrolidine
+123-86-4,Butyl acetate,CRC curve,253,353,293.2,5.07,,13.825,-0.043994,4.8214e-05,0,,,butyl acetate
+123-91-1,"1,4-Dioxane",CRC curve,293,313,293.2,2.2189,,2.7299,-0.001744,0,0,,,"1,4-dioxane"
+123-92-2,Isopentyl acetate,CRC point,,,293.2,4.72,,4.72,0,0,0,,,isoamyl acetate
+123-95-5,Butyl stearate,CRC curve,298,343,298.2,3.12,,73.894,-0.46261,0.000755,0,,,butyl stearate
+124-06-1,Ethyl myristate,CRC curve,293,353,293.2,3.5,,5.2642,-0.006,-4.7358e-16,0,,,ethyl myristate
+124-07-2,Octanoic acid,CRC curve,288,423,288.2,2.85,,2.9391,-0.00038721,0,0,,,octanoic acid
+124-10-7,Methyl tetradecanoate,CRC point,,,293.2,3.352,,3.352,0,0,0,,,methyl tetradecanoate
+124-11-8,1-Nonene,CRC curve,273,323,293.2,2.18,,2.271,0.0015797,-6.4286e-06,0,,,1-nonene
+124-12-9,Octanenitrile,CRC point,,,293.2,13.9,,13.9,0,0,0,,,octanenitrile
+124-18-5,Decane,CRC curve,253,393,293.2,1.9853,,2.4054,-0.0015445,4.4643e-07,0,,nC10,decane|nC10
+124-22-1,Dodecylamine,CRC curve,303,373,303.2,3.07,,2.7999,0.004481,-1.1905e-05,0,,,dodecylamine
+124-30-1,Octadecylamine,CRC point,,,326.35,2.67,,2.67,0,0,0,,,octadecylamine
+124-63-0,Methanesulfonyl chloride,CRC curve,293,373,293.2,34,,103.84,-0.33838,0.00034156,0,,,methanesulfonyl chloride
+124-73-2,"1,2-Dibromotetrafluoroethane",CRC point,,,298.2,2.34,,2.34,0,0,0,,,"1,2-dibromotetrafluoroethane"
+126-73-8,Tributyl phosphate,CRC curve,293,373,293.2,8.34,,26.304,-0.08848,9.2857e-05,0,,,tributyl phosphate
+126-99-8,"2-Chloro-1,3-butadiene",CRC point,,,293.2,4.914,,4.914,0,0,0,,,chloroprene
+127-18-4,Tetrachloroethene,CRC point,,,303.2,2.268,,2.268,0,0,0,,,tetrachloroethylene
+127-19-5,"N,N-Dimethylacetamide",CRC curve,294,433,294.2,38.85,,154.2,-0.57506,0.00061911,0,,,"n,n-dimethylacetamide"
+127-63-9,Diphenyl sulfone,CRC point,,,406.2,21.1,,21.1,0,0,0,,,diphenyl sulfone
+127-91-3,-Pinene,CRC point,,,298.2,2.497,,2.497,0,0,0,,,beta-pinene
+131-11-3,Dimethyl phthalate,CRC point,,,293.2,8.66,,8.66,0,0,0,,,dimethyl phthalate
+131-18-0,Dipentyl phthalate,CRC point,,,293.2,6,,6,0,0,0,,,dipentyl phthalate
+13151-34-3,3-methyldecane,optical estimate,,,293.15,,1.4177,2.009873,0,0,0,,,3-methyldecane
+132-64-9,Dibenzofuran,CRC point,,,373.2,3,,3,0,0,0,,,dibenzofuran
+13313-91-2,Propyl trichloroacetate,CRC point,,,298.2,8.32,,8.32,0,0,0,,,n-propyl trichloroacetate
+134-20-3,Methyl 2-aminobenzoate,CRC point,,,298.2,21.9,,21.9,0,0,0,,,methyl anthranilate
+134-32-7,1-Naphthylamine,CRC curve,333,453,333.2,5.2,,10.577,-0.022114,1.7857e-05,0,,,1-naphthylamine
+134-81-6,Benzil,CRC curve,368,393,368.2,13.04,,-23.599,0.22715,-0.00034667,0,,,benzil
+13450-92-5,Germanium(IV) bromide,CRC curve,300,316,299.9,2.955,,3.445,-0.0016083,0,0,,,germanium tetrabromide
+13463-30-4,Lead(IV) chloride,CRC point,,,293.2,2.78,,2.78,0,0,0,,,tetrachloroplumbane
+13463-40-6,Iron pentacarbonyl,CRC point,,,293.2,2.602,,2.602,0,0,0,,,iron(0) carbonyl
+13475-79-1,"2,4-dimethyl-3-isopropylpentane",optical estimate,,,293.15,,1.4246,2.029485,0,0,0,,,"2,4-dimethyl-3-isopropylpentane"
+13475-81-5,"2,2,3,3-tetramethylhexane",optical estimate,,,293.15,,1.4282,2.039755,0,0,0,,,"2,2,3,3-tetramethylhexane"
+13475-82-6,"2,2,4,6,6-pentamethylheptane",optical estimate,,,293.15,,1.444,2.085136,0,0,0,,,"2,2,4,6,6-pentamethylheptane"
+135-01-3,o-Diethylbenzene,CRC point,,,293.2,2.594,,2.594,0,0,0,,"1,2-diethylbenzene","1,2-diethylbenzene"
+135-19-3,2-Naphthol,CRC curve,413,453,413,4.95,,9.2865,-0.0105,4.2501e-16,0,,,2-naphthol
+136-60-7,Butyl benzoate,CRC curve,303,358,303.2,5.52,,7.7854,-0.0034972,-1.3149e-05,0,,,butyl benzoate
+13693-09-9,Xenon hexafluoride,CRC point,,,328.2,4.1,,4.1,0,0,0,,,xenon hexafluoride
+139-66-2,Diphenyl sulfide,CRC point,,,298.2,5.43,,5.43,0,0,0,,,diphenyl sulfide
+140-11-4,Benzyl acetate,CRC curve,303,358,303.2,5.34,,11.727,-0.030869,3.234e-05,0,,,benzyl acetate
+140-29-4,Benzeneacetonitrile,CRC curve,299,343,299.2,17.87,,82.175,-0.37416,0.0005322,0,,,phenylacetonitrile
+140-88-5,Ethyl acrylate,CRC curve,303,343,303.2,6.05,,47.827,-0.24394,0.00035,0,,,ethyl acrylate
+141-04-8,Diisobutyl hexanedioate,CRC point,,,293.2,5.19,,5.19,0,0,0,,,diisobutyl adipate
+141-05-9,Diethyl maleate,CRC curve,298,343,298.2,7.56,,13.953,-0.021969,1.7817e-06,0,,,diethyl maleate
+141-06-0,Propyl pentanoate,CRC point,,,292.2,4,,4,0,0,0,,,propyl valerate
+141-28-6,Diethyl hexanedioate,CRC curve,293,343,293.2,6.109,,14.824,-0.040749,3.76e-05,0,,,diethyl adipate
+141-32-2,Butyl acrylate,CRC curve,301,343,301.2,5.25,,38.296,-0.19109,0.00027006,0,,,butyl acrylate
+141-43-5,Ethanolamine,canonical,,,293.2,31.94,,,,,,MEA,,ethanolamine
+141-62-8,Decamethyltetrasiloxane,CRC point,,,293.2,2.37,,2.37,0,0,0,,,decamethyltetrasiloxane
+141-78-6,Ethyl acetate,CRC curve,293,433,293.2,6.0814,,15.646,-0.044066,3.9137e-05,0,,,ethyl acetate
+141-79-7,Mesityl oxide,CRC point,,,273.2,15.6,,15.6,0,0,0,,,mesityl oxide
+141-93-5,m-Diethylbenzene,CRC point,,,293.2,2.369,,2.369,0,0,0,,m-diethylbenzene,m-diethylbenzene
+141-97-9,Ethyl acetoacetate,CRC point,,,293.2,14,,14,0,0,0,,,ethyl acetoacetate
+142-28-9,"1,3-Dichloropropane",CRC curve,303,333,303.2,10.27,,21.609,-0.037333,0,0,,,"1,3-dichloropropane"
+142-29-0,Cyclopentene,CRC curve,171,319,295,2.083,,2.8177,-0.0027597,8.9346e-07,0,,cyclopentene,cyclopentene
+142-62-1,Hexanoic acid,CRC curve,298,433,298.2,2.6,,2.173,0.001484,-1.6526e-07,0,,,hexanoic acid
+142-68-7,Tetrahydropyran,CRC curve,234,333,293.2,5.66,,19.793,-0.076071,9.4852e-05,0,,,tetrahydropyran
+142-77-8,Butyl oleate,CRC point,,,298.2,4,,4,0,0,0,,,butyl octadec-9-enoate
+142-82-5,Heptane,CRC curve,273,373,293.2,1.9209,,2.474,-0.0022577,1.2428e-06,0,,n-heptane,heptane|n-heptane
+142-84-7,Dipropylamine,CRC curve,243,323,293.2,2.923,,11.376,-0.049796,7.1792e-05,0,,,dipropylamine
+142-92-7,Hexyl acetate,CRC point,,,293.2,4.42,,4.42,0,0,0,,,hexyl acetate
+142-96-1,Dibutyl ether,CRC curve,293,314,293.2,3.083,,6.5383,-0.016172,1.4969e-05,0,,,butyl ether
+143-08-8,1-Nonanol,CRC curve,288,343,293.2,8.83,,97.467,-0.51103,0.00071429,0,,,1-nonanol
+143-13-5,Nonyl acetate,CRC point,,,293.2,3.87,,3.87,0,0,0,,,nonyl acetate
+143-15-7,1-Bromododecane,CRC curve,274,328,298.2,4.07,,8.6103,-0.020891,1.8994e-05,0,,,1-bromododecane
+143-24-8,Tetraethylene glycol dimethyl ether,CRC point,,,298.2,7.68,,7.68,0,0,0,,,tetraglyme
+143-27-1,Hexadecylamine,CRC point,,,328.35,2.71,,2.71,0,0,0,,,hexadecylamine
+14321-27-8,Benzylethylamine,CRC point,,,293.2,4.3,,4.3,0,0,0,,,n-ethylbenzylamine
+14371-10-9,trans-Cinnamaldehyde,CRC curve,306,354,305.8,17.72,,41.837,-0.1106,0.00010401,0,,,trans-Cinnamaldehyde
+1454-85-9,1-Heptadecanol,CRC point,,,333.2,3.41,,3.41,0,0,0,,,1-heptadecanol
+1455-13-6,Methan-d1-ol,CRC curve,176,298,297.5,31.68,,208.39,-1.0318,0.001474,0,,,methanol-d
+1461-25-2,Tetrabutylstannane,CRC curve,293,313,293.2,9.74,,56.115,-0.24812,0.00030682,0,,,tetrabutyltin
+1462-03-9,1-Methylcyclopentanol,CRC curve,310,333,310.1,7.11,,75.444,-0.36617,0.00047021,0,,,1-methylcyclopentanol
+1476-23-9,Allyl isocyanate,CRC curve,288,333,288.2,15.15,,34.299,-0.066444,0,0,,,allyl isocyanate
+14850-22-7,cis-3-Octene,CRC point,,,298.2,2.062,,2.062,0,0,0,,cis-3-octene,cis-3-octene
+149-32-6,"1,2,3,4-Butanetetrol",CRC point,,,393.2,28.2,,28.2,0,0,0,,,"1,2,3,4-butanetetrol|erythritol"
+149-57-5,2-Ethylhexanoic acid,CRC point,,,296.2,2.64,,2.64,0,0,0,,,2-ethylhexanoic acid
+1490-04-6,5-Methyl-2-isopropylcyclohexanol,CRC curve,309,358,309.3,3.9,,6.8202,-0.015894,2.0837e-05,0,,,menthol
+14919-01-8,trans-3-Octene,CRC point,,,298.2,2.002,,2.002,0,0,0,,,trans-3-octene
+14979-39-6,4-Methyl-3-heptanol,CRC curve,343,403,293.2,3.312,,-4.8003,0.05074,-7.5e-05,0,,,4-methyl-3-heptanol
+150-19-6,3-Methoxyphenol,CRC curve,298,433,298.2,11.59,,37.279,-0.12113,0.00011698,0,,,3-methoxyphenol
+150-76-5,4-Methoxyphenol,CRC curve,334,453,333.7,11.05,,39.483,-0.12142,0.00010841,0,,,4-methoxyphenol
+150-78-7,"1,4-Dimethoxybenzene",CRC curve,334,463,333.7,5.6,,11.289,-0.020765,1.1987e-05,0,,,"1,4-dimethoxybenzene"
+1501-27-5,Monomethyl glutarate,CRC curve,293,363,293.2,8.37,,16.779,-0.039839,3.8095e-05,0,,,monomethyl glutarate
+151-10-0,"1,3-Dimethoxybenzene",CRC curve,298,358,298.2,5.363,,11.911,-0.030804,2.9643e-05,0,,,"1,3-dimethoxybenzene"
+151-56-4,Ethyleneimine,CRC curve,273,298,298.2,18.3,,61.405,-0.14474,0,0,,,aziridine
+1529-17-5,Trimethylphenoxysilane,CRC point,,,298.2,3.3953,,3.3953,0,0,0,,,phenoxytrimethylsilane
+1551-44-6,Cyclohexyl butanoate,CRC point,,,293.2,4.58,,4.58,0,0,0,,,cyclohexyl butyrate
+156-43-4,4-Ethoxyaniline,CRC point,,,298.2,7.43,,7.43,0,0,0,,,p-phenetidine
+156-59-2,"cis-1,2-Dichloroethene",CRC point,,,298.2,9.2,,9.2,0,0,0,,,"cis-1,2-Dichloroethene"
+156-60-5,"trans-1,2-Dichloroethene",CRC point,,,293.2,2.14,,2.14,0,0,0,,,"trans-1,2-Dichloroethylene"
+1563-90-2,"N,N-Dibutylacetamide",CRC point,,,293.2,19.1,,19.1,0,0,0,,,"n,n-dibutylacetamide"
+1565-81-7,3-Decanol,CRC curve,288,308,298.2,4.05,,52.09,-0.3102,0.0005,0,,,3-decanol
+1569-69-3,Cyclohexanethiol,CRC point,,,298.2,5.42,,5.42,0,0,0,,,cyclohexanethiol
+157-40-4,spiropentane,optical estimate,,,293.15,,1.412,1.993744,0,0,0,,,spiropentane
+1570-45-2,Ethyl 4-pyridinecarboxylate,CRC point,,,293.2,8.95,,8.95,0,0,0,,,ethyl isonicotinate
+1574-41-0,"cis-1,3-Pentadiene",CRC point,,,298.2,2.319,,2.319,0,0,0,,,"cis-1,3-Pentadiene"
+1585-07-5,1-Bromo-4-ethylbenzene,CRC point,,,298.2,5.42,,5.42,0,0,0,,,1-bromo-4-ethylbenzene
+15869-80-4,3-ethylheptane,optical estimate,,,293.15,,1.4093,1.986126,0,0,0,,3-ethylheptane,3-ethylheptane
+15869-85-9,5-methylnonane,optical estimate,,,293.15,,1.4116,1.992615,0,0,0,,5-methylnonane,5-methylnonane
+1638-26-2,11-DM-cy-C5,optical estimate,,,293.15,,1.4136,1.998265,0,0,0,,11-DM-cy-C5,11-DM-cy-C5|gem-dimethylcyclopentane
+1639-09-4,1-Heptanethiol,CRC curve,273,333,293.2,4.194,,7.1333,-0.009732,-1.25e-06,0,,,1-heptanethiol
+1640-89-7,E-cy-C5,optical estimate,,,293.15,,1.4198,2.015832,0,0,0,,E-cy-C5,E-cy-C5|ethylcyclopentane
+1653-40-3,6-Methyl-1-heptanol,CRC curve,265,328,290.3,10.54,,57.997,-0.23517,0.00024663,0,,,"1-heptanol, 6-methyl-"
+1674-10-8,"1,2-Dimethylcyclohexene",CRC curve,211,374,296,2.144,,2.6443,-0.0017973,3.5815e-07,0,,,"cyclohexene, 1,2-dimethyl-"
+1674-33-5,"1,2-Dichloropentane",CRC curve,293,356,293.2,6.89,,19.016,-0.057954,5.6801e-05,0,,,"1,2-dichloropentane"
+16747-26-5,"2,2,4-trimethylhexane",optical estimate,,,293.15,,1.4033,1.969251,0,0,0,,"2,2,4-trimethylhexane","2,2,4-trimethylhexane"
+16747-28-7,"2,3,3-trimethylhexane",optical estimate,,,293.15,,1.4141,1.999679,0,0,0,,,"2,3,3-trimethylhexane"
+16747-30-1,"2,4,4-trimethylhexane",optical estimate,,,293.15,,1.4074,1.980775,0,0,0,,,"2,4,4-trimethylhexane"
+16747-31-2,"3,3,4-trimethylhexane",optical estimate,,,293.15,,1.4178,2.010157,0,0,0,,,"3,3,4-trimethylhexane"
+16747-32-3,"2,2-dimethyl-3-ethylpentane",optical estimate,,,293.15,,1.4123,1.994591,0,0,0,,,"2,2-dimethyl-3-ethylpentane"
+16747-38-9,"2,3,3,4-tetramethylpentane",optical estimate,,,293.15,,1.4222,2.022653,0,0,0,,,"2,3,3,4-tetramethylpentane"
+16747-44-7,"pentane, 2,2,3,3,4-pentamethyl-",optical estimate,,,293.15,,1.4361,2.062383,0,0,0,,,"pentane, 2,2,3,3,4-pentamethyl-"
+16747-45-8,"pentane, 2,2,3,4,4-pentamethyl-",optical estimate,,,293.15,,1.4307,2.046902,0,0,0,,,"pentane, 2,2,3,4,4-pentamethyl-"
+16747-50-5,1-ethyl-1-methylcyclopentane,optical estimate,,,293.15,,1.4272,2.0369,0,0,0,,,1-ethyl-1-methylcyclopentane
+1678-91-7,ethylcyclohexane,optical estimate,,,293.15,,1.433,2.053489,0,0,0,,ethylcyclohexane,ethylcyclohexane
+1678-92-8,propylcyclohexane,optical estimate,,,293.15,,1.437,2.064969,0,0,0,,,propylcyclohexane
+1678-93-9,n-Bcychexane,optical estimate,,,293.15,,1.4408,2.075905,0,0,0,,n-Bcychexane,butylcyclohexane|n-Bcychexane
+1678-98-4,isobutylcyclohexane,optical estimate,,,293.15,,1.4386,2.06957,0,0,0,,isobutylcyclohexane,isobutylcyclohexane
+1679-09-0,2-Methyl-2-butanethiol,CRC curve,273,333,293.2,5.087,,15.116,-0.0507,5.625e-05,0,,,tert-amyl mercaptan
+16883-48-0,"1,2,4-trimethylcyclopentane",optical estimate,,,293.15,,1.4106,1.989792,0,0,0,,"1,2,4-trimethylcyclopentane","1,2,4-trimethylcyclopentane"
+17301-94-9,4-methylnonane,optical estimate,,,293.15,,1.4123,1.994591,0,0,0,,4-methylnonane,4-methylnonane
+1731-84-6,Methyl nonanoate,CRC point,,,293.2,3.943,,3.943,0,0,0,,,methyl nonanoate
+1731-86-8,Methyl undecanoate,CRC point,,,293.2,3.671,,3.671,0,0,0,,,methyl undecanoate
+1731-88-0,Methyl tridecanoate,CRC point,,,293.2,3.442,,3.442,0,0,0,,,methyl tridecanoate
+1731-92-6,Methyl heptadecanoate,CRC point,,,313.2,3.07,,3.07,0,0,0,,,methyl heptadecanoate
+1731-94-8,Methyl nonadecanoate,CRC point,,,313.2,2.982,,2.982,0,0,0,,,methyl nonadecanoate
+17312-63-9,5-Butylnonane,CRC point,,,293.2,2.0319,,2.0319,0,0,0,,,5-butylnonane
+1759-58-6,"1,trans-3-dimethylcyclopentane",optical estimate,,,293.15,,1.4107,1.990074,0,0,0,,,"1,trans-3-dimethylcyclopentane"
+17639-93-9,Methyl 2-chloropropanoate,CRC curve,303,343,303.2,11.45,,22.449,-0.03625,0,0,,,methyl 2-chloropropionate
+1778-09-2,4-Acetylthioanisole,CRC point,,,355.2,11.34,,11.34,0,0,0,,,4'-(methylthio)acetophenone
+1795-15-9,"cyclohexane, octyl-",optical estimate,,,293.15,,1.4503,2.10337,0,0,0,,,"cyclohexane, octyl-"
+1795-16-0,decylcyclohexane,optical estimate,,,293.15,,1.4534,2.112372,0,0,0,,,decylcyclohexane
+1795-17-1,dodecylcyclohexane,optical estimate,,,293.15,,1.4559,2.119645,0,0,0,,,dodecylcyclohexane
+1795-20-6,n-octylcyclopentane,optical estimate,,,293.15,,1.4446,2.086869,0,0,0,,,n-octylcyclopentane
+1795-21-7,nC10-cy-C5,optical estimate,,,293.15,,1.4486,2.098442,0,0,0,,nC10-cy-C5,"cyclopentane, decyl-|nC10-cy-C5"
+17952-11-3,Ethyl pentyl ether,CRC point,,,296.2,3.6,,3.6,0,0,0,,,1-ethoxypentane
+1809-05-8,3-Iodopentane,CRC point,,,293.2,7.432,,7.432,0,0,0,,,3-iodopentane
+1809-10-5,3-Bromopentane,CRC point,,,298.2,8.37,,8.37,0,0,0,,,3-bromopentane
+1825-62-3,Ethoxytrimethylsilane,CRC point,,,298.2,3.013,,3.013,0,0,0,,,trimethylethoxysilane
+1838-73-9,3-Methyl-4-heptanol,CRC curve,230,330,290,7.46,,33.354,-0.14077,0.0001775,0,,,3-methyl-4-heptanol
+1850-14-2,Tetramethoxymethane,CRC point,,,293.2,2.4,,2.4,0,0,0,,,tetramethoxymethane
+18720-65-5,5-Methyl-3-heptanol,CRC point,,,293.2,3.832,,3.832,0,0,0,,,5-methyl-3-heptanol
+1873-29-6,Isobutyl isocyanate,CRC curve,293,353,293.2,11.638,,38.026,-0.12714,0.00012679,0,,,1-isocyanato-2-methylpropane
+19329-89-6,Isopentyl lactate,CRC curve,273,373,273.2,11.2,,48.649,-0.21253,0.00027619,0,,,isoamyl lactate
+1943-83-5,2-Chloroethyl isocyanate,CRC curve,288,403,288.2,29.1,,64.311,-0.12217,0,0,,,2-chloroethyl isocyanate
+19624-22-7,Pentaborane(9),CRC curve,226,298,298.2,21.1,,409.52,-2.4414,0.0038225,0,,,pentaborane
+1973-22-4,1-Bromo-2-ethylbenzene,CRC point,,,298.2,5.55,,5.55,0,0,0,,,1-bromo-2-ethylbenzene
+1986-90-9,Dipentyl sulfoxide,CRC point,,,348.2,18.8,,18.8,0,0,0,,,dipentyl sulfoxide
+2009-83-8,6-Chloro-1-hexanol,CRC curve,195,242,242.2,21.6,,-7.3364,0.46377,-0.0014202,0,,,6-chlorohexanol
+20115-23-5,Phenyl pentanoate,CRC point,,,293.2,4.3,,4.3,0,0,0,,,phenyl valerate
+2016-57-1,Decylamine,CRC curve,293,373,293.2,3.31,,6.1497,-0.012801,1.0606e-05,0,,,decylamine
+2031-67-6,Triethoxymethylsilane,CRC point,,,298.2,3.845,,3.845,0,0,0,,,methyltriethoxysilane
+2040-95-1,butylcyclopentane,optical estimate,,,293.15,,1.4316,2.049479,0,0,0,,,butylcyclopentane
+2040-96-2,"cyclopentane, propyl-",optical estimate,,,293.15,,1.4266,2.035188,0,0,0,,,"cyclopentane, propyl-"
+2049-96-9,Pentyl benzoate,CRC point,,,293.2,5.07,,5.07,0,0,0,,,amyl benzoate
+2050-08-0,Pentyl salicylate,CRC point,,,301.2,6.25,,6.25,0,0,0,,,amyl salicylate
+2050-09-1,Isopentyl pentanoate,CRC point,,,292.2,3.6,,3.6,0,0,0,,,isoamyl valerate
+2050-24-0,"1,3-Diethyl-5-methylbenzene",CRC point,,,293.2,2.264,,2.264,0,0,0,,,"3,5-diethyltoluene"
+2051-31-2,4-Decanol,CRC curve,288,308,298.2,3.42,,-11.26,0.09396,-0.00015,0,,,4-decanol
+21266-88-6,"2,3-Dibromoheptane",CRC point,,,298.2,5.08,,5.08,0,0,0,,,"2,3-dibromoheptane"
+21266-90-0,"3,4-Dibromoheptane",CRC point,,,298.2,4.7,,4.7,0,0,0,,,"3,4-dibromoheptane"
+21570-35-4,2-Methyl-4-heptanol,CRC curve,230,333,296.3,3.338,,0.42102,0.010427,-2.0438e-06,0,,,2-methyl-4-heptanol
+2162-98-3,"1,10-Dichlorodecane",CRC curve,308,338,308.2,6.68,,-5.7423,0.09422,-0.000175,0,,,"1,10-dichlorodecane"
+2162-99-4,"1,8-Dichlorooctane",CRC point,,,298.2,7.64,,7.64,0,0,0,,,"1,8-dichlorooctane"
+2163-00-0,"1,6-Dichlorohexane",CRC curve,308,338,308.2,8.6,,11.277,0.00672,-5e-05,0,,,"1,6-dichlorohexane"
+2168-93-6,Dibutyl sulfoxide,CRC curve,313,393,313.2,24.73,,67.156,-0.16448,9.2275e-05,0,,,butyl sulfoxide
+2173-56-0,Pentyl pentanoate,CRC curve,306,393,305.6,4.076,,7.7641,-0.014335,7.374e-06,0,,,pentyl valerate
+2176-98-9,Tetrapropylstannane,CRC point,,,293.2,2.267,,2.267,0,0,0,,,tetrapropyltin
+2189-60-8,Octylbenzene,CRC point,,,293.2,2.26,,2.26,0,0,0,,nC8-Benzene,1-phenyloctane|nC8-Benzene
+2207-01-4,cis-12-DM-cy-C6,optical estimate,,,293.15,,1.436,2.062096,0,0,0,,cis-12-DM-cy-C6,"cis-1,2-dimethylcyclohexane|cis-12-DM-cy-C6"
+2207-04-7,trans-14-DM-cy-C6,optical estimate,,,298.15,,1.4185,2.012142,0,0,0,,trans-14-DM-cy-C6,"trans-1,4-Dimethylcyclohexane|trans-14-DM-cy-C6"
+2213-23-2,"2,4-Dimethylheptane",CRC point,,,293.2,1.89,,1.89,0,0,0,,"2,4-dimethylheptane","2,4-dimethylheptane"
+2216-30-0,"2,5-Dimethylheptane",CRC point,,,293.2,1.89,,1.89,0,0,0,,"2,5-dimethylheptane","2,5-dimethylheptane"
+2216-33-3,3-M-C8,optical estimate,,,298.15,,1.404,1.971216,0,0,0,,3-M-C8,3-M-C8|3-methyloctane
+2216-34-4,4-Methyloctane,CRC point,,,293.2,1.967,,1.967,0,0,0,,4-M-C8,4-M-C8|4-methyloctane
+2216-69-5,1-Methoxynaphthalene,CRC curve,293,333,293.2,4.02,,7.1885,-0.014838,1.375e-05,0,,,1-methoxynaphthalene
+2243-27-8,Nonanenitrile,CRC point,,,293.2,12.08,,12.08,0,0,0,,,nonanenitrile
+2313-65-7,3-Methyl-2-hexanol,CRC curve,244,372,297.2,4.99,,59.724,-0.32417,0.00047058,0,,,"2-hexanol, 3-methyl-"
+2315-68-6,Propyl benzoate,CRC curve,303,358,303.2,5.78,,10.927,-0.020535,1.1745e-05,0,,,propyl benzoate
+2370-12-9,"2,2-Dimethyl-1-pentanol",CRC curve,283,393,293.2,6.02,,37.318,-0.17095,0.00022022,0,,,neoheptanol
+2370-13-0,"2,2-Dimethyl-1-hexanol",CRC curve,283,393,293.2,4.5,,9.1244,-0.021785,2.1018e-05,0,,,"2,2-dimethyl-1-hexanol"
+2370-14-1,"2,2-Dimethyl-1-octanol",CRC curve,293,333,293.2,7.86,,69.536,-0.34596,0.0004625,0,,,"2,2-dimethyl-1-octanol"
+2432-87-3,Dioctyl sebacate,CRC point,,,299.2,4.01,,4.01,0,0,0,,,dioctyl sebacate
+2437-56-1,1-Tridecene,CRC curve,273,323,293.2,2.139,,1.4154,0.0066514,-1.4286e-05,0,,,1-tridecene
+2456-28-2,Didecyl ether,CRC curve,293,333,293.2,2.644,,4.1465,-0.006224,3.75e-06,0,,,decyl ether
+2473-01-0,1-Chlorononane,CRC curve,293,323,293.2,4.803,,9.5528,-0.0162,-1.6365e-14,0,,,1-chlorononane
+24734-68-7,Benzenepropanethiol,CRC curve,303,358,303.2,4.36,,8.2411,-0.015034,7.3617e-06,0,,,benzenepropanethiol
+2570-26-5,Pentadecylamine,CRC point,,,313.25,2.85,,2.85,0,0,0,,,pentadecylamine
+2612-33-1,"3-Chloro-1,2-propanediol dinitrate",CRC point,,,293.2,17.5,,17.5,0,0,0,,,clonitrate
+2652-13-3,Eicosamethylnonasiloxane,CRC curve,293,323,293.2,2.645,,5.784,-0.016568,2e-05,0,,,icosamethylnonasiloxane
+26549-25-7,"3-Heptanol, (S)-",CRC curve,248,349,296.1,7.07,,195.86,-1.1465,0.0017175,0,,,(3s)-heptan-3-ol
+2725-82-8,1-Bromo-3-ethylbenzene,CRC point,,,298.2,5.56,,5.56,0,0,0,,,1-bromo-3-ethylbenzene
+2808-76-6,"1,3-Dimethylcyclohexene",CRC curve,213,373,296,2.182,,2.9951,-0.0034615,2.4026e-06,0,,,"1,3-dimethyl cyclohexene"
+2810-04-0,Ethyl thiophene-2-carboxylate,CRC point,,,293.2,6.18,,6.18,0,0,0,,,ethyl 2-thiophenecarboxylate
+2847-72-5,4-methyldecane,optical estimate,,,293.15,,1.4352,2.059799,0,0,0,,,4-methyldecane
+287-92-3,Cyclopentane,CRC curve,278,313,293.2,1.9687,,2.4287,-0.0015304,-1.31e-07,0,,c-C5,c-C5|cyclopentane
+2882-98-6,nonylcyclopentane,optical estimate,,,293.15,,1.4467,2.092941,0,0,0,,,nonylcyclopentane
+2883-02-5,nonylcyclohexane,optical estimate,,,293.15,,1.4519,2.108014,0,0,0,,,nonylcyclohexane
+291-64-5,Cycloheptane,CRC curve,278,333,293.2,2.0784,,2.5136,-0.0015089,8.4915e-08,0,,c-C7,c-C7|cycloheptane
+292-64-8,Cyclooctane,CRC curve,295,411,295,2.116,,2.5036,-0.001246,-2.3175e-07,0,,c-C8,c-C8|cyclooctane
+293-55-0,cy-C9,optical estimate,,,293.15,,1.4666,2.150916,0,0,0,,cy-C9,cy-C9|cyclononane
+293-96-9,cyclodecane,optical estimate,,,293.15,,1.4716,2.165607,0,0,0,,,cyclodecane
+29662-90-6,"2,2-Dimethyloctanoic acid",CRC point,,,296.2,2.8,,2.8,0,0,0,,,"2,2-dimethyloctanoic acid"
+300-57-2,Allylbenzene,CRC point,,,293.2,2.63,,2.63,0,0,0,,,allylbenzene
+3004-93-1,2-Methyloctanoic acid,CRC point,,,293.2,2.39,,2.39,0,0,0,,,2-methyloctanoic acid
+301-00-8,Methyl linolenate,CRC point,,,293.2,3.355,,3.355,0,0,0,,,methyl linolenate
+3017-71-8,trans-2-Bromo-2-butene,CRC point,,,293.2,6.76,,6.76,0,0,0,,,"2-butene, 2-bromo-"
+302-01-2,Hydrazine,CRC curve,278,323,298.2,51.7,,220.61,-0.89633,0.0011066,0,,N2H4|NÃ¢â€šâ€šHÃ¢â€šâ€ž,N2H4|NÃ¢â€šâ€šHÃ¢â€šâ€ž|hydrazine
+3070-53-9,"1,6-Heptadiene",CRC curve,184,293,293,2.161,,3.0815,-0.0036095,1.6354e-06,0,,,"1,6-heptadiene"
+3073-66-3,1.1.3-TM-cy-C6,optical estimate,,,293.15,,1.4295,2.04347,0,0,0,,1.1.3-TM-cy-C6,1.1.3-TM-cy-C6|cyclogeraniolane
+3074-71-3,"2,3-dimethylheptane",optical estimate,,,293.15,,1.4088,1.984717,0,0,0,,"2,3-dimethylheptane","2,3-dimethylheptane"
+311-89-7,Tris(perfluorobutyl)amine,CRC point,,,293.2,2.15,,2.15,0,0,0,,,perfluorotributylamine
+3112-85-4,Methyl phenyl sulfone,CRC point,,,373.2,37.9,,37.9,0,0,0,,,methyl phenyl sulfone
+31294-92-5,3-Iodoheptane,CRC point,,,295.2,6.39,,6.39,0,0,0,,,"heptane, 3-iodo-"
+31367-46-1,3-Methyl-2-heptanol,CRC curve,229,329,289.6,7.47,,39.178,-0.17976,0.00024218,0,,,3-methyl-2-heptanol
+3153-37-5,Methyl 4-chlorobutanoate,CRC curve,303,343,303.2,9.51,,17.127,-0.025,0,0,,,methyl 4-chlorobutyrate
+3178-22-1,tert-butylcyclohexane,optical estimate,,,293.15,,1.4469,2.09352,0,0,0,,,tert-butylcyclohexane
+3178-29-8,4-Propylheptane,CRC point,,,293.2,1.9955,,1.9955,0,0,0,,,4-propylheptane
+3217-86-5,N-Propylpropanamide,CRC curve,298,328,298.2,118.1,,588.46,-2.2012,0.002087,0,,,nsc406180
+3221-61-2,2-Methyloctane,CRC point,,,293.2,1.967,,1.967,0,0,0,,2-M-C8,2-M-C8|2-methyloctane
+3234-49-9,"1,2-Dibromopentane",CRC point,,,298.2,4.39,,4.39,0,0,0,,,"1,2-dibromopentane"
+3274-29-1,2-Ethylheptanoic acid,CRC point,,,293.2,1.98,,1.98,0,0,0,,,2-ethylheptanoic acid
+3289-28-9,Ethyl cyclohexanecarboxylate,CRC point,,,293.2,4.64,,4.64,0,0,0,,,ethyl cyclohexanecarboxylate
+3329-56-4,Butoxyacetylene,CRC point,,,298.2,6.62,,6.62,0,0,0,,,"butane, 1-(ethynyloxy)-"
+335-57-9,Perfluoroheptane,CRC point,,,289.2,1.847,,1.847,0,0,0,,,hexadecafluoroheptane
+33560-15-5,Isobutyl trichloroacetate,CRC point,,,293.2,7.667,,7.667,0,0,0,,,isobutyl trichloroacetate
+3395-91-3,Methyl 3-bromopropanoate,CRC curve,303,343,303.2,5.81,,3.6001,0.00725,0,0,,,methyl 3-bromopropionate
+3404-78-2,"2,5-Dimethyl-2-hexene",CRC point,,,293.2,2.431,,2.431,0,0,0,,,"2,5-dimethyl-2-hexene"
+3439-97-2,Methyltriphenoxysilane,CRC point,,,298.2,3.628,,3.628,0,0,0,,,methyltriphenoxysilane
+3440-02-6,Dimethyldiphenoxysilane,CRC curve,283,353,298.2,3.5,,5.1669,-0.0077001,7.0156e-06,0,,,dimethyl(diphenoxy)silane
+348-51-6,1-Chloro-2-fluorobenzene,CRC point,,,298.2,6.1,,6.1,0,0,0,,,1-chloro-2-fluorobenzene
+348-52-7,1-Fluoro-2-iodobenzene,CRC point,,,298.2,8.22,,8.22,0,0,0,,,1-fluoro-2-iodobenzene
+3487-99-8,Pentyl cinnamate,CRC point,,,293.2,4.89,,4.89,0,0,0,,,pentyl cinnamate
+352-32-9,4-Fluorotoluene,CRC point,,,298.2,5.88,,5.88,0,0,0,,,4-fluorotoluene
+352-33-0,1-Chloro-4-fluorobenzene,CRC point,,,298.2,3.34,,3.34,0,0,0,,,1-chloro-4-fluorobenzene
+352-34-1,1-Fluoro-4-iodobenzene,CRC point,,,298.2,3.12,,3.12,0,0,0,,,4-fluoroiodobenzene
+352-70-5,3-Fluorotoluene,CRC point,,,298.2,5.41,,5.41,0,0,0,,,3-fluorotoluene
+352-93-2,Diethyl sulfide,CRC point,,,298.2,5.723,,5.723,0,0,0,,,diethyl sulfide
+3522-94-9,"2,2,5-trimethylhexane",optical estimate,,,293.15,,1.3997,1.95916,0,0,0,,"2,2,5-trimethylhexane","2,2,5-trimethylhexane"
+353-54-8,Tribromofluoromethane,CRC curve,206,323,293.2,3,,5.3203,-0.011061,1.0688e-05,0,,,tribromofluoromethane
+354-21-2,"1,2,2-Trichloro-1,1-difluoroethane",CRC curve,303,333,303.2,4.01,,7.5423,-0.011667,0,0,,,"1,2,2-trichloro-1,1-difluoroethane"
+355-02-2,Perfluoromethylcyclohexane,CRC point,,,298.2,1.82,,1.82,0,0,0,,,perfluoro(methylcyclohexane)
+355-42-0,Perfluorohexane,CRC point,,,298.2,1.76,,1.76,0,0,0,,,perfluorohexane
+355-80-6,"2,2,3,3,4,4,5,5-Octafluoro-1-pentanol",CRC point,,,298.2,15.3,,15.3,0,0,0,,,"2,2,3,3,4,4,5,5-octafluoro-1-pentanol"
+3638-35-5,"cyclopropane, isopropyl-",optical estimate,,,293.15,,1.3865,1.922382,0,0,0,,,"cyclopropane, isopropyl-"
+3657-07-6,Butyl trichloroacetate,CRC point,,,293.2,7.48,,7.48,0,0,0,,,butyl trichloroacetate
+36653-82-4,1-Hexadecanol,CRC curve,333,363,333.2,3.69,,8.5935,-0.014714,-4.5533e-14,0,,,1-hexadecanol
+367-11-3,o-Difluorobenzene,CRC curve,273,323,301.2,13.38,,59.107,-0.23611,0.00027987,0,,,"1,2-difluorobenzene"
+3710-30-3,"1,7-Octadiene",CRC curve,214,293,293,2.186,,2.8376,-0.0017442,-1.6141e-06,0,,,"1,7-octadiene"
+372-18-9,m-Difluorobenzene,CRC curve,273,323,301.2,5.01,,14.448,-0.046982,5.1948e-05,0,,,"1,3-difluorobenzene"
+3741-00-2,pentylcyclopentane,optical estimate,,,293.15,,1.4356,2.060947,0,0,0,,,pentylcyclopentane
+3741-38-6,"1,2-Ethanediol, monosulfite",CRC curve,298,328,298.2,39.6,,85.483,-0.154,0,0,,,ethylene sulfite
+375-01-9,"2,2,3,3,4,4,4-Heptafluoro-1-butanol",CRC point,,,298.2,14.4,,14.4,0,0,0,,,"2,2,3,3,4,4,4-heptafluoro-1-butanol"
+3760-11-0,2-Nonenoic acid,CRC point,,,296.2,2.5,,2.5,0,0,0,,,2-nonenoic acid
+3788-32-7,isobutylcyclopentane,optical estimate,,,293.15,,1.4298,2.044328,0,0,0,,,isobutylcyclopentane
+3875-51-2,i-p-cy-C5,optical estimate,,,293.15,,1.4258,2.032906,0,0,0,,i-p-cy-C5,i-p-cy-C5|isopropylcyclopentane
+3913-02-8,2-Butyl-1-octanol,CRC point,,,363.2,3.28,,3.28,0,0,0,,,2-Butyl-1-octanol
+392-56-3,Hexafluorobenzene,CRC curve,298,338,298.2,2.029,,2.4041,-0.00083086,-1.4286e-06,0,,,hexafluorobenzene
+3982-91-0,Phosphorothioc trichloride,CRC point,,,298.2,4.94,,4.94,0,0,0,,,thiophosphoryl chloride
+402-31-3,"1,3-Bis(trifluoromethyl)benzene",CRC point,,,303.2,5.98,,5.98,0,0,0,,,"1,3-bis(trifluoromethyl)benzene"
+407-25-0,Trifluoroacetic acid anhydride,CRC point,,,298.2,2.7,,2.7,0,0,0,,,trifluoroacetic anhydride
+4101-68-2,"1,10-Dibromodecane",CRC curve,303,368,303.2,6.56,,17.35,-0.050328,4.8633e-05,0,,,"1,10-dibromodecane"
+4124-30-5,Dichloroacetic anhydride,CRC point,,,298.2,15.8,,15.8,0,0,0,,,dichloroacetic anhydride
+4124-31-6,Trichloroacetic anhydride,CRC point,,,298.2,5,,5,0,0,0,,,trichloroacetic anhydride
+4127-45-1,"cyclopropane, 1,1,2-trimethyl-",optical estimate,,,293.15,,1.3864,1.922105,0,0,0,,,"cyclopropane, 1,1,2-trimethyl-"
+42027-23-6,"2,3-Pentanediol",CRC curve,238,297,296.9,17.37,,95.876,-0.46463,0.00067434,0,,,"2,3-pentanediol"
+42474-21-5,"1,2-Dibromoheptane",CRC point,,,298.2,3.77,,3.77,0,0,0,,,"1,2-dibromoheptane"
+4253-91-2,Dipropyl sulfoxide,CRC curve,303,373,303.2,30.37,,84.868,-0.23486,0.00018198,0,,,dipropyl sulfoxide
+4254-02-8,Cyclopentanecarbonitrile,CRC curve,201,293,293.2,22.68,,69.83,-0.25303,0.00031491,0,,,cyclopentanecarbonitrile
+4259-00-1,"1,1,2-trimethylcyclopentane",optical estimate,,,293.15,,1.4199,2.016116,0,0,0,,"1,1,2-trimethylcyclopentane",camphocean
+4279-76-9,Phenoxyacetylene,CRC point,,,298.2,4.76,,4.76,0,0,0,,,ethynyloxybenzene
+4282-40-0,1-Iodoheptane,CRC curve,294,323,298.2,4.92,,11.856,-0.033493,3.4368e-05,0,,,1-iodoheptane
+4292-19-7,1-Iodododecane,CRC curve,293,323,298.2,3.91,,3.4641,0.0097404,-2.7602e-05,0,,,1-iodododecane
+4292-75-5,hexylcyclohexane,optical estimate,,,293.15,,1.4462,2.091494,0,0,0,,,hexylcyclohexane
+4292-92-6,Pent-CC6,optical estimate,,,293.15,,1.4437,2.08427,0,0,0,,Pent-CC6,Pent-CC6|pentylcyclohexane
+431-03-8,"2,3-Butanedione",CRC curve,278,348,298.2,4.04,,4.6907,-0.0022302,0,0,,,"2,3-butanedione"
+4346-18-3,Phenyl butanoate,CRC point,,,293.2,4.48,,4.48,0,0,0,,,phenyl butyrate
+4351-54-6,Cyclohexyl formate,CRC point,,,293.2,6.47,,6.47,0,0,0,,,cyclohexyl formate
+4457-00-5,hexylcyclopentane,optical estimate,,,293.15,,1.4392,2.071297,0,0,0,,,hexylcyclopentane
+4516-69-2,113-TM-cy-C5,optical estimate,,,293.15,,1.4112,1.991485,0,0,0,,113-TM-cy-C5,"1,1,3-trimethylcyclopentane|113-TM-cy-C5"
+4549-32-0,"1,8-Dibromooctane",CRC curve,298,328,298.2,7.43,,0.94117,0.06152,-0.00013333,0,,,"1,8-dibromooctane"
+4549-33-1,"1,9-Dibromononane",CRC curve,293,343,293.2,7.153,,18.931,-0.057764,6e-05,0,,,"1,9-dibromononane"
+455-32-3,Benzoyl fluoride,CRC point,,,293.2,22.7,,22.7,0,0,0,,,benzoyl fluoride
+460-00-4,1-Bromo-4-fluorobenzene,CRC point,,,298.2,2.6,,2.6,0,0,0,,,1-bromo-4-fluorobenzene
+460-35-5,"3-Chloro-1,1,1-trifluoropropane",CRC curve,275,313,295.2,7.32,,22.361,-0.06884,6.0594e-05,0,,,"3-chloro-1,1,1-trifluoropropane"
+462-06-6,Fluorobenzene,CRC point,,,293.2,5.465,,5.465,0,0,0,,,fluorobenzene
+462-18-0,7-Tridecanone,CRC point,,,303.2,7.6,,7.6,0,0,0,,,7-tridecanone
+462-95-3,Diethoxymethane,CRC curve,227,293,293.2,2.527,,2.5294,7.3988e-05,-2.8331e-07,0,,,diethoxymethane
+463-04-7,Pentyl nitrite,CRC point,,,298.2,7.21,,7.21,0,0,0,,,amyl nitrite
+463-11-6,1-Fluorooctane,CRC point,,,293.2,3.89,,3.89,0,0,0,,,1-fluorooctane
+463-40-1,"cis,cis,cis-9,12,15-Octadecatrienoic acid",CRC curve,274,368,293.2,2.825,,3.3867,-0.0019181,0,0,,,linolenic acid
+4630-82-4,Methyl cyclohexanecarboxylate,CRC point,,,293.2,4.87,,4.87,0,0,0,,,methyl cyclohexanecarboxylate
+464-06-2,"2,2,3-Trimethylbutane",NBS local slope,293.15,293.15,293.15,1.927,,2.308095,-0.0013,0,0,,223-TM-C4,"2,2,3-trimethylbutane|223-TM-C4"
+464-10-8,Tribromonitromethane,CRC curve,298,328,298.2,9.034,,16.079,-0.02363,0,0,,,tribromonitromethane
+4645-15-2,Dicyclohexyl ether,CRC curve,293,333,293.2,3.45,,9.5324,-0.03174,3.75e-05,0,,,cyclohexyl ether
+470-82-6,Eucalyptol,CRC point,,,298.2,4.57,,4.57,0,0,0,,,eucalyptol
+473-55-2,Pinane,CRC point,,,298.2,2.1456,,2.1456,0,0,0,,,pinane
+4730-22-7,6-Methyl-2-heptanol,CRC curve,239,329,290.1,6.41,,77.52,-0.41724,0.00059448,0,,,6-methyl-2-heptanol
+4806-61-5,Ethylcyclobutane,CRC point,,,293.2,1.965,,1.965,0,0,0,,,ethylcyclobutane
+488-23-3,"1,2,3,4-Tetramethylbenzene",CRC curve,273,412,296,2.538,,3.3822,-0.003363,1.7475e-06,0,,,"1,2,3,4-tetramethylbenzene"
+491-35-0,4-Methylquinoline,CRC curve,293,333,293.2,9.31,,17.788,-0.03258,1.25e-05,0,,,lepidine
+493-01-6,cis-Decahydronaphthalene,CRC curve,293,373,293.2,2.219,,2.541,-0.001142,1.5092e-07,0,,,decalin
+493-02-7,trans-Decahydronaphthalene,CRC curve,293,373,293.2,2.184,,2.6615,-0.0021241,1.6864e-06,0,,,trans-Decalin
+496-10-6,"1h-indene, octahydro-",optical estimate,,,293.15,,1.4702,2.161488,0,0,0,,,"1h-indene, octahydro-"
+50-78-2,2-(Acetyloxy)benzoic acid,CRC curve,333,416,333.2,6.55,,6.9994,-0.0014553,0,0,,,aspirin
+502-42-1,Cycloheptanone,CRC curve,258,298,298.2,13.16,,175.11,-1.1221,0.0019417,0,,,cycloheptanone
+502-56-7,5-Nonanone,CRC point,,,293.2,10.6,,10.6,0,0,0,,,5-nonanone
+503-66-2,3-Hydroxypropanoic acid,CRC point,,,296.2,30,,30,0,0,0,,,3-hydroxypropionic acid
+504-57-4,10-Nonadecanone,CRC point,,,353.2,5.37,,5.37,0,0,0,,,10-nonadecanone
+504-63-2,"1,3-Propanediol",CRC curve,288,328,293.2,35.1,,113.65,-0.3668,0.00033766,0,,,"1,3-propanediol"
+507-09-5,Thioacetic acid,CRC point,,,298.2,14.3,,14.3,0,0,0,,,thioacetic acid
+507-16-4,Thionyl bromide,CRC point,,,293.2,9.06,,9.06,0,0,0,,,thionyl bromide
+507-19-7,2-Bromo-2-methylpropane,CRC curve,258,293,293,10.98,,35.085,-0.14075,0.0001996,0,,,2-bromo-2-methylpropane
+507-20-0,2-Chloro-2-methylpropane,CRC curve,273,323,293.2,9.663,,35.077,-0.12867,0.00014304,0,,,2-chloro-2-methylpropane
+507-36-8,2-Bromo-2-methylbutane,CRC point,,,298.2,9.21,,9.21,0,0,0,,,tert-amyl bromide
+50876-33-0,"1,1,3,3-tetramethylcyclopentane",optical estimate,,,293.15,,1.4125,1.995156,0,0,0,,,"1,1,3,3-tetramethylcyclopentane"
+509-14-8,Tetranitromethane,CRC point,,,293.2,2.317,,2.317,0,0,0,,,tetranitromethane
+51-79-6,Ethyl carbamate,CRC curve,328,368,328.2,14.14,,32.431,-0.065097,2.8571e-05,0,,,urethane
+512-56-1,Trimethyl phosphate,CRC point,,,293.2,20.6,,20.6,0,0,0,,,trimethyl phosphate
+513-08-6,Tripropyl phosphate,CRC curve,293,373,293.2,10.93,,33.166,-0.10514,0.0001,0,,,tripropyl phosphate
+513-35-9,2-Methyl-2-butene,CRC curve,225,296,296,1.979,,2.6064,-0.0019578,-5.3908e-07,0,,2-methyl-2-butene,2-methyl-2-butene
+513-36-0,1-Chloro-2-methylpropane,CRC curve,273,323,293.2,7.027,,14.945,-0.033747,2.3036e-05,0,,,1-chloro-2-methylpropane
+513-44-0,2-Methyl-1-propanethiol,CRC point,,,298.2,4.961,,4.961,0,0,0,,,isobutyl mercaptan
+513-81-5,"2,3-Dimethyl-1,3-butadiene",CRC curve,223,323,293.2,2.102,,2.6258,-0.001799,1.2035e-07,0,,,biisopropenyl
+513-88-2,"1,1-Dichloroacetone",CRC point,,,293.2,14.6,,14.6,0,0,0,,,"1,1-dichloroacetone"
+515-84-4,Ethyl trichloroacetate,CRC point,,,293.2,8.428,,8.428,0,0,0,,,ethyl trichloroacetate
+519-73-3,Triphenylmethane,CRC curve,367,448,367.2,2.46,,4.0201,-0.0066507,6.5329e-06,0,,,triphenylmethane
+5194-51-4,"trans,trans-2,4-Hexadiene",CRC curve,232,353,297,2.123,,2.6774,-0.0016977,-5.5637e-07,0,,,"trans,trans-2,4-Hexadiene"
+5205-34-5,5-Decanol,CRC curve,288,308,298.2,3.24,,-2.5832,0.031456,-4e-05,0,,,5-decanol
+526-73-8,"1,2,3-Trimethylbenzene",CRC curve,273,323,293.2,2.656,,7.6006,-0.029118,4.1786e-05,0,,1.2.3-TM-Benzene,"1,2,3-trimethylbenzene|1.2.3-TM-Benzene"
+526-75-0,"2,3-Xylenol",CRC curve,343,433,343.2,4.81,,14.399,-0.041438,3.9244e-05,0,,,"2,3-Dimethylphenol"
+530-91-6,"1,2,3,4-Tetrahydro-2-naphthol",CRC curve,293,363,293.2,11.7,,98.978,-0.48267,0.00063008,0,,,"1,2,3,4-tetrahydro-2-naphthol"
+5328-01-8,1-Ethoxynaphthalene,CRC point,,,292.2,3.3,,3.3,0,0,0,,,1-ethoxynaphthalene
+533-68-6,Ethyl 2-bromobutanoate,CRC curve,303,333,303.2,8.57,,49.005,-0.23193,0.000325,0,,,ethyl 2-bromobutyrate
+533-98-2,"1,2-Dibromobutane",CRC curve,293,333,293.2,4.74,,111.99,-0.63334,0.0009125,0,,,"1,2-dibromobutane"
+5337-36-0,Trihexyl borate,CRC point,,,293.2,2.22,,2.22,0,0,0,,,trihexyl borate
+534-22-5,2-Methylfuran,CRC point,,,293.2,2.76,,2.76,0,0,0,,,2-methylfuran
+535-11-5,Ethyl 2-bromopropanoate,CRC point,,,293.2,9.4,,9.4,0,0,0,,,ethyl 2-bromopropionate
+535-13-7,Ethyl 2-chloropropanoate,CRC curve,303,343,303.2,11.95,,25.965,-0.04625,0,0,,,ethyl 2-chloropropionate
+536-74-3,Phenylacetylene,CRC point,,,298.2,2.98,,2.98,0,0,0,,,phenylacetylene
+536-75-4,4-Ethylpyridine,CRC curve,293,333,293.2,10.98,,-7.3831,0.14326,-0.000275,0,,,4-ethylpyridine
+536-90-3,3-Methoxyaniline,CRC curve,289,393,298.2,8.76,,28.179,-0.09784,0.00011027,0,,,m-anisidine
+537-39-3,Glycerol trielaidate,CRC point,,,313.2,2.98,,2.98,0,0,0,,,trielaidin
+538-23-8,Glycerol trioctanoate,CRC point,,,293.2,3.931,,3.931,0,0,0,,,tricaprylin
+538-24-9,Glycerol trilaurate,CRC point,,,313.2,3.287,,3.287,0,0,0,,,trilaurin
+538-93-2,Isobutylbenzene,CRC curve,273,323,293.2,2.318,,2.8055,-0.00092614,-2.5e-06,0,,isobutylbenzene,isobutylbenzene
+539-30-0,Benzyl ethyl ether,CRC point,,,298.2,3.9,,3.9,0,0,0,,,benzyl ethyl ether
+539-82-2,Ethyl pentanoate,CRC point,,,291.2,4.71,,4.71,0,0,0,,,ethyl valerate
+540-07-8,Pentyl hexanoate,CRC curve,288,323,288.2,4.22,,8.3503,-0.018449,1.4286e-05,0,,,pentyl hexanoate
+540-08-9,9-Heptadecanone,CRC curve,328,363,328.2,5.43,,44.176,-0.21183,0.00028571,0,,,9-heptadecanone
+540-18-1,Pentyl butanoate,CRC curve,301,343,301.2,4.08,,5.9029,-0.0049905,-3.4292e-06,0,,,amyl butyrate
+540-54-5,1-Chloropropane,CRC curve,273,313,293.2,8.588,,21.214,-0.04313,0,0,,,1-chloropropane
+540-63-6,"1,2-Ethanedithiol",CRC curve,293,333,293.2,7.26,,11.228,-0.0135,0,0,,,"1,2-ethanedithiol"
+540-80-7,tert-Butyl nitrite,CRC point,,,298.2,11.47,,11.47,0,0,0,,,tert-butyl nitrite
+540-84-1,"2,2,4-Trimethylpentane",CRC curve,173,373,293.2,1.943,,2.3677,-0.0014768,9.4261e-08,0,,224-TM-C5,"2,2,4-trimethylpentane|224-TM-C5"
+540-88-5,tert-Butyl acetate,CRC curve,273,323,293.2,5.672,,55.435,-0.30494,0.00046107,0,,,tert-butyl acetate
+5408-86-6,"2,3-Dibromobutane",CRC curve,293,333,298.2,6.245,,23.849,-0.0963,0.000125,0,,,"2,3-dibromobutane"
+541-02-6,Decamethylcyclopentasiloxane,CRC point,,,293.2,2.5,,2.5,0,0,0,,,decamethylcyclopentasiloxane
+541-05-9,Hexamethylcyclotrisiloxane,CRC point,,,343.2,2.139,,2.139,0,0,0,,,hexamethylcyclotrisiloxane
+541-28-6,1-Iodo-3-methylbutane,CRC point,,,292.2,5.6,,5.6,0,0,0,,,isoamyl iodide
+541-41-3,Ethyl chloroformate,CRC curve,309,349,308.7,9.736,,15.356,-0.01825,0,0,,,ethyl chloroformate
+541-42-4,Isopropyl nitrite,CRC curve,150,300,260,13.92,,74.578,-0.38283,0.00057071,0,,,isopropyl nitrite
+541-73-1,m-Dichlorobenzene,CRC curve,293,353,293.2,5.02,,7.7565,-0.0093333,-2.688e-15,0,,,"1,3-dichlorobenzene"
+5416-93-3,4-Methoxyphenyl isocyanate,CRC curve,333,403,333.2,10.26,,20.78,-0.031571,0,0,,,4-methoxyphenyl isocyanate
+542-18-7,Chlorocyclohexane,CRC point,,,303.2,7.9505,,7.9505,0,0,0,,,chlorocyclohexane
+542-54-1,4-Methylpentanenitrile,CRC point,,,295.2,17.5,,17.5,0,0,0,,,isocapronitrile
+542-55-2,Isobutyl formate,CRC point,,,293.2,6.41,,6.41,0,0,0,,,isobutyl formate
+542-59-6,"1,2-Ethanediol, monoacetate",CRC point,,,303.2,12.95,,12.95,0,0,0,,,2-hydroxyethyl acetate
+542-69-8,1-Iodobutane,CRC curve,293,323,293.2,6.27,,16.493,-0.050262,5.2485e-05,0,,,1-iodobutane
+542-85-8,Ethyl isothiocyanate,CRC point,,,293.2,19.6,,19.6,0,0,0,,,ethyl isothiocyanate
+542-88-1,Bis(chloromethyl) ether,CRC point,,,293.2,3.51,,3.51,0,0,0,,,bis(chloromethyl) ether
+542-91-6,Diethylsilane,CRC point,,,293.2,2.544,,2.544,0,0,0,,,diethylsilane
+543-27-1,Isobutyl chlorocarbonate,CRC point,,,293.2,9.1,,9.1,0,0,0,,,isobutyl chloroformate
+543-59-9,1-Chloropentane,CRC curve,273,323,293.2,6.654,,18.626,-0.054719,4.7143e-05,0,,,1-chloropentane
+543-67-9,Propyl nitrite,CRC curve,110,310,250,12.35,,70.552,-0.40362,0.00066687,0,,,propyl nitrite
+544-01-4,Diisopentyl ether,CRC curve,293,323,293.2,2.817,,4.469,-0.006371,2.5e-06,0,,,isopentyl ether
+544-10-5,1-Chlorohexane,CRC curve,273,323,293.2,6.104,,15.994,-0.043647,3.3393e-05,0,,,1-chlorohexane
+544-40-1,Dibutyl sulfide,CRC point,,,298.2,4.29,,4.29,0,0,0,,,dibutyl sulfide
+544-76-3,Hexadecane,CRC curve,293,363,293.2,2.046,,2.3861,-0.00116,2.5555e-16,0,,nC16,hexadecane|nC16
+544-77-4,1-Iodohexadecane,CRC curve,293,323,293.2,3.57,,7.9531,-0.022859,2.6955e-05,0,,,1-iodohexadecane
+545-06-2,Trichloroacetonitrile,CRC point,,,292.2,7.85,,7.85,0,0,0,,,trichloroacetonitrile
+5454-79-5,"cis-3-Methylcyclohexanol, ()-",CRC curve,273,323,293.2,13.79,,65.896,-0.21954,0.00014107,0,,,cis-3-methylcyclohexanol
+54630-50-1,5-Methyl-2-heptanol,CRC curve,230,279,278.5,7.5,,68.568,-0.40706,0.00067433,0,,,5-methyl-2-heptanol
+55-63-0,Trinitroglycerol,CRC point,,,293.2,19.25,,19.25,0,0,0,,,nitroglycerin
+554-12-1,Methyl propanoate,CRC curve,293,333,293.2,6.2,,12.798,-0.02254,0,0,,,methyl propionate
+554-84-7,3-Nitrophenol,CRC curve,373,458,373.2,35.45,,189.67,-0.66144,0.00066532,0,,,3-nitrophenol
+555-03-3,3-Nitroanisole,CRC curve,318,443,318.2,25.7,,65.402,-0.1646,0.0001256,0,,,3-nitroanisole
+555-43-1,Glycerol tristearate,CRC point,,,353.2,2.74,,2.74,0,0,0,,,tristearin
+555-44-2,Glycerol tripalmitate,CRC curve,328,393,328.2,2.901,,-2.9131,0.032206,-4.4154e-05,0,,,tripalmitin
+556-56-9,3-Iodopropene,CRC point,,,292.2,6.1,,6.1,0,0,0,,,allyl iodide
+556-67-2,Octamethylcyclotetrasiloxane,CRC curve,296,333,296.2,2.39,,3.6286,-0.0056885,5.0874e-06,0,,,octamethylcyclotetrasiloxane
+558-17-8,2-Iodo-2-methylpropane,CRC curve,283,323,283.2,6.65,,7.678,0.00699,-3.75e-05,0,,,tert-butyl iodide
+5582-82-1,3-Methyl-3-heptanol,CRC curve,343,403,293.2,3.013,,-3.844,0.042327,-6.125e-05,0,,,3-methyl-3-heptanol
+56-23-5,Tetrachloromethane,CRC curve,283,333,293.2,2.2379,,2.828,-0.0020339,7.1795e-08,0,,,carbon tetrachloride
+560-21-4,"2,3,3-Trimethylpentane",CRC point,,,293.2,1.978,,1.978,0,0,0,,"2,3,3-trimethylpentane","2,3,3-trimethylpentane"
+56053-84-0,Butyl thiophene-2-carboxylate,CRC point,,,293.2,6.4,,6.4,0,0,0,,,butyl 2-thiophenecarboxylate
+5617-41-4,heptylcyclohexane,optical estimate,,,293.15,,1.4484,2.097863,0,0,0,,,heptylcyclohexane
+5617-42-5,n-heptylcyclopentane,optical estimate,,,293.15,,1.4421,2.079652,0,0,0,,,n-heptylcyclopentane
+562-49-2,"3,3-Dimethylpentane",CRC curve,291,322,291.3,1.9419,,2.4007,-0.0016802,3.6069e-07,0,,33-DM-C5,"3,3-dimethylpentane|33-DM-C5"
+56298-90-9,4-Methyl-2-heptanol,CRC curve,240,333,290,3.59,,39.715,-0.23115,0.00036771,0,,,4-methyl-2-heptanol
+563-16-6,"3,3-Dimethylhexane",CRC point,,,293.2,1.9645,,1.9645,0,0,0,,33-DM-C6,"3,3-dimethylhexane|33-DM-C6"
+563-46-2,2-Methyl-1-butene,CRC point,,,293.2,2.18,,2.18,0,0,0,,2-methyl-1-butene,2-methyl-1-butene
+563-80-4,3-Methyl-2-butanone,CRC curve,293,328,293.2,10.37,,30.695,-0.10962,0.0001381,0,,,3-methyl-2-butanone
+564-02-3,"2,2,3-Trimethylpentane",CRC point,,,293.2,1.96,,1.96,0,0,0,,"2,2,3-trimethylpentane","2,2,3-trimethylpentane"
+565-59-3,"2,3-Dimethylpentane",CRC curve,273,323,293.2,1.929,,2.5637,-0.0026328,1.6071e-06,0,,23-DM-C5,"2,3-dimethylpentane|23-DM-C5"
+565-75-3,"2,3,4-Trimethylpentane",CRC point,,,293.2,1.9738,,1.9738,0,0,0,,234-TM-C5,"2,3,4-trimethylpentane|234-TM-C5"
+57-10-3,Hexadecanoic acid,CRC point,,,338.2,2.417,,2.417,0,0,0,,,palmitic acid
+57-11-4,Stearic acid,CRC curve,293,373,293.2,2.314,,2.7159,-0.00133,0,0,,,stearic acid
+57-55-6,"1,2-Propanediol",CRC curve,193,403,303.2,27.5,,245.46,-1.5738,0.0038068,-3.2544e-06,,PG,"1,2-propanediol|PG"
+57392-55-9,Isopentyl trichloroacetate,CRC point,,,293.2,7.287,,7.287,0,0,0,,,trichloroacetic acid 3-methylbutyl ester
+575-36-0,N-1-Naphthalenylacetamide,CRC curve,433,533,433.2,24.3,,84.739,-0.12391,-3.5714e-05,0,,,1-acetamidonaphthalene
+575-43-9,"1,6-Dimethylnaphthalene",CRC point,,,293.2,2.725,,2.725,0,0,0,,,"1,6-dimethylnaphthalene"
+576-26-1,"2,6-Xylenol",CRC curve,313,453,313.2,4.9,,12.284,-0.032996,2.9867e-05,0,,,"2,6-Dimethylphenol"
+578-57-4,2-Bromoanisole,CRC curve,303,358,303.2,8.96,,12.023,-0.0059116,-1.3787e-05,0,,,2-bromoanisole
+578-58-5,2-Methylanisole,CRC curve,293,333,293.2,3.502,,5.0825,-0.0062297,2.8571e-06,0,,,2-methylanisole
+580-02-9,Methyl 2-(acetyloxy)benzoate,CRC curve,329,371,328.9,5.31,,19.579,-0.06997,8.0889e-05,0,,,methylrhodine
+582-24-1,(Hydroxyacetyl)benzene,CRC curve,298,368,298.2,21.33,,42.286,-0.069215,-3.5714e-06,0,,,2-hydroxyacetophenone
+583-19-7,1-Bromo-2-ethoxybenzene,CRC curve,313,358,313.2,7.04,,23.146,-0.075753,7.7778e-05,0,,,2-bromophenetole
+583-48-2,"3,4-Dimethylhexane",CRC curve,292,324,292.1,1.9814,,2.6849,-0.0033712,3.2949e-06,0,,"3,4-dimethylhexane","3,4-dimethylhexane"
+583-53-9,o-Dibromobenzene,CRC curve,293,353,293.2,7.86,,-0.0081849,0.062671,-0.00012222,0,,,"1,2-dibromobenzene"
+584-02-1,3-Pentanol,CRC curve,288,318,298.2,13.35,,128.38,-0.6098,0.00075,0,,,3-pentanol
+584-84-9,"Toluene-2,4-diisocyanate",CRC curve,293,353,293.2,8.433,,22.174,-0.066982,6.8571e-05,0,,,"2,4-diisocyanato-1-methylbenzene"
+585-79-5,1-Bromo-3-nitrobenzene,CRC curve,328,413,328.2,20.2,,81.413,-0.27645,0.00027367,0,,,1-bromo-3-nitrobenzene
+586-62-9,Terpinolene,CRC point,,,298.2,2.2918,,2.2918,0,0,0,,,terpinolene
+589-16-2,4-Ethylaniline,CRC point,,,298.2,4.84,,4.84,0,0,0,,,4-ethylaniline
+589-34-4,3-Methylhexane,NBS local slope,293.15,293.15,293.15,1.927,,2.33741,-0.0014,0,0,,3-M-C6,3-M-C6|3-methylhexane
+589-53-7,4-methylheptane,optical estimate,,,293.15,,1.3979,1.954124,0,0,0,,4-methylheptane,4-methylheptane
+589-55-9,4-Heptanol,CRC curve,270,301,296.2,6.18,,289.95,-1.8499,0.0030109,0,,,4-heptanol
+589-81-1,3-M-C7,optical estimate,,,298.15,,1.3961,1.949095,0,0,0,,3-M-C7,3-M-C7|3-methylheptane
+589-92-4,4-Methylcyclohexanone,CRC point,,,293.2,12.35,,12.35,0,0,0,,,4-methylcyclohexanone
+589-98-0,3-Octanol,CRC curve,223,383,293.2,5.55,,125.05,-0.70646,0.0010245,0,,,3-octanol
+590-01-2,Butyl propanoate,CRC point,,,293.2,4.838,,4.838,0,0,0,,,butyl propionate
+590-35-2,"2,2-Dimethylpentane",CRC curve,153,353,293.2,1.915,,2.3414,-0.0014362,-5.1322e-08,0,,22-DM-C5,"2,2-dimethylpentane|22-DM-C5"
+590-66-9,"1,1-dimethylcyclohexane",optical estimate,,,293.15,,1.429,2.042041,0,0,0,,"1,1-dimethylcyclohexane","1,1-dimethylcyclohexane"
+590-73-8,"2,2-Dimethylhexane",CRC point,,,293.2,1.9498,,1.9498,0,0,0,,22-DM-C6,"2,2-dimethylhexane|22-DM-C6"
+591-17-3,3-Bromotoluene,CRC curve,273,323,293.2,5.566,,11.522,-0.024946,1.5714e-05,0,,,3-bromotoluene
+591-19-5,3-Bromoaniline,CRC point,,,293.2,13,,13,0,0,0,,,3-bromoaniline
+591-50-4,Iodobenzene,CRC curve,243,323,293.2,4.59,,8.9442,-0.020008,1.7641e-05,0,,,iodobenzene
+591-76-4,2-Methylhexane,CRC curve,293,323,293.2,1.9221,,2.4759,-0.0022535,1.25e-06,0,,2-M-C6,2-M-C6|2-methylhexane
+591-78-6,2-Hexanone,CRC curve,243,293,293.2,14.56,,70.378,-0.29385,0.00035289,0,,,2-hexanone
+591-93-5,"1,4-Pentadiene",CRC curve,178,294,294,2.054,,2.9994,-0.0034578,8.53e-07,0,,,"1,4-pentadiene"
+5911-04-6,3-methylnonane,optical estimate,,,293.15,,1.4125,1.995156,0,0,0,,3-methylnonane,3-methylnonane
+592-13-2,"2,5-Dimethylhexane",CRC curve,294,324,293.95,1.9619,,2.5821,-0.0026804,1.9404e-06,0,,25-DM-C6,"2,5-dimethylhexane|25-DM-C6"
+592-27-8,2-Methylheptane,CRC point,,,293.2,1.9519,,1.9519,0,0,0,,2-M-C7,2-M-C7|2-methylheptane
+592-41-6,1-Hexene,CRC curve,149,294,294,2.077,,3.1476,-0.0050003,4.6673e-06,0,,1-hexene,1-hexene
+592-42-7,"1,5-Hexadiene",CRC curve,151,294,294,2.125,,3.0014,-0.0028668,-3.1026e-07,0,,,"1,5-hexadiene"
+592-50-7,1-Fluoropentane,CRC point,,,293.2,3.931,,3.931,0,0,0,,,1-fluoropentane
+592-57-4,"1,3-Cyclohexadiene",CRC point,,,184.2,2.68,,2.68,0,0,0,,,"1,3-cyclohexadiene"
+592-76-7,1-Heptene,CRC curve,273,323,293.2,2.092,,2.1755,0.0013896,-5.7049e-06,0,,1-heptene,1-heptene
+592-84-7,Butyl formate,CRC curve,288,323,303.2,6.1,,21.532,-0.084106,0.00010952,0,,,butyl formate
+594-15-0,Tribromochloromethane,CRC point,,,333.2,2.601,,2.601,0,0,0,,,tribromochloromethane
+594-18-3,Dibromodichloromethane,CRC curve,298,333,298.2,2.542,,3.233,-0.0023162,0,0,,,dibromodichloromethane
+594-20-7,"2,2-Dichloropropane",CRC curve,245,293,293.2,11.37,,32.421,-0.072188,0,0,,,"2,2-dichloropropane"
+594-34-3,"1,2-Dibromo-2-methylpropane",CRC point,,,293.2,4.1,,4.1,0,0,0,,,2-Bromoisobutyl bromide
+594-36-5,2-Chloro-2-methylbutane,CRC curve,201,223,222.75,12.31,,55.104,-0.29866,0.0004784,0,,,2-chloro-2-methylbutane
+594-37-6,"1,2-Dichloro-2-methylpropane",CRC curve,165,296,296,7.15,,39.429,-0.20028,0.00030917,0,,,"1,2-dichloro-2-methylpropane"
+594-38-7,2-Iodo-2-methylbutane,CRC point,,,293.2,8.192,,8.192,0,0,0,,,2-iodo-2-methylbutane
+594-71-8,2-Chloro-2-nitropropane,CRC point,,,250.4,31.9,,31.9,0,0,0,,,2-chloro-2-nitropropane
+594-72-9,"1,1-Dichloro-1-nitroethane",CRC curve,303,333,303.2,16.3,,37.576,-0.0704,0,0,,,ethide
+595-49-3,"2,2-Dinitropropane",CRC point,,,325.1,42.4,,42.4,0,0,0,,,"2,2-dinitropropane"
+597-49-9,3-Ethyl-3-pentanol,CRC point,,,293.2,3.158,,3.158,0,0,0,,,triethylcarbinol
+597-50-2,Triethylphosphine oxide,CRC point,,,323.2,35.5,,35.5,0,0,0,,,triethylphosphine oxide
+597-51-3,Triethylphosphine sulfide,CRC point,,,371.2,39,,39,0,0,0,,,triethylphosphine sulfide
+597-64-8,Tetraethylstannane,CRC point,,,293.2,2.241,,2.241,0,0,0,,,tetraethyltin
+597-96-6,3-Methyl-3-hexanol,CRC point,,,298.2,3.248,,3.248,0,0,0,,,3-methyl-3-hexanol
+598-01-6,4-Methyl-4-heptanol,CRC point,,,296.2,2.902,,2.902,0,0,0,,,4-methyl-4-heptanol
+598-03-8,Dipropyl sulfone,CRC curve,303,398,303.2,32.62,,70.195,-0.15008,8.6506e-05,0,,,propyl sulfone
+598-04-9,Dibutyl sulfone,CRC curve,323,398,323.2,25.72,,66.248,-0.16417,0.00012001,0,,,"1,1â€²-Sulfonylbis[butane]"
+598-55-0,Methyl carbamate,CRC curve,328,368,328.2,18.48,,36.773,-0.0557,0,0,,,methyl carbamate
+598-58-3,Methyl nitrate,CRC point,,,293.2,23.9,,23.9,0,0,0,,,methyl nitrate
+598-61-8,"cyclobutane, methyl-",optical estimate,,,293.15,,1.3866,1.92266,0,0,0,,,"cyclobutane, methyl-"
+5989-27-5,d-Limonene,CRC point,,,298.2,2.3746,,2.3746,0,0,0,,,(+)-Limonene
+5989-54-8,l-Limonene,CRC point,,,298.2,2.3738,,2.3738,0,0,0,,,(-)-limonene
+599-70-2,Ethyl phenyl sulfone,CRC point,,,348.2,39,,39,0,0,0,,,ethyl phenyl sulfone
+60-01-5,Tributyrin,CRC curve,199,283,282.8,5.72,,13.152,-0.036684,3.6795e-05,0,,,tributyrin
+60-12-8,Benzeneethanol,CRC curve,278,333,293.2,12.31,,121.7,-0.63124,0.00087776,0,,,2-phenylethanol
+60-29-7,Diethyl ether,CRC curve,283,301,293.2,4.2666,,7.9725,-0.012519,0,0,,,diethyl ether
+60-33-3,"cis,cis-9,12-Octadecadienoic acid",CRC curve,275,368,293.2,2.754,,3.2073,-0.0015477,0,0,,,linoleic acid
+600-00-0,Ethyl 2-bromo-2-methylpropanoate,CRC curve,303,333,303.2,8.55,,77.044,-0.40784,0.0006,0,,,ethyl 2-bromoisobutyrate
+6006-33-3,tridecylcyclohexane,optical estimate,,,293.15,,1.457,2.122849,0,0,0,,,tridecylcyclohexane
+6032-29-7,2-Pentanol,CRC curve,273,323,298.2,13.71,,164.37,-0.86506,0.0011955,0,,,2-pentanol
+606-27-9,Methyl 2-nitrobenzoate,CRC point,,,300.1,27.76,,27.76,0,0,0,,,methyl 2-nitrobenzoate
+606-45-1,Methyl 2-methoxybenzoate,CRC point,,,294.2,7.7,,7.7,0,0,0,,,methyl 2-methoxybenzoate
+6069-98-3,p-menthane,optical estimate,,,293.15,,1.4431,2.082538,0,0,0,,,p-menthane
+609-26-7,3-ethyl-2-methylpentane,optical estimate,,,293.15,,1.404,1.971216,0,0,0,,3-ethyl-2-methylpentane,3-ethyl-2-methylpentane
+609-72-3,"2-Methyl-N,N-dimethylaniline",CRC point,,,293.2,3.4,,3.4,0,0,0,,,"n,n-dimethyl-o-toluidine"
+611-14-3,2-Ethyltoluene,CRC point,,,293.2,2.595,,2.595,0,0,0,,o-E-toluene,2-ethyltoluene|o-E-toluene
+611-32-5,8-Methylquinoline,CRC curve,293,333,293.2,6.58,,19.356,-0.0619,6.25e-05,0,,,8-methylquinoline
+611-74-5,"N,N-Dimethylbenzamide",CRC curve,318,443,318.2,20.77,,76.725,-0.26908,0.00029409,0,,,"n,n-dimethylbenzamide"
+612-22-6,1-Ethyl-2-nitrobenzene,CRC point,,,273.4,21.9,,21.9,0,0,0,,,2-ethylnitrobenzene
+614-17-5,N-Ethylbenzamide,CRC curve,353,389,352.7,42.6,,-201.09,1.7866,-0.0031065,0,,,n-ethylbenzamide
+615-42-9,o-Diiodobenzene,CRC curve,323,353,323.2,5.41,,31.15,-0.14428,0.0002,0,,,"1,2-diiodobenzene"
+615-81-6,Diisopropyl oxalate,CRC curve,293,368,293.2,6.403,,10.709,-0.016328,5.6e-06,0,,,diisopropyl oxalate
+6156-25-8,Tetrakis(methylthio)methane,CRC point,,,343.2,2.818,,2.818,0,0,0,,,"methane, tetrakis(methylthio)-"
+616-21-7,"1,2-Dichlorobutane",CRC curve,293,356,293.2,7.74,,31.925,-0.13232,0.00017007,0,,,"1,2-dichlorobutane"
+616-38-6,Dimethyl carbonate,CRC point,,,298.2,3.087,,3.087,0,0,0,,,dimethyl carbonate
+616-45-5,2-Pyrrolidone,CRC curve,298,338,298.2,28.18,,110.54,-0.47945,0.00068182,0,,,2-pyrrolidinone
+617-78-7,3-Ethylpentane,CRC curve,163,363,293.2,1.942,,2.3771,-0.001514,1.0093e-07,0,,3-ethylpentane,3-ethylpentane
+617-84-5,"N,N-Diethylformamide",CRC point,,,293.2,29.6,,29.6,0,0,0,,,"n,n-diethylformamide"
+617-86-7,Triethylsilane,CRC point,,,293.2,2.323,,2.323,0,0,0,,,triethylsilane
+617-94-7,",-Dimethylbenzenemethanol",CRC curve,303,373,303.2,5.61,,5.7072,0.0086568,-2.958e-05,0,,,2-phenyl-2-propanol
+618-32-6,Benzoyl bromide,CRC curve,283,313,293.2,21.33,,84.231,-0.31089,0.00032857,0,,,benzoyl bromide
+618-40-6,1-Methyl-1-phenylhydrazine,CRC point,,,292.2,7.3,,7.3,0,0,0,,,1-methyl-1-phenylhydrazine
+619-99-8,3-Ethylhexane,CRC point,,,293.2,1.9617,,1.9617,0,0,0,,3-E-C6,3-E-C6|3-ethylhexane
+62-53-3,Aniline,CRC curve,293,413,293.2,7.06,,8.9534,0.003899,-3.631e-05,0,,,aniline
+620-14-4,3-Ethyltoluene,CRC point,,,293.2,2.365,,2.365,0,0,0,,3-ethyltoluene,3-ethyltoluene
+620-16-6,1-Chloro-3-ethylbenzene,CRC point,,,298.2,5.18,,5.18,0,0,0,,,1-chloro-3-ethylbenzene
+621-70-5,Glycerol trihexanoate,CRC point,,,293.2,4.476,,4.476,0,0,0,,,trihexanoin
+622-38-8,(Ethylthio)benzene,CRC point,,,298.2,4.95,,4.95,0,0,0,,,ethyl phenyl sulfide
+622-45-7,Cyclohexyl acetate,CRC point,,,293.2,5.08,,5.08,0,0,0,,,cyclohexyl acetate
+622-80-0,N-Propylaniline,CRC point,,,293.2,5.48,,5.48,0,0,0,,,n-propylaniline
+622-96-8,4-Ethyltoluene,CRC point,,,293.2,2.265,,2.265,0,0,0,,4-ethyltoluene,4-ethyltoluene
+622-98-0,1-Chloro-4-ethylbenzene,CRC point,,,298.2,5.16,,5.16,0,0,0,,,1-chloro-4-ethylbenzene
+6222-35-1,Cyclohexyl propanoate,CRC point,,,293.2,4.82,,4.82,0,0,0,,,cyclohexyl propionate
+623-12-1,4-Chloroanisole,CRC curve,293,333,293.2,7.84,,6.4019,0.03056,-8.75e-05,0,,,4-chloroanisole
+623-40-5,2-Pentanone oxime,CRC point,,,293.2,3.3,,3.3,0,0,0,,,2-pentanone oxime
+623-42-7,Methyl butanoate,CRC curve,301,343,301.2,5.48,,38.604,-0.19171,0.00027128,0,,,methyl butyrate
+623-53-0,Ethyl methyl carbonate,CRC point,,,293.2,2.985,,2.985,0,0,0,,,ethyl methyl carbonate
+623-71-2,Ethyl 3-chloropropanoate,CRC curve,303,343,303.2,10.19,,21.951,-0.03875,0,0,,,ethyl 3-chloropropionate
+623-81-4,Diethyl sulfite,CRC point,,,293.2,15.6,,15.6,0,0,0,,,diethyl sulfite
+623-91-6,Diethyl fumarate,CRC point,,,296.2,6.56,,6.56,0,0,0,,,diethyl fumarate
+623-93-8,5-Nonanol,CRC curve,288,308,298.2,3.54,,-2.5463,0.03532,-5e-05,0,,,5-nonanol
+624-03-3,"1,2-Ethanediol, dihexadecanoate",CRC point,,,348.2,2.89,,2.89,0,0,0,,,ethylene palmitate
+624-17-9,Diethyl nonanedioate,CRC point,,,303.2,5.133,,5.133,0,0,0,,,diethyl azelate
+624-24-8,Methyl pentanoate,CRC point,,,293.2,4.992,,4.992,0,0,0,,,methyl valerate
+624-31-7,4-Iodotoluene,CRC point,,,308.2,4.4,,4.4,0,0,0,,,4-iodotoluene
+624-54-4,Pentyl propanoate,CRC point,,,293.2,4.552,,4.552,0,0,0,,,pentyl propionate
+624-83-9,Methyl isocyanate,CRC point,,,288.7,21.75,,21.75,0,0,0,,,methyl isocyanate
+624-92-0,Dimethyl disulfide,CRC curve,298,323,298.2,9.6,,19.109,-0.032,0,0,,,dimethyl disulfide
+625-23-0,2-Methyl-2-hexanol,CRC point,,,297,3.257,,3.257,0,0,0,,,2-methyl-2-hexanol
+625-25-2,2-Methyl-2-heptanol,CRC point,,,292.2,3.43,,3.43,0,0,0,,,2-methyl-2-heptanol
+625-50-3,N-Ethylacetamide,CRC curve,213,353,293.2,135,,744.94,-3.14,0.0036131,0,,,n-ethylacetamide
+625-58-1,Ethyl nitrate,CRC point,,,293.2,19.7,,19.7,0,0,0,,,ethyl nitrate
+625-69-4,"2,4-Pentanediol",CRC curve,224,294,294.2,24.69,,119.14,-0.52569,0.00069607,0,,,"2,4-pentanediol"
+625-98-9,1-Chloro-3-fluorobenzene,CRC point,,,298.2,4.96,,4.96,0,0,0,,,1-chloro-3-fluorobenzene
+626-00-6,m-Diiodobenzene,CRC point,,,323.2,4.11,,4.11,0,0,0,,,"1,3-diiodobenzene"
+626-87-9,"1,4-Dibromopentane",CRC curve,293,333,293.2,9.05,,26.443,-0.08864,0.0001,0,,,"1,4-dibromopentane"
+626-95-9,"1,4-Pentanediol",CRC curve,193,318,295.7,26.74,,135.68,-0.59198,0.00075398,0,,,"1,4-pentanediol"
+627-12-3,Propyl carbamate,CRC curve,338,378,338.2,12.06,,24.356,-0.0364,0,0,,,propyl carbamate
+627-30-5,3-Chloro-1-propanol,CRC curve,145,215,215.2,36,,124.36,-0.60841,0.0009206,0,,,3-Chloro-1-propanol
+627-45-2,N-Ethylformamide,CRC curve,298,338,298.2,102.7,,647.64,-2.8499,0.0034286,0,,,n-ethylformamide
+627-83-8,"1,2-Ethanediol, distearate",CRC point,,,353.2,2.79,,2.79,0,0,0,,,ethylene distearate
+627-84-9,"1,2-Ethanediol, ditetradecanoate",CRC point,,,343.2,2.98,,2.98,0,0,0,,,ethylene dimyristate
+627-90-7,Ethyl undecanoate,CRC point,,,293.2,3.55,,3.55,0,0,0,,,ethyl undecanoate
+627-91-8,Methyl hexanedioate,CRC curve,293,433,293.2,6.69,,11.962,-0.023973,2.0608e-05,0,,,monomethyl adipate
+627-93-0,"Dimethyl 1,6-hexanedioate",CRC curve,293,433,293.2,6.84,,11.739,-0.017281,1.1447e-06,0,,,dimethyl adipate
+628-04-6,Ethyl isopentyl ether,CRC curve,293,323,293.2,3.955,,6.6541,-0.005545,-1.25e-05,0,,,ethyl isopentyl ether
+628-17-1,1-Iodopentane,CRC curve,293,323,293.2,5.78,,15.753,-0.050543,5.6401e-05,0,,,1-iodopentane
+628-41-1,"1,4-Cyclohexadiene",CRC curve,232,356,296,2.211,,2.7459,-0.0016975,-3.6461e-07,0,,,"1,4-cyclohexadiene"
+628-61-5,2-Chlorooctane,CRC point,,,293.2,5.42,,5.42,0,0,0,,,"octane, 2-chloro-"
+628-63-7,Pentyl acetate,CRC curve,253,353,293.2,4.79,,12.091,-0.036536,3.9732e-05,0,,,amyl acetate
+628-73-9,Hexanenitrile,CRC point,,,298.2,17.26,,17.26,0,0,0,,,hexanenitrile
+628-76-2,"1,5-Dichloropentane",CRC point,,,298.2,9.92,,9.92,0,0,0,,,"1,5-dichloropentane"
+628-92-2,Cycloheptene,CRC curve,227,363,295,2.265,,3.2309,-0.0042373,3.2572e-06,0,,,cycloheptene
+628-96-6,"1,2-Ethanediol, dinitrate",CRC point,,,293.2,28.26,,28.26,0,0,0,,,"1,2-ethanediol, dinitrate"
+628-97-7,Ethyl palmitate,CRC curve,303,455,303.2,3.07,,5.7938,-0.012294,1.0919e-05,0,,,ethyl palmitate
+629-03-8,"1,6-Dibromohexane",CRC curve,274,328,298.2,8.52,,-5.5185,0.11746,-0.00023658,0,,,"1,6-dibromohexane"
+629-04-9,1-Bromoheptane,CRC curve,203,343,303.2,5.255,,15.289,-0.050621,5.7753e-05,0,,,1-bromoheptane
+629-06-1,1-Chloroheptane,CRC curve,273,323,293.2,5.521,,14.279,-0.039431,3.2321e-05,0,,,1-chloroheptane
+629-14-1,"1,2-Diethoxyethane",CRC curve,223,303,293.2,3.9,,9.9099,-0.033403,4.4048e-05,0,,,"1,2-diethoxyethane"
+629-27-6,1-Iodooctane,CRC curve,233,313,293.2,4.67,,12.452,-0.041229,5.0108e-05,0,,,1-iodooctane
+629-37-8,1-Nitrooctane,CRC point,,,293.2,11.46,,11.46,0,0,0,,,1-nitrooctane
+629-50-5,Tridecane,CRC curve,283,363,293.2,2.0213,,2.3731,-0.0012,-2.1841e-16,0,,nC13,nC13|tridecane
+629-59-4,Tetradecane,CRC curve,283,363,293.2,2.0343,,2.3832,-0.00119,-5.1229e-17,0,,nC14,nC14|tetradecane
+629-62-9,Pentadecane,CRC curve,283,363,293.2,2.0391,,2.3792,-0.00116,-7.1069e-17,0,,nC15,nC15|pentadecane
+629-70-9,Hexadecyl acetate,CRC curve,308,348,308.2,3.19,,4.731,-0.005,4.1338e-15,0,,,palmityl acetate
+629-72-1,1-Bromopentadecane,CRC point,,,293.35,3.88,,3.88,0,0,0,,,1-bromopentadecane
+629-76-5,1-Pentadecanol,CRC point,,,333.2,3.7,,3.7,0,0,0,,,1-pentadecanol
+629-78-7,Heptadecane,CRC curve,293,308,293.2,2.0578,,2.3627,-0.00104,-1.0397e-13,0,,nC17,heptadecane|nC17
+629-96-9,1-Eicosanol,CRC curve,338,363,338.2,3.13,,2.17,0.012497,-2.8571e-05,0,,,1-eicosanol
+630-18-2,"2,2-Dimethylpropanenitrile",CRC curve,293,453,293.2,21.1,,58.418,-0.16884,0.00014131,0,,,pivalonitrile
+630-19-3,"2,2-Dimethylpropanal",CRC curve,280,333,293.2,9.051,,18.645,-0.032395,-1.6157e-06,0,,,trimethylacetaldehyde
+630-20-6,"1,1,1,2-Tetrachloroethane",CRC curve,207,233,207.2,9.22,,19.606,-0.049847,0,0,,,"1,1,1,2-tetrachloroethane"
+631-36-7,Tetraethylsilane,CRC point,,,293.2,2.09,,2.09,0,0,0,,,tetraethylsilane
+632-22-4,Tetramethylurea,CRC point,,,293.2,23.1,,23.1,0,0,0,,,tetramethylurea
+637-27-4,Phenyl propanoate,CRC point,,,293.2,4.77,,4.77,0,0,0,,,phenyl propionate
+637-50-3,1-Propenylbenzene (unspecified isomer),CRC point,,,293.2,2.73,,2.73,0,0,0,,,1-phenylpropene
+637-59-2,(3-Bromopropyl)benzene,CRC curve,302,358,302.2,5.41,,11.36,-0.027471,2.5775e-05,0,,,(3-bromopropyl)benzene
+637-88-7,"1,4-Cyclohexanedione",CRC point,,,351.2,4.4,,4.4,0,0,0,,,"1,4-cyclohexanedione"
+638-45-9,1-Iodohexane,CRC curve,293,323,293.3,5.35,,16.685,-0.061309,7.7262e-05,0,,,1-iodohexane
+638-49-3,Pentyl formate,CRC point,,,292.2,5.7,,5.7,0,0,0,,,amyl formate
+638-68-6,Triacontane,CRC point,,,373.2,1.9112,,1.9112,0,0,0,,nC30,nC30|triacontane
+64-18-6,Formic acid,CRC curve,287,358,298.2,51.1,,140.4,-0.24673,-0.00017151,0,,formic acid,formic acid
+64-67-5,Diethyl sulfate,CRC point,,,293.2,29.2,,29.2,0,0,0,,,diethyl sulfate
+645-41-0,Triisopentylamine,CRC point,,,294.2,2.29,,2.29,0,0,0,,,triisopentylamine
+659-70-1,Isopentyl isopentanoate,CRC curve,288,323,288.2,4.39,,14.698,-0.057726,7.619e-05,0,,,isoamyl isovalerate
+661-19-8,1-Docosanol,CRC curve,348,373,348.2,2.94,,8.2062,-0.025069,2.8571e-05,0,,,1-docosanol
+67-66-3,Trichloromethane,CRC curve,218,323,293.2,4.8069,,15.115,-0.05183,5.6803e-05,0,,,chloroform
+67-68-5,Dimethyl sulfoxide,CRC curve,288,343,293.2,47.24,,38.478,0.16939,-0.00047423,0,,,dimethyl sulfoxide
+6789-88-4,Hexyl benzoate,CRC point,,,293.2,4.8,,4.8,0,0,0,,,hexyl benzoate
+68-12-2,"N,N-Dimethylformamide",CRC curve,213,353,293.2,38.25,,153.64,-0.60367,0.00071505,0,,,"n,n-dimethylformamide"
+680-31-9,Hexamethylphosphoric triamide,CRC curve,283,363,293.2,31.3,,95.666,-0.29769,0.00026407,0,,,hexamethylphosphoramide
+682-01-9,Propyl silicate,CRC point,,,298.2,3.21,,3.21,0,0,0,,,tetrapropyl orthosilicate
+685-91-6,"N,N-Diethylacetamide",CRC point,,,293.2,32.1,,32.1,0,0,0,,,"n,n-diethylacetamide"
+688-74-4,Tributyl borate,CRC point,,,293.2,2.23,,2.23,0,0,0,,,tributyl borate
+69-65-8,D-Mannitol,CRC point,,,443.2,24.6,,24.6,0,0,0,,,d-mannitol
+693-02-7,1-Hexyne,CRC curve,184,296,296,2.621,,5.8591,-0.017099,2.0856e-05,0,,,1-hexyne
+693-54-9,2-Decanone,CRC point,,,287.2,8.3,,8.3,0,0,0,,,2-decanone
+693-58-3,1-Bromononane,CRC curve,274,328,298.2,4.74,,7.987,-0.010488,-1.345e-06,0,,,1-bromononane
+693-65-2,Dipentyl ether,CRC point,,,298.2,2.798,,2.798,0,0,0,,,pentyl ether
+693-67-4,1-Bromoundecane,CRC point,,,272.6,4.61,,4.61,0,0,0,,,1-bromoundecane
+694-59-7,Pyridine-1-oxide,CRC curve,343,398,343,35.94,,20.878,0.1645,-0.00035269,0,,,pyridine-n-oxide
+696-29-7,isopropylcyclohexane,optical estimate,,,293.15,,1.441,2.076481,0,0,0,,isopropylcyclohexane,isopropylcyclohexane
+6975-98-0,2-methyldecane,optical estimate,,,293.15,,1.4154,2.003357,0,0,0,,,2-methyldecane
+698-87-3,1-Phenyl-2-propanol,CRC curve,233,373,293.2,9.35,,107.62,-0.56026,0.00076915,0,,,1-phenyl-2-propanol
+700-12-9,Pentamethylbenzene,CRC curve,334,413,334,2.358,,3.0196,-0.0022619,8.3831e-07,0,,pentamethylbenzene,pentamethylbenzene
+701-57-5,4-Nitrothioanisole,CRC point,,,346,21.7,,21.7,0,0,0,,,4-nitrothioanisole
+71-36-3,1-Butanol,CRC curve,193,553,293.2,17.84,,105.78,-0.50587,0.00084733,-4.8841e-07,,,1-butanol
+71-41-0,1-Pentanol,CRC curve,213,513,298.2,15.13,,73.397,-0.28165,0.00028427,0,,,1-pentanol
+71-43-2,Benzene,CRC curve,293,513,293.2,2.2825,,2.6706,-0.00091648,-1.4257e-06,0,,benzene,benzene
+71-55-6,"1,1,1-Trichloroethane",CRC curve,258,318,293.2,7.243,,27.705,-0.10621,0.00012424,0,,,"1,1,1-trichloroethane"
+7132-64-1,Methyl pentadecanoate,CRC point,,,293.2,3.296,,3.296,0,0,0,,,methyl pentadecanoate
+7154-79-2,"2,2,3,3-tetramethylpentane",optical estimate,,,293.15,,1.4236,2.026637,0,0,0,,,"2,2,3,3-tetramethylpentane"
+7307-55-3,Undecylamine,CRC curve,293,373,293.2,3.25,,5.4945,-0.0096161,6.6017e-06,0,,,undecylamine
+74-88-4,Iodomethane,CRC curve,223,303,293.2,6.97,,24.264,-0.093914,0.00011926,0,,,methyl iodide
+74-90-8,Hydrogen cyanide,CRC curve,258,299,293.2,114.9,,3733.1,-23.18,0.036963,0,,HCN,HCN|hydrogen cyanide
+74-95-3,Dibromomethane,CRC curve,283,313,283.2,7.77,,18.06,-0.036333,0,0,,,dibromomethane
+74-96-4,Bromoethane,CRC curve,243,308,298.2,9.01,,28.473,-0.085495,6.7971e-05,0,,,bromoethane
+7433-56-9,trans-5-Decene,CRC point,,,298.2,2.03,,2.03,0,0,0,,,trans-5-decene
+75-03-6,Iodoethane,CRC curve,183,343,293.2,7.82,,25.598,-0.094367,0.00011424,0,,,iodoethane
+75-05-8,Acetonitrile,CRC curve,288,333,293.2,36.64,,297.24,-1.5508,0.0022591,0,,,acetonitrile
+75-08-1,Ethanethiol,CRC point,,,298.2,6.667,,6.667,0,0,0,,,ethanethiol
+75-09-2,Dichloromethane,CRC curve,184,306,298,8.93,,40.452,-0.17748,0.00023942,0,,,dichloromethane
+75-11-6,Diiodomethane,CRC point,,,298.2,5.32,,5.32,0,0,0,,,diiodomethane
+75-12-7,Formamide,CRC curve,278,333,293.2,111,,260.76,-0.61145,0.00034296,0,,,formamide
+75-15-0,Carbon disulfide,CRC curve,154,319,293.2,2.632,,4.5024,-0.012054,1.9147e-05,0,,CS2,CS2|carbon disulfide
+75-18-3,Dimethyl sulfide,CRC point,,,294.2,6.7,,6.7,0,0,0,,,dimethyl sulfide
+75-25-2,Tribromomethane,CRC curve,283,343,283.2,4.404,,7.1707,-0.0098,0,0,,,bromoform
+75-26-3,2-Bromopropane,CRC curve,186,328,293.2,9.46,,26.195,-0.072995,5.5454e-05,0,,,2-bromopropane
+75-30-9,2-Iodopropane,CRC point,,,298.2,8.19,,8.19,0,0,0,,,2-iodopropane
+75-31-0,Isopropylamine,CRC curve,213,298,293.2,5.6268,,40.429,-0.21441,0.00032634,0,,,isopropylamine
+75-33-2,2-Propanethiol,CRC point,,,298.2,5.952,,5.952,0,0,0,,,2-propanethiol
+75-34-3,"1,1-Dichloroethane",CRC curve,288,318,298.2,10.1,,24.429,-0.048,0,0,,,"1,1-dichloroethane"
+75-35-4,"1,1-Dichloroethene",CRC point,,,293.2,4.6,,4.6,0,0,0,,,vinylidene chloride
+75-36-5,Acetyl chloride,CRC point,,,295.2,15.8,,15.8,0,0,0,,,acetyl chloride
+75-52-5,Nitromethane,CRC curve,288,343,293.2,37.27,,112.27,-0.35591,0.00034206,0,,,nitromethane
+75-62-7,Bromotrichloromethane,CRC curve,273,333,293.2,2.405,,2.9249,-0.001765,0,0,,,bromotrichloromethane
+75-65-0,2-Methyl-2-propanol,CRC curve,298,503,298.2,12.47,,225.41,-1.499,0.003405,-2.5968e-06,,,tert-butanol
+75-66-1,2-Methyl-2-propanethiol,CRC curve,283,313,293.2,5.475,,10.597,-0.0175,0,0,,,2-methyl-2-propanethiol
+75-76-3,Tetramethylsilane,CRC point,,,293.2,1.921,,1.921,0,0,0,,,tetramethylsilane
+75-77-4,Trimethylchlorosilane,CRC curve,223,273,273.2,10.21,,-19.492,0.29806,-0.00069284,0,,,chlorotrimethylsilane
+75-83-2,"2,2-Dimethylbutane",CRC curve,273,313,293.2,1.869,,2.274,-0.00096229,-1.4286e-06,0,,22-dim-C4,"2,2-dimethylbutane|22-dim-C4"
+75-84-3,"2,2-Dimethyl-1-propanol",CRC curve,333,373,333.2,8.35,,92.35,-0.4187,0.0005,0,,,neopentyl alcohol
+75-85-4,2-Methyl-2-butanol,CRC curve,268,318,298.2,5.78,,116.62,-0.69756,0.001092,0,,,2-methyl-2-butanol
+75-87-6,Trichloroacetaldehyde,CRC point,,,298.2,6.8,,6.8,0,0,0,,,chloral
+75-89-8,"2,2,2-Trifluoroethanol",CRC curve,293,318,293.2,27.68,,90.593,-0.21421,0,0,,,"2,2,2-trifluoroethanol"
+75-97-8,"3,3-Dimethyl-2-butanone",CRC curve,243,293,293.2,12.73,,66.857,-0.28552,0.00034422,0,,,pinacolone
+754-10-9,"2,2-Dimethylpropanamide",CRC curve,298,328,298.2,20.13,,104,-0.46017,0.0006,0,,,pivalamide
+7550-45-0,Titanium(IV) chloride,CRC curve,237,257,257.4,2.843,,3.3668,-0.0019675,0,0,,,titanium tetrachloride
+7553-56-2,Iodine,CRC curve,391,441,391.25,11.08,,64.73,-0.29266,0.00039759,0,,,iodine
+76-01-7,Pentachloroethane,CRC curve,298,338,298.2,3.716,,6.5972,-0.00968,0,0,,,pentachloroethane
+76-03-9,Trichloroacetic acid,CRC curve,333,393,333.2,4.34,,1.3412,0.009,-2.413e-15,0,,,trichloroacetic acid
+76-05-1,Trifluoroacetic acid,CRC curve,263,323,293.2,8.42,,21.652,-0.068146,7.8571e-05,0,,,trifluoroacetic acid
+76-06-2,Trichloronitromethane,CRC curve,276,333,293.2,7.319,,14.403,-0.024178,0,0,,,chloropicrin
+76-12-0,"1,1,2,2-Tetrachloro-1,2-difluoroethane",CRC point,,,308.2,2.52,,2.52,0,0,0,,,"tetrachloro-1,2-difluoroethane"
+76-37-9,"2,2,3,3-Tetrafluoro-1-propanol",CRC point,,,298.2,21.03,,21.03,0,0,0,,,"2,2,3,3-tetrafluoro-1-propanol"
+761-65-9,"N,N-Dibutylformamide",CRC point,,,293.2,18.4,,18.4,0,0,0,,,"n,n-dibutylformamide"
+7632-51-1,Vanadium(IV) chloride,CRC point,,,298.2,3.05,,3.05,0,0,0,,,vanadium tetrachloride
+7642-09-3,cis-3-Hexene,CRC curve,155,296,296,2.069,,3.0691,-0.0045458,3.9898e-06,0,,,"3-Hexene, (3Z)-"
+7642-15-1,cis-4-Octene,CRC point,,,298.2,2.053,,2.053,0,0,0,,,cis-4-Octene
+7646-78-8,Tin(IV) chloride,CRC curve,234,273,273.2,3.014,,4.3951,-0.0048805,0,0,,,tin tetrachloride
+7647-18-9,Antimony(V) chloride,CRC curve,276,320,293,3.222,,4.5413,-0.0045078,0,0,,,antimony pentachloride
+765-09-3,1-Bromotridecane,CRC point,,,281.15,4.19,,4.19,0,0,0,,,1-bromotridecane
+7664-93-9,Sulfuric acid,NAS point,,,293.15,106,,106,0,0,0,,H2SO4|sulfuric acid,H2SO4|sulfuric acid
+768-32-1,Trimethylphenylsilane,CRC curve,288,323,298.2,2.3533,,2.1463,0.0032711,-8.6264e-06,0,,,phenyltrimethylsilane
+7697-37-2,Nitric acid,Honeywell point,,,287.15,50,,50,0,0,0,,HNO3|nitric acid,HNO3|nitric acid
+77-74-7,3-Methyl-3-pentanol,CRC point,,,293.2,4.322,,4.322,0,0,0,,,3-methyl-3-pentanol
+77-78-1,Dimethyl sulfate,CRC point,,,298.2,55,,55,0,0,0,,,dimethyl sulfate
+7719-09-7,Thionyl chloride,CRC point,,,298.2,8.675,,8.675,0,0,0,,,thionyl chloride
+7719-12-2,Phosphorus(III) chloride,CRC curve,290,333,290.2,3.498,,5.9098,-0.0083322,0,0,,,phosphorus trichloride
+7722-84-1,Hydrogen peroxide,CRC curve,233,303,290.2,74.6,,485.11,-2.3145,0.003102,0,,H2O2,H2O2|hydrogen peroxide
+7723-14-0,Phosphorus (white),CRC curve,307,358,307.2,4.096,,0.79018,0.023911,-4.2826e-05,0,,,phosphorus
+7726-95-6,Bromine,CRC curve,273,327,297.9,3.1484,,3.2701,-0.00012535,0,0,,,bromine
+7727-15-3,Aluminum bromide,CRC point,,,373.2,3.38,,3.38,0,0,0,,,aluminum bromide
+7731-28-4,cis-4-Methylcyclohexanol,CRC curve,273,323,293.2,13.45,,65.021,-0.22896,0.00017946,0,,,cis-4-Methylcyclohexanol
+7782-49-2,Selenium (gray),CRC curve,511,575,510.65,5.44,,6.7569,-0.0025829,0,0,,,selenium
+7783-66-6,Iodine pentafluoride,CRC curve,273,313,293.2,37.13,,95.184,-0.198,0,0,,,iodine pentafluoride
+7787-71-5,Bromine trifluoride,CRC point,,,298.2,106.8,,106.8,0,0,0,,,bromine trifluoride
+7789-30-2,Bromine pentafluoride,CRC curve,262,298,297.7,7.91,,11.428,-0.011822,0,0,,,bromine pentafluoride
+7789-67-5,Tin(IV) bromide,CRC curve,304,316,303.45,3.169,,5.0001,-0.0060383,0,0,,,stannic bromide
+7791-23-3,Selenium oxychloride,CRC point,,,293.2,46.2,,46.2,0,0,0,,,seleninyl chloride
+7791-25-5,Sulfuryl chloride,CRC point,,,293.2,9.1,,9.1,0,0,0,,,sulfuryl chloride
+78-10-4,Ethyl silicate,CRC point,,,293.2,2.5,,2.5,0,0,0,,,tetraethyl orthosilicate
+78-30-8,Tri-o-cresyl phosphate,CRC point,,,298.2,6.7,,6.7,0,0,0,,,tri-o-cresyl phosphate
+78-40-0,Triethyl phosphate,CRC curve,298,333,298.2,13.2,,61.23,-0.26047,0.00033333,0,,,triethyl phosphate
+78-62-6,Diethoxydimethylsilane,CRC point,,,298.2,3.216,,3.216,0,0,0,,,diethoxydimethylsilane
+78-75-1,"1,2-Dibromopropane",CRC curve,283,333,283.2,4.6,,5.4973,-0.0031695,0,0,,,"1,2-dibromopropane"
+78-77-3,1-Bromo-2-methylpropane,CRC curve,112,273,273.2,7.7,,37.558,-0.20571,0.00035496,0,,,1-bromo-2-methylpropane
+78-79-5,"2-Methyl-1,3-butadiene",CRC curve,198,293,293.2,2.098,,2.817,-0.0023147,-4.3975e-07,0,,isoprene,isoprene
+78-82-0,2-Methylpropanenitrile,CRC curve,293,313,293.2,24.42,,52.554,-0.096,0,0,,,isobutyronitrile
+78-83-1,2-Methyl-1-propanol,CRC curve,173,533,293.2,17.93,,107.62,-0.51398,0.00083702,-4.53e-07,,,2-methyl-1-propanol
+78-92-2,2-Butanol,CRC curve,172,533,293.2,17.26,,138.5,-0.75146,0.0014086,-8.9512e-07,,,2-butanol
+78-93-3,2-Butanone,CRC curve,293,333,293.2,18.56,,15.457,0.090152,-0.000271,0,,,2-butanone
+79-00-5,"1,1,2-Trichloroethane",CRC curve,288,318,298.2,7.1937,,17.147,-0.033371,0,0,,,"1,1,2-trichloroethane"
+79-01-6,Trichloroethene,CRC curve,302,338,301.5,3.39,,5.8319,-0.0080828,0,0,,,trichloroethylene
+79-09-4,Propanoic acid,CRC curve,289,408,298.2,3.44,,1.8793,0.0046841,1.9983e-06,0,,,propionic acid
+79-11-8,Chloroacetic acid,CRC curve,338,393,338.2,12.35,,17.31,-0.014674,0,0,,,chloroacetic acid
+79-16-3,N-Methylacetamide,CRC curve,303,473,303.2,179,,1597.5,-9.0451,0.018345,-1.2998e-05,,,n-methylacetamide
+79-20-9,Methyl acetate,CRC curve,276,318,288.2,7.07,,13.19,-0.021226,0,0,,,methyl acetate
+79-24-3,Nitroethane,CRC curve,276,333,288.2,29.11,,57.406,-0.097657,0,0,,,nitroethane
+79-27-6,"1,1,2,2-Tetrabromoethane",CRC curve,303,333,303.2,6.72,,16.246,-0.0315,0,0,,,"1,1,2,2-tetrabromoethane"
+79-29-8,"2,3-Dimethylbutane",CRC curve,273,323,293.2,1.889,,2.4305,-0.0020081,5.3571e-07,0,,23-dim-C4,"2,3-dimethylbutane|23-dim-C4"
+79-31-2,2-Methylpropanoic acid,CRC point,,,293.2,2.58,,2.58,0,0,0,,,isobutyric acid
+79-34-5,"1,1,2,2-Tetrachloroethane",CRC point,,,293.2,8.5,,8.5,0,0,0,,,"1,1,2,2-tetrachloroethane"
+79-37-8,Oxalyl chloride,CRC point,,,294.35,3.47,,3.47,0,0,0,,,oxalyl chloride
+79-43-6,Dichloroacetic acid,CRC curve,284,363,293.2,8.33,,11.014,-0.010859,4.9242e-06,0,,,dichloroacetic acid
+79-46-9,2-Nitropropane,CRC curve,276,303,288.2,26.74,,60.138,-0.11566,0,0,,,2-nitropropane
+79-77-6,trans--Ionone,CRC point,,,297.65,11.66,,11.66,0,0,0,,,"4-(2,6,6-trimethyl-1-cyclohexenyl)-3-buten-2-one"
+80-56-8,-Pinene,CRC point,,,298.2,2.1787,,2.1787,0,0,0,,,alpha-pinene
+80-62-6,Methyl methacrylate,CRC curve,303,343,303.2,6.32,,32.098,-0.14568,0.0002,0,,,methyl methacrylate
+80-70-6,"1,1,3,3-Tetramethylguanidine",CRC point,,,298.2,11.5,,11.5,0,0,0,,,"1,1,3,3-tetramethylguanidine"
+814-67-5,"1,2-Propanedithiol",CRC curve,293,333,293.2,7.24,,14.667,-0.03266,2.5e-05,0,,,"1,2-propanedithiol"
+815-24-7,Di-tert-butyl ketone,CRC point,,,287.65,10,,10,0,0,0,,,hexamethylacetone
+816-79-5,3-Ethyl-2-pentene,CRC point,,,293.2,2.051,,2.051,0,0,0,,3-ethyl-2-pentene,3-ethyl-2-pentene
+817-91-4,4-Methyl-1-heptanol,CRC curve,237,332,290.6,4.63,,48.612,-0.26773,0.00039972,0,,,4-methyl-1-heptanol
+818-38-2,Diethyl glutarate,CRC point,,,303.2,6.659,,6.659,0,0,0,,,diethyl glutarate
+821-55-6,2-Nonanone,CRC point,,,295.2,9.14,,9.14,0,0,0,,,2-nonanone
+821-76-1,"1,7-Dichloroheptane",CRC point,,,298.2,8.34,,8.34,0,0,0,,,"1,7-dichloroheptane"
+821-95-4,1-Undecene,CRC curve,273,323,293.2,2.137,,2.2132,0.0013121,-5.3571e-06,0,,,1-undecene
+822-06-0,Hexamethylene diisocyanate,CRC curve,288,403,288.2,14.41,,26.715,-0.042696,0,0,,,"1,6-diisocyanatohexane"
+822-23-1,Octadecyl acetate,CRC curve,308,348,308.2,3.07,,4.4569,-0.0045,3.3923e-15,0,,,octadecyl acetate
+830-13-7,Cyclododecanone,CRC curve,303,423,303.2,11.4,,39.327,-0.13248,0.00013298,0,,,cyclododecanone
+84-66-2,Diethyl phthalate,CRC point,,,293.2,7.86,,7.86,0,0,0,,,diethyl phthalate
+84-74-2,Dibutyl phthalate,CRC curve,293,333,293.2,6.58,,12.444,-0.02,0,0,,,dibutyl phthalate
+84-75-3,Dihexyl phthalate,CRC point,,,293.2,5.62,,5.62,0,0,0,,,dihexyl phthalate
+849-99-0,Dicyclohexyl hexanedioate,CRC point,,,308.2,4.84,,4.84,0,0,0,,,ergoplast adc
+85-01-8,Phenanthrene,CRC point,,,383.2,2.72,,2.72,0,0,0,,,phenanthrene
+86-57-7,1-Nitronaphthalene,CRC curve,333,403,333.2,19.68,,36.267,-0.041283,-2.5595e-05,0,,,1-nitronaphthalene
+865-49-6,Trichloromethane-d,CRC point,,,298.2,4.67,,4.67,0,0,0,,,chloroform-d
+87-20-7,Isopentyl salicylate,CRC curve,225,397,293.12,7.26,,13.129,-0.01919,-3.606e-06,0,,,isoamyl salicylate
+87-25-2,Ethyl 2-aminobenzoate,CRC point,,,298.2,4.14,,4.14,0,0,0,,,ethyl anthranilate
+87-68-3,"Hexachloro-1,3-butadiene",CRC point,,,293.2,2.55,,2.55,0,0,0,,,"hexachloro-1,3-butadiene"
+87-85-4,Hexamethylbenzene,CRC curve,449,489,449,2.172,,3.571,-0.0046912,3.5088e-06,0,,,hexamethylbenzene
+87-92-3,Dibutyl tartrate,CRC point,,,314.2,9.4,,9.4,0,0,0,,,dibutyl l-(+)-tartrate
+87-99-0,Xylitol,CRC point,,,293.2,40,,40,0,0,0,,,xylitol
+871-83-0,2-methylnonane,optical estimate,,,293.15,,1.4099,1.987818,0,0,0,,,2-methylnonane
+872-05-9,1-Decene,CRC curve,273,323,293.2,2.136,,1.9091,0.0033442,-8.75e-06,0,,,1-decene
+872-10-6,Dipentyl sulfide,CRC point,,,298.2,3.826,,3.826,0,0,0,,,pentyl sulfide
+872-50-4,N-Methyl-2-pyrrolidinone,CRC point,,,293.2,32.55,,32.55,0,0,0,,,1-methyl-2-pyrrolidinone
+872-93-5,3-Methyl sulfolane,CRC curve,298,398,298.2,29.4,,53.158,-0.09373,4.7275e-05,0,,,3-methylsulfolane
+874-63-5,"3,5-Dimethylanisole",CRC curve,293,333,293.2,3.711,,5.4981,-0.0056651,-1.4286e-06,0,,,"3,5-dimethylanisole"
+877-08-7,"1,2,3,4-Tetrachloro-5,6-dimethylbenzene",CRC point,,,293.2,8,,8,0,0,0,,,"1,2,3,4-tetrachloro-5,6-dimethylbenzene"
+88-09-5,2-Ethylbutanoic acid,CRC point,,,296.2,2.72,,2.72,0,0,0,,,2-ethylbutanoic acid
+88-72-2,2-Nitrotoluene,CRC curve,273,323,293,26.26,,104.2,-0.41726,0.00051607,0,,,2-nitrotoluene
+88-73-3,1-Chloro-2-nitrobenzene,CRC curve,323,436,323.2,37.7,,168,-0.59708,0.00059957,0,,,2-chloronitrobenzene
+88-74-4,2-Nitroaniline,CRC curve,353,468,353,47.3,,189,-0.56977,0.00047484,0,,,2-nitroaniline
+88-75-5,2-Nitrophenol,CRC curve,323,453,323.2,16.5,,33.827,-0.062123,2.6774e-05,0,,,2-nitrophenol
+89-60-1,1-Chloro-4-methyl-2-nitrobenzene,CRC point,,,301.2,28.07,,28.07,0,0,0,,,4-chloro-3-nitrotoluene
+89-83-8,Thymol,CRC point,,,333.2,4.259,,4.259,0,0,0,,,thymol
+89-96-3,1-Chloro-2-ethylbenzene,CRC point,,,298.2,4.36,,4.36,0,0,0,,,1-chloro-2-ethylbenzene
+89583-12-0,"3,4-Dibromohexane",CRC point,,,298.2,6.732,,6.732,0,0,0,,,"3,4-Dibromohexane"
+90-02-8,Salicylaldehyde,CRC curve,289,453,293.2,18.35,,51.315,-0.15379,0.00014111,0,,,salicylaldehyde
+90-04-0,2-Methoxyaniline,CRC curve,303,393,303.2,5.23,,7.9911,-0.0092183,3.7879e-07,0,,,o-anisidine
+90-05-1,2-Methoxyphenol,CRC curve,291,448,298.2,11.95,,31.751,-0.088173,7.2953e-05,0,,,guaiacol
+90-11-9,1-Bromonaphthalene,CRC curve,293,323,298.2,4.768,,10.561,-0.027671,2.7655e-05,0,,,1-bromonaphthalene
+90-12-0,1-Methylnaphthalene,CRC curve,293,333,293.2,2.915,,4.5126,-0.007648,7.5e-06,0,,1-methylnaphthalene,1-methylnaphthalene
+90-13-1,1-Chloronaphthalene,CRC curve,274,328,298.2,5.04,,8.4861,-0.012357,2.6899e-06,0,,,1-chloronaphthalene
+90-15-3,1-Naphthol,CRC curve,373,453,373,5.03,,16.489,-0.0467,4.2857e-05,0,,,1-naphthol
+91-16-7,"1,2-Dimethoxybenzene",CRC curve,293,443,293.2,4.45,,7.4604,-0.013445,1.0737e-05,0,,,"1,2-dimethoxybenzene"
+91-20-3,Naphthalene,CRC point,,,363.2,2.54,,2.54,0,0,0,,naphthalene,naphthalene
+91-22-5,Quinoline,CRC curve,258,323,293.2,9.16,,33.432,-0.13497,0.00017788,0,,,quinoline
+91-23-6,2-Nitroanisole,CRC curve,293,423,293.2,45.75,,166.84,-0.58196,0.00057382,0,,,2-nitroanisole
+91-49-6,N-Butyl-N-phenylacetamide,CRC point,,,298.2,11.66,,11.66,0,0,0,,,n-butylacetanilide
+91-57-6,2-Methylnaphthalene,CRC point,,,313.2,2.747,,2.747,0,0,0,,2-methylnaphthalene,2-methylnaphthalene
+91-59-8,2-Naphthylamine,CRC curve,393,473,393,5.26,,19.722,-0.060679,6.0714e-05,0,,,2-naphthylamine
+91-62-3,6-Methylquinoline,CRC curve,293,333,293.2,8.48,,21.696,-0.0634,6.25e-05,0,,,6-methylquinoline
+91-63-4,2-Methylquinoline,CRC curve,293,333,293.2,7.24,,11.688,-0.00784,-2.5e-05,0,,,quinaldine
+91-64-5,2H-1-Benzopyran-2-one,CRC curve,343,423,343.2,34.04,,113.11,-0.33804,0.00031324,0,,,coumarin
+91-66-7,"N,N-Diethylaniline",CRC curve,303,328,303.2,5.15,,5.0773,0.015399,-5e-05,0,,,"n,n-diethylaniline"
+92-52-4,Biphenyl,CRC curve,348,428,348.2,2.53,,2.6869,0.00063072,-3.0995e-06,0,,biphenyl,biphenyl
+920-66-1,"1,1,1,3,3,3-Hexafluoro-2-propanol",CRC point,,,293.2,16.7,,16.7,0,0,0,,,"1,1,1,3,3,3-hexafluoro-2-propanol"
+926-56-7,"4-Methyl-1,3-pentadiene",CRC curve,198,323,293.2,2.599,,5.1328,-0.012774,1.4215e-05,0,,,"4-methyl-1,3-pentadiene"
+927-80-0,Ethoxyacetylene,CRC point,,,298.2,8.05,,8.05,0,0,0,,,ethoxyacetylene
+928-45-0,Butyl nitrate,CRC point,,,293.2,13.1,,13.1,0,0,0,,,butyl nitrate
+93-04-9,2-Methoxynaphthalene,CRC curve,353,373,353.2,3.563,,5.6702,-0.0069754,2.8571e-06,0,,,2-methoxynaphthalene
+93-08-3,2-Acetonaphthone,CRC curve,333,363,333.2,13.03,,145.38,-0.7304,0.001,0,,,2-acetylnaphthalene
+93-54-9,-Ethylbenzenemethanol,CRC curve,233,373,293.2,6.68,,44.52,-0.21505,0.00029443,0,,,1-phenyl-1-propanol
+93-58-3,Methyl benzoate,CRC curve,303,393,302.7,6.642,,17.486,-0.051027,5.0222e-05,0,,,methyl benzoate
+93-89-0,Ethyl benzoate,CRC curve,288,343,293.2,6.2,,18.216,-0.062361,7.2884e-05,0,,,ethyl benzoate
+931-19-1,2-Methylpyridine-1-oxide,CRC curve,323,398,323.2,36.4,,117.05,-0.35301,0.00032,0,,,2-methylpyridine 1-oxide
+932-43-4,1-methyl-2-propylcyclopentane,optical estimate,,,293.15,,1.4343,2.057216,0,0,0,,1-methyl-2-propylcyclopentane,1-methyl-2-propylcyclopentane
+934-74-7,"1-Ethyl-3,5-dimethylbenzene",CRC point,,,293.2,2.275,,2.275,0,0,0,,5-ethyl-m-xylene,5-ethyl-m-xylene
+935-05-7,Benzyl nitrite,CRC point,,,298.2,7.78,,7.78,0,0,0,,,benzyl nitrite
+94-02-0,Ethyl benzoylacetate,CRC curve,303,323,303.2,13.5,,9.3644,0.07428,-0.0002,0,,,ethyl benzoylacetate
+94-96-2,"2-Ethyl-1,3-hexanediol",CRC curve,233,333,293.2,18.73,,57.919,-0.17128,0.00012949,0,,,"2-ethyl-1,3-hexanediol"
+945-51-7,Diphenyl sulfoxide,CRC point,,,344.7,16.6,,16.6,0,0,0,,,diphenyl sulfoxide
+946-80-5,Benzyl phenyl ether,CRC point,,,313.2,3.748,,3.748,0,0,0,,,benzyl phenyl ether
+95-46-5,2-Bromotoluene,CRC curve,273,323,293.2,4.641,,10.229,-0.02505,2.0357e-05,0,,,2-bromotoluene
+95-47-6,o-Xylene,CRC curve,273,323,293.2,2.562,,3.6163,-0.0040177,1.4286e-06,0,,o-Xylene,o-Xylene|o-xylene
+95-48-7,o-Cresol,CRC curve,298,453,298.2,6.76,,21.633,-0.071069,7.059e-05,0,,,o-cresol
+95-49-8,2-Chlorotoluene,CRC curve,273,323,293.2,4.721,,11.507,-0.031148,2.7143e-05,0,,,2-chlorotoluene
+95-50-1,o-Dichlorobenzene,CRC curve,293,353,293.2,10.12,,13.629,0.0010622,-4.4444e-05,0,,,"1,2-dichlorobenzene"
+95-51-2,2-Chloroaniline,CRC point,,,293.2,13.4,,13.4,0,0,0,,,2-chloroaniline
+95-52-3,2-Fluorotoluene,CRC point,,,298.2,4.23,,4.23,0,0,0,,,2-fluorotoluene
+95-53-4,2-Methylaniline,CRC curve,298,398,298.2,6.138,,10.988,-0.018976,9.1958e-06,0,,,o-toluidine
+95-57-8,2-Chlorophenol,CRC curve,296,448,296.2,7.4,,29.755,-0.11256,0.0001239,0,,,2-chlorophenol
+95-63-6,"1,2,4-Trimethylbenzene",CRC curve,273,323,293.2,2.377,,3.1517,-0.0030634,1.4286e-06,0,,"1,2,4-trimethylbenzene","1,2,4-trimethylbenzene"
+95-65-8,"3,4-Xylenol",CRC curve,333,453,333.2,9.02,,54.423,-0.21153,0.00022508,0,,,"3,4-Dimethylphenol"
+95-73-8,"2,4-Dichlorotoluene",CRC point,,,301.2,5.68,,5.68,0,0,0,,,"2,4-dichlorotoluene"
+95-75-0,"3,4-Dichlorotoluene",CRC point,,,301.2,9.39,,9.39,0,0,0,,,"3,4-dichlorotoluene"
+95-87-4,"2,5-Xylenol",CRC curve,338,455,338.2,5.36,,18.049,-0.054991,5.1656e-05,0,,,"2,5-Dimethylphenol"
+95-92-1,Diethyl oxalate,CRC curve,293,368,293.2,8.266,,21.938,-0.066226,6.68e-05,0,,,diethyl oxalate
+95-93-2,"1,2,4,5-Tetramethylbenzene",CRC curve,356,430,356,2.223,,2.6834,-0.0010327,-7.3533e-07,0,,"1,2,4,5-tetramethylbenzene","1,2,4,5-tetramethylbenzene"
+96-11-7,"1,2,3-Tribromopropane",CRC curve,303,358,303.2,6,,11.024,-0.016596,0,0,,,"1,2,3-tribromopropane"
+96-14-0,3-Methylpentane,CRC curve,273,323,293.2,1.886,,2.4739,-0.002319,1.0714e-06,0,,3-m-C5,3-m-C5|3-methylpentane
+96-18-4,"1,2,3-Trichloropropane",CRC point,,,293.2,7.5,,7.5,0,0,0,,,"1,2,3-trichloropropane"
+96-22-0,3-Pentanone,CRC curve,233,353,293.2,17,,12.69,0.095177,-0.00027321,0,,,3-pentanone
+96-24-2,"3-Chloro-1,2-propanediol",CRC point,,,293.2,31,,31,0,0,0,,,"3-chloro-1,2-propanediol"
+96-29-7,2-Butanone oxime,CRC point,,,293.2,3.4,,3.4,0,0,0,,,methyl ethyl ketoxime
+96-33-3,Methyl acrylate,CRC curve,303,333,303.2,7.03,,11.968,-0.0165,0,0,,,methyl acrylate
+96-34-4,Methyl chloroacetate,CRC point,,,293.2,12,,12,0,0,0,,,methyl chloroacetate
+96-37-7,Methylcyclopentane,CRC curve,293,323,293.2,1.9853,,2.1587,-0.0002245,-1.25e-06,0,,M-cy-C5,M-cy-C5|methylcyclopentane
+96-41-3,Cyclopentanol,CRC curve,258,323,288.2,18.5,,105.65,-0.44244,0.00048657,0,,,cyclopentanol
+96-47-9,2-Methyltetrahydrofuran,CRC point,,,298.2,6.97,,6.97,0,0,0,,,2-methyltetrahydrofuran
+96-48-0,-Butyrolactone,CRC point,,,293.2,39,,39,0,0,0,,,gamma-butyrolactone
+97-53-0,4-Allyl-2-methoxyphenol,CRC curve,273,323,293.2,9.55,,52.377,-0.2438,0.00033333,0,,,eugenol
+97-63-2,Ethyl methacrylate,CRC curve,303,343,303.2,5.68,,40.962,-0.2052,0.00029286,0,,,ethyl methacrylate
+97-72-3,2-Methylpropanoic anhydride,CRC point,,,292.2,13.6,,13.6,0,0,0,,,isobutyric anhydride
+97-94-9,Triethylborane,CRC point,,,293.2,1.974,,1.974,0,0,0,,,triethylborane
+97-95-0,2-Ethyl-1-butanol,CRC point,,,362.2,6.19,,6.19,0,0,0,,,2-ethyl-1-butanol
+97-99-4,Tetrahydrofurfuryl alcohol,CRC point,,,303.2,13.48,,13.48,0,0,0,,,tetrahydrofurfuryl alcohol
+98-00-0,Furfuryl alcohol,CRC point,,,298.2,16.85,,16.85,0,0,0,,,furfuryl alcohol
+98-01-1,Furfural,CRC point,,,293.2,42.1,,42.1,0,0,0,,,2-furaldehyde|furfural
+98-06-6,tert-Butylbenzene,CRC curve,273,323,293.2,2.359,,2.7924,-0.0003835,-3.75e-06,0,,,tert-butylbenzene
+98-08-8,(Trifluoromethyl)benzene,CRC point,,,298.2,9.22,,9.22,0,0,0,,,benzotrifluoride
+98-09-9,Benzenesulfonyl chloride,CRC curve,323,473,323.2,28.9,,83.886,-0.23405,0.00019713,0,,,benzenesulfonyl chloride
+98-59-9,p-Toluenesulfonyl chloride,CRC point,,,343.2,22.6,,22.6,0,0,0,,,tosyl chloride
+98-68-0,4-Methoxybenzenesulfonyl chloride,CRC point,,,314.2,27.2,,27.2,0,0,0,,,4-methoxybenzenesulfonyl chloride
+98-82-8,Isopropylbenzene,CRC curve,273,323,293.2,2.381,,3.1149,-0.0030801,1.9643e-06,0,,cumene,cumene
+98-83-9,Isopropenylbenzene,CRC point,,,293.2,2.28,,2.28,0,0,0,,,alpha-methylstyrene
+98-85-1,-Methylbenzenemethanol,CRC curve,293,423,293.2,8.77,,32.971,-0.12042,0.00012809,0,,,1-phenylethanol
+98-86-2,Acetophenone,CRC curve,298,333,298.2,17.44,,26.099,0.0064048,-0.00011905,0,,,acetophenone
+98-87-3,(Dichloromethyl)benzene,CRC point,,,293.2,6.9,,6.9,0,0,0,,,benzal chloride
+98-88-4,Benzoyl chloride,CRC point,,,293.2,23,,23,0,0,0,,,benzoyl chloride
+98-89-5,Cyclohexanecarboxylic acid,CRC point,,,304.2,2.67,,2.67,0,0,0,,,cyclohexanecarboxylic acid
+98-95-3,Nitrobenzene,CRC curve,279,533,293,35.6,,112.12,-0.35211,0.00031128,0,,,nitrobenzene
+99-08-1,3-Nitrotoluene,CRC curve,303,403,303.2,24.95,,62.492,-0.16235,0.00012844,0,,,3-nitrotoluene
+99-09-2,3-Nitroaniline,CRC curve,398,468,398,35.6,,203.52,-0.66582,0.0006131,0,,,3-nitroaniline
+99-65-0,"1,3-Dinitrobenzene",CRC curve,365,413,365.2,22.9,,104.06,-0.34133,0.00032609,0,,,"1,3-dinitrobenzene"
+99-75-2,Methyl 4-methylbenzoate,CRC point,,,306.2,4.3,,4.3,0,0,0,,,methyl 4-methylbenzoate
+99-85-4,-Terpinene,CRC point,,,298.2,2.2738,,2.2738,0,0,0,,,gamma-terpinene
+99-86-5,-Terpinene,CRC point,,,298.2,2.4526,,2.4526,0,0,0,,,alpha-terpinene
+99-87-6,1-Isopropyl-4-methylbenzene,CRC curve,277,333,298.2,2.2322,,2.5266,-0.00025121,-2.4867e-06,0,,,p-Cymene
+99-97-8,"4-Methyl-N,N-dimethylaniline",CRC point,,,293.2,3.9,,3.9,0,0,0,,,"n,n-dimethyl-p-toluidine"
+99-99-0,4-Nitrotoluene,CRC point,,,331.2,22.2,,22.2,0,0,0,,,4-nitrotoluene
+994-49-0,Hexaethyldisiloxane,CRC curve,298,333,298.2,2.259,,3.6559,-0.0072406,8.5714e-06,0,,,hexaethyldisiloxane
+998-93-6,4-Bromoheptane,CRC point,,,295.2,6.81,,6.81,0,0,0,,,4-bromoheptane
+998-95-8,4-Chloroheptane,CRC point,,,295.2,6.54,,6.54,0,0,0,,,4-chloroheptane
+999-52-0,3-Chloroheptane,CRC point,,,295.2,6.7,,6.7,0,0,0,,,3-chloroheptane
+999-97-3,Hexamethyldisilazane,CRC curve,294,333,294.2,2.273,,2.3358,0.0016127,-6.2078e-06,0,,,hexamethyldisilazane

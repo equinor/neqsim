@@ -9,11 +9,10 @@ isolated validation runtime. Geometry and material properties are illustrative.
 import argparse
 import json
 import math
-from pathlib import Path
 import sys
+from pathlib import Path
 
 import cantera as ct
-
 from cantera_backend import CanteraBackend
 from kinetic_network import _chemical_power
 
@@ -32,7 +31,9 @@ def initialize_runtime(project_root, classpath=None):
     return jpype.JClass
 
 
-def make_stream(java_class, name, composition, temperature, mass_flow, pressure_bar=1.01325):
+def make_stream(
+    java_class, name, composition, temperature, mass_flow, pressure_bar=1.01325
+):
     """Create a nonreactive SRK stream; all combustion physics stays in the mechanism."""
     fluid = java_class("neqsim.thermo.system.SystemSrkEos")(temperature, pressure_bar)
     for component, amount in composition.items():
@@ -55,9 +56,15 @@ def build_case(java_class, backend, firing_mw=30.0):
     air_gas.TPX = 300.0, ct.one_atm, {"O2": 1.0, "N2": 3.76}
     air_mass = oxygen_moles * 4.76 * air_gas.mean_molecular_weight / 1000.0
     scale = firing_mw / 30.0
-    fuel = make_stream(java_class, "fuel", {"ethane": 0.5, "propane": 0.5}, 300.0, fuel_mass)
-    air = make_stream(java_class, "common air", {"oxygen": 1.0, "nitrogen": 3.76}, 300.0, air_mass)
-    oil = make_stream(java_class, "hot oil", {"n-decane": 1.0}, 500.0, 100.0 * scale, 20.0)
+    fuel = make_stream(
+        java_class, "fuel", {"ethane": 0.5, "propane": 0.5}, 300.0, fuel_mass
+    )
+    air = make_stream(
+        java_class, "common air", {"oxygen": 1.0, "nitrogen": 3.76}, 300.0, air_mass
+    )
+    oil = make_stream(
+        java_class, "hot oil", {"n-decane": 1.0}, 500.0, 100.0 * scale, 20.0
+    )
     heater = java_class("neqsim.process.equipment.reactor.MultiBurnerFiredHeater")(
         "gas fired hot oil heater", fuel, air, 7
     )
@@ -81,16 +88,30 @@ def summarize(heater):
     """Return current detailed diagnostics alongside the accepted native outlet."""
     result = json.loads(str(heater.getKineticsResultJson()))
     fields = (
-        "temperatureK", "coPpmvDry", "coMgPerNormalM3DryAt273_15K101325Pa",
-        "oxygenDryVolPercent", "coMassRateKgPerHour", "hydrocarbonCarbonFraction",
-        "carbonToCO2Fraction", "branchDiagnostic", "fuelChemicalPowerW",
-        "usefulHeatToOilW", "shellHeatLossW", "stackSensibleHeatW",
-        "residualChemicalPowerW", "fullEnergyBalanceRelativeResidual",
-        "organicCarbonFraction", "methaneMgPerNormalM3Dry",
-        "organicCarbonMgCPerNormalM3Dry", "nonMethaneOrganicCarbonMgCPerNormalM3Dry",
+        "temperatureK",
+        "coPpmvDry",
+        "coMgPerNormalM3DryAt273_15K101325Pa",
+        "oxygenDryVolPercent",
+        "coMassRateKgPerHour",
+        "hydrocarbonCarbonFraction",
+        "carbonToCO2Fraction",
+        "branchDiagnostic",
+        "fuelChemicalPowerW",
+        "usefulHeatToOilW",
+        "shellHeatLossW",
+        "stackSensibleHeatW",
+        "residualChemicalPowerW",
+        "fullEnergyBalanceRelativeResidual",
+        "organicCarbonFraction",
+        "methaneMgPerNormalM3Dry",
+        "organicCarbonMgCPerNormalM3Dry",
+        "nonMethaneOrganicCarbonMgCPerNormalM3Dry",
         "pollutantAvailability",
-        "zoneConservationDiagnostics", "elementProjectionDiagnostics",
-        "provenance", "referenceOxygenVolPercent", "referenceOxygenCorrectionValid",
+        "zoneConservationDiagnostics",
+        "elementProjectionDiagnostics",
+        "provenance",
+        "referenceOxygenVolPercent",
+        "referenceOxygenCorrectionValid",
         "coMgPerNormalM3DryAtReferenceOxygen",
     )
     summary = {field: result[field] for field in fields}
@@ -128,15 +149,27 @@ def run_with_diagnostics(process, heater):
         retained = heater.getKineticsResultJson()
         if retained is not None:
             result = json.loads(str(retained))
-            print(json.dumps({
-                "projectionFailureDiagnostics": result.get("elementProjectionDiagnostics"),
-                "unmappedMechanismMassFraction": result.get("unmappedMechanismMassFraction"),
-                "temperatureK": result.get("temperatureK"),
-            }, indent=2, allow_nan=False))
+            print(
+                json.dumps(
+                    {
+                        "projectionFailureDiagnostics": result.get(
+                            "elementProjectionDiagnostics"
+                        ),
+                        "unmappedMechanismMassFraction": result.get(
+                            "unmappedMechanismMassFraction"
+                        ),
+                        "temperatureK": result.get("temperatureK"),
+                    },
+                    indent=2,
+                    allow_nan=False,
+                )
+            )
         raise
 
 
-def run_demonstration(java_class, backend, include_sweep=False, sweep_projection_tolerance=1.0e-3):
+def run_demonstration(
+    java_class, backend, include_sweep=False, sweep_projection_tolerance=1.0e-3
+):
     """Compare installed burner states at constant total fuel and common air."""
     process, heater, fuel, air, oil, design_fuel_mass = build_case(java_class, backend)
     run_with_diagnostics(process, heater)
@@ -157,7 +190,9 @@ def run_demonstration(java_class, backend, include_sweep=False, sweep_projection
             # It is not inferred from burner count or fitted to plant CO measurements.
             captured_air_fraction = min(1.0, 2.0 * 0.9 * load)
             for index in range(7):
-                heater.configureBurner(index, True, 1.0, captured_air_fraction / 7.0, 1.0 / 7.0)
+                heater.configureBurner(
+                    index, True, 1.0, captured_air_fraction / 7.0, 1.0 / 7.0
+                )
             run_with_diagnostics(process, heater)
             row = summarize(heater)
             row["fuelLoadFraction"] = load
@@ -171,7 +206,9 @@ def run_demonstration(java_class, backend, include_sweep=False, sweep_projection
 def main():
     """Run an inspectable public demonstration; the selected mechanism must be available."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--project-root", default=str(Path(__file__).resolve().parents[2]))
+    parser.add_argument(
+        "--project-root", default=str(Path(__file__).resolve().parents[2])
+    )
     parser.add_argument("--mechanism", default="gri30.yaml")
     parser.add_argument("--classpath", nargs="+")
     parser.add_argument("--sweep", action="store_true")
@@ -187,7 +224,9 @@ def main():
     if arguments.scale_study:
         scaled = []
         for firing_mw in (10.0, 20.0, 30.0, 40.0):
-            process, heater, fuel, air, oil, fuel_mass = build_case(java_class, backend, firing_mw)
+            process, heater, fuel, air, oil, fuel_mass = build_case(
+                java_class, backend, firing_mw
+            )
             run_with_diagnostics(process, heater)
             row = summarize(heater)
             row["nominalFiringMW"] = firing_mw

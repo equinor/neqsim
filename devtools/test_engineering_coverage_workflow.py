@@ -1,8 +1,12 @@
 """Keep inventory validation compatible with protected default branches."""
+
+import os
+import shutil
+import subprocess
 from pathlib import Path
 
+import pytest
 import yaml
-
 
 WORKFLOW = Path(__file__).resolve().parents[1] / (
     ".github/workflows/ai-engineering-capability-coverage.yml"
@@ -37,12 +41,17 @@ def test_inventory_writes_require_an_internal_non_dependabot_pull_request():
 def test_validated_inventory_is_retained_before_any_optional_push():
     workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
     steps = workflow["jobs"]["coverage"]["steps"]
-    generator = next(i for i, step in enumerate(steps)
-                     if "build_engineering_coverage.py" in step.get("run", ""))
-    tests = next(i for i, step in enumerate(steps)
-                 if "pytest" in step.get("run", ""))
-    uploads = [(i, step) for i, step in enumerate(steps)
-               if step.get("uses", "").startswith("actions/upload-artifact@")]
+    generator = next(
+        i
+        for i, step in enumerate(steps)
+        if "build_engineering_coverage.py" in step.get("run", "")
+    )
+    tests = next(i for i, step in enumerate(steps) if "pytest" in step.get("run", ""))
+    uploads = [
+        (i, step)
+        for i, step in enumerate(steps)
+        if step.get("uses", "").startswith("actions/upload-artifact@")
+    ]
     assert uploads, "Protected branches need a retrievable generated inventory"
     upload_index, upload = uploads[0]
     assert generator < tests < upload_index
@@ -50,5 +59,127 @@ def test_validated_inventory_is_retained_before_any_optional_push():
     assert upload["with"]["if-no-files-found"] == "error"
     assert "if" not in upload, "Retain validated output for every supported event"
     assert not any(step.get("continue-on-error", False) for step in steps)
-    assert all(upload_index < i for i, step in enumerate(steps)
-               if "git push" in step.get("run", ""))
+    assert all(
+        upload_index < i
+        for i, step in enumerate(steps)
+        if "git push" in step.get("run", "")
+    )
+
+
+def _git(cwd, *args):
+    return subprocess.run(
+        ["git", *args], cwd=cwd, check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+@pytest.fixture
+def inventory_push_repo(tmp_path):
+    """Create isolated real Git repositories for exercising the workflow shell."""
+    if not shutil.which("git") or not shutil.which("bash"):
+        pytest.skip("Git and Bash are required for inventory push contracts")
+    remote = tmp_path / "remote.git"
+    local = tmp_path / "local"
+    remote.mkdir()
+    local.mkdir()
+    _git(remote, "init", "--bare")
+    _git(local, "init", "-b", "main")
+    _git(local, "config", "user.name", "Inventory contract")
+    _git(local, "config", "user.email", "inventory@example.invalid")
+    _git(local, "config", "commit.gpgsign", "false")
+    _git(local, "config", "core.hooksPath", ".git/hooks")
+    inventory = local / INVENTORY
+    inventory.parent.mkdir(parents=True)
+    inventory.write_text("original\n", encoding="utf-8")
+    _git(local, "add", INVENTORY)
+    _git(local, "commit", "-m", "original")
+    expected = _git(local, "rev-parse", "HEAD")
+    _git(local, "remote", "add", "origin", str(remote))
+    _git(local, "push", "origin", "HEAD:refs/heads/topic")
+    return local, remote, inventory, expected
+
+
+def _run_inventory_push(local, expected):
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    writer = next(
+        step["run"]
+        for step in workflow["jobs"]["coverage"]["steps"]
+        if "git push" in step.get("run", "")
+    )
+    return subprocess.run(
+        ["bash", "-e", "-c", writer],
+        cwd=local,
+        env={**os.environ, "TARGET_BRANCH": "topic", "EXPECTED_SHA": expected},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+@pytest.mark.parametrize("state", ["current", "deleted", "advanced", "unreachable"])
+def test_inventory_push_distinguishes_obsolete_ref_from_error(
+    inventory_push_repo, state
+):
+    local, remote, inventory, expected = inventory_push_repo
+    remote_ref = "refs/heads/topic"
+    advanced = None
+    if state == "deleted":
+        _git(remote, "update-ref", "-d", remote_ref)
+    elif state == "advanced":
+        _git(local, "commit", "--allow-empty", "-m", "new source")
+        advanced = _git(local, "rev-parse", "HEAD")
+        _git(local, "push", "origin", f"HEAD:{remote_ref}")
+        _git(local, "reset", "--hard", expected)
+    elif state == "unreachable":
+        _git(local, "remote", "set-url", "origin", str(remote / "absent"))
+
+    inventory.write_text("generated\n", encoding="utf-8")
+    result = _run_inventory_push(local, expected)
+    if state == "unreachable":
+        assert result.returncode != 0
+        assert "Cannot verify source branch" in result.stderr
+    else:
+        assert result.returncode == 0, result.stderr
+    if state == "current":
+        assert _git(remote, "rev-parse", f"{remote_ref}^") == expected
+        assert _git(remote, "show", f"{remote_ref}:{INVENTORY}") == "generated"
+    elif state == "deleted":
+        assert "Source branch was deleted" in result.stdout
+        assert _git(remote, "for-each-ref", remote_ref) == ""
+    elif state == "advanced":
+        assert "Source branch has advanced" in result.stdout
+        assert _git(remote, "rev-parse", remote_ref) == advanced
+    else:
+        assert _git(remote, "rev-parse", remote_ref) == expected
+
+
+def test_inventory_push_does_not_recreate_branch_deleted_during_push(
+    inventory_push_repo,
+):
+    local, remote, inventory, expected = inventory_push_repo
+    # The pre-push hook runs after the remote ref is advertised. Delete it
+    # there to simulate a merge followed by automatic source-branch deletion.
+    hook = local / ".git/hooks/pre-push"
+    hook.parent.mkdir(parents=True, exist_ok=True)
+    hook.write_text(
+        '#!/bin/sh\ngit --git-dir="$2" update-ref -d refs/heads/topic\n',
+        encoding="utf-8",
+    )
+    hook.chmod(0o755)
+    inventory.write_text("generated\n", encoding="utf-8")
+    result = _run_inventory_push(local, expected)
+    assert result.returncode == 0, result.stderr
+    assert "Source branch was deleted" in result.stdout
+    assert _git(remote, "for-each-ref", "refs/heads/topic") == ""
+
+
+def test_inventory_push_failure_on_unchanged_ref_remains_failure(inventory_push_repo):
+    local, remote, inventory, expected = inventory_push_repo
+    # Reject a push without changing the target, e.g. branch protection.
+    hook = remote / "hooks/pre-receive"
+    hook.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    hook.chmod(0o755)
+    inventory.write_text("generated\n", encoding="utf-8")
+    result = _run_inventory_push(local, expected)
+    assert result.returncode != 0
+    assert "Inventory push failed for unchanged source branch" in result.stderr
+    assert _git(remote, "rev-parse", "refs/heads/topic") == expected

@@ -1,10 +1,9 @@
 """Contracts for engineering, safety, risk, and field-development documentation."""
 
-from pathlib import Path
 import re
 import unittest
+from pathlib import Path
 from urllib.parse import unquote, urlsplit
-
 
 DOCS = Path(__file__).resolve().parent
 HOST_TIE_IN_PAGE = DOCS / "fielddevelopment/HOST_TIE_IN_CAPACITY.md"
@@ -96,7 +95,9 @@ def metadata_value(metadata, name):
 
 def parse_front_matter(source):
     """Return title, description, and body from one Markdown page."""
-    match = re.match(r"\A---\n(?P<metadata>.*?)\n---\n(?P<body>.*)\Z", source, re.DOTALL)
+    match = re.match(
+        r"\A---\n(?P<metadata>.*?)\n---\n(?P<body>.*)\Z", source, re.DOTALL
+    )
     if match is None:
         raise AssertionError("Missing Jekyll front matter")
     metadata = match.group("metadata")
@@ -237,9 +238,9 @@ class EngineeringSafetyFieldDocumentationContractTest(unittest.TestCase):
         regression = HOST_TIE_IN_TEST.read_text(encoding="utf-8")
         for source_contract in (
             "hostCapacityQuickStartReportsTheDocumentedHoldback",
-            'gasCapacity(5.0)',
-            'addPeriod(2028, 4.0, 0.0, 0.0, 0.0)',
-            'addPeriod(2028, 3.0, 0.0, 0.0, 0.0)',
+            "gasCapacity(5.0)",
+            "addPeriod(2028, 4.0, 0.0, 0.0, 0.0)",
+            "addPeriod(2028, 3.0, 0.0, 0.0, 0.0)",
             "assertEquals(1.0, period.getAcceptedSatellite().getGasRateMSm3d()",
             "assertEquals(2.0, period.getHeldBackSatellite().getGasRateMSm3d()",
         ):
@@ -307,9 +308,9 @@ class EngineeringSafetyFieldDocumentationContractTest(unittest.TestCase):
 
         for regression_contract in (
             "void testPressureReliefViaBlowdown()",
-            'assertTrue(maxPressure > initialPressure,',
-            'assertTrue(finalPressure < pressureAtEsdActivation,',
-            'assertTrue(hpBdValve.isActivated(),',
+            "assertTrue(maxPressure > initialPressure,",
+            "assertTrue(finalPressure < pressureAtEsdActivation,",
+            "assertTrue(hpBdValve.isActivated(),",
             'assertTrue(hpFlare.getCumulativeGasBurned("kg") > 0,',
         ):
             with self.subTest(regression_contract=regression_contract):

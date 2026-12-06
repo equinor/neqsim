@@ -12,12 +12,13 @@ import argparse
 import json
 import subprocess
 import sys
-from datetime import datetime, timezone
+from collections.abc import Iterable
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Dict, Iterable, List
+from typing import Any
 
 
-def _load_json(path: Path) -> Dict[str, Any]:
+def _load_json(path: Path) -> dict[str, Any]:
     """Load a JSON object from ``path``."""
     with path.open(encoding="utf-8") as handle:
         data = json.load(handle)
@@ -26,10 +27,12 @@ def _load_json(path: Path) -> Dict[str, Any]:
     return data
 
 
-def _as_experiment_list(plan: Dict[str, Any]) -> List[Dict[str, Any]]:
+def _as_experiment_list(plan: dict[str, Any]) -> list[dict[str, Any]]:
     """Return normalized experiment declarations from a plan."""
     replication = plan.get("replication", {})
-    experiments = replication.get("experiments", []) if isinstance(replication, dict) else []
+    experiments = (
+        replication.get("experiments", []) if isinstance(replication, dict) else []
+    )
     if not experiments:
         experiments = plan.get("experiments", [])
     if not isinstance(experiments, list):
@@ -42,13 +45,19 @@ def _as_experiment_list(plan: Dict[str, Any]) -> List[Dict[str, Any]]:
     return normalized
 
 
-def _run_command(experiment: Dict[str, Any], paper_dir: Path) -> Dict[str, Any]:
+def _run_command(experiment: dict[str, Any], paper_dir: Path) -> dict[str, Any]:
     """Run one command-style experiment and return its report entry."""
     command = experiment.get("command")
     if not command:
-        raise ValueError(f"experiment {experiment.get('id', '<unnamed>')} lacks command")
+        raise ValueError(
+            f"experiment {experiment.get('id', '<unnamed>')} lacks command"
+        )
     cwd_value = experiment.get("cwd", ".")
-    cwd = (paper_dir / cwd_value).resolve() if not Path(cwd_value).is_absolute() else Path(cwd_value)
+    cwd = (
+        (paper_dir / cwd_value).resolve()
+        if not Path(cwd_value).is_absolute()
+        else Path(cwd_value)
+    )
     timeout_seconds = int(experiment.get("timeout_seconds", 1800))
     shell = isinstance(command, str)
     completed = subprocess.run(
@@ -72,41 +81,51 @@ def _run_command(experiment: Dict[str, Any], paper_dir: Path) -> Dict[str, Any]:
     }
 
 
-def _replicate_experiments(experiments: Iterable[Dict[str, Any]], paper_dir: Path) -> List[Dict[str, Any]]:
+def _replicate_experiments(
+    experiments: Iterable[dict[str, Any]], paper_dir: Path
+) -> list[dict[str, Any]]:
     """Run all supported experiments."""
     entries = []
     for experiment in experiments:
         experiment_type = experiment.get("type", "command")
         if experiment_type != "command":
-            entries.append({
-                "id": experiment.get("id", experiment_type),
-                "type": experiment_type,
-                "status": "SKIP",
-                "message": f"Unsupported experiment type: {experiment_type}",
-            })
+            entries.append(
+                {
+                    "id": experiment.get("id", experiment_type),
+                    "type": experiment_type,
+                    "status": "SKIP",
+                    "message": f"Unsupported experiment type: {experiment_type}",
+                }
+            )
             continue
         try:
             entries.append(_run_command(experiment, paper_dir))
-        except Exception as error:  # noqa: BLE001 - CLI report should capture all failures.
-            entries.append({
-                "id": experiment.get("id", "command"),
-                "type": "command",
-                "status": "FAIL",
-                "message": str(error),
-            })
+        except Exception as error:
+            entries.append(
+                {
+                    "id": experiment.get("id", "command"),
+                    "type": "command",
+                    "status": "FAIL",
+                    "message": str(error),
+                }
+            )
     return entries
 
 
-def build_report(paper_dir: Path) -> Dict[str, Any]:
+def build_report(paper_dir: Path) -> dict[str, Any]:
     """Build a replication report for ``paper_dir``."""
     plan_path = paper_dir / "plan.json"
     results_path = paper_dir / "results.json"
     manifest_path = paper_dir / "claims_manifest.json"
-    missing = [str(path.name) for path in (plan_path, results_path, manifest_path) if not path.exists()]
+    missing = [
+        str(path.name)
+        for path in (plan_path, results_path, manifest_path)
+        if not path.exists()
+    ]
     if missing:
         return {
             "paper_dir": str(paper_dir),
-            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "generated_at": datetime.now(UTC).isoformat(),
             "status": "FAILED",
             "missing_artifacts": missing,
             "experiments": [],
@@ -121,7 +140,7 @@ def build_report(paper_dir: Path) -> Dict[str, Any]:
     status = "FAILED" if failed else ("PASSED" if entries else "SKIPPED")
     return {
         "paper_dir": str(paper_dir),
-        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "generated_at": datetime.now(UTC).isoformat(),
         "status": status,
         "paper_type": plan.get("paper_type", "characterization"),
         "project_type": plan.get("project_type", "paper"),
@@ -131,15 +150,21 @@ def build_report(paper_dir: Path) -> Dict[str, Any]:
         "claim_tolerance_count": len(manifest.get("claim_tolerances", [])),
         "unlinked_claim_count": len(manifest.get("unlinked_claims", [])),
         "experiments": entries,
-        "message": "No experiments declared in plan.json" if not entries else "Experiments completed",
+        "message": (
+            "No experiments declared in plan.json"
+            if not entries
+            else "Experiments completed"
+        ),
     }
 
 
-def main(argv: List[str] | None = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     """CLI entry point."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--paper-dir", required=True, help="Paper or book directory")
-    parser.add_argument("--output", required=True, help="Path to write replication report JSON")
+    parser.add_argument(
+        "--output", required=True, help="Path to write replication report JSON"
+    )
     args = parser.parse_args(argv)
 
     paper_dir = Path(args.paper_dir).resolve()

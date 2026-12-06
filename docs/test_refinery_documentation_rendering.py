@@ -4,7 +4,6 @@ import re
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 ASSAY_GUIDE = ROOT / "docs" / "thermo" / "characterization" / "refinery_assay.md"
 WORKFLOW_GUIDE = (
@@ -40,7 +39,9 @@ def _front_matter_and_body(text):
 def _math_fragments(text):
     """Return inline and display math after excluding fenced examples."""
     prose = re.sub(r"(?:```|~~~).*?(?:```|~~~)", "", text, flags=re.DOTALL)
-    return re.findall(r"\$\$.*?\$\$|(?<!\$)\$(?!\$).*?(?<!\$)\$(?!\$)", prose, re.DOTALL)
+    return re.findall(
+        r"\$\$.*?\$\$|(?<!\$)\$(?!\$).*?(?<!\$)\$(?!\$)", prose, re.DOTALL
+    )
 
 
 class RefineryDocumentationRenderingTest(unittest.TestCase):
@@ -95,9 +96,7 @@ class RefineryDocumentationRenderingTest(unittest.TestCase):
         for call in ("createFromAtmosphericBottoms(", "vacuum.getColumn().run("):
             self.assertIn(call, self.workflow)
             self.assertIn(call, self.integration_test)
-        sensitivity_call = (
-            r"DoeBigHillVacuumReboilerTemperatureSensitivity\s*\.run\("
-        )
+        sensitivity_call = r"DoeBigHillVacuumReboilerTemperatureSensitivity\s*\.run\("
         self.assertRegex(self.workflow, sensitivity_call)
         self.assertRegex(self.integration_test, sensitivity_call)
         self.assertIn(
@@ -134,4 +133,3 @@ class RefineryDocumentationRenderingTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

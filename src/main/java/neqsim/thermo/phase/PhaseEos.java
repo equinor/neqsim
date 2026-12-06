@@ -140,6 +140,7 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
       }
 
       Z = pressure * getMolarVolume() / (R * temperature);
+      initVolumeDependentState(pt);
       for (int i = 0; i < numberOfComponents; i++) {
         componentArray[i].Finit(this, temperature, pressure, totalNumberOfMoles, beta, numberOfComponents, initType);
       }
@@ -178,6 +179,15 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
       // setType(PhaseType.AQUEOUS);
       // }
     }
+  }
+
+  /**
+   * Updates model-specific state at the calculated volume before evaluating component derivatives.
+   *
+   * @param phaseType phase root requested for this initialization
+   */
+  void initVolumeDependentState(PhaseType phaseType) {
+    // Cubic equations use the mixture parameters directly.
   }
 
   /** {@inheritDoc} */

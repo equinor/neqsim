@@ -1,6 +1,7 @@
 package neqsim.thermodynamicoperations.propertygenerator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.File;
 import java.io.IOException;
@@ -10,6 +11,7 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemSeawater;
 import neqsim.thermo.system.SystemSrkEos;
 
 /**
@@ -58,6 +60,19 @@ public class OLGApropertyTableGeneratorKeywordFormatTest {
     // OLGA rejects a table whose saturation curve arrays are not paired.
     assertEquals(countEntries(content, "BUBBLEPRESSURES"), countEntries(content, "BUBBLETEMPERATURES"),
         "BUBBLEPRESSURES and BUBBLETEMPERATURES must have the same length");
+  }
+
+  /** Table generation must stop when a flash fails at a grid point. */
+  @Test
+  void rejectsTableWhenGridFlashFails() {
+    SystemInterface fluid = new SystemSeawater(350.0, 3.0, 0.0);
+    OLGApropertyTableGeneratorKeywordFormat generator = new OLGApropertyTableGeneratorKeywordFormat(fluid);
+    generator.setPressureRange(3.0, 4.0, 2);
+    // The second grid point exceeds the seawater model's 353 K limit.
+    generator.setTemperatureRange(350.0, 355.0, 2);
+
+    IllegalArgumentException error = assertThrows(IllegalArgumentException.class, generator::run);
+    assertTrue(error.getMessage().contains("Cooling water requires"));
   }
 
   /**

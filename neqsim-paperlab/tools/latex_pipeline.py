@@ -11,21 +11,20 @@ Usage::
 """
 
 import json
-import os
-import shutil
 import subprocess
 from pathlib import Path
-from typing import Dict, List, Optional
-
 
 # Journal class templates and their Pandoc configurations
 _JOURNAL_CONFIGS = {
     "elsevier": {
         "class": "elsarticle",
         "pandoc_args": [
-            "--template", "elsarticle",
-            "-V", "classoption=preprint,review,12pt",
-            "-V", "documentclass=elsarticle",
+            "--template",
+            "elsarticle",
+            "-V",
+            "classoption=preprint,review,12pt",
+            "-V",
+            "documentclass=elsarticle",
         ],
         "header_includes": [
             "\\usepackage{lineno}",
@@ -37,8 +36,10 @@ _JOURNAL_CONFIGS = {
     "springer": {
         "class": "svjour3",
         "pandoc_args": [
-            "-V", "classoption=twocolumn",
-            "-V", "documentclass=svjour3",
+            "-V",
+            "classoption=twocolumn",
+            "-V",
+            "documentclass=svjour3",
         ],
         "header_includes": [
             "\\journalname{Journal Name}",
@@ -48,7 +49,8 @@ _JOURNAL_CONFIGS = {
     "mdpi": {
         "class": "mdpi",
         "pandoc_args": [
-            "-V", "documentclass=article",
+            "-V",
+            "documentclass=article",
         ],
         "header_includes": [],
         "bibstyle": "mdpi",
@@ -56,7 +58,8 @@ _JOURNAL_CONFIGS = {
     "acs": {
         "class": "achemso",
         "pandoc_args": [
-            "-V", "documentclass=achemso",
+            "-V",
+            "documentclass=achemso",
         ],
         "header_includes": [],
         "bibstyle": "achemso",
@@ -64,9 +67,12 @@ _JOURNAL_CONFIGS = {
     "generic": {
         "class": "article",
         "pandoc_args": [
-            "-V", "documentclass=article",
-            "-V", "classoption=12pt,a4paper",
-            "-V", "geometry=margin=1in",
+            "-V",
+            "documentclass=article",
+            "-V",
+            "classoption=12pt,a4paper",
+            "-V",
+            "geometry=margin=1in",
         ],
         "header_includes": [
             "\\usepackage{amsmath,amssymb}",
@@ -87,8 +93,8 @@ def _check_pandoc():
     """
     try:
         result = subprocess.run(
-            ["pandoc", "--version"],
-            capture_output=True, text=True, timeout=10)
+            ["pandoc", "--version"], capture_output=True, text=True, timeout=10
+        )
         if result.returncode == 0:
             version = result.stdout.split("\n")[0].strip()
             return True, version
@@ -106,8 +112,8 @@ def _check_latex():
     for engine in ["pdflatex", "xelatex", "lualatex"]:
         try:
             result = subprocess.run(
-                [engine, "--version"],
-                capture_output=True, text=True, timeout=10)
+                [engine, "--version"], capture_output=True, text=True, timeout=10
+            )
             if result.returncode == 0:
                 return True, engine
         except (FileNotFoundError, subprocess.TimeoutExpired):
@@ -144,7 +150,7 @@ def _build_yaml_header(paper_dir, journal_config):
             lines.append(f"{key}:")
             for item in val:
                 lines.append(f"  - {item}")
-    lines.append(f"bibliography: refs.bib")
+    lines.append("bibliography: refs.bib")
     if journal_config.get("bibstyle"):
         lines.append(f"biblio-style: {journal_config['bibstyle']}")
 
@@ -158,8 +164,13 @@ def _build_yaml_header(paper_dir, journal_config):
     return "\n".join(lines)
 
 
-def compile_latex(paper_dir, journal="elsevier", output_format="pdf",
-                  engine=None, extra_pandoc_args=None):
+def compile_latex(
+    paper_dir,
+    journal="elsevier",
+    output_format="pdf",
+    engine=None,
+    extra_pandoc_args=None,
+):
     """Compile paper.md to LaTeX/PDF via Pandoc.
 
     Args:
@@ -206,8 +217,10 @@ def compile_latex(paper_dir, journal="elsevier", output_format="pdf",
     # Generate .tex first
     tex_output = output_dir / "paper.tex"
     pandoc_cmd = [
-        "pandoc", str(manuscript),
-        "-o", str(tex_output),
+        "pandoc",
+        str(manuscript),
+        "-o",
+        str(tex_output),
         "--standalone",
         "--natbib",
     ]
@@ -222,8 +235,8 @@ def compile_latex(paper_dir, journal="elsevier", output_format="pdf",
 
     try:
         result = subprocess.run(
-            pandoc_cmd, capture_output=True, text=True,
-            cwd=str(paper_dir), timeout=120)
+            pandoc_cmd, capture_output=True, text=True, cwd=str(paper_dir), timeout=120
+        )
 
         if result.returncode == 0:
             report["outputs"].append(str(tex_output))
@@ -241,12 +254,19 @@ def compile_latex(paper_dir, journal="elsevier", output_format="pdf",
         report["tex_error"] = str(e)
 
     # Compile to PDF if requested and LaTeX is available
-    if output_format in ("pdf", "both") and latex_ok and report.get("tex_status") == "success":
+    if (
+        output_format in ("pdf", "both")
+        and latex_ok
+        and report.get("tex_status") == "success"
+    ):
         pdf_output = output_dir / "paper.pdf"
         pandoc_pdf_cmd = [
-            "pandoc", str(manuscript),
-            "-o", str(pdf_output),
-            "--pdf-engine", latex_engine,
+            "pandoc",
+            str(manuscript),
+            "-o",
+            str(pdf_output),
+            "--pdf-engine",
+            latex_engine,
             "--natbib",
         ]
         pandoc_pdf_cmd.extend(journal_config.get("pandoc_args", []))
@@ -257,8 +277,12 @@ def compile_latex(paper_dir, journal="elsevier", output_format="pdf",
 
         try:
             result = subprocess.run(
-                pandoc_pdf_cmd, capture_output=True, text=True,
-                cwd=str(paper_dir), timeout=180)
+                pandoc_pdf_cmd,
+                capture_output=True,
+                text=True,
+                cwd=str(paper_dir),
+                timeout=180,
+            )
 
             if result.returncode == 0:
                 report["outputs"].append(str(pdf_output))
@@ -274,7 +298,8 @@ def compile_latex(paper_dir, journal="elsevier", output_format="pdf",
     elif output_format in ("pdf", "both") and not latex_ok:
         report["pdf_status"] = "skipped"
         report["warnings"].append(
-            "No LaTeX distribution found. Install TeX Live or MiKTeX for PDF output.")
+            "No LaTeX distribution found. Install TeX Live or MiKTeX for PDF output."
+        )
 
     report["status"] = "success" if report.get("outputs") else "failed"
     return report

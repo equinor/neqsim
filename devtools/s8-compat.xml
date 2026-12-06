@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project name="s8-compat" default="generate">
+  <!-- One source for the algorithm and the serialized field layout. Only the public wrapper names differ. -->
+  <target name="generate">
+    <property name="legacy" value="AqueousHydrogenSulfideOxidationS8StreamApplicationBatchReconciliationCheckpointManifestTransition"/>
+    <property name="package.dir" location="${output}/neqsim/process/equipment/reactor"/>
+    <mkdir dir="${package.dir}"/>
+    <copy todir="${package.dir}" encoding="UTF-8" outputencoding="UTF-8">
+      <fileset dir="${source}" includes="S8ManifestTransition*.java"/>
+      <globmapper from="S8ManifestTransition*.java" to="${legacy}*.java"/>
+      <filterchain>
+        <tokenfilter><replacestring from="S8ManifestTransition" to="${legacy}"/></tokenfilter>
+      </filterchain>
+    </copy>
+  </target>
+</project>

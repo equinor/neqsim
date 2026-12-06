@@ -1,0 +1,346 @@
+---
+title: "Electrolyte CPA-MM (SystemElectrolyteCPAMM)"
+description: "Electrolyte CPA model with Debye-Hückel and Born terms for chloride brines in equilibrium with gas, oil, MEG and gas hydrate: equations, parameters and their sources, measured accuracy and limits."
+keywords: "electrolyte CPA, e-CPA, CPA-MM, SystemElectrolyteCPAMM, Debye-Hückel, Born, Huron-Vidal, brine, NaCl, CaCl2, MEG, hydrate, salting out, activity coefficient, osmotic coefficient"
+---
+
+`SystemElectrolyteCPAMM` is SRK-CPA with a Debye-Hückel term, a Born term and an ion-water
+interaction. It handles brine in equilibrium with gas, oil, MEG and gas hydrate, and a calculation
+is 3 to 12 times faster than with `SystemElectrolyteCPAstatoil`.
+
+All numbers on this page were calculated with NeqSim on 2026-11-29 unless a source is given.
+
+## When to use it
+
+| Fluid | Model | Reason |
+|---|---|---|
+| Water, gas, oil or MEG without ions | `SystemSrkCPAstatoil` | CPA-MM gives the same result and is slower |
+| Chloride brine of Na+, K+, Ca2+, Mg2+ with gas, oil or MEG | `SystemElectrolyteCPAMM` | parameters checked against data, fastest electrolyte equation of state |
+| Brine with sulfate, bromide, bicarbonate or other ions | `SystemElectrolyteCPAstatoil` | CPA-MM has unchecked parameters for these ions |
+| Reactive CO2 or H2S chemistry, scale | `SystemElectrolyteCPAstatoil` or `SystemPitzer` | CPA-MM has not been tested with `chemicalReactionInit()` |
+| Water activity of a single-phase brine to 6 mol/kg | `SystemPitzer` | fitted directly to activity data |
+
+## Use
+
+```java
+SystemElectrolyteCPAMM fluid = new SystemElectrolyteCPAMM(278.15, 100.0);
+fluid.addComponent("methane", 40.0);
+fluid.addComponent("ethane", 4.0);
+fluid.addComponent("propane", 2.0);
+fluid.addComponent("n-heptane", 4.0);
+fluid.addComponent("nC10", 4.0);
+fluid.addComponent("water", 55.508);   // 1 kg
+fluid.addComponent("MEG", 6.905);      // 30 wt% of water + MEG
+fluid.addComponent("Na+", 0.5292);     // 3 wt% NaCl of water + NaCl
+fluid.addComponent("Cl-", 0.5292);
+fluid.setMixingRule(10);
+fluid.setMultiPhaseCheck(true);
+
+ThermodynamicOperations operations = new ThermodynamicOperations(fluid);
+operations.TPflash();                  // gas, oil and aqueous phase
+
+fluid.setHydrateCheck(true);
+operations.hydrateFormationTemperature();
+double hydrateTemperature = fluid.getTemperature("C");   // 7.6 °C
+```
+
+Add ions as separate components and keep the fluid electrically neutral. Use mixing rule 10 and
+`setMultiPhaseCheck(true)`, as for the other CPA systems. The ions stay in the aqueous phase.
+
+Activity and osmotic coefficients come from the aqueous phase:
+
+```java
+SystemElectrolyteCPAMM brine = new SystemElectrolyteCPAMM(298.15, 1.01325);
+brine.addComponent("water", 55.508);
+brine.addComponent("Na+", 1.0);
+brine.addComponent("Cl-", 1.0);
+brine.setMixingRule(10);
+new ThermodynamicOperations(brine).TPflash();
+brine.init(1);
+PhaseInterface aqueous = brine.getPhase(0);
+int cation = aqueous.getComponent("Na+").getComponentNumber();
+int anion = aqueous.getComponent("Cl-").getComponentNumber();
+double gamma = aqueous.getMolalMeanIonicActivity(cation, anion);   // 0.635; Pitzer reference 0.657
+brine.init(1);
+double phi = aqueous.getOsmoticCoefficientOfWater();               // 0.937; Pitzer reference 0.936
+```
+
+Tabulated activity coefficients are on the molality scale: use `getMolalMeanIonicActivity`.
+`getMeanIonicActivity` returns the mole-fraction scale, which is larger by $1/x_{water}$ (3.6 % at
+1 mol/kg and 11 % at 3 mol/kg of a 1:1 salt) and does not satisfy the Gibbs-Duhem relation
+together with `getOsmoticCoefficientOfWater()`.
+
+## Model
+
+$$A^{res} = A^{SRK} + A^{assoc} + A^{DH} + A^{Born} + A^{ion-solvent}$$
+
+| Term | Form |
+|---|---|
+| SRK and association | as `SystemSrkCPAs`: simplified radial distribution function $g = 1/(1 - 1.9\eta)$, the CPA parameters of the NeqSim database, mixing rule 10 |
+| Debye-Hückel | extended form with the charge-weighted mean ion diameter (`DebyeHuckelDerivativeState`) |
+| Born | ion solvation with the solvent permittivity and one Born radius per ion |
+| Ion-solvent | one of two forms, below |
+
+Without ions the model is `SystemSrkCPAs`. Water vapour pressure, gas solubility and hydrate
+temperature of a salt-free fluid equal those of `SystemSrkCPAstatoil` for the fluids tested here.
+
+### Two forms of the ion-solvent interaction
+
+The form follows the ions of the fluid: `HURON_VIDAL` when every ion has Huron-Vidal parameters
+(Na+, K+, Ca2+, Mg2+ and Cl-), `SHORT_RANGE` as soon as one ion has none.
+`SystemElectrolyteCPAMM.setIonSolventModel` selects a form explicitly and `getIonSolventModel`
+returns the one in use. Automatic selection follows component additions and removals. Selecting
+`HURON_VIDAL` for a fluid containing an unsupported ion, or adding such an ion to a fluid pinned
+to that model, throws `IllegalStateException` before changing the model or component inventory.
+
+| | `SHORT_RANGE` | `HURON_VIDAL` |
+|---|---|---|
+| Ion-water interaction | separate term $W / (n_T\,T\,(1-\eta))$ | in the SRK term, Huron-Vidal mixing rule with non-randomness zero |
+| Temperature dependence | linear | quadratic, $\Delta U/R = U_{ref} + \alpha[(1-T/T_\alpha)^2 - (1-T_{ref}/T_\alpha)^2]$ |
+| SRK parameters of ions | the same for every ion, from database critical properties ($b$ = 17.8 cm3/mol) | no energy parameter, $b = N_A \pi \sigma^3/6$ |
+| Permittivity | solvent value reduced by the ion volume fraction in the Debye-Hückel term | solvent value, temperature only |
+| Ions with parameters | 45 (4 refitted) | Na+, K+, Ca2+, Mg2+ and Cl- |
+| Source | NeqSim | Olsen et al. (2021, 2023) |
+
+In the Huron-Vidal form the mixing rule adds
+$\sum_s \sum_{ion} n_s n_{ion}\,[(a_s/b_s)\,b_{ion} - (b_{ion}+b_s)\,\Delta U_{s,ion}/\ln 2]$
+to the SRK energy parameter. $\Delta U$ is non-zero for water only: MEG, methanol, CO2 and
+hydrocarbons have no fitted interaction with the ions.
+
+### Differences from the published e-CPA
+
+The Huron-Vidal form follows Olsen et al. (2023) except in three places:
+
+- The Debye-Hückel term uses the mean ion diameter. The publication uses each ion diameter.
+- The permittivity is that of the solvent at the temperature. The publication's other parameter
+  sets use a permittivity that falls with salt concentration, with a matching Born term.
+- Ion pairing is not modelled.
+
+## Parameters
+
+Parameters are in `IonParametersMM`; its class documentation gives the origin of each value.
+
+**Huron-Vidal form.** NaCl: Olsen et al. (2023), Table 8, scenario 1 with the Zuo-Fürst
+permittivity, not refitted. K+, Ca2+ and Mg2+: fitted on 2026-11-29 with Na+ and Cl- kept at the
+published values, each against the single chloride and six mixtures with NaCl from the PHREEQC
+pitzer.dat catalogue (`PitzerParameterDatasets`). $T_\alpha$ = 2668.7 K for all ions.
+
+| Ion | $\sigma$ [Å] | Born radius [Å] | $U_{ref}/R$ [K] | $\alpha$ [K] | Origin |
+|---|---|---|---|---|---|
+| Na+ | 1.909 | 1.6655 | -1245.9 | 11523.2 | published |
+| Cl- | 3.523 | 1.8285 | -1245.9 | 11523.2 | published |
+| K+ | 2.237 | 2.04 | 176.5 | 7492.1 | fitted here |
+| Ca2+ | 3.756 | 1.73 | -1478.0 | -8675.1 | fitted here |
+| Mg2+ | 3.749 | 1.46 | -2154.9 | -14650.4 | fitted here |
+
+A fit to single KCl alone reproduced KCl to 0.5 % but gave up to 16 % in the activity coefficients
+of NaCl-KCl mixtures at 3 mol/kg, so mixtures are part of each fit.
+
+**Short-range form.** The thesis ion-water energies do not reproduce activity data in this form.
+Those of Na+, K+, Ca2+ and Mg2+ were refitted on 2026-11-29 with Cl- kept at its thesis value.
+All other ions, sulfate and bromide included, keep thesis or estimated values and have not been
+checked against data: treat results for their salts as unqualified.
+
+| Cation | $u^0$, thesis to refitted [K] | $u^T$ [K] |
+|---|---|---|
+| Na+ | 241.5 to -163.5 | -9.286 |
+| K+ | 1247.0 to -62.1 | -8.514 |
+| Ca2+ | 3768.0 to -2697.6 | -17.185 |
+| Mg2+ | 2800.0 to -3289.7 | -14.378 |
+
+## Accuracy
+
+### Pure water
+
+Vapour pressure and liquid density against IAPWS-95. Before 2026-11-29 the model used the
+Carnahan-Starling radial distribution function with CPA parameters fitted for the simplified one,
+and the vapour pressure was 12 to 15 % low at every temperature.
+
+| T [°C] | 5 | 25 | 40 | 80 | 100 | 150 | 200 |
+|---|---|---|---|---|---|---|---|
+| Vapour pressure | +2.3 % | +0.4 % | -0.4 % | -1.2 % | -1.2 % | -0.4 % | +0.5 % |
+| Liquid density | +1.9 % | +0.8 % | +0.2 % | -0.7 % | -0.9 % | -1.2 % | -1.0 % |
+
+### NaCl
+
+Average absolute deviation of the mean ionic activity coefficient, the osmotic coefficient and
+the ratio of brine to water density. References: PHREEQC pitzer.dat parameters, which this
+repository has qualified to 3 mol/kg, and Batzle and Wang (1992) in `WaterPropertyCorrelations`.
+
+| T [K] | Range [mol/kg] | `SHORT_RANGE` $\gamma_\pm$ / $\phi$ / density | `HURON_VIDAL` $\gamma_\pm$ / $\phi$ / density |
+|---|---|---|---|
+| 273.15 | 0.1 to 3 | 2.5 % / 1.8 % / 1.7 % | 3.3 % / 2.4 % / 0.4 % |
+| 298.15 | 0.1 to 3 | 1.9 % / 1.1 % / 1.7 % | 2.2 % / 1.4 % / 0.3 % |
+| 323.15 | 0.1 to 3 | 2.2 % / 1.3 % / 1.6 % | 2.8 % / 1.4 % / 0.2 % |
+| 373.15 | 0.1 to 3 | 3.3 % / 2.4 % / 1.7 % | 3.3 % / 2.0 % / 0.1 % |
+| 423.15 | 0.1 to 3 | 5.4 % / 3.9 % / 1.8 % | 4.8 % / 3.0 % / 0.1 % |
+| 298.15 | 0.1 to 6 | 2.2 % / 1.3 % / 3.2 % | 2.1 % / 1.4 % / 0.5 % |
+| 373.15 | 0.1 to 6 | 6.9 % / 4.1 % / 3.0 % | 5.4 % / 3.8 % / 0.2 % |
+| 423.15 | 0.1 to 6 | 13.0 % / 7.6 % / 3.1 % | 9.4 % / 6.6 % / 0.5 % |
+
+Olsen et al. (2023) report 3.2 %, 1.9 % and 0.5 % for this parameter set over 273 to 473 K and
+0 to 6 mol/kg against experimental data. The short-range form underestimates the effect of salt
+on density by a factor of about four, because every ion has the same co-volume: 1029.8 against
+1040.9 kg/m3 at 1 mol/kg and 298.15 K, and 1072.8 against 1107.7 kg/m3 at 3 mol/kg. Adding one
+ion without Huron-Vidal parameters switches the whole fluid to the short-range form and changes
+the density by this amount.
+
+### KCl, CaCl2, MgCl2 and mixed brines
+
+Deviations at 298.15 K against the PHREEQC pitzer.dat catalogue, to 3 mol/kg for KCl and 2 mol/kg
+for CaCl2 and MgCl2.
+
+| Salt | `HURON_VIDAL` single salt, $\gamma_\pm$ / $\phi$ | `HURON_VIDAL` mixtures with NaCl | `SHORT_RANGE` single salt | `SHORT_RANGE` mixtures with NaCl |
+|---|---|---|---|---|
+| KCl | 2.5 % / 0.6 % | 2.2 % / 1.9 % | 1.5 % / 0.8 % | 2.0 % / 1.8 % |
+| CaCl2 | 3.1 % / 2.1 % | 1.6 % / 1.6 % | 8.7 % / 4.6 % | 6.1 % / 5.2 % |
+| MgCl2 | 3.6 % / 2.3 % | 1.5 % / 1.8 % | 9.4 % / 5.1 % | 8.2 % / 6.4 % |
+
+Brines that were not part of any fit (Na-K-Ca, Na-Ca-Mg, K-Ca and Ca-Mg chlorides at 298.15 and
+348.15 K) deviate 1.4 to 6.3 % in the activity coefficients and at most 0.053 in the osmotic
+coefficient with the Huron-Vidal form, against 2.7 to 10.7 % and 0.069 with the short-range form.
+The catalogue has no K-Mg mixing parameter, so brines holding both are not checked. The repository
+has no density reference for KCl, CaCl2 or MgCl2 brines: their density is not validated.
+
+### Gas, oil and brine
+
+Feed: methane 40, ethane 4, propane 2, n-heptane 4 and nC10 4 mol per kg water, with 3.5 or
+10 wt% NaCl, or MEG and NaCl. At 5 °C/100 bara, 40 °C/50 and 200 bara and 80 °C/20 bara CPA-MM
+finds the gas, oil and aqueous phases of salt-free `SystemSrkCPAstatoil`, with the same gas and
+oil densities and no ions outside the aqueous phase. At 100 °C/300 bara both find two phases.
+Values are relative to the salt-free result.
+
+| State | Salt | Water in gas, CPA-MM / e-CPA | Methane in brine, CPA-MM / e-CPA |
+|---|---|---|---|
+| 5 °C, 100 bara | 3.5 wt% NaCl | 0.979 / 0.980 | 0.82 / 0.94 |
+| 5 °C, 100 bara | 10 wt% NaCl | 0.934 / 0.937 | 0.57 / 0.81 |
+| 40 °C, 200 bara | 10 wt% NaCl | 0.932 / 0.933 | 0.53 / 0.82 |
+| 80 °C, 20 bara | 10 wt% NaCl | 0.930 / 0.930 | 0.50 / 0.81 |
+| 5 °C, 100 bara | 30 wt% MEG, 3 wt% NaCl | 0.966 / 0.972 | 0.93 / 1.01 |
+
+The two models agree on the water content of the gas. They differ on salting-out of methane:
+10 wt% NaCl (1.9 mol/kg) lowers the methane solubility by 43 to 52 % in CPA-MM and by 19 % in
+e-CPA. A Setchenow constant of 0.12 to 0.13 kg/mol, the usual literature value near 25 °C (not
+checked against a source here), corresponds to 41 to 43 %.
+
+### Gas hydrate
+
+For a water-rich, nonreactive feed containing CO2, water and dissolved ions, the hydrate
+temperature calculation compares vapor-like and liquid-like CO2 roots. It accepts a split
+only after checking component balances, ion confinement and molecular fugacity equality.
+The independent hydrate verification repeats the same fluid calculation. This matters near
+CO2 condensation, where switching between metastable roots can interrupt a temperature search.
+
+Measured CO2 hydrate dissociation temperatures in brine: all 57 points of Burgass et al. (2023)
+and Jibril et al. (2025), in `src/test/resources/data/chemistry_benchmarks/pitzer_co2_hydrate_dissociation.csv`.
+No parameter was fitted to these data. The five points at 25 wt% NaCl involve salt precipitation,
+which no model here represents.
+
+| Brine | Points | CPA-MM mean / largest deviation [K] | CPA-MM within 1 K | e-CPA mean / largest deviation [K] | e-CPA within 1 K |
+|---|---|---|---|---|---|
+| NaCl 5 wt% | 6 | -0.03 / 0.20 | 6 | 0.00 / 0.21 | 6 |
+| NaCl 10 wt% | 4 | 0.00 / 0.16 | 4 | +0.17 / 0.39 | 4 |
+| NaCl 15 wt% | 3 | -0.72 / 0.94 | 3 | -0.77 / 1.12 | 2 |
+| NaCl 20 wt% | 7 | -0.83 / 1.19 | 6 | -1.69 / 2.26 | 0 |
+| NaCl 23 wt% | 4 | -0.93 / 2.51 | 3 | -2.81 / 4.91 | 0 |
+| NaCl 25 wt% | 5 | -1.11 / 1.41 | 3 | -4.48 / 4.95 | 0 |
+| Na-K-Ca-Mg chloride, 11.8 wt% | 8 | -0.46 / 0.79 | 8 | -0.70 / 1.16 | 6 |
+| Na-K-Ca-Mg chloride, 13.65 wt% | 6 | -1.02 / 1.15 | 4 | -1.45 / 1.66 | 0 |
+| Na-K-Ca-Mg chloride, 21.4 wt% | 7 | -0.59 / 1.05 | 6 | -2.78 / 3.48 | 0 |
+| Na-K-Ca-Mg chloride, 27.3 wt% | 7 | -2.72 / 2.82 | 0 | -8.33 / 8.59 | 0 |
+| All | 57 | | 43 | | 18 |
+
+CPA-MM is within 1 K up to about 20 wt% salt and 2 to 3 K low at 27 wt%.
+
+Natural gas (methane 40, ethane 4, propane 2 mol per kg water) has no measured reference in the
+repository. The table compares models; `SystemPitzer` is fitted to water-activity data for NaCl
+and to melting points of water-MEG-NaCl.
+
+| P [bara] | MEG [wt%] | NaCl [wt%] | CPA-MM [°C] | e-CPA [°C] | Pitzer [°C] | CPA, no salt [°C] |
+|---|---|---|---|---|---|---|
+| 100 | 0 | 0 | 21.26 | 21.26 | 20.99 | 21.26 |
+| 100 | 0 | 3.5 | 19.82 | 19.84 | 19.67 | |
+| 100 | 0 | 10 | 16.51 | 16.69 | 16.44 | |
+| 100 | 0 | 15 | 13.23 | 13.33 | 13.24 | |
+| 100 | 20 | 0 | 15.82 | 15.82 | 15.70 | 15.82 |
+| 100 | 20 | 5 | 12.16 | 12.76 | 12.21 | |
+| 200 | 20 | 5 | 15.10 | 15.75 | 15.32 | |
+| 100 | 30 | 3 | 9.51 | 10.01 | 9.17 | |
+| 200 | 30 | 3 | 12.35 | 12.89 | 12.20 | |
+| 100 | 40 | 5 | 2.78 | 3.72 | below its Henry limit | |
+| 200 | 40 | 5 | 5.29 | 6.33 | 3.45 | |
+| 100, with oil | 30 | 3 | 7.56 | 8.05 | 7.21 | |
+
+With MEG and salt together CPA-MM is within 0.4 K of Pitzer up to 30 wt% MEG and 0.5 to 1.0 K
+below e-CPA. On a grid of 30 to 40 wt% MEG and 0 to 5 wt% NaCl at 100 bara the largest difference
+from Pitzer is 1.3 K (40 wt% MEG, 3 wt% NaCl); at 40 wt% MEG, 5 wt% NaCl and 200 bara the three
+models span 2.9 K. The short-range form is 1.2 to 2.3 K above the Huron-Vidal form in these MEG brines.
+The CPA columns use the SRK-CPA water–MEG pair fitted to binary water + MEG data (December 2026), which
+raised the MEG rows by 0.2 to 0.6 K; `SystemPitzer` does not use it. 
+
+### Speed
+
+Median time of repeated calculations after warm-up on one machine, for the feeds above with 10 wt% NaCl.
+
+| Calculation | CPA-MM | e-CPA |
+|---|---|---|
+| Gas and brine, flash at 40 °C and 50 bara | 1.4 ms | 12.3 ms |
+| Gas, oil and brine, flash at 40 °C and 50 bara | 5.2 ms | 15.9 ms |
+| Gas and brine, hydrate temperature at 100 bara | 15 ms | 190 ms |
+
+Salt-free `SystemSrkCPAstatoil` takes 2.8 ms for the gas, oil and water flash and 7.4 ms for the hydrate
+temperature.
+
+Before 2026-11-29 the hydrate temperature from CPA-MM was 11 K low for every fluid, salt-free
+included (10.0 °C instead of 21.3 °C at 100 bara for the gas above), because of the water
+vapour pressure error.
+
+## Limits
+
+- Huron-Vidal parameters exist for Na+, K+, Ca2+, Mg2+ and Cl- only. Any other ion switches the
+  fluid to the short-range form, whose parameters for that ion are unchecked.
+- Activity data were compared to 3 mol/kg (2 mol/kg for CaCl2 and MgCl2). Above 348 K only NaCl
+  was compared; its deviation grows to 9.4 % at 423 K and 6 mol/kg.
+- MEG, methanol and dissolved gases have no fitted interaction with the ions. The MEG results
+  above are predictions, checked against other models only. With 40 wt% MEG and 5 wt% NaCl the
+  three models span 2 K. Salt solubility in MEG-water is not modelled.
+- Salt precipitation and ion pairing are not modelled.
+- Not tested: `chemicalReactionInit()` (CO2 and H2S speciation), solid and scale equilibria,
+  transport properties of brine, and caloric properties against data.
+- Density of KCl, CaCl2 and MgCl2 brines is not validated.
+
+## Numerical behaviour
+
+- The five checks of `ThermodynamicModelTest` (Euler relation, composition, pressure and
+  temperature derivatives of the fugacity coefficients) pass for both forms;
+  `SystemElectrolyteCPAMMConsistencyTest` runs them.
+- The molar-volume iteration refreshes the Debye-Hückel screening and the packing fraction at
+  every trial volume. A build before 2026-11-29 refreshed them after the iteration and returned a
+  liquid volume whose pressure was 0.53 instead of 1.00 bara for 3 mol/kg NaCl.
+- The multiphase flash confines ions to the aqueous phase. The fugacity coefficient of a divalent
+  ion there is 1e-200 to 1e-305, so the solver scales it before forming the phase-fraction
+  equations. See [Flash calculations](flash_calculations_guide.md).
+
+## References
+
+- Maribo-Mogensen, B. (2014). Development of an Electrolyte CPA Equation of State for Mixed
+  Solvent Electrolytes. PhD thesis, Technical University of Denmark.
+- Maribo-Mogensen, B., Kontogeorgis, G.M. and Thomsen, K. (2012). Comparison of the Debye-Hückel
+  and the Mean Spherical Approximation Theories for Electrolyte Solutions. Ind. Eng. Chem. Res.
+  51, 5353-5363.
+- Olsen, M.D., Kontogeorgis, G.M., Liang, X. and von Solms, N. (2021). Investigation of the
+  performance of e-CPA for a wide range of properties for aqueous NaCl solutions. Fluid Phase
+  Equilib. 548, 113167.
+- Olsen, M.D., Kontogeorgis, G.M., Liang, X. and von Solms, N. (2023). Comparison of models for
+  the relative static permittivity with the e-CPA equation of state. Fluid Phase Equilib. 565,
+  113632.
+- Olsen, M.D., Kontogeorgis, G.M., de Hemptinne, J.-C., Liang, X. and von Solms, N. (2023).
+  Comparisons of equation of state models for electrolytes: e-CPA and e-PPC-SAFT. Fluid Phase
+  Equilib. 571, 113804.
+- Schlaikjer, A., Thomsen, K. and Kontogeorgis, G.M. (2018). eCPA: An ion-specific approach to
+  parametrization. Fluid Phase Equilib. 470, 176-187.
+- Burgass, R., Chapoy, A., Askvik, K.M., Neeraas, B.O. and Li, X. (2023). CO2 hydrate formation in
+  NaCl systems and undersaturated aqueous solutions. Sci. Technol. Energy Transit. 78, 8.
+- Jibril, Burgass, Chapoy and Ahmadi (2025). CO2 and CO2-Rich Stream Hydrate Formation in
+  Equilibrium with Brines in the Context of CO2 Injection. J. Chem. Eng. Data 70, 2869-2878.
+- Batzle, M. and Wang, Z. (1992). Seismic properties of pore fluids. Geophysics 57, 1396-1408.

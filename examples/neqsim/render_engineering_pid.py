@@ -11,13 +11,12 @@ the internal DEXPI export/reimport check.
 from __future__ import annotations
 
 import argparse
-import math
 import os
 import re
 import xml.etree.ElementTree as ET
+from collections.abc import Mapping, MutableMapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, Iterable, List, Mapping, MutableMapping, Sequence, Set, Tuple
 
 
 @dataclass
@@ -35,7 +34,7 @@ class PidGraph:
     """Minimal exchange-format-neutral P&ID graph used by the renderer."""
 
     nodes: MutableMapping[str, PidNode] = field(default_factory=dict)
-    edges: Set[Tuple[str, str, str]] = field(default_factory=set)
+    edges: set[tuple[str, str, str]] = field(default_factory=set)
     source_profile: str = "UNKNOWN"
 
     def add_edge(self, source: str, target: str, role: str) -> None:
@@ -48,7 +47,11 @@ def _local(tag: str) -> str:
 
 
 def _clean_label(value: str) -> str:
-    value = re.sub(r"^(Equipment|PipingNode|PipingComponent|ProcessInstrumentationFunction)[_-]?", "", value)
+    value = re.sub(
+        r"^(Equipment|PipingNode|PipingComponent|ProcessInstrumentationFunction)[_-]?",
+        "",
+        value,
+    )
     value = value.replace("_N_", "-").replace("_", "-")
     return value[:32]
 
@@ -78,7 +81,7 @@ def read_native_dexpi(path: Path) -> PidGraph:
 
     root = ET.parse(path).getroot()
     result = PidGraph(source_profile="DEXPI_2_0_NATIVE")
-    objects: Dict[str, ET.Element] = {}
+    objects: dict[str, ET.Element] = {}
     for element in root.iter():
         if _local(element.tag) != "Object" or not element.get("id"):
             continue
@@ -125,24 +128,38 @@ def read_proteus(path: Path) -> PidGraph:
         "ProcessSignalGeneratingFunction",
         "Nozzle",
     }
-    elements: Dict[str, ET.Element] = {}
+    elements: dict[str, ET.Element] = {}
     for element in root.iter():
         kind = _local(element.tag)
         identity = element.get("ID", "").strip()
-        if kind not in renderable or not identity or identity.startswith("TaggedPlantItemShape"):
+        if (
+            kind not in renderable
+            or not identity
+            or identity.startswith("TaggedPlantItemShape")
+        ):
             continue
         dexpi_type = element.get("ComponentClass", kind)
-        label = _proteus_attribute(element, "TagName") or _clean_label(identity.removeprefix("ID-"))
-        result.nodes[identity] = PidNode(identity, label, _category(dexpi_type + " " + kind), dexpi_type)
+        label = _proteus_attribute(element, "TagName") or _clean_label(
+            identity.removeprefix("ID-")
+        )
+        result.nodes[identity] = PidNode(
+            identity, label, _category(dexpi_type + " " + kind), dexpi_type
+        )
         elements[identity] = element
 
     for connection in root.iter():
         if _local(connection.tag) == "Connection":
-            result.add_edge(connection.get("FromID", ""), connection.get("ToID", ""), "connection")
+            result.add_edge(
+                connection.get("FromID", ""), connection.get("ToID", ""), "connection"
+            )
     for source, element in elements.items():
         for association in element.iter():
             if _local(association.tag) == "Association":
-                result.add_edge(source, association.get("ItemID", ""), association.get("Type", "association"))
+                result.add_edge(
+                    source,
+                    association.get("ItemID", ""),
+                    association.get("Type", "association"),
+                )
     return result
 
 
@@ -157,10 +174,22 @@ def read_pid_graph(path: Path) -> PidGraph:
     raise ValueError("Unsupported DEXPI XML root element: %s" % root_tag)
 
 
-def _selected_nodes(graph: PidGraph, max_nodes: int) -> List[str]:
-    priorities = {"equipment": 0, "piping": 1, "instrument": 2, "connection": 3, "other": 4}
-    connected = {source for source, _, _ in graph.edges} | {target for _, target, _ in graph.edges}
-    primary = [identity for identity, node in graph.nodes.items() if node.category != "connection"]
+def _selected_nodes(graph: PidGraph, max_nodes: int) -> list[str]:
+    priorities = {
+        "equipment": 0,
+        "piping": 1,
+        "instrument": 2,
+        "connection": 3,
+        "other": 4,
+    }
+    connected = {source for source, _, _ in graph.edges} | {
+        target for _, target, _ in graph.edges
+    }
+    primary = [
+        identity
+        for identity, node in graph.nodes.items()
+        if node.category != "connection"
+    ]
     candidates = primary if primary else list(graph.nodes)
     values = sorted(
         candidates,
@@ -173,11 +202,13 @@ def _selected_nodes(graph: PidGraph, max_nodes: int) -> List[str]:
     return values[:max_nodes]
 
 
-def _display_edges(graph: PidGraph, selected: Set[str]) -> List[Tuple[str, str, str]]:
+def _display_edges(graph: PidGraph, selected: set[str]) -> list[tuple[str, str, str]]:
     """Keep direct references and contract hidden nozzle/connection nodes."""
 
-    result = {edge for edge in graph.edges if edge[0] in selected and edge[1] in selected}
-    hidden_neighbors: Dict[str, Set[str]] = {}
+    result = {
+        edge for edge in graph.edges if edge[0] in selected and edge[1] in selected
+    }
+    hidden_neighbors: dict[str, set[str]] = {}
     for source, target, _ in graph.edges:
         if source in selected and target not in selected:
             hidden_neighbors.setdefault(target, set()).add(source)
@@ -191,12 +222,26 @@ def _display_edges(graph: PidGraph, selected: Set[str]) -> List[Tuple[str, str, 
     return sorted(result)
 
 
-def _layout(graph: PidGraph, selected: Sequence[str]) -> Mapping[str, Tuple[float, float]]:
-    categories: Dict[str, List[str]] = {"instrument": [], "equipment": [], "piping": [], "connection": [], "other": []}
+def _layout(
+    graph: PidGraph, selected: Sequence[str]
+) -> Mapping[str, tuple[float, float]]:
+    categories: dict[str, list[str]] = {
+        "instrument": [],
+        "equipment": [],
+        "piping": [],
+        "connection": [],
+        "other": [],
+    }
     for identity in selected:
         categories.setdefault(graph.nodes[identity].category, []).append(identity)
-    result: Dict[str, Tuple[float, float]] = {}
-    rows = {"instrument": 3.0, "equipment": 1.8, "piping": 0.6, "connection": -0.5, "other": -1.4}
+    result: dict[str, tuple[float, float]] = {}
+    rows = {
+        "instrument": 3.0,
+        "equipment": 1.8,
+        "piping": 0.6,
+        "connection": -0.5,
+        "other": -1.4,
+    }
     for category, identities in categories.items():
         count = len(identities)
         for index, identity in enumerate(identities):
@@ -257,10 +302,17 @@ def render_pid(
         x, y = positions[identity]
         fill, edge = colors.get(node.category, colors["other"])
         if node.category == "instrument":
-            patch = Circle((x, y), 0.29, facecolor=fill, edgecolor=edge, linewidth=1.6, zorder=3)
+            patch = Circle(
+                (x, y), 0.29, facecolor=fill, edgecolor=edge, linewidth=1.6, zorder=3
+            )
         elif node.category == "piping":
             patch = Polygon(
-                [(x - 0.34, y), (x - 0.16, y + 0.25), (x + 0.16, y - 0.25), (x + 0.34, y)],
+                [
+                    (x - 0.34, y),
+                    (x - 0.16, y + 0.25),
+                    (x + 0.16, y - 0.25),
+                    (x + 0.34, y),
+                ],
                 closed=True,
                 facecolor=fill,
                 edgecolor=edge,
@@ -279,7 +331,16 @@ def render_pid(
                 zorder=3,
             )
         ax.add_patch(patch)
-        ax.text(x, y - 0.42, node.label, ha="center", va="top", fontsize=7.5, color="#1D2A33", zorder=4)
+        ax.text(
+            x,
+            y - 0.42,
+            node.label,
+            ha="center",
+            va="top",
+            fontsize=7.5,
+            color="#1D2A33",
+            zorder=4,
+        )
 
     legend = [
         ("Process equipment", "equipment"),
@@ -289,7 +350,14 @@ def render_pid(
     ]
     for index, (label, category) in enumerate(legend):
         fill, edge = colors[category]
-        ax.scatter([0.2 + index * 2.8], [4.25], s=95, c=[fill], edgecolors=[edge], linewidths=1.4)
+        ax.scatter(
+            [0.2 + index * 2.8],
+            [4.25],
+            s=95,
+            c=[fill],
+            edgecolors=[edge],
+            linewidths=1.4,
+        )
         ax.text(0.45 + index * 2.8, 4.25, label, va="center", fontsize=9)
 
     ax.text(0.0, 4.75, title, fontsize=17, fontweight="bold", color="#142B3B")

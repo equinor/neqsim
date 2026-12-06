@@ -1201,3 +1201,821 @@ identifying a bounded saturation or ionic-strength law. No empirical
 temperature offset, invented pressure dependence, relaxed tolerance or hydrate
 qualification is introduced here.
 
+
+
+## Residual KCl curvature and independent-transfer diagnostic
+
+`KClCO2SaltPairTransferAssessmentTest` now distinguishes the total He-Morse
+source curvature from the curvature already produced by the current
+electrolyte-CPA/Furst formulation. For every He-Morse temperature block it
+calculates a matched pure-water state at the same temperature and CO2 partial
+pressure, then defines
+
+$$
+\ln\gamma_{\mathrm{CO_2}}^{\mathrm{model}}
+=\ln\left(\frac{m_{\mathrm{CO_2}}^{\mathrm{pure,model}}}
+                 {m_{\mathrm{CO_2}}^{\mathrm{KCl,model}}}\right),
+\qquad
+\ln\gamma_{\mathrm{CO_2}}^{\mathrm{residual}}
+=\ln\gamma_{\mathrm{CO_2}}^{\mathrm{source}}
+ -\ln\gamma_{\mathrm{CO_2}}^{\mathrm{model}}.
+$$
+
+Source, model and residual responses use the same five temperature-specific
+linear nuisance coefficients and the same reduced inverse-temperature
+quadratic law. At 323.15 K the source curvature is
+`-0.00902050 +/- 0.00151516 kg2/mol2`, whereas the current model curvature is
+`-0.01753862 +/- 0.00012732 kg2/mol2`. The identifiable incremental residual
+is therefore positive, `+0.00851812 +/- 0.00149621 kg2/mol2`, more than five
+standard errors from zero. This is the numerical cause of the prior dense-KCl
+overcorrection: applying the full negative source coefficient on top of the
+existing model double-counts curvature.
+
+The reduced law improves the source, model and residual fits over their
+linear-only comparators. Their log-space RMSE values are respectively
+`0.0305432 -> 0.0173592`, `0.0502774 -> 0.00145868`, and
+`0.0399819 -> 0.0171421`; corrected AICc changes are `-168.408 ->
+-190.567`, `-142.490 -> -319.349`, and `-154.405 -> -191.221`.
+The residual is thus statistically identifiable on the He-Morse design, but
+identifiability alone does not establish transferability.
+
+Both first-order mappings are evaluated against the frozen independent
+Mousavi-Chapoy-Burgass 323.15 K KCl series. The full-source correction retains
+its aggregate improvement in log-RMSE (`0.0857793 -> 0.0672304`) but still
+worsens 22 wt% KCl (`0.0519884 -> 0.0804617`) and reverses its residual sign.
+The non-double-counted residual correction worsens every concentration family:
+aggregate log-RMSE becomes `0.136861` and MAPE becomes `12.3379%`, compared
+with baseline `0.0857793` and `7.73204%`. The 10, 15 and 22 wt% residual
+log-RMSE values are `0.107098`, `0.145144` and `0.172480`.
+
+Disposition: neither the total source coefficient nor the identified residual
+coefficient is activated. The evidence rules out a standalone, pressure-
+independent first-order activity correction as the smallest defensible model
+change. The next formulation check must resolve the pressure/composition
+coupling that differs between the low-pressure He-Morse activity design and
+the dense MCB states before fitting any production parameter. Table A.24,
+Dholabhai/Burgass hydrate, NaCl/CaCl2/MgCl2, Archer water-activity and pure-water
+controls remain frozen holdouts; no temperature offset, parameter-table edit,
+tolerance relaxation or hydrate qualification is introduced.
+
+## Dense-KCl residual pressure identifiability
+
+`KClCO2SaltPairTransferAssessmentTest` also tests the next proposed physical
+direction without adding a pressure parameter. The nine independent
+Mousavi-Chapoy-Burgass states at 323.15 K are grouped by 10, 15 and 22 mass
+percent KCl. The nested regressions compare three concentration-specific
+intercepts with those same intercepts plus one common pressure slope in the
+baseline residual
+
+$$
+r=\ln(x_{\mathrm{CO_2},model}/x_{\mathrm{CO_2},source}).
+$$
+
+The common slope is `-6.39865e-4 MPa-1` with standard error
+`5.65813e-4 MPa-1` and a t statistic of `-1.13088`. It lowers log-RMSE only
+from `0.0230877` to `0.0206027`, while corrected AIC increases from
+`-57.0322` to `-51.8820`. Separate within-concentration slopes are
+`+1.18399e-4`, `-1.37634e-3` and `-1.54139e-3 MPa-1` for 10, 15 and 22 mass
+percent KCl, respectively. The opposite sign at 10 mass percent and the
+two-point 22 mass percent block prevent a common pressure response from being
+identified.
+
+If the same-fugacity Poynting relation
+$d\ln x/dP=-\bar V/(RT)$ is imposed only as an interpretation, the fitted
+residual slope corresponds to
+
+$$
+\Delta\bar V_{app}=\bar V_{model}-\bar V_{source}=-RT\,dr/dP
+=+1.71920\ \mathrm{cm^3\,mol^{-1}}.
+$$
+
+This is an apparent residual volume, not a fitted partial molar volume or a
+production parameter. Total pressure, gas composition and guest fugacity vary
+across the dense measurements, so the residual slope cannot be assigned to the
+aqueous standard-state pressure term alone. A pressure-law candidate requires
+an independent KCl source with at least three matched pressures per
+temperature and concentration, an explicit source/model CO2 fugacity mapping,
+and a salt-free reference on the same convention. The Table A.24 mixed-brine
+series and independent hydrate families remain frozen holdouts. No parameter,
+equation, tolerance, hydrate model or empirical temperature offset changes in
+this diagnostic.
+
+## Same-study pure-water KCl salt-effect discriminator
+
+`KClCO2SourceMatchedSaltEffectAssessmentTest` removes the absolute pure-water
+baseline mismatch from the dense KCl comparison. It combines only factual
+values already retained from the CC BY 4.0 Mousavi-Chapoy-Burgass source:
+Table A1 pure-water states bracket Tables A11-A13 KCl states at the same
+temperature. Linear interpolation of reported liquid CO2 mole percent in
+pressure defines the primary source-water value; log-mole-fraction
+interpolation is retained as a form-sensitivity check. No extrapolation is
+allowed. This selects seven KCl states at 323.15 K and six at 373.15 K. The
+remaining high-pressure states and all 423.15 K states are excluded because a
+same-temperature A1 bracket is absent.
+
+For each retained state the source and model salting effects are
+
+$$
+S_{source}=\ln(x_{water,source}/x_{KCl,source}),\qquad
+S_{model}=\ln(x_{water,model}/x_{KCl,model}).
+$$
+
+Every source-matched state has positive measured salting-out. The current
+model overstates it at all thirteen states. The model-minus-source log-effect
+bias, RMSE and maximum absolute residual are `+0.0894094`, `0.0933080` and
+`0.124556`, respectively. At 323.15 K they are `+0.104176`, `0.104833` and
+`0.124556`; at 373.15 K they are `+0.0721812`, `0.0777317` and `0.120354`.
+The maximum difference between linear and log interpolation is `0.0209953`
+log units overall and `0.00490401` at 323.15 K, smaller than the observed
+model residuals but retained explicitly rather than treated as measurement
+uncertainty.
+
+The exact model identity
+
+$$
+S_{model}=-\ln(f_{KCl}/f_{water})
++\ln[(f/x)_{KCl}/(f/x)_{water}]
+$$
+
+separates guest-side fugacity from the effective aqueous response. The maximum
+absolute guest contribution is `0.00202187`, while the minimum absolute
+effective-aqueous contribution is `0.172507`. On every retained row the guest
+term is at most `0.6769%` of the sum of the two absolute contributions. The
+reproducible discrepancy is therefore carried overwhelmingly by the aqueous
+CO2 activity/fugacity formulation, not by guest fugacity. This is a model-side
+decomposition; the source does not publish a separate aqueous CO2 fugacity and
+the result is not an independently measured partial molar property.
+
+The complete He-Morse source-minus-model law, including its temperature-block
+linear term and quadratic salt-pair curvature, is transferred without refit to
+the seven source-matched 323.15 K states. It improves every point: holdout RMSE
+falls from `0.104833` to `0.0502973`, bias from `+0.104176` to `+0.0486454`,
+and maximum absolute residual from `0.124556` to `0.0737390`. Propagated fit
+covariance is reported for every correction, and each correction exceeds three
+standard errors. The remaining positive bias proves that the complete
+low-pressure law is still an under-correction; it is a supported formulation
+direction, not a qualified parameter update.
+
+The smallest defensible implementation candidate is a thermodynamically
+consistent KCl salt-pair linear-plus-quadratic contribution in the electrolyte
+CPA residual Helmholtz energy, with all composition and state derivatives,
+explicit single-ion gauge, bounded refit and double-counting check against the
+existing Furst response. He-Morse remains calibration evidence; these
+same-source dense states are holdouts. Table A.24, Dholabhai/Burgass hydrate,
+NaCl/CaCl2/MgCl2, Archer water activity, Yasunishi-Yoshida and pure-water
+controls remain frozen. No production parameter, equation, tolerance, hydrate
+model or empirical temperature offset changes in this diagnostic.
+
+
+## Smooth residual-law candidate and frozen high-temperature disposition (2026-11-26)
+
+The next dependency gate fits the **source-minus-current-model** KCl response rather than
+reusing a total source activity coefficient.  On the He-Morse molality convention, define
+
+$$
+q(T) = \frac{298.15\ \mathrm{K}}{T} - 1
+$$
+
+and the dimensionless residual log-activity candidate
+
+$$
+g(T,m_{\mathrm{KCl}}) =
+\left(\lambda_{\mathrm{ref}} + \lambda_{1/T} q(T)\right)m_{\mathrm{KCl}}
++ \zeta_{1/T}q(T)m_{\mathrm{KCl}}^2.
+$$
+
+This form is a diagnostic candidate, not an active production term.  It is fitted to the
+26 He-Morse states after evaluating a matched current-model pure-water state at each
+temperature and CO2 partial pressure.  The retained three-parameter fit is full rank,
+has condition number 31.7646, calibration log-RMSE 0.0212144 and AICc -193.269.  Its
+coefficients (estimate +/- one standard error) are:
+
+| coefficient | estimate | standard error |
+|---|---:|---:|
+| $\lambda_{\mathrm{ref}}$ | -0.00975624 | 0.00229335 |
+| $\lambda_{1/T}$ | +0.432860 | 0.0486611 |
+| $\zeta_{1/T}$ | -0.0922848 | 0.0118244 |
+
+The largest absolute parameter correlation is 0.923475.  Adding an independent
+reference-temperature quadratic coefficient produces AICc -193.164 and an unscaled
+condition number 173.112; retaining five temperature-specific linear coefficients
+produces AICc -191.221.  The smaller law therefore preserves the supported temperature
+dependence without the unsupported parameters.  The zero residual curvature at
+298.15 K applies only to the source-minus-model increment; it does not assert zero
+total KCl/CO2 source curvature.
+
+No-refit transfer to the seven bracketed 323.15 K Mousavi-Chapoy-Burgass states
+improves every point: log-RMSE 0.104833 to 0.0501344, bias +0.104176 to
++0.0479878 and maximum absolute residual 0.124556 to 0.0759640.  The six
+373.15 K states are outside the He-Morse calibration range and remain an
+extrapolative holdout.  Aggregate log-RMSE improves from 0.0777317 to 0.0474229,
+but the bias crosses from +0.0721812 to -0.0373790 and only four of six points
+improve.  That local and aggregate over-correction blocks activation.
+
+**Disposition.**  No database parameter, residual-Helmholtz term, hydrate equation,
+solver tolerance or empirical temperature offset changes.  The smallest defensible
+next implementation is an opt-in, zero-default residual-Helmholtz prototype with the
+three coefficients above, complete composition and temperature derivatives, an
+explicit salt-level gauge, and the calibrated validity range 273.15--363.15 K.
+Activation requires derivative/finite-difference closure, a Furst double-counting
+audit, bounded covariance/sensitivity, and independent in-range high-temperature KCl
+data.  Table A.24, Dholabhai/Burgass hydrate families, NaCl/CaCl2/MgCl2, Archer water
+activity, Yasunishi-Yoshida and pure-water controls remain frozen holdouts or adjacent
+controls.
+
+## Independent Kamps total-pressure transfer (2026-11-27)
+
+Kamps et al. (2007), DOI `10.1021/je060430q`, supplies the independent
+single-salt check required above. The complete 102-row KCl ThermoML dataset is
+retained with its exact source checksum and semantics in the
+[benchmark notes](../../src/test/resources/data/chemistry_benchmarks/co2_kcl_solubility_kamps2007_thermoml.md).
+The reported property is closed-cell **total equilibrium pressure**, not CO2
+partial pressure. `KClCO2Kamps2007IndependentTransferAssessmentTest` therefore
+imposes the source total pressure and explicit KCl molality on the same one-kilogram
+final-aqueous-water basis used by the dense-brine reproducer; water vapor, gas
+composition and CO2 fugacity remain model outputs.
+
+Fourteen states were frozen before model evaluation by selecting the lower median
+positive CO2 loading in each source temperature and low/high KCl block. No Kamps
+value is fitted. For a direct-solubility residual
+
+$$
+r=\ln(m_{\mathrm{CO_2},model}/m_{\mathrm{CO_2},source}),
+$$
+
+the source-minus-model log-activity candidate implies
+
+$$
+m_{candidate}=m_{model}\exp[-g(T,m_{\mathrm{KCl}})],\qquad
+r_{candidate}=r-g.
+$$
+
+The current model underpredicts twelve of fourteen selected source states. In the
+approximately 2 mol/kg KCl family, all seven temperatures improve: log-RMSE falls
+from `0.154698` to `0.0391160`, signed bias from `-0.150819` to `-0.0372877`, and
+candidate maximum absolute residual is `0.0632243`. In the approximately 4 mol/kg
+family, only the 313 and 333 K states improve. Log-RMSE worsens from `0.0346649` to
+`0.0847042`, bias crosses from `-0.0196903` to `+0.0677462`, and maximum absolute
+residual reaches `0.150368` at 433.05 K. Aggregate log-RMSE improves from `0.112101`
+to `0.0659730`, but the family-specific failure blocks activation.
+
+This independent result localizes the remaining discrepancy: the fitted
+temperature-dependent quadratic term is too strong at about 4 mol/kg above
+333 K, while the same law remains directionally useful around 2 mol/kg through
+433 K. A single smooth three-parameter law is therefore not yet a defensible
+production formulation across both concentration families. The next candidate must
+alter or bound the high-molality temperature curvature and be refitted only on a
+declared calibration partition, with independent source-family holdouts and full
+derivative/Furst double-counting checks. No database parameter, residual-Helmholtz
+term, hydrate equation, solver tolerance or empirical temperature offset changes in
+this diagnostic. Table A.24 mixed brine and Dholabhai/Burgass hydrate data remain
+frozen downstream holdouts.
+
+## Complete Kamps loading trend and matched-layer decomposition (2026-11-27)
+
+The 14-point median-loading transfer does not by itself establish whether the
+remaining error is constant within a temperature/salt block. The complete positive-
+loading ThermoML series was therefore evaluated without fitting any Kamps value:
+98 positive-CO2 states in 14 nominal-temperature/KCl-family blocks. The four zero-
+CO2 records remain source vapor-pressure controls and are excluded from logarithmic
+residuals.
+
+For each block, the baseline and frozen-candidate residuals were regressed only
+against the source CO2 molality. Ten of 14 baseline slopes exceed two slope standard
+errors. The salt-only candidate leaves the same ten slopes resolved because its
+temperature/KCl correction is effectively a block shift. Baseline residual spans are
+`0.0154` to `0.0583` log units. The within-block model water-activity spans are only
+`0.00410` to `0.01460`, while the model CO2 fugacity-to-total-pressure ratio spans
+`0.0758` to `0.3777`. Consequently, aggregate median-state RMSE improvement is not
+sufficient evidence for activation: pressure/loading dependence is a separately
+identifiable missing response.
+
+The 14 frozen median-loading states also use matched no-salt model states at the same
+temperature and total pressure. The exact model identity is
+
+$$
+\ln\!\left(\frac{x_{\mathrm{CO_2,brine}}}{x_{\mathrm{CO_2,water}}}\right)
+=\ln\!\left(\frac{f_{\mathrm{CO_2,brine}}}{f_{\mathrm{CO_2,water}}}\right)
+-\ln\!\left(\frac{(f/x)_{\mathrm{brine}}}{(f/x)_{\mathrm{water}}}\right).
+$$
+
+Its maximum numerical closure residual is `2.22e-16`. Across all 14 states, the
+mean log dissolved-CO2 ratio is `-0.212476`, the mean guest-fugacity contribution is
+only `+0.005817`, and the mean effective aqueous $f/x$ contribution is `+0.218293`.
+The mean absolute guest contribution is 2.66% of the mean absolute effective-$f/x$
+contribution. KCl lowers modeled water activity in all states; the mean brine-minus-
+water change is `-0.0902704` (`-0.0602469` near 2 mol/kg and `-0.120294` near
+4 mol/kg).
+
+**Disposition.** The material salting-out response is owned by the aqueous effective-
+$f/x$ layer, not by guest fugacity, but a temperature/KCl-only residual term cannot
+remove the independently resolved loading trends. The smallest defensible next model
+test must add a thermodynamically consistent CO2-loading dependence (or demonstrate
+that the existing Furst/eCPA loading response is misparameterized), with analytic
+composition and temperature derivatives and a joint double-counting audit. No
+coefficient is fitted or activated here. Table A.24 and independent hydrate families
+remain source/family holdouts.
+
+## Existing Furst loading-shape sensitivity (2026-11-27)
+
+\`KClCO2Kamps2007FurstLoadingSensitivityAssessmentTest\` tests the first alternative
+in the preceding disposition: whether the already active CO2-ion Furst block has the
+right loading shape but the wrong magnitude. Before any model evaluation, the lowest,
+median and highest positive CO2 loading are selected in each of the 14 Kamps
+temperature/KCl-family blocks. The resulting 42-state design is evaluated at
+
+$$
+W_{\mathrm{CO_2},i}^{(k)}(T;\lambda_F)
+=\lambda_F W_{\mathrm{CO_2},i}^{(k)}(T),
+\qquad \lambda_F\in\{0,\ 0.5,\ 1\},\quad k\in\{0,1,2\}.
+$$
+
+Scale one is the production default reconstructed against the Onda et al. (1970)
+298.15 K KCl correlation. The two lower scales are ablation and midpoint
+form-sensitivity controls, not candidate parameters: changing the complete block
+does not preserve that independent dilute-limit anchor. The four zero-CO2 Kamps rows
+remain source controls. No Kamps value is fitted, and Table A.24 and hydrate evidence
+remain untouched holdouts.
+
+All 42 default-scale states converge. The ablated scale also converges for all 42
+states. The midpoint converges for 41 states; \`KAMPS-094\` is rejected by the existing
+component-inventory gate with residual \`7.25042\`, rather than being admitted by a
+looser tolerance. Across the selected states, the log-residual RMSE and bias are:
+
+| Furst scale | Converged states | Log-RMSE | Signed bias |
+|---:|---:|---:|---:|
+| 0.0 | 42/42 | 0.725885 | +0.657444 |
+| 0.5 | 41/42 | 0.345381 | +0.292062 |
+| 1.0 | 42/42 | 0.113743 | -0.0877234 |
+
+For each block, endpoint interpolation estimates the scale that would make the
+selected residual slope against source CO2 molality zero. Only two of 14 estimates
+lie in the tested interval. Every low-KCl block requires extrapolation above one:
+\`1.22350\` to \`2.26392\`, with family mean \`1.53685\`. The high-KCl estimates range from
+\`0.639988\` to \`1.46743\`, with only the 333.15 K and 353.15 K blocks bounded and a
+family mean of \`1.17557\`. The overall range is \`0.639988\` to \`2.26392\`; median
+\`1.33566\`. Except for the block containing the rejected midpoint, the midpoint-slope
+departure from endpoint-linear interpolation is at most \`0.00212\`, so the family
+incompatibility is not an artifact of strong scale nonlinearity.
+
+**Disposition.** A single existing Furst-block rescale is rejected as a parameter
+update. It cannot remove the loading trend across both families inside the tested
+range, and any non-default value would also break the independently sourced Onda
+anchor. The result is model-form evidence: the next aqueous candidate must introduce
+a loading-dependent contribution that vanishes in the neutral-CO2 dilute limit,
+preserves the anchored salt coefficient there, and is derived from a degree-one
+excess Helmholtz energy with complete amount and temperature derivatives. Its exact
+neutral-neutral-ion topology and coefficient law remain unselected pending a
+source-separated bounded fit, covariance/sensitivity analysis, Furst double-counting
+audit and the frozen mixed-brine/hydrate/control transfers. No production equation,
+parameter, tolerance or empirical temperature offset changes in this increment.
+
+## Source-family loading-kernel discrimination (2026-11-27)
+
+The complete Kamps series now supplies a source-separated test of the two smallest
+degree-one excess-Helmholtz loading topologies. Let
+
+$$
+D=M_{\mathrm{w}}n_{\mathrm{w}}
+$$
+
+be the final aqueous-water mass convention already used by the Kamps reproducer,
+and let $n_0$, $n_+$ and $n_-$ denote molecular CO2, K+ and Cl- amounts. The tested
+linear-salt, neutral-neutral-ion-mean topology is
+
+$$
+\frac{A^E_L}{RT}=L(T)\frac{n_0^2(n_+ + n_-)}{2D^2},
+\qquad
+\frac{\mu^E_{0,L}}{RT}=2L(T)m_0m_s
+$$
+
+for a 1:1 salt. The higher-order neutral-neutral-salt-pair alternative is
+
+$$
+\frac{A^E_Z}{RT}=Z(T)\frac{n_0^2n_+n_-}{D^3},
+\qquad
+\frac{\mu^E_{0,Z}}{RT}=2Z(T)m_0m_s^2.
+$$
+
+Both total-energy expressions are homogeneous of degree one in all amounts. Both
+neutral-CO2 chemical-potential increments vanish as $m_0\rightarrow0$, so the
+existing Onda dilute-limit ion coefficients and the pure-water CO2 reference are
+unchanged. Coefficient units are those implied by the stated molality convention;
+no database parameter or production equation is assigned these diagnostic values.
+The alternative temperature law is
+
+$$
+C(T)=C_{\mathrm{ref}}+C_{1/T}\left(\frac{298.15\ \mathrm{K}}{T}-1\right).
+$$
+
+Before fitting, the approximately 2 mol/kg KCl family was declared calibration and
+the approximately 4 mol/kg family holdout; the reciprocal split was also evaluated.
+Within every temperature/salt block the predictor and current-model log-solubility
+residual are centered, so one nuisance intercept per block is removed and only the
+observed loading shape is fitted. The seven block intercepts are still counted in
+the residual degrees of freedom and AICc for each source family. This uses 45
+LOW-family and 53 HIGH-family positive-
+loading states over 313.1--433.1 K, 0.0334--1.0197 mol/kg CO2 and 4.084--93.95 bar
+total pressure. Table A.24 and all independent hydrate families remain untouched
+holdouts.
+
+For the constant linear-salt topology, LOW-family calibration gives
+$L=0.00833721\pm0.00142717$: centered log-RMSE falls from `0.00984184` to
+`0.00709842`, and no-refit transfer to HIGH changes `0.00971997` to `0.00952677`
+with 27/53 point residuals improved. Reciprocal HIGH-family calibration gives
+$L=0.00426356\pm0.00070000$: calibration changes `0.00971997` to `0.00719623`,
+and LOW-family holdout changes `0.00984184` to `0.00784110` with 31/45 improved.
+The two estimates differ by more than two pooled standard errors. One universal
+linear-salt coefficient is therefore not supported by these two concentration
+families.
+
+The inverse-temperature coefficient is unresolved in both splits. LOW calibration
+gives $L_{1/T}=0.0128487\pm0.0171579$ and worsens AICc from `-425.309` to
+`-422.862`; its HIGH holdout also regresses to `0.00999965`. HIGH calibration gives
+$L_{1/T}=-0.00307805\pm0.00787742$ and worsens AICc from `-503.752` to
+`-501.023`. The constant law is retained for comparison, with no inferred
+temperature coefficient.
+
+The constant quadratic salt-pair loading topology is less transferable. LOW
+calibration gives $Z=0.00424241\pm0.00072360$, but its HIGH holdout RMSE worsens
+from `0.00971997` to `0.0209887`, with only 10/53 points improved. HIGH calibration
+gives $Z=0.00105468\pm0.00017374$ and transfers to LOW at `0.00874932`, still worse
+than the corresponding linear-salt transfer. Adding inverse-temperature terms does
+not resolve either topology.
+
+**Disposition.** This is model-form evidence for the linear-salt loading direction,
+but not a qualified formulation or parameter update. With only two KCl concentration
+families, a combined linear-plus-quadratic salt dependence could interpolate both
+families but cannot be independently identified and validated. The precise missing
+evidence is a third compatible, loading-resolved KCl concentration family: two
+families may then identify concentration dependence while one remains frozen as a
+source-family holdout. Until that evidence exists, the current aqueous formulation
+and parameters remain unchanged. The owning issue remains #4234 under campaign
+#3144; acceptance requires source-separated calibration/holdout improvement,
+parameter identifiability and covariance, analytic and finite-difference derivative
+closure, the existing Furst double-counting audit, convergence and timing
+non-regression, and transfer to Table A.24 plus independent hydrate and adjacent-salt
+controls. No empirical temperature offset, invented parameter or relaxed tolerance
+is introduced.
+## Mousavi concentration-family loading-kernel discrimination (2026-11-28; validation pending CI)
+
+Mousavi, Chapoy and Burgass (2024), DOI `10.1002/ghg.2298`, is retained under
+CC BY 4.0 in the source-pinned fixture introduced by #5082. Tables A11, A12
+and A13 contain the complete loading-resolved KCl series at 10, 15 and 22 wt%
+KCl, respectively, at 323.15, 373.15 and 423.15 K. The source reports
+salt-free aqueous CO2 mole percent. The assessment converts it without fitting
+to molality as
+
+$$
+m_{0,source}=\frac{x_0}{1-x_0}\frac{1}{M_w},
+$$
+
+and preserves the existing final-aqueous-water salt convention
+
+$$
+m_s=\frac{w_s}{1-w_s}\frac{1}{M_{KCl}}.
+$$
+
+The concentration-family split was frozen before model evaluation: A11 (10
+wt%) and A13 (22 wt%) are calibration families; A12 (15 wt%) is an interior,
+source-family holdout. Table A.24 mixed brine and the independent
+Dholabhai/Burgass hydrate families remain downstream holdouts and are not read
+by this fit. NaCl, CaCl2/MgCl2, Archer water activity, Yasunishi-Yoshida,
+He-Morse, Kamps and the pure-water CO2 assessments remain adjacent controls.
+
+For each source-table/temperature block, the current-model response
+
+$$
+r=\ln\left(\frac{m_{0,model}}{m_{0,source}}\right)
+$$
+
+and both predictors are centered within the block. This removes a nuisance
+block intercept, including pure-water-reference and pressure-level effects,
+while retaining only the measured loading shape. The two predeclared,
+degree-one excess-Helmholtz chemical-potential directions are
+
+$$
+\frac{\mu^E_{0,L}}{RT}=2L m_0m_s
+\qquad\text{and}\qquad
+\frac{\mu^E_{0,Z}}{RT}=2Z m_0m_s^2.
+$$
+
+The constant linear-salt model estimates only $L$. The combined model estimates
+$L$ and $Z$ from A11+A13 and transfers both without refit to A12. No reciprocal-
+temperature coefficient is admitted because the preceding independent Kamps
+assessment did not resolve one. The evidence reports coefficient standard
+errors, covariance correlation, design condition number, AICc, centered
+calibration and holdout RMSE, and the number of A12 residuals improved. Matched
+current-model pure-water dissolved CO2, water activity and guest fugacity are
+retained per state, and existing component and fugacity closure gates are not
+relaxed. Both loading increments vanish as $m_0\rightarrow0$, so the test does
+not alter the pure-water CO2 reference or the independently anchored dilute
+CO2-ion coefficients.
+
+**Exact-head result.** Merged #5324 retained the complete 29-row artifact at
+head `c9f094a59f3486006beacafc0582762afbb56174`. The constant linear-salt
+candidate changes calibration RMSE from `0.0358677` to `0.0341436`, but its
+coefficient is only 1.02 standard errors from zero and frozen A12 worsens from
+`0.0344763` to `0.0353173`. The combined linear-plus-quadratic candidate
+improves calibration to `0.0242776` and lowers AICc by 4.039, but its
+coefficients are strongly anticorrelated (-0.9412) and frozen A12 worsens to
+`0.0425182`, with only 3/9 states improved. Neither topology nor fitted
+coefficient is activated. The result requires the next candidate to couple
+loading to the existing nonlinear Furst response rather than superpose another
+independent salt polynomial.
+
+
+## Dilute-anchor-preserving Furst loading coupling (2026-11-28; validation pending CI)
+
+The next reduced-rank discriminator tests whether the missing loading shape can
+be represented as a first-order loading dependence of the **existing complete
+CO2-ion Furst block**, rather than as another independent salt polynomial. Let
+$A_F^E(T,V,\mathbf n)$ denote that production block, $A_{other}^E$ all
+unchanged contributions, and
+
+$$
+m_0=\frac{n_0}{M_w n_w}.
+$$
+
+The diagnostic candidate is
+
+$$
+\frac{A_{candidate}^E}{RT}
+=
+\left(1+C m_0\right)\frac{A_F^E}{RT}
++
+\frac{A_{other}^E}{RT}.
+$$
+
+The scale $\lambda(m_0)=1+C m_0$ is dimensionless, so $C$ has units
+kg-water/mol-CO2. Because $m_0$ is degree zero in all amounts and $A_F^E$ is
+degree one, the candidate remains homogeneous of degree one. As
+$m_0\rightarrow0$, $\lambda\rightarrow1$ and the extra composition-derivative
+term also vanishes because the CO2-ion Furst block is itself first order in
+neutral CO2. The independently anchored Onda dilute-limit chemical potential is
+therefore preserved. A production implementation would still require the full
+product-rule amount derivatives, solvent-basis derivatives, and the existing
+temperature and volume derivatives of $A_F^E$; none is introduced by this
+diagnostic.
+
+For each of the same 26 Mousavi states, the unchanged production scale-one state
+and a scale-one-half sensitivity state estimate the local response at the
+production endpoint:
+
+$$
+S_i
+=
+\frac{\ln m_{0,i}(1)-\ln m_{0,i}(0.5)}{1-0.5},
+\qquad
+p_i=m_{0,i}(1)S_i.
+$$
+
+The scale-one-half calculation is a bounded form-sensitivity control, not a
+candidate parameter and not a relaxation of the Onda anchor. After centering the
+current-model log residual $r_i$ and $p_i$ within each source-table/temperature
+block, the one-parameter local candidate is
+
+$$
+r_{i,candidate}\approx r_i+C p_i.
+$$
+
+A11 (10 wt% KCl) and A13 (22 wt% KCl) remain calibration; A12 (15 wt% KCl)
+remains a frozen interior concentration-family holdout. The evidence reports
+$C$ and its standard error, baseline-versus-candidate AICc and RMSE, pointwise
+A12 improvement, and the complete implied scale range
+$1+C m_{0,i}(1)$. An implied scale outside the evaluated 0.5--1 interval is
+reported as extrapolation rather than silently treated as validated. Per-state
+production, half-scale and matched pure-water dissolved CO2, water activity and
+guest fugacity are retained with the unchanged component and molecular-fugacity
+closure gates.
+
+This is a local model-form discriminator only. It does not implement the
+candidate Helmholtz equation, update W0/W1/W2, change a mixing rule, introduce
+an empirical temperature offset, relax a solver tolerance, or consume Table
+A.24 or any hydrate/divalent/water-activity holdout. Advancement requires an
+exact-head artifact showing identifiable calibration response and improvement
+of frozen A12 without extrapolating the sensitivity interval. A workflow-generated
+inventory update is not validation; the complete gate set must run on the resulting
+exact head before scientific disposition. A supported
+direction must then be implemented with analytic and finite-difference
+derivatives and tested against Table A.24, independent Dholabhai/Burgass
+hydrates, NaCl/CaCl2/MgCl2, pure water, Archer water activity, convergence,
+non-regression and timing. If the local coupling fails A12, this formulation
+direction is rejected and another independent loading-resolved KCl family is
+required before adding parameters.
+
+
+## CO2-KCl Furst short-range derivative audit (2026-11-29; exact-head validated)
+
+The rejected loading multiplier leaves a narrower numerical question before another
+physical formulation is considered: whether the active Furst short-range amount,
+temperature and volume derivatives close directly in the independent Kamps
+temperature, salt and CO2-loading envelope. The implemented pair kernel is
+
+$$
+W=-\sum_i\sum_j n_i n_j w_{ij}(T),\qquad
+W_i=-2\sum_j n_j w_{ij}(T),\qquad
+W_{ij}=-2w_{ij}(T),
+$$
+
+and the dimensionless short-range Helmholtz contribution is
+
+$$
+\frac{A^{SR}}{RT}=\frac{W}{V(1-\eta)}.
+$$
+
+The new numerical audit evaluates one low-family state at 313.15 K, 4 bara,
+2 mol/kg KCl and 0.05 mol/kg CO2 and one high-family state at 433.15 K,
+94 bara, 4 mol/kg KCl and 1 mol/kg CO2. These are source-envelope
+discriminators, not new experimental observations or fitting targets. At fixed
+total volume, independent central differences at two step sizes test the CO2
+and water amount derivatives and an electroneutral K+/Cl- pair derivative.
+Independent fixed-amount differences test temperature and volume derivatives.
+The degree-one Euler identity
+
+$$
+\sum_i n_i\frac{\partial (A^{SR}/RT)}{\partial n_i}
++V\frac{\partial (A^{SR}/RT)}{\partial V}
+=\frac{A^{SR}}{RT}
+$$
+
+is checked at both states. Existing dielectric, Born and long-range
+finite-difference suites remain unchanged and continue to cover those separate
+contributions.
+
+Passing this audit excludes a numerical short-range derivative mismatch at the
+tested benchmark extremes; it does not validate the physical CO2-ion topology,
+the neutral-component dielectric convention or any parameter. Failure requires
+the smallest derivative correction before another fit. No production equation,
+coefficient, hydrate model, source fixture or tolerance changes in this
+increment. The pure-water CO2 reference, Mousavi A12, Table A.24,
+Dholabhai/Burgass hydrates, NaCl/CaCl2/MgCl2, Archer water activity,
+Yasunishi-Yoshida and He-Morse evidence remain frozen controls.
+
+
+## CO2 membership in the Furst solvent dielectric (2026-11-29; diagnostic)
+
+The exact-head short-range derivative audit closes, so the next bounded question is
+the model convention that couples dissolved CO2 to both electrostatic and explicit
+short-range terms. In the default molar-average path,
+```java
+if (componentArray[i].getIonicCharge() == 0)
+```
+is the complete membership test. Consequently water and dissolved CO2 both enter
+
+$$
+\epsilon_s =
+\frac{\sum_{i:z_i=0} n_i\epsilon_i(T)}
+     {\sum_{i:z_i=0}n_i},
+$$
+
+and the ion-packing correction gives
+
+$$
+\epsilon =
+1+(\epsilon_s-1)
+\frac{1-\eta_{ion}}{1+\eta_{ion}/2}.
+$$
+
+This convention affects the long-range coefficient through
+$\alpha_{LR}^2\propto 1/(T\epsilon)$ and the Born contribution through
+$(1/\epsilon_s-1)$. It is coupled to the explicit CO2-ion short-range
+interactions: the active rule documents those $W_{ij}$ values as compensating the
+implicit salting response, and the K+ path uses the Onda et al. (1970), DOI
+[10.1252/jcej.3.18](https://doi.org/10.1252/jcej.3.18), salt coefficient while
+retaining the chloride gauge.
+
+Zuo and Fürst (1998), DOI
+[10.1016/S0378-3812(98)00326-4](https://doi.org/10.1016/S0378-3812(98)00326-4),
+describe a linear dielectric mixing rule over solvent volume fractions for
+mixed-solvent electrolytes. That source supports treating solvent definition and
+dielectric mixing as physical model semantics, but the accessible formulation
+does not establish that a dissolved gas must be excluded from the solvent set or
+supply the composition derivatives for such an exclusion. It therefore does not
+justify changing the production membership rule.
+
+`FurstNeutralDielectricConventionAuditTest` freezes the present convention at
+313.15 K, 4 bara, 2 mol/kg KCl, 0.05 mol/kg CO2 and at 433.15 K, 94 bara,
+4 mol/kg KCl, 1 mol/kg CO2. For each state it independently reconstructs the
+all-neutral molar average, the Pottel dielectric closure, and the active CO2-K+
+and CO2-Cl- interactions. It also reports a bounded water-only counterfactual for
+the inverse-dielectric long-range prefactor and Born dielectric factor. The
+counterfactual is diagnostic arithmetic only: it is not injected into the phase,
+because changing the value without all amount, temperature and volume
+derivatives would be thermodynamically inconsistent.
+
+A passing audit establishes the magnitude and sign of this coupled convention;
+it does not prove double counting, identify a new parameter, or qualify KCl
+hydrate accuracy. A production candidate now requires a source-backed
+neutral-species classification and exact derivatives, followed by source-separated
+single-salt calibration and frozen Table A.24, Dholabhai/Burgass hydrate,
+pure-water, Archer water-activity, NaCl/CaCl2/MgCl2 and mixed-salt holdouts. No
+production equation, coefficient, database row, hydrate model, fixture or
+scientific tolerance changes in this increment.
+
+## CPA-MM dielectric-rule no-fit discriminator (2026-12-01)
+
+`KClCO2CPAMMDielectricRuleAssessmentTest` tests whether an existing,
+derivative-complete dielectric mixing rule can explain the single-salt CO2
+discrepancy without changing an equation or fitting a coefficient. The source is
+Mousavi, Chapoy and Burgass (2024), DOI
+[10.1016/j.fluid.2024.114158](https://doi.org/10.1016/j.fluid.2024.114158),
+Tables A11--A13, retained under CC BY 4.0 in
+`co2_kcl_solubility_mousavi_chapoy_burgass2024.csv`. Tables A11 and A13 (10 and
+22 wt% KCl) are the predeclared identification families; Table A12 (15 wt% KCl)
+is the untouched interior-family transfer set. The lowest and highest pressure
+observations at 323.15, 373.15 and 423.15 K are selected before model execution.
+
+The four production rules under test are molar average, volume average,
+Looyenga and Lichtenecker:
+
+$$
+\epsilon_{molar}=\sum_i x_i\epsilon_i, \qquad
+\epsilon_{volume}=\sum_i \phi_i\epsilon_i,
+$$
+
+$$
+\epsilon_{Looyenga}=\left(\sum_i \phi_i\epsilon_i^{1/3}\right)^3,
+\qquad
+\ln\epsilon_{Lichtenecker}=\sum_i\phi_i\ln\epsilon_i.
+$$
+
+Each rule is evaluated through its existing composition-, temperature- and
+volume-derivative implementation. Oster is excluded because its fixed empirical
+water--alcohol interaction is not physically applicable to the CO2--water--KCl
+solvent pair. No rule coefficient or electrolyte parameter is fitted.
+
+| Rule | A11+A13 log RMSE | A11+A13 bias | A12 log RMSE | A12 bias |
+| --- | ---: | ---: | ---: | ---: |
+| Molar average | 0.35803 | -0.32369 | 0.33944 | -0.31748 |
+| Volume average | 0.44866 | -0.41318 | 0.41954 | -0.40059 |
+| Looyenga | 0.69218 | -0.65039 | 0.63443 | -0.62176 |
+| Lichtenecker | 0.99157 | -0.93852 | 0.89832 | -0.89066 |
+
+The identification-only selection therefore retains the default molar-average
+rule, and that rule is also best on the untouched A12 transfer family. Matched
+pure-water CO2 results are exactly invariant across the four rules at the tested
+states, whereas the maximum brine spread is 0.85229 log units. The discriminator
+is thus salt-coupled rather than a pure-water-baseline effect.
+
+For every state, the retained layer identity is
+
+$$
+\ln\frac{x_{CO_2}^{brine}}{x_{CO_2}^{water}}
+=\ln\frac{f_{CO_2}^{brine}}{f_{CO_2}^{water}}
+-\ln\frac{(f/x)_{CO_2}^{brine}}{(f/x)_{CO_2}^{water}}.
+$$
+
+For the retained molar-average rule, the mean guest-fugacity contribution is
+only +0.00209 on identification and +0.00190 on transfer, while the aqueous
+effective-$(f/x)$ contribution is +0.50326 and +0.47414, respectively. Mean
+water-activity changes are -0.08503 and -0.07503. Component, charge, molecular
+fugacity and decomposition closures remain within their unchanged numerical
+gates. The remaining underprediction is therefore assigned to the aqueous
+activity/fugacity layer, not to dielectric-rule choice or the guest phase.
+
+This increment is diagnostic only: it changes no production equation,
+parameter, database row, hydrate model, source fixture or scientific tolerance.
+Table A.24 mixed brine and independent Dholabhai/Burgass hydrate evidence remain
+unread holdouts, alongside NaCl/CaCl2/MgCl2 and Archer water-activity controls.
+The next admissible candidate must supply source-backed, identifiable
+CO2--electrolyte activity/fugacity physics or parameters and must pass those
+frozen holdouts; the present evidence does not support a dielectric-rule change.
+
+## CPA-MM complete Kamps loading-shape discriminator (2026-12-02)
+
+`ElectrolyteCPAMMKampsLoadingShapeAssessmentTest` tests whether the current
+production CPA-MM aqueous formulation leaves a transferable loading-dependent
+KCl residual after its existing ion-water, short-range, electrostatic,
+association, and dielectric contributions. It uses the complete Kamps et al.
+(2007) ThermoML source (DOI `10.1021/je060430q`) without altering a record.
+
+The two independently prepared KCl families are reciprocal identification and
+holdout partitions. All positive-loading states are centered within their
+nominal-temperature and salt-family blocks. The only fitted direction is the
+electroneutral, degree-one extensive excess-Helmholtz term
+
+```text
+A_corr^E/(RT) =
+  L n_CO2^2 (n_K+ + n_Cl-) / [2 (M_water n_water)^2]
+
+mu_CO2,corr^E/(RT) = 2 L m_CO2 m_KCl .
+```
+
+This salt-pair equation avoids an unidentifiable allocation between K+ and Cl-
+and vanishes at neutral-CO2 infinite dilution. LOW-to-HIGH and HIGH-to-LOW
+coefficients are estimated separately; neither is activated. Advancement
+requires both reciprocal transfers to improve centered log-RMSE and agreement
+within two combined standard errors. A passing diagnostic would still require
+complete thermodynamic derivatives, uncertainty/sensitivity review, and frozen
+Table A.24, Dholabhai/Burgass hydrate, NaCl/CaCl2/MgCl2, water-activity,
+pure-water, convergence, non-regression, and timing gates.
+
+Each state retains matched pure-water dissolved CO2, water activity, guest
+fugacity, effective aqueous `f/x`, component and charge closure, molecular
+fugacity equality, phase topology, the exact contribution identity, and timing.
+The producer assigns no empirical accuracy tolerance and changes no production
+equation, parameter, mixing rule, hydrate term, solver tolerance, or temperature
+offset. Exact source roles and the stop boundary are frozen in
+[the dedicated matrix note](../../src/test/resources/data/chemistry_benchmarks/electrolyte_cpa_mm_kamps_loading_shape_matrix.md).
+

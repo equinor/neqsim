@@ -1,16 +1,19 @@
 """Failure-path coverage for the task-to-upstream and scheduling workflows."""
+
 import json
 
-import pytest
-
 import file_neqsim_issue as filing
+import pytest
 from neqsim_continuous import schedule
 
 
 def test_pr_dry_run_has_no_subprocesses(tmp_path, monkeypatch):
-    (tmp_path / "results.json").write_text(json.dumps({"improvements": [
-        {"target": "neqsim", "gap": "Synthetic API gap"}
-    ]}), encoding="utf-8")
+    (tmp_path / "results.json").write_text(
+        json.dumps(
+            {"improvements": [{"target": "neqsim", "gap": "Synthetic API gap"}]}
+        ),
+        encoding="utf-8",
+    )
 
     def forbidden(*args, **kwargs):
         raise AssertionError("dry-run must not call Git, gh, or a browser")
@@ -20,7 +23,9 @@ def test_pr_dry_run_has_no_subprocesses(tmp_path, monkeypatch):
     assert filing.main([str(tmp_path), "--dry-run", "--pr"]) == 0
 
 
-@pytest.mark.parametrize("branch_result", [(1, "", "not a repository"), (0, "HEAD", "")])
+@pytest.mark.parametrize(
+    "branch_result", [(1, "", "not a repository"), (0, "HEAD", "")]
+)
 def test_pr_rejects_unknown_or_detached_branch(monkeypatch, branch_result):
     calls = []
 
@@ -29,8 +34,19 @@ def test_pr_rejects_unknown_or_detached_branch(monkeypatch, branch_result):
         return branch_result
 
     monkeypatch.setattr(filing, "run_command", run)
-    assert filing.create_pull_request("/repo", "equinor/neqsim", "fix", "master",
-                                      "title", "body", ["src/main/java/neqsim/Foo.java"], False) is None
+    assert (
+        filing.create_pull_request(
+            "/repo",
+            "equinor/neqsim",
+            "fix",
+            "master",
+            "title",
+            "body",
+            ["src/main/java/neqsim/Foo.java"],
+            False,
+        )
+        is None
+    )
     assert len(calls) == 1
 
 
@@ -46,12 +62,23 @@ def test_pr_stops_after_failed_commit(monkeypatch):
         return 0, "", ""
 
     monkeypatch.setattr(filing, "run_command", run)
-    assert filing.create_pull_request("/repo", "equinor/neqsim", "fix", "master",
-                                      "title", "body", ["src/main/java/neqsim/Foo.java"], False) is None
+    assert (
+        filing.create_pull_request(
+            "/repo",
+            "equinor/neqsim",
+            "fix",
+            "master",
+            "title",
+            "body",
+            ["src/main/java/neqsim/Foo.java"],
+            False,
+        )
+        is None
+    )
     assert not any(cmd[:2] == ["git", "push"] or cmd[0] == "gh" for cmd in calls)
     commit = next(cmd for cmd in calls if cmd[:2] == ["git", "commit"])
     assert "--only" in commit  # Unrelated staged files must remain uncommitted.
-    assert commit[commit.index("--") + 1:] == ["src/main/java/neqsim/Foo.java"]
+    assert commit[commit.index("--") + 1 :] == ["src/main/java/neqsim/Foo.java"]
 
 
 @pytest.mark.parametrize("hours", [0, -1, 1.5, 5, 25, float("nan"), float("inf")])
@@ -80,19 +107,27 @@ def test_daily_and_interval_are_mutually_exclusive(tmp_path):
 def test_daily_interval_and_spaced_windows_path(tmp_path):
     spec = schedule.build(tmp_path / "task with spaces", every_hours=24)
     assert spec["cron"].startswith("0 0 * * * ")
-    assert spec["windows"][spec["windows"].index("/TR") + 1] == 'conhost.exe --headless "' + spec["wrapper_path"] + '"'
+    assert (
+        spec["windows"][spec["windows"].index("/TR") + 1]
+        == 'conhost.exe --headless "' + spec["wrapper_path"] + '"'
+    )
     assert spec["windows"][spec["windows"].index("/ST") + 1] == "00:00"
 
 
 def test_issue_body_does_not_publish_local_path():
-    body = filing.issue_body({"body": "Synthetic gap"}, "/private/customer/study", "example")
+    body = filing.issue_body(
+        {"body": "Synthetic gap"}, "/private/customer/study", "example"
+    )
     assert "/private" not in body
 
 
 def test_missing_gh_with_pr_uses_only_form_link(tmp_path, monkeypatch):
-    (tmp_path / "results.json").write_text(json.dumps({"improvements": [
-        {"target": "neqsim", "gap": "Synthetic API gap"}
-    ]}), encoding="utf-8")
+    (tmp_path / "results.json").write_text(
+        json.dumps(
+            {"improvements": [{"target": "neqsim", "gap": "Synthetic API gap"}]}
+        ),
+        encoding="utf-8",
+    )
     monkeypatch.setattr(filing, "gh_available", lambda: False)
 
     def forbidden(*args, **kwargs):
@@ -102,7 +137,9 @@ def test_missing_gh_with_pr_uses_only_form_link(tmp_path, monkeypatch):
     assert filing.main([str(tmp_path), "--pr", "--yes", "--no-browser"]) == 0
 
 
-def test_windows_install_rejects_overlong_wrapper_without_side_effects(tmp_path, monkeypatch):
+def test_windows_install_rejects_overlong_wrapper_without_side_effects(
+    tmp_path, monkeypatch
+):
     task = tmp_path / ("long" * 35) / ("long" * 35)
     spec = schedule.build(task)
     monkeypatch.setattr(schedule.platform, "system", lambda: "Windows")

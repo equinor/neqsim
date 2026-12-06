@@ -21,23 +21,41 @@ public class UNIFACgroup implements ThermodynamicConstantsInterface, Comparable<
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(UNIFACgroup.class);
 
+  /** Group volume parameter. */
   double R = 0.0;
+  /** Group surface-area parameter. */
   double Q = 0.0;
+  /** Number of occurrences of this group in the component. */
   int n = 0;
+  /** Group mole fraction in the component. */
   double xComp = 0.0;
+  /** Group surface fraction in the component. */
   double QComp = 0.0;
+  /** Group surface fraction in the mixture. */
   double QMix = 0.0;
+  /** Derivatives of mixture group surface fraction with respect to component amounts. */
   public double[] QMixdN = null; // , xMixdN = null;
+  /** Component-amount derivatives of the mixture group activity coefficient logarithm. */
   double[] lnGammaMixdn = new double[ThermodynamicModelSettings.MAX_NUMBER_OF_COMPONENTS];
+  /** Group activity coefficient logarithm in the component. */
   double lnGammaComp = 0.0;
+  /** Group activity coefficient logarithm in the mixture. */
   double lnGammaMix = 0.0;
+  /** Temperature derivative of the component group activity coefficient logarithm. */
   double lnGammaCompdT = 0.0;
+  /** Temperature derivative of the mixture group activity coefficient logarithm. */
   double lnGammaMixdT = 0.0;
+  /** Second temperature derivative of the component group activity coefficient logarithm. */
   private double lnGammaCompdTdT = 0.0;
+  /** Second temperature derivative of the mixture group activity coefficient logarithm. */
   private double lnGammaMixdTdT = 0.0;
+  /** Group index in the phase. */
   int groupIndex = 0;
+  /** Group name from the parameter database. */
   String groupName = "";
+  /** UNIFAC main-group identifier. */
   int mainGroup = 0;
+  /** UNIFAC subgroup identifier. */
   int subGroup = 0;
 
   /**

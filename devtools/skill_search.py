@@ -26,15 +26,14 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import List, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import bm25  # noqa: E402
-import discovery_registry as registry  # noqa: E402
+import bm25
+import discovery_registry as registry
 
 
-def _parse_skill_md(skill_md: Path) -> Tuple[str, str, str]:
+def _parse_skill_md(skill_md: Path) -> tuple[str, str, str]:
     """Return (name, haystack, path) for one SKILL.md, or ("", "", "") to skip."""
     parsed = registry.parse_skill_md(skill_md)
     if not parsed:
@@ -42,12 +41,12 @@ def _parse_skill_md(skill_md: Path) -> Tuple[str, str, str]:
     return parsed["name"], parsed["haystack"], str(skill_md)
 
 
-def _sibling_skill_roots(skills_root: Path) -> List[Path]:
+def _sibling_skill_roots(skills_root: Path) -> list[Path]:
     """Sibling skill-repo roots (community + enterprise) if checked out."""
     return [root for root, _, _, _ in registry.sibling_skill_roots(skills_root)]
 
 
-def _load_skill_entries(skills_root: Path) -> List[Tuple[registry.Entry, str]]:
+def _load_skill_entries(skills_root: Path) -> list[tuple[registry.Entry, str]]:
     """Skills from the neqsim tree, sibling repos, installed copies and plugins.
 
     One registry (``discovery_registry``) supplies the locations, the same one
@@ -57,24 +56,21 @@ def _load_skill_entries(skills_root: Path) -> List[Tuple[registry.Entry, str]]:
     return registry.skill_entries(skills_root)
 
 
-def _load_skills(skills_root: Path) -> List[Tuple[str, str, str]]:
+def _load_skills(skills_root: Path) -> list[tuple[str, str, str]]:
     """Return list of (skill_name, haystack, path) tuples."""
     return [(e.id, hay, e.location) for e, hay in _load_skill_entries(skills_root)]
 
 
-
 def _strip_yaml_value(s: str) -> str:
     s = s.strip()
-    if s.startswith('"') and s.endswith('"'):
-        s = s[1:-1]
-    elif s.startswith("'") and s.endswith("'"):
+    if s.startswith('"') and s.endswith('"') or s.startswith("'") and s.endswith("'"):
         s = s[1:-1]
     return s
 
 
 def _try_sklearn_search(
-    query: str, skills: List[Tuple[str, str, str]], top: int
-) -> List[Tuple[float, str, str]]:
+    query: str, skills: list[tuple[str, str, str]], top: int
+) -> list[tuple[float, str, str]]:
     """Rank skills with dependency-free BM25 so dev and CI score identically.
 
     Name kept for callers/tests; the scikit-learn path was optional and absent in
@@ -83,7 +79,6 @@ def _try_sklearn_search(
     scores = bm25.BM25([s[1] for s in skills]).scores(query)
     order = sorted(range(len(skills)), key=lambda i: scores[i], reverse=True)
     return [(scores[i], skills[i][0], skills[i][2]) for i in order[:top]]
-
 
 
 def _keyword_index_boosts(query: str, skills_root: Path) -> dict:
@@ -125,7 +120,7 @@ def _keyword_index_boosts(query: str, skills_root: Path) -> dict:
     return boosts
 
 
-def search(query: str, skills_root: Path, top: int = 5) -> List[Tuple[float, str, str]]:
+def search(query: str, skills_root: Path, top: int = 5) -> list[tuple[float, str, str]]:
     skills = _load_skills(skills_root)
     if not skills:
         return []
@@ -134,8 +129,7 @@ def search(query: str, skills_root: Path, top: int = 5) -> List[Tuple[float, str
     boosts = _keyword_index_boosts(query, skills_root)
     if boosts:
         results = [
-            (score + boosts.get(name, 0.0), name, path)
-            for score, name, path in results
+            (score + boosts.get(name, 0.0), name, path) for score, name, path in results
         ]
         results.sort(key=lambda item: item[0], reverse=True)
     return results[:top]
@@ -165,13 +159,19 @@ def main() -> int:
     results = search(args.query, Path(args.skills_root), args.top)
 
     if args.json:
-        by_path = {e.location: e for e, _ in _load_skill_entries(Path(args.skills_root))}
+        by_path = {
+            e.location: e for e, _ in _load_skill_entries(Path(args.skills_root))
+        }
         payload = {
             "query": args.query,
             "results": [
-                {"score": round(s, 4), "name": n, "path": p,
-                 "source": by_path[p].source if p in by_path else "",
-                 "version": by_path[p].version if p in by_path else ""}
+                {
+                    "score": round(s, 4),
+                    "name": n,
+                    "path": p,
+                    "source": by_path[p].source if p in by_path else "",
+                    "version": by_path[p].version if p in by_path else "",
+                }
                 for s, n, p in results
             ],
         }

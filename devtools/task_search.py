@@ -20,10 +20,9 @@ import json
 import os
 import re
 import sys
-from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from task_roots import (  # noqa: E402
+from task_roots import (
     add_task_root_argument,
     describe,
     find_task_folders,
@@ -90,7 +89,7 @@ def search_results_json(filepath, pattern, case_insensitive=True):
                     walk(v, path + "." + k if path else k)
             elif isinstance(obj, list):
                 for i, v in enumerate(obj):
-                    walk(v, "{}[{}]".format(path, i))
+                    walk(v, f"{path}[{i}]")
             else:
                 s = str(obj)
                 if re.search(pattern, s, flags):
@@ -104,12 +103,14 @@ def search_results_json(filepath, pattern, case_insensitive=True):
 
 def run_search(query, search_type="all", as_json=False, task_root=None):
     """Run search across all task folders in every configured task root."""
-    pattern = re.escape(query) if not any(c in query for c in r".*+?[](){}|\\^$") else query
+    pattern = (
+        re.escape(query) if not any(c in query for c in r".*+?[](){}|\\^$") else query
+    )
     roots = resolve_task_roots(task_root)
     folders = find_task_folders(roots)
 
     if not folders:
-        print("No task folders found in {}".format(describe(roots)))
+        print(f"No task folders found in {describe(roots)}")
         return
 
     all_results = {}
@@ -126,21 +127,25 @@ def run_search(query, search_type="all", as_json=False, task_root=None):
                     if fp.suffix == ".json":
                         hits = search_results_json(fp, pattern)
                         for path, val in hits:
-                            task_hits.append({
-                                "file": rel,
-                                "type": "json_value",
-                                "key": path,
-                                "match": val,
-                            })
+                            task_hits.append(
+                                {
+                                    "file": rel,
+                                    "type": "json_value",
+                                    "key": path,
+                                    "match": val,
+                                }
+                            )
                     else:
                         hits = search_text_file(fp, pattern)
                         for line_no, text in hits:
-                            task_hits.append({
-                                "file": rel,
-                                "type": "text",
-                                "line": line_no,
-                                "match": text,
-                            })
+                            task_hits.append(
+                                {
+                                    "file": rel,
+                                    "type": "text",
+                                    "line": line_no,
+                                    "match": text,
+                                }
+                            )
 
         # Search notebooks
         if search_type in ("all", "notebooks"):
@@ -149,14 +154,16 @@ def run_search(query, search_type="all", as_json=False, task_root=None):
                     rel = str(nb_path.relative_to(folder))
                     hits = search_notebook(nb_path, pattern)
                     for cell_no, line_no, cell_type, text in hits:
-                        task_hits.append({
-                            "file": rel,
-                            "type": "notebook",
-                            "cell": cell_no,
-                            "cell_type": cell_type,
-                            "line": line_no,
-                            "match": text,
-                        })
+                        task_hits.append(
+                            {
+                                "file": rel,
+                                "type": "notebook",
+                                "cell": cell_no,
+                                "cell_type": cell_type,
+                                "line": line_no,
+                                "match": text,
+                            }
+                        )
 
         # Search results.json specifically
         if search_type in ("all", "results"):
@@ -164,12 +171,14 @@ def run_search(query, search_type="all", as_json=False, task_root=None):
             if rj.exists() and search_type == "results":
                 hits = search_results_json(rj, pattern)
                 for path, val in hits:
-                    task_hits.append({
-                        "file": "results.json",
-                        "type": "json_value",
-                        "key": path,
-                        "match": val,
-                    })
+                    task_hits.append(
+                        {
+                            "file": "results.json",
+                            "type": "json_value",
+                            "key": path,
+                            "match": val,
+                        }
+                    )
 
         if task_hits:
             all_results[task_name] = task_hits
@@ -180,27 +189,27 @@ def run_search(query, search_type="all", as_json=False, task_root=None):
         return
 
     if not all_results:
-        print("No matches for '{}' across {} tasks.".format(query, len(folders)))
+        print(f"No matches for '{query}' across {len(folders)} tasks.")
         return
 
     total_hits = sum(len(v) for v in all_results.values())
-    print("Found {} matches across {} tasks for '{}'\n".format(
-        total_hits, len(all_results), query
-    ))
+    print(f"Found {total_hits} matches across {len(all_results)} tasks for '{query}'\n")
 
     for task_name, hits in all_results.items():
-        print("== {} ({} hits) ==".format(task_name, len(hits)))
+        print(f"== {task_name} ({len(hits)} hits) ==")
         for h in hits[:5]:  # Show max 5 per task
             if h["type"] == "notebook":
-                print("  [{}] cell {} ({}): {}".format(
-                    h["file"], h["cell"], h["cell_type"], h["match"]
-                ))
+                print(
+                    "  [{}] cell {} ({}): {}".format(
+                        h["file"], h["cell"], h["cell_type"], h["match"]
+                    )
+                )
             elif h["type"] == "json_value":
                 print("  [{}] {}: {}".format(h["file"], h["key"], h["match"]))
             else:
                 print("  [{}] L{}: {}".format(h["file"], h["line"], h["match"]))
         if len(hits) > 5:
-            print("  ... and {} more".format(len(hits) - 5))
+            print(f"  ... and {len(hits) - 5} more")
         print()
 
 
@@ -215,9 +224,7 @@ def main():
         default="all",
         help="Restrict search to specific file types (default: all)",
     )
-    parser.add_argument(
-        "--json", action="store_true", help="Output results as JSON"
-    )
+    parser.add_argument("--json", action="store_true", help="Output results as JSON")
     add_task_root_argument(parser)
     args = parser.parse_args()
     run_search(args.query, args.type, args.json, args.task_root)

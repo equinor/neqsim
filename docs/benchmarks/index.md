@@ -17,6 +17,7 @@ not external plant or vendor validation.
 | [Pure component density](#pure-component-density) | 5 | < 1% (gas), < 5% (liquid) | SRK, PR, GERG-2008 | Independent reference comparison |
 | [Natural gas dew point](#natural-gas-dew-point) | 3 | < 1°C | SRK, PR | Published-data comparison |
 | [Hydrate formation](#hydrate-formation-temperature) | 3 | < 1°C | SRK + hydrate model | Published-literature comparison |
+| [Methane hydrate, measured data](methane_hydrate_benchmark.md) | 510 points, 66 data sets | AADT 0.21 K (methane + water); 0.44 K with 6.9-65 wt% MEG (MultiFlash 0.42 K) | SRK-CPA + CPA hydrate | Published-data comparison |
 | [Phase envelope](#phase-envelope) | 2 | < 1 bar (cricondenbar) | SRK, GERG-2008 | Declared reference calculation |
 | [Compressor power](#compressor-power) | 2 | < 3% | SRK | Declared vendor/textbook comparison |
 | [Controller dynamics](controls_benchmark.md) | 6 | Case-specific gates; final error <= 2% | Transparent dynamic surrogates | Deterministic source-linked regression |
@@ -56,13 +57,17 @@ Reference: ISO 6570 round-robin data and published experimental measurements.
 
 ## Hydrate Formation Temperature
 
+For binary methane below the quadruple point, see the [ice–hydrate–vapor benchmark](methane_ice_hydrate.md) with 19 measured points and an average absolute temperature error of 0.342 K for the explicit binary query. See also [automatic selection for natural gas, MEG and salts](automatic_hydrate_boundary.md).
+
 Reference: Sloan & Koh, *Clathrate Hydrates of Natural Gases*, 3rd Ed. (2008)
 
 | System | P (bar) | Sloan Thydrate (°C) | NeqSim (°C) | Dev | Notes |
 |--------|---------|---------------------|-------------|-----|-------|
-| Pure methane + water | 100 | 14.0 | 14.2 | +0.2°C | Structure I |
+| Pure methane + water | 98.74 | 12.84 (measured, Nixdorf and Oellrich 1997) | 12.65 | -0.19°C | Structure I; SRK-CPA. The earlier row (14.0 / 14.2 °C at 100 bar) disagreed with measured data (12.8-12.9 °C) and with current NeqSim (12.76 °C) |
 | 90% C1 + 10% C2 + water | 50 | 11.5 | 11.7 | +0.2°C | Structure II |
 | Natural gas + 20 wt% MEG | 100 | 5.8 | 6.1 | +0.3°C | Inhibited |
+
+For 510 measured methane + water and methane + MEG points compared with MultiFlash 7.0 and CSMGem, see the [methane hydrate benchmark](methane_hydrate_benchmark.md).
 
 ---
 
@@ -96,6 +101,7 @@ Reference: Vendor performance curves and textbook examples.
 | Near-critical | All cubic EOS less accurate near critical point | Use GERG-2008 for high-accuracy near-critical work |
 | Heavy hydrocarbons (C20+) | Characterization quality affects results | Tune binary parameters against PVT data |
 | Electrolyte systems | Limited to CPA-based models | Use SystemElectrolyteCPAstatoil for brine/MEG |
+| Hydrates below 0 °C | The GF and PVTsim onset solvers compare pure ice Ih with water in the flashed fluid. Accuracy depends on gas composition and inhibitors. | Read the selected water reference and lattice name from the [hydrate boundary result](automatic_hydrate_boundary.md). |
 | Wax/asphaltene | Correlative models, not first-principles | Cross-check with experimental WAT/AOP data |
 | Controller dynamics | Canonical cases qualify control logic against transparent surrogates, not field equipment | Retune and revalidate against plant or vendor data before engineering use |
 

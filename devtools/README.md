@@ -4,6 +4,74 @@ This directory is the Python project for NeqSim development scripts, CLI tools,
 and Jupyter helpers. Use `uv` to resolve its dependencies and run its commands
 from the repository root.
 
+## Repeated steady-state process calculations
+
+`process_workflow` provides three opt-in Python helpers. None modifies NeqSim
+solver defaults, process scheduling or global state.
+
+* `FluidSnapshot(solved_outlet.getFluid())` clones an upstream boundary once.
+  Call `new_fluid()` for each trial and mutate only that case's clone. Rebuild
+  the snapshot if a feed, thermodynamic model, upstream specification or
+  topology changes. Do not snapshot across a recycle or controller feedback.
+* `bracketed_specification(residual, lo, hi, xtol=..., rtol=...,
+  residual_tol=..., maxiter=...)` uses SciPy's Brent solver (available in
+  the `optimization-docs` dependency group). It requires a continuous,
+  sign-bracketed scalar residual on the intended physical branch. Exact
+  endpoint roots are allowed. A solver error or failed residual check raises;
+  never substitute a returned last iterate.
+* `nonselective_recycle_seed(fresh_fluid, return_fraction)` clones the feed
+  and sets its flow to `fresh_flow * r / (1 - r)` for `0 < r < 1`. Pass the
+  clone to the tear stream **before** running the existing recycle solver.
+  Use only for a single fresh feed and fixed, nonselective mixer/splitter loop.
+  It does not inspect topology; it is not a phase-selective separator,
+  reaction model or convergence certificate. Always check solved status and
+  product balance. A zero split is once-through; a unit return has no finite
+  steady state for positive fresh feed.
+
+For example, after solving the invariant upstream network:
+
+```python
+from process_workflow import FluidSnapshot, bracketed_specification
+
+mixed = FluidSnapshot(mixer.getOutletStream().getFluid())
+
+def vapor_spec(temperature):
+    trial = mixed.new_fluid()
+    trial.setTemperature(temperature, "K")
+    ThermodynamicOperations(trial).TPflash()
+    if not (trial.hasPhaseType("gas") and trial.hasPhaseType("oil")):
+        raise ValueError("left the intended two-phase branch")
+    return trial.getBeta(trial.getPhaseNumberOfPhase("gas")) - target
+
+temperature = bracketed_specification(
+    vapor_spec, low_K, high_K, xtol=1e-6, rtol=1e-12,
+    residual_tol=1e-8, maxiter=80,
+)
+```
+
+### Reproduce the comparison
+
+From the repository root, with a compiled NeqSim checkout, a cached runtime
+dependency classpath (`target/neqsim-dev-classpath.txt`), JPype and SciPy:
+
+```bash
+python devtools/benchmark_process_workflow.py --output study-run --warmups 2 --repeats 6
+```
+
+The output directory must be new. If using a separately compiled checkout, add
+`--runtime-checkout PATH`; the Python helpers still come from this repository.
+Use `timings.csv` and `cases.csv` for the 12-well, six-specification sweep;
+`recycle.csv` reports both build-plus-run and solve-only times. Filter on
+`phase=measured`, pair by block (and return fraction for recycle), and exclude
+`comparable=False` pairs from speed ratios. In one warm-JVM run, median paired
+sweep savings were 82% relative to rebuilding the manifold for each target.
+Sharing alone saved 84%; adding Brent cut residual evaluations from 174 to 48,
+but did not consistently reduce elapsed time relative to shared bisection.
+At 80% return, balance initialization cut iterations from 35 to 2 and median
+paired build-plus-run time by 72%. At 95% it converged where feed initialization
+hit 100 iterations unsolved. These are synthetic workflow comparisons, not
+general simulator or flash-kernel speedups.
+
 ## Set up with uv
 
 Python 3.11 or newer is required. Pillow 13.0.0 or newer is required to fix
@@ -24,6 +92,13 @@ uv sync --project devtools --locked --group test
 uv run --project devtools --locked --group test python -m pytest devtools/
 ```
 
+Run Ruff on the Python development tools with the locked lint dependency group:
+
+```bash
+uv sync --project devtools --locked --group lint
+uv run --project devtools --locked --group lint ruff check devtools/
+```
+
 Declare dependency changes in `pyproject.toml` and keep the committed lockfile
 in sync with uv:
 
@@ -35,6 +110,14 @@ uv sync --project devtools --locked
 
 CI uses `--locked`, so it fails rather than silently resolving dependencies
 when `uv.lock` is stale.
+
+## Plugin installer
+
+`build_agent_plugin.py` generates a configured `install_skill_packages.py`
+entry point and bundles `plugin_installer.py` alongside it in each plugin.
+Maintain the shared installer logic in `devtools/plugin_installer.py`, not in
+the generated marketplace copies. Each plugin carries its own copy so its
+session hook can run before any other plugin or Python package is installed.
 
 ## Versioning and releases
 
@@ -77,17 +160,17 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned   # per-process
 neqsim doctor --skip-jar  # checks the CLI setup before building the Java JAR
 
 # 3. Java build — needs a JDK. No admin? Let the installer fetch a PORTABLE JDK:
-.\install.ps1 -InstallJdk       # downloads Temurin into ~/.neqsim\jdk, sets user env vars
+.\install.ps1 -InstallJdk       # downloads Temurin into $HOME\.neqsim\jdk, sets user env vars
 # (or install a JDK manually and set JAVA_HOME yourself), then in a NEW terminal:
 .\mvnw.cmd install -DskipTests
 neqsim doctor                # full check, including the built JAR
 
-# 4. Install AI agents/skills into ~/.copilot for VS Code Copilot (no admin)
+# 4. Install AI agents/skills into $HOME\.copilot for VS Code Copilot (no admin)
 neqsim agent install --all --vscode
 neqsim skill install --all
 #    Start over from a blank slate (only what NeqSim installed is removed —
-#    core, community and enterprise agents/skills plus their ~/.copilot exports;
-#    anything else in ~/.copilot is left alone). Preview first with --dry-run:
+#    core, community and enterprise agents/skills plus their $HOME\.copilot exports;
+#    anything else in $HOME\.copilot is left alone). Preview first with --dry-run:
 neqsim agent remove --all --with-skills --dry-run
 neqsim agent remove --all --with-skills --yes
 #    Or per catalog / per kind:
@@ -109,8 +192,9 @@ neqsim documents "C-12345"      # search the root and every subfolder
 ```
 
 The task root is the parent folder `neqsim new-task` and the AI agents create each
-dated task folder in. It is stored in `~/.neqsim/task_defaults.json`, so it is shared
-by every NeqSim clone and keeps studies outside the repository. Precedence:
+dated task folder in. It is stored in `.neqsim/task_defaults.json` under your user
+home folder (on Windows, `%USERPROFILE%\.neqsim\task_defaults.json`), so it is
+shared by every NeqSim clone and keeps studies outside the repository. Precedence:
 `--task-root PATH` > `NEQSIM_TASK_ROOT` > the saved default > `<repo>/task_solve`.
 `neqsim --reset-task-root` removes the setting without moving existing tasks.
 Add `--vscode` to any `--set-task-root` / `--set-document-root` command to also
@@ -242,7 +326,7 @@ neqsim skill install <name> --target vscode
 
 **Which file gets edited, and where?** `private-init` writes a per-user catalog:
 
-| Content | File | Windows path |
+| Content | macOS / Linux path | Windows path |
 |---------|------|--------------|
 | Private skills | `~/.neqsim/private-skills.yaml` | `%USERPROFILE%\.neqsim\private-skills.yaml` |
 | Private agents | `~/.neqsim/private-agents.yaml` | `%USERPROFILE%\.neqsim\private-agents.yaml` |

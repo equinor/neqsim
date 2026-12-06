@@ -9,10 +9,8 @@ standards compliance, authorize plant action, or replace qualified review.
 
 import json
 import subprocess
-import time
-
-
 import sys
+import time
 from pathlib import Path
 
 TESTS_ROOT = Path(__file__).resolve().parents[1]
@@ -205,7 +203,11 @@ def test_explicit_levels(client):
     event = result.get("events", [])[0]
     require(event.get("riskScore") == 20, "explicit score drifted", event)
     require(event.get("riskLevel") == "Critical", "explicit level drifted", event)
-    require(event.get("inputBasis") == "CALLER_SUPPLIED_LEVELS", "input basis drifted", event)
+    require(
+        event.get("inputBasis") == "CALLER_SUPPLIED_LEVELS",
+        "input basis drifted",
+        event,
+    )
 
 
 def test_frequency_boundaries(client):
@@ -221,11 +223,26 @@ def test_frequency_boundaries(client):
         )
     )
     events = result.get("events", [])
-    require([item.get("name") for item in events] == ["Event 1", "Event 2", "Event 3"], "default names drifted", events)
-    require([item.get("probabilityLevel") for item in events] == [1, 3, 5], "frequency thresholds drifted", events)
-    require([item.get("consequenceLevel") for item in events] == [1, 3, 5], "loss thresholds drifted", events)
     require(
-        all(item.get("inputBasis") == "CALLER_SUPPLIED_FREQUENCY_AND_PRODUCTION_LOSS" for item in events),
+        [item.get("name") for item in events] == ["Event 1", "Event 2", "Event 3"],
+        "default names drifted",
+        events,
+    )
+    require(
+        [item.get("probabilityLevel") for item in events] == [1, 3, 5],
+        "frequency thresholds drifted",
+        events,
+    )
+    require(
+        [item.get("consequenceLevel") for item in events] == [1, 3, 5],
+        "loss thresholds drifted",
+        events,
+    )
+    require(
+        all(
+            item.get("inputBasis") == "CALLER_SUPPLIED_FREQUENCY_AND_PRODUCTION_LOSS"
+            for item in events
+        ),
         "measured input basis drifted",
         events,
     )
@@ -273,21 +290,15 @@ def test_collection_and_text_bounds(client):
     event = {"probabilityLevel": 1, "consequenceLevel": 1}
     assert_error(client.call_risk_matrix({"events": [event] * 101}), "TOO_MANY_EVENTS")
     assert_error(
-        client.call_risk_matrix(
-            {"events": [{"name": "n" * 257, **event}]}
-        ),
+        client.call_risk_matrix({"events": [{"name": "n" * 257, **event}]}),
         "INVALID_EVENT",
     )
     assert_error(
-        client.call_risk_matrix(
-            {"events": [{"mitigation": "m" * 2049, **event}]}
-        ),
+        client.call_risk_matrix({"events": [{"mitigation": "m" * 2049, **event}]}),
         "INVALID_EVENT",
     )
     assert_error(
-        client.call_risk_matrix(
-            {"events": [{"name": "x" * 16400, **event}]}
-        ),
+        client.call_risk_matrix({"events": [{"name": "x" * 16400, **event}]}),
         "REQUEST_TOO_LARGE",
     )
 
@@ -307,7 +318,11 @@ def test_deterministic_screening(client):
     for result in (first, second):
         for key in ("validation", "qualityGate", "provenance"):
             result.pop(key, None)
-    require(first == second, "risk-matrix response is not deterministic", {"first": first, "second": second})
+    require(
+        first == second,
+        "risk-matrix response is not deterministic",
+        {"first": first, "second": second},
+    )
     require(
         "caller supplies" in first.get("advisoryBoundary", ""),
         "advisory boundary drifted",
@@ -316,7 +331,9 @@ def test_deterministic_screening(client):
 
 
 def test_inventory_is_promoted(client):
-    response = client.request("tools/call", {"name": "getCapabilities", "arguments": {}})
+    response = client.request(
+        "tools/call", {"name": "getCapabilities", "arguments": {}}
+    )
     content = response.get("result", {}).get("content", [])
     require(content, "getCapabilities returned no content", response)
     result = payload(json.loads(content[0].get("text", "")))
@@ -341,7 +358,8 @@ def test_inventory_is_promoted(client):
         and "src/main/java/neqsim/process/safety/risk/RiskMatrix.java" in sources
         and "src/test/java/neqsim/mcp/runners/RiskMatrixRunnerTest.java" in sources
         and "neqsim-mcp-server/tests/protocol/test_risk_matrix_protocol.py" in sources
-        and "neqsim-mcp-server/docs/evidence/RISK_MATRIX_SCREENING_CONTRACT.md" in sources
+        and "neqsim-mcp-server/docs/evidence/RISK_MATRIX_SCREENING_CONTRACT.md"
+        in sources
         and "does not identify hazards" in record.get("evidenceBoundary", "")
         and "qualified safety-engineering review" in record.get("evidenceBoundary", ""),
         "risk-matrix contract evidence is incomplete",

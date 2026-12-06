@@ -24,7 +24,8 @@ import neqsim.pvtsimulation.flowassurance.ScalePredictionCalculator;
  * The deposition driving force per segment is taken as {@code max(0, exp(SI*ln10) - 1) * baseRate_kg_m2_yr}, where
  * {@code SI} is the CaCO3 saturation index (other phases optionally added by client) and {@code baseRate_kg_m2_yr}
  * defaults to a field-typical 0.5 kg/(m^2.yr). This keeps the model tunable without requiring kinetic data the user
- * usually does not have at screening stage.
+ * usually does not have at screening stage. Select {@link #setSulfateDeposition(SulfateDeposition)} for a
+ * material-balanced barite or celestite profile using electrolyte CPA or Pitzer activities instead.
  *
  * @author ESOL
  * @version 1.0
@@ -54,6 +55,11 @@ public class ScaleDepositionAccumulator implements Serializable {
   private double maxThicknessMm = 0.0;
   private double timeToBlockageYears = Double.POSITIVE_INFINITY;
   private boolean evaluated = false;
+  private SulfateDeposition sulfateTransport;
+  private Map<String, Object> sulfateResult;
+  private List<Double> segmentSuspendedMolKg;
+  private List<Double> segmentMetalMolKg;
+  private List<Double> segmentSulfateMolKg;
 
   /**
    * Constructs the accumulator bound to a Beggs-and-Brills pipeline.
@@ -83,6 +89,22 @@ public class ScaleDepositionAccumulator implements Serializable {
     this.bariumMgL = baMgL;
     this.sodiumMgL = naMgL;
     this.tdsMgL = tdsMgL;
+    clearResults();
+    return this;
+  }
+
+  /**
+   * Selects mineral-specific sulfate transport using an independent water-phase feed. The solved pipe supplies the
+   * physical length, diameter, temperatures and pressures. The case supplies aqueous throughput, chemistry, rates and
+   * crystal density. Service time determines integrated wall mass. The configured inhibitor reduces wall attachment and
+   * direct wall growth.
+   *
+   * @param transport sulfate transport case, or null to return to the calcite correlation
+   * @return this accumulator
+   */
+  public ScaleDepositionAccumulator setSulfateDeposition(SulfateDeposition transport) {
+    this.sulfateTransport = transport;
+    clearResults();
     return this;
   }
 
@@ -96,6 +118,7 @@ public class ScaleDepositionAccumulator implements Serializable {
   public ScaleDepositionAccumulator setpHAndCo2(double pH, double pco2Bar) {
     this.pH = pH;
     this.co2PartialPressureBar = pco2Bar;
+    clearResults();
     return this;
   }
 
@@ -107,6 +130,7 @@ public class ScaleDepositionAccumulator implements Serializable {
    */
   public ScaleDepositionAccumulator setInhibitorEfficiency(double efficiency) {
     this.inhibitorEfficiency = Math.max(0.0, Math.min(1.0, efficiency));
+    clearResults();
     return this;
   }
 
@@ -118,6 +142,7 @@ public class ScaleDepositionAccumulator implements Serializable {
    */
   public ScaleDepositionAccumulator setServiceYears(double years) {
     this.serviceYears = Math.max(0.0, years);
+    clearResults();
     return this;
   }
 
@@ -129,6 +154,7 @@ public class ScaleDepositionAccumulator implements Serializable {
    */
   public ScaleDepositionAccumulator setScaleDensity(double density) {
     this.scaleDensityKgM3 = density;
+    clearResults();
     return this;
   }
 
@@ -140,33 +166,60 @@ public class ScaleDepositionAccumulator implements Serializable {
    */
   public ScaleDepositionAccumulator setBaseRate(double rate) {
     this.baseRateKgM2Yr = rate;
+    clearResults();
     return this;
   }
 
   /**
-   * Walks each Beggs-and-Brills segment, evaluates the CaCO3 saturation index, and integrates deposit mass and wall
-   * thickness. Sets timeToBlockage as the years until the maximum-thickness segment occludes 50% of the pipe
-   * cross-section.
+   * Walks each Beggs-and-Brills segment, evaluates the selected mineral saturation index, and integrates deposit mass
+   * and wall thickness. Sets timeToBlockage as the years until the maximum-thickness segment covers half the original
+   * inner radius under the historical linear thickness projection.
    *
    * @return this for chaining
    */
   public ScaleDepositionAccumulator evaluate() {
+    clearResults();
+    try {
+      if (sulfateTransport == null) {
+        evaluateCalcite();
+      } else {
+        evaluateSulfate();
+      }
+      evaluated = true;
+      return this;
+    } finally {
+      if (!evaluated) {
+        clearResults();
+      }
+    }
+  }
+
+  /** Discards partial or stale material balances and projections. */
+  private void clearResults() {
+    evaluated = false;
+    sulfateResult = null;
+    segmentSuspendedMolKg = null;
+    segmentMetalMolKg = null;
+    segmentSulfateMolKg = null;
     segmentSI.clear();
     segmentDepositionMassKg.clear();
     segmentThicknessMm.clear();
     totalDepositionMassKg = 0.0;
     maxThicknessMm = 0.0;
+    timeToBlockageYears = Double.POSITIVE_INFINITY;
+  }
+
+  /** Evaluates the historical calcite surface-rate correlation. */
+  private void evaluateCalcite() {
     int n = pipe.getNumberOfIncrements();
     double diameter = pipe.getDiameter();
     double length = pipe.getLength();
     if (n <= 0 || diameter <= 0.0 || length <= 0.0) {
-      evaluated = true;
-      return this;
+      return;
     }
     int profileSize = Math.min(pipe.getTemperatureProfileList().size(), pipe.getPressureProfileList().size());
     if (profileSize <= 0) {
-      evaluated = true;
-      return this;
+      return;
     }
     double segmentLength = length / profileSize;
     double segmentArea = Math.PI * diameter * segmentLength;
@@ -189,7 +242,8 @@ public class ScaleDepositionAccumulator implements Serializable {
       sc.calculate();
       double si = sc.getCaCO3SaturationIndex();
       segmentSI.add(si);
-      double drivingForce = Math.max(0.0, Math.exp(si * Math.log(10.0)) - 1.0);
+      double drivingForce = calciumMgL == 0.0 || bicarbonateMgL == 0.0 ? 0.0
+          : Math.max(0.0, Math.exp(si * Math.log(10.0)) - 1.0);
       double rateKgM2Yr = baseRateKgM2Yr * drivingForce * (1.0 - inhibitorEfficiency);
       double massKg = rateKgM2Yr * segmentArea * serviceYears;
       segmentDepositionMassKg.add(massKg);
@@ -211,12 +265,60 @@ public class ScaleDepositionAccumulator implements Serializable {
     } else {
       timeToBlockageYears = Double.POSITIVE_INFINITY;
     }
-    evaluated = true;
-    return this;
   }
 
   /**
-   * Returns the per-segment CaCO3 saturation index list.
+   * Integrates one parcel over the physical pipe intervals. Isothermal pipe hydraulics store a single temperature and
+   * one pressure per node. Fitting equivalent lengths contribute to hydraulic loss only.
+   */
+  private void evaluateSulfate() {
+    double[] pressures = pipe.getPressureProfile();
+    double[] temperatures = pipe.getTemperatureProfile();
+    int count = pipe.getNumberOfIncrements();
+    if (count <= 0 || pressures.length != count + 1 || (temperatures.length != 1 && temperatures.length != count + 1)) {
+      throw new IllegalStateException("Run the pipe before evaluating sulfate deposition");
+    }
+    if (!Double.isFinite(serviceYears) || !Double.isFinite(inhibitorEfficiency)) {
+      throw new IllegalArgumentException("Service years and inhibitor efficiency must be finite");
+    }
+    double dx = pipe.getLength() / count;
+    double diameter = pipe.getDiameter();
+    if (!(dx > 0.0) || !(diameter > 0.0)) {
+      throw new IllegalStateException("A solved pipe with positive physical length and diameter is required");
+    }
+    double waterProcessedKg = sulfateTransport.getWaterMassRateKgS() * serviceYears * 31536000.0;
+    double area = Math.PI * diameter * dx;
+    ScaleMineral mineral = sulfateTransport.getMineral();
+    segmentSuspendedMolKg = new ArrayList<Double>(count);
+    segmentMetalMolKg = new ArrayList<Double>(count);
+    segmentSulfateMolKg = new ArrayList<Double>(count);
+    SulfateDeposition.Profile profile = sulfateTransport.newProfile(inhibitorEfficiency);
+    for (int i = 0; i < count; i++) {
+      double t = temperatures.length == 1 ? temperatures[0] : 0.5 * (temperatures[i] + temperatures[i + 1]);
+      profile.advance(dx, diameter, t, 0.5 * (pressures[i] + pressures[i + 1]));
+      segmentSI.add(profile.getLastSI());
+      segmentMetalMolKg.add(profile.getDissolvedMolKg(mineral.getCation()));
+      segmentSulfateMolKg.add(profile.getDissolvedMolKg("SO4--"));
+      segmentSuspendedMolKg.add(profile.getSuspendedMolKg());
+      double mass = profile.getLastWallMolKg() * mineral.getMolarMassKgMol() * waterProcessedKg;
+      double thickness = mass / (area * mineral.getDensityKgM3()) * 1000.0;
+      segmentDepositionMassKg.add(mass);
+      segmentThicknessMm.add(thickness);
+      totalDepositionMassKg += mass;
+      maxThicknessMm = Math.max(maxThicknessMm, thickness);
+    }
+    if (maxThicknessMm > 0.0) {
+      timeToBlockageYears = diameter * 250.0 * serviceYears / maxThicknessMm;
+    }
+    sulfateResult = profile.toMap();
+    sulfateResult.put("physicalSegmentLengthM", dx);
+    sulfateResult.put("solventProcessedKg", waterProcessedKg);
+    sulfateResult.put("effluentSuspendedMassKg",
+        profile.getSuspendedMolKg() * mineral.getMolarMassKgMol() * waterProcessedKg);
+  }
+
+  /**
+   * Returns per-segment saturation indices for the selected mineral.
    *
    * @return list of SI values, one per pipe segment
    */
@@ -261,10 +363,10 @@ public class ScaleDepositionAccumulator implements Serializable {
   }
 
   /**
-   * Returns the projected time until the worst segment occludes half the pipe cross-section [years]. Positive infinity
-   * when no deposition is expected.
+   * Returns the projected time until the worst segment reaches half the original inner radius [years]. Positive
+   * infinity when no deposition is expected.
    *
-   * @return years to 50% occlusion
+   * @return years to half-radius thickness
    */
   public double getTimeToBlockageYears() {
     return timeToBlockageYears;
@@ -295,6 +397,7 @@ public class ScaleDepositionAccumulator implements Serializable {
    */
   public Map<String, Object> toMap() {
     Map<String, Object> map = new LinkedHashMap<String, Object>();
+    map.put("evaluated", evaluated);
     map.put("totalDepositionMassKg", totalDepositionMassKg);
     map.put("maxThicknessMm", maxThicknessMm);
     map.put("timeToBlockageYears", timeToBlockageYears);
@@ -303,6 +406,12 @@ public class ScaleDepositionAccumulator implements Serializable {
     map.put("segmentSaturationIndex", new ArrayList<Double>(segmentSI));
     map.put("segmentDepositionMassKg", new ArrayList<Double>(segmentDepositionMassKg));
     map.put("segmentThicknessMm", new ArrayList<Double>(segmentThicknessMm));
+    if (sulfateResult != null && evaluated) {
+      map.put("sulfateTransport", new LinkedHashMap<String, Object>(sulfateResult));
+      map.put("segmentDissolvedMetalMolKgWater", new ArrayList<Double>(segmentMetalMolKg));
+      map.put("segmentDissolvedSulfateMolKgWater", new ArrayList<Double>(segmentSulfateMolKg));
+      map.put("segmentSuspendedMolKgWater", new ArrayList<Double>(segmentSuspendedMolKg));
+    }
     map.put("standardsApplied", getStandardsApplied());
     return map;
   }

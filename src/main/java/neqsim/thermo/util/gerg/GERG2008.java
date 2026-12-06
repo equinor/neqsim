@@ -89,6 +89,61 @@ public class GERG2008 {
   }
 
   /**
+   * Whether a pair of fluids has a departure function in this model.
+   *
+   * @param lower lower fluid number of the pair
+   * @param higher higher fluid number of the pair
+   * @return true if the residual Helmholtz energy has a term in the product of the two mole fractions
+   */
+  boolean hasDepartureFunction(int lower, int higher) {
+    return mNumb[lower][higher] >= 0 && fij[lower][higher] != 0.0;
+  }
+
+  /**
+   * View of this model for the analytical composition derivatives.
+   *
+   * @return the reducing parameters and the residual function of this model
+   */
+  MultiFluidKernel multiFluidKernel() {
+    return new MultiFluidKernel() {
+      @Override
+      public int numberOfFluids() {
+        return NcGERG;
+      }
+
+      @Override
+      public double[][] reducingTemperatureWeights() {
+        return gtij;
+      }
+
+      @Override
+      public double[][] reducingTemperatureAsymmetry() {
+        return btij;
+      }
+
+      @Override
+      public double[][] reducingVolumeWeights() {
+        return gvij;
+      }
+
+      @Override
+      public double[][] reducingVolumeAsymmetry() {
+        return bvij;
+      }
+
+      @Override
+      public boolean hasDepartureFunction(int lower, int higher) {
+        return GERG2008.this.hasDepartureFunction(lower, higher);
+      }
+
+      @Override
+      public void residual(double temperature, double density, double[] composition, doubleW[][] derivatives) {
+        AlpharGERG(2, 3, temperature, density, composition, derivatives);
+      }
+    };
+  }
+
+  /**
    * Evaluates the residual Helmholtz energy at explicit density and composition.
    *
    * @param temperature temperature in K
@@ -110,8 +165,13 @@ public class GERG2008 {
    * @param composition normalized GERG mole fractions
    * @param legacyRefinement retain the baseline root-refinement sequence for envelope finite differences
    * @return density in mol/L
+   * @throws IllegalStateException if the target state is invalid or no pressure-closed stable root is found
    */
   double phaseDensity(int flag, double temperature, double pressure, double[] composition, boolean legacyRefinement) {
+    if (!(temperature > 0.0 && Double.isFinite(temperature) && pressure > 0.0 && Double.isFinite(pressure))) {
+      throw new IllegalStateException("GERG density solve requires positive finite temperature and pressure: T="
+          + temperature + " K and P=" + pressure + " kPa");
+    }
     int branch = flag / 2;
     // A cache hit must also leave the kernel at the same T and x as a fresh solve. The reducing-function
     // evaluator can otherwise follow a different numerical history during nested envelope differences.
@@ -121,10 +181,9 @@ public class GERG2008 {
       return phaseDensities[branch];
     }
     doubleW density = new doubleW(0.0);
-    intW error = new intW(0);
+    doubleW calculatedPressure = new doubleW(0.0);
+    doubleW compressibility = new doubleW(0.0);
     if (flag == 2 && pressure > epsilon) {
-      doubleW calculatedPressure = new doubleW(0.0);
-      doubleW compressibility = new doubleW(0.0);
       density.val = ReferenceEosLiquidDensitySolver.solve(pressure, trialDensity -> {
         PressureGERG(temperature, trialDensity, composition, calculatedPressure, compressibility);
         return calculatedPressure.val;
@@ -132,15 +191,21 @@ public class GERG2008 {
     }
     if (!(density.val > 0.0) || !Double.isFinite(density.val)) {
       density.val = 0.0;
-      DensityGERG(flag, temperature, pressure, composition, density, error, new StringW(""));
+      DensityGERG(flag, temperature, pressure, composition, density, new intW(0), new StringW(""));
+      PressureGERG(temperature, density.val, composition, calculatedPressure, compressibility);
+      if (!(density.val > 0.0 && dPdDsave > 0.0 && Math.abs(calculatedPressure.val - pressure) <= 1.0e-7 * pressure)) {
+        if (flag == 2) {
+          throw new IllegalStateException("GERG density solve requires a mechanically stable root at T=" + temperature
+              + " K and P=" + pressure + " kPa");
+        }
+        density.val = phaseDensity(2, temperature, pressure, composition, legacyRefinement);
+      }
     }
-    if (error.val == 0 && Double.isFinite(density.val)) {
-      densityTemperatures[branch] = temperature;
-      densityPressures[branch] = pressure;
-      phaseDensities[branch] = density.val;
-      densityLegacyRefinement[branch] = legacyRefinement;
-      System.arraycopy(composition, 0, densityCompositions[branch], 0, composition.length);
-    }
+    densityTemperatures[branch] = temperature;
+    densityPressures[branch] = pressure;
+    phaseDensities[branch] = density.val;
+    densityLegacyRefinement[branch] = legacyRefinement;
+    System.arraycopy(composition, 0, densityCompositions[branch], 0, composition.length);
     return density.val;
   }
 
@@ -533,22 +598,19 @@ public class GERG2008 {
     double Vr;
     double xij;
     double F;
-    int icheck;
 
-    // Check to see if a component fraction has changed. If x is the same as the previous call,
-    // then exit.
-    icheck = 0;
-    for (int i = 1; i <= NcGERG; ++i) {
-      if (Math.abs(x[i] - xold[i]) > 0.0000001) {
-        icheck = 1;
-      }
-      xold[i] = x[i];
+    // Keep the reducing parameters tied to the composition that produced them.
+    // Moving the key on small cache hits allows the error to accumulate across trials.
+    int firstChange = 1;
+    while (firstChange <= NcGERG && Double.compare(x[firstChange], xold[firstChange]) == 0) {
+      firstChange++;
     }
-    if (icheck == 0) {
+    if (firstChange > NcGERG) {
       Dr.val = Drold;
       Tr.val = Trold;
       return;
     }
+    System.arraycopy(x, firstChange, xold, firstChange, NcGERG - firstChange + 1);
     Told = 0;
     Trold2 = 0;
 
@@ -723,7 +785,7 @@ public class GERG2008 {
     }
 
     // If temperature has changed, calculate temperature dependent parts
-    if (Math.abs(T - Told) > 0.0000001 || Math.abs(Tr.val - Trold2) > 0.0000001) {
+    if (Double.compare(T, Told) != 0 || Double.compare(Tr.val, Trold2) != 0) {
       tTermsGERG(lntau, x);
     }
     Told = T;

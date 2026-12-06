@@ -8,11 +8,11 @@ server, validate suggested engineering calculations, establish external IAM or
 transport security, persist state, isolate tenants, grant plant authority, or
 replace accountable engineering review.
 """
+
 import json
 import subprocess
 import sys
 import time
-
 from pathlib import Path
 
 TESTS_ROOT = Path(__file__).resolve().parents[1]
@@ -194,12 +194,13 @@ def test_server_catalog_is_deterministic_metadata(client):
     second = assert_success(client.call_composition({"action": "listServers"}))
     require(first.get("count") == 5, "default server count drifted", first)
     require(
-        first.get("metadataOnly") is True
-        and first.get("executionPerformed") is False,
+        first.get("metadataOnly") is True and first.get("executionPerformed") is False,
         "server catalog execution boundary drifted",
         first,
     )
-    require(first.get("servers") == second.get("servers"), "server order drifted", first)
+    require(
+        first.get("servers") == second.get("servers"), "server order drifted", first
+    )
     names = [server.get("name") for server in first.get("servers", [])]
     require(names == sorted(names), "server names are not sorted", names)
     require(
@@ -216,13 +217,10 @@ def test_workflow_and_plan_are_host_executed_metadata(client):
     require(catalog.get("count") == 4, "workflow catalog count drifted", catalog)
 
     workflow = assert_success(
-        client.call_composition(
-            {"action": "getWorkflow", "workflowId": "safety-study"}
-        )
+        client.call_composition({"action": "getWorkflow", "workflowId": "safety-study"})
     )
     require(
-        workflow.get("id") == "safety-study"
-        and len(workflow.get("steps", [])) == 4,
+        workflow.get("id") == "safety-study" and len(workflow.get("steps", [])) == 4,
         "workflow detail drifted",
         workflow,
     )
@@ -278,8 +276,7 @@ def test_custom_metadata_lifecycle(client):
     )
     require(custom is not None, "custom metadata was not listed", catalog)
     require(
-        custom.get("tools") == ["inspect"]
-        and custom.get("dataFormats") == ["JSON"],
+        custom.get("tools") == ["inspect"] and custom.get("dataFormats") == ["JSON"],
         "custom metadata was not deduplicated",
         custom,
     )
@@ -318,9 +315,7 @@ def test_connection_and_built_in_mutations_fail_closed(client):
         "PROTECTED_SERVER",
     )
     assert_error(
-        client.call_composition(
-            {"action": "removeServer", "name": "plant-historian"}
-        ),
+        client.call_composition({"action": "removeServer", "name": "plant-historian"}),
         "PROTECTED_SERVER",
     )
 
@@ -332,9 +327,7 @@ def test_invalid_requests_fail_closed(client):
         "INVALID_INPUT",
     )
     assert_error(
-        client.call_composition(
-            {"action": "planComposition", "task": "x" * 4097}
-        ),
+        client.call_composition({"action": "planComposition", "task": "x" * 4097}),
         "INVALID_INPUT",
     )
     assert_error(
@@ -374,22 +367,29 @@ def test_inventory_is_promoted(client):
         in sources
         and "does not establish external server connection"
         in record.get("evidenceBoundary", "")
-        and "accountable engineering approval"
-        in record.get("evidenceBoundary", ""),
+        and "accountable engineering approval" in record.get("evidenceBoundary", ""),
         "composition contract evidence is incomplete",
         record,
     )
-
 
 
 def main():
     client = McpClient()
     tests = [
         ("bounded discovery", test_bounded_discovery),
-        ("deterministic metadata server catalog", test_server_catalog_is_deterministic_metadata),
-        ("host-executed workflow metadata", test_workflow_and_plan_are_host_executed_metadata),
+        (
+            "deterministic metadata server catalog",
+            test_server_catalog_is_deterministic_metadata,
+        ),
+        (
+            "host-executed workflow metadata",
+            test_workflow_and_plan_are_host_executed_metadata,
+        ),
         ("custom metadata lifecycle", test_custom_metadata_lifecycle),
-        ("connection and built-in mutations fail closed", test_connection_and_built_in_mutations_fail_closed),
+        (
+            "connection and built-in mutations fail closed",
+            test_connection_and_built_in_mutations_fail_closed,
+        ),
         ("invalid requests fail closed", test_invalid_requests_fail_closed),
         ("inventory promoted", test_inventory_is_promoted),
     ]

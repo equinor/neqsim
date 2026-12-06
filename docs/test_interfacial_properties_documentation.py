@@ -1,9 +1,8 @@
 """Regression contracts for the interfacial-properties guide."""
 
-from pathlib import Path
 import re
 import unittest
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "physical_properties" / "interfacial_properties.md"
@@ -40,9 +39,7 @@ class InterfacialPropertiesDocumentationContractTest(unittest.TestCase):
         self.assertIn("description:", front_matter)
         self.assertIn("keywords:", front_matter)
         body = self.guide.split("---", 2)[2]
-        body_without_fences = re.sub(
-            r"```.*?```", "", body, flags=re.DOTALL
-        )
+        body_without_fences = re.sub(r"```.*?```", "", body, flags=re.DOTALL)
         self.assertNotRegex(body_without_fences, r"(?m)^# ")
 
         for target in re.findall(r"\[[^\]]+\]\(([^)]+)\)", self.guide):
@@ -67,7 +64,7 @@ class InterfacialPropertiesDocumentationContractTest(unittest.TestCase):
         for model in model_names:
             with self.subTest(model=model):
                 self.assertIn(f'"{model}"', self.interface_source)
-                self.assertIn(f'`{model}`', self.guide)
+                self.assertIn(f"`{model}`", self.guide)
 
         for pair in (
             '("gas", "oil")',
@@ -141,4 +138,3 @@ class InterfacialPropertiesDocumentationContractTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

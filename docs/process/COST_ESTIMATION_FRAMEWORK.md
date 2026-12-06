@@ -114,8 +114,9 @@ The central utility class providing cost calculation methods and constants.
 ```java
 CostEstimationCalculator calc = new CostEstimationCalculator();
 
-// Set CEPCI index (default: 816.0 for 2024)
-calc.setCepci(816.0);
+// Set CEPCI index (default: CEPCI_2025 = 810, approximate). Turton correlations are escalated
+// from their own basis, CEPCI_TURTON_2001 = 397.
+calc.setCepci(CostEstimationCalculator.CEPCI_2025);
 
 // Currency support
 calc.setCurrencyCode("EUR");
@@ -465,6 +466,13 @@ costEst.calculateCostEstimate();
 ```
 
 ---
+
+## Equipment List
+
+For the equipment list that goes with an equipment-factored estimate, see
+[Equipment list for cost estimation](equipment_list_cost_estimation.md). `EquipmentList` sets each unit's operating
+envelope, runs the mechanical design and estimator, applies the design rules and writes an Excel, HTML, CSV or JSON
+document.
 
 ## Process-Level Cost Estimation
 

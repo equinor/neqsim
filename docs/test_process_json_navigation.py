@@ -3,7 +3,6 @@
 import unittest
 from pathlib import Path
 
-
 DOCS = Path(__file__).resolve().parent
 SITE_HOME = DOCS / "index.md"
 DOCS_HUB = DOCS / "README.md"

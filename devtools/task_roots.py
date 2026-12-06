@@ -21,6 +21,7 @@ Usage:
     from task_roots import resolve_task_roots, find_task_folders
     folders = find_task_folders(resolve_task_roots(args.task_root))
 """
+
 import argparse
 import json
 import os
@@ -104,8 +105,14 @@ def is_task_folder(path):
     """Return True when a folder looks like a task folder rather than clutter."""
     if not path.is_dir() or path.name.startswith(".") or path.name in NON_TASK_FOLDERS:
         return False
-    markers = ("results.json", "study_config.yaml", "step1_scope_and_research",
-               "step2_analysis", "step3_report", "task_spec.md")
+    markers = (
+        "results.json",
+        "study_config.yaml",
+        "step1_scope_and_research",
+        "step2_analysis",
+        "step3_report",
+        "task_spec.md",
+    )
     return any((path / marker).exists() for marker in markers)
 
 
@@ -158,8 +165,8 @@ def add_task_root_argument(parser):
         action="append",
         metavar="PATH",
         help="Folder holding task folders (repeatable). Defaults to "
-             "NEQSIM_TASK_ROOT, the saved neqsim --set-task-root value, "
-             "             then <repo>/task_solve (source checkout) or ~/neqsim_tasks.",
+        "NEQSIM_TASK_ROOT, the saved neqsim --set-task-root value, "
+        "             then <repo>/task_solve (source checkout) or ~/neqsim_tasks.",
     )
     return parser
 
@@ -174,7 +181,8 @@ def describe(roots):
 def main():
     """Print the resolved roots and the task folders found in them."""
     parser = argparse.ArgumentParser(
-        description="Show which task roots the cross-task tooling will use.")
+        description="Show which task roots the cross-task tooling will use."
+    )
     add_task_root_argument(parser)
     parser.add_argument("--json", action="store_true", help="Machine-readable output")
     args = parser.parse_args()
@@ -184,29 +192,38 @@ def main():
     duplicates = duplicate_task_folders(roots)
 
     if args.json:
-        print(json.dumps({
-            "roots": [str(root) for root in roots],
-            "task_count": len(folders),
-            "tasks": [str(folder) for folder in folders],
-            "duplicates": {name: [str(p) for p in paths]
-                           for name, paths in duplicates.items()},
-        }, indent=2))
+        print(
+            json.dumps(
+                {
+                    "roots": [str(root) for root in roots],
+                    "task_count": len(folders),
+                    "tasks": [str(folder) for folder in folders],
+                    "duplicates": {
+                        name: [str(p) for p in paths]
+                        for name, paths in duplicates.items()
+                    },
+                },
+                indent=2,
+            )
+        )
         return 0
 
-    print("Task roots ({}):".format(len(roots)))
+    print(f"Task roots ({len(roots)}):")
     for root in roots:
         count = sum(1 for entry in root.iterdir() if is_task_folder(entry))
-        print("  {}  ({} tasks)".format(root, count))
-    print("\n{} unique task folders".format(len(folders)))
+        print(f"  {root}  ({count} tasks)")
+    print(f"\n{len(folders)} unique task folders")
     if duplicates:
-        print("\n{} folder name(s) exist in more than one root — the copies will "
-              "diverge:".format(len(duplicates)))
+        print(
+            f"\n{len(duplicates)} folder name(s) exist in more than one root — the copies will "
+            "diverge:"
+        )
         for name in sorted(duplicates)[:20]:
-            print("  {}".format(name))
+            print(f"  {name}")
             for path in duplicates[name]:
-                print("      {}".format(path))
+                print(f"      {path}")
         if len(duplicates) > 20:
-            print("  ... and {} more".format(len(duplicates) - 20))
+            print(f"  ... and {len(duplicates) - 20} more")
     return 0
 
 

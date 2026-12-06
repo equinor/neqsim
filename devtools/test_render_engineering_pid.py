@@ -8,7 +8,6 @@ import unittest
 from pathlib import Path
 from textwrap import dedent
 
-
 ROOT = Path(__file__).resolve().parent.parent
 MODULE_PATH = ROOT / "examples" / "neqsim" / "render_engineering_pid.py"
 SPEC = importlib.util.spec_from_file_location("render_engineering_pid", MODULE_PATH)
@@ -20,13 +19,24 @@ SPEC.loader.exec_module(MODULE)
 
 class EngineeringPidRendererTest(unittest.TestCase):
     def test_reads_and_renders_native_dexpi_fixture(self):
-        fixture = ROOT / "src" / "test" / "resources" / "dexpi" / "2.0" / "golden" / "branching-process.dexpi.xml"
+        fixture = (
+            ROOT
+            / "src"
+            / "test"
+            / "resources"
+            / "dexpi"
+            / "2.0"
+            / "golden"
+            / "branching-process.dexpi.xml"
+        )
         graph = MODULE.read_pid_graph(fixture)
 
         self.assertEqual("DEXPI_2_0_NATIVE", graph.source_profile)
         self.assertGreater(len(graph.nodes), 3)
         self.assertGreater(len(graph.edges), 1)
-        self.assertTrue(any(node.category == "equipment" for node in graph.nodes.values()))
+        self.assertTrue(
+            any(node.category == "equipment" for node in graph.nodes.values())
+        )
 
         with tempfile.TemporaryDirectory() as directory:
             png = Path(directory) / "pid.png"
@@ -38,8 +48,7 @@ class EngineeringPidRendererTest(unittest.TestCase):
             self.assertGreater(stats["displayedNodeCount"], 3)
 
     def test_reads_proteus_equipment_and_connections(self):
-        proteus = dedent(
-            """\
+        proteus = dedent("""\
             <?xml version="1.0" encoding="UTF-8"?>
             <PlantModel xmlns="http://www.dexpi.org/ProteusSchema" SchemaVersion="4.1.1">
               <Equipment ID="ID-20-VG-001" ComponentClass="Separator">
@@ -55,8 +64,7 @@ class EngineeringPidRendererTest(unittest.TestCase):
               </PipingComponent>
               <Connection FromID="ID-20-VG-001" ToID="ID-20-XV-001" />
             </PlantModel>
-            """
-        )
+            """)
         with tempfile.TemporaryDirectory() as directory:
             fixture = Path(directory) / "plant-proteus.xml"
             fixture.write_text(proteus, encoding="utf-8")
@@ -66,7 +74,9 @@ class EngineeringPidRendererTest(unittest.TestCase):
         self.assertEqual("20-VG-001", graph.nodes["ID-20-VG-001"].label)
         self.assertEqual("equipment", graph.nodes["ID-20-VG-001"].category)
         self.assertEqual("piping", graph.nodes["ID-20-XV-001"].category)
-        self.assertTrue(any(edge[:2] == ("ID-20-VG-001", "ID-20-XV-001") for edge in graph.edges))
+        self.assertTrue(
+            any(edge[:2] == ("ID-20-VG-001", "ID-20-XV-001") for edge in graph.edges)
+        )
 
 
 if __name__ == "__main__":

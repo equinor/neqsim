@@ -340,6 +340,7 @@ The following flowchart shows the complete two-phase flash algorithm as implemen
 | Water-rich cross-algorithm fallback | water feed `>= 0.01` and current `max abs(Delta ln(f_i)) >= 1e-8`, material-balance failure, or multiphase collapse to one hydrocarbon phase | Evaluate the existing cold candidate through the alternate path first. If an invalid ordinary two-phase split remains after that candidate is rejected, preserve its compositions as the seed for one fully initialized `TPmultiflash` trial. A multiphase endpoint collapsed to one phase may try the ordinary path, including the same seeded refinement when the cold ordinary result is invalid, but accepts only a result that restores an AQUEOUS phase; ordinary gas appearance remains outside this aqueous-recovery fallback. Genuine OIL+AQUEOUS liquid-liquid endpoints remain on the multiphase path. Prevent reciprocal recursion and replace the endpoint only when the candidate has exactly two distinct bounded phases, normalized beta and compositions, material balance and fugacity residuals below `1e-8`, and a Gibbs reduction larger than `max(1e-6 J, 1e-8 abs(G))`. Already-feasible two-phase endpoints incur only the residual acceptance scan. |
 | CPA high-water hydrocarbon-liquid stability screen | ordinary one-phase AQUEOUS CPA endpoint, water feed `>= 0.01`, `f_water / p_water_sat >= 0.8`, and at least 0.01 hydrocarbon feed with `T_c > T + 80 K` | Use the water saturation, composition, and critical-temperature checks only as a performance gate for one cloned multiphase stability calculation. Accept only an exactly-two-phase, distinct, bounded, normalized result with material-balance and log-fugacity residuals below `1e-8` and a Gibbs reduction larger than `max(1e-8 J, 1e-12 abs(G))`. Chemical, ionic, solid, wax, non-CPA, explicit-multiphase, gas, and non-aqueous endpoints retain their existing paths. |
 | Trace-water aqueous-stability screen | water feed `< 0.01`, GAS+OIL, `min(beta) <= 0.01`, and `x_water,oil >= 10 z_water` | Use the structural conditions only as a performance gate for an aqueous TPD trial. The TPD result, reduced-active-set convergence below `1e-10`, phase normalization, `1e-8` material/fugacity checks, distinct compositions, and lower Gibbs energy determine acceptance. Full recursive TPmultiflash is not run. |
+| GAS+OIL aqueous-recovery dispatch | overall water fraction above `20 * phaseFractionMinimumLimit` | Treat the threshold only as a material phase-seed floor. The exact EOS gas-water versus pure-liquid-water fugacity comparison decides whether recovery is unnecessary; a negative result avoids a full-system clone and Gibbs evaluation. A positive result still requires the existing material-balanced three-phase solve, fugacity and inventory closure, distinct normalized phases, and lower molar Gibbs energy. |
 | CPA one-phase aqueous-stability screen | water feed `< 0.01`, one ordinary phase, CPA model, and `f_water / p_water_sat >= 0.8` | Use the fugacity ratio only as a conservative performance gate for the existing aqueous TPD trial. When the trial adds one phase, rebuild the two-phase active set and require beta-solver residual `< 1e-10`, phase normalization, `1e-8` material/fugacity checks, distinct compositions, and a Gibbs reduction larger than `max(1e-8 J, 1e-12 abs(G))`. The tighter Gibbs tolerance retains independently converged incipient aqueous fractions without treating the saturation screen itself as a stability criterion. |
 | Water-rich material-balance tolerance | 1e-8 in `max abs(Delta z_i)` | Reject a non-conservative reference before comparing feasible Gibbs minima |
 | Dry cubic-root screen and acceptance | Screen normally ordered GAS+OIL endpoints when `max abs(Delta ln(f_i)) >= 1e-8`; accept below `1e-8` | Evaluate both roots for one phase at a time and retain a lower-Gibbs root seed only when the resulting unchanged composition split restores fugacity equality. Inverted mean-molar-mass order retains the paired-root comparison. |
@@ -2677,6 +2678,31 @@ Neutral EOS flashes do not dispatch to this solver.
 ---
 
 
+### GERG-2008 phase labels after multiphase discovery
+
+A density solver can reach a vapor root from a liquid trial or a dense root from a gas trial. After a
+multiphase TP flash, `SystemGERG2008Eos` checks each gas, liquid or oil label below the pseudo-critical
+temperature of that phase composition. It compares the solved molar density with the pseudo-critical
+density, preserving the label within a relative distance of $10^{-10}$ of this boundary. If the label disagrees, the opposite root request must reproduce the solved density within a
+relative tolerance of $10^{-10}$ before the phase is relabelled and reinitialized. The check leaves
+compositions and molar phase fractions in place. It preserves forced types and leaves ambiguous labels
+unchanged. The pseudo-critical screen is a classification convention and does not establish global stability.
+
+Regression cases from [issue #5567](https://github.com/equinor/neqsim/issues/5567) exercise phase lookup
+immediately after the flash, after `init(3)` and after a repeated flash.
+
+| Feed mole fractions | Temperature (K) | Pressure (bara) | GERG-2008 result with multiphase checking |
+| --- | ---: | ---: | --- |
+| CO₂ 0.504, isopentane 0.496 | 300 | 32.35 | Gas fraction 0.00209645, gas compressibility factor 0.79296 |
+| Methane 0.70, nitrogen 0.25, ethane 0.03, CO₂ 0.02 | 120 | 10 | Two liquids, no gas, majority liquid fraction 0.99862040 |
+| H₂S 0.60, CO₂ 0.35, water 0.04, methane 0.01 | 280 | 0.5 | Gas fraction 0.97969296 and a water-rich liquid |
+
+The sour-water result already closes with the analytical Helmholtz derivatives. The issue reports a
+vapor fraction of 0.97969 from REFPROP 10 in GERG mode. The regression covers nearby states and EOS-CG,
+comparing component balances and interphase fugacities with the ordinary flash. A methane/propane/water
+feed at 280 K and 50 bara also verifies discovery of three distinct phases. The label check is specific
+to GERG and adds no EOS initialization or endpoint snapshot to ordinary or cubic-EOS flashes.
+
 ### Direct GERG-2008 gas flash lifecycle
 
 The direct GERG-2008 regression uses `SystemGERG2008Eos` with the standard
@@ -3080,3 +3106,21 @@ elapsed and thread CPU time, p95 latency, allocated bytes where supported, and n
 snapshots for both unchanged and changed states. Compare identical harnesses and JVM settings
 against an exact baseline in alternating fresh JVMs. Timing is diagnostic, never a CI assertion;
 failed numerical states must remain visible and cannot count as successful faster flashes.
+
+
+## Enhanced ordinary trial order
+
+When enhanced or automatic-LLE filtering is applicable, ordinary trial phases are
+visited in the order selected by the homogeneous reference: vapor then liquid for
+a liquid reference, liquid then vapor for a gas reference. A descending-only loop
+previously skipped both trials for a liquid reference. The repair preserves the
+legacy traversal and tangent-plane reset compatibility policy; it is not blanket
+qualification of legacy/default discovery or global stability.
+
+`FlashStabilityTrialOrderTest` requires actual trial iterations for both reference
+orders. `HuronVidalAqueousMegPressureAssessmentTest` additionally checks the cold
+water/MEG tie-line endpoint, all native thermodynamic identities and numerical
+derivatives, distinct stable roots, component balance and fugacity equality.
+The linked [source assessment](../../src/test/resources/neqsim/thermo/mixingrule/hv-meg-aqueous/README.md)
+separates physical pressure errors from numerical closure. Do not loosen tolerances,
+force phases or refit interactions to conceal a failed discovery calculation.

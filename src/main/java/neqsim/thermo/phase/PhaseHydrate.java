@@ -29,6 +29,24 @@ public class PhaseHydrate extends Phase {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
   String hydrateModel = "PVTsimHydrateModel";
+  /** Immutable candidate at the last fluid evaluation. */
+  private StructureHHydrate structureH;
+
+  /**
+   * Updates the optional structure-H state after a fluid flash.
+   *
+   * @param fluid flashed fluid
+   * @param gas reference gas phase index
+   * @param compare whether the lattice selection includes sH
+   */
+  public void updateStructureH(SystemInterface fluid, int gas, boolean compare) {
+    structureH = compare ? StructureHHydrate.from(fluid, gas) : null;
+  }
+
+  /** @return structure-H candidate at the last fluid evaluation, or null for unsupported feeds */
+  public StructureHHydrate getStructureH() {
+    return structureH;
+  }
 
   /**
    * Constructor for PhaseHydrate.
@@ -135,16 +153,57 @@ public class PhaseHydrate extends Phase {
   @Override
   public double molarVolume(double pressure, double temperature, double A, double B, PhaseType pt)
       throws neqsim.util.exception.IsNaNException, neqsim.util.exception.TooManyIterationsException {
-    double sum = 1.0;
-    int hydrateStructure = ((ComponentHydrate) getComponent(0)).getHydrateStructure();
-    for (int j = 0; j < 2; j++) {
+    return 1.0e5 / latticeDensity(temperature, false);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double getMolarVolume() {
+    return 1.0e5 / latticeDensity(getTemperature(), false);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double getMolarVolume(String unit) {
+    return molarVolumeConversionFactor(unit) / latticeDensity(getTemperature(), false);
+  }
+
+  /**
+   * Divides the number of moles or mass in an occupied lattice by its volume on a one-mole-of-water basis. At incipient
+   * formation the fluid solver uses a pure-water reference composition for the hydrate. The physical guest loading
+   * comes from the cavity occupancies, independently of that reference composition.
+   *
+   * @param temperature lattice temperature in kelvin
+   * @param massBasis true for kg per cubic metre, false for moles per cubic metre
+   * @return density on the requested basis, or NaN for a phase without host water
+   */
+  private double latticeDensity(double temperature, boolean massBasis) {
+    if (!hasComponent("water")) {
+      return Double.NaN;
+    }
+    ComponentHydrate host = (ComponentHydrate) getComponent("water");
+    int structure = host.getHydrateStructure();
+    double amount = massBasis ? host.getMolarMass() : 1.0;
+    if (structure == 2 && structureH != null) {
       for (int i = 0; i < numberOfComponents; i++) {
-        sum += ((ComponentHydrate) getComponent(i)).getCavprwat(hydrateStructure, j)
-            * ((ComponentHydrate) getComponent(i)).calcYKI(hydrateStructure, j, this);
+        ComponentHydrate guest = (ComponentHydrate) getComponent(i);
+        double loading = 0.0;
+        for (int cage = 0; cage < 3; cage++) {
+          loading += host.getCavprwat(2, cage) * structureH.occupancy(guest.getName(), cage);
+        }
+        amount += massBasis ? loading * guest.getMolarMass() : loading;
+      }
+    } else if (structure >= 0) {
+      for (int i = 0; i < numberOfComponents; i++) {
+        ComponentHydrate guest = (ComponentHydrate) getComponent(i);
+        if (guest != host && guest.isHydrateFormer()) {
+          double loading = host.getCavprwat(structure, 0) * guest.calcYKI(structure, 0, this)
+              + host.getCavprwat(structure, 1) * guest.calcYKI(structure, 1, this);
+          amount += massBasis ? loading * guest.getMolarMass() : loading;
+        }
       }
     }
-    return sum / (((ComponentHydrate) getComponent(0)).getMolarVolumeHydrate(hydrateStructure, temperature));
-    // return 1.0;
+    return amount / host.getMolarVolumeHydrate(structure, temperature);
   }
 
   /** {@inheritDoc} */
@@ -222,15 +281,9 @@ public class PhaseHydrate extends Phase {
   }
 
   /**
-   * Get the stable hydrate structure type.
+   * Returns the lattice selected at the current guest fugacities.
    *
-   * <p>
-   * Returns the hydrate structure (1 for Structure I, 2 for Structure II) that is thermodynamically stable at the
-   * current conditions. Structure I has small (5^12) and large (5^12 6^2) cavities, while Structure II has small (5^12)
-   * and large (5^12 6^4) cavities.
-   * </p>
-   *
-   * @return 1 for Structure I, 2 for Structure II
+   * @return 1 for Structure I, 2 for Structure II or 3 for Structure H
    */
   public int getStableHydrateStructure() {
     if (hasComponent("water")) {
@@ -249,8 +302,8 @@ public class PhaseHydrate extends Phase {
    * </p>
    *
    * @param componentName the name of the guest component
-   * @param structure the hydrate structure (1 for Structure I, 2 for Structure II)
-   * @param cavityType the cavity type (0 for small cavity, 1 for large cavity)
+   * @param structure 1 for sI, 2 for sII, 3 for sH
+   * @param cavityType zero-based small/large for sI and sII, small/medium/large for sH
    * @return the cavity occupancy fraction (0 to 1), or 0 if component not found
    */
   public double getCavityOccupancy(String componentName, int structure, int cavityType) {
@@ -264,10 +317,13 @@ public class PhaseHydrate extends Phase {
   /**
    * Get the total cavity occupancy for small cavities.
    *
-   * @param structure the hydrate structure (1 for Structure I, 2 for Structure II)
+   * @param structure 1 for sI, 2 for sII or 3 for sH
    * @return the total small cavity occupancy (sum of all guest occupancies)
    */
   public double getSmallCavityOccupancy(int structure) {
+    if (structure == 3) {
+      return structureH == null ? 0.0 : structureH.occupancy("methane", 0);
+    }
     double totalOccupancy = 0.0;
     for (int i = 0; i < numberOfComponents; i++) {
       if (componentArray[i].isHydrateFormer()) {
@@ -280,10 +336,17 @@ public class PhaseHydrate extends Phase {
   /**
    * Get the total cavity occupancy for large cavities.
    *
-   * @param structure the hydrate structure (1 for Structure I, 2 for Structure II)
+   * @param structure 1 for sI, 2 for sII or 3 for sH
    * @return the total large cavity occupancy (sum of all guest occupancies)
    */
   public double getLargeCavityOccupancy(int structure) {
+    if (structure == 3) {
+      double total = 0.0;
+      for (int i = 0; structureH != null && i < numberOfComponents; i++) {
+        total += structureH.occupancy(componentArray[i].getName(), 2);
+      }
+      return total;
+    }
     double totalOccupancy = 0.0;
     for (int i = 0; i < numberOfComponents; i++) {
       if (componentArray[i].isHydrateFormer()) {
@@ -308,6 +371,10 @@ public class PhaseHydrate extends Phase {
     double smallOcc = getSmallCavityOccupancy(structure);
     double largeOcc = getLargeCavityOccupancy(structure);
 
+    if (structure == 3 && structureH != null) {
+      double guests = 3.0 * smallOcc + 2.0 * structureH.occupancy("methane", 1) + largeOcc;
+      return guests > 0.0 ? 34.0 / guests : Double.POSITIVE_INFINITY;
+    }
     if (structure == 1) {
       // Structure I: 46 water, 2 small cavities, 6 large cavities per unit cell
       double totalGuests = 2.0 * smallOcc + 6.0 * largeOcc;
@@ -333,51 +400,25 @@ public class PhaseHydrate extends Phase {
     return Math.sqrt(bulkModulus / density);
   }
 
-  /**
-   * {@inheritDoc}
-   *
-   * <p>
-   * For gas hydrates, returns a realistic density based on hydrate structure. Structure I methane hydrate has a density
-   * of approximately 910 kg/m³, while Structure II hydrates are slightly denser at approximately 940 kg/m³.
-   * </p>
-   */
+  /** {@inheritDoc} */
   @Override
   public double getDensity() {
-    int structure = getStableHydrateStructure();
-    if (structure == 1) {
-      // Structure I hydrate density: ~910 kg/m³
-      return 910.0;
-    } else {
-      // Structure II hydrate density: ~940 kg/m³
-      return 940.0;
-    }
+    return latticeDensity(getTemperature(), true);
   }
 
-  /**
-   * {@inheritDoc}
-   *
-   * <p>
-   * For gas hydrates, returns a realistic density based on hydrate structure with unit conversion.
-   * </p>
-   */
+  /** {@inheritDoc} */
   @Override
   public double getDensity(String unit) {
-    double refDensity = getDensity(); // density in kg/m3
-    double conversionFactor = 1.0;
     switch (unit) {
     case "kg/m3":
-      conversionFactor = 1.0;
-      break;
+      return getDensity();
     case "mol/m3":
-      conversionFactor = 1.0 / getMolarMass();
-      break;
+      return latticeDensity(getTemperature(), false);
     case "lb/ft3":
-      conversionFactor = 0.0624279606;
-      break;
+      return getDensity() * 0.0624279606;
     default:
       throw new RuntimeException("unit not supported " + unit);
     }
-    return refDensity * conversionFactor;
   }
 
   /**

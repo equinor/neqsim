@@ -14,8 +14,11 @@ import java.io.Serializable;
  * @version 1.0
  */
 public final class TransientErrorStateBinding implements Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1000L;
+  /** Participant whose trial state is read. */
   private final TransientStateParticipant<?> participant;
+  /** Reader for the participant's numerical state. */
   private final TransientErrorStateProvider provider;
 
   /**

@@ -590,7 +590,8 @@ While NeqSim doesn't model inhibitor chemistry, it provides the thermodynamic dr
 |----------|-----------------|-------------|
 | **Carbonates** | CaCO3, FeCO3, MgCO3, BaCO3, SrCO3, Na2CO3, K2CO3 | Plummer 1982, WATEQ4F |
 | **Bicarbonates** | NaHCO3, KHCO3, Mg(HCO3)2 | WATEQ4F |
-| **Sulfates** | CaSO4_A, CaSO4_G, BaSO4, SrSO4 | Langmuir 1997, WATEQ4F |
+| **Sulfates** | CaSO4_A, CaSO4_G, BaSO4, SrSO4, Na2SO4 | Langmuir 1997, WATEQ4F, PHREEQC |
+| **Fluorides** | CaF2 | PHREEQC |
 | **Chlorides** | NaCl, KCl, HgCl2 | Pitzer 1991, NIST |
 | **Hydroxides** | Mg(OH)2 | WATEQ4F |
 | **Sulfides** | FeS | WATEQ4F |
@@ -606,6 +607,8 @@ The K_sp correlations are stored in `src/main/resources/data/COMPSALT.csv`:
 | ion1, ion2 | Cation and anion |
 | stoc1, stoc2 | Stoichiometric coefficients |
 | Kspwater, Kspwater2, ... | K_sp correlation coefficients |
+
+See the [scale potential guide](../physical_properties/scale_potential.md#fluorite-and-thenardite-correlations) for the fluorite and thenardite data sources and conversion.
 
 ---
 

@@ -12,6 +12,7 @@ import json
 import pathlib
 import numpy as np
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.ticker import AutoMinorLocator, MultipleLocator
@@ -29,50 +30,52 @@ TABLES_DIR.mkdir(exist_ok=True)
 
 # ── Journal Style ─────────────────────────────────────────────────────────
 # FPE uses serif fonts; target single-column ~3.35 in, double ~6.9 in
-plt.rcParams.update({
-    "font.family": "serif",
-    "font.serif": ["Times New Roman", "DejaVu Serif", "serif"],
-    "mathtext.fontset": "dejavuserif",
-    "font.size": 9,
-    "axes.labelsize": 10,
-    "axes.titlesize": 10,
-    "axes.titleweight": "bold",
-    "legend.fontsize": 8,
-    "legend.framealpha": 0.9,
-    "legend.edgecolor": "0.7",
-    "xtick.labelsize": 8,
-    "ytick.labelsize": 8,
-    "xtick.direction": "in",
-    "ytick.direction": "in",
-    "xtick.minor.visible": True,
-    "ytick.minor.visible": True,
-    "axes.linewidth": 0.6,
-    "grid.linewidth": 0.4,
-    "grid.alpha": 0.35,
-    "figure.dpi": 150,
-    "savefig.dpi": 300,
-    "savefig.bbox": "tight",
-    "savefig.pad_inches": 0.05,
-})
+plt.rcParams.update(
+    {
+        "font.family": "serif",
+        "font.serif": ["Times New Roman", "DejaVu Serif", "serif"],
+        "mathtext.fontset": "dejavuserif",
+        "font.size": 9,
+        "axes.labelsize": 10,
+        "axes.titlesize": 10,
+        "axes.titleweight": "bold",
+        "legend.fontsize": 8,
+        "legend.framealpha": 0.9,
+        "legend.edgecolor": "0.7",
+        "xtick.labelsize": 8,
+        "ytick.labelsize": 8,
+        "xtick.direction": "in",
+        "ytick.direction": "in",
+        "xtick.minor.visible": True,
+        "ytick.minor.visible": True,
+        "axes.linewidth": 0.6,
+        "grid.linewidth": 0.4,
+        "grid.alpha": 0.35,
+        "figure.dpi": 150,
+        "savefig.dpi": 300,
+        "savefig.bbox": "tight",
+        "savefig.pad_inches": 0.05,
+    }
+)
 
 # ── Colour Palette ────────────────────────────────────────────────────────
-BLUE = "#1f77b4"      # paper systems (Igben et al.)
-ORANGE = "#ff7f0e"    # extended industrial systems
+BLUE = "#1f77b4"  # paper systems (Igben et al.)
+ORANGE = "#ff7f0e"  # extended industrial systems
 GREY_LINE = "#888888"
 
 # ── Short labels for compact axis tick marks ──────────────────────────────
 SHORT_LABELS = {
-    "A1_pure_water":               "A1\nWater",
-    "A2_water_methanol_50":        "A2\nW\u2013MeOH\n50/50",
-    "A2_water_methanol_80":        "A2b\nW\u2013MeOH\n80/20",
+    "A1_pure_water": "A1\nWater",
+    "A2_water_methanol_50": "A2\nW\u2013MeOH\n50/50",
+    "A2_water_methanol_80": "A2b\nW\u2013MeOH\n80/20",
     "A3_water_ethanol_aceticacid": "A3\nW\u2013EtOH\n\u2013AcOH",
-    "B1_natgas_water":             "B1\nNG\u2013W",
-    "B2_natgas_water_MEG":         "B2\nNG\u2013W\n\u2013MEG",
-    "B3_gas_condensate_water":     "B3\nGC\u2013W",
-    "B4_oil_gas_water_MEG":        "B4\nOGWM",
-    "B5_CO2_water":                "B5\nCO\u2082\u2013W",
-    "B6_MEG_water":                "B6\nMEG\u2013W",
-    "B7_natgas_water_TEG":         "B7\nNG\u2013W\n\u2013TEG",
+    "B1_natgas_water": "B1\nNG\u2013W",
+    "B2_natgas_water_MEG": "B2\nNG\u2013W\n\u2013MEG",
+    "B3_gas_condensate_water": "B3\nGC\u2013W",
+    "B4_oil_gas_water_MEG": "B4\nOGWM",
+    "B5_CO2_water": "B5\nCO\u2082\u2013W",
+    "B6_MEG_water": "B6\nMEG\u2013W",
+    "B7_natgas_water_TEG": "B7\nNG\u2013W\n\u2013TEG",
 }
 
 # ── Load data ─────────────────────────────────────────────────────────────
@@ -104,8 +107,9 @@ def fig1_speedup_bar_chart():
 
     fig, ax = plt.subplots(figsize=(7.0, 3.5))
     x = np.arange(len(labels))
-    bars = ax.bar(x, speedups, width=0.72, color=colors,
-                  edgecolor="black", linewidth=0.4)
+    bars = ax.bar(
+        x, speedups, width=0.72, color=colors, edgecolor="black", linewidth=0.4
+    )
 
     # Reference line
     ax.axhline(y=1.0, color=GREY_LINE, linestyle="--", linewidth=0.7, zorder=1)
@@ -113,9 +117,15 @@ def fig1_speedup_bar_chart():
     # Annotate bar values
     for bar, sp in zip(bars, speedups):
         y_pos = bar.get_height() + 0.3
-        ax.text(bar.get_x() + bar.get_width() / 2, y_pos,
-                "{:.1f}\u00d7".format(sp), ha="center", va="bottom",
-                fontsize=7.5, fontweight="bold")
+        ax.text(
+            bar.get_x() + bar.get_width() / 2,
+            y_pos,
+            "{:.1f}\u00d7".format(sp),
+            ha="center",
+            va="bottom",
+            fontsize=7.5,
+            fontweight="bold",
+        )
 
     ax.set_xticks(x)
     ax.set_xticklabels(labels, fontsize=7, linespacing=0.9)
@@ -127,10 +137,18 @@ def fig1_speedup_bar_chart():
 
     # Legend
     legend_elements = [
-        Patch(facecolor=BLUE, edgecolor="black", linewidth=0.4,
-              label="Reference systems [10]"),
-        Patch(facecolor=ORANGE, edgecolor="black", linewidth=0.4,
-              label="Extended industrial systems"),
+        Patch(
+            facecolor=BLUE,
+            edgecolor="black",
+            linewidth=0.4,
+            label="Reference systems [10]",
+        ),
+        Patch(
+            facecolor=ORANGE,
+            edgecolor="black",
+            linewidth=0.4,
+            label="Extended industrial systems",
+        ),
     ]
     ax.legend(handles=legend_elements, loc="upper left", frameon=True)
 
@@ -160,8 +178,9 @@ def fig2_speedup_heatmap_pure_water():
     T_C = [t - 273.15 for t in T_vals]
 
     fig, ax = plt.subplots(figsize=(4.5, 3.8))
-    im = ax.pcolormesh(T_C, P_vals, ratio_grid, cmap="RdYlGn_r",
-                       vmin=0.0, vmax=1.5, shading="nearest")
+    im = ax.pcolormesh(
+        T_C, P_vals, ratio_grid, cmap="RdYlGn_r", vmin=0.0, vmax=1.5, shading="nearest"
+    )
     ax.set_xlabel("Temperature (\u00b0C)")
     ax.set_ylabel("Pressure (bar)")
     ax.set_title("Pure water (A1): implicit/standard time ratio")
@@ -172,8 +191,15 @@ def fig2_speedup_heatmap_pure_water():
 
     # Clean contour at ratio = 1.0 (break-even)
     try:
-        cs = ax.contour(T_C, P_vals, ratio_grid, levels=[1.0],
-                        colors="black", linewidths=1.0, linestyles="-")
+        cs = ax.contour(
+            T_C,
+            P_vals,
+            ratio_grid,
+            levels=[1.0],
+            colors="black",
+            linewidths=1.0,
+            linestyles="-",
+        )
         ax.clabel(cs, fmt="1.0", fontsize=7)
     except ValueError:
         pass  # all values < 1 or > 1
@@ -204,8 +230,9 @@ def fig3_speedup_heatmap_oil_gas_water_meg():
     T_C = [t - 273.15 for t in T_vals]
 
     fig, ax = plt.subplots(figsize=(4.5, 3.8))
-    im = ax.pcolormesh(T_C, P_vals, ratio_grid, cmap="RdYlGn_r",
-                       vmin=0.0, vmax=1.5, shading="nearest")
+    im = ax.pcolormesh(
+        T_C, P_vals, ratio_grid, cmap="RdYlGn_r", vmin=0.0, vmax=1.5, shading="nearest"
+    )
     ax.set_xlabel("Temperature (\u00b0C)")
     ax.set_ylabel("Pressure (bar)")
     ax.set_title("Oil+gas+water+MEG, 10 comp. (B4): time ratio")
@@ -215,8 +242,15 @@ def fig3_speedup_heatmap_oil_gas_water_meg():
     cbar.ax.tick_params(labelsize=8)
 
     try:
-        cs = ax.contour(T_C, P_vals, ratio_grid, levels=[1.0],
-                        colors="black", linewidths=1.0, linestyles="-")
+        cs = ax.contour(
+            T_C,
+            P_vals,
+            ratio_grid,
+            levels=[1.0],
+            colors="black",
+            linewidths=1.0,
+            linestyles="-",
+        )
         ax.clabel(cs, fmt="1.0", fontsize=7)
     except ValueError:
         pass
@@ -241,7 +275,7 @@ def fig4_speedup_vs_association_sites():
         s = summary_data[fid]
         sites.append(s["n_sites"])
         speedups.append(s.get("speedup_median", 1.0))
-        ids.append(fid.split("_")[0].upper())   # A1, A2, A3, B1, ...
+        ids.append(fid.split("_")[0].upper())  # A1, A2, A3, B1, ...
         cats.append(s["category"])
 
     # Manual annotation offsets (dx, dy in points) to avoid label overlap
@@ -249,10 +283,16 @@ def fig4_speedup_vs_association_sites():
     #           n_s=6 has A2(7.7), A2(6.9)
     #           n_s=8 has A3(32.8), B2(2.8), B4(3.3), B6(8.4), B7(3.6)
     OFFSETS = {
-        "A1": (5, 6),    "B1": (-18, 6),   "B3": (-18, -12), "B5": (5, 5),
-        "A2": (5, 6),                                         # both A2
-        "A3": (-18, -5), "B2": (5, -12),    "B4": (5, 5),
-        "B6": (5, 5),    "B7": (-18, 5),
+        "A1": (5, 6),
+        "B1": (-18, 6),
+        "B3": (-18, -12),
+        "B5": (5, 5),
+        "A2": (5, 6),  # both A2
+        "A3": (-18, -5),
+        "B2": (5, -12),
+        "B4": (5, 5),
+        "B6": (5, 5),
+        "B7": (-18, 5),
     }
     offset_used = {}  # track which A2 gets which offset
 
@@ -266,8 +306,16 @@ def fig4_speedup_vs_association_sites():
     for xi, yi, label, cat in zip(x_jittered, speedups, ids, cats):
         color = BLUE if cat == "paper" else ORANGE
         marker = "o" if cat == "paper" else "s"
-        ax.scatter(xi, yi, s=55, c=color, marker=marker,
-                   edgecolors="black", linewidth=0.4, zorder=3)
+        ax.scatter(
+            xi,
+            yi,
+            s=55,
+            c=color,
+            marker=marker,
+            edgecolors="black",
+            linewidth=0.4,
+            zorder=3,
+        )
         # Handle duplicate A2 labels
         key = label
         if label in offset_used:
@@ -276,8 +324,14 @@ def fig4_speedup_vs_association_sites():
         else:
             off = OFFSETS.get(label, (4, 5))
         offset_used[label] = True
-        ax.annotate(key.replace("b", ""), (xi, yi), textcoords="offset points",
-                    xytext=off, fontsize=7, color="0.25")
+        ax.annotate(
+            key.replace("b", ""),
+            (xi, yi),
+            textcoords="offset points",
+            xytext=off,
+            fontsize=7,
+            color="0.25",
+        )
 
     ax.axhline(y=1.0, color=GREY_LINE, linestyle="--", linewidth=0.7, zorder=1)
     ax.set_xlabel("Number of association sites ($n_s$)")
@@ -288,12 +342,28 @@ def fig4_speedup_vs_association_sites():
     ax.grid(True)
 
     legend_elements = [
-        Line2D([0], [0], marker="o", color="w", markerfacecolor=BLUE,
-               markeredgecolor="black", markeredgewidth=0.4, markersize=7,
-               label="Reference [10]"),
-        Line2D([0], [0], marker="s", color="w", markerfacecolor=ORANGE,
-               markeredgecolor="black", markeredgewidth=0.4, markersize=7,
-               label="Industrial"),
+        Line2D(
+            [0],
+            [0],
+            marker="o",
+            color="w",
+            markerfacecolor=BLUE,
+            markeredgecolor="black",
+            markeredgewidth=0.4,
+            markersize=7,
+            label="Reference [10]",
+        ),
+        Line2D(
+            [0],
+            [0],
+            marker="s",
+            color="w",
+            markerfacecolor=ORANGE,
+            markeredgecolor="black",
+            markeredgewidth=0.4,
+            markersize=7,
+            label="Industrial",
+        ),
     ]
     ax.legend(handles=legend_elements, loc="upper left")
 
@@ -325,23 +395,37 @@ def fig5_ratio_distribution():
     fig, ax = plt.subplots(figsize=(7.0, 3.5))
     positions = np.arange(len(all_ratios))
 
-    bp = ax.boxplot(all_ratios, positions=positions, widths=0.55,
-                    patch_artist=True, showfliers=True,
-                    flierprops=dict(marker="o", markersize=2.5,
-                                    markerfacecolor="none",
-                                    markeredgecolor="0.5",
-                                    markeredgewidth=0.4),
-                    medianprops=dict(color="black", linewidth=1.0),
-                    whiskerprops=dict(linewidth=0.6),
-                    capprops=dict(linewidth=0.6),
-                    boxprops=dict(linewidth=0.5))
+    bp = ax.boxplot(
+        all_ratios,
+        positions=positions,
+        widths=0.55,
+        patch_artist=True,
+        showfliers=True,
+        flierprops=dict(
+            marker="o",
+            markersize=2.5,
+            markerfacecolor="none",
+            markeredgecolor="0.5",
+            markeredgewidth=0.4,
+        ),
+        medianprops=dict(color="black", linewidth=1.0),
+        whiskerprops=dict(linewidth=0.6),
+        capprops=dict(linewidth=0.6),
+        boxprops=dict(linewidth=0.5),
+    )
 
     for patch, color in zip(bp["boxes"], colors):
         patch.set_facecolor(color)
         patch.set_alpha(0.75)
 
-    ax.axhline(y=1.0, color="red", linestyle="--", linewidth=0.8,
-               zorder=1, label="Break-even (ratio = 1)")
+    ax.axhline(
+        y=1.0,
+        color="red",
+        linestyle="--",
+        linewidth=0.8,
+        zorder=1,
+        label="Break-even (ratio = 1)",
+    )
 
     ax.set_xticks(positions)
     ax.set_xticklabels(labels, fontsize=7, linespacing=0.9)
@@ -354,17 +438,31 @@ def fig5_ratio_distribution():
     # Custom tick labels for log axis
     ax.set_yticks([0.01, 0.1, 1.0, 10])
     ax.set_yticklabels(["0.01", "0.1", "1.0", "10"])
-    ax.yaxis.set_minor_locator(matplotlib.ticker.LogLocator(
-        base=10.0, subs=np.arange(2, 10) * 0.1, numticks=12))
+    ax.yaxis.set_minor_locator(
+        matplotlib.ticker.LogLocator(
+            base=10.0, subs=np.arange(2, 10) * 0.1, numticks=12
+        )
+    )
     ax.grid(axis="y")
 
     legend_elements = [
-        Patch(facecolor=BLUE, edgecolor="black", linewidth=0.4,
-              alpha=0.75, label="Reference [10]"),
-        Patch(facecolor=ORANGE, edgecolor="black", linewidth=0.4,
-              alpha=0.75, label="Industrial"),
-        Line2D([0], [0], color="red", linestyle="--", linewidth=0.8,
-               label="Break-even"),
+        Patch(
+            facecolor=BLUE,
+            edgecolor="black",
+            linewidth=0.4,
+            alpha=0.75,
+            label="Reference [10]",
+        ),
+        Patch(
+            facecolor=ORANGE,
+            edgecolor="black",
+            linewidth=0.4,
+            alpha=0.75,
+            label="Industrial",
+        ),
+        Line2D(
+            [0], [0], color="red", linestyle="--", linewidth=0.8, label="Break-even"
+        ),
     ]
     ax.legend(handles=legend_elements, loc="upper right", fontsize=7)
     ax.set_xlim(-0.6, len(all_ratios) - 0.4)
@@ -397,13 +495,15 @@ def fig6_speedup_vs_ncomponents():
     # N_c=6 cluster: B2(2.8), B7(3.6)
     OFFSETS_6 = {
         "A1": (5, 6),
-        "A2": (5, 5),    # first A2
+        "A2": (5, 5),  # first A2
         "A3": (5, 5),
         "B1": (5, 6),
-        "B2": (-18, 5),  "B7": (5, -10),
+        "B2": (-18, 5),
+        "B7": (5, -10),
         "B3": (5, -10),
         "B4": (5, 5),
-        "B5": (-18, -10), "B6": (-18, 5),
+        "B5": (-18, -10),
+        "B6": (-18, 5),
     }
     offset_used_6 = {}
 
@@ -417,16 +517,30 @@ def fig6_speedup_vs_ncomponents():
     for xi, yi, label, cat in zip(x_jittered, speedups, ids, cats):
         color = BLUE if cat == "paper" else ORANGE
         marker = "o" if cat == "paper" else "s"
-        ax.scatter(xi, yi, s=55, c=color, marker=marker,
-                   edgecolors="black", linewidth=0.4, zorder=3)
+        ax.scatter(
+            xi,
+            yi,
+            s=55,
+            c=color,
+            marker=marker,
+            edgecolors="black",
+            linewidth=0.4,
+            zorder=3,
+        )
         key = label
         if label in offset_used_6:
             off = (5, -10)  # second A2
         else:
             off = OFFSETS_6.get(label, (4, 5))
         offset_used_6[label] = True
-        ax.annotate(label, (xi, yi), textcoords="offset points",
-                    xytext=off, fontsize=7, color="0.25")
+        ax.annotate(
+            label,
+            (xi, yi),
+            textcoords="offset points",
+            xytext=off,
+            fontsize=7,
+            color="0.25",
+        )
 
     ax.axhline(y=1.0, color=GREY_LINE, linestyle="--", linewidth=0.7, zorder=1)
     ax.set_xlabel("Number of components ($N_c$)")
@@ -437,12 +551,28 @@ def fig6_speedup_vs_ncomponents():
     ax.grid(True)
 
     legend_elements = [
-        Line2D([0], [0], marker="o", color="w", markerfacecolor=BLUE,
-               markeredgecolor="black", markeredgewidth=0.4, markersize=7,
-               label="Reference [10]"),
-        Line2D([0], [0], marker="s", color="w", markerfacecolor=ORANGE,
-               markeredgecolor="black", markeredgewidth=0.4, markersize=7,
-               label="Industrial"),
+        Line2D(
+            [0],
+            [0],
+            marker="o",
+            color="w",
+            markerfacecolor=BLUE,
+            markeredgecolor="black",
+            markeredgewidth=0.4,
+            markersize=7,
+            label="Reference [10]",
+        ),
+        Line2D(
+            [0],
+            [0],
+            marker="s",
+            color="w",
+            markerfacecolor=ORANGE,
+            markeredgecolor="black",
+            markeredgewidth=0.4,
+            markersize=7,
+            label="Industrial",
+        ),
     ]
     ax.legend(handles=legend_elements, loc="upper right")
 
@@ -459,7 +589,9 @@ def generate_latex_table():
     lines = []
     lines.append(r"\begin{table}[htbp]")
     lines.append(r"\centering")
-    lines.append(r"\caption{Benchmark results: fully implicit vs.\ standard nested CPA solver.}")
+    lines.append(
+        r"\caption{Benchmark results: fully implicit vs.\ standard nested CPA solver.}"
+    )
     lines.append(r"\label{tab:benchmark}")
     lines.append(r"\begin{tabular}{llccccr}")
     lines.append(r"\toprule")
@@ -478,8 +610,10 @@ def generate_latex_table():
         ratio = s.get("ratio_median", 0)
         speedup = s.get("speedup_median", 0)
         match = s.get("phase_match_pct", 0)
-        lines.append(f"{label} & {nc} & {ns} & {pt} & {ratio:.3f} & "
-                     f"{speedup:.1f}$\\times$ & {match:.0f}\\% \\\\")
+        lines.append(
+            f"{label} & {nc} & {ns} & {pt} & {ratio:.3f} & "
+            f"{speedup:.1f}$\\times$ & {match:.0f}\\% \\\\"
+        )
 
     lines.append(r"\bottomrule")
     lines.append(r"\end{tabular}")

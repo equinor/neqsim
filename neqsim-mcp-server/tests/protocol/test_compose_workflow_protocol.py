@@ -8,18 +8,18 @@ execution, semantic compatibility between steps, transactionality,
 persistence, numerical fidelity, convergence, conservation, facility
 completeness, plant authority, certification, or engineering approval.
 """
+
 import json
 import subprocess
 import sys
 import time
-
 from pathlib import Path
 
 TESTS_ROOT = Path(__file__).resolve().parents[1]
 if str(TESTS_ROOT) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT))
 
-from support.mcp_test_client import require  # noqa: E402
+from support.mcp_test_client import require
 
 JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
 
@@ -70,7 +70,9 @@ class McpClient:
             }
         )
         response = self.receive()
-        require("result" in response, "MCP initialize did not return a result", response)
+        require(
+            "result" in response, "MCP initialize did not return a result", response
+        )
         self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         time.sleep(0.2)
 
@@ -90,14 +92,10 @@ class McpClient:
         try:
             return json.loads(text)
         except json.JSONDecodeError as error:
-            raise AssertionError(
-                f"MCP tool returned non-JSON content: {error}: {text}"
-            )
+            raise AssertionError(f"MCP tool returned non-JSON content: {error}: {text}")
 
     def call_workflow(self, request):
-        return self.call_tool(
-            "composeWorkflow", {"workflowJson": json.dumps(request)}
-        )
+        return self.call_tool("composeWorkflow", {"workflowJson": json.dumps(request)})
 
     def close(self):
         if self.proc is None:
@@ -185,7 +183,9 @@ def test_shared_fluid_flash(client):
             }
         )
     )
-    require(result.get("workflow") == "bounded-flash", "workflow identity drifted", result)
+    require(
+        result.get("workflow") == "bounded-flash", "workflow identity drifted", result
+    )
     require(
         result.get("totalSteps") == 1
         and result.get("completedSteps") == 1
@@ -235,7 +235,11 @@ def test_unknown_runner_stops(client):
         result,
     )
     steps = result.get("steps", [])
-    require(len(steps) == 1 and steps[0].get("success") is False, "failed step drifted", result)
+    require(
+        len(steps) == 1 and steps[0].get("success") is False,
+        "failed step drifted",
+        result,
+    )
     output = steps[0].get("output", {})
     errors = output.get("errors", [])
     require(

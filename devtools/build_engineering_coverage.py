@@ -6,17 +6,20 @@ The denominator is public top-level Java source types, not engineering operation
 CI rebuilds the inventory; --check is an optional local freshness check.
 Regenerate after changing sources, skills or registrations, including after merges.
 """
+
 import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = Path("devtools/engineering_capabilities.json")
 OUTPUT = Path("src/main/resources/neqsim/mcp/engineering-coverage.json")
-LEXICAL = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', re.S)
+LEXICAL = re.compile(
+    r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', re.DOTALL
+)
 OPERATION_CLASSIFICATIONS = ("supported", "internal", "experimental", "deprecated")
 TEST_SOURCE_PREFIXES = ("src/test/java/", "neqsim-mcp-server/tests/")
 
@@ -35,51 +38,95 @@ def java_types(root):
         source = read_source(path)
         text = LEXICAL.sub(" ", source)
         package = re.search(r"\bpackage\s+([\w.]+)\s*;", text)
-        pattern = r"\bpublic\s+(?:(?:abstract|final|strictfp)\s+)*(class|interface|enum)\s+" + re.escape(path.stem) + r"\b"
+        pattern = (
+            r"\bpublic\s+(?:(?:abstract|final|strictfp)\s+)*(class|interface|enum)\s+"
+            + re.escape(path.stem)
+            + r"\b"
+        )
         declaration = re.search(pattern, text)
         if not package or not declaration:
             continue
         # A matching nested type is not a primary public API.
-        before = text[:declaration.start()]
+        before = text[: declaration.start()]
         if before.count("{") != before.count("}"):
             continue
         name = package.group(1) + "." + path.stem
-        result[name] = {"id": name, "kind": declaration.group(1),
-                        "source": path.relative_to(root).as_posix(),
-                        "sourceDigest": hashlib.sha256(source.encode()).hexdigest(),
-                        "domain": name.split(".")[1], "skills": [], "agents": [],
-                        "capabilities": [], "disposition": "review_required"}
+        result[name] = {
+            "id": name,
+            "kind": declaration.group(1),
+            "source": path.relative_to(root).as_posix(),
+            "sourceDigest": hashlib.sha256(source.encode()).hexdigest(),
+            "domain": name.split(".")[1],
+            "skills": [],
+            "agents": [],
+            "capabilities": [],
+            "disposition": "review_required",
+        }
     return result
 
 
 def validate_operation(root, row, operation, apis):
     """Validate an explicit operation contract without broadening runtime authority."""
-    required = ("id", "classification", "api", "method", "signature", "units",
-                "applicability", "route", "example", "evidenceSources")
+    required = (
+        "id",
+        "classification",
+        "api",
+        "method",
+        "signature",
+        "units",
+        "applicability",
+        "route",
+        "example",
+        "evidenceSources",
+    )
     if not all(operation.get(field) for field in required):
-        raise ValueError("incomplete operation contract: " + str(operation.get("id", "<missing>")))
+        raise ValueError(
+            "incomplete operation contract: " + str(operation.get("id", "<missing>"))
+        )
     if operation["classification"] not in OPERATION_CLASSIFICATIONS:
-        raise ValueError("unknown operation classification: " + operation["classification"])
+        raise ValueError(
+            "unknown operation classification: " + operation["classification"]
+        )
     if operation["api"] not in row["apis"] or operation["api"] not in apis:
-        raise ValueError("operation API is not a registered anchor: " + operation["api"])
+        raise ValueError(
+            "operation API is not a registered anchor: " + operation["api"]
+        )
     if operation["api"] + "." + operation["method"] + "(" not in operation["signature"]:
-        raise ValueError("operation signature does not match API and method: " + operation["id"])
+        raise ValueError(
+            "operation signature does not match API and method: " + operation["id"]
+        )
     source = (root / apis[operation["api"]]["source"]).read_text(encoding="utf-8")
-    method_pattern = r"\bpublic\s+static\s+\S+\s+" + re.escape(operation["method"]) + r"\s*\("
+    method_pattern = (
+        r"\bpublic\s+static\s+\S+\s+" + re.escape(operation["method"]) + r"\s*\("
+    )
     if not re.search(method_pattern, LEXICAL.sub(" ", source)):
-        raise ValueError("operation method is not a public static source method: " + operation["id"])
+        raise ValueError(
+            "operation method is not a public static source method: " + operation["id"]
+        )
     if not isinstance(operation["units"], dict) or not operation["units"]:
-        raise ValueError("operation units must be a non-empty object: " + operation["id"])
+        raise ValueError(
+            "operation units must be a non-empty object: " + operation["id"]
+        )
     example = operation["example"]
-    if (not isinstance(example, dict) or not isinstance(example.get("arguments"), list)
-            or not isinstance(example.get("parameterTypes"), list)
-            or len(example["arguments"]) != len(example["parameterTypes"])
-            or "expected" not in example or not isinstance(example.get("absoluteTolerance"), (int, float))
-            or example["absoluteTolerance"] < 0):
+    if (
+        not isinstance(example, dict)
+        or not isinstance(example.get("arguments"), list)
+        or not isinstance(example.get("parameterTypes"), list)
+        or len(example["arguments"]) != len(example["parameterTypes"])
+        or "expected" not in example
+        or not isinstance(example.get("absoluteTolerance"), (int, float))
+        or example["absoluteTolerance"] < 0
+    ):
         raise ValueError("invalid operation example: " + operation["id"])
     evidence = operation["evidenceSources"]
-    if not isinstance(evidence, list) or not evidence or any(path not in row["testSources"] for path in evidence):
-        raise ValueError("operation evidence must be declared test sources: " + operation["id"])
+    if (
+        not isinstance(evidence, list)
+        or not evidence
+        or any(path not in row["testSources"] for path in evidence)
+    ):
+        raise ValueError(
+            "operation evidence must be declared test sources: " + operation["id"]
+        )
 
 
 def build(root):
@@ -117,7 +164,9 @@ def build(root):
                 apis[fqn]["agents"].append(handle)
 
     registry = json.loads((root / REGISTRY).read_text(encoding="utf-8"))
-    bindings = (root / "src/main/java/neqsim/mcp/runners/McpImplementationInventory.java").read_text()
+    bindings = (
+        root / "src/main/java/neqsim/mcp/runners/McpImplementationInventory.java"
+    ).read_text()
     tools = set(re.findall(r'bind\(implementations,\s*"(\w+)"', bindings))
     seen = set()
     operation_ids = set()
@@ -129,7 +178,12 @@ def build(root):
         seen.add(identifier)
         if row["tool"] not in tools:
             raise ValueError("unknown MCP tool: " + row["tool"])
-        if not row["apis"] or not row["skills"] or not row["agents"] or not row["limitations"]:
+        if (
+            not row["apis"]
+            or not row["skills"]
+            or not row["agents"]
+            or not row["limitations"]
+        ):
             raise ValueError("incomplete registration: " + identifier)
         for fqn in row["apis"]:
             if fqn not in apis:
@@ -153,8 +207,12 @@ def build(root):
             operation_ids.add(operation["id"])
             operation_counts[operation["classification"]] += 1
         # Presence is deliberately separate from an exact-build execution receipt.
-        row["evidence"] = {"route": "declared", "testSources": "present",
-                           "execution": "not_recorded", "engineeringQualification": "not_assessed"}
+        row["evidence"] = {
+            "route": "declared",
+            "testSources": "present",
+            "execution": "not_recorded",
+            "engineeringQualification": "not_assessed",
+        }
     for api in apis.values():
         api["agents"] = sorted(set(api["agents"]))
         if api["id"].startswith("neqsim.mcp.") and not api["capabilities"]:
@@ -162,27 +220,41 @@ def build(root):
     rows = sorted(apis.values(), key=lambda r: r["id"])
     domains = {}
     for row in rows:
-        counts = domains.setdefault(row["domain"], {"publicTypes": 0, "registeredAnchors": 0,
-                                                   "withSkillMention": 0, "reviewRequired": 0})
+        counts = domains.setdefault(
+            row["domain"],
+            {
+                "publicTypes": 0,
+                "registeredAnchors": 0,
+                "withSkillMention": 0,
+                "reviewRequired": 0,
+            },
+        )
         counts["publicTypes"] += 1
         counts["registeredAnchors"] += bool(row["capabilities"])
         counts["withSkillMention"] += bool(row["skills"])
         counts["reviewRequired"] += row["disposition"] == "review_required"
-    data = {"schemaVersion": "1.0", "complete": False,
-            "denominator": "public top-level Java source types; not methods or engineering operations",
-            "interpretation": "Mentions and declared routes do not prove execution, full class exposure or engineering qualification. Explicit supported operations are bounded to their recorded signatures, units, applicability and examples.",
-            "summary": {"publicTypes": len(rows), "registeredCapabilities": len(seen),
-                        "classifiedOperations": len(operation_ids),
-                        "supportedOperations": operation_counts["supported"],
-                        "internalOperations": operation_counts["internal"],
-                        "experimentalOperations": operation_counts["experimental"],
-                        "deprecatedOperations": operation_counts["deprecated"],
-                        "registeredAnchors": sum(bool(r["capabilities"]) for r in rows),
-                        "withSkillMention": sum(bool(r["skills"]) for r in rows),
-                        "withAgentMention": sum(bool(r["agents"]) for r in rows),
-                        "reviewRequired": sum(r["disposition"] == "review_required" for r in rows),
-                        "domains": domains},
-            "capabilities": sorted(registry["capabilities"], key=lambda r: r["id"]), "apis": rows}
+    data = {
+        "schemaVersion": "1.0",
+        "complete": False,
+        "denominator": "public top-level Java source types; not methods or engineering operations",
+        "interpretation": "Mentions and declared routes do not prove execution, full class exposure or engineering qualification. Explicit supported operations are bounded to their recorded signatures, units, applicability and examples.",
+        "summary": {
+            "publicTypes": len(rows),
+            "registeredCapabilities": len(seen),
+            "classifiedOperations": len(operation_ids),
+            "supportedOperations": operation_counts["supported"],
+            "internalOperations": operation_counts["internal"],
+            "experimentalOperations": operation_counts["experimental"],
+            "deprecatedOperations": operation_counts["deprecated"],
+            "registeredAnchors": sum(bool(r["capabilities"]) for r in rows),
+            "withSkillMention": sum(bool(r["skills"]) for r in rows),
+            "withAgentMention": sum(bool(r["agents"]) for r in rows),
+            "reviewRequired": sum(r["disposition"] == "review_required" for r in rows),
+            "domains": domains,
+        },
+        "capabilities": sorted(registry["capabilities"], key=lambda r: r["id"]),
+        "apis": rows,
+    }
     encoded = json.dumps(data, sort_keys=True, separators=(",", ":")).encode()
     data["catalogDigest"] = hashlib.sha256(encoded).hexdigest()
     return data
@@ -196,15 +268,26 @@ def main(argv=None):
     # One API per line keeps regeneration diffs reviewable across domain PRs. The summary and
     # catalogDigest change with every PR, so they are derived at load time by
     # EngineeringCoverageCatalog instead of being committed (they made every pair of PRs conflict).
-    header = {key: value for key, value in data.items() if key not in ("apis", "summary", "catalogDigest")}
-    rendered = json.dumps(header, ensure_ascii=True, indent=2)[:-1].rstrip() + ',\n  "apis": [\n'
-    rendered += ",\n".join("    " + json.dumps(row, ensure_ascii=True, separators=(",", ":"))
-                           for row in data["apis"])
+    header = {
+        key: value
+        for key, value in data.items()
+        if key not in ("apis", "summary", "catalogDigest")
+    }
+    rendered = (
+        json.dumps(header, ensure_ascii=True, indent=2)[:-1].rstrip()
+        + ',\n  "apis": [\n'
+    )
+    rendered += ",\n".join(
+        "    " + json.dumps(row, ensure_ascii=True, separators=(",", ":"))
+        for row in data["apis"]
+    )
     rendered += "\n  ]\n}\n"
     path = ROOT / OUTPUT
     if args.check:
         if not path.exists() or path.read_text() != rendered:
-            print("Engineering coverage is stale; run uv run --project devtools --locked devtools/build_engineering_coverage.py")
+            print(
+                "Engineering coverage is stale; run uv run --project devtools --locked devtools/build_engineering_coverage.py"
+            )
             return 1
     else:
         path.parent.mkdir(parents=True, exist_ok=True)

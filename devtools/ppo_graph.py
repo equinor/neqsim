@@ -16,6 +16,7 @@ Typical use::
     graph = build_graph(data, case_id="A", config={"level": "overview"})
     problems = check_graph(graph)          # [] when the graph is consistent
 """
+
 from __future__ import annotations
 
 import copy
@@ -50,7 +51,7 @@ DEFAULT_CONFIG = {
     "section_order": None,  # optional [section names] fixing the left-to-right order
 }
 
-_TRAIN_FLAGS = re.I
+_TRAIN_FLAGS = re.IGNORECASE
 
 
 # ---------------------------------------------------------------------------
@@ -69,7 +70,9 @@ def _cfg(config):
         out["collapse"] = list(DEFAULT_COLLAPSE[out["level"]])
     unknown = [c for c in out["collapse"] if c not in REDUCTIONS]
     if unknown:
-        raise ValueError("unknown reductions %s (known: %s)" % (unknown, sorted(REDUCTIONS)))
+        raise ValueError(
+            "unknown reductions %s (known: %s)" % (unknown, sorted(REDUCTIONS))
+        )
     return out
 
 
@@ -90,7 +93,9 @@ def classify_service(stream_res):
             v = ph.get("mole_fraction")
         if v is None:
             continue
-        key = {"gas": "gas", "oil": "oil", "aqueous": "water", "water": "water"}.get(str(ph.get("type")), "other")
+        key = {"gas": "gas", "oil": "oil", "aqueous": "water", "water": "water"}.get(
+            str(ph.get("type")), "other"
+        )
         shares[key] = shares.get(key, 0.0) + float(v)
     if shares:
         total = sum(shares.values()) or 1.0
@@ -111,8 +116,16 @@ def classify_service(stream_res):
 
 
 def _values(stream_res):
-    keys = ("t_c", "p_bara", "mass_kg_h", "mole_kmol_h", "std_vol_ideal_sm3_h", "std_gas_sm3_h", "std_oil_sm3_h",
-            "std_water_sm3_h")
+    keys = (
+        "t_c",
+        "p_bara",
+        "mass_kg_h",
+        "mole_kmol_h",
+        "std_vol_ideal_sm3_h",
+        "std_gas_sm3_h",
+        "std_oil_sm3_h",
+        "std_water_sm3_h",
+    )
     out = {}
     for k in keys:
         v = stream_res.get(k) if stream_res else None
@@ -133,7 +146,14 @@ def _unit_values(unit_res):
 def _sum_values(items):
     """Aggregate values of grouped streams: flows summed, T/P as min-max ranges."""
     out = {}
-    for key in ("mass_kg_h", "mole_kmol_h", "std_vol_ideal_sm3_h", "std_gas_sm3_h", "std_oil_sm3_h", "std_water_sm3_h"):
+    for key in (
+        "mass_kg_h",
+        "mole_kmol_h",
+        "std_vol_ideal_sm3_h",
+        "std_gas_sm3_h",
+        "std_oil_sm3_h",
+        "std_water_sm3_h",
+    ):
         vals = [v.get(key) for v in items if v.get(key) is not None]
         if vals and len(vals) == len(items):
             out[key] = sum(vals)
@@ -178,12 +198,17 @@ class _Work:
             if tag in self.units:
                 continue
             self.units[tag] = {
-                "id": tag, "label": e.get("name") or tag, "category": e.get("category") or "other",
-                "java_class": e.get("java_class") or "", "area": e.get("area"),
+                "id": tag,
+                "label": e.get("name") or tag,
+                "category": e.get("category") or "other",
+                "java_class": e.get("java_class") or "",
+                "area": e.get("area"),
                 "ins": [str(s) for s in (e.get("inlet_streams") or [])],
                 "outs": [str(s) for s in (e.get("outlet_streams") or [])],
-                "values": _unit_values(_case_results(e, case_id)), "design": dict(e.get("design") or {}),
-                "members": [tag], "represents": None,
+                "values": _unit_values(_case_results(e, case_id)),
+                "design": dict(e.get("design") or {}),
+                "members": [tag],
+                "represents": None,
             }
             self.unit_order.append(tag)
         self.streams = {}
@@ -200,10 +225,18 @@ class _Work:
                 cons = [s.get("destination")]
             res = _case_results(s, case_id)
             self.streams[sid] = {
-                "id": sid, "label": s.get("label") or s.get("name") or sid, "name": s.get("name") or sid,
-                "kind": s.get("kind") or "internal", "from": prod[0] if prod else None, "to": list(cons),
-                "service": classify_service(res), "role": "process", "values": _values(res),
-                "members": [sid], "absorbed": [], "area": s.get("area"),
+                "id": sid,
+                "label": s.get("label") or s.get("name") or sid,
+                "name": s.get("name") or sid,
+                "kind": s.get("kind") or "internal",
+                "from": prod[0] if prod else None,
+                "to": list(cons),
+                "service": classify_service(res),
+                "role": "process",
+                "values": _values(res),
+                "members": [sid],
+                "absorbed": [],
+                "area": s.get("area"),
             }
             self.stream_order.append(sid)
         # unit port lists are authoritative for connectivity
@@ -217,15 +250,28 @@ class _Work:
                 st = self.streams.get(sid)
                 if st is not None and tag not in st["to"]:
                     st["to"].append(tag)
-        self.mapping = {"collapsed_equipment": {}, "merged_streams": {}, "grouped_feeds": {}, "grouped_products": {},
-                        "grouped_trains": {}}
+        self.mapping = {
+            "collapsed_equipment": {},
+            "merged_streams": {},
+            "grouped_feeds": {},
+            "grouped_products": {},
+            "grouped_trains": {},
+        }
 
     # -- connectivity helpers
     def inlets(self, tag):
-        return [sid for sid in self.stream_order if sid in self.streams and tag in self.streams[sid]["to"]]
+        return [
+            sid
+            for sid in self.stream_order
+            if sid in self.streams and tag in self.streams[sid]["to"]
+        ]
 
     def outlets(self, tag):
-        return [sid for sid in self.stream_order if sid in self.streams and self.streams[sid]["from"] == tag]
+        return [
+            sid
+            for sid in self.stream_order
+            if sid in self.streams and self.streams[sid]["from"] == tag
+        ]
 
     def drop_stream(self, sid):
         self.streams.pop(sid, None)
@@ -243,17 +289,28 @@ class _Work:
         s_in, s_out = self.streams[ins[0]], self.streams[outs[0]]
         if not s_out["to"] and s_out["kind"] != "product":
             return False
-        s_in["to"] = [t for t in s_in["to"] if t != tag] + [t for t in s_out["to"] if t not in s_in["to"]]
+        s_in["to"] = [t for t in s_in["to"] if t != tag] + [
+            t for t in s_out["to"] if t not in s_in["to"]
+        ]
         s_in["absorbed"].append(tag)
-        s_in.setdefault("chain", []).extend([s_out["id"]] + list(s_out.get("chain") or []))
+        s_in.setdefault("chain", []).extend(
+            [s_out["id"]] + list(s_out.get("chain") or [])
+        )
         if not s_out["to"]:
             s_in["kind"] = "product"
             s_in["label"] = s_out["label"]
         if role:
             s_in["role"] = role
-        self.mapping["collapsed_equipment"][tag] = {"into_stream": s_in["id"], "reason": reason,
-                                                     "removed_stream": s_out["id"], "category": self.units[tag]["category"]}
-        self.mapping["merged_streams"][s_out["id"]] = {"into": s_in["id"], "reason": reason}
+        self.mapping["collapsed_equipment"][tag] = {
+            "into_stream": s_in["id"],
+            "reason": reason,
+            "removed_stream": s_out["id"],
+            "category": self.units[tag]["category"],
+        }
+        self.mapping["merged_streams"][s_out["id"]] = {
+            "into": s_in["id"],
+            "reason": reason,
+        }
         self.drop_stream(s_out["id"])
         self.drop_unit(tag)
         return True
@@ -270,22 +327,43 @@ def _collapse(work, kinds):
                 s_out = work.streams[outs[0]]
                 for sid in ins:
                     s_in = work.streams[sid]
-                    s_in["to"] = [t for t in s_in["to"] if t != tag] + [t for t in s_out["to"] if t not in s_in["to"]]
+                    s_in["to"] = [t for t in s_in["to"] if t != tag] + [
+                        t for t in s_out["to"] if t not in s_in["to"]
+                    ]
                     s_in["role"] = "recycle"
                     s_in["absorbed"].append(tag)
-                    s_in.setdefault("chain", []).extend([s_out["id"]] + list(s_out.get("chain") or []))
-                work.mapping["collapsed_equipment"][tag] = {"into_stream": ins[0], "reason": REDUCTIONS["recycle"],
-                                                            "removed_stream": s_out["id"], "category": "recycle"}
-                work.mapping["merged_streams"][s_out["id"]] = {"into": ins[0], "reason": REDUCTIONS["recycle"]}
+                    s_in.setdefault("chain", []).extend(
+                        [s_out["id"]] + list(s_out.get("chain") or [])
+                    )
+                work.mapping["collapsed_equipment"][tag] = {
+                    "into_stream": ins[0],
+                    "reason": REDUCTIONS["recycle"],
+                    "removed_stream": s_out["id"],
+                    "category": "recycle",
+                }
+                work.mapping["merged_streams"][s_out["id"]] = {
+                    "into": ins[0],
+                    "reason": REDUCTIONS["recycle"],
+                }
                 work.drop_stream(s_out["id"])
                 work.drop_unit(tag)
         elif u["category"] == "valve" and "valve_inline" in kinds:
             ins, outs = work.inlets(tag), work.outlets(tag)
-            if len(ins) == 1 and len(outs) == 1 and work.streams[outs[0]]["to"] and work.streams[ins[0]]["from"]:
+            if (
+                len(ins) == 1
+                and len(outs) == 1
+                and work.streams[outs[0]]["to"]
+                and work.streams[ins[0]]["from"]
+            ):
                 work.bypass(tag, REDUCTIONS["valve_inline"])
         elif u["category"] == "pipe" and "pipe_inline" in kinds:
             ins, outs = work.inlets(tag), work.outlets(tag)
-            if len(ins) == 1 and len(outs) == 1 and work.streams[outs[0]]["to"] and work.streams[ins[0]]["from"]:
+            if (
+                len(ins) == 1
+                and len(outs) == 1
+                and work.streams[outs[0]]["to"]
+                and work.streams[ins[0]]["from"]
+            ):
                 work.bypass(tag, REDUCTIONS["pipe_inline"])
 
 
@@ -299,17 +377,37 @@ def _group_boundaries(work, min_count):
             for sid in feeds:
                 members.extend(work.streams[sid]["members"])
             items = [work.streams[sid] for sid in feeds]
-            label = "%d feeds (%s ... %s)" % (len(feeds), items[0]["label"], items[-1]["label"])
-            new = {"id": gid, "label": label, "name": label, "kind": "feed", "from": None, "to": [tag],
-                   "service": _dominant_service(items), "role": "process", "values": _sum_values([s["values"] for s in items]),
-                   "members": members, "absorbed": [], "area": work.units[tag]["area"], "grouped": True,
-                   "group_labels": [s["label"] for s in items]}
+            label = "%d feeds (%s ... %s)" % (
+                len(feeds),
+                items[0]["label"],
+                items[-1]["label"],
+            )
+            new = {
+                "id": gid,
+                "label": label,
+                "name": label,
+                "kind": "feed",
+                "from": None,
+                "to": [tag],
+                "service": _dominant_service(items),
+                "role": "process",
+                "values": _sum_values([s["values"] for s in items]),
+                "members": members,
+                "absorbed": [],
+                "area": work.units[tag]["area"],
+                "grouped": True,
+                "group_labels": [s["label"] for s in items],
+            }
             first = work.stream_order.index(feeds[0])
             for sid in feeds:
                 work.drop_stream(sid)
             work.streams[gid] = new
             work.stream_order.insert(first, gid)
-            work.mapping["grouped_feeds"][gid] = {"unit": tag, "streams": feeds, "count": len(feeds)}
+            work.mapping["grouped_feeds"][gid] = {
+                "unit": tag,
+                "streams": feeds,
+                "count": len(feeds),
+            }
         prods = [sid for sid in work.outlets(tag) if not work.streams[sid]["to"]]
         if len(prods) >= min_count:
             gid = "GP-%s" % _safe_id(tag)
@@ -317,17 +415,37 @@ def _group_boundaries(work, min_count):
             members = []
             for sid in prods:
                 members.extend(work.streams[sid]["members"])
-            label = "%d products (%s ... %s)" % (len(prods), items[0]["label"], items[-1]["label"])
-            new = {"id": gid, "label": label, "name": label, "kind": "product", "from": tag, "to": [],
-                   "service": _dominant_service(items), "role": "process", "values": _sum_values([s["values"] for s in items]),
-                   "members": members, "absorbed": [], "area": work.units[tag]["area"], "grouped": True,
-                   "group_labels": [s["label"] for s in items]}
+            label = "%d products (%s ... %s)" % (
+                len(prods),
+                items[0]["label"],
+                items[-1]["label"],
+            )
+            new = {
+                "id": gid,
+                "label": label,
+                "name": label,
+                "kind": "product",
+                "from": tag,
+                "to": [],
+                "service": _dominant_service(items),
+                "role": "process",
+                "values": _sum_values([s["values"] for s in items]),
+                "members": members,
+                "absorbed": [],
+                "area": work.units[tag]["area"],
+                "grouped": True,
+                "group_labels": [s["label"] for s in items],
+            }
             first = work.stream_order.index(prods[0])
             for sid in prods:
                 work.drop_stream(sid)
             work.streams[gid] = new
             work.stream_order.insert(first, gid)
-            work.mapping["grouped_products"][gid] = {"unit": tag, "streams": prods, "count": len(prods)}
+            work.mapping["grouped_products"][gid] = {
+                "unit": tag,
+                "streams": prods,
+                "count": len(prods),
+            }
 
 
 def _dominant_service(items):
@@ -353,14 +471,20 @@ def _sections(work, data, cfg):
     for name, tags in raw:
         members = [t for t in tags if t in work.units and t not in assigned]
         assigned.update(members)
-        sections.append({"model_area": name, "name": labels.get(name, name), "members": members})
+        sections.append(
+            {"model_area": name, "name": labels.get(name, name), "members": members}
+        )
     for tag in work.unit_order:
         if tag in assigned:
             continue
         area = work.units[tag]["area"]
         tgt = next((s for s in sections if s["model_area"] == area), None)
         if tgt is None:
-            tgt = {"model_area": area or "unassigned", "name": labels.get(area, area or "unassigned"), "members": []}
+            tgt = {
+                "model_area": area or "unassigned",
+                "name": labels.get(area, area or "unassigned"),
+                "members": [],
+            }
             sections.append(tgt)
         tgt["members"].append(tag)
         assigned.add(tag)
@@ -368,7 +492,9 @@ def _sections(work, data, cfg):
     order = cfg.get("section_order")
     if order:
         rank = {n: i for i, n in enumerate(order)}
-        sections.sort(key=lambda s: (rank.get(s["name"], rank.get(s["model_area"], len(rank))),))
+        sections.sort(
+            key=lambda s: (rank.get(s["name"], rank.get(s["model_area"], len(rank))),)
+        )
     for i, s in enumerate(sections):
         s["id"] = _sec_id(i)
         base, train = _detect_train(s["name"], cfg["train_pattern"])
@@ -380,10 +506,16 @@ def _sections(work, data, cfg):
 
 
 def _train_signature(work, members):
-    cats = sorted((work.units[t]["category"], work.units[t]["java_class"]) for t in members)
+    cats = sorted(
+        (work.units[t]["category"], work.units[t]["java_class"]) for t in members
+    )
     mset = set(members)
-    internal = sum(1 for sid in work.stream_order
-                   if work.streams[sid]["from"] in mset and any(t in mset for t in work.streams[sid]["to"]))
+    internal = sum(
+        1
+        for sid in work.stream_order
+        if work.streams[sid]["from"] in mset
+        and any(t in mset for t in work.streams[sid]["to"])
+    )
     return tuple(cats), internal
 
 
@@ -453,14 +585,32 @@ def _group_trains(work, sections):
                     nt = pairs.get(t, t)
                     if nt not in new_to:
                         new_to.append(nt)
-                twin = next((x for x in work.stream_order if x != sid and work.streams[x]["from"] == new_from
-                             and sorted(work.streams[x]["to"]) == sorted(new_to)), None)
+                twin = next(
+                    (
+                        x
+                        for x in work.stream_order
+                        if x != sid
+                        and work.streams[x]["from"] == new_from
+                        and sorted(work.streams[x]["to"]) == sorted(new_to)
+                    ),
+                    None,
+                )
                 if twin is not None:
                     tw = work.streams[twin]
-                    tw["members"].extend(m for m in st["members"] if m not in tw["members"])
-                    tw["values"] = _sum_values([tw["values"], st["values"]]) if tw.get("values") and st.get("values") else tw["values"]
+                    tw["members"].extend(
+                        m for m in st["members"] if m not in tw["members"]
+                    )
+                    tw["values"] = (
+                        _sum_values([tw["values"], st["values"]])
+                        if tw.get("values") and st.get("values")
+                        else tw["values"]
+                    )
                     tw["grouped"] = True
-                    work.mapping["merged_streams"][sid] = {"into": twin, "reason": "parallel identical train %s grouped" % other["train"]}
+                    work.mapping["merged_streams"][sid] = {
+                        "into": twin,
+                        "reason": "parallel identical train %s grouped"
+                        % other["train"],
+                    }
                     work.drop_stream(sid)
                 else:
                     st["from"], st["to"] = new_from, new_to
@@ -469,16 +619,28 @@ def _group_trains(work, sections):
                 work.units[rep_tag]["members"].append(t)
                 work.drop_unit(t)
             removed.append(other["id"])
-            work.mapping["grouped_trains"][other["id"]] = {"represented_by": rep["id"], "train": other["train"],
-                                                            "pairs": {b: a for b, a in pairs.items() if b in other["members"]}}
+            work.mapping["grouped_trains"][other["id"]] = {
+                "represented_by": rep["id"],
+                "train": other["train"],
+                "pairs": {b: a for b, a in pairs.items() if b in other["members"]},
+            }
         for t in rep_order:
             n = len(work.units[t]["members"])
             if n > 1:
                 work.units[t]["represents"] = {"count": n, "trains": trains}
         rep["grouped_trains"] = trains
-        rep["represents"] = {"count": len(secs), "trains": trains, "sections": [s["id"] for s in secs],
-                             "model_areas": [s["model_area"] for s in secs]}
-        rep["name"] = "%s - %d identical trains (%s), train %s shown" % (base, len(secs), "/".join(trains), rep["train"])
+        rep["represents"] = {
+            "count": len(secs),
+            "trains": trains,
+            "sections": [s["id"] for s in secs],
+            "model_areas": [s["model_area"] for s in secs],
+        }
+        rep["name"] = "%s - %d identical trains (%s), train %s shown" % (
+            base,
+            len(secs),
+            "/".join(trains),
+            rep["train"],
+        )
     return [s for s in sections if s["id"] not in removed]
 
 
@@ -498,7 +660,9 @@ def _pick_annotations(work, sections, cfg, section_of):
         if not st["values"]:
             continue
         boundary = st["from"] is None or not st["to"]
-        cross = st["from"] is not None and any(section_of.get(t) != section_of.get(st["from"]) for t in st["to"])
+        cross = st["from"] is not None and any(
+            section_of.get(t) != section_of.get(st["from"]) for t in st["to"]
+        )
         main = bool(st.get("main"))
         if level == "presentation":
             take = boundary
@@ -546,7 +710,11 @@ def build_graph(data, case_id=None, config=None, source_path=None):
             section_of[t] = s["id"]
     sections = [s for s in sections if s["members"]]
     # main path flag
-    flows = [st["values"].get("mass_kg_h") for st in work.streams.values() if st["values"].get("mass_kg_h")]
+    flows = [
+        st["values"].get("mass_kg_h")
+        for st in work.streams.values()
+        if st["values"].get("mass_kg_h")
+    ]
     fmax = max(flows) if flows else 0.0
     for st in work.streams.values():
         m = st["values"].get("mass_kg_h")
@@ -554,41 +722,95 @@ def build_graph(data, case_id=None, config=None, source_path=None):
     equipment = []
     for tag in work.unit_order:
         u = work.units[tag]
-        equipment.append({
-            "id": tag, "label": u["label"], "category": u["category"], "java_class": u["java_class"],
-            "section": section_of.get(tag), "ports": {"in": work.inlets(tag), "out": work.outlets(tag)},
-            "values": u["values"], "design": u["design"], "members": u["members"], "represents": u["represents"],
-        })
+        equipment.append(
+            {
+                "id": tag,
+                "label": u["label"],
+                "category": u["category"],
+                "java_class": u["java_class"],
+                "section": section_of.get(tag),
+                "ports": {"in": work.inlets(tag), "out": work.outlets(tag)},
+                "values": u["values"],
+                "design": u["design"],
+                "members": u["members"],
+                "represents": u["represents"],
+            }
+        )
     streams = []
     boundaries = []
     for sid in work.stream_order:
         st = work.streams[sid]
-        rec = {k: st[k] for k in ("id", "label", "name", "kind", "from", "to", "service", "role", "values", "members",
-                                  "absorbed", "main")}
+        rec = {
+            k: st[k]
+            for k in (
+                "id",
+                "label",
+                "name",
+                "kind",
+                "from",
+                "to",
+                "service",
+                "role",
+                "values",
+                "members",
+                "absorbed",
+                "main",
+            )
+        }
         rec["chain"] = list(st.get("chain") or [])
         rec["grouped"] = bool(st.get("grouped"))
         if st.get("group_labels"):
             rec["group_labels"] = st["group_labels"]
         rec["section_from"] = section_of.get(st["from"]) if st["from"] else None
-        rec["sections_to"] = sorted({section_of[t] for t in st["to"] if t in section_of})
+        rec["sections_to"] = sorted(
+            {section_of[t] for t in st["to"] if t in section_of}
+        )
         streams.append(rec)
         if st["from"] is None and st["to"]:
-            boundaries.append({"stream": sid, "kind": "feed", "label": st["label"], "service": st["service"],
-                               "section": section_of.get(st["to"][0]), "unit": st["to"][0]})
+            boundaries.append(
+                {
+                    "stream": sid,
+                    "kind": "feed",
+                    "label": st["label"],
+                    "service": st["service"],
+                    "section": section_of.get(st["to"][0]),
+                    "unit": st["to"][0],
+                }
+            )
         elif st["from"] is not None and not st["to"]:
-            boundaries.append({"stream": sid, "kind": "product", "label": st["label"], "service": st["service"],
-                               "section": section_of.get(st["from"]), "unit": st["from"]})
+            boundaries.append(
+                {
+                    "stream": sid,
+                    "kind": "product",
+                    "label": st["label"],
+                    "service": st["service"],
+                    "section": section_of.get(st["from"]),
+                    "unit": st["from"],
+                }
+            )
     annotate = _pick_annotations(work, sections, cfg, section_of)
     meta = data.get("meta") or {}
     summary = _summary(work, boundaries)
     graph = {
         "schema": SCHEMA,
-        "source": {"data_schema": data.get("schema"), "model_name": meta.get("model_name"), "data_file": meta.get("data_file"),
-                   "generated_utc": meta.get("generated_utc"), "neqsim_version": meta.get("neqsim_version"),
-                   "eos": meta.get("eos"), "path": source_path,
-                   "standard_conditions": meta.get("standard_conditions") or {"t_c": 15.0, "p_bara": 1.01325}},
-        "case": {"id": case_id, "label": case.get("label") or case_id, "all_cases": ids},
-        "provenance": "every value in this graph is results[%r] of the source data set; no design ratings" % case_id,
+        "source": {
+            "data_schema": data.get("schema"),
+            "model_name": meta.get("model_name"),
+            "data_file": meta.get("data_file"),
+            "generated_utc": meta.get("generated_utc"),
+            "neqsim_version": meta.get("neqsim_version"),
+            "eos": meta.get("eos"),
+            "path": source_path,
+            "standard_conditions": meta.get("standard_conditions")
+            or {"t_c": 15.0, "p_bara": 1.01325},
+        },
+        "case": {
+            "id": case_id,
+            "label": case.get("label") or case_id,
+            "all_cases": ids,
+        },
+        "provenance": "every value in this graph is results[%r] of the source data set; no design ratings"
+        % case_id,
         "level": cfg["level"],
         "config": cfg,
         "sections": sections,
@@ -599,9 +821,15 @@ def build_graph(data, case_id=None, config=None, source_path=None):
         "summary": summary,
         "display": {"annotate": annotate},
     }
-    graph["counts"] = {"equipment": len(equipment), "streams": len(streams), "sections": len(sections),
-                       "source_equipment": len([e for e in data.get("equipment", []) if e.get("category") != "logic"]),
-                       "source_streams": len(data.get("streams", []))}
+    graph["counts"] = {
+        "equipment": len(equipment),
+        "streams": len(streams),
+        "sections": len(sections),
+        "source_equipment": len(
+            [e for e in data.get("equipment", []) if e.get("category") != "logic"]
+        ),
+        "source_streams": len(data.get("streams", [])),
+    }
     return graph
 
 
@@ -611,18 +839,46 @@ def _summary(work, boundaries):
 
     def mass(items):
         vals = [work.streams[b["stream"]]["values"].get("mass_kg_h") for b in items]
-        return sum(v for v in vals if v is not None) if any(v is not None for v in vals) else None
+        return (
+            sum(v for v in vals if v is not None)
+            if any(v is not None for v in vals)
+            else None
+        )
 
-    power = sum(u["values"].get("power_kw") or 0.0 for u in work.units.values()
-                if u["category"] in ("compressor", "pump") and u["values"].get("power_kw") is not None)
-    heat = sum(u["values"].get("duty_kw") or 0.0 for u in work.units.values()
-               if u["category"] in ("heater",) and u["values"].get("duty_kw") is not None)
-    cool = sum(u["values"].get("duty_kw") or 0.0 for u in work.units.values()
-               if u["category"] in ("cooler",) and u["values"].get("duty_kw") is not None)
-    return {"feed_mass_kg_h": mass(feeds), "product_mass_kg_h": mass(prods), "n_feeds": len(feeds), "n_products": len(prods),
-            "shaft_power_kw": power, "heating_kw": heat, "cooling_kw": cool,
-            "products": [{"stream": b["stream"], "label": b["label"], "service": b["service"],
-                          "mass_kg_h": work.streams[b["stream"]]["values"].get("mass_kg_h")} for b in prods]}
+    power = sum(
+        u["values"].get("power_kw") or 0.0
+        for u in work.units.values()
+        if u["category"] in ("compressor", "pump")
+        and u["values"].get("power_kw") is not None
+    )
+    heat = sum(
+        u["values"].get("duty_kw") or 0.0
+        for u in work.units.values()
+        if u["category"] in ("heater",) and u["values"].get("duty_kw") is not None
+    )
+    cool = sum(
+        u["values"].get("duty_kw") or 0.0
+        for u in work.units.values()
+        if u["category"] in ("cooler",) and u["values"].get("duty_kw") is not None
+    )
+    return {
+        "feed_mass_kg_h": mass(feeds),
+        "product_mass_kg_h": mass(prods),
+        "n_feeds": len(feeds),
+        "n_products": len(prods),
+        "shaft_power_kw": power,
+        "heating_kw": heat,
+        "cooling_kw": cool,
+        "products": [
+            {
+                "stream": b["stream"],
+                "label": b["label"],
+                "service": b["service"],
+                "mass_kg_h": work.streams[b["stream"]]["values"].get("mass_kg_h"),
+            }
+            for b in prods
+        ],
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -644,7 +900,9 @@ def check_graph(graph, data=None):
     eq = set(eq_ids)
     for s in graph["streams"]:
         if s["from"] is not None and s["from"] not in eq:
-            problems.append("stream %s: producer %s is not drawn" % (s["id"], s["from"]))
+            problems.append(
+                "stream %s: producer %s is not drawn" % (s["id"], s["from"])
+            )
         for t in s["to"]:
             if t not in eq:
                 problems.append("stream %s: consumer %s is not drawn" % (s["id"], t))
@@ -654,15 +912,19 @@ def check_graph(graph, data=None):
     for sec in graph["sections"]:
         for t in sec["members"]:
             if t in sec_of:
-                problems.append("unit %s is in sections %s and %s" % (t, sec_of[t], sec["id"]))
+                problems.append(
+                    "unit %s is in sections %s and %s" % (t, sec_of[t], sec["id"])
+                )
             sec_of[t] = sec["id"]
     for t in eq_ids:
         if t not in sec_of:
             problems.append("unit %s has no section" % t)
     for e in graph["equipment"]:
         if e.get("represents") and len(e["members"]) != e["represents"]["count"]:
-            problems.append("grouped unit %s: members (%d) do not match represented count (%d)"
-                            % (e["id"], len(e["members"]), e["represents"]["count"]))
+            problems.append(
+                "grouped unit %s: members (%d) do not match represented count (%d)"
+                % (e["id"], len(e["members"]), e["represents"]["count"])
+            )
     if data is not None:
         covered = set()
         for e in graph["equipment"]:
@@ -670,13 +932,18 @@ def check_graph(graph, data=None):
         covered.update(graph["mapping"]["collapsed_equipment"])
         for e in data.get("equipment", []):
             if e.get("category") != "logic" and str(e.get("tag")) not in covered:
-                problems.append("source unit %s is neither drawn, grouped nor recorded as collapsed" % e.get("tag"))
+                problems.append(
+                    "source unit %s is neither drawn, grouped nor recorded as collapsed"
+                    % e.get("tag")
+                )
         s_cov = set()
         for s in graph["streams"]:
             s_cov.update(s["members"])
             s_cov.update(s.get("chain") or [])
         s_cov.update(graph["mapping"]["merged_streams"])
-        for g in list(graph["mapping"]["grouped_feeds"].values()) + list(graph["mapping"]["grouped_products"].values()):
+        for g in list(graph["mapping"]["grouped_feeds"].values()) + list(
+            graph["mapping"]["grouped_products"].values()
+        ):
             s_cov.update(g["streams"])
         for s in data.get("streams", []):
             if str(s.get("id")) not in s_cov:
@@ -718,18 +985,37 @@ def merge_sections(graph, groups):
             s = by_id[i]
             members.extend(s["members"])
             names.append(s["name"].split(" - ")[0])
-            areas.extend((s.get("represents") or {}).get("model_areas") or s.get("model_areas") or [s.get("model_area")])
+            areas.extend(
+                (s.get("represents") or {}).get("model_areas")
+                or s.get("model_areas")
+                or [s.get("model_area")]
+            )
             origin.extend(s.get("merged_from") or [i])
             used.add(i)
             remap[i] = first["id"]
-        new_sections.append({"id": first["id"], "name": " + ".join(names), "model_area": first.get("model_area"), "members": members,
-                             "train_group": None, "train": None, "grouped_trains": None, "represents": None,
-                             "merged_from": origin, "model_areas": [a for a in areas if a]})
+        new_sections.append(
+            {
+                "id": first["id"],
+                "name": " + ".join(names),
+                "model_area": first.get("model_area"),
+                "members": members,
+                "train_group": None,
+                "train": None,
+                "grouped_trains": None,
+                "represents": None,
+                "merged_from": origin,
+                "model_areas": [a for a in areas if a],
+            }
+        )
     for s in g["sections"]:
         if s["id"] not in used:
             new_sections.append(s)
     order = {s["id"]: k for k, s in enumerate(graph["sections"])}
-    new_sections.sort(key=lambda s: min(order.get(i, 10 ** 6) for i in (s.get("merged_from") or [s["id"]] + [s["id"]])))
+    new_sections.sort(
+        key=lambda s: min(
+            order.get(i, 10**6) for i in (s.get("merged_from") or [s["id"]] + [s["id"]])
+        )
+    )
     g["sections"] = new_sections
     sec_of = {}
     for s in new_sections:
@@ -743,7 +1029,9 @@ def merge_sections(graph, groups):
     for b in g["boundaries"]:
         b["section"] = sec_of.get(b["unit"])
     g["counts"]["sections"] = len(new_sections)
-    g.setdefault("mapping", {})["merged_sections"] = {s["id"]: s["merged_from"] for s in new_sections if s.get("merged_from")}
+    g.setdefault("mapping", {})["merged_sections"] = {
+        s["id"]: s["merged_from"] for s in new_sections if s.get("merged_from")
+    }
     return g
 
 
@@ -755,7 +1043,11 @@ def section_pair_weights(graph):
         for b in st.get("sections_to") or []:
             if a and b and a != b:
                 key = tuple(sorted((a, b)))
-                w[key] = w.get(key, 0.0) + ((st.get("values") or {}).get("mass_kg_h") or 0.0) + 1.0
+                w[key] = (
+                    w.get(key, 0.0)
+                    + ((st.get("values") or {}).get("mass_kg_h") or 0.0)
+                    + 1.0
+                )
     return w
 
 
@@ -784,23 +1076,53 @@ def subgraph(graph, section_id):
             st["label"] = "%s (from %s)" % (st["label"], src_name)
             st["from"], st["section_from"] = None, None
         if f_in and len(cons) < len(st["to"]):
-            outs = sorted({names.get(s, s) for s in st.get("sections_to", []) if s != section_id})
-            st["label"] = "%s (to %s)" % (st["label"], ", ".join(outs) if outs else "other section")
+            outs = sorted(
+                {names.get(s, s) for s in st.get("sections_to", []) if s != section_id}
+            )
+            st["label"] = "%s (to %s)" % (
+                st["label"],
+                ", ".join(outs) if outs else "other section",
+            )
         st["to"] = cons
         st["sections_to"] = [section_id] if cons else []
         streams.append(st)
         if st["from"] is None and cons:
-            boundaries.append({"stream": st["id"], "kind": "feed", "label": st["label"], "service": st["service"],
-                               "section": section_id, "unit": cons[0]})
+            boundaries.append(
+                {
+                    "stream": st["id"],
+                    "kind": "feed",
+                    "label": st["label"],
+                    "service": st["service"],
+                    "section": section_id,
+                    "unit": cons[0],
+                }
+            )
         elif st["from"] is not None and not cons:
-            boundaries.append({"stream": st["id"], "kind": "product", "label": st["label"], "service": st["service"],
-                               "section": section_id, "unit": st["from"]})
+            boundaries.append(
+                {
+                    "stream": st["id"],
+                    "kind": "product",
+                    "label": st["label"],
+                    "service": st["service"],
+                    "section": section_id,
+                    "unit": st["from"],
+                }
+            )
     g["streams"] = streams
     g["boundaries"] = boundaries
     for e in g["equipment"]:
-        e["ports"] = {"in": [s["id"] for s in streams if e["id"] in s["to"]], "out": [s["id"] for s in streams if s["from"] == e["id"]]}
-    g["display"] = {"annotate": [s["id"] for s in streams if s["id"] in set(graph["display"]["annotate"])]}
-    g["counts"] = dict(graph["counts"], equipment=len(g["equipment"]), streams=len(streams), sections=1)
+        e["ports"] = {
+            "in": [s["id"] for s in streams if e["id"] in s["to"]],
+            "out": [s["id"] for s in streams if s["from"] == e["id"]],
+        }
+    g["display"] = {
+        "annotate": [
+            s["id"] for s in streams if s["id"] in set(graph["display"]["annotate"])
+        ]
+    }
+    g["counts"] = dict(
+        graph["counts"], equipment=len(g["equipment"]), streams=len(streams), sections=1
+    )
     g["subgraph_of"] = section_id
     return g
 
@@ -811,9 +1133,13 @@ def subgraph(graph, section_id):
 BAND_IDS = ("gas", "oil", "water")
 BAND_LABELS = {"gas": "GAS", "oil": "OIL", "water": "WATER"}
 _BAND_WORDS = {
-    "gas": re.compile(r"\b(gas|compress\w*|fuel|flare|injection gas|lift)\b", re.I),
-    "water": re.compile(r"\b(water|aqueous|brine|pw)\b", re.I),
-    "oil": re.compile(r"\b(oil|condensate|crude|export oil|stabili[sz]\w*|liquid)\b", re.I),
+    "gas": re.compile(
+        r"\b(gas|compress\w*|fuel|flare|injection gas|lift)\b", re.IGNORECASE
+    ),
+    "water": re.compile(r"\b(water|aqueous|brine|pw)\b", re.IGNORECASE),
+    "oil": re.compile(
+        r"\b(oil|condensate|crude|export oil|stabili[sz]\w*|liquid)\b", re.IGNORECASE
+    ),
 }
 
 
@@ -824,11 +1150,16 @@ def bands_config(value):
     if value is True:
         return {}
     if not isinstance(value, dict):
-        raise ValueError("bands must be true or a mapping {gas|oil|water: [section names]}")
+        raise ValueError(
+            "bands must be true or a mapping {gas|oil|water: [section names]}"
+        )
     bad = [k for k in value if k not in BAND_IDS]
     if bad:
         raise ValueError("unknown band(s) %s (use %s)" % (bad, list(BAND_IDS)))
-    return {k: [str(n) for n in (v if isinstance(v, (list, tuple)) else [v])] for k, v in value.items()}
+    return {
+        k: [str(n) for n in (v if isinstance(v, (list, tuple)) else [v])]
+        for k, v in value.items()
+    }
 
 
 def assign_bands(graph, spec=True):
@@ -858,7 +1189,11 @@ def assign_bands(graph, spec=True):
     out = {}
     for sec in graph["sections"]:
         sid = sec["id"]
-        keys = {str(sec.get("id")).lower(), str(sec.get("name")).lower(), str(sec.get("model_area")).lower()}
+        keys = {
+            str(sec.get("id")).lower(),
+            str(sec.get("name")).lower(),
+            str(sec.get("model_area")).lower(),
+        }
         keys.update(str(a).lower() for a in (sec.get("model_areas") or []))
         hit = next((explicit[k] for k in keys if k in explicit), None)
         if hit:
@@ -866,7 +1201,12 @@ def assign_bands(graph, spec=True):
             continue
         members = set(sec["members"])
         eqs = eq_by_sec.get(sid, [])
-        mine = [s for s in graph["streams"] if s["from"] in members or (s["from"] is None and any(t in members for t in s["to"]))]
+        mine = [
+            s
+            for s in graph["streams"]
+            if s["from"] in members
+            or (s["from"] is None and any(t in members for t in s["to"]))
+        ]
         tally = {"gas": 0, "oil": 0, "water": 0}
         for s in mine:
             if s["service"] in tally:
@@ -878,7 +1218,9 @@ def assign_bands(graph, spec=True):
         for e in eqs:
             if e["category"] != "separator":
                 continue
-            outs = {sidx[i]["service"] for i in e["ports"]["out"] if i in sidx} & set(tally)
+            outs = {sidx[i]["service"] for i in e["ports"]["out"] if i in sidx} & set(
+                tally
+            )
             ins = {sidx[i]["service"] for i in e["ports"]["in"] if i in sidx}
             if len(outs) >= 2 and ins - {"gas", "oil", "water"}:
                 inlet_sep = True
@@ -890,7 +1232,11 @@ def assign_bands(graph, spec=True):
         if total and tally[top] * 2 > total:
             out[sid] = top
             continue
-        text = " ".join([str(sec.get("name"))] + [str(e["label"]) for e in eqs] + [str(s["label"]) for s in mine])
+        text = " ".join(
+            [str(sec.get("name"))]
+            + [str(e["label"]) for e in eqs]
+            + [str(s["label"]) for s in mine]
+        )
         words = {b: len(rx.findall(text)) for b, rx in _BAND_WORDS.items()}
         best = max(BAND_IDS, key=lambda b: (words[b], b == "oil"))
         out[sid] = best if words[best] else "oil"

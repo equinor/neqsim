@@ -16,7 +16,7 @@ import csv
 import pathlib
 
 import chemicals
-import thermo.unifac as unifac
+from thermo import unifac
 
 DATA = pathlib.Path("src/main/resources/data")
 
@@ -69,7 +69,10 @@ def load_neqsim_table(filename):
 def comp_cas():
     """Return {component name: CAS} from COMP.csv."""
     with (DATA / "COMP.csv").open(encoding="utf-8", newline="") as handle:
-        return {row["NAME"].strip(): (row["CASnumber"] or "").strip() for row in csv.DictReader(handle)}
+        return {
+            row["NAME"].strip(): (row["CASnumber"] or "").strip()
+            for row in csv.DictReader(handle)
+        }
 
 
 def inchi_key(cas):
@@ -94,7 +97,8 @@ def describe(assignment, names):
     if not assignment:
         return "<none>"
     return ", ".join(
-        "%s x%d" % (names.get(sub, "sec" + sub), count) for sub, count in sorted(assignment.items(), key=lambda kv: int(kv[0]))
+        "%s x%d" % (names.get(sub, "sec" + sub), count)
+        for sub, count in sorted(assignment.items(), key=lambda kv: int(kv[0]))
     )
 
 
@@ -111,7 +115,10 @@ no_reference = []
 not_comparable = []
 
 for component, assignment in sorted(neqsim.items()):
-    if any(sub in NEQSIM_ONLY_SUBGROUPS and sub not in CYCLIC_TO_ALIPHATIC for sub in assignment):
+    if any(
+        sub in NEQSIM_ONLY_SUBGROUPS and sub not in CYCLIC_TO_ALIPHATIC
+        for sub in assignment
+    ):
         not_comparable.append(component)
         continue
     cas = cas_of.get(component)

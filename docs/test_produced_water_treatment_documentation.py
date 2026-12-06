@@ -1,25 +1,21 @@
 """Source-linked contracts for the produced-water treatment guide."""
 
-from pathlib import Path
 import re
 import unittest
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/process/equipment/water_treatment.md"
 AUDIT = ROOT / "docs/BROKEN_API_AUDIT_REPORT.md"
 TRAIN_SOURCE = (
-    ROOT
-    / "src/main/java/neqsim/process/equipment/watertreatment/"
+    ROOT / "src/main/java/neqsim/process/equipment/watertreatment/"
     "ProducedWaterTreatmentTrain.java"
 )
 SEPARATOR_SOURCE = (
-    ROOT
-    / "src/main/java/neqsim/process/equipment/separator/ThreePhaseSeparator.java"
+    ROOT / "src/main/java/neqsim/process/equipment/separator/ThreePhaseSeparator.java"
 )
 JAVA_TEST = (
-    ROOT
-    / "src/test/java/neqsim/process/equipment/watertreatment/"
+    ROOT / "src/test/java/neqsim/process/equipment/watertreatment/"
     "ProducedWaterTreatmentTrainTest.java"
 )
 
@@ -38,9 +34,7 @@ class ProducedWaterTreatmentDocumentationTest(unittest.TestCase):
     def test_front_matter_and_heading_contract(self):
         self.assertTrue(self.guide.startswith("---\ntitle:"))
         body = self.guide.split("---", 2)[2]
-        body_without_fences = re.sub(
-            r"```.*?```", "", body, flags=re.DOTALL
-        )
+        body_without_fences = re.sub(r"```.*?```", "", body, flags=re.DOTALL)
         self.assertNotRegex(body_without_fences, r"(?m)^# ")
 
     def test_treatment_train_examples_use_current_result_contract(self):

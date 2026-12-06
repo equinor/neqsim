@@ -1,10 +1,9 @@
 """Contracts for PVT, flow-assurance, and standards documentation."""
 
-from pathlib import Path
 import re
 import unittest
+from pathlib import Path
 from urllib.parse import unquote, urlsplit
-
 
 DOCS = Path(__file__).resolve().parent
 SCOPE_PAGES = (
@@ -60,19 +59,16 @@ E300_READER = (
     / "src/main/java/neqsim/thermo/util/readwrite/EclipseFluidReadWrite.java"
 )
 E300_READER_TEST = (
-    DOCS.parent
-    / "src/test/java/neqsim/thermo/util/readwrite/"
+    DOCS.parent / "src/test/java/neqsim/thermo/util/readwrite/"
     "EclipseFluidReadWriteTest.java"
 )
 EROSION_GUIDE = DOCS / "pvtsimulation/flowassurance/erosion_prediction.md"
 EROSION_SOURCE = (
-    DOCS.parent
-    / "src/main/java/neqsim/pvtsimulation/flowassurance/"
+    DOCS.parent / "src/main/java/neqsim/pvtsimulation/flowassurance/"
     "ErosionPredictionCalculator.java"
 )
 EROSION_TEST = (
-    DOCS.parent
-    / "src/test/java/neqsim/pvtsimulation/flowassurance/"
+    DOCS.parent / "src/test/java/neqsim/pvtsimulation/flowassurance/"
     "ErosionPredictionCalculatorTest.java"
 )
 
@@ -99,7 +95,9 @@ def metadata_value(metadata, name):
 
 def parse_front_matter(source):
     """Return title, description, and body from one Markdown page."""
-    match = re.match(r"\A---\n(?P<metadata>.*?)\n---\n(?P<body>.*)\Z", source, re.DOTALL)
+    match = re.match(
+        r"\A---\n(?P<metadata>.*?)\n---\n(?P<body>.*)\Z", source, re.DOTALL
+    )
     if match is None:
         raise AssertionError("Missing Jekyll front matter")
     metadata = match.group("metadata")
@@ -193,8 +191,8 @@ class PvtFlowAssuranceStandardsDocumentationContractTest(unittest.TestCase):
         self.assertIn("PvtSimulationDocumentationTest", section)
 
         workflow_markers = (
-            'new SystemSrkEos(373.15, 300.0)',
-            'setReservoirConditions(300.0, 100.0)',
+            "new SystemSrkEos(373.15, 300.0)",
+            "setReservoirConditions(300.0, 100.0)",
             'addSeparatorStage(50.0, 40.0, "HP separator")',
             'addSeparatorStage(10.0, 30.0, "LP separator")',
             "addStockTankStage()",
@@ -204,7 +202,7 @@ class PvtFlowAssuranceStandardsDocumentationContractTest(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, section)
                 # The exact-source gate embeds these markers in Java string literals.
-                self.assertIn(marker.replace('"', r'\"'), java_test)
+                self.assertIn(marker.replace('"', r"\""), java_test)
 
         regression_markers = (
             "assertEquals(3, stages.size())",

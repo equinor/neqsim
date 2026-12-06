@@ -13,14 +13,13 @@ import itertools
 import json
 import math
 import os
-from pathlib import Path
 import platform
 import shutil
 import statistics
-import subprocess
 import struct
+import subprocess
 import time
-
+from pathlib import Path
 
 COMPONENT = Path("neqsim/thermo/component/ComponentGENRTLmodifiedHV.class")
 HARNESS = "neqsim.thermo.mixingrule.HuronVidalClonePerformanceBenchmark"
@@ -48,10 +47,25 @@ def artifact_fingerprint(entries):
 
 def validate_resume(previous, current):
     """Reject incomplete identity metadata or a changed scientific/runtime matrix."""
-    keys = ("protocol_version", "base_sha", "component_class_sha256", "component_class_versions",
-            "harness_class_sha256", "classpath_sha256", "java", "matrix", "forks", "warmup_batches",
-            "measurement_batches", "cpu_affinity", "jvm_options", "phase_iterations", "flash_iterations",
-            "platform", "host_sha256")
+    keys = (
+        "protocol_version",
+        "base_sha",
+        "component_class_sha256",
+        "component_class_versions",
+        "harness_class_sha256",
+        "classpath_sha256",
+        "java",
+        "matrix",
+        "forks",
+        "warmup_batches",
+        "measurement_batches",
+        "cpu_affinity",
+        "jvm_options",
+        "phase_iterations",
+        "flash_iterations",
+        "platform",
+        "host_sha256",
+    )
     for key in keys:
         if key not in previous or previous[key] != current[key]:
             raise ValueError(f"Cannot resume changed or missing input: {key}")
@@ -59,14 +73,26 @@ def validate_resume(previous, current):
 
 def receipt_key(row):
     """Return the unique fork/scenario/arm identity of a JVM receipt."""
-    return (str(row["fork"]), row["eos"], str(row["components"]), row["operation"],
-            str(row["init"]), row["arm"])
+    return (
+        str(row["fork"]),
+        row["eos"],
+        str(row["components"]),
+        row["operation"],
+        str(row["init"]),
+        row["arm"],
+    )
 
 
-def validate_receipts(summaries, rounds, cells, forks, measurement_batches, complete=False):
+def validate_receipts(
+    summaries, rounds, cells, forks, measurement_batches, complete=False
+):
     """Require unique matrix members and complete, uniquely numbered rounds for every receipt."""
-    expected = {(str(fork), eos, str(size), operation, str(init), arm)
-                for fork in range(forks) for eos, size, operation, init in cells for arm in ARMS}
+    expected = {
+        (str(fork), eos, str(size), operation, str(init), arm)
+        for fork in range(forks)
+        for eos, size, operation, init in cells
+        for arm in ARMS
+    }
     keys = [receipt_key(row) for row in summaries]
     if len(keys) != len(set(keys)) or not set(keys).issubset(expected):
         raise ValueError("Duplicate or out-of-matrix JVM receipt")
@@ -115,34 +141,65 @@ def main():
     parser.add_argument("--dependencies", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--base-sha", required=True)
-    parser.add_argument("--resume", action="store_true", help="Resume only complete, input-matched JVM receipts")
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Resume only complete, input-matched JVM receipts",
+    )
     parser.add_argument("--cpu", type=int)
     parser.add_argument("--forks", type=int, default=3)
     parser.add_argument("--warmups", type=int, default=30)
     parser.add_argument("--rounds", type=int, default=10)
-    parser.add_argument("--eos", nargs="+", choices=["SRK", "PR"], default=["SRK", "PR"])
-    parser.add_argument("--components", nargs="+", type=int, choices=[4, 20], default=[4, 20])
-    parser.add_argument("--operations", nargs="+", choices=["phase", "flash"], default=["phase", "flash"])
-    parser.add_argument("--initializations", nargs="+", type=int, choices=[1, 3], default=[1, 3])
+    parser.add_argument(
+        "--eos", nargs="+", choices=["SRK", "PR"], default=["SRK", "PR"]
+    )
+    parser.add_argument(
+        "--components", nargs="+", type=int, choices=[4, 20], default=[4, 20]
+    )
+    parser.add_argument(
+        "--operations",
+        nargs="+",
+        choices=["phase", "flash"],
+        default=["phase", "flash"],
+    )
+    parser.add_argument(
+        "--initializations", nargs="+", type=int, choices=[1, 3], default=[1, 3]
+    )
     args = parser.parse_args()
     if args.forks < 2 or args.warmups < 1 or args.rounds < 2:
-        parser.error("Require multiple independent forks, positive warmup and multiple rounds")
+        parser.error(
+            "Require multiple independent forks, positive warmup and multiple rounds"
+        )
     for selection in (args.eos, args.components, args.operations, args.initializations):
         if len(selection) != len(set(selection)):
             parser.error("Matrix selectors must not contain duplicates")
-    cells = list(itertools.product(args.eos, args.components, args.operations, args.initializations))
+    cells = list(
+        itertools.product(
+            args.eos, args.components, args.operations, args.initializations
+        )
+    )
     project = args.project.resolve()
     variants = {key: getattr(args, key).resolve() for key in ("baseline", "candidate")}
     inputs = {key: digest(path / COMPONENT) for key, path in variants.items()}
-    versions = {key: struct.unpack(">H", (path / COMPONENT).read_bytes()[6:8])[0] for key, path in variants.items()}
+    versions = {
+        key: struct.unpack(">H", (path / COMPONENT).read_bytes()[6:8])[0]
+        for key, path in variants.items()
+    }
     if len(set(versions.values())) != 1:
-        parser.error("Baseline and candidate class-file versions differ; rebuild with identical compiler options")
+        parser.error(
+            "Baseline and candidate class-file versions differ; rebuild with identical compiler options"
+        )
     dependencies = args.dependencies.read_text(encoding="utf-8").strip()
     dependency_entries = dependencies.split(os.pathsep)
     if any(not entry for entry in dependency_entries):
         parser.error("Dependency classpath must contain explicit nonempty entries")
-    artifacts = [variants["baseline"], variants["candidate"], project / "target/classes",
-                 project / "target/test-classes", *dependency_entries]
+    artifacts = [
+        variants["baseline"],
+        variants["candidate"],
+        project / "target/classes",
+        project / "target/test-classes",
+        *dependency_entries,
+    ]
     java = shutil.which("java")
     if not java:
         parser.error("java must already be installed")
@@ -163,18 +220,22 @@ def main():
         "host_sha256": hashlib.sha256(platform.node().encode("utf-8")).hexdigest(),
         "cpu_affinity": args.cpu,
         "affinity_is_exclusive": False,
-        "java": subprocess.run([java, "-version"], capture_output=True, text=True, check=True).stderr,
+        "java": subprocess.run(
+            [java, "-version"], capture_output=True, text=True, check=True
+        ).stderr,
         "jvm_options": ["-Xms512m", "-Xmx512m", "-Xbatch"],
         "component_class_sha256": inputs,
         "component_class_versions": versions,
-        "harness_class_sha256": digest(project / "target/test-classes" / Path(HARNESS.replace(".", "/") + ".class")),
+        "harness_class_sha256": digest(
+            project / "target/test-classes" / Path(HARNESS.replace(".", "/") + ".class")
+        ),
         "forks": args.forks,
         "warmup_batches": args.warmups,
         "measurement_batches": args.rounds,
         "phase_iterations": {"4": 2000, "20": 200},
         "flash_iterations": {"4": 20, "20": 4},
         "notes": "Same harness and remaining classes; control uses the exact baseline component binary. "
-                 "One EOS/scenario per JVM. Host isolation is not asserted. Different mixing rules can do different solver work.",
+        "One EOS/scenario per JVM. Host isolation is not asserted. Different mixing rules can do different solver work.",
     }
     if args.resume:
         previous = json.loads((output / "environment.json").read_text(encoding="utf-8"))
@@ -183,18 +244,28 @@ def main():
         validate_resume(previous, environment)
         environment = previous
         environment.pop("utc_finished", None)
-    (output / "environment.json").write_text(json.dumps(environment, indent=2) + "\n", encoding="utf-8")
+    (output / "environment.json").write_text(
+        json.dumps(environment, indent=2) + "\n", encoding="utf-8"
+    )
     combined = read_csv(output / "rounds.csv") if args.resume else []
     states = read_csv(output / "states.csv") if args.resume else []
     reference_states = {}
     for row in states:
-        key = (row["eos"], row["components"], row["operation"], row["init"], row["rule"])
+        key = (
+            row["eos"],
+            row["components"],
+            row["operation"],
+            row["init"],
+            row["rule"],
+        )
         reference_states.setdefault(key, []).append(row)
     summaries = read_csv(output / "forks.csv") if args.resume else []
     validate_receipts(summaries, combined, cells, args.forks, args.rounds)
     completed = {receipt_key(row) for row in summaries}
-    completed_labels = {f"f{fork}-{eos}-{size}-{operation}-i{init}-{arm}"
-                        for fork, eos, size, operation, init, arm in completed}
+    completed_labels = {
+        f"f{fork}-{eos}-{size}-{operation}-i{init}-{arm}"
+        for fork, eos, size, operation, init, arm in completed
+    }
     combined = [row for row in combined if row["sample"] in completed_labels]
     for fork in range(args.forks):
         for eos, size, operation, init in (cells if fork % 2 == 0 else reversed(cells)):
@@ -208,57 +279,120 @@ def main():
                     continue
                 variant = "candidate" if arm == "candidate" else "baseline"
                 if digest(variants[variant] / COMPONENT) != inputs[variant]:
-                    raise RuntimeError("Input component binary changed during measurement")
+                    raise RuntimeError(
+                        "Input component binary changed during measurement"
+                    )
                 label = f"f{fork}-{eos}-{size}-{operation}-i{init}-{arm}"
                 report = output / (label + ".csv")
                 if args.resume:
                     for partial in (report, Path(str(report) + ".states.csv")):
                         if partial.exists():
                             partial.unlink()
-                classpath = os.pathsep.join([str(variants[variant]), str(project / "target/classes"),
-                                            str(project / "target/test-classes"), dependencies])
-                iterations = (2000 if size == 4 else 200) if operation == "phase" else (20 if size == 4 else 4)
-                command = prefix + [java, "-Xms512m", "-Xmx512m", "-Xbatch", "-cp", classpath, HARNESS, label,
-                                    str(report), eos, str(size), operation, str(init), str(rule),
-                                    str(args.warmups), str(args.rounds), str(iterations)]
+                classpath = os.pathsep.join(
+                    [
+                        str(variants[variant]),
+                        str(project / "target/classes"),
+                        str(project / "target/test-classes"),
+                        dependencies,
+                    ]
+                )
+                iterations = (
+                    (2000 if size == 4 else 200)
+                    if operation == "phase"
+                    else (20 if size == 4 else 4)
+                )
+                command = prefix + [
+                    java,
+                    "-Xms512m",
+                    "-Xmx512m",
+                    "-Xbatch",
+                    "-cp",
+                    classpath,
+                    HARNESS,
+                    label,
+                    str(report),
+                    eos,
+                    str(size),
+                    operation,
+                    str(init),
+                    str(rule),
+                    str(args.warmups),
+                    str(args.rounds),
+                    str(iterations),
+                ]
                 with (output / (label + ".log")).open("w", encoding="utf-8") as log:
-                    subprocess.run(command, cwd=project, stdout=log, stderr=log, check=True, timeout=600)
+                    subprocess.run(
+                        command,
+                        cwd=project,
+                        stdout=log,
+                        stderr=log,
+                        check=True,
+                        timeout=600,
+                    )
                 rows = read_csv(report)
                 if len(rows) != args.rounds:
                     raise ValueError("Incomplete measurement rounds")
                 for row in rows:
-                    for quantity in ("ns_per_op", "checksum", "max_balance", "max_logfugacity"):
+                    for quantity in (
+                        "ns_per_op",
+                        "checksum",
+                        "max_balance",
+                        "max_logfugacity",
+                    ):
                         if not math.isfinite(float(row[quantity])):
                             raise ValueError(f"Non-finite {quantity}: {label}")
-                    if float(row["max_balance"]) > 1e-10 or float(row["max_logfugacity"]) > 1e-8:
+                    if (
+                        float(row["max_balance"]) > 1e-10
+                        or float(row["max_logfugacity"]) > 1e-8
+                    ):
                         raise ValueError(f"Equilibrium residual failure: {label}")
                     combined.append({"fork": fork, "arm": arm, **row})
                 state_rows = read_csv(Path(str(report) + ".states.csv"))
-                normalized = [{key: value for key, value in row.items() if key != "sample"} for row in state_rows]
+                normalized = [
+                    {key: value for key, value in row.items() if key != "sample"}
+                    for row in state_rows
+                ]
                 key = (eos, str(size), operation, str(init), str(rule))
                 if key in reference_states and normalized != reference_states[key]:
                     raise ValueError(f"Final state changed between arms/forks: {label}")
                 if key not in reference_states:
                     reference_states[key] = normalized
                     states.extend(normalized)
-                summary = {"fork": fork, "arm": arm, "eos": eos, "components": size,
-                           "operation": operation, "init": init, "rule": rule,
-                           "median_ns_per_op": statistics.median(float(row["ns_per_op"]) for row in rows),
-                           "min_ns_per_op": min(float(row["ns_per_op"]) for row in rows),
-                           "max_ns_per_op": max(float(row["ns_per_op"]) for row in rows)}
+                summary = {
+                    "fork": fork,
+                    "arm": arm,
+                    "eos": eos,
+                    "components": size,
+                    "operation": operation,
+                    "init": init,
+                    "rule": rule,
+                    "median_ns_per_op": statistics.median(
+                        float(row["ns_per_op"]) for row in rows
+                    ),
+                    "min_ns_per_op": min(float(row["ns_per_op"]) for row in rows),
+                    "max_ns_per_op": max(float(row["ns_per_op"]) for row in rows),
+                }
                 summaries.append(summary)
                 write_csv(output / "rounds.csv", combined)
                 write_csv(output / "states.csv", states)
                 write_csv(output / "forks.csv", summaries)
                 print(json.dumps(summary), flush=True)
-    validate_receipts(summaries, combined, cells, args.forks, args.rounds, complete=True)
+    validate_receipts(
+        summaries, combined, cells, args.forks, args.rounds, complete=True
+    )
     if artifact_fingerprint(artifacts) != environment["classpath_sha256"]:
-        raise RuntimeError("Classpath artifacts changed during measurement; completion rejected")
+        raise RuntimeError(
+            "Classpath artifacts changed during measurement; completion rejected"
+        )
     environment["utc_finished"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     environment["jvms"] = len(summaries)
     environment["state_groups"] = len(reference_states)
-    environment["state_equality"] = "Exact CSV equality for all baseline/candidate/control forks within each EOS/size/scenario/init/rule"
-    (output / "environment.json").write_text(json.dumps(environment, indent=2) + "\n", encoding="utf-8")
+    environment["state_equality"] = (
+        "Exact CSV equality for all baseline/candidate/control forks within each EOS/size/scenario/init/rule"
+    )
+    (output / "environment.json").write_text(
+        json.dumps(environment, indent=2) + "\n", encoding="utf-8"
+    )
 
 
 if __name__ == "__main__":

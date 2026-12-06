@@ -34,7 +34,6 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import List, Tuple
 
 REQUIRED_KEYS = ["key_results", "validation", "approach", "conclusions"]
 RECOMMENDED_KEYS = [
@@ -51,34 +50,55 @@ RECOMMENDED_KEYS = [
 
 #: Phrases that mean the task tuned a fluid model to measured PVT data.
 PVT_TUNING_HINTS = (
-    "tuned to pvt", "tuned to the pvt", "tune to pvt", "fluid symphony", "pvt tuning", "eos tuning",
-    "tuned the eos", "split factor", "regression against measured pvt", "kij tuning",
+    "tuned to pvt",
+    "tuned to the pvt",
+    "tune to pvt",
+    "fluid symphony",
+    "pvt tuning",
+    "eos tuning",
+    "tuned the eos",
+    "split factor",
+    "regression against measured pvt",
+    "kij tuning",
 )
 
 #: Words that mean the task assesses overpressure, relief or a pressure-limiting barrier. Word-bounded
 #: matching; a task counts as an overpressure study when at least OVERPRESSURE_MIN_HINTS distinct hints appear.
 OVERPRESSURE_HINTS = (
-    r"overpressure", r"overtrykk", r"\bpsv\b", r"\bpzv\b", r"relief", r"avlast", r"hipps", r"pahh",
-    r"choke[- ]collapse", r"choke[- ]kollaps", r"inadvertent valve opening", r"\bivo\b", r"blocked outlet",
+    r"overpressure",
+    r"overtrykk",
+    r"\bpsv\b",
+    r"\bpzv\b",
+    r"relief",
+    r"avlast",
+    r"hipps",
+    r"pahh",
+    r"choke[- ]collapse",
+    r"choke[- ]kollaps",
+    r"inadvertent valve opening",
+    r"\bivo\b",
+    r"blocked outlet",
     r"blokkert utl",
 )
 OVERPRESSURE_MIN_HINTS = 4
 
 
-def _validate_pvt_tuning_quality(block) -> Tuple[List[str], List[str]]:
+def _validate_pvt_tuning_quality(block) -> tuple[list[str], list[str]]:
     """Validate the pvt_tuning_quality block (the fluid-tuning reporting standard).
 
     Required content: a before/after error for every experiment type used, the tuned parameters with their
     bounds and an at-bound flag, and the samples or data left out of the tuning with the reason.
     Returns (errors, warnings).
     """
-    errors: List[str] = []
-    warnings: List[str] = []
+    errors: list[str] = []
+    warnings: list[str] = []
     if not isinstance(block, dict):
         return ["pvt_tuning_quality: must be a JSON object"], warnings
     exps = block.get("experiments")
     if not isinstance(exps, list) or not exps:
-        warnings.append("pvt_tuning_quality.experiments: add one row per sample and experiment type with before/after error")
+        warnings.append(
+            "pvt_tuning_quality.experiments: add one row per sample and experiment type with before/after error"
+        )
     else:
         for i, e in enumerate(exps):
             if not isinstance(e, dict):
@@ -86,10 +106,14 @@ def _validate_pvt_tuning_quality(block) -> Tuple[List[str], List[str]]:
                 continue
             for need in ("sample", "type", "metric", "before", "after"):
                 if need not in e:
-                    warnings.append(f"pvt_tuning_quality.experiments[{i}].{need}: missing field")
+                    warnings.append(
+                        f"pvt_tuning_quality.experiments[{i}].{need}: missing field"
+                    )
     params = block.get("parameters")
     if not isinstance(params, list) or not params:
-        warnings.append("pvt_tuning_quality.parameters: list the tuned parameters with initial, tuned, lower, upper and at_bound")
+        warnings.append(
+            "pvt_tuning_quality.parameters: list the tuned parameters with initial, tuned, lower, upper and at_bound"
+        )
     else:
         for i, p in enumerate(params):
             if not isinstance(p, dict):
@@ -97,11 +121,17 @@ def _validate_pvt_tuning_quality(block) -> Tuple[List[str], List[str]]:
                 continue
             for need in ("name", "tuned", "lower", "upper", "at_bound"):
                 if need not in p:
-                    warnings.append(f"pvt_tuning_quality.parameters[{i}].{need}: missing field")
+                    warnings.append(
+                        f"pvt_tuning_quality.parameters[{i}].{need}: missing field"
+                    )
     if "exclusions" not in block:
-        warnings.append("pvt_tuning_quality.exclusions: list excluded samples/data with reasons (use [] when none)")
+        warnings.append(
+            "pvt_tuning_quality.exclusions: list excluded samples/data with reasons (use [] when none)"
+        )
     if not block.get("figures"):
-        warnings.append("pvt_tuning_quality.figures: add the parity/curve figure files of the tuning")
+        warnings.append(
+            "pvt_tuning_quality.figures: add the parity/curve figure files of the tuning"
+        )
     return errors, warnings
 
 
@@ -114,7 +144,9 @@ def _mentions_overpressure_study(results: dict) -> bool:
     Returns:
         True for a substantial overpressure, relief or pressure-limiting-barrier study
     """
-    parts = [str(results.get(k, "")) for k in ("task_statement", "approach", "conclusions")]
+    parts = [
+        str(results.get(k, "")) for k in ("task_statement", "approach", "conclusions")
+    ]
     kr = results.get("key_results")
     if isinstance(kr, dict):
         parts.extend(str(k) for k in kr)
@@ -123,7 +155,7 @@ def _mentions_overpressure_study(results: dict) -> bool:
     return hits >= OVERPRESSURE_MIN_HINTS
 
 
-def _first_present(block: dict, names: Tuple[str, ...]):
+def _first_present(block: dict, names: tuple[str, ...]):
     """Return the first non-empty value among the alias keys, else None."""
     for name in names:
         val = block.get(name)
@@ -132,7 +164,7 @@ def _first_present(block: dict, names: Tuple[str, ...]):
     return None
 
 
-def _validate_existing_wells_comparison(block) -> Tuple[List[str], List[str]]:
+def _validate_existing_wells_comparison(block) -> tuple[list[str], list[str]]:
     """Validate the existing_wells_comparison block of an overpressure study.
 
     The block records the comparison of a new well/source with the existing or previous wells and inputs to the
@@ -145,33 +177,51 @@ def _validate_existing_wells_comparison(block) -> Tuple[List[str], List[str]]:
     Returns:
         (errors, warnings)
     """
-    errors: List[str] = []
-    warnings: List[str] = []
+    errors: list[str] = []
+    warnings: list[str] = []
     if not isinstance(block, dict):
         return ["existing_wells_comparison: must be a JSON object"], warnings
     if "not_applicable" in block:
         if not str(block.get("not_applicable") or "").strip():
-            warnings.append("existing_wells_comparison.not_applicable: give the reason (e.g. no existing producers on the receiving system)")
+            warnings.append(
+                "existing_wells_comparison.not_applicable: give the reason (e.g. no existing producers on the receiving system)"
+            )
         return errors, warnings
     if not _first_present(block, ("existing_inputs", "wells")):
-        warnings.append("existing_wells_comparison.existing_inputs: list the existing/previous wells or inputs to the receiving separator/header "
-                        "(riser/inlet pressure, SIWHP, rates, choke dP)")
+        warnings.append(
+            "existing_wells_comparison.existing_inputs: list the existing/previous wells or inputs to the receiving separator/header "
+            "(riser/inlet pressure, SIWHP, rates, choke dP)"
+        )
     if not _first_present(block, ("relief_basis", "doc_basis")):
-        warnings.append("existing_wells_comparison.relief_basis: state what the PSV/relief basis was sized for (or that it is not documented)")
+        warnings.append(
+            "existing_wells_comparison.relief_basis: state what the PSV/relief basis was sized for (or that it is not documented)"
+        )
     if not _first_present(block, ("ratios",)):
-        warnings.append("existing_wells_comparison.ratios: give the ratio new versus historical source pressure (and rate/choke dP)")
+        warnings.append(
+            "existing_wells_comparison.ratios: give the ratio new versus historical source pressure (and rate/choke dP)"
+        )
     if not _first_present(block, ("relief_effect", "model_cases")):
-        warnings.append("existing_wells_comparison.relief_effect: give the effect on the failed-open / choke-collapse relief load at the historical pressures")
+        warnings.append(
+            "existing_wells_comparison.relief_effect: give the effect on the failed-open / choke-collapse relief load at the historical pressures"
+        )
     blocked = block.get("blocked_outlet")
     if not isinstance(blocked, dict):
-        warnings.append("existing_wells_comparison.blocked_outlet: add the blocked-outlet check as a function of current inflow (object with governs, statement, inflow_cases)")
+        warnings.append(
+            "existing_wells_comparison.blocked_outlet: add the blocked-outlet check as a function of current inflow (object with governs, statement, inflow_cases)"
+        )
     else:
         if "governs" not in blocked:
-            warnings.append("existing_wells_comparison.blocked_outlet.governs: state explicitly whether blocked outlet governs the PSV case")
+            warnings.append(
+                "existing_wells_comparison.blocked_outlet.governs: state explicitly whether blocked outlet governs the PSV case"
+            )
         if not str(blocked.get("statement") or "").strip():
-            warnings.append("existing_wells_comparison.blocked_outlet.statement: add the verdict with the caveats (lower production today, stationary estimate)")
+            warnings.append(
+                "existing_wells_comparison.blocked_outlet.statement: add the verdict with the caveats (lower production today, stationary estimate)"
+            )
         if not blocked.get("inflow_cases"):
-            warnings.append("existing_wells_comparison.blocked_outlet.inflow_cases: give margins for current (not design) inflow, forecast and design inflow")
+            warnings.append(
+                "existing_wells_comparison.blocked_outlet.inflow_cases: give margins for current (not design) inflow, forecast and design inflow"
+            )
     return errors, warnings
 
 
@@ -186,7 +236,7 @@ def _rows_of(block, key: str) -> list:
     return []
 
 
-def _validate_scenario_cv_blocks(results: dict) -> Tuple[List[str], List[str]]:
+def _validate_scenario_cv_blocks(results: dict) -> tuple[list[str], list[str]]:
     """Validate scenario_register, valve_cv_inputs and cv_sensitivity of an overpressure / failed-open study.
 
     A reviewer must see which scenario each relief rate belongs to (study status, valve states, limiting mechanism,
@@ -200,14 +250,37 @@ def _validate_scenario_cv_blocks(results: dict) -> Tuple[List[str], List[str]]:
     Returns:
         (errors, warnings)
     """
-    errors: List[str] = []
-    warnings: List[str] = []
+    errors: list[str] = []
+    warnings: list[str] = []
     specs = (
-        ("scenario_register", "scenarios", (("study_status", "status"), ("valves", "valve_states"), ("limit", "limiting_mechanism"), ("governing", "governs")),
-         "one row per scenario with study status (calculated / simple estimate / qualitative), valve states, limiting mechanism, relief result and governing yes/no"),
-        ("valve_cv_inputs", "inputs", (("element", "valve", "tag"), ("value",), ("source",), ("grade", "quality")),
-         "every flow-limiting valve and PSV with installed Cv or capacity, source (document, revision, page or ASSUMED) and quality grade"),
-        ("cv_sensitivity", None, (), "relief rate, time to set pressure and peak pressure against installed Cv for failed-open and for blocked outlet"),
+        (
+            "scenario_register",
+            "scenarios",
+            (
+                ("study_status", "status"),
+                ("valves", "valve_states"),
+                ("limit", "limiting_mechanism"),
+                ("governing", "governs"),
+            ),
+            "one row per scenario with study status (calculated / simple estimate / qualitative), valve states, limiting mechanism, relief result and governing yes/no",
+        ),
+        (
+            "valve_cv_inputs",
+            "inputs",
+            (
+                ("element", "valve", "tag"),
+                ("value",),
+                ("source",),
+                ("grade", "quality"),
+            ),
+            "every flow-limiting valve and PSV with installed Cv or capacity, source (document, revision, page or ASSUMED) and quality grade",
+        ),
+        (
+            "cv_sensitivity",
+            None,
+            (),
+            "relief rate, time to set pressure and peak pressure against installed Cv for failed-open and for blocked outlet",
+        ),
     )
     for key, rows_key, fields, hint in specs:
         block = results.get(key)
@@ -229,33 +302,49 @@ def _validate_scenario_cv_blocks(results: dict) -> Tuple[List[str], List[str]]:
                 errors.append("cv_sensitivity: must be a JSON object")
                 continue
             if not _first_present(block, ("ivo_cc", "failed_open", "ivocc")):
-                warnings.append("cv_sensitivity.ivo_cc: add the failed-open (IVO/choke collapse) sensitivity against choke Cv, PV Cv and source pressure")
+                warnings.append(
+                    "cv_sensitivity.ivo_cc: add the failed-open (IVO/choke collapse) sensitivity against choke Cv, PV Cv and source pressure"
+                )
             if not _first_present(block, ("blocked_outlet", "blocked")):
-                warnings.append("cv_sensitivity.blocked_outlet: add the blocked-outlet sensitivity (source cap against choke Cv at the actual dP)")
+                warnings.append(
+                    "cv_sensitivity.blocked_outlet: add the blocked-outlet sensitivity (source cap against choke Cv at the actual dP)"
+                )
             if not _first_present(block, ("findings", "statement")):
-                warnings.append("cv_sensitivity.findings: state what the relief rate depends on and what it does not")
+                warnings.append(
+                    "cv_sensitivity.findings: state what the relief rate depends on and what it does not"
+                )
             continue
         rows = _rows_of(block, rows_key)
         if not rows:
             warnings.append(f"{key}.{rows_key}: list the rows ({hint})")
             continue
         for names in fields:
-            if not any(isinstance(r, dict) and any(r.get(n) for n in names) for r in rows):
+            if not any(
+                isinstance(r, dict) and any(r.get(n) for n in names) for r in rows
+            ):
                 warnings.append(f"{key}.{rows_key}: no row gives {'/'.join(names)}")
             else:
-                missing = [i for i, r in enumerate(rows) if isinstance(r, dict) and not any(r.get(n) for n in names)]
+                missing = [
+                    i
+                    for i, r in enumerate(rows)
+                    if isinstance(r, dict) and not any(r.get(n) for n in names)
+                ]
                 if len(missing) > len(rows) // 2:
-                    warnings.append(f"{key}.{rows_key}: most rows lack {'/'.join(names)} (rows {missing[:5]}...)")
+                    warnings.append(
+                        f"{key}.{rows_key}: most rows lack {'/'.join(names)} (rows {missing[:5]}...)"
+                    )
     return errors, warnings
 
 
 def _mentions_pvt_tuning(results: dict) -> bool:
-    text = " ".join(str(results.get(k, "")) for k in ("approach", "conclusions", "objective", "task_statement")).lower()
+    text = " ".join(
+        str(results.get(k, ""))
+        for k in ("approach", "conclusions", "objective", "task_statement")
+    ).lower()
     return any(h in text for h in PVT_TUNING_HINTS)
 
 
-
-def _validate_benchmark(bench) -> List[str]:
+def _validate_benchmark(bench) -> list[str]:
     """Validate the benchmark_validation block. Returns a list of error strings.
 
     Accepts a list of benchmark entries, or a dict that either is a single
@@ -264,7 +353,7 @@ def _validate_benchmark(bench) -> List[str]:
     only structural (type) problems are treated as errors so a screening task
     with a lightweight benchmark is not blocked.
     """
-    errors: List[str] = []
+    errors: list[str] = []
     if isinstance(bench, list):
         entries = bench
     elif isinstance(bench, dict):
@@ -294,10 +383,10 @@ def _validate_benchmark(bench) -> List[str]:
     return errors
 
 
-def validate(results: dict) -> Tuple[List[str], List[str]]:
+def validate(results: dict) -> tuple[list[str], list[str]]:
     """Return (errors, warnings) for a parsed results.json dict."""
-    errors: List[str] = []
-    warnings: List[str] = []
+    errors: list[str] = []
+    warnings: list[str] = []
 
     if not isinstance(results, dict):
         errors.append("root: results.json must be a JSON object")
@@ -319,7 +408,9 @@ def validate(results: dict) -> Tuple[List[str], List[str]]:
             warnings.append("key_results: empty — add numerical outputs")
         else:
             for k, v in kr.items():
-                if isinstance(v, dict) and isinstance(v.get("value"), (int, float, str, bool)):
+                if isinstance(v, dict) and isinstance(
+                    v.get("value"), (int, float, str, bool)
+                ):
                     continue  # headline-marked entry: {"value": ..., "headline": true}
                 if not isinstance(v, (int, float, str, bool)):
                     warnings.append(
@@ -418,7 +509,9 @@ def validate(results: dict) -> Tuple[List[str], List[str]]:
         )
 
     # scenario_register, valve_cv_inputs, cv_sensitivity (mandatory reporting blocks for overpressure / failed-open studies)
-    if _mentions_overpressure_study(results) or any(k in results for k in ("scenario_register", "valve_cv_inputs", "cv_sensitivity")):
+    if _mentions_overpressure_study(results) or any(
+        k in results for k in ("scenario_register", "valve_cv_inputs", "cv_sensitivity")
+    ):
         e, w = _validate_scenario_cv_blocks(results)
         errors.extend(e)
         warnings.extend(w)
@@ -433,7 +526,13 @@ def validate(results: dict) -> Tuple[List[str], List[str]]:
                 if not isinstance(item, dict):
                     errors.append(f"figure_discussion[{i}]: must be an object")
                     continue
-                for need in ("figure", "observation", "mechanism", "implication", "recommendation"):
+                for need in (
+                    "figure",
+                    "observation",
+                    "mechanism",
+                    "implication",
+                    "recommendation",
+                ):
                     if need not in item:
                         warnings.append(f"figure_discussion[{i}].{need}: missing field")
 
@@ -461,7 +560,7 @@ _MULTI_NUMBER_CELL = re.compile(r"^\s*[-+]?\d+(\.\d+)?\s*(/|;|\|)\s*[-+]?\d")
 MAX_TABLE_COLUMNS = 9
 
 
-def _check_table_layout(results: dict) -> List[str]:
+def _check_table_layout(results: dict) -> list[str]:
     """Warn about tables that are hard to read: several numbers in one cell, or too many columns.
 
     A cell such as ``"12.3 / 4.5"`` hides two quantities in one place; give each quantity its own
@@ -473,7 +572,7 @@ def _check_table_layout(results: dict) -> List[str]:
     Returns:
         list of warning strings
     """
-    out: List[str] = []
+    out: list[str] = []
     tables = results.get("tables")
     if not isinstance(tables, list):
         return out
@@ -483,42 +582,46 @@ def _check_table_layout(results: dict) -> List[str]:
         title = str(tbl.get("title", i))[:50]
         headers = tbl.get("headers") or []
         if len(headers) > MAX_TABLE_COLUMNS:
-            out.append(f"tables[{i}] '{title}': {len(headers)} columns; split into tables of at most {MAX_TABLE_COLUMNS}")
+            out.append(
+                f"tables[{i}] '{title}': {len(headers)} columns; split into tables of at most {MAX_TABLE_COLUMNS}"
+            )
         bad = 0
         for row in tbl.get("rows") or []:
             for cell in row if isinstance(row, list) else []:
                 if isinstance(cell, str) and _MULTI_NUMBER_CELL.match(cell):
                     bad += 1
         if bad:
-            out.append(f"tables[{i}] '{title}': {bad} cell(s) hold several numbers (e.g. '12.3 / 4.5'); use one value per cell")
+            out.append(
+                f"tables[{i}] '{title}': {bad} cell(s) hold several numbers (e.g. '12.3 / 4.5'); use one value per cell"
+            )
     return out
 
 
-
-def _check_analytical_depth(results: dict) -> List[str]:
+def _check_analytical_depth(results: dict) -> list[str]:
     """Warn when a substantial study reports no analytical-depth moves."""
     present = [key for key in DEPTH_KEYS if results.get(key)]
     # A study with figure discussion, uncertainty or a risk register is past the
     # quick-answer scale, so depth is expected of it.
-    substantial = any(results.get(key) for key in
-                      ("figure_discussion", "uncertainty", "risk_evaluation"))
+    substantial = any(
+        results.get(key)
+        for key in ("figure_discussion", "uncertainty", "risk_evaluation")
+    )
     if not substantial or len(present) >= DEPTH_MIN_MOVES:
         return []
     missing = ", ".join(key for key in DEPTH_KEYS if key not in present)
     return [
-        "analytical depth: only {}/{} depth moves reported "
-        "(add at least {}). Missing: {}".format(
-            len(present), len(DEPTH_KEYS), DEPTH_MIN_MOVES, missing)
+        f"analytical depth: only {len(present)}/{len(DEPTH_KEYS)} depth moves reported "
+        f"(add at least {DEPTH_MIN_MOVES}). Missing: {missing}"
     ]
 
 
-def check_capability_assessment(task_folder: Path) -> List[str]:
+def check_capability_assessment(task_folder: Path) -> list[str]:
     """Return warning list if capability_assessment.md is missing or empty.
 
     Mandatory for Standard/Comprehensive tasks; the validator emits a warning
     rather than an error so Quick tasks are not blocked.
     """
-    warnings: List[str] = []
+    warnings: list[str] = []
     cap = task_folder / "step1_scope_and_research" / "capability_assessment.md"
     if not cap.exists():
         warnings.append(
@@ -550,7 +653,7 @@ def check_capability_assessment(task_folder: Path) -> List[str]:
         if empty_agent_table and not agent_plan.exists():
             warnings.append(
                 f"{task_folder.name}: capability_assessment.md §4b/§4c agent + workflow "
-                f"plan is empty — run `python devtools/agent_search.py \"<task>\" "
+                f'plan is empty — run `python devtools/agent_search.py "<task>" '
                 f"--json --out step1_scope_and_research/agent_plan.json` and record "
                 f"the selected agents/workflow"
             )
@@ -566,12 +669,12 @@ AGENT_INVOCATION_KINDS = ("subagent", "pattern", "skill-only")
 EVIDENCE_SOURCE_CUES: tuple = ()
 EVIDENCE_STATUS = ("used", "not_applicable", "no_access", "not_registered")
 EVIDENCE_AGENT_ALIASES: dict = {}
-_EVIDENCE_CUE_BLOCK = re.compile(r"```evidence-source-cues[ \t]*\n(.*?)```", re.S)
+_EVIDENCE_CUE_BLOCK = re.compile(r"```evidence-source-cues[ \t]*\n(.*?)```", re.DOTALL)
 
 
-def parse_evidence_cue_block(text: str) -> Tuple[List[Tuple[str, str]], dict]:
+def parse_evidence_cue_block(text: str) -> tuple[list[tuple[str, str]], dict]:
     """Parse ``agent :: regex`` and ``alias A = B`` lines from evidence-source-cues blocks."""
-    cues: List[Tuple[str, str]] = []
+    cues: list[tuple[str, str]] = []
     aliases: dict = {}
     for block in _EVIDENCE_CUE_BLOCK.findall(text):
         for line in block.splitlines():
@@ -589,15 +692,16 @@ def parse_evidence_cue_block(text: str) -> Tuple[List[Tuple[str, str]], dict]:
     return cues, aliases
 
 
-def load_evidence_source_cues() -> Tuple[List[Tuple[str, str]], dict]:
+def load_evidence_source_cues() -> tuple[list[tuple[str, str]], dict]:
     """Collect cues published by agents found in a checkout, ``~/.neqsim/agents`` or a plugin.
 
     Best-effort: without an agent catalog the check simply has no cues to apply.
     """
-    cues: List[Tuple[str, str]] = list(EVIDENCE_SOURCE_CUES)
+    cues: list[tuple[str, str]] = list(EVIDENCE_SOURCE_CUES)
     aliases: dict = dict(EVIDENCE_AGENT_ALIASES)
     try:
         import agent_search
+
         roots = agent_search._discover_roots(Path(__file__).resolve().parents[1], None)
     except Exception:  # noqa: BLE001 - discovery must never break validation
         return cues, aliases
@@ -619,7 +723,7 @@ def load_evidence_source_cues() -> Tuple[List[Tuple[str, str]], dict]:
     return cues, aliases
 
 
-def check_evidence_sources(task_folder: Path, results: dict) -> List[str]:
+def check_evidence_sources(task_folder: Path, results: dict) -> list[str]:
     """Warn when the task text cues a governed evidence agent that the plan does not account for.
 
     The 2026-10 audit of 156 tasks found Thelma applicable in 22 tasks and used in 2,
@@ -630,11 +734,14 @@ def check_evidence_sources(task_folder: Path, results: dict) -> List[str]:
     ``evidence_sources`` with any status (``not_applicable`` / ``no_access`` with a
     reason is a valid answer). Warning only.
     """
-    warnings: List[str] = []
+    warnings: list[str] = []
     if not _is_standard_or_comprehensive(results, task_folder):
         return warnings
     text = ""
-    for rel in ("user_input.md", os.path.join("step1_scope_and_research", "task_spec.md")):
+    for rel in (
+        "user_input.md",
+        os.path.join("step1_scope_and_research", "task_spec.md"),
+    ):
         f = task_folder / rel
         if f.exists():
             try:
@@ -648,13 +755,16 @@ def check_evidence_sources(task_folder: Path, results: dict) -> List[str]:
     accounted = set()
     for entry in (plan.get("agents_used") or []) + (plan.get("evidence_sources") or []):
         if isinstance(entry, dict):
-            accounted.add(str(entry.get("name") or entry.get("agent") or "").split(" ")[0])
+            accounted.add(
+                str(entry.get("name") or entry.get("agent") or "").split(" ")[0]
+            )
         elif isinstance(entry, str):
             accounted.add(entry.split(" ")[0])
     cues, aliases = load_evidence_source_cues()
     accounted |= {aliases[a] for a in list(accounted) if a in aliases}
     bad_status = [
-        str(e.get("agent")) for e in (plan.get("evidence_sources") or [])
+        str(e.get("agent"))
+        for e in (plan.get("evidence_sources") or [])
         if isinstance(e, dict) and e.get("status") not in EVIDENCE_STATUS
     ]
     if bad_status:
@@ -675,7 +785,7 @@ def check_evidence_sources(task_folder: Path, results: dict) -> List[str]:
     return warnings
 
 
-def check_agent_workflow_plan(task_folder: Path, results: dict) -> List[str]:
+def check_agent_workflow_plan(task_folder: Path, results: dict) -> list[str]:
     """Return warnings when a Standard/Comprehensive task did not record how agents were used.
 
     A 2026-10 audit of 269 solved tasks found an ``agent_workflow_plan`` in only
@@ -687,7 +797,7 @@ def check_agent_workflow_plan(task_folder: Path, results: dict) -> List[str]:
     and, for anything but ``subagent``, a ``reason``. Warning, not error, so
     Quick tasks are not blocked.
     """
-    warnings: List[str] = []
+    warnings: list[str] = []
     if not _is_standard_or_comprehensive(results, task_folder):
         return warnings
     plan = results.get("agent_workflow_plan")
@@ -723,7 +833,7 @@ def check_agent_workflow_plan(task_folder: Path, results: dict) -> List[str]:
     return warnings
 
 
-def check_tooling_improvements(task_folder: Path, results: dict) -> List[str]:
+def check_tooling_improvements(task_folder: Path, results: dict) -> list[str]:
     """Return warnings when the task did not record whether it improved the tooling.
 
     Every task is also a test of NeqSim, the agents and the skills. The record may
@@ -731,7 +841,7 @@ def check_tooling_improvements(task_folder: Path, results: dict) -> List[str]:
     record means the question was never asked. Warning, not error, so Quick tasks
     are not blocked.
     """
-    warnings: List[str] = []
+    warnings: list[str] = []
     doc = task_folder / "step1_scope_and_research" / "neqsim_improvements.md"
 
     declared = results.get("improvements")
@@ -755,7 +865,8 @@ def check_tooling_improvements(task_folder: Path, results: dict) -> List[str]:
         return warnings
 
     body_lines = [
-        line for line in text.splitlines()
+        line
+        for line in text.splitlines()
         if not line.lstrip().startswith("<!--")
         # the template tells the author which sentence to write; that instruction
         # line must not itself satisfy the check
@@ -764,8 +875,10 @@ def check_tooling_improvements(task_folder: Path, results: dict) -> List[str]:
     ]
     body = "\n".join(body_lines)
     lowered = body.lower()
-    said_none = ("no tooling gaps identified" in lowered
-                 or "no neqsim gaps identified" in lowered)
+    said_none = (
+        "no tooling gaps identified" in lowered
+        or "no neqsim gaps identified" in lowered
+    )
     # The template's own example row must not count as a delivered improvement.
     template_row = "| 1 | neqsim / agent / skill |" in body
     has_delivered = ("| 1 |" in body and not template_row) or has_json
@@ -784,7 +897,7 @@ def check_tooling_improvements(task_folder: Path, results: dict) -> List[str]:
     return warnings
 
 
-def check_continuous(task_folder: Path) -> List[str]:
+def check_continuous(task_folder: Path) -> list[str]:
     """Return warnings for a living task (``continuous/``); silent for ordinary tasks.
 
     Checks the plan, a confirmed goal before any solve loop has run, the baseline,
@@ -795,9 +908,11 @@ def check_continuous(task_folder: Path) -> List[str]:
     if not cont.is_dir():
         return []
     name = task_folder.name
-    warnings: List[str] = []
+    warnings: list[str] = []
     if not (cont / "cycle_plan.yaml").exists():
-        warnings.append(f"{name}: continuous/cycle_plan.yaml is missing — run `neqsim task-living`")
+        warnings.append(
+            f"{name}: continuous/cycle_plan.yaml is missing — run `neqsim task-living`"
+        )
     baseline = cont / "baseline" / "baseline.json"
     if not baseline.exists():
         warnings.append(f"{name}: continuous/baseline/baseline.json is missing")
@@ -811,13 +926,18 @@ def check_continuous(task_folder: Path) -> List[str]:
         goal_text = (cont / "goal.yaml").read_text(encoding="utf-8")
     except OSError:
         pass
-    if state.get("history") and re.search(r"^confirmed_by:\s*(null|~)?\s*$", goal_text, re.M):
-        warnings.append(f"{name}: a solve loop ran on an unconfirmed goal.yaml — set confirmed_by")
+    if state.get("history") and re.search(
+        r"^confirmed_by:\s*(null|~)?\s*$", goal_text, re.MULTILINE
+    ):
+        warnings.append(
+            f"{name}: a solve loop ran on an unconfirmed goal.yaml — set confirmed_by"
+        )
     ledger = cont / "ledger" / "events.jsonl"
     if ledger.exists():
         try:
             sys.path.insert(0, str(Path(__file__).resolve().parent))
             from neqsim_continuous.ledger import Ledger, LedgerError
+
             try:
                 Ledger(str(ledger)).current()
             except (LedgerError, ValueError) as exc:
@@ -829,23 +949,29 @@ def check_continuous(task_folder: Path) -> List[str]:
         names = sorted(p.name for p in cycles.iterdir() if p.is_dir())
         if names:
             try:
-                last = json.loads((cycles / names[-1] / "cycle.json").read_text(encoding="utf-8"))
+                last = json.loads(
+                    (cycles / names[-1] / "cycle.json").read_text(encoding="utf-8")
+                )
                 if last.get("status") not in ("complete", "dry_run"):
-                    warnings.append(f"{name}: last cycle {names[-1]} is {last.get('status')} — "
-                                    f"rerun `neqsim task-cycle` to resume it")
+                    warnings.append(
+                        f"{name}: last cycle {names[-1]} is {last.get('status')} — "
+                        f"rerun `neqsim task-cycle` to resume it"
+                    )
             except (OSError, ValueError):
-                warnings.append(f"{name}: last cycle {names[-1]} has no readable cycle.json")
+                warnings.append(
+                    f"{name}: last cycle {names[-1]} has no readable cycle.json"
+                )
     return warnings
 
 
-def check_work_record(task_folder: Path) -> List[str]:
+def check_work_record(task_folder: Path) -> list[str]:
     """Return warnings when the method-and-data record is missing or unfilled.
 
     The report carries the conclusion; ``step3_report/WORK_RECORD.md`` carries
     how it was produced — scripts, source systems, data files, and the folder
     map. A warning (not an error) so Quick tasks are not blocked.
     """
-    warnings: List[str] = []
+    warnings: list[str] = []
     record = task_folder / "step3_report" / "WORK_RECORD.md"
     if not record.exists():
         warnings.append(
@@ -861,9 +987,15 @@ def check_work_record(task_folder: Path) -> List[str]:
 
     blocks = re.findall(
         r"<!--\s*WORK_RECORD:NARRATIVE id=([A-Za-z0-9_\-]+)\s*-->\n?(.*?)\n?"
-        r"<!--\s*/WORK_RECORD:NARRATIVE\s*-->", text, re.DOTALL)
-    unfilled = [block_id for block_id, body in blocks
-                if re.fullmatch(r"\[[^\]]*\]", (body or "").strip() or "[]")]
+        r"<!--\s*/WORK_RECORD:NARRATIVE\s*-->",
+        text,
+        re.DOTALL,
+    )
+    unfilled = [
+        block_id
+        for block_id, body in blocks
+        if re.fullmatch(r"\[[^\]]*\]", (body or "").strip() or "[]")
+    ]
     if unfilled:
         warnings.append(
             f"{task_folder.name}: WORK_RECORD.md narrative is still template text "
@@ -872,9 +1004,9 @@ def check_work_record(task_folder: Path) -> List[str]:
     return warnings
 
 
-def check_document_evidence(task_folder: Path) -> List[str]:
+def check_document_evidence(task_folder: Path) -> list[str]:
     """Return warnings when reference documents lack extraction evidence."""
-    warnings: List[str] = []
+    warnings: list[str] = []
     step1 = task_folder / "step1_scope_and_research"
     references = step1 / "references"
     if not references.exists():
@@ -895,7 +1027,9 @@ def check_document_evidence(task_folder: Path) -> List[str]:
     source_files = [
         path
         for path in references.rglob("*")
-        if path.is_file() and path.name not in generated and not path.name.startswith(".")
+        if path.is_file()
+        and path.name not in generated
+        and not path.name.startswith(".")
     ]
     if not source_files:
         return warnings
@@ -930,7 +1064,7 @@ def check_document_evidence(task_folder: Path) -> List[str]:
             f"{len(source_files)} reference file(s)"
         )
 
-    incomplete: List[str] = []
+    incomplete: list[str] = []
     for entry in entries:
         if not isinstance(entry, dict):
             incomplete.append("<invalid entry>")
@@ -1002,7 +1136,10 @@ def _has_engineering_validation(results: dict) -> bool:
     val = results.get("validation")
     if isinstance(val, dict):
         keys = " ".join(val.keys()).lower()
-        if any(t in keys for t in ("measured", "plant", "benchmark", "reference", "deviation")):
+        if any(
+            t in keys
+            for t in ("measured", "plant", "benchmark", "reference", "deviation")
+        ):
             return True
     return False
 
@@ -1054,7 +1191,9 @@ def _read_gate_waivers(task_folder: Path) -> dict:
     return waived
 
 
-def apply_gate_waivers(warnings: List[str], waived: dict) -> Tuple[List[str], List[str]]:
+def apply_gate_waivers(
+    warnings: list[str], waived: dict
+) -> tuple[list[str], list[str]]:
     """Drop warnings for gates the study explicitly waived.
 
     Returns the waivers as separate notes rather than discarding them, so a
@@ -1075,8 +1214,10 @@ def apply_gate_waivers(warnings: List[str], waived: dict) -> Tuple[List[str], Li
     if not waived:
         return warnings, []
     suppress = {
-        "benchmark_validation": ("benchmark_validation: recommended key is missing",
-                                 "engineering validation:"),
+        "benchmark_validation": (
+            "benchmark_validation: recommended key is missing",
+            "engineering validation:",
+        ),
         "uncertainty_analysis": ("uncertainty: recommended key is missing",),
         "risk_register": ("risk_evaluation: recommended key is missing",),
     }
@@ -1086,23 +1227,27 @@ def apply_gate_waivers(warnings: List[str], waived: dict) -> Tuple[List[str], Li
         if waived.get(gate):
             patterns.extend(prefixes)
             notes.append(
-                "{}: waived in study_config.yaml (quality_gates.{}: skip)".format(gate, gate))
+                f"{gate}: waived in study_config.yaml (quality_gates.{gate}: skip)"
+            )
     if not patterns:
         return warnings, []
     kept = [w for w in warnings if not any(w.startswith(p) for p in patterns)]
     return kept, notes
 
 
-def find_results_files(roots: List[Path]) -> List[Path]:
-    out: List[Path] = []
+def find_results_files(roots: list[Path]) -> list[Path]:
+    out: list[Path] = []
     for root in roots:
         if root.is_file() and root.name == "results.json":
             out.append(root)
             continue
         if root.is_dir():
             # Cycle and baseline snapshots of a living task are not task roots.
-            out.extend(p for p in sorted(root.glob("**/results.json"))
-                       if "continuous" not in p.relative_to(root).parts)
+            out.extend(
+                p
+                for p in sorted(root.glob("**/results.json"))
+                if "continuous" not in p.relative_to(root).parts
+            )
     # dedupe
     seen = set()
     unique = []
@@ -1114,7 +1259,7 @@ def find_results_files(roots: List[Path]) -> List[Path]:
     return unique
 
 
-def validate_file(path: Path) -> Tuple[List[str], List[str]]:
+def validate_file(path: Path) -> tuple[list[str], list[str]]:
     try:
         with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
@@ -1126,16 +1271,21 @@ def validate_file(path: Path) -> Tuple[List[str], List[str]]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Validate task_solve results.json files")
+    parser = argparse.ArgumentParser(
+        description="Validate task_solve results.json files"
+    )
     parser.add_argument("paths", nargs="*", help="Task folders or results.json files")
     parser.add_argument(
-        "--all", action="store_true",
+        "--all",
+        action="store_true",
         help="Validate every results.json in the configured task roots",
     )
     parser.add_argument(
-        "--task-root", action="append", metavar="PATH",
+        "--task-root",
+        action="append",
+        metavar="PATH",
         help="Task root for --all (repeatable). Defaults to NEQSIM_TASK_ROOT, "
-             "the saved neqsim --set-task-root value, then <repo>/task_solve.",
+        "the saved neqsim --set-task-root value, then <repo>/task_solve.",
     )
     parser.add_argument(
         "--changed",
@@ -1151,16 +1301,17 @@ def main() -> int:
         "--enterprise-gate",
         action="store_true",
         help="Promote the engineering-validation requirement to an error for "
-             "Standard/Comprehensive tasks",
+        "Standard/Comprehensive tasks",
     )
     args = parser.parse_args()
 
     repo_root = Path(__file__).resolve().parent.parent
 
-    roots: List[Path] = []
+    roots: list[Path] = []
     if args.all:
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         from task_roots import resolve_task_roots
+
         roots.extend(resolve_task_roots(args.task_root))
     if args.changed:
         changed = os.environ.get("CHANGED_FILES", "")
@@ -1182,7 +1333,10 @@ def main() -> int:
         roots.append(Path(p))
 
     if not roots:
-        print("No paths supplied. Use positional args, --all, or --changed.", file=sys.stderr)
+        print(
+            "No paths supplied. Use positional args, --all, or --changed.",
+            file=sys.stderr,
+        )
         return 2
 
     files = find_results_files(roots)
@@ -1192,7 +1346,7 @@ def main() -> int:
 
     total_errors = 0
     total_warnings = 0
-    failures: List[str] = []
+    failures: list[str] = []
     capability_warnings_seen: set = set()
 
     for f in files:
@@ -1217,15 +1371,23 @@ def main() -> int:
             warnings.extend(check_work_record(task_folder))
             warnings.extend(check_continuous(task_folder))
             warnings.extend(
-                check_tooling_improvements(task_folder, parsed if isinstance(parsed, dict) else {})
+                check_tooling_improvements(
+                    task_folder, parsed if isinstance(parsed, dict) else {}
+                )
             )
             warnings.extend(
-                check_agent_workflow_plan(task_folder, parsed if isinstance(parsed, dict) else {})
+                check_agent_workflow_plan(
+                    task_folder, parsed if isinstance(parsed, dict) else {}
+                )
             )
             warnings.extend(
-                check_evidence_sources(task_folder, parsed if isinstance(parsed, dict) else {})
+                check_evidence_sources(
+                    task_folder, parsed if isinstance(parsed, dict) else {}
+                )
             )
-        if isinstance(parsed, dict) and _is_standard_or_comprehensive(parsed, task_folder):
+        if isinstance(parsed, dict) and _is_standard_or_comprehensive(
+            parsed, task_folder
+        ):
             if not _has_engineering_validation(parsed):
                 msg = (
                     "engineering validation: Standard/Comprehensive task has neither a "

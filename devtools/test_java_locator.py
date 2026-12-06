@@ -5,7 +5,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import java_locator as jl  # noqa: E402
+import java_locator as jl
 
 
 def _make_java_home(root, name, version=None, with_javac=True):
@@ -25,17 +25,20 @@ def _make_java_home(root, name, version=None, with_javac=True):
     lib.parent.mkdir(parents=True)
     lib.write_text("")
     if version:
-        (home / "release").write_text('JAVA_VERSION="{v}"\n'.format(v=version))
+        (home / "release").write_text(f'JAVA_VERSION="{version}"\n')
     return home
 
 
-@pytest.mark.parametrize("text,expected", [
-    ('openjdk version "21.0.12.1" 2026-08-18 LTS', 21),
-    ('java version "1.8.0_392"', 8),
-    ('"25.0.1"', 25),
-    ("", None),
-    ("not a version", None),
-])
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ('openjdk version "21.0.12.1" 2026-08-18 LTS', 21),
+        ('java version "1.8.0_392"', 8),
+        ('"25.0.1"', 25),
+        ("", None),
+        ("not a version", None),
+    ],
+)
 def test_parse_java_major(text, expected):
     assert jl.parse_java_major(text) == expected
 
@@ -61,23 +64,20 @@ def test_find_installs_prefers_jdk_then_newest(tmp_path, monkeypatch):
     new_jre = _make_java_home(tmp_path, "jre-25", version="25.0.1", with_javac=False)
     monkeypatch.delenv("JAVA_HOME", raising=False)
     monkeypatch.setattr(jl, "_java_home_from_path", lambda: None)
-    monkeypatch.setattr(jl, "_registry_java_homes", lambda: [])
-    monkeypatch.setattr(
-        jl, "_glob_roots", lambda: [(str(tmp_path / "*"), "test")])
+    monkeypatch.setattr(jl, "_registry_java_homes", list)
+    monkeypatch.setattr(jl, "_glob_roots", lambda: [(str(tmp_path / "*"), "test")])
 
     installs = jl.find_java_installs()
 
-    assert [i.home for i in installs] == [
-        str(new_jdk), str(old_jdk), str(new_jre)]
+    assert [i.home for i in installs] == [str(new_jdk), str(old_jdk), str(new_jre)]
 
 
 def test_find_installs_skips_versions_below_minimum(tmp_path, monkeypatch):
     _make_java_home(tmp_path, "jdk-7", version="1.7.0_80")
     monkeypatch.delenv("JAVA_HOME", raising=False)
     monkeypatch.setattr(jl, "_java_home_from_path", lambda: None)
-    monkeypatch.setattr(jl, "_registry_java_homes", lambda: [])
-    monkeypatch.setattr(
-        jl, "_glob_roots", lambda: [(str(tmp_path / "*"), "test")])
+    monkeypatch.setattr(jl, "_registry_java_homes", list)
+    monkeypatch.setattr(jl, "_glob_roots", lambda: [(str(tmp_path / "*"), "test")])
 
     assert jl.find_java_installs(min_major=8) == []
 
@@ -85,8 +85,11 @@ def test_find_installs_skips_versions_below_minimum(tmp_path, monkeypatch):
 def test_ensure_java_home_keeps_a_valid_existing_value(tmp_path, monkeypatch):
     home = _make_java_home(tmp_path, "jdk-21", version="21.0.12.1")
     monkeypatch.setenv("JAVA_HOME", str(home))
-    monkeypatch.setattr(jl, "find_java_installs", lambda **kw: pytest.fail(
-        "should not search when JAVA_HOME already works"))
+    monkeypatch.setattr(
+        jl,
+        "find_java_installs",
+        lambda **kw: pytest.fail("should not search when JAVA_HOME already works"),
+    )
 
     assert jl.ensure_java_home() == str(home)
 
@@ -96,9 +99,8 @@ def test_ensure_java_home_sets_discovered_home_in_process(tmp_path, monkeypatch)
     monkeypatch.delenv("JAVA_HOME", raising=False)
     monkeypatch.setenv("PATH", "")
     monkeypatch.setattr(jl, "_java_home_from_path", lambda: None)
-    monkeypatch.setattr(jl, "_registry_java_homes", lambda: [])
-    monkeypatch.setattr(
-        jl, "_glob_roots", lambda: [(str(tmp_path / "*"), "test")])
+    monkeypatch.setattr(jl, "_registry_java_homes", list)
+    monkeypatch.setattr(jl, "_glob_roots", lambda: [(str(tmp_path / "*"), "test")])
 
     resolved = jl.ensure_java_home()
 
@@ -110,8 +112,9 @@ def test_ensure_java_home_sets_discovered_home_in_process(tmp_path, monkeypatch)
 def test_ensure_java_home_returns_none_when_nothing_found(tmp_path, monkeypatch):
     monkeypatch.delenv("JAVA_HOME", raising=False)
     monkeypatch.setattr(jl, "_java_home_from_path", lambda: None)
-    monkeypatch.setattr(jl, "_registry_java_homes", lambda: [])
+    monkeypatch.setattr(jl, "_registry_java_homes", list)
     monkeypatch.setattr(
-        jl, "_glob_roots", lambda: [(str(tmp_path / "empty" / "*"), "test")])
+        jl, "_glob_roots", lambda: [(str(tmp_path / "empty" / "*"), "test")]
+    )
 
     assert jl.ensure_java_home() is None

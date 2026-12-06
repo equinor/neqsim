@@ -1211,6 +1211,9 @@ public class NaphtaliSandholmSolver {
       }
       internalVaporFraction[j] = 1.0 - tray.getGasSideDrawFraction();
       internalLiquidFraction[j] = 1.0 - tray.getLiquidSideDrawFraction() - tray.getLiquidPumparoundDrawFraction();
+      if (!(tray instanceof Reboiler) && !(tray instanceof Condenser)) {
+        Q[j] = tray.getSpecifiedHeatInput() * 3600.0; // W to J/hr on the solver flow basis
+      }
     }
 
     // Process every external feed in the same deterministic tray/stream order used
@@ -1255,7 +1258,7 @@ public class NaphtaliSandholmSolver {
           // Use the correct flow rate from the ORIGINAL stream (mol/hr)
           feedMoles = originalFeedFlowRates.get(trayIdx).get(fi);
         } else {
-          feedMoles = feedSys.getTotalNumberOfMoles();
+          feedMoles = feedSys.getFlowRate("mol/hr");
         }
         double beta = feedSys.getBeta(); // vapor fraction (only meaningful when 2 phases
                                          // present)
@@ -3112,7 +3115,7 @@ public class NaphtaliSandholmSolver {
       if (feedMolesJ > 1e-10) {
         hIn += feedLTotal[j] * feedHL[j] + feedVTotal[j] * feedHV[j];
       }
-      eErr[j] = hOut - hIn;
+      eErr[j] = hOut - hIn - Q[j];
     }
     return eErr;
   }

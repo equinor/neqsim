@@ -2,7 +2,6 @@
 
 import hashlib
 import json
-from pathlib import Path
 import os
 import re
 import shutil
@@ -10,6 +9,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
+
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -30,13 +31,20 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         self.producer, self.filename, self.rows, self.fixture = self.spec
         self.selected = {evidence.PACKAGE + self.producer}
         for producer, filename, rows, fixture in evidence.ASSESSMENTS:
-            self.write(evidence.SOURCE_DIR + producer + ".java", "// reference producer\n")
+            self.write(
+                evidence.SOURCE_DIR + producer + ".java", "// reference producer\n"
+            )
             fixtures = fixture if isinstance(fixture, tuple) else (fixture,)
             for fixture_name in fixtures:
                 if fixture_name:
-                    self.write(evidence.FIXTURE_DIR + fixture_name,
-                               "reference,value\na,1\n")
-        self.write(evidence.PROVENANCE, "Existing source and qualification boundaries.\n")
+                    self.write(
+                        evidence.FIXTURE_DIR + fixture_name, "reference,value\na,1\n"
+                    )
+        self.write(
+            evidence.PROVENANCE, "Existing source and qualification boundaries.\n"
+        )
+        for provenance in set(evidence.PROVENANCE_BY_PRODUCER.values()):
+            self.write(provenance, "Frozen source roles and qualification boundary.\n")
 
     def write(self, path, text):
         path = self.root / path
@@ -47,21 +55,46 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
     def report(self, producer=None, tests=1, failures=0, errors=0, skipped=0):
         producer = producer or self.producer
         class_name = evidence.PACKAGE + producer
-        return self.write("target/surefire-reports/TEST-" + class_name + ".xml",
-                          '<testsuite name="{}" tests="{}" failures="{}" '
-                          'errors="{}" skipped="{}"/>'.format(
-                              class_name, tests, failures, errors, skipped))
+        return self.write(
+            "target/surefire-reports/TEST-" + class_name + ".xml",
+            f'<testsuite name="{class_name}" tests="{tests}" failures="{failures}" '
+            f'errors="{errors}" skipped="{skipped}"/>',
+        )
 
     def csv(self, filename=None, rows=None):
         count = self.rows if rows is None else rows
         # NaN is deliberately preserved for non-measured control endpoints.
-        return self.write("target/" + (filename or self.filename),
-                          "recipe,value\r\n" + "control,NaN\r\n" * count)
+        return self.write(
+            "target/" + (filename or self.filename),
+            "recipe,value\r\n" + "control,NaN\r\n" * count,
+        )
 
     def collect(self, selected=None):
-        return evidence.collect(self.root, self.output,
-                                self.selected if selected is None else selected,
-                                self.context, self.sha)
+        return evidence.collect(
+            self.root,
+            self.output,
+            self.selected if selected is None else selected,
+            self.context,
+            self.sha,
+        )
+
+    def collect_assessment(self, producer, *, failures=0):
+        registered = {spec[0]: spec for spec in evidence.ASSESSMENTS}
+        _, filename, rows, _ = registered[producer]
+        self.report(producer=producer, failures=failures)
+        source = self.csv(filename=filename, rows=rows)
+        class_name = evidence.PACKAGE + producer
+        manifest, errors = self.collect({class_name})
+        self.assertEqual(errors, [])
+        self.assertEqual(manifest["qualification"], "not_assessed")
+        self.assertEqual(manifest["selected_evidence_complete"], failures == 0)
+        selected = [item for item in manifest["assessments"] if item["selected"]]
+        self.assertEqual([item["producer"] for item in selected], [class_name])
+        return selected[0], source
+
+    def fixture_digest(self, filename):
+        path = evidence.FIXTURE_DIR + filename
+        return {"path": path, "sha256": evidence.digest(self.root / path)}
 
     def test_lossless_bytes_hashes_and_actual_checkout(self):
         self.report()
@@ -90,111 +123,406 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         manifest, errors = self.collect(selected)
         self.assertEqual(errors, [])
         self.assertTrue(manifest["selected_evidence_complete"])
-        self.assertEqual(manifest["selected_assessment_count"], 21)
-        self.assertEqual([item["data_rows"] for item in manifest["assessments"]],
-                         [28, 10, 26, 20, 26, 78, 36, 18, 34, 48, 84, 7, 7,
-                          6, 12, 57, 7, 10, 13, 110, 110])
-        self.assertEqual(sum(item["data_rows"] for item in manifest["assessments"]), 747)
-        self.assertEqual(manifest["assessments"][1]["fixture"]["basis"],
-                         "inline reference values")
+        self.assertEqual(manifest["selected_assessment_count"], 37)
+        self.assertEqual(
+            [item["data_rows"] for item in manifest["assessments"]],
+            [
+                28,
+                10,
+                26,
+                20,
+                26,
+                29,
+                29,
+                28,
+                78,
+                36,
+                16,
+                44,
+                18,
+                124,
+                144,
+                45,
+                105,
+                24,
+                77,
+                18,
+                34,
+                48,
+                84,
+                7,
+                7,
+                6,
+                12,
+                57,
+                7,
+                10,
+                13,
+                110,
+                110,
+                7,
+                10,
+                8,
+                105,
+            ],
+        )
+        self.assertEqual(
+            sum(item["data_rows"] for item in manifest["assessments"]), 1560
+        )
+        assessments = {item["producer"]: item for item in manifest["assessments"]}
+        archer = assessments[
+            evidence.PACKAGE + "KClWaterActivityReferenceAssessmentTest"
+        ]
+        self.assertEqual(archer["fixture"]["basis"], "inline reference values")
+
+    def test_pure_water_q1_holdout_retains_source_and_provenance(self):
+        item, _ = self.collect_assessment(
+            "PitzerPureWaterFourPhaseReferenceAssessmentTest"
+        )
+        self.assertEqual(item["data_rows"], 7)
+        self.assertEqual(
+            item["fixture"],
+            self.fixture_digest("co2_water_four_phase_q1_melnikov2023.csv"),
+        )
+        provenance = evidence.PROVENANCE_BY_PRODUCER[
+            "PitzerPureWaterFourPhaseReferenceAssessmentTest"
+        ]
+        self.assertEqual(
+            item["provenance"],
+            {"path": provenance, "sha256": evidence.digest(self.root / provenance)},
+        )
+
+    def test_pure_water_hydrate_curve_retains_source_and_provenance(self):
+        item, _ = self.collect_assessment("PitzerPureWaterHydrateCurveAssessmentTest")
+        self.assertEqual(item["data_rows"], 10)
+        self.assertEqual(
+            item["fixture"],
+            self.fixture_digest("co2_water_hydrate_semenov2022.csv"),
+        )
+        provenance = evidence.PROVENANCE_BY_PRODUCER[
+            "PitzerPureWaterHydrateCurveAssessmentTest"
+        ]
+        self.assertEqual(
+            item["provenance"],
+            {"path": provenance, "sha256": evidence.digest(self.root / provenance)},
+        )
 
     def test_multi_fixture_assessment_hashes_every_source(self):
-        producer, filename, rows, fixtures = evidence.ASSESSMENTS[12]
-        self.assertEqual(producer, "CO2ChlorideSaltPairCurvatureAssessmentTest")
-        self.assertEqual(rows, 7)
-        self.assertEqual(len(fixtures), 3)
-        self.report(producer=producer)
-        self.csv(filename=filename, rows=rows)
-        manifest, errors = self.collect({evidence.PACKAGE + producer})
-        self.assertEqual(errors, [])
-        item = manifest["assessments"][12]
-        self.assertTrue(manifest["selected_evidence_complete"])
+        item, _ = self.collect_assessment("CO2ChlorideSaltPairCurvatureAssessmentTest")
+        self.assertEqual(item["data_rows"], 7)
         self.assertEqual(
             item["fixtures"],
-            [{"path": evidence.FIXTURE_DIR + fixture,
-              "sha256": evidence.digest(self.root / evidence.FIXTURE_DIR / fixture)}
-             for fixture in fixtures])
+            [
+                self.fixture_digest("co2_kcl_solubility_he_morse1993.csv"),
+                self.fixture_digest("co2_kcl_ostwald_yasunishi_yoshida1979.csv"),
+                self.fixture_digest("co2_water_nacl_solubility_liu2021.csv"),
+            ],
+        )
 
     def test_standard_state_audit_hashes_existing_he_morse_source(self):
-        producer, filename, rows, fixture = evidence.ASSESSMENTS[13]
-        self.assertEqual(producer, "CO2HeMorseStandardStateAuditTest")
-        self.assertEqual(rows, 6)
-        self.assertEqual(fixture, "co2_kcl_solubility_he_morse1993.csv")
-        self.report(producer=producer)
-        self.csv(filename=filename, rows=rows)
-        manifest, errors = self.collect({evidence.PACKAGE + producer})
-        self.assertEqual(errors, [])
-        item = manifest["assessments"][13]
-        self.assertTrue(manifest["selected_evidence_complete"])
-        self.assertEqual(item["fixture"]["sha256"],
-                         evidence.digest(self.root / evidence.FIXTURE_DIR / fixture))
+        item, _ = self.collect_assessment("CO2HeMorseStandardStateAuditTest")
+        self.assertEqual(item["data_rows"], 6)
+        self.assertEqual(
+            item["fixture"], self.fixture_digest("co2_kcl_solubility_he_morse1993.csv")
+        )
 
     def test_temperature_law_hashes_both_independent_source_fixtures(self):
-        producer, filename, rows, fixtures = evidence.ASSESSMENTS[17]
-        self.assertEqual(producer, "CO2SaltPairTemperatureLawAssessmentTest")
-        self.assertEqual(rows, 10)
-        self.assertEqual(
-            fixtures,
-            ("co2_kcl_solubility_he_morse1993.csv",
-             "co2_kcl_ostwald_yasunishi_yoshida1979.csv"))
-        self.report(producer=producer)
-        self.csv(filename=filename, rows=rows)
-        manifest, errors = self.collect({evidence.PACKAGE + producer})
-        self.assertEqual(errors, [])
-        item = manifest["assessments"][17]
-        self.assertTrue(manifest["selected_evidence_complete"])
+        item, _ = self.collect_assessment("CO2SaltPairTemperatureLawAssessmentTest")
+        self.assertEqual(item["data_rows"], 10)
         self.assertEqual(
             item["fixtures"],
-            [{"path": evidence.FIXTURE_DIR + fixture,
-              "sha256": evidence.digest(self.root / evidence.FIXTURE_DIR / fixture)}
-             for fixture in fixtures])
+            [
+                self.fixture_digest("co2_kcl_solubility_he_morse1993.csv"),
+                self.fixture_digest("co2_kcl_ostwald_yasunishi_yoshida1979.csv"),
+            ],
+        )
 
     def test_transfer_assessment_hashes_independent_dense_kcl_fixture(self):
-        producer, filename, rows, fixture = evidence.ASSESSMENTS[18]
-        self.assertEqual(producer, "KClCO2SaltPairTransferAssessmentTest")
-        self.assertEqual(rows, 13)
-        self.assertEqual(fixture, "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv")
-        self.report(producer=producer)
-        self.csv(filename=filename, rows=rows)
-        manifest, errors = self.collect({evidence.PACKAGE + producer})
-        self.assertEqual(errors, [])
-        item = manifest["assessments"][18]
-        self.assertTrue(manifest["selected_evidence_complete"])
-        self.assertEqual(item["fixture"]["sha256"],
-                         evidence.digest(self.root / evidence.FIXTURE_DIR / fixture))
+        item, _ = self.collect_assessment("KClCO2SaltPairTransferAssessmentTest")
+        self.assertEqual(item["data_rows"], 13)
+        self.assertEqual(
+            item["fixture"],
+            self.fixture_digest("co2_kcl_solubility_mousavi_chapoy_burgass2024.csv"),
+        )
+
+    def test_mousavi_loading_kernel_retains_frozen_concentration_split(self):
+        item, source = self.collect_assessment(
+            "KClCO2MousaviLoadingKernelAssessmentTest"
+        )
+        self.assertEqual(
+            item["output"], "co2-kcl-mousavi-loading-kernel-assessment.csv"
+        )
+        self.assertEqual(item["data_rows"], 29)
+        self.assertEqual(
+            (self.output / item["output"]).read_bytes(), source.read_bytes()
+        )
+        self.assertEqual(
+            item["fixture"],
+            self.fixture_digest("co2_kcl_solubility_mousavi_chapoy_burgass2024.csv"),
+        )
+
+    def test_cpamm_mousavi_loading_kernel_retains_frozen_concentration_split(self):
+        item, source = self.collect_assessment(
+            "ElectrolyteCPAMMMousaviLoadingKernelAssessmentTest"
+        )
+        self.assertEqual(
+            item["output"],
+            "electrolyte-cpa-mm-mousavi-loading-kernel-assessment.csv",
+        )
+        self.assertEqual(item["data_rows"], 29)
+        self.assertEqual(
+            (self.output / item["output"]).read_bytes(), source.read_bytes()
+        )
+        self.assertEqual(
+            item["fixture"],
+            self.fixture_digest("co2_kcl_solubility_mousavi_chapoy_burgass2024.csv"),
+        )
+        self.assertEqual(
+            item["provenance"]["path"],
+            "src/test/resources/data/chemistry_benchmarks/"
+            "electrolyte_cpa_mm_mousavi_loading_kernel_matrix.md",
+        )
+
+    def test_furst_loading_coupling_retains_frozen_concentration_split(self):
+        item, source = self.collect_assessment(
+            "KClCO2MousaviFurstLoadingCouplingAssessmentTest"
+        )
+        self.assertEqual(
+            item["output"], "co2-kcl-mousavi-furst-loading-coupling-assessment.csv"
+        )
+        self.assertEqual(item["data_rows"], 28)
+        self.assertEqual(
+            (self.output / item["output"]).read_bytes(), source.read_bytes()
+        )
+        self.assertEqual(
+            item["fixture"],
+            self.fixture_digest("co2_kcl_solubility_mousavi_chapoy_burgass2024.csv"),
+        )
+
+    def test_source_matched_salt_effect_retains_rows_and_hashes_both_fixtures(self):
+        item, source = self.collect_assessment(
+            "KClCO2SourceMatchedSaltEffectAssessmentTest"
+        )
+        self.assertEqual(
+            item["output"], "co2-kcl-source-matched-salt-effect-assessment.csv"
+        )
+        self.assertEqual(item["data_rows"], 16)
+        self.assertEqual(
+            (self.output / item["output"]).read_bytes(), source.read_bytes()
+        )
+        self.assertEqual(
+            item["fixtures"],
+            [
+                self.fixture_digest(
+                    "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv"
+                ),
+                self.fixture_digest(
+                    "co2_water_nacl_solubility_mousavi_chapoy_burgass2024.csv"
+                ),
+            ],
+        )
+
+    def test_smooth_salt_pair_law_retains_calibration_and_holdout_sources(self):
+        item, source = self.collect_assessment("KClCO2SmoothSaltPairLawAssessmentTest")
+        self.assertEqual(item["output"], "co2-kcl-smooth-salt-pair-law-assessment.csv")
+        self.assertEqual(item["data_rows"], 44)
+        self.assertEqual(
+            (self.output / item["output"]).read_bytes(), source.read_bytes()
+        )
+        self.assertEqual(
+            item["fixtures"],
+            [
+                self.fixture_digest("co2_kcl_solubility_he_morse1993.csv"),
+                self.fixture_digest(
+                    "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv"
+                ),
+                self.fixture_digest(
+                    "co2_water_nacl_solubility_mousavi_chapoy_burgass2024.csv"
+                ),
+            ],
+        )
+
+    def test_kamps_transfer_retains_independent_thermoml_source(self):
+        item, source = self.collect_assessment(
+            "KClCO2Kamps2007IndependentTransferAssessmentTest"
+        )
+        self.assertEqual(
+            item["output"], "co2-kcl-kamps2007-independent-transfer-assessment.csv"
+        )
+        self.assertEqual(item["data_rows"], 18)
+        self.assertEqual(
+            (self.output / item["output"]).read_bytes(), source.read_bytes()
+        )
+        self.assertEqual(
+            item["fixture"],
+            self.fixture_digest("co2_kcl_solubility_kamps2007_thermoml.csv"),
+        )
+
+    def test_kamps_loading_trend_retains_complete_thermoml_source(self):
+        item, source = self.collect_assessment(
+            "KClCO2Kamps2007LoadingTrendAssessmentTest"
+        )
+        self.assertEqual(
+            item["output"], "co2-kcl-kamps2007-loading-trend-assessment.csv"
+        )
+        self.assertEqual(item["data_rows"], 124)
+        self.assertEqual(
+            (self.output / item["output"]).read_bytes(), source.read_bytes()
+        )
+        self.assertEqual(
+            item["fixture"],
+            self.fixture_digest("co2_kcl_solubility_kamps2007_thermoml.csv"),
+        )
+
+    def test_kamps_furst_loading_sensitivity_retains_thermoml_source(self):
+        item, source = self.collect_assessment(
+            "KClCO2Kamps2007FurstLoadingSensitivityAssessmentTest"
+        )
+        self.assertEqual(
+            item["output"], "co2-kcl-kamps2007-furst-loading-sensitivity-assessment.csv"
+        )
+        self.assertEqual(item["data_rows"], 144)
+        self.assertEqual(
+            (self.output / item["output"]).read_bytes(), source.read_bytes()
+        )
+        self.assertEqual(
+            item["fixture"],
+            self.fixture_digest("co2_kcl_solubility_kamps2007_thermoml.csv"),
+        )
+
+    def test_cpa_mm_holdout_matrix_retains_sources_and_frozen_role_note(self):
+        item, source = self.collect_assessment(
+            "ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest"
+        )
+        self.assertEqual(
+            item["output"], "electrolyte-cpa-mm-co2-brine-holdout-assessment.csv"
+        )
+        self.assertEqual(item["data_rows"], 45)
+        self.assertEqual(
+            (self.output / item["output"]).read_bytes(), source.read_bytes()
+        )
+        self.assertEqual(
+            item["fixtures"],
+            [
+                self.fixture_digest("co2_kcl_solubility_kamps2007_thermoml.csv"),
+                self.fixture_digest(
+                    "co2_mixed_brine_solubility_mousavi_chapoy_burgass2024_table_a24.csv"
+                ),
+                self.fixture_digest("co2_kcl_hydrate_dholabhai1993.csv"),
+            ],
+        )
+        provenance = evidence.PROVENANCE_BY_PRODUCER[
+            "ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest"
+        ]
+        self.assertEqual(
+            item["provenance"],
+            {"path": provenance, "sha256": evidence.digest(self.root / provenance)},
+        )
+
+    def test_cpa_mm_pure_water_reference_retains_all_sources(self):
+        item, source = self.collect_assessment(
+            "ElectrolyteCPAMMPureWaterReferenceAssessmentTest"
+        )
+        self.assertEqual(
+            item["output"],
+            "electrolyte-cpa-mm-pure-water-reference-assessment.csv",
+        )
+        self.assertEqual(item["data_rows"], 24)
+        self.assertEqual(
+            (self.output / item["output"]).read_bytes(), source.read_bytes()
+        )
+        self.assertEqual(
+            item["fixtures"],
+            [
+                self.fixture_digest(
+                    "co2_water_nacl_solubility_mousavi_chapoy_burgass2024.csv"
+                ),
+                self.fixture_digest("co2_water_nacl_solubility_liu2021.csv"),
+                self.fixture_digest("co2_brine_hydrate_dholabhai1993_full.csv"),
+            ],
+        )
+        provenance = evidence.PROVENANCE_BY_PRODUCER[
+            "ElectrolyteCPAMMPureWaterReferenceAssessmentTest"
+        ]
+        self.assertEqual(
+            item["provenance"],
+            {"path": provenance, "sha256": evidence.digest(self.root / provenance)},
+        )
+
+    def test_cpa_mm_kamps_loading_shape_retains_split_and_provenance(self):
+        item, source = self.collect_assessment(
+            "ElectrolyteCPAMMKampsLoadingShapeAssessmentTest"
+        )
+        self.assertEqual(
+            item["output"],
+            "electrolyte-cpa-mm-kamps-loading-shape-assessment.csv",
+        )
+        self.assertEqual(item["data_rows"], 105)
+        self.assertEqual(
+            (self.output / item["output"]).read_bytes(), source.read_bytes()
+        )
+        self.assertEqual(
+            item["fixture"],
+            self.fixture_digest("co2_kcl_solubility_kamps2007_thermoml.csv"),
+        )
+        provenance = evidence.PROVENANCE_BY_PRODUCER[
+            "ElectrolyteCPAMMKampsLoadingShapeAssessmentTest"
+        ]
+        self.assertEqual(
+            item["provenance"],
+            {"path": provenance, "sha256": evidence.digest(self.root / provenance)},
+        )
+
+    def test_cpa_mm_dielectric_rule_assessment_retains_source_and_provenance(self):
+        item, source = self.collect_assessment(
+            "KClCO2CPAMMDielectricRuleAssessmentTest"
+        )
+        self.assertEqual(
+            item["output"], "co2-kcl-cpa-mm-dielectric-rule-assessment.csv"
+        )
+        self.assertEqual(item["data_rows"], 77)
+        self.assertEqual(
+            (self.output / item["output"]).read_bytes(), source.read_bytes()
+        )
+        self.assertEqual(
+            item["fixture"],
+            self.fixture_digest("co2_kcl_solubility_mousavi_chapoy_burgass2024.csv"),
+        )
+        self.assertEqual(
+            item["provenance"],
+            {
+                "path": evidence.PROVENANCE,
+                "sha256": evidence.digest(self.root / evidence.PROVENANCE),
+            },
+        )
 
     def test_full_family_numerical_failure_retains_all_110_rows(self):
-        producer, filename, rows, fixture = evidence.ASSESSMENTS[-2]
-        self.assertEqual(rows, 110)
-        self.report(producer=producer, tests=1, failures=1)
-        source = self.csv(filename=filename, rows=rows)
-        manifest, errors = self.collect({evidence.PACKAGE + producer})
-        self.assertEqual(errors, [])
-        self.assertFalse(manifest["selected_evidence_complete"])
-        self.assertEqual(manifest["qualification"], "not_assessed")
-        item = manifest["assessments"][-2]
+        item, source = self.collect_assessment(
+            "CO2BrineHydrateFullFamilyAssessmentTest", failures=1
+        )
         self.assertEqual(item["producer_result"]["status"], "failed")
         self.assertEqual(item["data_rows"], 110)
-        self.assertEqual((self.output / filename).read_bytes(), source.read_bytes())
-        self.assertEqual(item["fixture"]["sha256"],
-                         evidence.digest(self.root / evidence.FIXTURE_DIR / fixture))
+        self.assertEqual(
+            (self.output / item["output"]).read_bytes(), source.read_bytes()
+        )
+        self.assertEqual(
+            item["fixture"],
+            self.fixture_digest("co2_brine_hydrate_dholabhai1993_full.csv"),
+        )
 
     def test_measured_state_failure_retains_every_pair_without_qualification(self):
-        producer, filename, rows, fixture = evidence.ASSESSMENTS[-1]
-        self.assertEqual(producer, "CO2BrineHydrateMeasuredStateAssessmentTest")
-        self.assertEqual(rows, 110)
-        self.report(producer=producer, tests=1, failures=1)
-        source = self.csv(filename=filename, rows=rows)
-        manifest, errors = self.collect({evidence.PACKAGE + producer})
-        self.assertEqual(errors, [])
-        self.assertFalse(manifest["selected_evidence_complete"])
-        self.assertEqual(manifest["qualification"], "not_assessed")
-        item = manifest["assessments"][-1]
+        item, source = self.collect_assessment(
+            "CO2BrineHydrateMeasuredStateAssessmentTest", failures=1
+        )
         self.assertEqual(item["producer_result"]["status"], "failed")
         self.assertEqual(item["data_rows"], 110)
-        self.assertEqual((self.output / filename).read_bytes(), source.read_bytes())
-        self.assertEqual(item["fixture"]["sha256"],
-                         evidence.digest(self.root / evidence.FIXTURE_DIR / fixture))
+        self.assertEqual(
+            (self.output / item["output"]).read_bytes(), source.read_bytes()
+        )
+        self.assertEqual(
+            item["fixture"],
+            self.fixture_digest("co2_brine_hydrate_dholabhai1993_full.csv"),
+        )
 
     def test_unselected_leftovers_and_unrelated_files_are_not_uploaded(self):
         self.csv()
@@ -204,8 +532,12 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertEqual(list(self.output.iterdir()), [self.output / "manifest.json"])
         self.assertEqual(manifest["selected_assessment_count"], 0)
-        self.assertTrue(all(item["producer_result"]["status"] == "not_selected"
-                            for item in manifest["assessments"]))
+        self.assertTrue(
+            all(
+                item["producer_result"]["status"] == "not_selected"
+                for item in manifest["assessments"]
+            )
+        )
 
     def test_missing_selection_is_not_complete(self):
         self.csv()
@@ -225,8 +557,9 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         self.csv()
         manifest, errors = self.collect()
         self.assertEqual(errors, [])
-        self.assertEqual(manifest["assessments"][0]["producer_result"]["status"],
-                         "not_completed")
+        self.assertEqual(
+            manifest["assessments"][0]["producer_result"]["status"], "not_completed"
+        )
         self.assertFalse(manifest["selected_evidence_complete"])
 
     def test_failed_test_retains_output_without_claiming_completion(self):
@@ -235,7 +568,9 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         manifest, errors = self.collect()
         self.assertEqual(errors, [])
         self.assertTrue((self.output / self.filename).is_file())
-        self.assertEqual(manifest["assessments"][0]["producer_result"]["status"], "failed")
+        self.assertEqual(
+            manifest["assessments"][0]["producer_result"]["status"], "failed"
+        )
         self.assertFalse(manifest["selected_evidence_complete"])
 
     def test_failed_test_without_output_is_explicit_not_a_packaging_failure(self):
@@ -249,7 +584,9 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         for counts in ({"skipped": 1}, {"tests": 0}):
             with self.subTest(counts=counts):
                 path = self.report(**counts)
-                result = evidence.producer_result(path, evidence.PACKAGE + self.producer)
+                result = evidence.producer_result(
+                    path, evidence.PACKAGE + self.producer
+                )
                 self.assertEqual(result["status"], "not_fully_executed")
 
     def test_wrong_suite_is_rejected(self):
@@ -265,16 +602,23 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
 
     def test_jvm_properties_are_whitelisted(self):
         path = self.report()
-        path.write_text(path.read_text().replace('/>', '><properties>'
-                        '<property name="java.version" value="21.0.12"/>'
-                        '<property name="private.setting" value="not-for-manifest"/>'
-                        '</properties></testsuite>'))
+        path.write_text(
+            path.read_text().replace(
+                "/>",
+                "><properties>"
+                '<property name="java.version" value="21.0.12"/>'
+                '<property name="private.setting" value="not-for-manifest"/>'
+                "</properties></testsuite>",
+            )
+        )
         result = evidence.producer_result(path, evidence.PACKAGE + self.producer)
         self.assertEqual(result["runtime"], {"java.version": "21.0.12"})
 
     def test_corrupt_xml_is_recorded_and_manifest_survives(self):
-        self.write("target/surefire-reports/TEST-" + evidence.PACKAGE + self.producer + ".xml",
-                   "<not-closed")
+        self.write(
+            "target/surefire-reports/TEST-" + evidence.PACKAGE + self.producer + ".xml",
+            "<not-closed",
+        )
         manifest, errors = self.collect()
         self.assertEqual(len(errors), 1)
         self.assertFalse(manifest["selected_evidence_complete"])
@@ -338,14 +682,39 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         shutil.copyfile(Path(evidence.__file__), script)
         selection = self.write("selected.txt", "\n".join(self.selected) + "\n")
         subprocess.run(["git", "init", "-q", str(self.root)], check=True)
-        subprocess.run(["git", "-C", str(self.root), "-c", "user.name=Evidence Test",
-                        "-c", "user.email=evidence@example.invalid", "commit", "-q",
-                        "--allow-empty", "-m", "test checkout"], check=True)
-        actual = subprocess.check_output(["git", "-C", str(self.root), "rev-parse", "HEAD"],
-                                         text=True).strip()
-        result = subprocess.run([sys.executable, str(script), "--selected-tests", str(selection),
-                                 "--shard", "6"], capture_output=True, text=True,
-                                env=dict(os.environ, GITHUB_SHA="b" * 40))
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(self.root),
+                "-c",
+                "user.name=Evidence Test",
+                "-c",
+                "user.email=evidence@example.invalid",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                "test checkout",
+            ],
+            check=True,
+        )
+        actual = subprocess.check_output(
+            ["git", "-C", str(self.root), "rev-parse", "HEAD"], text=True
+        ).strip()
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                "--selected-tests",
+                str(selection),
+                "--shard",
+                "6",
+            ],
+            capture_output=True,
+            text=True,
+            env=dict(os.environ, GITHUB_SHA="b" * 40),
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         manifest = json.loads((self.output / "manifest.json").read_text())
         self.assertEqual(manifest["checkout_sha"], actual)
@@ -359,8 +728,11 @@ class EvidenceWorkflowContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.root = Path(__file__).resolve().parent.parent
-        cls.workflow = yaml.safe_load((cls.root / ".github/workflows/"
-                                      "core-run-build-test-and-javadoc.yml").read_text())
+        cls.workflow = yaml.safe_load(
+            (
+                cls.root / ".github/workflows/" "core-run-build-test-and-javadoc.yml"
+            ).read_text()
+        )
 
     def test_collector_runs_after_tests_even_on_failure(self):
         steps = self.workflow["jobs"]["test_java_slow"]["steps"]
@@ -371,24 +743,37 @@ class EvidenceWorkflowContractTest(unittest.TestCase):
         self.assertLess(run.index("slow-selected-tests.txt"), maven_test.start())
         collector = by_name["Collect electrolyte assessment evidence"]
         self.assertEqual(collector["if"], "always()")
-        self.assertIn('--selected-tests "$RUNNER_TEMP/slow-selected-tests.txt"', collector["run"])
+        self.assertIn(
+            '--selected-tests "$RUNNER_TEMP/slow-selected-tests.txt"', collector["run"]
+        )
         upload = by_name["Retain electrolyte assessment evidence"]
         self.assertEqual(upload["if"], "always()")
         self.assertEqual(upload["with"]["path"], "target/electrolyte-evidence/")
         self.assertEqual(upload["with"]["if-no-files-found"], "error")
         self.assertNotIn("continue-on-error", collector)
-        self.assertEqual(by_name["Retain slow-test reports"]["with"]["path"],
-                         "target/surefire-reports/")
+        self.assertEqual(
+            by_name["Retain slow-test reports"]["with"]["path"],
+            "target/surefire-reports/",
+        )
 
     def test_changes_trigger_full_existing_matrix_and_keep_required_gate(self):
-        filters = self.workflow["jobs"]["changes"]["steps"][1]["with"]["filters"]
-        self.assertIn("devtools/collect_electrolyte_evidence.py", filters)
-        self.assertIn("devtools/test_collect_electrolyte_evidence.py", filters)
+        steps = self.workflow["jobs"]["changes"]["steps"]
+        filter_step = next(step for step in steps if step.get("id") == "filter")
+        filters = yaml.safe_load(filter_step["with"]["filters"])
+        self.assertIn(
+            "devtools/collect_electrolyte_evidence.py", filters["other_test_inputs"]
+        )
+        self.assertIn(
+            "devtools/test_collect_electrolyte_evidence.py",
+            filters["other_test_inputs"],
+        )
         gate = self.workflow["jobs"]["test_java_slow_required"]["steps"][0]
         self.assertEqual(gate["run"], 'test "$SLOW_TEST_RESULT" = success')
 
     def test_unit_tests_are_in_hosted_devtools_matrix(self):
-        workflow = (self.root / ".github/workflows/ai-devtools-python-tests.yml").read_text()
+        workflow = (
+            self.root / ".github/workflows/ai-devtools-python-tests.yml"
+        ).read_text()
         self.assertIn("devtools/test_collect_electrolyte_evidence.py", workflow)
 
 

@@ -1,0 +1,57 @@
+name: "[Core] Stabilization Cold Start"
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'examples/stabilization-commissioning/cold_start.py'
+      - 'examples/stabilization-commissioning/verify.py'
+      - 'examples/stabilization-commissioning/README.md'
+      - 'src/main/java/neqsim/process/logic/condition/SeparatorLevelCondition.java'
+      - 'src/main/java/neqsim/process/equipment/separator/Separator.java'
+      - 'src/test/java/neqsim/process/logic/condition/SeparatorLevelConditionTest.java'
+      - 'src/test/java/neqsim/process/equipment/separator/SeparatorConservativeTransientEnergyIntegrationTest.java'
+      - 'docs/simulation/operating_procedure_execution.md'
+      - 'docs/process/equipment/separators.md'
+      - '.github/workflows/core-stabilization-cold-start.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stabilization-cold-start-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cold-start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: '3.13'
+          enable-cache: true
+          cache-dependency-glob: devtools/uv.lock
+      - name: Compile the native model and focused condition
+        run: |
+          ./mvnw -B -ntp -Dtest=SeparatorLevelConditionTest,SeparatorConservativeTransientEnergyIntegrationTest test
+          ./mvnw -B -ntp dependency:build-classpath -Dmdep.outputFile=target/stabilization-classpath.txt
+      - name: Execute native V-101 cold-start qualification
+        run: |
+          export NEQSIM_CLASSPATH="$PWD/target/test-classes:$PWD/target/classes:$(cat target/stabilization-classpath.txt)"
+          mkdir -p target/stabilization-commissioning
+          uv run --project devtools --locked python examples/stabilization-commissioning/cold_start.py             > target/stabilization-commissioning/cold-start-console.json
+      - name: Retain procedure, trace and numerical evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: stabilization-cold-start-results
+          path: |
+            target/stabilization-commissioning/cold-start.json
+            target/stabilization-commissioning/cold-start-console.json

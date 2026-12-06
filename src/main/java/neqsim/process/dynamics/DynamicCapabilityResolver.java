@@ -21,6 +21,7 @@ import neqsim.process.equipment.energy.EnergyNetworkSolver;
 import neqsim.process.equipment.energy.Inverter;
 import neqsim.process.equipment.expander.Expander;
 import neqsim.process.equipment.filter.Filter;
+import neqsim.process.equipment.flare.network.FlareHeaderNetwork;
 import neqsim.process.equipment.heatexchanger.Cooler;
 import neqsim.process.equipment.heatexchanger.HeatExchanger;
 import neqsim.process.equipment.heatexchanger.Heater;
@@ -29,6 +30,7 @@ import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.network.PipeFlowNetwork;
 import neqsim.process.equipment.network.WellFlowlineNetwork;
 import neqsim.process.equipment.pipeline.AdiabaticPipe;
+import neqsim.process.equipment.pipeline.CompositionalLinePackPipe;
 import neqsim.process.equipment.pipeline.MultiphasePipe;
 import neqsim.process.equipment.pipeline.OnePhasePipeLine;
 import neqsim.process.equipment.pipeline.PipeBeggsAndBrills;
@@ -156,7 +158,8 @@ public final class DynamicCapabilityResolver {
     }
 
     if (isOneOf(type, EnergyNetworkSolver.class, Orifice.class, WellFlow.class, Stream.class, Heater.class, Mixer.class,
-        Splitter.class, MembraneSeparator.class, AdiabaticPipe.class, Recycle.class, RecycleFlowCoordinator.class)) {
+        Splitter.class, MembraneSeparator.class, AdiabaticPipe.class, Recycle.class, RecycleFlowCoordinator.class,
+        FlareHeaderNetwork.class)) {
       return DynamicCapability.ALGEBRAIC;
     }
 
@@ -171,9 +174,9 @@ public final class DynamicCapabilityResolver {
     }
 
     if (isOneOf(type, OnePhasePipeLine.class, TwoFluidPipe.class, TransientPipe.class, WaterHammerPipe.class,
-        Pipeline.class, MultiphasePipe.class, PipeBeggsAndBrills.class, DistillationColumn.class, AdsorptionBed.class,
-        MercuryRemovalBed.class, PipeFlowNetwork.class, WellFlowlineNetwork.class, IdealGasPipeDecompression.class,
-        RealGasPipeDecompression.class)) {
+        Pipeline.class, CompositionalLinePackPipe.class, MultiphasePipe.class, PipeBeggsAndBrills.class,
+        DistillationColumn.class, AdsorptionBed.class, MercuryRemovalBed.class, PipeFlowNetwork.class,
+        WellFlowlineNetwork.class, IdealGasPipeDecompression.class, RealGasPipeDecompression.class)) {
       return DynamicCapability.DYNAMIC_DISTRIBUTED;
     }
 
@@ -194,7 +197,13 @@ public final class DynamicCapabilityResolver {
     return UNCLASSIFIED_BUILT_IN_ADRS.get(type);
   }
 
-  /** Compare a class against a compact exact-class inventory. */
+  /**
+   * Compares a class against an exact-class inventory.
+   *
+   * @param type class to find
+   * @param candidates classes to compare
+   * @return true if an identical class is present
+   */
   private static boolean isOneOf(Class<?> type, Class<?>... candidates) {
     for (Class<?> candidate : candidates) {
       if (type == candidate) {

@@ -32,9 +32,13 @@ KATEX_VERSION = "0.16.9"
 # so the JavaScript braces need no escaping. Concatenate or insert verbatim.
 KATEX_HEAD_BLOCK = (
     '<link rel="stylesheet" '
-    'href="https://cdn.jsdelivr.net/npm/katex@' + KATEX_VERSION + '/dist/katex.min.css"/>\n'
-    '<script defer '
-    'src="https://cdn.jsdelivr.net/npm/katex@' + KATEX_VERSION + '/dist/katex.min.js"></script>\n'
+    'href="https://cdn.jsdelivr.net/npm/katex@'
+    + KATEX_VERSION
+    + '/dist/katex.min.css"/>\n'
+    "<script defer "
+    'src="https://cdn.jsdelivr.net/npm/katex@'
+    + KATEX_VERSION
+    + '/dist/katex.min.js"></script>\n'
     + """<script>
 // Render math with katex.render directly instead of the auto-render delimiter
 // splitter. This is immune to inlining quirks (an inlined <script> never fires

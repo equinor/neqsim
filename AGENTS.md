@@ -7,6 +7,7 @@
 >   workflow, `results.json` schema, Automation API, code patterns, key paths, JavaDoc
 >   and documentation rules. Search it for the heading you need; never read it whole.
 > - Skills in `.github/skills/` (find them with `uv run --project devtools --locked devtools/skill_search.py "<topic>"`).
+> - For requests to generate a draw.io file or draw a process in diagrams.net, use the `drawio-pfd` agent and the `neqsim-drawio-pfd` skill (`DrawioPfdExporter`: ProcessSystem or ProcessModel, black-and-white ISO 10628-style symbols).
 > - [CONTEXT.md](CONTEXT.md) — 60-second repo map. `docs/development/CODE_PATTERNS.md` — starters.
 
 ## Hard constraints (CI fails otherwise)
@@ -27,6 +28,11 @@
   interpolators) must be `private transient` (SpotBugs SE_BAD_FIELD).
 - **Verify APIs before use:** find the class, read constructor/method signatures, never assume
   convenience overloads, enum locations or getter arguments.
+- **Java builds use Maven:** the ordinary Java build and test goals do not require `uv`.
+  Python package and devtools work uses its Python-specific setup. Repository-wide quality gates,
+  including code-health comparisons and engineering coverage regeneration, still use the locked
+  devtools runner where specified. If it is unavailable locally, record validation as pending;
+  do not bypass the corresponding CI gates.
 - **Discover across all functionality:** in a source checkout use
   `uv run --project devtools --locked devtools/capability_search.py "<task or API>" --json`.
   It returns current source types, workflow agents/skills, guides and test references;
@@ -39,6 +45,17 @@
   missing input, runtime mismatch or new findings are not a pass. Keep `pom.xml` and
   `pomJava8.xml` coordinated and test dependency changes on actual Java 8. Never refresh the
   baseline merely to make a PR green. Record commands and exact-head results.
+- **Ruff is a required pre-push gate for Python changes:** run
+  `uvx --from ruff==0.17.6 ruff check <changed .py/.ipynb files>` from the repository root.
+  This pinned, isolated tool invocation does not require a globally installed Ruff or modify the
+  devtools lockfile. Fix every reported finding in those files before pushing. Include the exact
+  command and result in the handoff; findings in untouched files are outside this gate unless the
+  task requests a broader cleanup.
+- **NeqSim core release versioning:** for a proposed release or version bump, load
+  `neqsim-version-bump-decision` and classify the entire release since its published base, not
+  just the latest PR. Prefer a patch for compatible fixes/refactors, a minor for compatible
+  additions, and manual review for breaking or unverified compatibility. Do not default to a
+  minor because earlier releases did; do not bump or publish merely for routine changes.
 - **Devtools release versioning:** when a PR explicitly prepares a devtools package release, choose
   the version bump using the policy in `devtools/README.md` (“Versioning and releases”), then update
   `devtools/pyproject.toml` and regenerate/check `devtools/uv.lock` with uv. Do not bump the package
@@ -103,11 +120,24 @@ and `@code-review` for independent code review. Commands and baseline policy liv
   installed (`neqsim doctor` names it). Always call it by absolute path (`<python>` in examples);
   never bare `python`/`pip`/`pytest`, never create/activate/select environments; children reuse
   `sys.executable`. Missing package or interpreter = report the blocker.
-- **Task notebooks** load workspace classes through `devtools/neqsim_dev_setup.py`
-  (`ns = neqsim_init(project_root=...)`, then `ns.*` / `ns.JClass`); never `from neqsim import jneqsim`.
+- **Python in a source checkout runs on the checkout's classes** — every script, plot, notebook and
+  runner job, not only task notebooks. Start the JVM through `devtools/neqsim_dev_setup.py`
+  (`ns = neqsim_init(project_root=...)`, then `ns.*` / `ns.JClass`) so NeqSim is loaded from
+  `target/classes`; never the PyPI or a packaged NeqSim JAR, never `from neqsim import jneqsim` before
+  `neqsim_init`. A wrong or suspect result is then fixed in the Java source and re-run
+  (`recompile=True` or `mvnw compile`). Without another selected interpreter use the toolkit
+  environment: `uv run --project devtools --locked python <script>`.
   Java not found → `uv run --project devtools --locked devtools/java_locator.py` / `ensure_java_home()` before declaring it missing.
 - **Build/test:** `mvnw.cmd install`; single test `mvnw.cmd test -Dtest=Class#method`;
   static analysis `checkstyle:check spotbugs:check pmd:check`.
+- **Concurrent agent builds:** Before a build, test, formatter or analyzer that writes this checkout,
+  coordinate with other sessions and atomically acquire the checkout-root `.agent-build.lock` directory
+  (`mkdir`, not a check followed by creation). Record the owning host, PID and task inside it; hold the
+  lock until the entire command and its children finish, then remove only your own lock. If acquisition
+  fails or an uncoordinated build is active, wait or agree on another checkout; never remove a lock of
+  unknown ownership or assume it is stale. Keep locks outside `target`, which Maven may clean. Separate
+  worktrees are optional unless isolation is explicitly required; avoid overwriting shared local Maven
+  artifacts by using distinct candidate versions or separate local repositories.
 - **"Package and update python":** `.\mvnw.cmd package -DskipTests`, then copy
   `target\neqsim-<version>.jar` into `...\site-packages\neqsim\lib\` (flat, not a java11 subfolder).
 

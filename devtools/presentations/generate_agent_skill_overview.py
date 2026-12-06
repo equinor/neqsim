@@ -4,16 +4,15 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+from collections.abc import Iterable, Sequence
 from datetime import date
 from pathlib import Path
-from typing import Iterable, Sequence
 
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_AUTO_SHAPE_TYPE, MSO_CONNECTOR
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.util import Inches, Pt
-
 
 SLIDE_W = Inches(13.333)
 SLIDE_H = Inches(7.5)
@@ -138,8 +137,20 @@ class DeckBuilder:
         self.text(slide, 0.62, 0.34, 7.8, 0.28, kicker.upper(), 10, CYAN, bold=True)
         self.text(slide, 0.62, 0.68, 11.8, 0.64, title, 26, NAVY, bold=True)
         self.line(slide, 0.62, 1.38, 12.08, 1.38, LINE, 1.2)
-        self.text(slide, 0.62, 7.12, 8.8, 0.18, "NeqSim agent and skill ecosystem", 8, MUTED)
-        self.text(slide, 12.0, 7.08, 0.65, 0.22, f"{number:02d}", 9, MUTED, align=PP_ALIGN.RIGHT)
+        self.text(
+            slide, 0.62, 7.12, 8.8, 0.18, "NeqSim agent and skill ecosystem", 8, MUTED
+        )
+        self.text(
+            slide,
+            12.0,
+            7.08,
+            0.65,
+            0.22,
+            f"{number:02d}",
+            9,
+            MUTED,
+            align=PP_ALIGN.RIGHT,
+        )
         return slide
 
     @staticmethod
@@ -357,7 +368,9 @@ class DeckBuilder:
             self.rect(slide, x, item_y + 0.11, 0.09, 0.09, CYAN, radius=False)
             self.text(slide, x + 0.2, item_y, w - 0.2, 0.36, item, size, color)
 
-    def metric(self, slide, x: float, y: float, value: str, label: str, fill: RGBColor) -> None:
+    def metric(
+        self, slide, x: float, y: float, value: str, label: str, fill: RGBColor
+    ) -> None:
         """Add a large metric tile.
 
         Args:
@@ -389,7 +402,17 @@ class DeckBuilder:
         self.line(slide, 11.97, 2.86, 11.04, 3.95, WHITE, 1.3)
         self.line(slide, 11.04, 4.24, 12.08, 5.39, WHITE, 1.3)
         self.text(slide, 0.83, 0.78, 8.8, 0.28, "NEQSIM ECOSYSTEM", 11, CYAN, bold=True)
-        self.text(slide, 0.83, 1.42, 8.9, 1.55, "Agents & skills\nacross the repositories", 32, WHITE, bold=True)
+        self.text(
+            slide,
+            0.83,
+            1.42,
+            8.9,
+            1.55,
+            "Agents & skills\nacross the repositories",
+            32,
+            WHITE,
+            bold=True,
+        )
         self.text(
             slide,
             0.83,
@@ -461,7 +484,9 @@ class DeckBuilder:
             if index < 2:
                 self.line(slide, x + 3.76, 3.28, x + 4.10, 3.28, MUTED, 1.8, arrow=True)
         self.rect(slide, 2.05, 5.39, 9.2, 1.0, WHITE, line_color=LINE)
-        self.text(slide, 2.30, 5.60, 2.15, 0.25, "engineering-harness", 15, NAVY, bold=True)
+        self.text(
+            slide, 2.30, 5.60, 2.15, 0.25, "engineering-harness", 15, NAVY, bold=True
+        )
         self.text(
             slide,
             4.47,
@@ -475,18 +500,55 @@ class DeckBuilder:
 
     def add_building_blocks_slide(self) -> None:
         """Add the conceptual building-block slide."""
-        slide = self.add_slide("Each building block owns one kind of decision", "Operating model", 3)
+        slide = self.add_slide(
+            "Each building block owns one kind of decision", "Operating model", 3
+        )
         cards = [
-            ("AGENT", "Who coordinates?", "Intent, scope, permissions, required skills, review gate", CYAN, PALE_BLUE),
-            ("SKILL", "How is it done?", "Reusable engineering method, inputs, outputs and validation", TEAL, PALE_TEAL),
-            ("TOOL", "What executes?", "NeqSim/MCP calculation, local package or governed data source", CORAL, PALE_CORAL),
-            ("WORKFLOW / STUDY", "In what order?", "Steps, evidence, acceptance criteria and final assessment", YELLOW, PALE_YELLOW),
+            (
+                "AGENT",
+                "Who coordinates?",
+                "Intent, scope, permissions, required skills, review gate",
+                CYAN,
+                PALE_BLUE,
+            ),
+            (
+                "SKILL",
+                "How is it done?",
+                "Reusable engineering method, inputs, outputs and validation",
+                TEAL,
+                PALE_TEAL,
+            ),
+            (
+                "TOOL",
+                "What executes?",
+                "NeqSim/MCP calculation, local package or governed data source",
+                CORAL,
+                PALE_CORAL,
+            ),
+            (
+                "WORKFLOW / STUDY",
+                "In what order?",
+                "Steps, evidence, acceptance criteria and final assessment",
+                YELLOW,
+                PALE_YELLOW,
+            ),
         ]
         for index, (label, question, answer, accent, fill) in enumerate(cards):
             x = 0.72 + index * 3.08
             self.rect(slide, x, 1.76, 2.74, 3.66, fill, line_color=accent)
             self.rect(slide, x + 0.18, 1.98, 0.54, 0.54, accent)
-            self.text(slide, x + 0.18, 2.09, 0.54, 0.24, str(index + 1), 13, WHITE, bold=True, align=PP_ALIGN.CENTER)
+            self.text(
+                slide,
+                x + 0.18,
+                2.09,
+                0.54,
+                0.24,
+                str(index + 1),
+                13,
+                WHITE,
+                bold=True,
+                align=PP_ALIGN.CENTER,
+            )
             self.text(slide, x + 0.18, 2.77, 2.30, 0.32, label, 13, accent, bold=True)
             self.text(slide, x + 0.18, 3.24, 2.30, 0.66, question, 18, NAVY, bold=True)
             self.text(slide, x + 0.18, 4.08, 2.30, 0.90, answer, 11.5, INK)
@@ -508,7 +570,9 @@ class DeckBuilder:
 
     def add_packaging_slide(self) -> None:
         """Add the repository packaging and schema slide."""
-        slide = self.add_slide("Human-readable guidance, machine-readable contracts", "Packaging", 4)
+        slide = self.add_slide(
+            "Human-readable guidance, machine-readable contracts", "Packaging", 4
+        )
         self.rect(slide, 0.72, 1.76, 5.78, 4.78, WHITE, line_color=LINE)
         self.text(slide, 0.98, 1.98, 5.1, 0.32, "Agent package", 18, NAVY, bold=True)
         tree = (
@@ -535,7 +599,9 @@ class DeckBuilder:
             "  data/             safe fixtures"
         )
         self.text(slide, 7.12, 2.50, 4.95, 1.75, skill_tree, 12.5, INK, font=MONO_FONT)
-        self.text(slide, 7.10, 4.56, 5.05, 0.32, "Catalog + schema layer", 14, NAVY, bold=True)
+        self.text(
+            slide, 7.10, 4.56, 5.05, 0.32, "Catalog + schema layer", 14, NAVY, bold=True
+        )
         self.bullet_list(
             slide,
             7.10,
@@ -552,13 +618,39 @@ class DeckBuilder:
 
     def add_snapshot_slide(self) -> None:
         """Add inventory metrics and category distribution."""
-        slide = self.add_slide("A broad catalog, organized by trust and domain", "Workspace snapshot", 5)
-        self.metric(slide, 0.72, 1.72, str(self.counts.total_agents), "agent package definitions", PALE_BLUE)
-        self.metric(slide, 3.67, 1.72, str(self.counts.total_skills), "skill package definitions", PALE_TEAL)
+        slide = self.add_slide(
+            "A broad catalog, organized by trust and domain", "Workspace snapshot", 5
+        )
+        self.metric(
+            slide,
+            0.72,
+            1.72,
+            str(self.counts.total_agents),
+            "agent package definitions",
+            PALE_BLUE,
+        )
+        self.metric(
+            slide,
+            3.67,
+            1.72,
+            str(self.counts.total_skills),
+            "skill package definitions",
+            PALE_TEAL,
+        )
         self.metric(slide, 6.62, 1.72, "3", "trust layers", PALE_CORAL)
         self.metric(slide, 9.57, 1.72, "1", "neutral runtime", PALE_YELLOW)
 
-        self.text(slide, 0.72, 3.15, 5.60, 0.32, "Agent packages by repository", 16, NAVY, bold=True)
+        self.text(
+            slide,
+            0.72,
+            3.15,
+            5.60,
+            0.32,
+            "Agent packages by repository",
+            16,
+            NAVY,
+            bold=True,
+        )
         agent_rows = [
             ("Core", self.counts.core_agents, CYAN),
             ("Community", self.counts.community_agents, TEAL),
@@ -568,11 +660,43 @@ class DeckBuilder:
         for index, (label, value, color) in enumerate(agent_rows):
             y = 3.67 + index * 0.68
             self.text(slide, 0.72, y, 1.15, 0.25, label, 11, INK)
-            self.rect(slide, 1.92, y + 0.03, 3.62 * value / max_agent, 0.23, color, radius=False)
-            self.text(slide, 5.70, y - 0.01, 0.40, 0.25, str(value), 11, NAVY, bold=True, align=PP_ALIGN.RIGHT)
+            self.rect(
+                slide,
+                1.92,
+                y + 0.03,
+                3.62 * value / max_agent,
+                0.23,
+                color,
+                radius=False,
+            )
+            self.text(
+                slide,
+                5.70,
+                y - 0.01,
+                0.40,
+                0.25,
+                str(value),
+                11,
+                NAVY,
+                bold=True,
+                align=PP_ALIGN.RIGHT,
+            )
 
-        self.text(slide, 6.72, 3.15, 5.52, 0.32, "External skills by category", 16, NAVY, bold=True)
-        combined = self.counts.community_skill_categories + self.counts.enterprise_skill_categories
+        self.text(
+            slide,
+            6.72,
+            3.15,
+            5.52,
+            0.32,
+            "External skills by category",
+            16,
+            NAVY,
+            bold=True,
+        )
+        combined = (
+            self.counts.community_skill_categories
+            + self.counts.enterprise_skill_categories
+        )
         category_rows = combined.most_common(6)
         max_category = max((value for _, value in category_rows), default=1)
         for index, (label, value) in enumerate(category_rows):
@@ -580,8 +704,27 @@ class DeckBuilder:
             color = TEAL if index % 2 == 0 else CYAN
             display = label.replace("-", " ").title()
             self.text(slide, 6.72, y, 1.62, 0.22, display, 9.5, INK)
-            self.rect(slide, 8.36, y + 0.02, 3.26 * value / max_category, 0.18, color, radius=False)
-            self.text(slide, 11.78, y - 0.02, 0.38, 0.22, str(value), 9.5, NAVY, bold=True, align=PP_ALIGN.RIGHT)
+            self.rect(
+                slide,
+                8.36,
+                y + 0.02,
+                3.26 * value / max_category,
+                0.18,
+                color,
+                radius=False,
+            )
+            self.text(
+                slide,
+                11.78,
+                y - 0.02,
+                0.38,
+                0.22,
+                str(value),
+                9.5,
+                NAVY,
+                bold=True,
+                align=PP_ALIGN.RIGHT,
+            )
         self.text(
             slide,
             0.72,
@@ -595,26 +738,88 @@ class DeckBuilder:
 
     def add_extension_slide(self) -> None:
         """Add the enterprise extension-pattern slide."""
-        slide = self.add_slide("Enterprise extends the public method with governance", "Overlay pattern", 6)
+        slide = self.add_slide(
+            "Enterprise extends the public method with governance", "Overlay pattern", 6
+        )
         self.rect(slide, 0.80, 1.82, 3.38, 3.85, PALE_TEAL, line_color=TEAL)
         self.pill(slide, 1.04, 2.06, 1.34, "COMMUNITY", TEAL)
-        self.text(slide, 1.04, 2.62, 2.90, 0.66, "subsea-cooldown-agent", 17, NAVY, bold=True)
+        self.text(
+            slide, 1.04, 2.62, 2.90, 0.66, "subsea-cooldown-agent", 17, NAVY, bold=True
+        )
         self.text(slide, 1.04, 3.42, 2.84, 0.38, "required skill", 10, MUTED, bold=True)
-        self.text(slide, 1.04, 3.83, 2.90, 0.72, "neqsim-surf-cooldown-screening", 12, TEAL, bold=True, font=MONO_FONT)
-        self.text(slide, 1.04, 4.77, 2.90, 0.46, "Public physics + transparent screening", 11.5, INK)
+        self.text(
+            slide,
+            1.04,
+            3.83,
+            2.90,
+            0.72,
+            "neqsim-surf-cooldown-screening",
+            12,
+            TEAL,
+            bold=True,
+            font=MONO_FONT,
+        )
+        self.text(
+            slide,
+            1.04,
+            4.77,
+            2.90,
+            0.46,
+            "Public physics + transparent screening",
+            11.5,
+            INK,
+        )
 
         self.line(slide, 4.32, 3.74, 5.08, 3.74, CORAL, 2.4, arrow=True)
-        self.text(slide, 4.34, 3.18, 0.72, 0.28, "extends", 10, CORAL, bold=True, align=PP_ALIGN.CENTER)
+        self.text(
+            slide,
+            4.34,
+            3.18,
+            0.72,
+            0.28,
+            "extends",
+            10,
+            CORAL,
+            bold=True,
+            align=PP_ALIGN.CENTER,
+        )
 
         self.rect(slide, 5.18, 1.82, 4.12, 3.85, PALE_CORAL, line_color=CORAL)
         self.pill(slide, 5.42, 2.06, 1.34, "ENTERPRISE", CORAL)
-        self.text(slide, 5.42, 2.62, 3.54, 0.66, "surf-cooldown-agent", 17, NAVY, bold=True)
-        self.text(slide, 5.42, 3.42, 3.34, 0.38, "effective skills = base + overlay", 10, MUTED, bold=True)
-        self.text(slide, 5.42, 3.83, 3.45, 0.88, "neqsim-surf-cooldown-screening\nenterprise-surf-cooldown", 11.5, CORAL, bold=True, font=MONO_FONT)
-        self.text(slide, 5.42, 4.89, 3.45, 0.36, "Policy verdict + review triggers", 11.5, INK)
+        self.text(
+            slide, 5.42, 2.62, 3.54, 0.66, "surf-cooldown-agent", 17, NAVY, bold=True
+        )
+        self.text(
+            slide,
+            5.42,
+            3.42,
+            3.34,
+            0.38,
+            "effective skills = base + overlay",
+            10,
+            MUTED,
+            bold=True,
+        )
+        self.text(
+            slide,
+            5.42,
+            3.83,
+            3.45,
+            0.88,
+            "neqsim-surf-cooldown-screening\nenterprise-surf-cooldown",
+            11.5,
+            CORAL,
+            bold=True,
+            font=MONO_FONT,
+        )
+        self.text(
+            slide, 5.42, 4.89, 3.45, 0.36, "Policy verdict + review triggers", 11.5, INK
+        )
 
         self.rect(slide, 9.72, 1.82, 2.74, 3.85, NAVY)
-        self.text(slide, 9.98, 2.10, 2.16, 0.36, "Why this matters", 15, WHITE, bold=True)
+        self.text(
+            slide, 9.98, 2.10, 2.16, 0.36, "Why this matters", 15, WHITE, bold=True
+        )
         self.bullet_list(
             slide,
             9.98,
@@ -646,7 +851,9 @@ class DeckBuilder:
 
     def add_routing_slide(self) -> None:
         """Add the end-to-end discovery and execution flow."""
-        slide = self.add_slide("From plain-language request to reviewed result", "Routing", 7)
+        slide = self.add_slide(
+            "From plain-language request to reviewed result", "Routing", 7
+        )
         steps = [
             ("REQUEST", "Engineering question", CYAN, PALE_BLUE),
             ("DISCOVER", "router + semantic search", TEAL, PALE_TEAL),
@@ -658,11 +865,31 @@ class DeckBuilder:
             x = 0.58 + index * 2.55
             line_color = accent if accent != NAVY else NAVY
             self.rect(slide, x, 2.02, 2.18, 2.12, fill, line_color=line_color)
-            self.text(slide, x + 0.16, 2.28, 1.86, 0.27, label, 10, accent if accent != NAVY else NAVY, bold=True)
+            self.text(
+                slide,
+                x + 0.16,
+                2.28,
+                1.86,
+                0.27,
+                label,
+                10,
+                accent if accent != NAVY else NAVY,
+                bold=True,
+            )
             self.text(slide, x + 0.16, 2.80, 1.86, 0.86, detail, 15, NAVY, bold=True)
             if index < 4:
                 self.line(slide, x + 2.20, 3.08, x + 2.50, 3.08, MUTED, 1.7, arrow=True)
-        self.text(slide, 0.72, 4.73, 3.0, 0.28, "Example: pipeline + hydrate request", 13, NAVY, bold=True)
+        self.text(
+            slide,
+            0.72,
+            4.73,
+            3.0,
+            0.28,
+            "Example: pipeline + hydrate request",
+            13,
+            NAVY,
+            bold=True,
+        )
         self.rect(slide, 0.72, 5.18, 11.90, 1.12, WHITE, line_color=LINE)
         example_parts = [
             ("agent_search.py", CYAN),
@@ -677,7 +904,18 @@ class DeckBuilder:
             self.pill(slide, cursor, 5.57, width, part, color)
             cursor += width + 0.28
             if index < len(example_parts) - 1:
-                self.text(slide, cursor - 0.22, 5.58, 0.20, 0.26, ">", 12, MUTED, bold=True, align=PP_ALIGN.CENTER)
+                self.text(
+                    slide,
+                    cursor - 0.22,
+                    5.58,
+                    0.20,
+                    0.26,
+                    ">",
+                    12,
+                    MUTED,
+                    bold=True,
+                    align=PP_ALIGN.CENTER,
+                )
         self.text(
             slide,
             0.72,
@@ -691,24 +929,63 @@ class DeckBuilder:
 
     def add_governance_slide(self) -> None:
         """Add the governance and closing slide."""
-        slide = self.add_slide("Validation keeps the catalog usable as it grows", "Governance", 8)
+        slide = self.add_slide(
+            "Validation keeps the catalog usable as it grows", "Governance", 8
+        )
         checks = [
             ("SCHEMA", "Required metadata, namespaces, semver and review flags", CYAN),
-            ("DEPENDENCIES", "Every required skill resolves across the combined index", TEAL),
-            ("COOPERATION", "extends and coordinated_agents make relationships explicit", CORAL),
-            ("DISCOVERY", "Search tests and generated maps keep packages findable", YELLOW),
-            ("EVIDENCE", "Harness gates unsupported claims and preserves assumptions", NAVY),
+            (
+                "DEPENDENCIES",
+                "Every required skill resolves across the combined index",
+                TEAL,
+            ),
+            (
+                "COOPERATION",
+                "extends and coordinated_agents make relationships explicit",
+                CORAL,
+            ),
+            (
+                "DISCOVERY",
+                "Search tests and generated maps keep packages findable",
+                YELLOW,
+            ),
+            (
+                "EVIDENCE",
+                "Harness gates unsupported claims and preserves assumptions",
+                NAVY,
+            ),
         ]
         for index, (label, detail, color) in enumerate(checks):
             y = 1.77 + index * 0.86
             self.rect(slide, 0.78, y, 1.62, 0.52, color)
-            self.text(slide, 0.78, y + 0.10, 1.62, 0.25, label, 9.5, WHITE, bold=True, align=PP_ALIGN.CENTER)
+            self.text(
+                slide,
+                0.78,
+                y + 0.10,
+                1.62,
+                0.25,
+                label,
+                9.5,
+                WHITE,
+                bold=True,
+                align=PP_ALIGN.CENTER,
+            )
             self.text(slide, 2.67, y + 0.03, 5.05, 0.44, detail, 12, INK)
             if index < len(checks) - 1:
                 self.line(slide, 1.59, y + 0.54, 1.59, y + 0.82, LINE, 1.3, arrow=True)
 
         self.rect(slide, 8.10, 1.77, 4.45, 4.83, NAVY)
-        self.text(slide, 8.43, 2.12, 3.78, 0.40, "The organizing principle", 18, WHITE, bold=True)
+        self.text(
+            slide,
+            8.43,
+            2.12,
+            3.78,
+            0.40,
+            "The organizing principle",
+            18,
+            WHITE,
+            bold=True,
+        )
         self.text(
             slide,
             8.43,
@@ -828,7 +1105,9 @@ def parse_args(arguments: Iterable[str] | None = None) -> argparse.Namespace:
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, help="Destination .pptx path")
-    parser.add_argument("--workspace-root", type=Path, help="Parent of the sibling repositories")
+    parser.add_argument(
+        "--workspace-root", type=Path, help="Parent of the sibling repositories"
+    )
     return parser.parse_args(arguments)
 
 

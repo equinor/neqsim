@@ -1,22 +1,45 @@
 """Tests for devtools/sodir_wellbore_stats.py."""
+
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import sodir_wellbore_stats as sws  # noqa: E402
+import sodir_wellbore_stats as sws
 
 DAY = 86400000
 
 
-def _well(name, td, hc1=None, typ="EXPLORATION", purpose="WILDCAT", days=50, year=2010, field=None):
-    return {"wlbWellboreName": name, "wlbFormationAtTd": td, "wlbFormationWithHc1": hc1, "wlbWellType": typ, "wlbPurpose": purpose,
-            "wlbEntryDate": 0, "wlbCompletionDate": int(days * DAY), "wlbCompletionYear": year, "wlbField": field}
+def _well(
+    name,
+    td,
+    hc1=None,
+    typ="EXPLORATION",
+    purpose="WILDCAT",
+    days=50,
+    year=2010,
+    field=None,
+):
+    return {
+        "wlbWellboreName": name,
+        "wlbFormationAtTd": td,
+        "wlbFormationWithHc1": hc1,
+        "wlbWellType": typ,
+        "wlbPurpose": purpose,
+        "wlbEntryDate": 0,
+        "wlbCompletionDate": int(days * DAY),
+        "wlbCompletionYear": year,
+        "wlbField": field,
+    }
 
 
 def test_hit_rate_counts_penetrations_and_hits():
-    wells = [_well("a", "TILJE FM", "TILJE FM"), _well("b", "\u00c5RE FM", None), _well("c", "GARN FM", "GARN FM"),
-             _well("d", "TILJE FM", None, typ="DEVELOPMENT", purpose="PRODUCTION")]
+    wells = [
+        _well("a", "TILJE FM", "TILJE FM"),
+        _well("b", "\u00c5RE FM", None),
+        _well("c", "GARN FM", "GARN FM"),
+        _well("d", "TILJE FM", None, typ="DEVELOPMENT", purpose="PRODUCTION"),
+    ]
     res = sws.hit_rate(wells, ("TILJE", "ARE"), "TILJE FM")
     assert res["n"] == 2
     assert res["k"] == 1
@@ -36,8 +59,19 @@ def test_percentiles_use_p90_low_convention():
 
 
 def test_pilot_hole_days_filters_by_field():
-    wells = [_well("p1", None, typ="DEVELOPMENT", purpose="OBSERVATION", days=30, field="TYRIHANS"),
-             _well("p2", None, typ="DEVELOPMENT", purpose="OBSERVATION", days=70, field="OTHER")]
+    wells = [
+        _well(
+            "p1",
+            None,
+            typ="DEVELOPMENT",
+            purpose="OBSERVATION",
+            days=30,
+            field="TYRIHANS",
+        ),
+        _well(
+            "p2", None, typ="DEVELOPMENT", purpose="OBSERVATION", days=70, field="OTHER"
+        ),
+    ]
     assert sws.pilot_hole_days(wells, "TYRIHANS") == [30.0]
     assert sorted(sws.pilot_hole_days(wells)) == [30.0, 70.0]
 

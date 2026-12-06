@@ -1,5 +1,7 @@
 package neqsim.process.equipment.pipeline;
 
+import java.io.IOException;
+import java.io.ObjectInputStream;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
@@ -385,6 +387,37 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
 public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.design.AutoSizeable {
   private static final long serialVersionUID = 1001;
 
+  private volatile int analyticalTemperatureFallbackCount;
+
+  /**
+   * Count increments using the analytical temperature estimate in the latest forward profile.
+   *
+   * @return number of increments for which PH closure was not used
+   */
+  public int getAnalyticalTemperatureFallbackCount() {
+    return analyticalTemperatureFallbackCount;
+  }
+
+  /**
+   * Restore the uncalibrated defaults for serialized pipes created before calibration was introduced.
+   *
+   * @param stream serialized object input
+   * @throws IOException if the object cannot be read
+   * @throws ClassNotFoundException if a serialized class cannot be resolved
+   */
+  private void readObject(ObjectInputStream stream) throws IOException, ClassNotFoundException {
+    stream.defaultReadObject();
+    if (holdupCorrection == null) {
+      holdupCorrection = HoldupCorrection.NONE;
+    }
+    if (holdupMultiplier == 0.0) {
+      holdupMultiplier = 1.0;
+    }
+    if (frictionMultiplier == 0.0) {
+      frictionMultiplier = 1.0;
+    }
+  }
+
   /** Flow regimes available in Beggs and Brill correlations. */
   public enum FlowRegime {
     SEGREGATED, INTERMITTENT, DISTRIBUTED, TRANSITION, SINGLE_PHASE, UNKNOWN
@@ -570,6 +603,15 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
   // Holdup ref. Beggs and Brills
   private double El = 0;
 
+  /** Inclined-flow holdup correction applied on top of the Beggs and Brill correlation. */
+  private volatile HoldupCorrection holdupCorrection = HoldupCorrection.NONE;
+
+  /** Calibration multiplier on the liquid holdup (1.0 = correlation as published). */
+  private volatile double holdupMultiplier = 1.0;
+
+  /** Calibration multiplier on the two-phase friction pressure loss (1.0 = correlation as published). */
+  private volatile double frictionMultiplier = 1.0;
+
   // Superficial mixture velocity in the pipe [m/s]
   private double supMixVel;
 
@@ -661,9 +703,9 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
 
   // Flag to run isothermal calculations
   private boolean runAdiabatic = true;
-  private boolean runConstantSurfaceTemperature = false;
+  private volatile boolean runConstantSurfaceTemperature = false;
 
-  private double constantSurfaceTemperature = 288.15;
+  private volatile double constantSurfaceTemperature = 288.15;
 
   /**
    * Formation (geothermal) temperature gradient in K/m. When set to a positive value, the surface temperature varies
@@ -955,6 +997,24 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
     this.runIsothermal = false;
     this.runAdiabatic = false;
     this.runConstantSurfaceTemperature = true;
+  }
+
+  /**
+   * Gets the constant surface (outer ambient) temperature used for heat transfer.
+   *
+   * @return the constant surface temperature in Kelvin
+   */
+  public double getConstantSurfaceTemperature() {
+    return constantSurfaceTemperature;
+  }
+
+  /**
+   * Checks whether heat transfer towards a constant surface temperature is active.
+   *
+   * @return true if a constant surface temperature, a U-value or a non-isothermal heat transfer mode has been set
+   */
+  public boolean isRunConstantSurfaceTemperature() {
+    return runConstantSurfaceTemperature;
   }
 
   /** {@inheritDoc} */
@@ -1461,6 +1521,8 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
         El = inclinationCorrectedHoldup(regime, Nvl, sin18Theta);
       }
 
+      El = applyHoldupCalibration(El);
+
       // Liquid holdup is a physical volume fraction. The empirical correlation and
       // inclination correction can exceed unity for low-Froude, liquid-rich flow.
       // Bound the result by the no-slip liquid fraction and one before it is used
@@ -1648,7 +1710,8 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
     }
     frictionTwoPhase = frictionFactor * Math.exp(S);
 
-    frictionPressureLoss = frictionTwoPhase * Math.pow(supMixVel, 2) * rhoNoSlip * (length) / (2 * insideDiameter);
+    frictionPressureLoss = frictionTwoPhase * Math.pow(supMixVel, 2) * rhoNoSlip * (length) / (2 * insideDiameter)
+        * frictionMultiplier;
     return frictionPressureLoss;
   }
 
@@ -1924,6 +1987,7 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
     incrementsProfile = new ArrayList<>();
 
     calculateMissingValue();
+    int fallbackCount = 0;
     double enthalpyInlet = Double.NaN;
 
     // Calculate effective length including fittings equivalent length
@@ -1978,7 +2042,14 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
             analyticalDeltaT += directElectricalHeatingPowerPerMeter * length / mCp;
           }
         }
-        enthalpyInlet = calcHeatBalance(enthalpyInlet, system, testOps);
+        boolean rejected = false;
+        try {
+          enthalpyInlet = calcHeatBalance(enthalpyInlet, system, testOps);
+        } catch (neqsim.thermodynamicoperations.flashops.PHflash.ConvergenceException ex) {
+          logger.warn("Pipe {} increment {} using analytical temperature estimate after {}", getName(), i,
+              ex.getMessage());
+          rejected = true;
+        }
         // Defensive guard: PHflash can diverge (clamping T to its 0.1 K minimum sentinel
         // or to other unphysical values) on some JVM/locale combinations, e.g. for
         // pure-water increments at borderline turbulent Re. If the enthalpy round-trip
@@ -1993,8 +2064,12 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
             && Math.abs(calculatedEnthalpy - enthalpyInlet) <= 1e-8 * Math.max(1.0, Math.abs(enthalpyInlet));
         // A converged PH endpoint may lie outside a constant-Cp temperature estimate,
         // especially when elevation and phase change both contribute.
-        if (!Double.isFinite(Tafter) || Tafter < 100.0 || Tafter > 2000.0
+        if (rejected || !Double.isFinite(Tafter) || Tafter < 100.0 || Tafter > 2000.0
             || !enthalpyClosed && (Tafter < bandLow || Tafter > bandHigh)) {
+          if (!Double.isFinite(Tanalytical) || Tanalytical < 100.0 || Tanalytical > 2000.0) {
+            throw new IllegalStateException("Invalid analytical temperature at pipe increment " + i);
+          }
+          fallbackCount++;
           system.setTemperature(Tanalytical);
           testOps.TPflash();
           system.init(2);
@@ -2013,6 +2088,7 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
     incrementsProfile.add(getNumberOfIncrements());
     system.initProperties();
     outStream.setThermoSystem(system);
+    analyticalTemperatureFallbackCount = fallbackCount;
     outStream.setCalculationIdentifier(id);
   }
 
@@ -2678,6 +2754,9 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
 
     // PHflash finds equilibrium at new enthalpy - this inherently handles
     // heat of vaporization/condensation for two-phase flow
+    if (!Double.isFinite(enthalpy)) {
+      throw new IllegalStateException("Nonfinite pipe enthalpy target");
+    }
     testOps.PHflash(enthalpy);
     return enthalpy;
   }
@@ -2739,6 +2818,112 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
    */
   public void setIncludeFrictionHeating(boolean include) {
     this.includeFrictionHeating = include;
+  }
+
+  /**
+   * Inclined-flow liquid-holdup correction applied to the Beggs and Brill holdup.
+   *
+   * <p>
+   * The original Beggs and Brill (1973) correlation is known to over-predict liquid holdup in inclined pipes. Payne et
+   * al. (1979) proposed multiplying the inclination-corrected holdup by 0.924 for uphill flow and 0.685 for downhill
+   * flow; most commercial multiphase tools offer this as the "Beggs and Brill revised / Payne" option.
+   * </p>
+   */
+  public enum HoldupCorrection {
+    /** Holdup as published by Beggs and Brill (1973). */
+    NONE,
+    /** Payne et al. (1979): x0.924 uphill, x0.685 downhill, no change for horizontal flow. */
+    PAYNE
+  }
+
+  /**
+   * Select the inclined-flow holdup correction.
+   *
+   * @param correction the correction to apply; {@code null} is treated as {@link HoldupCorrection#NONE}
+   */
+  public void setHoldupCorrection(HoldupCorrection correction) {
+    this.holdupCorrection = correction == null ? HoldupCorrection.NONE : correction;
+  }
+
+  /**
+   * Get the inclined-flow holdup correction.
+   *
+   * @return the active correction
+   */
+  public HoldupCorrection getHoldupCorrection() {
+    return holdupCorrection;
+  }
+
+  /**
+   * Set a calibration multiplier on the liquid holdup (gravity term).
+   *
+   * <p>
+   * Used to match measured pressure drops in the way a vertical-lift-performance match is done in well and network
+   * tools: the multiplier scales the holdup after the inclination and optional Payne correction, and the result stays
+   * bounded by the no-slip liquid fraction and one. A value of 1.0 leaves the correlation unchanged.
+   * </p>
+   *
+   * @param multiplier positive holdup multiplier
+   * @throws IllegalArgumentException if the multiplier is not positive and finite
+   */
+  public void setHoldupMultiplier(double multiplier) {
+    if (!(multiplier > 0.0) || Double.isInfinite(multiplier)) {
+      throw new IllegalArgumentException("holdup multiplier must be positive and finite: " + multiplier);
+    }
+    this.holdupMultiplier = multiplier;
+  }
+
+  /**
+   * Get the calibration multiplier on the liquid holdup.
+   *
+   * @return holdup multiplier (1.0 = uncalibrated)
+   */
+  public double getHoldupMultiplier() {
+    return holdupMultiplier;
+  }
+
+  /**
+   * Set a calibration multiplier on the two-phase friction pressure loss.
+   *
+   * <p>
+   * Scales the frictional term of every increment. A value of 1.0 leaves the correlation unchanged.
+   * </p>
+   *
+   * @param multiplier positive friction multiplier
+   * @throws IllegalArgumentException if the multiplier is not positive and finite
+   */
+  public void setFrictionMultiplier(double multiplier) {
+    if (!(multiplier > 0.0) || Double.isInfinite(multiplier)) {
+      throw new IllegalArgumentException("friction multiplier must be positive and finite: " + multiplier);
+    }
+    this.frictionMultiplier = multiplier;
+  }
+
+  /**
+   * Get the calibration multiplier on the two-phase friction pressure loss.
+   *
+   * @return friction multiplier (1.0 = uncalibrated)
+   */
+  public double getFrictionMultiplier() {
+    return frictionMultiplier;
+  }
+
+  /**
+   * Apply the selected inclined-flow correction and the calibration multiplier to a correlation holdup.
+   *
+   * @param holdup inclination-corrected Beggs and Brill holdup
+   * @return corrected holdup before the physical bounds are applied
+   */
+  private double applyHoldupCalibration(double holdup) {
+    double corrected = holdup;
+    if (holdupCorrection == HoldupCorrection.PAYNE) {
+      if (angle > 0.0) {
+        corrected *= 0.924;
+      } else if (angle < 0.0) {
+        corrected *= 0.685;
+      }
+    }
+    return corrected * holdupMultiplier;
   }
 
   /**

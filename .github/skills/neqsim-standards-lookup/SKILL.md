@@ -1,7 +1,7 @@
 ---
 name: neqsim-standards-lookup
 description: "Industry standards lookup and compliance tracking for NeqSim engineering tasks. USE WHEN: any engineering task requires standards compliance (API, ISO, NORSOK, DNV, ASME, EN, ASTM), ISO 18453 / GERG-water water dew point, risk assessment, or safety analysis. Provides equipment-to-standards mapping, calculation setup rules, database query patterns, results.json schema for standards_applied, and risk standards quick-reference."
-last_verified: "2026-11-22"
+last_verified: "2026-12-04"
 ---
 
 # NeqSim Standards Lookup
@@ -133,13 +133,16 @@ and route the task to the [gas-quality agent](../../agents/gas-quality.agent.md)
 
 `EquipmentDesignKernelRegistry.lookup(StandardType.DNV_RP_F109)` exposes a
 `SCREENING` kernel for the exact catalogued edition `2021-05+AMD 2025-09`.
-It calculates vertical equilibrium and a transparent absolute-static lateral
-screen, or checks displacement supplied by an externally validated generalized or
-dynamic response model. It intentionally excludes licensed generalized-design
+It separately checks static flotation from specific gravity, hydrodynamic uplift, and a transparent absolute-static lateral
+screen, or checks required submerged weight or displacement supplied by an externally validated
+model. It intentionally excludes licensed generalized-design
 tables, response generation, environmental-statistics derivation, soil-model
 qualification, and conformity assessment. Do not report a passing kernel result as
 DNV certification or clause-complete compliance; report the implemented check scope
-and retain `engineeringApprovalRequired=true`.
+and retain `engineeringApprovalRequired=true`. The DNV StableLines v1.7 public-example
+regressions check the 2017-era static-flotation equation and import its KP 0 required weights
+through the external-evidence route. They qualify the equation and evidence interface only, not
+the supported edition or StableLines response methods.
 
 ### DNV-ST-F101 pipeline screening
 
@@ -148,6 +151,11 @@ For current DNV-ST-F101 requests, use
 `DnvStF101PipelineDesignInput`. It preserves operating, incidental, and test pressure; collapse;
 propagation buckling; local-buckling load interaction; fatigue; temperature/material de-rating;
 safety class; ovality; fabrication route; and installation strain as distinct checks.
+Supply reviewed collapse and propagation-buckling wall bases with
+`limitStateWallThicknesses(...)`; they are not necessarily the corroded/tolerance-reduced pressure-
+containment thickness. Omitting them retains the legacy shared-thickness approximation and a review
+warning. The public DNV 2017 spreadsheet regression checks only the collapse/propagation equations,
+not the supported 2021 edition or conformity.
 
 Do not route DNV-ST-F101 to `PipeMechanicalDesignCalculator.DNV_OS_F101`. That constant is the
 legacy DNV-OS-F101 screen. Missing structural inputs or unsupported editions must remain blocked,

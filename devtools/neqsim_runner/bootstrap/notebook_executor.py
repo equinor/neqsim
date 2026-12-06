@@ -1,8 +1,9 @@
 """Notebook executor - runs a .ipynb in a Jupyter kernel subprocess."""
+
 import json
 import os
-import sys
 import shutil
+import sys
 import traceback
 
 
@@ -41,9 +42,17 @@ def main():
         )
         print(f"ERROR: {error_msg}", file=sys.stderr)
         with open(os.path.join(output_dir, "_status.json"), "w", encoding="utf-8") as f:
-            json.dump({"status": "failed", "error": error_msg,
-                       "timestamp": __import__("datetime").datetime.now(
-                           __import__("datetime").timezone.utc).isoformat()}, f, indent=2)
+            json.dump(
+                {
+                    "status": "failed",
+                    "error": error_msg,
+                    "timestamp": __import__("datetime")
+                    .datetime.now(__import__("datetime").timezone.utc)
+                    .isoformat(),
+                },
+                f,
+                indent=2,
+            )
         sys.exit(2)
     # Pass job args so the kernel can read them
     job_args = job_spec.get("args", {})
@@ -52,13 +61,23 @@ def main():
 
     # -- Validate notebook exists --
     if not os.path.exists(notebook_path):
-        error_msg = (f"Notebook not found: {notebook_path}\n"
-                     f"It may have been moved or deleted since job submission.")
+        error_msg = (
+            f"Notebook not found: {notebook_path}\n"
+            f"It may have been moved or deleted since job submission."
+        )
         print(f"ERROR: {error_msg}", file=sys.stderr)
         with open(os.path.join(output_dir, "_status.json"), "w", encoding="utf-8") as f:
-            json.dump({"status": "failed", "error": error_msg,
-                       "timestamp": __import__("datetime").datetime.now(
-                           __import__("datetime").timezone.utc).isoformat()}, f, indent=2)
+            json.dump(
+                {
+                    "status": "failed",
+                    "error": error_msg,
+                    "timestamp": __import__("datetime")
+                    .datetime.now(__import__("datetime").timezone.utc)
+                    .isoformat(),
+                },
+                f,
+                indent=2,
+            )
         sys.exit(1)
 
     # -- Execute the notebook --
@@ -66,13 +85,23 @@ def main():
         import nbformat
         from nbconvert.preprocessors import ExecutePreprocessor
     except ImportError:
-        error_msg = ("nbformat and nbconvert are required for notebook execution. "
-                     "Install with: pip install nbformat nbconvert")
+        error_msg = (
+            "nbformat and nbconvert are required for notebook execution. "
+            "Install with: pip install nbformat nbconvert"
+        )
         print(f"ERROR: {error_msg}", file=sys.stderr)
         with open(os.path.join(output_dir, "_status.json"), "w", encoding="utf-8") as f:
-            json.dump({"status": "failed", "error": error_msg,
-                       "timestamp": __import__("datetime").datetime.now(
-                           __import__("datetime").timezone.utc).isoformat()}, f, indent=2)
+            json.dump(
+                {
+                    "status": "failed",
+                    "error": error_msg,
+                    "timestamp": __import__("datetime")
+                    .datetime.now(__import__("datetime").timezone.utc)
+                    .isoformat(),
+                },
+                f,
+                indent=2,
+            )
         sys.exit(2)
 
     try:
@@ -98,12 +127,14 @@ def main():
 
         # Backup original before overwriting
         import tempfile
+
         backup_path = notebook_path + ".backup"
         if not os.path.exists(backup_path):
             shutil.copy2(notebook_path, backup_path)
         # Atomic overwrite: write to temp file then replace
         temp_fd, temp_path = tempfile.mkstemp(
-            suffix=".ipynb", dir=os.path.dirname(os.path.abspath(notebook_path)))
+            suffix=".ipynb", dir=os.path.dirname(os.path.abspath(notebook_path))
+        )
         try:
             with os.fdopen(temp_fd, "w", encoding="utf-8") as tf:
                 nbformat.write(nb, tf)
@@ -142,12 +173,17 @@ def main():
 
         # Write success marker
         with open(os.path.join(output_dir, "_status.json"), "w", encoding="utf-8") as f:
-            json.dump({
-                "status": "success",
-                "executed_notebook": executed_path,
-                "timestamp": __import__("datetime").datetime.now(
-                    __import__("datetime").timezone.utc).isoformat(),
-            }, f, indent=2)
+            json.dump(
+                {
+                    "status": "success",
+                    "executed_notebook": executed_path,
+                    "timestamp": __import__("datetime")
+                    .datetime.now(__import__("datetime").timezone.utc)
+                    .isoformat(),
+                },
+                f,
+                indent=2,
+            )
         sys.exit(0)
 
     except Exception as e:
@@ -163,16 +199,23 @@ def main():
                 nbformat.write(nb, f)
             print(f"Partial notebook saved: {partial_path}", file=sys.stderr)
         except Exception as save_err:
-            print(f"WARNING: Could not save partial notebook: {save_err}", file=sys.stderr)
+            print(
+                f"WARNING: Could not save partial notebook: {save_err}", file=sys.stderr
+            )
 
         with open(os.path.join(output_dir, "_status.json"), "w", encoding="utf-8") as f:
-            json.dump({
-                "status": "failed",
-                "error": str(e),
-                "traceback": error_msg,
-                "timestamp": __import__("datetime").datetime.now(
-                    __import__("datetime").timezone.utc).isoformat(),
-            }, f, indent=2)
+            json.dump(
+                {
+                    "status": "failed",
+                    "error": str(e),
+                    "traceback": error_msg,
+                    "timestamp": __import__("datetime")
+                    .datetime.now(__import__("datetime").timezone.utc)
+                    .isoformat(),
+                },
+                f,
+                indent=2,
+            )
         sys.exit(1)
 
 

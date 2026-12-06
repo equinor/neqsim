@@ -29,7 +29,7 @@ import json
 import logging
 import os
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -37,8 +37,9 @@ logger = logging.getLogger(__name__)
 @dataclass
 class ComparisonResult:
     """Result of comparing a single stream between UniSim and NeqSim."""
+
     stream_name: str
-    properties: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+    properties: dict[str, dict[str, Any]] = field(default_factory=dict)
     # properties[prop_name] = {"unisim": val, "neqsim": val, "diff_pct": pct}
 
     @property
@@ -56,15 +57,16 @@ class ComparisonResult:
 @dataclass
 class BridgeReport:
     """Full comparison report between UniSim and NeqSim models."""
+
     usc_file: str
-    conversion_warnings: List[str] = field(default_factory=list)
-    conversion_assumptions: List[str] = field(default_factory=list)
-    skipped_components: List[str] = field(default_factory=list)
-    stream_comparisons: List[ComparisonResult] = field(default_factory=list)
-    neqsim_json: Optional[str] = None
+    conversion_warnings: list[str] = field(default_factory=list)
+    conversion_assumptions: list[str] = field(default_factory=list)
+    skipped_components: list[str] = field(default_factory=list)
+    stream_comparisons: list[ComparisonResult] = field(default_factory=list)
+    neqsim_json: str | None = None
     overall_status: str = "unknown"  # "good", "acceptable", "review_needed"
 
-    def to_dict(self) -> Dict:
+    def to_dict(self) -> dict:
         result = {
             "file": self.usc_file,
             "status": self.overall_status,
@@ -74,11 +76,13 @@ class BridgeReport:
             "streamComparisons": [],
         }
         for sc in self.stream_comparisons:
-            result["streamComparisons"].append({
-                "stream": sc.stream_name,
-                "maxDeviationPct": round(sc.max_deviation_pct, 2),
-                "properties": sc.properties,
-            })
+            result["streamComparisons"].append(
+                {
+                    "stream": sc.stream_name,
+                    "maxDeviationPct": round(sc.max_deviation_pct, 2),
+                    "properties": sc.properties,
+                }
+            )
         return result
 
     def to_json(self, indent: int = 2) -> str:
@@ -95,7 +99,9 @@ class BridgeReport:
         if self.conversion_warnings:
             lines.append(f"  Warnings: {len(self.conversion_warnings)}")
 
-        significant = [s for s in self.stream_comparisons if s.has_significant_deviation]
+        significant = [
+            s for s in self.stream_comparisons if s.has_significant_deviation
+        ]
         if significant:
             lines.append(f"  Streams with >5% deviation: {len(significant)}")
             for s in significant:
@@ -124,7 +130,7 @@ class UniSimNeqSimBridge:
             bridge.write_back(optimized, "optimized.usc")
     """
 
-    def __init__(self, visible: bool = False, template_path: Optional[str] = None):
+    def __init__(self, visible: bool = False, template_path: str | None = None):
         """Initialize the bridge.
 
         Args:
@@ -157,23 +163,44 @@ class UniSimNeqSimBridge:
                 pass
             self._writer = None
 
+    def _close_one(self, attribute: str) -> None:
+        """Close the reader or writer so the other can own UniSim.
+
+        Each starts its own UniSim process and refuses to start while another
+        UniSim runs, so the bridge holds at most one of them at a time.
+        """
+        component = getattr(self, attribute)
+        if component is not None:
+            setattr(self, attribute, None)
+            try:
+                component.close()
+            except Exception as e:  # noqa: BLE001
+                logger.warning(
+                    "Closing the UniSim %s failed: %s", attribute.strip("_"), e
+                )
+
     def _get_reader(self):
         if self._reader is None:
+            self._close_one("_writer")
             from devtools.unisim_reader import UniSimReader
+
             self._reader = UniSimReader(visible=self._visible)
         return self._reader
 
     def _get_writer(self):
         if self._writer is None:
+            self._close_one("_reader")
             from devtools.unisim_writer import UniSimWriter
+
             self._writer = UniSimWriter(
                 visible=self._visible,
                 template_path=self._template_path,
             )
         return self._writer
 
-    def compare(self, usc_path: str,
-                properties: Optional[List[str]] = None) -> BridgeReport:
+    def compare(
+        self, usc_path: str, properties: list[str] | None = None
+    ) -> BridgeReport:
         """Compare a UniSim model against its NeqSim conversion.
 
         Args:
@@ -186,8 +213,11 @@ class UniSimNeqSimBridge:
         """
         if properties is None:
             properties = [
-                "temperature_C", "pressure_bara", "mass_flow_kgh",
-                "mass_density_kgm3", "molecular_weight",
+                "temperature_C",
+                "pressure_bara",
+                "mass_flow_kgh",
+                "mass_density_kgm3",
+                "molecular_weight",
             ]
 
         from devtools.unisim_reader import UniSimToNeqSim
@@ -198,13 +228,13 @@ class UniSimNeqSimBridge:
         neqsim_json = converter.to_json()
 
         report = BridgeReport(usc_file=usc_path)
-        report.conversion_warnings = list(getattr(converter, 'warnings', []))
-        report.conversion_assumptions = list(getattr(converter, 'assumptions', []))
+        report.conversion_warnings = list(getattr(converter, "warnings", []))
+        report.conversion_assumptions = list(getattr(converter, "assumptions", []))
         report.neqsim_json = json.dumps(neqsim_json)
 
         # Collect skipped components
         for w in report.conversion_warnings:
-            if 'skipped' in w.lower() and 'component' in w.lower():
+            if "skipped" in w.lower() and "component" in w.lower():
                 report.skipped_components.append(w)
 
         # Run NeqSim model
@@ -243,7 +273,7 @@ class UniSimNeqSimBridge:
             units = auto.getUnitList()
             for unit_name in units:
                 eq_type = auto.getEquipmentType(unit_name)
-                if eq_type and 'Stream' in eq_type:
+                if eq_type and "Stream" in eq_type:
                     neqsim_streams[unit_name] = unit_name
         except Exception:
             pass
@@ -266,7 +296,8 @@ class UniSimNeqSimBridge:
                 neqsim_unit = self._map_unit(prop)
                 try:
                     nq_value_str = auto.getVariableValue(
-                        f"{neqsim_name}.{neqsim_prop}", neqsim_unit)
+                        f"{neqsim_name}.{neqsim_prop}", neqsim_unit
+                    )
                     nq_value = float(nq_value_str)
 
                     diff_pct = 0.0
@@ -288,8 +319,9 @@ class UniSimNeqSimBridge:
             if comp.properties:
                 report.stream_comparisons.append(comp)
 
-    def _find_matching_stream(self, unisim_name: str,
-                               neqsim_streams: Dict[str, str]) -> Optional[str]:
+    def _find_matching_stream(
+        self, unisim_name: str, neqsim_streams: dict[str, str]
+    ) -> str | None:
         """Find a NeqSim stream matching a UniSim stream name."""
         # Direct match
         if unisim_name in neqsim_streams:
@@ -326,10 +358,13 @@ class UniSimNeqSimBridge:
         }
         return mapping.get(prop, "")
 
-    def to_cross_validation_json(self, usc_path: str,
-                                  models: List[str],
-                                  compare_variables: List[Dict[str, str]],
-                                  tolerances: Optional[Dict[str, float]] = None) -> str:
+    def to_cross_validation_json(
+        self,
+        usc_path: str,
+        models: list[str],
+        compare_variables: list[dict[str, str]],
+        tolerances: dict[str, float] | None = None,
+    ) -> str:
         """Convert a UniSim model to a CrossValidationRunner-compatible JSON.
 
         This bridges the Python COM layer with the Java MCP tool:
@@ -363,10 +398,13 @@ class UniSimNeqSimBridge:
 
         return json.dumps(cross_val_input, indent=2)
 
-    def to_parametric_study_json(self, usc_path: str,
-                                  sweeps: List[Dict],
-                                  outputs: List[Dict[str, str]],
-                                  mode: str = "one_at_a_time") -> str:
+    def to_parametric_study_json(
+        self,
+        usc_path: str,
+        sweeps: list[dict],
+        outputs: list[dict[str, str]],
+        mode: str = "one_at_a_time",
+    ) -> str:
         """Convert a UniSim model to a ParametricStudyRunner-compatible JSON.
 
         Args:

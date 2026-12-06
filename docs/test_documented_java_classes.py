@@ -5,10 +5,9 @@ are exercised by the documentation JUnit tests. Generated notebook pages must
 be repaired in their source notebooks and are outside this source-only check.
 """
 
-from pathlib import Path
 import re
 import unittest
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
@@ -33,7 +32,7 @@ def class_prefix(reference):
     parts = reference.replace("jneqsim.", "neqsim.", 1).split("$", 1)[0].split(".")
     for index, part in enumerate(parts[1:], 1):
         if part[0].isupper():
-            return ".".join(parts[:index + 1])
+            return ".".join(parts[: index + 1])
     return None
 
 
@@ -54,12 +53,20 @@ class DocumentedJavaClassesTest(unittest.TestCase):
                 for match in REFERENCE.finditer(code):
                     references_checked += 1
                     name = class_prefix(match.group())
-                    if name is None or name in available or name.rsplit(".", 1)[-1] in declared:
+                    if (
+                        name is None
+                        or name in available
+                        or name.rsplit(".", 1)[-1] in declared
+                    ):
                         continue
                     line = first_line + code.count("\n", 0, match.start())
                     failures.append(f"{page.relative_to(ROOT)}:{line}: {name}")
-        self.assertGreater(references_checked, 1000, "The corpus scan must not pass vacuously")
-        self.assertFalse(failures, "Nonexistent documented Java classes:\n" + "\n".join(failures))
+        self.assertGreater(
+            references_checked, 1000, "The corpus scan must not pass vacuously"
+        )
+        self.assertFalse(
+            failures, "Nonexistent documented Java classes:\n" + "\n".join(failures)
+        )
 
     def test_wildcard_import_packages_exist(self):
         failures = []
@@ -67,18 +74,26 @@ class DocumentedJavaClassesTest(unittest.TestCase):
             for _text, code, first_line in snippets(page):
                 for match in WILDCARD.finditer(code):
                     package = Path(*match.group(1).split("."))
-                    if any((ROOT / source / package).is_dir()
-                           or (ROOT / source / package).with_suffix(".java").is_file()
-                           for source in ("src/main/java", "src/test/java")):
+                    if any(
+                        (ROOT / source / package).is_dir()
+                        or (ROOT / source / package).with_suffix(".java").is_file()
+                        for source in ("src/main/java", "src/test/java")
+                    ):
                         continue
                     line = first_line + code.count("\n", 0, match.start())
-                    failures.append(f"{page.relative_to(ROOT)}:{line}: {match.group(1)}.*")
-        self.assertFalse(failures, "Nonexistent documented packages:\n" + "\n".join(failures))
+                    failures.append(
+                        f"{page.relative_to(ROOT)}:{line}: {match.group(1)}.*"
+                    )
+        self.assertFalse(
+            failures, "Nonexistent documented packages:\n" + "\n".join(failures)
+        )
 
     def test_class_prefix_handles_nested_types_and_calls(self):
         self.assertEqual(
             "neqsim.process.equipment.failure.ReliabilityDataSource",
-            class_prefix("jneqsim.process.equipment.failure.ReliabilityDataSource.ReliabilityData"),
+            class_prefix(
+                "jneqsim.process.equipment.failure.ReliabilityDataSource.ReliabilityData"
+            ),
         )
         self.assertEqual(
             "neqsim.thermo.system.SystemSrkEos",
@@ -87,7 +102,9 @@ class DocumentedJavaClassesTest(unittest.TestCase):
         self.assertIsNone(class_prefix("neqsim.process.equipment"))
         self.assertEqual(
             "neqsim.process.equipment.pipeline.TwoFluidPipe",
-            class_prefix("neqsim.process.equipment.pipeline.TwoFluidPipe$SlugTrackingMode"),
+            class_prefix(
+                "neqsim.process.equipment.pipeline.TwoFluidPipe$SlugTrackingMode"
+            ),
         )
 
 

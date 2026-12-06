@@ -3,11 +3,11 @@
 The install prints one line that the user acts on. When that line claims
 success it is believed, so a wrong claim costs far more than a missing one.
 """
+
 import os
 
-import pytest
-
 import ensure_on_path
+import pytest
 
 
 def _venv_scripts(venv):
@@ -27,7 +27,8 @@ def active_venv(tmp_path, monkeypatch):
 
 
 def test_venv_not_actually_activated_is_not_reported_as_working(
-        active_venv, monkeypatch, capsys):
+    active_venv, monkeypatch, capsys
+):
     """VIRTUAL_ENV set without activation must not be called 'on PATH'.
 
     VS Code sets VIRTUAL_ENV for a detected interpreter without running the
@@ -44,8 +45,7 @@ def test_venv_not_actually_activated_is_not_reported_as_working(
     assert "Restarting the machine will not help." in out
 
 
-def test_activated_venv_states_the_per_terminal_scope(
-        active_venv, monkeypatch, capsys):
+def test_activated_venv_states_the_per_terminal_scope(active_venv, monkeypatch, capsys):
     """A venv install works per terminal; say so instead of implying it is global."""
     monkeypatch.setattr(ensure_on_path, "_dir_on_path", lambda d: True)
 
@@ -57,9 +57,9 @@ def test_activated_venv_states_the_per_terminal_scope(
     assert "Restarting the machine does not change this" in out
 
 
-def test_venv_location_is_never_written_to_the_user_path(
-        active_venv, monkeypatch):
+def test_venv_location_is_never_written_to_the_user_path(active_venv, monkeypatch):
     """An ephemeral venv path must not be persisted to the user PATH."""
+
     def _fail(directory):
         raise AssertionError("persisted venv path: " + directory)
 
@@ -83,8 +83,9 @@ def test_activate_command_covers_both_windows_shells(tmp_path):
 def test_print_script_dir_emits_only_the_path(monkeypatch, capsys):
     """The installers parse this, so it must stay a single bare line."""
     monkeypatch.setattr(ensure_on_path, "find_script_dir", lambda: r"C:\some\Scripts")
-    monkeypatch.setattr(ensure_on_path.sys, "argv",
-                        ["ensure_on_path.py", "--print-script-dir"])
+    monkeypatch.setattr(
+        ensure_on_path.sys, "argv", ["ensure_on_path.py", "--print-script-dir"]
+    )
 
     ensure_on_path.main()
 
@@ -94,8 +95,9 @@ def test_print_script_dir_emits_only_the_path(monkeypatch, capsys):
 def test_print_script_dir_prints_nothing_when_not_installed(monkeypatch, capsys):
     """An empty result must not become a PATH entry in the calling installer."""
     monkeypatch.setattr(ensure_on_path, "find_script_dir", lambda: None)
-    monkeypatch.setattr(ensure_on_path.sys, "argv",
-                        ["ensure_on_path.py", "--print-script-dir"])
+    monkeypatch.setattr(
+        ensure_on_path.sys, "argv", ["ensure_on_path.py", "--print-script-dir"]
+    )
 
     ensure_on_path.main()
 

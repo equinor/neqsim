@@ -17,22 +17,22 @@ Usage:
     python devtools/task_audit.py --json  # machine-readable output
     python devtools/task_audit.py --task-root "D:/tasks"
 """
+
+import argparse
+import json
 import os
 import sys
-import json
-import glob
-import argparse
-from pathlib import Path
 from datetime import datetime
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from task_roots import (  # noqa: E402
+from task_roots import (
     add_task_root_argument,
     describe,
     duplicate_task_folders,
     resolve_task_roots,
 )
-from task_roots import find_task_folders as find_task_folders_in_roots  # noqa: E402
+from task_roots import find_task_folders as find_task_folders_in_roots
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TASK_LOG_FILE = REPO_ROOT / "docs" / "development" / "TASK_LOG.md"
@@ -57,9 +57,9 @@ def check_results_json(task_dir):
         if not data.get("key_results"):
             return {"status": "EMPTY", "detail": "results.json has no key_results"}
         keys = list(data.get("key_results", {}).keys())
-        return {"status": "OK", "detail": "{} key results".format(len(keys))}
+        return {"status": "OK", "detail": f"{len(keys)} key results"}
     except (json.JSONDecodeError, Exception) as e:
-        return {"status": "ERROR", "detail": "Parse error: {}".format(str(e))}
+        return {"status": "ERROR", "detail": f"Parse error: {e!s}"}
 
 
 def check_notes(task_dir):
@@ -73,10 +73,15 @@ def check_notes(task_dir):
         return {"status": "ERROR", "detail": "Cannot read notes.md"}
     # Strip template placeholders
     stripped = content.replace("[", "").replace("]", "").strip()
-    lines = [l for l in stripped.split("\n") if l.strip() and not l.strip().startswith("#")]
+    lines = [
+        l for l in stripped.split("\n") if l.strip() and not l.strip().startswith("#")
+    ]
     if len(lines) < 5:
-        return {"status": "SPARSE", "detail": "Only {} content lines".format(len(lines))}
-    return {"status": "OK", "detail": "{} content lines".format(len(lines))}
+        return {
+            "status": "SPARSE",
+            "detail": f"Only {len(lines)} content lines",
+        }
+    return {"status": "OK", "detail": f"{len(lines)} content lines"}
 
 
 def check_notebooks(task_dir):
@@ -95,46 +100,69 @@ def check_notebooks(task_dir):
                 nb = json.load(f)
             cells = nb.get("cells", [])
             code_cells = [c for c in cells if c.get("cell_type") == "code"]
-            executed = [c for c in code_cells if c.get("execution_count") is not None
-                        and c.get("execution_count", 0) > 0]
-            error_cells = [c for c in code_cells if any(
-                o.get("output_type") == "error" for o in c.get("outputs", []))]
-            results.append({
-                "name": nb_path.name,
-                "total_code": len(code_cells),
-                "executed": len(executed),
-                "errors": len(error_cells),
-            })
+            executed = [
+                c
+                for c in code_cells
+                if c.get("execution_count") is not None
+                and c.get("execution_count", 0) > 0
+            ]
+            error_cells = [
+                c
+                for c in code_cells
+                if any(o.get("output_type") == "error" for o in c.get("outputs", []))
+            ]
+            results.append(
+                {
+                    "name": nb_path.name,
+                    "total_code": len(code_cells),
+                    "executed": len(executed),
+                    "errors": len(error_cells),
+                }
+            )
         except Exception as e:
-            results.append({
-                "name": nb_path.name,
-                "total_code": 0,
-                "executed": 0,
-                "errors": 0,
-                "parse_error": str(e),
-            })
+            results.append(
+                {
+                    "name": nb_path.name,
+                    "total_code": 0,
+                    "executed": 0,
+                    "errors": 0,
+                    "parse_error": str(e),
+                }
+            )
 
     total_code = sum(r["total_code"] for r in results)
     total_exec = sum(r["executed"] for r in results)
     total_err = sum(r["errors"] for r in results)
 
     if total_code == 0:
-        return {"status": "EMPTY", "detail": "Notebooks have no code cells",
-                "notebooks": results}
+        return {
+            "status": "EMPTY",
+            "detail": "Notebooks have no code cells",
+            "notebooks": results,
+        }
     if total_exec == 0:
-        return {"status": "NOT_EXECUTED", "detail": "0/{} cells executed".format(total_code),
-                "notebooks": results}
+        return {
+            "status": "NOT_EXECUTED",
+            "detail": f"0/{total_code} cells executed",
+            "notebooks": results,
+        }
     if total_err > 0:
-        return {"status": "HAS_ERRORS",
-                "detail": "{}/{} executed, {} errors".format(total_exec, total_code, total_err),
-                "notebooks": results}
+        return {
+            "status": "HAS_ERRORS",
+            "detail": f"{total_exec}/{total_code} executed, {total_err} errors",
+            "notebooks": results,
+        }
     if total_exec < total_code:
-        return {"status": "PARTIAL",
-                "detail": "{}/{} cells executed".format(total_exec, total_code),
-                "notebooks": results}
-    return {"status": "OK",
-            "detail": "{}/{} cells executed".format(total_exec, total_code),
-            "notebooks": results}
+        return {
+            "status": "PARTIAL",
+            "detail": f"{total_exec}/{total_code} cells executed",
+            "notebooks": results,
+        }
+    return {
+        "status": "OK",
+        "detail": f"{total_exec}/{total_code} cells executed",
+        "notebooks": results,
+    }
 
 
 def check_figures(task_dir):
@@ -142,10 +170,14 @@ def check_figures(task_dir):
     fig_dir = task_dir / "figures"
     if not fig_dir.exists():
         return {"status": "MISSING", "detail": "No figures/ directory"}
-    figs = list(fig_dir.glob("*.png")) + list(fig_dir.glob("*.jpg")) + list(fig_dir.glob("*.svg"))
+    figs = (
+        list(fig_dir.glob("*.png"))
+        + list(fig_dir.glob("*.jpg"))
+        + list(fig_dir.glob("*.svg"))
+    )
     if not figs:
         return {"status": "EMPTY", "detail": "No image files in figures/"}
-    return {"status": "OK", "detail": "{} figures".format(len(figs))}
+    return {"status": "OK", "detail": f"{len(figs)} figures"}
 
 
 def check_task_log_entry(task_dir):
@@ -179,8 +211,8 @@ def check_task_spec(task_dir):
     except Exception:
         return {"status": "ERROR", "detail": "Cannot read task_spec.md"}
     if len(content) < 200:
-        return {"status": "SPARSE", "detail": "Only {} chars".format(len(content))}
-    return {"status": "OK", "detail": "{} chars".format(len(content))}
+        return {"status": "SPARSE", "detail": f"Only {len(content)} chars"}
+    return {"status": "OK", "detail": f"{len(content)} chars"}
 
 
 def audit_task(task_dir):
@@ -225,7 +257,7 @@ def print_report(audits, verbose=False):
     print("TASK SOLVE QUALITY AUDIT")
     print("=" * 80)
     print("Date: {}".format(datetime.now().strftime("%Y-%m-%d %H:%M")))
-    print("Tasks scanned: {}".format(total))
+    print(f"Tasks scanned: {total}")
     print()
 
     # Per-check summary
@@ -235,7 +267,7 @@ def print_report(audits, verbose=False):
         p = sum(1 for a in audits if severity(a[check]) == "pass")
         w = sum(1 for a in audits if severity(a[check]) == "warn")
         f = sum(1 for a in audits if severity(a[check]) == "fail")
-        print("{:<12} {:>6} {:>6} {:>6}".format(check_labels[check], p, w, f))
+        print(f"{check_labels[check]:<12} {p:>6} {w:>6} {f:>6}")
     print()
 
     # Per-task details
@@ -248,22 +280,29 @@ def print_report(audits, verbose=False):
             for check in checks:
                 sev = severity(audit[check])
                 if sev != "pass":
-                    issues.append("[{}] {}: {}".format(
-                        sev.upper(), check_labels[check], audit[check]["detail"]))
+                    issues.append(
+                        "[{}] {}: {}".format(
+                            sev.upper(), check_labels[check], audit[check]["detail"]
+                        )
+                    )
             if issues:
                 print("\n{}".format(audit["folder"]))
                 for issue in issues:
-                    print("  {}".format(issue))
+                    print(f"  {issue}")
     else:
         # Condensed: only show tasks with failures
-        problem_tasks = [a for a in audits
-                         if any(severity(a[c]) == "fail" for c in checks)]
+        problem_tasks = [
+            a for a in audits if any(severity(a[c]) == "fail" for c in checks)
+        ]
         if problem_tasks:
-            print("TASKS WITH ISSUES ({}/{}):\n".format(len(problem_tasks), total))
+            print(f"TASKS WITH ISSUES ({len(problem_tasks)}/{total}):\n")
             for audit in problem_tasks:
-                fails = [check_labels[c] for c in checks if severity(audit[c]) == "fail"]
-                print("  {} -- missing: {}".format(
-                    audit["folder"][:60], ", ".join(fails)))
+                fails = [
+                    check_labels[c] for c in checks if severity(audit[c]) == "fail"
+                ]
+                print(
+                    "  {} -- missing: {}".format(audit["folder"][:60], ", ".join(fails))
+                )
         else:
             print("All tasks pass quality checks.")
 
@@ -271,39 +310,57 @@ def print_report(audits, verbose=False):
     total_checks = total * len(checks)
     passes = sum(1 for a in audits for c in checks if severity(a[c]) == "pass")
     score = (passes / total_checks * 100) if total_checks > 0 else 0
-    print("\n{} OVERALL QUALITY SCORE: {:.0f}% ({}/{} checks pass)".format(
-        ">>>" if score < 70 else "   ", score, passes, total_checks))
+    print(
+        "\n{} OVERALL QUALITY SCORE: {:.0f}% ({}/{} checks pass)".format(
+            ">>>" if score < 70 else "   ", score, passes, total_checks
+        )
+    )
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Quality audit for solved task folders")
-    parser.add_argument("--verbose", "-v", action="store_true",
-                        help="Show detailed per-task results")
-    parser.add_argument("--json", action="store_true",
-                        help="Output machine-readable JSON")
+    parser = argparse.ArgumentParser(
+        description="Quality audit for solved task folders"
+    )
+    parser.add_argument(
+        "--verbose", "-v", action="store_true", help="Show detailed per-task results"
+    )
+    parser.add_argument(
+        "--json", action="store_true", help="Output machine-readable JSON"
+    )
     add_task_root_argument(parser)
     args = parser.parse_args()
 
     roots = resolve_task_roots(args.task_root)
     folders = find_task_folders_in_roots(roots)
     if not folders:
-        print("No task folders found in {}".format(describe(roots)))
+        print(f"No task folders found in {describe(roots)}")
         sys.exit(1)
 
     audits = [audit_task(f) for f in folders]
     duplicates = duplicate_task_folders(roots)
 
     if args.json:
-        print(json.dumps({"roots": [str(r) for r in roots],
-                          "duplicates": {name: [str(p) for p in paths]
-                                         for name, paths in duplicates.items()},
-                          "tasks": audits}, indent=2))
+        print(
+            json.dumps(
+                {
+                    "roots": [str(r) for r in roots],
+                    "duplicates": {
+                        name: [str(p) for p in paths]
+                        for name, paths in duplicates.items()
+                    },
+                    "tasks": audits,
+                },
+                indent=2,
+            )
+        )
     else:
-        print("Task roots: {}".format(describe(roots)))
+        print(f"Task roots: {describe(roots)}")
         print_report(audits, verbose=args.verbose)
         if duplicates:
-            print("\n>>> {} task folder(s) exist in more than one root and will "
-                  "diverge. Consolidate to a single root.".format(len(duplicates)))
+            print(
+                f"\n>>> {len(duplicates)} task folder(s) exist in more than one root and will "
+                "diverge. Consolidate to a single root."
+            )
 
 
 if __name__ == "__main__":

@@ -5,11 +5,12 @@ Data models for NeqSim Runner jobs and checkpoints.
 import enum
 import json
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 
 class JobStatus(str, enum.Enum):
     """Lifecycle states for a simulation job."""
+
     PENDING = "pending"
     RUNNING = "running"
     SUCCESS = "success"
@@ -21,19 +22,23 @@ class JobStatus(str, enum.Enum):
 
 # Valid state transitions.  Any transition not listed here is illegal.
 _VALID_TRANSITIONS = {
-    JobStatus.PENDING:   {JobStatus.RUNNING, JobStatus.CANCELLED},
-    JobStatus.RUNNING:   {JobStatus.SUCCESS, JobStatus.FAILED, JobStatus.TIMED_OUT, JobStatus.CANCELLED},
-    JobStatus.FAILED:    {JobStatus.RETRYING, JobStatus.CANCELLED},
+    JobStatus.PENDING: {JobStatus.RUNNING, JobStatus.CANCELLED},
+    JobStatus.RUNNING: {
+        JobStatus.SUCCESS,
+        JobStatus.FAILED,
+        JobStatus.TIMED_OUT,
+        JobStatus.CANCELLED,
+    },
+    JobStatus.FAILED: {JobStatus.RETRYING, JobStatus.CANCELLED},
     JobStatus.TIMED_OUT: {JobStatus.RETRYING, JobStatus.CANCELLED},
-    JobStatus.RETRYING:  {JobStatus.PENDING, JobStatus.CANCELLED},
-    JobStatus.SUCCESS:   set(),     # terminal
-    JobStatus.CANCELLED: set(),     # terminal
+    JobStatus.RETRYING: {JobStatus.PENDING, JobStatus.CANCELLED},
+    JobStatus.SUCCESS: set(),  # terminal
+    JobStatus.CANCELLED: set(),  # terminal
 }
 
 
 class InvalidTransitionError(Exception):
     """Raised when a job status transition is not allowed."""
-    pass
 
 
 class Job:
@@ -58,9 +63,17 @@ class Job:
         Unique ID. Auto-generated if not provided.
     """
 
-    def __init__(self, script, args=None, max_retries=3, timeout_seconds=3600,
-                 checkpoint_interval=None, workdir=None, job_id=None,
-                 job_type="script"):
+    def __init__(
+        self,
+        script,
+        args=None,
+        max_retries=3,
+        timeout_seconds=3600,
+        checkpoint_interval=None,
+        workdir=None,
+        job_id=None,
+        job_type="script",
+    ):
         self.job_id = job_id or f"job-{uuid.uuid4().hex[:12]}"
         self.script = script
         self.args = args or {}
@@ -71,7 +84,7 @@ class Job:
         self.job_type = job_type  # "script" or "notebook"
         self.status = JobStatus.PENDING
         self.attempt = 0
-        self.created_at = datetime.now(timezone.utc).isoformat()
+        self.created_at = datetime.now(UTC).isoformat()
         self.started_at = None
         self.finished_at = None
         self.error_message = None
@@ -174,7 +187,7 @@ class Checkpoint:
         self.job_id = job_id
         self.iteration = iteration
         self.data = data or {}
-        self.timestamp = timestamp or datetime.now(timezone.utc).isoformat()
+        self.timestamp = timestamp or datetime.now(UTC).isoformat()
 
     def to_dict(self):
         return {
@@ -196,7 +209,10 @@ class Checkpoint:
     def save(self, path):
         """Write checkpoint to a JSON file."""
         import os
-        os.makedirs(os.path.dirname(path) if os.path.dirname(path) else ".", exist_ok=True)
+
+        os.makedirs(
+            os.path.dirname(path) if os.path.dirname(path) else ".", exist_ok=True
+        )
         with open(path, "w") as f:
             json.dump(self.to_dict(), f, indent=2)
 

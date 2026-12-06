@@ -24,16 +24,25 @@ CLI::
     python -m neqsim_runner status JOB1  # show single job
 """
 
-from neqsim_runner.models import Job, JobStatus, InvalidTransitionError
+from neqsim_runner.agent_bridge import AgentBridge
+from neqsim_runner.models import InvalidTransitionError, Job, JobStatus
+from neqsim_runner.progress import TaskProgress
 from neqsim_runner.store import JobStore
 from neqsim_runner.supervisor import Supervisor
-from neqsim_runner.agent_bridge import AgentBridge
-from neqsim_runner.progress import TaskProgress
 
-__all__ = ["submit_job", "run_supervisor", "job_status", "list_jobs",
-           "Job", "JobStatus", "InvalidTransitionError",
-           "JobStore", "Supervisor", "AgentBridge",
-           "TaskProgress"]
+__all__ = [
+    "AgentBridge",
+    "InvalidTransitionError",
+    "Job",
+    "JobStatus",
+    "JobStore",
+    "Supervisor",
+    "TaskProgress",
+    "job_status",
+    "list_jobs",
+    "run_supervisor",
+    "submit_job",
+]
 
 # Default store location — next to the devtools directory
 _DEFAULT_DB = None
@@ -46,6 +55,7 @@ def _get_store(db_path=None):
         return JobStore(db_path)
     if _DEFAULT_DB is None:
         from pathlib import Path
+
         repo_root = Path(__file__).resolve().parent.parent.parent
         if (repo_root / "pom.xml").is_file():
             default_dir = repo_root / "task_solve"
@@ -56,8 +66,15 @@ def _get_store(db_path=None):
     return JobStore(_DEFAULT_DB)
 
 
-def submit_job(script, args=None, max_retries=3, timeout_seconds=3600,
-               checkpoint_interval=None, workdir=None, db_path=None):
+def submit_job(
+    script,
+    args=None,
+    max_retries=3,
+    timeout_seconds=3600,
+    checkpoint_interval=None,
+    workdir=None,
+    db_path=None,
+):
     """
     Submit a simulation job to the queue.
 

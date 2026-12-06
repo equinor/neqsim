@@ -123,8 +123,11 @@ row, invalid type or non-finite/nonnumeric selected coefficient raises
 `IllegalArgumentException`; it does not silently switch the pair to `Classic`.
 The other EOS family is ignored. CPA and unrelated models retain legacy handling.
 
-The bundled optional columns are initially empty: their presence provides
-separate storage and selection, not newly fitted or qualified coefficients.
+In the bundled table, row 7227 (`COMP1=water`, `COMP2=MEG`) supplies the
+PR family `HV, -0.0145, 841.24, -863.3, 7.13137, -0.603` in the column
+order above. The shared family continues to supply SRK. This change affects
+PR-HV fluid equilibria as well as hydrate calculations. See the
+[hydrate and partitioning assessment](hydrate_models.md#peng-robinson-huron-vidal-calibration-for-methane-hydrate-with-meg).
 Complete each calibrated tuple only after recording its EOS, pure-component
 alpha/properties, source, convention and validated range. Legacy fallback remains
 an explicitly unqualified transfer when used with an EOS for which the shared
@@ -179,8 +182,8 @@ These parameters control cross-association in the CPA (Cubic Plus Association) e
 |--------|------|-------------|
 | `cpakij_SRK` | Double | SRK-CPA binary interaction parameter |
 | `cpakijT_SRK` | Double | Temperature correction for CPA $k_{ij}$ |
-| `cpakijx_SRK` | Double | Composition-dependent $k_{ij}$ (asymmetric) |
-| `cpakjix_SRK` | Double | Composition-dependent $k_{ji}$ (asymmetric) |
+| `cpakijx_SRK` | Double | Composition-dependent $k_{ij}$: the `COMP1`-rich limit |
+| `cpakjix_SRK` | Double | Composition-dependent $k_{ji}$: the `COMP2`-rich limit |
 | `cpakij_PR` | Double | PR-CPA binary interaction parameter |
 | `cpaAssosiationType` | Integer | Association scheme type (0, 1, 2, ...) |
 | `cpaBetaCross` | Double | Cross-association volume parameter $\beta^{AB}$ |
@@ -236,6 +239,14 @@ The INTER table parameters are loaded when you call `setMixingRule()`. The mixin
 | CPA | 7 | `cpakij_SRK`, `cpaBetaCross`, `cpaEpsCross` |
 | CPA + T-dependent | 9 | + `cpakijT_SRK` |
 | CPA + composition-dependent | 10 | + `cpakijx_SRK`, `cpakjix_SRK` |
+
+With rule 10, a pair whose `cpakijx_SRK` and `cpakjix_SRK` differ makes the fluid use `classic-CPA_Tx`:
+$k_{ij} = (n_i k_{ij}^x + n_j k_{ji}^x)/(n_i + n_j) + k_{ij}^T T$, with $n_i$ and $n_j$ the moles of the two
+components in the phase. `cpakij_SRK` is then not used for that pair. SRK-CPA (`PhaseSrkCPA` and its
+subclasses) and electrolyte CPA (`PhaseElectrolyteCPA`, from December 2026) both read the two limits. Bundled examples:
+water–MEG (row 7227, $-0.1101$ water-rich and $-0.1386$ MEG-rich, fitted to binary water + MEG data, see the
+[hydrate guide](hydrate_models.md#srk-cpa-watermeg-pair-fitted-to-binary-water--meg-data)), water–TEG,
+MEG–methane and TEG–methane.
 
 **Example:**
 ```java

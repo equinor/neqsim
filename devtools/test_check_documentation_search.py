@@ -1,8 +1,8 @@
 """Unit tests for the documentation notebook-link audit."""
 
+import tempfile
 import unittest
 from pathlib import Path
-import tempfile
 from unittest import mock
 
 from devtools import check_documentation_search as audit
@@ -82,10 +82,14 @@ class DocumentationPageLinkAuditTest(unittest.TestCase):
 
             self.assertEqual(audit.included_markdown_sources([source], {}), [])
 
-    def test_generated_and_dependency_directories_are_not_document_sources(self) -> None:
+    def test_generated_and_dependency_directories_are_not_document_sources(
+        self,
+    ) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             docs = Path(temporary_directory)
-            (docs / "guide.md").write_text("---\ntitle: Guide\n---\ntext\n", encoding="utf-8")
+            (docs / "guide.md").write_text(
+                "---\ntitle: Guide\n---\ntext\n", encoding="utf-8"
+            )
             for directory in ("vendor", "_site", ".jekyll-cache"):
                 generated = docs / directory / "nested"
                 generated.mkdir(parents=True)

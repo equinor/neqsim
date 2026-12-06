@@ -9,6 +9,7 @@ import neqsim.thermo.phase.PhaseInterface;
  * @author esol
  */
 public class ComponentIdealGas extends Component {
+  /** Serialization version. */
   private static final long serialVersionUID = 1000L;
 
   /**

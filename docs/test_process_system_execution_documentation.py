@@ -2,7 +2,6 @@ import re
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE_PATH = ROOT / "docs" / "process" / "processmodel" / "process_system.md"
 SOURCE_PATH = (
@@ -103,10 +102,14 @@ class ProcessSystemExecutionDocumentationTest(unittest.TestCase):
             "public synchronized void setParallelTransientEnabled(boolean enabled)",
             self.source,
         )
-        self.assertIn("Transient equipment execution is sequential by default.", self.guide)
+        self.assertIn(
+            "Transient equipment execution is sequential by default.", self.guide
+        )
         self.assertIn("Parallel transient equipment stepping is opt-in:", self.guide)
         self.assertIn("process.setParallelTransientEnabled(true);", self.guide)
-        self.assertIn("process.runTransient(timestepSeconds, calculationId);", self.guide)
+        self.assertIn(
+            "process.runTransient(timestepSeconds, calculationId);", self.guide
+        )
 
     def test_unreproducible_performance_table_is_removed(self):
         for stale_claim in (

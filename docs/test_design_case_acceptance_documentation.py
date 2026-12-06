@@ -1,9 +1,8 @@
 """Protect the design-case execution-policy and acceptance documentation."""
 
-from pathlib import Path
 import re
 import unittest
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = ROOT / "docs/engineering/design-cases-and-envelopes.md"
@@ -36,7 +35,9 @@ class DesignCaseAcceptanceDocumentationTest(unittest.TestCase):
         ):
             with self.subTest(required=required):
                 self.assertIn(required, page)
-        self.assertNotIn("Process converged and all declared metrics were evaluated", page)
+        self.assertNotIn(
+            "Process converged and all declared metrics were evaluated", page
+        )
 
     def test_exact_example_and_boundary_regressions_remain_connected(self):
         page = PAGE.read_text(encoding="utf-8")

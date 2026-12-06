@@ -3,7 +3,6 @@ import unittest
 from pathlib import Path
 from urllib.parse import unquote
 
-
 DOCS_DIR = Path(__file__).resolve().parent
 REPOSITORY_ROOT = DOCS_DIR.parent
 OVERVIEW = DOCS_DIR / "process" / "safety" / "README.md"
@@ -19,9 +18,7 @@ BLOWDOWN_VALVE = REPOSITORY_ROOT / (
 ESD_VALVE = REPOSITORY_ROOT / (
     "src/main/java/neqsim/process/equipment/valve/ESDValve.java"
 )
-ESD_LOGIC = REPOSITORY_ROOT / (
-    "src/main/java/neqsim/process/logic/esd/ESDLogic.java"
-)
+ESD_LOGIC = REPOSITORY_ROOT / ("src/main/java/neqsim/process/logic/esd/ESDLogic.java")
 HIPPS_LOGIC = REPOSITORY_ROOT / (
     "src/main/java/neqsim/process/logic/hipps/HIPPSLogic.java"
 )
@@ -30,9 +27,7 @@ HIPPS_LOGIC = REPOSITORY_ROOT / (
 def heading_slugs(content):
     without_fences = re.sub(r"```.*?```", "", content, flags=re.DOTALL)
     return {
-        re.sub(r"[^a-z0-9 -]", "", heading.lower())
-        .strip()
-        .replace(" ", "-")
+        re.sub(r"[^a-z0-9 -]", "", heading.lower()).strip().replace(" ", "-")
         for heading in re.findall(
             r"^#{1,6}\s+(.+)$",
             without_fences,
@@ -53,7 +48,7 @@ def resolve_internal_target(source_path, destination):
     elif not Path(target).suffix:
         candidates.extend(
             (
-                Path("{}.md".format(raw_target)),
+                Path(f"{raw_target}.md"),
                 raw_target / "README.md",
                 raw_target / "index.md",
             )
@@ -62,9 +57,7 @@ def resolve_internal_target(source_path, destination):
     for candidate in candidates:
         if candidate.is_file():
             return candidate.resolve(), fragment
-    raise AssertionError(
-        "Unresolved link from {}: {}".format(source_path, destination)
-    )
+    raise AssertionError(f"Unresolved link from {source_path}: {destination}")
 
 
 class ProcessSafetyOverviewDocumentationContractTest(unittest.TestCase):
@@ -106,9 +99,7 @@ class ProcessSafetyOverviewDocumentationContractTest(unittest.TestCase):
                     self.assertEqual(fragment, resolved_fragment)
                     self.assertIn(
                         resolved_fragment,
-                        heading_slugs(
-                            target_path.read_text(encoding="utf-8")
-                        ),
+                        heading_slugs(target_path.read_text(encoding="utf-8")),
                     )
 
     def test_documented_api_matches_current_source(self):
@@ -169,14 +160,12 @@ class ProcessSafetyOverviewDocumentationContractTest(unittest.TestCase):
 
     def test_quick_start_and_engineering_boundaries_are_retained(self):
         self.assertEqual(
-            self.overview.count(
-                "public final class ProcessSafetyOverviewQuickStart"
-            ),
+            self.overview.count("public final class ProcessSafetyOverviewQuickStart"),
             1,
         )
-        self.assertIn("new SafetyValve(\"PSV-100\", feed)", self.overview)
-        self.assertIn("new RuptureDisk(\"RD-100\", feed)", self.overview)
-        self.assertIn("new ESDLogic(\"ESD level 1\")", self.overview)
+        self.assertIn('new SafetyValve("PSV-100", feed)', self.overview)
+        self.assertIn('new RuptureDisk("RD-100", feed)', self.overview)
+        self.assertIn('new ESDLogic("ESD level 1")', self.overview)
         self.assertIn("stable `UUID`", self.overview)
         self.assertIn("accountable review", self.overview)
         self.assertIn("does not size a relief device", self.overview)
@@ -185,8 +174,8 @@ class ProcessSafetyOverviewDocumentationContractTest(unittest.TestCase):
         for stale_pattern in (
             "System.out.println",
             "System.err.println",
-            "new SafetyValve(\"PSV-100\", vessel)",
-            "new RuptureDisk(\"RD-100\", vessel)",
+            'new SafetyValve("PSV-100", vessel)',
+            'new RuptureDisk("RD-100", vessel)',
             "setOpeningPressure(",
             "setDownstreamPressure(",
             "setOrificeSize(",

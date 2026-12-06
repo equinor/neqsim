@@ -90,6 +90,18 @@ NeqSim version, phase references and per-boundary diagnostics. Compare with
 GERG-water only when requested and label its ISO ice/liquid reference separately;
 do not replace this CPA calculation with GERG-2008 or ISO 18453.
 
+## CO2-bearing gas above 80 bara
+
+The pure-reference operation `waterDewPointTemperatureFlash()` converges for a
+CPA gas holding CO2 from 20 to 200 bara (2 mol% CO2, 50 ppm(mol) water, checked
+2026-11-29 by `WaterDewPointConvergenceTest.cpaGasWithCo2ConvergesAtHighPressure`).
+A NeqSim build that factorizes the association Hessian with partial pivoting throws
+`IllegalStateException` ("did not converge to fugacity equilibrium") for such a
+gas from about 80 bara. Report that as a solver limitation of the build and
+update NeqSim; do not remove CO2 from the composition or report the last trial
+temperature. The numerical background is in the
+[CPA section of the models guide](../../../docs/thermo/thermodynamic_models.md#43-association-schemes).
+
 Use the [tested setup and qualification guide](../../../docs/thermodynamicoperations/cpa_water_phase_boundaries.md).
 The [gas-quality agent](../../agents/gas-quality.agent.md) and
 [thermo-fluid agent](../../agents/thermo-fluid.agent.md) route these requests.

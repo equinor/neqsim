@@ -398,7 +398,8 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
       innerDiameter = Daim;
       tantanLength = Length2;
     }
-    sizeForLiquidHoldup(separator, liquidAreaFraction);
+    gasAreaFraction = sizeForLiquidHoldup(separator, liquidAreaFraction, maxDesignVolumeFlow / 3600.0,
+        allowableGasVelocity);
     maxDesignGassVolumeFlow = allowableGasVelocity * Math.PI * innerDiameter * innerDiameter / 4.0 * gasAreaFraction
         * 3600.0;
     maxDesignVolumeFlow = maxDesignGassVolumeFlow;
@@ -489,8 +490,26 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
     if (getDesignStandard().containsKey("pressure vessel design code")) {
       wallThickness = ((PressureVesselDesignStandard) getDesignStandard().get("pressure vessel design code"))
           .calcWallThickness(innerDiameter);
+      wallThickness = Math.max(wallThickness, minimumPracticalWallThickness(innerDiameter));
     }
     outerDiameter = innerDiameter + 2.0 * wallThickness;
+  }
+
+  /**
+   * Returns the minimum practical wall thickness of a pressure vessel for rigidity and handling, including a 2 mm
+   * corrosion allowance (Sinnott, Coulson and Richardson's Chemical Engineering Vol. 6, Section 13.5): 5 mm up to 1 m
+   * diameter, 7 mm to 2 m, 9 mm to 2.5 m, 10 mm to 3 m and 12 mm above. The pressure thickness governs when larger.
+   *
+   * @param innerDiameter inside diameter in m
+   * @return minimum wall thickness in m
+   */
+  public static double minimumPracticalWallThickness(double innerDiameter) {
+    if (Double.isNaN(innerDiameter) || innerDiameter <= 0) {
+      return 0.0;
+    }
+    double mm = innerDiameter <= 1.0 ? 5.0
+        : innerDiameter <= 2.0 ? 7.0 : innerDiameter <= 2.5 ? 9.0 : innerDiameter <= 3.0 ? 10.0 : 12.0;
+    return mm / 1000.0;
   }
 
   /**
@@ -539,7 +558,8 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
     double crossSectionalArea = Math.PI * Math.pow(innerDiameter / 2.0, 2);
     maxDesignGassVolumeFlow = allowableGasVelocity * crossSectionalArea * gasAreaFraction * 3600.0;
 
-    sizeForLiquidHoldup(separator, liquidAreaFraction);
+    gasAreaFraction = sizeForLiquidHoldup(separator, liquidAreaFraction, maxDesignVolumeFlow / 3600.0,
+        allowableGasVelocity);
     maxDesignGassVolumeFlow = allowableGasVelocity * Math.PI * innerDiameter * innerDiameter / 4.0 * gasAreaFraction
         * 3600.0;
     maxDesignVolumeFlow = maxDesignGassVolumeFlow;
@@ -2596,29 +2616,183 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
     return baseLiquidVolume * foamAllowanceFactor;
   }
 
+  /** Largest liquid area fraction at the normal liquid level of a horizontal separator (half full). */
+  public static final double MAX_HORIZONTAL_LIQUID_AREA_FRACTION = 0.5;
+
   /**
-   * Preserve the required cylindrical liquid volume when enforcing the preliminary length/diameter envelope. Volume
-   * equals actual liquid flow times retention time times foam and flow margins.
+   * Liquid-to-gas actual volume flow ratio below which a vertical vessel is sized as a gas scrubber (NORSOK P-002
+   * clause 9.3 and Equinor TR1965 liquid levels and internal distances) instead of with separator retention times.
+   */
+  private double scrubberLiquidToGasRatio = 0.01;
+
+  /** Whether the last sizing treated the vessel as a vertical gas scrubber. */
+  private boolean sizedAsScrubber = false;
+
+  /** Whether the last sizing of a vertical scrubber selected demisting cyclones (vessel K above 0.11 m/s). */
+  private boolean scrubberCyclones = false;
+
+  /**
+   * Sizes the liquid section and the tangent length.
+   *
+   * <p>
+   * Horizontal: the liquid volume (actual liquid flow times retention time, foam allowance and design flow factor) is
+   * held below the normal liquid level. When the gas area fraction Fg leaves too little liquid area, the level is
+   * raised up to half the cross-section as long as the gas section still meets the allowable gas velocity, before the
+   * diameter is increased; a user-set Fg is kept. Tangent length is at least 2D and at most 5D.
+   * </p>
+   *
+   * <p>
+   * Vertical: the height is built up from the liquid section and the gas section. The liquid section holds four level
+   * intervals (LALL-LAL-NLL-LAH-LAHH), each the larger of 150 mm and 30 s of liquid rise (TR1965 SR-49360, NORSOK P-002
+   * 9.3.5.1), above 150 mm to the bottom tangent, and at least the retention volume. The gas section adds the distance
+   * from LAHH to the inlet nozzle (larger of 500 mm and the nozzle diameter), the nozzle, and the inlet-to- demister
+   * distances of TR1965 SR-49319: mesh pad only (vessel K up to 0.11 m/s) the larger of 900 mm and 0.45D; mesh pad and
+   * axial-flow cyclones (K above 0.11 m/s) the larger of 750 mm and 0.3D twice, a 0.6 m cyclone deck and the pad. A
+   * vessel whose liquid flow is below 1 % of the gas flow is a gas scrubber with 60 s liquid residence (NORSOK P-002
+   * 9.3.5.1) instead of the separator oil/water retention times.
+   * </p>
    *
    * @param separator simulated separator supplying actual liquid flow
-   * @param liquidAreaFraction available cross-section fraction
+   * @param liquidAreaFraction liquid cross-section fraction from Fg (horizontal) or 1 (vertical)
+   * @param gasFlow design gas flow in m3/s
+   * @param allowableGasVelocity allowable gas velocity in m/s
+   * @return gas cross-section fraction used (1 for vertical vessels)
    */
-  private void sizeForLiquidHoldup(Separator separator, double liquidAreaFraction) {
-    if (!isProcessDesignParameterOverridden("LiquidRetentionTime")) {
+  private double sizeForLiquidHoldup(Separator separator, double liquidAreaFraction, double gasFlow,
+      double allowableGasVelocity) {
+    double liquidFlow = separator.getThermoSystem().getLiquidVolume() / 1.0e5;
+    boolean vertical = !"horizontal".equals(separator.getOrientation());
+    sizedAsScrubber = vertical && (gasFlow > 0.0 && liquidFlow < scrubberLiquidToGasRatio * gasFlow
+        || separator instanceof neqsim.process.equipment.separator.GasScrubber);
+    if (sizedAsScrubber && !isProcessDesignParameterOverridden("LiquidRetentionTime")) {
+      retentionTime = 60.0;
+    } else if (!isProcessDesignParameterOverridden("LiquidRetentionTime")) {
       retentionTime = Math.max(retentionTime, minOilRetentionTime * 60.0);
       if (separator.getThermoSystem().hasPhaseType("aqueous")) {
         retentionTime = Math.max(retentionTime, minWaterRetentionTime * 60.0);
       }
     }
-    double liquidFlow = separator.getThermoSystem().getLiquidVolume() / 1.0e5;
     double requiredVolume = liquidFlow * retentionTime * foamAllowanceFactor * volumeSafetyFactor;
     if (!Double.isFinite(requiredVolume) || requiredVolume < 0.0 || !(liquidAreaFraction > 0.0)) {
       throw new IllegalStateException("Invalid separator liquid-volume design basis");
     }
-    // At the maximum tangent length of 5D, capacity is 5*pi*D^3*liquidFraction/4.
-    innerDiameter = Math.max(innerDiameter, Math.cbrt(4.0 * requiredVolume / (5.0 * Math.PI * liquidAreaFraction)));
-    double liquidArea = Math.PI * innerDiameter * innerDiameter * liquidAreaFraction / 4.0;
+    if (vertical) {
+      innerDiameter = Math.max(innerDiameter, Math.cbrt(4.0 * requiredVolume / (5.0 * Math.PI)));
+      tantanLength = verticalVesselTanTanLength(innerDiameter, liquidFlow * volumeSafetyFactor, requiredVolume,
+          calcInletNozzleID(), gasLoadFactor > 0.11);
+      scrubberCyclones = gasLoadFactor > 0.11;
+      return 1.0;
+    }
+    double fraction = liquidAreaFraction;
+    boolean levelFree = !isProcessDesignParameterOverridden("Fg") && Double.isFinite(allowableGasVelocity)
+        && allowableGasVelocity > 0.0 && gasFlow >= 0.0;
+    double diameter = innerDiameter;
+    if (levelFree && fraction < MAX_HORIZONTAL_LIQUID_AREA_FRACTION) {
+      double area = Math.PI * diameter * diameter / 4.0;
+      double level = Math.min(MAX_HORIZONTAL_LIQUID_AREA_FRACTION,
+          Math.max(fraction, 1.0 - gasFlow / (allowableGasVelocity * area)));
+      if (requiredVolume / (level * area) > 5.0 * diameter) {
+        // liquid hold-up governs: smallest diameter at L = 5D with the level as high as the gas section allows (at
+        // most half full), found by bisection of 5 D A f(D) - V, which increases with D
+        double lo = diameter;
+        double hi = Math.max(2.0 * diameter,
+            Math.cbrt(4.0 * requiredVolume / (5.0 * Math.PI * Math.max(fraction, 1.0e-6))));
+        for (int i = 0; i < 200; i++) {
+          double mid = 0.5 * (lo + hi);
+          if (holdupMargin(mid, requiredVolume, gasFlow, allowableGasVelocity, fraction) >= 0.0) {
+            hi = mid;
+          } else {
+            lo = mid;
+          }
+        }
+        diameter = hi;
+        area = Math.PI * diameter * diameter / 4.0;
+        level = Math.min(MAX_HORIZONTAL_LIQUID_AREA_FRACTION,
+            Math.max(fraction, 1.0 - gasFlow / (allowableGasVelocity * area)));
+      }
+      fraction = Math.max(liquidAreaFraction, level);
+      innerDiameter = diameter;
+      Fg = 1.0 - fraction;
+    } // At the maximum tangent length of 5D, capacity is 5*pi*D^3*liquidFraction/4.
+    innerDiameter = Math.max(innerDiameter, Math.cbrt(4.0 * requiredVolume / (5.0 * Math.PI * fraction)));
+    double liquidArea = Math.PI * innerDiameter * innerDiameter * fraction / 4.0;
     tantanLength = Math.max(2.0 * innerDiameter, requiredVolume / liquidArea);
+    return 1.0 - fraction;
+  }
+
+  /**
+   * Liquid capacity margin of a horizontal vessel at L = 5D with the highest liquid level the gas section allows.
+   *
+   * @param diameter inside diameter in m
+   * @param volume required liquid volume in m3
+   * @param gasFlow design gas flow in m3/s
+   * @param velocity allowable gas velocity in m/s
+   * @param minFraction smallest liquid area fraction (from Fg)
+   * @return capacity minus required volume in m3
+   */
+  private static double holdupMargin(double diameter, double volume, double gasFlow, double velocity,
+      double minFraction) {
+    double area = Math.PI * diameter * diameter / 4.0;
+    double level = Math.min(MAX_HORIZONTAL_LIQUID_AREA_FRACTION,
+        Math.max(minFraction, 1.0 - gasFlow / (velocity * area)));
+    return 5.0 * diameter * level * area - volume;
+  }
+
+  /**
+   * Tangent-to-tangent length of a vertical gas scrubber or separator built up from liquid levels and internal
+   * distances (Equinor TR1965 v5.02 SR-49319 and SR-49360, NORSOK P-002:2023 clause 9.3.5.1, API 12J).
+   *
+   * @param innerDiameter vessel inside diameter in m
+   * @param liquidFlow design liquid flow in m3/s
+   * @param retentionVolume liquid volume to hold between bottom level and LAHH in m3
+   * @param inletNozzleId inlet nozzle inside diameter in m
+   * @param cyclones true for mesh pad plus axial-flow demisting cyclones, false for a mesh pad only
+   * @return tangent-to-tangent length in m
+   */
+  public static double verticalVesselTanTanLength(double innerDiameter, double liquidFlow, double retentionVolume,
+      double inletNozzleId, boolean cyclones) {
+    double area = Math.PI * innerDiameter * innerDiameter / 4.0;
+    double interval = Math.max(0.15, 30.0 * Math.max(0.0, liquidFlow) / area);
+    double liquidSection = Math.max(4.0 * interval, Math.max(0.0, retentionVolume) / area);
+    double bottom = 0.15;
+    double nozzle = Math.max(0.05, inletNozzleId);
+    double inletClearance = Math.max(0.5, nozzle);
+    double demisting;
+    if (cyclones) {
+      double gap = Math.max(0.75, 0.3 * innerDiameter);
+      demisting = gap + 0.15 + gap + 0.6;
+    } else {
+      demisting = Math.max(0.9, 0.45 * innerDiameter) + 0.15;
+    }
+    double top = 0.3;
+    return bottom + liquidSection + inletClearance + nozzle + demisting + top;
+  }
+
+  /**
+   * Returns whether the last sizing treated the vessel as a vertical gas scrubber (liquid below 1 % of gas flow).
+   *
+   * @return true when sized as a scrubber
+   */
+  public boolean isSizedAsScrubber() {
+    return sizedAsScrubber;
+  }
+
+  /**
+   * Returns the demisting internals assumed by the last vertical sizing.
+   *
+   * @return "mesh pad and axial-flow cyclones" or "mesh pad"
+   */
+  public String getScrubberInternals() {
+    return scrubberCyclones ? "mesh pad and axial-flow cyclones" : "mesh pad";
+  }
+
+  /**
+   * Sets the liquid-to-gas actual volume flow ratio below which a vertical vessel is sized as a gas scrubber.
+   *
+   * @param ratio ratio, default 0.01
+   */
+  public void setScrubberLiquidToGasRatio(double ratio) {
+    this.scrubberLiquidToGasRatio = ratio;
   }
 
   /**

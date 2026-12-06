@@ -39,7 +39,11 @@ def notify_smtp(spec, subject, body, summary, cycle_dir):
     host = spec.get("host")
     recipients = spec.get("to", [])
     if not host or not recipients:
-        return {"channel": "email", "status": "skipped", "message": "host and to are required"}
+        return {
+            "channel": "email",
+            "status": "skipped",
+            "message": "host and to are required",
+        }
     message = EmailMessage()
     message["Subject"] = subject
     message["From"] = spec.get("from", "neqsim-continuous@localhost")
@@ -60,11 +64,17 @@ def notify_smtp(spec, subject, body, summary, cycle_dir):
 def notify_webhook(spec, subject, body, summary, cycle_dir):
     url = os.environ.get(spec.get("url_env", ""), "")
     if not url:
-        return {"channel": "webhook", "status": "skipped",
-                "message": "environment variable {} is not set".format(spec.get("url_env"))}
+        return {
+            "channel": "webhook",
+            "status": "skipped",
+            "message": "environment variable {} is not set".format(spec.get("url_env")),
+        }
     payload = {"title": subject, "text": body}
-    request = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"),
-                                     headers={"Content-Type": "application/json"})
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+    )
     with urllib.request.urlopen(request, timeout=30) as response:
         return {"channel": "webhook", "status": "ok", "http_status": response.status}
 

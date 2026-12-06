@@ -267,6 +267,7 @@ there are no overrides).
 recycles have no tear stream and columns no feed, fix the source or list the missing connections in `cases.yaml`;
 they are applied to every fresh model before the overrides and the run, and are reported as a model repair:
 
+<!-- parse -->
 ```yaml
 wiring:
   - {unit: "sture::gas resycle", inlet: "sture::compressor gas to gas column.outlet"}
@@ -287,14 +288,24 @@ Contract used by the tool: ``build(case)`` returns a ``ProcessModel`` (or ``Proc
 ``{"id": ..., "label": ..., "parameters": {...}}``. Operating-case overrides given in cases.yaml are applied
 afterwards through ``getAutomation()`` and the model is run.
 """
+
 from jneqsim import neqsim
 
 
 def _fluid(temperature_c):
     fluid = neqsim.thermo.system.SystemSrkEos(273.15 + temperature_c, 60.0)
-    for name, amount in (("nitrogen", 0.004), ("CO2", 0.02), ("methane", 0.62), ("ethane", 0.07), ("propane", 0.05),
-                         ("i-butane", 0.01), ("n-butane", 0.02), ("n-pentane", 0.012), ("n-hexane", 0.02),
-                         ("water", 0.12)):
+    for name, amount in (
+        ("nitrogen", 0.004),
+        ("CO2", 0.02),
+        ("methane", 0.62),
+        ("ethane", 0.07),
+        ("propane", 0.05),
+        ("i-butane", 0.01),
+        ("n-butane", 0.02),
+        ("n-pentane", 0.012),
+        ("n-hexane", 0.02),
+        ("water", 0.12),
+    ):
         fluid.addComponent(name, amount)
     fluid.addTBPfraction("C7", 0.04, 0.100, 0.760)
     fluid.setMixingRule("classic")
@@ -316,7 +327,9 @@ def build(case=None):
     hp_sep = equipment.separator.ThreePhaseSeparator("HP separator", feed)
     hp_valve = equipment.valve.ThrottlingValve("HP oil valve", hp_sep.getOilOutStream())
     hp_valve.setOutletPressure(18.0)
-    mp_sep = equipment.separator.ThreePhaseSeparator("MP separator", hp_valve.getOutletStream())
+    mp_sep = equipment.separator.ThreePhaseSeparator(
+        "MP separator", hp_valve.getOutletStream()
+    )
     mp_valve = equipment.valve.ThrottlingValve("MP oil valve", mp_sep.getOilOutStream())
     mp_valve.setOutletPressure(4.0)
 
@@ -336,8 +349,12 @@ def build(case=None):
     lp_comp.setIsentropicEfficiency(0.75)
     lp_cooler = equipment.heatexchanger.Cooler("LP cooler", lp_comp.getOutletStream())
     lp_cooler.setOutTemperature(273.15 + 35.0)
-    lp_scrubber = equipment.separator.Separator("LP scrubber", lp_cooler.getOutletStream())
-    scrub_valve = equipment.valve.ThrottlingValve("scrubber liquid valve", lp_scrubber.getLiquidOutStream())
+    lp_scrubber = equipment.separator.Separator(
+        "LP scrubber", lp_cooler.getOutletStream()
+    )
+    scrub_valve = equipment.valve.ThrottlingValve(
+        "scrubber liquid valve", lp_scrubber.getLiquidOutStream()
+    )
     scrub_valve.setOutletPressure(4.0)
     recycle = equipment.util.Recycle("scrubber liquid recycle")
     recycle.addStream(scrub_valve.getOutletStream())
@@ -346,24 +363,46 @@ def build(case=None):
     mp_mixer = equipment.mixer.Mixer("MP gas mixer")
     mp_mixer.addStream(mp_sep.getGasOutStream())
     mp_mixer.addStream(lp_scrubber.getGasOutStream())
-    mp_comp = equipment.compressor.Compressor("MP compressor", mp_mixer.getOutletStream())
+    mp_comp = equipment.compressor.Compressor(
+        "MP compressor", mp_mixer.getOutletStream()
+    )
     mp_comp.setOutletPressure(60.0)
     mp_comp.setIsentropicEfficiency(0.76)
-    inter_cooler = equipment.heatexchanger.Cooler("intercooler", mp_comp.getOutletStream())
+    inter_cooler = equipment.heatexchanger.Cooler(
+        "intercooler", mp_comp.getOutletStream()
+    )
     inter_cooler.setOutTemperature(273.15 + 38.0)
-    inter_scrubber = equipment.separator.Separator("intercooler scrubber", inter_cooler.getOutletStream())
+    inter_scrubber = equipment.separator.Separator(
+        "intercooler scrubber", inter_cooler.getOutletStream()
+    )
     hp_mixer = equipment.mixer.Mixer("HP gas mixer")
     hp_mixer.addStream(hp_sep.getGasOutStream())
     hp_mixer.addStream(inter_scrubber.getGasOutStream())
-    export_comp = equipment.compressor.Compressor("export compressor", hp_mixer.getOutletStream())
+    export_comp = equipment.compressor.Compressor(
+        "export compressor", hp_mixer.getOutletStream()
+    )
     export_comp.setOutletPressure(120.0)
     export_comp.setIsentropicEfficiency(0.77)
-    after_cooler = equipment.heatexchanger.Cooler("export cooler", export_comp.getOutletStream())
+    after_cooler = equipment.heatexchanger.Cooler(
+        "export cooler", export_comp.getOutletStream()
+    )
     after_cooler.setOutTemperature(273.15 + 40.0)
 
     area_comp = neqsim.process.processmodel.ProcessSystem()
-    for unit in (lp_comp, lp_cooler, lp_scrubber, scrub_valve, recycle, mp_mixer, mp_comp, inter_cooler, inter_scrubber,
-                 hp_mixer, export_comp, after_cooler):
+    for unit in (
+        lp_comp,
+        lp_cooler,
+        lp_scrubber,
+        scrub_valve,
+        recycle,
+        mp_mixer,
+        mp_comp,
+        inter_cooler,
+        inter_scrubber,
+        hp_mixer,
+        export_comp,
+        after_cooler,
+    ):
         area_comp.add(unit)
 
     plant = neqsim.process.processmodel.ProcessModel()
@@ -476,6 +515,20 @@ print(summary["validation"])
 | Readiness label | `document.readiness` (SCREENING, CONCEPT, ISSUED FOR REVIEW, ...) and `readiness_note`; a draft basis is capped at SCREENING |
 | Standards | `--standards my_register.yaml`; requirement matrices in `requirement_matrices` of the basis |
 | Standard conditions | `--std-temperature`, `--std-pressure` (or `conventions.standard_conditions` in a given basis) |
+
+## Accessible PFD line styles
+
+For a colour-independent detail-sheet PFD, `PfdDiagram.edge(..., dash=...)` accepts the Matplotlib
+line-style string for an individual stream. Use one consistent pattern per fluid when the pattern is meant to
+carry service identity. The renderer applies the selected pattern to every routed leg and the final arrow segment.
+When all streams of a fluid use the same pattern, the legend sample repeats that pattern.
+
+If streams assigned to one fluid mix patterns, including a solid stream and a dashed stream, the legend deliberately remains solid
+instead of implying that one pattern represents the fluid. Either normalize the pattern for that fluid or label
+the exceptional streams directly; do not rely on a mixed-style legend as the only key. The option changes drawing
+encoding only: it does not change process topology, stream identity, fluid classification, or simulation results.
+Run `neqsim pfd-check` on the generated layout and complete the visual sign-off for colour and monochrome output
+before publication.
 
 Balance residuals are classified honestly. Separator and scrubber outlets are re-flashed isothermally and component
 splitters re-flash at inlet conditions, so their energy residual is **not** a closure error: it is shown as `NOTE`

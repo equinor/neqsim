@@ -1,4 +1,5 @@
 """Tests for the shared agent frontmatter reader."""
+
 from __future__ import annotations
 
 import sys
@@ -7,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import agent_frontmatter as af  # noqa: E402
+import agent_frontmatter as af
 
 CORE = (
     "---\n"
@@ -36,7 +37,9 @@ class ParseFrontmatterTest(unittest.TestCase):
         fm = af.parse_frontmatter(CORE)
         self.assertEqual(fm["name"], "scout neqsim capabilities")
         self.assertEqual(fm["description"], "Does a thing.")
-        self.assertEqual(fm["required_skills"], ["neqsim-capability-map", "neqsim-api-patterns"])
+        self.assertEqual(
+            fm["required_skills"], ["neqsim-capability-map", "neqsim-api-patterns"]
+        )
         self.assertEqual(fm["argument-hint"], "x")
 
     def test_inline_list_and_empty_list(self):
@@ -65,19 +68,27 @@ class ExtractSkillsTest(unittest.TestCase):
 
 class AgentIdTest(unittest.TestCase):
     def test_flat_and_nested_layouts(self):
-        self.assertEqual(af.agent_id_for_path(Path("/x/.github/agents/capability-scout.agent.md")),
-                         "capability-scout")
-        self.assertEqual(af.agent_id_for_path(Path("/x/agents/hydrate-agent/AGENT.md")),
-                         "hydrate-agent")
+        self.assertEqual(
+            af.agent_id_for_path(Path("/x/.github/agents/capability-scout.agent.md")),
+            "capability-scout",
+        )
+        self.assertEqual(
+            af.agent_id_for_path(Path("/x/agents/hydrate-agent/AGENT.md")),
+            "hydrate-agent",
+        )
         # legacy dotted names normalise to hyphens
-        self.assertEqual(af.agent_id_for_path(Path("/x/solve.task.agent.md")), "solve-task")
+        self.assertEqual(
+            af.agent_id_for_path(Path("/x/solve.task.agent.md")), "solve-task"
+        )
 
 
 class SetFrontmatterListTest(unittest.TestCase):
     def test_insert_after_description_and_replace(self):
         text = "---\nname: a\ndescription: d\nargument-hint: h\n---\nbody\n"
         out = af.set_frontmatter_list(text, "required_skills", ["s1", "s2"])
-        self.assertIn("description: d\nrequired_skills:\n- s1\n- s2\nargument-hint: h", out)
+        self.assertIn(
+            "description: d\nrequired_skills:\n- s1\n- s2\nargument-hint: h", out
+        )
         again = af.set_frontmatter_list(out, "required_skills", ["s3"])
         self.assertIn("required_skills:\n- s3\nargument-hint", again)
         self.assertNotIn("- s1", again)

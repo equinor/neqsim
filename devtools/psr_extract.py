@@ -17,6 +17,7 @@ Usage (Python, JVM already started through ``jneqsim``)::
     merged = merge_cases([data_a, data_b])
     write_outputs(merged, "out/data")
 """
+
 import csv
 import json
 import math
@@ -39,7 +40,10 @@ _CATEGORY_KEYWORDS = [
     ("Ejector", "ejector"),
     ("DistillationColumn", "column"),
     ("Column", "column"),
-    ("Absorber", "column"),  # SimpleAbsorber extends Separator: without this the contactor would be drawn as a vessel
+    (
+        "Absorber",
+        "column",
+    ),  # SimpleAbsorber extends Separator: without this the contactor would be drawn as a vessel
     ("Compressor", "compressor"),
     ("Expander", "expander"),
     ("Pump", "pump"),
@@ -157,8 +161,12 @@ def _absorber_ports(unit):
     ident = jpype.JClass("java.lang.System").identityHashCode
     ins, outs = [], []
     seen = set()
-    for names, target in ((["getGasInStream", "getInStream"], ins), (["getSolventInStream"], ins),
-                          (["getGasOutStream"], outs), (["getLiquidOutStream", "getSolventOutStream"], outs)):
+    for names, target in (
+        (["getGasInStream", "getInStream"], ins),
+        (["getSolventInStream"], ins),
+        (["getGasOutStream"], outs),
+        (["getLiquidOutStream", "getSolventOutStream"], outs),
+    ):
         obj = _try(unit, names)
         if obj is None:
             continue
@@ -195,8 +203,18 @@ def discover_topology(process):
             outs = list(_try(unit, ["getOutletStreams"]) or [])
             if not ins and not outs and "SimpleAbsorber" in chain:
                 ins, outs = _absorber_ports(unit)
-            raw_units.append({"tag": tag, "name": name, "area": area_name, "java_class": chain[0],
-                              "category": category, "_obj": unit, "_ins": ins, "_outs": outs})
+            raw_units.append(
+                {
+                    "tag": tag,
+                    "name": name,
+                    "area": area_name,
+                    "java_class": chain[0],
+                    "category": category,
+                    "_obj": unit,
+                    "_ins": ins,
+                    "_outs": outs,
+                }
+            )
             area_units.append(tag)
         areas.append({"name": area_name, "units": area_units})
 
@@ -214,7 +232,9 @@ def discover_topology(process):
     for unit in raw_units:
         if unit["category"] == "stream":
             stream_unit_keys.add(reg.key(unit["_obj"]))
-            if len(unit["_ins"]) == 1 and reg.key(unit["_ins"][0]) != reg.key(unit["_obj"]):
+            if len(unit["_ins"]) == 1 and reg.key(unit["_ins"][0]) != reg.key(
+                unit["_obj"]
+            ):
                 alias[reg.key(unit["_obj"])] = unit["_ins"][0]
 
     def resolve(obj):
@@ -257,8 +277,12 @@ def discover_topology(process):
         if unit["category"] == "stream":
             continue
         rec = {k: v for k, v in unit.items() if not k.startswith("_")}
-        rec["inlet_streams"] = [stream_number(reg.get(resolve(o)), width) for o in unit["_ins"]]
-        rec["outlet_streams"] = [stream_number(reg.get(resolve(o)), width) for o in unit["_outs"]]
+        rec["inlet_streams"] = [
+            stream_number(reg.get(resolve(o)), width) for o in unit["_ins"]
+        ]
+        rec["outlet_streams"] = [
+            stream_number(reg.get(resolve(o)), width) for o in unit["_outs"]
+        ]
         rec["_obj"] = unit["_obj"]
         units.append(rec)
 
@@ -277,8 +301,10 @@ def discover_topology(process):
     for s in streams:
         s["source"] = s["producers"][0] if s["producers"] else None
         s["destination"] = s["consumers"][0] if s["consumers"] else None
-        s["area"] = area_of.get(s["source"] or (s["consumers"][0] if s["consumers"] else ""),
-                                stream_unit_area.get(s["index"]) or (areas[0]["name"] if areas else ""))
+        s["area"] = area_of.get(
+            s["source"] or (s["consumers"][0] if s["consumers"] else ""),
+            stream_unit_area.get(s["index"]) or (areas[0]["name"] if areas else ""),
+        )
         if not s["producers"] and s["consumers"]:
             s["kind"] = "feed"
         elif s["producers"] and not s["consumers"]:
@@ -291,9 +317,17 @@ def discover_topology(process):
     return units, streams, areas
 
 
-_GENERIC_ROLES = (("gasoutstream", "gas out"), ("liquidoutstream", "liquid out"), ("wateroutstream", "water out"),
-                  ("oiloutstream", "oil out"), ("outstream", "out"), ("out stream", "out"),
-                  ("mixed stream", "out"), ("outletstream", "out"), ("splitstream", "split out"))
+_GENERIC_ROLES = (
+    ("gasoutstream", "gas out"),
+    ("liquidoutstream", "liquid out"),
+    ("wateroutstream", "water out"),
+    ("oiloutstream", "oil out"),
+    ("outstream", "out"),
+    ("out stream", "out"),
+    ("mixed stream", "out"),
+    ("outletstream", "out"),
+    ("splitstream", "split out"),
+)
 
 
 def _assign_labels(streams):
@@ -322,6 +356,7 @@ def _assign_labels(streams):
 
 # ── component data ───────────────────────────────────────────
 
+
 class ComponentRegistry:
     """Union of the components of all stream fluids with collision handling.
 
@@ -339,8 +374,12 @@ class ComponentRegistry:
 
     @staticmethod
     def _props(comp):
-        return (_clean(comp.getMolarMass() * 1000.0), _clean(_try(comp, ["getTC"])), _clean(_try(comp, ["getPC"])),
-                _clean(_try(comp, ["getAcentricFactor"])))
+        return (
+            _clean(comp.getMolarMass() * 1000.0),
+            _clean(_try(comp, ["getTC"])),
+            _clean(_try(comp, ["getPC"])),
+            _clean(_try(comp, ["getAcentricFactor"])),
+        )
 
     @classmethod
     def _same(cls, a, b):
@@ -364,23 +403,33 @@ class ComponentRegistry:
         vkey = name if not variants else "%s [variant %d]" % (name, len(variants) + 1)
         variants.append((props, vkey))
         if len(variants) > 1:
-            self.conflicts.append("component %s is defined with different properties in different streams; kept apart as '%s'"
-                                  % (name, vkey))
+            self.conflicts.append(
+                "component %s is defined with different properties in different streams; kept apart as '%s'"
+                % (name, vkey)
+            )
         row = {"index": len(self.rows), "name": vkey, "base_name": name}
-        row.update({
-            "mw_g_mol": props[0], "tc_k": props[1], "pc_bara": props[2], "omega": props[3],
-            "tb_k": _clean(_try(comp, ["getNormalBoilingPoint"])),
-            "rho_liq_g_cm3": _clean(_try(comp, ["getNormalLiquidDensity"])),
-            "is_tbp": bool(_try(comp, ["isIsTBPfraction"]) or False),
-            "is_plus": bool(_try(comp, ["isIsPlusFraction"]) or False),
-        })
+        row.update(
+            {
+                "mw_g_mol": props[0],
+                "tc_k": props[1],
+                "pc_bara": props[2],
+                "omega": props[3],
+                "tb_k": _clean(_try(comp, ["getNormalBoilingPoint"])),
+                "rho_liq_g_cm3": _clean(_try(comp, ["getNormalLiquidDensity"])),
+                "is_tbp": bool(_try(comp, ["isIsTBPfraction"]) or False),
+                "is_plus": bool(_try(comp, ["isIsPlusFraction"]) or False),
+            }
+        )
         self.rows.append(row)
         return vkey
 
     def scan(self, fluid):
         """Register every component of ``fluid``; returns the list of keys in fluid order."""
         phase = fluid.getPhase(0)
-        return [self.key(phase.getComponent(i)) for i in range(int(fluid.getNumberOfComponents()))]
+        return [
+            self.key(phase.getComponent(i))
+            for i in range(int(fluid.getNumberOfComponents()))
+        ]
 
     def keys(self):
         return [r["name"] for r in self.rows]
@@ -395,6 +444,7 @@ def component_table(fluid):
 
 # ── stream properties ────────────────────────────────────────
 
+
 def _phase_name(phase):
     return str(phase.getPhaseTypeName())
 
@@ -402,6 +452,7 @@ def _phase_name(phase):
 def _std_flash(fluid, std_t_c, std_p_bara):
     """Flash a clone at standard conditions; return gas/oil/aqueous volumes (m3/h)."""
     import jpype  # noqa: F401  (JVM must be running)
+
     try:
         from jneqsim import neqsim
     except ImportError:  # pip install of neqsim: the same classes as neqsim.jneqsim
@@ -428,13 +479,21 @@ def _std_flash(fluid, std_t_c, std_p_bara):
         mass = _clean(ph.getFlowRate("kg/hr"))
         if mass is None:
             mass = beta * total_kg_h
-        key = name if name in out else ("oil" if name not in ("gas", "aqueous") else name)
+        key = (
+            name if name in out else ("oil" if name not in ("gas", "aqueous") else name)
+        )
         out[key] = out.get(key, 0.0) + mass / dens
     return out
 
 
-def stream_results(stream, components, std_t_c=DEFAULT_STD_T_C, std_p_bara=DEFAULT_STD_P_BARA,
-                   std_flash=True, registry=None):
+def stream_results(
+    stream,
+    components,
+    std_t_c=DEFAULT_STD_T_C,
+    std_p_bara=DEFAULT_STD_P_BARA,
+    std_flash=True,
+    registry=None,
+):
     """Collect all reportable results of one solved stream (a plain dict).
 
     With a :class:`ComponentRegistry` the composition dicts are keyed by the registry key and carry an exact
@@ -457,30 +516,46 @@ def stream_results(stream, components, std_t_c=DEFAULT_STD_T_C, std_p_bara=DEFAU
         return res
     mw = _clean(fluid.getMolarMass() * 1000.0)
     mole_kmol_h = mass_kg_h / mw if mw else None
-    res.update({
-        "available": True,
-        "t_c": _clean(t_k - 273.15),
-        "p_bara": _clean(p_bara),
-        "p_barg": _clean(p_bara - 1.01325),
-        "mass_kg_h": _clean(mass_kg_h),
-        "mole_kmol_h": _clean(mole_kmol_h),
-        "mw_g_mol": mw,
-        "std_vol_ideal_sm3_h": _clean(mole_kmol_h * R_KJ_KMOL_K * (std_t_c + 273.15) / (std_p_bara * 100.0))
-        if mole_kmol_h is not None else None,
-        "n_phases": n_phases,
-        "h_kj_kg": _clean(_try(fluid, ["getEnthalpy"], "kJ/kg")),
-        "H_kw": _clean((_try(fluid, ["getEnthalpy"]) or 0.0) / 1000.0) if _try(fluid, ["getEnthalpy"]) is not None else None,
-        "s_kj_kg_k": _clean(_try(fluid, ["getEntropy"], "kJ/kgK")),
-        "cp_kj_kg_k": _clean(_try(fluid, ["getCp"], "kJ/kgK")),
-        "density_kg_m3": _clean(_try(fluid, ["getDensity"], "kg/m3")),
-        "vol_actual_m3_h": _clean(_try(fluid, ["getFlowRate"], "m3/hr")),
-    })
+    res.update(
+        {
+            "available": True,
+            "t_c": _clean(t_k - 273.15),
+            "p_bara": _clean(p_bara),
+            "p_barg": _clean(p_bara - 1.01325),
+            "mass_kg_h": _clean(mass_kg_h),
+            "mole_kmol_h": _clean(mole_kmol_h),
+            "mw_g_mol": mw,
+            "std_vol_ideal_sm3_h": (
+                _clean(
+                    mole_kmol_h
+                    * R_KJ_KMOL_K
+                    * (std_t_c + 273.15)
+                    / (std_p_bara * 100.0)
+                )
+                if mole_kmol_h is not None
+                else None
+            ),
+            "n_phases": n_phases,
+            "h_kj_kg": _clean(_try(fluid, ["getEnthalpy"], "kJ/kg")),
+            "H_kw": (
+                _clean((_try(fluid, ["getEnthalpy"]) or 0.0) / 1000.0)
+                if _try(fluid, ["getEnthalpy"]) is not None
+                else None
+            ),
+            "s_kj_kg_k": _clean(_try(fluid, ["getEntropy"], "kJ/kgK")),
+            "cp_kj_kg_k": _clean(_try(fluid, ["getCp"], "kJ/kgK")),
+            "density_kg_m3": _clean(_try(fluid, ["getDensity"], "kg/m3")),
+            "vol_actual_m3_h": _clean(_try(fluid, ["getFlowRate"], "m3/hr")),
+        }
+    )
     z, w, flow_kmol, flow_kg = {}, {}, {}, {}
     phase0 = fluid.getPhase(0)
     n_comp = int(fluid.getNumberOfComponents())
     for i in range(n_comp):
         comp = phase0.getComponent(i)
-        name = registry.key(comp) if registry is not None else str(comp.getComponentName())
+        name = (
+            registry.key(comp) if registry is not None else str(comp.getComponentName())
+        )
         zi = _clean(comp.getz()) or 0.0
         z[name] = zi
         mwi = _clean(comp.getMolarMass() * 1000.0) or 0.0
@@ -490,14 +565,32 @@ def stream_results(stream, components, std_t_c=DEFAULT_STD_T_C, std_p_bara=DEFAU
         zero_flow_value = 0.0 if mole_kmol_h is not None else None
         for name in registry.keys():
             if name not in z:
-                z[name], flow_kmol[name], flow_kg[name] = 0.0, zero_flow_value, zero_flow_value
+                z[name], flow_kmol[name], flow_kg[name] = (
+                    0.0,
+                    zero_flow_value,
+                    zero_flow_value,
+                )
     total_kg = sum(v for v in flow_kg.values() if v is not None)
     for name in z:
-        w[name] = (flow_kg[name] / total_kg) if (total_kg and flow_kg[name] is not None) else None
+        w[name] = (
+            (flow_kg[name] / total_kg)
+            if (total_kg and flow_kg[name] is not None)
+            else None
+        )
     if abs(sum(z.values()) - 1.0) > 1.0e-3 or abs(mass_kg_h) < NUMERICALLY_EMPTY_KG_H:
         # Degenerate fluid object (no moles, or a flow of numerical noise below 1 ug/h): composition and phases are undefined, not zero.
-        res.update({"zero_flow": True, "z": None, "w": None, "flow_kmol_h": None, "flow_kg_h": None, "phases": [],
-                    "state": "no flow (composition undefined)", "phase_beta_sum_raw": None})
+        res.update(
+            {
+                "zero_flow": True,
+                "z": None,
+                "w": None,
+                "flow_kmol_h": None,
+                "flow_kg_h": None,
+                "phases": [],
+                "state": "no flow (composition undefined)",
+                "phase_beta_sum_raw": None,
+            }
+        )
         if std_flash:
             res["std_flash_m3_h"] = None
         return res
@@ -514,37 +607,66 @@ def stream_results(stream, components, std_t_c=DEFAULT_STD_T_C, std_p_bara=DEFAU
     # A single phase carries the whole stream; several phases are normalised so the fractions close to 1.
     # The raw sum is kept so that stale or inconsistent solver states stay visible to the validator.
     res["phase_beta_sum_raw"] = _clean(beta_sum)
-    betas = [1.0 if n_phases == 1 else ((b / beta_sum) if (b is not None and beta_sum > 0) else None) for _, b, _ in raw]
-    weights = [(b * m) if (b is not None and m) else None for b, (_, _, m) in zip(betas, raw)]
+    betas = [
+        (
+            1.0
+            if n_phases == 1
+            else ((b / beta_sum) if (b is not None and beta_sum > 0) else None)
+        )
+        for _, b, _ in raw
+    ]
+    weights = [
+        (b * m) if (b is not None and m) else None for b, (_, _, m) in zip(betas, raw)
+    ]
     weight_sum = sum(w_ for w_ in weights if w_ is not None)
     phases = []
     for (ph, _b, mw_p), beta, weight in zip(raw, betas, weights):
         dens = _clean(ph.getDensity("kg/m3"))
-        mass_frac = (weight / weight_sum) if (weight is not None and weight_sum > 0) else None
+        mass_frac = (
+            (weight / weight_sum) if (weight is not None and weight_sum > 0) else None
+        )
         mass_p = mass_frac * mass_kg_h if mass_frac is not None else None
         x = {}
         for j in range(n_comp):
             comp = ph.getComponent(j)
-            x[registry.key(comp) if registry is not None else str(comp.getComponentName())] = _clean(comp.getx())
+            x[
+                (
+                    registry.key(comp)
+                    if registry is not None
+                    else str(comp.getComponentName())
+                )
+            ] = _clean(comp.getx())
         if registry is not None:
             for name in registry.keys():
                 x.setdefault(name, 0.0)
         x_sum = sum(v for v in x.values() if v is not None)
         if abs(x_sum - 1.0) > 1.0e-3:
             x = None  # degenerate phase object: composition undefined, not zero
-        phases.append({
-            "type": _phase_name(ph),
-            "mole_fraction": beta,
-            "mass_fraction": _clean(mass_frac),
-            "mass_kg_h": _clean(mass_p),
-            "mole_kmol_h": _clean(beta * mole_kmol_h) if beta is not None and mole_kmol_h is not None else None,
-            "density_kg_m3": dens,
-            "vol_actual_m3_h": _clean(mass_p / dens) if (mass_p is not None and dens) else None,
-            "mw_g_mol": mw_p,
-            "z_factor": _clean(_try(ph, ["getZ"])),
-            "viscosity_cp": _clean((_try(ph, ["getViscosity"]) or 0.0) * 1000.0) if _try(ph, ["getViscosity"]) is not None else None,
-            "x": x,
-        })
+        phases.append(
+            {
+                "type": _phase_name(ph),
+                "mole_fraction": beta,
+                "mass_fraction": _clean(mass_frac),
+                "mass_kg_h": _clean(mass_p),
+                "mole_kmol_h": (
+                    _clean(beta * mole_kmol_h)
+                    if beta is not None and mole_kmol_h is not None
+                    else None
+                ),
+                "density_kg_m3": dens,
+                "vol_actual_m3_h": (
+                    _clean(mass_p / dens) if (mass_p is not None and dens) else None
+                ),
+                "mw_g_mol": mw_p,
+                "z_factor": _clean(_try(ph, ["getZ"])),
+                "viscosity_cp": (
+                    _clean((_try(ph, ["getViscosity"]) or 0.0) * 1000.0)
+                    if _try(ph, ["getViscosity"]) is not None
+                    else None
+                ),
+                "x": x,
+            }
+        )
     res["phases"] = phases
     res["state"] = "+".join(p["type"] for p in phases) if phases else "n/a"
     if std_flash:
@@ -553,6 +675,7 @@ def stream_results(stream, components, std_t_c=DEFAULT_STD_T_C, std_p_bara=DEFAU
 
 
 # ── unit results ─────────────────────────────────────────────
+
 
 def _watts_to_kw(value):
     value = _clean(value)
@@ -585,8 +708,22 @@ def unit_results(unit_rec, stream_res):
                 res["extras"]["%s_duty_kw" % label] = value
     if category in ("compressor", "pump", "expander"):
         res["power_kw"] = _watts_to_kw(_try(obj, ["getPower"]))
-    if ins and outs and category in ("valve", "heater", "cooler", "exchanger", "pipe", "compressor",
-                                     "pump", "expander", "separator"):
+    if (
+        ins
+        and outs
+        and category
+        in (
+            "valve",
+            "heater",
+            "cooler",
+            "exchanger",
+            "pipe",
+            "compressor",
+            "pump",
+            "expander",
+            "separator",
+        )
+    ):
         p_in, p_out = ins[0].get("p_bara"), outs[0].get("p_bara")
         if p_in is not None and p_out is not None:
             res["dp_bar"] = p_in - p_out
@@ -594,9 +731,15 @@ def unit_results(unit_rec, stream_res):
     if category == "compressor":
         extras["isentropic_efficiency"] = _clean(_try(obj, ["getIsentropicEfficiency"]))
         extras["polytropic_efficiency"] = _clean(_try(obj, ["getPolytropicEfficiency"]))
-        extras["polytropic_head_kj_kg"] = _clean(_try(obj, ["getPolytropicHead"], "kJ/kg"))
+        extras["polytropic_head_kj_kg"] = _clean(
+            _try(obj, ["getPolytropicHead"], "kJ/kg")
+        )
         extras["speed_rpm"] = _clean(_try(obj, ["getSpeed"]))
-        extras["pressure_ratio"] = (outs[0]["p_bara"] / ins[0]["p_bara"]) if ins and outs and ins[0].get("p_bara") else None
+        extras["pressure_ratio"] = (
+            (outs[0]["p_bara"] / ins[0]["p_bara"])
+            if ins and outs and ins[0].get("p_bara")
+            else None
+        )
     if category == "pump":
         extras["isentropic_efficiency"] = _clean(_try(obj, ["getIsentropicEfficiency"]))
     if category == "valve":
@@ -611,9 +754,11 @@ def unit_design(unit_rec):
     """Static design data that the model carries (separator geometry etc.)."""
     obj = unit_rec["_obj"]
     out = {}
-    for label, names in (("internal_diameter_m", ["getInternalDiameter"]),
-                         ("length_m", ["getSeparatorLength", "getLength"]),
-                         ("volume_m3", ["getVolume"])):
+    for label, names in (
+        ("internal_diameter_m", ["getInternalDiameter"]),
+        ("length_m", ["getSeparatorLength", "getLength"]),
+        ("volume_m3", ["getVolume"]),
+    ):
         val = _clean(_try(obj, names))
         if val is not None and val > 0:
             out[label] = val
@@ -622,9 +767,17 @@ def unit_design(unit_rec):
 
 # ── public API ───────────────────────────────────────────────
 
-def extract_process(process, case_id="A", case_label="", std_t_c=DEFAULT_STD_T_C,
-                    std_p_bara=DEFAULT_STD_P_BARA, std_flash=True, model_name="process",
-                    progress=None):
+
+def extract_process(
+    process,
+    case_id="A",
+    case_label="",
+    std_t_c=DEFAULT_STD_T_C,
+    std_p_bara=DEFAULT_STD_P_BARA,
+    std_flash=True,
+    model_name="process",
+    progress=None,
+):
     """Extract topology and one set of results from a solved process model.
 
     Args:
@@ -653,7 +806,7 @@ def extract_process(process, case_id="A", case_label="", std_t_c=DEFAULT_STD_T_C
             first = fluid
         try:
             registry.scan(fluid)
-        except Exception:  # noqa: BLE001 - a stream without a usable fluid is reported as unavailable later
+        except Exception:
             continue
         s["eos"] = _eos_name(fluid)
         if s["eos"] not in eos_names:
@@ -664,7 +817,9 @@ def extract_process(process, case_id="A", case_label="", std_t_c=DEFAULT_STD_T_C
     components = registry.rows
     stream_res = {}
     for n, s in enumerate(streams):
-        stream_res[s["id"]] = stream_results(s["_obj"], components, std_t_c, std_p_bara, std_flash, registry=registry)
+        stream_res[s["id"]] = stream_results(
+            s["_obj"], components, std_t_c, std_p_bara, std_flash, registry=registry
+        )
         if progress and n % 100 == 0:
             progress("stream %d/%d" % (n, len(streams)))
     unit_res = {}
@@ -682,7 +837,9 @@ def extract_process(process, case_id="A", case_label="", std_t_c=DEFAULT_STD_T_C
             "mixing_rules": mixing_rules,
             "n_components": len(components),
             "component_conflicts": list(registry.conflicts),
-            "generic_symbol_units": [u["tag"] for u in units if u["category"] == "other"],
+            "generic_symbol_units": [
+                u["tag"] for u in units if u["category"] == "other"
+            ],
         },
         "cases": [{"id": case_id, "label": case_label}],
         "areas": areas,
@@ -712,6 +869,7 @@ def _neqsim_version():
     except Exception:  # noqa: BLE001
         return "unknown"
 
+
 def _mixing_rule_name(fluid):
     """Mixing-rule description of a fluid, or None when the API does not report one."""
     value = _try(fluid, ["getMixingRuleName"])
@@ -739,9 +897,13 @@ def merge_cases(datasets):
     base = datasets[0]
     merged = json.loads(json.dumps(base))
     for other in datasets[1:]:
-        if [s["name"] for s in other["streams"]] != [s["name"] for s in base["streams"]]:
+        if [s["name"] for s in other["streams"]] != [
+            s["name"] for s in base["streams"]
+        ]:
             raise ValueError("stream topology differs between cases")
-        if [e["tag"] for e in other["equipment"]] != [e["tag"] for e in base["equipment"]]:
+        if [e["tag"] for e in other["equipment"]] != [
+            e["tag"] for e in base["equipment"]
+        ]:
             raise ValueError("equipment list differs between cases")
         merged["cases"].extend(other["cases"])
         for ms, os_ in zip(merged["streams"], other["streams"]):
@@ -752,6 +914,7 @@ def merge_cases(datasets):
 
 
 # ── formatting helpers shared by exports and the report ──────
+
 
 def fmt_value(value, sig=5, trace=1e-6):
     """Format a number with ``sig`` significant figures; None -> 'n/a'.
@@ -767,7 +930,7 @@ def fmt_value(value, sig=5, trace=1e-6):
         return "<%g" % trace if value > 0 else ">-%g" % trace
     if abs(value) >= 1e6 or abs(value) < 1e-3:
         return "%.*e" % (sig - 1, value)
-    return ("%.*g" % (sig, value))
+    return "%.*g" % (sig, value)
 
 
 def stream_by_id(data):
@@ -778,11 +941,20 @@ def stream_by_id(data):
 # ── exports ──────────────────────────────────────────────────
 
 STREAM_COLUMNS = [
-    ("t_c", "T_C"), ("p_bara", "P_bara"), ("p_barg", "P_barg"), ("mass_kg_h", "mass_kg_h"),
-    ("mole_kmol_h", "mole_kmol_h"), ("mw_g_mol", "MW_g_mol"),
-    ("std_vol_ideal_sm3_h", "std_vol_ideal_Sm3_h"), ("vol_actual_m3_h", "vol_actual_m3_h"),
-    ("density_kg_m3", "density_kg_m3"), ("h_kj_kg", "h_kJ_kg"), ("H_kw", "H_kW"),
-    ("s_kj_kg_k", "s_kJ_kgK"), ("cp_kj_kg_k", "cp_kJ_kgK"), ("state", "state"),
+    ("t_c", "T_C"),
+    ("p_bara", "P_bara"),
+    ("p_barg", "P_barg"),
+    ("mass_kg_h", "mass_kg_h"),
+    ("mole_kmol_h", "mole_kmol_h"),
+    ("mw_g_mol", "MW_g_mol"),
+    ("std_vol_ideal_sm3_h", "std_vol_ideal_Sm3_h"),
+    ("vol_actual_m3_h", "vol_actual_m3_h"),
+    ("density_kg_m3", "density_kg_m3"),
+    ("h_kj_kg", "h_kJ_kg"),
+    ("H_kw", "H_kW"),
+    ("s_kj_kg_k", "s_kJ_kgK"),
+    ("cp_kj_kg_k", "cp_kJ_kgK"),
+    ("state", "state"),
 ]
 
 
@@ -799,9 +971,15 @@ def write_outputs(data, out_dir):
     for s in data["streams"]:
         for case in data["cases"]:
             r = s["results"].get(case["id"], {})
-            row = {"case": case["id"], "stream_id": s["id"], "stream_name": s["label"], "area": s["area"],
-                   "source": s["source"] or "boundary", "destination": s["destination"] or "boundary",
-                   "kind": s["kind"]}
+            row = {
+                "case": case["id"],
+                "stream_id": s["id"],
+                "stream_name": s["label"],
+                "area": s["area"],
+                "source": s["source"] or "boundary",
+                "destination": s["destination"] or "boundary",
+                "kind": s["kind"],
+            }
             for key, col in STREAM_COLUMNS:
                 row[col] = r.get(key)
             fl = r.get("std_flash_m3_h") or {}
@@ -814,31 +992,59 @@ def write_outputs(data, out_dir):
                 row["%s_density_kg_m3" % p["type"]] = p["density_kg_m3"]
             rows_props.append(row)
             for name in comps:
-                rows_comp.append({
-                    "case": case["id"], "stream_id": s["id"], "stream_name": s["label"], "component": name,
-                    "mole_fraction": (r.get("z") or {}).get(name), "mass_fraction": (r.get("w") or {}).get(name),
-                    "flow_kmol_h": (r.get("flow_kmol_h") or {}).get(name),
-                    "flow_kg_h": (r.get("flow_kg_h") or {}).get(name)})
+                rows_comp.append(
+                    {
+                        "case": case["id"],
+                        "stream_id": s["id"],
+                        "stream_name": s["label"],
+                        "component": name,
+                        "mole_fraction": (r.get("z") or {}).get(name),
+                        "mass_fraction": (r.get("w") or {}).get(name),
+                        "flow_kmol_h": (r.get("flow_kmol_h") or {}).get(name),
+                        "flow_kg_h": (r.get("flow_kg_h") or {}).get(name),
+                    }
+                )
             for p in r.get("phases", []):
                 for name in comps:
-                    rows_phase.append({"case": case["id"], "stream_id": s["id"], "stream_name": s["label"],
-                                       "phase": p["type"], "phase_mole_fraction": p["mole_fraction"],
-                                       "component": name, "x": (p.get("x") or {}).get(name)})
+                    rows_phase.append(
+                        {
+                            "case": case["id"],
+                            "stream_id": s["id"],
+                            "stream_name": s["label"],
+                            "phase": p["type"],
+                            "phase_mole_fraction": p["mole_fraction"],
+                            "component": name,
+                            "x": (p.get("x") or {}).get(name),
+                        }
+                    )
     rows_eq = []
     for e in data["equipment"]:
         for case in data["cases"]:
             r = e["results"].get(case["id"], {})
-            row = {"case": case["id"], "tag": e["tag"], "area": e["area"], "type": e["java_class"],
-                   "category": e["category"], "inlets": " ".join(e["inlet_streams"]),
-                   "outlets": " ".join(e["outlet_streams"]), "duty_kW": r.get("duty_kw"),
-                   "power_kW": r.get("power_kw"), "dp_bar": r.get("dp_bar")}
+            row = {
+                "case": case["id"],
+                "tag": e["tag"],
+                "area": e["area"],
+                "type": e["java_class"],
+                "category": e["category"],
+                "inlets": " ".join(e["inlet_streams"]),
+                "outlets": " ".join(e["outlet_streams"]),
+                "duty_kW": r.get("duty_kw"),
+                "power_kW": r.get("power_kw"),
+                "dp_bar": r.get("dp_bar"),
+            }
             for k, v in (r.get("extras") or {}).items():
                 row[k] = v
             for k, v in (e.get("design") or {}).items():
                 row[k] = v
             rows_eq.append(row)
-    sets = {"stream_properties": rows_props, "stream_components": rows_comp, "stream_phase_compositions": rows_phase,
-            "equipment": rows_eq, "components": data["components"]}
+    sets = {
+        "stream_properties": rows_props,
+        "stream_components": rows_comp,
+        "stream_phase_compositions": rows_phase,
+        "equipment": rows_eq,
+        "components": data["components"],
+    }
     for name, rows in sets.items():
         path = os.path.join(out_dir, "%s.csv" % name)
         cols = []
@@ -850,7 +1056,9 @@ def write_outputs(data, out_dir):
             writer = csv.DictWriter(fh, fieldnames=cols)
             writer.writeheader()
             for row in rows:
-                writer.writerow({k: ("" if row.get(k) is None else row.get(k)) for k in cols})
+                writer.writerow(
+                    {k: ("" if row.get(k) is None else row.get(k)) for k in cols}
+                )
         paths[name] = path
     try:
         from openpyxl import Workbook

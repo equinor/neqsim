@@ -105,7 +105,7 @@ def methyls_from_mass(molar_mass, base_carbons, is_ring):
     :returns: int methyl count, or None when no integer count fits within
         MASS_TOLERANCE.
     """
-    for methyls in range(0, 7):
+    for methyls in range(7):
         carbons = base_carbons + methyls
         expected = CH2 * carbons + (0.0 if is_ring else H2)
         if abs(molar_mass - expected) <= MASS_TOLERANCE:
@@ -141,9 +141,7 @@ def audit(rows):
         )
 
         readings = ABBREVIATION_READINGS[abbrev]
-        if from_mass is None:
-            verdict = CONFLICT
-        elif from_mass != locants:
+        if from_mass is None or from_mass != locants:
             verdict = CONFLICT
         elif len(readings) > 1 and from_mass not in readings:
             verdict = AMBIGUOUS
@@ -221,7 +219,11 @@ def main(argv=None):
                     finding["cas"],
                     finding["abbrev"],
                     finding["locants"],
-                    "?" if finding["methyls_from_mass"] is None else finding["methyls_from_mass"],
+                    (
+                        "?"
+                        if finding["methyls_from_mass"] is None
+                        else finding["methyls_from_mass"]
+                    ),
                     finding["molar_mass"],
                 )
             )

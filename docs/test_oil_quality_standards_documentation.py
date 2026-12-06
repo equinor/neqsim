@@ -3,7 +3,6 @@ import unittest
 from pathlib import Path
 from urllib.parse import unquote
 
-
 DOCS_DIR = Path(__file__).resolve().parent
 REPOSITORY_ROOT = DOCS_DIR.parent
 GUIDE = DOCS_DIR / "standards" / "oil_quality_standards.md"
@@ -12,9 +11,7 @@ REFERENCE_INDEX = DOCS_DIR / "REFERENCE_MANUAL_INDEX.md"
 SYSTEM_INTERFACE = (
     REPOSITORY_ROOT / "src/main/java/neqsim/thermo/system/SystemInterface.java"
 )
-OIL_QUALITY_SOURCE_DIR = (
-    REPOSITORY_ROOT / "src/main/java/neqsim/standards/oilquality"
-)
+OIL_QUALITY_SOURCE_DIR = REPOSITORY_ROOT / "src/main/java/neqsim/standards/oilquality"
 
 
 def fenced_blocks(content, language):
@@ -30,9 +27,7 @@ def heading_slugs(content):
         flags=re.DOTALL,
     )
     return {
-        re.sub(r"[^a-z0-9 -]", "", heading.lower())
-        .strip()
-        .replace(" ", "-")
+        re.sub(r"[^a-z0-9 -]", "", heading.lower()).strip().replace(" ", "-")
         for heading in re.findall(
             r"^#{1,6}\s+(.+)$",
             content_without_fences,
@@ -187,7 +182,9 @@ class OilQualityStandardsDocumentationContractTest(unittest.TestCase):
         self.assertIn("getQualifiedD86Curve(", d86_source)
         self.assertIn("reference-point conversion is available", self.guide)
         self.assertIn("returns exactly the seven qualified", self.guide)
-        self.assertIn("never fills gaps with intermediate coefficient interpolation", self.guide)
+        self.assertIn(
+            "never fills gaps with intermediate coefficient interpolation", self.guide
+        )
         self.assertIn("legacy full-curve coefficient interpolation", self.guide)
         self.assertIn("recovery points remain explicitly unqualified", self.guide)
 

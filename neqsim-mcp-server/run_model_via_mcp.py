@@ -7,6 +7,7 @@ resending the flowsheet.
 Usage:
     python neqsim-mcp-server/run_model_via_mcp.py C:\\temp\\neqsim_model_pretty.json
 """
+
 import json
 import subprocess
 import sys
@@ -32,8 +33,15 @@ def start():
     """Start the server and complete the MCP handshake."""
     global _proc
     _proc = subprocess.Popen(
-        ["java", "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8",
-         "-Dquarkus.http.port=0", "-jar", str(JAR)],
+        [
+            "java",
+            "-Dfile.encoding=UTF-8",
+            "-Dstdout.encoding=UTF-8",
+            "-Dstderr.encoding=UTF-8",
+            "-Dquarkus.http.port=0",
+            "-jar",
+            str(JAR),
+        ],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -42,11 +50,18 @@ def start():
         errors="replace",
     )
     threading.Thread(target=_drain_stderr, args=(_proc.stderr,), daemon=True).start()
-    send({
-        "jsonrpc": "2.0", "id": next_id(), "method": "initialize",
-        "params": {"protocolVersion": "2025-11-25", "capabilities": {},
-                   "clientInfo": {"name": "model-runner", "version": "1.0"}},
-    })
+    send(
+        {
+            "jsonrpc": "2.0",
+            "id": next_id(),
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2025-11-25",
+                "capabilities": {},
+                "clientInfo": {"name": "model-runner", "version": "1.0"},
+            },
+        }
+    )
     recv()
     send({"jsonrpc": "2.0", "method": "notifications/initialized"})
     time.sleep(0.3)
@@ -83,14 +98,22 @@ def recv():
 
 def call(name, arguments):
     """Invoke an MCP tool and return the parsed payload."""
-    send({"jsonrpc": "2.0", "id": next_id(), "method": "tools/call",
-          "params": {"name": name, "arguments": arguments}})
+    send(
+        {
+            "jsonrpc": "2.0",
+            "id": next_id(),
+            "method": "tools/call",
+            "params": {"name": name, "arguments": arguments},
+        }
+    )
     response = recv()
     if response is None:
         exit_code = _proc.poll()
-        return {"status": "error",
-                "message": f"no response from server (exit={exit_code}). stderr tail:\n"
-                           + "".join(_stderr_tail[-15:])}
+        return {
+            "status": "error",
+            "message": f"no response from server (exit={exit_code}). stderr tail:\n"
+            + "".join(_stderr_tail[-15:]),
+        }
     content = response.get("result", {}).get("content", [])
     if not content:
         return {"status": "error", "message": json.dumps(response)[:2000]}
@@ -106,7 +129,9 @@ def show(label, payload, keys=()):
     status = payload.get("status", "?")
     print(f"\n=== {label} -> status={status}")
     if status == "error":
-        print("    message:", str(payload.get("message") or payload.get("errors"))[:600])
+        print(
+            "    message:", str(payload.get("message") or payload.get("errors"))[:600]
+        )
         return
     for key in keys:
         if key in payload:
@@ -118,7 +143,9 @@ def show(label, payload, keys=()):
 
 def main():
     """Run the model through the MCP server and report the outcome."""
-    model_path = sys.argv[1] if len(sys.argv) > 1 else r"C:\temp\neqsim_model_pretty.json"
+    model_path = (
+        sys.argv[1] if len(sys.argv) > 1 else r"C:\temp\neqsim_model_pretty.json"
+    )
     if not JAR.exists():
         raise SystemExit(f"Server jar not found: {JAR}")
 
@@ -127,40 +154,76 @@ def main():
         print(f"Model file: {model_path}")
 
         validation = call("validateInput", {"inputJson": model_path})
-        show("validateInput (file path)", validation,
-             ("valid", "message", "summary", "errors", "warnings", "issues", "validation"))
+        show(
+            "validateInput (file path)",
+            validation,
+            (
+                "valid",
+                "message",
+                "summary",
+                "errors",
+                "warnings",
+                "issues",
+                "validation",
+            ),
+        )
 
         definition = Path(model_path).read_text(encoding="utf-8")
-        registered = call("manageModel", {
-            "modelJson": json.dumps({
-                "action": "register",
-                "name": "UniSim Case 2 Mid GOR design",
-                "version": "1.0.0",
-                "processJson": json.loads(definition),
-            })
-        })
-        show("manageModel register", registered, ("modelId", "name", "version", "revision", "tenant"))
+        registered = call(
+            "manageModel",
+            {
+                "modelJson": json.dumps(
+                    {
+                        "action": "register",
+                        "name": "UniSim Case 2 Mid GOR design",
+                        "version": "1.0.0",
+                        "processJson": json.loads(definition),
+                    }
+                )
+            },
+        )
+        show(
+            "manageModel register",
+            registered,
+            ("modelId", "name", "version", "revision", "tenant"),
+        )
         model_id = registered.get("modelId")
 
         if model_id:
-            inspected = call("manageModel", {
-                "modelJson": json.dumps({"action": "inspect", "modelId": model_id})
-            })
+            inspected = call(
+                "manageModel",
+                {"modelJson": json.dumps({"action": "inspect", "modelId": model_id})},
+            )
             show("manageModel inspect", inspected, ("equipmentCount", "multiArea"))
 
         run_arg = model_id or model_path
-        print(f"\nRunning process via {'handle' if model_id else 'file path'}: {run_arg}")
+        print(
+            f"\nRunning process via {'handle' if model_id else 'file path'}: {run_arg}"
+        )
         started = time.time()
         result = call("runProcess", {"processJson": run_arg})
         elapsed = time.time() - started
-        show(f"runProcess ({elapsed:.1f} s)", result,
-             ("processSystemName", "processModelName", "convergenceSummary", "message", "errors", "warnings"))
+        show(
+            f"runProcess ({elapsed:.1f} s)",
+            result,
+            (
+                "processSystemName",
+                "processModelName",
+                "convergenceSummary",
+                "message",
+                "errors",
+                "warnings",
+            ),
+        )
 
         if result.get("status") not in ("error", None):
             units = call("listSimulationUnits", {"processJson": run_arg})
             show("listSimulationUnits (via handle)", units, ("unitCount", "count"))
             if isinstance(units.get("units"), list):
-                names = [u.get("name", u) if isinstance(u, dict) else u for u in units["units"]]
+                names = [
+                    u.get("name", u) if isinstance(u, dict) else u
+                    for u in units["units"]
+                ]
                 print(f"    first units: {names[:10]}")
     finally:
         stop()

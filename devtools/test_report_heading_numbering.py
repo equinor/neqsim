@@ -1,4 +1,5 @@
 """Report heading-numbering tests (devtools/task_template/step3_report)."""
+
 import importlib.util
 import os
 import sys
@@ -6,8 +7,9 @@ import sys
 import pytest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GENERATOR = os.path.join(REPO, "devtools", "task_template", "step3_report",
-                         "generate_report.py")
+GENERATOR = os.path.join(
+    REPO, "devtools", "task_template", "step3_report", "generate_report.py"
+)
 docx = pytest.importorskip("docx")
 
 
@@ -29,17 +31,21 @@ def gen(tmp_path_factory):
 
 def _numbered_heading_style(document):
     """Give Heading 1 automatic list numbering, as corporate templates do."""
-    from docx.oxml.ns import nsdecls, qn
     from docx.oxml import parse_xml
+    from docx.oxml.ns import nsdecls, qn
 
     style = document.styles["Heading 1"].element
     p_pr = style.find(qn("w:pPr"))
     if p_pr is None:
         p_pr = parse_xml("<w:pPr {}/>".format(nsdecls("w")))
         style.append(p_pr)
-    p_pr.append(parse_xml(
-        '<w:numPr {}><w:ilvl w:val="0"/><w:numId w:val="3"/></w:numPr>'.format(
-            nsdecls("w"))))
+    p_pr.append(
+        parse_xml(
+            '<w:numPr {}><w:ilvl w:val="0"/><w:numId w:val="3"/></w:numPr>'.format(
+                nsdecls("w")
+            )
+        )
+    )
 
 
 def test_manual_number_kept_when_template_does_not_number(gen):
@@ -64,8 +70,7 @@ def test_front_matter_heading_is_unnumbered(gen):
     document = docx.Document()
     _numbered_heading_style(document)
     gen._HEADING_NUMBERING_CACHE.clear()
-    heading = gen._add_heading(document, "Table of Contents", level=1,
-                               numbered=False)
+    heading = gen._add_heading(document, "Table of Contents", level=1, numbered=False)
     num_pr = heading._p.find(qn("w:pPr")).find(qn("w:numPr"))
     assert num_pr.find(qn("w:numId")).get(qn("w:val")) == "0"
 
@@ -73,10 +78,14 @@ def test_front_matter_heading_is_unnumbered(gen):
 def test_sections_are_renumbered_without_gaps(gen):
     sections = [
         {"heading": "1. Executive Summary"},
-        {"heading": "3. Results"},          # counter bug upstream
-        {"heading": "3. Discussion"},       # duplicate
-        {"heading": "Conclusions"},         # never numbered
+        {"heading": "3. Results"},  # counter bug upstream
+        {"heading": "3. Discussion"},  # duplicate
+        {"heading": "Conclusions"},  # never numbered
     ]
     renumbered = [item["heading"] for item in gen._renumber_sections(sections)]
-    assert renumbered == ["1. Executive Summary", "2. Results",
-                          "3. Discussion", "4. Conclusions"]
+    assert renumbered == [
+        "1. Executive Summary",
+        "2. Results",
+        "3. Discussion",
+        "4. Conclusions",
+    ]

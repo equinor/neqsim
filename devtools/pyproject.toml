@@ -24,6 +24,7 @@ dependencies = [
 ]
 
 [dependency-groups]
+lint = ["ruff==0.17.6"]
 test = [
     "pytest>=9.2.0",
     "scikit-learn>=1.7.2",
@@ -47,6 +48,7 @@ optimization-notebooks = [
 ]
 
 [project.optional-dependencies]
+unisim-hydraulics = ["scipy>=1.15.3"]
 combustion = ["cantera==3.2.0"]
 pdf = ["pymupdf>=1.28.2", "reportlab>=5.1.0"]
 ocr = [
@@ -64,7 +66,7 @@ neqsim = "neqsim_cli:main"
 # layout (site-packages/*.py), so SCRIPT_DIR-relative lookups such as
 # new_task -> task_template/ work in both.
 py-modules = [
-    "neqsim_dev_setup", "neqsim_cli", "quiet_subprocess", "docker_runtime", "install_skill", "install_agent",
+    "neqsim_dev_setup", "process_workflow", "neqsim_cli", "quiet_subprocess", "docker_runtime", "install_skill", "install_agent",
     "new_task", "task_roots", "task_corpus", "generate_work_record", "report_design", "discipline_report_manifest",
     "validate_task_results", "consistency_checker", "generate_sources_md",
     "pdf_to_figures", "skill_search", "agent_search", "agent_frontmatter", "bm25",
@@ -73,7 +75,7 @@ py-modules = [
     "neqsim_try", "neqsim_contribute", "java_locator",
     "process_study_report", "psr_extract", "psr_handoff", "psr_balances", "psr_basis", "psr_diagrams", "psr_report", "psr_validate", "psr_demo",
     "process_report", "psr_draft", "psr_connectivity", "psr_wiring", "file_neqsim_issue",
-    "unisim_reader", "unisim_writer", "unisim_neqsim_bridge", "unisim_batch_check",
+    "unisim_hydraulics", "unisim_names", "unisim_reader", "unisim_writer", "unisim_session", "unisim_neqsim_bridge", "unisim_batch_check",
     "unisim_run_generated", "unisim_probe_ops", "unisim_probe_column", "pdf_ocr",
     "fa_units", "fa_geometry", "fa_thermal", "fa_methods", "fa_solver", "fa_benchmarks", "fa_study", "fa_draw",
     "fa_sheets_net", "fa_sheets_results", "fa_diagrams", "fa_handoff", "fa_report", "fa_validate", "flow_assurance_report",
@@ -123,3 +125,21 @@ layout_example_specs = ["*.yaml"]
 
 [tool.setuptools.exclude-package-data]
 "*" = ["__pycache__/*", "*.pyc"]
+
+[tool.pytest.ini_options]
+markers = [
+    "ci: offline tests that do not require external services or credentials",
+    "live: tests that require authorized access to real services",
+]
+
+[tool.ruff]
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["F"]
+external = ["WPS"]
+
+[tool.ruff.lint.per-file-ignores]
+"task_template/step2_analysis/starters/starter_flow_assurance.ipynb" = ["F401"]
+"task_template/step2_analysis/starters/starter_process_sim.ipynb" = ["F401"]
+"task_template/step2_analysis/starters/starter_pvt_study.ipynb" = ["F401"]

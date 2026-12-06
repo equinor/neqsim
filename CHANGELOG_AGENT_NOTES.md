@@ -9,6 +9,406 @@
 
 ---
 
+## 2026-12-06 — SRK-CPA water–MEG pair fitted to binary water + MEG data
+
+- Changed: INTER row 7227 (water–MEG) has a composition-dependent SRK-CPA pair, `cpakijx_SRK = -0.1101`
+  (water-rich) and `cpakjix_SRK = -0.1386` (MEG-rich), fitted to freezing points, total pressures and
+  101.3 kPa boiling temperatures of water + MEG only. Rule 10 now selects `classic-CPA_Tx` for fluids with
+  water and MEG. `cpakij_SRK` stays −0.115.
+- Effect: methane hydrate with MEG is 0.442 K MAE on the 61 points of #5608 (was 0.719 K) and 0.492 K on
+  Semenov et al. (was 0.938 K). Results with MEG change everywhere SRK-CPA is used: hydrate inhibitor
+  dosing, MEG regeneration (overhead flow about −0.4 %) and pipeline drying with rich MEG (water in gas
+  about −6 % at 92 wt%). Update hard-coded MEG regression values.
+- Changed: `PhaseElectrolyteCPA` (`SystemElectrolyteCPAstatoil`) now reads `cpakijx_SRK`/`cpakjix_SRK` like
+  SRK-CPA, so ion-free e-CPA gives the SRK-CPA result for asymmetric pairs (water–MEG, water–TEG,
+  MEG–methane, TEG–methane, and TEG–MEG once such a pair is present). e-CPA TEG results change: in a TEG
+  contactor at 303 K and 70 bara water in gas +7 %, dissolved methane −13 %. Against water + TEG boiling points
+  at 85 kPa the e-CPA water-rich error falls from 3.84 to 1.59 K. SRK-CPA and CPA-MM are unchanged without MEG.
+- Skills/agents updated: `neqsim-flow-assurance`, `flow-assurance.agent.md`.
+
+## 2026-12-04 — PT phase envelope: faster stepping; analytical GERG-2008 and EOS-CG fugacity derivatives
+
+- Changed: `SysNewtonRhapsonPhaseEnvelope` predicts the next point with a cubic Hermite polynomial through the last
+  two points and their tangents, lets the step double after an easy point, limits the predicted (not only the
+  tangent) change to `dTmax`/`dPmax`, and does not re-evaluate the accepted state. A cubic-EOS envelope needs 37 to
+  56 % fewer equation-of-state evaluations and has fewer points (65 instead of 75 for methane/propane/n-heptane).
+  Do not hard-code point counts or indices. The legacy `PTphaseEnvelope` operation and quality lines use the same
+  solver.
+- Changed: `cricondentherm` and `cricondenbar` from `calcPTphaseEnvelope()` are converged points of the curve and
+  are inserted in `dewT`/`dewP` or `bubT`/`bubP`. They are up to a few tenths of a kelvin or bar higher than
+  before, and the pressure at the cricondentherm (a flat maximum) can move by several bar. Update hard-coded
+  expectations; a trace with `setDTmax(0.1)`/`setDPmax(0.1)` reproduces the new values.
+- Changed: `SystemGERG2008Eos` (all `GERG2008Type` variants) and `SystemEOSCGEos` return analytical `dfugdt`,
+  `dfugdp`, `dfugdn` and partial molar volumes (`getVoli()`), from `MultiFluidResidualDerivatives`. The former
+  values were placeholders that only satisfied the Gibbs-Duhem sums. Fugacity coefficients are now analytical too,
+  instead of central differences; results that depend on them move by 1e-8 to 2e-7 relative (the truncation error
+  of the differences), which shows in regression values held to more digits than that. Phase envelopes with these models are 7 to 350 times faster and complete
+  where they stalled. `isImplementedCompositionDeriativesofFugacity()` still returns false for these systems, so
+  the flash algorithms are unchanged.
+- Changed: the tracer no longer calls `PhaseGERG2008Eos.setPhaseEnvelopeCalculation(true)`, and the systems no
+  longer switch to `initNumeric` during a trace. The setter remains and only selects the older density-root
+  refinement.
+- Fixed: `ComponentPCSAFT.dFdNdN` and `ComponentSAFTVRMie.dFdNdN` perturbed a mole number with
+  `Component.setNumberOfMolesInPhase`, which takes the moles of the whole phase; `ComponentPCSAFT.dFdNdT`
+  re-initialised its work copies at level 0, which reset the phase composition to the feed. `dfugdn` and `dfugdt`
+  were wrong in any phase whose composition or amount differs from the feed. PC-SAFT derivatives now match finite
+  differences in two-phase states. Not fixed: a PC-SAFT envelope still stalls near 30 bara for
+  methane/propane/n-heptane, and SAFT-VR Mie, CSP-SRK, BWRS and the Wong-Sandler mixing rule still have fugacity
+  derivatives that disagree with finite differences.
+- Changed: a mixture whose bubble curve continues as a liquid-liquid boundary to the pressure limit (methane with
+  20 % n-heptane on SRK) now throws the "pressure or point limit" `IllegalStateException`. The former result jumped
+  from that boundary onto a metastable low-temperature bubble curve and reported a closed envelope.
+- Docs: `docs/thermodynamicoperations/phase_envelope_algorithm.md` sections 2, 3.2 to 3.4 and 10,
+  `docs/pvtsimulation/phase_envelope_guide.md`, `docs/thermo/gerg2008_eoscg.md` ("Fugacity derivatives"). Skill
+  updated: `neqsim-phase-envelope`. Tests: `MultiFluidResidualDerivativesTest`, `GERG2008ConsistencyTest`, `SaftDerivativeConsistencyTest`,
+  `PTPhaseEnvelopeMichelsenTest` (`extremaAreConvergedPointsOfTheCurve` and the two tests after it).
+
+## 2026-12-04 — PT phase envelope: dew and bubble curves meet in the critical point
+
+- Changed: `PTPhaseEnvelopeMichelsen` (behind `ThermodynamicOperations.calcPTphaseEnvelope(...)`) passes a critical
+  point with a controlled landing and mirrored jump in ln K instead of inferring it from K-values within 5 % of
+  unity. The critical point is interpolated at ln K = 0 and stored as the last point of the branch that ends in it
+  and the first point of the branch that starts in it. The NaN break between the two branches remains, but there is
+  no longer a gap in temperature and pressure: `dewT`/`dewP` end and `bubT`/`bubP` start in `criticalPoint1` for a
+  dew-first trace.
+- Changed: `criticalPoint1` values move, by less than 0.3 K or bar in nine of ten of 150 random SRK/PR mixtures and
+  by up to about 2 K where the former one-sided extrapolation was poor. The new values agree within 0.003 K and 0.003 bar
+  with the Heidemann-Khalil criteria for 20 SRK and PR test mixtures. Update hard-coded expectations.
+- Changed: the critical point takes part in `cricondentherm`/`cricondenbar`, which matters for narrow envelopes of
+  similar components. Mixtures of isomers no longer report a spurious critical point at the starting pressure.
+- Changed: the number of points per branch differs slightly; do not hard-code array lengths or indices.
+- New on `SysNewtonRhapsonPhaseEnvelope`: `setCriticalPassage(boolean)` (off by default, so the legacy
+  `PTphaseEnvelope` operation is unaffected), `hasCrossedCriticalPoint()`, `hasCriticalPassageFailed()`,
+  `getCriticalTemperature()`, `getCriticalPressure()`, `getCriticalJumpFraction()`.
+- Fixed for every caller of the solver: the polynomial predictor uses only the monotone tail of the specification
+  history, and a new specification variable continues in the direction it last moved. Both remove cases where the
+  trace turned around and followed the same branch twice.
+- Agent rule: Python in a source checkout runs on the checkout's classes through `devtools/neqsim_dev_setup.py`
+  (AGENTS.md "Running calculations", `.github/instructions/neqsim-calculation-routing.instructions.md`). The PyPI
+  JAR predates this change and still shows the gap.
+- Docs: `docs/thermodynamicoperations/phase_envelope_algorithm.md` section 6,
+  `docs/pvtsimulation/phase_envelope_guide.md`. Skill updated: `neqsim-phase-envelope`. Tests:
+  `PTPhaseEnvelopeMichelsenTest` (`branchesMeetInTheCriticalPoint` and the four tests after it).
+## 2026-12-04 — Beggs and Brill calibration controls; TUBING role accepts a profiled pipe
+
+- New: `PipeBeggsAndBrills.setHoldupCorrection(HoldupCorrection.PAYNE)` applies the Payne et al. (1979) inclined-flow
+  correction (holdup × 0.924 uphill, × 0.685 downhill). Default `NONE` leaves results unchanged.
+- New: `PipeBeggsAndBrills.setHoldupMultiplier(double)` and `setFrictionMultiplier(double)` are calibration
+  multipliers on the gravity (holdup) and friction terms, as used in network/VLP matching. Default 1.0. The holdup
+  stays bounded by the no-slip fraction and one. Docs: `docs/process/PipeBeggsAndBrills.md` "Holdup correction and
+  calibration multipliers". Test: `PipeBeggsAndBrillsCalibrationTest`.
+- Fixed: `FieldNetworkTopology` validation accepted only a dedicated VLP `TUBING` element for the `TUBING` edge role.
+  A profiled Beggs and Brill pipe added through `addPipe` (deviation and geothermal profile) is now accepted for the
+  role, with no `EDGE_ROLE_ELEMENT_MISMATCH` error.
+- Skill updated: `neqsim-production-system-modeling` covers deepwater loop solving, riser-status inference, split-sample
+  calibration and Newton-Raphson tolerance and runtime.
+## 2026-12-04 — DistillationColumn stops early when the specifications admit no steady state
+
+- Changed: the sequential solvers of `DistillationColumn` stop before the iteration limit when internal traffic grows
+  on every sweep while the bottom and overhead products have settled with feed minus products still open
+  (issue 5515). The verdict is the one the iteration limit gave before: `FAILED`, `solved()` false,
+  `isInternalInventoryAccumulating()` true, status reason containing "accumulating". No public API changed.
+- Effect: a repeated solve of such a column inside a recycle loop takes 9 sweeps instead of 86; the TEG regeneration
+  flowsheet of the issue with a 70 C condenser went from 718 to 124 column sweeps. `getLastIterationCount()` and the
+  reflux left in the streams of a failed column are therefore lower than before. Columns with side draws, pumparounds
+  or hydraulic coupling, and columns that converge, are unchanged.
+- Agents: an accumulating column is a specification error, usually two fixed terminal temperatures. Change a
+  specification; do not raise the iteration limit or switch solver. `setInternalFlowStationarityTolerance(
+  Double.POSITIVE_INFINITY)` switches the stationarity gate and the early stop off.
+- Updated: `docs/process/equipment/distillation.md` (section "Internal-flow stationarity and columns without a steady
+  state"), skill `neqsim-distillation-design`.
+
+## 2026-11-30 — draw.io PFD exporter for ProcessSystem and ProcessModel
+
+- New: `neqsim.process.processmodel.diagram.DrawioPfdExporter` writes an editable draw.io file from a
+  `ProcessSystem` or a multi-area `ProcessModel`: black-and-white symbols close to ISO 10628-2, gas/oil/water phase
+  bands, stream numbers, multi-sheet split at the fewest crossing lines with reciprocal off-page connectors, overview
+  block flow sheet for a model, stream data (heat and material balance) sheets, legend and title block.
+  `ColorMode.PHASE_COLOR` is opt-in.
+- New: `DrawioSymbolClassifier` maps every concrete unit operation to a drawing role and symbol (equipment, stream,
+  bridged calculation block, not drawn). `DrawioPfdExporterTest.everyUnitOperationHasADrawingRule` fails when a new
+  unit operation has no rule: add one when you add equipment.
+- New: stencil library `src/main/resources/neqsim/process/processmodel/diagram/neqsim-iso10628-pfd-symbols.xml`,
+  shared with `.github/skills/neqsim-drawio-pfd/scripts/export_drawio.py` (now black and white by default, `--color`
+  keeps fluid colours) and previewed by `scripts/drawio_preview.py`.
+- New: `DrawioPfdExporter.fromDexpi(File)` draws a PFD from a DEXPI P&ID (DexpiXmlReader equipment +
+  DexpiTopologyResolver connections); symbols from the DEXPI class, then the mapped `EquipmentEnum`; inline piping
+  components are counted in the notes. For stream data use `DexpiSimulationBuilder`, run, then export.
+- New in the draw.io exporter for large processes: split by section (`setSection`), identical parallel trains drawn
+  once as typical (`setCollapseParallelTrains`), orthogonal routing that avoids symbols and labels, `exportLayoutSpecs`
+  for `neqsim pfd-check`, column condenser/reboiler drawing, process-module expansion (`setExpandModules`).
+- New detail options: `setDetail(PROCESS | CONTROL | INSTRUMENTED | SAFETY)`, `addSafetyLogic(...)`,
+  `setInstrumentStandard(ISA_5_1 | IEC_62424)`: measurement devices, controllers, ESD/HIPPS/SIF interlocks, PSV set
+  pressures. New valve symbols (globe, ball, butterfly, three-way, angle, motor, solenoid), inverter, subsea separation.
+  Class-to-symbol table: `docs/process/processmodel/drawio_pfd_symbols.md`. Render check workflow:
+  `.github/workflows/core-drawio-pfd-render.yml`.
+- New self-check: every export checks each sheet (overlapping symbols, off-sheet content, lines through symbols or
+  labels, label and stream-number overlaps, overlapping lines, crossings) and repairs it before writing (routing
+  order, spacing, page size, fewer equipment per sheet). Read `getQualityReport()`; hard defects left also appear in
+  `getWarnings()`; `setSelfCheck(false)` turns it off. Column widths now reserve room for labels under symbols.
+- Anti-surge and loops: `AntiSurgeController` drawn as UIC with a signal from the compressor. Short recycle loops are
+  ranked as a block and sheet cuts avoid them. Return-only valves are lifted out of the main row. Off-page captions
+  are sized and avoided by lines. Split signal lines stay signals, and signal-only connectors are left out of
+  `exportLayoutSpecs`. Generic stream names (`Split Stream_0`, `hx_Sout2`) are named after their unit.
+- Agents/skills updated: `drawio-pfd`, `neqsim-drawio-pfd`. Docs: `docs/process/processmodel/drawio_pfd_export.md`.
+
+## 2026-11-30 — Ionic multiphase Newton-step refinement
+
+- Candidate: `TPmultiflash` takes the undamped Newton step for restored ionic two- and three-phase splits when every phase
+  stays comfortably inside its bounds. Preserve phase initialization after updating system beta: `calcE()` uses phase beta
+  and `setXY()` may use phase mole inventories. The initial optimization that skipped this initialization failed the
+  concentrated CO2/KCl KAMPS-008 ion-confinement regression on Java 21 Ubuntu and Windows. The initialization has been restored;
+  rerun scientific qualification and performance measurements before claiming a speedup. The gas/oil/brine fugacity
+  regression and the existing KCl ion-confinement tests remain required.
+
+## 2026-11-30 — Equipment list for cost estimation
+
+- New: `neqsim.process.costestimation.equipmentlist.EquipmentList` builds a process equipment list from a solved
+  `ProcessSystem` or `ProcessModel`. Per item: tag, service, type, quantities, process data, design pressure and
+  temperature, MDMT, screening material, corrosion allowance, insulation, size, driver rating, dry, operating and test
+  weight, PEC and installed (bare-module) cost, cost basis and holds. Valves are listed as bulk items.
+- Export with `export(Path)`: `.xlsx` (written with the JDK only: cover, basis, list, valves, cost summary, holds),
+  `.html` (A3 landscape), `.csv`, `.json` (schema `neqsim.equipment_list.v1`). Design and sparing rules have setters.
+- Fix: `HeatExchangerMechanicalDesign.getHeatTransferArea()` returns the sized area. Heat exchanger cost estimates
+  now use area and the selected exchanger type; before, they fell back to weight x 8 USD/kg.
+- Fix: compressor casing thickness used pressure in bara as MPa (10x too thick); compressor weights are now about
+  10x lower.
+- Cost benchmark: `EquipmentCostBenchmark` costs every item with Towler & Sinnott (2013) and Seider et al. (2016)
+  correlations on the NeqSim basis (CS, design pressure, FOB, with driver). The default
+  `CostMethod.MEDIAN_OF_METHODS` uses the median of the three methods, the T&S material factor and the T&S factorial
+  installed cost. Also added: `setCalibrationFactor(category, f)` and a new Cost benchmark sheet.
+- Fixes from the benchmark (they change existing cost results):
+  - Turton correlations in `CostEstimationCalculator` are escalated from their own basis `CEPCI_TURTON_2001 = 397`, not
+    607.5: all Turton purchased costs rise by a factor of 1.53.
+  - `CEPCI_2021` 708.8, `CEPCI_2023` 797.9, `CEPCI_2024` 797.0 and `CEPCI_2025` 810.0 (2024/2025 approximate).
+  - New `getVesselPressureFactor(P, D)`, `calcVesselBareModuleCost` and a 5-argument `calcBareModuleCost`.
+    `UnitCostEstimateBaseClass` has the hook `calcBareModuleCost(pc, designPressure)`; `SeparatorCostEstimate` uses
+    Turton's vessel Fp with B1/B2. High-pressure separator bare-module costs rise.
+  - `SeparatorMechanicalDesign.minimumPracticalWallThickness(D)`: the wall is not below 5-12 mm (Sinnott 13.5).
+  - Shell-and-tube sizing weight includes tubes, tubesheets, channels and baffles (about 20-30 kg/m2).
+  - `calcExplosionProofMotorCost(kW)` (Towler & Sinnott) for pump motors and electric compressor drivers.
+  - `calcSieveTraysCost` uses Seider's correlation with D in feet and the factor for fewer than 20 trays.
+  - `EquipmentList` lists the column reboiler and condenser as separate exchangers (`setColumnExchangerBasis`) and
+    feeds the column cost estimate with the listed size.
+  - Vessel pressure factor from the code wall: `getVesselPressureFactorFromWall(t)`; `SeparatorCostEstimate` uses the
+    designed wall, so high-pressure separator costs drop compared with Turton's 850 bar stress basis.
+  - `EquipmentList.setVesselCostFloor` (default 3 USD/kg of shell): references below it are left out of the median.
+  - `PumpCostEstimate.getStageFactor()`: sqrt(stages) of the pump design on the pump cost.
+  - `CompressorCostEstimate.getNumberOfSections()`: sections from the pressure ratio (3.5 per section) when not set;
+    high-ratio compressors cost more.
+- Agents/skills updated: `mechanical-design`, `neqsim-equipment-cost-estimation`.
+  Docs: `docs/process/equipment_list_cost_estimation.md`, `COST_ESTIMATION_FRAMEWORK.md`.
+
+## 2026-11-29 — SRK-CPA volume root with trace associating components, water dew point of CO2-bearing gas, CPA-MM volume iteration, water vapour pressure and hydrate, brine multiphase flash
+
+- Fixed: `PhaseSrkCPA` factorizes the negative definite association Hessian without pivoting (`symmetricFactor`)
+  and falls back to LU with partial pivoting on the row-equilibrated Hessian when it is indefinite or singular. With
+  partial pivoting on the unscaled Hessian, a phase that holds one associating component in bulk and another at trace
+  level (CO2 at a mole fraction of 1e-30 in the pure-water reference phase of the water dew point) returned rounding
+  noise for the site-fraction derivatives of the trace sites; the third volume derivative was wrong by more than ten
+  orders of magnitude and the molar-volume iteration left the liquid root. Speed, same machine and JDK, 2026-11-29:
+  CPA TP flashes 7 % faster, `init(3)` 5 % faster, water dew point 20 % faster.
+- Fixed: the SRK-CPA molar-volume iteration (`molarVolume`, `molarVolumeChangePhase`) checks that the returned
+  volume satisfies the pressure equation and otherwise finds the root by bracketing (dense end for a liquid, dilute
+  end for a gas). `PhaseSrkCPA.calcPressure()` refreshes the association strength before solving the site fractions,
+  so a volume changed since the last call gives the same pressure on the first call as on the second.
+- Fixed: `PhaseElectrolyteCPAMM` refreshes the Debye-Hückel and short-range state at every trial volume of the
+  molar-volume iteration (new hook `PhaseSrkCPA.updateVolumeDependentState()`), and `dFShortRangedVdV()` /
+  `dFShortRangedVdVdV()` return the analytic derivatives instead of zero. Before, the pressure equation was solved
+  with the screening parameter, packing fraction and ion-solvent energy of the previous call.
+- Changed behaviour, CPA-MM: a gas/brine flash of a new fluid below about 40 bara now returns gas and aqueous phase
+  where it returned one aqueous phase holding all the gas (methane 5, CO2 2, water 55.5, NaCl 1 mol at 300 K and
+  20 bara), and no longer depends on the previous flash. Liquid density and mean ionic activity coefficient of NaCl,
+  KCl and CaCl2 solutions up to 3 mol/kg change by at most 0.0013 % and 0.001 %. Migration: recalculate CPA-MM
+  results with a single aqueous phase and gas components in the feed.
+- Fixed: `PhaseElectrolyteCPAMM.dFShortRangedTdT()` and `dFShortRangedTdV()` return the analytic derivatives. The
+  former was the approximation 2F/T², which has the wrong sign at 1 mol/kg NaCl (-3.4e-4 against +1.5e-4); the latter
+  returned zero. Changed behaviour: caloric properties of CPA-MM change. For 1 mol/kg NaCl at 298.15 K and 1 bara, Cp
+  goes from 69.2 to 62.8 J/(mol K), Cv from 62.6 to 56.3 J/(mol K), speed of sound from 1816 to 1813 m/s.
+- Fixed: `ComponentSrkCPAMM` amount derivatives are complete. `dFShortRangedN`, `dFShortRangedNdT`,
+  `dFShortRangedNdV` and `dFShortRangedNdN` include the packing-fraction terms, and `dFdN` of an ion includes the
+  CPA term (its co-volume enters the radial distribution function). `sum(n_i ln phi_i) - G_res/RT` goes from 9.1 per
+  mole of NaCl to 1e-13, and all five `ThermodynamicModelTest` checks pass. Changed behaviour: the water activity of
+  CPA-MM is below one and `getOsmoticCoefficientOfWater()` returns 0.92 instead of -2.0 for 1 mol/kg NaCl.
+- Changed parameters: `IonParametersMM` u0/uT of Na+ (-163.5/-9.286), K+ (-62.1/-8.514), Ca2+ (-2697.6/-17.185) and
+  Mg2+ (-3289.7/-14.378), refitted with Cl- fixed to the logarithm of the molality-scale activity coefficient and to
+  the osmotic coefficient of the chlorides from the PHREEQC pitzer.dat set in `PitzerParameterDatasets` (0.1 to
+  3 mol/kg; u0 at 298.15 K, uT at 323.15 K). Deviations at 298.15 K: NaCl 2.0 %/1.2 %, KCl 1.4 %/0.8 %, CaCl2
+  7.1 %/4.4 %, MgCl2 8.1 %/4.7 % (gamma±/osmotic). All other ions keep thesis or estimated values and are
+  unqualified in this form. Migration: recalculate CPA-MM activity coefficients, water activity and anything
+  derived from them (hydrate inhibition by salt, scale indices).
+- Use `getMolalMeanIonicActivity` when comparing with tabulated activity coefficients. `getMeanIonicActivity` is the
+  mole-fraction scale, larger by 1/x_water (3.6 % at 1 mol/kg, 11 % at 3 mol/kg of a 1:1 salt), and is not
+  Gibbs-Duhem consistent with `getOsmoticCoefficientOfWater()` on the molality scale.
+  `SystemElectrolyteCPAMMTest.testCompareToLiteratureNaCl` compared the wrong scale with molal data.
+- New: `SystemElectrolyteCPAMM.setIonSolventModel(PhaseElectrolyteCPAMM.IonSolventModel.HURON_VIDAL)` selects the
+  published e-CPA form (Olsen et al., Fluid Phase Equilib. 548 (2021) 113167 and 571 (2023) 113804): the ion-water
+  interaction is part of the SRK term through the Huron-Vidal mixing rule with non-randomness zero and a quadratic
+  temperature dependence, ions have no SRK energy parameter and the co-volume of a sphere of their diameter, and the
+  permittivity is that of the solvent. Parameters exist for Na+ and Cl- (published values, not refitted) and for
+  K+, Ca2+ and Mg2+ (fitted here, see below) in `IonParametersMM.HuronVidalIonData`; selecting the form for a fluid
+  with another ion throws `IllegalStateException`. For NaCl at 273 to 423 K and 0.1 to
+  3 mol/kg it deviates 2.2 to 4.8 % in gamma±, 1.4 to 3.1 % in osmotic coefficient and 0.1 to 0.4 % in the density
+  ratio to water, where the `SHORT_RANGE` form gives 1.9 to 5.7 %, 1.2 to 4.1 % and 1.7 to 2.0 %. In the
+  `SHORT_RANGE` form every ion has the same SRK parameters (from database critical properties), which is why it
+  underestimates the effect of salt on density by a factor of about four.
+- New parameters: Huron-Vidal parameters of K+ (sigma 2.237 Å, Uref/R 176.5 K, alpha 7492.1 K), Ca2+ (3.756,
+  -1478.0, -8675.1) and Mg2+ (3.749, -2154.9, -14650.4), fitted to the single chlorides and their mixtures with NaCl
+  from the PHREEQC pitzer.dat catalogue. Deviations at 298.15 K (gamma±/osmotic): KCl 2.5 %/0.6 %, CaCl2 3.1 %/2.2 %,
+  MgCl2 3.7 %/2.4 %; mixtures with NaCl 1.6 to 2.2 %/1.7 to 1.9 %. Unfitted multi-cation chloride brines: 1.4 to
+  6.3 % in gamma± and at most 0.055 in the osmotic coefficient, against 2.8 to 9.6 % and 0.073 for `SHORT_RANGE`.
+  Density of KCl, CaCl2 and MgCl2 brines is not validated (no reference in the repository).
+- Changed default: the ion-solvent form of CPA-MM follows the ions of the fluid. A fluid whose only ions are Na+, K+,
+  Ca2+, Mg2+ and Cl- uses `HURON_VIDAL`; a fluid with any other ion uses `SHORT_RANGE` for all ions. `setIonSolventModel` selects a
+  form explicitly and `getIonSolventModel` returns the one in use. Changed behaviour for NaCl brines: the density
+  at 298.15 K goes from 1032.1 to 1043.8 kg/m3 at 1 mol/kg and from 1074.5 to 1110.8 kg/m3 at 3 mol/kg; activity and
+  osmotic coefficients change by less than 1 %. Migration: call
+  `setIonSolventModel(PhaseElectrolyteCPAMM.IonSolventModel.SHORT_RANGE)` to keep the earlier form, and note that
+  adding a second salt to a NaCl brine changes the form and therefore the density.
+- Fixed, changed behaviour: `PhaseElectrolyteCPAMM` and `ComponentSrkCPAMM` extend `PhaseSrkCPAs` and
+  `ComponentSrkCPAs`, so CPA-MM uses the simplified radial distribution function its CPA parameters were fitted for.
+  With the Carnahan-Starling function the vapour pressure of pure water was 12 to 15 % low between 5 and 200 °C; it is
+  now within -1.2 to +2.3 % of IAPWS-95. Water content of gas over CPA-MM brine rises by 17 % and equals
+  `SystemSrkCPAstatoil` without salt. Hydrate temperatures from CPA-MM rise by 11 K (natural gas at 100 bara, no salt:
+  10.0 to 21.3 °C). NaCl activity and osmotic coefficients change by less than 0.3 percentage points of deviation and
+  the ion parameters are unchanged. Migration: recalculate every CPA-MM water dew point, water content and hydrate
+  temperature from an earlier build.
+- Fixed, changed behaviour: `TPmultiflash` divides the fugacity coefficients of each ion confined to the aqueous
+  phase by the smallest aqueous value before forming the phase-fraction equations, and re-equilibrates the molecular
+  components after returning the ions also when `setHydrateCheck(true)` is set. Before, a brine with Ca2+ or Mg2+
+  (any electrolyte equation of state) and a hydrate-check flash with ions and a liquid CO2 or oil phase kept the
+  salt-free split with unequal fugacities (CO2: 40.5 bara in the CO2 phase, 70.5 bara in the brine, CPA-MM, 275 K,
+  200 bara). Migration: recalculate gas solubility in CaCl2 and MgCl2 brines and hydrate temperatures of brines with a
+  liquid CO2 phase.
+- `TPmultiflash` skips duplicate aqueous stability trials before adding them to a non-reactive brine with light and
+  heavy hydrocarbons. It continues to the remaining pure-component trials. Before, `SystemElectrolyteCPAstatoil` returned
+  gas and aqueous phase for gas, oil and brine in 7 of 20 tested states (3.5 wt% NaCl or MEG brines at 40 °C, 50 and
+  200 bara), with the oil inside a "gas" of 123 kg/m3; it now returns gas, oil (phase fraction 0.103) and aqueous
+  phase. Migration: recalculate electrolyte CPA flashes of gas, oil and brine that reported two phases.
+- Fixed, changed behaviour: `TPmultiflash.removeNumericalTracePhasesForIonicFlash` merges a second aqueous phase
+  with the molecular composition of the first before the ions are returned. Before, oil and brine without gas
+  (n-heptane, water, 3.5 to 15 wt% NaCl, 300 K, 100 bara, `SystemElectrolyteCPAstatoil`) returned an extra salt-free
+  water phase of fraction 0.0014 and the oil had the water fugacity of fresh water.
+- Fixed, changed behaviour: `TPHybridEosGeFlash` merges the EOS gas and oil roles when both hold the same phase
+  (`HybridEosGeFlashModel.mergeDuplicateHybridEosGePhases`, implemented in `SystemEosGE`). A hybrid EOS-GE flash
+  that returned a gas and an identical oil phase now returns one hydrocarbon phase;
+  `GeneralEosGeFluidTest.multicomponentGasOilWaterUsesSeparateEosAndGeModels` expects two phases for the
+  Desmukh-Mather and Kent-Eisenberg models, which dissolve n-heptane in the aqueous phase. Before, `SystemPitzer`
+  threw `Hybrid EOS-GE TPflash did not produce an acceptable state` at scattered temperatures for a gas with ethane or
+  propane and no oil, so hydrate temperatures failed for 3.5 wt% NaCl at 50 bara, 10 and 15 wt% NaCl at 200 bara and
+  30 wt% MEG with 3 wt% NaCl. Temperatures of states that converged before are unchanged. The message of
+  `No Pitzer hydrate equilibrium bracket` now says when the lower bound is the Henry-reference limit.
+- Restored ionic splits use the bounded phase-fraction step and refresh fugacity coefficients before updating
+  compositions. CO₂–KCl regressions cover gas-phase retention and aqueous ion confinement.
+- Measured after both fixes: CPA-MM is within 1 K for 43 of the 57 measured CO2 hydrate points in NaCl and mixed
+  chloride brines of Burgass et al. (2023) and Jibril et al. (2025); `SystemElectrolyteCPAstatoil` for 18.
+- Skills/agents: `neqsim-cpa-water-boundaries` (new section "CO2-bearing gas above 80 bara");
+  `neqsim-electrolyte-systems` (new section "CPA-MM (`SystemElectrolyteCPAMM`)" and model-selection row); agents
+  `thermo-fluid` (model table) and `flow-assurance` (hydrate model choice). Docs: new page `docs/thermo/electrolyte_cpa_mm.md`,
+  `docs/thermo/thermodynamic_models.md` (4.3 and new 7.5), `docs/thermo/flash_calculations_guide.md` (Water Dew
+  Point, brines in the multiphase flash), `docs/thermo/hydrate_models.md`,
+  `docs/thermo/pitzer_hydrate_equilibrium.md` (gas without oil, Henry limit), indexes.
+
+## 2026-11-29 — Pipeline dewatering with a pig train and drying time
+## 2026-11-29 — Pipeline drying: PipelineDryingStudy compared with TwoFluidPipe
+
+- No code change. New slow test `PipelineDryingTwoFluidComparisonTest` and a section "Comparison with the
+  two-fluid model" in `docs/process/pipeline-dewatering-and-drying.md`.
+- Measured (5 km, 0.3 m, 5 C, nitrogen at 10 bara and 1 m/s, 92 wt% MEG film): for a 0.1 mm film
+  -20 C after 92.5 h against 95.2 h and -30 C after 123.7 h against 123.9 h; for a 0.01 mm film `TwoFluidPipe` reached -20 C in 9.7 h against 9.5 h and -30 C
+  in 13.7 h against 12.4 h, because the gas in the line holds 12 % of that film's water.
+- Updated: skill `neqsim-flow-assurance`.
+
+## 2026-11-29 — TwoFluidPipe residual-film route (NonEquilibriumFilmTransfer): stable for thin films and coarse cells
+
+- Changed: with `NonEquilibriumFilmTransfer` installed, wall and interfacial friction are advanced by the linearly
+  implicit friction step (as in the conservative-energy route), not the explicit source. An explicit friction source
+  made the film velocity overshoot with growing amplitude on pipeline cells.
+- Changed default: `setInitialAqueousFilm` selects the coupled pressure-momentum correction unless
+  `setEnableCoupledPressureMomentum` was called. Migration: call `setEnableCoupledPressureMomentum(false)` for the
+  split reconstruction; it does not hold the gas flow of a seeded line.
+- Changed: with a cell-face elevation profile and an outlet pressure the film route applies the outlet pressure at
+  the outlet face. Otherwise the pinned outlet cell draws in no more of a phase than left through the outlet in the
+  same step (`CoupledPressureMomentumSolver.setOutletInflowBudgetKg`,
+  `TimeIntegrator.setCoupledPressureMomentumOutletInflowBudgetKg`).
+- Measured (5 km nitrogen purge at 10 bara, 92 wt% MEG film): 10-cell and 0.01 mm cases that stopped in the first
+  interval now hold 0.860 kg/s; the 10 km, 8-cell case of issue #4281 accepts 3600 intervals of 1 s.
+- Other `TwoFluidPipe` configurations are unchanged.
+- Updated: `docs/process/TwoFluidPipeFilmDrying.md`, skill `neqsim-flow-assurance`.
+
+
+
+- New package `neqsim.process.equipment.pipeline.drying`:
+  - `PigTrainHydraulics`: gas-driven pig train against the liquid column on an elevation profile (position, speed,
+    gas pressure, discharge, `getExposureTimesSeconds`).
+  - `PigTrainDewatering`: film left on the wall by a train with conditioning batches (`addPig(filmThickness)`,
+    `addBatch(volume, massFractions)`, `getFilmKgPerMetre`, `getArrivingBatchMassFraction`). Mixing along a batch
+    from none to complete with `setBatchMixing(sections, dispersionLength)` and `taylorDispersionLength(D, f)`;
+    `getArrivingBatchProfile` gives the composition along each arriving batch.
+  - `PipelineDryingStudy`: drying of that film by a gas in plug flow, with equilibrium from the fluid's equation of
+    state (CPA for water and MEG), a film that drains to a pool, pools that run to low points and an optional heat
+    balance (`setInitialFilm`, `setGasMassFlow`, `setPigVelocity` or `setExposureTimes`, `setElevationProfile`,
+    `run(duration, outputInterval)`, `getDryingTimeSeconds(limit)`, `waterMoleFractionAtDewPoint`).
+- Measured on a 5 km, 0.3 m pipe at 5 C with nitrogen at 10 bara and 1 m/s: -30 C dew point at once with three
+  98 wt% MEG batches, 102 h to -20 C with three 90 wt% batches, 279 h without MEG.
+- No migration. New doc `docs/process/pipeline-dewatering-and-drying.md`; skill `neqsim-flow-assurance` and agent
+  `flow-assurance` updated.
+## 2026-11-29 — FilmInterphaseTransfer: wetted wall of a liquid layer and draining wall film
+
+- Changed default: in stratified cells the interface of the liquid layer is wider than the flat chord where the
+  gas flows (`InterfaceWidthModel.GAS_DRIVEN_SPREADING`, the gas-driven term of the Grolman and Fortuin 1997
+  wetted-wall correlation). Migration: `setInterfaceWidthModel(InterfaceWidthModel.FLAT_INTERFACE)` restores the
+  chord. `GROLMAN_FORTUIN` adds the published surface-tension factor for small pipes.
+- New default: fog and vapour condensing above the layer form a wall film that drains as a laminar film to a
+  retained thickness (half the wall roughness; `setRetainedWallFilmThickness`) and evaporates from its own
+  surface. Migration: `setDrainingWallFilm(false)` restores the previous behaviour.
+- New result getters: `getWettedWallFractions()`, `getWallFilmKgPerMetre()`, `getAqueousWallFilmKgPerMetre()`.
+- Measured on a 707 km, 1 m rich-gas line (blowdown, 12 h hold, restart): liquid at the end of the hold 1,716 t
+  before and 1,696 t after at CFL 0.15, 1,778 and 1,806 t at CFL 0.075 (equilibrium mode 1,324 and 1,440 t). The
+  change is smaller than the time-step scatter of the solver. The correlation is extrapolated from 15 to 51 mm
+  pipes at ambient pressure.
+- Updated: `docs/process/non-equilibrium-two-phase-pipe-flow.md`, skill `neqsim-dynamic-simulation`, agent
+  `flow-assurance`.
+
+## 2026-11-26 — Rigorous refrigeration system, signal-source execution ordering, refrigerant parameter corrections
+
+- New: `neqsim.process.equipment.refrigeration.RefrigerationSystem`, a process unit for multi-level vapour-compression
+  refrigeration with single-component refrigerants: flash economizers or direct expansion, open flash inter-stage
+  cooling, subcooling, superheat, pressure drops, loads bound to process coolers (`level.addCooler`), fixed duties and
+  cascade condensers (`RefrigerationLoad.cascadeCondenser`). Results per stage and level, `getCOP`,
+  `getCarnotFraction`, `getWarnings`, energy ports `shaftPower` and `condenserHeat`, `createSuctionStream`,
+  `addCondenserTo(CoolingWaterSystem, approach)`. `RefrigerantFluid.of(name)` selects the equation of state
+  (`SystemAmmoniaEos` for ammonia, GERG-2008 for CO2, Peng-Robinson with Mathias-Copeman otherwise) and accepts
+  ASHRAE designations.
+- New: `ProcessEquipmentInterface.getSignalSources()` (default empty). Equipment that reads results of other
+  equipment outside the stream and energy topology returns those units; `ProcessGraphBuilder` adds signal edges so
+  graph execution solves them first. Sequential execution (flowsheets with `Recycle` or `Adjuster`) still uses
+  insertion order.
+- Changed: `UtilitySystemDesigner` books a `RefrigerationSystem` as its condenser duty plus its compressor shaft load
+  and no longer counts the coolers bound to it as cooling-water or air-cooler demands. Migration: none unless a
+  flowsheet contains a `RefrigerationSystem`.
+- Added optional two- to four-level C3MR precooling, propane and MR shaft-power reporting, electrical heating COP
+  for condenser heat recovery, and cycle and exchanger plotting recipes. Cascade utility totals include only external heat rejection.
+- Added R12 ideal-gas heat capacity and retained the R134a correlation delivered in 3.30.0.
+- Fixed: ammonia ideal-gas heat capacity coefficients in `COMP.csv` were 16 % (200 K) to 42 % (500 K) too high; they
+  are now the Poling, Prausnitz and O'Connell polynomial. Enthalpy, entropy, heat duty and compressor discharge
+  temperature of ammonia change for every cubic and CPA model. Migration: re-baseline ammonia heat balances; the
+  dedicated `SystemAmmoniaEos` is unaffected.
+- Fixed: ammonia Mathias-Copeman parameters (`MC1..3` held the PSRK constants of methanol; `MCPR1..3` gave a
+  saturation pressure 76 % low) are refitted to the ammonia reference equation, so `SystemSrkMathiasCopeman`,
+  `SystemPsrkEos` and `SystemPrMathiasCopeman` reproduce the ammonia saturation pressure within 0.3 %.
+- Fixed: R134a and R12 critical temperature, critical pressure, acentric factor, molar mass and boiling point are
+  set to the reference values; R134a gets fitted Mathias-Copeman parameters for SRK and PR; the R12 SRK
+  Mathias-Copeman placeholder (the constants of CO2) is removed.
+- Changed: `RefrigerantFluid.of(name)` uses `SystemPrMathiasCopeman` instead of `SystemPrEos` for refrigerants other
+  than ammonia and CO2, and rejects a model whose saturation states are not in equilibrium (the GERG-2008
+  bubble-point flash returns wrong pressures for propane, ethane, butanes and nitrogen at high reduced temperature).
+- `RefrigerationCycle` (screening, Carnot fraction) is unchanged; calibrate it with
+  `setCycleEfficiency(refrigerationSystem.getCarnotFraction())`.
+- Updated: new `docs/process/equipment/refrigeration.md`, `docs/process/processmodel/graph_simulation.md`, equipment
+  catalog and indexes; `neqsim-utility-design` skill (owner), cross-references in `neqsim-heat-integration`,
+  `neqsim-lng-liquefaction`, `neqsim-process-extraction`, `neqsim-capability-map`; `utility-design` agent.
+
 ## 2026-11-23 — Flory-Huggins asphaltene regression to onset data; naphthenate precipitation model
 
 - New: `FloryHugginsAsphalteneModel.calibrateToOnsetPressure(T, P)` and `fitToOnsetData(T[], P[])` regress the

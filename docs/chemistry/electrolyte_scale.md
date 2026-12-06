@@ -7,9 +7,8 @@ description: "Reference guide to ElectrolyteScaleCalculator — Davies activity-
 
 `neqsim.process.chemistry.scale.ElectrolyteScaleCalculator` computes
 saturation indices (SI = log(IAP/Ksp)) for the four common oilfield mineral
-scales using the Davies activity-coefficient model. It supersedes the simpler
-Oddo–Tomson `ScalePredictionCalculator` for brackish-to-high-salinity brines
-where ionic strength corrections become significant.
+scales using the Davies activity-coefficient model. For chloride-sulfate brines, the pipeline sulfate screen also offers
+electrolyte CPA and full Pitzer activity calculations. The worked example below uses Davies.
 
 ## Theory
 
@@ -116,10 +115,68 @@ Standard mitigation is downhole or topside dosing of a phosphonate inhibitor
 
 ## Coupling with deposition
 
+### Locating the onset during brine mixing
+
+`SulfateMixingOnset.locate` brackets a predicted sulfate saturation crossing at
+fixed temperature and pressure, before any solid is removed. Supply two
+charge-balanced **free-ion** analyses in mol/kg solvent water, not total-ion
+analyses in mg/L. The mixing coordinate is the fraction of solvent water
+contributed by the second brine. For example, for barium chloride and sodium
+sulfate end members each at $0.001\ \mathrm{mol/kg}$:
+
+```java
+SulfateMixingOnset onset = SulfateMixingOnset.locate(
+    ScaleBrineActivities.Model.ELECTROLYTE_CPA, SulfateMixingOnset.Mineral.BARITE,
+    298.15, 1.01325, bariumBrine, sulfateBrine, 0.0, 0.5, 1e-6);
+```
+
+The lower and upper fractions bound the change from $\mathrm{SI}\leq0$ to
+$\mathrm{SI}>0$. Select a bracket containing **one upward crossing**: both pure
+brines can be undersaturated while intermediate mixtures are supersaturated.
+The method does not search for unbracketed or tangential events. The electrolyte
+CPA option uses CPA-MM `SHORT_RANGE`. Gypsum includes
+the solvent activity factor $a_w^2$. Anhydrite uses the paired anhydrite
+dissolution constant. Bracket width is numerical resolution, not experimental
+uncertainty. This is not a prediction of induction time or deposited mass.
+
+When the bracket is unknown, use
+`SulfateMixingOnset.findFirstSampledCrossing(model, mineral, temperatureK, pressureBara, a, b, intervals, tolerance)`.
+It steps from A toward B on a uniform grid in solvent-water mass fraction.
+It refines the first interval ending at a positive SI and returns an
+`Optional<SulfateMixingOnset>`. A positive SI at A is an invalid start for
+an upward crossing. An empty result means all sampled SI values were
+nonpositive. A narrow supersaturated interval can fall entirely between
+samples. Compare finer grids before drawing conclusions. With the barite
+example above, one interval misses the interior crossing. Ten intervals
+detect it using either CPA-MM or Pitzer. The interval count controls
+detection and cost, while the tolerance controls refinement after detection.
+
+For calcium sulfate, there is a known limit to onset accuracy: against the
+12 near-atmospheric [Power, Fabuss and Satterfield equilibrium measurements](https://doi.org/10.1021/je60029a005)
+in the repository benchmark, CPA-MM underpredicts dissolved salt at all 12
+points (mean absolute relative error $23.43\%$, versus $2.68\%$ for Pitzer).
+These are **solubility errors**, not mixing-fraction errors. They do not
+distinguish an error in free-ion activities from omitted ion association.
+Use the Pitzer result as a comparison on this grid rather than interpreting
+more bisection digits as a better onset prediction.
+
+The separate Statoil electrolyte CPA scale flash uses molal ion activities for
+screening, ion dosing and the native salt saturation, precipitation and
+dissolution solvers. Its infinite-dilution ion coefficients are on the
+mole-fraction scale, so $\gamma_i^{m}=x_w\gamma_i^{x}$ before multiplying by
+molality. Water of crystallization uses $a_w$ relative to pure liquid water,
+not water molality. This correction can change the predicted saturation ratio
+and equilibrium solid amount in concentrated brines. Fitted interaction
+parameters are unchanged. The comparison of screening with precipitation
+covers sodium sulfate and gypsum in an aqueous chloride brine. Other
+mineral reactions require their own checks of stoichiometry and constants.
+The CPA-Advanced subclass retains its previous convention.
+
 `ElectrolyteScaleCalculator` is a thermodynamic indicator only — it tells you
 *if* scale is favoured. To estimate *how much* deposits where, pair it with
 [`ScaleDepositionAccumulator`](closed_loop_deposition.md) which integrates
-deposition along a pipe segment using SI × velocity × time × kinetic factor.
+the default calcite correlation. Its sulfate mode evaluates the selected electrolyte model at each interval,
+depletes dissolved ions and tracks suspended and deposited solid.
 
 ## Validation
 

@@ -5,7 +5,6 @@ import json
 import unittest
 
 import cantera as ct
-
 from cantera_backend import CanteraBackend
 from kinetic_network import _species_flows, _zone_conservation
 
@@ -89,8 +88,10 @@ class CanteraBackendTest(unittest.TestCase):
         """Tiny spurious carbon cannot pass an otherwise mass-balanced N2 state."""
         gas = ct.Solution("gri30.yaml")
         gas.TPX = 600.0, 101325.0, {"N2": 1.0, "CH4": 1.0e-15}
-        atoms = {s: {e: gas.n_atoms(s, e) for e in gas.element_names}
-                 for s in gas.species_names}
+        atoms = {
+            s: {e: gas.n_atoms(s, e) for e in gas.element_names}
+            for s in gas.species_names
+        }
         masses = dict(zip(gas.species_names, gas.molecular_weights / 1000.0))
         with self.assertRaisesRegex(ValueError, "post-flame: element C"):
             _zone_conservation({"N2": 1.0}, gas, 0.028014, masses, atoms, "post-flame")
@@ -161,7 +162,10 @@ class CanteraBackendTest(unittest.TestCase):
             self.assertLess(abs(burner["massBalanceRelativeResidual"]), 1.0e-7)
         for element in ("C", "H", "O", "N"):
             initial = sum(
-                value * result["speciesAtomCounts"][self.backend.mapping[component]].get(element, 0.0)
+                value
+                * result["speciesAtomCounts"][self.backend.mapping[component]].get(
+                    element, 0.0
+                )
                 for group in ("fuelMolarFlows", "airMolarFlows")
                 for component, value in request[group].items()
             )
@@ -187,8 +191,10 @@ class CanteraBackendTest(unittest.TestCase):
         self.check_zones(five, 12)
         self.assertEqual(len(five["burnerDiagnostics"]), 5)
         self.assertAlmostEqual(five["fuelChemicalPowerW"], seven["fuelChemicalPowerW"])
-        self.assertGreater(five["burnerDiagnostics"][0]["fuelMassFlowKgPerSecond"],
-                           seven["burnerDiagnostics"][0]["fuelMassFlowKgPerSecond"])
+        self.assertGreater(
+            five["burnerDiagnostics"][0]["fuelMassFlowKgPerSecond"],
+            seven["burnerDiagnostics"][0]["fuelMassFlowKgPerSecond"],
+        )
         self.assertNotEqual(five["coPpmvDry"], seven["coPpmvDry"])
         self.assertLess(five["hydrocarbonCarbonFraction"], 1.0e-4)
 

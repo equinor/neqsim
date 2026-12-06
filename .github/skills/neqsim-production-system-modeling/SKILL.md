@@ -1,7 +1,7 @@
 ---
 name: neqsim-production-system-modeling
 description: "Build NeqSim models from natural language in Python or Java: reservoir, production/injection wells, SURF templates/manifolds/PLEMs, multiphase flowlines and risers, facilities, utilities and downstream processing. USE WHEN: building reservoir-to-products models, coupled deliverability/capacity and equivalent language implementations. Compose core/community specialists and optional enterprise overlays."
-last_verified: "2026-10-26"
+last_verified: "2026-12-04"
 ---
 
 # Natural-language production-system modeling
@@ -100,12 +100,60 @@ boundary ownership, synchronization with external engines and failure/rollback
 behavior. Check inventory conservation and timestep sensitivity; steady equipment
 must not be described as dynamic merely because it is called in a time loop.
 For scenarios, reject stale outputs after a failed/nonconverged run.
+For live `FieldWellNetworkCoupler` calculations, retain
+`CouplingResult.getIterationHistory()` with the accepted or rejected case. Each
+`CouplingIteration` binds outer pressure/rate residuals and network mass closure to
+the per-well inner convergence evidence at the same published network state. Compare
+cold starts and preserve iteration-limit records before changing relaxation or
+tolerances; the history diagnoses the existing fixed-point solve and is not an
+independent well-model qualification.
+
+For a production `WellFlow` actively using the stock-tank-liquid `InflowPerformance` route
+(`usesLiquidInflowPerformance()`),
+configure `setProducedMassPerStockTankVolume(kgPerSm3)` before live network coupling.
+The factor is the complete produced-stream mass represented by one Sm3 of the selected
+stock-tank liquid basis and must come from the case's PVT/separator/recombination work.
+The coupler fails closed without it; do not reuse a seed stream rate or infer the factor
+from reservoir composition without an explicit surface-separation basis.
+
+For a shared production or injection network, qualify more than one unequal live
+well in the same canonical topology. Compare separated low/high well-node pressure
+starts at multiple outer relaxation factors, require every published hydraulic and
+inner-well state to converge, retain conservative mass closure, and compare the
+final per-node pressure/rate operating point both across starts and across relaxation
+choices. This is an initialization and numerical-robustness envelope, not permission
+to tune around a physical-model error or claim independent field qualification.
 
 Use independent benchmarks and justified tolerances for the intended fidelity.
 Measure representative whole-chain runtime and solver work before performance
 changes. Preserve robustness, constraints and physical accuracy while optimizing.
 Cache immutable case data only; reinitialize/recompute properties when state or
 model selection changes.
+
+### Deepwater loops, riser status and correlation calibration
+
+- **Time one coupled solve before planning a study.** A `LoopedPipeNetwork` Newton-Raphson
+  over profiled multiphase edges re-runs every Beggs and Brill edge for each residual and
+  derivative evaluation. A 100 Pa tolerance with an 80-iteration cap can make one coupled
+  solve take tens of minutes and still not converge on 2 000 m risers. Set a tolerance
+  inside the measurement noise (about 0.05–0.2 bar), report `getIterationCount()`,
+  `isConverged()` and `getMaxResidual()`, and fall back to a marching solve with bracketed
+  inlet-pressure inversion when the solve does not converge. Record that fallback as a
+  limitation.
+- **Riser-to-riser production loops.** With both risers of a loop open, the only unknown for
+  imposed well rates is the flow leaving through one riser. Find it with a bracketed secant
+  so that the other riser-top pressure matches. A closed riser fixes it. Treat a failed march
+  (pressure through zero) as "inlet too low" in the bracket instead of aborting.
+- **Infer riser status and line-end pairing from data, not tag names.** Use topside riser
+  pressure, temperature and choke position together with the well start-up sequence. Test the
+  alternative pairing against measured choke-outlet pressures; the right pairing typically cuts
+  the error by a factor of two to five. Cross-check against the operator's network model
+  topology (for example a catalogued GAP model).
+- **Calibrate in two stages on a split sample:** first the well U-value from wellhead
+  temperature, then `PipeBeggsAndBrills.setHoldupMultiplier` / `setFrictionMultiplier`
+  (optionally `setHoldupCorrection(PAYNE)`) from choke-outlet or riser-base pressure. Report
+  the uncalibrated error, the calibrated error and the validation-day error.
+- A profiled Beggs and Brill pipe may carry the `TUBING` edge role in `FieldNetworkTopology`.
 
 ## 6. Deliver and improve
 

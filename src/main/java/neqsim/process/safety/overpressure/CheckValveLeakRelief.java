@@ -19,16 +19,30 @@ import neqsim.thermo.system.SystemInterface;
  * @version 1.0
  */
 public final class CheckValveLeakRelief {
+  /** Scenario name. */
   private String name = "Check valve leakage";
+  /** Nominal valve flow diameter in metres. */
   private double nominalDiameterM = Double.NaN;
+  /** Leak area as a fraction of the nominal flow area. */
   private double leakAreaFraction = 0.01;
+  /** Upstream pressure in bara. */
   private double upstreamPressureBara = Double.NaN;
+  /** Upstream temperature in kelvin. */
   private double upstreamTemperatureK = Double.NaN;
+  /** Downstream pressure in bara. */
   private double downstreamPressureBara = Double.NaN;
+  /** Nozzle discharge coefficient. */
   private double dischargeCoefficient = 0.85;
+  /** Fluid used to evaluate gas properties, when supplied. */
   private SystemInterface fluid = null;
+  /** Supplied gas specific heat ratio. */
   private double specificHeatRatio = Double.NaN;
+  /** Supplied gas molar mass in kg/mol. */
   private double molarMassKgPerMol = Double.NaN;
+
+  /** Creates a check-valve leakage relief calculator. */
+  public CheckValveLeakRelief() {
+  }
 
   /**
    * Sets the scenario name.

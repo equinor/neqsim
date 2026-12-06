@@ -9,28 +9,36 @@ regenerate its reference values:
     <python-executable> -m pip install CoolProp
     <python-executable> devtools/source_benchmark_references.py
 """
+
 import CoolProp
 from CoolProp.CoolProp import PropsSI
 
 
 def report(label, value, unit):
-    print("{:<46s} {:>14.5g} {}".format(label, value, unit))
+    print(f"{label:<46s} {value:>14.5g} {unit}")
 
 
 print("CoolProp", CoolProp.__version__)
 print()
 
 # 1. Methane density at 300 K, 50 bar - Setzmann & Wagner (1991)
-report("methane density 300 K / 50 bara",
-       PropsSI("D", "T", 300.0, "P", 50e5, "Methane"), "kg/m3")
+report(
+    "methane density 300 K / 50 bara",
+    PropsSI("D", "T", 300.0, "P", 50e5, "Methane"),
+    "kg/m3",
+)
 
 # 2. CO2 density at 310 K, 100 bar - Span & Wagner (1996)
-report("CO2 density 310 K / 100 bara",
-       PropsSI("D", "T", 310.0, "P", 100e5, "CO2"), "kg/m3")
+report(
+    "CO2 density 310 K / 100 bara", PropsSI("D", "T", 310.0, "P", 100e5, "CO2"), "kg/m3"
+)
 
 # 3. Water normal boiling point at 1.01325 bar - IAPWS-95
-report("water saturation T at 1.01325 bara",
-       PropsSI("T", "P", 101325.0, "Q", 0.0, "Water"), "K")
+report(
+    "water saturation T at 1.01325 bara",
+    PropsSI("T", "P", 101325.0, "Q", 0.0, "Water"),
+    "K",
+)
 
 # 4. Compressor duty: methane 100 kg/hr, 300 K, 30 -> 100 bara.
 #    Isentropic enthalpy rise from CoolProp, converted to polytropic shaft work

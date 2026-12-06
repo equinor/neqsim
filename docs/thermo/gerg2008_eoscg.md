@@ -5,7 +5,7 @@ description: "Guide to NeqSim's GERG-2008 and EOS-CG Helmholtz-energy implementa
 
 NeqSim exposes implementations of the **GERG-2008** and **EOS-CG** equations of state, which are model families explicit in Helmholtz free energy. The published formulations target natural-gas and CCS (Carbon Capture and Storage) property calculations.
 
-The current `SystemGERG2008Eos` and `SystemEOSCGEos` implementations do not advertise analytical composition, pressure, or temperature fugacity derivatives. Positive finite results from the examples below prove API execution and model selection only; they do not establish custody-transfer accuracy, published-range reproduction, or fitness for a particular engineering decision. Validate the selected mixture and operating envelope against controlled reference data before use.
+`SystemGERG2008Eos` and `SystemEOSCGEos` compute fugacity coefficients and their temperature, pressure and composition derivatives analytically (`MultiFluidResidualDerivatives`; see "Fugacity derivatives" below). The systems still report `isImplementedCompositionDeriativesofFugacity() == false`, so the flash algorithms keep their derivative-free paths. Positive finite results from the examples below prove API execution and model selection only; they do not establish custody-transfer accuracy, published-range reproduction, or fitness for a particular engineering decision. Validate the selected mixture and operating envelope against controlled reference data before use.
 
 ## 1. Mathematical Framework
 
@@ -52,6 +52,21 @@ GERG-2008 is the standard reference equation for **natural gas** transport, proc
 ### Supported Components (21)
 Methane, Nitrogen, Carbon Dioxide, Ethane, Propane, Butanes, Pentanes, Hexane, Heptane, Octane, Nonane, Decane, Hydrogen, Oxygen, Carbon Monoxide, Water, Helium, Argon.
 
+### Subcooled LNG TP flash
+
+GERG-2008 checks that a density root reproduces the specified pressure on a
+positive-slope branch. If the iterative vapor trial cannot provide such a root,
+NeqSim tries the bracketed dense branch at the same pressure and still runs
+the flash stability calculation. A single-phase subcritical result is labelled
+liquid when the gas and liquid requests identify the same dense root. With
+multiphase checking enabled, each subcritical GERG fluid phase is screened
+against its pseudo-critical density. An inconsistent label changes only if
+the opposite request reproduces the solved density. See the
+[multiphase examples](../thermodynamicoperations/TPflash_algorithm.md#gerg-2008-phase-labels-after-multiphase-discovery)
+for phase fractions, label lookup and limitations.
+See the [cryogenic EOS regression cases](cryogenic_eos_validation.md) for the
+tested LNG composition, phase transition and measured density comparisons.
+
 ### Liquid density and phase envelopes
 
 GERG-2008 liquid density calculations bracket the high-density root, then use
@@ -66,10 +81,59 @@ of [Bell and Alpert (2018)](https://doi.org/10.1016/j.fluid.2018.04.026).
 The scope is the requested liquid branch. Certification of all density roots
 and global phase stability require additional calculations.
 
-Phase-envelope tracing uses bisection for its nested finite differences and
-reuses density results at identical states. The cache is isolated by model,
-thread and phase branch. Fugacity perturbations evaluate the residual Helmholtz
-energy directly at the trial composition, leaving the original phase intact.
+Density results are reused at identical states. The cache is isolated by model,
+thread and phase branch.
+
+### Fugacity derivatives
+
+The multi-fluid models have the form
+
+$$
+\alpha^r(\delta, \tau, \mathbf{x}) = \sum_i x_i\, \alpha^r_{oi}(\delta, \tau)
+  + \sum_{i<j} x_i x_j F_{ij}\, \alpha^r_{ij}(\delta, \tau), \qquad
+\delta = \rho / \rho_r(\mathbf{x}), \quad \tau = T_r(\mathbf{x}) / T
+$$
+
+so at fixed $\delta$ and $\tau$ the residual Helmholtz energy is linear in each mole fraction. The pure-fluid
+functions are the model evaluated at a pure fluid and the departure functions follow from the model at an equimolar
+binary, both at the reduced state of the mixture; the kernels return them with their analytical derivatives in
+$\delta$ and $\tau$. The reducing functions $T_r$ and $1/\rho_r$ are sums of rational pair terms and are
+differentiated in closed form. The chain rule then gives, for $F = n\alpha^r$ at constant temperature and volume,
+$\partial F/\partial n_i$, $\partial^2 F/\partial n_i \partial n_j$, $\partial^2 F/\partial n_i \partial T$ and
+$\partial^2 F/\partial n_i \partial V$ without a finite difference. From these,
+
+$$
+\ln \varphi_i = \frac{\partial F}{\partial n_i} - \ln Z, \qquad
+\bar v_i = -\frac{(\partial P/\partial n_i)_{T,V}}{(\partial P/\partial V)_{T,n}}
+$$
+
+and the temperature, pressure and mole-number derivatives of $\ln \varphi_i$ follow from the standard relations.
+This covers GERG-2008, the hydrogen and ammonia variants and EOS-CG. A component that the model has no fluid for adds
+to the mole number and the density only. The derivatives were checked against differences of the residual Helmholtz
+energy for all four kernels, and the phase-envelope Jacobian built from them agrees with finite differences to
+$10^{-9}$ in the composition block. The pressure derivative uses the gas constant of NeqSim, which differs from that
+of GERG-2008 by $1.2\times10^{-6}$.
+
+At fixed temperature, pressure, composition and density root, multiplying the phase amount by a factor
+leaves the fugacity coefficients unchanged and divides their mole-number derivatives by that factor.
+The phase rescales its cached Helmholtz Hessian when the amount changes. Each cloned phase keeps
+its own composition for determining when to refresh the cache.
+
+After a TP flash, compare each component's log fugacity coefficient with a fresh calculation
+at that phase's temperature, pressure, composition and density root. For example, an equimolar
+hydrogen/methane feed at 169.09 K and 204.51 bara gives one phase with GERG-2008
+(log coefficients 0.542043 and −1.418744, in feed order). EOS-CG predicts two phases at the same
+conditions, with hydrogen mole fractions of about 0.527 and 0.361. Use the local mole fraction
+in each reference calculation.
+
+If you read a derivative at a trial state and then restore the initial state, `init(3)` refreshes
+the component coefficients without an explicit `invalidateCache()`. The phase methods
+`getAlpha0()` and `getAlphaRes()` return snapshots of the Helmholtz derivatives from the last
+property initialization. Editing these arrays leaves both the phase and its clones unchanged.
+
+Phase envelopes use these derivatives directly. Before, the tracer differentiated fugacity coefficients numerically
+at system level, which cost $4 + 4 n_c$ re-initialisations per Newton iteration and gave a Jacobian that was off by
+up to 1 %; a natural gas envelope took seconds and could stall. It now takes a few hundredths of a second.
 
 ### Thread safety
 
@@ -103,6 +167,8 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermo.util.gerg.NeqSimGERG2008;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 public final class GergExample {
@@ -126,9 +192,125 @@ public final class GergExample {
     assert properties != null && properties.length > 0 : "GERG property vector must be populated";
 
     logger.info("GERG-2008 density: {} kg/m3", density);
+    heavyEndLumping();
+  }
+
+  /** Demonstrates a molar-mass-preserving heavy-end lump in a lean gas. */
+  private static void heavyEndLumping() {
+    SystemInterface fluid = new SystemSrkEos(288.15, 5.0); // K, bara
+    fluid.addComponent("methane", 0.90);
+    fluid.addComponent("ethane", 0.06);
+    fluid.addComponent("propane", 0.03);
+    fluid.addComponent("nitrogen", 0.008);
+    double heavy = 0.002;
+    double xDecane = (0.130 - 0.12825) / (0.14228 - 0.12825); // 130 g/mol
+    fluid.addComponent("n-nonane", heavy * (1.0 - xDecane));
+    fluid.addComponent("nC10", heavy * xDecane);
+    fluid.createDatabase(true);
+    fluid.setMixingRule("classic");
+    new ThermodynamicOperations(fluid).TPflash();
+
+    double gergDensity = fluid.getPhase("gas").getDensity_GERG2008();
+    double gergMolarMass = new NeqSimGERG2008(fluid.getPhase("gas")).getMolarMass();
+    double phaseMolarMass = fluid.getPhase("gas").getMolarMass();
+    assert Double.isFinite(gergDensity) && gergDensity > 0.0;
+    assert Math.abs(gergMolarMass - phaseMolarMass) <= 1.0e-4 * phaseMolarMass;
+    logger.info("GERG density: {} kg/m3; mapped molar mass: {} kg/mol", gergDensity, gergMolarMass);
   }
 }
 ```
+
+### Heavy hydrocarbons in the gas
+
+GERG-2008 has no components heavier than n-decane (142.28 g/mol) and was
+fitted to pipeline gas, so C6+ is the weakest part of the model. Plus
+fractions, pseudo-components and TBP fractions are therefore not described by
+their own properties. This section states what NeqSim does with them and how to
+keep the error under control.
+
+#### What NeqSim does with components that are not in the GERG list
+
+`NeqSimGERG2008.mapComposition` places each phase component in a GERG slot
+before the mole fractions are renormalised. The 21 named components (including
+`n-hexane` ... `n-nonane` and `nC10`) go to their own slot. Every other
+component is assigned by its **molar mass**:
+
+The limits below are rounded for readability; the implementation uses strict inequalities at the exact cutoffs.
+
+| Molar mass of the component [g/mol] | GERG slot used |
+|---|---|
+| 44.10 to 58.12 | n-butane |
+| 58.12 to 72.15 | i-pentane |
+| 72.15 to 86.2 | n-hexane |
+| 86.2 to 100.20 | n-heptane |
+| 100.20 to 107 | n-octane |
+| 107 to 121 | n-nonane |
+| above 121 | n-decane |
+
+Consequences to be aware of:
+
+- Mapped mole fractions are accumulated in their assigned slots and then
+  renormalised. The heavy fraction behaves thermodynamically as n-decane (or
+  the slot above), not as its true molecular size. GERG density uses `molar
+  density from GERG x molar mass of the real phase`. This preserves the
+  real-phase mass conversion, but does not establish the accuracy of the
+  molar volume, density or heat capacity. The sign and magnitude of the
+  property error depend on composition and state.
+- A component with a molar mass exactly on a boundary, or below 44.10 g/mol and
+  not named in the list, is dropped and the rest is renormalised. Use exact
+  names for light components.
+- GERG-2008 gives no warning. The mapped molar mass,
+  `new NeqSimGERG2008(phase).getMolarMass()`, can be compared with
+  `phase.getMolarMass()` to see how much the mapping changed.
+
+#### Applicability
+
+Treat GERG-2008 as valid only for gas where C6+ is a few tenths of a mole
+percent at most (the ISO 20765-2 normal range for each of n-hexane to n-decane
+is of the order 0.05 to 0.1 mol% or less; check the standard table for the
+exact limits). Outside this range, or when the gas is close to its
+hydrocarbon dew point, the equation is an extrapolation. Rich gas, condensate and
+anything that needs a C7+ characterisation should use SRK/PR (or UMR-PRU, CPA
+when water or glycol is present).
+
+#### Recommended workflow
+
+1. **Do the phase split with a model that characterises heavy ends.** Flash with
+   SRK, PR or UMR-PRU using `addTBPfraction`/`addPlusFraction`. Hydrocarbon dew
+   point, liquid dropout and the composition of the gas leaving a separator come
+   from this flash, not from GERG-2008.
+2. **Apply GERG-2008 to the gas phase only.** After separation the heavy ends in
+   the gas are small. Use `getPhase("gas").getDensity_GERG2008()` or
+   `getProperties_GERG2008()` on that phase for density, Z, speed of sound,
+   enthalpy and Joule-Thomson coefficient.
+3. **Lump the remaining heavy ends explicitly instead of relying on the mass
+   mapping.** Replace a fraction of molar mass $M$ between two GERG
+   components $M_a < M < M_b$ by a mixture of both with the same moles and
+   molar mass:
+
+   $$
+   x_b = \frac{M - M_a}{M_b - M_a}, \qquad x_a = 1 - x_b
+   $$
+
+   For a 130 g/mol fraction this gives 87.6 % n-nonane and 12.4 % n-decane. The
+   molar mass of the GERG mixture then equals that of the real gas. A
+   fraction heavier than n-decane cannot be matched with this two-component
+   balance. Keep it in the SRK/PR flash and use that characterised model for
+   properties unless a separately validated approximation is available. Do not
+   silently omit the fraction from a GERG calculation.
+4. **Check and report.** Compare the GERG molar mass with the real phase molar
+   mass and compare the GERG density with the SRK/PR density of the same phase.
+   A large difference flags a property-model discrepancy, not necessarily a
+   heavy-end effect. A small difference is not independent validation either.
+   Record the C6+ mole fraction, mapping, conditions and applicable range.
+
+The `heavyEndLumping()` method in the complete `GergExample` above demonstrates
+this procedure for a lean gas and checks the gas-phase density and molar-mass
+balance. `GergEoscgDocumentationTest` extracts, compiles and executes the example
+with assertions enabled.
+
+The regression test `NeqSimGERG2008HeavyEndsTest` covers the mapping error of an
+unlumped 130 g/mol fraction and the molar-mass match after lumping.
 
 ---
 
@@ -305,7 +487,6 @@ For a requested liquid density, EOS-CG uses the same Chebyshev refinement as
 GERG-2008, with pressure and slope evaluated by the EOS-CG kernel. A positive-
 slope crossing is a candidate density for the requested branch. The TP flash
 still determines the phase split through the fugacity and stability equations.
-The phase-envelope finite differences retain their original root refinement.
 
 For pure-component EOS-CG volume–energy flashes, the saturation-volume stability
 check requires distinct, physically ordered roots: vapor molar volume must exceed

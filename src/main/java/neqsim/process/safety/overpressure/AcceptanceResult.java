@@ -16,13 +16,20 @@ import java.io.Serializable;
  * @version 1.0
  */
 public final class AcceptanceResult implements Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1L;
 
+  /** Peak relieving pressure in bara. */
   private final double peakPressureBara;
+  /** Maximum allowable accumulated pressure in bara. */
   private final double allowableAccumulatedPressureBara;
+  /** Factor applied to MAWP to obtain the allowable pressure. */
   private final double accumulationFraction;
+  /** Whether the peak pressure meets the acceptance limit. */
   private final boolean accepted;
+  /** Allowable pressure minus peak pressure in bar. */
   private final double marginBara;
+  /** Description of the acceptance basis. */
   private final String basis;
 
   /**

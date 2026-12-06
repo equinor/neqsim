@@ -1,7 +1,8 @@
 """Extract text from TPG4230 course PDFs into a single notes file."""
+
 from __future__ import annotations
+
 import os
-import sys
 from pathlib import Path
 
 import fitz  # PyMuPDF
@@ -17,9 +18,18 @@ TARGETS = [
     ROOT / "exercises" / "p3" / "Exercise_set_03_v1.pdf",
     ROOT / "exercises" / "p3" / "Report.docx",  # will skip if not pdf
     ROOT / "exercises" / "ex2" / "Ultima Thule FD case.pdf",
-    ROOT / "exercises" / "ex2" / "Ultima_Thule_Field_Development - Excercise Introduction.pdf",
-    ROOT / "exercises" / "ex2" / "Deliverable List for Investment Projects — TPG4230 Field Development.pdf",
-    ROOT / "exercises" / "ex2" / "Technical Requirements for Offshore Process Design — TPG4230 Field Development.pdf",
+    ROOT
+    / "exercises"
+    / "ex2"
+    / "Ultima_Thule_Field_Development - Excercise Introduction.pdf",
+    ROOT
+    / "exercises"
+    / "ex2"
+    / "Deliverable List for Investment Projects — TPG4230 Field Development.pdf",
+    ROOT
+    / "exercises"
+    / "ex2"
+    / "Technical Requirements for Offshore Process Design — TPG4230 Field Development.pdf",
     ROOT / "Abbreviations and Acronyms_.pdf",
 ]
 
@@ -44,7 +54,9 @@ def extract(p: Path) -> str:
 
 
 def main() -> None:
-    out = Path("neqsim-paperlab/books/tpg4230_field_development_and_operations_2026/_course_pdf_extract.md")
+    out = Path(
+        "neqsim-paperlab/books/tpg4230_field_development_and_operations_2026/_course_pdf_extract.md"
+    )
     parts = []
     for t in TARGETS:
         print("reading:", t.name)

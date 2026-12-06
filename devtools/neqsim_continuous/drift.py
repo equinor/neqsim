@@ -17,11 +17,19 @@ import json
 import math
 import os
 
-DEFAULTS = {"lambda": 0.2, "L": 3.5, "k": 0.5, "h": 6.0, "warmup": 30, "confirm": 2,
-            "min_sigma": 0.0, "recover": None}
+DEFAULTS = {
+    "lambda": 0.2,
+    "L": 3.5,
+    "k": 0.5,
+    "h": 6.0,
+    "warmup": 30,
+    "confirm": 2,
+    "min_sigma": 0.0,
+    "recover": None,
+}
 
 
-class DriftMonitor(object):
+class DriftMonitor:
     """Drift monitor for many named scalar signals; state is JSON-serialisable."""
 
     def __init__(self, settings=None, state=None):
@@ -52,8 +60,18 @@ class DriftMonitor(object):
 
     def update(self, name, value):
         """Feed one value; return a status dict with ``new_alarm`` on the first alarm."""
-        s = self.state.setdefault(name, {"n": 0, "mean": 0.0, "m2": 0.0, "z": None,
-                                        "cusum_pos": 0.0, "cusum_neg": 0.0, "alarm": False})
+        s = self.state.setdefault(
+            name,
+            {
+                "n": 0,
+                "mean": 0.0,
+                "m2": 0.0,
+                "z": None,
+                "cusum_pos": 0.0,
+                "cusum_neg": 0.0,
+                "alarm": False,
+            },
+        )
         s.setdefault("streak", 0)
         s.setdefault("in_control_streak", 0)
         s.setdefault("alarms", 0)
@@ -65,9 +83,17 @@ class DriftMonitor(object):
             delta = value - s["mean"]
             s["mean"] += delta / s["n"]
             s["m2"] += delta * (value - s["mean"])
-            return {"name": name, "value": value, "phase": "warmup", "alarm": False,
-                    "new_alarm": False}
-        sigma = max(math.sqrt(s["m2"] / max(s["n"] - 1, 1)), float(cfg["min_sigma"])) or 1e-12
+            return {
+                "name": name,
+                "value": value,
+                "phase": "warmup",
+                "alarm": False,
+                "new_alarm": False,
+            }
+        sigma = (
+            max(math.sqrt(s["m2"] / max(s["n"] - 1, 1)), float(cfg["min_sigma"]))
+            or 1e-12
+        )
         lam = float(cfg["lambda"])
         previous = s["mean"] if s["z"] is None else s["z"]
         s["z"] = lam * value + (1 - lam) * previous
@@ -89,15 +115,30 @@ class DriftMonitor(object):
         if new_alarm:
             s["alarms"] += 1
         recover_after = cfg.get("recover")
-        recover_after = int(cfg["confirm"]) if recover_after is None else int(recover_after)
-        recovered = bool(s["alarm"] and not alarm and s["in_control_streak"] >= max(recover_after, 1))
-        status = {"name": name, "value": value, "phase": "monitor", "baseline_mean": s["mean"],
-                  "baseline_std": sigma, "ewma": s["z"], "ewma_limit": limit,
-                  "cusum_pos": s["cusum_pos"], "cusum_neg": s["cusum_neg"],
-                  "ewma_alarm": ewma_alarm, "cusum_alarm": cusum_alarm,
-                  "direction": "up" if value > s["mean"] else "down",
-                  "alarm": s["alarm"] and not recovered, "new_alarm": new_alarm,
-                  "recovered": recovered, "alarms_total": s["alarms"]}
+        recover_after = (
+            int(cfg["confirm"]) if recover_after is None else int(recover_after)
+        )
+        recovered = bool(
+            s["alarm"] and not alarm and s["in_control_streak"] >= max(recover_after, 1)
+        )
+        status = {
+            "name": name,
+            "value": value,
+            "phase": "monitor",
+            "baseline_mean": s["mean"],
+            "baseline_std": sigma,
+            "ewma": s["z"],
+            "ewma_limit": limit,
+            "cusum_pos": s["cusum_pos"],
+            "cusum_neg": s["cusum_neg"],
+            "ewma_alarm": ewma_alarm,
+            "cusum_alarm": cusum_alarm,
+            "direction": "up" if value > s["mean"] else "down",
+            "alarm": s["alarm"] and not recovered,
+            "new_alarm": new_alarm,
+            "recovered": recovered,
+            "alarms_total": s["alarms"],
+        }
         if recovered:
             self.reset(name)
         return status
@@ -106,5 +147,13 @@ class DriftMonitor(object):
         """Restart the charts of a signal from its baseline (keeps the baseline and alarm count)."""
         s = self.state.get(name)
         if s:
-            s.update({"z": None, "cusum_pos": 0.0, "cusum_neg": 0.0, "alarm": False, "streak": 0,
-                      "in_control_streak": 0})
+            s.update(
+                {
+                    "z": None,
+                    "cusum_pos": 0.0,
+                    "cusum_neg": 0.0,
+                    "alarm": False,
+                    "streak": 0,
+                    "in_control_streak": 0,
+                }
+            )

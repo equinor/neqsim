@@ -499,14 +499,85 @@ split radii, radial conductance, node temperatures, total wall energy and enviro
 transactions. This is a two-node finite-volume screening model, not a converged radial mesh or an
 independent wall-temperature qualification.
 
+For a bare pipe in steady ambient forced crossflow, the same two-node wall can predict both the
+internal gas film and the external crossflow film:
+
+```java
+RealGasPipeDecompression.WallThermalBoundary ambientWall =
+    RealGasPipeDecompression.WallThermalBoundary
+        .cylindricalTwoNodeWallWithPredictiveGasAndAmbientFilms(
+            0.15, 0.01, 7850.0, 500.0, 45.0,
+            1.177, 5.0, 1.846e-5, 0.0263, 1007.0,
+            300.0, 330.0, 300.0);
+// Wall geometry/material, then ambient density (kg/m3), normal velocity (m/s),
+// viscosity (Pa s), conductivity (W/(m K)), cp (J/(kg K)),
+// property-evaluation temperature, initial wall temperature and bulk ambient temperature (K).
+```
+
+The external film uses the Churchill--Bernstein circular-cylinder correlation
+(DOI `10.1115/1.3450685`) with explicit fixed properties:
+
+$$Re_D=\frac{\rho_e u_e D_o}{\mu_e},\qquad Pr_e=\frac{c_{p,e}\mu_e}{k_e}$$
+
+$$Nu_D=0.3+\frac{0.62Re_D^{1/2}Pr_e^{1/3}}{[1+(0.4/Pr_e)^{2/3}]^{1/4}}\left[1+\left(\frac{Re_D}{282000}\right)^{5/8}\right]^{4/5}$$
+
+$$h_o=\frac{Nu_D k_e}{D_o}$$
+
+The implementation fails closed unless $Re_DPr_e\geq0.2$, $Re_D\leq10^7$ and
+$0.2\leq Pr_e\leq1000$. Properties are not silently estimated: the caller supplies them at a
+declared evaluation temperature, which is retained with velocity, dimensionless groups, correlation
+identity and predicted outer-area coefficient in frame provenance. The coefficient remains fixed
+during a transient; the instantaneous heat rate still follows the live outer-wall temperature.
+This boundary excludes natural convection, radiation, insulation, axial wind, fire, soil, seawater
+and temperature-dependent external properties. It is correlation implementation and conservation
+evidence, not independent ambient thermal qualification.
+
+For still ambient fluid around a horizontal bare pipe, a separate factory evaluates natural
+convection from each axial cell's live outer-wall temperature:
+
+```java
+RealGasPipeDecompression.WallThermalBoundary naturalWall =
+    RealGasPipeDecompression.WallThermalBoundary
+        .cylindricalTwoNodeWallWithPredictiveGasAndNaturalConvection(
+            0.15, 0.01, 7850.0, 500.0, 45.0,
+            1.177, 1.846e-5, 0.0263, 1007.0, 1.0 / 300.0,
+            300.0, 330.0, 300.0);
+// Wall geometry/material, then ambient density (kg/m3), viscosity (Pa s),
+// conductivity (W/(m K)), cp (J/(kg K)), volumetric expansion (1/K),
+// property-evaluation temperature, initial wall temperature and bulk ambient temperature (K).
+```
+
+The shared Churchill--Chu horizontal-cylinder implementation uses fixed explicit properties:
+
+$$Pr_e=\frac{c_{p,e}\mu_e}{k_e},\qquad
+Ra_D=\frac{g\beta_e|T_2-T_e|D_o^3}{\nu_e\alpha_e}$$
+
+$$Nu_D=\left[0.60+\frac{0.387Ra_D^{1/6}}
+{[1+(0.559/Pr_e)^{9/16}]^{8/27}}\right]^2,
+\qquad h_o=\frac{Nu_Dk_e}{D_o}$$
+
+The implementation fails closed unless $0.2\leq Pr_e\leq1000$ and $Ra_D\leq10^{12}$.
+The property basis is immutable, while $Ra_D$, $Nu_D$ and $h_o$ are recomputed during every
+conservative substep from the live outer-wall temperature. Frames retain the explicit SI inputs and
+current coefficient/dimensionless-number ranges. This is a bare horizontal cylinder with quiescent
+bulk ambient fluid; mixed/forced convection, radiation and temperature-dependent properties are not
+combined by this factory. Its algebra, conservation and refinement evidence do not constitute
+independent ambient-heat-transfer qualification.
+
+Adiabatic and massless fixed-boundary modes allocate no wall-temperature nodes. Their post-step
+heat-rate reporting stays on the gas-boundary path and does not read capacitive wall state.
+
 This adds finite upstream storage, pressure feedback and optional distributed constant-$U$ wall
 heat exchange or a finite-capacitance wall. The cylindrical adapters derive capacity and area
 conversion from caller-supplied geometry/material properties; the two-node option additionally
-resolves one conservative radial temperature gradient. Neither predicts film coefficients,
-material properties, external temperature, fire/ambient/soil/seawater heat transfer, higher-order
-radial conduction, vessel nozzle loss, internal vessel waves, phase separation, wall elasticity, a
-second rupture end, non-equilibrium multiphase transport, solids, or qualification. The vessel and
-every pipe cell must remain one equilibrium gas phase; otherwise the whole caller step fails closed.
+resolves one conservative radial temperature gradient. The opt-in internal smooth-tube and ambient
+forced-crossflow or natural-convection correlations predict bounded films from explicit properties;
+other paths retain
+prescribed coefficients. No boundary predicts material properties, external temperature, natural
+radiation, insulation, fire, soil/seawater transfer, higher-order radial conduction,
+vessel nozzle loss, internal vessel waves, phase separation, wall elasticity, a second rupture end,
+non-equilibrium multiphase transport, solids, or qualification. The vessel and every pipe cell must
+remain one equilibrium gas phase; otherwise the whole caller step fails closed.
 
 Compatibility frames carry `releaseBasis=COUPLED_RIGID_ADIABATIC_GAS_INVENTORY`.
 Explicit phase-selected frames carry
@@ -625,3 +696,5 @@ flow physics and experimental qualification remain separate work in
 The numerical limit of the selected release model still applies. No facility qualification
 or independent safety/domain review is implied.
 \n### Receiving-pressure event provenance\n\n`inventoryPressureEquilibrationEvent` records whether the last successful transient call landed on the no-flow boundary. `inventoryReleaseDurationS` is the physical discharge duration within that caller timestep. Event trials use the same EOS, component removal and enthalpy balance as ordinary substeps; failed event location commits no state.\n
+
+

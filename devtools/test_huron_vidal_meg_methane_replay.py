@@ -1,17 +1,23 @@
 """Qualify fail-closed admission to the staged binary diagnostic, not physical accuracy."""
+
 import csv
 import hashlib
 import importlib.util
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
-FIXTURE = Path(__file__).resolve().parents[1] / "src/test/resources/neqsim/thermo/mixingrule/hv-meg-methane"
-spec = importlib.util.spec_from_file_location("meg_methane_replay", FIXTURE / "reproduce_reference.py")
+FIXTURE = (
+    Path(__file__).resolve().parents[1]
+    / "src/test/resources/neqsim/thermo/mixingrule/hv-meg-methane"
+)
+spec = importlib.util.spec_from_file_location(
+    "meg_methane_replay", FIXTURE / "reproduce_reference.py"
+)
 REPLAY = importlib.util.module_from_spec(spec)
 with patch.object(sys, "path", [str(FIXTURE)] + sys.path):
     spec.loader.exec_module(REPLAY)
@@ -24,14 +30,20 @@ class ReplayAdmissionTest(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
-        for name in ("binary_solver.py", "reproduce_reference.py", "declared-input-reference.csv"):
+        for name in (
+            "binary_solver.py",
+            "reproduce_reference.py",
+            "declared-input-reference.csv",
+        ):
             shutil.copyfile(FIXTURE / name, self.root / name)
         with (self.root / "declared-input-reference.csv").open(newline="") as stream:
             self.rows = list(csv.reader(stream))
 
     def write(self):
         """Write one deliberately corrupted copy; repository inputs remain read-only."""
-        with (self.root / "declared-input-reference.csv").open("w", newline="") as stream:
+        with (self.root / "declared-input-reference.csv").open(
+            "w", newline=""
+        ) as stream:
             csv.writer(stream).writerows(self.rows)
         return self.root / "declared-input-reference.csv"
 
@@ -65,8 +77,12 @@ class ReplayAdmissionTest(unittest.TestCase):
                 REPLAY.read_references(self.write())
 
     def test_schema_preserves_direction_units_and_alpha(self):
-        for column, value in ((0, "T_C"), (1, "P_MPa"), (2, "observed_y_MEG"),
-                              (4, "independent_x_CH4_Soave")):
+        for column, value in (
+            (0, "T_C"),
+            (1, "P_MPa"),
+            (2, "observed_y_MEG"),
+            (4, "independent_x_CH4_Soave"),
+        ):
             previous = self.rows[0][column]
             self.rows[0][column] = value
             with self.assertRaisesRegex(ValueError, "header"):
@@ -106,36 +122,57 @@ class ReplayAdmissionTest(unittest.TestCase):
         self.addCleanup(lambda: output.unlink(missing_ok=True))
         for flags in ([], ["-O"]):
             output.write_text("prior evidence\n")
-            result = subprocess.run([sys.executable] + flags + [str(self.root / "reproduce_reference.py"),
-                                    "--output", str(output)], capture_output=True, text=True)
+            result = subprocess.run(
+                [sys.executable]
+                + flags
+                + [str(self.root / "reproduce_reference.py"), "--output", str(output)],
+                capture_output=True,
+                text=True,
+            )
             self.assertNotEqual(0, result.returncode)
             self.assertIn("nonfinite", result.stderr)
             self.assertEqual("prior evidence\n", output.read_text())
 
     def test_cli_protects_read_only_fixture(self):
         before = (self.root / "declared-input-reference.csv").read_bytes()
-        result = subprocess.run([sys.executable, str(self.root / "reproduce_reference.py"), "--output",
-                                 str(self.root / "declared-input-reference.csv")], capture_output=True, text=True)
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(self.root / "reproduce_reference.py"),
+                "--output",
+                str(self.root / "declared-input-reference.csv"),
+            ],
+            capture_output=True,
+            text=True,
+        )
         self.assertNotEqual(0, result.returncode)
         self.assertIn("read-only fixture", result.stderr)
-        self.assertEqual(before, (self.root / "declared-input-reference.csv").read_bytes())
+        self.assertEqual(
+            before, (self.root / "declared-input-reference.csv").read_bytes()
+        )
 
     def test_nonfinite_or_invalid_solver_output_never_writes_a_report(self):
         output = self.root / "mock-report.json"
         methane = REPLAY.read_references(FIXTURE / "declared-input-reference.csv")[0][4]
-        cases = [([float("nan"), methane], 0.0, "endpoint"),
-                 ([.001, float("inf")], 0.0, "endpoint"),
-                 ([0.0, methane], 0.0, "endpoint"),
-                 ([.001, .01], float("nan"), "residual"),
-                 ([.001, .01], float("inf"), "residual"),
-                 ([.001, .01], -1.0, "residual"),
-                 ([.001, .01], 1e-5, "residual")]
+        cases = [
+            ([float("nan"), methane], 0.0, "endpoint"),
+            ([0.001, float("inf")], 0.0, "endpoint"),
+            ([0.0, methane], 0.0, "endpoint"),
+            ([0.001, 0.01], float("nan"), "residual"),
+            ([0.001, 0.01], float("inf"), "residual"),
+            ([0.001, 0.01], -1.0, "residual"),
+            ([0.001, 0.01], 1e-5, "residual"),
+        ]
         for state, residual, message in cases:
             with self.subTest(state=state, residual=residual):
-                with patch.object(sys, "argv", ["replay", "--output", str(output)]), patch.object(
-                        REPLAY.solver, "solve", return_value=(state, residual, 1)):
-                    with self.assertRaisesRegex(ValueError, message):
-                        REPLAY.main()
+                with patch.object(
+                    sys, "argv", ["replay", "--output", str(output)]
+                ), patch.object(
+                    REPLAY.solver, "solve", return_value=(state, residual, 1)
+                ), self.assertRaisesRegex(
+                    ValueError, message
+                ):
+                    REPLAY.main()
                 self.assertFalse(output.exists())
 
     def test_valid_cli_preserves_both_alpha_endpoint_reports(self):
@@ -143,11 +180,19 @@ class ReplayAdmissionTest(unittest.TestCase):
         self.addCleanup(lambda: output.unlink(missing_ok=True))
         fingerprints = []
         for flags in ([], ["-O"]):
-            subprocess.run([sys.executable] + flags + [str(self.root / "reproduce_reference.py"),
-                           "--output", str(output)], check=True, capture_output=True, text=True)
+            subprocess.run(
+                [sys.executable]
+                + flags
+                + [str(self.root / "reproduce_reference.py"), "--output", str(output)],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
             fingerprints.append(hashlib.sha256(output.read_bytes()).hexdigest())
-        self.assertEqual(["86b3d91ed8874477c60ddbe31c0efd607f841c8a5f874355cf1391d5d96b28a7"] * 2,
-                         fingerprints)
+        self.assertEqual(
+            ["86b3d91ed8874477c60ddbe31c0efd607f841c8a5f874355cf1391d5d96b28a7"] * 2,
+            fingerprints,
+        )
 
 
 if __name__ == "__main__":

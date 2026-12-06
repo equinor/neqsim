@@ -29,9 +29,13 @@ IMPROVEMENT_M = 1.0e-9
 def optimization_settings(study):
     """Return the effective optimisation settings of a normalized study."""
     supplied = study.get("options", {}).get("optimize") or {}
-    return {"enabled": bool(supplied.get("enabled", False)),
-            "max_passes": int(supplied.get("max_passes", DEFAULT_MAX_PASSES)),
-            "max_evaluations": int(supplied.get("max_evaluations", DEFAULT_MAX_EVALUATIONS))}
+    return {
+        "enabled": bool(supplied.get("enabled", False)),
+        "max_passes": int(supplied.get("max_passes", DEFAULT_MAX_PASSES)),
+        "max_evaluations": int(
+            supplied.get("max_evaluations", DEFAULT_MAX_EVALUATIONS)
+        ),
+    }
 
 
 def connection_weight(connection):
@@ -56,10 +60,15 @@ def weighted_connection_length(study, placed, equipment, decks):
     Connections with an unplaced end are left out, exactly as in the reported
     connection proxy, so a partial layout is never credited with a shorter total.
     """
-    centres = {tag: _centre(equipment[tag], placement, decks[placement["deck"]])
-               for tag, placement in placed.items()}
-    return sum(connection_weight(c) * _manhattan(centres[c["from_tag"]], centres[c["to_tag"]])
-               for c in study["connections"] if c["from_tag"] in centres and c["to_tag"] in centres)
+    centres = {
+        tag: _centre(equipment[tag], placement, decks[placement["deck"]])
+        for tag, placement in placed.items()
+    }
+    return sum(
+        connection_weight(c) * _manhattan(centres[c["from_tag"]], centres[c["to_tag"]])
+        for c in study["connections"]
+        if c["from_tag"] in centres and c["to_tag"] in centres
+    )
 
 
 def lower_bound(study, equipment, decks):
@@ -74,7 +83,10 @@ def lower_bound(study, equipment, decks):
     """
     total = 0.0
     for connection in study["connections"]:
-        first, second = equipment[connection["from_tag"]], equipment[connection["to_tag"]]
+        first, second = (
+            equipment[connection["from_tag"]],
+            equipment[connection["to_tag"]],
+        )
         if first["tag"] == second["tag"]:
             continue
 
@@ -112,21 +124,31 @@ def optimize_placements(study, placements, candidates, candidate_valid, settings
         if first in links and second in links and first != second:
             links[first].append((second, connection_weight(connection)))
             links[second].append((first, connection_weight(connection)))
-    movable = sorted((tag for tag in placed if equipment[tag].get("fixed") is None and links[tag]),
-                     key=lambda tag: (-sum(weight for _other, weight in links[tag]), tag))
-    centres = {tag: _centre(equipment[tag], placed[tag], decks[placed[tag]["deck"]]) for tag in placed}
+    movable = sorted(
+        (tag for tag in placed if equipment[tag].get("fixed") is None and links[tag]),
+        key=lambda tag: (-sum(weight for _other, weight in links[tag]), tag),
+    )
+    centres = {
+        tag: _centre(equipment[tag], placed[tag], decks[placed[tag]["deck"]])
+        for tag in placed
+    }
 
     def cost(tag, centre, ignore=None):
         """Weighted distance from one item to everything it is connected to."""
-        return sum(weight * _manhattan(centre, centres[other])
-                   for other, weight in links[tag] if other != ignore)
+        return sum(
+            weight * _manhattan(centre, centres[other])
+            for other, weight in links[tag]
+            if other != ignore
+        )
 
     # Blocks of free items that are connected to each other: each item with its free
     # neighbours, and each whole connected component of free items.
     free = set(movable)
     groups = []
     for tag in movable:
-        star = frozenset([tag] + [other for other, _weight in links[tag] if other in free])
+        star = frozenset(
+            [tag] + [other for other, _weight in links[tag] if other in free]
+        )
         component, frontier = {tag}, [tag]
         while frontier:
             for other, _weight in links[frontier.pop()]:
@@ -143,8 +165,10 @@ def optimize_placements(study, placements, candidates, candidate_valid, settings
         """Every grid placement of an item with its centre, computed once."""
         if tag not in grid_cache:
             item = equipment[tag]
-            grid_cache[tag] = [(candidate, _centre(item, candidate, decks[candidate["deck"]]))
-                               for candidate in candidates(item)]
+            grid_cache[tag] = [
+                (candidate, _centre(item, candidate, decks[candidate["deck"]]))
+                for candidate in candidates(item)
+            ]
         return grid_cache[tag]
 
     evaluations = moves = passes = 0
@@ -155,9 +179,16 @@ def optimize_placements(study, placements, candidates, candidate_valid, settings
         improved = False
         for tag in movable:
             current = cost(tag, centres[tag])
-            others = {other: placement for other, placement in placed.items() if other != tag}
-            better = sorted(((cost(tag, centre), index) for index, (_candidate, centre) in enumerate(grid(tag))
-                             if cost(tag, centre) < current - IMPROVEMENT_M))
+            others = {
+                other: placement for other, placement in placed.items() if other != tag
+            }
+            better = sorted(
+                (
+                    (cost(tag, centre), index)
+                    for index, (_candidate, centre) in enumerate(grid(tag))
+                    if cost(tag, centre) < current - IMPROVEMENT_M
+                )
+            )
             for _value, index in better:
                 if evaluations >= settings["max_evaluations"]:
                     limit_reached = True
@@ -175,30 +206,65 @@ def optimize_placements(study, placements, candidates, candidate_valid, settings
         for index, first in enumerate(movable):
             if limit_reached:
                 break
-            for second in movable[index + 1:]:
+            for second in movable[index + 1 :]:
                 if limit_reached:
                     break
-                before = cost(first, centres[first], second) + cost(second, centres[second], first)
-                pair_weight = sum(weight for other, weight in links[first] if other == second)
+                before = cost(first, centres[first], second) + cost(
+                    second, centres[second], first
+                )
+                pair_weight = sum(
+                    weight for other, weight in links[first] if other == second
+                )
                 before += pair_weight * _manhattan(centres[first], centres[second])
-                rest = {tag: placement for tag, placement in placed.items() if tag not in (first, second)}
+                rest = {
+                    tag: placement
+                    for tag, placement in placed.items()
+                    if tag not in (first, second)
+                }
                 best = None
                 for rotation_first in equipment[first]["rotations_deg"]:
                     for rotation_second in equipment[second]["rotations_deg"]:
-                        new_first = dict(placed[second], tag=first, rotation_deg=rotation_first)
-                        new_second = dict(placed[first], tag=second, rotation_deg=rotation_second)
-                        if (new_first["deck"] not in equipment[first]["allowed_decks"]
-                                or new_second["deck"] not in equipment[second]["allowed_decks"]):
+                        new_first = dict(
+                            placed[second], tag=first, rotation_deg=rotation_first
+                        )
+                        new_second = dict(
+                            placed[first], tag=second, rotation_deg=rotation_second
+                        )
+                        if (
+                            new_first["deck"] not in equipment[first]["allowed_decks"]
+                            or new_second["deck"]
+                            not in equipment[second]["allowed_decks"]
+                        ):
                             continue
-                        centre_first = _centre(equipment[first], new_first, decks[new_first["deck"]])
-                        centre_second = _centre(equipment[second], new_second, decks[new_second["deck"]])
-                        after = (sum(weight * _manhattan(centre_first, centres[other])
-                                     for other, weight in links[first] if other != second)
-                                 + sum(weight * _manhattan(centre_second, centres[other])
-                                       for other, weight in links[second] if other != first)
-                                 + pair_weight * _manhattan(centre_first, centre_second))
-                        if after < before - IMPROVEMENT_M and (best is None or after < best[0]):
-                            best = (after, new_first, new_second, centre_first, centre_second)
+                        centre_first = _centre(
+                            equipment[first], new_first, decks[new_first["deck"]]
+                        )
+                        centre_second = _centre(
+                            equipment[second], new_second, decks[new_second["deck"]]
+                        )
+                        after = (
+                            sum(
+                                weight * _manhattan(centre_first, centres[other])
+                                for other, weight in links[first]
+                                if other != second
+                            )
+                            + sum(
+                                weight * _manhattan(centre_second, centres[other])
+                                for other, weight in links[second]
+                                if other != first
+                            )
+                            + pair_weight * _manhattan(centre_first, centre_second)
+                        )
+                        if after < before - IMPROVEMENT_M and (
+                            best is None or after < best[0]
+                        ):
+                            best = (
+                                after,
+                                new_first,
+                                new_second,
+                                centre_first,
+                                centre_second,
+                            )
                 if best is None:
                     continue
                 if evaluations >= settings["max_evaluations"]:
@@ -206,8 +272,11 @@ def optimize_placements(study, placements, candidates, candidate_valid, settings
                     break
                 evaluations += 1
                 _after, new_first, new_second, centre_first, centre_second = best
-                if (candidate_valid(equipment[first], new_first, rest)
-                        and candidate_valid(equipment[second], new_second, dict(rest, **{first: new_first}))):
+                if candidate_valid(
+                    equipment[first], new_first, rest
+                ) and candidate_valid(
+                    equipment[second], new_second, dict(rest, **{first: new_first})
+                ):
                     placed[first], placed[second] = new_first, new_second
                     centres[first], centres[second] = centre_first, centre_second
                     moves += 1
@@ -218,29 +287,54 @@ def optimize_placements(study, placements, candidates, candidate_valid, settings
             if limit_reached:
                 break
             members = sorted(group)
-            rest = {tag: placement for tag, placement in placed.items() if tag not in group}
-            external = [(tag, other, weight) for tag in members for other, weight in links[tag]
-                        if other not in group]
+            rest = {
+                tag: placement for tag, placement in placed.items() if tag not in group
+            }
+            external = [
+                (tag, other, weight)
+                for tag in members
+                for other, weight in links[tag]
+                if other not in group
+            ]
             if not external:
                 continue
             deck = decks[placed[members[0]]["deck"]]
             if any(placed[tag]["deck"] != deck["id"] for tag in members):
                 continue
-            spans = [equipment_bounds(equipment[tag], placed[tag], deck) for tag in members]
+            spans = [
+                equipment_bounds(equipment[tag], placed[tag], deck) for tag in members
+            ]
             low_x, low_y = min(b[0] for b in spans), min(b[1] for b in spans)
             high_x, high_y = max(b[3] for b in spans), max(b[4] for b in spans)
             step = study["options"]["grid_m"]
             shifts = []
-            current = sum(weight * _manhattan(centres[tag], centres[other]) for tag, other, weight in external)
-            for i in range(-int(math.floor(low_x / step + 1.0e-9)),
-                           int(math.floor((deck["width_m"] - high_x) / step + 1.0e-9)) + 1):
-                for j in range(-int(math.floor(low_y / step + 1.0e-9)),
-                               int(math.floor((deck["depth_m"] - high_y) / step + 1.0e-9)) + 1):
+            current = sum(
+                weight * _manhattan(centres[tag], centres[other])
+                for tag, other, weight in external
+            )
+            for i in range(
+                -int(math.floor(low_x / step + 1.0e-9)),
+                int(math.floor((deck["width_m"] - high_x) / step + 1.0e-9)) + 1,
+            ):
+                for j in range(
+                    -int(math.floor(low_y / step + 1.0e-9)),
+                    int(math.floor((deck["depth_m"] - high_y) / step + 1.0e-9)) + 1,
+                ):
                     if i == 0 and j == 0:
                         continue
                     dx, dy = i * step, j * step
-                    value = sum(weight * _manhattan([centres[tag][0] + dx, centres[tag][1] + dy, centres[tag][2]],
-                                                    centres[other]) for tag, other, weight in external)
+                    value = sum(
+                        weight
+                        * _manhattan(
+                            [
+                                centres[tag][0] + dx,
+                                centres[tag][1] + dy,
+                                centres[tag][2],
+                            ],
+                            centres[other],
+                        )
+                        for tag, other, weight in external
+                    )
                     if value < current - IMPROVEMENT_M:
                         shifts.append((value, abs(i) + abs(j), i, j))
             for _value, _size, i, j in sorted(shifts):
@@ -251,16 +345,23 @@ def optimize_placements(study, placements, candidates, candidate_valid, settings
                 moved = {}
                 valid = True
                 for tag in members:
-                    candidate = dict(placed[tag], x_m=round(placed[tag]["x_m"] + i * step, 10),
-                                     y_m=round(placed[tag]["y_m"] + j * step, 10))
-                    if not candidate_valid(equipment[tag], candidate, dict(rest, **moved)):
+                    candidate = dict(
+                        placed[tag],
+                        x_m=round(placed[tag]["x_m"] + i * step, 10),
+                        y_m=round(placed[tag]["y_m"] + j * step, 10),
+                    )
+                    if not candidate_valid(
+                        equipment[tag], candidate, dict(rest, **moved)
+                    ):
                         valid = False
                         break
                     moved[tag] = candidate
                 if valid:
                     for tag, candidate in moved.items():
                         placed[tag] = candidate
-                        centres[tag] = _centre(equipment[tag], candidate, decks[candidate["deck"]])
+                        centres[tag] = _centre(
+                            equipment[tag], candidate, decks[candidate["deck"]]
+                        )
                     moves += 1
                     improved = True
                     break
@@ -276,16 +377,27 @@ def optimize_placements(study, placements, candidates, candidate_valid, settings
         "method": METHOD,
         "objective": OBJECTIVE,
         "status": "IMPROVED" if final < initial - IMPROVEMENT_M else "NO_IMPROVEMENT",
-        "stopped_by": "SEARCH_LIMIT" if limit_reached else "LOCAL_OPTIMUM" if local_optimum else "PASS_LIMIT",
+        "stopped_by": (
+            "SEARCH_LIMIT"
+            if limit_reached
+            else "LOCAL_OPTIMUM" if local_optimum else "PASS_LIMIT"
+        ),
         "objective_initial_m": round(initial, 6),
         "objective_final_m": round(final, 6),
-        "reduction_percent": round(100.0 * (initial - final) / initial, 3) if initial > 0 else 0.0,
+        "reduction_percent": (
+            round(100.0 * (initial - final) / initial, 3) if initial > 0 else 0.0
+        ),
         "lower_bound_m": round(bound, 6),
-        "gap_to_lower_bound_percent": (round(100.0 * (final - bound) / final, 3) if final > 0 else 0.0),
+        "gap_to_lower_bound_percent": (
+            round(100.0 * (final - bound) / final, 3) if final > 0 else 0.0
+        ),
         "moves_accepted": moves,
         "candidates_evaluated": evaluations,
         "passes": passes,
-        "settings": {"max_passes": settings["max_passes"], "max_evaluations": settings["max_evaluations"]},
+        "settings": {
+            "max_passes": settings["max_passes"],
+            "max_evaluations": settings["max_evaluations"],
+        },
         "local_optimum": local_optimum,
         "optimality_proven": False,
     }

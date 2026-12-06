@@ -9,8 +9,8 @@ overwritten: exact bytes are reused and mismatches fail closed.
 import argparse
 import hashlib
 import os
-from pathlib import Path
 import tempfile
+from pathlib import Path
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
@@ -19,7 +19,6 @@ from benchmark_qualification import (
     load_catalog,
     verify_mechanism,
 )
-
 
 DOWNLOAD_BLOCK_BYTES = 1024 * 1024
 USER_AGENT = "NeqSim-combustion-qualification/1.0"

@@ -1,10 +1,9 @@
 """Protect the three independent heavy-fraction cookbook recipes."""
 
 import ast
-from pathlib import Path
 import re
 import unittest
-
+from pathlib import Path
 
 PAGE = Path(__file__).parent / "cookbook/thermodynamics-recipes.md"
 
@@ -22,10 +21,11 @@ class ThermodynamicsCookbookCharacterizationTest(unittest.TestCase):
     def test_oil_initializes_mixing_after_characterization(self):
         code = recipe("### Create Oil with a Characterized Plus Fraction")
         ast.parse(code)
-        self.assertLess(code.index("characterisePlusFraction()"),
-                        code.index('setMixingRule("classic")'))
-        self.assertLess(code.index('setMixingRule("classic")'),
-                        code.index("TPflash()"))
+        self.assertLess(
+            code.index("characterisePlusFraction()"),
+            code.index('setMixingRule("classic")'),
+        )
+        self.assertLess(code.index('setMixingRule("classic")'), code.index("TPflash()"))
         self.assertIn("setNumberOfPseudoComponents(12)", code)
         self.assertIn('addPlusFraction("C7", 32.5, 0.220, 0.82)', code)
         self.assertIn("assert fluid.getNumberOfComponents() == 20", code)
@@ -34,13 +34,17 @@ class ThermodynamicsCookbookCharacterizationTest(unittest.TestCase):
     def test_closures_use_independent_fluids(self):
         code = recipe("#### Choosing the closure correlation")
         tree = ast.parse(code)
-        assigned = {node.targets[0].id for node in tree.body
-                    if isinstance(node, ast.Assign)
-                    and isinstance(node.targets[0], ast.Name)}
+        assigned = {
+            node.targets[0].id
+            for node in tree.body
+            if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
+        }
         required = {"default_fluid", "rd1980_fluid"}
         self.assertEqual(required, required & assigned)
         self.assertEqual(2, code.count("SystemPrEos(333.15, 20.0)"))
-        self.assertIn('default_fluid.addTBPfraction_Sg_Tb("C10", 1.0, 0.734, 447.3)', code)
+        self.assertIn(
+            'default_fluid.addTBPfraction_Sg_Tb("C10", 1.0, 0.734, 447.3)', code
+        )
         self.assertIn('"C10", 1.0, 0.734, 447.3, TbpClosure.RIAZI_DAUBERT_1980', code)
         self.assertNotRegex(code, r"(?m)^fluid\.")
 
@@ -49,7 +53,9 @@ class ThermodynamicsCookbookCharacterizationTest(unittest.TestCase):
         ast.parse(code)
         self.assertIn("from neqsim import jneqsim", code)
         self.assertIn("fluid = jneqsim.thermo.system.SystemPrEos(333.15, 20.0)", code)
-        self.assertIn('fluid.addTBPfraction_Tb_Pna("cut1", 1.0, 450.0, 0.60, 0.25, 0.15)', code)
+        self.assertIn(
+            'fluid.addTBPfraction_Tb_Pna("cut1", 1.0, 450.0, 0.60, 0.25, 0.15)', code
+        )
         self.assertIn("assert fluid.getNumberOfComponents() == 1", code)
         self.assertIn('fluid.setMixingRule("classic")', code)
 

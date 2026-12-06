@@ -1,8 +1,7 @@
 """Contracts for the primary-source aqueous H2S/O2 kinetics guide."""
 
-from pathlib import Path
 import unittest
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/chemicalreactions/h2s_oxygen_kinetics.md"
@@ -364,7 +363,6 @@ class HydrogenSulfideOxygenKineticsDocumentationTest(unittest.TestCase):
         ):
             self.assertIn(token, self.water_inventory_projection_test)
 
-
     def test_constant_water_trajectory_projection_is_documented_and_executable(self):
         for token in (
             "Constant-water trajectory projection",
@@ -529,7 +527,6 @@ class HydrogenSulfideOxygenKineticsDocumentationTest(unittest.TestCase):
             "testMissingOrInvalidTransferEvidenceFailsClosed",
         ):
             self.assertIn(token, self.s8_transfer_test)
-
 
     def test_absolute_reacted_moles_target_is_documented_and_executable(self):
         for token in (

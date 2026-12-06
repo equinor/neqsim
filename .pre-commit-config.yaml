@@ -17,6 +17,13 @@ repos:
         pass_filenames: false
         stages: [pre-commit]
         verbose: true
+      - id: ruff-devtools
+        name: Ruff (Python devtools)
+        entry: uv run --project devtools --locked --group lint ruff check
+        language: system
+        files: ^devtools/.*\.(py|ipynb)$
+        stages: [pre-commit]
+        verbose: true
 
   - repo: local
     hooks:
@@ -25,6 +32,14 @@ repos:
         entry: bash devtools/run_spotless.sh check
         language: system
         files: \.(java)$
+        pass_filenames: false
+        stages: [pre-push]
+        verbose: false
+      - id: windows-path-length-check
+        name: Windows Path Length Guard
+        entry: uv run --project devtools --locked devtools/check_path_lengths.py
+        language: system
+        always_run: true
         pass_filenames: false
         stages: [pre-push]
         verbose: false

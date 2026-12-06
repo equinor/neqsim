@@ -52,6 +52,36 @@ network preserves that threshold and rejects bypassed positive-flow results inst
 of accepting zero-work pressure rise. See the [SURF integration guide](../fielddevelopment/SURF_NETWORK_INTEGRATION.md)
 for the tested limit/bypass separation and qualification boundary.
 
+For a single liquid supplied at fixed suction pressure, a curve pump with a
+discharge check valve has two Newton equations. A delivering branch follows
+its installed head curve. A shut-out branch has zero flow and reports
+`CHECK_VALVE_CLOSED`. Its downstream **node** is on the header side of the
+check valve. `getPumpDischargePressurePa()` gives the pump-side pressure and
+`getCheckValveDifferentialPa()` gives the pressure held across the valve.
+At zero flow, a riser still carries its static head. The closed branch reports
+zero hydraulic shaft demand and the configured minimum-flow violation.
+Actual deadhead shaft power and heat-up require additional pump data.
+
+The solver evaluates the chart directly during pressure/flow iterations for
+standard, uncoupled pumps with a fixed suction, then runs the equipment at
+the accepted positive flow for power, outlet state and NPSH. Custom pump
+models, viscosity-corrected charts, energy specifications and coupled thermal
+calculations use the equipment evaluation path. Supply measured shutoff head
+when available. The fan-law chart can estimate it from the fitted intercept.
+A vendor curve whose declared range excludes zero gives
+`SHUTOFF_HEAD_UNAVAILABLE` when its check valve must close. The network
+requires a qualified shutoff head to accept that operating point.
+
+Single-phase liquid chokes use $\Delta p = (\rho/1000)(Q/K_v)^2$ with pressure
+drop in bar, actual flow in m³/h and density in kg/m³. The default opening
+characteristic is linear. `setChokeOpeningCurve` accepts measured openings
+in percent and Cv or Kv values normalized to the installed full-open coefficient.
+This incompressible law applies to non-cavitating service. For Darcy-Weisbach
+pipes use `addFitting(name, lengthOverDiameter)`, `addStandardFitting(type)`,
+or `addFittingFromDatabase(name)`. The `getFittings()` result is an independent
+snapshot of the installed fittings. `setLossCoefficient` adds a lumped K on the same bore.
+`addFixedLoss` creates a separate edge that loses $K\rho v^2/2$ Pa.
+
 Curve inputs must document flow unit, head unit, reference density, speed, and
 efficiency basis. A chart-backed pump must be reattached after JSON restoration.
 

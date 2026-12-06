@@ -9,12 +9,12 @@ import contextlib
 import importlib
 import io
 import os
-from pathlib import Path
 import re
 import runpy
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 
 class PracticalOptimizationExamplesTest(unittest.TestCase):
@@ -30,13 +30,22 @@ class PracticalOptimizationExamplesTest(unittest.TestCase):
             import jpype
 
             if jpype.isJVMStarted():
-                raise RuntimeError("Start a fresh Python process to select the test classpath")
+                raise RuntimeError(
+                    "Start a fresh Python process to select the test classpath"
+                )
             jpype.startJVM(classpath=classpath.split(os.pathsep))
 
-        source = Path(__file__).resolve().parents[1] / "docs/process/optimization/PRACTICAL_EXAMPLES.md"
-        blocks = re.findall(r"```python\n(.*?)```", source.read_text(encoding="utf-8"), re.S)
+        source = (
+            Path(__file__).resolve().parents[1]
+            / "docs/process/optimization/PRACTICAL_EXAMPLES.md"
+        )
+        blocks = re.findall(
+            r"```python\n(.*?)```", source.read_text(encoding="utf-8"), re.DOTALL
+        )
         if len(blocks) != 3:
-            raise AssertionError("The test must execute every Python example on the page")
+            raise AssertionError(
+                "The test must execute every Python example on the page"
+            )
         cls.temp = tempfile.TemporaryDirectory()
         cls.directory = Path(cls.temp.name)
         cls.names = [
@@ -47,7 +56,9 @@ class PracticalOptimizationExamplesTest(unittest.TestCase):
         for name, code in zip(cls.names, blocks):
             (cls.directory / (name + ".py")).write_text(code, encoding="utf-8")
         sys.path.insert(0, str(cls.directory))
-        cls.basic, cls.lift, cls.constraints = [importlib.import_module(name) for name in cls.names]
+        cls.basic, cls.lift, cls.constraints = [
+            importlib.import_module(name) for name in cls.names
+        ]
 
     @classmethod
     def tearDownClass(cls):
@@ -65,11 +76,19 @@ class PracticalOptimizationExamplesTest(unittest.TestCase):
         try:
             os.chdir(self.directory)
             for name in self.names:
-                with self.subTest(script=name), contextlib.redirect_stdout(io.StringIO()):
-                    runpy.run_path(str(self.directory / (name + ".py")), run_name="__main__")
+                with self.subTest(script=name), contextlib.redirect_stdout(
+                    io.StringIO()
+                ):
+                    runpy.run_path(
+                        str(self.directory / (name + ".py")), run_name="__main__"
+                    )
             sweep = pd.read_csv("lift_curve_data.csv")
             self.assertEqual(50, len(sweep))
-            self.assertTrue(np.isfinite(sweep[["power", "efficiency", "overall_utilization"]]).all().all())
+            self.assertTrue(
+                np.isfinite(sweep[["power", "efficiency", "overall_utilization"]])
+                .all()
+                .all()
+            )
             self.assertTrue(sweep["feasible"].any())
             self.assertTrue((~sweep["feasible"]).any())
             self.assertTrue((sweep.loc[sweep["feasible"], "power"] <= 4000.0).all())
@@ -94,10 +113,22 @@ class PracticalOptimizationExamplesTest(unittest.TestCase):
         self.assertLessEqual(result["total_power"], 4000.0)
         self.assertGreater(result["total_power"], 3999.0)
         self.assertEqual("Export Compressor", result["bottleneck"])
-        self.assertAlmostEqual(result["optimal_flow_rate"], process.getUnit("feed").getFlowRate("kg/hr"), delta=1e-6)
-        self.assertAlmostEqual(result["optimal_flow_rate"], process.getUnit("Gas Export").getFlowRate("kg/hr"), delta=1e-6)
+        self.assertAlmostEqual(
+            result["optimal_flow_rate"],
+            process.getUnit("feed").getFlowRate("kg/hr"),
+            delta=1e-6,
+        )
+        self.assertAlmostEqual(
+            result["optimal_flow_rate"],
+            process.getUnit("Gas Export").getFlowRate("kg/hr"),
+            delta=1e-6,
+        )
         self.assertAlmostEqual(150.0, process.getUnit("Gas Export").getPressure("bara"))
-        self.assertTrue(all(row["within_limits"] for row in self.basic.evaluate_constraints(process)))
+        self.assertTrue(
+            all(
+                row["within_limits"] for row in self.basic.evaluate_constraints(process)
+            )
+        )
 
     def test_empty_constraint_dashboard(self):
         process = self.basic.ProcessSystem()
@@ -108,7 +139,9 @@ class PracticalOptimizationExamplesTest(unittest.TestCase):
 
     def test_sweep_does_not_hide_missing_equipment_as_infeasibility(self):
         with self.assertRaises(AttributeError):
-            self.lift.generate_lift_curve_data(self.basic.ProcessSystem(), [50.0], [150.0], [50000.0])
+            self.lift.generate_lift_curve_data(
+                self.basic.ProcessSystem(), [50.0], [150.0], [50000.0]
+            )
 
 
 if __name__ == "__main__":

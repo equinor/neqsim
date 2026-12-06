@@ -224,11 +224,10 @@ literature-based development recommendations.
 The base Furst/electrolyte CPA derivative implementation includes the implicit
 response of the stationary shielding parameter and the complete dielectric/Born
 second-derivative chain rules. See the same guide for finite-difference
-qualification and the remaining nitrogen, n-butane and n-hexane dielectric-data
-limitations. Those components share malformed default coefficients; replacing them
-requires species-valid property data and separate salting-out validation. A converged
-flash or consistent Jacobian does not by itself qualify the model's salting-out
-or mixed-inhibitor accuracy.
+qualification. The component tables now supply a measured liquid n-hexane
+reference. Nitrogen and n-butane still share malformed default coefficients.
+Predictive use for salting-out requires gas permittivity and independent brine
+solubility validation. [Liquid reference data and ranges](component_database_guide.md#static-relative-permittivity-of-pure-liquids)
 
 Call `system.init(3)` before inspecting composition derivatives or running their
 consistency checks. A flash followed only by `initProperties()` may leave those
@@ -758,6 +757,23 @@ classification on this case and gives the model spread in pH and saturation
 ratio. It is an aqueous speciation comparison at fixed states, with the gas
 partition and PH path supplied by NeqSim. The demonstrated envelope covers
 these synthetic carbonate states.
+
+### Reactive gas, oil and chloride brine with MEG
+
+For a hydrocarbon feed containing CO₂, water, MEG and chloride, a multiphase
+`TPflash()` or `reactiveTPflash()` on a chemically initialized
+`SystemElectrolyteCPAstatoil` solves on a copy. Acceptance requires an aqueous
+phase, consistent phase amounts and fractions, conservation of mass, elements
+and spectator species, aqueous electroneutrality, small reaction residuals and
+equal neutral-component fugacities across the active phases. A failed check
+raises `IllegalStateException` and preserves the input for diagnosis or retry.
+
+The [reactive separator example](https://github.com/equinor/neqsim/issues/5450)
+exceeds these limits at 100 bara and 35 °C. Changing the alkalinity input from
+NaOH to bicarbonate with the matching CO₂ adjustment also gives a rejected
+endpoint. Withhold outlet rates, pH and scale predictions for a rejected stage.
+The regression at 30 and 5 bara uses independently conserved oil and 10% aqueous
+carry-under from nonreactive reference splits.
 
 ### In-situ pH — `getpH()` and the acid-gas fallback
 

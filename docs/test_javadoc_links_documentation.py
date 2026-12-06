@@ -1,8 +1,7 @@
 """Regression contracts for the canonical current NeqSim JavaDoc deployment."""
 
-from pathlib import Path
 import unittest
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LEGACY_PREFIX = "https://equinor.github.io/neqsimhome/javadoc/site/apidocs/"
@@ -25,10 +24,8 @@ EXPECTED_LINK_COUNTS = {
         CANONICAL_PREFIX + "neqsim/thermo/system/SystemInterface.html": 2,
         CANONICAL_PREFIX
         + "neqsim/thermodynamicoperations/ThermodynamicOperations.html": 1,
-        CANONICAL_PREFIX
-        + "neqsim/process/processmodel/ProcessSystem.html": 1,
-        CANONICAL_PREFIX
-        + "neqsim/process/equipment/ProcessEquipmentInterface.html": 2,
+        CANONICAL_PREFIX + "neqsim/process/processmodel/ProcessSystem.html": 1,
+        CANONICAL_PREFIX + "neqsim/process/equipment/ProcessEquipmentInterface.html": 2,
     },
     "docs/quickstart/java-quickstart.md": {
         CANONICAL_PREFIX + "index.html": 2,
@@ -43,8 +40,7 @@ EXPECTED_LINK_COUNTS = {
         CANONICAL_PREFIX + "index.html": 1,
     },
     "docs/cookbook/process-recipes.md": {
-        CANONICAL_PREFIX
-        + "neqsim/process/processmodel/ProcessSystem.html": 1,
+        CANONICAL_PREFIX + "neqsim/process/processmodel/ProcessSystem.html": 1,
     },
     "docs/cookbook/unit-conversion-recipes.md": {
         CANONICAL_PREFIX + "index.html": 1,

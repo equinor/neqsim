@@ -1,9 +1,8 @@
 """Outward-rounded closed decimal bounds for laboratory PVT measurements."""
 
-from decimal import Context, Decimal, InvalidOperation, ROUND_CEILING, ROUND_FLOOR
+from decimal import ROUND_CEILING, ROUND_FLOOR, Context, Decimal, InvalidOperation
 
 from pvt_data import PVTStudyError
-
 
 UP = Context(prec=34, rounding=ROUND_CEILING)
 DOWN = Context(prec=34, rounding=ROUND_FLOOR)
@@ -26,7 +25,9 @@ def _decimal(value):
     except InvalidOperation as error:
         raise PVTStudyError("Invalid laboratory interval endpoint") from error
     if not result.is_finite() or result.adjusted() < -150 or result.adjusted() > 150:
-        raise PVTStudyError("Laboratory interval endpoint must be finite with a supported decimal exponent")
+        raise PVTStudyError(
+            "Laboratory interval endpoint must be finite with a supported decimal exponent"
+        )
     return result
 
 

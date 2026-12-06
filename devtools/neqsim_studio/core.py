@@ -18,7 +18,7 @@ Java classes (``JsonProcessBuilder``, the ``ProcessTemplate`` family, and
 from __future__ import annotations
 
 import json as _json
-from typing import Callable, Dict, List, Mapping, Optional, Union
+from collections.abc import Callable, Mapping
 
 from . import fluids as _fluids
 
@@ -35,7 +35,7 @@ class ProcessBuilderContext:
 
     def __init__(self, jclass: Callable[[str], object]):
         self._jclass = jclass
-        self._cache: Dict[str, object] = {}
+        self._cache: dict[str, object] = {}
 
     def cls(self, fqn: str):
         """Resolve and cache a Java class by fully qualified name.
@@ -55,7 +55,7 @@ class ProcessBuilderContext:
         return self._cache[fqn]
 
 
-def _to_py_list(java_list) -> List[str]:
+def _to_py_list(java_list) -> list[str]:
     """Convert a Java ``List<String>`` (or any iterable) to a Python list.
 
     Parameters
@@ -89,11 +89,16 @@ class FlowsheetResult:
         ``"template:gas_compression"`` or ``"text"``).
     """
 
-    def __init__(self, context: ProcessBuilderContext, process, warnings=None,
-                 source: str = "unknown"):
+    def __init__(
+        self,
+        context: ProcessBuilderContext,
+        process,
+        warnings=None,
+        source: str = "unknown",
+    ):
         self.context = context
         self.process = process
-        self.warnings: List[str] = list(warnings or [])
+        self.warnings: list[str] = list(warnings or [])
         self.source = source
         self._editor = None
 
@@ -109,7 +114,7 @@ class FlowsheetResult:
         """
         return self.process is not None
 
-    def units(self) -> List[str]:
+    def units(self) -> list[str]:
         """List the equipment unit names in the flowsheet.
 
         Returns
@@ -230,7 +235,7 @@ class FlowsheetResult:
         return _json.loads(str(self.process.getAutomation().getTopology()))
 
     # ── results ──
-    def key_results(self) -> Dict[str, float]:
+    def key_results(self) -> dict[str, float]:
         """Collect headline results (total compression power, cooling duty).
 
         Returns
@@ -238,7 +243,7 @@ class FlowsheetResult:
         dict
             Mapping of result name to value; units are encoded in the key.
         """
-        results: Dict[str, float] = {}
+        results: dict[str, float] = {}
         if self.process is None:
             return results
         # ``getPower(unit)`` treats its argument as a UoM and sums compressors and
@@ -295,7 +300,7 @@ class FlowsheetResult:
         str
             The summary text (also printed).
         """
-        lines: List[str] = []
+        lines: list[str] = []
         name = "process"
         try:
             name = str(self.process.getName())
@@ -351,16 +356,21 @@ class FlowsheetResult:
         try:
             topo = self.topology()
         except Exception:
-            topo = {"equipment": [{"name": u} for u in self.units()],
-                    "connections": []}
+            topo = {"equipment": [{"name": u} for u in self.units()], "connections": []}
         equipment = [e.get("name") for e in topo.get("equipment", [])]
         positions = {}
         for idx, name in enumerate(equipment):
             x = idx * 2.0
             positions[name] = (x, 0.0)
             ax.add_patch(
-                plt.Rectangle((x - 0.7, -0.4), 1.4, 0.8, fill=True,
-                              facecolor="#cfe8fc", edgecolor="#1f77b4")
+                plt.Rectangle(
+                    (x - 0.7, -0.4),
+                    1.4,
+                    0.8,
+                    fill=True,
+                    facecolor="#cfe8fc",
+                    edgecolor="#1f77b4",
+                )
             )
             ax.text(x, 0.0, name, ha="center", va="center", fontsize=8, wrap=True)
         for conn in topo.get("connections", []):
@@ -369,8 +379,12 @@ class FlowsheetResult:
             if src in positions and dst in positions:
                 x0, y0 = positions[src]
                 x1, y1 = positions[dst]
-                ax.annotate("", xy=(x1 - 0.7, y1), xytext=(x0 + 0.7, y0),
-                            arrowprops=dict(arrowstyle="->", color="#555"))
+                ax.annotate(
+                    "",
+                    xy=(x1 - 0.7, y1),
+                    xytext=(x0 + 0.7, y0),
+                    arrowprops=dict(arrowstyle="->", color="#555"),
+                )
         ax.set_xlim(-1.2, max(1.0, (len(equipment) - 1) * 2.0 + 1.2))
         ax.set_ylim(-1.0, 1.0)
         ax.axis("off")
@@ -389,7 +403,10 @@ class FlowsheetResult:
 
     def __repr__(self):
         return "<FlowsheetResult source=%r units=%d ok=%s>" % (
-            self.source, len(self.units()), self.ok)
+            self.source,
+            len(self.units()),
+            self.ok,
+        )
 
 
 class Studio:
@@ -405,9 +422,14 @@ class Studio:
         self.context = context
 
     # ── fluids ──
-    def fluid(self, components: Mapping[str, float], temperature_c: float = 15.0,
-              pressure_bara: float = 1.01325, model: str = "srk",
-              mixing_rule: str = "classic"):
+    def fluid(
+        self,
+        components: Mapping[str, float],
+        temperature_c: float = 15.0,
+        pressure_bara: float = 1.01325,
+        model: str = "srk",
+        mixing_rule: str = "classic",
+    ):
         """Build a NeqSim fluid from a component dictionary.
 
         Parameters
@@ -428,10 +450,14 @@ class Studio:
         object
             A NeqSim ``SystemInterface``.
         """
-        return _fluids.make_fluid(self.context.cls, components,
-                                  temperature_c=temperature_c,
-                                  pressure_bara=pressure_bara, model=model,
-                                  mixing_rule=mixing_rule)
+        return _fluids.make_fluid(
+            self.context.cls,
+            components,
+            temperature_c=temperature_c,
+            pressure_bara=pressure_bara,
+            model=model,
+            mixing_rule=mixing_rule,
+        )
 
     def preset_fluid(self, name: str, **kwargs):
         """Build one of the built-in preset fluids by name.
@@ -451,7 +477,7 @@ class Studio:
         return _fluids.make_preset(self.context.cls, name, **kwargs)
 
     # ── JSON path ──
-    def from_json(self, definition: Union[str, dict], fluid=None) -> FlowsheetResult:
+    def from_json(self, definition: str | dict, fluid=None) -> FlowsheetResult:
         """Build and run a flowsheet from a JSON definition.
 
         Parameters
@@ -574,7 +600,7 @@ class Studio:
 
         return templates.from_template(self, name, fluid=fluid, **params)
 
-    def list_templates(self) -> Dict[str, str]:
+    def list_templates(self) -> dict[str, str]:
         """List the available template recipes.
 
         Returns
@@ -587,8 +613,9 @@ class Studio:
         return templates.list_templates()
 
     # ── natural language (proposal #1) ──
-    def from_text(self, text: str, llm: Optional[Callable[[str], str]] = None,
-                  fluid=None) -> FlowsheetResult:
+    def from_text(
+        self, text: str, llm: Callable[[str], str] | None = None, fluid=None
+    ) -> FlowsheetResult:
         """Build a flowsheet from a natural-language description.
 
         Parameters
@@ -612,8 +639,9 @@ class Studio:
         return build_from_text(self, text, llm=llm, fluid=fluid)
 
     # ── guided wizard (proposal #3) ──
-    def wizard(self, answers: Optional[dict] = None,
-               interactive: bool = False) -> FlowsheetResult:
+    def wizard(
+        self, answers: dict | None = None, interactive: bool = False
+    ) -> FlowsheetResult:
         """Run the guided fill-in-the-blanks builder.
 
         Parameters
@@ -644,7 +672,7 @@ class Studio:
 
         gallery.print_gallery()
 
-    def recipes(self) -> Dict[str, str]:
+    def recipes(self) -> dict[str, str]:
         """List the gallery recipes.
 
         Returns

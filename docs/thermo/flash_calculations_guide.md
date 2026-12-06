@@ -463,6 +463,10 @@ fluid.initProperties();
 
 ### PH Flash (Pressure-Enthalpy)
 
+When the maximum phase count is one, pure-fluid PH and PS flashes solve for temperature
+in the permitted phase. The saturation calculation requires gas and liquid endpoints
+and applies when at least two phases are allowed.
+
 Given pressure and total enthalpy, find temperature and phase split. Essential for:
 - Valve/throttling calculations (isenthalpic expansion)
 - Heat exchanger design
@@ -839,6 +843,18 @@ void VHflash(double Vspec, double Hspec)
 void VHflash(double V, double H, String unitV, String unitH)
 ```
 
+The solver accepts an equilibrium state when both the scaled volume and enthalpy errors are
+at most $10^{-8}$. Volume is scaled by the specified total volume. The enthalpy scale is the
+larger of the absolute target enthalpy and 1 J per mole of feed. Failure to close both
+specifications raises `IllegalStateException`.
+
+For nonreacting PR and SRK fluids, a single-phase predictor uses EOS derivatives and a full
+TP flash verifies the solution. In a vapor–liquid split, the solver differentiates the
+equilibrium phase amounts and compositions with respect to temperature and pressure to calculate
+volume and enthalpy slopes. Zero-mole components retain their slots and transfer zero moles.
+If these derivatives are unavailable or the step fails to reduce the residual, the
+multiphase solver computes the slopes from independent TP flashes.
+
 **Example:**
 ```java
 ops.VHflash(0.5, -50000.0, "m3", "J");
@@ -857,7 +873,16 @@ Given volume and internal energy, find temperature, pressure, and phase split. C
 ```java
 void VUflash(double Vspec, double Uspec)
 void VUflash(double V, double U, String unitV, String unitU)
+void VUflash(double V, double U, String unitV, String unitU,
+             boolean warmStartInitialization, double solutionEnergyTolerance)
 ```
+
+The six-argument overload is an opt-in multicomponent contract. Its finite positive relative
+internal-energy tolerance decides whether the ordinary optimized VU iterate is accepted or the
+detached recovery and constant-volume polish continue. It uses the same phase-summed
+`SystemInterface.getInternalEnergy()` value that equipment validates and never changes the
+specified volume or energy. Specialized pure-component VU paths reject a non-default explicit
+tolerance with an unsupported-operation diagnostic rather than silently ignoring it.
 
 **Example - Dynamic depressurization:**
 ```java
@@ -1103,8 +1128,11 @@ void bubblePointTemperatureFlash()
 **Pressure flash (find P at given T):**
 ```java
 void bubblePointPressureFlash()
-void bubblePointPressureFlash(boolean derivatives)  // Include dP/dT, dP/dx
+void bubblePointPressureFlash(boolean derivatives)
 ```
+
+The derivative pressure solver retries with successive substitution if its pressure step is
+invalid or its final composition fails the bubble-point closure check.
 
 **Example:**
 ```java
@@ -1177,6 +1205,17 @@ boundaries. See the [dew-point standards guide](../standards/dew_point_standards
 for validated and extended ranges, failure handling, and the trace-water
 convergence correction.
 
+With Statoil CPA, every component other than water sits at a mole fraction of
+$10^{-30}$ in the pure condensed reference phase. CO2 carries two solvation
+sites, so its rows in the association Hessian of that phase are thirty orders of
+magnitude smaller than the water rows. The Hessian is factorized without
+pivoting, which is insensitive to the row scale and keeps the water phase on its
+liquid volume root at every trial temperature. A gas with 2 mol% CO2 and 50 ppm(mol) water converges from 20
+to 200 bara (`WaterDewPointConvergenceTest.cpaGasWithCo2ConvergesAtHighPressure`,
+2026-11-29). NeqSim builds without this correction throw `IllegalStateException`
+for the same gas from about 80 bara; their results at lower pressure are
+unchanged.
+
 
 **Methods:**
 ```java
@@ -1197,11 +1236,68 @@ ops.waterDewPointTemperatureFlash();
 System.out.println("Water dew point: " + wetGas.getTemperature("C") + " °C");
 ```
 
+**Brines in the multiphase flash.** With `setMultiPhaseCheck(true)` the flash finds the phases of the ion-free
+fluid, returns the ions to the aqueous phase and then re-equilibrates the molecular components. Two cases skipped
+that last step before 2026-11-29 and returned phases with unequal fugacities:
+
+| Case | Before | Now |
+|---|---|---|
+| Brine with Ca2+ or Mg2+ (any electrolyte equation of state). CO2 10 mol, water 48.9 mol, Na+ 1.49, Ca2+ 0.23 mol and chloride at 275 K and 200 bara, CPA-MM | CO2 fugacity 40.5 bara in the CO2 phase and 70.5 bara in the brine | 40.5 bara in both |
+| Same case, `SystemElectrolyteCPAstatoil` | 40.5 and 41.1 bara | 40.5 bara in both |
+| `setHydrateCheck(true)` with ions and a liquid CO2 or oil phase. CO2 and 15 wt% NaCl at 272 K and 100 bara, CPA-MM | 30.7 and 59.9 bara | 30.7 bara in both |
+
+The aqueous fugacity coefficient of a divalent ion is 1e-200 to 1e-305 and its reciprocal squared overflows in the
+phase-fraction equations. The solver now divides the coefficients of each confined ion by the smallest aqueous
+value, which leaves the equations unchanged. Recalculate gas solubility in CaCl2 or MgCl2 brines and hydrate
+temperatures of brines with a liquid CO2 phase from earlier builds: for CPA-MM the hydrate temperature of CO2 in
+15 wt% NaCl at 195 bara rose by 2.4 K.
+
+Three further cases returned a wrong phase set before 2026-11-29. Feed for the first two: methane 40, ethane 4,
+propane 2 mol per kg water, with n-heptane 4 and nC10 4 mol where oil is mentioned.
+
+| Case | Before | Now |
+|---|---|---|
+| `SystemElectrolyteCPAstatoil`, gas, oil and brine. 3.5 wt% NaCl at 40 °C and 50 bara (7 of 20 states tested, most with MEG or low salt) | gas and aqueous phase; the "gas" of 123 kg/m3 held the oil | gas (38 kg/m3), oil (643 kg/m3, phase fraction 0.103) and aqueous phase |
+| `SystemElectrolyteCPAstatoil`, oil and brine without gas. n-heptane 10 mol, water 55.5 mol, 15 wt% NaCl at 300 K and 100 bara | oil, brine and a salt-free water phase (fraction 0.0014); water fugacity 0.0379 bara in the oil against 0.0338 bara in the brine | oil and brine, 0.0338 bara in both |
+| `SystemPitzer`, gas and brine without oil. 10 wt% NaCl at 200 bara and 289, 293 or 294 K | `IllegalStateException: Hybrid EOS-GE TPflash did not produce an acceptable state` | gas and aqueous phase |
+
+In the first case the stability analysis tries pure-component trials in a fixed order and stops at the first unstable
+one. Water comes before the heavy hydrocarbon; its trial duplicated the aqueous phase and was rejected, and the
+hydrocarbon trial was never evaluated. For non-reactive brine with light and heavy hydrocarbons, the solver now skips a
+duplicate aqueous trial before adding it and continues to the next candidate. In the second case a
+vapour trial converged to a copy of the ion-free aqueous phase and only one copy received the ions; identical aqueous
+phases are now merged before the ions are returned. In the third case ethane and propane keep the oil role of the
+hybrid flash active although no hydrocarbon liquid exists. The oil object converged to the gas root, the split between
+two identical phases is undetermined and the solver residual stayed at 5e-7 to 5e-6; identical gas and oil phases
+are now merged, so a dry gas over brine reports one hydrocarbon phase.
+Recalculate electrolyte CPA results for gas, oil and brine that report two phases.
+
+Basis of these changes:
+
+| Change | Basis |
+|---|---|
+| Fugacity coefficients of a confined ion divided by their smallest aqueous value | The phase-fraction objective $Q = \sum_k \beta_k - \sum_i z_i \ln \sum_k \beta_k/\varphi_{ik}$ changes by a constant when all $\varphi_{ik}$ of one component are multiplied by the same factor; gradient, Hessian and compositions are unchanged |
+| Molecular components re-equilibrated after the ions are returned, also with the hydrate check | Phase equilibrium requires equal fugacity of every component present in several phases |
+| Duplicate aqueous trials skipped during pure-component stability analysis | A trial that converges to an existing phase gives no information about hydrocarbon liquid candidates |
+| Identical phases merged (aqueous duplicates, gas and oil of the hybrid flash) | Two phases with the same composition and molar volume are one phase; the Hessian of $Q$ is singular along their exchange |
+
+The restored ionic split uses the bounded phase-fraction step and refreshes fugacity coefficients before updating the
+compositions. The CO₂–KCl reference tests cover gas-phase retention and confinement of K⁺ and Cl⁻ to the aqueous phase.
+
+The 2026-11-30 Newton-step refinement candidate permits a full step for restored ionic two- and three-phase splits
+when every phase stays comfortably inside its bounds. Phase initialization after updating the system phase fractions
+must be retained: the phase objects and their mole inventories are consumed by the subsequent equilibrium update.
+An earlier candidate that omitted this initialization failed the KAMPS-008 concentrated CO₂–KCl ion-confinement
+regression. Requalification of the corrected candidate, including the existing KCl assessments, gas/oil/brine
+fugacity equality and fresh timings, is required before claiming a performance improvement.
+
 ---
 
 ### Hydrocarbon Dew Point
 
-Calculate the cricondentherm (maximum temperature for two-phase region).
+At the specified temperature, solve for the pressure where a hydrocarbon liquid first appears
+from the vapor. For a nonreactive mixture, an unsuccessful trial can be retried from a Wilson
+dew-pressure estimate. The dispatcher raises an exception if it cannot establish a dew point.
 
 ```java
 void dewPointPressureFlashHC()
@@ -1227,6 +1323,23 @@ solver supports one pure solid alongside the fluid phases and rejects multiple
 precipitating candidates with `UnsupportedOperationException` before adding a solid
 phase. See the [sulfur precipitation guide](../chemicalreactions/sulfur_deposition_analysis.md#2-tpsolidflash--sulfur-solubility-and-precipitation)
 for a selected-S8 example and component-balance checks.
+
+When precipitation leaves one fluid carrier phase, `SolidFlash1` solves the selected
+component fugacity equality with a bracketed scalar solve and obtains the fluid fraction
+from the non-solid component inventory. This path preserves every non-solid component and
+gives the same conservative result when the calculation starts from a warm initialized
+source clone. Gas and liquid cubic-EOS roots are bracketed separately, with the selected
+root pinned during each fugacity trial. This prevents an initialization-dependent gas-to-liquid
+root jump from appearing as a false solid-equilibrium crossing; the methane/CO2 regression at
+180 K and 2 bara and nearby pressure/temperature cases retain the gas carrier, close component
+inventory and close the CO2 gas/solid fugacity equality. It remains a one-pure-solid equilibrium model; the calculation does not
+represent simultaneous solids, particle transport or precipitation kinetics.
+At the original single-fluid saturation boundary, an incipient solid below the existing
+phase-fraction resolution is omitted only when the selected-component fugacity also
+closes within the existing solver tolerance. This preserves the fluid inventory after
+complete removal of precipitated solid. If neither pinned cubic root supplies a continuous
+fugacity bracket, the flash throws instead of returning a component-deficient or
+fugacity-unclosed state.
 
 The empirical `ComponentSolid` model excludes methane using a large fugacity
 coefficient (`1e30`). The returned coefficient and stored coefficient are identical,

@@ -1,8 +1,7 @@
 """Documentation contract for the hydrocracking yield and hydrogen-supply screen."""
 
-from pathlib import Path
 import unittest
-
+from pathlib import Path
 
 DOCUMENT = (
     Path(__file__).parent

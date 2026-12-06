@@ -280,6 +280,31 @@ class SystemHybridEosGeFlashTest extends neqsim.NeqSimTest {
     assertBalancedAndAtEquilibrium(system);
   }
 
+  /** A supercritical CO2-rich EOS role remains available above the Wilson K=1 pressure. */
+  @Test
+  void supercriticalCarbonDioxideChlorideBrineAdmitsEosRole() {
+    SystemPitzer system = new SystemPitzer(373.15, 259.31);
+    system.addComponent("CO2", 10.0);
+    system.addComponent("water", 1.0 / 0.01801528);
+    double potassium = (0.10 / 0.90) / 0.0745513;
+    system.addComponent("K+", potassium);
+    system.addComponent("Cl-", potassium);
+    system.setMixingRule("classic");
+    system.setMultiPhaseCheck(true);
+    system.applyPhreeqcCo2ChlorideParameters(java.util.Collections.singletonMap("K+", 0.0));
+
+    // Match the TPflash dispatcher: initialize overall component fractions before selecting roles.
+    system.init(0);
+    system.prepareHybridEosGeFlash();
+    assertEquals(2, system.getNumberOfPhases(), phaseDiagnostics(system));
+    assertTrue(hasPhaseType(system, PhaseType.GAS), phaseDiagnostics(system));
+    assertTrue(hasPhaseType(system, PhaseType.AQUEOUS), phaseDiagnostics(system));
+
+    new ThermodynamicOperations(system).TPflash();
+    assertEquals(2, system.getNumberOfPhases(), phaseDiagnostics(system));
+    assertBalancedAndAtEquilibrium(system);
+  }
+
   /** Every SystemEosGE subclass can explicitly promote its GE liquid to the hybrid aqueous role. */
   @Test
   void genericNrtlSystemCanEnableHybridGasOilAqueousFlash() {
