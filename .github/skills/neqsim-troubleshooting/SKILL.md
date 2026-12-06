@@ -478,7 +478,7 @@ machines Java is routinely installed with no `java` on PATH and no `JAVA_HOME`,
 and it lands in places a naive scan of `C:\Program Files\Java` misses: the user
 profile, `LOCALAPPDATA\Programs`, the Windows registry, a JetBrains `jbr`, or
 the JRE shipped inside the VS Code Java extension
-(`$HOME/.vscode/extensions/redhat.java-*/jre/*`).
+(`<user-home>/.vscode/extensions/redhat.java-*/jre/*`).
 
 Recovery, in order:
 
