@@ -1297,6 +1297,21 @@ class HookPluginOnlyTest(unittest.TestCase):
         _write(registry, json.dumps(original))
         self.assertTrue(self.ns["registry_matches"](sys.executable))
 
+    def test_registry_readiness_requires_current_skill_package_inventory(self):
+        _write(self.root / "skills" / "guide" / "SKILL.md", "guide")
+        self.ns["write_skill_registry"](sys.executable, "ready")
+        matches = self.ns["registry_matches"]
+        self.assertTrue(matches(sys.executable))
+        _write(self.root / "skills" / "guide" / "src" / "added" / "__init__.py", "")
+        self.assertFalse(matches(sys.executable))
+        self.ns["write_skill_registry"](sys.executable, "ready")
+        self.assertTrue(matches(sys.executable))
+        registry = self.ns["registry"]
+        data = json.loads(registry.read_text(encoding="utf-8"))
+        del data["skills"]["guide"]["packages"]
+        _write(registry, json.dumps(data))
+        self.assertFalse(matches(sys.executable))
+
     def test_existing_install_refreshes_registry_without_pip(self):
         _write(self.root / "skills" / "guide" / "SKILL.md", "guide")
         self.ns["stamp"].write_text(

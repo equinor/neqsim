@@ -1212,14 +1212,16 @@ def registry_matches(python):
     try:
         data = json.loads(registry.read_text(encoding="utf-8"))
         skills = data["skills"]
+        expected_packages = skill_package_map()
         return (isinstance(skills, dict)
                 and data["schema_version"] == 1 and data["version"] == version
                 and data["plugin"] == plugin_name
                 and data["plugin_root"] == str(root.absolute())
-                and set(skills) == set(skill_package_map())
+                and set(skills) == set(expected_packages)
                 and all(entry["interpreter"] == os.path.abspath(python)
                         and entry["status"] in ("ready", "failed")
-                        for entry in skills.values()))
+                        and entry["packages"] == expected_packages[name]
+                        for name, entry in skills.items()))
     except (OSError, ValueError, KeyError, TypeError):
         return False
 
