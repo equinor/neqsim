@@ -65,10 +65,10 @@ public final class DynamicSafetyScenarioResult implements Serializable {
           && relativeTimeSeconds <= criterion.getDeadlineSeconds() + windowTolerance) {
         monitoredSampleCount++;
         if (observed != null) {
-          if (monitoredMinimum == null || value < monitoredMinimum.doubleValue()) {
+          if (monitoredMinimum == null || Double.compare(value, monitoredMinimum.doubleValue()) < 0) {
             monitoredMinimum = observed;
           }
-          if (monitoredMaximum == null || value > monitoredMaximum.doubleValue()) {
+          if (monitoredMaximum == null || Double.compare(value, monitoredMaximum.doubleValue()) > 0) {
             monitoredMaximum = observed;
           }
         }

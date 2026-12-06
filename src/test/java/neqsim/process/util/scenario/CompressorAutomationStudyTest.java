@@ -110,6 +110,8 @@ class CompressorAutomationStudyTest {
     assertEquals(0.0, seated.get("compressorMassFlowKgS"));
     assertNull(seated.get("validatedMargin"));
     assertTrue(train.getSurgeMeasurement().hasTransientSample(seat));
+    assertEquals(train.getAntiSurgeController().getMeasuredValue(),
+        ((Map<?, ?>) seated.get("measurements")).get("30-XY-100"));
 
     UUID reopen = UUID.randomUUID();
     Map<String, Object> reopened = advanceWithCrackingPressure(train, 0.0, reopen);

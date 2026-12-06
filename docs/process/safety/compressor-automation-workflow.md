@@ -34,7 +34,9 @@ $10^{-8}$ kg/s. A no-forward-flow sample reports zero mass flow, zero `rootItera
 `compressorFlowClosureResidualKgS`. For forward flow, `rootIterations` counts iterations of the
 search that found the accepted point.
 
-The synthetic train scans the inlet flow transmitter before advancing the hydraulics. If the
+The synthetic train scans the inlet flow transmitter before advancing the hydraulics. The
+measurements report the indication held at that scan, including on a step that subsequently seats
+the discharge check valve. If the
 preceding solve found zero forward flow, the active anti-surge controller freezes its integral
 and requests the configured emergency recycle opening (100% by default). Valve travel, actuator
 availability and shutdown ownership still determine actual position. The hydraulic solve can

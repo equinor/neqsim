@@ -2275,13 +2275,12 @@ public final class CompressorAutomationStudy {
       result.put("surgeReferenceAtSample", surgeMeasurement.getLastReferenceEvidence());
       Map<String, Object> measurements = new LinkedHashMap<String, Object>();
       for (MeasurementDeviceInterface measurement : process.getMeasurementDevices()) {
-        if (measurement instanceof CompressorSurgeMarginMeasurement && (!forwardCompressorFlow || (lastStepId != null
-            && !((CompressorSurgeMarginMeasurement) measurement).hasTransientSample(lastStepId)))) {
-          measurements.put(measurement.getName(), null);
-        } else if (measurement instanceof TransientMeasurementDevice && lastStepId != null
+        if (measurement instanceof TransientMeasurementDevice && lastStepId != null
             && ((TransientMeasurementDevice) measurement).hasTransientSample(lastStepId)) {
           measurements.put(measurement.getName(),
               ((TransientMeasurementDevice) measurement).getTransientSample(measurement.getUnit()));
+        } else if (measurement instanceof CompressorSurgeMarginMeasurement) {
+          measurements.put(measurement.getName(), null);
         } else {
           measurements.put(measurement.getName(), measurement.getMeasuredValue());
         }
