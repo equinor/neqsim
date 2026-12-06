@@ -143,6 +143,23 @@ public class FlocculantResponseModelTest {
   }
 
   /**
+   * Recorded calibration inputs and residuals are independent of later edits to the conditions.
+   */
+  @Test
+  public void bottleTestRecordRetainsMeasuredConditions() {
+    FlocculationConditions inputs = conditions(300.0, 40.0);
+    BottleTestRecord measurement = new BottleTestRecord("campaign-A", 1.0, DoseBasis.PPM_VOLUME, inputs, 60.0);
+    inputs.setParticles(600.0, 16.0, 2.0, 900.0).setMixing(80.0, 600.0);
+    assertEquals(0.2, measurement.getMeasuredResidualFraction(), 1.0e-12);
+    assertEquals(300.0, measurement.getConditions().getInletConcentrationMgL(), 0.0);
+    assertEquals(40.0, measurement.getConditions().getVelocityGradientPerS(), 0.0);
+    measurement.getConditions().setWaterChemistry(60.0, 8.0, 50000.0).setParticles(0.0, 8.0, 1.6, 850.0);
+    assertEquals(7.0, measurement.getConditions().getPH(), 0.0);
+    assertEquals(0.2, measurement.getMeasuredResidualFraction(), 1.0e-12);
+    assertTrue(measurement.getConditions().getInvalidInputs().isEmpty());
+  }
+
+  /**
    * The product dose is converted to active concentration for each dose basis.
    */
   @Test
