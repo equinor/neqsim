@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import neqsim.NeqSimTest;
+import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
@@ -132,22 +133,66 @@ class CpaWaterMegInteractionTest extends NeqSimTest {
   }
 
   /**
-   * Ion-free electrolyte CPA reads the same composition-dependent pairs as SRK-CPA: water-MEG here, and the existing
-   * TEG-water and TEG-methane pairs in a glycol contactor.
+   * Checks that the fitted water–MEG pair gives practically the same ion-free hydrate temperature.
    *
-   * @throws Exception if a flash fails
+   * @throws Exception if a hydrate flash fails
    */
   @Test
-  void ionFreeElectrolyteCpaMatchesSrkCpa() throws Exception {
+  void ionFreeElectrolyteCpaApproachesSrkCpaForWaterMeg() throws Exception {
     assertEquals(hydrate(new SystemSrkCPAstatoil(274.36, 78.6)), hydrate(new SystemElectrolyteCPAstatoil(274.36, 78.6)),
-        1e-6);
-    SystemInterface cpa = tegContactor(new SystemSrkCPAstatoil(303.15, 70.0));
-    SystemInterface ecpa = tegContactor(new SystemElectrolyteCPAstatoil(303.15, 70.0));
-    assertEquals(2.3057243e-5, cpa.getPhase("gas").getComponent("water").getx(), 1e-10);
-    assertEquals(cpa.getPhase("gas").getComponent("water").getx(), ecpa.getPhase("gas").getComponent("water").getx(),
-        1e-12);
-    assertEquals(cpa.getPhase("aqueous").getComponent("methane").getx(),
-        ecpa.getPhase("aqueous").getComponent("methane").getx(), 1e-10);
+        0.01);
+  }
+
+  /**
+   * The water–MEG pair selects the composition-dependent rule, but the TEG–methane limit remains the legacy symmetric
+   * value even in the presence of MEG.
+   */
+  @Test
+  void waterMegDoesNotActivateTegMethaneAsymmetry() {
+    SystemInterface fluid = new SystemElectrolyteCPAstatoil(298.15, 60.0);
+    fluid.addComponent("TEG", 0.35);
+    fluid.addComponent("MEG", 0.02);
+    fluid.addComponent("water", 0.02);
+    fluid.addComponent("methane", 0.61);
+    fluid.setMixingRule(10);
+    fluid.init(0);
+    PhaseInterface phase = fluid.getPhase(0);
+    EosMixingRuleHandler.ClassicSRKT2x rule = (EosMixingRuleHandler.ClassicSRKT2x) phase.getMixingRule();
+    int teg = phase.getComponent("TEG").getComponentNumber();
+    int methane = phase.getComponent("methane").getComponentNumber();
+    assertEquals(0.13, rule.getkij(phase, 298.15, teg, methane), 1e-12);
+  }
+
+  /**
+   * Preserves the legacy Statoil e-CPA results in the dry TEG cases of Trancoso et al., Table 5 (DOI
+   * 10.1021/acs.jced.2c00597, runs 4 and 9). The tighter values are model regressions, not measurement tolerances.
+   *
+   * @param temperature equilibrium temperature in kelvin
+   * @param pressure absolute pressure in bar
+   * @param teg feed mole fraction of TEG
+   * @param water feed mole fraction of water
+   * @param methane feed mole fraction of methane
+   * @param measuredMethane measured liquid methane mole fraction
+   * @param legacyMethane reference liquid methane mole fraction
+   * @param legacyWater reference gas-phase water mole fraction
+   */
+  @ParameterizedTest
+  @CsvSource({"298.35, 59.7, 0.3530, 0.0126, 0.6344, 0.0267, 0.02653869, 1.2364045e-5",
+      "298.15, 124.7, 0.1959, 0.0067, 0.7974, 0.0460, 0.04653132, 7.1166197e-6"})
+  void dryTegMethaneSolubilityDoesNotRegress(double temperature, double pressure, double teg, double water,
+      double methane, double measuredMethane, double legacyMethane, double legacyWater) {
+    SystemInterface fluid = new SystemElectrolyteCPAstatoil(temperature, pressure);
+    fluid.addComponent("TEG", teg);
+    fluid.addComponent("water", water);
+    fluid.addComponent("methane", methane);
+    fluid.setMixingRule(10);
+    fluid.setMultiPhaseCheck(true);
+    new ThermodynamicOperations(fluid).TPflash();
+    assertEquals(2, fluid.getNumberOfPhases());
+    double dissolvedMethane = fluid.getPhase("aqueous").getComponent("methane").getx();
+    assertEquals(legacyMethane, dissolvedMethane, 1e-8);
+    assertEquals(measuredMethane, dissolvedMethane, 0.02 * measuredMethane);
+    assertEquals(legacyWater, fluid.getPhase("gas").getComponent("water").getx(), 1e-10);
   }
 
   private static double[] waterMegResults(boolean megFirst) throws Exception {
@@ -192,13 +237,4 @@ class CpaWaterMegInteractionTest extends NeqSimTest {
     return fluid.getTemperature();
   }
 
-  private static SystemInterface tegContactor(SystemInterface fluid) {
-    fluid.addComponent("methane", 1.0);
-    fluid.addComponent("water", 0.05);
-    fluid.addComponent("TEG", 0.95);
-    fluid.setMixingRule(10);
-    fluid.setMultiPhaseCheck(true);
-    new ThermodynamicOperations(fluid).TPflash();
-    return fluid;
-  }
 }

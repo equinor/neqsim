@@ -377,16 +377,22 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
                   intparamji[tempk][templ] = Double.parseDouble(dataSet.getString("cpakjix_SRK"));
                   intparamij[templ][tempk] = intparamji[tempk][templ];
                 } else if (phase instanceof PhaseCPAInterface) {
-                  // Other CPA implementations (e.g. PhaseElectrolyteCPA) read the same SRK-CPA pair,
-                  // including the composition-dependent limits, so ion-free e-CPA matches SRK-CPA.
                   intparam[k][l] = Double.parseDouble(dataSet.getString("cpakij_SRK"));
                   intparamT[k][l] = Double.parseDouble(dataSet.getString("cpakijT_SRK"));
-
-                  intparamij[tempk][templ] = Double.parseDouble(dataSet.getString("cpakijx_SRK"));
-                  intparamji[templ][tempk] = intparamij[tempk][templ];
-
-                  intparamji[tempk][templ] = Double.parseDouble(dataSet.getString("cpakjix_SRK"));
-                  intparamij[templ][tempk] = intparamji[tempk][templ];
+                  double firstLimit = intparam[k][l];
+                  double secondLimit = firstLimit;
+                  // Qualify only the newly fitted water–MEG pair for Statoil e-CPA. Other pairs keep
+                  // their existing symmetric values even when water–MEG triggers classic-CPA_Tx.
+                  if (phase instanceof PhaseElectrolyteCPAstatoil
+                      && (("water".equals(component_name) && "MEG".equals(component_name2))
+                          || ("MEG".equals(component_name) && "water".equals(component_name2)))) {
+                    firstLimit = Double.parseDouble(dataSet.getString("cpakijx_SRK"));
+                    secondLimit = Double.parseDouble(dataSet.getString("cpakjix_SRK"));
+                  }
+                  intparamij[tempk][templ] = firstLimit;
+                  intparamji[templ][tempk] = firstLimit;
+                  intparamji[tempk][templ] = secondLimit;
+                  intparamij[templ][tempk] = secondLimit;
                 } else if (phase instanceof PhaseSoreideWhitson) {
                   intparam[k][l] = Double.parseDouble(dataSet.getString("KIJWhitsonSoriede"));
                   intparam[l][k] = intparam[k][l];

@@ -238,7 +238,9 @@ gives a composition-dependent pair. `SystemSrkCPAstatoil` with mixing rule 10 th
 The two limits are fitted to binary water + MEG data only. Each group has equal weight, and
 its residuals are scaled by the nominal uncertainty in brackets:
 
-- six ASHRAE freezing points at 10–60 mass% MEG (0.3 K);
+- six ASHRAE/Dow freezing points at 10–60 mass% MEG (0.3 K); the
+  [2025 ASHRAE Handbook](https://handbook.ashrae.org/Handbooks/F25/SI/F25_Ch31/F25_Ch31_si.aspx)
+  identifies the table as inhibited ethylene glycol, not an uninhibited binary reference;
 - 36 total pressures of Fujita and Kikuchi (1989) at 20–51 mass% MEG and −10 to 60 °C (1.5 %).
   These are converted to water-activity errors by removing the SRK-CPA pure-water vapour-pressure
   error (+4.6 % at −10 °C to −1.0 % at 60 °C, against IAPWS and Murphy and Koop);
@@ -266,6 +268,14 @@ At 30 mass% and 78.6 bara the hydrate temperature is 273.74 K, compared with 273
 the previous pair and 274.36 K measured. The hydrate and Semenov comparisons were made for
 every candidate form, so they are a diagnostic rather than an untouched holdout.
 
+Agreement with the fitted freezing data does not imply an improved uninhibited ice line.
+Against five independent pure water–MEG freezing points from
+[Cordray et al. (1996), Table 1](https://doi.org/10.1016/0378-3812%2895%2902947-8)
+at 10–50 mass% MEG, the SRK-CPA MAE increases from 0.54 to 1.25 K. At 50 mass%,
+the measured freezing point is −36.80 °C; the database change moves the prediction
+from −34.86 to −33.15 °C. Do not take the inhibited-fluid fit as a qualification of
+the pure-binary freezing line or apply it to the higher-concentration solid-compound branch.
+
 The pair also changes phase partition. Against Kruger et al. (2018), the mean absolute
 relative error moves from 11.2 to 9.8 % for dissolved methane, from 8.0 to 7.8 % for vapour
 MEG and from 9.5 to 10.3 % for vapour water. Against Folas et al. (2007) it moves from
@@ -273,18 +283,14 @@ MEG and from 9.5 to 10.3 % for vapour water. Against Folas et al. (2007) it move
 cold bias at 20–40 mass% MEG. That part is therefore not explained by the binary
 water–MEG term.
 
-`SystemElectrolyteCPAstatoil` and `SystemElectrolyteCPAMM` read the same two limits, so an
-ion-free electrolyte CPA fluid gives the SRK-CPA hydrate temperature. `SystemElectrolyteCPAMM` already
-read them. `SystemElectrolyteCPAstatoil` previously ignored every composition-dependent CPA pair. It
-therefore also changes for the bundled TEG–water, TEG–methane and MEG–methane pairs, and for TEG–MEG,
-whose composition-dependent value is used once any such pair is present. It now gives the SRK-CPA
-result for all of them. In a TEG contactor at 303 K and 70 bara it changed by 7 % for water in the gas
-and 13 % for dissolved methane. Against 18 water + TEG bubble temperatures at 85 kPa (Mostafazadeh et al.,
-J. Chem. Eng. Data 54 (2009) 876, [NIST ThermoML](https://trc.nist.gov/ThermoML/10.1021/je800675u.html)), the e-CPA mean absolute error falls from 3.84 to 1.59 K
-on the 11 water-rich points (water mole fraction ≥ 0.3). On the 7 TEG-rich points it moves from 17.1 to
-17.9 K. SRK-CPA is unchanged at 17.9 K there. SRK-CPA and CPA-MM results without MEG do not change,
-including the CO2–brine holdout states and the 57 CO2 hydrate controls in the electrolyte CPA-MM guide.
-Results do not depend on component order (water or MEG first).
+`SystemElectrolyteCPAstatoil` reads the new composition limits for water–MEG only.
+`SystemElectrolyteCPAMM` already reads the database composition limits. The other Statoil e-CPA
+pairs, including TEG–water and TEG–methane, keep their prior symmetric values even when water–MEG
+selects the composition-dependent rule. No TEG coefficients have been refitted in this change.
+In the ion-free lean-TEG checks of [Trancoso et al., Table 5](https://doi.org/10.1021/acs.jced.2c00597)
+(runs 4 and 9, below 0.5 mass% water in the liquid feed), the retained Statoil e-CPA predicts dissolved
+methane within 1.2% relative of the measurements, but underpredicts gas water by over 50%. These
+checks do not qualify the model for gas-water predictions or salt-containing TEG.
 
 To reproduce the fit and the comparison, download the pinned issue CSV linked in the PR-HV
 section above and run from the repository root on Linux or macOS:
