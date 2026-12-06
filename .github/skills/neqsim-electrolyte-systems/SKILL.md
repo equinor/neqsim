@@ -425,6 +425,7 @@ See `KClCO2SolubilityReferenceAssessmentTest` and the
    not depend on concentration. Until 2026-12 nitrogen, oxygen, n-butane, ammonia and the light olefins had dielectric
    constants of 1e5 to 1e7; a natural gas with 3.5 wt% NaCl took 30-45 s per hydrate temperature instead of about 1 s
    and returned an unrefined phase split. `NonPolarGasDielectricTest` now bounds every correlation to 1-1000 at
-   298.15 K. About 74,700 extended-database rows still carry an exact copy of water's dielectric polynomial
-   (relative permittivity about 88), which is wrong for non-polar components in non-aqueous phases.
+   298.15 K. Some database rows still carry water's polynomial (relative permittivity 78.33 at 298.15 K).
+   Check the [gas–NaCl parameter reference](../../../docs/thermo/ElectrolyteCPAModel.md#light-gases-in-nacl-brine)
+   for the fitted gases, experimental concentration basis and high-pressure hydrogen limitation.
 7. **Missing counter-ions**: Always add both cation and anion (e.g., Na+ with Cl-)

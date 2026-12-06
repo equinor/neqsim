@@ -41,8 +41,8 @@ class NonPolarGasDielectricTest {
   void lightNonPolarGasesUseTheLightGasPermittivity(boolean extended) {
     try {
       NeqSimDataBase.useExtendedComponentDatabase(extended);
-      for (String name : new String[] {"oxygen", "nitrogen", "n-butane", "nbutanePVTsim", "ethylene", "propene",
-          "cis-butene", "trans-butene", "iso-butene"}) {
+      for (String name : new String[] {"oxygen", "nitrogen", "i-butane", "n-butane", "nbutanePVTsim", "ethylene",
+          "propene", "cis-butene", "trans-butene", "iso-butene"}) {
         ComponentSrk component = new ComponentSrk(name, 1.0, 1.0, 0);
         for (double temperature : new double[] {250.0, 273.15, 298.15, 350.0}) {
           assertEquals(2.0, component.getDielectricConstant(temperature), 0.0, name);
@@ -50,6 +50,11 @@ class NonPolarGasDielectricTest {
           assertEquals(0.0, component.getDielectricConstantdTdT(temperature), 0.0, name);
         }
       }
+      for (String name : new String[] {"hydrogen", "para-hydrogen", "ortho-hydrogen"}) {
+        assertEquals(1.228, new ComponentSrk(name, 1.0, 1.0, 0).getDielectricConstant(298.15), 0.0, name);
+      }
+      assertEquals(1.50, new ComponentSrk("argon", 1.0, 1.0, 0).getDielectricConstant(298.15), 0.0);
+      assertEquals(1.05, new ComponentSrk("helium", 1.0, 1.0, 0).getDielectricConstant(298.15), 0.0);
       // Liquid ammonia: 22.4 at 239.8 K and 16.9 at 298.15 K.
       ComponentSrk ammonia = new ComponentSrk("ammonia", 1.0, 1.0, 0);
       assertEquals(22.4, ammonia.getDielectricConstant(239.8), 0.01);

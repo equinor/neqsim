@@ -9,6 +9,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -364,8 +366,8 @@ public class SystemElectrolyteCPATest extends neqsim.NeqSimTest {
    */
   @Test
   void nitrogenSaltEffectMatchesOneMolalReference() {
-    SystemInterface water = nitrogenBrineFlash(303.15, 1.01325, 0.0);
-    SystemInterface brine = nitrogenBrineFlash(303.15, 1.01325, 1.0);
+    SystemInterface water = gasBrineFlash("nitrogen", 303.15, 1.01325, 0.0);
+    SystemInterface brine = gasBrineFlash("nitrogen", 303.15, 1.01325, 1.0);
     double pureSolubility = aqueousNitrogenMolality(water) / water.getPhase(PhaseType.GAS).getFugacity("nitrogen");
     double saltSolubility = aqueousNitrogenMolality(brine) / brine.getPhase(PhaseType.GAS).getFugacity("nitrogen");
     assertEquals(0.121, Math.log10(pureSolubility / saltSolubility), 0.002);
@@ -376,8 +378,8 @@ public class SystemElectrolyteCPATest extends neqsim.NeqSimTest {
    */
   @Test
   void nitrogenSolubilityTracksMeasuredBrineConcentrations() {
-    double oneMolal = aqueousNitrogenMolality(nitrogenBrineFlash(323.12, 61.1, 1.0));
-    double concentrated = aqueousNitrogenMolality(nitrogenBrineFlash(323.06, 62.0, 2.5));
+    double oneMolal = aqueousNitrogenMolality(gasBrineFlash("nitrogen", 323.12, 61.1, 1.0));
+    double concentrated = aqueousNitrogenMolality(gasBrineFlash("nitrogen", 323.06, 62.0, 2.5));
     // Model acceptance bands, separate from the experimental uncertainties.
     assertEquals(0.0190, oneMolal, 0.15 * 0.0190);
     assertEquals(0.0121, concentrated, 0.15 * 0.0121);
@@ -385,14 +387,63 @@ public class SystemElectrolyteCPATest extends neqsim.NeqSimTest {
   }
 
   /**
-   * Flashes excess nitrogen with one mole of water and the specified amount of NaCl.
+   * Verifies the salt response in the concentration convention of each measured series.
+   *
+   * @param gas gas component name
+   * @param temperature temperature in K
+   * @param salt feed NaCl molality in mol/kg water
+   * @param perVolume whether the reference normalizes dissolved gas per solution volume
+   * @param expected reference base-10 salt effect coefficient in kg/mol
+   * @param tolerance absolute model acceptance band in kg/mol
+   */
+  @ParameterizedTest
+  @CsvSource({"hydrogen,303.15,1,false,0.092,0.002", "hydrogen,285.75,1,false,0.097,0.015",
+      "hydrogen,322.55,1,false,0.082,0.020", "helium,298.15,1,false,0.081,0.002", "oxygen,298.15,0.64,true,0.139,0.002",
+      "oxygen,298.15,1.53,true,0.141,0.008", "oxygen,293.15,0.81,true,0.139,0.008",
+      "argon,303.15,1.0337,true,0.129,0.002", "argon,303.15,0.583,true,0.138,0.015",
+      "argon,303.15,2.1119,true,0.126,0.010"})
+  void gasSaltingOutMatchesReference(String gas, double temperature, double salt, boolean perVolume, double expected,
+      double tolerance) {
+    SystemInterface water = gasBrineFlash(gas, temperature, 1.01325, 0.0);
+    SystemInterface brine = gasBrineFlash(gas, temperature, 1.01325, salt);
+    PhaseInterface aqueous = brine.getPhase(PhaseType.AQUEOUS);
+    double waterMass = aqueous.getComponent("water").getx() * aqueous.getComponent("water").getMolarMass();
+    double finalMolality = aqueous.getComponent("Na+").getx() / waterMass;
+    double ratio = normalizedGasSolubility(water, gas, perVolume) / normalizedGasSolubility(brine, gas, perVolume);
+    assertEquals(expected, Math.log10(ratio) / finalMolality, tolerance);
+  }
+
+  /**
+   * Returns dissolved gas per unit fugacity on the mass or volume basis of the experimental series.
+   *
+   * @param fluid equilibrated fluid
+   * @param gas gas component name
+   * @param perVolume whether to use concentration per solution volume
+   * @return dissolved gas per unit fugacity on the requested basis
+   */
+  private static double normalizedGasSolubility(SystemInterface fluid, String gas, boolean perVolume) {
+    PhaseInterface phase = fluid.getPhase(PhaseType.AQUEOUS);
+    double concentration = phase.getComponent(gas).getx();
+    if (perVolume) {
+      fluid.initPhysicalProperties();
+      concentration *= phase.getDensity("kg/m3") / phase.getMolarMass();
+    } else {
+      concentration /= phase.getComponent("water").getx() * phase.getComponent("water").getMolarMass();
+    }
+    return concentration / fluid.getPhase(PhaseType.GAS).getFugacity(gas);
+  }
+
+  /**
+   * Flashes excess gas with one mole of water and the specified amount of NaCl.
+   *
+   * @param gas component name
    *
    * @param temperature temperature in K
    * @param pressure absolute pressure in bar
    * @param saltMolality feed NaCl molality in mol/kg water
    * @return flashed gas and aqueous phases
    */
-  private static SystemInterface nitrogenBrineFlash(double temperature, double pressure, double saltMolality) {
+  private static SystemInterface gasBrineFlash(String gas, double temperature, double pressure, double saltMolality) {
     SystemInterface fluid = new SystemElectrolyteCPAstatoil(temperature, pressure);
     fluid.addComponent("water", 1.0);
     if (saltMolality > 0.0) {
@@ -400,7 +451,7 @@ public class SystemElectrolyteCPATest extends neqsim.NeqSimTest {
       fluid.addComponent("Na+", saltMoles);
       fluid.addComponent("Cl-", saltMoles);
     }
-    fluid.addComponent("nitrogen", 0.001);
+    fluid.addComponent(gas, 0.001);
     fluid.setMixingRule(10);
     new ThermodynamicOperations(fluid).TPflash();
     return fluid;

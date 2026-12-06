@@ -4194,6 +4194,25 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
     }
 
     /**
+     * Returns the measured-brine fit for gases otherwise handled by the solvent correlation.
+     *
+     * @param gas canonical component name
+     * @return effective sodium interaction in m3/mol, or NaN if the generic correlation applies
+     */
+    private double sodiumGasCoefficient(String gas) {
+      switch (gas) {
+      case "oxygen":
+        return -4.6513e-5;
+      case "argon":
+        return 6.7027e-5;
+      case "helium":
+        return 1.5883e-5;
+      default:
+        return Double.NaN;
+      }
+    }
+
+    /**
      * Selects the short-range coefficient for a gas and cation whose pair has no explicit fit.
      *
      * @param phase phase selecting the electrolyte model
@@ -4216,6 +4235,9 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
       } else if (cationParam == 12 && "Na+".equalsIgnoreCase(ion)) {
         // N2/NaCl: Morrison and Billett (1952), 0.121 kg/mol at 303.15 K, with the chloride coefficient fixed.
         wij[0][gas][cation] = -7.355e-5;
+      } else if (cationParam == 16 && "Na+".equalsIgnoreCase(ion)) {
+        // H2/NaCl: Morrison and Billett (1952), 0.092 kg/mol at 303.15 K.
+        wij[0][gas][cation] = -1.11276e-4;
       } else {
         return;
       }
@@ -4271,6 +4293,8 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
           double stokesDiam = compArray[i].getStokesCationicDiameter();
           int ionicCharge = (int) Math.round(compArray[i].getIonicCharge());
           boolean isDivalent = (ionicCharge >= 2);
+          boolean fitSodiumGas = phase instanceof PhaseElectrolyteCPAstatoil
+              && "Na+".equals(compArray[i].getComponentName());
 
           for (int j = 0; j < numbcomp; j++) {
             if (wijCalcOrFitted[i][j] == 0) {
@@ -4420,6 +4444,15 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
                       * stokesDiam + neqsim.thermo.util.constants.FurstElectrolyteConstants.getFurstParamTDep(3);
                 }
               }
+              // These gases have no legacy gas-ion coefficients. Retain the chloride term as the fixed reference.
+              if (fitSodiumGas) {
+                double coefficient = sodiumGasCoefficient(solventName);
+                if (Double.isFinite(coefficient)) {
+                  wij[0][i][j] = coefficient;
+                  wij[1][i][j] = 0.0;
+                  wij[2][i][j] = 0.0;
+                }
+              }
               wij[0][j][i] = wij[0][i][j];
               wij[1][j][i] = wij[1][i][j];
               wij[2][j][i] = wij[2][i][j];
@@ -4474,7 +4507,8 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
         // Inert gases
         boolean isN2 = nameI.equals("nitrogen") || nameI.equals("n2");
         boolean isH2S = nameI.equals("h2s") || nameI.equals("hydrogen sulfide") || nameI.equals("hydrogensulfide");
-        boolean isH2 = nameI.equals("hydrogen") || nameI.equals("h2");
+        boolean isH2 = nameI.equals("hydrogen") || nameI.equals("h2") || (phase instanceof PhaseElectrolyteCPAstatoil
+            && (nameI.equals("para-hydrogen") || nameI.equals("ortho-hydrogen")));
 
         // Check if this is a non-polar gas/hydrocarbon that needs gas-ion parameters
         boolean isNonPolarGas = isCO2 || isCH4 || isC2H6 || isC3H8 || isC4 || isC5plus || isN2 || isH2S || isH2;

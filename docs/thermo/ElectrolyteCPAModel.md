@@ -546,6 +546,50 @@ temperature coverage. Its transfer to other sodium salts has not been qualified.
 Explicit pair fits and user-set nitrogen gas–ion coefficients retain precedence.
 See [Chen and Trusler (2024), Table 9](https://doi.org/10.1016/j.ces.2024.120038).
 
+### Light gases in NaCl brine
+
+The electrolyte model uses pure-component relative permittivities in its solvent mixing rule.
+The standard component table supplies shared neutral components in both database modes.
+When reading CSV files outside NeqSim, use `COMP.csv` for matching neutral names.
+The raw extended table retains legacy water-polynomial entries for these six names.
+Hydrogen, para-hydrogen and ortho-hydrogen use a constant liquid reference of 1.228
+(H₂ at 20.4 K). Argon and helium use rounded normal-boiling liquid references of 1.50
+and 1.05. Isobutane uses the same nonpolar model value of 2.0 as its database alias
+and n-butane. These constants approximate the pure-component contribution in the
+electrolyte EOS. Pure-fluid permittivity depends on temperature and density.
+[Hydrogen reference, NBS Circular 514, p. 1](https://nvlpubs.nist.gov/nistpubs/Legacy/circ/nbscircular514.pdf#page=9) ·
+[Argon and helium references, Table 3.3](https://publikationen.bibliothek.kit.edu/1000082999/13655758#page=33)
+
+The default effective sodium coefficients below apply to `SystemElectrolyteCPAstatoil`.
+Each fit holds the existing gas–chloride coefficient fixed. Neutral NaCl experiments
+constrain the combined interaction. The regression compares flashed gas solubilities
+per unit gas fugacity and uses the final aqueous NaCl molality. Hydrogen spin isomers
+use the normal-hydrogen gas–ion parameters as an approximation.
+
+| Gas | Sodium coefficient (m³/mol) | T (K) | NaCl (mol/kg water) | Measured salt coefficient (kg/mol) | Dissolved-gas basis |
+|---|---:|---:|---:|---:|---|
+| H₂ | −1.11276 × 10⁻⁴ | 303.15 | 1 | 0.092 | Molality |
+| He | 1.5883 × 10⁻⁵ | 298.15 | 1 | 0.081 | Molality |
+| O₂ | −4.6513 × 10⁻⁵ | 298.15 | 0.64 | 0.139 | Per solution volume (Ostwald) |
+| Ar | 6.7027 × 10⁻⁵ | 303.15 | 1.0337 | 0.129 | Per solution volume (Bunsen) |
+
+The measured coefficient is $\log_{10}(S_0/S)/m$, where $S_0$ and $S$ denote
+fresh-water and brine solubilities at equal gas fugacity and $m$ is NaCl molality.
+Measurements are at 101.325 kPa.
+[H₂, Morrison and Billett](https://srdata.nist.gov/solubility/IUPAC/SDS-5-6/SDS-5-6.pdf#page=85) ·
+[He, Morrison and Johnstone, p. 30](https://iupac.github.io/SolubilityDataSeries/volumes/SDS-1.pdf#page=48) ·
+[O₂, Eucken and Hertzberg, p. 142](https://srdata.nist.gov/solubility/IUPAC/SDS-7/SDS-7.pdf#page=159) ·
+[Ar, Clever and Holland, p. 49](https://iupac.github.io/SolubilityDataSeries/volumes/SDS-4.pdf#page=66)
+
+The O₂ result at 1.53 mol/kg and 298.15 K is 0.1435 kg/mol (measured 0.141).
+For Ar at 2.1119 mol/kg and 303.15 K the result is 0.1308 kg/mol (measured 0.126).
+The H₂ salt-response fit has limited temperature coverage. At 322.55 K it gives
+0.099 kg/mol (measured 0.082). Absolute H₂ solubility in concentrated brine also
+remains low. At 323.15 K, 120.1 bar and 2.5 mol/kg, the model gives 0.0264 mol H₂/kg
+water against 0.0611 measured. Applications that need absolute H₂ inventories at
+reservoir pressure require separate qualification of H₂–water equilibrium.
+[ELEGANCY measurements, Table 1](https://www.sintef.no/globalassets/project/elegancy/deliverables/elegancy_d2.1.6_h2-solubility-in-brine_v2.pdf#page=10)
+
 **Usage Example - Methane Solubility with Salt:**
 ```java
 SystemInterface fluid = new SystemElectrolyteCPAstatoil(298.15, 50.0);
