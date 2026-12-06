@@ -108,15 +108,16 @@ def resolve_task_roots(explicit=None, include_repo=True):
     roots = []
     seen = set()
     for candidate in candidates:
-        path = _normalize(candidate)
-        if path is None:
-            continue
         try:
+            path = _normalize(candidate)
+            if path is None:
+                continue
             resolved = path.resolve()
             if not resolved.is_dir():
                 continue
-        except (OSError, RuntimeError):
-            # Python 3.12 and earlier raise RuntimeError for symlink loops.
+        except (OSError, RuntimeError, ValueError):
+            # Older pathlib raises RuntimeError for symlink loops; malformed
+            # saved paths can raise ValueError (for example, embedded NUL).
             # An unavailable root must not hide the other configured corpora.
             continue
         key = str(resolved).lower() if os.name == "nt" else str(resolved)
