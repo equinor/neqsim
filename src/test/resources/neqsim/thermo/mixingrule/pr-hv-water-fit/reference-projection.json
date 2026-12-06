@@ -1,0 +1,144 @@
+{
+  "engine": "NeqSim3.29.0 reference only; NOT current master",
+  "jar_sha256": "94da43a0ba9dde22b7c6d885e3d0843e2a253b83fe90e158f1b56c6793991691",
+  "pure_input_overlay": "four records from6d711b0cb91a545e5fca7ef7a483512337ffe033; other records remain old reference database",
+  "scope": "eight forced-root checks, not a complete flash, native six-check or table-loading qualification",
+  "rows": [
+    {
+      "name": "TEG",
+      "model": "shipped",
+      "gas": false,
+      "temperature_K": 380,
+      "pressure_bar": 0.7,
+      "glycol_mole_fraction": 0.4,
+      "native_log_phi": [
+        -10.686305831040524,
+        -6.257059965466246
+      ],
+      "independent_log_phi": [
+        -10.686305831040482,
+        -6.2570599654662455
+      ],
+      "maximum_difference": 4.263256414560601e-14
+    },
+    {
+      "name": "TEG",
+      "model": "shipped",
+      "gas": true,
+      "temperature_K": 380,
+      "pressure_bar": 0.7,
+      "glycol_mole_fraction": 0.001,
+      "native_log_phi": [
+        -0.22317170346587992,
+        -0.005695021738218218
+      ],
+      "independent_log_phi": [
+        -0.2231717034658809,
+        -0.005695021738218076
+      ],
+      "maximum_difference": 9.71445146547012e-16
+    },
+    {
+      "name": "TEG",
+      "model": "candidate",
+      "gas": false,
+      "temperature_K": 380,
+      "pressure_bar": 0.7,
+      "glycol_mole_fraction": 0.4,
+      "native_log_phi": [
+        -10.261086344627,
+        0.437673639373191
+      ],
+      "independent_log_phi": [
+        -10.261086344627003,
+        0.43767363937319104
+      ],
+      "maximum_difference": 3.552713678800501e-15
+    },
+    {
+      "name": "TEG",
+      "model": "candidate",
+      "gas": true,
+      "temperature_K": 380,
+      "pressure_bar": 0.7,
+      "glycol_mole_fraction": 0.001,
+      "native_log_phi": [
+        -0.04773055610417801,
+        -0.005690110690634201
+      ],
+      "independent_log_phi": [
+        -0.04773055610417691,
+        -0.005690110690635152
+      ],
+      "maximum_difference": 1.096345236817342e-15
+    },
+    {
+      "name": "DEG",
+      "model": "shipped",
+      "gas": false,
+      "temperature_K": 380,
+      "pressure_bar": 0.7,
+      "glycol_mole_fraction": 0.4,
+      "native_log_phi": [
+        -8.540756647414366,
+        -0.8346771482688355
+      ],
+      "independent_log_phi": [
+        -8.540756647414355,
+        -0.8346771482688364
+      ],
+      "maximum_difference": 1.0658141036401503e-14
+    },
+    {
+      "name": "DEG",
+      "model": "shipped",
+      "gas": true,
+      "temperature_K": 380,
+      "pressure_bar": 0.7,
+      "glycol_mole_fraction": 0.001,
+      "native_log_phi": [
+        -0.04808759441030998,
+        -0.0056902185865687575
+      ],
+      "independent_log_phi": [
+        -0.04808759441031114,
+        -0.00569021858656881
+      ],
+      "maximum_difference": 1.1587952819525071e-15
+    },
+    {
+      "name": "DEG",
+      "model": "candidate",
+      "gas": false,
+      "temperature_K": 380,
+      "pressure_bar": 0.7,
+      "glycol_mole_fraction": 0.4,
+      "native_log_phi": [
+        -8.195044018410009,
+        0.5077079506902152
+      ],
+      "independent_log_phi": [
+        -8.195044018409998,
+        0.5077079506902198
+      ],
+      "maximum_difference": 1.0658141036401503e-14
+    },
+    {
+      "name": "DEG",
+      "model": "candidate",
+      "gas": true,
+      "temperature_K": 380,
+      "pressure_bar": 0.7,
+      "glycol_mole_fraction": 0.001,
+      "native_log_phi": [
+        -0.033307507615265346,
+        -0.005690102474289521
+      ],
+      "independent_log_phi": [
+        -0.033307507615263715,
+        -0.005690102474289553
+      ],
+      "maximum_difference": 1.6306400674181987e-15
+    }
+  ]
+}

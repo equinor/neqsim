@@ -1,0 +1,136 @@
+# Staged ordinary PR-HV water-pair fits
+
+These are exploratory calibration results, not qualified bundled parameters.
+`INTER.csv`, shared/SRK/CPA tuples, pure-component inputs and defaults are unchanged.
+The current delivery continues campaign #4576 after merged #5618.
+
+## Source and frozen split
+
+Chouireb et al. (2018), *Measurement and Modeling of Isobaric Vapor-Liquid
+Equilibrium of Water + Glycols*, DOI10.1021/acs.jced.7b00945:
+
+- Primary author-hosted SI: https://path.web.ua.pt/publications/acs.jced.7b00945_SI.pdf
+- Primary article: https://path.web.ua.pt/publications/acs.jced.7b00945.pdf
+- Compiler cross-reference: https://trc.nist.gov/ThermoML/10.1021/acs.jced.7b00945.html
+
+`calibration.json` retains Table S3's 51 TEG/water points and Table S2's
+54 DEG/water points. Composition is liquid **water mole fraction**, temperature
+is K and pressure is absolute bara (printed MPa multiplied by10).
+The SI states standard u(x)=0.001, u(T)=1K and relative u(P)=0.005. The main
+article separately describes a0.05K thermocouple uncertainty; it is not used to
+replace the SI table's1K measurement uncertainty. Printed duplicate DEG
+coordinates at0.5bara, x_water0.627 and367.64K are retained and have their
+printed multiplicity in this exploratory objective. Derived water activity
+coefficients are not an independent second set of fitted observations.
+
+Numeric text and table layouts were retrieved through the primary-source reader.
+Complete image-to-number verification and original PDF byte checksums remain
+pending: screenshot requests returned image markers without locally inspectable
+image bytes, while direct materialization returned HTTP errors. Do not upgrade
+this admission status on the strength of a text transcription alone.
+No manuscript or table image is redistributed; only measurement facts are retained.
+
+Before fitting, the following TEG source families were reserved for future
+validation, without using their predictions to select coefficients:
+
+- Mostafazadeh et al.2009, DOI10.1021/je800675u:18 binary boiling temperatures
+  and18 gas-water mole fractions at85kPa; keep its ternary toluene data separate.
+- Aniya et al.2015, DOI10.1016/j.fluid.2015.07.030: independent T-x isobars at
+  53.33,66.66,79.99 and95.99kPa.
+
+Their numeric tables, uncertainties and source independence still need admission.
+They are reserved source families, not completed or passing holdouts. Independent
+DEG validation, pure vapor-pressure reconciliation, freezing/water-activity
+controls and inhibitor partition remain pending. Neither a cold liquid model nor
+100-400K applicability follows from these near-atmospheric boiling data.
+
+## Model and fit
+
+The model is ordinary `SystemPrEos`'s PR alpha polynomial, with critical inputs
+read from current `COMP.csv`, linear covolume and the infinite-pressure,
+covolume-weighted modified-NRTL HV expression. It is not ordinary NRTL,
+MHV1/MHV2, PRSV, CPA or the source article's soft-SAFT model.
+R is absorbed into the independent attraction/covolume calculation.
+
+With glycol=1 and water=2, tau12=D12/T and tau21=D21/T. D has units K.
+Both temperature offsets remain zero and nonrandomness alpha is fixed to the
+shipped pair. Fit only the two directed D values, each bounded[-8000,8000]K.
+The objective is the sum of squared bubble fugacity-closure residuals at measured
+T/P/x divided by0.035, a declared temperature-scale surrogate, not a fully
+propagated uncertainty likelihood or exact temperature-least-squares objective.
+Four initializations are retained. Finite-difference fit-Jacobian singular values
+report conditional sensitivity; they are not parameter confidence intervals.
+
+| Input | TEG | DEG | Water |
+| --- | ---: | ---: | ---: |
+| Tc (K) |769.5|744.6|647.3|
+| Pc (bara) |33.13|46.61|220.89|
+| Acentric factor |1.2874|1.2011|0.344|
+
+| Staged value | TEG first | DEG first |
+| --- | ---: | ---: |
+| Fixed alpha |0.1967|0.4739|
+| D12 (K), glycol to water |762.0814061351|136.6510350493|
+| D21 (K), water to glycol |-1944.2853043163|1087.9742699949|
+| DT12, DT21 |0,0|0,0|
+
+These values define complete **candidate** tuples only. Do not copy them to the
+bundled `_PR` fields before admission. The TEG starts reached different local
+solutions; the retained result has the lowest observed cost, not a claimed global
+optimum. DEG's conditional Jacobian is more weakly constrained. No alpha, Tc, Pc
+or acentric factor was fitted.
+
+## Reproduction and results
+
+From the repository root, using the repository devtools Python environment:
+
+```sh
+uv run --project devtools --locked --group optimization-docs python devtools/assess_pr_hv_water_glycols.py --output target/pr-hv-water-fit
+uv run --project devtools --locked --group optimization-docs python -m unittest discover -s devtools -p test_assess_pr_hv_water_glycols.py
+```
+
+The script reads the actual table rows and writes only to an explicit output
+directory outside this read-only fixture. Both JSON reports retain every measured
+coordinate, predicted bubble temperature, signed error, fitted values and all four
+start costs. Replaying on a later table revision is a new baseline; preserve the
+original outputs and source revision rather than silently replacing them.
+
+| Calibration-only observable | Shipped shared tuple | Staged two-D candidate |
+| --- | ---: | ---: |
+| TEG,51 boiling temperatures, MAE K |131.9603|0.8564|
+| DEG,54 boiling temperatures, MAE K |30.3452|1.0612|
+
+The independent baseline search was widened to280-600K and found distinct-root
+solutions for all105 points. A first measured-T +/-30K bracket missed49 TEG and
+31 DEG roots; those were bracket limitations, not demonstrated EOS failures.
+The wider search and changed thermodynamic roots explain these large baseline
+errors. This is not a native-current-master flash result or global stability proof.
+
+The new complex-step attraction derivative was independently compared with the
+retained60-digit mole-difference solver for four gas/liquid roots. Both source
+basis and arithmetic unit tests pass. `reference-projection.json` separately
+retains eight forced-root comparisons on the available NeqSim3.29.0 reference
+JAR with four current pure records overlaid. Maximum log-phi difference is
+4.27e-14. This checks equations and directed values, **not** current-master
+execution, a complete flash, fresh bundled `_PR` loading or native six-check
+acceptance. The reference JAR is not redistributed.
+
+## Admission and stop boundary
+
+Before either candidate becomes a general table entry:
+
+1. Verify primary table images/units/uncertainties and admit source-family holdouts.
+2. Reconcile pure water/glycol vapor pressures before attributing binary errors.
+3. Test independent boiling temperatures and both vapor/liquid compositions;
+   add water activity/freezing and separate measured hydrate controls where available.
+4. Qualify current ordinary PR with all six ThermodynamicModelTest assertions,
+   independently resolved derivatives, Gibbs-Duhem, Hessian symmetry, order/amount/
+   trace/history controls and repeated/changed-state flashes.
+5. Add the complete qualified `_PR` tuple only after these gates; verify loading
+   without setters from fresh fluids in both component orders and shared/SRK/CPA
+   isolation. Target balance1e-10, normalization1e-12 and log-fugacity1e-8.
+6. Complete current-head formatting/docs/hooks, Java8/adjacent tests and matched
+   EOS rule2/rule4 init1/init3/full-flash cost with topology and solver-work evidence.
+
+There is no new timing, allocation, independent hydrate, ice/brine or broad-range
+qualification in this staged screen. A low calibration error is not admission.

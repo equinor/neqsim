@@ -450,3 +450,17 @@ where $n$ is configurable (default = 6).
 4. Wong, D.S.H., Sandler, S.I. (1992). A Theoretically Correct Mixing Rule. AIChE J.
 5. Kontogeorgis, G.M., et al. (2006). Multicomponent Phase Equilibrium Calculations for Water-Methanol-Alkane Mixtures. Fluid Phase Equilib.
 6. Soreide, I., Whitson, C.H. (1992). Peng-Robinson Predictions for Hydrocarbons, CO2, N2, and H2S with Pure Water and NaCl Brine. Fluid Phase Equilib.
+
+
+## Staged PR-HV water-pair fitting
+
+The next campaign water–TEG and water–DEG fits are retained in
+[`pr-hv-water-fit`](../../src/test/resources/neqsim/thermo/mixingrule/pr-hv-water-fit/README.md).
+They use ordinary PR alpha and two bounded directed HV coefficients with fixed
+nonrandomness. Calibration-only boiling-temperature improvements do not qualify
+new `_PR` defaults. Primary-image verification, independent source-family VLE and
+partition predictions, pure-pressure controls, current-engine thermodynamic
+checks, fresh reversed-order table loading and performance gates remain pending.
+The staged screen changes no interaction-table entry. The fitted water–MEG entry
+from #5618 is shipped separately and retains its documented hydrate-versus-partition
+tradeoff; it does not establish a general inhibitor-partition acceptance.
