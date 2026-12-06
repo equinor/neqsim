@@ -36,11 +36,10 @@
   Semenov et al. (was 0.938 K). Results with MEG change everywhere SRK-CPA is used: hydrate inhibitor
   dosing, MEG regeneration (overhead flow about −0.4 %) and pipeline drying with rich MEG (water in gas
   about −6 % at 92 wt%). Update hard-coded MEG regression values.
-- Changed: `PhaseElectrolyteCPA` (`SystemElectrolyteCPAstatoil`) now reads `cpakijx_SRK`/`cpakjix_SRK` like
-  SRK-CPA, so ion-free e-CPA gives the SRK-CPA result for asymmetric pairs (water–MEG, water–TEG,
-  MEG–methane, TEG–methane, and TEG–MEG once such a pair is present). e-CPA TEG results change: in a TEG
-  contactor at 303 K and 70 bara water in gas +7 %, dissolved methane −13 %. Against water + TEG boiling points
-  at 85 kPa the e-CPA water-rich error falls from 3.84 to 1.59 K. SRK-CPA and CPA-MM are unchanged without MEG.
+- Changed: `SystemElectrolyteCPAstatoil` reads `cpakijx_SRK`/`cpakjix_SRK` for water–MEG only, so ion-free
+  e-CPA gives the SRK-CPA result for water–MEG. Its other pairs, including TEG–water and TEG–methane, keep their
+  symmetric `cpakij_SRK` values even when water–MEG selects `classic-CPA_Tx`, so its TEG results are unchanged and
+  still differ from SRK-CPA. SRK-CPA and CPA-MM are unchanged without MEG.
 - Skills/agents updated: `neqsim-flow-assurance`, `flow-assurance.agent.md`.
 
 ## 2026-12-04 — PT phase envelope: faster stepping; analytical GERG-2008 and EOS-CG fugacity derivatives
