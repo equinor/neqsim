@@ -1139,6 +1139,19 @@ class HookPluginOnlyTest(unittest.TestCase):
         self.assertEqual(self.ns["run_install"](sys.executable), 0)
         self.assertFalse((self.ns["state"].parent / "pip.lock").exists())
 
+    def test_pip_lock_acquisition_failure_releases_worker_lock(self):
+        self.ns["lock"].write_text("1234", encoding="utf-8")
+        with mock.patch.dict(
+            self.ns,
+            {"acquire_pip_lock": mock.Mock(side_effect=OSError("pip lock unavailable"))},
+        ):
+            with self.assertRaisesRegex(OSError, "pip lock unavailable"):
+                self.ns["run_install"](sys.executable)
+        self.assertFalse(self.ns["lock"].exists())
+        self.assertFalse(self.ns["stamp"].exists())
+        self.assertEqual(self.ns["run_install"](sys.executable), 0)
+        self.assertTrue(self.ns["stamp"].exists())
+
     def test_registry_publication_failure_releases_worker_lock(self):
         self.ns["lock"].write_text("1234", encoding="utf-8")
         with mock.patch.dict(
