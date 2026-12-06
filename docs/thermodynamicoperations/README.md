@@ -184,6 +184,7 @@ The same facade provides the following public operations:
 | Water dew temperature | `waterDewPointTemperatureFlash()` |
 | Water-rich liquid dew temperature including dissolved gas | `waterDewPointTemperatureFlash(true)` |
 | CPA liquid-water, ice and hydrate boundaries together | `cpaWaterPhaseBoundaryTemperatures()`; see the [setup and phase-reference guide](cpa_water_phase_boundaries) |
+| Water-glycol solid-complex equilibrium temperature | `calcSolidComplexTemperatureWithDiagnostics(glycol, "water")`; see the [solid-complex temperature guide](solid_complex_temperature) |
 | Hydrate formation temperature | `hydrateFormationTemperature()` |
 | Hydrate formation pressure | `hydrateFormationPressure()` |
 | Multiliquid equilibrium | Enable `setMultiPhaseCheck(true)`, then call `TPflash()` |
@@ -218,6 +219,13 @@ Solid checking is a fluid configuration used by `TPflash()`; there is no public
 require a fluid model and components suitable for hydrate equilibrium. See the
 [thermodynamic model guide](../thermo/thermodynamic_models) before selecting an
 equation of state.
+
+For a water-MEG or water-TEG freezing diagram, the solid-complex operation
+calculates one composition point and provides explicit convergence diagnostics.
+Calculate ice and any supported glycol-crystal boundary separately, sweep
+composition with independent fluid copies, and identify the stable branch from
+all applicable solids. See the [solid-complex temperature guide](solid_complex_temperature)
+for the model limitations and TEG-water regression example.
 
 ## PT phase envelope
 

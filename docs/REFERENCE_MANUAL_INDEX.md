@@ -192,6 +192,7 @@ NeqSim is distributed under the Apache-2.0 license and can be used via:
 | Phase Envelope Algorithm | [docs/thermodynamicoperations/phase_envelope_algorithm.md](thermodynamicoperations/phase_envelope_algorithm.md) | Michelsen continuation method, cricondenbar/cricondentherm Newton refinement, critical point detection |
 | Thermo Ops Overview | [docs/thermodynamicoperations/README.md](thermodynamicoperations/README.md)                             | Thermodynamic operations module |
 | CPA Water, Ice and Hydrate Boundaries | [CPA water-phase boundaries](thermodynamicoperations/cpa_water_phase_boundaries.md) | One-call Statoil-CPA/rule-10 onset comparison, inhibitors, multiphase references and convergence diagnostics |
+| Water-Glycol Solid-Complex Temperature | [Solid-complex temperature](thermodynamicoperations/solid_complex_temperature.md) | Bracketed MEG-water and TEG-water complex equilibrium temperature with residual diagnostics |
 
 ### Chapter 8: Fluid Characterization
 
