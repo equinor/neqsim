@@ -1,6 +1,7 @@
 package neqsim;
 
 import static com.tngtech.archunit.base.DescribedPredicate.not;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.equivalentTo;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import org.junit.jupiter.api.BeforeAll;
@@ -10,8 +11,10 @@ import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import neqsim.process.equipment.distillation.DistillationColumn;
 import neqsim.process.equipment.pipeline.IdealGasPiggingModel;
+import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.pvtsimulation.util.CompositionalReservoirHistory;
 import neqsim.pvtsimulation.util.ReservoirHistoryEnsemble;
+import neqsim.standards.oilquality.CrudeDesalterCalculator;
 
 /**
  * Enforces the package layering that the planned multi-module split of NeqSim relies on.
@@ -105,8 +108,18 @@ public class ArchitectureLayeringTest {
    */
   @Test
   void thermoLayerDoesNotDependOnHigherLayers() {
-    noClasses().that().resideInAnyPackage(THERMO_LAYER).should().dependOnClassesThat().resideInAnyPackage(ABOVE_THERMO)
+    noClasses().that().resideInAnyPackage(THERMO_LAYER).and()
+        .doNotBelongToAnyOf(CrudeDesalterCalculator.class).should().dependOnClassesThat().resideInAnyPackage(ABOVE_THERMO)
         .because("neqsim-thermo must be publishable without process, fluidmechanics or pvtsimulation").check(classes);
+
+    // The pre-existing stream descriptor is retained for compiled consumers. Before splitting thermo into a separate
+    // artifact, resolve this compatibility contract through the API lifecycle process; do not remove it silently.
+    for (String forbiddenPackage : ABOVE_THERMO) {
+      noClasses().that().belongToAnyOf(CrudeDesalterCalculator.class).should()
+          .dependOnClassesThat(resideInAPackage(forbiddenPackage).and(not(equivalentTo(StreamInterface.class))))
+          .because("the desalter compatibility exception is limited to the legacy StreamInterface descriptor")
+          .check(classes);
+    }
   }
 
   /**
