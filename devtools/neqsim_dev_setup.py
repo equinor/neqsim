@@ -14,10 +14,12 @@ Re-running the init cell after editing Java code will compile, restart
 the kernel, and load fresh classes automatically.
 """
 
+import hashlib
 import os
 import subprocess
 import sys
 import types
+import zipfile
 from pathlib import Path
 
 import jpype
@@ -106,6 +108,125 @@ def _find_packaged_jars():
 
 def _is_source_checkout(root):
     return root is not None and (Path(root) / "pom.xml").exists()
+
+
+# Representative class used to find where the running JVM loaded NeqSim from.
+PROBE_CLASS = "neqsim.thermo.system.SystemSrkEos"
+_PROBE_ENTRY = PROBE_CLASS.replace(".", "/") + ".class"
+
+
+class NeqSimSourceMismatchError(RuntimeError):
+    """The running JVM executes NeqSim classes from a different location than requested."""
+
+
+def _same_path(first, second):
+    return os.path.normcase(str(Path(first).resolve())) == os.path.normcase(
+        str(Path(second).resolve())
+    )
+
+
+def loaded_neqsim_source(probe_class=PROBE_CLASS):
+    """Return the code source (JAR file or class directory) the running JVM loaded NeqSim from.
+
+    Classes added through JPype's dynamic class loader (as the pip ``neqsim``
+    wheel does) have no code-source location; the ``.class`` resource URL is
+    then used instead.
+
+    :param probe_class: fully qualified NeqSim class to inspect.
+    :returns: resolved :class:`pathlib.Path` of the code source, or None when it
+        cannot be determined.
+    """
+    java_class = jpype.JClass(probe_class).class_
+    paths = jpype.JClass("java.nio.file.Paths")
+    source = java_class.getProtectionDomain().getCodeSource()
+    location = source.getLocation() if source is not None else None
+    if location is not None:
+        return Path(str(paths.get(location.toURI()))).resolve()
+    resource = java_class.getResource(java_class.getSimpleName() + ".class")
+    if resource is None:
+        return None
+    url = str(resource.toString())
+    entry = "/" + _PROBE_ENTRY
+    if url.startswith("jar:") and "!/" in url:
+        container = jpype.JClass("java.net.URI")(url[4 : url.index("!/")])
+        return Path(str(paths.get(container))).resolve()
+    if url.startswith("file:") and url.endswith(entry):
+        root = jpype.JClass("java.net.URI")(url[: -len(entry)])
+        return Path(str(paths.get(root))).resolve()
+    return None
+
+
+def source_sha256(path):
+    """Return the SHA-256 of a JAR code source, or None for a class directory."""
+    path = Path(path)
+    if not path.is_file():
+        return None
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _requested_neqsim_jar(entries):
+    """Return the single classpath JAR that provides NeqSim classes.
+
+    Several NeqSim JARs on one classpath make the executed version depend on
+    classpath order, so that is rejected instead of silently picking one.
+    """
+    providers = []
+    for entry in entries:
+        path = Path(entry)
+        if path.suffix.lower() != ".jar" or not path.is_file():
+            continue
+        try:
+            with zipfile.ZipFile(path) as archive:
+                if _PROBE_ENTRY in archive.namelist():
+                    providers.append(path.resolve())
+        except zipfile.BadZipFile:
+            continue
+    if len(providers) > 1:
+        raise NeqSimSourceMismatchError(
+            "more than one NeqSim JAR on the classpath; the executed version would depend "
+            "on classpath order. Keep exactly one:\n  "
+            + "\n  ".join(str(p) for p in providers)
+        )
+    if not providers:
+        raise NeqSimSourceMismatchError(
+            "none of the requested JARs contains NeqSim classes (%s):\n  %s"
+            % (PROBE_CLASS, "\n  ".join(str(e) for e in entries))
+        )
+    return providers[0]
+
+
+def verify_loaded_source(requested, probe_class=PROBE_CLASS):
+    """Fail fast when the running JVM loaded NeqSim from another location than requested.
+
+    :param requested: JAR file or class directory the caller asked to run.
+    :param probe_class: fully qualified NeqSim class to inspect.
+    :returns: the loaded code source (equal to ``requested``).
+    :raises NeqSimSourceMismatchError: when the two locations differ.
+    """
+    loaded = loaded_neqsim_source(probe_class)
+    if loaded is None or not _same_path(loaded, requested):
+        raise NeqSimSourceMismatchError(
+            "the running JVM loaded NeqSim from a different location than requested; "
+            "results could not be attributed to the requested version.\n"
+            f"  requested: {Path(requested).resolve()}\n"
+            f"  loaded:    {loaded if loaded is not None else 'unknown (no code source)'}\n"
+            "A JVM cannot unload classes: restart Python (or the notebook kernel) and "
+            "start NeqSim through neqsim_init() before any `import neqsim`."
+        )
+    return loaded
+
+
+def _attach_source(ns, requested):
+    """Verify the loaded NeqSim code source and record it on ``ns`` for run provenance."""
+    loaded = verify_loaded_source(requested)
+    ns.REQUESTED_SOURCE = Path(requested).resolve()
+    ns.LOADED_SOURCE = loaded
+    ns.LOADED_SHA256 = source_sha256(loaded)
+    return ns
 
 
 def find_task_dir(start=None):
@@ -310,13 +431,13 @@ def neqsim_init(
             IPython.Application.instance().kernel.do_shutdown(restart=True)
             return None  # won't reach here (kernel restarts)
         else:
-            # Reuse current JVM — no restart needed
+            # Reuse current JVM — no restart needed, but only if it runs this checkout.
             if verbose:
                 print("JVM already running — reusing existing JVM")
             ns = types.SimpleNamespace()
             ns.PROJECT_ROOT = root
             ns.JClass = jpype.JClass
-            return ns
+            return _attach_source(ns, root / "target" / "classes")
 
     classes_dir = root / "target" / "classes"
     resources_dir = root / "src" / "main" / "resources"
@@ -361,6 +482,7 @@ def neqsim_init(
     ns = types.SimpleNamespace()
     ns.PROJECT_ROOT = root
     ns.JClass = jpype.JClass
+    _attach_source(ns, classes_dir)
 
     if verbose:
         print("Ready — call neqsim_classes(ns) to import classes")
@@ -420,6 +542,7 @@ def _ensure_jvm_available(verbose=True):
 def _init_from_jars(jars, extra_classpath, verbose, convert_strings):
     """Start the JVM on packaged NeqSim JAR(s); same ``ns`` contract as a checkout."""
     classpath = [str(j) for j in jars] + list(extra_classpath or [])
+    requested = _requested_neqsim_jar(classpath)
     if verbose:
         print(
             "NeqSim source checkout not found - running from packaged JAR (plugin mode)."
@@ -441,6 +564,7 @@ def _init_from_jars(jars, extra_classpath, verbose, convert_strings):
     ns.PROJECT_ROOT = None
     ns.JAR_MODE = True
     ns.JClass = jpype.JClass
+    _attach_source(ns, requested)
     if verbose:
         print("Ready — call neqsim_classes(ns) to import classes")
     return ns

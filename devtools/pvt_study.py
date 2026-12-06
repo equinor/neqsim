@@ -163,6 +163,12 @@ def _runtime():
         raise PVTStudyError(
             "running JVM loaded a different NeqSim build; restart Python with this workspace"
         )
+    loaded = getattr(ns, "LOADED_SOURCE", None)
+    if loaded is not None and source != Path(loaded).resolve():
+        raise PVTStudyError(
+            "PVT adapter was loaded from %s but NeqSim from %s; restart Python"
+            % (source, loaded)
+        )
     started = (
         ns.JClass("java.lang.management.ManagementFactory")
         .getRuntimeMXBean()
@@ -898,6 +904,13 @@ def run_pipeline(study, out_dir, strict=False, resume=False, stop_after="report"
                         .getCodeSource()
                         .getLocation()
                     ),
+                    "requested_runtime_source": str(
+                        getattr(ns, "REQUESTED_SOURCE", "") or ""
+                    ),
+                    "loaded_runtime_source": str(
+                        getattr(ns, "LOADED_SOURCE", "") or ""
+                    ),
+                    "loaded_runtime_sha256": getattr(ns, "LOADED_SHA256", None),
                 }
                 fluid = _build_fluid(ns, data)
                 _snapshot(adapter, fluid, "base", data, out)
