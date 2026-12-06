@@ -994,6 +994,14 @@ def stamp_text(python):
     return version + "\\n" + os.path.abspath(python) + "\\n" + str(root.resolve())
 
 
+def stamp_matches(python):
+    """Read the success stamp once, tolerating concurrent invalidation."""
+    try:
+        return stamp.read_text(encoding="utf-8") == stamp_text(python)
+    except FileNotFoundError:
+        return False
+
+
 def runtime_context(python, ready):
     """Give plugin-only sessions usable commands without assuming a source checkout."""
     if not python:
@@ -1551,7 +1559,7 @@ def main():
             messages.append("NeqSim plugin '{{}}': no Python interpreter found (set NEQSIM_PYTHON or put "
                             "python on PATH); MCP tools still work, the task toolkit is not installed."
                             .format(plugin_name))
-    elif not (stamp.exists() and stamp.read_text(encoding="utf-8") == stamp_text(python)) \\
+    elif not stamp_matches(python) \\
             and not worker_is_active(lock):
         write_skill_registry(python, "pending")
         spawn_worker(python)
@@ -1560,8 +1568,7 @@ def main():
         messages.append("NeqSim plugin '{{}}' v{{}}: installing its Python packages into {{}} in the "
                         "background (first session only, a few minutes). Log: {{}}. Run /neqsim-setup "
                         "afterwards to verify.{{}}".format(plugin_name, version, python, log, mcp_note))
-    ready = bool(python and stamp.exists()
-                 and stamp.read_text(encoding="utf-8") == stamp_text(python))
+    ready = bool(python and stamp_matches(python))
     if ready and not registry_matches(python) and not worker_is_active(lock):
         write_skill_registry(python, "pending")
         lock.write_text(str(os.getpid()), encoding="utf-8")
@@ -1570,7 +1577,7 @@ def main():
                         "see {{}}.".format(plugin_name, log))
     ready = bool(ready and registry_matches(python)
                  and not worker_is_active(lock)
-                 and stamp.exists() and stamp.read_text(encoding="utf-8") == stamp_text(python))
+                 and stamp_matches(python))
     if ready:
         run_warmups(python)
     print(json.dumps({{"systemMessage": " ".join(messages),
