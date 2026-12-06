@@ -525,7 +525,6 @@ class HeatExchangerDynamicTest {
     }
   }
 
-
   /**
    * Qualifies utility isolation with retained fluid/wall inventory and rejects a dry algebraic side.
    */
