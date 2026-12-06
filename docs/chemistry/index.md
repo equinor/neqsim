@@ -29,6 +29,7 @@ exposed over the [Model Context Protocol](../integration/mcp_getting_started.md)
 | H2S scavenging | `scavenger.PackedBedScavengerReactor` | 1D plug-flow with capacity tracking | NACE TM0169 |
 | Acid gas chemistry | `acid.AcidGasCalculator` | Equilibrium-based H2S/CO2 partitioning | NACE MR0175 / ISO 15156 |
 | Hydrate / wax / asphaltene | `hydrate.*`, `wax.*`, `asphaltene.*` | NeqSim thermo + flash | API RP 87 |
+| [Flocculant response](flocculant_response.md) | `flocculation.FlocculantResponseModel` | Bridging flocculation, shear break-up and settling, fitted to bottle tests with held-out validation; no built-in product parameters | ASTM D2035 (jar test practice) |
 | Root cause | `rca.RootCauseAnalyser` | Bayesian update across threats | — |
 
 ## Coupled workflows

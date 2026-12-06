@@ -1,7 +1,7 @@
 ---
 name: neqsim-produced-water-and-solids-separation
 description: "Guides agents through NeqSim produced-water treatment and solids separation. USE WHEN: users ask to screen produced-water oil removal, hydrocyclone or flotation performance, solids split/dewatering, filtration pressure drop, crystallization, liquid-liquid extraction, water degassing, or pipeline evaporation/dissolution. Anchors: ProducedWaterTreatmentTrain, Hydrocyclone, GasFlotationUnit, SolidsSeparator, Filter, Crystallizer, ProducedWaterDegassingSystem."
-last_verified: "2026-10-03"
+last_verified: "2026-12-05"
 ---
 
 # Produced Water and Solids Separation
@@ -23,6 +23,7 @@ This skill owns separation and treatment equipment. It does not own chemical sel
 |---|---|---|---|
 | Produced-water stage screen: `ProducedWaterTreatmentTrain`, `WaterTreatmentStage` | `neqsim.process.equipment.watertreatment` | Applies stated fractional stage efficiencies and reports a screening OiW concentration, recovery, and discharge status. | `setInletOilConcentration`, `setWaterFlowRate`, `addStage`, `run`, `getOilInWaterMgL`, `getOverallEfficiency`, `isDischargeCompliant` |
 | Hydrocyclone: water-treatment `Hydrocyclone` | `neqsim.process.equipment.watertreatment` | Estimates liner capacity, d50/droplet response, DP adequacy, design utilization, and oil-in-water performance. | `calcNumberOfLiners`, `calcD50FromConditions`, `estimateEfficiencyFromConditions`, `getEfficiencyForDropletSize`, `getOutletOilMgL`, `getRejectFlowM3h`, `getDesignValidationSummary` |
+| Flocculant dose response: `FlocculantResponseCalibrator`, `FlocculantResponseModel` | `neqsim.process.chemistry.flocculation` | Fits a bridging/break-up/settling dose response to bottle tests of one product, validates on a held-out campaign and predicts outlet concentration with P10/P90. No built-in product parameters; see `neqsim-production-chemistry` section 5b. | `fit`, `fix`, `setAcceptanceCriteria`, `calibrate`, `predict`, `findOptimumDose`, `getCalibrationStatus` |
 | Gas flotation: `GasFlotationUnit` | `neqsim.process.equipment.watertreatment` | Separator-derived flotation stage with configurable stages and performance inputs. | `new GasFlotationUnit(name, inletStream)`, `setNumberOfStages`, `getOilRemovalEfficiency` |
 | OiW measurement/compliance: `OilInWaterAnalyzerDriftModel`, `OilInWaterMonthlyComplianceMonitor` | `neqsim.process.equipment.watertreatment` | Simulates analyzer bias/drift/noise and water-volume-weighted monthly sample status. | `measure`, `correctMeasuredValue`, `measureConservative`, `isCalibrationDue`, `addSample`, `calculateStatus`, `getWeightedAverageMgL` |
 | Solid phase splitting: `SolidsSeparator`, `SolidsCentrifuge` | `neqsim.process.equipment.separator` | Separates modeled solid components and reports solids/liquid outlets; centrifuge exposes g-force-based inputs. | `setSolidsSplitFraction`, `setDefaultSolidsSplit`, `getSolidsOutStream`, `getLiquidOutStream`, `SolidsCentrifuge.setGForce` |
