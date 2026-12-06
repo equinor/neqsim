@@ -8,7 +8,7 @@ last_verified: "2026-12-06"
 
 Walk the user through the three user-level settings the task workflow depends
 on, then run `neqsim doctor`. Everything here is stored in
-the user's home-directory `.neqsim/task_defaults.json`, so it is shared by the
+`<user-home>/.neqsim/task_defaults.json`, so it is shared by the
 workspace checkout, the pip-installed toolkit and the agent plugin.
 
 In descriptive prose, `<user-home>` means the current user's home directory.
