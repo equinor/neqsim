@@ -146,29 +146,19 @@ def code_identity():
 
 def _runtime():
     """Load the selected workspace classes instead of a separately installed engine."""
-    from neqsim_dev_setup import neqsim_init
+    from neqsim_dev_setup import (
+        NeqSimSourceMismatchError,
+        neqsim_init,
+        verify_loaded_source,
+    )
 
     ns = neqsim_init(project_root=ROOT, verbose=False, convert_strings=True)
-    adapter = ns.JClass("neqsim.pvtsimulation.util.PVTFluidStudy")
-    source = Path(
-        str(
-            adapter.class_.getProtectionDomain()
-            .getCodeSource()
-            .getLocation()
-            .toURI()
-            .getPath()
-        )
-    ).resolve()
-    if (ROOT / "pom.xml").exists() and source != (ROOT / "target/classes").resolve():
-        raise PVTStudyError(
-            "running JVM loaded a different NeqSim build; restart Python with this workspace"
-        )
-    loaded = getattr(ns, "LOADED_SOURCE", None)
-    if loaded is not None and source != Path(loaded).resolve():
-        raise PVTStudyError(
-            "PVT adapter was loaded from %s but NeqSim from %s; restart Python"
-            % (source, loaded)
-        )
+    adapter_name = "neqsim.pvtsimulation.util.PVTFluidStudy"
+    try:
+        source = verify_loaded_source(ns.LOADED_SOURCE, probe_class=adapter_name)
+    except NeqSimSourceMismatchError as exc:
+        raise PVTStudyError(str(exc)) from exc
+    adapter = ns.JClass(adapter_name)
     started = (
         ns.JClass("java.lang.management.ManagementFactory")
         .getRuntimeMXBean()
@@ -899,18 +889,10 @@ def run_pipeline(study, out_dir, strict=False, resume=False, stop_after="report"
                         ns.JClass("java.lang.System").getProperty("java.version")
                     ),
                     "engine_and_workflow_identity": code_id,
-                    "runtime_source": str(
-                        adapter.class_.getProtectionDomain()
-                        .getCodeSource()
-                        .getLocation()
-                    ),
-                    "requested_runtime_source": str(
-                        getattr(ns, "REQUESTED_SOURCE", "") or ""
-                    ),
-                    "loaded_runtime_source": str(
-                        getattr(ns, "LOADED_SOURCE", "") or ""
-                    ),
-                    "loaded_runtime_sha256": getattr(ns, "LOADED_SHA256", None),
+                    "runtime_source": ns.LOADED_SOURCE.as_uri(),
+                    "requested_runtime_source": str(ns.REQUESTED_SOURCE),
+                    "loaded_runtime_source": str(ns.LOADED_SOURCE),
+                    "loaded_runtime_sha256": ns.LOADED_SHA256,
                 }
                 fluid = _build_fluid(ns, data)
                 _snapshot(adapter, fluid, "base", data, out)

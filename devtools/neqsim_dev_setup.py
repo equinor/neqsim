@@ -113,16 +113,19 @@ def _is_source_checkout(root):
 # Representative class used to find where the running JVM loaded NeqSim from.
 PROBE_CLASS = "neqsim.thermo.system.SystemSrkEos"
 _PROBE_ENTRY = PROBE_CLASS.replace(".", "/") + ".class"
+# JPype supports one JVM per Python process. Only its starter can witness the JAR at startup.
+_startup_jar = None
 
 
 class NeqSimSourceMismatchError(RuntimeError):
-    """The running JVM executes NeqSim classes from a different location than requested."""
+    """The running JVM cannot be verified against the requested NeqSim source."""
 
 
 def _same_path(first, second):
-    return os.path.normcase(str(Path(first).resolve())) == os.path.normcase(
-        str(Path(second).resolve())
-    )
+    try:
+        return Path(first).samefile(second)
+    except FileNotFoundError:
+        return False
 
 
 def loaded_neqsim_source(probe_class=PROBE_CLASS):
@@ -136,23 +139,33 @@ def loaded_neqsim_source(probe_class=PROBE_CLASS):
     :returns: resolved :class:`pathlib.Path` of the code source, or None when it
         cannot be determined.
     """
-    java_class = jpype.JClass(probe_class).class_
+    try:
+        java_class = jpype.JClass(probe_class).class_
+    except TypeError as exc:
+        raise NeqSimSourceMismatchError(
+            f"The running JVM cannot load {probe_class}. Check the NeqSim classpath, "
+            "then restart Python and call neqsim_init() before starting another JVM."
+        ) from exc
     paths = jpype.JClass("java.nio.file.Paths")
-    source = java_class.getProtectionDomain().getCodeSource()
+    domain = java_class.getProtectionDomain()
+    source = domain.getCodeSource() if domain is not None else None
     location = source.getLocation() if source is not None else None
-    if location is not None:
+    if location is not None and location.getProtocol() == "file":
         return Path(str(paths.get(location.toURI()))).resolve()
-    resource = java_class.getResource(java_class.getSimpleName() + ".class")
+
+    entry = probe_class.replace(".", "/") + ".class"
+    resource = java_class.getResource("/" + entry)
     if resource is None:
         return None
-    url = str(resource.toString())
-    entry = "/" + _PROBE_ENTRY
-    if url.startswith("jar:") and "!/" in url:
-        container = jpype.JClass("java.net.URI")(url[4 : url.index("!/")])
-        return Path(str(paths.get(container))).resolve()
-    if url.startswith("file:") and url.endswith(entry):
-        root = jpype.JClass("java.net.URI")(url[: -len(entry)])
-        return Path(str(paths.get(root))).resolve()
+    if resource.getProtocol() == "jar":
+        jar = resource.openConnection().getJarFileURL()
+        if jar.getProtocol() == "file":
+            return Path(str(paths.get(jar.toURI()))).resolve()
+    if resource.getProtocol() == "file":
+        url = str(resource.toString())
+        if url.endswith("/" + entry):
+            root = jpype.JClass("java.net.URI")(url[: -len(entry)])
+            return Path(str(paths.get(root))).resolve()
     return None
 
 
@@ -179,12 +192,14 @@ def _requested_neqsim_jar(entries):
         path = Path(entry)
         if path.suffix.lower() != ".jar" or not path.is_file():
             continue
+        if any(_same_path(path, provider) for provider in providers):
+            continue
         try:
             with zipfile.ZipFile(path) as archive:
-                if _PROBE_ENTRY in archive.namelist():
-                    providers.append(path.resolve())
-        except zipfile.BadZipFile:
+                archive.getinfo(_PROBE_ENTRY)
+        except (KeyError, zipfile.BadZipFile):
             continue
+        providers.append(path.resolve())
     if len(providers) > 1:
         raise NeqSimSourceMismatchError(
             "more than one NeqSim JAR on the classpath; the executed version would depend "
@@ -208,12 +223,17 @@ def verify_loaded_source(requested, probe_class=PROBE_CLASS):
     :raises NeqSimSourceMismatchError: when the two locations differ.
     """
     loaded = loaded_neqsim_source(probe_class)
-    if loaded is None or not _same_path(loaded, requested):
+    if loaded is None:
         raise NeqSimSourceMismatchError(
-            "the running JVM loaded NeqSim from a different location than requested; "
+            f"Cannot determine the source of {probe_class} (requested: {requested}). "
+            "The class loader must expose a local code source or a file or JAR resource URL."
+        )
+    if not _same_path(loaded, requested):
+        raise NeqSimSourceMismatchError(
+            f"the running JVM loaded {probe_class} from a different location than requested; "
             "results could not be attributed to the requested version.\n"
             f"  requested: {Path(requested).resolve()}\n"
-            f"  loaded:    {loaded if loaded is not None else 'unknown (no code source)'}\n"
+            f"  loaded:    {loaded}\n"
             "A JVM cannot unload classes: restart Python (or the notebook kernel) and "
             "start NeqSim through neqsim_init() before any `import neqsim`."
         )
@@ -225,7 +245,15 @@ def _attach_source(ns, requested):
     loaded = verify_loaded_source(requested)
     ns.REQUESTED_SOURCE = Path(requested).resolve()
     ns.LOADED_SOURCE = loaded
-    ns.LOADED_SHA256 = source_sha256(loaded)
+    ns.LOADED_SHA256 = None
+    if _startup_jar is not None:
+        jar, digest = _startup_jar
+        if not _same_path(jar, loaded) or source_sha256(loaded) != digest:
+            raise NeqSimSourceMismatchError(
+                f"The NeqSim JAR at {loaded} changed since JVM startup. "
+                "Restart Python to use the current JAR."
+            )
+        ns.LOADED_SHA256 = digest
     return ns
 
 
@@ -386,8 +414,15 @@ def neqsim_init(
     Returns
     -------
     ns : namespace object
-        Object with PROJECT_ROOT and JClass shortcut.
+        PROJECT_ROOT, JClass, REQUESTED_SOURCE and LOADED_SOURCE, plus LOADED_SHA256
+        for a JAR verified against this module's startup digest (otherwise None).
         Pass to ``neqsim_classes(ns)`` to add class imports.
+
+    Raises
+    ------
+    NeqSimSourceMismatchError
+        If the requested source is ambiguous, unavailable to the JVM, differs from
+        the loaded source, or its JAR no longer matches the startup digest.
     """
     # Absolute: Maven is launched with cwd=root, so a relative root would be resolved twice.
     root = Path(project_root).resolve() if project_root else _PROJECT_ROOT
@@ -541,6 +576,7 @@ def _ensure_jvm_available(verbose=True):
 
 def _init_from_jars(jars, extra_classpath, verbose, convert_strings):
     """Start the JVM on packaged NeqSim JAR(s); same ``ns`` contract as a checkout."""
+    global _startup_jar
     classpath = [str(j) for j in jars] + list(extra_classpath or [])
     requested = _requested_neqsim_jar(classpath)
     if verbose:
@@ -555,9 +591,15 @@ def _init_from_jars(jars, extra_classpath, verbose, convert_strings):
             print("JVM already running — reusing existing JVM")
     else:
         _ensure_jvm_available(verbose)
+        digest = source_sha256(requested)
+        if digest is None:
+            raise NeqSimSourceMismatchError(
+                f"Requested NeqSim JAR disappeared: {requested}"
+            )
         jpype.startJVM(
             *_jvm_args(), classpath=classpath, convertStrings=convert_strings
         )
+        _startup_jar = (requested, digest)
         if verbose:
             print(f"\nJVM started: {jpype.getDefaultJVMPath()}")
     ns = types.SimpleNamespace()

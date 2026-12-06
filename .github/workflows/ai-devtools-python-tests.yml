@@ -121,6 +121,7 @@ jobs:
             devtools/test_process_scale_skill.py \
             devtools/test_discovery_registry.py \
             devtools/test_verify_agent_skill_refs.py \
+            devtools/test_neqsim_dev_setup_source.py \
             devtools/test_fa_solver_runtime.py \
             devtools/test_pvt_dle_mass.py \
             devtools/test_pvt_separator_mass.py \
