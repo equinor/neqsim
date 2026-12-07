@@ -1,6 +1,6 @@
 """Execute every Python fence in the external optimizer and pipeline guides.
 
-Run ``python -m unittest devtools.test_optimization_integration_examples -v`` in
+Run ``python -m unittest devtools.tests.test_optimization_integration_examples -v`` in
 the Python environment containing neqsim, JPype, NumPy, SciPy and optional NLopt.
 Set NEQSIM_TEST_CLASSPATH to compiled workspace classes plus dependencies to test
 current source. Without it, the installed neqsim package supplies the Java JAR.

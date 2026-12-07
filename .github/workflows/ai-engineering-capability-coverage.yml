@@ -9,6 +9,7 @@ on:
       - '.github/skills/**'
       - '.github/agents/**'
       - 'devtools/*engineering*coverage*'
+      - 'devtools/tests/*engineering*coverage*'
       - 'devtools/engineering_capabilities.json'
       - '.github/workflows/ai-engineering-capability-coverage.yml'
   push:
@@ -20,6 +21,7 @@ on:
       - '.github/skills/**'
       - '.github/agents/**'
       - 'devtools/*engineering*coverage*'
+      - 'devtools/tests/*engineering*coverage*'
       - 'devtools/engineering_capabilities.json'
       - '.github/workflows/ai-engineering-capability-coverage.yml'
 

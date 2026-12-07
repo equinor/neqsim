@@ -171,7 +171,7 @@ jobs:
             devtools/tests/test_unisim_session.py
 
       - name: Verify pure-CO2 retained-data auditor guards
-        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -p test_audit_huron_vidal_pure_co2.py -v
+        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_pure_co2.py -v
 
       - name: Verify process overview and drawing regressions
         run: |
@@ -184,44 +184,44 @@ jobs:
             devtools/tests/test_pfd_layout_check.py
 
       - name: Verify selected-pair performance receipt guards
-        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -p test_run_huron_vidal_selected_pair_benchmark.py -v
+        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_run_huron_vidal_selected_pair_benchmark.py -v
 
       - name: Verify HV binary controls and retained performance evidence
         run: |
-          uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -p test_benchmark_huron_vidal_rows.py -v
-          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools/tests -p test_benchmark_huron_vidal_rows.py -v
+          uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_benchmark_huron_vidal_rows.py -v
+          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools/tests -t devtools -p test_benchmark_huron_vidal_rows.py -v
 
       - name: Verify nitrogen-water source versions and uncertainty boundaries
         run: |
-          uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -p test_audit_huron_vidal_nitrogen_sources.py -v
-          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools/tests -p test_audit_huron_vidal_nitrogen_sources.py -v
+          uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_nitrogen_sources.py -v
+          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_nitrogen_sources.py -v
 
       - name: Verify multicomponent MEG source data and uncertainty boundaries
         run: |
-          uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -p test_audit_huron_vidal_natural_gas.py -v
-          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools/tests -p test_audit_huron_vidal_natural_gas.py -v
+          uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_natural_gas.py -v
+          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_natural_gas.py -v
 
       - name: Verify quarantined HV measurement provenance
         run: |
-          uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -p test_audit_huron_vidal_meg_receipts.py -v
-          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools/tests -p test_audit_huron_vidal_meg_receipts.py -v
+          uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_meg_receipts.py -v
+          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_meg_receipts.py -v
 
       - name: Verify staged MEG-methane replay admission
         run: |
-          uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -p test_huron_vidal_meg_methane_replay.py -v
-          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools/tests -p test_huron_vidal_meg_methane_replay.py -v
+          uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_huron_vidal_meg_methane_replay.py -v
+          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools/tests -t devtools -p test_huron_vidal_meg_methane_replay.py -v
 
       - name: Verify Maven resolution retry boundaries
-        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -p test_maven_resolution_retry.py -v
+        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_maven_resolution_retry.py -v
 
       - name: Verify release version gate
-        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -p test_release_version_gate.py -v
+        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_release_version_gate.py -v
 
       - name: Run mechanical design mesh contract tests
-        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -p test_mechanical_design_json_to_mesh.py -v
+        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_mechanical_design_json_to_mesh.py -v
 
       - name: Verify structure-H experimental fitting qualification
-        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -p test_fit_structure_h_dissociation.py -v
+        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_fit_structure_h_dissociation.py -v
 
       - name: Run plant layout geometry and delivery contract tests
         run: uv run --project devtools --locked --group test python devtools/tests/test_layout_study.py -v
@@ -284,44 +284,44 @@ jobs:
         run: uv run --project devtools --locked --group test python -m pytest -q devtools/tests/test_process_report_regressions.py
 
       - name: Verify pure-CO2 auditor guards on the minimum supported Python
-        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -p test_audit_huron_vidal_pure_co2.py -v
+        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_pure_co2.py -v
 
       - name: Verify selected-pair receipts on the minimum supported Python
-        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -p test_run_huron_vidal_selected_pair_benchmark.py -v
+        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_run_huron_vidal_selected_pair_benchmark.py -v
 
       - name: Verify HV binary evidence on the minimum supported Python
         run: |
-          uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -p test_benchmark_huron_vidal_rows.py -v
-          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools/tests -p test_benchmark_huron_vidal_rows.py -v
+          uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_benchmark_huron_vidal_rows.py -v
+          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools/tests -t devtools -p test_benchmark_huron_vidal_rows.py -v
 
       - name: Verify nitrogen-water source versions and uncertainty boundaries
         run: |
-          uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -p test_audit_huron_vidal_nitrogen_sources.py -v
-          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools/tests -p test_audit_huron_vidal_nitrogen_sources.py -v
+          uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_nitrogen_sources.py -v
+          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_nitrogen_sources.py -v
 
       - name: Verify multicomponent MEG source data and uncertainty boundaries
         run: |
-          uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -p test_audit_huron_vidal_natural_gas.py -v
-          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools/tests -p test_audit_huron_vidal_natural_gas.py -v
+          uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_natural_gas.py -v
+          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_natural_gas.py -v
 
       - name: Verify quarantined HV measurement provenance
         run: |
-          uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -p test_audit_huron_vidal_meg_receipts.py -v
-          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools/tests -p test_audit_huron_vidal_meg_receipts.py -v
+          uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_meg_receipts.py -v
+          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_meg_receipts.py -v
 
       - name: Verify staged MEG-methane replay admission
         run: |
-          uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -p test_huron_vidal_meg_methane_replay.py -v
-          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools/tests -p test_huron_vidal_meg_methane_replay.py -v
+          uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_huron_vidal_meg_methane_replay.py -v
+          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools/tests -t devtools -p test_huron_vidal_meg_methane_replay.py -v
 
       - name: Verify Maven retry boundaries on the minimum supported Python
-        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -p test_maven_resolution_retry.py -v
+        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_maven_resolution_retry.py -v
 
       - name: Verify release version gate on the minimum supported Python
-        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -p test_release_version_gate.py -v
+        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_release_version_gate.py -v
 
       - name: Verify structure-H experimental fitting qualification on the minimum supported Python
-        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -p test_fit_structure_h_dissociation.py -v
+        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_fit_structure_h_dissociation.py -v
 
   setup-tests-windows:
     name: Setup profile tests (Windows)

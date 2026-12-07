@@ -1,6 +1,6 @@
 """Execute every Python fence in the batch, Pareto, flow and reconciliation guides.
 
-Run ``python -m unittest devtools.test_optimizer_guide_examples -v`` after Java
+Run ``python -m unittest devtools.tests.test_optimizer_guide_examples -v`` after Java
 compilation and Maven dependency:build-classpath with
 ``-Dmdep.outputFile=target/optimization-classpath.txt``. Each page runs sequentially
 in a fresh process using this interpreter and the compiled repository classes.

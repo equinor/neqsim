@@ -318,7 +318,7 @@ golden fixture and a Proteus connection fixture. Documentation completeness and 
 
 ```bash
 ./mvnw -Dtest=EngineeringCompilerFoundationTest test
-uv run --project devtools --locked --group test python -m unittest devtools.test_render_engineering_pid devtools.test_engineering_documentation -v
+uv run --project devtools --locked --group test python -m unittest devtools.tests.test_render_engineering_pid devtools.tests.test_engineering_documentation -v
 uv run --project devtools --locked devtools/verify_notebooks.py examples/notebooks/dexpi_pid_visualization.ipynb
 ```
 

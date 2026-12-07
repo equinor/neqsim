@@ -30,7 +30,7 @@ From the repository root, run the standard-library-only audit:
 
 ```
 python3 devtools/audit_huron_vidal_meg_receipts.py
-python3 -m unittest discover -s devtools -p test_audit_huron_vidal_meg_receipts.py -v
+python3 -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_meg_receipts.py -v
 ```
 
 The audit checks hashes, DOI, compounds, measured-property direction, units,

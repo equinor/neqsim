@@ -7,9 +7,9 @@ the same spirit as ``test_unisim_outputs.py``.
 
 Run with::
 
-    python -m pytest devtools/test_neqsim_studio.py
+    python -m pytest devtools/tests/test_neqsim_studio.py
     # or, without pytest:
-    python devtools/test_neqsim_studio.py
+    python devtools/tests/test_neqsim_studio.py
 """
 
 from __future__ import annotations

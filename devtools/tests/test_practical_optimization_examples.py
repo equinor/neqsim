@@ -1,6 +1,6 @@
 """Execute the Python blocks in PRACTICAL_EXAMPLES.md with NeqSim installed.
 
-Run with ``python -m unittest devtools.test_practical_optimization_examples -v``.
+Run with ``python -m unittest devtools.tests.test_practical_optimization_examples -v``.
 Set NEQSIM_TEST_CLASSPATH to compiled workspace classes plus dependencies to test
 the current Java source; otherwise the installed neqsim package supplies the JAR.
 """

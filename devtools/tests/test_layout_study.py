@@ -1,6 +1,6 @@
 """Independent regression tests for the concept plant-layout study capability.
 
-Run with the selected interpreter: ``python devtools/test_layout_study.py -q``.
+Run with the selected interpreter: ``python devtools/tests/test_layout_study.py -q``.
 The suite uses standard-library unittest and requires
 no JVM, optimizer, CAD kernel or package installation for the core checks.
 """
