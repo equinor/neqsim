@@ -767,6 +767,29 @@ class UnsplitTransientSolverTest {
   }
 
   @Test
+  void lineSearchFailureDiagnosticReportsPredictionAndDominantColumns() {
+    double[] currentResidual = new double[14];
+    currentResidual[3] = 2.0;
+    currentResidual[10] = 1.0;
+    double[] trialResidual = currentResidual.clone();
+    trialResidual[10] = 5.0;
+    double[][] jacobian = new double[14][14];
+    jacobian[10][2] = 4.0;
+    jacobian[10][9] = -6.0;
+    double[] update = new double[14];
+    update[2] = 0.5;
+    update[9] = 1.0;
+
+    String diagnostic =
+        UnsplitTransientSolver.describeLineSearchFailure(currentResidual, jacobian, update, 0.25, trialResidual);
+
+    assertTrue(diagnostic.contains("currentRow=cell=0, variable=gasMomentum"));
+    assertTrue(diagnostic.contains("actualRow=cell=1, variable=gasMomentum"));
+    assertTrue(diagnostic.contains("column=9, cell=1, variable=waterMass, contribution=-1.5"));
+    assertTrue(diagnostic.contains("column=2, cell=0, variable=waterMass, contribution=0.5"));
+  }
+
+  @Test
   void infeasibleMassWithdrawalStopsAtPositiveState() {
     double[][] state = new double[][] {{1.0, 720.0, 0.0, 0.0, 0.0, 0.0, 17.0}};
     double[] pressure = {5.0e6};

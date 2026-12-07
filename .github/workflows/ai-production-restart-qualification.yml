@@ -59,7 +59,7 @@ jobs:
       - name: Qualify integrated compositional and two-fluid inventory contracts
         run: >-
           ./mvnw -B -ntp
-          -Dtest=CompositionalLinePackPipeTest#twoFluidPipeLiquidMassIncludesDenseBrine+twoFluidPipeLiquidInventoryRejectsUnknownUnit+blowdownFormsRetrogradeLiquidAndGuardStaysShut,StratifiedLiquidMomentumTest,TwoFluidUnsplitModelAdapterTest,RusanovConservativeFluxTest,DirectionalPhaseFaceFluxTest
+          -Dtest=CompositionalLinePackPipeTest#twoFluidPipeLiquidMassIncludesDenseBrine+twoFluidPipeLiquidInventoryRejectsUnknownUnit+blowdownFormsRetrogradeLiquidAndGuardStaysShut,StratifiedLiquidMomentumTest,TwoFluidUnsplitModelAdapterTest,RusanovConservativeFluxTest,DirectionalPhaseFaceFluxTest,UnsplitTransientSolverTest#lineSearchFailureDiagnosticReportsPredictionAndDominantColumns
           test
       - name: Qualify public geometry and metered phase-feed smoke test
         run: >-
@@ -191,6 +191,8 @@ jobs:
           rootLogger.appenderRef.console.ref=Console
           logger.integrator.name=neqsim.process.equipment.pipeline.twophasepipe.numerics.TwoFluidUnsplitIntegrator
           logger.integrator.level=debug
+          logger.solver.name=neqsim.process.equipment.pipeline.twophasepipe.numerics.UnsplitTransientSolver
+          logger.solver.level=debug
           logger.fixture.name=neqsim.process.equipment.pipeline.twophasepipe.TwoFluidUnsplitTengesdalPreparationTest
           logger.fixture.level=info
           EOF
