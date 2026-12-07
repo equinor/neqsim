@@ -80,6 +80,11 @@
   eligible same-repository PR branches when permissions and branch protection allow. Default-branch
   runs, fork PRs and Dependabot PRs validate and retain output without pushing.
   Register new engineering operations with routes and evidence; source presence is not validation.
+- **Plugin updates use pushed default branches only:** before generating a plugin update, verify every
+  source repository is clean and its checked-out commit exactly matches its fetched remote default-branch
+  head. Never generate an update from uncommitted changes, local overlays, unmerged branches, or stale
+  snapshots. If a source change is needed, merge and push it to that repository's default branch first;
+  if the remote state cannot be verified, stop.
 - **AI workflow names:** GitHub Actions workflows for agent, skill, MCP, task, or research
   tooling MUST use `ai-<purpose>.yml` in lowercase kebab-case, directly in `.github/workflows/`.
   Categorize by primary responsibility: publishing MCP artifacts still uses `publish-`.
