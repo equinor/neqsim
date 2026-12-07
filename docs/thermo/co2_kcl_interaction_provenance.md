@@ -2050,3 +2050,36 @@ points are within 1.87%. This is a reproducible low-temperature/high-loading dis
 ion coefficient is identifiable. The owning issue remains #4234. The smallest defensible next step is a predeclared,
 bounded salt-pair temperature/curvature sensitivity against a separate calibration family, followed by this entire
 source as a frozen holdout and then Table A.24 and hydrate transfer controls. No production change is made here.
+
+## Independent Markham-Kobe Furst-scale discriminator (2026-12-07)
+
+`KClCO2MarkhamKobeFurstScaleAssessmentTest` reuses the complete sixteen-point
+Markham-Kobe source family and its same-temperature pure-water controls without
+fitting any source value. At every state, the total pressure is solved until the
+model CO2 partial pressure is 1.01325 bara. The complete existing CO2-ion Furst
+block is then evaluated at predeclared scales zero, one-half and the Onda-anchored
+production value one. The two lower scales are form-sensitivity ablations, not
+candidate parameters: they break the independent dilute-limit anchor and cannot
+be activated from this source.
+
+The production scale reproduces the independent source ratios with log-RMSE
+`0.0188825`, mean log residual `+0.00594894`, mean absolute relative ratio
+error `1.36238%` and zero concentration-monotonicity violations. Halving the
+Furst block worsens log-RMSE to `0.266948`, raises mean absolute relative error
+to `24.8135%`, introduces nine monotonicity violations and improves none of the
+sixteen points. Removing the block worsens log-RMSE to `0.524257`, raises mean
+absolute relative error to `59.1461%`, introduces thirteen monotonicity
+violations and improves no point. All accepted states retain the unchanged
+partial-pressure, component-balance, molecular-fugacity and layer-identity gates.
+
+**Disposition.** The independent low-pressure family strongly rejects a global
+reduction of the current Furst CO2-ion block and retains production scale one.
+It does not identify an individual K+/CO2 or Cl-/CO2 coefficient, a new
+temperature law or a dense-loading correction. The remaining Kamps loading-shape
+discrepancy must therefore be tested with an additional zero-at-dilute,
+thermodynamically extensive loading term or a bounded refit that leaves the
+Onda-anchored dilute block unchanged. Markham-Kobe remains a frozen independent
+source-family holdout; Table A.24 and Dholabhai/Burgass hydrate families remain
+unread downstream holdouts. No production equation, database parameter, hydrate
+term, empirical temperature offset or numerical tolerance changes.
+
