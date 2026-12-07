@@ -336,29 +336,34 @@ def _portable_jdk_hint():
 
     @return a multi-line remediation string tailored to the current platform
     """
+    jdk_home = os.path.join(os.path.expanduser("~"), "jdk-21")
     if sys.platform.startswith("win"):
         return (
-            "No admin? Use a portable JDK (no installer needed):\n"
+            "First run `neqsim java`; it searches standard install locations, "
+            "including Program Files. If no JDK is found, use an approved installer "
+            "or a portable JDK (no installer needed):\n"
             "         1. Download a Temurin JDK 21 .zip from "
             "https://adoptium.net/temurin/releases/?package=jdk\n"
-            "         2. Extract into your profile, e.g. C:\\Users\\<id>\\jdk-21\n"
+            "         2. Extract into a writable folder in your profile, e.g. {}\n"
             "         3. Review it with `neqsim java`. After you explicitly consent, "
             "save JAVA_HOME for your user with:\n"
-            "            neqsim java --set-user-home \"C:\\Users\\<id>\\jdk-21\"\n"
+            "            neqsim java --set-user-home \"{}\"\n"
             "            (This does not change PATH or machine-level settings.)\n"
             "         mvnw.cmd needs java on PATH or a valid JAVA_HOME to build."
-        )
+        ).format(jdk_home, jdk_home)
     return (
-        "No admin? Use a portable JDK (no installer needed):\n"
+        "First run `neqsim java`; it searches standard install locations. If no JDK "
+        "is found, use your OS or organization-approved installer, or a portable JDK "
+        "(no installer needed):\n"
         "         1. Download a Temurin JDK 21 .tar.gz from "
         "https://adoptium.net/temurin/releases/?package=jdk\n"
-        "         2. Extract into your home dir, e.g. $HOME/jdk-21\n"
+        "         2. Extract into a writable folder in your home directory, e.g. {}\n"
         "         3. Review it with `neqsim java`. After you explicitly consent, "
         "save JAVA_HOME for your user with:\n"
-        "            neqsim java --set-user-home \"$HOME/jdk-21\"\n"
+        "            neqsim java --set-user-home \"{}\"\n"
         "            (This does not change PATH or machine-level settings.)\n"
         "         ./mvnw needs java on PATH or a valid JAVA_HOME to build."
-    )
+    ).format(jdk_home, jdk_home)
 
 
 def _discovered_java_hint():

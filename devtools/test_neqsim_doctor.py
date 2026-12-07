@@ -1,5 +1,6 @@
 """Health-check regressions for CLI installation before building the JAR."""
 
+import ntpath
 import os
 import subprocess
 import sysconfig
@@ -10,6 +11,32 @@ import java_locator
 import pytest
 
 pytestmark = pytest.mark.ci
+
+
+def test_portable_jdk_hint_uses_current_users_native_home_path():
+    """Portable setup examples use an actual native path, not shell-specific syntax."""
+    home = os.path.join(os.path.expanduser("~"), "jdk-21")
+
+    hint = doctor._portable_jdk_hint()
+
+    assert home in hint
+    assert 'neqsim java --set-user-home "{}"'.format(home) in hint
+    assert "$HOME" not in hint
+    assert "<id>" not in hint
+
+
+def test_windows_jdk_hint_mentions_standard_location_and_native_user_path(monkeypatch):
+    """Windows users get their profile path and normal install locations."""
+    monkeypatch.setattr(doctor.sys, "platform", "win32")
+    monkeypatch.setattr(doctor.os, "path", ntpath)
+    monkeypatch.setenv("USERPROFILE", r"C:\Users\testuser")
+
+    hint = doctor._portable_jdk_hint()
+
+    assert "Program Files" in hint
+    assert r"C:\Users\testuser\jdk-21" in hint
+    assert r'neqsim java --set-user-home "C:\Users\testuser\jdk-21"' in hint
+    assert "<id>" not in hint
 
 
 @pytest.mark.parametrize("recovered", [True, False])
