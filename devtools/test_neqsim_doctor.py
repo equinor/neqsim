@@ -390,3 +390,85 @@ def test_printed_command_runs_selected_virtualenv(monkeypatch, tmp_path):
     shell = ["powershell.exe", "-NoProfile", "-Command"] if windows else ["/bin/sh", "-c"]
     output = subprocess.check_output([*shell, command], cwd=tmp_path, text=True)
     assert Path(output.strip()) == executable
+
+
+@pytest.mark.parametrize(
+    ("jar", "passed", "warned"),
+    [
+        ("neqsim-3.30.0.jar", True, False),
+        ("neqsim-3.31.0.jar", True, False),
+        ("neqsim-3.29.4.jar", False, False),
+        ("neqsim-2.31.0.jar", False, False),
+    ],
+)
+def test_outdated_neqsim_jar_fails_against_latest_release(
+    monkeypatch, tmp_path, jar, passed, warned
+):
+    """A JAR a minor version behind the recorded latest release must be reported."""
+    cache = tmp_path / ".neqsim" / "mcp-server"
+    cache.mkdir(parents=True)
+    (cache / "latest-release.txt").write_text("3.30.0 1796676826687", encoding="utf-8")
+    monkeypatch.setattr(doctor.os.path, "expanduser", lambda path: str(tmp_path))
+    monkeypatch.delenv("PLUGIN_DATA", raising=False)
+    monkeypatch.setattr(doctor, "_results", [])
+
+    doctor._check_jar_is_current(jar, "pip install -U neqsim")
+
+    result = doctor._results[-1]
+    assert result["name"] == "NeqSim JAR up to date"
+    assert result["passed"] is passed
+    assert result["message"].startswith("WARN:") is warned
+    if not passed:
+        assert "older than NeqSim 3.30.0" in result["message"]
+        assert result["fix_hint"] == "pip install -U neqsim"
+
+
+def test_patch_behind_is_a_warning_and_mcp_jar_counts_as_release(
+    monkeypatch, tmp_path
+):
+    """A patch-only gap warns; a cached MCP server jar supplies the reference."""
+    cache = tmp_path / ".neqsim" / "mcp-server"
+    cache.mkdir(parents=True)
+    (cache / "neqsim-mcp-server-3.30.2-runner.jar").touch()
+    monkeypatch.setattr(doctor.os.path, "expanduser", lambda path: str(tmp_path))
+    monkeypatch.delenv("PLUGIN_DATA", raising=False)
+    monkeypatch.setattr(doctor, "_results", [])
+
+    doctor._check_jar_is_current("neqsim-3.30.0.jar", "upgrade")
+
+    result = doctor._results[-1]
+    assert result["passed"] is True
+    assert result["message"].startswith("WARN:")
+    assert "3.30.2 (MCP server jar)" in result["message"]
+
+
+def test_jar_currency_is_skipped_without_a_known_release(monkeypatch, tmp_path):
+    """Offline machines with no recorded release get no false alarm."""
+    monkeypatch.setattr(doctor.os.path, "expanduser", lambda path: str(tmp_path))
+    monkeypatch.delenv("PLUGIN_DATA", raising=False)
+    monkeypatch.setattr(doctor, "_results", [])
+
+    doctor._check_jar_is_current("neqsim-3.18.0.jar", "upgrade")
+
+    assert doctor._results == []
+
+
+def test_runtime_lib_jar_is_checked_for_currency(monkeypatch, tmp_path):
+    """The pip package's lib/ JAR is compared with the latest release in workspace mode."""
+    package = tmp_path / "site" / "neqsim"
+    (package / "lib").mkdir(parents=True)
+    (package / "lib" / "neqsim-3.18.0.jar").touch()
+    cache = tmp_path / ".neqsim" / "mcp-server"
+    cache.mkdir(parents=True)
+    (cache / "latest-release.txt").write_text("3.30.0 1", encoding="utf-8")
+    monkeypatch.setattr(doctor.os.path, "expanduser", lambda path: str(tmp_path))
+    monkeypatch.delenv("PLUGIN_DATA", raising=False)
+    monkeypatch.delenv("NEQSIM_JAR", raising=False)
+    monkeypatch.setattr(doctor, "_results", [])
+
+    doctor._check_duplicate_runtime_jars(str(package / "__init__.py"))
+
+    stale = next(r for r in doctor._results if r["name"] == "NeqSim JAR up to date")
+    assert not stale["passed"]
+    assert "neqsim-3.18.0.jar is older than NeqSim 3.30.0" in stale["message"]
+    assert "-m pip install -U neqsim" in stale["fix_hint"]
