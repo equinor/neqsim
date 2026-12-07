@@ -1040,9 +1040,9 @@ def check_task_root():
     if os.environ.get("NEQSIM_TASK_ROOT"):
         source = "from NEQSIM_TASK_ROOT"
     elif settings.get("task_root") or settings.get("task_roots"):
-        source = f"saved in {new_task.task_defaults_path()}"
+        source = f"saved task root in {new_task.task_defaults_path()}"
     elif settings.get("base_folder"):
-        source = "under the saved base folder"
+        source = f"under the saved base folder in {new_task.task_defaults_path()}"
     else:
         from setup_profiles import profile_defaults
 
@@ -1117,9 +1117,9 @@ def check_document_root():
     if os.environ.get("NEQSIM_DOCUMENT_ROOT"):
         source = "from NEQSIM_DOCUMENT_ROOT"
     elif settings.get("document_root"):
-        source = f"saved in {new_task.task_defaults_path()}"
+        source = f"saved document root in {new_task.task_defaults_path()}"
     elif settings.get("base_folder"):
-        source = "under the saved base folder"
+        source = f"under the saved base folder in {new_task.task_defaults_path()}"
     else:
         from setup_profiles import profile_defaults
 

@@ -122,6 +122,42 @@ def test_skip_jar_keeps_other_health_failures_blocking(isolated_doctor, monkeypa
     )
 
 
+def test_saved_settings_report_the_expanded_settings_file_path(monkeypatch, tmp_path):
+    """Doctor identifies the actual settings file behind saved destinations."""
+    import new_task
+
+    monkeypatch.setattr(doctor, "_results", [])
+    settings_path = str(tmp_path / ".neqsim" / "task_defaults.json")
+    monkeypatch.setattr(new_task, "task_defaults_path", lambda: settings_path)
+    monkeypatch.setattr(
+        new_task,
+        "read_task_defaults",
+        lambda: {
+            "task_root": str(tmp_path / "tasks"),
+            "document_root": str(tmp_path / "docs"),
+            "report_template": str(tmp_path / "template.docx"),
+        },
+    )
+    monkeypatch.setattr(new_task, "resolve_task_root", lambda: str(tmp_path / "tasks"))
+    monkeypatch.setattr(
+        new_task, "resolve_report_template", lambda: str(tmp_path / "template.docx")
+    )
+    monkeypatch.setattr(new_task, "resolve_document_root", lambda: str(tmp_path / "docs"))
+    monkeypatch.delenv("NEQSIM_TASK_ROOT", raising=False)
+    monkeypatch.delenv("NEQSIM_REPORT_TEMPLATE", raising=False)
+    monkeypatch.delenv("NEQSIM_DOCUMENT_ROOT", raising=False)
+    monkeypatch.delenv("NEQSIM_AGENTIC_AI_ROOT", raising=False)
+
+    doctor.check_task_root()
+    doctor.check_report_template()
+    doctor.check_document_root()
+
+    messages = {result["name"]: result["message"] for result in doctor._results}
+    assert f"saved task root in {settings_path}" in messages["New tasks are created in"]
+    assert f"saved in {settings_path}" in messages["Word reports are built from"]
+    assert f"saved document root in {settings_path}" in messages["Documents are read from"]
+
+
 def test_cli_not_on_path_is_reported_with_the_module_fallback(monkeypatch, capsys):
     """A working `python -m neqsim_cli` must not hide a broken `neqsim` command."""
     monkeypatch.setattr(doctor, "_results", [])
