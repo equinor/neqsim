@@ -4,6 +4,9 @@ import java.io.Serializable;
 import java.util.UUID;
 import neqsim.process.dynamics.TransientStateParticipant;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.StateOfMatter;
+import neqsim.thermo.system.SystemInterface;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
 
 /**
@@ -107,35 +110,22 @@ public class CompositionAnalyzer extends StreamMeasurementDeviceBaseClass
    * @return component mole fraction, or {@link Double#NaN} when the binding cannot be read
    */
   private double getRawMoleFraction() {
-    if (stream == null || stream.getThermoSystem() == null) {
+    SystemInterface fluid = stream == null ? null : stream.getThermoSystem();
+    if (fluid == null || fluid.getNumberOfPhases() == 0 || !fluid.hasComponent(componentName, false)) {
       return Double.NaN;
     }
-    int idx = -1;
-    for (int i = 0; i < stream.getThermoSystem().getNumberOfComponents(); i++) {
-      if (stream.getThermoSystem().getComponent(i).getName().equals(componentName)) {
-        idx = i;
-        break;
+    if (analyzerPhase == AnalyzerPhase.OVERALL) {
+      double totalMoles = fluid.getTotalNumberOfMoles();
+      return totalMoles > 0.0 ? fluid.getComponent(componentName).getNumberOfmoles() / totalMoles : Double.NaN;
+    }
+    StateOfMatter pickup = analyzerPhase == AnalyzerPhase.GAS ? StateOfMatter.GAS : StateOfMatter.LIQUID;
+    for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
+      PhaseInterface phase = fluid.getPhase(i);
+      if (StateOfMatter.fromPhaseType(phase.getType()) == pickup) {
+        return phase.getComponent(componentName).getx();
       }
     }
-    if (idx < 0) {
-      return Double.NaN;
-    }
-    switch (analyzerPhase) {
-    case OVERALL:
-      return stream.getThermoSystem().getComponent(idx).getz();
-    case GAS:
-      if (stream.getThermoSystem().getNumberOfPhases() < 1) {
-        return Double.NaN;
-      }
-      return stream.getThermoSystem().getPhase(0).getComponent(idx).getx();
-    case LIQUID:
-      if (stream.getThermoSystem().getNumberOfPhases() < 2) {
-        return Double.NaN;
-      }
-      return stream.getThermoSystem().getPhase(1).getComponent(idx).getx();
-    default:
-      return Double.NaN;
-    }
+    return Double.NaN;
   }
 
   /**

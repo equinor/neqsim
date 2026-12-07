@@ -222,10 +222,26 @@ class CompositionAnalyzerPhysicalScanTest extends neqsim.NeqSimTest {
     missing.setTransientSamplingEnabled(true);
     assertThrows(IllegalStateException.class, () -> missing.sampleTransient(1.0, step("missing", 0)));
 
-    CompositionAnalyzer absentPhase = new CompositionAnalyzer("AIT-LIQUID", createSinglePhaseStream(), "methane",
-        AnalyzerPhase.LIQUID);
+    CompositionAnalyzer absentPhase = new CompositionAnalyzer("AIT-LIQUID", createSinglePhaseStream("methane"),
+        "methane", AnalyzerPhase.LIQUID);
     absentPhase.setTransientSamplingEnabled(true);
     assertThrows(IllegalStateException.class, () -> absentPhase.sampleTransient(1.0, step("phase", 0)));
+  }
+
+  /** Phase selection follows the liquid type even when it occupies the first and only phase slot. */
+  @Test
+  void singleLiquidStreamCanOnlySupplyTheLiquidPickup() {
+    Stream stream = createSinglePhaseStream("nC10");
+    assertEquals(1, stream.getThermoSystem().getNumberOfPhases());
+    CompositionAnalyzer liquid = new CompositionAnalyzer(stream, "nC10", AnalyzerPhase.LIQUID);
+    CompositionAnalyzer gas = new CompositionAnalyzer(stream, "nC10", AnalyzerPhase.GAS);
+    liquid.setTransientSamplingEnabled(true);
+    gas.setTransientSamplingEnabled(true);
+    UUID id = step("liquid", 0);
+    liquid.sampleTransient(1.0, id);
+    assertEquals(1.0, liquid.getTransientSample("mole/mole"), 1.0e-12);
+    assertThrows(IllegalStateException.class, () -> gas.sampleTransient(1.0, id));
+    assertFalse(gas.hasTransientSample(id));
   }
 
   /**
@@ -255,15 +271,19 @@ class CompositionAnalyzerPhysicalScanTest extends neqsim.NeqSimTest {
   }
 
   /**
-   * Creates a deterministic single-phase methane stream.
+   * Creates an equilibrated pure-component stream.
+   *
+   * @param component component name
    *
    * @return configured stream
    */
-  private static Stream createSinglePhaseStream() {
+  private static Stream createSinglePhaseStream(String component) {
     SystemSrkEos fluid = new SystemSrkEos(298.15, 1.2);
-    fluid.addComponent("methane", 1.0);
+    fluid.addComponent(component, 1.0);
     fluid.setMixingRule("classic");
-    return new Stream("single-phase source", fluid);
+    Stream stream = new Stream("single-phase source", fluid);
+    stream.run();
+    return stream;
   }
 
   /**

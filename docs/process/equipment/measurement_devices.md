@@ -800,7 +800,9 @@ define a complete state or external-I/O contract.
 
 Level is the unitless total-liquid fraction returned by a `Separator` or `Tank`; it is not an oil/water interface
 measurement. Composition sampling reads the declared component at the configured overall, gas or liquid pickup point
-and fails before publishing a new sample when that component or phase is unavailable. It does not infer sample-probe
+and fails before publishing a new sample when that component or phase is unavailable. The overall pickup uses component
+and total mole amounts. Phase-specific pickups use the first active phase of the requested state of matter on the
+equilibrated stream, including a liquid that occupies phase slot zero. It does not infer sample-probe
 or tube inventory, regulator dynamics, sample conditioning, chromatograph cycle time, cross-sensitivity or phase
 carryover from the standalone `AnalyserSampleSystem` screening model. Differential-pressure sampling uses the two
 stream pressures available at the physical scan. It does not model impulse-line fill, wet/dry legs, manifold
