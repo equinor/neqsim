@@ -785,7 +785,10 @@ def staged_source(source, name, project=False):
     if destination.is_dir():
         return destination
     destination.parent.mkdir(parents=True, exist_ok=True)
-    staging = destination.with_name(destination.name + ".staging")
+    staging = destination.with_name(destination.name + ".staging-v2")
+    complete = staging / ".neqsim-source-complete"
+    if complete.is_file():
+        return staging
     if staging.exists():
         shutil.rmtree(staging)
     copy_source_tree(source, staging, project=project)
@@ -800,6 +803,7 @@ def staged_source(source, name, project=False):
                         "== staging rename failed after 5 attempts; using completed "
                         "staging tree {}: {}\n".format(staging, exc)
                     )
+                complete.touch()
                 return staging
             time.sleep(min(0.2 * (2**attempt), 1.0))
 
@@ -1080,8 +1084,9 @@ def package_source_root():
     staged = state / "sources" / version / source_id / "project"
     if staged.is_dir():
         return staged
-    staging = staged.with_name(staged.name + ".staging")
-    return staging if staging.is_dir() else root
+    staging = staged.with_name(staged.name + ".staging-v2")
+    complete = staging / ".neqsim-source-complete"
+    return staging if complete.is_file() else root
 
 
 def skill_package_map(plugin_root=None):

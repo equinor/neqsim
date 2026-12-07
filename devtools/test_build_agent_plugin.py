@@ -1255,7 +1255,7 @@ class HookPluginOnlyTest(unittest.TestCase):
             / "sources"
             / "1.0.0"
             / self.ns["source_id"]
-            / "toolkit.staging"
+            / "toolkit.staging-v2"
         )
         attempts = []
 
@@ -1300,8 +1300,9 @@ class HookPluginOnlyTest(unittest.TestCase):
 
         staged = Path(self.ns["pip_install"].call_args.args[1])
         self.assertEqual(result, 0)
-        self.assertEqual(staged.name, "toolkit.staging")
+        self.assertEqual(staged.name, "toolkit.staging-v2")
         self.assertTrue((staged / "setup.py").is_file())
+        self.assertTrue((staged / ".neqsim-source-complete").is_file())
         self.assertTrue(staged.is_dir())
         self.assertTrue(self.ns["stamp"].is_file())
         sleep.assert_called_with(1.0)
@@ -1329,9 +1330,65 @@ class HookPluginOnlyTest(unittest.TestCase):
         ), mock.patch.object(self.ns["time"], "sleep"):
             staged = self.ns["staged_source"](source, "project", project=True)
 
-        self.assertEqual(staged.name, "project.staging")
+        self.assertEqual(staged.name, "project.staging-v2")
+        self.assertTrue((staged / ".neqsim-source-complete").is_file())
         self.assertEqual(self.ns["package_source_root"](), staged)
         self.assertEqual(self.ns["skill_packages"](), ["sample_package"])
+
+    def test_windows_project_fallback_survives_retry_after_pip_failure(self):
+        source = self.root / "source"
+        for name, contents in (
+            ("setup.py", "from setuptools import setup\n"),
+            ("pyproject.toml", "[build-system]\n"),
+            ("README.md", "staging test\n"),
+            ("skills/sample/SKILL.md", "test skill\n"),
+            ("skills/sample/src/sample_package/__init__.py", ""),
+        ):
+            _write(source / name, contents)
+        self.ns["IS_WINDOWS"] = True
+        self.ns["windows_long_path"] = lambda path, is_windows=None: os.fspath(path)
+        self.ns["root"] = source
+        self.ns["EDITABLE_SELF"] = True
+        self.ns["REQUIREMENTS"] = []
+        legacy = (
+            self.ns["state"]
+            / "sources"
+            / self.ns["version"]
+            / self.ns["source_id"]
+            / "project.staging"
+        )
+        _write(legacy / "legacy-editable-install.txt", "keep this path\n")
+        self.assertEqual(self.ns["package_source_root"](), source)
+
+        with mock.patch.object(
+            Path, "rename", side_effect=PermissionError(5, "Access is denied")
+        ), mock.patch.object(self.ns["time"], "sleep"):
+            fallback = self.ns["staged_source"](source, "project", project=True)
+
+        marker = fallback / ".neqsim-source-complete"
+        self.assertEqual(fallback.name, "project.staging-v2")
+        self.assertTrue(marker.is_file())
+
+        rename = mock.Mock()
+        with mock.patch.object(Path, "rename", rename), mock.patch.object(
+            self.ns["subprocess"],
+            "run",
+            return_value=SimpleNamespace(returncode=1),
+        ) as pip_run:
+            result = self.ns["install_packages"](sys.executable)
+
+        self.assertEqual(result, 1)
+        self.assertEqual(
+            Path(pip_run.call_args.args[0][5]),
+            fallback,
+        )
+        rename.assert_not_called()
+        self.assertTrue(fallback.is_dir())
+        self.assertTrue(marker.is_file())
+        self.assertEqual(
+            (legacy / "legacy-editable-install.txt").read_text(encoding="utf-8"),
+            "keep this path\n",
+        )
 
     def test_windows_core_staging_failure_cleans_up(self):
         self.ns["IS_WINDOWS"] = True
