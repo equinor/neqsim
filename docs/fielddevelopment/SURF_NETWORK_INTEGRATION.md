@@ -563,6 +563,43 @@ conservative mass flow, identity/port/service errors, loop diagnostics and repla
 These tests qualify the identity/integration contract; they do not independently
 qualify B&B or two-fluid correlations or field design.
 
+### Canonical engineering-diagram and agent identity projection
+
+`FieldNetworkDiagramGraphAdapter.fromFieldNetworkTopology(...)` projects the typed
+field identities into the existing exchange-independent `EngineeringGraph` used by
+the process-diagram and DEXPI campaigns. It does not create or solve another field
+graph. The wrapped `LoopedPipeNetwork` remains the only connectivity and hydraulic
+owner, and the adapter is read-only.
+
+The projection retains every exact field node and edge ID as `fieldIdentity`, stable
+equipment tags, typed production/injection service, field roles, named ports, declared
+direction, hydraulic element type, line geometry and explicit per-edge hydraulic model.
+Wells, host and injection-source boundaries map to engineering boundaries; subsea
+equipment maps to equipment nodes; non-physical junctions map to process taps; and
+field edges map to canonical pipe-segment connection nodes with explicit source and
+target nozzles. Existing `EngineeringGraph` JSON and fingerprint contracts then provide
+a deterministic, defensive snapshot for reviewed Java/Python, diagram, DEXPI and
+agent/MCP consumers.
+
+```java
+FieldNetworkDiagramGraphAdapter.Result identity =
+    FieldNetworkDiagramGraphAdapter.fromFieldNetworkTopology(
+        topology, "FIELD-A", "REV-A");
+if (!identity.isComplete()) {
+  // Review identity.getDiagnostics(); execution-blocking topology findings are retained.
+}
+String canonicalGraphJson = identity.getGraphJson();
+```
+
+`FieldNetworkDiagramGraphAdapterTest` covers one mixed production/injection field whose
+production flowline, production riser and injection line retain Beggs-Brill, two-fluid
+and Darcy-Weisbach selection, respectively. It verifies deterministic replay, exact
+stable-ID/tag/service/role projection, unchanged caller JSON and fail-closed propagation
+of unclassified hydraulic objects. This is software qualification of the identity bridge.
+It does not claim DEXPI schema export, rendered P&ID/PFD quality, MCP transport exposure,
+hydraulic accuracy or accountable engineering approval. Those consumers must use this
+canonical graph rather than reconstructing topology from labels.
+
 ### Powered injection and field-scale acceptance
 
 `FieldNetworkTopology` now creates typed choke, fixed-outlet-pressure pump,
@@ -1533,8 +1570,10 @@ second transition detector or interpret a heuristic `OPTIMAL` status as operatin
    field/commercial comparisons; only then
    consider asynchronous multirate boundary coupling. Enable dynamics only within the quantitatively
    tested scope.
-4. Add reviewed Java/Python builders, agent/MCP routes (#3153) and DEXPI identity export
-   (#2899/#1332). Use synthetic/public acceptance cases and retain reproducible results.
+4. Consume the merged canonical field-to-`EngineeringGraph` identity projection in reviewed
+   Java/Python builders, agent/MCP routes (#3153) and DEXPI/P&ID/PFD export (#2899/#1332).
+   Do not rebuild field connectivity in those consumers. Use synthetic/public acceptance cases
+   and retain reproducible results.
 
 Related guides: [production networks](../process/equipment/production_well_networks.md),
 [gas network coupling](../process/gas_network_operations.md),
