@@ -10,6 +10,29 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * @version 1.0
  */
 final class LiquidPropertyTable {
+  /** Immutable pressure grid published as one network setting. */
+  static final class Grid implements java.io.Serializable {
+    private static final long serialVersionUID = 1L;
+    final double minimum;
+    final double maximum;
+    final int count;
+
+    /**
+     * @param minimum lower bound in bara
+     * @param maximum upper bound in bara
+     * @param count number of samples
+     */
+    Grid(double minimum, double maximum, int count) {
+      if (!Double.isFinite(minimum) || !Double.isFinite(maximum) || minimum <= 0 || maximum <= minimum || count < 2) {
+        throw new IllegalArgumentException(
+            "Liquid property table requires positive increasing pressures and at least two points");
+      }
+      this.minimum = minimum;
+      this.maximum = maximum;
+      this.count = count;
+    }
+  }
+
   private final double minimum;
   private final double maximum;
   private final double[] densities;

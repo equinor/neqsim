@@ -2720,9 +2720,9 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
   private int compositionMaxIterations = 100;
   private transient NetworkCompositionConvergenceReport compositionConvergenceReport;
   private boolean compositionalHydraulicsEnabled = false;
-  private double tableMinBara;
-  private double tableMaxBara;
-  private int tablePoints;
+  private volatile LiquidPropertyTable.Grid pressureGrid;
+  private transient SystemInterface viscosityTemplate;
+  private transient double templateViscosity;
   private transient LiquidPropertyTable liquidPropertyTable;
   private boolean thermalHydraulicsEnabled = false;
   private int couplingMaxIterations = 20;
@@ -4356,20 +4356,12 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
    * @param points number of equally spaced pressure samples, at least two
    */
   public void setLiquidPropertyTable(double minBara, double maxBara, int points) {
-    if (!Double.isFinite(minBara) || !Double.isFinite(maxBara) || minBara <= 0 || maxBara <= minBara || points < 2) {
-      throw new IllegalArgumentException(
-          "Liquid property table requires positive increasing pressures and at least two points");
-    }
-    tableMinBara = minBara;
-    tableMaxBara = maxBara;
-    tablePoints = points;
-    liquidPropertyTable = null;
+    pressureGrid = new LiquidPropertyTable.Grid(minBara, maxBara, points);
   }
 
   /** Return to the default template fluid properties. */
   public void clearLiquidPropertyTable() {
-    tablePoints = 0;
-    liquidPropertyTable = null;
+    pressureGrid = null;
   }
 
   /**
@@ -5338,7 +5330,8 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
    */
   private void prepareLiquidHydraulics() {
     liquidPropertyTable = null;
-    if (tablePoints > 0) {
+    LiquidPropertyTable.Grid grid = pressureGrid;
+    if (grid != null) {
       if (thermalHydraulicsEnabled || compositionalHydraulicsEnabled || !assignedNodeFluidNames.isEmpty()
           || feedStreams.size() > 1) {
         throw new IllegalStateException("The liquid pressure table requires a single isothermal fluid template");
@@ -5351,7 +5344,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
           throw new IllegalStateException("Liquid pressure table is unsupported on edge '" + pipe.getName() + "'");
         }
       }
-      liquidPropertyTable = new LiquidPropertyTable(fluidTemplate, tableMinBara, tableMaxBara, tablePoints);
+      liquidPropertyTable = new LiquidPropertyTable(fluidTemplate, grid.minimum, grid.maximum, grid.count);
     }
     for (NetworkNode node : nodes.values()) {
       if (node.staticBoundaryBoreM > 0) {
@@ -5406,8 +5399,14 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
    * @return dynamic viscosity in Pa s
    */
   private double hydraulicViscosity(NetworkPipe pipe, SystemInterface fluid) {
-    return liquidPropertyTable == null ? fluid.getViscosity("kg/msec")
-        : liquidPropertyTable.viscosity(upstreamBara(pipe));
+    if (liquidPropertyTable != null) {
+      return liquidPropertyTable.viscosity(upstreamBara(pipe));
+    }
+    if (fluid == viscosityTemplate) {
+      return templateViscosity;
+    }
+    fluid.initPhysicalProperties("viscosity");
+    return fluid.getViscosity("kg/msec");
   }
 
   /**
@@ -7387,6 +7386,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
   @Override
   public void run(UUID id) {
     converged = false;
+    viscosityTemplate = null;
     for (NetworkPipe pipe : pipes.values()) {
       pipe.checkValveClosed = false;
       pipe.warnedNonLiquidChoke = false;
@@ -10420,6 +10420,10 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     }
     fluid.initProperties();
 
+    // This initialized template is held fixed throughout the inner Newton iterations.
+    viscosityTemplate = fluid;
+    templateViscosity = fluid.getViscosity("kg/msec");
+
     // Build ordered lists for matrix indexing
     List<String> pipeList = new ArrayList<String>();
     for (String pipeName : pipeNames) {
@@ -10660,6 +10664,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       }
     }
 
+    viscosityTemplate = null;
     if (converged) {
       logger.info("Newton-Raphson GGA converged in " + iterationCount + " iterations");
     } else {
@@ -11033,10 +11038,11 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     json.addProperty("tolerance_Pa", tolerance);
     json.addProperty("maximumIterations", maxIterations);
     json.addProperty("relaxationFactor", relaxationFactor);
-    if (tablePoints > 0) {
-      json.addProperty("liquidTableMinimum_bara", tableMinBara);
-      json.addProperty("liquidTableMaximum_bara", tableMaxBara);
-      json.addProperty("liquidTablePoints", tablePoints);
+    LiquidPropertyTable.Grid grid = pressureGrid;
+    if (grid != null) {
+      json.addProperty("liquidTableMinimum_bara", grid.minimum);
+      json.addProperty("liquidTableMaximum_bara", grid.maximum);
+      json.addProperty("liquidTablePoints", grid.count);
     }
     json.addProperty("compositionalHydraulicsEnabled", compositionalHydraulicsEnabled);
     json.addProperty("thermalHydraulicsEnabled", thermalHydraulicsEnabled);

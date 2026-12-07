@@ -73,34 +73,58 @@ public class TabulatedValveCharacteristic implements ValveCharacteristic {
    * @param interpolation method between adjacent points
    */
   public TabulatedValveCharacteristic(double[] openingPercent, double[] flowCoefficient, Interpolation interpolation) {
-    this.interpolation = java.util.Objects.requireNonNull(interpolation, "interpolation");
+    this(normalizedPoints(openingPercent, flowCoefficient),
+        java.util.Objects.requireNonNull(interpolation, "interpolation"));
+  }
+
+  /**
+   * Store validated, privately owned knots and coefficients.
+   *
+   * @param points openings and normalized coefficients
+   * @param interpolation selected interpolation
+   */
+  private TabulatedValveCharacteristic(double[][] points, Interpolation interpolation) {
+    opening = points[0];
+    fraction = points[1];
+    this.interpolation = interpolation;
+    slope = interpolation == Interpolation.LINEAR ? null : monotoneSlopes(opening, fraction);
+  }
+
+  /**
+   * Copy and validate vendor data before publishing a characteristic.
+   *
+   * @param openingPercent openings in percent
+   * @param flowCoefficient measured coefficients
+   * @return independent openings and relative coefficients
+   */
+  private static double[][] normalizedPoints(double[] openingPercent, double[] flowCoefficient) {
     if (openingPercent == null || flowCoefficient == null || openingPercent.length != flowCoefficient.length
         || openingPercent.length < 2) {
       throw new IllegalArgumentException("at least two matching opening and flow coefficient points are required");
     }
-    int n = openingPercent.length;
+    double[] openings = openingPercent.clone();
+    double[] fractions = flowCoefficient.clone();
+    int n = openings.length;
     for (int i = 0; i < n; i++) {
-      if (!Double.isFinite(openingPercent[i]) || !Double.isFinite(flowCoefficient[i]) || openingPercent[i] < 0.0
-          || openingPercent[i] > MAX_OPENING || flowCoefficient[i] < 0.0) {
+      if (!Double.isFinite(openings[i]) || !Double.isFinite(fractions[i]) || openings[i] < 0.0
+          || openings[i] > MAX_OPENING || fractions[i] < 0.0) {
         throw new IllegalArgumentException("points must be finite, opening within 0 to 100 and coefficient >= 0");
       }
-      if (i > 0 && openingPercent[i] <= openingPercent[i - 1]) {
+      if (i > 0 && openings[i] <= openings[i - 1]) {
         throw new IllegalArgumentException("openings must be strictly increasing");
       }
-      if (i > 0 && flowCoefficient[i] < flowCoefficient[i - 1]) {
+      if (i > 0 && fractions[i] < fractions[i - 1]) {
         throw new IllegalArgumentException("flow coefficient must not decrease with opening; use fromMeasurements");
       }
     }
-    double top = flowCoefficient[n - 1];
+    double top = fractions[n - 1];
     if (top <= 0.0) {
       throw new IllegalArgumentException("the flow coefficient at the last point must be positive");
     }
-    this.opening = openingPercent.clone();
-    this.fraction = new double[n];
     for (int i = 0; i < n; i++) {
-      fraction[i] = flowCoefficient[i] / top;
+      fractions[i] /= top;
     }
-    this.slope = interpolation == Interpolation.LINEAR ? null : monotoneSlopes(opening, fraction);
+    return new double[][] {openings, fractions};
   }
 
   /**
