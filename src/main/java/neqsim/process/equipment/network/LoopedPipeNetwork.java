@@ -2722,7 +2722,6 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
   private boolean compositionalHydraulicsEnabled = false;
   private volatile LiquidPropertyTable.Grid pressureGrid;
   private transient SystemInterface viscosityTemplate;
-  private transient double templateViscosity;
   private transient LiquidPropertyTable liquidPropertyTable;
   private boolean thermalHydraulicsEnabled = false;
   private int couplingMaxIterations = 20;
@@ -5402,10 +5401,9 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     if (liquidPropertyTable != null) {
       return liquidPropertyTable.viscosity(upstreamBara(pipe));
     }
-    if (fluid == viscosityTemplate) {
-      return templateViscosity;
+    if (fluid != viscosityTemplate) {
+      fluid.initPhysicalProperties("viscosity");
     }
-    fluid.initPhysicalProperties("viscosity");
     return fluid.getViscosity("kg/msec");
   }
 
@@ -10422,7 +10420,6 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
 
     // This initialized template is held fixed throughout the inner Newton iterations.
     viscosityTemplate = fluid;
-    templateViscosity = fluid.getViscosity("kg/msec");
 
     // Build ordered lists for matrix indexing
     List<String> pipeList = new ArrayList<String>();
