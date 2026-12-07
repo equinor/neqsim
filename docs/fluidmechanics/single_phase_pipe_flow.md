@@ -450,6 +450,15 @@ profile/range, cell Peclet numbers, full-step physical dispersion numbers, and b
 conditions. Its array getters return defensive copies and `toJson()` is suitable for
 Python-side result capture.
 
+Each independent component residual is judged relative to its own inventory or net boundary
+mass (at least 1 kg). The last component is the dependent species, closed as one minus the
+others, so its residual is the total-mass closure residual of the hydraulic update. It is judged
+relative to the total initial inventory instead. A trace species in the last position therefore no
+longer fails `COMPONENT_BALANCE_FAILED` on round-off of the whole linepack (for example
+$10^{-11}$ of an 8,500 t export line), while boundedness checks still reject a negative dependent
+fraction. Measured 7 December 2026 on a 200 km gas line with n-decane last: the dependent residual
+was $7\times10^{-8}$ of the trace inventory and $\approx10^{-11}$ of the linepack.
+
 For constant velocity and cell length, modified-equation analysis of the compatibility method
 gives
 
