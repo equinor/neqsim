@@ -447,7 +447,20 @@ def find_jdk_installs(min_major=MCP_MIN_JAVA):
     if path_home:
         candidates.append((path_home, "PATH"))
     candidates.extend((home, "Windows registry") for home in _registry_java_homes())
-    for pattern, source in _glob_roots():
+    patterns = _glob_roots()
+    if _IS_MAC:
+        patterns.extend(
+            [
+                (
+                    "/usr/local/opt/openjdk*/libexec/openjdk.jdk/Contents/Home",
+                    "homebrew",
+                ),
+                (os.path.join(os.path.expanduser("~"), "*jdk*"), "user profile"),
+            ]
+        )
+    elif not _IS_WINDOWS:
+        patterns.append(("/usr/java/*", "vendor install"))
+    for pattern, source in patterns:
         candidates.extend(
             (match, source)
             for match in sorted(glob.glob(pattern))
