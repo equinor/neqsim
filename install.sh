@@ -6,7 +6,7 @@
 # `python -m pip` for you.
 #
 # Usage (from the repo root):
-#     ./install.sh              # install neqsim-dev-setup (editable)
+#     ./install.sh              # install devtools and choose the data folders
 #     ./install.sh pdf          # also install the optional [pdf] extras
 #     ./install.sh ocr          # also install the optional [ocr] extras
 #     ./install.sh --uv         # use the fast 'uv' package manager instead of pip
@@ -143,12 +143,11 @@ else
 fi
 
 echo ""
-echo "Where task and source-document data are saved:"
-echo "  Default base: $HOME/neqsim-agentic-ai (tasks/ and docs/)"
-echo "  Choose a base: $CLI --set-base-folder \"PATH\""
-echo "  Check it:      $CLI --show-base-folder"
-echo "The default is not saved; a selected base is shared across NeqSim clones."
-echo "Use --reset-base-folder to clear the saved base and task/document overrides."
+echo "Configure the shared base, tasks, and docs folders:"
+"$PYTHON" "$DEVTOOLS/configure_folders.py" || {
+    echo "ERROR: folder configuration failed." >&2
+    exit 1
+}
 
 echo ""
 echo "Word template for generated reports:"

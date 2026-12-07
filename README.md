@@ -487,7 +487,9 @@ neqsim doctor          # verifies Python, Java/JDK, Maven wrapper, agents
 neqsim agent install --all --vscode
 neqsim skill install --all
 
-# 5. Choose a shared parent for task and source-document data (optional)
+# 5. Review or change the shared task and source-document folders
+# The installer asks for a base, task, and docs folder.
+# Press Enter at each prompt to accept and save the proposed defaults.
 neqsim --show-base-folder
 neqsim --set-base-folder "PATH"
 neqsim --show-task-root      # defaults to <base>\tasks

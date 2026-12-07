@@ -48,6 +48,12 @@ optimization-notebooks = [
     "ipykernel>=7.3.0",
 ]
 
+[tool.pytest.ini_options]
+markers = [
+    "ci: CI-safe tests that do not require network access or credentials",
+    "live: tests that access real external services or data",
+]
+
 [project.optional-dependencies]
 unisim-hydraulics = ["scipy>=1.15.3"]
 combustion = ["cantera==3.2.0"]

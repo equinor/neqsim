@@ -1,7 +1,7 @@
 ---
 name: neqsim-setup
 description: "Configure and verify the NeqSim task environment: shared base folder, task/document roots, Word report template, and health of Java, the NeqSim JAR, the MCP server and the neqsim CLI. USE WHEN: a user runs /neqsim-setup, asks to set or show the task/document folder, work path or report template, asks 'is my NeqSim setup working', does first-time setup after installing the plugin, or @solve-task cannot resolve a task root. Settings live in <user-home>/.neqsim/task_defaults.json."
-last_verified: "2026-12-06"
+last_verified: "2026-12-07"
 ---
 
 # NeqSim setup (`/neqsim-setup`)
@@ -81,6 +81,14 @@ covered by the execution policy):
 `PLUGIN_ROOT` set to that folder, for each installed plugin.
 
 ## 1. Ask for the three paths (skip any the user already has)
+
+The source install scripts (`install.ps1`, `install.cmd`, and `install.sh`)
+prompt in this order: base folder, tasks folder, then docs folder. They propose
+`%USERPROFILE%\neqsim-agentic-ai` on Windows or `$HOME/neqsim-agentic-ai` on
+macOS/Linux, followed by `tasks` and `docs` under the selected base. Pressing
+Enter explicitly accepts and saves each displayed proposal. In a
+non-interactive shell the installer skips these prompts and does not change
+folder settings.
 
 Show the current values first:
 

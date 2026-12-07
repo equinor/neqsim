@@ -83,11 +83,13 @@ The Java health check retries a timed-out JVM launch once with a 30-second limit
 after its initial 10-second check. Persistent timeouts and nonzero Java exits
 remain health-check failures.
 
-By default, NeqSim uses `<user-home>/neqsim-agentic-ai` as a shared data
-folder, with `tasks/` for task workspaces and `docs/` for source documents.
-This default is derived from the home folder and is not saved. An installed
-setup profile may supply environment-specific roots. To choose another shared
-parent, set it explicitly:
+The installer asks for a shared base folder, then a tasks folder and a docs
+folder. Press Enter to accept and save the proposed defaults:
+`<user-home>/neqsim-agentic-ai`, `tasks/` under that base, and `docs/` under
+that base. The platform-specific base is `%USERPROFILE%\neqsim-agentic-ai` on
+Windows and `$HOME/neqsim-agentic-ai` on macOS and Linux. An installed setup
+profile may supply environment-specific roots. To review or change the saved
+locations later, use:
 
 ```powershell
 neqsim --show-base-folder
