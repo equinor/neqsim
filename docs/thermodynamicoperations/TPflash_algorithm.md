@@ -1073,13 +1073,14 @@ The stability analysis proceeds in two stages. First, **Wilson K-based trial pha
 
 These Wilson trials are part of ordinary `setMultiPhaseCheck(true)` as well as explicit enhanced
 multiphase checking. A negative tangent-plane distance identifies a missing phase composition, but
-does not determine that phase's equilibrium amount. The admitted trial therefore starts at the
+does not determine that phase's equilibrium amount. Direct GERG-2008 trials therefore start at the
 ordinary beta solver's regularization scale (normally `1e-3`, and never larger than the dominant
-component's overall fraction). This keeps the trial incipient without pinning it below the solver's
-useful correction scale. The existing phase-fraction and fugacity-equilibrium solve then grows or
-removes the phase. This avoids turning a
-stability composition guess into an order-one material split while preserving Wilson coverage for
-hydrate, electrolyte, and ordinary multiphase callers.
+component's overall fraction). This keeps a new GERG trial incipient when the ordinary flash has
+already found a closed vapour/liquid split, so the trial cannot displace that split before the beta
+solver establishes a material phase. Other model families retain their qualified composition-based
+seed because a global incipient seed changes established UMR-PRU and reservoir-fluid phase
+selection. The existing phase-fraction and fugacity-equilibrium solve still grows or removes every
+admitted phase.
 
 **Stage 2: Pure-component trials** (fallback for cases K-based trials miss):
 
