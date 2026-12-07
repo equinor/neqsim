@@ -1942,6 +1942,20 @@ class HookPluginOnlyTest(unittest.TestCase):
             self.assertEqual(self.ns["lookup_skill_python"]("neqsim:guide"), 1)
             self.assertIn("busy or stale", errors.getvalue())
 
+    def test_skill_lookup_rejects_active_shared_pip_lock(self):
+        _write(self.root / "skills" / "guide" / "SKILL.md", "guide")
+        self.ns["write_skill_registry"](sys.executable, "ready")
+        pip_lock = self.ns["state"].parent / "pip.lock"
+        pip_lock.write_text("installer", encoding="utf-8")
+        with mock.patch("sys.stderr", new_callable=io.StringIO) as errors:
+            self.assertEqual(self.ns["lookup_skill_python"]("neqsim:guide"), 1)
+        self.assertIn("busy or stale", errors.getvalue())
+
+        pip_lock.unlink()
+        with mock.patch("sys.stdout", new_callable=io.StringIO) as output:
+            self.assertEqual(self.ns["lookup_skill_python"]("neqsim:guide"), 0)
+        self.assertEqual(output.getvalue().strip(), sys.executable)
+
     def test_stamp_distinguishes_venv_symlink_from_base_python(self):
         executable = self.root / "venv-python"
         try:
