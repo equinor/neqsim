@@ -299,7 +299,7 @@ of the server version.
 | 1.6 | 1.6.0+ | Admin-gated profile changes, one-shot approvals, state sandboxing, SQL hardening |
 | 1.7 | 1.7.0+ | Bounded optimization decision space (`getAdjustableParameters`, `runProcessLoop`) |
 | 1.8 | 1.8.0+ | Model handles (`manageModel`), transport-resolved caller identity, principal-scoped state, bounded execution limits |
-| 1.9 | 1.9.0+ | Arguments documented as JSON text (`components`, `processJson`, `...Json`) also accept a JSON object or array; tool annotations (title, read-only, destructive, idempotent, open-world hints) and server instructions |
+| 1.9 | 1.9.0+ | Arguments documented as JSON text (`components`, `processJson`, `...Json`) also accept a JSON object or array, and their input schemas advertise `object`, `array` and `string`; tool annotations (title, read-only, destructive, idempotent, open-world hints) and server instructions |
 
 ---
 

@@ -121,6 +121,7 @@ public class NeqSimTools {
       + "Computes phase equilibrium, densities, viscosities, heat capacities, "
       + "and component compositions for each phase present. "
       + "Supports multiple equations of state and flash types.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run flash", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runFlash(
@@ -187,6 +188,7 @@ public class NeqSimTools {
       + "interAreaLinks, and convergence settings. Before constructing unfamiliar JSON, call "
       + "getCapabilities, getSchema(run_process,input), and getExample; then validateInput, run, "
       + "repair any diagnostics, and verify convergence plus mass/energy balance evidence.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run process", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runProcess(
@@ -225,6 +227,7 @@ public class NeqSimTools {
       + "wrapping it: {\"tool\": \"runRelief\", \"input\": {...}} (camelCase or snake_case tool name). "
       + "Returns issues with severity and fix suggestions. Validation is pre-flight only; a successful run must still "
       + "be checked for convergence, warnings, and mass/energy balance closure.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Validate input", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String validateInput(
@@ -253,6 +256,7 @@ public class NeqSimTools {
   @Tool(description = "Search the NeqSim thermodynamic component database by name. "
       + "Returns matching component names for use in flash calculations and process simulations. "
       + "Supports partial matching (e.g. 'meth' finds 'methane', 'methanol').",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Search components", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String searchComponents(
@@ -289,6 +293,7 @@ public class NeqSimTools {
       + "phase-envelope (natural-gas), safety (barrier-register, hazop-study), "
       + "and tool examples keyed by schema-backed tool name. Use getCapabilities "
       + "or neqsim://example-catalog to discover available examples.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Get example", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String getExample(
@@ -333,6 +338,7 @@ public class NeqSimTools {
       + "run_materials_review, run_root_cause_analysis, run_parametric_study, compare_processes, ...) has an "
       + "input schema whose field names and units mirror the runner exactly; pass the same JSON to validateInput "
       + "as {tool, input} to check it before running. Types: input, output.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Get schema", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String getSchema(
@@ -364,6 +370,7 @@ public class NeqSimTools {
   @Tool(description = "Run a process simulation and list all addressable equipment units. "
       + "Returns unit names and types for use with listUnitVariables, "
       + "getSimulationVariable, and setSimulationVariable tools.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "List simulation units", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String listSimulationUnits(
@@ -395,6 +402,7 @@ public class NeqSimTools {
       + "equipment unit. Each variable has an address (for reading/writing), type "
       + "(INPUT = writable, OUTPUT = read-only), default unit, and description. "
       + "Use listSimulationUnits first to discover available unit names.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "List unit variables", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String listUnitVariables(
@@ -429,6 +437,7 @@ public class NeqSimTools {
       + "using dot-notation addressing. Example addresses: "
       + "'HP Sep.gasOutStream.temperature', 'Compressor.power', "
       + "'Feed.flowRate'. Use listUnitVariables to discover valid addresses.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Get simulation variable", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String getSimulationVariable(
@@ -467,6 +476,7 @@ public class NeqSimTools {
       + "updated results. Use this for sensitivity analysis or optimization. "
       + "Only INPUT-type variables can be modified (use listUnitVariables to check). "
       + "Example: change compressor outlet pressure and see effect on power.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Set simulation variable", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String setSimulationVariable(
@@ -503,6 +513,7 @@ public class NeqSimTools {
       + "JSON lifecycle snapshot. Use for reproducibility, version tracking, "
       + "and comparing design iterations. The returned state can be passed to "
       + "compareSimulationStates to find differences between versions.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Save simulation state", readOnlyHint = false,
           destructiveHint = false, idempotentHint = false, openWorldHint = false))
   public String saveSimulationState(
@@ -535,6 +546,7 @@ public class NeqSimTools {
   @Tool(description = "Compare two simulation state snapshots and return the differences. "
       + "Shows modified parameters, added/removed equipment, and changed stream conditions. "
       + "Use after saveSimulationState to track design changes between iterations.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Compare simulation states", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String compareSimulationStates(@ToolArg(
@@ -570,6 +582,7 @@ public class NeqSimTools {
       + "Call this when getSimulationVariable or setSimulationVariable returns an error. "
       + "Returns fuzzy name matches, auto-corrections, and actionable remediation hints. "
       + "Use this tool to self-correct and retry with the corrected address.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Diagnose automation", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String diagnoseAutomation(
@@ -604,6 +617,7 @@ public class NeqSimTools {
       + "success rates, error patterns, learned auto-corrections, and recommendations. "
       + "Use this after multiple automation operations to understand what went wrong "
       + "and improve future calls.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Get automation learning report", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String getAutomationLearningReport(
@@ -639,6 +653,7 @@ public class NeqSimTools {
       + "which operating margins are closest to trip. This operates on a local simulation copy "
       + "only, does not write to plant systems, does not establish causality or controller/safety "
       + "adequacy, and requires qualified engineering review.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run operational study", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runOperationalStudy(
@@ -688,6 +703,7 @@ public class NeqSimTools {
       + "or pressure over a range. Returns density, viscosity, Cp, Z-factor, enthalpy, "
       + "and more at each point. This is the 'quick engineering answer' tool — no process "
       + "flowsheet needed. Includes provenance metadata for trust assessment.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Get property table", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String getPropertyTable(
@@ -762,6 +778,7 @@ public class NeqSimTools {
       + "fluid mixture. Returns pressure-temperature points along the phase boundary, "
       + "plus cricondenbar and cricondentherm if available. Essential for flow assurance "
       + "and pipeline design. Includes provenance metadata.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Get phase envelope", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String getPhaseEnvelope(
@@ -791,7 +808,6 @@ public class NeqSimTools {
    *
    * @return JSON capabilities manifest
    */
-  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Discover what NeqSim can calculate. Returns a structured manifest "
       + "of supported thermodynamic models, flash types, equipment types, engineering "
       + "domains, and calculation modes. Call this first to understand available "
@@ -799,6 +815,7 @@ public class NeqSimTools {
       + "model and provenance metadata included in every response, schema-backed "
       + "tool descriptors, setup templates, process JSON contracts, validation "
       + "coverage, and response-contract coverage.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Get capabilities", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String getCapabilities() {
@@ -831,6 +848,7 @@ public class NeqSimTools {
       + "each varying temperature, pressure, or composition. Much more efficient than "
       + "calling runFlash repeatedly. Returns per-case results with a summary. "
       + "Max 500 cases per batch.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run batch", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runBatch(
@@ -898,6 +916,7 @@ public class NeqSimTools {
       + "Quantifies model-selection risk for UniSim-to-NeqSim conversions or any design "
       + "where EoS choice matters. Returns per-model values, spread, tolerance flags, "
       + "and an overall risk assessment with recommendations.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Cross-validate models", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String crossValidateModels(
@@ -932,6 +951,7 @@ public class NeqSimTools {
       + "and one-at-a-time (vary one while others at midpoint) modes. Ideal for license-free "
       + "optimization of models converted from UniSim — run hundreds of cases without "
       + "commercial license constraints. Max 5000 cases per study.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run parametric study", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runParametricStudy(
@@ -970,6 +990,7 @@ public class NeqSimTools {
       + "differentialLiberation, saturationPressure, saturationTemperature, "
       + "separatorTest, swellingTest, GOR (gas-oil ratio), and viscosity measurements. "
       + "Requires fluid composition, experiment type, and conditions.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run PVT", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runPVT(
@@ -1010,6 +1031,7 @@ public class NeqSimTools {
       + "CO2Corrosion (corrosion rate), scalePrediction, erosion, "
       + "pipelineCooldown (temperature profile during shutdown), and "
       + "emulsionViscosity calculation. Essential for pipeline design and operation.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run flow assurance", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runFlowAssurance(
@@ -1046,6 +1068,7 @@ public class NeqSimTools {
       + "+ Langmuir inhibitor), langmuirInhibitor (adsorption isotherm and dose-for-efficiency), "
       + "and packedBedScavenger (1D plug-flow H2S scavenger breakthrough curve). "
       + "Designed for chemical-integrity digital twins and inhibitor selection.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run chemistry", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runChemistry(@ToolArg(description = "JSON specification with 'analysis' field "
@@ -1077,6 +1100,7 @@ public class NeqSimTools {
       + "CO2 corrosion, sour service, chloride SCC, oxygen corrosion, dense CO2, hydrogen "
       + "service, ammonia compatibility, CUI, erosion-corrosion, MIC, galvanic corrosion, "
       + "fatigue/vibration, remaining life, and material recommendations.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run materials review", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runMaterialsReview(
@@ -1110,6 +1134,7 @@ public class NeqSimTools {
       + "tagreader/historian evidence can document observed sump levels, backpressure, "
       + "backflow events, pump status, and valve status, but the Java tool does not connect "
       + "directly to STID or tagreader.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run open drain review", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runOpenDrainReview(@ToolArg(description = "JSON with 'items', 'openDrainAreas', "
@@ -1145,6 +1170,7 @@ public class NeqSimTools {
       + "instrumented secondary pressure protection, utilities, PSD principles, and survivability. "
       + "Optional safetySystemPerformanceInput, operationalStudyInput, and dynamicSimulationInput "
       + "are embedded as calculated and transient simulation evidence.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run NORSOK S-001 Clause 10 review",
           readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runNorsokS001Clause10Review(
@@ -1188,6 +1214,7 @@ public class NeqSimTools {
       + "GPA 2145/2172 (physical constants), EN 16723/16726 (gas quality), "
       + "ASTM D86/D445/D2500/D4052/D4294/D6377/D97/BSW (oil testing). "
       + "Essential for custody transfer and sales gas specification compliance.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Calculate standard", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String calculateStandard(
@@ -1225,6 +1252,7 @@ public class NeqSimTools {
       + "phase velocities, inventory, erosion margin, and flow-assurance/slug indicators. The two-fluid "
       + "solver accepts nonuniform length, elevation, heat-transfer, and ambient-temperature profiles and "
       + "can return full section profiles or summary/minimum responses.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run pipeline", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runPipeline(
@@ -1261,6 +1289,7 @@ public class NeqSimTools {
       + "STID/E3D route segments, tagreader field data, design pressure, and valve event schedule. "
       + "Returns wave speed, Joukowsky estimate, pressure envelopes, peak/minimum pressure, "
       + "design-pressure margin, sampled time series, source references, and screening limitations.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run water hammer", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runWaterHammer(
@@ -1300,6 +1329,7 @@ public class NeqSimTools {
       + "injector wells, and optionally runs transient depletion over multiple years. "
       + "Returns reservoir pressure, volumes in place, and cumulative production. "
       + "Ideal for resource estimation and production forecasting.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run reservoir", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runReservoir(
@@ -1339,6 +1369,7 @@ public class NeqSimTools {
       + "US-GOM. Also generates production profiles with exponential/hyperbolic/"
       + "harmonic decline curves. Two modes: 'cashflow' (full NPV/IRR) or "
       + "'productionProfile' (decline curve generation).",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run field economics", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runFieldEconomics(
@@ -1380,6 +1411,7 @@ public class NeqSimTools {
       + "then runs a transient simulation for the specified duration. "
       + "Returns time-series data from all transmitters. Use for startup/shutdown "
       + "analysis, controller tuning, and dynamic response studies.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run dynamic", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runDynamic(
@@ -1418,6 +1450,7 @@ public class NeqSimTools {
       + "pyrolysis (thermal decomposition — slow, fast, flash modes producing char, "
       + "bio-oil, and gas). Each reactor returns product yields, energy balances, "
       + "and conversion efficiencies.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run bioprocess", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runBioprocess(
@@ -1465,6 +1498,7 @@ public class NeqSimTools {
       + "rebuild), 'getValues' (batch-read variables), 'setValues' (batch-write inputs, "
       + "optional re-run), 'adjustables' (enumerate the bounded decision space), "
       + "'getState' (inspect session), 'list' (all sessions), 'close' (delete session).",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Manage session", readOnlyHint = false,
           destructiveHint = true, idempotentHint = false, openWorldHint = false))
   public String manageSession(
@@ -1502,6 +1536,7 @@ public class NeqSimTools {
       + "adjustable parameters and adjusters an optimizer may perturb. Builds and runs the "
       + "process once, then returns each parameter's address, lower/upper bounds, unit, and "
       + "source. Use this to discover decision variables before driving a runProcessLoop sweep.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Get adjustable parameters", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String getAdjustableParameters(@ToolArg(
@@ -1538,6 +1573,7 @@ public class NeqSimTools {
       + "result with a 'feasible' flag, rejected setpoints, and read-back errors, so a malformed "
       + "candidate degrades one trial instead of crashing the sweep. Pair with "
       + "getAdjustableParameters to discover decision variables.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run process loop", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runProcessLoop(
@@ -1586,6 +1622,7 @@ public class NeqSimTools {
       + "semantically transformed between steps. Limited validation — results require "
       + "independent engineering review. Not available in STUDY_TEAM, DIGITAL_TWIN, "
       + "or ENTERPRISE modes.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Solve task", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String solveTask(
@@ -1618,6 +1655,7 @@ public class NeqSimTools {
       + "reservoir, economics, dynamic, standards, bioprocess) and chain them together — "
       + "results from each step flow to the next. Example: Reservoir → Process → "
       + "Pipeline → Economics for a full field development evaluation.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Compose workflow", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String composeWorkflow(
@@ -1651,6 +1689,7 @@ public class NeqSimTools {
       + "score for a result package; 'study' ranks candidate designs against objectives and "
       + "constraints. Deterministic and side-effect free; simulations still run through explicit "
       + "NeqSim calculation tools.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run agentic engineering", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runAgenticEngineering(
@@ -1691,6 +1730,7 @@ public class NeqSimTools {
       + "pipeline erosional velocity (<25 m/s per API RP 14E), mass/energy balance closure, "
       + "convergence status, hydrate risk, and material selection limits. "
       + "Returns PASS / PASS_WITH_WARNINGS / FAIL verdict with remediation hints.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Validate results", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String validateResults(
@@ -1728,6 +1768,7 @@ public class NeqSimTools {
       + "(for plotting by AI agents), summary statistics, and optional engineering "
       + "validation. Report types: process_summary, pvt_study, parametric_sweep, "
       + "flow_assurance, equipment_design, custom.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Generate report", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String generateReport(
@@ -1766,6 +1807,7 @@ public class NeqSimTools {
       + "consumed by generate_report.py. Use action 'getSchema' for the full schema reference. "
       + "This bridges MCP simulations to the NeqSim task-solving workflow that produces "
       + "Word/HTML engineering reports.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Bridge task workflow", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String bridgeTaskWorkflow(
@@ -1801,6 +1843,7 @@ public class NeqSimTools {
   @Tool(description = "Run a registered plugin or list available plugins. "
       + "Plugins extend NeqSim MCP with domain-specific calculations. "
       + "Use action 'list' to discover available plugins, or 'run' to execute one.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run plugin", readOnlyHint = false,
           destructiveHint = false, idempotentHint = false, openWorldHint = false))
   public String runPlugin(
@@ -1846,6 +1889,7 @@ public class NeqSimTools {
   @Tool(description = "Check progress of long-running simulations. "
       + "Use 'listActive' to see all running operations, or provide an 'operationId' "
       + "to get detailed progress (percentage, current step, milestones).",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Get progress", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String getProgress(
@@ -1892,6 +1936,7 @@ public class NeqSimTools {
       + "principal-scoped, retained in process for 30 minutes, and not durable or distributed. "
       + "Results require independent engineering review. Actions: startParametricSweep, "
       + "startDynamicStreaming, startMonteCarlo, pollResults, cancelOperation, listOperations.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Stream simulation", readOnlyHint = false,
           destructiveHint = false, idempotentHint = false, openWorldHint = false))
   public String streamSimulation(
@@ -1928,6 +1973,7 @@ public class NeqSimTools {
       + "Produces SVG charts, Mermaid flowsheet diagrams, and styled HTML tables. "
       + "Types: phaseEnvelope, flowsheet, compressorMap, propertyTable, barChart, pieChart, "
       + "lineChart. Aliases: flowsheetDiagram, styledTable, table.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Generate visualization", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String generateVisualization(
@@ -1967,8 +2013,9 @@ public class NeqSimTools {
       + "authorization, transport security, data handling, execution, step compatibility, "
       + "and independent engineering review. Actions: listServers, registerServer, removeServer, "
       + "listWorkflows, getWorkflow, planComposition, describeCapabilities.",
-      annotations = @Tool.Annotations(title = "Compose multi-server workflow", readOnlyHint = true,
-          destructiveHint = false, idempotentHint = true, openWorldHint = false))
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
+      annotations = @Tool.Annotations(title = "Compose multi-server workflow", readOnlyHint = false,
+          destructiveHint = true, idempotentHint = false, openWorldHint = false))
   public String composeMultiServerWorkflow(
       @ToolArg(description = "Bounded metadata-only JSON with: 'action' "
           + "(listServers|registerServer|removeServer|listWorkflows|getWorkflow|planComposition|"
@@ -2005,6 +2052,7 @@ public class NeqSimTools {
       + "rate limiting, and access control configuration. "
       + "Actions: createApiKey, revokeApiKey, authenticate, getAuditLog, "
       + "getRateLimits, setConfig, getStatus.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Manage security", readOnlyHint = false,
           destructiveHint = true, idempotentHint = false, openWorldHint = false))
   public String manageSecurity(
@@ -2040,6 +2088,7 @@ public class NeqSimTools {
       + "Save sessions to versioned JSON files, load saved states to create new sessions, "
       + "compare versions, and export for sharing. "
       + "Actions: save, load, list, delete, compare, export, setStorageDir, getInfo.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Manage state", readOnlyHint = false,
           destructiveHint = true, idempotentHint = false, openWorldHint = false))
   public String manageState(
@@ -2076,6 +2125,7 @@ public class NeqSimTools {
       + "Create custom profiles with operator-specific overrides. "
       + "Actions: listProfiles, getProfile, setActiveProfile, createProfile, "
       + "deleteProfile, validateWithProfile, getActiveProfile, getStandardsForEquipment.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Manage validation profile", readOnlyHint = false,
           destructiveHint = true, idempotentHint = false, openWorldHint = false))
   public String manageValidationProfile(
@@ -2113,6 +2163,7 @@ public class NeqSimTools {
       + "equation-of-state models, pipe/plate/casing materials, design standards, and database "
       + "tables. Actions: listComponentFamilies, getComponentProperties, listEOSModels, "
       + "listMaterials, listDesignStandards, queryStandard, listDataTables.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Query data catalog", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String queryDataCatalog(
@@ -2148,6 +2199,7 @@ public class NeqSimTools {
       + "Returns constructors, public methods, declaring classes, source paths, and documentation "
       + "entry points. Use this to verify code/API assumptions; use getSchema and getExample for "
       + "the process JSON grammar.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Inspect API", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String inspectApi(
@@ -2179,6 +2231,7 @@ public class NeqSimTools {
       + "Use action='search' with a free-text query first. Matches labelled static-json can be passed back with "
       + "action='invoke'; matches labelled process-json must be configured and run through runProcess. "
       + "Execution is restricted to bounded neqsim.* methods and has a fixed timeout.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run capability", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runCapability(
@@ -2209,6 +2262,7 @@ public class NeqSimTools {
       + "For separators: calculates vessel diameter and length using Souders-Brown approach. "
       + "For compressors: calculates power, outlet temperature, and recommended stages. "
       + "Use getExample with category 'equipment-sizing' for templates.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Size equipment", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String sizeEquipment(
@@ -2240,6 +2294,7 @@ public class NeqSimTools {
       + "refrigeration cycle, nitrogen generation, or multi-pressure steam network). "
       + "Sizes duties, flows, power, CO2 emissions, and operating cost from a design basis. "
       + "Use getExample with category 'utility-design' for templates.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Design utilities", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String designUtilities(@ToolArg(description = "JSON with: 'utilityType' "
@@ -2276,6 +2331,7 @@ public class NeqSimTools {
       + "explicit completion counts. Comparison does not establish compatible bases, accuracy, "
       + "convergence, facility fidelity, or engineering approval. Use getExample with category "
       + "'comparison' for templates.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Compare processes", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String compareProcesses(
@@ -2313,6 +2369,7 @@ public class NeqSimTools {
       + "boundaries; it does not establish scenario completeness, certify standard-edition "
       + "conformance or installation acceptability, authorize plant action, or replace "
       + "qualified pressure-relief/process-safety review.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run relief", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runRelief(
@@ -2351,6 +2408,7 @@ public class NeqSimTools {
       + "frequency with a caller-supplied target. IEC 61511 and CCPS are context only: this tool does not "
       + "identify hazards, establish IPL independence, verify SIL or safeguards, determine risk acceptance, "
       + "claim standards compliance, authorize plant action, or replace qualified process-safety review.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run LOPA", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runLOPA(
@@ -2386,6 +2444,7 @@ public class NeqSimTools {
       + "for 1oo1, 1oo2, and 2oo3. The PFD-based SIL band is indicative only: this does not "
       + "select or approve SIL, establish IEC 61508/61511 conformance, or replace independent "
       + "functional-safety assessment and accountable approval.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run SIL", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runSIL(
@@ -2420,6 +2479,7 @@ public class NeqSimTools {
       + "levels, display colours, input basis, and an advisory boundary. This does not identify "
       + "hazards, validate safeguards or risk acceptance, establish ISO 31000 or NORSOK Z-013 "
       + "compliance, authorize plant action, or replace project-specific qualified review.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run risk matrix", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runRiskMatrix(
@@ -2454,6 +2514,7 @@ public class NeqSimTools {
       + "and radiant fraction. Returns deterministic profiles and reference-threshold contours "
       + "for screening only; it does not claim standards conformance, safe siting, mechanical "
       + "design, plant authority, or replace qualified engineering review.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run flare network", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runFlareNetwork(
@@ -2487,6 +2548,7 @@ public class NeqSimTools {
       + "failure modes, and an optional barrier register. Runs generated safety scenarios "
       + "against copied ProcessSystem models and returns IEC 61882 rows, simulation evidence, "
       + "quality gates, barrier handoff, and report markdown.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run HAZOP", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runHAZOP(
@@ -2522,6 +2584,7 @@ public class NeqSimTools {
       + "guide-word/parameter deviation, what does the simulation say the consequence is? "
       + "Builds and runs the ProcessSystem, evaluates the deviation, and returns the computed "
       + "value, design limit, verdict, governing standard, and the auditable basis for the limit.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run HAZOP scenario", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runHazopScenario(@ToolArg(description = "JSON with 'process' (standard runProcess "
@@ -2567,6 +2630,7 @@ public class NeqSimTools {
       + "findings and screening handoffs for LOPA, SIL, bow-tie, and QRA. It does not identify "
       + "hazards, verify barrier independence/effectiveness, establish standards compliance, "
       + "authorize plant action, or replace qualified process-safety review.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run barrier register", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runBarrierRegister(
@@ -2598,6 +2662,7 @@ public class NeqSimTools {
       + "C&E, SRS, firewater, detector-layout, PFP, and optional quantitative SIL/PFD data. "
       + "Returns a SafetySystemPerformanceReport plus NORSOK S-001, ISO 13702, and "
       + "TR1055-style performance-standard templates.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run safety system performance", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runSafetySystemPerformance(
@@ -2633,6 +2698,7 @@ public class NeqSimTools {
       + "data, plant historian time-series, STID design conditions, and NeqSim process "
       + "simulation. Returns ranked failure hypotheses with Bayesian confidence scoring. "
       + "Supports compressors, pumps, separators, heat exchangers, and valves.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run root cause analysis", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runRootCauseAnalysis(
@@ -2683,6 +2749,7 @@ public class NeqSimTools {
       + "Actions: describe (list all profiles), getActive (current mode), "
       + "setActive (admin-gated mode change), approveTool (one-shot approval), "
       + "classifyTool (check a tool's category).",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Manage industrial profile", readOnlyHint = false,
           destructiveHint = true, idempotentHint = false, openWorldHint = false))
   public String manageIndustrialProfile(
@@ -2794,6 +2861,7 @@ public class NeqSimTools {
       + "cases with accuracy bounds, known limitations, and unsupported conditions. "
       + "Industrial users should review this before relying on results. "
       + "Actions: getAll (full trust report), getTool (single tool trust page).",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Get benchmark trust", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String getBenchmarkTrust(@ToolArg(description = "JSON with: 'action' (getAll|getTool). "
@@ -2833,6 +2901,7 @@ public class NeqSimTools {
       + "Use this in governed deployments (DIGITAL_TWIN, ENTERPRISE) to verify "
       + "access before calling a tool. Returns: allowed, requiresApproval, category, "
       + "and active deployment mode.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Check tool access", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String checkToolAccess(@ToolArg(description = "Tool name to check, e.g. 'runProcess', "
@@ -2888,6 +2957,7 @@ public class NeqSimTools {
       + "runProcessLoop, validateInput, diagnoseAutomation). Use this to keep a conversation anchored "
       + "to one model, avoid re-parsing large flowsheets, and cite a model revision in results. "
       + "Actions: register, revise, get, list, inspect, delete.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Manage model", readOnlyHint = false,
           destructiveHint = true, idempotentHint = false, openWorldHint = false))
   public String manageModel(

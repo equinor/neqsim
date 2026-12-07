@@ -184,7 +184,9 @@ discovery surface most agents use first. Use `getCapabilities`, `getExample`, an
 **Structured arguments.** Parameters documented as JSON (`components`, `processJson`,
 `inputJson`, `pvtJson` and the other `...Json` arguments) accept either a JSON object or array,
 or the same value encoded as a JSON string. Send the object directly; the server re-encodes it
-before the tool runs, so both forms give identical results.
+before the tool runs, so both forms give identical results. The advertised input schema types
+these parameters as `["object", "array", "string"]`, so schema-validating clients accept every
+form.
 
 **Client hints.** The `initialize` response carries server `instructions` that state the
 discovery, validation and run workflow once, so the model does not have to infer it from 71
@@ -192,8 +194,9 @@ tool descriptions. Every tool also declares MCP annotations: a `title`, `openWor
 and `readOnlyHint: true` for calculation and discovery tools, so clients can run them without a
 confirmation prompt. Tools that change server state (`manageModel`, `manageSession`,
 `manageState`, `manageSecurity`, `manageIndustrialProfile`, `manageValidationProfile`,
-`runPlugin`, `streamSimulation`, `saveSimulationState`) are not read-only, and the `manage*`
-tools are marked `destructiveHint: true` because some of their actions delete or revoke.
+`composeMultiServerWorkflow`, `runPlugin`, `streamSimulation`, `saveSimulationState`) are not
+read-only. The `manage*` tools and `composeMultiServerWorkflow` are marked
+`destructiveHint: true` because some of their actions replace, delete or revoke entries.
 
 ### 1. `runFlash` — Thermodynamic Flash Calculation
 

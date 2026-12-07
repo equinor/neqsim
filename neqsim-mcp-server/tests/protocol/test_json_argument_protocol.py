@@ -102,8 +102,39 @@ def test_nested_definition_object(client):
                                "properties": {"flowRate": [50000.0, "kg/hr"]}},
                               {"type": "Separator", "name": "sep", "inlet": "feed"}]}
     is_error, text = client.call("validateInput", {"inputJson": definition})
-    require(not is_error and "unable to convert value" not in text,
-            "validateInput rejected an object definition", text[:400])
+    require(not is_error, "validateInput rejected an object definition", text[:400])
+    payload = json.loads(text)
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
+    require(payload.get("status") == "success" and data.get("valid") is True,
+            "object definition did not validate", payload)
+
+
+def test_omitted_arguments(client):
+    client.message_id += 1
+    client.send({"jsonrpc": "2.0", "id": client.message_id, "method": "tools/call",
+                 "params": {"name": "getCapabilities"}})
+    response = client.receive()
+    content = response.get("result", {}).get("content", [])
+    require("error" not in response and content and not response["result"].get("isError"),
+            "a call without an arguments member failed", response)
+
+
+def test_advertised_schemas(client):
+    client.message_id += 1
+    client.send({"jsonrpc": "2.0", "id": client.message_id, "method": "tools/list", "params": {}})
+    tools = {tool["name"]: tool for tool in client.receive()["result"]["tools"]}
+    flash = tools["runFlash"]["inputSchema"]
+    require(flash["properties"]["components"]["type"] == ["object", "array", "string"]
+            and flash["properties"]["temperature"]["type"] == "number"
+            and flash["properties"]["eos"]["type"] == "string"
+            and set(flash["required"]) >= {"components", "temperature", "eos"},
+            "runFlash schema does not advertise the object form", flash)
+    for name in ("runProcess", "runBatch", "runProcessLoop"):
+        properties = tools[name]["inputSchema"]["properties"]
+        json_args = [key for key in properties
+                     if key.endswith("Json") or key in ("cases", "trials", "readbacks")]
+        require(json_args and all("object" in properties[key]["type"] for key in json_args),
+                name + " schema does not advertise the object form", properties)
 
 
 def test_scalars_unchanged(client):
@@ -116,6 +147,8 @@ def main():
     tests = [
         ("object composition matches encoded string", test_object_matches_string),
         ("nested object definition accepted", test_nested_definition_object),
+        ("call without arguments member", test_omitted_arguments),
+        ("schemas advertise object form", test_advertised_schemas),
         ("plain string arguments unchanged", test_scalars_unchanged),
     ]
     try:

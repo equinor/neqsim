@@ -19,9 +19,9 @@ JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
 
 STATE_CHANGING = {"manageIndustrialProfile", "manageSecurity", "manageSession", "manageState",
                   "manageValidationProfile", "manageModel", "runPlugin", "streamSimulation",
-                  "saveSimulationState"}
+                  "saveSimulationState", "composeMultiServerWorkflow"}
 DESTRUCTIVE = {"manageIndustrialProfile", "manageSecurity", "manageSession", "manageState",
-               "manageValidationProfile", "manageModel"}
+               "manageValidationProfile", "manageModel", "composeMultiServerWorkflow"}
 
 
 def main():
