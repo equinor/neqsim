@@ -18,8 +18,8 @@ import neqsim.util.ExcludeFromJacocoGeneratedReport;
  * @author Even Solbraa
  * @version 1.0
  */
-public class CompositionAnalyzer extends StreamMeasurementDeviceBaseClass implements TransientMeasurementDevice,
-    TransientStateParticipant<CompositionAnalyzer.CompositionAnalyzerState> {
+public class CompositionAnalyzer extends StreamMeasurementDeviceBaseClass
+    implements TransientMeasurementDevice, TransientStateParticipant<CompositionAnalyzer.CompositionAnalyzerState> {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
   /** Persistent identity used only for transient transaction provenance. */
@@ -148,8 +148,7 @@ public class CompositionAnalyzer extends StreamMeasurementDeviceBaseClass implem
    */
   private static double fromMoleFraction(double moleFraction, String requestedUnit) {
     String normalized = normalizeCompositionUnit(requestedUnit);
-    if (normalized.equals("mole/mole") || normalized.equals("mol fraction")
-        || normalized.equals("mole fraction")) {
+    if (normalized.equals("mole/mole") || normalized.equals("mol fraction") || normalized.equals("mole fraction")) {
       return moleFraction;
     }
     if (normalized.equals("mol%") || normalized.equals("mole%")) {
