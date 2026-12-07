@@ -602,6 +602,9 @@ class TwoFluidUnsplitModelAdapterTest {
     assertTrue(detail.contains("gasInterfacialSourceRate="));
     assertTrue(detail.contains("gasGravitySourceRate="));
     assertTrue(detail.contains("gasPressureCouplingRemainderRate="));
+    assertTrue(detail.contains("gasInterfacialPressureRate="));
+    assertTrue(detail.contains("gasVirtualMassRate="));
+    assertTrue(detail.contains("gasSteadyCorrectionRate="));
     assertSame(published, equations.getLastMassBalanceRate());
     assertMatrixEquals(publishedFaces, equations.getLastPhaseMassFaceFluxes());
     assertEquals(4.8e6, equations.getOutletBoundaryPressure(), 0.0);
