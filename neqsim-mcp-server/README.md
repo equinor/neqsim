@@ -983,7 +983,7 @@ Delegates to the framework-independent neqsim-mcp module (neqsim-mcp/src/main/ja
 ```
 
 The MCP server is a **thin Quarkus wrapper** around the framework-agnostic
-runner layer in `neqsim-mcp`, which depends on `neqsim-core`. The legacy
+runner layer in `neqsim-agentic`, which depends on `neqsim-core`. The legacy
 `com.equinor.neqsim:neqsim` artifact remains the single-JAR distribution.
 The server is included in the reactor only with the `server` profile. This design means:
 
@@ -998,13 +998,16 @@ The server is included in the reactor only with the `server` profile. This desig
 
 ### Unit Tests (Runner Layer)
 
-The runner layer in `neqsim-mcp` has focused JUnit coverage across runners,
+The runner layer in `neqsim-agentic` has focused JUnit coverage across runners,
 schemas, examples, capability descriptors, standard response contracts, capability-graph metadata,
 setup templates, and validation behavior:
 
 ```bash
-# Run all MCP runner tests
-./mvnw test -pl :neqsim-mcp -am -Dtest="neqsim.mcp.**" -Dsurefire.failIfNoSpecifiedTests=false
+# From the repository root, install the matching core dependency first
+./mvnw -pl :neqsim-core -am install -DskipTests -Dmaven.javadoc.skip=true
+
+# Run all MCP runner tests; fail if no selected tests execute
+./mvnw -pl :neqsim-agentic test -Dtest="neqsim.mcp.**" -Dsurefire.failIfNoSpecifiedTests=true
 ```
 
 ### Integration Tests (MCP Server)
