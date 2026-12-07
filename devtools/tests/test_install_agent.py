@@ -12,9 +12,9 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-import install_agent
-
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import install_agent
 
 
 class InstallAgentDiscoveryTest(unittest.TestCase):
