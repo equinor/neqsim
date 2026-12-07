@@ -29,7 +29,7 @@ diagnostic, which Maven reports as `MojoExecutionException` instead of
 `DependencyResolutionException`. Other execution exceptions are not retryable.
 Both attempts use `-U` to recheck failed downloads. Compilation errors and test
 failures fail immediately; the retry preserves the selected tests and the final
-Maven exit status. `devtools/test_maven_resolution_retry.py` executes the actual
+Maven exit status. `devtools/tests/test_maven_resolution_retry.py` executes the actual
 workflow steps with controlled Maven outcomes in both Python CI jobs.
 
 ### Windows JVM crash workaround

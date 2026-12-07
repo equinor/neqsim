@@ -112,7 +112,7 @@ arrow segment and the legend entry are drawn in that style (`fluid_dash`), so sh
 distinguishable. Mixed styles for one fluid keep its legend entry solid.
 Norwegian reports: `PfdDiagram(..., language="no", fluid_labels={"other": "tiltak"})` gives the legend and phase-band texts in Norwegian
 (`FLUID_LABELS_NO`, `BAND_LABELS`) with optional per-diagram overrides; do not patch `FLUID_LABELS` in the process
-(test: `devtools/test_pfd_diagram_language.py`). Text must be at least 7 pt at the width the diagram has in the report: set
+(test: `devtools/tests/test_pfd_diagram_language.py`). Text must be at least 7 pt at the width the diagram has in the report: set
 `intended_width_mm` to that width and split a dense diagram instead of shrinking the fonts.
 
 Spec schema (`neqsim.pfd_layout.v1`): `canvas {width,height,unit,intended_width_mm}`, `nodes[] {id, kind, tag,

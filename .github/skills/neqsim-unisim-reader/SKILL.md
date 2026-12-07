@@ -43,7 +43,7 @@ Supporting tools:
 | `devtools/unisim_run_generated.py` | Execute every generated model in its own subprocess and report how far it gets |
 | `devtools/unisim_probe_ops.py` | Dump the readable COM properties of an operation type |
 | `devtools/unisim_probe_column.py` | Dump a column's attached streams and `ColumnFlowsheet` internals |
-| `devtools/test_unisim_outputs.py` | Pure-Python regression tests (no COM needed) |
+| `devtools/tests/test_unisim_outputs.py` | Pure-Python regression tests (no COM needed) |
 
 ---
 
@@ -1919,7 +1919,7 @@ to NeqSim and extend the converter registry instead:
 5. Promote an adapter to a real NeqSim equipment class only when equations,
    ports, properties, and regression tests are clear.
 
-Validate registry changes with `uv run --project devtools --locked devtools/test_unisim_outputs.py`. The
+Validate registry changes with `uv run --project devtools --locked devtools/tests/test_unisim_outputs.py`. The
 suite includes pure-Python checks for output modes, E300 transfer, operation
 handler strategy, and JSON `_unisim_operation_mapping` summaries.
 

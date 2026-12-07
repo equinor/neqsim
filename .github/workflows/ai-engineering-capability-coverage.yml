@@ -46,8 +46,8 @@ jobs:
       - name: Verify engineering coverage contracts
         run: >-
           uv run --project devtools --locked --group test python -m pytest
-          devtools/test_engineering_coverage.py
-          devtools/test_engineering_coverage_workflow.py -q
+          devtools/tests/test_engineering_coverage.py
+          devtools/tests/test_engineering_coverage_workflow.py -q
       - name: Retain validated engineering inventory
         uses: actions/upload-artifact@v7
         with:

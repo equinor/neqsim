@@ -71,7 +71,7 @@ uv run --project devtools --locked --group test --group optimization-docs python
 uv run --project devtools --locked --group test --group optimization-docs python -m unittest devtools.test_optimization_entry_examples -v
 python src/test/python/test_production_optimization_guides.py
 uv run --project devtools --locked --group test --group optimization-docs python -m unittest devtools.test_optimizer_guide_examples -v
-uv run --project devtools --locked devtools/test_optimization_integration_examples.py
+uv run --project devtools --locked devtools/tests/test_optimization_integration_examples.py
 ```
 
 Prepare the notebook dependency classpath, then run all notebooks or name one from the
