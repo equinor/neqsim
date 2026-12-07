@@ -12,6 +12,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.tools.JavaCompiler;
@@ -55,6 +58,38 @@ class FlashCalculationsGuideDocumentationTest {
       assertEquals(result[2], result[3], Math.max(1.0e-3, Math.abs(result[2]) * 1.0e-6));
       assertEquals(10.0, result[4], 1.0e-8);
     }
+  }
+
+  /** Verifies every in-page table-of-contents link resolves to a Kramdown heading ID. */
+  @Test
+  void tableOfContentsAnchorsMatchKramdownIds() throws Exception {
+    String markdown = new String(Files.readAllBytes(GUIDE), StandardCharsets.UTF_8);
+    String prose = Pattern.compile("```.*?```", Pattern.DOTALL).matcher(markdown).replaceAll("");
+
+    Set<String> headingIds = new HashSet<>();
+    Matcher headings = Pattern.compile("^#{1,6}\\s+(.+)$", Pattern.MULTILINE).matcher(prose);
+    while (headings.find()) {
+      headingIds.add(kramdownHeadingId(headings.group(1)));
+    }
+
+    Matcher links = Pattern.compile("\\[[^\\]]+\\]\\(#([^)]+)\\)").matcher(prose);
+    int checkedLinks = 0;
+    while (links.find()) {
+      checkedLinks++;
+      String fragment = links.group(1);
+      assertTrue(headingIds.contains(fragment), "Missing Kramdown heading ID for #" + fragment);
+    }
+    assertTrue(checkedLinks > 0, "Expected in-page table-of-contents links");
+  }
+
+  /**
+   * Converts one Markdown heading to the ASCII identifier emitted by the site's Kramdown auto-ID generator.
+   *
+   * @param heading Markdown heading text
+   * @return Kramdown-compatible heading identifier
+   */
+  private static String kramdownHeadingId(String heading) {
+    return heading.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9 -]", "").trim().replace(' ', '-');
   }
 
   /**

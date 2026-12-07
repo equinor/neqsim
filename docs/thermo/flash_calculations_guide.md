@@ -43,7 +43,7 @@ This guide provides comprehensive documentation of flash calculations available 
 - [Reference EoS Flash Methods](#reference-eos-flash-methods)
   - [GERG-2008 Flashes](#gerg-2008-flashes)
   - [Leachman (Hydrogen) Flashes](#leachman-hydrogen-flashes)
-  - [Vega (CO₂) Flashes](#vega-co2-flashes)
+  - [Vega (CO₂) Flashes](#vega-co-flashes)
 - [Hydrate Calculations](#hydrate-calculations)
 - [Unit Handling](#unit-handling)
 - [Error Handling](#error-handling)
