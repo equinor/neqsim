@@ -771,8 +771,10 @@ studies while preserving legacy direct-read behaviour for existing models and al
 For temperature, flow and composition loops, configure the instrument unit before enabling sampling. The held value
 retains that engineering unit and `getTransientSample(String)` performs explicit conversion. Composition samples
 support `mole/mole`, `mol fraction`, `mole fraction`, `mol%`, `mole%` and `ppm`; modifier parameters are in
-the configured unit. Differential pressure retains the signed convention `P(high) - P(low)`; negative readings are
-not clipped. Its held-sample conversion uses pressure *difference* scales, so `barg` and `psig` aliases do not add
+the configured unit. Legacy direct `CompositionAnalyzer#getMeasuredValue(String)` calls retain the existing
+mole-fraction/read-count behaviour. `setDelaySteps(n)` represents `n` physical analyzer scans, not geometry-derived
+sample-line transport time. Differential pressure retains the signed convention `P(high) - P(low)`; negative readings
+are not clipped. Its held-sample conversion uses pressure *difference* scales, so `barg` and `psig` aliases do not add
 atmospheric offsets.
 
 ```java
