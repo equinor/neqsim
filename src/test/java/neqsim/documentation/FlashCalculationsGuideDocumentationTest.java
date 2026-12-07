@@ -83,8 +83,7 @@ class FlashCalculationsGuideDocumentationTest {
   }
 
   /**
-   * Converts one Markdown heading to the ASCII identifier emitted by the site's Kramdown
-   * auto-ID generator.
+   * Converts one Markdown heading to the ASCII identifier emitted by the site's Kramdown auto-ID generator.
    *
    * @param heading Markdown heading text
    * @return Kramdown-compatible heading identifier
