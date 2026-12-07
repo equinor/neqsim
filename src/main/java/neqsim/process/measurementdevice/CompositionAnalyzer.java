@@ -170,8 +170,7 @@ public class CompositionAnalyzer extends StreamMeasurementDeviceBaseClass
    */
   private static double toMoleFraction(double value, String sourceUnit) {
     String normalized = normalizeCompositionUnit(sourceUnit);
-    if (normalized.equals("mole/mole") || normalized.equals("mol fraction")
-        || normalized.equals("mole fraction")) {
+    if (normalized.equals("mole/mole") || normalized.equals("mol fraction") || normalized.equals("mole fraction")) {
       return value;
     }
     if (normalized.equals("mol%") || normalized.equals("mole%")) {
