@@ -30,6 +30,9 @@ on:
       - "devtools/pyproject.toml"
       - "devtools/uv.lock"
       - ".github/workflows/core-safety-source-term-contract.yml"
+  push:
+    # Temporary exact-head qualification while the modular PR merge ref conflicts.
+    branches: [agents/multi-pom-extraction-architecture-setup]
   workflow_dispatch:
 
 permissions:
@@ -58,11 +61,30 @@ jobs:
       - name: Sync devtools test environment
         run: uv sync --project devtools --locked --group test
       - name: Check formatting and process/source regressions
+        env:
+          SOURCE_TERM_TESTS: DynamicCapabilityBuiltInInventoryTest,HorizontalCylinderNaturalConvectionTest,PipeExternalConvectionTest,PipeInternalConvectionTest,RealGasPipeDecompressionTest,ReleaseFlowModelTest,ReleaseFlowFlashingTest,ReleaseFlowAdapterTest,EquilibriumSelectedSolidReleaseModelTest,IdealGasFannoPipeReleaseModelTest,DriftFluxHomogeneousEquilibriumReleaseModelTest,FiniteRateDriftFluxReleaseModelTest,ComponentSelectiveFiniteRateReleaseModelTest,RanzMarshallFiniteRateReleaseModelTest,PredictiveBubbleTransferZoneReleaseModelTest,ReleaseInventoryTest,ReleaseInventoryVuRefinementTest,ReleaseInventoryCpaIsolationTest,LeakModelTest,SourceTermFrameTest,ReleaseQualificationDecisionTest,SourceTermSessionTest,ReleaseFlowEnsembleTest,ReleaseFlowBenchmarkTest,HomogeneousEquilibriumExternalBenchmarkTest,HomogeneousEquilibriumDenseCo2BenchmarkTest,HomogeneousEquilibriumRichardsonBenchmarkTest
         run: |
           ./mvnw -B -ntp spotless:check
-          ./mvnw -B -ntp -pl :neqsim-core -Dtest=DynamicCapabilityBuiltInInventoryTest,HorizontalCylinderNaturalConvectionTest,PipeExternalConvectionTest,PipeInternalConvectionTest,RealGasPipeDecompressionTest,ReleaseFlowModelTest,ReleaseFlowFlashingTest,ReleaseFlowAdapterTest,EquilibriumSelectedSolidReleaseModelTest,IdealGasFannoPipeReleaseModelTest,DriftFluxHomogeneousEquilibriumReleaseModelTest,FiniteRateDriftFluxReleaseModelTest,ComponentSelectiveFiniteRateReleaseModelTest,RanzMarshallFiniteRateReleaseModelTest,PredictiveBubbleTransferZoneReleaseModelTest,ReleaseInventoryTest,ReleaseInventoryVuRefinementTest,ReleaseInventoryCpaIsolationTest,LeakModelTest,SourceTermFrameTest,ReleaseQualificationDecisionTest,SourceTermSessionTest,ReleaseFlowEnsembleTest,ReleaseFlowBenchmarkTest,HomogeneousEquilibriumExternalBenchmarkTest,HomogeneousEquilibriumDenseCo2BenchmarkTest,HomogeneousEquilibriumRichardsonBenchmarkTest test
-          test -s target/surefire-reports/TEST-neqsim.process.util.heattransfer.HorizontalCylinderNaturalConvectionTest.xml
-          grep -Eq 'tests="[1-9][0-9]*"' target/surefire-reports/TEST-neqsim.process.util.heattransfer.HorizontalCylinderNaturalConvectionTest.xml
+          ./mvnw -B -ntp -pl :neqsim-core -Dtest="$SOURCE_TERM_TESTS" -Dsurefire.failIfNoSpecifiedTests=true test
+          python3 - <<'PY'
+          import os
+          import pathlib
+          import xml.etree.ElementTree as ET
+
+          reports = pathlib.Path("target/surefire-reports")
+          selected = os.environ["SOURCE_TERM_TESTS"].split(",")
+          for name in selected:
+              matches = list(reports.glob("TEST-*." + name + ".xml"))
+              if len(matches) != 1:
+                  raise SystemExit(f"Expected one Surefire report for {name}, found {len(matches)}")
+              suite = ET.parse(matches[0]).getroot()
+              tests = int(suite.attrib["tests"])
+              skipped = int(suite.attrib["skipped"])
+              if tests <= skipped or int(suite.attrib["failures"]) or int(suite.attrib["errors"]):
+                  raise SystemExit(f"No successful execution evidence for {name}: {suite.attrib}")
+              print(f"{name}: {tests - skipped} executed, {skipped} skipped")
+          print(f"Verified execution evidence for all {len(selected)} selected test classes.")
+          PY
       - name: Validate emitted frames and schema rejection cases
         run: |
           uv run --project devtools --locked --group test devtools/validate_source_term_contract.py
