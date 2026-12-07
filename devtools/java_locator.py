@@ -162,7 +162,9 @@ def _major_from_javac_binary(home):
         return None
     if result.returncode != 0:
         return None
-    return parse_java_major(result.stderr or result.stdout or "")
+    output = (result.stdout or "") + "\n" + (result.stderr or "")
+    match = re.search(r"(?m)^\s*javac\s+(\S+)", output)
+    return parse_java_major(match.group(1)) if match else None
 
 
 def _inspect(home, source, allow_binary_probe=True):
