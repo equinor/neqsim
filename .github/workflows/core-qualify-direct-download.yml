@@ -12,6 +12,10 @@ on:
       - 'neqsim-distribution/pom.xml'
       - 'neqsim-distribution/pomJava8.xml'
       - 'neqsim-mcp-server/pom.xml'
+      - 'devtools/neqsim_dev_setup.py'
+      - 'devtools/test_neqsim_dev_setup.py'
+      - 'devtools/pyproject.toml'
+      - 'devtools/uv.lock'
       - '.mvn/**'
       - 'mvnw'
       - 'mvnw.cmd'
@@ -40,6 +44,12 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - uses: astral-sh/setup-uv@v5
+      - name: Qualify source-tree JVM bootstrap and dependency cache
+        run: uv run --project devtools --locked --group test python -m pytest -q devtools/test_neqsim_dev_setup.py
       - name: Build both distributions without publishing
         run: |
           ./mvnw -B -ntp -Pdirect-download -DskipTests -Djacoco.skip=true clean package
@@ -69,10 +79,6 @@ jobs:
           ref: bb0818a3a7b11935dc7d7348ca3cd3230408b4a1
           path: python-consumer
           persist-credentials: false
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.13'
-      - uses: astral-sh/setup-uv@v5
       - name: Bundle staged release asset and regenerate downstream API
         working-directory: python-consumer
         run: |
