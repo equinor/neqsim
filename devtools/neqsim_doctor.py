@@ -16,6 +16,7 @@ Inspired by OpenClaw's `openclaw doctor` pattern.
 import glob
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -1006,7 +1007,12 @@ def check_cli_on_path():
     @return ``None``
     """
     print("\n--- CLI command ---")
-    interpreter = os.path.splitext(os.path.basename(sys.executable))[0]
+    executable = os.path.abspath(sys.executable)
+    interpreter = (
+        "& '" + executable.replace("'", "''") + "'"
+        if sys.platform == "win32"
+        else shlex.quote(executable)
+    )
     module_form = f"{interpreter} -m neqsim_cli"
     resolved = shutil.which("neqsim")
 
@@ -1022,7 +1028,7 @@ def check_cli_on_path():
                 f"the command on PATH comes from {os.path.dirname(resolved)}, not from the "
                 f"interpreter running this check ({own_scripts})",
                 fix_hint="These are different installs and can disagree. Use "
-                f"'{module_form}' to be certain which one you "
+                f"`{module_form}` to be certain which one you "
                 "run.",
             )
         return
@@ -1049,21 +1055,21 @@ def check_cli_on_path():
             fix = (
                 f"activate the virtualenv in this terminal ({venv}); it is "
                 "not activated, only VIRTUAL_ENV is set. A new terminal or "
-                f"a reboot will not help. '{module_form}' works "
+                f"a reboot will not help. `{module_form}` works "
                 "meanwhile."
             )
         else:
             fix = (
-                f"run '{interpreter} devtools/ensure_on_path.py', then open a NEW "
+                f"run `{interpreter} -m ensure_on_path`, then open a NEW "
                 "terminal -- in VS Code quit and reopen the window, a new "
-                f"integrated terminal is not enough. '{module_form}' works "
+                f"integrated terminal is not enough. `{module_form}` works "
                 "meanwhile."
             )
     else:
         message = "not on PATH, and no installed script was found"
         fix = (
             "reinstall with 'install.cmd' (Windows) or './install.sh', then "
-            f"open a new terminal. '{module_form}' works "
+            f"open a new terminal. `{module_form}` works "
             "meanwhile."
         )
     _check("'neqsim' command", False, message, fix_hint=fix)

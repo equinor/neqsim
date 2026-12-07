@@ -105,6 +105,19 @@ base and those overrides; it does not move or delete folders and preserves the
 report-template setting. Individual roots can still be set with
 `neqsim --set-task-root "PATH"` or `neqsim --set-document-root "PATH"`.
 
+When you change folders using the installer or `/neqsim-setup`, setup separately
+offers to move existing tasks and documents. Each prompt shows the effective
+source and destination. Press Enter to keep the files at their old location.
+First-time setup and `/neqsim-setup --check` do not migrate files. Existing
+destination entries are skipped, including whole task folders with the same name.
+Review both paths if setup reports an incomplete move.
+
+VS Code and Copilot CLI can reuse the same verified non-editable plugin build
+in the same Python environment. Editable packages retain their source location.
+If `neqsim` on PATH points to another installation or is missing, doctor prints
+the selected interpreter's absolute module command. On Windows, paste that
+command into PowerShell.
+
 Explicit paths, environment variables, and saved root settings take precedence
 over base-folder defaults and setup profiles. `--reset-task-root` and
 `--reset-document-root` remove their saved overrides, restoring the selected

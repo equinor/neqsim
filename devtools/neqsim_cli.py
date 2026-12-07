@@ -285,6 +285,7 @@ def _print_usage():
     print("  (TASK is a folder path, or a folder name inside the task root)")
     print()
     print("Task destination:")
+    print("  setup-migration    Show configured roots or move approved folder contents (--help)")
     print(
         "  --set-task-root P  Create new tasks in folder P ('cwd' follows the terminal)"
     )
@@ -858,6 +859,11 @@ def main():
     if _setting_flag(cmd, DOCUMENT_ROOT_FLAGS) in DOCUMENT_ROOT_FLAGS:
         _handle_document_root(sys.argv[1:])
         sys.exit(0)
+
+    if cmd == "setup-migration":
+        import setup_migration
+
+        sys.exit(setup_migration.main(sys.argv[2:]))
 
     if cmd == "documents":
         sys.exit(_handle_documents(sys.argv[2:]))

@@ -55,7 +55,8 @@ CLI failed or succeeded and do not repeat installation or setting changes on
 that basis. Ask the user to run the same command directly in a PowerShell
 terminal and report its output and, immediately after a native command,
 `$LASTEXITCODE`. Diagnose the host wrapper separately; do not change the
-machine's language or execution policy.
+machine's language or execution policy. The same signature is tracked in
+[Copilot CLI #5679](https://github.com/github/copilot-cli/issues/5679).
 
 Run `neqsim --show-task-root`. If the shell says `neqsim` is not recognized,
 use `<python-executable> -m neqsim_cli --show-task-root` where
@@ -119,6 +120,10 @@ Enter explicitly accepts and saves each displayed proposal. In a
 non-interactive shell the installer skips these prompts and does not change
 folder settings.
 
+For interactive setup, run `neqsim setup-migration` **before the first folder
+change**. Keep its JSON values for `tasks` and `documents` for this setup
+session. A null value means there is no previous fixed root to migrate.
+
 Show the current values first:
 
 ```
@@ -164,6 +169,17 @@ template. `--reset-base-folder` clears the saved base and both root overrides.
 Per-session overrides are the environment variables `NEQSIM_TASK_ROOT`,
 `NEQSIM_DOCUMENT_ROOT`, and `NEQSIM_REPORT_TEMPLATE`.
 
+After **all** folder choices have been saved, preview the actual changes with
+`neqsim setup-migration --previous-tasks "OLD_TASKS" --previous-documents "OLD_DOCS"`.
+Use the original snapshot, omit each null option, and skip this step if both
+were null. For each proposed move, show its old and new paths and ask separately
+whether to move its contents. Accept only an explicit yes. If at least one move
+is approved, repeat the preview command with `--move-tasks-to "NEW_TASKS"`
+and/or `--move-documents-to "NEW_DOCS"` for the approved destinations only.
+Report skipped entries, errors and both locations for incomplete moves. An
+existing destination entry is kept in place. Reconfiguration can finish even
+if the user leaves all files at their old locations.
+
 ## 2. Verify
 
 Run `neqsim doctor` and relay the result. It detects its own mode:
@@ -190,7 +206,7 @@ Typical fixes:
 | no packaged JAR | `<python-executable> -m pip install neqsim` or set `NEQSIM_JAR` |
 | `NeqSimSourceMismatchError` from `neqsim_init` | For multiple distinct NeqSim JARs, keep one provider. For a missing class, wrong source or changed JAR, check the classpath and start a fresh kernel with `neqsim_init` first. For an unknown source, use a class loader that exposes a local file or JAR resource. The [Jupyter guide](../../../docs/development/jupyter_development_workflow.md#the-namespace-object) explains the paths and when a startup digest is available. |
 | `NeqSimStaleClassesError` from `neqsim_init` | `target/classes` (or the JAR) was rebuilt after the running JVM started, so it still runs the old classes. Restart Python/the kernel, or call `neqsim_init(recompile=True)` in a notebook |
-| `neqsim` on PATH comes from another interpreter | use `<python-executable> -m neqsim_cli` explicitly |
+| `neqsim` on PATH comes from another interpreter | copy the absolute interpreter command printed by doctor (PowerShell on Windows) |
 | task root not writable | choose another folder with `--set-task-root` or `--set-base-folder` |
 
 ## 3. Confirm
