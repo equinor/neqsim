@@ -177,11 +177,6 @@ public final class FieldNetworkDiagramGraphAdapter {
     Map<String, String> fieldNodeIds = new LinkedHashMap<String, String>();
     for (FieldNode fieldNode : topology.getNodes()) {
       NetworkNode hydraulicNode = network.getNode(fieldNode.getId());
-      if (hydraulicNode == null) {
-        diagnostics.add(new Diagnostic(Severity.ERROR, "FIELD_NETWORK_NODE_NOT_FOUND", fieldNode.getId(),
-            "Typed field node is not present in the wrapped hydraulic network"));
-        continue;
-      }
       EngineeringNode.Kind kind = engineeringKind(fieldNode.getRole());
       String externalKey = areaExternalKey + "/node/" + fieldNode.getId();
       String nodeId = EngineeringIds.nodeId(kind, externalKey);
@@ -204,11 +199,6 @@ public final class FieldNetworkDiagramGraphAdapter {
     Map<String, String> portIds = new LinkedHashMap<String, String>();
     for (FieldEdge fieldEdge : topology.getEdges()) {
       NetworkPipe pipe = network.getPipe(fieldEdge.getId());
-      if (pipe == null) {
-        diagnostics.add(new Diagnostic(Severity.ERROR, "FIELD_NETWORK_EDGE_NOT_FOUND", fieldEdge.getId(),
-            "Typed field edge is not present in the wrapped hydraulic network"));
-        continue;
-      }
       String sourceNodeId = fieldNodeIds.get(pipe.getFromNode());
       String targetNodeId = fieldNodeIds.get(pipe.getToNode());
       if (sourceNodeId == null || targetNodeId == null) {
