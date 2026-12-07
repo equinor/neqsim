@@ -761,29 +761,46 @@ Base class for stream-based measurement devices.
 
 ## Physical-step sample and hold
 
-`PressureTransmitter`, `TemperatureTransmitter` and the total-vessel-level `LevelTransmitter` support an additive
-physical-step sampling mode that is disabled by default. When explicitly enabled and registered with a `ProcessSystem`,
-each advances its fault, noise, first-order filter and discrete-delay state once per physical-step UUID using the actual
-timestep. Controllers, history and alarm evaluation reuse the same held sample. This removes read-count dependence from
-qualified transient studies while preserving legacy direct-read behaviour for existing models and all unaudited
-instrument families.
+`PressureTransmitter`, `DifferentialPressureTransmitter`, `TemperatureTransmitter`,
+`VolumeFlowTransmitter` and the total-vessel-level `LevelTransmitter` support an additive physical-step sampling mode
+that is disabled by default. When explicitly enabled and registered with a `ProcessSystem`, each advances its fault,
+noise, first-order filter and discrete-delay state once per physical-step UUID using the actual timestep. Controllers,
+history and alarm evaluation reuse the same held sample. This removes read-count dependence from qualified transient
+studies while preserving legacy direct-read behaviour for existing models and all unaudited instrument families.
 
-For temperature loops, configure the transmitter unit before enabling sampling. The held value retains that engineering
-unit and `getTransientSample(String)` performs explicit temperature conversion. The scan is a simulation contract, not
-vendor evidence for sensor accuracy, response time, diagnostic coverage, independence, voting or a safety integrity
-level.
+For temperature and flow loops, configure the transmitter unit before enabling sampling. The held value retains that
+engineering unit and `getTransientSample(String)` performs explicit conversion. Differential pressure retains the
+signed convention `P(high) - P(low)`; negative readings are not clipped. Its held-sample conversion uses pressure
+*difference* scales, so `barg` and `psig` aliases do not add atmospheric offsets.
+
+```java
+DifferentialPressureTransmitter pdt =
+    new DifferentialPressureTransmitter("PDT-101", upstream, downstream);
+pdt.setUnit("bar");
+pdt.setFirstOrderTimeConstant(2.0); // seconds
+pdt.setDelaySteps(1);               // physical scans
+pdt.setTransientSamplingEnabled(true);
+process.add(pdt);
+
+// ProcessSystem samples once before equipment and controller execution.
+process.runTransient(0.25, physicalStepId);
+double heldDifferenceKPa = pdt.getTransientSample("kPa");
+```
+
+The first-order filter uses the exact constant-input update
+`y = y0 + (1 - exp(-dt/tau)) * (x - y0)`. Linear drift is engineering units per second, and discrete delay is an
+integer number of scans. Repeated calls with the same physical-step UUID do not advance filter, noise, drift or delay
+state. Transient transactions and Java serialization retain the held sample, physical-step identity, signal state and
+process binding. Concrete subclasses and external online-signal operation fail the transaction preflight until they
+define a complete state or external-I/O contract.
 
 Level is the unitless total-liquid fraction returned by a `Separator` or `Tank`; it is not an oil/water interface
-measurement. The first-order filter uses the exact constant-input update
-`y = y0 + (1 - exp(-dt/tau)) * (x - y0)`. Linear drift is level fraction per second, and discrete delay is an integer
-number of scans. Repeated calls with the same physical-step UUID do not advance filter, noise, drift or delay state.
-Transient transactions and Java serialization retain the held sample, physical-step identity, signal state and vessel
-binding. Concrete subclasses and external online-signal operation fail the transaction preflight until they define a
-complete state or external-I/O contract.
+measurement. Differential-pressure sampling uses the two stream pressures available at the physical scan. It does not
+model impulse-line fill, wet/dry legs, manifold equalization, installation elevation, 4–20 mA range mapping or vendor
+accuracy. Those inputs and any proof-test, voting, independence or SIL claim remain outside the numerical contract.
 
 The scan occurs after scheduled events and INPUT field values and before equipment/controller execution. A controller
-therefore consumes the start-of-step held value while the vessel inventory advances during that step. Linear-drift
-parameters are engineering units per second in this mode; delay remains an integer number of scans. Use declared
+therefore consumes the start-of-step held value while process inventories advance during that step. Use declared
 vendor/project response and fault data where available. The numerical model is study evidence, not instrument
 certification, alarm rationalization, SIL selection or detector-coverage approval.
 
