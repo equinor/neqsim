@@ -596,15 +596,18 @@ def configure_user_java_home(home):
         ).format(install.home, refresh_note)
 
     shell = os.path.basename(os.environ.get("SHELL", ""))
-    if _IS_MAC and shell == "zsh":
+    if shell == "zsh":
         profile = os.path.expanduser("~/.zprofile")
     elif shell == "bash" and os.path.isfile(os.path.expanduser("~/.bash_profile")):
         profile = os.path.expanduser("~/.bash_profile")
+    elif shell == "bash" and os.path.isfile(os.path.expanduser("~/.bash_login")):
+        profile = os.path.expanduser("~/.bash_login")
     else:
         profile = os.path.expanduser("~/.profile")
     known_profiles = (
         "~/.profile",
         "~/.bash_profile",
+        "~/.bash_login",
         "~/.bashrc",
         "~/.zprofile",
         "~/.zshrc",
