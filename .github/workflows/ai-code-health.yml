@@ -6,7 +6,8 @@ permissions:
 on:
   pull_request:
   push:
-    branches: [master]
+    # Temporary exact-head qualification while the modular PR merge ref conflicts.
+    branches: [master, agents/multi-pom-extraction-architecture-setup]
   workflow_dispatch:
 
 jobs:
@@ -26,8 +27,11 @@ jobs:
           cache-dependency-glob: devtools/uv.lock
       - name: Select reviewed base-branch policy
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+          BASE_SHA: ${{ github.event_name == 'push' && github.ref_name == 'agents/multi-pom-extraction-architecture-setup' && '5545edce418acb0d952d4743eec56467bd90865f' || github.event.pull_request.base.sha || github.sha }}
         run: |
+          if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          fi
           if git cat-file -e "$BASE_SHA:.config/code-health-baseline.json" 2>/dev/null; then
             git show "$BASE_SHA:.config/code-health-baseline.json" > "$RUNNER_TEMP/code-health-baseline.json"
           else
@@ -68,7 +72,7 @@ jobs:
         id: impact
         env:
           EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+          BASE_SHA: ${{ github.event_name == 'push' && github.ref_name == 'agents/multi-pom-extraction-architecture-setup' && '5545edce418acb0d952d4743eec56467bd90865f' || github.event.pull_request.base.sha || github.sha }}
         run: |
           if [ "$EVENT_NAME" = pull_request ] && git diff --quiet "$BASE_SHA" HEAD -- src/main/java src/test/java neqsim-agentic/src/main/java neqsim-agentic/src/test/java neqsim-mcp-server/src pom.xml pomJava8.xml pom-core.xml pom-coreJava8.xml neqsim-agentic/pom.xml neqsim-agentic/pomJava8.xml neqsim-distribution/pom.xml neqsim-distribution/pomJava8.xml neqsim-mcp-server/pom.xml .mvn mvnw mvnw.cmd devtools/pyproject.toml devtools/uv.lock devtools/code_health.py devtools/prepare_code_health_input.py devtools/spotbugs-neqsim-rules .config/code-health-baseline.json .config/neqsim-rules-baseline.json .github/workflows/ai-code-health.yml; then
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -91,8 +95,11 @@ jobs:
       - name: Select reviewed base-branch policy
         if: steps.impact.outputs.run == 'true'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+          BASE_SHA: ${{ github.event_name == 'push' && github.ref_name == 'agents/multi-pom-extraction-architecture-setup' && '5545edce418acb0d952d4743eec56467bd90865f' || github.event.pull_request.base.sha || github.sha }}
         run: |
+          if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          fi
           if git cat-file -e "$BASE_SHA:.config/code-health-baseline.json" 2>/dev/null; then
             git show "$BASE_SHA:.config/code-health-baseline.json" > "$RUNNER_TEMP/code-health-baseline.json"
           else
