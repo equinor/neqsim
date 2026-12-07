@@ -108,6 +108,8 @@ jobs:
 
           assert sha256(staged_jars[0]) == sha256(bundled_jars[0]), "Bundled engine differs from staged release"
 
+          runtime_version = str(jpype.JClass("java.lang.System").getProperty("java.specification.version"))
+          assert runtime_version == "17", f"Unexpected JVM version: {runtime_version}"
           fluid = jneqsim.thermo.system.SystemSrkEos(298.15, 20.0)
           source = fluid.getClass().getProtectionDomain().getCodeSource()
           assert source is not None, "Engine class has no code source"
@@ -189,8 +191,18 @@ jobs:
           cat > Consumer.java <<'JAVA'
           import neqsim.thermo.system.SystemSrkEos;
           import neqsim.thermodynamicoperations.ThermodynamicOperations;
+          import java.nio.file.Path;
+          import java.nio.file.Paths;
           public class Consumer {
-            public static void main(String[] args) {
+            public static void main(String[] args) throws Exception {
+              Path expected = Paths.get(args[0]).toRealPath();
+              Path loaded = Paths.get(SystemSrkEos.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toRealPath();
+              if (!expected.equals(loaded)) {
+                throw new AssertionError("Engine loaded from " + loaded + ", expected " + expected);
+              }
+              if (!args[1].equals(System.getProperty("java.specification.version"))) {
+                throw new AssertionError("Unexpected Java runtime: " + System.getProperty("java.specification.version"));
+              }
               SystemSrkEos fluid = new SystemSrkEos(298.15, 20.0);
               fluid.addComponent("methane", 1.0);
               fluid.setMixingRule("classic");
@@ -203,7 +215,8 @@ jobs:
             }
           }
           JAVA
-          java -cp "$(cat classpath.txt)" Consumer.java
+          java -cp "$(cat classpath.txt)" Consumer.java \
+            "$HOME/.m2/repository/com/equinor/neqsim/neqsim/0.0.0-qualification/neqsim-0.0.0-qualification.jar" 17
       - name: Verify installed release POM version
         run: |
           python3 - <<'PY'
@@ -284,8 +297,18 @@ jobs:
           cat > Java8Consumer.java <<'JAVA'
           import neqsim.thermo.system.SystemSrkEos;
           import neqsim.thermodynamicoperations.ThermodynamicOperations;
+          import java.nio.file.Path;
+          import java.nio.file.Paths;
           public class Java8Consumer {
-            public static void main(String[] args) {
+            public static void main(String[] args) throws Exception {
+              Path expected = Paths.get(args[0]).toRealPath();
+              Path loaded = Paths.get(SystemSrkEos.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toRealPath();
+              if (!expected.equals(loaded)) {
+                throw new AssertionError("Engine loaded from " + loaded + ", expected " + expected);
+              }
+              if (!args[1].equals(System.getProperty("java.specification.version"))) {
+                throw new AssertionError("Unexpected Java runtime: " + System.getProperty("java.specification.version"));
+              }
               SystemSrkEos fluid = new SystemSrkEos(298.15, 20.0);
               fluid.addComponent("methane", 1.0);
               fluid.setMixingRule("classic");
@@ -299,7 +322,7 @@ jobs:
           }
           JAVA
           javac -cp java8-release.jar Java8Consumer.java
-          java -cp java8-release.jar:. Java8Consumer
+          java -cp java8-release.jar:. Java8Consumer java8-release.jar 1.8
       - name: Retain Java 8 release POM evidence
         if: always()
         uses: actions/upload-artifact@v7
