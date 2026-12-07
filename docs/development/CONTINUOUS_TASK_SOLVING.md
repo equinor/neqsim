@@ -1073,7 +1073,7 @@ external agent's engineering judgment.
 | Focused validation | State, evidence, interrupted work, report-schema rejection, selective updates and production-evidence guards run in the devtools suites |
 
 These tests are in
-[`devtools/test_neqsim_living_tasks.py`](../../devtools/test_neqsim_living_tasks.py),
+[`devtools/tests/test_neqsim_living_tasks.py`](../../devtools/tests/test_neqsim_living_tasks.py),
 with related foundation, production and canonical-report suites alongside it.
 The relocation test starts each interpreter outside the task and source checkout.
 It disables external agents and uses the public synthetic compressor calculation;

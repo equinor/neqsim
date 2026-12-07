@@ -14,7 +14,7 @@ REFERENCE_INDEX = DOCS_DIR / "REFERENCE_MANUAL_INDEX.md"
 SKILL = ROOT / ".github/skills/neqsim-process-scale/SKILL.md"
 HELPER = ROOT / ".github/skills/neqsim-process-scale/scripts/screen_station.py"
 AGENT = ROOT / ".github/agents/process-scale.agent.md"
-HELPER_TEST = ROOT / "devtools/test_process_scale_skill.py"
+HELPER_TEST = ROOT / "devtools/tests/test_process_scale_skill.py"
 
 
 def test_guide_front_matter_structure_and_boundaries() -> None:

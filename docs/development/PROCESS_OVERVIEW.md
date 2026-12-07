@@ -152,10 +152,10 @@ Status `FAIL` blocks delivery; `WARN` (typically the crossing count) needs the r
 
 ## Tests
 
-`devtools/test_process_overview.py` runs the complete pipeline on the synthetic plant (`ppo_examples`) without a
+`devtools/tests/test_process_overview.py` runs the complete pipeline on the synthetic plant (`ppo_examples`) without a
 JVM: reductions and mapping, train grouping, layout determinism and orthogonality, symbol library, exports
 (page size, embedded fonts, editable SVG), validation record and CLI.
-`devtools/test_process_report_regressions.py` adds signed small/trace/unavailable flow cases, table
+`devtools/tests/test_process_report_regressions.py` adds signed small/trace/unavailable flow cases, table
 precision, external driver-label review, an oversized single-section slide and the main-overview-only option.
 
 Related: [process-study report](PROCESS_STUDY_REPORT.md), skill `professional-process-overview`, skill
