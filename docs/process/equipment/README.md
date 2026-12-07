@@ -45,6 +45,8 @@ absent from this documentation. Treat that generated page as the single source o
 | Equipment | File | Description |
 |-----------|------|-------------|
 | Heat Exchangers | [heat_exchangers.md](heat_exchangers) | Heaters, coolers, condensers, reboilers |
+| Reference Cooling Water | [reference_cooling_water.md](reference_cooling_water) | IAPWS water and fixed-salinity seawater utilities, balances, properties, and system sizing |
+| Heat Exchanger Automation | [heat_exchanger_automation.md](heat_exchanger_automation) | Instrumentation, native P&ID/DEXPI export, conservative dynamics, and source-bound PID tuning |
 | Multi-Stream Heat Exchangers | [multistream_heat_exchanger.md](multistream_heat_exchanger) | Composite curves, pinch constraints, and multi-stream matching |
 | LNG Heat Exchanger | [LNGHeatExchanger.md](LNGHeatExchanger) | Brazed-aluminium exchanger model for cryogenic service |
 | Heat Integration | [heat_integration.md](heat_integration) | Heat streams and pinch analysis |
@@ -56,6 +58,7 @@ absent from this documentation. Treat that generated page as the single source o
 |-----------|------|-------------|
 | Compressors | [compressors.md](compressors) | Gas compression, mechanical losses, seal gas |
 | Seal Support-System Monitoring | [dry_gas_seal_monitoring.md](dry_gas_seal_monitoring) | Timed advisory supply/vent/buffer/separation monitoring |
+| Compressor Seal Vent Studies | [dry_gas_seal_vent_study.md](dry_gas_seal_vent_study) | Failure-case cavity pressure, vent sizing, and process-gas routing to flare, atmosphere, and bearings |
 | Dry Gas Seal Engineering Review | [dry_gas_seal_engineering_review.md](dry_gas_seal_engineering_review) | Primary literature, standards boundaries, source audit, troubleshooting and validation priorities |
 | Compressor Thermal Model | [Compressor thermal model and catalog](../../compressor_thermal_model) | Metal-node temperatures, catalog templates, steady and transient screening, and deposition inputs |
 | Compression Train Assessment | [compression_train_assessment.md](compression_train_assessment) | Off-design acoustic coordinates, map queries and constrained net-export energy comparison |
@@ -63,6 +66,7 @@ absent from this documentation. Treat that generated page as the single source o
 | Labyrinth Seal Leakage | [labyrinth_seal_leakage.md](labyrinth_seal_leakage) | Stodola, Egli, Vermes, Kearton and tooth-by-tooth Neumann leakage through straight-through labyrinths, any NeqSim fluid |
 | Compressor Curves | [compressor_curves.md](compressor_curves) | Performance maps, correction, interpolation, and envelopes |
 | Compressor Shaft | [compressor_shaft.md](compressor_shaft) | Multiple compressor bodies on a common-speed shaft |
+| Integrated Compression and Power | [integrated_compression_power.md](integrated_compression_power) | Match compressor duty to direct turbine, motor/VFD, or turbine-generator-motor supply |
 | Compressor Anti-Surge Control | [compressor_antisurge_control.md](compressor_antisurge_control) | Dynamic anti-surge recycle, speed/load control, and coordinated pressure-speed-recycle control philosophy |
 | Pumps | [pumps.md](pumps) | Liquid pumping |
 | Expanders | [expanders.md](expanders) | Power recovery, turboexpanders |
@@ -95,6 +99,7 @@ absent from this documentation. Treat that generated page as the single source o
 | Equipment | File | Description |
 |-----------|------|-------------|
 | Flares | [flares.md](flares) | Flare systems and combustion |
+| Flare Header Network | [flare_header_network.md](flare_header_network) | Relief-header back pressure, Mach number, and rho v2 in steady and transient process models |
 | Vessel Depressurization | [vessel_depressurization.md](vessel_depressurization) | Blowdown, filling, fire exposure, and transient vessel inventory |
 
 ### Well/Reservoir
@@ -124,6 +129,7 @@ absent from this documentation. Treat that generated page as the single source o
 |-----------|------|-------------|
 | Pipelines | [pipelines.md](pipelines) | Pipe flow, pressure drop |
 | Pipeline Simulation | [pipeline_simulation.md](pipeline_simulation) | Model selection, configuration, and execution |
+| VFPPROD Table-Driven Pipeline | [vfp_pipeline.md](vfp_pipeline) | Interpolation, inversion, and explicit surface-volume definitions |
 | Multiphase Correlations | [multiphase_flow_correlations.md](multiphase_flow_correlations) | Pressure-drop, holdup, and flow-regime correlations |
 | **Risers** | [pipelines.md#risers](pipelines#risers) | **SCR, TTR, Flexible, Lazy-Wave risers** |
 | Networks | [networks.md](networks) | Pipeline network modeling |

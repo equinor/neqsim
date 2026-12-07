@@ -7,6 +7,7 @@ DOCS_DIR = Path(__file__).resolve().parent
 REPOSITORY_ROOT = DOCS_DIR.parent
 PROCESS_OVERVIEW = DOCS_DIR / "process" / "README.md"
 EQUIPMENT_OVERVIEW = DOCS_DIR / "process" / "equipment" / "README.md"
+EQUIPMENT_INDEX = DOCS_DIR / "process" / "equipment" / "index.md"
 PROCESS_SYSTEM = (
     REPOSITORY_ROOT / "src/main/java/neqsim/process/processmodel/ProcessSystem.java"
 )
@@ -82,6 +83,7 @@ class ProcessOverviewDocumentationContractTest(unittest.TestCase):
         }
         cls.overview = cls.pages[PROCESS_OVERVIEW]
         cls.equipment_overview = cls.pages[EQUIPMENT_OVERVIEW]
+        cls.equipment_index = EQUIPMENT_INDEX.read_text(encoding="utf-8")
         cls.process_system = PROCESS_SYSTEM.read_text(encoding="utf-8")
         cls.process_equipment_interface = PROCESS_EQUIPMENT_INTERFACE.read_text(
             encoding="utf-8"
@@ -131,6 +133,27 @@ class ProcessOverviewDocumentationContractTest(unittest.TestCase):
                             resolved_fragment,
                             heading_slugs(target_path.read_text(encoding="utf-8")),
                         )
+
+
+    def test_equipment_index_delegates_navigation_to_authoritative_readme(self):
+        index_body = re.sub(
+            r"\A---\n.*?\n---\n",
+            "",
+            self.equipment_index,
+            flags=re.DOTALL,
+        ).strip()
+        self.assertEqual(index_body, "{%- include_relative README.md -%}")
+
+        for route in (
+            "dry_gas_seal_vent_study",
+            "integrated_compression_power",
+            "reference_cooling_water",
+            "heat_exchanger_automation",
+            "flare_header_network",
+            "vfp_pipeline",
+        ):
+            with self.subTest(route=route):
+                self.assertIn(f"]({route})", self.equipment_overview)
 
     def test_process_system_claims_match_current_source(self):
         for signature in (

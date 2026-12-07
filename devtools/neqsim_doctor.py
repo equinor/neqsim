@@ -228,30 +228,24 @@ def check_plugin_snapshots():
 
     print("  Installed version source: plugin.json manifest")
     print(f"  Marketplace version source: gh api {MARKETPLACE_API_ENDPOINT}")
-    for plugin in installed:
-        version = plugin["version"] or "(version unavailable)"
-        print(
-            "  {name} {version} - {install_type}: {manifest}".format(
-                name=plugin["name"],
-                version=version,
-                install_type=plugin["install_type"],
-                manifest=plugin["manifest"],
-            )
-        )
-
     marketplace_versions, error = _marketplace_plugin_versions()
     if error:
-        for plugin in installed:
-            print(
-                f"  {plugin['name']}: Marketplace comparison unavailable ({error})"
-            )
-        return
+        print(f"  Marketplace comparison unavailable: {error}")
 
-    for plugin in installed:
+    previous_name = None
+    for plugin in sorted(
+        installed,
+        key=lambda item: (item["name"], item["install_type"], str(item["manifest"])),
+    ):
         name = plugin["name"]
         installed_version = plugin["version"]
-        marketplace_version = marketplace_versions.get(name)
-        if marketplace_version is None:
+        marketplace_version = marketplace_versions.get(name) if not error else None
+        if name != previous_name:
+            print(f"  {name} (Marketplace: {marketplace_version or 'unavailable'})")
+            previous_name = name
+        if error:
+            status = "comparison unavailable"
+        elif marketplace_version is None:
             status = "comparison unavailable (plugin is not listed in Marketplace)"
         elif not marketplace_version:
             status = "comparison unavailable (Marketplace manifest has no version)"
@@ -263,15 +257,20 @@ def check_plugin_snapshots():
             if installed_key is None or marketplace_key is None:
                 status = "comparison unavailable (unsupported version format)"
             elif installed_key == marketplace_key:
-                status = f"up-to-date (Marketplace {marketplace_version})"
+                status = "up-to-date"
             elif installed_key < marketplace_key:
-                status = f"update available (Marketplace {marketplace_version})"
+                status = "update available"
             else:
-                status = (
-                    f"installed version is newer than Marketplace "
-                    f"({marketplace_version})"
-                )
-        print(f"  {name}: {status}")
+                status = "installed version is newer than Marketplace"
+        print(
+            "    {install_type}: {version} - {status}\n"
+            "      {manifest}".format(
+                install_type=plugin["install_type"],
+                version=installed_version or "(version unavailable)",
+                status=status,
+                manifest=plugin["manifest"],
+            )
+        )
 
 
 def _print_verbose_diagnostics():
@@ -676,6 +675,87 @@ def check_neqsim_jar():
         )
 
 
+_NEQSIM_JAR_VERSION = re.compile(r"^neqsim-(\d+(?:\.\d+){1,3})\.jar$", re.IGNORECASE)
+_MCP_JAR_VERSION = re.compile(
+    r"^neqsim-mcp-server-(\d+(?:\.\d+){1,3})-runner\.jar$", re.IGNORECASE
+)
+
+
+def _version_tuple(text):
+    """Return a dotted numeric version as a comparable 3-tuple, or None."""
+    match = re.match(r"^v?(\d+(?:\.\d+){0,3})$", str(text).strip())
+    if not match:
+        return None
+    parts = [int(part) for part in match.group(1).split(".")]
+    return tuple((parts + [0, 0, 0])[:3])
+
+
+def _latest_known_neqsim_version():
+    """Newest NeqSim release recorded on this machine, as ``(version, source)``.
+
+    Uses only local evidence so the check stays offline: the release the MCP
+    launcher resolved (``latest-release.txt``, refreshed daily) and the versions
+    of cached MCP server jars, which are built from NeqSim releases.
+    """
+    cache = os.path.join(os.path.expanduser("~"), ".neqsim", "mcp-server")
+    folders = [cache]
+    if os.environ.get("PLUGIN_DATA"):
+        folders.insert(0, os.environ["PLUGIN_DATA"])
+    candidates = []
+    for folder in folders:
+        marker = os.path.join(folder, "latest-release.txt")
+        try:
+            with open(marker, encoding="utf-8") as handle:
+                parts = handle.read().split()
+            if parts and _version_tuple(parts[0]):
+                candidates.append((parts[0].lstrip("v"), "latest release"))
+        except OSError:
+            pass
+        for jar in glob.glob(os.path.join(folder, "neqsim-mcp-server-*-runner.jar")):
+            match = _MCP_JAR_VERSION.match(os.path.basename(jar))
+            if match:
+                candidates.append((match.group(1), "MCP server jar"))
+    if not candidates:
+        return None
+    return max(candidates, key=lambda item: _version_tuple(item[0]))
+
+
+def _check_jar_is_current(jar_name, upgrade_hint):
+    """Report a NeqSim JAR older than the newest release known on this machine.
+
+    A JAR a minor or major version behind fails the check, because classes and
+    fixes added since then are missing and scripts fail late or return old
+    results. A patch-only difference is a warning, since the pip package can
+    trail a fresh patch release.
+    """
+    match = _NEQSIM_JAR_VERSION.match(os.path.basename(jar_name))
+    latest = _latest_known_neqsim_version()
+    if not match or not latest:
+        return
+    jar_version = _version_tuple(match.group(1))
+    latest_version, source = latest
+    latest_tuple = _version_tuple(latest_version)
+    name = "NeqSim JAR up to date"
+    if jar_version >= latest_tuple:
+        _check(name, True, f"{jar_name} (newest known: {latest_version}, {source})")
+        return
+    message = (
+        f"{jar_name} is older than NeqSim {latest_version} ({source}); "
+        "classes and fixes released since then are missing"
+    )
+    if jar_version[:2] < latest_tuple[:2]:
+        _check(name, False, message, fix_hint=upgrade_hint)
+    else:
+        _warn(name, message, fix_hint=upgrade_hint)
+
+
+def _jar_upgrade_hint():
+    """Command that replaces the packaged NeqSim JAR with the current release."""
+    if os.environ.get("NEQSIM_JAR"):
+        return "Point NEQSIM_JAR at a current neqsim-<version>.jar, or unset it"
+    return f'"{sys.executable}" -m pip install -U neqsim'
+
+
 def check_packaged_jar():
     """Toolkit mode: the NeqSim engine is the JAR inside the pip `neqsim` package."""
     print("\n--- NeqSim engine (packaged JAR) ---")
@@ -703,6 +783,7 @@ def check_packaged_jar():
         return
     jar = jars[-1]
     _check("Packaged NeqSim JAR", True, os.path.basename(jar))
+    _check_jar_is_current(os.path.basename(jar), _jar_upgrade_hint())
     try:
         flash_script = "".join(
             [
@@ -1041,6 +1122,12 @@ def _check_duplicate_runtime_jars(neqsim_init_path):
         )
     elif jars:
         _check("Single NeqSim JAR on runtime classpath", True, jars[0])
+    if jars:
+        _check_jar_is_current(
+            max(jars, key=lambda n: _version_tuple(n[7:-4]) or (0, 0, 0)),
+            _jar_upgrade_hint()
+            + " (source-checkout scripts can instead start through neqsim_init)",
+        )
 
 
 def check_agent_files():
