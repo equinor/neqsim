@@ -15,8 +15,7 @@ import neqsim.util.unit.PressureUnit;
  * @author Even Solbraa
  * @version 1.0
  */
-public class DifferentialPressureTransmitter extends MeasurementDeviceBaseClass
-    implements TransientMeasurementDevice,
+public class DifferentialPressureTransmitter extends MeasurementDeviceBaseClass implements TransientMeasurementDevice,
     TransientStateParticipant<DifferentialPressureTransmitter.DifferentialPressureTransmitterState> {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
@@ -111,8 +110,7 @@ public class DifferentialPressureTransmitter extends MeasurementDeviceBaseClass
       return;
     }
     if (physicalStepIdentifier == null) {
-      throw new IllegalArgumentException(
-          "Differential-pressure-transmitter physical-step identifier must not be null");
+      throw new IllegalArgumentException("Differential-pressure-transmitter physical-step identifier must not be null");
     }
     if (!Double.isFinite(dt) || dt <= 0.0) {
       throw new IllegalArgumentException(
