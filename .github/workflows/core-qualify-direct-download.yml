@@ -17,6 +17,11 @@ on:
       - 'mvnw.cmd'
       - '.github/workflows/publish-create-release-after-merge.yml'
       - '.github/workflows/core-qualify-direct-download.yml'
+  # Temporary exact-head qualification while the distribution PR is conflicted.
+  # This workflow only builds and installs locally; it never publishes a release.
+  push:
+    branches:
+      - fix/reconciled-thin-standalone-distribution
   workflow_dispatch:
 
 permissions:
