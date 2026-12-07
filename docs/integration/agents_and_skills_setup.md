@@ -111,6 +111,11 @@ over base-folder defaults and setup profiles. `--reset-task-root` and
 base or profile defaults. The `/neqsim-setup` prompts present the current paths
 as defaults; accepting a derived default does not save it.
 
+For a non-interactive check without changing folders or settings, run
+`/neqsim-setup --check` in chat. Add `--verbose` for detailed diagnostics.
+If the CLI is unavailable, the check reports the problem rather than installing
+or changing anything.
+
 Optionally point the report generator at your organisation's Word template so every
 generated Word report carries the right styles, fonts, headers, and footers:
 
