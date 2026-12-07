@@ -164,8 +164,12 @@ Never silently fall back if the configured destination cannot be read or written
 
 #### Configurable Document Root (Source Documents for All Tasks)
 
-The document root is the source library for every task, including the default
-`<user-home>/neqsim-agentic-ai/docs`, and **all its subfolders** are in scope.
+The source-document library is optional to use. The resolved document root
+defaults to `<user-home>/neqsim-agentic-ai/docs`, but that conventional folder
+is not created or saved automatically; when no local library is available,
+continue with user-supplied documents and record missing evidence as a data gap.
+When using a document root, that folder and **all its subfolders** are the
+source library for every task.
 `neqsim --set-document-root "PATH"`, `neqsim --show-document-root`,
 `neqsim --reset-document-root`, and `neqsim documents [PATTERN]` search it
 recursively (the dash-less spelling and an unquoted path with spaces both work).
@@ -2261,10 +2265,13 @@ all artifacts under it. Resume existing tasks in place. For external task folder
 set `NEQSIM_PROJECT_ROOT` to the source repository and `NEQSIM_TASK_DIR` to the
 active task when needed. Report destination failures instead of silently falling back.
 
-**Source documents:** by default the source library is
+**Source documents (optional):** the source library defaults to
 `<user-home>/neqsim-agentic-ai/docs`, including all its subfolders. Set or show
 it with `neqsim --set-document-root "PATH"` / `neqsim --show-document-root`;
 reset with `neqsim --reset-document-root` to restore the configured default.
+If no local library is available, proceed with user-supplied documents and log
+missing evidence as a data gap; the conventional default directory is not
+created automatically.
 Precedence: explicit path > `NEQSIM_DOCUMENT_ROOT` > saved document-root
 override > saved base `docs/` > installed setup profile > conventional
 default. Every new task records the resolved value as `inputs.document_root` in
