@@ -5,6 +5,7 @@ import sys
 from typing import Callable, Mapping, Optional
 
 import new_task
+import setup_migration
 
 
 def _expanded(path: str) -> str:
@@ -52,6 +53,7 @@ def configure_folders(
     if output_fn is None:
         output_fn = print
 
+    previous = setup_migration.configured_roots()
     settings = new_task.read_task_defaults()
     old_base_value = settings.get("base_folder")
     if isinstance(old_base_value, str) and old_base_value.strip():
@@ -87,7 +89,10 @@ def configure_folders(
     output_fn(f"  Base folder: {saved_base}")
     output_fn(f"  Tasks folder: {saved_tasks}")
     output_fn(f"  Docs folder: {saved_documents}")
-    return 0
+    return setup_migration.migrate(
+        previous, setup_migration.configured_roots(previous_only=False),
+        input_fn=input_fn, output=output_fn,
+    )
 
 
 def main() -> int:
