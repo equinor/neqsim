@@ -86,7 +86,7 @@ From the repository root, using the repository devtools Python environment:
 
 ```sh
 uv run --project devtools --locked --group optimization-docs python devtools/assess_pr_hv_water_glycols.py --output target/pr-hv-water-fit
-uv run --project devtools --locked --group optimization-docs python -m unittest discover -s devtools -p test_assess_pr_hv_water_glycols.py
+uv run --project devtools --locked --group optimization-docs python -m unittest discover -s devtools/tests -t devtools -p test_assess_pr_hv_water_glycols.py
 ```
 
 The script reads the actual table rows and writes only to an explicit output

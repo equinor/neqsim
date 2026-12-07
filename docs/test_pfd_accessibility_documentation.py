@@ -9,7 +9,7 @@ PROCESS_REPORT = ROOT / "docs/development/PROCESS_STUDY_REPORT.md"
 PROCESS_OVERVIEW = ROOT / "docs/development/PROCESS_OVERVIEW.md"
 REFERENCE_INDEX = ROOT / "docs/REFERENCE_MANUAL_INDEX.md"
 SOURCE = ROOT / "devtools/pfd_diagram.py"
-REGRESSION = ROOT / "devtools/test_pfd_diagram_language.py"
+REGRESSION = ROOT / "devtools/tests/test_pfd_diagram_language.py"
 
 
 def test_canonical_guides_remain_publishable_and_indexed() -> None:

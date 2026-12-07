@@ -190,7 +190,7 @@ projection values or incomplete native output. Each retained residual must be
 finite, non-negative and below its existing numerical limit before computing
 aggregate maxima. This prevents NaN or negative error fields in later rows from
 being hidden by an otherwise valid maximum. Run
-`python3 -m unittest discover -s devtools -p test_audit_huron_vidal_pure_co2.py`
+`python3 -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_pure_co2.py`
 for the valid matrix and 30 first/middle/last-row corruption controls.
 The devtools workflow runs this exact unittest command on both Python 3.11
 and the current Python test job; its explicit pytest lists alone do not include it.

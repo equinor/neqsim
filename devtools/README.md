@@ -89,7 +89,13 @@ Use the test dependency group when running devtools tests:
 
 ```bash
 uv sync --project devtools --locked --group test
-uv run --project devtools --locked --group test python -m pytest devtools/
+uv run --project devtools --locked --group test python -m pytest devtools/tests/
+```
+
+For a single unittest suite, set the discovery root to `devtools` so tests can import the checkout's modules.
+
+```bash
+uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_run_huron_vidal_selected_pair_benchmark.py
 ```
 
 Run Ruff on the Python development tools with the locked lint dependency group:

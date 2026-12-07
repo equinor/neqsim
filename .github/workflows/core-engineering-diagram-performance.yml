@@ -7,7 +7,7 @@ on:
       - ".github/workflows/core-engineering-diagram-performance.yml"
       - "devtools/baselines/engineering_diagram_performance.json"
       - "devtools/validate_engineering_diagram_performance.py"
-      - "devtools/test_validate_engineering_diagram_performance.py"
+      - "devtools/tests/test_validate_engineering_diagram_performance.py"
       - "src/main/java/neqsim/process/engineering/**"
       - "src/main/java/neqsim/process/processmodel/**"
       - "src/test/java/neqsim/process/processmodel/dexpi/**"
@@ -56,7 +56,7 @@ jobs:
           --budget devtools/baselines/engineering_diagram_performance.json
 
       - name: Test evidence validator
-        run: uv run --project devtools --locked --group test python -m unittest devtools.test_validate_engineering_diagram_performance
+        run: uv run --project devtools --locked --group test python -m unittest devtools.tests.test_validate_engineering_diagram_performance
 
       - name: Upload benchmark evidence
         if: always()
