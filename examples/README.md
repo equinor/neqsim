@@ -138,8 +138,8 @@ Have a useful example? Share it with the community:
 - **API Source**: [Current checkout's Java packages](../src/main/java/neqsim/) - Signatures and Javadoc comments matching this repository revision
 
 Engineering task output is created under the resolved task root (by default
-`~/neqsim-agentic-ai/tasks/`), not in this tracked examples catalog. The workflow
-guide explains how to select a different location.
+`<user-home>/neqsim-agentic-ai/tasks/`), not in this tracked examples catalog.
+The workflow guide explains how to select a different location.
 
 ## Getting Help
 
