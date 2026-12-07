@@ -217,13 +217,13 @@ class CompositionAnalyzerPhysicalScanTest extends neqsim.NeqSimTest {
     assertThrows(IllegalArgumentException.class, () -> analyser.sampleTransient(1.0, step("invalid", 2)));
     assertThrows(IllegalStateException.class, () -> analyser.getTransientSample("mole/mole"));
 
-    CompositionAnalyzer missing =
-        new CompositionAnalyzer("AIT-MISSING", createStream("missing component", 0.10), "propane", AnalyzerPhase.OVERALL);
+    CompositionAnalyzer missing = new CompositionAnalyzer("AIT-MISSING", createStream("missing component", 0.10),
+        "propane", AnalyzerPhase.OVERALL);
     missing.setTransientSamplingEnabled(true);
     assertThrows(IllegalStateException.class, () -> missing.sampleTransient(1.0, step("missing", 0)));
 
-    CompositionAnalyzer absentPhase =
-        new CompositionAnalyzer("AIT-LIQUID", createSinglePhaseStream(), "methane", AnalyzerPhase.LIQUID);
+    CompositionAnalyzer absentPhase = new CompositionAnalyzer("AIT-LIQUID", createSinglePhaseStream(), "methane",
+        AnalyzerPhase.LIQUID);
     absentPhase.setTransientSamplingEnabled(true);
     assertThrows(IllegalStateException.class, () -> absentPhase.sampleTransient(1.0, step("phase", 0)));
   }
