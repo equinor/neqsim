@@ -204,10 +204,8 @@ class DifferentialPressureTransmitterPhysicalScanTest extends neqsim.NeqSimTest 
     transmitter.setTransientSamplingEnabled(true);
 
     assertThrows(IllegalArgumentException.class, () -> transmitter.sampleTransient(1.0, null));
-    assertThrows(IllegalArgumentException.class,
-        () -> transmitter.sampleTransient(Double.NaN, step("invalid", 0)));
-    assertThrows(IllegalArgumentException.class,
-        () -> transmitter.sampleTransient(0.0, step("invalid", 1)));
+    assertThrows(IllegalArgumentException.class, () -> transmitter.sampleTransient(Double.NaN, step("invalid", 0)));
+    assertThrows(IllegalArgumentException.class, () -> transmitter.sampleTransient(0.0, step("invalid", 1)));
     assertThrows(IllegalStateException.class, () -> transmitter.getTransientSample("bar"));
   }
 
@@ -218,8 +216,7 @@ class DifferentialPressureTransmitterPhysicalScanTest extends neqsim.NeqSimTest 
    * @param lowPressureBara low-side pressure in bara
    * @return configured transmitter
    */
-  private static DifferentialPressureTransmitter createTransmitter(double highPressureBara,
-      double lowPressureBara) {
+  private static DifferentialPressureTransmitter createTransmitter(double highPressureBara, double lowPressureBara) {
     Stream high = createStream("high-pressure source", highPressureBara);
     Stream low = createStream("low-pressure source", lowPressureBara);
     return new DifferentialPressureTransmitter("PDT-101", high, low);
