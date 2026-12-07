@@ -248,7 +248,10 @@ class BuildPluginTest(unittest.TestCase):
         state = home / ".neqsim" / "plugin-install" / "demo"
         state.mkdir(parents=True)
         (state / "installed_version").write_text(
-            "0.1.0\n{}\n{}".format(os.path.abspath(sys.executable), plugin.resolve()),
+            "0.1.0\n{}\n{}\n{}".format(
+                os.path.normcase(os.path.abspath(sys.executable)), plugin.resolve(),
+                json.loads((plugin / "BUILD_MANIFEST.json").read_text())["content_sha256"],
+            ),
             encoding="utf-8",
         )
         (state / "install.lock").write_text("test", encoding="utf-8")
@@ -1237,7 +1240,7 @@ class HookPluginOnlyTest(unittest.TestCase):
                 self.ns["state"]
                 / "sources"
                 / "1.0.0"
-                / self.ns["source_id"]
+                / self.ns["staging_id"]()
                 / "toolkit"
             ),
         )
@@ -1254,7 +1257,7 @@ class HookPluginOnlyTest(unittest.TestCase):
             self.ns["state"]
             / "sources"
             / "1.0.0"
-            / self.ns["source_id"]
+            / self.ns["staging_id"]()
             / "toolkit.staging-v2"
         )
         attempts = []
@@ -1273,7 +1276,11 @@ class HookPluginOnlyTest(unittest.TestCase):
         self.assertEqual(len(attempts), 3)
         self.assertEqual(
             staged,
-            self.ns["state"] / "sources" / "1.0.0" / self.ns["source_id"] / "toolkit",
+            self.ns["state"]
+            / "sources"
+            / "1.0.0"
+            / self.ns["staging_id"]()
+            / "toolkit",
         )
         self.assertTrue((staged / "setup.py").is_file())
         self.assertEqual(sleep.call_args_list, [mock.call(0.2), mock.call(0.4)])
@@ -1354,7 +1361,7 @@ class HookPluginOnlyTest(unittest.TestCase):
             self.ns["state"]
             / "sources"
             / self.ns["version"]
-            / self.ns["source_id"]
+            / self.ns["staging_id"]()
             / "project.staging"
         )
         _write(legacy / "legacy-editable-install.txt", "keep this path\n")
@@ -1512,7 +1519,30 @@ class HookPluginOnlyTest(unittest.TestCase):
         self._main_output()
         self.ns["spawn_worker"].assert_called_once_with(sys.executable)
 
+    def test_noneditable_release_is_reused_across_hosts(self):
+        roots = [self.root, self.root.parent / "CLI plugin"]
+        for root in roots:
+            _write(root / "BUILD_MANIFEST.json", json.dumps({"content_sha256": "a" * 64}))
+        self.ns["REQUIREMENTS"] = ["${PLUGIN_ROOT}/toolkit"]
+        original_staging_id = self.ns["staging_id"]()
+        self.ns["stamp"].write_text(self.ns["stamp_text"](sys.executable), encoding="utf-8")
+        self.ns["root"] = roots[1]
+        self.assertEqual(original_staging_id, self.ns["staging_id"]())
+        launch_worker = mock.Mock(wraps=self.ns["launch_worker"])
+        self.ns["launch_worker"] = launch_worker
+        self._main_output()
+        self.ns["spawn_worker"].assert_not_called()
+        launch_worker.assert_called_once_with(sys.executable, "--refresh-registry")
+        self.ns["lock"].unlink()
+        self.ns["write_skill_registry"](sys.executable, "ready")
+        self.assertNotEqual(self.ns["stamp_text"](sys.executable), self.ns["stamp_text"]("/another/python"))
+        _write(roots[1] / "BUILD_MANIFEST.json", json.dumps({"content_sha256": "b" * 64}))
+        self.assertNotEqual(original_staging_id, self.ns["staging_id"]())
+        self._main_output()
+        self.ns["spawn_worker"].assert_called_once()
+
     def test_stamp_tracks_editable_plugin_location(self):
+        self.ns["EDITABLE_SELF"] = True
         before = self.ns["stamp_text"](sys.executable)
         self.ns["root"] = self.root.parent / "moved plugin"
         self.assertNotEqual(before, self.ns["stamp_text"](sys.executable))

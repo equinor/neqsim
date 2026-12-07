@@ -482,6 +482,20 @@ public class PumpChart implements PumpChartInterface, java.io.Serializable {
 
   /** {@inheritDoc} */
   @Override
+  public boolean isOutsideReferenceCurve(double flow, double speed) {
+    return referenceCurve != null && speed > 0.0
+        && (flow < minFlow * (speed / referenceSpeed) || flow > maxFlow * (speed / referenceSpeed));
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public boolean isHeadExtrapolated(double flow, double speed) {
+    return referenceCurve != null && referenceCurve.highFlowTangent && speed > 0.0
+        && flow > maxFlow * (speed / referenceSpeed);
+  }
+
+  /** {@inheritDoc} */
+  @Override
   public double getShaftPower(double flow, double speed, double density) {
     return referenceCurve == null ? Double.NaN : referenceCurve.getShaftPower(flow, speed, density);
   }
@@ -510,7 +524,7 @@ public class PumpChart implements PumpChartInterface, java.io.Serializable {
   public double getHead(double flow, double speed) {
     if (referenceCurve != null) {
       double ratio = speed / referenceSpeed;
-      return referenceCurve.head(referenceCurve.referenceFlow(flow, speed)) * ratio * ratio;
+      return referenceCurve.operatingHead(flow, speed) * ratio * ratio;
     }
     double rFlow = flow / speed;
     if (rFlow >= 0.0 && rFlow < minReducedFlow) {
@@ -676,7 +690,11 @@ public class PumpChart implements PumpChartInterface, java.io.Serializable {
     }
     // Also check if efficiency drops too low at high flow
     double efficiency = getEfficiency(flow, speed);
-    if (efficiency < 30.0) { // Less than 30% efficiency
+    if (efficiency < 30.0) {
+      double bestFlow = getBestEfficiencyFlowRate(speed);
+      if (flow <= bestFlow || efficiency >= getEfficiency(bestFlow, speed)) {
+        return false;
+      }
       logger.warn("Very low efficiency ({} %) at flow {} m³/hr indicates stonewall region",
           String.format("%.1f", efficiency), flow);
       return true;
@@ -769,7 +787,7 @@ public class PumpChart implements PumpChartInterface, java.io.Serializable {
     double bepFlow = getBestEfficiencyFlowRate(speed);
     double bepEfficiency = getEfficiency(bepFlow, speed);
 
-    if (efficiency < 0.7 * bepEfficiency) {
+    if (efficiency < 30.0 || efficiency < 0.7 * bepEfficiency) {
       return "LOW_EFFICIENCY";
     }
     if (Math.abs(flow - bepFlow) / bepFlow < 0.2) {

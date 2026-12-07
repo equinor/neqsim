@@ -53,6 +53,21 @@ on:
       - ".github/workflows/publish-create-release-after-merge.yml"
 
 jobs:
+  windows-setup:
+    name: Verify Windows plugin setup and folder migrations
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install pytest
+      - run: >-
+          python -m pytest -q devtools/test_configure_folders.py
+          devtools/test_neqsim_doctor.py::test_module_hint_uses_selected_interpreter
+          devtools/test_neqsim_doctor.py::test_printed_command_runs_selected_virtualenv
+          devtools/test_build_agent_plugin.py::HookPluginOnlyTest::test_noneditable_release_is_reused_across_hosts
+
   devtools-tests:
     name: Run devtools Python tests
     runs-on: ubuntu-latest

@@ -249,3 +249,41 @@ def test_verbose_doctor_reports_settings_and_allowlisted_environment(
 def test_normal_doctor_does_not_print_verbose_details(isolated_doctor, capsys):
     assert doctor.main(["--skip-jar"]) == 0
     assert "Diagnostic details (--verbose)" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("on_path", [True, False])
+@pytest.mark.parametrize("windows", [True, False])
+def test_module_hint_uses_selected_interpreter(monkeypatch, tmp_path, windows, on_path):
+    import shlex
+
+    executable = str(tmp_path / "Sam's Python" / "python3.14.exe")
+    expected = "& '" + executable.replace("'", "''") + "'" if windows else shlex.quote(executable)
+    monkeypatch.setattr(doctor.sys, "executable", executable)
+    monkeypatch.setattr(doctor.sysconfig, "get_path", lambda key: "/selected/scripts")
+    monkeypatch.setattr(doctor.sys, "platform", "win32" if windows else "linux")
+    monkeypatch.setattr(doctor.shutil, "which", lambda name: "/other/neqsim" if on_path else None)
+    monkeypatch.setattr(doctor, "_results", [])
+    doctor.check_cli_on_path()
+    assert expected + " -m neqsim_cli" in doctor._results[-1]["fix_hint"]
+
+
+
+def test_printed_command_runs_selected_virtualenv(monkeypatch, tmp_path):
+    import re
+    import sys
+    import venv
+    from pathlib import Path
+
+    virtualenv = tmp_path / "Sam's Python"
+    venv.EnvBuilder(with_pip=False).create(virtualenv)
+    windows = sys.platform == "win32"
+    executable = virtualenv / ("Scripts/python.exe" if windows else "bin/python")
+    monkeypatch.setattr(doctor.sys, "executable", str(executable))
+    monkeypatch.setattr(doctor.shutil, "which", lambda name: None)
+    monkeypatch.setattr(doctor, "_results", [])
+    doctor.check_cli_on_path()
+    command = re.search(r"`([^`]+ -m neqsim_cli)`", doctor._results[-1]["fix_hint"]).group(1)
+    (tmp_path / "neqsim_cli.py").write_text("import sys; print(sys.executable)")
+    shell = ["powershell.exe", "-NoProfile", "-Command"] if windows else ["/bin/sh", "-c"]
+    output = subprocess.check_output([*shell, command], cwd=tmp_path, text=True)
+    assert Path(output.strip()) == executable

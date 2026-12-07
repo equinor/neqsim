@@ -80,7 +80,6 @@ version = json.loads((root / "plugin.json").read_text(encoding="utf-8")).get(
     "version", ""
 )
 state = Path.home() / ".neqsim" / "plugin-install" / plugin_name
-source_id = hashlib.sha256(str(root.resolve()).encode("utf-8")).hexdigest()[:12]
 stamp = state / "installed_version"
 lock = state / "install.lock"
 log = state / "install.log"
@@ -776,12 +775,30 @@ def copy_source_tree(source, destination, project=False):
         shutil.copy2(windows_long_path(source / filename), str(destination / filename))
 
 
+def source_identity():
+    """Share built releases across hosts, while keeping editable or unverified sources local."""
+    location = str(root.resolve())
+    try:
+        manifest = json.loads((root / "BUILD_MANIFEST.json").read_text(encoding="utf-8"))
+        digest = manifest.get("content_sha256") if isinstance(manifest, dict) else None
+    except (OSError, ValueError):
+        digest = None
+    if isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest):
+        return location + "\n" + digest if EDITABLE_SELF else digest
+    return location
+
+
+def staging_id():
+    """Keep Windows staging paths short while using the same identity as the stamp."""
+    return hashlib.sha256(source_identity().encode("utf-8")).hexdigest()[:12]
+
+
 def staged_source(source, name, project=False):
     """Stage build inputs under a stable, short per-user path on Windows."""
     source = Path(source)
     if not IS_WINDOWS:
         return source
-    destination = state / "sources" / version / source_id / name
+    destination = state / "sources" / version / staging_id() / name
     if destination.is_dir():
         return destination
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -809,8 +826,10 @@ def staged_source(source, name, project=False):
 
 
 def stamp_text(python):
-    """Reinstall after a version, interpreter or editable package location change."""
-    return version + "\n" + os.path.abspath(python) + "\n" + str(root.resolve())
+    """Include the build, version and interpreter that owns the installed packages."""
+    # Virtualenvs can have symlinks to the same base interpreter.
+    executable = os.path.normcase(os.path.abspath(python))
+    return "\n".join((version, executable, source_identity()))
 
 
 def stamp_matches(python):
@@ -1081,7 +1100,7 @@ def skill_packages():
 
 def package_source_root():
     """Use the staged source for package discovery after a Windows installation."""
-    staged = state / "sources" / version / source_id / "project"
+    staged = state / "sources" / version / staging_id() / "project"
     if staged.is_dir():
         return staged
     staging = staged.with_name(staged.name + ".staging-v2")

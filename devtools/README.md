@@ -200,7 +200,10 @@ creates both children and saves only the path explicitly chosen; it clears saved
 task-root/document-root overrides. The setting is shared by all NeqSim clones in
 `<user-home>/.neqsim/task_defaults.json`. `--reset-base-folder` removes the
 saved base and both root overrides without moving or deleting folders; the
-report-template setting is preserved.
+report-template setting is preserved. Interactive setup offers separate moves for
+existing tasks and documents when their roots change. Each move requires
+confirmation. The CLI supports a read-only preview and explicit per-root
+approval (`neqsim setup-migration --help`).
 
 Installed distributions can provide environment-specific defaults through the
 `neqsim.setup_profiles` Python entry-point group. Each entry point is a
