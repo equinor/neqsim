@@ -27,6 +27,11 @@ Sources of truth are the existing repos; nothing is hand-edited in the output.
 Agents are read through ``agent_frontmatter`` and skills are copied verbatim,
 so this script stays a thin packager.
 
+The generated installer publishes per-skill interpreter and readiness records in
+``~/.neqsim/plugin-install/<plugin>/skill-registry.json``. Its ``--skill-python
+[plugin:]skill`` lookup rejects pending, missing and ambiguous runtimes, while
+``--refresh-registry`` verifies an existing installation without repeating pip.
+
 Version gate: ``plugin.json`` ``version`` is read from ``<out>/<plugin>/plugin.json``
 when present. If the content hash changed but the version did not, the build
 fails unless ``--bump {patch,minor,major}`` or ``--set-version X.Y.Z`` is given.

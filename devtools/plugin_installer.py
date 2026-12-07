@@ -47,6 +47,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -82,6 +83,7 @@ state = Path.home() / ".neqsim" / "plugin-install" / plugin_name
 stamp = state / "installed_version"
 lock = state / "install.lock"
 log = state / "install.log"
+registry = state / "skill-registry.json"
 mcp_data = Path(os.environ.get("PLUGIN_DATA") or Path.home() / ".neqsim" / "mcp-server")
 mcp_log = state / "mcp-prefetch.log"
 
@@ -800,7 +802,10 @@ def staged_source(source, name, project=False):
     if destination.is_dir():
         return destination
     destination.parent.mkdir(parents=True, exist_ok=True)
-    staging = destination.with_name(destination.name + ".staging")
+    staging = destination.with_name(destination.name + ".staging-v2")
+    complete = staging / ".neqsim-source-complete"
+    if complete.is_file():
+        return staging
     if staging.exists():
         shutil.rmtree(staging)
     copy_source_tree(source, staging, project=project)
@@ -815,8 +820,9 @@ def staged_source(source, name, project=False):
                         "== staging rename failed after 5 attempts; using completed "
                         "staging tree {}: {}\n".format(staging, exc)
                     )
+                complete.touch()
                 return staging
-            time.sleep(min(0.2 * (2 ** attempt), 1.0))
+            time.sleep(min(0.2 * (2**attempt), 1.0))
 
 
 def stamp_text(python):
@@ -824,6 +830,14 @@ def stamp_text(python):
     # Virtualenvs can have symlinks to the same base interpreter.
     executable = os.path.normcase(os.path.abspath(python))
     return "\n".join((version, executable, source_identity()))
+
+
+def stamp_matches(python):
+    """Read the success stamp once, tolerating concurrent invalidation."""
+    try:
+        return stamp.read_text(encoding="utf-8") == stamp_text(python)
+    except FileNotFoundError:
+        return False
 
 
 def runtime_context(python, ready):
@@ -846,6 +860,21 @@ def runtime_context(python, ready):
         "do not claim the toolkit is ready. Enterprise access still requires the "
         "user's own permissions; never treat installed packages as access grants.".format(
             plugin_name, root, python, "verified" if ready else "pending or failed", log
+        )
+    )
+    script = str(root / "scripts" / "install_skill_packages.py")
+    quoted_script = (
+        "'" + script.replace("'", "''") + "'"
+        if os.name == "nt"
+        else shlex.quote(script)
+    )
+    status += (
+        " Before running a skill's Python, look up its interpreter with `{} {} "
+        "--skill-python <plugin>:<skill-name>` (omit the plugin prefix only when "
+        "unambiguous). Use the returned absolute path, quoted, for every Python "
+        "command; do not assume `python` is on PATH. If lookup fails or setup is "
+        "pending, inspect the reported registry and install log rather than guessing.".format(
+            quoted, quoted_script
         )
     )
     if plugin_name != "neqsim":
@@ -1074,8 +1103,180 @@ def package_source_root():
     staged = state / "sources" / version / staging_id() / "project"
     if staged.is_dir():
         return staged
-    staging = staged.with_name(staged.name + ".staging")
-    return staging if staging.is_dir() else root
+    staging = staged.with_name(staged.name + ".staging-v2")
+    complete = staging / ".neqsim-source-complete"
+    return staging if complete.is_file() else root
+
+
+def skill_package_map(plugin_root=None):
+    """Map shipped skill names to their top-level Python packages."""
+    if plugin_root is None:
+        plugin_root = root
+    skills = {}
+    skills_root = Path(windows_long_path(plugin_root / "skills"))
+    for manifest in skills_root.rglob("SKILL.md"):
+        skill = manifest.parent
+        packages = sorted(p.parent.name for p in (skill / "src").glob("*/__init__.py"))
+        skills[skill.name] = packages
+    return skills
+
+
+def write_skill_registry(python, status, failed_packages=()):
+    """Atomically publish this plugin's local, interpreter-specific skill status."""
+    failed = set(failed_packages)
+    entries = {}
+    for name, packages in skill_package_map().items():
+        entry_status = status
+        if status == "ready" and (
+            failed.intersection(packages)
+            or (not packages and failed.intersection(VERIFY_IMPORTS))
+        ):
+            entry_status = "failed"
+        entries[name] = {
+            "interpreter": os.path.abspath(python) if python else None,
+            "status": entry_status,
+            "packages": packages,
+        }
+    data = {
+        "schema_version": 1,
+        "plugin": plugin_name,
+        "version": version,
+        "plugin_root": str(root.absolute()),
+        "status": status,
+        "skills": entries,
+    }
+    state.mkdir(parents=True, exist_ok=True)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=str(state), delete=False
+        ) as out:
+            temporary = out.name
+            json.dump(data, out, indent=2)
+            out.write("\n")
+        os.replace(temporary, str(registry))
+    finally:
+        if temporary and os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def worker_is_active(path):
+    """Check worker age with one stat, allowing normal concurrent cleanup."""
+    try:
+        return time.time() - path.stat().st_mtime < LOCK_MAX_AGE_S
+    except FileNotFoundError:
+        return False
+
+
+def registry_matches(python):
+    """Whether a completed registry reflects this plugin and interpreter."""
+    try:
+        data = json.loads(registry.read_text(encoding="utf-8"))
+        skills = data["skills"]
+        expected_packages = skill_package_map()
+        return (
+            isinstance(skills, dict)
+            and data["schema_version"] == 1
+            and data["version"] == version
+            and data["plugin"] == plugin_name
+            and data["plugin_root"] == str(root.absolute())
+            and data["status"] == "ready"
+            and set(skills) == set(expected_packages)
+            and all(
+                entry["interpreter"] == os.path.abspath(python)
+                and entry["status"] in ("ready", "failed")
+                and entry["packages"] == expected_packages[name]
+                for name, entry in skills.items()
+            )
+        )
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def lookup_skill_python(query):
+    """Print the verified interpreter for a uniquely identified installed skill."""
+    prefix, separator, name = query.partition(":")
+    plugin = prefix if separator else None
+    name = name if separator else prefix
+    matches = []
+    for path in sorted(state.parent.glob("*/skill-registry.json")):
+        if plugin and path.parent.name != plugin:
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            owner = data["plugin"]
+            if not isinstance(owner, str) or not owner:
+                raise ValueError("invalid plugin name")
+            if owner != path.parent.name:
+                raise ValueError("plugin name does not match registry directory")
+            skills = data["skills"]
+            if not isinstance(skills, dict):
+                raise ValueError("skills must be an object")
+            if name in skills:
+                entry = skills[name]
+                if not isinstance(entry, dict):
+                    raise ValueError("skill entry must be an object")
+                matches.append((data, entry, path))
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            print(
+                "Cannot read skill registry {}: {}".format(path, exc), file=sys.stderr
+            )
+            return 1
+    if not matches:
+        print(
+            "Skill {!r} not found in {}. Run the plugin installer.".format(
+                query, state.parent
+            ),
+            file=sys.stderr,
+        )
+        return 1
+    if len(matches) != 1:
+        print(
+            "Skill {!r} is ambiguous; use plugin:skill ({}).".format(
+                query, ", ".join(item[0]["plugin"] for item in matches)
+            ),
+            file=sys.stderr,
+        )
+        return 1
+    data, entry, path = matches[0]
+    owner = data["plugin"]
+    try:
+        python = entry["interpreter"]
+        plugin_root = Path(data["plugin_root"])
+        manifest = json.loads((plugin_root / "plugin.json").read_text(encoding="utf-8"))
+        packages = skill_package_map(plugin_root)
+        worker_lock = path.parent / "install.lock"
+        busy = worker_is_active(worker_lock)
+        valid = (
+            data["schema_version"] == 1
+            and manifest["name"] == owner
+            and manifest["version"] == data["version"]
+            and not busy
+            and not worker_is_active(path.parent.parent / "pip.lock")
+            and entry["status"] == "ready"
+            and python
+            and name in packages
+            and entry["packages"] == packages[name]
+            and Path(python).is_file()
+            and os.access(python, os.X_OK)
+        )
+    except (OSError, ValueError, KeyError, TypeError):
+        valid = False
+    if not valid:
+        print(
+            "Skill {}:{} cannot be used (status {}, installation busy or stale, "
+            "or interpreter unavailable); see {} and {}.".format(
+                owner,
+                name,
+                entry.get("status", "invalid"),
+                path,
+                path.parent / "install.log",
+            ),
+            file=sys.stderr,
+        )
+        return 1
+    print(python)
+    return 0
 
 
 def import_check(python, out):
@@ -1090,9 +1291,13 @@ def import_check(python, out):
     whose live dependencies are missing: ``IMPORT_OK=<n> IMPORT_FAILED=<m>`` followed
     by one ``FAILED <package> (<error>)`` line per broken import.
     """
-    pkgs = sorted(set(skill_packages()) | set(VERIFY_IMPORTS))
+    # Include current shipped packages even when Windows is using staged sources.
+    current = {
+        package for packages in skill_package_map().values() for package in packages
+    }
+    pkgs = sorted(set(skill_packages()) | current | set(VERIFY_IMPORTS))
     if not pkgs:
-        return True
+        return True, set()
     code = (
         "import importlib, sys\n"
         "bad = []\n"
@@ -1115,16 +1320,23 @@ def import_check(python, out):
         )
     )
     out.flush()
-    return (
-        subprocess.run(
-            [python, "-c", code] + pkgs,
-            stdout=out,
-            stderr=out,
-            check=False,
-            creationflags=NO_WINDOW,
-        ).returncode
-        == 0
+    result = subprocess.run(
+        [python, "-c", code] + pkgs,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        check=False,
+        creationflags=NO_WINDOW,
     )
+    out.write(result.stdout)
+    failed = {
+        line.strip().split()[1]
+        for line in result.stdout.splitlines()
+        if line.strip().startswith("FAILED ")
+    }
+    if result.returncode and not failed:
+        failed = set(pkgs)
+    return result.returncode == 0, failed
 
 
 def acquire_pip_lock(timeout_s=1800):
@@ -1188,8 +1400,7 @@ def wait_for_other_installs(timeout_s=900):
 
 def run_install(python):
     """Foreground worker (called with --run in the detached process)."""
-    state.mkdir(parents=True, exist_ok=True)
-    shared = acquire_pip_lock()
+    shared = None
     released = []
 
     def release():
@@ -1200,6 +1411,16 @@ def run_install(python):
             except OSError:
                 pass
 
+    try:
+        state.mkdir(parents=True, exist_ok=True)
+        shared = acquire_pip_lock()
+    except BaseException:
+        # install_packages has not started, so its finally block cannot clean up.
+        try:
+            lock.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
     try:
         return install_packages(python, release)
     finally:
@@ -1265,6 +1486,8 @@ def _install_packages(python, release):
             for req in install_targets:
                 ok &= pip_install(python, req, out)
         failed_live = install_live_requirements(python, out) if ok else []
+        failed_packages = set()
+        installed = ok
         if ok:
             install_internal_requirements(python, out)
         release()
@@ -1274,31 +1497,56 @@ def _install_packages(python, release):
             except OSError:
                 pass
             wait_for_other_installs()
-            ok = import_check(python, out)
+            ok, failed_packages = import_check(python, out)
         status = "OK" if ok else "FAILED"
         if ok and failed_live:
             status = "OK (skill packages installed; {} live dependencies missing, see above)".format(
                 len(failed_live)
             )
         out.write("== {} {}\n".format(time.strftime("%Y-%m-%d %H:%M:%S"), status))
+    write_skill_registry(python, "ready" if installed else "failed", failed_packages)
     if ok:
         stamp.write_text(stamp_text(python), encoding="utf-8")
         run_warmups(python)
-    elif stamp.exists():
-        stamp.unlink()
+    else:
+        stamp.unlink(missing_ok=True)
     return 0 if ok else 1
 
 
-def spawn_worker(python):
+def launch_worker(python, mode):
+    """Release the readiness lock if the detached worker cannot be started."""
     state.mkdir(parents=True, exist_ok=True)
     lock.write_text(str(os.getpid()), encoding="utf-8")
-    detached(
-        [
-            python,
-            str(Path(__file__).resolve().with_name("install_skill_packages.py")),
-            "--run",
-        ]
-    )
+    try:
+        detached(
+            [
+                python,
+                str(Path(__file__).resolve().with_name("install_skill_packages.py")),
+                mode,
+            ]
+        )
+    except OSError:
+        lock.unlink(missing_ok=True)
+        raise
+
+
+def spawn_worker(python):
+    launch_worker(python, "--run")
+
+
+def refresh_registry(python):
+    """Verify an existing installation without repeating pip installs."""
+    try:
+        lock.write_text("check", encoding="utf-8")
+        wait_for_other_installs()
+        with open(str(log), "a", encoding="utf-8") as out:
+            ok, failed = import_check(python, out)
+        write_skill_registry(python, "ready", failed)
+        if not ok:
+            stamp.unlink(missing_ok=True)
+        return 0 if ok else 1
+    finally:
+        lock.unlink(missing_ok=True)
 
 
 def run_warmups(python):
@@ -1371,9 +1619,25 @@ def java_note_is_new(note):
 
 
 def main():
+    if "--skill-python" in sys.argv:
+        if len(sys.argv) != 3 or sys.argv[1] != "--skill-python":
+            print(
+                "Usage: install_skill_packages.py --skill-python [plugin:]skill",
+                file=sys.stderr,
+            )
+            return 2
+        return lookup_skill_python(sys.argv[2])
     python = pick_python()
     if "--run" in sys.argv:
-        return run_install(python) if python else 1
+        if not python:
+            lock.unlink(missing_ok=True)
+            return 1
+        return run_install(python)
+    if "--refresh-registry" in sys.argv:
+        if not python:
+            lock.unlink(missing_ok=True)
+            return 1
+        return refresh_registry(python)
     mcp_started, java_note = False, None
     if (
         PREFETCH_MCP
@@ -1387,6 +1651,7 @@ def main():
     if java_note:
         messages.append(java_note)
     if python is None:
+        write_skill_registry(None, "failed")
         marker = state / "no_python_notified"
         if not marker.exists():
             state.mkdir(parents=True, exist_ok=True)
@@ -1397,9 +1662,8 @@ def main():
                     plugin_name
                 )
             )
-    elif not (
-        stamp.exists() and stamp.read_text(encoding="utf-8") == stamp_text(python)
-    ) and not (lock.exists() and time.time() - lock.stat().st_mtime < LOCK_MAX_AGE_S):
+    elif not stamp_matches(python) and not worker_is_active(lock):
+        write_skill_registry(python, "pending")
         spawn_worker(python)
         mcp_note = (
             " The NeqSim MCP server jar (~90 MB) is downloading alongside; its tools appear "
@@ -1414,10 +1678,20 @@ def main():
                 plugin_name, version, python, log, mcp_note
             )
         )
+    ready = bool(python and stamp_matches(python))
+    if ready and not registry_matches(python) and not worker_is_active(lock):
+        write_skill_registry(python, "pending")
+        launch_worker(python, "--refresh-registry")
+        messages.append(
+            "NeqSim plugin '{}': verifying the existing skill installation; see {}.".format(
+                plugin_name, log
+            )
+        )
     ready = bool(
-        python
-        and stamp.exists()
-        and stamp.read_text(encoding="utf-8") == stamp_text(python)
+        ready
+        and registry_matches(python)
+        and not worker_is_active(lock)
+        and stamp_matches(python)
     )
     if ready:
         run_warmups(python)

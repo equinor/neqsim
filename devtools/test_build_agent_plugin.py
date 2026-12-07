@@ -272,8 +272,46 @@ class BuildPluginTest(unittest.TestCase):
         )
         output = json.loads(result.stdout)
         self.assertIn(
-            "Python package setup=verified",
+            "Python package setup=pending or failed",
             output["hookSpecificOutput"]["additionalContext"],
+        )
+        # A completed registry and no active worker are both necessary for readiness.
+        (state / "install.lock").unlink()
+        entries = {
+            manifest.parent.name: {
+                "interpreter": os.path.abspath(sys.executable),
+                "status": "ready",
+                "packages": sorted(
+                    p.parent.name
+                    for p in (manifest.parent / "src").glob("*/__init__.py")
+                ),
+            }
+            for manifest in (plugin / "skills").rglob("SKILL.md")
+        }
+        (state / "skill-registry.json").write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "plugin": "demo",
+                    "version": "0.1.0",
+                    "plugin_root": str(plugin.absolute()),
+                    "status": "ready",
+                    "skills": entries,
+                }
+            ),
+            encoding="utf-8",
+        )
+        verified = subprocess.run(
+            [sys.executable, "-S", str(script)],
+            cwd=self.root,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertIn(
+            "Python package setup=verified",
+            json.loads(verified.stdout)["hookSpecificOutput"]["additionalContext"],
         )
         inspect = (
             "import json, runpy, sys; "
@@ -1101,18 +1139,20 @@ class HookPluginOnlyTest(unittest.TestCase):
         )
         self.ns = {"__file__": str(self.root / "scripts" / "install_skill_packages.py")}
         exec(src.replace("sys.exit(main())", ""), self.ns)
-        state = self.root / "state"
-        state.mkdir()
+        state = self.root / "state" / "neqsim"
+        state.mkdir(parents=True)
         for name, filename in (
             ("state", ""),
             ("stamp", "installed_version"),
             ("lock", "install.lock"),
             ("log", "install.log"),
+            ("registry", "skill-registry.json"),
         ):
             self.ns[name] = state / filename
         self.ns["pick_python"] = lambda: sys.executable
         self.ns["spawn_worker"] = mock.Mock()
         self.ns["java_note_is_new"] = lambda note: False
+        self.ns["detached"] = mock.Mock()
 
     def tearDown(self):
         self.env.stop()
@@ -1218,7 +1258,7 @@ class HookPluginOnlyTest(unittest.TestCase):
             / "sources"
             / "1.0.0"
             / self.ns["staging_id"]()
-            / "toolkit.staging"
+            / "toolkit.staging-v2"
         )
         attempts = []
 
@@ -1256,7 +1296,7 @@ class HookPluginOnlyTest(unittest.TestCase):
         self.ns["pip_install"] = mock.Mock(return_value=True)
         self.ns["install_live_requirements"] = mock.Mock(return_value=[])
         self.ns["install_internal_requirements"] = mock.Mock()
-        self.ns["import_check"] = mock.Mock(return_value=True)
+        self.ns["import_check"] = mock.Mock(return_value=(True, set()))
         self.ns["wait_for_other_installs"] = mock.Mock()
         self.ns["run_warmups"] = mock.Mock()
 
@@ -1267,8 +1307,9 @@ class HookPluginOnlyTest(unittest.TestCase):
 
         staged = Path(self.ns["pip_install"].call_args.args[1])
         self.assertEqual(result, 0)
-        self.assertEqual(staged.name, "toolkit.staging")
+        self.assertEqual(staged.name, "toolkit.staging-v2")
         self.assertTrue((staged / "setup.py").is_file())
+        self.assertTrue((staged / ".neqsim-source-complete").is_file())
         self.assertTrue(staged.is_dir())
         self.assertTrue(self.ns["stamp"].is_file())
         sleep.assert_called_with(1.0)
@@ -1296,9 +1337,65 @@ class HookPluginOnlyTest(unittest.TestCase):
         ), mock.patch.object(self.ns["time"], "sleep"):
             staged = self.ns["staged_source"](source, "project", project=True)
 
-        self.assertEqual(staged.name, "project.staging")
+        self.assertEqual(staged.name, "project.staging-v2")
+        self.assertTrue((staged / ".neqsim-source-complete").is_file())
         self.assertEqual(self.ns["package_source_root"](), staged)
         self.assertEqual(self.ns["skill_packages"](), ["sample_package"])
+
+    def test_windows_project_fallback_survives_retry_after_pip_failure(self):
+        source = self.root / "source"
+        for name, contents in (
+            ("setup.py", "from setuptools import setup\n"),
+            ("pyproject.toml", "[build-system]\n"),
+            ("README.md", "staging test\n"),
+            ("skills/sample/SKILL.md", "test skill\n"),
+            ("skills/sample/src/sample_package/__init__.py", ""),
+        ):
+            _write(source / name, contents)
+        self.ns["IS_WINDOWS"] = True
+        self.ns["windows_long_path"] = lambda path, is_windows=None: os.fspath(path)
+        self.ns["root"] = source
+        self.ns["EDITABLE_SELF"] = True
+        self.ns["REQUIREMENTS"] = []
+        legacy = (
+            self.ns["state"]
+            / "sources"
+            / self.ns["version"]
+            / self.ns["staging_id"]()
+            / "project.staging"
+        )
+        _write(legacy / "legacy-editable-install.txt", "keep this path\n")
+        self.assertEqual(self.ns["package_source_root"](), source)
+
+        with mock.patch.object(
+            Path, "rename", side_effect=PermissionError(5, "Access is denied")
+        ), mock.patch.object(self.ns["time"], "sleep"):
+            fallback = self.ns["staged_source"](source, "project", project=True)
+
+        marker = fallback / ".neqsim-source-complete"
+        self.assertEqual(fallback.name, "project.staging-v2")
+        self.assertTrue(marker.is_file())
+
+        rename = mock.Mock()
+        with mock.patch.object(Path, "rename", rename), mock.patch.object(
+            self.ns["subprocess"],
+            "run",
+            return_value=SimpleNamespace(returncode=1),
+        ) as pip_run:
+            result = self.ns["install_packages"](sys.executable)
+
+        self.assertEqual(result, 1)
+        self.assertEqual(
+            Path(pip_run.call_args.args[0][5]),
+            fallback,
+        )
+        rename.assert_not_called()
+        self.assertTrue(fallback.is_dir())
+        self.assertTrue(marker.is_file())
+        self.assertEqual(
+            (legacy / "legacy-editable-install.txt").read_text(encoding="utf-8"),
+            "keep this path\n",
+        )
 
     def test_windows_core_staging_failure_cleans_up(self):
         self.ns["IS_WINDOWS"] = True
@@ -1393,7 +1490,10 @@ class HookPluginOnlyTest(unittest.TestCase):
     def test_import_check_executes_and_reports_failure(self):
         self.ns["VERIFY_IMPORTS"] = ["json", "_neqsim_test_nonexistent_package_"]
         with self.ns["log"].open("w", encoding="utf-8") as out:
-            self.assertFalse(self.ns["import_check"](sys.executable, out))
+            self.assertEqual(
+                self.ns["import_check"](sys.executable, out),
+                (False, {"_neqsim_test_nonexistent_package_"}),
+            )
         text = self.ns["log"].read_text(encoding="utf-8")
         self.assertIn("IMPORT_OK=1 IMPORT_FAILED=1", text)
         self.assertIn("FAILED _neqsim_test_nonexistent_package_", text)
@@ -1428,8 +1528,13 @@ class HookPluginOnlyTest(unittest.TestCase):
         self.ns["stamp"].write_text(self.ns["stamp_text"](sys.executable), encoding="utf-8")
         self.ns["root"] = roots[1]
         self.assertEqual(original_staging_id, self.ns["staging_id"]())
+        launch_worker = mock.Mock(wraps=self.ns["launch_worker"])
+        self.ns["launch_worker"] = launch_worker
         self._main_output()
         self.ns["spawn_worker"].assert_not_called()
+        launch_worker.assert_called_once_with(sys.executable, "--refresh-registry")
+        self.ns["lock"].unlink()
+        self.ns["write_skill_registry"](sys.executable, "ready")
         self.assertNotEqual(self.ns["stamp_text"](sys.executable), self.ns["stamp_text"]("/another/python"))
         _write(roots[1] / "BUILD_MANIFEST.json", json.dumps({"content_sha256": "b" * 64}))
         self.assertNotEqual(original_staging_id, self.ns["staging_id"]())
@@ -1443,6 +1548,7 @@ class HookPluginOnlyTest(unittest.TestCase):
         self.assertNotEqual(before, self.ns["stamp_text"](sys.executable))
 
     def test_ready_session_always_supplies_plugin_only_context(self):
+        self.ns["write_skill_registry"](sys.executable, "ready")
         self.ns["stamp"].write_text(
             self.ns["stamp_text"](sys.executable), encoding="utf-8"
         )
@@ -1498,13 +1604,394 @@ class HookPluginOnlyTest(unittest.TestCase):
     def test_core_import_check_resolves_hidden_java(self):
         self.ns["VERIFY_IMPORTS"] = ["neqsim"]
         with mock.patch.object(
-            self.ns["subprocess"], "run", return_value=SimpleNamespace(returncode=0)
+            self.ns["subprocess"],
+            "run",
+            return_value=SimpleNamespace(
+                returncode=0, stdout="IMPORT_OK=1 IMPORT_FAILED=0\n"
+            ),
         ) as run:
-            self.assertTrue(self.ns["import_check"](sys.executable, io.StringIO()))
+            self.assertEqual(
+                self.ns["import_check"](sys.executable, io.StringIO()), (True, set())
+            )
         code = run.call_args.args[0][2]
         self.assertLess(
             code.index("ensure_java_home()"), code.index("importlib.import_module")
         )
+
+    def test_worker_lock_cleanup_during_readiness_check(self):
+        worker = mock.Mock()
+        worker.stat.side_effect = FileNotFoundError("worker finished")
+        self.assertFalse(self.ns["worker_is_active"](worker))
+        worker.stat.assert_called_once_with()
+        worker.exists.assert_not_called()
+
+        worker.stat.side_effect = None
+        with mock.patch.object(self.ns["time"], "time", return_value=10000):
+            worker.stat.return_value = SimpleNamespace(st_mtime=9999)
+            self.assertTrue(self.ns["worker_is_active"](worker))
+            worker.stat.return_value = SimpleNamespace(
+                st_mtime=10000 - self.ns["LOCK_MAX_AGE_S"]
+            )
+            self.assertFalse(self.ns["worker_is_active"](worker))
+
+    def test_success_stamp_removed_during_readiness_check(self):
+        stamp = mock.Mock()
+        stamp.read_text.side_effect = FileNotFoundError("worker invalidated stamp")
+        with mock.patch.dict(self.ns, {"stamp": stamp}):
+            self.assertFalse(self.ns["stamp_matches"](sys.executable))
+            stamp.read_text.assert_called_once_with(encoding="utf-8")
+            stamp.exists.assert_not_called()
+            stamp.read_text.side_effect = None
+            stamp.read_text.return_value = self.ns["stamp_text"](sys.executable)
+            self.assertTrue(self.ns["stamp_matches"](sys.executable))
+            stamp.read_text.return_value = "stale"
+            self.assertFalse(self.ns["stamp_matches"](sys.executable))
+
+    def test_worker_cleanup_does_not_remove_a_successor_lock(self):
+        original = self.ns["install_packages"]
+
+        def install_then_new_worker(python, release):
+            result = original(python, release)
+            self.ns["lock"].write_text("successor", encoding="utf-8")
+            return result
+
+        self.ns["lock"].write_text("first worker", encoding="utf-8")
+        self.ns["install_packages"] = install_then_new_worker
+        self.assertEqual(self.ns["run_install"](sys.executable), 0)
+        self.assertEqual(self.ns["lock"].read_text(encoding="utf-8"), "successor")
+
+    def test_detached_worker_without_python_releases_lock(self):
+        self.ns["pick_python"] = lambda: None
+        for mode in ("--run", "--refresh-registry"):
+            with self.subTest(mode=mode):
+                self.ns["lock"].write_text("worker", encoding="utf-8")
+                with mock.patch.object(
+                    sys, "argv", ["install_skill_packages.py", mode]
+                ):
+                    self.assertEqual(self.ns["main"](), 1)
+                self.assertFalse(self.ns["lock"].exists())
+
+    def test_worker_launch_failure_does_not_block_retry(self):
+        for mode in ("--run", "--refresh-registry"):
+            with self.subTest(mode=mode):
+                self.ns["detached"].side_effect = OSError("launch failed")
+                with self.assertRaisesRegex(OSError, "launch failed"):
+                    self.ns["launch_worker"](sys.executable, mode)
+                self.assertFalse(self.ns["lock"].exists())
+                self.ns["detached"].side_effect = None
+                self.ns["launch_worker"](sys.executable, mode)
+                self.assertTrue(self.ns["lock"].exists())
+                self.ns["detached"].assert_called_with(
+                    [sys.executable, str(Path(self.ns["__file__"]).resolve()), mode]
+                )
+                self.ns["lock"].unlink()
+
+    def test_registry_refresh_launch_failure_allows_next_session(self):
+        self.ns["stamp"].write_text(
+            self.ns["stamp_text"](sys.executable), encoding="utf-8"
+        )
+        self.ns["detached"].side_effect = OSError("launch failed")
+        with self.assertRaisesRegex(OSError, "launch failed"):
+            self._main_output()
+        self.assertFalse(self.ns["lock"].exists())
+        self.ns["detached"].side_effect = None
+        result = self._main_output()
+        self.assertIn(
+            "setup=pending or failed", result["hookSpecificOutput"]["additionalContext"]
+        )
+        self.ns["detached"].assert_called_with(
+            [
+                sys.executable,
+                str(Path(self.ns["__file__"]).resolve()),
+                "--refresh-registry",
+            ]
+        )
+
+    def test_pip_lock_acquisition_failure_releases_worker_lock(self):
+        self.ns["lock"].write_text("1234", encoding="utf-8")
+        with mock.patch.dict(
+            self.ns,
+            {
+                "acquire_pip_lock": mock.Mock(
+                    side_effect=OSError("pip lock unavailable")
+                )
+            },
+        ):
+            with self.assertRaisesRegex(OSError, "pip lock unavailable"):
+                self.ns["run_install"](sys.executable)
+        self.assertFalse(self.ns["lock"].exists())
+        self.assertFalse(self.ns["stamp"].exists())
+        self.assertEqual(self.ns["run_install"](sys.executable), 0)
+        self.assertTrue(self.ns["stamp"].exists())
+
+    def test_registry_publication_failure_releases_worker_lock(self):
+        self.ns["lock"].write_text("1234", encoding="utf-8")
+        with mock.patch.dict(
+            self.ns,
+            {
+                "write_skill_registry": mock.Mock(
+                    side_effect=OSError("registry unavailable")
+                )
+            },
+        ):
+            with self.assertRaisesRegex(OSError, "registry unavailable"):
+                self.ns["run_install"](sys.executable)
+        self.assertFalse(self.ns["lock"].exists())
+        self.assertFalse((self.ns["state"].parent / "pip.lock").exists())
+        self.assertFalse(self.ns["stamp"].exists())
+        self.assertEqual(self.ns["run_install"](sys.executable), 0)
+        self.assertTrue(self.ns["stamp"].exists())
+
+    def test_registry_maps_flat_and_nested_skills_and_failed_imports(self):
+        _write(self.root / "skills" / "alpha" / "SKILL.md", "alpha")
+        _write(self.root / "skills" / "alpha" / "src" / "alpha" / "__init__.py", "")
+        _write(self.root / "skills" / "category" / "beta" / "SKILL.md", "beta")
+        _write(
+            self.root / "skills" / "category" / "beta" / "src" / "beta" / "__init__.py",
+            "",
+        )
+        _write(self.root / "skills" / "guide" / "SKILL.md", "guide")
+        self.ns["write_skill_registry"](sys.executable, "ready", {"beta"})
+        data = json.loads(self.ns["registry"].read_text(encoding="utf-8"))
+        self.assertEqual(data["plugin_root"], str(self.root))
+        self.assertEqual(data["skills"]["alpha"]["status"], "ready")
+        self.assertEqual(data["skills"]["alpha"]["interpreter"], sys.executable)
+        self.assertEqual(data["skills"]["beta"]["status"], "failed")
+        self.assertEqual(data["skills"]["beta"]["packages"], ["beta"])
+        self.assertEqual(data["skills"]["guide"]["status"], "ready")
+        self.ns["write_skill_registry"](None, "failed")
+        failed = json.loads(self.ns["registry"].read_text(encoding="utf-8"))
+        self.assertIsNone(failed["skills"]["alpha"]["interpreter"])
+        self.assertEqual(failed["skills"]["alpha"]["status"], "failed")
+
+    def test_skill_lookup_requires_unique_ready_existing_runtime(self):
+        _write(self.root / "skills" / "alpha" / "SKILL.md", "alpha")
+        self.ns["write_skill_registry"](sys.executable, "ready")
+        lookup = self.ns["lookup_skill_python"]
+        with mock.patch("sys.stdout", new_callable=io.StringIO) as output:
+            self.assertEqual(lookup("neqsim:alpha"), 0)
+        self.assertEqual(output.getvalue().strip(), sys.executable)
+        sibling = self.ns["state"].parent / "sibling" / "skill-registry.json"
+        data = json.loads(self.ns["registry"].read_text(encoding="utf-8"))
+        data["plugin"] = "sibling"
+        _write(sibling, json.dumps(data))
+        with mock.patch("sys.stderr", new_callable=io.StringIO) as errors:
+            self.assertEqual(lookup("alpha"), 1)
+            self.assertIn("ambiguous", errors.getvalue())
+        with mock.patch("sys.stdout", new_callable=io.StringIO):
+            self.assertEqual(lookup("neqsim:alpha"), 0)
+        for interpreter, status in (
+            (sys.executable, "pending"),
+            (str(self.root / "missing-python"), "ready"),
+        ):
+            with self.subTest(interpreter=interpreter, status=status):
+                self.ns["write_skill_registry"](interpreter, status)
+                with mock.patch("sys.stderr", new_callable=io.StringIO) as errors:
+                    self.assertEqual(lookup("neqsim:alpha"), 1)
+                self.assertIn("install.log", errors.getvalue())
+
+    def test_qualified_lookup_ignores_malformed_sibling_registry(self):
+        _write(self.root / "skills" / "guide" / "SKILL.md", "guide")
+        self.ns["write_skill_registry"](sys.executable, "ready")
+        sibling = self.ns["state"].parent / "broken" / "skill-registry.json"
+        _write(sibling, "{broken")
+        with mock.patch("sys.stdout", new_callable=io.StringIO) as output:
+            self.assertEqual(self.ns["lookup_skill_python"]("neqsim:guide"), 0)
+        self.assertEqual(output.getvalue().strip(), sys.executable)
+        with mock.patch("sys.stderr", new_callable=io.StringIO) as errors:
+            self.assertEqual(self.ns["lookup_skill_python"]("broken:guide"), 1)
+        self.assertIn("Cannot read skill registry", errors.getvalue())
+
+    def test_lookup_and_readiness_reject_malformed_registry_shapes(self):
+        _write(self.root / "skills" / "guide" / "SKILL.md", "guide")
+        self.ns["write_skill_registry"](sys.executable, "ready")
+        registry = self.ns["registry"]
+        original = json.loads(registry.read_text(encoding="utf-8"))
+        for skills in (
+            ["guide"],
+            None,
+            {"guide": []},
+            {"guide": "invalid"},
+            {"guide": None},
+        ):
+            with self.subTest(skills=skills):
+                _write(registry, json.dumps(dict(original, skills=skills)))
+                with mock.patch("sys.stderr", new_callable=io.StringIO) as errors:
+                    self.assertEqual(self.ns["lookup_skill_python"]("neqsim:guide"), 1)
+                self.assertIn("Cannot read skill registry", errors.getvalue())
+                self.assertFalse(self.ns["registry_matches"](sys.executable))
+
+    def test_unqualified_lookup_rejects_malformed_plugin_identity(self):
+        _write(self.root / "skills" / "guide" / "SKILL.md", "guide")
+        self.ns["write_skill_registry"](sys.executable, "ready")
+        registry = self.ns["registry"]
+        original = json.loads(registry.read_text(encoding="utf-8"))
+        for owner in (None, [], "", "different-plugin"):
+            with self.subTest(owner=owner):
+                _write(registry, json.dumps(dict(original, plugin=owner)))
+                self.assertFalse(self.ns["registry_matches"](sys.executable))
+                for query in ("guide", "neqsim:guide"):
+                    with mock.patch("sys.stderr", new_callable=io.StringIO) as errors:
+                        self.assertEqual(self.ns["lookup_skill_python"](query), 1)
+                    self.assertIn("Cannot read skill registry", errors.getvalue())
+        _write(registry, json.dumps(original))
+        self.assertTrue(self.ns["registry_matches"](sys.executable))
+
+    def test_registry_readiness_requires_current_skill_package_inventory(self):
+        _write(self.root / "skills" / "guide" / "SKILL.md", "guide")
+        self.ns["write_skill_registry"](sys.executable, "ready")
+        matches = self.ns["registry_matches"]
+        self.assertTrue(matches(sys.executable))
+        _write(self.root / "skills" / "guide" / "src" / "added" / "__init__.py", "")
+        self.assertFalse(matches(sys.executable))
+        self.ns["write_skill_registry"](sys.executable, "ready")
+        self.assertTrue(matches(sys.executable))
+        registry = self.ns["registry"]
+        data = json.loads(registry.read_text(encoding="utf-8"))
+        del data["skills"]["guide"]["packages"]
+        _write(registry, json.dumps(data))
+        self.assertFalse(matches(sys.executable))
+
+    def test_skill_lookup_checks_selected_plugin_package_inventory(self):
+        _write(self.root / "skills" / "guide" / "SKILL.md", "guide")
+        self.ns["write_skill_registry"](sys.executable, "ready")
+        sibling_root = self.root / "sibling"
+        _write(sibling_root / "plugin.json", '{"name":"sibling","version":"1.0.0"}')
+        _write(sibling_root / "skills" / "category" / "guide" / "SKILL.md", "guide")
+        registry = self.ns["state"].parent / "sibling" / "skill-registry.json"
+        data = json.loads(self.ns["registry"].read_text(encoding="utf-8"))
+        data.update(plugin="sibling", plugin_root=str(sibling_root), version="1.0.0")
+        _write(registry, json.dumps(data))
+        lookup = self.ns["lookup_skill_python"]
+        with mock.patch("sys.stdout", new_callable=io.StringIO):
+            self.assertEqual(lookup("sibling:guide"), 0)
+        _write(
+            sibling_root
+            / "skills"
+            / "category"
+            / "guide"
+            / "src"
+            / "added"
+            / "__init__.py",
+            "",
+        )
+        with mock.patch("sys.stderr", new_callable=io.StringIO) as errors:
+            self.assertEqual(lookup("sibling:guide"), 1)
+        self.assertIn("busy or stale", errors.getvalue())
+        with mock.patch("sys.stdout", new_callable=io.StringIO):
+            self.assertEqual(lookup("neqsim:guide"), 0)
+        data["skills"]["guide"]["packages"] = ["added"]
+        _write(registry, json.dumps(data))
+        with mock.patch("sys.stdout", new_callable=io.StringIO):
+            self.assertEqual(lookup("sibling:guide"), 0)
+        (sibling_root / "skills" / "category" / "guide" / "SKILL.md").unlink()
+        with mock.patch("sys.stderr", new_callable=io.StringIO):
+            self.assertEqual(lookup("sibling:guide"), 1)
+
+    def test_existing_install_refreshes_registry_without_pip(self):
+        _write(self.root / "skills" / "guide" / "SKILL.md", "guide")
+        self.ns["stamp"].write_text(
+            self.ns["stamp_text"](sys.executable), encoding="utf-8"
+        )
+        self.ns["run_warmups"] = mock.Mock()
+        result = self._main_output()
+        self.assertIn(
+            "setup=pending or failed", result["hookSpecificOutput"]["additionalContext"]
+        )
+        self.ns["run_warmups"].assert_not_called()
+        data = json.loads(self.ns["registry"].read_text(encoding="utf-8"))
+        self.assertEqual(data["skills"]["guide"]["status"], "pending")
+        self.ns["detached"].assert_called_once_with(
+            [
+                sys.executable,
+                str(Path(self.ns["__file__"]).resolve()),
+                "--refresh-registry",
+            ]
+        )
+        result = self._main_output()
+        self.assertIn(
+            "setup=pending or failed", result["hookSpecificOutput"]["additionalContext"]
+        )
+        self.ns["run_warmups"].assert_not_called()
+        self.ns["detached"].assert_called_once()
+        with mock.patch.object(
+            self.ns["subprocess"], "run", wraps=subprocess.run
+        ) as run:
+            self.assertEqual(self.ns["refresh_registry"](sys.executable), 0)
+        self.assertEqual(run.call_args.args[0][1], "-c")
+        data = json.loads(self.ns["registry"].read_text(encoding="utf-8"))
+        self.assertEqual(data["skills"]["guide"]["status"], "ready")
+        self.assertFalse(self.ns["lock"].exists())
+        result = self._main_output()
+        self.assertIn(
+            "setup=verified", result["hookSpecificOutput"]["additionalContext"]
+        )
+        self.ns["run_warmups"].assert_called_once_with(sys.executable)
+        self.ns["detached"].assert_called_once()
+
+    def test_skill_lookup_rejects_busy_and_outdated_registry(self):
+        _write(self.root / "skills" / "guide" / "SKILL.md", "guide")
+        self.ns["write_skill_registry"](sys.executable, "ready")
+        self.ns["lock"].write_text("worker", encoding="utf-8")
+        with mock.patch("sys.stderr", new_callable=io.StringIO) as errors:
+            self.assertEqual(self.ns["lookup_skill_python"]("neqsim:guide"), 1)
+            self.assertIn("busy or stale", errors.getvalue())
+        self.ns["lock"].unlink()
+        _write(self.root / "plugin.json", '{"name":"neqsim","version":"2.0.0"}')
+        with mock.patch("sys.stderr", new_callable=io.StringIO) as errors:
+            self.assertEqual(self.ns["lookup_skill_python"]("neqsim:guide"), 1)
+            self.assertIn("busy or stale", errors.getvalue())
+
+    def test_skill_lookup_rejects_active_shared_pip_lock(self):
+        _write(self.root / "skills" / "guide" / "SKILL.md", "guide")
+        self.ns["write_skill_registry"](sys.executable, "ready")
+        pip_lock = self.ns["state"].parent / "pip.lock"
+        pip_lock.write_text("installer", encoding="utf-8")
+        with mock.patch("sys.stderr", new_callable=io.StringIO) as errors:
+            self.assertEqual(self.ns["lookup_skill_python"]("neqsim:guide"), 1)
+        self.assertIn("busy or stale", errors.getvalue())
+
+        pip_lock.unlink()
+        with mock.patch("sys.stdout", new_callable=io.StringIO) as output:
+            self.assertEqual(self.ns["lookup_skill_python"]("neqsim:guide"), 0)
+        self.assertEqual(output.getvalue().strip(), sys.executable)
+
+    def test_stamp_distinguishes_venv_symlink_from_base_python(self):
+        executable = self.root / "venv-python"
+        try:
+            executable.symlink_to(sys.executable)
+        except OSError:
+            self.skipTest("symlinks are unavailable")
+        self.assertEqual(
+            self.ns["stamp_text"](str(executable)).splitlines()[1], str(executable)
+        )
+
+    def test_failed_registry_refresh_invalidates_stamp_and_reports_failure(self):
+        _write(self.root / "skills" / "guide" / "SKILL.md", "guide")
+        self.ns["VERIFY_IMPORTS"] = ["_neqsim_test_nonexistent_package_"]
+        self.ns["stamp"].write_text("old success", encoding="utf-8")
+        self.ns["lock"].write_text("123", encoding="utf-8")
+        self.assertEqual(self.ns["refresh_registry"](sys.executable), 1)
+        data = json.loads(self.ns["registry"].read_text(encoding="utf-8"))
+        self.assertEqual(data["skills"]["guide"]["status"], "failed")
+        self.assertFalse(self.ns["stamp"].exists())
+        self.assertFalse(self.ns["lock"].exists())
+
+    def test_skill_lookup_cli_does_not_trigger_install_or_python_discovery(self):
+        _write(self.root / "skills" / "guide" / "SKILL.md", "guide")
+        self.ns["write_skill_registry"](sys.executable, "ready")
+        self.ns["pick_python"] = mock.Mock(side_effect=AssertionError("not needed"))
+        with mock.patch.object(
+            sys, "argv", ["install_skill_packages.py", "--skill-python", "neqsim:guide"]
+        ), mock.patch("sys.stdout", new_callable=io.StringIO) as output:
+            self.assertEqual(self.ns["main"](), 0)
+        self.assertEqual(output.getvalue().strip(), sys.executable)
+        self.ns["spawn_worker"].assert_not_called()
+        with mock.patch.object(
+            sys, "argv", ["install_skill_packages.py", "--skill-python"]
+        ), mock.patch("sys.stderr", new_callable=io.StringIO) as errors:
+            self.assertEqual(self.ns["main"](), 2)
+        self.assertIn("Usage:", errors.getvalue())
 
 
 class LocalizeCommandsTest(unittest.TestCase):
