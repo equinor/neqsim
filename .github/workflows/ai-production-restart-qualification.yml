@@ -7,8 +7,42 @@ on:
         description: Run the experimental signed-face complementarity control
         type: boolean
         default: false
+  # Temporary exact-head scientific qualification while the modular PR is conflicted.
+  # Remove this branch-specific trigger when the merge ref is available again.
+  push:
+    branches:
+      - 'agents/multi-pom-extraction-architecture-setup'
+    paths:
+      - 'pom.xml'
+      - 'pomJava8.xml'
+      - 'pom-core.xml'
+      - 'pom-coreJava8.xml'
+      - 'neqsim-agentic/pom*.xml'
+      - 'neqsim-distribution/pom*.xml'
+      - 'neqsim-mcp-server/pom*.xml'
+      - '.mvn/**'
+      - 'mvnw'
+      - 'mvnw.cmd'
+      - 'devtools/pyproject.toml'
+      - 'devtools/uv.lock'
+      - 'examples/production-decision/**'
+      - 'src/main/java/neqsim/process/equipment/pipeline/**'
+      - 'src/test/java/neqsim/process/equipment/pipeline/**'
+      - '.github/workflows/ai-production-restart-qualification.yml'
   pull_request:
     paths:
+      - 'pom.xml'
+      - 'pomJava8.xml'
+      - 'pom-core.xml'
+      - 'pom-coreJava8.xml'
+      - 'neqsim-agentic/pom*.xml'
+      - 'neqsim-distribution/pom*.xml'
+      - 'neqsim-mcp-server/pom*.xml'
+      - '.mvn/**'
+      - 'mvnw'
+      - 'mvnw.cmd'
+      - 'devtools/pyproject.toml'
+      - 'devtools/uv.lock'
       - 'examples/production-decision/**'
       - 'src/main/java/neqsim/process/equipment/pipeline/TwoFluidPipe.java'
       - 'src/main/java/neqsim/process/equipment/pipeline/CompositionalLinePackPipe.java'
