@@ -278,6 +278,49 @@ class TPmultiflashTest {
   }
 
   /**
+   * Checks the fully specified 180 K sour-gas reproducer from #5567 against the closed ordinary GERG split.
+   */
+  @Test
+  void gergSourNaturalGasMultiphaseCheckPreservesEquilibrium() {
+    SystemInterface feed = new SystemGERG2008Eos(180.0, 3.0);
+    feed.addComponent("H2S", 0.10);
+    feed.addComponent("CO2", 0.05);
+    feed.addComponent("ethane", 0.03);
+    feed.addComponent("methane", 0.80);
+    feed.addComponent("nitrogen", 0.02);
+    feed.setMixingRule("classic");
+
+    SystemInterface ordinary = feed.clone();
+    ordinary.setMultiPhaseCheck(false);
+    new ThermodynamicOperations(ordinary).TPflash();
+    assertEquals(2, ordinary.getNumberOfPhases());
+    assertFlashClosure(ordinary, "ordinary sour natural gas");
+    assertEquals(0.936197, ordinary.getPhase(PhaseType.GAS).getBeta(), 5.0e-6, "REFPROP 10 from #5567");
+
+    for (boolean enhanced : new boolean[] {false, true}) {
+      SystemInterface multi = feed.clone();
+      multi.setMultiPhaseCheck(true);
+      multi.setEnhancedMultiPhaseCheck(enhanced);
+      ThermodynamicOperations operations = new ThermodynamicOperations(multi);
+      for (int pass = 0; pass < 2; pass++) {
+        operations.TPflash();
+        assertEquals(2, multi.getNumberOfPhases());
+        assertFlashClosure(multi, "sour natural gas as returned");
+        multi.init(3);
+        assertFlashClosure(multi, "sour natural gas after init(3)");
+        for (PhaseType type : new PhaseType[] {PhaseType.GAS, PhaseType.LIQUID}) {
+          assertTrue(multi.hasPhaseType(type));
+          assertEquals(ordinary.getPhase(type).getBeta(), multi.getPhase(type).getBeta(), 1.0e-10);
+          for (int component = 0; component < feed.getNumberOfComponents(); component++) {
+            assertEquals(ordinary.getPhase(type).getComponent(component).getx(),
+                multi.getPhase(type).getComponent(component).getx(), 1.0e-10);
+          }
+        }
+      }
+    }
+  }
+
+  /**
    * Checks phase lookup and equilibrium after GERG stability analysis finds a root through the opposite trial type.
    *
    * @param vaporPresent true for the near-bubble mixture, false for the cryogenic two-liquid mixture

@@ -6,6 +6,24 @@ last_verified: "2026-12-07"
 
 # NeqSim setup (`/neqsim-setup`)
 
+## Arguments
+
+- `/neqsim-setup --check` reports the resolved base folder, task root,
+  document root, report template, and `neqsim doctor` results without changing
+  setup.
+- `/neqsim-setup --check --verbose` does the same with
+  `neqsim doctor --verbose`. `--verbose` alone adds diagnostic detail to the
+  normal interactive setup.
+
+For `--check`, run the CLI discovery in section 0, the four `--show-*`
+commands in section 1, and the doctor in section 2. Skip the questions and all
+setup actions: do not run `--set-*`, `--reset-*`, create, move or open folders,
+install packages, or modify settings. If the CLI or a check is unavailable,
+report the problem and a fix hint instead of applying a fix. Do not retry with
+an installer. The order of `--check` and `--verbose` does not matter.
+
+Without `--check`, follow the interactive workflow below.
+
 Walk the user through the three user-level settings the task workflow depends
 on, then run `neqsim doctor`. Everything here is stored in
 `<user-home>/.neqsim/task_defaults.json`, so it is shared by the
@@ -156,8 +174,9 @@ Run `neqsim doctor` and relay the result. It detects its own mode:
   the MCP server**), the packaged NeqSim JAR starts and flashes, MCP server jar
   cache, `neqsim` CLI, base/task/document roots, template.
 
-Report only the `[!!]` and `[??]` lines with their fix hints. If the user
-needs more setup context, run `neqsim doctor --verbose`; it shows the selected
+Report the pass count and the `[!!]` and `[??]` lines with their fix hints. If
+`--verbose` was supplied or the user needs more setup context, run
+`neqsim doctor --verbose`; it shows the selected
 Python interpreter, saved setup settings, installed setup profiles, and an
 allowlist of setup/plugin environment variables. It does not dump the full
 environment. The output may contain local paths, so review it before sharing.

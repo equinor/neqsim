@@ -263,6 +263,16 @@ data would fundamentally change the method or decision. Record each key assumpti
 - Confidence level (high/medium/low)
 - How to replace it with project data
 
+### Source Citation Rule
+
+Every value, limit or statement taken from a document (standard, action record or attachment, ticket,
+meeting notes, spreadsheet, drawing) is cited with the document identity **and** the place in it:
+number or id, attachment or file name, revision or date, and table, item, section, page or sheet, plus
+how it was read (text, table, screenshot, digitised) and whether it is verified. When the user asks
+where something comes from, answer with the document and location, and record the same reference in
+the source table or constraint register of the task so it is not asked again. See
+`neqsim-professional-reporting` Principle 4.
+
 ### Task Intent Rule
 
 Before starting, determine and state:

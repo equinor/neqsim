@@ -1,8 +1,8 @@
 ---
 name: neqsim-professional-reporting
-version: "1.1.0"
+version: "1.2.0"
 description: "Engineering deliverable quality - the nine analytical-depth moves, results.json schema, figure-discussion-results traceability, evidence matrices, assumptions/gaps registers, citations, KaTeX, units, executive-summary structure, AACE class. USE WHEN: producing a task report, a PEPR/M1/root-cause report, a notebook deliverable, or finalizing any engineering output that must read like a senior engineer's work."
-last_verified: "2026-11-25"
+last_verified: "2026-12-07"
 ---
 
 # NeqSim Professional Reporting Skill
@@ -209,6 +209,16 @@ References:
 ```
 
 Avoid: "as is well known", "industry standard says". State the source.
+
+**Name the document and the place for every fact taken from a document (MANDATORY).** This applies to
+company documents, tickets, meeting notes, spreadsheets and drawings as well as standards. When a
+number, limit, constraint or statement from a document enters a calculation, a table or the text, give
+the document identity and the location in the same sentence or table row: document type and identifier,
+the attachment or file name, revision or date, and the table, item, section, page or sheet. Say how it
+was read (text, table, screenshot, digitised colours) and whether it is verified. A bare item number or
+"the matrix" is not enough. When the user asks where something comes from, answer with the document
+and the location, and add the same reference to the constraint register or source table so the next
+reader does not have to ask.
 
 ## Principle 5 — Math (KaTeX)
 

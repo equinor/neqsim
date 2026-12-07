@@ -693,6 +693,14 @@ atomically when the trial is rejected. Profiles already installed directly on th
 remain externally owned and fail closed at decision-variable registration. This extends the existing
 #4188/#3154/#2941 enumeration path; it does not introduce a second optimizer.
 
+The corresponding solved-design acceptance composes that selector with the existing convergence,
+mass-balance, minimum-outlet-temperature and Class 4 CAPEX contracts. On its synthetic 1 kg/s,
+5 km single-phase route, the cheaper uninsulated profile arrives at 4.0 degrees Celsius and fails a
+25 degrees Celsius constraint; the optimizer selects the more expensive 100 mm PU-foam alternative,
+which arrives at 34.998 degrees Celsius. The selected steady outlet independently closes the
+plug-flow energy equation to 1e-8 K. This proves transaction/constraint/objective integration, not
+project thermal, insulation-vendor, multiphase or cost qualification.
+
 `NetworkConstraints.edgeMinimumOutletTemperature(...)` and the `SubseaProductionSystem` constraint
 list evaluate the solved physical outlet in kelvin. They fail closed for an unconverged network,
 disabled thermal coupling, stagnant edge or non-finite temperature. `SubseaLineThermalDesignTest`
