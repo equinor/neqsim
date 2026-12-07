@@ -65,11 +65,14 @@ def _mini_repo(root: Path) -> bap.PluginSpec:
     agents = root / "agents"
     _write(
         skills / "neqsim-alpha" / "SKILL.md",
-        "---\nname: neqsim-alpha\ndescription: A. USE WHEN: x\n---\nbody\n",
+        "---\nname: neqsim-alpha\ndescription: A. USE WHEN: x\n"
+        "requires:\n  python_packages: [numpy, 'requests>=2.28']\n"
+        "required_packages: [python>=3.11]\n---\nbody\n",
     )
     _write(
         skills / "cat" / "neqsim-beta" / "SKILL.md",
-        "---\nname: neqsim-beta\ndescription: B. USE WHEN: y\n---\nbody\n",
+        "---\nname: neqsim-beta\ndescription: B. USE WHEN: y\n"
+        "required_skills:\n- neqsim-alpha\n---\nbody\n",
     )
     _write(skills / "cat" / "neqsim-beta" / "src" / "beta" / "__init__.py", "")
     _write(
@@ -277,6 +280,9 @@ class BuildPluginTest(unittest.TestCase):
         )
         # A completed registry and no active worker are both necessary for readiness.
         (state / "install.lock").unlink()
+        runtime_checks = json.loads(
+            (plugin / bap.SKILL_RUNTIME_CHECKS_FILE).read_text(encoding="utf-8")
+        )["skills"]
         entries = {
             manifest.parent.name: {
                 "interpreter": os.path.abspath(sys.executable),
@@ -285,13 +291,18 @@ class BuildPluginTest(unittest.TestCase):
                     p.parent.name
                     for p in (manifest.parent / "src").glob("*/__init__.py")
                 ),
+                "requirements": runtime_checks[manifest.parent.name]["requirements"],
+                "required_skills": runtime_checks[manifest.parent.name][
+                    "required_skills"
+                ],
+                "missing_skills": runtime_checks[manifest.parent.name]["missing_skills"],
             }
             for manifest in (plugin / "skills").rglob("SKILL.md")
         }
         (state / "skill-registry.json").write_text(
             json.dumps(
                 {
-                    "schema_version": 1,
+                    "schema_version": 2,
                     "plugin": "demo",
                     "version": "0.1.0",
                     "plugin_root": str(plugin.absolute()),
@@ -338,11 +349,15 @@ class BuildPluginTest(unittest.TestCase):
             exec(_installer_source(), ns)
         ns["state"] = state
         ns["lock"] = state / "install.lock"
+        ns["registry"] = state / "skill-registry.json"
         ns["detached"] = mock.Mock()
         ns["spawn_worker"](sys.executable)
-        ns["detached"].assert_called_once_with(
-            [sys.executable, str(script.resolve()), "--run"]
+        worker_args = ns["detached"].call_args.args[0]
+        self.assertEqual(
+            worker_args[:3], [sys.executable, str(script.resolve()), "--run"]
         )
+        self.assertEqual(worker_args[3], "--lock-token")
+        self.assertEqual(worker_args[4], ns["current_worker_token"]())
 
     def test_live_requirements_aggregated_and_installed_by_hook(self):
         result = self._build()
@@ -371,6 +386,29 @@ class BuildPluginTest(unittest.TestCase):
         ]
         self.assertEqual(internal, ["pypdm @ git+https://github.com/equinor/PyPDM.git"])
         self.assertEqual(result["live_requirements"], 4)
+        runtime_checks = json.loads(
+            (plugin / bap.SKILL_RUNTIME_CHECKS_FILE).read_text(encoding="utf-8")
+        )["skills"]
+        self.assertEqual(runtime_checks["neqsim-beta"]["packages"], ["beta"])
+        self.assertEqual(
+            runtime_checks["neqsim-beta"]["requirements"],
+            [
+                "alpha",
+                "msal",
+                "neqsim-skill-gamma",
+                "numpy",
+                "python>=3.11",
+                "requests>=2.28",
+                "stidapi",
+            ],
+        )
+        self.assertEqual(
+            runtime_checks["neqsim-beta"]["required_skills"], ["neqsim-alpha"]
+        )
+        self.assertEqual(runtime_checks["neqsim-beta"]["missing_skills"], [])
+        self.assertNotIn(
+            "pytest", " ".join(runtime_checks["neqsim-beta"]["requirements"])
+        )
         hook_py = _hook_source(plugin)
         self.assertIn("LIVE_REQUIREMENTS = 'requirements-live.txt'", hook_py)
         self.assertIn("install_internal_requirements(python, out)", hook_py)
@@ -1498,6 +1536,92 @@ class HookPluginOnlyTest(unittest.TestCase):
         self.assertIn("IMPORT_OK=1 IMPORT_FAILED=1", text)
         self.assertIn("FAILED _neqsim_test_nonexistent_package_", text)
 
+    def test_import_check_verifies_mandatory_skill_distributions(self):
+        _write(self.root / "skills" / "alpha" / "SKILL.md", "alpha")
+        runtime_checks = {
+            "schema_version": 2,
+            "skills": {
+                "alpha": {
+                    "packages": [],
+                    "requirements": ["neqsim-missing-distribution>=99"],
+                    "required_skills": [],
+                    "missing_skills": [],
+                }
+            },
+        }
+        _write(
+            self.root / "skill-runtime-checks.json",
+            json.dumps(runtime_checks),
+        )
+        with self.ns["log"].open("w", encoding="utf-8") as out:
+            ok, failed = self.ns["import_check"](sys.executable, out)
+        self.assertFalse(ok)
+        self.assertEqual(
+            failed, {"distribution:neqsim-missing-distribution"}
+        )
+        self.ns["write_skill_registry"](sys.executable, "ready", failed)
+        data = json.loads(self.ns["registry"].read_text(encoding="utf-8"))
+        self.assertEqual(data["skills"]["alpha"]["status"], "failed")
+        self.assertIn(
+            "FAILED distribution:neqsim-missing-distribution",
+            self.ns["log"].read_text(encoding="utf-8"),
+        )
+
+    def test_import_check_rejects_unbundled_required_skills(self):
+        _write(self.root / "skills" / "alpha" / "SKILL.md", "alpha")
+        runtime_checks = {
+            "schema_version": 2,
+            "skills": {
+                "alpha": {
+                    "packages": [],
+                    "requirements": [],
+                    "required_skills": ["neqsim-absent"],
+                    "missing_skills": ["neqsim-absent"],
+                }
+            },
+        }
+        _write(
+            self.root / "skill-runtime-checks.json",
+            json.dumps(runtime_checks),
+        )
+        with self.ns["log"].open("w", encoding="utf-8") as out:
+            ok, failed = self.ns["import_check"](sys.executable, out)
+        self.assertFalse(ok)
+        self.assertEqual(failed, {"skill:neqsim-absent"})
+        self.ns["write_skill_registry"](sys.executable, "ready", failed)
+        data = json.loads(self.ns["registry"].read_text(encoding="utf-8"))
+        self.assertEqual(data["skills"]["alpha"]["status"], "failed")
+
+    def test_import_check_evaluates_python_version_requirements(self):
+        _write(self.root / "skills" / "alpha" / "SKILL.md", "alpha")
+        runtime_checks = {
+            "schema_version": 2,
+            "skills": {
+                "alpha": {
+                    "packages": [],
+                    "requirements": ["python>=3.0"],
+                    "required_skills": [],
+                    "missing_skills": [],
+                }
+            },
+        }
+        _write(
+            self.root / "skill-runtime-checks.json",
+            json.dumps(runtime_checks),
+        )
+        with self.ns["log"].open("w", encoding="utf-8") as out:
+            self.assertTrue(self.ns["import_check"](sys.executable, out)[0])
+
+        runtime_checks["skills"]["alpha"]["requirements"] = ["python<0"]
+        _write(
+            self.root / "skill-runtime-checks.json",
+            json.dumps(runtime_checks),
+        )
+        with self.ns["log"].open("w", encoding="utf-8") as out:
+            ok, failed = self.ns["import_check"](sys.executable, out)
+        self.assertFalse(ok)
+        self.assertEqual(failed, {"distribution:python"})
+
     def test_worker_stamps_only_verified_install(self):
         self.assertEqual(self.ns["run_install"](sys.executable), 0)
         self.assertEqual(
@@ -1650,8 +1774,8 @@ class HookPluginOnlyTest(unittest.TestCase):
     def test_worker_cleanup_does_not_remove_a_successor_lock(self):
         original = self.ns["install_packages"]
 
-        def install_then_new_worker(python, release):
-            result = original(python, release)
+        def install_then_new_worker(python, release, token):
+            result = original(python, release, token)
             self.ns["lock"].write_text("successor", encoding="utf-8")
             return result
 
@@ -1664,16 +1788,33 @@ class HookPluginOnlyTest(unittest.TestCase):
         self.ns["pick_python"] = lambda: None
         for mode in ("--run", "--refresh-registry"):
             with self.subTest(mode=mode):
-                self.ns["lock"].write_text("worker", encoding="utf-8")
+                token = self.ns["claim_worker_lock"]("check")
                 with mock.patch.object(
-                    sys, "argv", ["install_skill_packages.py", mode]
+                    sys,
+                    "argv",
+                    ["install_skill_packages.py", mode, "--lock-token", token],
                 ):
                     self.assertEqual(self.ns["main"](), 1)
                 self.assertFalse(self.ns["lock"].exists())
 
+    def test_detached_worker_with_stale_token_cannot_release_current_lock(self):
+        token = self.ns["claim_worker_lock"]("install")
+        with mock.patch.object(
+            sys,
+            "argv",
+            ["install_skill_packages.py", "--run", "--lock-token", "stale-token"],
+        ):
+            self.assertEqual(self.ns["main"](), 1)
+        self.assertTrue(self.ns["owns_worker_lock"](token))
+        self.ns["release_worker_lock"](token)
+
     def test_worker_launch_failure_does_not_block_retry(self):
         for mode in ("--run", "--refresh-registry"):
             with self.subTest(mode=mode):
+                if mode == "--refresh-registry":
+                    self.ns["stamp"].write_text(
+                        self.ns["stamp_text"](sys.executable), encoding="utf-8"
+                    )
                 self.ns["detached"].side_effect = OSError("launch failed")
                 with self.assertRaisesRegex(OSError, "launch failed"):
                     self.ns["launch_worker"](sys.executable, mode)
@@ -1681,9 +1822,13 @@ class HookPluginOnlyTest(unittest.TestCase):
                 self.ns["detached"].side_effect = None
                 self.ns["launch_worker"](sys.executable, mode)
                 self.assertTrue(self.ns["lock"].exists())
-                self.ns["detached"].assert_called_with(
-                    [sys.executable, str(Path(self.ns["__file__"]).resolve()), mode]
+                args = self.ns["detached"].call_args.args[0]
+                self.assertEqual(
+                    args[:3],
+                    [sys.executable, str(Path(self.ns["__file__"]).resolve()), mode],
                 )
+                self.assertEqual(args[3], "--lock-token")
+                self.assertEqual(args[4], self.ns["current_worker_token"]())
                 self.ns["lock"].unlink()
 
     def test_registry_refresh_launch_failure_allows_next_session(self):
@@ -1699,13 +1844,9 @@ class HookPluginOnlyTest(unittest.TestCase):
         self.assertIn(
             "setup=pending or failed", result["hookSpecificOutput"]["additionalContext"]
         )
-        self.ns["detached"].assert_called_with(
-            [
-                sys.executable,
-                str(Path(self.ns["__file__"]).resolve()),
-                "--refresh-registry",
-            ]
-        )
+        args = self.ns["detached"].call_args.args[0]
+        self.assertEqual(args[2], "--refresh-registry")
+        self.assertEqual(args[3], "--lock-token")
 
     def test_pip_lock_acquisition_failure_releases_worker_lock(self):
         self.ns["lock"].write_text("1234", encoding="utf-8")
@@ -1758,6 +1899,7 @@ class HookPluginOnlyTest(unittest.TestCase):
         self.assertEqual(data["skills"]["alpha"]["interpreter"], sys.executable)
         self.assertEqual(data["skills"]["beta"]["status"], "failed")
         self.assertEqual(data["skills"]["beta"]["packages"], ["beta"])
+        self.assertEqual(data["skills"]["beta"]["requirements"], [])
         self.assertEqual(data["skills"]["guide"]["status"], "ready")
         self.ns["write_skill_registry"](None, "failed")
         failed = json.loads(self.ns["registry"].read_text(encoding="utf-8"))
@@ -1851,6 +1993,11 @@ class HookPluginOnlyTest(unittest.TestCase):
         del data["skills"]["guide"]["packages"]
         _write(registry, json.dumps(data))
         self.assertFalse(matches(sys.executable))
+        self.ns["write_skill_registry"](sys.executable, "ready")
+        data = json.loads(registry.read_text(encoding="utf-8"))
+        del data["skills"]["guide"]["required_skills"]
+        _write(registry, json.dumps(data))
+        self.assertFalse(matches(sys.executable))
 
     def test_skill_lookup_checks_selected_plugin_package_inventory(self):
         _write(self.root / "skills" / "guide" / "SKILL.md", "guide")
@@ -1901,13 +2048,13 @@ class HookPluginOnlyTest(unittest.TestCase):
         self.ns["run_warmups"].assert_not_called()
         data = json.loads(self.ns["registry"].read_text(encoding="utf-8"))
         self.assertEqual(data["skills"]["guide"]["status"], "pending")
-        self.ns["detached"].assert_called_once_with(
-            [
-                sys.executable,
-                str(Path(self.ns["__file__"]).resolve()),
-                "--refresh-registry",
-            ]
-        )
+        args = self.ns["detached"].call_args.args[0]
+        self.assertEqual(args[:3], [
+            sys.executable,
+            str(Path(self.ns["__file__"]).resolve()),
+            "--refresh-registry",
+        ])
+        self.assertEqual(args[3], "--lock-token")
         result = self._main_output()
         self.assertIn(
             "setup=pending or failed", result["hookSpecificOutput"]["additionalContext"]
@@ -1917,7 +2064,8 @@ class HookPluginOnlyTest(unittest.TestCase):
         with mock.patch.object(
             self.ns["subprocess"], "run", wraps=subprocess.run
         ) as run:
-            self.assertEqual(self.ns["refresh_registry"](sys.executable), 0)
+            token = self.ns["current_worker_token"]()
+            self.assertEqual(self.ns["refresh_registry"](sys.executable, token), 0)
         self.assertEqual(run.call_args.args[0][1], "-c")
         data = json.loads(self.ns["registry"].read_text(encoding="utf-8"))
         self.assertEqual(data["skills"]["guide"]["status"], "ready")
@@ -1970,11 +2118,23 @@ class HookPluginOnlyTest(unittest.TestCase):
         _write(self.root / "skills" / "guide" / "SKILL.md", "guide")
         self.ns["VERIFY_IMPORTS"] = ["_neqsim_test_nonexistent_package_"]
         self.ns["stamp"].write_text("old success", encoding="utf-8")
-        self.ns["lock"].write_text("123", encoding="utf-8")
-        self.assertEqual(self.ns["refresh_registry"](sys.executable), 1)
+        self.ns["stamp"].write_text(
+            self.ns["stamp_text"](sys.executable), encoding="utf-8"
+        )
+        token = self.ns["claim_worker_lock"]("check")
+        self.assertEqual(self.ns["refresh_registry"](sys.executable, token), 1)
         data = json.loads(self.ns["registry"].read_text(encoding="utf-8"))
         self.assertEqual(data["skills"]["guide"]["status"], "failed")
         self.assertFalse(self.ns["stamp"].exists())
+        self.assertFalse(self.ns["lock"].exists())
+
+    def test_registry_refresh_requires_a_valid_install_stamp(self):
+        token = self.ns["claim_worker_lock"]("check")
+        self.ns["import_check"] = mock.Mock(
+            side_effect=AssertionError("must not check an unverified install")
+        )
+        self.assertEqual(self.ns["refresh_registry"](sys.executable, token), 1)
+        self.ns["import_check"].assert_not_called()
         self.assertFalse(self.ns["lock"].exists())
 
     def test_skill_lookup_cli_does_not_trigger_install_or_python_discovery(self):

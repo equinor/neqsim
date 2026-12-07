@@ -120,6 +120,14 @@ the generated marketplace copies. Each plugin carries its own copy so its
 session hook can run before any other plugin or Python package is installed.
 On Windows, staged source directories retry transient rename failures and use
 the completed staging tree as the build source if the rename remains blocked.
+Skill bundles also include `skill-runtime-checks.json`, generated from each
+skill's mandatory project dependencies, frontmatter package declarations, and
+the transitive dependency closure of required skills. Missing required skills
+fail readiness. The installer verifies distribution versions as well as package
+imports before marking a skill ready. Its registry is scoped to the plugin
+root, version, and selected interpreter. Install and refresh workers atomically
+claim an ownership-token lock; a registry refresh is refused unless the matching
+installation stamp is still valid.
 
 ## Versioning and releases
 

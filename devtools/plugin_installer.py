@@ -45,6 +45,7 @@ import os
 import re
 import shlex
 import shutil
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -1121,24 +1122,97 @@ def skill_package_map(plugin_root=None):
     return skills
 
 
+def skill_runtime_map(plugin_root=None):
+    """Load each skill's packages and transitive mandatory requirements."""
+    if plugin_root is None:
+        plugin_root = root
+    expected_packages = skill_package_map(plugin_root)
+    runtime_file = Path(plugin_root) / "skill-runtime-checks.json"
+    try:
+        data = json.loads(runtime_file.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {
+            name: {
+                "packages": packages,
+                "requirements": [],
+                "required_skills": [],
+                "missing_skills": [],
+            }
+            for name, packages in expected_packages.items()
+        }
+    skills = data["skills"]
+    if data["schema_version"] != 2 or not isinstance(skills, dict):
+        raise ValueError("invalid skill runtime-check manifest")
+    if set(skills) != set(expected_packages):
+        raise ValueError("skill runtime-check manifest does not match bundled skills")
+    checks = {}
+    for name, entry in skills.items():
+        if not isinstance(entry, dict):
+            raise ValueError("skill runtime-check entry must be an object")
+        packages = entry["packages"]
+        requirements = entry["requirements"]
+        required_skills = entry["required_skills"]
+        missing_skills = entry["missing_skills"]
+        if (
+            not isinstance(packages, list)
+            or not all(isinstance(item, str) for item in packages)
+            or not isinstance(requirements, list)
+            or not all(isinstance(item, str) for item in requirements)
+            or not isinstance(required_skills, list)
+            or not all(isinstance(item, str) for item in required_skills)
+            or not isinstance(missing_skills, list)
+            or not all(isinstance(item, str) for item in missing_skills)
+        ):
+            raise ValueError("skill runtime-check fields must be lists of strings")
+        checks[name] = {
+            "packages": packages,
+            "requirements": requirements,
+            "required_skills": required_skills,
+            "missing_skills": missing_skills,
+        }
+    return checks
+
+
+def canonical_python(python):
+    """Return a case-normalized absolute interpreter path for identity comparisons."""
+    return os.path.normcase(os.path.abspath(python))
+
+
+def requirement_distribution_keys(requirements):
+    """Return normalized distribution names for valid requirement specifications."""
+    keys = set()
+    for spec in requirements:
+        match = re.match(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)", spec)
+        if match:
+            keys.add("distribution:" + re.sub(r"[-_.]+", "-", match.group(1)).lower())
+    return keys
+
+
 def write_skill_registry(python, status, failed_packages=()):
     """Atomically publish this plugin's local, interpreter-specific skill status."""
     failed = set(failed_packages)
     entries = {}
-    for name, packages in skill_package_map().items():
+    for name, checks in skill_runtime_map().items():
+        packages = checks["packages"]
+        requirements = checks["requirements"]
         entry_status = status
         if status == "ready" and (
             failed.intersection(packages)
+            or failed.intersection(requirement_distribution_keys(requirements))
+            or checks["missing_skills"]
             or (not packages and failed.intersection(VERIFY_IMPORTS))
         ):
             entry_status = "failed"
         entries[name] = {
-            "interpreter": os.path.abspath(python) if python else None,
+            "interpreter": canonical_python(python) if python else None,
             "status": entry_status,
             "packages": packages,
+            "requirements": requirements,
+            "required_skills": checks["required_skills"],
+            "missing_skills": checks["missing_skills"],
         }
     data = {
-        "schema_version": 1,
+        "schema_version": 2,
         "plugin": plugin_name,
         "version": version,
         "plugin_root": str(root.absolute()),
@@ -1168,24 +1242,98 @@ def worker_is_active(path):
         return False
 
 
+def current_worker_token():
+    """Return the token currently recorded in this plugin's worker lock."""
+    try:
+        contents = lock.read_text(encoding="utf-8").split()
+    except (OSError, ValueError):
+        return None
+    return contents[0] if contents else None
+
+
+def owns_worker_lock(token):
+    """Whether this worker still owns the readiness lock."""
+    return bool(token and current_worker_token() == token)
+
+
+def set_worker_lock_phase(token, phase):
+    """Update the lock phase only while the caller still owns it."""
+    if not owns_worker_lock(token):
+        return False
+    lock.write_text("{} {}".format(token, phase), encoding="utf-8")
+    return True
+
+
+def release_worker_lock(token):
+    """Remove the readiness lock only if it still belongs to this worker."""
+    if owns_worker_lock(token):
+        try:
+            lock.unlink()
+        except FileNotFoundError:
+            pass
+
+
+def worker_token_from_args():
+    """Read the explicit lock token passed to a detached worker."""
+    try:
+        index = sys.argv.index("--lock-token")
+        return sys.argv[index + 1]
+    except (ValueError, IndexError):
+        return None
+
+
+def claim_worker_lock(phase):
+    """Atomically claim the readiness lock, reclaiming an expired worker record."""
+    state.mkdir(parents=True, exist_ok=True)
+    while True:
+        token = secrets.token_hex(16)
+        try:
+            fd = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            if worker_is_active(lock):
+                return None
+            try:
+                lock.unlink()
+            except FileNotFoundError:
+                continue
+            except OSError:
+                return None
+            continue
+        try:
+            os.write(fd, "{} {}".format(token, phase).encode("ascii"))
+        except OSError:
+            try:
+                lock.unlink()
+            except OSError:
+                pass
+            raise
+        finally:
+            os.close(fd)
+        return token
+
+
 def registry_matches(python):
     """Whether a completed registry reflects this plugin and interpreter."""
     try:
         data = json.loads(registry.read_text(encoding="utf-8"))
         skills = data["skills"]
-        expected_packages = skill_package_map()
+        expected_checks = skill_runtime_map()
         return (
             isinstance(skills, dict)
-            and data["schema_version"] == 1
+            and data["schema_version"] == 2
             and data["version"] == version
             and data["plugin"] == plugin_name
             and data["plugin_root"] == str(root.absolute())
             and data["status"] == "ready"
-            and set(skills) == set(expected_packages)
+            and set(skills) == set(expected_checks)
             and all(
-                entry["interpreter"] == os.path.abspath(python)
+                entry["interpreter"] == canonical_python(python)
                 and entry["status"] in ("ready", "failed")
-                and entry["packages"] == expected_packages[name]
+                and entry["packages"] == expected_checks[name]["packages"]
+                and entry["requirements"] == expected_checks[name]["requirements"]
+                and entry["required_skills"]
+                == expected_checks[name]["required_skills"]
+                and entry["missing_skills"] == expected_checks[name]["missing_skills"]
                 for name, entry in skills.items()
             )
         )
@@ -1244,19 +1392,35 @@ def lookup_skill_python(query):
         python = entry["interpreter"]
         plugin_root = Path(data["plugin_root"])
         manifest = json.loads((plugin_root / "plugin.json").read_text(encoding="utf-8"))
-        packages = skill_package_map(plugin_root)
+        runtime_checks = skill_runtime_map(plugin_root)
         worker_lock = path.parent / "install.lock"
         busy = worker_is_active(worker_lock)
+        selected_python = os.environ.get("NEQSIM_PYTHON")
         valid = (
-            data["schema_version"] == 1
+            data["schema_version"] == 2
             and manifest["name"] == owner
             and manifest["version"] == data["version"]
+            and (
+                owner != plugin_name
+                or (
+                    data["plugin_root"] == str(root.absolute())
+                    and data["version"] == version
+                )
+            )
             and not busy
             and not worker_is_active(path.parent.parent / "pip.lock")
             and entry["status"] == "ready"
             and python
-            and name in packages
-            and entry["packages"] == packages[name]
+            and name in runtime_checks
+            and entry["packages"] == runtime_checks[name]["packages"]
+            and entry["requirements"] == runtime_checks[name]["requirements"]
+            and entry["required_skills"] == runtime_checks[name]["required_skills"]
+            and entry["missing_skills"] == runtime_checks[name]["missing_skills"]
+            and not runtime_checks[name]["missing_skills"]
+            and (
+                not selected_python
+                or canonical_python(python) == canonical_python(selected_python)
+            )
             and Path(python).is_file()
             and os.access(python, os.X_OK)
         )
@@ -1280,28 +1444,35 @@ def lookup_skill_python(query):
 
 
 def import_check(python, out):
-    """Import every bundled skill package, plus any name in VERIFY_IMPORTS, once and
-    log the ones that fail.
+    """Verify skill imports and mandatory distribution requirements, logging failures.
 
     VERIFY_IMPORTS covers a plugin (the core one) that ships no skill packages but
     still pip-installs a real Python API, such as ``neqsim``, so the same after-
     install confirmation applies to it.
 
     This is the line /neqsim-setup reads to tell a healthy plugin install from one
-    whose live dependencies are missing: ``IMPORT_OK=<n> IMPORT_FAILED=<m>`` followed
-    by one ``FAILED <package> (<error>)`` line per broken import.
+    whose packages or mandatory dependencies are missing:
+    ``IMPORT_OK=<n> IMPORT_FAILED=<m>`` followed by one ``FAILED`` line per failure.
     """
-    # Include current shipped packages even when Windows is using staged sources.
-    current = {
-        package for packages in skill_package_map().values() for package in packages
-    }
-    pkgs = sorted(set(skill_packages()) | current | set(VERIFY_IMPORTS))
-    if not pkgs:
+    checks = skill_runtime_map()
+    packages = set(VERIFY_IMPORTS)
+    requirements = set()
+    missing_skills = set()
+    for entry in checks.values():
+        packages.update(entry["packages"])
+        requirements.update(entry["requirements"])
+        missing_skills.update(entry["missing_skills"])
+    imports = sorted(packages | set(skill_packages()))
+    requirements = sorted(requirements, key=str.lower)
+    if not imports and not requirements and not missing_skills:
         return True, set()
     code = (
-        "import importlib, sys\n"
+        "import importlib, json, platform, sys\n"
+        "packages = json.loads(sys.argv[1])\n"
+        "requirements = json.loads(sys.argv[2])\n"
+        "missing_skills = json.loads(sys.argv[3])\n"
         "bad = []\n"
-        "for name in sys.argv[1:]:\n"
+        "for name in packages:\n"
         "    try:\n"
         "        if name == 'neqsim':\n"
         "            from java_locator import ensure_java_home\n"
@@ -1309,19 +1480,56 @@ def import_check(python, out):
         "        importlib.import_module(name)\n"
         "    except Exception as exc:\n"
         "        bad.append('%s (%s: %s)' % (name, type(exc).__name__, exc))\n"
-        "print('IMPORT_OK=%d IMPORT_FAILED=%d' % (len(sys.argv) - 1 - len(bad), len(bad)))\n"
+        "if requirements:\n"
+        "    try:\n"
+        "        from pip._vendor.packaging.requirements import Requirement\n"
+        "    except ImportError:\n"
+        "        from packaging.requirements import Requirement\n"
+        "    from importlib import metadata\n"
+        "    checked = 0\n"
+        "    for spec in requirements:\n"
+        "        req = Requirement(spec)\n"
+        "        if req.marker and not req.marker.evaluate():\n"
+        "            continue\n"
+        "        checked += 1\n"
+        "        if req.name.lower() == 'python':\n"
+        "            installed = platform.python_version()\n"
+        "        else:\n"
+        "            try:\n"
+        "                installed = metadata.distribution(req.name).version\n"
+        "            except metadata.PackageNotFoundError:\n"
+        "                installed = None\n"
+        "        if installed is None or (req.specifier and not req.specifier.contains(installed, prereleases=True)):\n"
+        "            name = __import__('re').sub(r'[-_.]+', '-', req.name).lower()\n"
+        "            bad.append('distribution:%s (missing or incompatible: %s)' % (name, spec))\n"
+        "else:\n"
+        "    checked = 0\n"
+        "for name in missing_skills:\n"
+        "    bad.append('skill:%s (required skill is not bundled)' % name)\n"
+        "total = len(packages) + checked + len(missing_skills)\n"
+        "print('IMPORT_OK=%d IMPORT_FAILED=%d' % (total - len(bad), len(bad)))\n"
         "for line in bad:\n"
         "    print('  FAILED ' + line)\n"
         "sys.exit(1 if bad else 0)\n"
     )
     out.write(
-        "== {} import check of {} skill packages\n".format(
-            time.strftime("%Y-%m-%d %H:%M:%S"), len(pkgs)
+        "== {} runtime check of {} import packages, {} requirements, and {} unresolved skills\n".format(
+            time.strftime("%Y-%m-%d %H:%M:%S"),
+            len(imports),
+            len(requirements),
+            len(missing_skills),
         )
     )
     out.flush()
     result = subprocess.run(
-        [python, "-c", code] + pkgs,
+        [
+            python,
+            "-c",
+            code,
+            json.dumps(imports),
+            json.dumps(requirements),
+            json.dumps(sorted(missing_skills)),
+        ],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
@@ -1335,7 +1543,8 @@ def import_check(python, out):
         if line.strip().startswith("FAILED ")
     }
     if result.returncode and not failed:
-        failed = set(pkgs)
+        failed = set(imports) | requirement_distribution_keys(requirements)
+        failed.update("skill:" + name for name in missing_skills)
     return result.returncode == 0, failed
 
 
@@ -1389,7 +1598,7 @@ def wait_for_other_installs(timeout_s=900):
             try:
                 fresh = time.time() - other.stat().st_mtime < LOCK_MAX_AGE_S
                 busy = busy or (
-                    fresh and other.read_text(encoding="utf-8").strip() != "check"
+                    fresh and other.read_text(encoding="utf-8").split()[-1] != "check"
                 )
             except OSError:
                 continue
@@ -1398,10 +1607,15 @@ def wait_for_other_installs(timeout_s=900):
         time.sleep(2)
 
 
-def run_install(python):
+def run_install(python, token=None):
     """Foreground worker (called with --run in the detached process)."""
     shared = None
     released = []
+    token = token or current_worker_token()
+    if token is None:
+        token = claim_worker_lock("install")
+    if token is None:
+        return 1
 
     def release():
         if shared is not None and not released:
@@ -1413,32 +1627,29 @@ def run_install(python):
 
     try:
         state.mkdir(parents=True, exist_ok=True)
+        if not owns_worker_lock(token):
+            return 1
         shared = acquire_pip_lock()
     except BaseException:
         # install_packages has not started, so its finally block cannot clean up.
-        try:
-            lock.unlink(missing_ok=True)
-        except OSError:
-            pass
+        release_worker_lock(token)
         raise
     try:
-        return install_packages(python, release)
+        return install_packages(python, release, token)
     finally:
         release()
 
 
-def install_packages(python, release=lambda: None):
+def install_packages(python, release=lambda: None, token=None):
     """Install, then import-check; ``release`` frees the shared pip lock after the pip stage."""
+    token = token or current_worker_token()
     try:
-        return _install_packages(python, release)
+        return _install_packages(python, release, token)
     finally:
-        try:
-            lock.unlink()
-        except FileNotFoundError:
-            pass
+        release_worker_lock(token)
 
 
-def _install_packages(python, release):
+def _install_packages(python, release, token=None):
     state.mkdir(parents=True, exist_ok=True)
     with open(str(log), "a", encoding="utf-8") as out:
         out.write(
@@ -1492,18 +1703,20 @@ def _install_packages(python, release):
             install_internal_requirements(python, out)
         release()
         if ok:
-            try:
-                lock.write_text("check", encoding="utf-8")
-            except OSError:
-                pass
+            if token and not set_worker_lock_phase(token, "check"):
+                out.write("== worker lock ownership lost before runtime checks\n")
+                ok = False
             wait_for_other_installs()
-            ok, failed_packages = import_check(python, out)
+            if ok:
+                ok, failed_packages = import_check(python, out)
         status = "OK" if ok else "FAILED"
         if ok and failed_live:
             status = "OK (skill packages installed; {} live dependencies missing, see above)".format(
                 len(failed_live)
             )
         out.write("== {} {}\n".format(time.strftime("%Y-%m-%d %H:%M:%S"), status))
+    if token and not owns_worker_lock(token):
+        return 1
     write_skill_registry(python, "ready" if installed else "failed", failed_packages)
     if ok:
         stamp.write_text(stamp_text(python), encoding="utf-8")
@@ -1514,39 +1727,66 @@ def _install_packages(python, release):
 
 
 def launch_worker(python, mode):
-    """Release the readiness lock if the detached worker cannot be started."""
-    state.mkdir(parents=True, exist_ok=True)
-    lock.write_text(str(os.getpid()), encoding="utf-8")
+    """Claim the readiness lock and start a worker with its ownership token."""
+    phase = "check" if mode == "--refresh-registry" else "install"
+    if phase == "check" and not stamp_matches(python):
+        return False
+    token = claim_worker_lock(phase)
+    if token is None:
+        return False
     try:
+        write_skill_registry(python, "pending")
         detached(
             [
                 python,
                 str(Path(__file__).resolve().with_name("install_skill_packages.py")),
                 mode,
+                "--lock-token",
+                token,
             ]
         )
-    except OSError:
-        lock.unlink(missing_ok=True)
+    except BaseException:
+        release_worker_lock(token)
         raise
+    return True
 
 
 def spawn_worker(python):
     launch_worker(python, "--run")
 
 
-def refresh_registry(python):
+def refresh_registry(python, token=None):
     """Verify an existing installation without repeating pip installs."""
+    token = token or current_worker_token()
+    if not owns_worker_lock(token):
+        return 1
+    if not stamp_matches(python):
+        try:
+            with open(str(log), "a", encoding="utf-8") as out:
+                out.write(
+                    "== {} registry refresh refused: installation stamp is missing or stale\n".format(
+                        time.strftime("%Y-%m-%d %H:%M:%S")
+                    )
+                )
+        finally:
+            release_worker_lock(token)
+        return 1
     try:
-        lock.write_text("check", encoding="utf-8")
+        if not set_worker_lock_phase(token, "check"):
+            return 1
         wait_for_other_installs()
+        if not owns_worker_lock(token) or not stamp_matches(python):
+            return 1
         with open(str(log), "a", encoding="utf-8") as out:
             ok, failed = import_check(python, out)
+        if not owns_worker_lock(token) or not stamp_matches(python):
+            return 1
         write_skill_registry(python, "ready", failed)
         if not ok:
             stamp.unlink(missing_ok=True)
         return 0 if ok else 1
     finally:
-        lock.unlink(missing_ok=True)
+        release_worker_lock(token)
 
 
 def run_warmups(python):
@@ -1629,15 +1869,21 @@ def main():
         return lookup_skill_python(sys.argv[2])
     python = pick_python()
     if "--run" in sys.argv:
-        if not python:
-            lock.unlink(missing_ok=True)
+        token = worker_token_from_args()
+        if not owns_worker_lock(token):
             return 1
-        return run_install(python)
+        if not python:
+            release_worker_lock(token)
+            return 1
+        return run_install(python, token)
     if "--refresh-registry" in sys.argv:
-        if not python:
-            lock.unlink(missing_ok=True)
+        token = worker_token_from_args()
+        if not owns_worker_lock(token):
             return 1
-        return refresh_registry(python)
+        if not python:
+            release_worker_lock(token)
+            return 1
+        return refresh_registry(python, token)
     mcp_started, java_note = False, None
     if (
         PREFETCH_MCP
@@ -1663,7 +1909,6 @@ def main():
                 )
             )
     elif not stamp_matches(python) and not worker_is_active(lock):
-        write_skill_registry(python, "pending")
         spawn_worker(python)
         mcp_note = (
             " The NeqSim MCP server jar (~90 MB) is downloading alongside; its tools appear "
@@ -1680,7 +1925,6 @@ def main():
         )
     ready = bool(python and stamp_matches(python))
     if ready and not registry_matches(python) and not worker_is_active(lock):
-        write_skill_registry(python, "pending")
         launch_worker(python, "--refresh-registry")
         messages.append(
             "NeqSim plugin '{}': verifying the existing skill installation; see {}.".format(
