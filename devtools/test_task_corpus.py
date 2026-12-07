@@ -15,7 +15,10 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import new_task
 import task_corpus
+
+pytestmark = pytest.mark.ci
 import task_roots
 
 pytestmark = pytest.mark.ci
@@ -40,6 +43,14 @@ def make_task(root, name, results=None, study_title=None):
 def isolated(tmp_path, monkeypatch):
     """Point the resolver at a temporary settings file and clear the env."""
     monkeypatch.setattr(task_roots, "SETTINGS_FILE", tmp_path / "task_defaults.json")
+    monkeypatch.setattr(
+        new_task,
+        "task_defaults_path",
+        lambda: str(task_roots.SETTINGS_FILE),
+    )
+    monkeypatch.setattr(
+        new_task, "default_base_folder", lambda: str(tmp_path / "neqsim-agentic-ai")
+    )
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
     monkeypatch.delenv("NEQSIM_TASK_ROOT", raising=False)
@@ -141,6 +152,23 @@ def test_cli_reports_unreadable_root_and_keeps_healthy_tasks(
     assert "1 unique task folders" in output
 
 
+def test_saved_base_folder_discovers_its_tasks_child(isolated):
+    base = isolated / "agentic data"
+    tasks = base / "tasks"
+    tasks.mkdir(parents=True)
+    make_task(tasks, "2026-01-01_base_task")
+    task_roots.SETTINGS_FILE.write_text(
+        json.dumps({"base_folder": str(base)}), encoding="utf-8"
+    )
+
+    roots = task_roots.resolve_task_roots()
+
+    assert tasks.resolve() in roots
+    assert [folder.name for folder in task_roots.find_task_folders(roots)] == [
+        "2026-01-01_base_task"
+    ]
+
+
 def test_environment_overrides_saved_setting(isolated, monkeypatch):
     saved, env = isolated / "saved", isolated / "env"
     saved.mkdir()
@@ -214,27 +242,11 @@ def test_profile_root_is_searched_when_no_roots_are_configured(isolated, monkeyp
     assert task_roots.resolve_task_roots() == [root.resolve()]
 
 
-def test_checkout_default_root_is_searched(isolated, monkeypatch):
-    import new_task
-
-    checkout = isolated / "checkout"
-    checkout.mkdir()
-    (checkout / "pom.xml").touch()
-    monkeypatch.setattr(new_task, "PROJECT_ROOT", str(checkout))
-    task_root = checkout / "task_solve"
+def test_default_base_root_is_searched(isolated):
+    task_root = isolated / "neqsim-agentic-ai" / "tasks"
     task_root.mkdir(parents=True)
 
     assert task_roots.resolve_task_roots() == [task_root.resolve()]
-
-
-def test_installed_toolkit_default_root_is_searched(isolated, monkeypatch):
-    import new_task
-
-    monkeypatch.setattr(new_task, "PROJECT_ROOT", str(isolated / "installed"))
-    root = isolated / "neqsim_tasks"
-    root.mkdir()
-
-    assert task_roots.resolve_task_roots() == [root.resolve()]
 
 
 def test_several_roots_are_searched_as_one_corpus(isolated):
@@ -503,6 +515,46 @@ def test_explicit_root_is_exclusive_so_writes_cannot_escape_it(isolated, monkeyp
     assert roots == [named.resolve()]
     folders = task_roots.find_task_folders(roots)
     assert [folder.name for folder in folders] == ["2026-01-01_named"]
+
+
+
+@pytest.mark.parametrize("error", [OSError, RuntimeError, ValueError])
+def test_unresolvable_root_does_not_hide_healthy_base(isolated, monkeypatch, error):
+    bad = isolated / "bad"
+    base = isolated / "base"
+    healthy = base / "tasks"
+    healthy.mkdir(parents=True)
+    task = make_task(healthy, "2026-01-01_healthy")
+    task_roots.SETTINGS_FILE.write_text(
+        json.dumps({"base_folder": str(base), "task_roots": [str(bad)]}),
+        encoding="utf-8",
+    )
+    path_type = type(bad)
+    original = path_type.resolve
+
+    def resolve(path, *args, **kwargs):
+        if path == bad:
+            raise error("unavailable")
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(path_type, "resolve", resolve)
+    assert task_roots.find_task_folders() == [task.resolve()]
+
+
+def test_inaccessible_task_entry_does_not_hide_healthy_task(isolated, monkeypatch):
+    root = isolated / "tasks"
+    bad = make_task(root, "2026-01-01_bad")
+    healthy = make_task(root, "2026-01-02_healthy")
+    path_type = type(bad)
+    original = path_type.is_dir
+
+    def is_dir(path):
+        if path == bad:
+            raise PermissionError("unavailable")
+        return original(path)
+
+    monkeypatch.setattr(path_type, "is_dir", is_dir)
+    assert task_roots.find_task_folders([root]) == [healthy]
 
 
 if __name__ == "__main__":

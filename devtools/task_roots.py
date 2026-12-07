@@ -11,14 +11,18 @@ Resolution order, most specific first:
   1. explicit roots passed by the caller (``--task-root``) — exclusive
   2. NEQSIM_TASK_ROOT (may list several roots separated by os.pathsep)
   3. ``task_root`` and ``task_roots`` in the user settings file
-  4. an installed setup profile, then the checkout / installed-toolkit default
+  4. ``tasks/`` under the saved base folder
+  5. an installed setup profile, then the unsaved
+     ``<user-home>/neqsim-agentic-ai/tasks`` default when no configured root
+     resolves to an existing directory
 
 An explicit root replaces the others so a write command only touches the folder
 it was pointed at. Otherwise environment and saved roots are kept together, so
-a corpus split across several destinations is searched as one. The default is
-used only when none of those roots is configured. The task creator writes to
-the first environment root, then the saved singular root, then the first saved
-plural root, before considering the default.
+a corpus split across several destinations is searched as one. If none of
+those roots resolves to an existing directory, the configured profile or
+conventional default is used. The task creator writes to the first environment
+root, then the saved singular root, then the first saved plural root, before
+considering the default.
 
 Usage:
     from task_roots import resolve_task_roots, find_task_folders
@@ -98,10 +102,6 @@ def resolve_task_roots(explicit=None, include_repo=True):
         settings = _settings()
         candidates.extend(_split(settings.get("task_root"), path_list=False))
         candidates.extend(_split(settings.get("task_roots")))
-        if include_repo and not candidates:
-            from new_task import default_task_solve_dir
-
-            candidates.append(default_task_solve_dir())
 
     roots = []
     seen = set()
@@ -114,15 +114,19 @@ def resolve_task_roots(explicit=None, include_repo=True):
             if not resolved.is_dir():
                 continue
         except (OSError, RuntimeError, ValueError):
-            # Older pathlib raises RuntimeError for symlink loops; malformed
-            # saved paths can raise ValueError (for example, embedded NUL).
-            # An unavailable root must not hide the other configured corpora.
+            # Keep healthy roots when a configured path is inaccessible,
+            # malformed (for example, contains an embedded NUL), or has a
+            # symlink loop; older pathlib versions raise RuntimeError for loops.
             continue
         key = str(resolved).lower() if os.name == "nt" else str(resolved)
         if key in seen:
             continue
         seen.add(key)
         roots.append(resolved)
+    if include_repo and not explicit_roots and not roots:
+        from new_task import default_task_solve_dir
+
+        return resolve_task_roots([default_task_solve_dir()], include_repo=False)
     return roots
 
 
@@ -195,7 +199,8 @@ def add_task_root_argument(parser):
         metavar="PATH",
         help="Folder holding task folders (repeatable). Defaults to "
         "NEQSIM_TASK_ROOT, the saved neqsim --set-task-root value, "
-        "then an installed setup profile or the checkout / installed-toolkit default.",
+        "then saved base tasks/, an installed setup profile, or the unsaved "
+        "<user-home>/neqsim-agentic-ai/tasks default.",
     )
     return parser
 

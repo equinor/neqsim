@@ -1036,12 +1036,21 @@ def check_task_root():
             fix_hint='Set a valid folder: neqsim --set-task-root "PATH"',
         )
         return
+    settings = new_task.read_task_defaults()
     if os.environ.get("NEQSIM_TASK_ROOT"):
         source = "from NEQSIM_TASK_ROOT"
     elif settings.get("task_root") or settings.get("task_roots"):
-        source = f"saved in {new_task.task_defaults_path()}"
+        source = f"saved task root in {new_task.task_defaults_path()}"
+    elif settings.get("base_folder"):
+        source = f"under the saved base folder in {new_task.task_defaults_path()}"
     else:
-        source = 'setup profile or checkout/toolkit default - change with: neqsim --set-task-root "PATH"'
+        from setup_profiles import profile_defaults
+
+        source = (
+            "from installed setup profile"
+            if "task_root" in profile_defaults()
+            else "default base folder (not saved)"
+        )
     _check(
         "New tasks are created in",
         True,
@@ -1108,11 +1117,17 @@ def check_document_root():
     if os.environ.get("NEQSIM_DOCUMENT_ROOT"):
         source = "from NEQSIM_DOCUMENT_ROOT"
     elif settings.get("document_root"):
-        source = f"saved in {new_task.task_defaults_path()}"
-    elif root is not None:
-        source = "from installed setup profile"
+        source = f"saved document root in {new_task.task_defaults_path()}"
+    elif settings.get("base_folder"):
+        source = f"under the saved base folder in {new_task.task_defaults_path()}"
     else:
-        source = "not configured"
+        from setup_profiles import profile_defaults
+
+        source = (
+            "from installed setup profile"
+            if "document_root" in profile_defaults()
+            else "default base folder (not saved)"
+        )
     _check(
         "Documents are read from",
         True,

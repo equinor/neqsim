@@ -115,8 +115,8 @@ Hand off to `@process-model` afterwards if simulation is needed.
 
 ### Step 2 — Is the deliverable a **formal report** (executive summary,
 risk register, uncertainty analysis, references, traceability to results.json)?
-→ **`@solve-task`** — runs the full 3-step `task_solve/YYYY-MM-DD_slug/`
-workflow with benchmark validation and the consistency checker. Use this for
+→ **`@solve-task`** — runs the full 3-step workflow in a task folder under the
+resolved task root, with benchmark validation and the consistency checker. Use this for
 FEED memos, design basis, regulatory submissions, audited deliverables.
 Loads `neqsim-professional-reporting` skill.
 

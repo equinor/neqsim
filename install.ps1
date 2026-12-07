@@ -5,7 +5,7 @@
 # skipping the Microsoft Store stub) and running `python -m pip` for you.
 #
 # Usage (from the repo root, in PowerShell):
-#     .\install.ps1              # install neqsim-dev-setup (editable)
+#     .\install.ps1              # install devtools and choose the data folders
 #     .\install.ps1 pdf          # also install the optional [pdf] extras
 #     .\install.ps1 ocr          # also install the optional [ocr] extras
 #     .\install.ps1 -Uv          # use the fast 'uv' package manager instead of pip
@@ -214,12 +214,12 @@ if ($neqsimCommand) {
 }
 
 Write-Host ""
-Write-Host "Where solved tasks are saved:" -ForegroundColor Cyan
-Write-Host "  Default (nothing set): setup profile or checkout/toolkit default"
-Write-Host "  Change it:  $cli --set-task-root `"D:\Engineering Tasks`"   (or 'cwd')"
-Write-Host "  Check it:   $cli --show-task-root"
-Write-Host "The setting is saved in <user-home>\.neqsim\task_defaults.json and is used by"
-Write-Host "'neqsim new-task' and the AI agents, so tasks can live outside the clone."
+Write-Host "Configure the shared base, tasks, and docs folders:" -ForegroundColor Cyan
+& $python[0] @pyArgs (Join-Path $Devtools "configure_folders.py")
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "ERROR: folder configuration failed." -ForegroundColor Red
+    exit 1
+}
 
 Write-Host ""
 Write-Host "Word template for generated reports:" -ForegroundColor Cyan

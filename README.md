@@ -487,21 +487,30 @@ neqsim doctor          # verifies Python, Java/JDK, Maven wrapper, agents
 neqsim agent install --all --vscode
 neqsim skill install --all
 
-# 5. Choose where solved tasks are saved (optional; defaults to <repo>\task_solve)
-neqsim --set-task-root "D:\Engineering Tasks"   # or: cwd, to follow the terminal folder
-neqsim --show-task-root
+# 5. Review or change the shared task and source-document folders
+# The installer asks for a base, task, and docs folder.
+# Press Enter at each prompt to accept and save the proposed defaults.
+neqsim --show-base-folder
+neqsim --set-base-folder "PATH"
+neqsim --show-task-root      # defaults to <base>\tasks
+neqsim --show-document-root  # defaults to <base>\docs
 
 # 6. Choose the Word template reports are built from (optional)
 neqsim --set-report-template "C:\Users\you\Documents\company report template.docx"
 neqsim --show-report-template
 ```
 
-The task root is where `neqsim new-task` and the AI agents create each dated task
-folder, so studies can live outside the clone and survive re-cloning. Settings are
-saved in `<user-home>/.neqsim/task_defaults.json` and are shared by all NeqSim clones.
-Override one task with
-`neqsim new-task "title" --task-root "PATH"`, or remove the setting with
-`neqsim --reset-task-root` — existing tasks are never moved.
+In these descriptions, `<user-home>` means the current user's home directory.
+The default base folder is derived as `<user-home>/neqsim-agentic-ai` and is
+shared by all NeqSim clones. Its `tasks/` child holds dated task folders and its
+`docs/` child is the recursive source-document library. This default is not
+saved. Setting a base creates those children and saves only the path explicitly
+chosen; it clears saved task-root/document-root overrides so both use the new
+base. Use `--reset-base-folder` to remove the saved base and both root overrides
+without moving or deleting folders; the report-template setting is preserved.
+To customize one location independently, use `--set-task-root PATH` or
+`--set-document-root PATH`. Existing tasks are never moved. The saved settings
+are shared by all NeqSim clones in `<user-home>/.neqsim/task_defaults.json`.
 
 The report template is saved in the same file and makes every generated Word
 report inherit your organisation's Word styles, fonts, headers, and footers.

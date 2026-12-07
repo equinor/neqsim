@@ -83,27 +83,33 @@ The Java health check retries a timed-out JVM launch once with a 30-second limit
 after its initial 10-second check. Persistent timeouts and nonzero Java exits
 remain health-check failures.
 
-Optionally choose where the agents save solved tasks. The default on all
-platforms is the installed toolkit's `<user-home>/neqsim_tasks` folder, unless an installed
-setup profile or an override supplies another path. A source checkout defaults
-to its `task_solve/` folder:
+The installer asks for a shared base folder, then a tasks folder and a docs
+folder. Press Enter to accept and save the proposed defaults:
+`<user-home>/neqsim-agentic-ai`, `tasks/` under that base, and `docs/` under
+that base. The platform-specific base is `%USERPROFILE%\neqsim-agentic-ai` on
+Windows and `$HOME/neqsim-agentic-ai` on macOS and Linux. An installed setup
+profile may supply environment-specific roots. To review or change the saved
+locations later, use:
 
 ```powershell
-neqsim --set-task-root "D:\Engineering Tasks"   # or: cwd, to follow the terminal folder
+neqsim --show-base-folder
+neqsim --set-base-folder "PATH"
 neqsim --show-task-root
+neqsim --show-document-root
 ```
 
-The setting lives in `<user-home>/.neqsim/task_defaults.json` and applies to every NeqSim
-clone, so task folders can be kept outside the repository. `neqsim --reset-task-root`
-removes the override and restores the default; existing tasks stay where
-they are.
+The selected base and its `tasks/` and `docs/` children are shared by all NeqSim
+clones. Setting the base creates both children and clears any saved task-root or
+document-root overrides. Use `neqsim --reset-base-folder` to clear the saved
+base and those overrides; it does not move or delete folders and preserves the
+report-template setting. Individual roots can still be set with
+`neqsim --set-task-root "PATH"` or `neqsim --set-document-root "PATH"`.
 
-The document library is unset unless an installed setup profile or an
-explicit/saved override provides it.
-Explicit paths, `NEQSIM_TASK_ROOT` / `NEQSIM_DOCUMENT_ROOT`, and saved settings
-take precedence. You can set or reset the document override with
-`neqsim --set-document-root "PATH"` or `neqsim --reset-document-root`. The
-`/neqsim-setup` prompts present the current paths as defaults.
+Explicit paths, environment variables, and saved root settings take precedence
+over base-folder defaults and setup profiles. `--reset-task-root` and
+`--reset-document-root` remove their saved overrides, restoring the selected
+base or profile defaults. The `/neqsim-setup` prompts present the current paths
+as defaults; accepting a derived default does not save it.
 
 Optionally point the report generator at your organisation's Word template so every
 generated Word report carries the right styles, fonts, headers, and footers:
@@ -204,11 +210,11 @@ Or write the workspace file yourself and open it:
 
 **The task folder is deliberately not a clone** — task output (evidence,
 notebooks, results, reports) must never be written into a code repository.
-Register it once so every agent and every clone uses it, then add that same folder
-to the workspace:
+The default task folder is `<user-home>/neqsim-agentic-ai/tasks`. It is shared across
+clones and kept outside the code repository. Use the printed path to add it
+manually with **File → Add Folder to Workspace**:
 
 ```powershell
-neqsim --set-task-root "C:\Users\<user>\neqsim-task-solve"
 neqsim --show-task-root
 ```
 

@@ -184,14 +184,16 @@ Use the `solve-task` agent; its workflow is the `neqsim-task-workflow` skill (lo
 Non-negotiables:
 
 1. **Create the task folder first:** `neqsim new-task "title" --type X --author "Name" --prompt "<verbatim request>"`
-  (`neqsim` not found → `<python> -m neqsim_cli ...`, same arguments). Root: `neqsim --show-task-root`
-  (explicit > `NEQSIM_TASK_ROOT` > saved settings > installed setup profile >
-  checkout or installed-toolkit default). Pass the absolute
+  (`neqsim` not found → `<python> -m neqsim_cli ...`, same arguments). Root:
+  `neqsim --show-task-root` (explicit > `NEQSIM_TASK_ROOT` > saved task root >
+  saved base `tasks/` > installed setup profile > checkout or unsaved
+  `<user-home>/neqsim-agentic-ai/tasks` default). Pass the absolute
    task path to every child agent/tool; resume existing tasks in place; never fall back silently.
 2. **All output and downloaded documents stay in the task folder** — documents under
    `step1_scope_and_research/references/<source>/`; run
    `uv run --project devtools --locked devtools/generate_sources_md.py <task> --organize` for `SOURCES.md` + manifest.
-   Search the optional document root (`neqsim documents PATTERN`, read-only) and run
+   Search the document root (`neqsim documents PATTERN`, read-only; defaults to
+   `<user-home>/neqsim-agentic-ai/docs`) and run
    `neqsim fetch-docs <task>` before calling a standard, datasheet or P&ID unavailable.
    **Always search the whole document root including every subfolder** (the command recurses;
    a manual search must use a recursive listing, never just the top level) and try several

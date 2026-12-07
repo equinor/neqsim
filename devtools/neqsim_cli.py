@@ -31,6 +31,9 @@ Usage:
                             opens it now)
     neqsim --show-task-root  Print the folder new tasks are created in
     neqsim --reset-task-root Remove the saved task-root setting
+    neqsim --set-base-folder P Set the shared parent folder for task and document data
+    neqsim --show-base-folder  Print the resolved shared parent folder
+    neqsim --reset-base-folder Remove saved base, task, and document folders
     neqsim --set-report-template P   Build Word reports from template P
     neqsim --show-report-template    Print the configured report template
     neqsim --reset-report-template   Remove the saved report template
@@ -329,6 +332,12 @@ TASK_ROOT_FLAGS = (
     "--reset-task-root",
     "task-root",
 )
+BASE_FOLDER_FLAGS = (
+    "--set-base-folder",
+    "--show-base-folder",
+    "--reset-base-folder",
+    "base-folder",
+)
 REPORT_TEMPLATE_FLAGS = (
     "--set-report-template",
     "--show-report-template",
@@ -610,7 +619,7 @@ def _handle_document_root(argv):
         except (OSError, ValueError) as error:
             print(f"Document root is not usable: {error}")
             sys.exit(2)
-        print(root or '(none — set one with: neqsim --set-document-root "PATH")')
+        print(root)
 
 
 def _index_all_tasks(new_task, explicit_root, dry_run):
@@ -719,6 +728,50 @@ def _handle_task_root(argv):
         print(new_task.resolve_task_root())
 
 
+def _handle_base_folder(argv):
+    """Set, show, or reset the shared parent folder for tasks and documents."""
+    import new_task
+
+    flag = _setting_flag(argv[0], BASE_FOLDER_FLAGS)
+    add_to_vscode, open_explorer, rest = _take_flags(
+        argv[1:], VSCODE_FLAGS, EXPLORER_FLAGS
+    )
+    value = _setting_value(rest)
+    if flag == "base-folder":
+        flag = "--set-base-folder" if value else "--show-base-folder"
+
+    if flag == "--set-base-folder":
+        if not value:
+            print('Usage: neqsim --set-base-folder "PATH"')
+            sys.exit(2)
+        try:
+            stored = new_task.save_default_base_folder(value)
+        except (OSError, ValueError) as error:
+            print(f"Could not save base folder: {error}")
+            sys.exit(2)
+        print(f"Base folder: {stored}")
+        print(f"Task folders: {os.path.join(stored, 'tasks')}")
+        print(f"Source documents: {os.path.join(stored, 'docs')}")
+        print("The selected base folder is saved for all NeqSim clones.")
+        _offer_post_set_actions(stored, add_to_vscode, open_explorer)
+    elif flag == "--reset-base-folder":
+        try:
+            new_task.clear_default_base_folder()
+        except (OSError, ValueError) as error:
+            print(f"Could not reset base folder: {error}")
+            sys.exit(2)
+        print(
+            "Saved base, task-root, and document-root settings removed. "
+            "Report-template settings and existing folders are unchanged."
+        )
+    else:
+        try:
+            print(new_task.resolve_base_folder())
+        except (OSError, ValueError) as error:
+            print(f"Base folder is not usable: {error}")
+            sys.exit(2)
+
+
 def _is_checkout():
     """True in a NeqSim source checkout, where the engine is the freshly built source."""
     return os.path.isfile(os.path.join(PROJECT_ROOT, "pom.xml"))
@@ -792,6 +845,10 @@ def main():
 
     if _setting_flag(cmd, TASK_ROOT_FLAGS) in TASK_ROOT_FLAGS:
         _handle_task_root(sys.argv[1:])
+        sys.exit(0)
+
+    if _setting_flag(cmd, BASE_FOLDER_FLAGS) in BASE_FOLDER_FLAGS:
+        _handle_base_folder(sys.argv[1:])
         sys.exit(0)
 
     if _setting_flag(cmd, REPORT_TEMPLATE_FLAGS) in REPORT_TEMPLATE_FLAGS:
