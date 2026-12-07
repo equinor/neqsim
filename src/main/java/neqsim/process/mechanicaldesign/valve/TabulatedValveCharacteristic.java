@@ -11,9 +11,9 @@ import java.util.List;
  *
  * <p>
  * The points give the relative flow coefficient {@code Cv(opening) / Cv(last point)}. Between the points a monotone
- * cubic Hermite interpolation (Fritsch-Carlson) is used, so the curve never overshoots the data and never decreases.
- * That keeps the inverse problem (opening for a required flow coefficient) single valued, which pressure and flow
- * controllers and optimisers rely on.
+ * cubic Hermite interpolation (Fritsch-Carlson) is used by default, so the curve never overshoots the data and never
+ * decreases. That keeps the inverse problem (opening for a required flow coefficient) single valued, which pressure and
+ * flow controllers and optimisers rely on.
  * </p>
  * <ul>
  * <li>Below the first point the factor falls linearly to zero at zero opening.</li>
@@ -35,6 +35,16 @@ public class TabulatedValveCharacteristic implements ValveCharacteristic {
   /** Tolerance for treating two openings as equal [percent]. */
   private static final double OPENING_TOLERANCE = 1.0e-9;
 
+  /** Interpolation between measured coefficients. */
+  public enum Interpolation {
+    /** Shape-preserving cubic Hermite interpolation. */
+    MONOTONE_CUBIC,
+    /** Straight segments between adjacent points. */
+    LINEAR
+  }
+
+  private final Interpolation interpolation;
+
   /** Opening points [percent], strictly increasing. */
   private final double[] opening;
   /** Relative flow coefficient at each point, non-decreasing, last value 1. */
@@ -52,6 +62,18 @@ public class TabulatedValveCharacteristic implements ValveCharacteristic {
    * values, or the openings are not strictly increasing or the coefficients decrease
    */
   public TabulatedValveCharacteristic(double[] openingPercent, double[] flowCoefficient) {
+    this(openingPercent, flowCoefficient, Interpolation.MONOTONE_CUBIC);
+  }
+
+  /**
+   * Create a measured characteristic with the specified interpolation.
+   *
+   * @param openingPercent increasing openings in percent
+   * @param flowCoefficient non-decreasing measured coefficients
+   * @param interpolation method between adjacent points
+   */
+  public TabulatedValveCharacteristic(double[] openingPercent, double[] flowCoefficient, Interpolation interpolation) {
+    this.interpolation = java.util.Objects.requireNonNull(interpolation, "interpolation");
     if (openingPercent == null || flowCoefficient == null || openingPercent.length != flowCoefficient.length
         || openingPercent.length < 2) {
       throw new IllegalArgumentException("at least two matching opening and flow coefficient points are required");
@@ -78,7 +100,7 @@ public class TabulatedValveCharacteristic implements ValveCharacteristic {
     for (int i = 0; i < n; i++) {
       fraction[i] = flowCoefficient[i] / top;
     }
-    this.slope = monotoneSlopes(opening, fraction);
+    this.slope = interpolation == Interpolation.LINEAR ? null : monotoneSlopes(opening, fraction);
   }
 
   /**
@@ -236,6 +258,9 @@ public class TabulatedValveCharacteristic implements ValveCharacteristic {
     }
     double h = opening[hi] - opening[lo];
     double t = (x - opening[lo]) / h;
+    if (interpolation == Interpolation.LINEAR) {
+      return fraction[lo] + t * (fraction[hi] - fraction[lo]);
+    }
     double t2 = t * t;
     double t3 = t2 * t;
     return (2.0 * t3 - 3.0 * t2 + 1.0) * fraction[lo] + (t3 - 2.0 * t2 + t) * h * slope[lo]
@@ -268,6 +293,11 @@ public class TabulatedValveCharacteristic implements ValveCharacteristic {
       }
     }
     return 0.5 * (lo + hi);
+  }
+
+  /** @return interpolation used between tabulated points */
+  public Interpolation getInterpolation() {
+    return interpolation == null ? Interpolation.MONOTONE_CUBIC : interpolation;
   }
 
   /**

@@ -68,7 +68,14 @@ are ordered **constant term first** in actual reference flow (m³/h). Enter head
 configured chart unit, exactly one of efficiency (%) or shaft power (W), and optional
 NPSHr (m). For a single tabulated speed line, `PumpReferenceCurve.table(...)` preserves the
 knots and linearly interpolates between them. Both representations warn and use the nearest
-endpoint outside the reference-flow range.
+endpoint outside the reference-flow range by default. To continue head above the maximum
+flow, install the curve returned by `withHighFlowTangent()`. It uses the polynomial
+derivative or the slope of the last table segment at reference speed. The remaining
+series retain their endpoint values before affinity scaling. A negative extrapolated head
+acts as an isenthalpic flow resistance with zero shaft power. This extrapolation is a
+screening assumption outside the vendor data. A network edge exposes the final range
+check with `isPumpOutsideReferenceCurve()`. Low efficiency below the best-efficiency
+flow reports `LOW_EFFICIENCY` when the head curve has a stable slope.
 
 For a fixed impeller and speed ratio $r=N/N_0$, evaluate the reference curves at $Q/r$.
 Multiply head and NPSHr by $r^2$. Efficiency at the equivalent flow is independent of speed.
