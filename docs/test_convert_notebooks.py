@@ -488,7 +488,7 @@ class ConvertNotebooksTest(unittest.TestCase):
                     self.assertEqual(len(matching_rows), 1)
                     self.assertIn(f"[Guide]({guide})", matching_rows[0])
 
-
+    def test_index_uses_metadata_and_encodes_space_in_links(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             examples_dir = Path(temp_dir)
             notebook_path = examples_dir / "process equipmentutl.ipynb"
