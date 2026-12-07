@@ -584,6 +584,9 @@ the combined coefficient are recomputed from every live outer-wall temperature. 
 validity envelopes apply and any violation fails the caller step closed. Frames retain the forced,
 natural and combined coefficient receipts, the exponent, SI property inputs and correlation
 identities. `getAmbientMixedConvectionCoefficientProfileWPerM2K()` returns a defensive live profile.
+For every valid positive constituent pair, the combined coefficient is at least as large as either
+constituent; consumers can use the retained forced, natural and combined receipts as a deterministic
+diagnostic check without reconstructing hidden state.
 The positive cube rule is limited to assisting or transverse interaction. Opposing flow, arbitrary
 flow orientation, separation changes and variable properties require separate models. This is
 correlation/conservation evidence, not independent mixed-convection qualification.
