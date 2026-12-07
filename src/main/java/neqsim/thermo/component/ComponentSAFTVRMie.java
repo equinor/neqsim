@@ -516,8 +516,9 @@ public class ComponentSAFTVRMie extends ComponentSrk {
     // Ensure h is small relative to total phase moles
     h = Math.min(h, Math.max(totalMoles * 0.4, 1.0e-20));
 
+    // Component.setNumberOfMolesInPhase takes the moles of the whole phase, so the field is set here.
     PhaseSAFTVRMie plus = ((PhaseSAFTVRMie) phase).clone();
-    plus.getComponent(j).setNumberOfMolesInPhase(nj + h);
+    ((Component) plus.getComponent(j)).numberOfMolesInPhase = nj + h;
     double newTotalPlus = totalMoles + h;
     plus.numberOfMolesInPhase = newTotalPlus;
     plus.setMolarVolume(totalVolume / newTotalPlus);
@@ -528,7 +529,7 @@ public class ComponentSAFTVRMie extends ComponentSrk {
     if (nj > h * 1.5) {
       // Central difference
       PhaseSAFTVRMie minus = ((PhaseSAFTVRMie) phase).clone();
-      minus.getComponent(j).setNumberOfMolesInPhase(nj - h);
+      ((Component) minus.getComponent(j)).numberOfMolesInPhase = nj - h;
       double newTotalMinus = totalMoles - h;
       minus.numberOfMolesInPhase = newTotalMinus;
       minus.setMolarVolume(totalVolume / newTotalMinus);

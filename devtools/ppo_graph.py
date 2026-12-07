@@ -1133,7 +1133,9 @@ def subgraph(graph, section_id):
 BAND_IDS = ("gas", "oil", "water")
 BAND_LABELS = {"gas": "GAS", "oil": "OIL", "water": "WATER"}
 _BAND_WORDS = {
-    "gas": re.compile(r"\b(gas|compress\w*|fuel|flare|injection gas|lift)\b", re.IGNORECASE),
+    "gas": re.compile(
+        r"\b(gas|compress\w*|fuel|flare|injection gas|lift)\b", re.IGNORECASE
+    ),
     "water": re.compile(r"\b(water|aqueous|brine|pw)\b", re.IGNORECASE),
     "oil": re.compile(
         r"\b(oil|condensate|crude|export oil|stabili[sz]\w*|liquid)\b", re.IGNORECASE

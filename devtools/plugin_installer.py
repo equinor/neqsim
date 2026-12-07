@@ -789,8 +789,19 @@ def staged_source(source, name, project=False):
     if staging.exists():
         shutil.rmtree(staging)
     copy_source_tree(source, staging, project=project)
-    staging.rename(destination)
-    return destination
+    for attempt in range(5):
+        try:
+            staging.rename(destination)
+            return destination
+        except PermissionError as exc:
+            if attempt == 4:
+                with open(str(log), "a", encoding="utf-8") as out:
+                    out.write(
+                        "== staging rename failed after 5 attempts; using completed "
+                        "staging tree {}: {}\n".format(staging, exc)
+                    )
+                return staging
+            time.sleep(min(0.2 * (2**attempt), 1.0))
 
 
 def stamp_text(python):
@@ -1067,7 +1078,10 @@ def skill_packages():
 def package_source_root():
     """Use the staged source for package discovery after a Windows installation."""
     staged = state / "sources" / version / source_id / "project"
-    return staged if staged.is_dir() else root
+    if staged.is_dir():
+        return staged
+    staging = staged.with_name(staged.name + ".staging")
+    return staging if staging.is_dir() else root
 
 
 def skill_package_map(plugin_root=None):
@@ -1104,6 +1118,7 @@ def write_skill_registry(python, status, failed_packages=()):
         "plugin": plugin_name,
         "version": version,
         "plugin_root": str(root.absolute()),
+        "status": status,
         "skills": entries,
     }
     state.mkdir(parents=True, exist_ok=True)
@@ -1141,6 +1156,7 @@ def registry_matches(python):
             and data["version"] == version
             and data["plugin"] == plugin_name
             and data["plugin_root"] == str(root.absolute())
+            and data["status"] == "ready"
             and set(skills) == set(expected_packages)
             and all(
                 entry["interpreter"] == os.path.abspath(python)
@@ -1178,7 +1194,9 @@ def lookup_skill_python(query):
                     raise ValueError("skill entry must be an object")
                 matches.append((data, entry, path))
         except (OSError, ValueError, KeyError, TypeError) as exc:
-            print("Cannot read skill registry {}: {}".format(path, exc), file=sys.stderr)
+            print(
+                "Cannot read skill registry {}: {}".format(path, exc), file=sys.stderr
+            )
             return 1
     if not matches:
         print(
@@ -1578,7 +1596,10 @@ def java_note_is_new(note):
 def main():
     if "--skill-python" in sys.argv:
         if len(sys.argv) != 3 or sys.argv[1] != "--skill-python":
-            print("Usage: install_skill_packages.py --skill-python [plugin:]skill", file=sys.stderr)
+            print(
+                "Usage: install_skill_packages.py --skill-python [plugin:]skill",
+                file=sys.stderr,
+            )
             return 2
         return lookup_skill_python(sys.argv[2])
     python = pick_python()

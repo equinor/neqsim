@@ -143,11 +143,17 @@ required package is unavailable, report the blocker before changing runtimes.
 #### Configurable Task Destination (Overrides Literal Paths Below)
 
 For new tasks, resolve the parent folder with `neqsim --show-task-root`.
-Precedence: explicit `--task-root PATH`, `NEQSIM_TASK_ROOT`, saved user default
-in `~/.neqsim/task_defaults.json`, then this repository's `task_solve/`.
-Save a default once with `neqsim --set-task-root "PATH"` (or `cwd` to follow the
-terminal's folder); remove it with `neqsim --reset-task-root` (no task files moved).
-The same controls exist as `neqsim new-task --set-default-folder/--show-task-root/--reset-default-folder`.
+The default base folder is `<user-home>/neqsim-agentic-ai`, with task folders
+in `tasks/` and source documents in `docs/`. This conventional default is
+derived and not saved. Precedence: explicit `--task-root PATH`,
+`NEQSIM_TASK_ROOT`, saved task-root override, saved base `tasks/`, installed
+setup profile, then the unsaved conventional default. Choose a base explicitly
+with `neqsim --set-base-folder "PATH"`; this creates `tasks/` and `docs/` and
+saves only the chosen path. `neqsim --reset-base-folder` clears the base and
+task/document-root overrides while preserving the report-template setting and
+existing folders. `neqsim --set-task-root "PATH"` (or `cwd`) and
+`neqsim --set-document-root "PATH"` remain available for independent overrides;
+their reset commands restore the configured defaults.
 All literal `task_solve/` paths below are examples relative to that resolved root.
 Use the absolute task path returned by creation for all artifacts and validators,
 and pass that same path to every child agent, runner, and external tool explicitly.
@@ -158,23 +164,29 @@ Never silently fall back if the configured destination cannot be read or written
 
 #### Configurable Document Root (Source Documents for All Tasks)
 
-The document root is **optional** — it is either set or undefined. When set, that
-folder **and all its subfolders** are the source library for every task:
+The source-document library is optional to use. The resolved document root
+defaults to `<user-home>/neqsim-agentic-ai/docs`, but that conventional folder
+is not created or saved automatically; when no local library is available,
+continue with user-supplied documents and record missing evidence as a data gap.
+When using a document root, that folder and **all its subfolders** are the
+source library for every task.
 `neqsim --set-document-root "PATH"`, `neqsim --show-document-root`,
-`neqsim --reset-document-root`, and `neqsim documents [PATTERN]` to search it
+`neqsim --reset-document-root`, and `neqsim documents [PATTERN]` search it
 recursively (the dash-less spelling and an unquoted path with spaces both work).
-Precedence: explicit path > `NEQSIM_DOCUMENT_ROOT` > the saved `document_root` in
-`~/.neqsim/task_defaults.json` > none. Each new task records the resolved value as
-`inputs.document_root` in its `study_config.yaml` (empty when undefined), and
+Precedence: explicit path > `NEQSIM_DOCUMENT_ROOT` > saved document-root
+override > saved base `docs/` > installed setup profile > unsaved conventional
+default. Each new task records the resolved value as `inputs.document_root` in
+its `study_config.yaml`, and
 lists the library's files in
 `step1_scope_and_research/references/document_root_index.md`, so a resumed task
 and every child agent see what is available without running the CLI (refresh it
 with `neqsim documents --index <task_dir>`). Search it before reporting
 a standard, datasheet, drawing or vendor document as unavailable. It is read-only —
 never write task output there; copy the documents a task uses into that task's
-`step1_scope_and_research/references/<source>/`. When undefined, work from
-user-supplied documents and log the missing evidence as a data gap; a configured
-folder that is missing or unreadable is a reported blocker, not a silent fallback.
+`step1_scope_and_research/references/<source>/`. The conventional default path
+is not automatically created or saved; create it or select a base explicitly
+when documents need to be added. A configured folder that is missing or
+unreadable is a reported blocker, not a silent fallback.
 
 **Plant documents come from the retrieval backend, not the document root.** When
 `devtools/doc_retrieval_config.yaml` configures a backend (e.g. STID via
@@ -190,10 +202,10 @@ that blocker.
 NeqSim supports an AI-driven task-solving workflow. When asked to solve an
 engineering task (hydrate prediction, pipeline sizing, compressor design, etc.):
 
-#### ⚠️ MANDATORY: All output goes to `task_solve/` folder
+#### ⚠️ MANDATORY: All output goes to the resolved task folder
 
-**Every task MUST create a folder under `task_solve/` FIRST.** All deliverables
-(task_spec.md, notebooks, notes.md, results.json, figures/) are placed inside
+**Every task MUST create a folder under the resolved task root FIRST.** All
+deliverables (task_spec.md, notebooks, notes.md, results.json, figures/) are placed inside
 this folder. Never write task analysis files to `examples/`, docs, or the
 workspace root.
 
@@ -2238,30 +2250,37 @@ See `AGENTS.md` "Jupyter Notebook Creation Guidelines" section for common class 
 ### Task-Solving Workflow (MANDATORY)
 
 **Task destination override:** For new tasks use `neqsim --show-task-root`.
-Resolution is explicit `--task-root PATH` > `NEQSIM_TASK_ROOT` > the saved
-`~/.neqsim/task_defaults.json` default > repository `task_solve/`.
-Set it with `neqsim --set-task-root "PATH"` (or `cwd` to follow the terminal's
-folder); reset it with `neqsim --reset-task-root`. Literal `task_solve/` paths in
-these instructions are examples under the resolved root, not a forced repository location.
+The default base is `<user-home>/neqsim-agentic-ai`, with task folders in
+`tasks/` and source documents in `docs/`; the conventional path is not saved.
+Resolution is explicit `--task-root PATH` > `NEQSIM_TASK_ROOT` > saved task-root
+override > saved base `tasks/` > installed setup profile > conventional default.
+Choose a base with `neqsim --set-base-folder "PATH"`; `neqsim --reset-base-folder`
+removes it and the saved task/document-root overrides, preserving report-template
+settings and existing folders. `neqsim --set-task-root "PATH"` (or `cwd`) and
+`neqsim --set-document-root "PATH"` customize either location independently.
+Literal `task_solve/` paths in these instructions are examples under the
+resolved root, not a forced repository location.
 Pass the created absolute task path to child agents, tools and validators; keep
 all artifacts under it. Resume existing tasks in place. For external task folders,
 set `NEQSIM_PROJECT_ROOT` to the source repository and `NEQSIM_TASK_DIR` to the
 active task when needed. Report destination failures instead of silently falling back.
 
-**Source documents:** the document root is **optional** - either set or undefined.
-When set, that folder **and all its subfolders** are the source library for every
-task: `neqsim --set-document-root "PATH"`, `neqsim --show-document-root`,
-`neqsim --reset-document-root`, and `neqsim documents [PATTERN]` to search it
-recursively. Precedence: explicit path > `NEQSIM_DOCUMENT_ROOT` > saved
-`document_root` in `~/.neqsim/task_defaults.json` > none. Every new task records
-the resolved value as `inputs.document_root` in its `study_config.yaml` (empty
-when undefined), and lists the library's files in
+**Source documents (optional):** the source library defaults to
+`<user-home>/neqsim-agentic-ai/docs`, including all its subfolders. Set or show
+it with `neqsim --set-document-root "PATH"` / `neqsim --show-document-root`;
+reset with `neqsim --reset-document-root` to restore the configured default.
+If no local library is available, proceed with user-supplied documents and log
+missing evidence as a data gap; the conventional default directory is not
+created automatically.
+Precedence: explicit path > `NEQSIM_DOCUMENT_ROOT` > saved document-root
+override > saved base `docs/` > installed setup profile > conventional
+default. Every new task records the resolved value as `inputs.document_root` in
+its `study_config.yaml` and lists the library's files in
 `step1_scope_and_research/references/document_root_index.md`, so a resumed task
 and every child agent see what is available without running the CLI (refresh it
 with `neqsim documents --index <task_dir>`). Search it before declaring
-a standard, datasheet or drawing
-unavailable; when undefined, work from user-supplied documents and log a data
-gap. It is read-only: copy the documents a task uses into that task's
+a standard, datasheet or drawing unavailable. It is read-only: copy the
+documents a task uses into that task's
 `step1_scope_and_research/references/<source>/` instead of writing there.
 Plant P&IDs, data sheets and drawings come from the retrieval backend (STID),
 not the document root: run `neqsim fetch-docs <task_dir>` (automatic in

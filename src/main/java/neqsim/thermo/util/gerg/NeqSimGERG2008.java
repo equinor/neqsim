@@ -240,6 +240,49 @@ public class NeqSimGERG2008 {
   }
 
   /**
+   * Checks the label of an initialized GERG fluid phase against its solved molar density.
+   *
+   * <p>
+   * Below the composition-dependent pseudo-critical temperature, the pseudo-critical density screens for an
+   * inconsistent gas or liquid label. A change requires the opposite root request to reproduce the solved density. No
+   * density solve is needed for a label that already agrees with the screen.
+   * </p>
+   *
+   * @return confirmed fluid type, or the current type if classification is ambiguous
+   */
+  public PhaseType getConfirmedFluidRootType() {
+    PhaseType current = phase.getType();
+    if (current != PhaseType.GAS && current != PhaseType.LIQUID && current != PhaseType.OIL) {
+      return current;
+    }
+    GERG2008 model = kernel();
+    doubleW criticalTemperature = new doubleW(0.0);
+    doubleW criticalDensity = new doubleW(0.0);
+    model.PseudoCriticalPointGERG(normalizedGERGComposition, criticalTemperature, criticalDensity);
+    double temperature = phase.getTemperature();
+    // NeqSim's internal molar volume is in 10^-5 m3/mol, GERG density is in mol/L.
+    double density = 100.0 / phase.getMolarVolume();
+    if (!(temperature < criticalTemperature.val) || !(density > 0.0) || !Double.isFinite(density)) {
+      return current;
+    }
+    boolean dense = density > criticalDensity.val;
+    if (Math.abs(density - criticalDensity.val) <= 1.0e-10 * density || dense == (current != PhaseType.GAS)) {
+      return current;
+    }
+    try {
+      double other = model.phaseDensity(dense ? 2 : 0, temperature, phase.getPressure() * 100.0,
+          normalizedGERGComposition, false);
+      if (Math.abs(density - other) <= 1.0e-10 * density) {
+        return dense ? PhaseType.LIQUID : PhaseType.GAS;
+      }
+    } catch (IllegalStateException ex) {
+      // An unavailable alternative root cannot justify changing the label.
+      return current;
+    }
+    return current;
+  }
+
+  /**
    * propertiesGERG.
    *
    * @param phase a {@link neqsim.thermo.phase.PhaseInterface} object
@@ -326,6 +369,80 @@ public class NeqSimGERG2008 {
   }
 
   /**
+   * Fluid number of a phase component in the GERG-2008 kernel.
+   *
+   * @param component component index in the phase
+   * @return fluid number from 1, or 0 for a component that the model has no fluid for
+   */
+  private int fluidNumber(int component) {
+    switch (phase.getComponent(component).getComponentName()) {
+    case "methane":
+      return 1;
+    case "nitrogen":
+      return 2;
+    case "CO2":
+      return 3;
+    case "ethane":
+      return 4;
+    case "propane":
+      return 5;
+    case "i-butane":
+      return 6;
+    case "n-butane":
+      return 7;
+    case "i-pentane":
+      return 8;
+    case "n-pentane":
+      return 9;
+    case "n-hexane":
+      return 10;
+    case "n-heptane":
+      return 11;
+    case "n-octane":
+      return 12;
+    case "n-nonane":
+      return 13;
+    case "nC10":
+      return 14;
+    case "hydrogen":
+      return 15;
+    case "oxygen":
+      return 16;
+    case "CO":
+      return 17;
+    case "water":
+      return 18;
+    case "H2S":
+      return 19;
+    case "helium":
+      return 20;
+    case "argon":
+      return 21;
+    case "ammonia":
+      return 22;
+    default:
+      // Other components are lumped with the normal alkane of the nearest molar mass above propane.
+      double molarMass = phase.getComponent(component).getMolarMass();
+      if (molarMass > 44.096759796142 / 1000.0 && molarMass < 58.1236991882324 / 1000.0) {
+        return 7;
+      } else if (molarMass > 58.1236991882324 / 1000.0 && molarMass < 72.15064 / 1000.0) {
+        return 8;
+      } else if (molarMass > 72.15064 / 1000.0 && molarMass < 86.2 / 1000.0) {
+        return 10;
+      } else if (molarMass > 86.2 / 1000.0 && molarMass < 100.204498291016 / 1000.0) {
+        return 11;
+      } else if (molarMass > 100.204498291016 / 1000.0 && molarMass < 107.0 / 1000.0) {
+        return 12;
+      } else if (molarMass > 107.0 / 1000.0 && molarMass < 121.0 / 1000.0) {
+        return 13;
+      } else if (molarMass > 121.0 / 1000.0) {
+        return 14;
+      }
+      return 0;
+    }
+  }
+
+  /**
    * Map phase components to GERG slots before normalization.
    *
    * @param composition optional mole fractions in phase component order
@@ -334,103 +451,34 @@ public class NeqSimGERG2008 {
   private void mapComposition(double[] composition, double[] mapped) {
     Arrays.fill(mapped, 0.0);
     for (int i = 0; i < phase.getNumberOfComponents(); i++) {
-      String componentName = phase.getComponent(i).getComponentName();
-
-      double fraction = composition == null ? phase.getComponent(i).getx() : composition[i];
-      switch (componentName) {
-      case "methane":
-        mapped[1] = fraction;
-        break;
-      case "nitrogen":
-        mapped[2] = fraction;
-        break;
-      case "CO2":
-        mapped[3] = fraction;
-        break;
-      case "ethane":
-        mapped[4] = fraction;
-        break;
-      case "propane":
-        mapped[5] = fraction;
-        break;
-      case "i-butane":
-        mapped[6] = fraction;
-        break;
-      case "n-butane":
-        mapped[7] = fraction;
-        break;
-      case "i-pentane":
-        mapped[8] = fraction;
-        break;
-      case "n-pentane":
-        mapped[9] = fraction;
-        break;
-      case "n-hexane":
-        mapped[10] = fraction;
-        break;
-      case "n-heptane":
-        mapped[11] = fraction;
-        break;
-      case "n-octane":
-        mapped[12] = fraction;
-        break;
-      case "n-nonane":
-        mapped[13] = fraction;
-        break;
-      case "nC10":
-        mapped[14] = fraction;
-        break;
-      case "hydrogen":
-        mapped[15] = fraction;
-        break;
-      case "oxygen":
-        mapped[16] = fraction;
-        break;
-      case "CO":
-        mapped[17] = fraction;
-        break;
-      case "water":
-        mapped[18] = fraction;
-        break;
-      case "H2S":
-        mapped[19] = fraction;
-        break;
-      case "helium":
-        mapped[20] = fraction;
-        break;
-      case "argon":
-        mapped[21] = fraction;
-        break;
-      case "ammonia":
-        mapped[22] = fraction;
-        break;
-
-      default:
-        double molarMass = phase.getComponent(i).getMolarMass();
-        if (molarMass > 44.096759796142 / 1000.0 && molarMass < 58.1236991882324 / 1000.0) {
-          mapped[7] += fraction;
-        }
-        if (molarMass > 58.1236991882324 / 1000.0 && molarMass < 72.15064 / 1000.0) {
-          mapped[8] += fraction;
-        }
-        if (molarMass > 72.15064 / 1000.0 && molarMass < 86.2 / 1000.0) {
-          mapped[10] += fraction;
-        }
-        if (molarMass > 86.2 / 1000.0 && molarMass < 100.204498291016 / 1000.0) {
-          mapped[11] += fraction;
-        }
-        if (molarMass > 100.204498291016 / 1000.0 && molarMass < 107.0 / 1000.0) {
-          mapped[12] += fraction;
-        }
-        if (molarMass > 107.0 / 1000.0 && molarMass < 121.0 / 1000.0) {
-          mapped[13] += fraction;
-        }
-        if (molarMass > 121.0 / 1000.0) {
-          mapped[14] += fraction;
-        }
-        break;
+      int fluid = fluidNumber(i);
+      if (fluid > 0) {
+        mapped[fluid] += composition == null ? phase.getComponent(i).getx() : composition[i];
       }
     }
+  }
+
+  /**
+   * Analytical derivatives of the residual Helmholtz energy with respect to the mole numbers of the phase components,
+   * at constant temperature and volume.
+   *
+   * @param temperature temperature in K
+   * @param molarDensity molar density in mol/L
+   * @return derivatives in phase component order, for the mole numbers of the phase
+   */
+  public MultiFluidResidualDerivatives getResidualDerivatives(double temperature, double molarDensity) {
+    int components = phase.getNumberOfComponents();
+    int[] fluid = new int[components];
+    double[] moles = new double[components];
+    double phaseMoles = phase.getNumberOfMolesInPhase();
+    if (!(phaseMoles > 0.0)) {
+      phaseMoles = 1.0;
+    }
+    for (int i = 0; i < components; i++) {
+      fluid[i] = fluidNumber(i);
+      moles[i] = phase.getComponent(i).getx() * phaseMoles;
+    }
+    return MultiFluidResidualDerivatives.evaluate(kernel().multiFluidKernel(), temperature, molarDensity, fluid, moles);
   }
 
   /**

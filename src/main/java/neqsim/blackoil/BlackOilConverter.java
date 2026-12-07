@@ -19,6 +19,8 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * @author esol
  */
 public class BlackOilConverter {
+  /** Pressure tolerance in bar of the bubble-point refinement between grid nodes. */
+  private static final double BUBBLE_POINT_TOLERANCE_BAR = 0.05;
 
   /**
    * Result class to hold the output of the conversion.
@@ -31,11 +33,13 @@ public class BlackOilConverter {
     public double rho_w_sc;
 
     /**
-     * Highest pressure in the grid at which free gas is present.
+     * Bubble point in bar: the highest pressure at which free gas is present.
      *
      * <p>
-     * This is the bubble point for an oil. For a retrograde gas condensate free gas is present at every pressure, so
-     * this degenerates to the top of the pressure grid and carries no meaning; use {@link #saturationPressure} instead.
+     * For an oil the value is refined between the bracketing grid nodes to within 0.05 bar, and a table record is added
+     * at that pressure, so Rs above the bubble point is the full solution GOR. For a retrograde gas condensate free gas
+     * is present at every pressure, so this degenerates to the top of the pressure grid and carries no meaning; use
+     * {@link #saturationPressure} instead.
      */
     public double bubblePoint;
 
@@ -128,6 +132,27 @@ public class BlackOilConverter {
     PerPressureProps atTop = propsByPressure.get(P.length - 1);
     boolean retrograde = !Double.isNaN(saturationPressure) && atTop.hasFreeGas && !atTop.hasFreeOil;
 
+    // Refine an oil bubble point between the highest two-phase grid node and the next single-phase node, so the
+    // saturation pressure and the solution GOR above it are not biased low by up to one grid step.
+    int pbIndex = Arrays.binarySearch(P, bubblePoint);
+    if (!retrograde && pbIndex >= 0 && pbIndex < P.length - 1 && propsByPressure.get(pbIndex).hasFreeGas
+        && propsByPressure.get(pbIndex).hasFreeOil) {
+      double refined = refineBubblePoint(eosFluid, Tref, P[pbIndex], P[pbIndex + 1]);
+      if (refined > P[pbIndex] + BUBBLE_POINT_TOLERANCE_BAR) {
+        PerPressureProps props = evalAtPressure(eosFluid, Tref, refined, Pstd, Tstd);
+        if (props.hasFreeGas) {
+          BlackOilPVTTable.Record rec = new BlackOilPVTTable.Record(refined, props.Rs, props.Bo, props.mu_o, props.Bg,
+              props.mu_g, props.Rv, props.Bw, props.mu_w);
+          recs.add(pbIndex + 1, rec);
+          lastRecWithGas = rec;
+          if (saturationPressure == bubblePoint) {
+            saturationPressure = refined;
+          }
+          bubblePoint = refined;
+        }
+      }
+    }
+
     double rsAtPb = interpolateRsAt(recs, bubblePoint);
     for (int i = 0; i < recs.size(); i++) {
       BlackOilPVTTable.Record r = recs.get(i);
@@ -185,6 +210,45 @@ public class BlackOilConverter {
     double rho_o_sc;
     double rho_g_sc;
     double rho_w_sc;
+  }
+
+  /**
+   * Bisects the bubble point between a pressure with free gas and a higher pressure without it.
+   *
+   * @param fluid the compositional fluid
+   * @param tRef reservoir temperature in K
+   * @param pGas pressure in bar at which free gas and oil coexist
+   * @param pSingle higher pressure in bar at which no free gas is present
+   * @return the highest pressure in bar found with free gas, within {@link #BUBBLE_POINT_TOLERANCE_BAR}
+   */
+  private static double refineBubblePoint(SystemInterface fluid, double tRef, double pGas, double pSingle) {
+    double lo = pGas;
+    double hi = pSingle;
+    while (hi - lo > BUBBLE_POINT_TOLERANCE_BAR) {
+      double mid = 0.5 * (lo + hi);
+      if (hasFreeGasAndOil(fluid, tRef, mid)) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    return lo;
+  }
+
+  /**
+   * Checks whether gas and oil coexist after a TP flash.
+   *
+   * @param fluid the compositional fluid (not modified)
+   * @param tRef temperature in K
+   * @param p pressure in bar
+   * @return true when both a gas and an oil phase are present
+   */
+  private static boolean hasFreeGasAndOil(SystemInterface fluid, double tRef, double p) {
+    SystemInterface f = fluid.clone();
+    f.setTemperature(tRef);
+    f.setPressure(p);
+    new ThermodynamicOperations(f).TPflash();
+    return findGasPhase(f) != null && findOilPhase(f) != null;
   }
 
   private static StdTotals computeStdTotalsFromWhole(SystemInterface fluid, double Pstd, double Tstd) {

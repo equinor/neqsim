@@ -123,9 +123,7 @@ def test_monitor_cycle_resume_and_degraded(reference, tmp_path):
     plan = yaml.safe_load(open(plan_path))
     plan["sources"]["historian"] = {"adapter": "enterprise-only-adapter"}
     yaml.safe_dump(plan, open(plan_path, "w"))
-    degraded = run_cycle(
-        task, now=datetime(2025, 11, 2, tzinfo=UTC), no_agent=True
-    )
+    degraded = run_cycle(task, now=datetime(2025, 11, 2, tzinfo=UTC), no_agent=True)
     assert degraded["degraded"] and degraded["sources"]["historian"] == "not_installed"
     assert len(list_cycles(task)) == 3
 
@@ -226,9 +224,7 @@ def test_living_report_never_breaks_a_cycle(reference, tmp_path, monkeypatch):
 
     task = _copy(reference, tmp_path, "report_fail")
     monkeypatch.setattr(living_report, "build", lambda task_dir: 1 / 0)
-    manifest = run_cycle(
-        task, now=datetime(2025, 11, 1, tzinfo=UTC), no_agent=True
-    )
+    manifest = run_cycle(task, now=datetime(2025, 11, 1, tzinfo=UTC), no_agent=True)
     assert manifest["status"] == "complete"
 
 
@@ -246,9 +242,7 @@ def test_living_report_regenerates_formal_report_when_configured(
     plan = yaml.safe_load(open(plan_path))
     plan["report"] = {"formal": "on_promote"}
     yaml.safe_dump(plan, open(plan_path, "w"))
-    manifest = run_cycle(
-        task, now=datetime(2025, 11, 1, tzinfo=UTC), no_agent=True
-    )
+    manifest = run_cycle(task, now=datetime(2025, 11, 1, tzinfo=UTC), no_agent=True)
     assert calls == []
     promote(task, manifest["cycle_id"], "Reviewer")
     assert len(calls) == 1
@@ -613,9 +607,7 @@ def test_solve_refuses_unconfirmed_goal(reference, tmp_path):
 
 def test_promote_archives_previous_baseline(reference, tmp_path):
     task = _copy(reference, tmp_path, "promote")
-    manifest = run_cycle(
-        task, now=datetime(2025, 11, 1, tzinfo=UTC), no_agent=True
-    )
+    manifest = run_cycle(task, now=datetime(2025, 11, 1, tzinfo=UTC), no_agent=True)
     result = promote(task, manifest["cycle_id"], reviewer="engineer", note="reviewed")
     assert (
         result["id"] == "B-" + manifest["cycle_id"]
@@ -786,9 +778,7 @@ def test_state_schema_migrates_and_future_schema_fails_closed(reference, tmp_pat
 
 def test_cycle_resumes_same_id_on_another_day(reference, tmp_path):
     task = _copy(reference, tmp_path, "cross_day_cycle")
-    first = run_cycle(
-        task, now=datetime(2025, 11, 1, tzinfo=UTC), no_agent=True
-    )
+    first = run_cycle(task, now=datetime(2025, 11, 1, tzinfo=UTC), no_agent=True)
     cycle_path = os.path.join(
         task, "continuous", "cycles", first["cycle_id"], "cycle.json"
     )
@@ -800,9 +790,7 @@ def test_cycle_resumes_same_id_on_another_day(reference, tmp_path):
     with open(cycle_path, "w", encoding="utf-8") as cycle_file:
         json.dump(interrupted, cycle_file)
 
-    resumed = run_cycle(
-        task, now=datetime(2025, 11, 2, tzinfo=UTC), no_agent=True
-    )
+    resumed = run_cycle(task, now=datetime(2025, 11, 2, tzinfo=UTC), no_agent=True)
     assert resumed["cycle_id"] == first["cycle_id"]
     assert resumed["status"] == "complete"
     assert resumed["resume_count"] == 1
@@ -812,9 +800,7 @@ def test_cycle_resumes_same_id_on_another_day(reference, tmp_path):
 
 def test_cycle_resume_preserves_completed_side_effect_metadata(reference, tmp_path):
     task = _copy(reference, tmp_path, "resume_side_effects")
-    first = run_cycle(
-        task, now=datetime(2025, 11, 1, tzinfo=UTC), no_agent=True
-    )
+    first = run_cycle(task, now=datetime(2025, 11, 1, tzinfo=UTC), no_agent=True)
     assert first["notifications"]
     assert first["agent_review"]
     cycle_path = os.path.join(
@@ -827,9 +813,7 @@ def test_cycle_resume_preserves_completed_side_effect_metadata(reference, tmp_pa
     with open(cycle_path, "w", encoding="utf-8") as cycle_file:
         json.dump(interrupted, cycle_file)
 
-    resumed = run_cycle(
-        task, now=datetime(2025, 11, 2, tzinfo=UTC), no_agent=True
-    )
+    resumed = run_cycle(task, now=datetime(2025, 11, 2, tzinfo=UTC), no_agent=True)
     assert resumed["cycle_id"] == first["cycle_id"]
     assert resumed["notifications"] == first["notifications"]
     assert resumed["agent_review"] == first["agent_review"]
@@ -988,9 +972,7 @@ def test_task_update_selectively_reruns_mapped_impact_and_retains_kpis(
     with open(plan_path, "w", encoding="utf-8") as plan_file:
         yaml.safe_dump(plan, plan_file, sort_keys=False)
 
-    first = run_cycle(
-        task, now=datetime(2025, 11, 1, tzinfo=UTC), no_agent=True
-    )
+    first = run_cycle(task, now=datetime(2025, 11, 1, tzinfo=UTC), no_agent=True)
     with open(
         os.path.join(task, "continuous", "cycles", first["cycle_id"], "kpis.json"),
         encoding="utf-8",

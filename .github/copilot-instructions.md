@@ -15,6 +15,9 @@ read it whole). Repeated below for tools that read only this file (e.g. code rev
 - **Serializable** classes: non-serializable fields must be `transient`.
 - **Verify** constructor and method signatures before using an API; doc snippets need a passing test.
 - After a flash, call `fluid.initProperties()` before reading transport properties; always set a mixing rule.
+- **Python in a source checkout runs on the checkout's classes:** start the JVM with
+  `devtools/neqsim_dev_setup.py` (`neqsim_init(project_root=...)`) so NeqSim comes from `target/classes`,
+  never from the PyPI or a packaged JAR. Fix a wrong result in the Java source and re-run.
 - **Every flow diagram (PFD/BFD/P&ID sketch) must pass `pfd-layout-review` (`neqsim pfd-check`) before it is used.**
 - **Quiet by default:** child processes use `CREATE_NO_WINDOW`; no run-time `pip install`; one login per session: silent token auth via `enterprise-sso-auth`, never `az login`/browser/SDK-default credential from a tool, ask for the ONE `enterprise_sso_auth login` that `preflight` prints (see AGENTS.md).
 - **Placement:** this repo takes only NeqSim Java functionality (plus `.github/` skills/agents that call it).

@@ -8,7 +8,22 @@ package neqsim.thermo.component;
  * @version 1.0
  */
 public enum AntoineForm {
-  POW10_BAR, POW10_LEGACY_SCALE, EXPONENTIAL, DIPPR_101, WAGNER, MISSING, UNKNOWN_LABEL, COMPONENT_DEFINED;
+  /** Base-ten Antoine equation with pressure in bar. */
+  POW10_BAR,
+  /** Legacy base-ten Antoine record using its historical pressure scale. */
+  POW10_LEGACY_SCALE,
+  /** Exponential Antoine equation. */
+  EXPONENTIAL,
+  /** DIPPR-101 exponential vapor-pressure correlation. */
+  DIPPR_101,
+  /** Wagner vapor-pressure correlation in reduced temperature. */
+  WAGNER,
+  /** No liquid-vapor pressure correlation was supplied. */
+  MISSING,
+  /** The database label is not recognized by the correlation dispatcher. */
+  UNKNOWN_LABEL,
+  /** Vapor pressure is supplied by the component implementation rather than a database record. */
+  COMPONENT_DEFINED;
 
   /**
    * Decode the raw database fields, including the historical precedence of base-ten labels over E.

@@ -31,6 +31,8 @@ public final class DnvStF101PipelineDesignCalculator {
     double diameter = input.getOutsideDiameterM();
     double thickness = input.getNominalWallThicknessM() * (1.0 - input.getFabricationToleranceFraction())
         - input.getCorrosionAllowanceM();
+    double collapseThickness = input.getCollapseWallThicknessM();
+    double propagationThickness = input.getPropagationWallThicknessM();
     double deratedSmys = input.getSmysMPa() * input.getStrengthDeratingFactor();
     double deratedSmts = input.getSmtsMPa() * input.getStrengthDeratingFactor();
     double characteristicStrength = Math.min(deratedSmys * input.getSmysStrengthFactor(),
@@ -46,16 +48,16 @@ public final class DnvStF101PipelineDesignCalculator {
     double testDemand = positiveDifference(input.getSystemTestPressureMPa(), input.getTestExternalPressureMPa());
 
     double elasticCollapse = 2.0 * input.getYoungsModulusMPa()
-        / (1.0 - input.getPoissonRatio() * input.getPoissonRatio()) * Math.pow(thickness / diameter, 3.0);
-    double plasticCollapse = 2.0 * deratedSmys * input.getFabricationFactor() * thickness / diameter;
+        / (1.0 - input.getPoissonRatio() * input.getPoissonRatio()) * Math.pow(collapseThickness / diameter, 3.0);
+    double plasticCollapse = 2.0 * deratedSmys * input.getFabricationFactor() * collapseThickness / diameter;
     double collapseCharacteristic = solveCollapsePressure(elasticCollapse, plasticCollapse, input.getOvalityFraction(),
-        diameter / thickness);
+        diameter / collapseThickness);
     double collapseResistance = collapseCharacteristic / gamma;
     double externalPressureDemand = positiveDifference(input.getExternalPressureMPa(),
         input.getMinimumInternalPressureMPa());
 
     double propagationCharacteristic = 35.0 * deratedSmys * input.getFabricationFactor()
-        * Math.pow(thickness / diameter, 2.5);
+        * Math.pow(propagationThickness / diameter, 2.5);
     double propagationResistance = propagationCharacteristic / gamma;
 
     double pipeInnerDiameter = diameter - 2.0 * thickness;
@@ -100,8 +102,9 @@ public final class DnvStF101PipelineDesignCalculator {
         "strain fraction", "installation strain accumulation screening",
         "Axial, bending, and accumulated plastic strain remain explicit inputs."));
 
-    return new DnvStF101PipelineAssessment(input.getEdition().getDisplayName(), thickness, deratedSmys, deratedSmts,
-        burstResistance, collapseResistance, propagationResistance, fatigueDamage, installationStrain, checks);
+    return new DnvStF101PipelineAssessment(input.getEdition().getDisplayName(), thickness, collapseThickness,
+        propagationThickness, deratedSmys, deratedSmts, burstResistance, collapseResistance, propagationResistance,
+        fatigueDamage, installationStrain, checks);
   }
 
   private static DnvStF101LimitStateCheck check(LimitState limitState, double demand, double resistance, String unit,
@@ -155,13 +158,26 @@ public final class DnvStF101PipelineDesignCalculator {
     }
     requirePositive(input.getOutsideDiameterM(), "outside diameter");
     requirePositive(input.getNominalWallThicknessM(), "nominal wall thickness");
+    if (2.0 * input.getNominalWallThicknessM() >= input.getOutsideDiameterM()) {
+      throw new IllegalArgumentException("nominal wall thickness must be below half the diameter");
+    }
     requireNonNegative(input.getCorrosionAllowanceM(), "corrosion allowance");
     requireFraction(input.getFabricationToleranceFraction(), "fabrication tolerance");
     double characteristicThickness = input.getNominalWallThicknessM() * (1.0 - input.getFabricationToleranceFraction())
         - input.getCorrosionAllowanceM();
     requirePositive(characteristicThickness, "characteristic wall thickness");
+    requirePositive(input.getCollapseWallThicknessM(), "collapse wall thickness");
+    requirePositive(input.getPropagationWallThicknessM(), "propagation wall thickness");
+    if (input.getCollapseWallThicknessM() > input.getNominalWallThicknessM()
+        || input.getPropagationWallThicknessM() > input.getNominalWallThicknessM()) {
+      throw new IllegalArgumentException("limit-state wall thicknesses must not exceed nominal wall thickness");
+    }
     if (2.0 * characteristicThickness >= input.getOutsideDiameterM()) {
       throw new IllegalArgumentException("characteristic wall thickness must be below half the diameter");
+    }
+    if (2.0 * input.getCollapseWallThicknessM() >= input.getOutsideDiameterM()
+        || 2.0 * input.getPropagationWallThicknessM() >= input.getOutsideDiameterM()) {
+      throw new IllegalArgumentException("limit-state wall thicknesses must be below half the diameter");
     }
     requirePositive(input.getSmysMPa(), "SMYS");
     requirePositive(input.getSmtsMPa(), "SMTS");

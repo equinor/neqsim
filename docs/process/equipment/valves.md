@@ -134,6 +134,13 @@ double opening = valve.getPercentValveOpening();
 Setting an outlet pressure and calling `run()` performs a specified-pressure
 letdown. To solve outlet pressure from the inlet flow, coefficient, and opening,
 set the Cv/Kv and call `setIsCalcOutPressure(true)` before running the valve.
+Specify the **full-open** coefficient. The valve applies the travel characteristic
+to obtain the effective Kv used for the pressure calculation. For unchoked,
+turbulent liquid flow without reducers, the IEC pressure drop in bar is
+$(\rho/999.103)(Q/K_{v,\mathrm{eff}})^2$, with density in kg/m³ and actual inlet
+flow in m³/h. At half travel a linear valve therefore has four times its
+full-open pressure drop at the same flow and density.
+
 The result depends on the selected gas/liquid sizing behavior and valid inlet
 physical properties. The legacy `default` sizing strategy leaves choked-flow
 capacity limiting disabled, which keeps the forward flow and reverse pressure

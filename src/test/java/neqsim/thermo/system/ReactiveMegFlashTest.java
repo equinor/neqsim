@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhasePitzer;
+import neqsim.thermo.phase.PitzerParameterQualification.ValidationTarget;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.thermodynamicoperations.flashops.reactiveflash.ReactiveMultiphaseTPflash;
 
@@ -104,8 +105,42 @@ class ReactiveMegFlashTest {
         PhasePitzer aqueous = (PhasePitzer) fluid.getGeLiquidPhase();
         assertTrue(aqueous.getPitzerParameterCoverage().isComplete());
         assertFalse(aqueous.auditNeutralPitzerParameterCoverage().isComplete());
+        assertEquals(error,
+            assertThrows(IllegalStateException.class, fluid::requireCompletePitzerDatasetQualification).getMessage());
+        assertEquals(error, assertThrows(IllegalStateException.class,
+            () -> fluid.requirePitzerDatasetValidationFor(ValidationTarget.REACTIVE_SPECIATION)).getMessage());
         assertThrows(IllegalStateException.class, ops::TPflash);
       }
+    }
+  }
+
+  /** The MEG-free calcium brine gives the same three-phase endpoint on either alkalinity basis. */
+  @Test
+  void pitzerMegFreeCalciumControlClosesOnBothBases() {
+    double[] brine = HP.clone();
+    brine[7] = 0.0;
+    double firstPH = Double.NaN;
+    double firstFugacity = Double.NaN;
+    for (String basis : new String[] {"OH-", "HCO3-"}) {
+      SystemPitzer fluid = new SystemPitzer(308.15, 100.0);
+      configure(fluid, brine, basis, true);
+      new ThermodynamicOperations(fluid).TPflash();
+      assertEquals(3, fluid.getNumberOfPhases());
+      PhasePitzer aqueous = (PhasePitzer) fluid.getPhase("aqueous");
+      double pH = aqueous.getPitzerPH();
+      double fugacity = fluid.getPhase("gas").getFugacity("CO2");
+      assertTrue(pH > 5.0 && pH < 7.0);
+      assertTrue(fugacity > 1.0 && fugacity < 2.0);
+      assertEquals(fugacity, aqueous.getFugacity("CO2"), 1.0e-7);
+      assertEquals(brine[10], aqueous.getComponent("Ca++").getNumberOfMolesInPhase(), 1.0e-9);
+      assertTrue(fluid.getChemicalReactionOperations().getNormalizedReactivePhaseChargeResidual() < 1.0e-9);
+      assertTrue(fluid.getChemicalReactionOperations().getMaximumAbsoluteReactionLogResidual() < 2.0e-6);
+      if (Double.isFinite(firstPH)) {
+        assertEquals(firstPH, pH, 1.0e-6);
+        assertEquals(firstFugacity, fugacity, 1.0e-7);
+      }
+      firstPH = pH;
+      firstFugacity = fugacity;
     }
   }
 
@@ -152,6 +187,9 @@ class ReactiveMegFlashTest {
   private static void configure(SystemInterface fluid, double[] amounts, String basis, boolean calcium) {
     for (int i = 0; i < NAMES.length; i++) {
       double value = amounts[i];
+      if (value == 0.0) {
+        continue;
+      }
       if (!calcium && "Ca++".equals(NAMES[i])) {
         continue;
       }

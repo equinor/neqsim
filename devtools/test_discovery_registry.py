@@ -42,9 +42,7 @@ def _env(root: Path, installed: Path = None, plugins: Path = None):
 
 def _plugin(plugins: Path, name: str, version: str = "1.2.3") -> Path:
     pdir = plugins / "github.com" / "equinor" / "repo" / name
-    _write(
-        pdir / "plugin.json", f'{{"name": "{name}", "version": "{version}"}}'
-    )
+    _write(pdir / "plugin.json", f'{{"name": "{name}", "version": "{version}"}}')
     return pdir
 
 

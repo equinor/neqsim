@@ -1,7 +1,9 @@
 package neqsim.process.fielddevelopment.subsea;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -98,6 +100,50 @@ class SubseaLineDesignOptimizationTest {
     assertTrue(assessment.getValue().areAllScreeningChecksPassing());
   }
 
+  /** Profiled and uniform alternatives must switch and restore the complete canonical thermal state. */
+  @Test
+  void switchesAndRestoresRouteThermalProfileCandidates() {
+    FieldNetworkTopology topology = topology();
+    LoopedPipeNetwork network = topology.getHydraulicNetwork();
+    LoopedPipeNetwork.NetworkPipe pipe = network.getPipe("production-flowline");
+    PipeModelType originalModel = pipe.getHydraulicModelType();
+    SubseaProductionSystem subsea = new SubseaProductionSystem("profiled line alternatives");
+    LineDesign profiled = profiledLineDesign(8.625, 8.0, "X52", "S-lay", 5000.0);
+    LineDesign uniform = lineDesign(10.75, 12.0, "X65", "J-lay", 50.0, 6500.0);
+    NetworkDecisionVariable selection = subsea.createLineDesignDecisionVariable(topology, "production-flowline",
+        Arrays.asList(profiled, uniform), 0);
+
+    assertArrayEquals(profiled.getHeatTransferProfileWm2K(), pipe.getHeatTransferProfileWm2K(), 0.0);
+    assertArrayEquals(new double[] {275.15, 277.15, 279.15}, pipe.getAmbientTemperatureProfileK(), 1.0e-12);
+    selection.setValue(network, 1.0);
+    assertNull(pipe.getHeatTransferProfileWm2K());
+    assertNull(pipe.getAmbientTemperatureProfileK());
+    assertEquals(uniform.resolveOverallHeatTransferCoefficientWm2K(), pipe.getOverallHeatTransferCoeff(), 1.0e-12);
+    selection.setValue(network, 0.0);
+    assertArrayEquals(profiled.getHeatTransferProfileWm2K(), pipe.getHeatTransferProfileWm2K(), 0.0);
+    assertEquals(originalModel, pipe.getHydraulicModelType());
+
+    NetworkOptimizer optimizer = new NetworkOptimizer(network);
+    optimizer.addDecisionVariable(selection);
+    optimizer.evaluateCandidate(new double[] {1.0});
+
+    assertSame(profiled, subsea.getLineDesigns().get("production-flowline"));
+    assertEquals(0.0, selection.getValue(network), 1.0e-12);
+    assertArrayEquals(profiled.getHeatTransferProfileDistanceM(), pipe.getHeatTransferProfileDistanceM(), 0.0);
+    assertArrayEquals(profiled.getHeatTransferProfileWm2K(), pipe.getHeatTransferProfileWm2K(), 0.0);
+    assertArrayEquals(new double[] {275.15, 277.15, 279.15}, pipe.getAmbientTemperatureProfileK(), 1.0e-12);
+
+    FieldNetworkTopology externallyProfiledTopology = topology();
+    LoopedPipeNetwork.NetworkPipe externallyProfiledPipe = externallyProfiledTopology.getHydraulicNetwork()
+        .getPipe("production-flowline");
+    externallyProfiledPipe.setHeatTransferProfile(new double[] {0.0, 5000.0}, new double[] {3.0, 3.0});
+    SubseaProductionSystem external = new SubseaProductionSystem("external profile owner");
+    assertThrows(IllegalArgumentException.class,
+        () -> external.createLineDesignDecisionVariable(externallyProfiledTopology, "production-flowline",
+            Arrays.asList(profiled, uniform), 0));
+    assertArrayEquals(new double[] {3.0, 3.0}, externallyProfiledPipe.getHeatTransferProfileWm2K(), 0.0);
+  }
+
   /** Return the current selected route's governing ST-F101 utilization. */
   private double governingDnvUtilization(SubseaProductionSystem subsea, FieldNetworkTopology topology) {
     return subsea.assessDnvStF101LineDesigns(topology).get("production-flowline").getValue().getGoverningCheck()
@@ -173,6 +219,18 @@ class SubseaLineDesignOptimizationTest {
     return LineDesign.builder(outsideDiameterInches).wallThicknessMm(wallThicknessMm).materialGrade(grade)
         .installationMethod(installationMethod)
         .insulation(RadialThermalLayer.MaterialType.PU_FOAM, insulationThicknessMm).thermalBoundary(4.0, 300.0, 100.0)
+        .dnvStF101Input(dnvInput(outsideDiameterM, wallThicknessMm / 1000.0))
+        .onBottomStabilityInput(stabilityInput(outsideDiameterM, submergedWeightNPerM)).build();
+  }
+
+  /** Build one rigid route alternative with explicit route-dependent thermal data. */
+  private LineDesign profiledLineDesign(double outsideDiameterInches, double wallThicknessMm, String grade,
+      String installationMethod, double submergedWeightNPerM) {
+    double outsideDiameterM = outsideDiameterInches * 0.0254;
+    double[] distanceM = new double[] {0.0, 2500.0, 5000.0};
+    return LineDesign.builder(outsideDiameterInches).wallThicknessMm(wallThicknessMm).materialGrade(grade)
+        .installationMethod(installationMethod).heatTransferProfile(distanceM, new double[] {2.0, 1.5, 1.0})
+        .ambientTemperatureProfile(distanceM, new double[] {2.0, 4.0, 6.0})
         .dnvStF101Input(dnvInput(outsideDiameterM, wallThicknessMm / 1000.0))
         .onBottomStabilityInput(stabilityInput(outsideDiameterM, submergedWeightNPerM)).build();
   }

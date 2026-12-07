@@ -41,7 +41,7 @@ operations.TPflash();                  // gas, oil and aqueous phase
 
 fluid.setHydrateCheck(true);
 operations.hydrateFormationTemperature();
-double hydrateTemperature = fluid.getTemperature("C");   // 7.2 °C
+double hydrateTemperature = fluid.getTemperature("C");   // 7.6 °C
 ```
 
 Add ions as separate components and keep the fluid electrically neutral. Use mixing rule 10 and
@@ -262,19 +262,21 @@ and to melting points of water-MEG-NaCl.
 | 100 | 0 | 3.5 | 19.82 | 19.84 | 19.67 | |
 | 100 | 0 | 10 | 16.51 | 16.69 | 16.44 | |
 | 100 | 0 | 15 | 13.23 | 13.33 | 13.24 | |
-| 100 | 20 | 0 | 15.64 | 15.64 | 15.70 | 15.64 |
-| 100 | 20 | 5 | 11.97 | 12.57 | 12.21 | |
-| 200 | 20 | 5 | 14.91 | 15.56 | 15.32 | |
-| 100 | 30 | 3 | 9.12 | 9.62 | 9.17 | |
-| 200 | 30 | 3 | 11.95 | 12.49 | 12.20 | |
-| 100 | 40 | 5 | 2.15 | 3.10 | below its Henry limit | |
-| 200 | 40 | 5 | 4.64 | 5.67 | 3.45 | |
-| 100, with oil | 30 | 3 | 7.16 | 7.65 | 7.21 | |
+| 100 | 20 | 0 | 15.82 | 15.82 | 15.70 | 15.82 |
+| 100 | 20 | 5 | 12.16 | 12.76 | 12.21 | |
+| 200 | 20 | 5 | 15.10 | 15.75 | 15.32 | |
+| 100 | 30 | 3 | 9.51 | 10.01 | 9.17 | |
+| 200 | 30 | 3 | 12.35 | 12.89 | 12.20 | |
+| 100 | 40 | 5 | 2.78 | 3.72 | below its Henry limit | |
+| 200 | 40 | 5 | 5.29 | 6.33 | 3.45 | |
+| 100, with oil | 30 | 3 | 7.56 | 8.05 | 7.21 | |
 
-With MEG and salt together CPA-MM is within 0.4 K of Pitzer up to 30 wt% MEG and 0.4 to 1.0 K
+With MEG and salt together CPA-MM is within 0.4 K of Pitzer up to 30 wt% MEG and 0.5 to 1.0 K
 below e-CPA. On a grid of 30 to 40 wt% MEG and 0 to 5 wt% NaCl at 100 bara the largest difference
-from Pitzer is 0.7 K (35 wt% MEG, 5 wt% NaCl); at 40 wt% MEG, 5 wt% NaCl and 200 bara the three
-models span 2.2 K. The short-range form is 1.1 to 2.3 K above the Huron-Vidal form in these MEG brines. 
+from Pitzer is 1.3 K (40 wt% MEG, 3 wt% NaCl); at 40 wt% MEG, 5 wt% NaCl and 200 bara the three
+models span 2.9 K. The short-range form is 1.2 to 2.3 K above the Huron-Vidal form in these MEG brines.
+The CPA columns use the SRK-CPA water–MEG pair fitted to binary water + MEG data (December 2026), which
+raised the MEG rows by 0.2 to 0.6 K; `SystemPitzer` does not use it. 
 
 ### Speed
 

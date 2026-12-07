@@ -4,7 +4,6 @@ import re
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parent.parent
 GUIDE = ROOT / "docs/thermo/reactive_flash.md"
 REFERENCE_INDEX = ROOT / "docs/REFERENCE_MANUAL_INDEX.md"
@@ -86,7 +85,9 @@ def test_failed_candidate_is_not_published_as_an_outlet() -> None:
     source = SOURCE.read_text(encoding="utf-8")
     regression = REGRESSION.read_text(encoding="utf-8")
 
-    clone_position = source.index("SystemElectrolyteCPAstatoil candidate = feed.clone()")
+    clone_position = source.index(
+        "SystemElectrolyteCPAstatoil candidate = feed.clone()"
+    )
     validate_position = source.index("validate(feed, candidate)")
     transfer_position = source.index("feed.phaseArray = candidate.phaseArray")
     assert clone_position < validate_position < transfer_position
@@ -122,9 +123,9 @@ def test_pitzer_boundary_and_local_routes_are_explicit() -> None:
     assert "pitzerDistinguishesCarrierSaltsFromReactiveMeg" in regression
     assert 'error.contains("missingZeta")' in regression
 
-    section = guide.split(
-        "## Mixed-solvent electrolyte-CPA acceptance boundary", 1
-    )[1].split("## Quick Start", 1)[0]
+    section = guide.split("## Mixed-solvent electrolyte-CPA acceptance boundary", 1)[
+        1
+    ].split("## Quick Start", 1)[0]
     assert "```" not in section
 
 

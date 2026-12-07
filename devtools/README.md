@@ -4,6 +4,74 @@ This directory is the Python project for NeqSim development scripts, CLI tools,
 and Jupyter helpers. Use `uv` to resolve its dependencies and run its commands
 from the repository root.
 
+## Repeated steady-state process calculations
+
+`process_workflow` provides three opt-in Python helpers. None modifies NeqSim
+solver defaults, process scheduling or global state.
+
+* `FluidSnapshot(solved_outlet.getFluid())` clones an upstream boundary once.
+  Call `new_fluid()` for each trial and mutate only that case's clone. Rebuild
+  the snapshot if a feed, thermodynamic model, upstream specification or
+  topology changes. Do not snapshot across a recycle or controller feedback.
+* `bracketed_specification(residual, lo, hi, xtol=..., rtol=...,
+  residual_tol=..., maxiter=...)` uses SciPy's Brent solver (available in
+  the `optimization-docs` dependency group). It requires a continuous,
+  sign-bracketed scalar residual on the intended physical branch. Exact
+  endpoint roots are allowed. A solver error or failed residual check raises;
+  never substitute a returned last iterate.
+* `nonselective_recycle_seed(fresh_fluid, return_fraction)` clones the feed
+  and sets its flow to `fresh_flow * r / (1 - r)` for `0 < r < 1`. Pass the
+  clone to the tear stream **before** running the existing recycle solver.
+  Use only for a single fresh feed and fixed, nonselective mixer/splitter loop.
+  It does not inspect topology; it is not a phase-selective separator,
+  reaction model or convergence certificate. Always check solved status and
+  product balance. A zero split is once-through; a unit return has no finite
+  steady state for positive fresh feed.
+
+For example, after solving the invariant upstream network:
+
+```python
+from process_workflow import FluidSnapshot, bracketed_specification
+
+mixed = FluidSnapshot(mixer.getOutletStream().getFluid())
+
+def vapor_spec(temperature):
+    trial = mixed.new_fluid()
+    trial.setTemperature(temperature, "K")
+    ThermodynamicOperations(trial).TPflash()
+    if not (trial.hasPhaseType("gas") and trial.hasPhaseType("oil")):
+        raise ValueError("left the intended two-phase branch")
+    return trial.getBeta(trial.getPhaseNumberOfPhase("gas")) - target
+
+temperature = bracketed_specification(
+    vapor_spec, low_K, high_K, xtol=1e-6, rtol=1e-12,
+    residual_tol=1e-8, maxiter=80,
+)
+```
+
+### Reproduce the comparison
+
+From the repository root, with a compiled NeqSim checkout, a cached runtime
+dependency classpath (`target/neqsim-dev-classpath.txt`), JPype and SciPy:
+
+```bash
+python devtools/benchmark_process_workflow.py --output study-run --warmups 2 --repeats 6
+```
+
+The output directory must be new. If using a separately compiled checkout, add
+`--runtime-checkout PATH`; the Python helpers still come from this repository.
+Use `timings.csv` and `cases.csv` for the 12-well, six-specification sweep;
+`recycle.csv` reports both build-plus-run and solve-only times. Filter on
+`phase=measured`, pair by block (and return fraction for recycle), and exclude
+`comparable=False` pairs from speed ratios. In one warm-JVM run, median paired
+sweep savings were 82% relative to rebuilding the manifold for each target.
+Sharing alone saved 84%; adding Brent cut residual evaluations from 174 to 48,
+but did not consistently reduce elapsed time relative to shared bisection.
+At 80% return, balance initialization cut iterations from 35 to 2 and median
+paired build-plus-run time by 72%. At 95% it converged where feed initialization
+hit 100 iterations unsolved. These are synthetic workflow comparisons, not
+general simulator or flash-kernel speedups.
+
 ## Set up with uv
 
 Python 3.11 or newer is required. Pillow 13.0.0 or newer is required to fix
@@ -24,6 +92,13 @@ uv sync --project devtools --locked --group test
 uv run --project devtools --locked --group test python -m pytest devtools/
 ```
 
+Run Ruff on the Python development tools with the locked lint dependency group:
+
+```bash
+uv sync --project devtools --locked --group lint
+uv run --project devtools --locked --group lint ruff check devtools/
+```
+
 Declare dependency changes in `pyproject.toml` and keep the committed lockfile
 in sync with uv:
 
@@ -35,6 +110,16 @@ uv sync --project devtools --locked
 
 CI uses `--locked`, so it fails rather than silently resolving dependencies
 when `uv.lock` is stale.
+
+## Plugin installer
+
+`build_agent_plugin.py` generates a configured `install_skill_packages.py`
+entry point and bundles `plugin_installer.py` alongside it in each plugin.
+Maintain the shared installer logic in `devtools/plugin_installer.py`, not in
+the generated marketplace copies. Each plugin carries its own copy so its
+session hook can run before any other plugin or Python package is installed.
+On Windows, staged source directories retry transient rename failures and use
+the completed staging tree as the build source if the rename remains blocked.
 
 ## Versioning and releases
 
@@ -65,7 +150,7 @@ provisioned per-user (via your software portal or `winget --scope user`).
 git config --global core.longpaths true
 
 # 1. Clone into your user profile (not C:\Program Files, not a short drive root)
-cd $HOME\Documents\GitHub
+cd $env:USERPROFILE\Documents\GitHub
 git clone https://github.com/equinor/neqsim.git
 cd neqsim
 
@@ -77,43 +162,70 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned   # per-process
 neqsim doctor --skip-jar  # checks the CLI setup before building the Java JAR
 
 # 3. Java build — needs a JDK. No admin? Let the installer fetch a PORTABLE JDK:
-.\install.ps1 -InstallJdk       # downloads Temurin into ~/.neqsim\jdk, sets user env vars
+.\install.ps1 -InstallJdk       # downloads Temurin into $env:USERPROFILE\.neqsim\jdk, sets user env vars
 # (or install a JDK manually and set JAVA_HOME yourself), then in a NEW terminal:
 .\mvnw.cmd install -DskipTests
 neqsim doctor                # full check, including the built JAR
 
-# 4. Install AI agents/skills into ~/.copilot for VS Code Copilot (no admin)
+# 4. Install AI agents/skills into $env:USERPROFILE\.copilot for VS Code Copilot (no admin)
 neqsim agent install --all --vscode
 neqsim skill install --all
 #    Start over from a blank slate (only what NeqSim installed is removed —
-#    core, community and enterprise agents/skills plus their ~/.copilot exports;
-#    anything else in ~/.copilot is left alone). Preview first with --dry-run:
+#    core, community and enterprise agents/skills plus their $env:USERPROFILE\.copilot exports;
+#    anything else in $env:USERPROFILE\.copilot is left alone). Preview first with --dry-run:
 neqsim agent remove --all --with-skills --dry-run
 neqsim agent remove --all --with-skills --yes
 #    Or per catalog / per kind:
 neqsim agent remove --all --source private --yes    # enterprise agents only
 neqsim skill remove --all --source community --yes  # community skills only
 
-# 5. Choose where solved tasks are saved (optional; defaults to <repo>\task_solve)
-neqsim --set-task-root "D:\Engineering Tasks"   # or: cwd, to follow the terminal folder
-neqsim --show-task-root
+# 5. Choose a shared parent for task and source-document data (optional)
+neqsim --show-base-folder
+neqsim --set-base-folder "PATH"
+neqsim --show-task-root      # defaults to <base>\tasks
+neqsim --show-document-root  # defaults to <base>\docs
 
 # 6. Choose the Word template reports are built from (optional)
 neqsim --set-report-template "C:\Users\you\Documents\company report template.docx"
 neqsim --show-report-template
 
-# 7. Choose the folder agents read source documents from (optional)
-neqsim --set-document-root "C:\Users\you\Documents\Engineering Documents"
-neqsim --show-document-root
+# 7. Search source documents in the default or selected base folder
 neqsim documents "C-12345"      # search the root and every subfolder
 ```
 
-The task root is the parent folder `neqsim new-task` and the AI agents create each
-dated task folder in. It is stored in `~/.neqsim/task_defaults.json`, so it is shared
-by every NeqSim clone and keeps studies outside the repository. Precedence:
-`--task-root PATH` > `NEQSIM_TASK_ROOT` > the saved default > `<repo>/task_solve`.
-`neqsim --reset-task-root` removes the setting without moving existing tasks.
-Add `--vscode` to any `--set-task-root` / `--set-document-root` command to also
+The shared base folder defaults to `<user-home>/neqsim-agentic-ai`; its
+`tasks/` child holds dated task folders and its `docs/` child is the recursive
+source-document library. This default is derived and not saved. Setting a base
+creates both children and saves only the path explicitly chosen; it clears saved
+task-root/document-root overrides. The setting is shared by all NeqSim clones in
+`<user-home>/.neqsim/task_defaults.json`. `--reset-base-folder` removes the
+saved base and both root overrides without moving or deleting folders; the
+report-template setting is preserved.
+
+Installed distributions can provide environment-specific defaults through the
+`neqsim.setup_profiles` Python entry-point group. Each entry point is a
+zero-argument callable returning a mapping containing `task_root` and/or
+`document_root` as absolute paths, or an empty mapping when not applicable.
+On Windows, paths must include a drive (for example `C:\dept\docs`) or a UNC
+share; root-relative paths such as `\dept\docs` and drive-relative paths such
+as `C:dept\docs` are rejected. Conflicting providers and invalid paths raise an
+error. Profile defaults are used only when no explicit path, per-folder
+environment variable or saved setting is configured; they are not saved
+automatically.
+
+The task-root precedence is `--task-root PATH` > `NEQSIM_TASK_ROOT` > saved
+singular `task_root` / first saved `task_roots` entry > saved base `tasks/` >
+installed setup profile > the unsaved `<user-home>/neqsim-agentic-ai/tasks/`
+default. When `NEQSIM_TASK_ROOT` lists multiple paths, new tasks use its first
+path. Corpus search includes all configured roots unless an explicit root is
+supplied. Document-root precedence is explicit path > `NEQSIM_DOCUMENT_ROOT` >
+saved document root > saved base `docs/` > installed setup profile >
+unsaved `<user-home>/neqsim-agentic-ai/docs/`. `--reset-task-root` and
+`--reset-document-root` remove their saved overrides without moving existing
+folders.
+
+Add `--vscode` to any `--set-base-folder`, `--set-task-root`, or
+`--set-document-root` command to also
 add the folder to the VS Code workspace, or `--explorer` to open it in the file
 explorer right away (both combine freely).
 
@@ -165,32 +277,19 @@ These checks request review and do not rewrite the study's conclusions.
 
 The document root is the folder the AI agents read source documents from —
 standards, datasheets, P&IDs, vendor documents, historian exports — and **every
-subfolder below it is in scope**. The setting is optional: it is either set or
-undefined, and when undefined agents simply work from the documents you supply.
-It is stored in the same settings file, so one setting covers all tasks, and each
-new task records the resolved value as `inputs.document_root` in its
-`study_config.yaml`. Precedence: explicit path > `NEQSIM_DOCUMENT_ROOT` > the
-saved default > none. `neqsim documents [PATTERN]` lists matches from the root and
-all subfolders, `neqsim documents --index [TASK_DIR]` refreshes the per-task
-listing at `step1_scope_and_research/references/document_root_index.md` (written
-at task creation so agents see the library without running the CLI;
-`--index --all [ROOT]` backfills existing tasks, `--dry-run` shows the scope
-first), and
-`neqsim --reset-document-root` removes the setting. A
-configured folder that no longer exists is reported as an error rather than
-silently ignored.
-
-The document root is the folder the AI agents read source documents from —
-standards, datasheets, P&IDs, vendor documents, historian exports — and **every
-subfolder below it is in scope**. The setting is optional: it is either set or
-undefined, and when undefined agents simply work from the documents you supply.
-It is stored in the same settings file, so one setting covers all tasks, and each
-new task records the resolved value as `inputs.document_root` in its
-`study_config.yaml`. Precedence: explicit path > `NEQSIM_DOCUMENT_ROOT` > the
-saved default > none. `neqsim documents [PATTERN]` lists matches from the root and
-all subfolders, and `neqsim --reset-document-root` removes the setting. A
-configured folder that no longer exists is reported as an error rather than
-silently ignored.
+subfolder below it is in scope**. By default this is `<base>/docs`; an explicitly
+selected or saved base folder is shared in `<user-home>/.neqsim/task_defaults.json`, and
+the conventional default is not persisted. A task records its resolved path as
+`inputs.document_root` in `study_config.yaml`. Precedence: explicit path >
+`NEQSIM_DOCUMENT_ROOT` > saved document root > saved base `docs/` > installed
+setup profile > conventional `<user-home>/neqsim-agentic-ai/docs`.
+`neqsim documents [PATTERN]` lists matches from the root and all subfolders,
+`neqsim documents --index [TASK_DIR]` refreshes the per-task listing at
+`step1_scope_and_research/references/document_root_index.md` (written at task
+creation so agents see the library without running the CLI; `--index --all [ROOT]`
+backfills existing tasks, `--dry-run` shows the scope first), and
+`neqsim --reset-document-root` restores the base-folder default. A configured
+folder that no longer exists is reported as an error rather than silently ignored.
 
 **Behind a corporate proxy?** Set it for the current session (user-scope, no
 admin) so `git`, `pip`, and agent-catalog downloads work:
@@ -242,10 +341,10 @@ neqsim skill install <name> --target vscode
 
 **Which file gets edited, and where?** `private-init` writes a per-user catalog:
 
-| Content | File | Windows path |
+| Content | macOS / Linux path | Windows path |
 |---------|------|--------------|
-| Private skills | `~/.neqsim/private-skills.yaml` | `%USERPROFILE%\.neqsim\private-skills.yaml` |
-| Private agents | `~/.neqsim/private-agents.yaml` | `%USERPROFILE%\.neqsim\private-agents.yaml` |
+| Private skills | `$HOME/.neqsim/private-skills.yaml` | `%USERPROFILE%\.neqsim\private-skills.yaml` |
+| Private agents | `$HOME/.neqsim/private-agents.yaml` | `%USERPROFILE%\.neqsim\private-agents.yaml` |
 
 The command **prints the full path when it finishes** so you can open the file to
 add or adjust entries by hand. These files are per-user and must never be committed
@@ -377,7 +476,7 @@ uv run --project devtools --locked neqsim --help
 python -c "import sysconfig; print(sysconfig.get_path('scripts'))"
 ```
 Typical locations: `%APPDATA%\Python\Python312\Scripts` (Windows, no admin),
-`~/.local/bin` (Linux), `/opt/homebrew/bin` or `/usr/local/bin` (macOS Homebrew).
+`$HOME/.local/bin` (Linux), `/opt/homebrew/bin` or `/usr/local/bin` (macOS Homebrew).
 
 **GitHub Codespaces:**
 
@@ -438,7 +537,7 @@ for a full explanation of the architecture and internals.
 | `new_skill.py` | Scaffold a new skill for the agentic system (`neqsim new-skill "name"`) |
 | `install_skill.py` | Community/private skill manager — `neqsim skill list/search/info/install[/--all]/installed/export/remove/publish/sync-packages/ensure/doctor/private-init/add-repo` |
 | `install_agent.py` | Community/private agent manager — `neqsim agent list/search/info/install[/--all]/installed/export/remove/validate/run/schema/doctor/private-init/add-repo` |
-| `neqsim_doctor.py` | Diagnostic tool — checks Java, Maven, JAR, Python, agents, skills, cross-tool configs |
+| `neqsim_doctor.py` | Diagnostic tool — checks Java, Maven, JAR, Python, agents, skills, cross-tool configs; `neqsim doctor --verbose` shows setup settings and allowlisted environment variables |
 | `onboard.py` | Interactive onboarding wizard — walks new contributors through full environment setup |
 | `consistency_checker.py` | **Pre-report quality gate.** Extracts numerical values from notebooks and results.json, detects inconsistencies (numerical mismatches, scope mismatches, contradictory claims). Run before `generate_report.py`. Produces `consistency_report.json`. |
 | `unisim_reader.py` | UniSim/HYSYS .usc COM reader → NeqSim Python/notebook/EOT/JSON. Full-mode conversion with E300 full-fluid export, registry-driven operation mapping, port-specific forward refs, and auto-recycle wiring. |

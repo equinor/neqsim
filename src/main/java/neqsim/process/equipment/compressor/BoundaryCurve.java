@@ -12,14 +12,21 @@ import org.apache.commons.math3.fitting.WeightedObservedPoints;
  * @author esol
  */
 public abstract class BoundaryCurve implements BoundaryCurveInterface {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
+  /** Flow data points defining the curve. */
   protected double[] flow;
+  /** Head data points corresponding to the flow values. */
   protected double[] head;
+  /** Reference chart conditions associated with the curve. */
   protected double[] chartConditions;
+  /** Whether a fitted curve is available for evaluation. */
   protected boolean isActive = false;
 
+  /** Weighted observations used to fit flow as a function of head. */
   protected WeightedObservedPoints flowFitter = new WeightedObservedPoints();
+  /** Fitted polynomial mapping head to flow. */
   protected PolynomialFunction flowFitterFunc = null;
 
   /**

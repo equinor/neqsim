@@ -207,6 +207,30 @@ System.out.println("Power output: " + turbine.getPower("MW") + " MW");
 
 The `HRSG` (Heat Recovery Steam Generator) class models counter-current heat exchange between hot gas turbine exhaust and a water/steam loop. It calculates the heat transferred and the steam production rate for given steam conditions.
 
+### Pinch-point model (single pressure level)
+
+Steam, saturated-liquid and feedwater enthalpies are taken from IAPWS-IF97
+(`neqsim.thermo.util.steam.Iapws_if97`). The flue-gas side uses the inlet stream's
+equation of state. Steam production is limited by the evaporator pinch:
+
+1. Hot section (superheater + evaporator): the gas can only be cooled to
+   $T_{sat}(p_{steam}) + \Delta T_{pinch}$, so
+   $Q_{hot} = \varepsilon \, [H_{gas}(T_{in}) - H_{gas}(T_{sat} + \Delta T_{pinch})]$ and
+   $\dot m_s = Q_{hot} / (h_{steam} - h_{f,sat})$.
+2. Economiser: $Q_{eco} = \dot m_s (h_{f,sat} - h_{fw})$. The gas outlet temperature
+   follows from a PH flash.
+3. If the gas would leave below $T_{fw} + \Delta T_{approach}$, the total duty is limited to
+   cooling the gas to that temperature, and $\dot m_s = Q / (h_{steam} - h_{fw})$
+   (`getPinchLimited()` is then `false`).
+4. A steam temperature setpoint above $T_{gas,in} - \Delta T_{approach}$ is capped, with a warning.
+   No steam is produced when $T_{gas,in} \le T_{sat} + \Delta T_{pinch}$.
+   Supercritical steam pressures have no evaporator, so only the stack limit applies.
+
+> **Behaviour change:** before this model the gas was cooled straight to
+> feedwater temperature plus approach and steam enthalpies came from rough correlations.
+> That overstated recovered heat and steam flow. For 90 kg/s of 505 °C exhaust producing 25 bara,
+> 400 °C steam from 50 °C feedwater with a 12 K pinch, the steam flow drops from 11.8 kg/s to 10.1 kg/s (duty 37.0 MW to 30.6 MW, stack 134 °C to 200 °C).
+
 ### Class Hierarchy
 
 ```
@@ -234,6 +258,7 @@ HRSG hrsg = new HRSG("HRSG-1", gasTurbineExhaust);
 | `steamTemperature` | `setSteamTemperature(t)` / `setSteamTemperature(t, "C")` | 400 C | K |
 | `feedWaterTemperature` | `setFeedWaterTemperature(t)` / `setFeedWaterTemperature(t, "C")` | 60 C | K |
 | `approachTemperature` | `setApproachTemperature(dT)` | 15.0 | K |
+| `pinchTemperature` | `setPinchTemperature(dT)` | 10.0 | K |
 | `effectiveness` | `setEffectiveness(e)` | 0.85 | 0-1 |
 
 ### Results
@@ -243,6 +268,9 @@ HRSG hrsg = new HRSG("HRSG-1", gasTurbineExhaust);
 | `getHeatTransferred()` / `getHeatTransferred("MW")` | Heat to steam | W / MW |
 | `getSteamFlowRate()` / `getSteamFlowRate("kg/hr")` | Steam production | kg/s / kg/hr |
 | `getGasOutletTemperature()` | Gas stack temperature | K |
+| `getSteamSaturationTemperature()` | IF97 saturation temperature at steam pressure | K |
+| `getPinchLimited()` | `true` when the evaporator pinch limits steam production | - |
+| `getEffectiveSteamTemperature()` | Steam temperature used after capping | K |
 
 ### Example Usage
 
@@ -250,12 +278,18 @@ HRSG hrsg = new HRSG("HRSG-1", gasTurbineExhaust);
 HRSG hrsg = new HRSG("HRSG-1", turbine.getOutletStream());
 hrsg.setSteamPressure(40.0);
 hrsg.setSteamTemperature(400.0, "C");
+hrsg.setFeedWaterTemperature(50.0, "C");
 hrsg.setApproachTemperature(15.0);
+hrsg.setPinchTemperature(10.0);
 hrsg.run();
 
-System.out.println("Heat recovered: " + hrsg.getHeatTransferred("MW") + " MW");
-System.out.println("Steam production: " + hrsg.getSteamFlowRate("kg/hr") + " kg/hr");
+double heatMW = hrsg.getHeatTransferred("MW");
+double steamKgHr = hrsg.getSteamFlowRate("kg/hr");
+double tSatK = hrsg.getSteamSaturationTemperature();
+boolean pinchLimited = hrsg.getPinchLimited();
 ```
+
+The pinch, energy-balance and no-steam cases are verified in `HRSGTest`.
 
 ---
 

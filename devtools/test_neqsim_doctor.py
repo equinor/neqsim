@@ -3,6 +3,7 @@
 import os
 import subprocess
 import sysconfig
+from types import SimpleNamespace
 
 import neqsim_doctor as doctor
 import pytest
@@ -122,6 +123,42 @@ def test_skip_jar_keeps_other_health_failures_blocking(isolated_doctor, monkeypa
     )
 
 
+def test_saved_settings_report_the_expanded_settings_file_path(monkeypatch, tmp_path):
+    """Doctor identifies the actual settings file behind saved destinations."""
+    import new_task
+
+    monkeypatch.setattr(doctor, "_results", [])
+    settings_path = str(tmp_path / ".neqsim" / "task_defaults.json")
+    monkeypatch.setattr(new_task, "task_defaults_path", lambda: settings_path)
+    monkeypatch.setattr(
+        new_task,
+        "read_task_defaults",
+        lambda: {
+            "task_root": str(tmp_path / "tasks"),
+            "document_root": str(tmp_path / "docs"),
+            "report_template": str(tmp_path / "template.docx"),
+        },
+    )
+    monkeypatch.setattr(new_task, "resolve_task_root", lambda: str(tmp_path / "tasks"))
+    monkeypatch.setattr(
+        new_task, "resolve_report_template", lambda: str(tmp_path / "template.docx")
+    )
+    monkeypatch.setattr(new_task, "resolve_document_root", lambda: str(tmp_path / "docs"))
+    monkeypatch.delenv("NEQSIM_TASK_ROOT", raising=False)
+    monkeypatch.delenv("NEQSIM_REPORT_TEMPLATE", raising=False)
+    monkeypatch.delenv("NEQSIM_DOCUMENT_ROOT", raising=False)
+    monkeypatch.delenv("NEQSIM_AGENTIC_AI_ROOT", raising=False)
+
+    doctor.check_task_root()
+    doctor.check_report_template()
+    doctor.check_document_root()
+
+    messages = {result["name"]: result["message"] for result in doctor._results}
+    assert f"saved task root in {settings_path}" in messages["New tasks are created in"]
+    assert f"saved in {settings_path}" in messages["Word reports are built from"]
+    assert f"saved document root in {settings_path}" in messages["Documents are read from"]
+
+
 def test_cli_not_on_path_is_reported_with_the_module_fallback(monkeypatch, capsys):
     """A working `python -m neqsim_cli` must not hide a broken `neqsim` command."""
     monkeypatch.setattr(doctor, "_results", [])
@@ -159,3 +196,56 @@ def test_cli_from_a_different_interpreter_is_flagged(monkeypatch, tmp_path):
     doctor.check_cli_on_path()
 
     assert any(r["name"] == "'neqsim' interpreter" for r in doctor._results)
+
+
+def test_verbose_doctor_reports_settings_and_allowlisted_environment(
+    isolated_doctor, monkeypatch, capsys, tmp_path
+):
+    """Verbose output helps setup diagnosis without exposing the full environment."""
+    import new_task
+
+    settings_path = str(tmp_path / ".neqsim" / "task_defaults.json")
+    monkeypatch.setattr(new_task, "task_defaults_path", lambda: settings_path)
+    monkeypatch.setattr(
+        new_task,
+        "read_task_defaults",
+        lambda: {
+            "base_folder": str(tmp_path / "base"),
+            "task_root": str(tmp_path / "tasks"),
+            "document_root": str(tmp_path / "docs"),
+            "report_template": None,
+            "project_root": "not a user setup setting",
+        },
+    )
+    monkeypatch.setattr(
+        doctor,
+        "entry_points",
+        lambda **kwargs: [SimpleNamespace(name="enterprise")],
+    )
+    monkeypatch.setattr(doctor.sys, "executable", str(tmp_path / "python"))
+    monkeypatch.setenv("NEQSIM_PYTHON", str(tmp_path / "python"))
+    monkeypatch.setenv("NEQSIM_TASK_ROOT", str(tmp_path / "tasks"))
+    monkeypatch.setenv("NEQSIM_API_TOKEN", "do-not-print")
+    monkeypatch.setenv("NEQSIM_SMTP_PASSWORD", "also-do-not-print")
+
+    assert doctor.main(["--verbose", "--skip-jar"]) == 0
+
+    output = capsys.readouterr().out
+    assert "Diagnostic details (--verbose)" in output
+    assert f"Python executable: {str(tmp_path / 'python')!r}" in output
+    assert f"Settings file: {settings_path!r} (not created)" in output
+    assert f"saved base_folder: {str(tmp_path / 'base')!r}" in output
+    assert f"saved task_root: {str(tmp_path / 'tasks')!r}" in output
+    assert "saved report_template: (unset)" in output
+    assert "Installed setup profiles: enterprise" in output
+    assert f"NEQSIM_TASK_ROOT={str(tmp_path / 'tasks')!r}" in output
+    assert "NEQSIM_API_TOKEN" not in output
+    assert "NEQSIM_SMTP_PASSWORD" not in output
+    assert "do-not-print" not in output
+    assert "also-do-not-print" not in output
+    assert "project_root" not in output
+
+
+def test_normal_doctor_does_not_print_verbose_details(isolated_doctor, capsys):
+    assert doctor.main(["--skip-jar"]) == 0
+    assert "Diagnostic details (--verbose)" not in capsys.readouterr().out

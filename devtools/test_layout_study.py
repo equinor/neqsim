@@ -1341,9 +1341,7 @@ class LayoutReportFreshnessTests(unittest.TestCase):
             ), mock.patch.object(
                 layout_report, "_docx_report", side_effect=unavailable_builder
             ):
-                manifest = layout_report.build_report(
-                    study, alternatives, directory
-                )
+                manifest = layout_report.build_report(study, alternatives, directory)
             self.assertIsNone(manifest["pdf"])
             self.assertIsNone(manifest["docx"])
             self.assertFalse(pdf.exists())

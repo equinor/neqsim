@@ -227,6 +227,18 @@ calls 3.36 s instead of 3.53 s. The fallback was never taken in the 60 million
 factorizations of that benchmark, and in 0.4 % of the 24 million factorizations
 of the thermodynamic test suite.
 
+Association-site iteration follows a separate staged route. `PhaseSrkCPA.solveX()`
+first performs at most eight Gauss-Seidel successive-substitution sweeps. Each
+sweep immediately reuses updated site fractions and accepts the fixed-point stage
+only when the sum of relative site-fraction changes is below `1e-12`. If that
+stage has not converged, the solver automatically factorizes the association
+Hessian and applies Newton stationarity corrections until their Euclidean norm is
+at most `1e-12`, or until 100 Newton iterations have run. A negative trial site
+fraction is set to `1e-10` and the Newton iteration continues. The eight-sweep
+handoff is an internal deterministic performance policy, not a user-selectable
+model or parameter; it does not change model selection, association parameters,
+or convergence tolerances.
+
 The SRK-CPA molar-volume iteration also checks that the volume it returns
 satisfies the pressure equation. If the Newton iterations stop away from a root,
 the volume is recomputed by bracketing: from the dense end for a liquid, from
@@ -665,6 +677,7 @@ $$A(T_r, c_s) = 1.0 + 0.453 \left[ 1.0 - T_r \left( 1.0 - 0.0103 \cdot c_s^{1.1}
 
 ```java
 import neqsim.thermo.system.SystemSoreideWhitson;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 // Create Søreide-Whitson system for produced water
 SystemSoreideWhitson fluid = new SystemSoreideWhitson(353.15, 30.0);  // 80°C, 30 bara
@@ -674,8 +687,9 @@ fluid.addComponent("CO2", 0.02);
 fluid.addComponent("ethane", 0.01);
 
 // Add formation water salinity
-fluid.addSalinity("NaCl", 1.2, "mole/sec");  // Dominant salt
-fluid.addSalinity("CaCl2", 0.08, "mole/sec");
+fluid.setTotalFlowRate(1.0, "mole/sec");
+fluid.addSalinity("NaCl", 0.03, "mole/sec");
+fluid.setMixingRule(11);
 
 // Perform flash calculation
 ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
@@ -805,7 +819,10 @@ Mixing rule 10 automatically selects the appropriate sub-type:
 |-----------|----------|-------------|
 | Symmetric $k_{ij}$, no T-dependency | `classic-CPA` | Simple symmetric |
 | Symmetric $k_{ij}$, with T-dependency | `classic-CPA_T` | Temperature-dependent |
-| Asymmetric $k_{ij}$ ($k_{ij} \neq k_{ji}$) | `classic-CPA_Tx` | Full asymmetric |
+| Asymmetric $k_{ij}$ ($k_{ij} \neq k_{ji}$), or two limits with different temperature coefficients | `classic-CPA_Tx` | Full asymmetric, up to four parameters per pair |
+
+Each of the two limits of a `classic-CPA_Tx` pair can have its own temperature coefficient. See
+[composition-dependent pairs](mixing_rules_guide.md#composition-dependent-pairs-four-parameters).
 
 ### 8.6 Søreide-Whitson Mixing Rule
 
@@ -843,6 +860,9 @@ mixRule.setBinaryInteractionParameter(0, 1, 0.12);
 // Set asymmetric kij (for CPA)
 mixRule.setBinaryInteractionParameterij(0, 1, 0.08);  // kij
 mixRule.setBinaryInteractionParameterji(0, 1, 0.12);  // kji
+// Optional: a temperature coefficient for each of the two limits (rule 10)
+mixRule.setBinaryInteractionParameterijT1(0, 1, 2.0e-4);
+mixRule.setBinaryInteractionParameterjiT1(0, 1, -1.0e-4);
 
 // Obtain the rule again after selecting CLASSIC_T
 fluid.setMixingRule(EosMixingRuleType.CLASSIC_T);

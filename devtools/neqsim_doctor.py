@@ -8,6 +8,7 @@ Usage:
     neqsim doctor          # run all checks
     neqsim doctor --fix    # attempt auto-fixes where possible
     neqsim doctor --skip-jar  # check a CLI installation before the Java build
+    neqsim doctor --verbose  # include setup settings and runtime details
 
 Inspired by OpenClaw's `openclaw doctor` pattern.
 """
@@ -21,6 +22,7 @@ import sys
 import sysconfig
 import time
 from datetime import datetime
+from importlib.metadata import entry_points
 
 try:
     import quiet_subprocess
@@ -38,6 +40,31 @@ MCP_MIN_JAVA = 21
 
 # ── Result tracking ──────────────────────────────────────
 _results = []
+_VERBOSE_ENVIRONMENT_VARIABLES = (
+    "NEQSIM_PYTHON",
+    "NEQSIM_AGENTIC_AI_ROOT",
+    "NEQSIM_TASK_ROOT",
+    "NEQSIM_DOCUMENT_ROOT",
+    "NEQSIM_REPORT_TEMPLATE",
+    "NEQSIM_PROJECT_ROOT",
+    "NEQSIM_NO_VSCODE",
+    "NEQSIM_NO_EXPLORER",
+    "NEQSIM_JAR",
+    "NEQSIM_MCP_JAVA",
+    "NEQSIM_VSCODE_FLAVOR",
+    "NEQSIM_VSCODE_SKILLS_DIR",
+    "NEQSIM_VSCODE_AGENTS_DIR",
+    "NEQSIM_SKILL_NO_PIP",
+    "NEQSIM_SKILLS_HOME",
+    "NEQSIM_AGENTS_HOME",
+    "NEQSIM_AGENT_PLUGINS_HOME",
+    "JAVA_HOME",
+    "VIRTUAL_ENV",
+    "PLUGIN_DATA",
+    "PLUGIN_ROOT",
+    "APPDATA",
+    "XDG_CONFIG_HOME",
+)
 
 
 def _check(name, passed, message, fix_hint=None):
@@ -69,6 +96,61 @@ def _warn(name, message, fix_hint=None):
     print(f"  [??] {name}: {message}")
     if fix_hint:
         print(f"       Hint: {fix_hint}")
+
+
+def _verbose_value(value):
+    """Return a single-line representation of a setup value."""
+    if value is None or value == "":
+        return "(unset)"
+    return repr(value)
+
+
+def _print_verbose_diagnostics():
+    """Print allowlisted setup settings and runtime context without dumping env."""
+    print("\n--- Diagnostic details (--verbose) ---")
+    print(f"Python executable: {sys.executable!r}")
+    print(f"Python version: {sys.version.split()[0]}")
+    print(f"Python prefix: {sys.prefix!r}")
+    print(f"Python base prefix: {sys.base_prefix!r}")
+    print(f"Working directory: {os.getcwd()!r}")
+    print(f"'neqsim' on PATH: {shutil.which('neqsim')!r}")
+    print(f"'java' on PATH: {shutil.which('java')!r}")
+
+    if SCRIPT_DIR not in sys.path:
+        sys.path.insert(0, SCRIPT_DIR)
+    try:
+        import new_task
+
+        settings_path = new_task.task_defaults_path()
+        settings = new_task.read_task_defaults()
+    except (ImportError, OSError, ValueError) as error:
+        print(f"Saved setup settings: unavailable ({error})")
+    else:
+        state = "present" if os.path.isfile(settings_path) else "not created"
+        print(f"Settings file: {settings_path!r} ({state})")
+        for key in (
+            "base_folder",
+            "task_root",
+            "task_roots",
+            "document_root",
+            "report_template",
+        ):
+            print(f"  saved {key}: {_verbose_value(settings.get(key))}")
+
+    profiles = sorted(
+        {profile.name for profile in entry_points(group="neqsim.setup_profiles")}
+    )
+    print(
+        "Installed setup profiles: "
+        + (", ".join(profiles) if profiles else "(none)")
+    )
+    print("NeqSim setup/plugin environment variables:")
+    for name in _VERBOSE_ENVIRONMENT_VARIABLES:
+        print(f"  {name}={_verbose_value(os.environ.get(name))}")
+    print(
+        "The full process environment is not shown. Values may contain local "
+        "paths; review them before sharing this output."
+    )
 
 
 # ══════════════════════════════════════════════════════════
@@ -353,11 +435,7 @@ def check_maven():
     _check(
         "Maven wrapper",
         os.path.isfile(mvnw),
-        (
-            f"Found: {os.path.basename(mvnw)}"
-            if os.path.isfile(mvnw)
-            else "Not found"
-        ),
+        (f"Found: {os.path.basename(mvnw)}" if os.path.isfile(mvnw) else "Not found"),
         fix_hint="mvnw / mvnw.cmd should be in the repo root",
     )
 
@@ -472,7 +550,12 @@ def check_packaged_jar():
             timeout=120,
         )
         line = next(
-            (line for line in result.stdout.splitlines() if line.startswith("FLASH_OK")), None
+            (
+                line
+                for line in result.stdout.splitlines()
+                if line.startswith("FLASH_OK")
+            ),
+            None,
         )
         if line:
             _, rho, missing = line.split()
@@ -589,11 +672,7 @@ def check_mcp_launcher(java_major):
                 launcher_major = _parse_java_major(result.stderr or result.stdout or "")
             except Exception:  # noqa: BLE001 - reported as unknown below
                 launcher_major = None
-        pinned = (
-            "pinned"
-            if launcher_java == command
-            else f"bare `{command}` -> PATH"
-        )
+        pinned = "pinned" if launcher_java == command else f"bare `{command}` -> PATH"
         if launcher_major is None:
             _check(
                 "Registered server java",
@@ -877,7 +956,10 @@ def check_agent_files():
             if os.path.isfile(skill_file):
                 with open(skill_file, "r", encoding="utf-8") as f:
                     content = f.read(500)
-                    if not content.startswith("---") or "description:" not in content[:500]:
+                    if (
+                        not content.startswith("---")
+                        or "description:" not in content[:500]
+                    ):
                         bad_skills.append(s)
         if bad_skills:
             _warn(
@@ -903,11 +985,7 @@ def check_cross_tool_files():
         _check(
             f"{tool} config",
             os.path.isfile(path),
-            (
-                f"Found: {filename}"
-                if os.path.isfile(path)
-                else f"Missing: {filename}"
-            ),
+            (f"Found: {filename}" if os.path.isfile(path) else f"Missing: {filename}"),
             fix_hint=(
                 f"Create {filename} pointing to AGENTS.md"
                 if not os.path.isfile(path)
@@ -1031,6 +1109,7 @@ def check_task_root():
         import new_task
 
         resolved = new_task.resolve_task_root()
+        settings = new_task.read_task_defaults()
     except Exception as error:
         _check(
             "Task root",
@@ -1039,12 +1118,21 @@ def check_task_root():
             fix_hint='Set a valid folder: neqsim --set-task-root "PATH"',
         )
         return
+    settings = new_task.read_task_defaults()
     if os.environ.get("NEQSIM_TASK_ROOT"):
         source = "from NEQSIM_TASK_ROOT"
-    elif os.path.exists(new_task.task_defaults_path()):
-        source = "saved in ~/.neqsim/task_defaults.json"
+    elif settings.get("task_root") or settings.get("task_roots"):
+        source = f"saved task root in {new_task.task_defaults_path()}"
+    elif settings.get("base_folder"):
+        source = f"under the saved base folder in {new_task.task_defaults_path()}"
     else:
-        source = 'default - change with: neqsim --set-task-root "PATH"'
+        from setup_profiles import profile_defaults
+
+        source = (
+            "from installed setup profile"
+            if "task_root" in profile_defaults()
+            else "default base folder (not saved)"
+        )
     _check(
         "New tasks are created in",
         True,
@@ -1080,7 +1168,7 @@ def check_report_template():
     source = (
         "from NEQSIM_REPORT_TEMPLATE"
         if os.environ.get("NEQSIM_REPORT_TEMPLATE")
-        else "saved in ~/.neqsim/task_defaults.json"
+        else f"saved in {new_task.task_defaults_path()}"
     )
     _check(
         "Word reports are built from",
@@ -1098,6 +1186,7 @@ def check_document_root():
         import new_task
 
         root = new_task.resolve_document_root()
+        settings = new_task.read_task_defaults()
     except Exception as error:
         _check(
             "Document root",
@@ -1107,18 +1196,20 @@ def check_document_root():
             "(or neqsim --reset-document-root)",
         )
         return
-    if not root:
-        _check(
-            "Documents are read from",
-            True,
-            'not configured - set one with: neqsim --set-document-root "PATH"',
+    if os.environ.get("NEQSIM_DOCUMENT_ROOT"):
+        source = "from NEQSIM_DOCUMENT_ROOT"
+    elif settings.get("document_root"):
+        source = f"saved document root in {new_task.task_defaults_path()}"
+    elif settings.get("base_folder"):
+        source = f"under the saved base folder in {new_task.task_defaults_path()}"
+    else:
+        from setup_profiles import profile_defaults
+
+        source = (
+            "from installed setup profile"
+            if "document_root" in profile_defaults()
+            else "default base folder (not saved)"
         )
-        return
-    source = (
-        "from NEQSIM_DOCUMENT_ROOT"
-        if os.environ.get("NEQSIM_DOCUMENT_ROOT")
-        else "saved in ~/.neqsim/task_defaults.json"
-    )
     _check(
         "Documents are read from",
         True,
@@ -1154,7 +1245,7 @@ def check_git():
 
 
 def main(argv=None):
-    """Run health checks, optionally skipping the build artifact for CLI setup."""
+    """Run health checks, optionally skipping JAR checks or printing details."""
     argv = sys.argv[1:] if argv is None else argv
     _results.clear()
     print("=" * 60)
@@ -1169,6 +1260,9 @@ def main(argv=None):
         )
     )
     print("=" * 60)
+
+    if "--verbose" in argv:
+        _print_verbose_diagnostics()
 
     java_major = check_java()
     if TOOLKIT_MODE:
@@ -1205,9 +1299,7 @@ def main(argv=None):
     total = len(_results)
 
     print("\n" + "=" * 60)
-    print(
-        f"  Summary: {passed}/{total} checks passed"
-    )
+    print(f"  Summary: {passed}/{total} checks passed")
     if failed > 0:
         print(f"  {failed} issue(s) found — see [!!] items above")
         print()

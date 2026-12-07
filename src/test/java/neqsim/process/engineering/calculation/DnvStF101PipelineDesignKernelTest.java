@@ -12,6 +12,7 @@ import neqsim.process.mechanicaldesign.designstandards.StandardSupportLevel;
 import neqsim.process.mechanicaldesign.designstandards.StandardType;
 import neqsim.process.mechanicaldesign.pipeline.DnvStF101LimitStateCheck;
 import neqsim.process.mechanicaldesign.pipeline.DnvStF101PipelineAssessment;
+import neqsim.process.mechanicaldesign.pipeline.DnvStF101PipelineDesignCalculator;
 import neqsim.process.mechanicaldesign.pipeline.DnvStF101PipelineDesignInput;
 import neqsim.process.mechanicaldesign.pipeline.PipeMechanicalDesignCalculator;
 import neqsim.process.mechanicaldesign.pipeline.PipelineMechanicalDesign;
@@ -50,6 +51,63 @@ class DnvStF101PipelineDesignKernelTest {
     assertEquals(EngineeringCalculationResult.Status.BLOCKED, kernel.calculate(missing, null).getStatus());
     assertEquals(EngineeringCalculationResult.Status.BLOCKED, kernel.calculate(unsupported, null).getStatus());
     assertFalse(kernel.supports(StandardEdition.of(StandardType.DNV_ST_F101, "2017")));
+  }
+
+  /** Explicit structural thicknesses remain fail-closed when they exceed nominal wall. */
+  @Test
+  void invalidExplicitLimitStateThicknessesAreBlocked() {
+    DnvStF101PipelineDesignKernel kernel = new DnvStF101PipelineDesignKernel();
+    DnvStF101PipelineDesignInput invalid = DnvStF101PipelineDesignInput.builder()
+        .safetyClass(DnvStF101PipelineDesignInput.SafetyClass.MEDIUM)
+        .fabricationRoute(DnvStF101PipelineDesignInput.FabricationRoute.SEAMLESS).geometry(0.508, 0.028, 0.003)
+        .limitStateWallThicknesses(0.029, 0.028).fabrication(0.125, 0.015, 0.03, 1.0)
+        .material(450.0, 535.0, 207000.0, 0.30).resistanceFactors(0.95, 1.0, 0.96, 1.15)
+        .pressures(15.0, 16.5, 3.0, 0.2, 18.5, 3.0).designLoads(0.0, 0.0, 0.0).installationStrains(0.0, 0.0, 0.0, 0.025)
+        .fatigueCurve(12.0, 3.0, 1.0, 3.0).addFatigueBin(20.0, 1.0).build();
+
+    EngineeringCalculationResult<DnvStF101PipelineAssessment> result = kernel.calculate(invalid, null);
+
+    assertEquals(EngineeringCalculationResult.Status.BLOCKED, result.getStatus());
+    assertTrue(result.getReadiness().toMap().toString().contains("DNV_F101_COLLAPSE_THICKNESS_INVALID"));
+  }
+
+  /** Explicit limit-state walls must retain a positive bore even when the characteristic wall does. */
+  @Test
+  void explicitLimitStateWallThicknessesMustBeBelowHalfDiameter() {
+    DnvStF101PipelineDesignKernel kernel = new DnvStF101PipelineDesignKernel();
+    DnvStF101PipelineDesignInput invalid = DnvStF101PipelineDesignInput.builder()
+        .safetyClass(DnvStF101PipelineDesignInput.SafetyClass.MEDIUM)
+        .fabricationRoute(DnvStF101PipelineDesignInput.FabricationRoute.SEAMLESS).geometry(0.050, 0.028, 0.003)
+        .limitStateWallThicknesses(0.025, 0.026).fabrication(0.125, 0.015, 0.03, 1.0)
+        .material(450.0, 535.0, 207000.0, 0.30).resistanceFactors(0.95, 1.0, 0.96, 1.15)
+        .pressures(15.0, 16.5, 3.0, 0.2, 18.5, 3.0).designLoads(0.0, 0.0, 0.0).installationStrains(0.0, 0.0, 0.0, 0.025)
+        .fatigueCurve(12.0, 3.0, 1.0, 3.0).addFatigueBin(20.0, 1.0).build();
+
+    EngineeringCalculationResult<DnvStF101PipelineAssessment> result = kernel.calculate(invalid, null);
+
+    assertEquals(EngineeringCalculationResult.Status.BLOCKED, result.getStatus());
+    assertTrue(result.getReadiness().toMap().toString().contains("DNV_F101_COLLAPSE_THICKNESS_INVALID"));
+    assertTrue(result.getReadiness().toMap().toString().contains("DNV_F101_PROPAGATION_THICKNESS_INVALID"));
+    assertThrows(IllegalArgumentException.class, () -> DnvStF101PipelineDesignCalculator.calculate(invalid));
+  }
+
+  /** Nominal geometry must describe a pipe even when all reduced wall bases retain a bore. */
+  @Test
+  void nominalWallMustRetainPositiveBore() {
+    DnvStF101PipelineDesignKernel kernel = new DnvStF101PipelineDesignKernel();
+    DnvStF101PipelineDesignInput invalid = DnvStF101PipelineDesignInput.builder()
+        .safetyClass(DnvStF101PipelineDesignInput.SafetyClass.MEDIUM)
+        .fabricationRoute(DnvStF101PipelineDesignInput.FabricationRoute.SEAMLESS).geometry(0.050, 0.025, 0.003)
+        .limitStateWallThicknesses(0.020, 0.021).fabrication(0.125, 0.015, 0.03, 1.0)
+        .material(450.0, 535.0, 207000.0, 0.30).resistanceFactors(0.95, 1.0, 0.96, 1.15)
+        .pressures(15.0, 16.5, 3.0, 0.2, 18.5, 3.0).designLoads(0.0, 0.0, 0.0).installationStrains(0.0, 0.0, 0.0, 0.025)
+        .fatigueCurve(12.0, 3.0, 1.0, 3.0).addFatigueBin(20.0, 1.0).build();
+
+    EngineeringCalculationResult<DnvStF101PipelineAssessment> result = kernel.calculate(invalid, null);
+
+    assertEquals(EngineeringCalculationResult.Status.BLOCKED, result.getStatus());
+    assertTrue(result.getReadiness().toMap().toString().contains("DNV_F101_NOMINAL_BORE_INVALID"));
+    assertThrows(IllegalArgumentException.class, () -> DnvStF101PipelineDesignCalculator.calculate(invalid));
   }
 
   @Test

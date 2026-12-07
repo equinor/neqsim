@@ -24,15 +24,25 @@ public class LumpingResult implements Serializable {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Name of the lumping model used. */
   private final String modelName;
+  /** Heavy component count before lumping. */
   private final int originalComponentCount;
+  /** Pseudo-component count after lumping. */
   private final int lumpedComponentCount;
+  /** Original mass-weighted average molecular weight in kg/mol. */
   private final double originalAverageMW;
+  /** Lumped mass-weighted average molecular weight in kg/mol. */
   private final double lumpedAverageMW;
+  /** Original mass-weighted average density in kg/m3. */
   private final double originalAverageDensity;
+  /** Lumped mass-weighted average density in kg/m3. */
   private final double lumpedAverageDensity;
+  /** Warnings generated during lumping. */
   private final java.util.List<String> warnings;
+  /** Names of the lumped components. */
   private final java.util.List<String> lumpedComponentNames;
+  /** Starting carbon numbers for the lumping groups, or null for automatic boundaries. */
   private final int[] carbonNumberBoundaries;
 
   /**
@@ -224,16 +234,30 @@ public class LumpingResult implements Serializable {
    * Builder for LumpingResult.
    */
   public static class Builder {
+    /** Name of the lumping model used. */
     private String modelName = "";
+    /** Heavy component count before lumping. */
     private int originalComponentCount = 0;
+    /** Pseudo-component count after lumping. */
     private int lumpedComponentCount = 0;
+    /** Original mass-weighted average molecular weight in kg/mol. */
     private double originalAverageMW = 0.0;
+    /** Lumped mass-weighted average molecular weight in kg/mol. */
     private double lumpedAverageMW = 0.0;
+    /** Original mass-weighted average density in kg/m3. */
     private double originalAverageDensity = 0.0;
+    /** Lumped mass-weighted average density in kg/m3. */
     private double lumpedAverageDensity = 0.0;
+    /** Warnings generated during lumping. */
     private java.util.List<String> warnings = new java.util.ArrayList<String>();
+    /** Names of the lumped components. */
     private java.util.List<String> lumpedComponentNames = new java.util.ArrayList<String>();
+    /** Starting carbon numbers for the lumping groups, or null for automatic boundaries. */
     private int[] carbonNumberBoundaries = null;
+
+    /** Creates a builder with empty values. */
+    public Builder() {
+    }
 
     /**
      * Set the model name.

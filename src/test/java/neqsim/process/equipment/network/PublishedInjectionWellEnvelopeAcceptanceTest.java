@@ -3,13 +3,20 @@ package neqsim.process.equipment.network;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.List;
 import org.junit.jupiter.api.Test;
+import neqsim.process.equipment.capacity.CapacityConstraint;
+import neqsim.process.equipment.capacity.CapacityConstraint.ConstraintSource;
 import neqsim.process.equipment.network.FieldNetworkTopology.EdgeRole;
 import neqsim.process.equipment.network.FieldNetworkTopology.FlowDirection;
 import neqsim.process.equipment.network.FieldNetworkTopology.NodeRole;
 import neqsim.process.equipment.network.FieldNetworkTopology.Service;
 import neqsim.process.equipment.reservoir.WellFlow;
 import neqsim.process.equipment.stream.Stream;
+import neqsim.process.processmodel.ProcessModel;
+import neqsim.process.processmodel.ProcessSystem;
+import neqsim.process.util.optimizer.InstalledEquipmentCapacityEvidence;
+import neqsim.process.util.optimizer.ProcessModelSimulationEvaluator;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemWaterIF97;
 
@@ -169,5 +176,61 @@ class PublishedInjectionWellEnvelopeAcceptanceTest {
     assertTrue(((WellFlow) unit.getTopology().getBoundEquipment("injector")).getZoneFractureRisk()[0]);
     assertTrue(unit.getHydraulicNetwork().getPipe("branch").getFlowRate() > acceptedRateKgS,
         "Fracture rejection must report rather than silently clip the calculated rate");
+  }
+
+  /** The measured fracture threshold becomes signed, provenance-bearing installed-capacity evidence. */
+  @Test
+  void exposesKgsFractureHeadroomToProcessOptimization() {
+    double reservoirPressureBara = KGS_STATIC_PRESSURE_PSI * BAR_PER_PSI;
+    double fracturePressureBara = KGS_FRACTURE_PRESSURE_PSI * BAR_PER_PSI;
+    double fractureRateKgS = KGS_FRACTURE_RATE_BBL_MIN * M3_PER_BBL / 60.0 * REFERENCE_DENSITY_KG_M3;
+    double endpointMassInjectivity = fractureRateKgS / (fracturePressureBara - reservoirPressureBara);
+    FieldWellNetworkProcessUnit unit = fixture("KGS optimizer boundary", fracturePressureBara - 0.2,
+        reservoirPressureBara, endpointMassInjectivity, fracturePressureBara);
+    unit.useBoundWellCapacityConstraints();
+    WellFlow well = (WellFlow) unit.getTopology().getBoundEquipment("injector");
+    CapacityConstraint fracture = well.getCapacityConstraints().get("fracture BHP/test interval");
+    fracture.setSource(ConstraintSource.PROCESS_EMPIRICAL, "KGS Information Circular 1, No. 1 Hanson Aggregates")
+        .setConfidence(0.8).setValidityRange(reservoirPressureBara, fracturePressureBara);
+
+    ProcessSystem injection = new ProcessSystem("published injection boundary");
+    injection.add(unit);
+    ProcessModel model = new ProcessModel();
+    model.add("Injection", injection);
+    model.run();
+    assertTrue(model.isModelConverged());
+
+    ProcessModelSimulationEvaluator evaluator = new ProcessModelSimulationEvaluator(model);
+    List<InstalledEquipmentCapacityEvidence> accepted = evaluator.snapshotInstalledEquipmentCapacityEvidence(model);
+    assertEquals(1, accepted.size());
+    InstalledEquipmentCapacityEvidence evidence = accepted.get(0);
+    assertEquals("Injection::KGS optimizer boundary/injector/fracture BHP/test interval",
+        evidence.getQualifiedConstraintName());
+    assertEquals(fracturePressureBara, evidence.getApplicableLimit(), 1.0e-10);
+    assertEquals(unit.getHydraulicNetwork().getNodePressure("injector"), evidence.getCurrentValue(), 1.0e-10);
+    assertEquals(fracturePressureBara - evidence.getCurrentValue(), evidence.getPhysicalMargin(), 1.0e-10);
+    assertTrue(evidence.getPhysicalMargin() > 0.0);
+    assertEquals(ConstraintSource.PROCESS_EMPIRICAL, evidence.getApplicableLimitSource());
+    assertTrue(evidence.hasConfidence());
+    assertEquals(0.8, evidence.getConfidence(), 0.0);
+
+    FieldWellNetworkProcessUnit copied = (FieldWellNetworkProcessUnit) unit.copy();
+    assertTrue(copied.isBoundWellCapacityConstraintsEnabled());
+    CapacityConstraint copiedProjection = copied.getCapacityConstraints().get("injector/fracture BHP/test interval");
+    assertEquals(ConstraintSource.PROCESS_EMPIRICAL, copiedProjection.getSource());
+    assertTrue(copiedProjection.hasConfidence());
+    assertEquals(0.8, copiedProjection.getConfidence(), 0.0);
+    copied.run();
+    assertTrue(copied.solved());
+
+    unit.getHydraulicNetwork().setNodePressure("source", fracturePressureBara + 0.2);
+    unit.run();
+    assertFalse(unit.solved());
+    List<InstalledEquipmentCapacityEvidence> rejected = evaluator.snapshotInstalledEquipmentCapacityEvidence(model);
+    assertEquals(1, rejected.size());
+    assertTrue(rejected.get(0).getPhysicalMargin() < 0.0);
+    assertTrue(rejected.get(0).getRequiredRelief() > 0.0);
+    assertEquals(FieldWellNetworkCoupler.WellStatus.FRACTURE_LIMIT_EXCEEDED,
+        unit.getLastCouplingResult().getWellResults().get(0).getStatus());
   }
 }

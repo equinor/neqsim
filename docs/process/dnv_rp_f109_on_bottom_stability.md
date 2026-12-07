@@ -1,6 +1,6 @@
 ---
 title: DNV-RP-F109 On-Bottom Stability Screening
-description: Typed, fail-closed vertical, absolute-static lateral, and external-response displacement screening for submarine pipelines, cables, and umbilicals.
+description: Typed, fail-closed vertical, absolute-static lateral, external required-weight, and external-response displacement screening for submarine pipelines, cables, and umbilicals.
 ---
 
 # DNV-RP-F109 on-bottom stability screening
@@ -10,8 +10,8 @@ screening of submarine pipelines, cables, and umbilicals. The publisher identifi
 basis as DNV-RP-F109, edition 2021-05, amended 2025-09, covering lateral and vertical stability.
 See the [DNV standard page](https://www.dnv.com/energy/standards-guidelines/dnv-rp-f109-on-bottom-stability-design-of-submarine-pipelines/).
 
-The implementation is deliberately bounded. It calculates a transparent absolute-static screen,
-or checks displacement supplied by an externally validated generalized or dynamic response model.
+The implementation is deliberately bounded. It calculates static flotation and a transparent absolute-static screen,
+or checks required submerged weight or displacement supplied by an externally validated model.
 It does not reproduce licensed generalized-design tables, generate dynamic response, qualify an
 environmental or soil model, or establish conformity with DNV-RP-F109. Every calculated result is
 returned as `CALCULATED_REVIEW_REQUIRED`, including a passing screen.
@@ -51,7 +51,14 @@ F_I=f_H\rho C_M\frac{\pi D^2}{4}a_n,\quad
 F_L=\frac{1}{2}f_V\rho C_L D u_n^2
 \]
 
-The factored demands and available lateral resistance are:
+Static flotation is checked independently from hydrodynamic uplift. With displaced-water weight
+$B=\rho g\pi D^2/4$, pipe specific gravity $S_g=(W_s+B)/B$, and the explicit vertical safety
+factor $\gamma_W$, the implemented static criterion is:
+
+$$\frac{\gamma_W}{S_g}\leq 1,$$
+
+or equivalently $W_s\geq(\gamma_W-1)B$. The factored hydrodynamic demands and available lateral
+resistance are:
 
 \[
 H_d=\gamma_H(F_D+F_I),\quad
@@ -67,10 +74,37 @@ absolute-static lateral utilization \(H_d/R_H\). For a static case it also repor
 W_{s,required}=V_d+\frac{\max(H_d-R_p,0)}{\mu}
 \]
 
-The result includes specific gravity derived from submerged weight and displaced-water buoyancy.
+The result includes specific gravity and the minimum static submerged weight derived from displaced-water
+buoyancy. `STATIC_VERTICAL_STABILITY` reports the flotation check; the retained
+`VERTICAL_STABILITY` check reports factored hydrodynamic lift versus submerged weight. Keeping
+them separate prevents a calm-water flotation failure from being hidden by a zero lift load.
 Direction is measured relative to the asset axis: 0 degrees is axial and 90 degrees is normal.
 
-For `EXTERNAL_RESPONSE_0_5D`, `EXTERNAL_RESPONSE_10D`, and
+## Public equation comparator
+
+The [DNV StableLines v1.7 public user manual](https://sesam.dnv.com/download/userdocumentation/stableLines-user-manual.pdf)
+(13 April 2018), Appendix A, gives a pipeline example
+with 0.4 m steel OD, 0.1 m concrete coating, 1025 kg/m3 seawater, and submerged weights of 2329
+and 3173 N/m for empty and operating conditions. The hydrodynamic OD is therefore 0.6 m. With
+$g=9.81$ m/s2 and $\gamma_W=1.1$, the independent static equation gives a minimum submerged
+weight of 284.3 N/m, matching the manual's reported 284 N/m after rounding. The maintained
+`publicStableLinesExampleChecksStaticFlotationEquation` regression also checks both specific
+gravities and utilizations.
+
+The same public example reports required submerged weights of 3748 N/m for the empty condition
+and 5229 N/m for the operating condition at KP 0. The
+`publicStableLinesRequiredWeightsAreAcceptedAsExternalEvidence` regression imports those results
+through `EXTERNAL_REQUIRED_WEIGHT` and checks the exact required/actual-weight utilization. NeqSim
+does not recalculate those two requirements: this is an evidence-receipt and decision-arithmetic
+test that lets the canonical F109 assessment carry qualified third-party results without a parallel
+route model.
+
+This is equation- and evidence-interface-level comparison with DNV's public 2017-era software example. It is not
+qualification of the supported 2021-05 edition plus 2025-09 amendment, the StableLines generalized
+tables, environmental transformations, soils, dynamic response, or conformity.
+
+For `EXTERNAL_REQUIRED_WEIGHT`, NeqSim checks the externally calculated required submerged weight
+against the actual submerged weight. For `EXTERNAL_RESPONSE_0_5D`, `EXTERNAL_RESPONSE_10D`, and
 `EXTERNAL_RESPONSE_USER_DEFINED`, NeqSim does not generate displacement. It checks an externally
 calculated displacement against 0.5 diameter, 10 diameters, or an explicit project limit. The
 caller must affirm that the response model is within its validated range and provide a traceable
@@ -92,8 +126,8 @@ There are no hidden numerical project defaults. A runnable case supplies:
 - drag, lift, and inertia coefficients plus horizontal and vertical load-reduction factors;
 - soil friction, validated passive resistance, and horizontal and vertical safety factors;
 - storm duration and oscillation count for case provenance and soil/response review; and
-- for response routes, displacement, validation-range confirmation, response basis, and any
-  project-defined displacement limit.
+- for external routes, validation-range confirmation and a traceable model basis, plus either the
+  required submerged weight or the displacement and any project-defined displacement limit.
 
 Storm duration and oscillation count are preserved in provenance but do not alter the transparent
 static Morison calculation. They remain important when reviewing cyclic pipe-soil response or an

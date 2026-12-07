@@ -1196,7 +1196,11 @@ public final class FieldNetworkTopology implements Serializable {
       return elementType == LoopedPipeNetwork.NetworkElementType.WELL_IPR;
     }
     if (role == EdgeRole.TUBING) {
-      return elementType == LoopedPipeNetwork.NetworkElementType.TUBING;
+      // A well conduit may be a dedicated VLP tubing element or a profiled multiphase pipe (for example a
+      // Beggs and Brill tubing with a deviation and geothermal profile added through addPipe).
+      return elementType == LoopedPipeNetwork.NetworkElementType.TUBING
+          || elementType == LoopedPipeNetwork.NetworkElementType.PIPE
+          || elementType == LoopedPipeNetwork.NetworkElementType.MULTIPHASE_PIPE;
     }
     if (role == EdgeRole.CHOKE) {
       return elementType == LoopedPipeNetwork.NetworkElementType.CHOKE;

@@ -35,55 +35,96 @@ import neqsim.process.mechanicaldesign.valve.SafetyValveMechanicalDesign;
  */
 public class SafetyReliefValve extends ThrottlingValve {
 
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1L;
+  /** Numerical tolerance for pressure-law widths and time constants. */
   private static final double EPS = 1e-9;
+  /** Initial dwell value representing an effectively elapsed interval, in seconds. */
   private static final double LARGE_TIME_SEC = 1e9;
+  /** Atmospheric pressure in bar. */
   private static final double ATM_PRESSURE_BAR = 1.01325;
+  /** Version of the serialized relief response state. */
   private int reliefResponseSchemaVersion = 1;
+  /** Lift fraction below which the valve may be treated as seated. */
   private double seatToleranceFraction = 1.0e-8;
+  /** Whether physical lift is allowed to move. */
   private boolean liftMotionAvailable = true;
+  /** Lift fraction at initialization of the response epoch. */
   private double initialLiftFraction;
+  /** Accumulated accepted response time in seconds. */
   private double responseElapsedSeconds;
+  /** Last accepted pressure-demand lift command. */
   private double lastCommandedLiftFraction;
+  /** Last accepted synthetic backpressure capacity factor. */
   private double lastBackpressureFactor = 1.0;
+  /** Last physical-step identifier used to advance the response. */
   private UUID lastResponseStepId;
+  /** Number of physical opening transitions. */
   private long openingCycleCount;
+  /** Number of physical reseating transitions. */
   private long reseatCycleCount;
 
   /** Synthetic backpressure-correction model families, not certified valve ratings. */
   public enum ValveType {
-    CONVENTIONAL, BALANCED_BELLOWS, PILOT_MODULATING
+    /** Conventional valve correction. */
+    CONVENTIONAL,
+    /** Balanced bellows valve correction. */
+    BALANCED_BELLOWS,
+    /** Pilot-operated modulating valve correction. */
+    PILOT_MODULATING
   }
 
   /** Declared idealized pressure-to-command laws. */
   public enum OpeningLaw {
-    SNAP, MODULATING
+    /** Immediate full-lift command on pressure demand. */
+    SNAP,
+    /** Pressure-dependent command with hysteresis. */
+    MODULATING
   }
 
   // ---- PSV parameters (SI-ish; bar for pressure) ----
+  /** Set pressure in bara. */
   private double setPressureBar = 10.0; // set pressure (bara)
+  /** Overpressure fraction used to define full-lift pressure. */
   private double overpressureFrac = 0.10; // 10% overpressure => full lift
+  /** Blowdown fraction used to define reseat pressure. */
   private double blowdownFrac = 0.07; // reseat at Pset*(1 - blowdown)
+  /** Full-lift rated Cv. */
   private double ratedCv = 100.0; // Cv at full lift (vendor)
+  /** Discharge or capacity factor applied to Cv. */
   private double kd = 0.975; // discharge/capacity factor (folded into Cv)
+  /** Maximum synthetic backpressure capacity factor. */
   private double kbMax = 1.0; // capacity cap due to backpressure
+  /** Sensitivity of the synthetic capacity factor to backpressure ratio. */
   private double backpressureSensitivity = 0.15; // capacity penalty ~ f(P2/P1)
+  /** Minimum nonzero commanded opening fraction. */
   private double minStableOpenFrac = 0.0; // numerical floor when open (e.g., 0.02)
 
+  /** Selected synthetic backpressure correction. */
   private ValveType valveType = ValveType.CONVENTIONAL;
+  /** Selected pressure-to-command law. */
   private OpeningLaw openingLaw = OpeningLaw.SNAP;
 
   // ---- State & timers (hysteresis / anti-chatter) ----
+  /** Current physical lift fraction. */
   private double openFraction = 0.0; // current lift 0..1
+  /** Pressure-demand latch from the last accepted step. */
   private boolean wasOpenLastStep = false;
+  /** Accepted dwell since physical opening, in seconds. */
   private double timeSinceOpenSec = LARGE_TIME_SEC;
+  /** Accepted dwell since physical seating, in seconds. */
   private double timeSinceCloseSec = LARGE_TIME_SEC;
 
   // ---- Transient dynamics ----
+  /** Opening response time constant in seconds. */
   private double tauOpenSec = 0.15; // opening time constant [s]
+  /** Closing response time constant in seconds. */
   private double tauCloseSec = 0.40; // closing time constant [s]
+  /** Minimum physical-open dwell in seconds. */
   private double minOpenTimeSec = 0.50; // minimum dwell when opened [s]
+  /** Minimum physical-closed dwell in seconds. */
   private double minCloseTimeSec = 0.20; // minimum dwell when closed [s]
+  /** Maximum lift fraction change per second; zero disables the limit. */
   private double maxLiftRatePerSec = 3.0; // |d(lift)/dt| limit [1/s]
 
   /**
@@ -357,97 +398,173 @@ public class SafetyReliefValve extends ThrottlingValve {
     maxLiftRatePerSec = nonNegative(v, "maxLiftRatePerSec");
   }
 
-  /** @return opening first-order time constant, seconds */
+  /**
+   * Returns the opening time constant.
+   *
+   * @return opening first-order time constant, seconds
+   */
   public double getTauOpenSec() {
     return tauOpenSec;
   }
 
-  /** @return closing first-order time constant, seconds */
+  /**
+   * Returns the closing time constant.
+   *
+   * @return closing first-order time constant, seconds
+   */
   public double getTauCloseSec() {
     return tauCloseSec;
   }
 
-  /** @return minimum physical-open dwell, seconds */
+  /**
+   * Returns the minimum open dwell.
+   *
+   * @return minimum physical-open dwell, seconds
+   */
   public double getMinOpenTimeSec() {
     return minOpenTimeSec;
   }
 
-  /** @return minimum physical-closed dwell, seconds */
+  /**
+   * Returns the minimum closed dwell.
+   *
+   * @return minimum physical-closed dwell, seconds
+   */
   public double getMinCloseTimeSec() {
     return minCloseTimeSec;
   }
 
-  /** @return maximum lift change per second; zero disables the rate limit */
+  /**
+   * Returns the maximum lift rate.
+   *
+   * @return maximum lift change per second; zero disables the rate limit
+   */
   public double getMaxLiftRatePerSec() {
     return maxLiftRatePerSec;
   }
 
-  /** @return dimensionless declared terminal seating cutoff */
+  /**
+   * Returns the seating tolerance.
+   *
+   * @return dimensionless declared terminal seating cutoff
+   */
   public double getSeatToleranceFraction() {
     return seatToleranceFraction;
   }
 
-  /** @param value finite terminal lift cutoff in [0,1) */
+  /**
+   * Sets the seating tolerance.
+   *
+   * @param value finite terminal lift cutoff in [0,1)
+   */
   public void setSeatToleranceFraction(double value) {
     seatToleranceFraction = fraction(value, "seatToleranceFraction", false);
   }
 
-  /** @return whether the mechanical lift is allowed to move */
+  /**
+   * Reports whether mechanical lift can move.
+   *
+   * @return whether the mechanical lift is allowed to move
+   */
   public boolean isLiftMotionAvailable() {
     return liftMotionAvailable;
   }
 
-  /** @param available false freezes actual lift, for an explicitly declared mechanical fault */
+  /**
+   * Sets mechanical lift availability.
+   *
+   * @param available false freezes actual lift, for an explicitly declared mechanical fault
+   */
   public void setLiftMotionAvailable(boolean available) {
     liftMotionAvailable = available;
   }
 
-  /** @return last successfully evaluated commanded lift, before lag/rate limits */
+  /**
+   * Returns the last lift command.
+   *
+   * @return last successfully evaluated commanded lift, before lag/rate limits
+   */
   public double getLastCommandedLiftFraction() {
     return lastCommandedLiftFraction;
   }
 
-  /** @return current pressure-demand latch, distinct from residual moving lift */
+  /**
+   * Reports whether pressure demand is latched.
+   *
+   * @return current pressure-demand latch, distinct from residual moving lift
+   */
   public boolean isPressureDemandActive() {
     return wasOpenLastStep;
   }
 
-  /** @return accepted positive response time, seconds; same UUID and zero-dt reevaluations do not advance it */
+  /**
+   * Returns accepted response time.
+   *
+   * @return accepted positive response time, seconds; same UUID and zero-dt reevaluations do not advance it
+   */
   public double getResponseElapsedSeconds() {
     return responseElapsedSeconds;
   }
 
-  /** @return number of actual zero-to-positive lift transitions */
+  /**
+   * Returns the physical opening count.
+   *
+   * @return number of actual zero-to-positive lift transitions
+   */
   public long getOpeningCycleCount() {
     return openingCycleCount;
   }
 
-  /** @return number of actual positive-to-exact-zero lift transitions */
+  /**
+   * Returns the physical reseating count.
+   *
+   * @return number of actual positive-to-exact-zero lift transitions
+   */
   public long getReseatCycleCount() {
     return reseatCycleCount;
   }
 
-  /** @return last accepted response step UUID, or null before response advancement */
+  /**
+   * Returns the last response step identifier.
+   *
+   * @return last accepted response step UUID, or null before response advancement
+   */
   public UUID getLastResponseStepId() {
     return lastResponseStepId;
   }
 
-  /** @return current synthetic backpressure capacity factor */
+  /**
+   * Returns the current synthetic backpressure factor.
+   *
+   * @return current synthetic backpressure capacity factor
+   */
   public double getCurrentBackpressureFactor() {
     return lastBackpressureFactor;
   }
 
-  /** @return accepted dwell since the latest physical opening transition, seconds */
+  /**
+   * Returns the accepted open dwell.
+   *
+   * @return accepted dwell since the latest physical opening transition, seconds
+   */
   public double getTimeSinceOpenSec() {
     return timeSinceOpenSec;
   }
 
-  /** @return accepted dwell since the latest physical seating transition, seconds */
+  /**
+   * Returns the accepted closed dwell.
+   *
+   * @return accepted dwell since the latest physical seating transition, seconds
+   */
   public double getTimeSinceCloseSec() {
     return timeSinceCloseSec;
   }
 
-  /** @return actual characterized Cv (US), applying lift and fouling once */
+  /**
+   * Returns the current characterized capacity.
+   *
+   * @return actual characterized Cv (US), applying lift and fouling once
+   */
   public double getCurrentEffectiveCapacityCv() {
     return getMechanicalDesign().getValveCharacterizationMethod().getOpeningFactor(getPercentValveOpening())
         * getEffectiveCv();
@@ -532,12 +649,20 @@ public class SafetyReliefValve extends ThrottlingValve {
     return Collections.unmodifiableMap(values);
   }
 
-  /** @return declared full-lift pressure, bara; SNAP command begins at set pressure */
+  /**
+   * Computes the declared full-lift pressure.
+   *
+   * @return declared full-lift pressure, bara; SNAP command begins at set pressure
+   */
   private double relievingPressureBar() {
     return setPressureBar * (1.0 + overpressureFrac);
   }
 
-  /** @return declared reseat pressure, bara */
+  /**
+   * Computes the declared reseat pressure.
+   *
+   * @return declared reseat pressure, bara
+   */
   private double reseatPressureBar() {
     return setPressureBar * (1.0 - blowdownFrac);
   }
@@ -869,17 +994,30 @@ public class SafetyReliefValve extends ThrottlingValve {
    * @version 1.0
    */
   public static final class ReliefTransientState extends TransientState {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1L;
+    /** Relief configuration and response scalars in restore order. */
     private final double[] values;
+    /** Pressure-demand latch at capture. */
     private final boolean pressureDemand;
+    /** Mechanical lift availability at capture. */
     private final boolean motionAvailable;
+    /** Backpressure model at capture. */
     private final ValveType valveType;
+    /** Opening law at capture. */
     private final OpeningLaw openingLaw;
+    /** Last accepted response-step identifier. */
     private final UUID lastStep;
+    /** Opening transition count. */
     private final long openings;
+    /** Reseating transition count. */
     private final long reseats;
 
-    /** @param source actual relief valve being checkpointed */
+    /**
+     * Captures the relief-valve response state.
+     *
+     * @param source actual relief valve being checkpointed
+     */
     private ReliefTransientState(SafetyReliefValve source) {
       super(source);
       values = new double[] {source.setPressureBar, source.overpressureFrac, source.blowdownFrac, source.ratedCv,
@@ -952,17 +1090,27 @@ public class SafetyReliefValve extends ThrottlingValve {
     return this;
   }
 
-  /** @return declared full-lift pressure, bara; SNAP ideal demand starts at set pressure */
+  /**
+   * Returns the declared full-lift pressure.
+   *
+   * @return declared full-lift pressure, bara; SNAP ideal demand starts at set pressure
+   */
   public double getRelievingPressureBar() {
     return relievingPressureBar();
   }
 
-  /** @return declared pressure-demand reseat threshold, bara */
+  /**
+   * Returns the declared reseat pressure.
+   *
+   * @return declared pressure-demand reseat threshold, bara
+   */
   public double getReseatPressureBar() {
     return reseatPressureBar();
   }
 
   /**
+   * Validates a finite positive scalar.
+   *
    * @param value scalar to validate
    * @param name parameter name
    * @return finite positive value
@@ -975,6 +1123,8 @@ public class SafetyReliefValve extends ThrottlingValve {
   }
 
   /**
+   * Validates a finite nonnegative scalar.
+   *
    * @param value scalar to validate
    * @param name parameter name
    * @return finite nonnegative value
@@ -987,6 +1137,7 @@ public class SafetyReliefValve extends ThrottlingValve {
   }
 
   /**
+   * Validates a finite fraction against its upper bound.
    *
    * @param value scalar to validate
    * @param name parameter name

@@ -247,6 +247,44 @@ public class DocExamplesCompilationTest {
   }
 
   /**
+   * Early-phase equipment design example from docs/process/early_phase_equipment_design.md.
+   */
+  @Test
+  public void testEarlyPhaseEquipmentDesignDocumentationExample() {
+    SystemInterface gas = new SystemSrkEos(273.15 + 30.0, 60.0);
+    gas.addComponent("methane", 85.0);
+    gas.addComponent("ethane", 7.0);
+    gas.addComponent("propane", 4.0);
+    gas.addComponent("n-butane", 2.0);
+    gas.addComponent("n-heptane", 2.0);
+    gas.setMixingRule("classic");
+    Stream feed = new Stream("design case feed", gas);
+    feed.setFlowRate(200000.0, "kg/hr");
+    Separator scrubber = new Separator("27-VG001 export suction scrubber", feed);
+    scrubber.setOrientation("vertical");
+    neqsim.process.equipment.compressor.Compressor compressor = new neqsim.process.equipment.compressor.Compressor(
+        "27-KA001 export compressor", scrubber.getGasOutStream());
+    compressor.setOutletPressure(150.0);
+    ProcessSystem process = new ProcessSystem("concept");
+    process.add(feed);
+    process.add(scrubber);
+    process.add(compressor);
+    process.run();
+
+    neqsim.process.costestimation.equipmentlist.EquipmentList list = new neqsim.process.costestimation.equipmentlist.EquipmentList(
+        process).setVesselSizeBasis(neqsim.process.costestimation.equipmentlist.EquipmentList.VesselSizeBasis.SIZED)
+        .setDesignPressureRule(neqsim.process.costestimation.equipmentlist.EquipmentList.DesignPressureRule.NORSOK_P002)
+        .setDesignFlowFactor(1.10);
+    for (neqsim.process.costestimation.equipmentlist.EquipmentListItem item : list.getItems()) {
+      if (item.getName().contains("scrubber")) {
+        assertTrue(item.getLengthMm() > 3000.0 && item.getLengthMm() < 6000.0);
+      } else {
+        assertTrue(item.getDriverRatingKw() > 1.2 * item.getPowerKw() - 1.0);
+      }
+    }
+  }
+
+  /**
    * Quick-start example shared by docs/index.md and docs/README.md.
    */
   @Test

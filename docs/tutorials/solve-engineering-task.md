@@ -67,9 +67,11 @@ mvnw.cmd install        # Windows
 # Install the task-solving CLI and its report/notebook dependencies
 ./install.ps1                         # Windows (macOS/Linux: ./install.sh)
 
-# Optional: put solved tasks outside the clone (default: <repo>/task_solve)
-neqsim --set-task-root "D:/Engineering Tasks"   # or: cwd, to follow the terminal folder
+# Optional: choose a shared task/document base (default: <user-home>/neqsim-agentic-ai)
+neqsim --set-base-folder "PATH"                 # creates tasks/ and docs/
+neqsim --show-base-folder
 neqsim --show-task-root
+neqsim --show-document-root
 
 # Optional: build every Word report from your organisation's template
 neqsim --set-report-template "C:/Users/you/Documents/company report template.docx"
@@ -128,10 +130,12 @@ creation so you can add input files before notebooks are created:
 neqsim new-task "compressor seal condensation study" --type G --scale comprehensive --intake-pause always
 ```
 
-The folder is created under the task root — the saved default from
-`neqsim --set-task-root`, or `<repo>/task_solve` if none is set. `neqsim --show-task-root`
-prints the folder in use, and `--task-root "PATH"` overrides it for a single task.
-The `@solve-task` agent resolves the same setting, so both paths land in one place.
+The folder is created under the task root — by default
+`<user-home>/neqsim-agentic-ai/tasks`, or the saved base's `tasks/` child. The default is
+derived and not saved; `neqsim --set-base-folder "PATH"` saves an explicit
+selection and creates `tasks/` and `docs/`. `neqsim --show-task-root` prints the
+folder in use, and `--task-root "PATH"` overrides it for a single task. The
+`@solve-task` agent resolves the same setting, so both paths land in one place.
 The Word report the task later generates follows `neqsim --set-report-template`
 the same way.
 
@@ -177,7 +181,7 @@ missing, failed, or timed-out planned notebook jobs.
 | **F** — Design | Mechanical/structural design | Pipeline wall thickness, vessel sizing |
 | **G** — Workflow | Multi-discipline study | Field development, design basis |
 
-> **Tip:** The script auto-creates `task_solve/` on first run. Run
+> **Tip:** The script creates a dated task folder under the resolved task root. Run
 > `neqsim new-task --list` to see existing tasks.
 
 ---
@@ -530,7 +534,7 @@ gh pr create --title "Add hydrate formation analysis" --body "From task-solving 
 - [Code Patterns](../development/CODE_PATTERNS) — Copy-paste code starters for common tasks
 - Local task log (`docs/development/TASK_LOG.md`; ignored by Git) — Search past solved tasks before starting
 
-> **Safety:** Never commit `task_solve/` contents directly — copy the
+> **Safety:** Never commit generated task-folder contents directly — copy the
 > reusable files to their proper locations first.
 
 ---

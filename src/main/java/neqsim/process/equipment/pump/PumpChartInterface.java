@@ -29,6 +29,61 @@ public interface PumpChartInterface extends Cloneable {
   public void setCurves(double[] chartConditions, double[] speed, double[][] flow, double[][] head, double[][] polyEff);
 
   /**
+   * Fit head, efficiency and subsequent NPSHr input to the specified degree in reduced flow.
+   *
+   * @param conditions chart reference conditions
+   * @param speeds speeds in rpm
+   * @param flows actual flow at each speed in m3/h
+   * @param heads heads in the configured head unit
+   * @param efficiencies efficiencies in percent
+   * @param degree polynomial degree, requiring at least degree + 1 distinct reduced flows
+   */
+  default void setCurves(double[] conditions, double[] speeds, double[][] flows, double[][] heads,
+      double[][] efficiencies, int degree) {
+    throw new UnsupportedOperationException("Selectable fit degree requires the fan-law pump chart");
+  }
+
+  /**
+   * Use a vendor polynomial or a tabulated reference-speed curve with affinity scaling.
+   *
+   * @param curve the fixed-impeller reference data
+   */
+  default void setReferenceCurve(PumpReferenceCurve curve) {
+    throw new UnsupportedOperationException("Reference curves require the fan-law pump chart");
+  }
+
+  /**
+   * Evaluate a supplied shaft-power curve at the actual flow, speed and density.
+   *
+   * @param flow actual flow in m3/h
+   * @param speed operating rpm
+   * @param density pumping liquid density in kg/m3
+   * @return uncorrected shaft power in watts, or NaN when no shaft-power data was supplied
+   */
+  default double getShaftPower(double flow, double speed, double density) {
+    return Double.NaN;
+  }
+
+  /**
+   * Identify changes to the supplied performance data for equipment recalculation.
+   *
+   * @return chart revision
+   */
+  default long getCurveRevision() {
+    return 0;
+  }
+
+  /**
+   * Get the uncorrected chart head at shutoff. A value of NaN denotes unavailable shutoff data.
+   *
+   * @param speed operating speed in rpm
+   * @return shutoff head in chart units
+   */
+  default double getShutoffHead(double speed) {
+    return getHead(0.0, speed);
+  }
+
+  /**
    * Get method for polytropic head from reference curves.
    *
    * @param flow [m3/h], speed in [rpm].

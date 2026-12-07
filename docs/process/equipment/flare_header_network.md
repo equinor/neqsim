@@ -172,7 +172,7 @@ FlareHeaderNetwork header = new FlareHeaderNetwork("flare header");
 header.addSource(FlareNetworkSource.fromValve("BDV", "outlet", valve));
 header.addPipe(new FlareNetworkPipe("tail", "outlet", "tip", 0.3, 100.0).setMachLimit(0.7));
 header.addNode(FlareNetworkNode.tip("tip"));
-header.setUpdateValveOutletPressure(true); // the valve discharges at the solved back pressure in the next pass
+header.setUpdateValveOutletPressure(true); // legacy one-pass feedback to the valve
 Flare flare = new Flare("flare", header.getOutletStream());
 
 ProcessSystem process = new ProcessSystem();
@@ -194,6 +194,44 @@ double utilisation = process.getCapacityUtilizationSummary().get("flare header")
 - `validateSetup()` reports problems in the network definition in the standard NeqSim form.
 - The process graph places the network after the valves it is connected to and before the units fed by its outlet
   stream.
+
+### Same-step valve and header coupling
+
+The default remains one network solution per call. `setUpdateValveOutletPressure(true)` writes the result to connected
+valves, so the next process pass or time step can update their flow. To solve that pressure/flow feedback in the same
+physical step, declare a bounded policy with explicit absolute and relative tolerances:
+
+```java
+header.setUpdateValveOutletPressure(true);
+header.setValveCouplingIterationPolicy(
+    12,     // maximum network solutions in this call
+    1.0e-5, // absolute source back-pressure tolerance, bara
+    1.0e-6, // absolute source mass-flow tolerance, kg/s
+    1.0e-6  // relative tolerance for both quantities
+);
+header.runTransient(timeStepSeconds, physicalStepId);
+
+boolean fixedPointReached = header.isValveCouplingConverged();
+int solutions = header.getValveCouplingIterations();
+double pressureResidualBara = header.getValveCouplingPressureResidual();
+double flowResidualKgPerS = header.getValveCouplingFlowResidual();
+```
+
+After each network solution the sources are visited in their insertion order. The latest back pressure is applied to
+each connected valve and its hydraulics are recalculated with zero elapsed time and the same physical-step UUID. This
+uses the valve's current lift or actuator position without advancing lift, travel, latches, response clocks or the
+network clock a second time. Convergence requires every source pressure and flow change to satisfy
+
+$|x_k-x_{k-1}| \leq a + r\max(|x_k|,|x_{k-1}|)$
+
+where $a$ is the declared absolute tolerance in bara or kg/s and $r$ is the dimensionless relative tolerance. If the
+bound is exhausted, the final bounded result is retained, `isValveCouplingConverged()` is false and `getWarnings()`
+contains the pressure and flow residuals. `toJson()` records the policy, iteration count, residuals and status under
+`valveCoupling`. A source that reaches zero flow receives its finite solved atmospheric or header pressure, so a
+connected valve does not retain stale back pressure from an earlier relieving step.
+
+This option is a quasi-steady hydraulic fixed point. It does not add header linepack, wet-gas separation, valve sizing
+certification or a physical time advance within the iteration.
 
 ## Transient calculations
 
@@ -271,7 +309,8 @@ in the comparison case.
   `setAutomaticFlowDirection(false)` a wrong direction given by the user gives the same warning.
 - A line held at no flow is a property of the tee loss model, which has a loss at zero branch flow; the real flow in
   such a line is small but not zero.
-- Source flows do not depend on the back pressure. Check `getWarnings()` for a source whose back pressure is not below
-  its upstream pressure, and compare the back pressure with the allowable back pressure of the valve.
+- Source flows are imposed by default. The opt-in same-step coupling recalculates connected valve hydraulics against
+  the solved back pressure, but remains a bounded quasi-steady fixed point. Check its convergence diagnostics and
+  compare the back pressure with the allowable back pressure of the valve.
 - The transient calculation is quasi-steady (see above).
 - A tee joins three pipes and has at most two outlets; a knock-out drum has one outlet; the network has one tip.

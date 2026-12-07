@@ -279,7 +279,8 @@ class BuildPluginTest(unittest.TestCase):
                 "interpreter": os.path.abspath(sys.executable),
                 "status": "ready",
                 "packages": sorted(
-                    p.parent.name for p in (manifest.parent / "src").glob("*/__init__.py")
+                    p.parent.name
+                    for p in (manifest.parent / "src").glob("*/__init__.py")
                 ),
             }
             for manifest in (plugin / "skills").rglob("SKILL.md")
@@ -291,6 +292,7 @@ class BuildPluginTest(unittest.TestCase):
                     "plugin": "demo",
                     "version": "0.1.0",
                     "plugin_root": str(plugin.absolute()),
+                    "status": "ready",
                     "skills": entries,
                 }
             ),
@@ -1242,6 +1244,95 @@ class HookPluginOnlyTest(unittest.TestCase):
         self.assertTrue((Path(targets[0]) / "setup.py").is_file())
         self.assertEqual(targets[1], "neqsim")
 
+    def test_windows_staging_retries_transient_rename_access_denied(self):
+        source = self.root / "source"
+        _write(source / "toolkit" / "setup.py", "from setuptools import setup\n")
+        self.ns["IS_WINDOWS"] = True
+        self.ns["windows_long_path"] = lambda path, is_windows=None: os.fspath(path)
+        original_rename = Path.rename
+        staging = (
+            self.ns["state"]
+            / "sources"
+            / "1.0.0"
+            / self.ns["source_id"]
+            / "toolkit.staging"
+        )
+        attempts = []
+
+        def rename(destination):
+            attempts.append(destination)
+            if len(attempts) < 3:
+                raise PermissionError(5, "Access is denied")
+            return original_rename(staging, destination)
+
+        with mock.patch.object(Path, "rename", side_effect=rename), mock.patch.object(
+            self.ns["time"], "sleep"
+        ) as sleep:
+            staged = self.ns["staged_source"](source / "toolkit", "toolkit")
+
+        self.assertEqual(len(attempts), 3)
+        self.assertEqual(
+            staged,
+            self.ns["state"] / "sources" / "1.0.0" / self.ns["source_id"] / "toolkit",
+        )
+        self.assertTrue((staged / "setup.py").is_file())
+        self.assertEqual(sleep.call_args_list, [mock.call(0.2), mock.call(0.4)])
+
+    def test_windows_staging_uses_completed_tree_when_rename_stays_denied(self):
+        source = self.root / "source"
+        _write(source / "toolkit" / "setup.py", "from setuptools import setup\n")
+        self.ns["IS_WINDOWS"] = True
+        self.ns["windows_long_path"] = lambda path, is_windows=None: os.fspath(path)
+        self.ns["log"] = self.ns["state"] / "install.log"
+        self.ns["root"] = source
+        self.ns["REQUIREMENTS"] = ["${PLUGIN_ROOT}/toolkit"]
+        self.ns["pip_install"] = mock.Mock(return_value=True)
+        self.ns["install_live_requirements"] = mock.Mock(return_value=[])
+        self.ns["install_internal_requirements"] = mock.Mock()
+        self.ns["import_check"] = mock.Mock(return_value=(True, set()))
+        self.ns["wait_for_other_installs"] = mock.Mock()
+        self.ns["run_warmups"] = mock.Mock()
+
+        with mock.patch.object(
+            Path, "rename", side_effect=PermissionError(5, "Access is denied")
+        ), mock.patch.object(self.ns["time"], "sleep") as sleep:
+            result = self.ns["install_packages"](sys.executable)
+
+        staged = Path(self.ns["pip_install"].call_args.args[1])
+        self.assertEqual(result, 0)
+        self.assertEqual(staged.name, "toolkit.staging")
+        self.assertTrue((staged / "setup.py").is_file())
+        self.assertTrue(staged.is_dir())
+        self.assertTrue(self.ns["stamp"].is_file())
+        sleep.assert_called_with(1.0)
+        self.assertEqual(sleep.call_count, 4)
+        self.assertIn(
+            "staging rename failed after 5 attempts; using completed staging tree",
+            self.ns["log"].read_text(encoding="utf-8"),
+        )
+
+    def test_windows_project_package_discovery_uses_staging_fallback(self):
+        source = self.root / "source"
+        _write(source / "setup.py", "from setuptools import setup\n")
+        _write(source / "pyproject.toml", "[build-system]\n")
+        _write(source / "README.md", "staging test\n")
+        _write(
+            source / "skills" / "sample" / "src" / "sample_package" / "__init__.py",
+            "",
+        )
+        self.ns["IS_WINDOWS"] = True
+        self.ns["windows_long_path"] = lambda path, is_windows=None: os.fspath(path)
+        self.ns["root"] = source
+
+        with mock.patch.object(
+            Path, "rename", side_effect=PermissionError(5, "Access is denied")
+        ), mock.patch.object(self.ns["time"], "sleep"):
+            staged = self.ns["staged_source"](source, "project", project=True)
+
+        self.assertEqual(staged.name, "project.staging")
+        self.assertEqual(self.ns["package_source_root"](), staged)
+        self.assertEqual(self.ns["skill_packages"](), ["sample_package"])
+
     def test_windows_core_staging_failure_cleans_up(self):
         self.ns["IS_WINDOWS"] = True
         self.ns["REQUIREMENTS"] = ["${PLUGIN_ROOT}/toolkit", "neqsim"]
@@ -1480,16 +1571,16 @@ class HookPluginOnlyTest(unittest.TestCase):
         self.ns["lock"].write_text("first worker", encoding="utf-8")
         self.ns["install_packages"] = install_then_new_worker
         self.assertEqual(self.ns["run_install"](sys.executable), 0)
-        self.assertEqual(
-            self.ns["lock"].read_text(encoding="utf-8"), "successor"
-        )
+        self.assertEqual(self.ns["lock"].read_text(encoding="utf-8"), "successor")
 
     def test_detached_worker_without_python_releases_lock(self):
         self.ns["pick_python"] = lambda: None
         for mode in ("--run", "--refresh-registry"):
             with self.subTest(mode=mode):
                 self.ns["lock"].write_text("worker", encoding="utf-8")
-                with mock.patch.object(sys, "argv", ["install_skill_packages.py", mode]):
+                with mock.patch.object(
+                    sys, "argv", ["install_skill_packages.py", mode]
+                ):
                     self.assertEqual(self.ns["main"](), 1)
                 self.assertFalse(self.ns["lock"].exists())
 
@@ -1533,7 +1624,11 @@ class HookPluginOnlyTest(unittest.TestCase):
         self.ns["lock"].write_text("1234", encoding="utf-8")
         with mock.patch.dict(
             self.ns,
-            {"acquire_pip_lock": mock.Mock(side_effect=OSError("pip lock unavailable"))},
+            {
+                "acquire_pip_lock": mock.Mock(
+                    side_effect=OSError("pip lock unavailable")
+                )
+            },
         ):
             with self.assertRaisesRegex(OSError, "pip lock unavailable"):
                 self.ns["run_install"](sys.executable)
@@ -1546,7 +1641,11 @@ class HookPluginOnlyTest(unittest.TestCase):
         self.ns["lock"].write_text("1234", encoding="utf-8")
         with mock.patch.dict(
             self.ns,
-            {"write_skill_registry": mock.Mock(side_effect=OSError("registry unavailable"))},
+            {
+                "write_skill_registry": mock.Mock(
+                    side_effect=OSError("registry unavailable")
+                )
+            },
         ):
             with self.assertRaisesRegex(OSError, "registry unavailable"):
                 self.ns["run_install"](sys.executable)
@@ -1680,7 +1779,13 @@ class HookPluginOnlyTest(unittest.TestCase):
         with mock.patch("sys.stdout", new_callable=io.StringIO):
             self.assertEqual(lookup("sibling:guide"), 0)
         _write(
-            sibling_root / "skills" / "category" / "guide" / "src" / "added" / "__init__.py",
+            sibling_root
+            / "skills"
+            / "category"
+            / "guide"
+            / "src"
+            / "added"
+            / "__init__.py",
             "",
         )
         with mock.patch("sys.stderr", new_callable=io.StringIO) as errors:
@@ -1731,7 +1836,9 @@ class HookPluginOnlyTest(unittest.TestCase):
         self.assertEqual(data["skills"]["guide"]["status"], "ready")
         self.assertFalse(self.ns["lock"].exists())
         result = self._main_output()
-        self.assertIn("setup=verified", result["hookSpecificOutput"]["additionalContext"])
+        self.assertIn(
+            "setup=verified", result["hookSpecificOutput"]["additionalContext"]
+        )
         self.ns["run_warmups"].assert_called_once_with(sys.executable)
         self.ns["detached"].assert_called_once()
 

@@ -268,9 +268,7 @@ class FlowsheetSpec:
             "Compressor", name, inlet=self._resolve(inlet), properties=props
         )
 
-    def pump(
-        self, name: str, outlet_pressure_bara: float, inlet=None
-    ) -> FlowsheetSpec:
+    def pump(self, name: str, outlet_pressure_bara: float, inlet=None) -> FlowsheetSpec:
         """Add a pump with a discharge pressure.
 
         Parameters

@@ -29,7 +29,9 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * @version 1.0
  */
 public class CryogenicSeparator extends Separator {
+  /** Serialization version identifier. */
   private static final long serialVersionUID = 1006;
+  /** Logger for cryogenic separation diagnostics. */
   private static final Logger logger = LogManager.getLogger(CryogenicSeparator.class);
 
   /** Whether CO2 freeze-out risk was detected. */

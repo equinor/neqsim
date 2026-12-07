@@ -2,9 +2,6 @@
 title: Sand from well screens to plant piping
 description: Route a size-resolved sand feed through connected two-fluid pipe segments and compare deposition and pickup scenarios.
 ---
-
-# Sand from well screens to plant piping
-
 A converged `TwoFluidPipe` exposes `createSandTransportStudy(depositionVelocity, pickupVelocity, exchangeTime)`.
 Use one study per grain class and pipe, after running the normal streams and equipment in a `ProcessSystem`.
 Inputs are in-situ liquid speeds in m/s and a time scale in seconds. Each study starts clean.

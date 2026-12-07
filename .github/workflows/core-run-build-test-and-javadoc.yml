@@ -17,34 +17,72 @@ on:
 
 jobs:
   changes:
-    name: Detect Java source changes, Maven POM changes or numerical-data changes
+    name: Detect Java code, build or numerical-data changes
     runs-on: ubuntu-latest
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event_name == 'pull_request'
     outputs:
-      run_tests: ${{ steps.filter.outputs.run_tests }}
+      run_tests: ${{ steps.decision.outputs.run_tests }}
+      run_javadoc: ${{ steps.filter.outputs.run_javadoc }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
-          fetch-depth: 2
+          fetch-depth: 0
+      - name: Test Java source change classifier
+        run: python3 .github/scripts/test_java_source_change_filter.py
       - uses: dorny/paths-filter@v4
         id: filter
         with:
           filters: |
-            run_tests:
+            java_sources:
               - '**/*.java'
+            other_test_inputs:
               - '**/pom*.xml'
-              - 'src/main/resources/data/**'
+              - 'src/main/resources/**'
               - 'src/test/resources/**'
+              - 'docs/**'
               - '.github/workflows/core-run-build-test-and-javadoc.yml'
+              - '.github/scripts/java_source_change_filter.py'
+              - '.github/scripts/test_java_source_change_filter.py'
               - 'devtools/collect_electrolyte_evidence.py'
               - 'devtools/test_collect_electrolyte_evidence.py'
+            run_javadoc:
+              - '**/*.java'
+              - '**/pom*.xml'
+              - '.github/workflows/core-run-build-test-and-javadoc.yml'
+      - name: Decide whether JUnit tests are required
+        id: decision
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+          # The PR checkout is the synthetic merge commit, not the isolated head.
+          HEAD_SHA: ${{ github.sha }}
+          JAVA_SOURCES_CHANGED: ${{ steps.filter.outputs.java_sources }}
+          OTHER_TEST_INPUTS_CHANGED: ${{ steps.filter.outputs.other_test_inputs }}
+        run: |
+          set -euo pipefail
+          # JUnit also reads Java comments and guide text, not just executable tokens.
+          # Until those inputs have a complete dependency inventory, the classifier
+          # is advisory only; it must not suppress source-text or numerical tests.
+          if [[ "$EVENT_NAME" == "workflow_dispatch" || "$OTHER_TEST_INPUTS_CHANGED" != "false" || "$JAVA_SOURCES_CHANGED" != "false" ]]; then
+            echo "run_tests=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run_tests=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [[ "$JAVA_SOURCES_CHANGED" == "true" && -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]]; then
+            if classification=$(python3 .github/scripts/java_source_change_filter.py --base "$BASE_SHA" --head "$HEAD_SHA"); then
+              echo "Executable Java source changed (advisory): $classification"
+            else
+              echo "::warning::Java classifier failed; full JUnit routing remains enabled"
+            fi
+          fi
 
   test_javadoc:
     name: Assert javadoc with Java 21 on Ubuntu
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.run_tests == 'true'
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.run_javadoc == 'true'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -66,7 +104,14 @@ jobs:
       contents: read
       id-token: write
     runs-on: ${{ matrix.os }}
-    needs: test_javadoc
+    needs: [changes, test_javadoc]
+    if: >-
+      ${{
+        !cancelled() &&
+        needs.changes.result == 'success' &&
+        needs.changes.outputs.run_tests == 'true' &&
+        (needs.test_javadoc.result == 'success' || needs.test_javadoc.result == 'skipped')
+      }}
     # The full fast suite with JaCoCo reached the former 90-minute limit on Ubuntu
     # in PR #4421 while still completing tests without failures. Allow headroom
     # for coverage instrumentation and hosted-runner variation. The suite later
@@ -221,7 +266,14 @@ jobs:
   agent_benchmark:
     name: Assert agentic benchmark accuracy
     runs-on: ubuntu-latest
-    needs: test_javadoc
+    needs: [changes, test_javadoc]
+    if: >-
+      ${{
+        !cancelled() &&
+        needs.changes.result == 'success' &&
+        needs.changes.outputs.run_tests == 'true' &&
+        (needs.test_javadoc.result == 'success' || needs.test_javadoc.result == 'skipped')
+      }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -249,7 +301,14 @@ jobs:
   test_java_slow:
     name: Assert slow tests (${{ matrix.label }}) with Java 21 on Ubuntu
     runs-on: ubuntu-latest
-    needs: test_javadoc
+    needs: [changes, test_javadoc]
+    if: >-
+      ${{
+        !cancelled() &&
+        needs.changes.result == 'success' &&
+        needs.changes.outputs.run_tests == 'true' &&
+        (needs.test_javadoc.result == 'success' || needs.test_javadoc.result == 'skipped')
+      }}
     # Four equal-count shards left one at the 60-minute limit while others
     # finished in 14-30 minutes. Split each former shard in two without dropping tests.
     timeout-minutes: 60
@@ -439,7 +498,7 @@ jobs:
           token: ${{ github.token }}
           fetch-depth: 1
       - name: Set up uv
-        uses: astral-sh/setup-uv@v10.4.0
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.13"
           enable-cache: true

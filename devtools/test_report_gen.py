@@ -309,9 +309,7 @@ def main():
         ]
         for marker in placeholder_markers:
             if marker in html:
-                errors.append(
-                    f"HTML still contains placeholder marker: {marker}"
-                )
+                errors.append(f"HTML still contains placeholder marker: {marker}")
             else:
                 print(f"  OK: no placeholder marker {marker}")
 

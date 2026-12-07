@@ -3,8 +3,10 @@
 Skills are reusable knowledge packages that agents load automatically when relevant.
 Each skill folder contains a `SKILL.md` file with verified patterns, rules, and domain knowledge.
 
+In descriptive paths, `<user-home>` means the current user's home directory.
+
 This folder is the **core NeqSim workspace discovery layer**. Core NeqSim skills live here directly.
-Installed community/private skills are canonical under `~/.neqsim/skills/` and should not be
+Installed community/private skills are canonical under `<user-home>/.neqsim/skills/` and should not be
 committed here. For VS Code, `neqsim skill export <name> --target vscode` defaults to the user's private
 prompts skills folder; use `--vscode-scope workspace` only when a maintainer intentionally wants a
 generated workspace copy. PaperLab keeps its full canonical library under `neqsim-paperlab/skills/`;
@@ -69,8 +71,8 @@ valid YAML front-matter and that every entry in `skill-index.json` points to
 a skill that exists.
 
 For tool-neutral coding agents, use `neqsim skill export <name> --target generic`
-and point the tool at `~/.neqsim/export/generic/manifest.json` or the generated
-`~/.neqsim/export/generic/skills/` folders.
+and point the tool at `<user-home>/.neqsim/export/generic/manifest.json` or the generated
+`<user-home>/.neqsim/export/generic/skills/` folders.
 
 ---
 
@@ -82,6 +84,7 @@ and point the tool at `~/.neqsim/export/generic/manifest.json` or the generated
 | `neqsim-api-patterns`                              | Core NeqSim API patterns — EOS selection, fluid creation, flash, property access, equipment setup                                             | All agents                                  |
 | `neqsim-capability-map`                            | Structured inventory of NeqSim capabilities by engineering discipline, gap identification                                                     | capability.scout, solve.task                |
 | `neqsim-ccs-hydrogen`                              | CO2 capture/transport/storage and hydrogen systems — phase behavior, impurity management, injection wells                                     | ccs.hydrogen                                |
+| `neqsim-sand-management`                           | DNV-RP-O501 sand erosion models, tolerable sand rate, erosion probe and acoustic sand detector quantification, sand transport screening       | sand-management, flow.assurance, solve.task |
 | `neqsim-choke-valve-practice`                      | Choke Cv/orifice/Cd conversion, operating-range, clean-up, sand and collapse-capacity screening, bean-up, Cv condition monitoring             | choke-valve, process.model, solve.task      |
 | `neqsim-controllability-operability`               | Operability — operating envelope mapping, turndown, control-valve sizing (ISA-75), startup/shutdown sequencing, recycle stability             | control.system, process.model, solve.task   |
 | `neqsim-distillation-design`                       | Distillation column design — solver selection, feed tray rules, convergence, internals sizing                                                 | process.model, solve.task                   |
@@ -251,7 +254,7 @@ neqsim skill private-init
 neqsim agent private-init
 ```
 
-Then edit `%USERPROFILE%\.neqsim\private-skills.yaml` and add the private skill
+Then edit `<user-home>/.neqsim/private-skills.yaml` and add the private skill
 repository under the generated `repositories:` section:
 
 | Field | Value |
@@ -264,7 +267,7 @@ repository under the generated `repositories:` section:
 | `tags` | `[enterprise, private]` |
 | `name_prefix` | Optional, for example `enterprise-`, to avoid public/private name clashes |
 
-Edit `%USERPROFILE%\.neqsim\private-agents.yaml` the same way for private agent
+Edit `<user-home>/.neqsim/private-agents.yaml` the same way for private agent
 repositories:
 
 | Field | Value |
@@ -299,7 +302,7 @@ neqsim agent validate <agent-name>
 ```
 
 Installed private skills are copied to
-`%USERPROFILE%\.neqsim\skills\<skill-name>\SKILL.md`. VS Code Copilot does not
+`<user-home>/.neqsim/skills/<skill-name>/SKILL.md`. VS Code Copilot does not
 automatically discover that canonical folder, so export a generated copy to the
 VS Code user prompts skills folder when you want VS Code to discover it:
 
@@ -308,7 +311,7 @@ neqsim skill export <skill-name> --target vscode
 neqsim skill doctor
 ```
 
-Private agents install to `%USERPROFILE%\.neqsim\agents\<agent-name>\`. Export
+Private agents install to `<user-home>/.neqsim/agents/<agent-name>/`. Export
 them to the VS Code user prompts folder or the generic manifest layout for the AI
 tool you use:
 

@@ -6,7 +6,6 @@ import re
 import unittest
 from urllib.parse import unquote
 
-
 DOCS_DIR = Path(__file__).resolve().parent
 ROOT = DOCS_DIR.parent
 GUIDE = DOCS_DIR / "pvtsimulation/process_scale_troubleshooting.md"
@@ -21,7 +20,9 @@ HELPER_TEST = ROOT / "devtools/test_process_scale_skill.py"
 def test_guide_front_matter_structure_and_boundaries() -> None:
     """Require routed, searchable guidance with explicit engineering limits."""
     text = GUIDE.read_text(encoding="utf-8")
-    assert text.startswith("---\ntitle: Troubleshoot mineral scale through a solved process\n")
+    assert text.startswith(
+        "---\ntitle: Troubleshoot mineral scale through a solved process\n"
+    )
     assert "description: Locate and qualify mineral-scale risk" in text
     assert "\n# " not in text
     for heading in (
@@ -98,14 +99,10 @@ def test_local_links_and_navigation_resolve() -> None:
 
     pvt_index = PVT_INDEX.read_text(encoding="utf-8")
     reference_index = REFERENCE_INDEX.read_text(encoding="utf-8")
-    assert (
-        "[Process-scale troubleshooting](process_scale_troubleshooting)"
-        in pvt_index
-    )
+    assert "[Process-scale troubleshooting](process_scale_troubleshooting)" in pvt_index
     assert (
         "[docs/pvtsimulation/process_scale_troubleshooting.md]"
-        "(pvtsimulation/process_scale_troubleshooting.md)"
-        in reference_index
+        "(pvtsimulation/process_scale_troubleshooting.md)" in reference_index
     )
 
 
@@ -123,8 +120,7 @@ def test_guide_matches_merged_agent_skill_and_helper_contracts() -> None:
     )
     assert (
         "screen_station(tag, stream.getFluid(), mineral_ids, "
-        "ThermodynamicOperations, qualification_gaps=gaps)"
-        in skill
+        "ThermodynamicOperations, qualification_gaps=gaps)" in skill
     )
     assert "- neqsim-process-scale" in agent
     assert "test_table_is_shared_by_minerals_and_live_state_is_preserved" in helper_test

@@ -29,7 +29,9 @@ import neqsim.thermo.system.SystemInterface;
  * @version 1.0
  */
 public class EndFlash extends Separator {
+  /** Serialization version identifier. */
   private static final long serialVersionUID = 1005;
+  /** Logger for end-flash calculations. */
   private static final Logger logger = LogManager.getLogger(EndFlash.class);
 
   /** Maximum allowable N2 mole fraction in LNG product (ISO 16903 limit). */

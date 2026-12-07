@@ -1605,7 +1605,12 @@ public abstract class Component implements ComponentInterface {
         : Double.NaN;
   }
 
-  /** Evaluate the correlation before enforcing its finite, positive, subcritical-pressure output contract. */
+  /**
+   * Evaluate the correlation before enforcing its finite, positive, subcritical-pressure output contract.
+   *
+   * @param temp temperature in K
+   * @return correlation pressure in bar, or NaN if the correlation is not applicable
+   */
   private double evaluateAntoineVaporPressure(double temp) {
     if (!isLiquidVaporPressureApplicable(temp)) {
       return Double.NaN;
@@ -1647,7 +1652,12 @@ public abstract class Component implements ComponentInterface {
     return Double.isFinite(value) ? value : Double.NaN;
   }
 
-  /** Evaluate the derivative using the same pressure scale as the correlation. */
+  /**
+   * Evaluate the derivative using the same pressure scale as the correlation.
+   *
+   * @param temp temperature in K
+   * @return pressure derivative in bar/K, or NaN if the correlation is not applicable
+   */
   private double evaluateAntoineVaporPressuredT(double temp) {
     if (!isLiquidVaporPressureApplicable(temp)) {
       return Double.NaN;

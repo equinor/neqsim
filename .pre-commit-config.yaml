@@ -17,6 +17,13 @@ repos:
         pass_filenames: false
         stages: [pre-commit]
         verbose: true
+      - id: ruff-devtools
+        name: Ruff (Python devtools)
+        entry: uv run --project devtools --locked --group lint ruff check
+        language: system
+        files: ^devtools/.*\.(py|ipynb)$
+        stages: [pre-commit]
+        verbose: true
 
   - repo: local
     hooks:

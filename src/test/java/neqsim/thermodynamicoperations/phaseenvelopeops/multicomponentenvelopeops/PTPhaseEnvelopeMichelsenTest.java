@@ -5,9 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.phase.PhaseEosInterface;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemSrkEos;
@@ -741,5 +744,338 @@ public class PTPhaseEnvelopeMichelsenTest {
 
     double[] missing = env.get("noSuchKey", emptyDefault);
     assertArrayEquals(emptyDefault, missing, "Absent key via operation should return the default array");
+  }
+
+  /**
+   * Methane, propane and n-heptane (50/20/30 mol%) with SRK. Its critical point, 455.74 K and 124.82 bara, was verified
+   * independently with the Heidemann-Khalil criteria (singular Gibbs-energy Hessian and zero cubic form).
+   *
+   * @return the fluid
+   */
+  private static SystemInterface methanePropaneHeptane() {
+    SystemInterface fluid = new SystemSrkEos(323.15, 10.0);
+    fluid.addComponent("methane", 0.5);
+    fluid.addComponent("propane", 0.2);
+    fluid.addComponent("n-heptane", 0.3);
+    fluid.setMixingRule("classic");
+    return fluid;
+  }
+
+  /**
+   * The dew and bubble curves must share the critical point as end point, leaving no gap between the branches.
+   */
+  @Test
+  void branchesMeetInTheCriticalPoint() {
+    ThermodynamicOperations ops = new ThermodynamicOperations(methanePropaneHeptane());
+    ops.calcPTphaseEnvelope();
+    PTPhaseEnvelopeMichelsen envelope = (PTPhaseEnvelopeMichelsen) ops.getOperation();
+
+    List<EnvelopeSegment> segments = envelope.getSegments();
+    assertEquals(2, segments.size(), "one dew and one bubble branch");
+    EnvelopeSegment dew = segments.get(0);
+    EnvelopeSegment bubble = segments.get(1);
+    assertEquals(EnvelopeSegment.PhaseType.DEW, dew.getPhaseType());
+    assertEquals(EnvelopeSegment.PhaseType.BUBBLE, bubble.getPhaseType());
+
+    double[] critical = ops.get("criticalPoint1");
+    assertEquals(1, envelope.getNumberOfCriticalPoints());
+    assertEquals(455.74, critical[0], 0.02, "critical temperature");
+    assertEquals(124.82, critical[1], 0.02, "critical pressure");
+    int lastDew = dew.size() - 1;
+    assertEquals(critical[0], dew.getTemperatures()[lastDew], 0.0, "dew curve ends in the critical point");
+    assertEquals(critical[1], dew.getPressures()[lastDew], 0.0);
+    assertEquals(critical[0], bubble.getTemperatures()[0], 0.0, "bubble curve starts in the critical point");
+    assertEquals(critical[1], bubble.getPressures()[0], 0.0);
+    // The incipient phase changes from liquid-like to vapour-like through the critical point.
+    assertTrue(dew.getDensities()[lastDew - 1] > dew.getDensities()[lastDew]);
+    assertTrue(bubble.getDensities()[0] > bubble.getDensities()[1]);
+  }
+
+  /**
+   * ln K is small along the whole envelope of two isomers and temperature and pressure are stationary at its tip. The
+   * tracer must still pass the critical point exactly once and report it as the highest temperature.
+   */
+  @Test
+  void narrowEnvelopeOfSimilarComponentsPassesTheCriticalPointOnce() {
+    SystemInterface fluid = new SystemPrEos(298.15, 10.0);
+    fluid.addComponent("n-butane", 0.17);
+    fluid.addComponent("i-butane", 0.83);
+    fluid.setMixingRule("classic");
+    ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
+    ops.calcPTphaseEnvelope();
+    PTPhaseEnvelopeMichelsen envelope = (PTPhaseEnvelopeMichelsen) ops.getOperation();
+
+    List<EnvelopeSegment> segments = envelope.getSegments();
+    assertEquals(2, segments.size(), "one dew and one bubble branch");
+    assertEquals(1, envelope.getNumberOfCriticalPoints());
+    double[] critical = ops.get("criticalPoint1");
+    assertEquals(411.1, critical[0], 0.1, "critical temperature");
+    assertEquals(36.78, critical[1], 0.05, "critical pressure");
+    assertEquals(critical[0], segments.get(0).getTemperatures()[segments.get(0).size() - 1], 0.0);
+    assertEquals(critical[0], segments.get(1).getTemperatures()[0], 0.0);
+    assertTrue(ops.get("cricondentherm")[0] >= critical[0], "the critical point is on the envelope");
+    assertTrue(segments.get(1).getPressures()[segments.get(1).size() - 1] < 2.0, "bubble curve reaches low pressure");
+  }
+
+  /**
+   * A corrector that converges with ln K far below the prediction has collapsed towards the trivial solution K = 1.
+   * Such a point must not enter the history, where it would be taken for the vicinity of a critical point.
+   *
+   * @throws Exception if the first dew point fails
+   */
+  @Test
+  void pointCollapsedTowardsTheTrivialSolutionIsRejected() throws Exception {
+    SystemInterface fluid = methanePropaneHeptane();
+    fluid.setTemperature(330.0);
+    fluid.setPressure(1.0);
+    new ThermodynamicOperations(fluid).dewPointTemperatureFlash();
+    fluid.setBeta(1.0 - 1.0e-10);
+    final boolean[] collapse = {false};
+    final SysNewtonRhapsonPhaseEnvelope solver = new SysNewtonRhapsonPhaseEnvelope(fluid, 2, 3) {
+      private static final long serialVersionUID = 1L;
+
+      @Override
+      public void setfvec() {
+        super.setfvec();
+        if (collapse[0]) {
+          // Equations solved by ln K one thousandth of the last accepted values at the predicted T and P.
+          fvec = new double[neq];
+          for (int component = 0; component < numberOfComponents; component++) {
+            fvec[component] = u[component] - 1.0e-3 * uold[component];
+          }
+        }
+      }
+
+      @Override
+      public void setJac() {
+        super.setJac();
+        if (collapse[0]) {
+          Jac = new double[neq][neq];
+          for (int diagonal = 0; diagonal < neq; diagonal++) {
+            Jac[diagonal][diagonal] = 1.0;
+          }
+        }
+      }
+    };
+    solver.setCriticalPassage(true);
+    for (int point = 1; point <= 5; point++) {
+      solver.calcInc(point);
+      solver.solve(point);
+    }
+    double[] accepted = solver.uold.clone();
+    solver.calcInc(6);
+    collapse[0] = true;
+    assertThrows(IllegalStateException.class, () -> solver.solve(6));
+    assertArrayEquals(accepted, solver.uold, "collapsed point must not enter converged history");
+  }
+
+  /**
+   * If no point converges beyond a critical point the branch must still end in it, with the phase types restored.
+   *
+   * @throws Exception if the first dew point fails
+   */
+  @Test
+  void failedCriticalJumpLeavesAnExtrapolatedCriticalPoint() throws Exception {
+    SystemInterface fluid = methanePropaneHeptane();
+    fluid.setTemperature(330.0);
+    fluid.setPressure(1.0);
+    new ThermodynamicOperations(fluid).dewPointTemperatureFlash();
+    fluid.setBeta(1.0 - 1.0e-10);
+    final boolean[] blocked = {false};
+    final SysNewtonRhapsonPhaseEnvelope solver = new SysNewtonRhapsonPhaseEnvelope(fluid, 2, 3) {
+      private static final long serialVersionUID = 1L;
+
+      @Override
+      public void setfvec() {
+        super.setfvec();
+        if (blocked[0]) {
+          fvec[0] += 1.0;
+        }
+      }
+    };
+    solver.setCriticalPassage(true);
+    int point = 1;
+    while (point < 100) {
+      solver.calcInc(point);
+      if (solver.criticalStep) {
+        break;
+      }
+      solver.solve(point++);
+    }
+    assertTrue(solver.criticalStep, "the tracer must plan a jump across the critical point");
+    double[] landed = solver.uold.clone();
+
+    blocked[0] = true;
+    final int jump = point;
+    assertThrows(IllegalStateException.class, () -> solver.solve(jump));
+    assertTrue(solver.hasCriticalPassageFailed());
+    assertEquals(455.74, solver.getCriticalTemperature(), 0.1);
+    assertEquals(124.82, solver.getCriticalPressure(), 0.1);
+    assertEquals(PhaseType.GAS, fluid.getPhase(0).getType(), "phase types restored on the near side");
+    assertArrayEquals(landed, solver.u, "the last converged point is retained");
+  }
+
+  /**
+   * After the specification changes to a variable that has passed an extremum, the oldest history point lies on the
+   * other side of it and must not enter the predictor.
+   */
+  @Test
+  void predictorIgnoresHistoryBeyondAnExtremumOfTheSpecification() {
+    SystemInterface fluid = methanePropaneHeptane();
+    fluid.init(0);
+    SysNewtonRhapsonPhaseEnvelope solver = new SysNewtonRhapsonPhaseEnvelope(fluid, 2, 3);
+    double[] specification = {0.5, 0.0, 1.0, 2.0};
+    for (int row = 0; row < solver.neq; row++) {
+      for (int column = 0; column < 4; column++) {
+        solver.Xgij[row][column] = row == 0 ? specification[column] : row + 2.0 * specification[column];
+      }
+    }
+    for (int row = 1; row < solver.neq; row++) {
+      solver.Xgij[row][0] = 100.0;
+    }
+    solver.speceq = 0;
+    solver.s = specification;
+    solver.dxds = new double[solver.neq];
+    solver.dxds[0] = 1.0;
+    solver.ds = 1.0;
+    solver.calcInc2(5);
+    assertEquals(3.0, solver.u[0], 1.0e-12);
+    for (int row = 1; row < solver.neq; row++) {
+      assertEquals(row + 6.0, solver.u[row], 1.0e-12, "variable " + row + " follows the monotone history");
+    }
+  }
+
+  /**
+   * The cricondentherm and the cricondenbar are converged points of the curve. The highest of the traced points alone
+   * would depend on where the points fall; a trace with forty times shorter steps must give the same values.
+   */
+  @Test
+  void extremaAreConvergedPointsOfTheCurve() {
+    ThermodynamicOperations ops = new ThermodynamicOperations(methanePropaneHeptane());
+    ops.calcPTphaseEnvelope();
+    PTPhaseEnvelopeMichelsen envelope = (PTPhaseEnvelopeMichelsen) ops.getOperation();
+    double[] cricondentherm = ops.get("cricondentherm");
+    double[] cricondenbar = ops.get("cricondenbar");
+
+    PTPhaseEnvelopeMichelsen fine = new PTPhaseEnvelopeMichelsen(methanePropaneHeptane(), null, 1.0 - 1.0e-10, 1.0,
+        false);
+    fine.setDTmax(0.25);
+    fine.setDPmax(0.25);
+    fine.run();
+    assertEquals(fine.get("cricondentherm")[0], cricondentherm[0], 1.0e-4, "cricondentherm temperature");
+    assertEquals(fine.get("cricondenbar")[1], cricondenbar[1], 1.0e-4, "cricondenbar pressure");
+
+    boolean thermOnCurve = false;
+    boolean barOnCurve = false;
+    for (EnvelopeSegment segment : envelope.getSegments()) {
+      double[] temperatures = segment.getTemperatures();
+      double[] pressures = segment.getPressures();
+      for (int point = 0; point < segment.size(); point++) {
+        thermOnCurve |= temperatures[point] == cricondentherm[0] && pressures[point] == cricondentherm[1];
+        barOnCurve |= temperatures[point] == cricondenbar[0] && pressures[point] == cricondenbar[1];
+        if (point > 0) {
+          assertTrue(Math.abs(temperatures[point] - temperatures[point - 1]) < 10.5, "temperature step within limit");
+          assertTrue(Math.abs(pressures[point] - pressures[point - 1]) < 10.5, "pressure step within limit");
+        }
+      }
+    }
+    assertTrue(thermOnCurve, "cricondentherm is a point of the envelope");
+    assertTrue(barOnCurve, "cricondenbar is a point of the envelope");
+  }
+
+  /**
+   * Refinement must not bypass the configured maximum trace pressure between accepted continuation points.
+   */
+  @Test
+  void refinedExtremumHonorsPressureLimit() {
+    PTPhaseEnvelopeMichelsen reference = new PTPhaseEnvelopeMichelsen(methanePropaneHeptane(), null, 1.0 - 1.0e-10, 1.0,
+        false);
+    reference.run();
+    double maximum = reference.get("cricondenbar")[1];
+    assertTrue(Double.isFinite(maximum) && maximum > 1.0);
+    double limit = Math.nextDown(maximum);
+
+    PTPhaseEnvelopeMichelsen limited = new PTPhaseEnvelopeMichelsen(methanePropaneHeptane(), null, 1.0 - 1.0e-10, 1.0,
+        false);
+    limited.setMaxPressure(limit);
+    IllegalStateException failure = assertThrows(IllegalStateException.class, limited::run);
+    assertTrue(failure.getMessage().contains("pressure or point limit"));
+    assertTrue(Double.isNaN(limited.get("cricondenbar")[1]));
+    assertTrue(Double.isNaN(limited.get("cricondentherm")[0]));
+    assertTrue(!limited.isEnvelopeClosed());
+    for (EnvelopeSegment segment : limited.getSegments()) {
+      for (double pressure : segment.getPressures()) {
+        assertTrue(pressure <= limit, "retained pressure above configured limit: " + pressure);
+      }
+    }
+  }
+
+  /**
+   * A model whose fugacity derivatives are approximate has tangents that do not match its points. The predictor must
+   * then rely on the points, or each step starts so far off that the trace stalls.
+   *
+   * @throws Exception if the first dew point fails
+   */
+  @Test
+  void approximateJacobianDoesNotStallTheTrace() throws Exception {
+    SystemInterface fluid = methanePropaneHeptane();
+    fluid.setTemperature(330.0);
+    fluid.setPressure(1.0);
+    new ThermodynamicOperations(fluid).dewPointTemperatureFlash();
+    fluid.setBeta(1.0 - 1.0e-10);
+    SysNewtonRhapsonPhaseEnvelope solver = new SysNewtonRhapsonPhaseEnvelope(fluid, 2, 3) {
+      private static final long serialVersionUID = 1L;
+
+      @Override
+      public void setJac() {
+        super.setJac();
+        for (int component = 0; component < numberOfComponents; component++) {
+          Jac[component][numberOfComponents] *= 1.2;
+        }
+      }
+    };
+    solver.setCriticalPassage(true);
+    solver.setu();
+    int point = 0;
+    while (fluid.getPressure() < 60.0 && point < 120) {
+      point++;
+      solver.calcInc(point);
+      solver.solve(point);
+    }
+    assertTrue(fluid.getPressure() >= 60.0, "trace reached 60 bara, stopped at " + fluid.getPressure());
+  }
+
+  /**
+   * GERG-2008 has analytical fugacity derivatives, so its envelope is traced like that of a cubic equation: one dew and
+   * one bubble branch that meet in the critical point, in tens of points.
+   */
+  @Test
+  void referenceEquationEnvelopeIsTracedInOnePass() {
+    SystemInterface fluid = new neqsim.thermo.system.SystemGERG2008Eos(298.15, 10.0);
+    fluid.addComponent("methane", 0.75);
+    fluid.addComponent("ethane", 0.08);
+    fluid.addComponent("propane", 0.06);
+    fluid.addComponent("i-butane", 0.02);
+    fluid.addComponent("n-butane", 0.03);
+    fluid.addComponent("n-pentane", 0.02);
+    fluid.addComponent("n-hexane", 0.015);
+    fluid.addComponent("n-heptane", 0.01);
+    fluid.addComponent("nitrogen", 0.005);
+    fluid.addComponent("CO2", 0.01);
+    ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
+    ops.calcPTphaseEnvelope();
+    PTPhaseEnvelopeMichelsen envelope = (PTPhaseEnvelopeMichelsen) ops.getOperation();
+
+    List<EnvelopeSegment> segments = envelope.getSegments();
+    assertEquals(2, segments.size(), "one dew and one bubble branch");
+    EnvelopeSegment dew = segments.get(0);
+    EnvelopeSegment bubble = segments.get(1);
+    double[] critical = ops.get("criticalPoint1");
+    assertEquals(277.90, critical[0], 0.05, "critical temperature");
+    assertEquals(137.67, critical[1], 0.05, "critical pressure");
+    assertEquals(critical[1], dew.getPressures()[dew.size() - 1], 0.0, "dew curve ends in the critical point");
+    assertEquals(critical[1], bubble.getPressures()[0], 0.0, "bubble curve starts in the critical point");
+    assertTrue(bubble.getPressures()[bubble.size() - 1] < 2.0, "bubble curve reaches low pressure");
+    assertTrue(dew.size() + bubble.size() < 100, "points: " + (dew.size() + bubble.size()));
   }
 }

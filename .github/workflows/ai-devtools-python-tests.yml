@@ -48,6 +48,7 @@ on:
       - "src/test/resources/data/chemistry_benchmarks/structure_h_jin2023_digitized.*"
       - "docs/thermo/structure_h_parameter_qualification.md"
       - "examples/mechanical_design_json_to_mesh.py"
+      - ".github/workflows/ai-devtools-python-tests.yml"
       - ".github/workflows/core-run-build-test-and-javadoc.yml"
       - ".github/workflows/publish-create-release-after-merge.yml"
 
@@ -58,14 +59,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.13"
           enable-cache: true
           cache-dependency-glob: devtools/uv.lock
 
       - name: Sync devtools test environment
-        run: uv sync --project devtools --locked --group test
+        run: uv sync --project devtools --locked --group test --group lint
+
+      - name: Lint Python devtools with Ruff
+        run: uv run --project devtools --locked --group lint ruff check devtools/
 
       - uses: actions/setup-java@v6
         with:
@@ -118,6 +122,7 @@ jobs:
             devtools/test_process_scale_skill.py \
             devtools/test_discovery_registry.py \
             devtools/test_verify_agent_skill_refs.py \
+            devtools/test_neqsim_dev_setup_source.py \
             devtools/test_fa_solver_runtime.py \
             devtools/test_pvt_dle_mass.py \
             devtools/test_pvt_separator_mass.py \
@@ -215,7 +220,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.11"
           enable-cache: true
@@ -302,3 +307,27 @@ jobs:
 
       - name: Verify structure-H experimental fitting qualification on the minimum supported Python
         run: uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_fit_structure_h_dissociation.py -v
+
+  setup-tests-windows:
+    name: Setup profile tests (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: devtools/uv.lock
+
+      - name: Sync devtools test environment
+        run: uv sync --project devtools --locked --group test
+
+      - name: Test setup profiles and task roots
+        run: uv run --project devtools --locked --group test python -m pytest -q -m ci devtools/test_setup_profiles.py devtools/test_new_task.py devtools/test_task_corpus.py
+
+      - name: Test setup profiles on minimum supported Python (Windows)
+        run: uv run --python 3.11 --project devtools --locked --group test python -m pytest -q -m ci devtools/test_setup_profiles.py devtools/test_new_task.py devtools/test_task_corpus.py
+
+      - name: Test setup profiles with Python 3.12 (Windows)
+        run: uv run --python 3.12 --project devtools --locked --group test python -m pytest -q -m ci devtools/test_setup_profiles.py devtools/test_new_task.py devtools/test_task_corpus.py

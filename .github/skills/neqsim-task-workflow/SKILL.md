@@ -1,7 +1,7 @@
 ---
 name: neqsim-task-workflow
 description: "The full NeqSim engineering task workflow that @solve-task orchestrates. USE WHEN: executing any Standard or Comprehensive task end to end - setup and scale classification, scope and research, deep analysis, notebooks with benchmark validation and uncertainty/risk, quality gates, report and work record, knowledge capture, task-type guidance, delegation, NeqSim Improvement Proposals and lessons learned. Load one phase section at a time."
-last_verified: "2026-11-25"
+last_verified: "2026-12-06"
 ---
 
 # NeqSim Task Workflow
@@ -11,6 +11,18 @@ mandatory first action, the purpose, and the operating principles (section 0);
 sections 1-10 below are loaded on demand for Standard and Comprehensive work.
 Section numbers are kept so cross-references from the agent and from
 `docs/development/TASK_SOLVING_GUIDE.md` stay valid.
+
+## Task and document folder defaults
+
+The conventional shared base is `<user-home>/neqsim-agentic-ai`, with task folders in
+`tasks/` and source documents in `docs/`. This default is derived and is not
+saved. Use `neqsim --show-base-folder`, `neqsim --show-task-root`, and
+`neqsim --show-document-root` to resolve the current paths. Only run
+`neqsim --set-base-folder "PATH"` when the user explicitly selects a path;
+setting it creates `tasks/` and `docs/`. `neqsim --reset-base-folder` clears
+saved base, task-root, and document-root settings while preserving report
+template settings and existing folders. Literal `task_solve/` paths in this
+skill are examples relative to the resolved task root.
 
 ---
 
@@ -38,7 +50,7 @@ vendor datasheets, P&IDs, literature PDFs, downloaded standards — MUST be save
 to `step1_scope_and_research/references/` within the task folder.**
 
 NEVER download or save task-related files to workspace-level directories like
-`output/`, `figures/`, or any path outside `task_solve/YYYY-MM-DD_slug/`.
+`output/`, `figures/`, or any path outside the resolved task folder.
 
 **For STID/document retrieval scripts:** Always pass the task's `references/`
 path as the output directory:
@@ -148,7 +160,7 @@ The framework also draws on:
 - **NORSOK Z-013** — Risk and emergency preparedness (risk matrix, ALARP)
 - **DNV-RP-A203** — Technology qualification (TRL assessment for novel solutions)
 
-Your deliverable is a populated task folder under `task_solve/`.
+Your deliverable is a populated task folder under the resolved task root.
 
 ### Post-Folder Preflight (mandatory before Step 1 work)
 
@@ -1845,7 +1857,7 @@ Document the independent check in `step2_analysis/notes.md` under a
     ```
 
     **Important PR rules:**
-    - **Never commit `task_solve/` contents** — it's gitignored for a reason.
+    - **Never commit task-folder contents** — task output is kept separate from source.
       Only commit files copied to their proper locations (src/, examples/, docs/).
     - **Copy first, then stage** — copy notebooks to `examples/notebooks/`,
       copy tests to `src/test/java/`, etc. before `git add`.
@@ -2388,7 +2400,7 @@ Add these sections to the report (as `manual_sections` entries in
 ## 8 ── CRITICAL RULES
 
 0. **NeqSim API first.** Every thermodynamic property, flash calculation, process simulation, and equipment sizing must use NeqSim Java classes (via `neqsim_dev_setup.py`/`ns.*` in task notebooks, runner scripts, or JUnit tests). Never substitute a simplified Python correlation, regression, or hand-formula when a NeqSim class exists for the same calculation. Search the Java source first. If no class exists, that is a gap — see Rule 21.
-1. **Create the `task_solve/` folder FIRST for new tasks — this is non-negotiable.** Always run `neqsim new-task "TITLE" --type X --author "Agent" --prompt "<verbatim user request>"` before writing any files. For resume requests, read the existing task's `progress.json` first instead of creating a duplicate. ALL deliverables (task_spec.md, executable calculations, notes.md, results.json, figures/) MUST be placed inside the generated `task_solve/YYYY-MM-DD_task_slug/` folder. Never write analysis files to the workspace root, `examples/`, or any other location. If the folder was not created for a new task, STOP and create it now.
+1. **Create a task folder under the resolved task root FIRST for new tasks — this is non-negotiable.** Always run `neqsim new-task "TITLE" --type X --author "Agent" --prompt "<verbatim user request>"` before writing any files. For resume requests, read the existing task's `progress.json` first instead of creating a duplicate. ALL deliverables (task_spec.md, executable calculations, notes.md, results.json, figures/) MUST be placed inside the generated task folder. Never write analysis files to the workspace root, `examples/`, or any other location. If the folder was not created for a new task, STOP and create it now.
 2. **Scale to the task.** Quick tasks get minimal ceremony. Comprehensive tasks get full documentation. Don't over-engineer a simple property lookup or under-deliver a field development study.
 3. **Fill in the task spec.** Standards, methods, and deliverables must be defined in `task_spec.md` before analysis. For Quick scale, only essential fields.
 4. **Deep analysis before code (when applicable).** For high-consequence Design/Development tasks, write `analysis.md` before coding. For Screening tasks, a condensed analysis in notes.md is sufficient.
@@ -2413,7 +2425,7 @@ Add these sections to the report (as `manual_sections` entries in
 23. **Answer the insight questions.** When Phase 1.5 was performed, engineering insight questions should be explicitly answered in the report conclusions.
 24. **Discuss key figures proportionately.** Provide discussion cells for all decision-critical figures, and for all figures in Design/Development mode deliverables. Populate `figure_discussion` accordingly.
 25. **Traceability supports credibility.** In Design/Development mode, design recommendations should trace back through: recommendation ← figure discussion ← figure ← calculation ← results.json. For Screening, direct citation of key results is sufficient.
-26. **PR safety.** Never commit `task_solve/` contents. Copy reusable files to proper locations first. Always ask before `git push`.
+26. **PR safety.** Never commit task-folder contents. Copy reusable files to proper locations first. Always ask before `git push`.
 27. **Management of Change.** When the user requests a parameter change mid-task
     (dimensions, flow rate, composition, EOS), document the change in
     `step2_analysis/notes.md` under a \"Changes\" heading (what changed, why,

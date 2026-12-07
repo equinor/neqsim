@@ -16,6 +16,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import neqsim.process.processmodel.ProcessModel;
 import neqsim.process.processmodel.ProcessSystem;
@@ -70,6 +71,38 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
         boundary, cells, cfl);
   }
 
+  private static RealGasPipeDecompression predictiveFilmWallPipe(int cells, double cfl) {
+    RealGasPipeDecompression.WallThermalBoundary boundary = RealGasPipeDecompression.WallThermalBoundary
+        .cylindricalTwoNodeWallWithPredictiveGasFilm(0.005, 0.001, 7850.0, 500.0, 45.0, 35.0, 330.0, 360.0);
+    return new RealGasPipeDecompression("real-predictive-film-linepack", gas(20.0), 4.0, 0.005, 1.0, 101325.0, 0.01,
+        0.005, boundary, cells, cfl);
+  }
+
+  private static RealGasPipeDecompression predictiveAmbientFilmWallPipe(int cells, double cfl) {
+    RealGasPipeDecompression.WallThermalBoundary boundary = RealGasPipeDecompression.WallThermalBoundary
+        .cylindricalTwoNodeWallWithPredictiveGasAndAmbientFilms(0.005, 0.001, 7850.0, 500.0, 45.0, 1.177, 5.0, 1.846e-5,
+            0.0263, 1007.0, 300.0, 330.0, 300.0);
+    return new RealGasPipeDecompression("real-predictive-ambient-film-linepack", gas(20.0), 4.0, 0.005, 1.0, 101325.0,
+        0.01, 0.005, boundary, cells, cfl);
+  }
+
+  private static RealGasPipeDecompression predictiveNaturalConvectionWallPipe(int cells, double cfl) {
+    RealGasPipeDecompression.WallThermalBoundary boundary = RealGasPipeDecompression.WallThermalBoundary
+        .cylindricalTwoNodeWallWithPredictiveGasAndNaturalConvection(0.005, 0.001, 7850.0, 500.0, 45.0, 1.177, 1.846e-5,
+            0.0263, 1007.0, 1.0 / 300.0, 300.0, 330.0, 300.0);
+    return new RealGasPipeDecompression("real-predictive-natural-convection-linepack", gas(20.0), 4.0, 0.005, 1.0,
+        101325.0, 0.01, 0.005, boundary, cells, cfl);
+  }
+
+  private static RealGasPipeDecompression diffuseGrayRadiationWallPipe(int cells, double cfl) {
+    RealGasPipeDecompression.WallThermalBoundary boundary = RealGasPipeDecompression.WallThermalBoundary
+        .cylindricalTwoNodeWallWithPredictiveGasAndNaturalConvection(0.005, 0.001, 7850.0, 500.0, 45.0, 1.177, 1.846e-5,
+            0.0263, 1007.0, 1.0 / 300.0, 300.0, 330.0, 300.0)
+        .withDiffuseGrayRadiation(0.8);
+    return new RealGasPipeDecompression("real-diffuse-gray-radiation-linepack", gas(20.0), 4.0, 0.005, 1.0, 101325.0,
+        0.01, 0.005, boundary, cells, cfl);
+  }
+
   @Test
   void eosStateEvolutionConservesMassEnergyAndComposition() {
     RealGasPipeDecompression pipe = pipe(12);
@@ -85,6 +118,55 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
     assertNotEquals(initialExitTemperature, pipe.getTemperatureProfileK()[11], 1.0e-6);
     assertEquals("real-gas-pipe-decompression", pipe.getReleaseResult().getModelId());
     assertTrue(pipe.getReleaseResult().getMassFlowRateKgS() > 0.0);
+  }
+
+  /** Counts recovery work on this fluid and its private solver clones. */
+  private static final class CountingGas extends SystemSrkEos {
+    private static final long serialVersionUID = 1L;
+    private final AtomicInteger clones = new AtomicInteger();
+
+    private CountingGas() {
+      super(300.0, 20.0);
+    }
+
+    @Override
+    public CountingGas clone() {
+      clones.incrementAndGet();
+      return (CountingGas) super.clone();
+    }
+  }
+
+  @Test
+  void committedProfilesAreDefensiveAndReadableWithoutAnotherFlash() {
+    CountingGas fluid = new CountingGas();
+    fluid.addComponent("methane", 0.88);
+    fluid.addComponent("ethane", 0.08);
+    fluid.addComponent("nitrogen", 0.04);
+    fluid.setMixingRule("classic");
+    RealGasPipeDecompression.WallThermalBoundary wall = RealGasPipeDecompression.WallThermalBoundary
+        .cylindricalTwoNodeWallWithPredictiveGasFilm(0.005, 0.001, 7850.0, 500.0, 45.0, 35.0, 330.0, 360.0);
+    RealGasPipeDecompression pipe = new RealGasPipeDecompression("profiles", fluid, 4.0, 0.005, 1.0, 101325.0, 0.01,
+        0.005, wall, 8, 0.35);
+    pipe.runTransient(0.001, UUID.randomUUID());
+
+    int beforeReads = fluid.clones.get();
+    double[] pressure = pipe.getPressureProfilePa();
+    double[] temperature = pipe.getTemperatureProfileK();
+    double[] film = pipe.getInternalGasFilmCoefficientProfileWPerM2K();
+    Map<String, String> provenance = pipe.getReleaseProvenance();
+    assertEquals(beforeReads, fluid.clones.get());
+    assertNotEquals(pressure[0], pressure[pressure.length - 1]);
+
+    // A serialized copy independently recovers the profiles from the committed conservative arrays.
+    RealGasPipeDecompression copy = (RealGasPipeDecompression) pipe.copy();
+    assertArrayEquals(pressure, copy.getPressureProfilePa(), 0.0);
+    assertArrayEquals(temperature, copy.getTemperatureProfileK(), 0.0);
+    assertArrayEquals(film, copy.getInternalGasFilmCoefficientProfileWPerM2K(), 0.0);
+    assertEquals(provenance, copy.getReleaseProvenance());
+    pressure[0] = temperature[0] = film[0] = Double.NaN;
+    assertTrue(Double.isFinite(pipe.getPressureProfilePa()[0]));
+    assertTrue(Double.isFinite(pipe.getTemperatureProfileK()[0]));
+    assertTrue(Double.isFinite(pipe.getInternalGasFilmCoefficientProfileWPerM2K()[0]));
   }
 
   @Test
@@ -515,6 +597,289 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
       assertTrue(provenance.get("pipeMeanOuterWallTemperatureK").getAsDouble() > provenance
           .get("pipeMeanInnerWallTemperatureK").getAsDouble());
       write("source-term-contract-fixtures", "real-gas-radial-wall-pipe-" + useModel + ".json", frame.toJson());
+    }
+  }
+
+  @Test
+  void predictiveInternalFilmClosesEnergyAndRetainsRefinementEvidence() throws Exception {
+    double[] cfls = new double[] {0.45, 0.30, 0.20};
+    double[] environmentHeat = new double[cfls.length];
+    double[] meanCoefficient = new double[cfls.length];
+    StringBuilder receipt = new StringBuilder(
+        "cfl,environment_heat_J,mean_internal_film_W_per_m2_K,energy_residual_J\n");
+    for (int i = 0; i < cfls.length; i++) {
+      RealGasPipeDecompression pipe = predictiveFilmWallPipe(12, cfls[i]);
+      assertTrue(pipe.hasPredictiveInternalGasFilm());
+      pipe.runTransient(0.02, UUID.randomUUID());
+      double[] coefficients = pipe.getInternalGasFilmCoefficientProfileWPerM2K();
+      assertEquals(12, coefficients.length);
+      for (double coefficient : coefficients) {
+        assertTrue(Double.isFinite(coefficient) && coefficient > 0.0);
+      }
+      environmentHeat[i] = pipe.getCumulativeHeatTransferJ();
+      meanCoefficient[i] = mean(coefficients);
+      double residual = pipe.getRemainingEnergyJ() + pipe.getReleasedEnergyJ() - pipe.getInitialEnergyJ()
+          - pipe.getCumulativeHeatTransferJ();
+      assertEquals(0.0, residual, Math.abs(pipe.getInitialEnergyJ()) * 3.0e-10);
+      receipt.append(cfls[i]).append(',').append(environmentHeat[i]).append(',').append(meanCoefficient[i]).append(',')
+          .append(residual).append('\n');
+    }
+    assertTrue(Math.abs(environmentHeat[2] - environmentHeat[1]) <= Math.abs(environmentHeat[1] - environmentHeat[0]),
+        receipt.toString());
+    double coefficientRange = Math.max(meanCoefficient[0], Math.max(meanCoefficient[1], meanCoefficient[2]))
+        - Math.min(meanCoefficient[0], Math.min(meanCoefficient[1], meanCoefficient[2]));
+    assertTrue(coefficientRange / meanCoefficient[2] < 0.01, receipt.toString());
+    write("source-term-benchmarks", "real-gas-pipe-predictive-internal-film-cfl-refinement.csv", receipt.toString());
+  }
+
+  @Test
+  void predictiveInternalFilmFramesAreSchemaValidForBothProcessContainers() throws Exception {
+    for (boolean useModel : new boolean[] {false, true}) {
+      RealGasPipeDecompression pipe = predictiveFilmWallPipe(8, 0.30);
+      ProcessSystem process = new ProcessSystem();
+      process.add(pipe);
+      SourceTermSession session;
+      if (useModel) {
+        ProcessModel model = new ProcessModel();
+        model.add("pipeline", process);
+        session = new SourceTermSession("real-predictive-film-linepack", model);
+        session.addInventorySource("rupture", "pipeline", "real-predictive-film-linepack");
+      } else {
+        session = new SourceTermSession("real-predictive-film-linepack", process);
+        session.addInventorySource("rupture", "real-predictive-film-linepack");
+      }
+      session.runSteadyState();
+      SourceTermFrame frame = session.step(0.01).get(0);
+      SourceTermFrame.verifyEnvelope(frame.toJson());
+      JsonObject provenance = JsonParser.parseString(frame.toJson()).getAsJsonObject().getAsJsonObject("provenance");
+      assertEquals("CYLINDRICAL_TWO_NODE_MATERIAL_WALL_PREDICTIVE_INTERNAL_FILM_FIXED_ENVIRONMENT",
+          provenance.get("pipeHeatTransferBoundary").getAsString());
+      assertEquals("PREDICTED_LOCAL_INNER_AREA", provenance.get("pipeHeatTransferCoefficientMode").getAsString());
+      assertTrue(provenance.get("pipeInternalFilmCoefficientMaxWPerM2K").getAsDouble() >= provenance
+          .get("pipeInternalFilmCoefficientMinWPerM2K").getAsDouble());
+      assertTrue(provenance.get("pipeInternalFilmReynoldsMax").getAsDouble() <= 5.0e6);
+      write("source-term-contract-fixtures", "real-gas-predictive-film-pipe-" + useModel + ".json", frame.toJson());
+    }
+  }
+
+  @Test
+  void predictiveAmbientCrossflowClosesEnergyAndRetainsRefinementEvidence() throws Exception {
+    double[] cfls = new double[] {0.45, 0.30, 0.20};
+    double[] environmentHeat = new double[cfls.length];
+    StringBuilder receipt = new StringBuilder(
+        "cfl,environment_heat_J,ambient_crossflow_film_W_per_m2_K,energy_residual_J\n");
+    for (int i = 0; i < cfls.length; i++) {
+      RealGasPipeDecompression pipe = predictiveAmbientFilmWallPipe(12, cfls[i]);
+      assertTrue(pipe.hasPredictiveInternalGasFilm());
+      assertTrue(pipe.hasPredictiveAmbientCrossflowFilm());
+      pipe.runTransient(0.02, UUID.randomUUID());
+      environmentHeat[i] = pipe.getCumulativeHeatTransferJ();
+      double coefficient = pipe.getAmbientCrossflowCoefficientWPerM2K();
+      assertTrue(Double.isFinite(coefficient) && coefficient > 0.0);
+      double residual = pipe.getRemainingEnergyJ() + pipe.getReleasedEnergyJ() - pipe.getInitialEnergyJ()
+          - pipe.getCumulativeHeatTransferJ();
+      assertEquals(0.0, residual, Math.abs(pipe.getInitialEnergyJ()) * 3.0e-10);
+      receipt.append(cfls[i]).append(',').append(environmentHeat[i]).append(',').append(coefficient).append(',')
+          .append(residual).append('\n');
+    }
+    assertTrue(Math.abs(environmentHeat[2] - environmentHeat[1]) <= Math.abs(environmentHeat[1] - environmentHeat[0]),
+        receipt.toString());
+    assertEquals(predictiveAmbientFilmWallPipe(12, 0.30).getAmbientCrossflowCoefficientWPerM2K(),
+        predictiveAmbientFilmWallPipe(12, 0.20).getAmbientCrossflowCoefficientWPerM2K(), 0.0);
+    write("source-term-benchmarks", "real-gas-pipe-predictive-ambient-film-cfl-refinement.csv", receipt.toString());
+  }
+
+  @Test
+  void predictiveAmbientCrossflowFramesAreSchemaValidForBothProcessContainers() throws Exception {
+    for (boolean useModel : new boolean[] {false, true}) {
+      RealGasPipeDecompression pipe = predictiveAmbientFilmWallPipe(8, 0.30);
+      ProcessSystem process = new ProcessSystem();
+      process.add(pipe);
+      SourceTermSession session;
+      if (useModel) {
+        ProcessModel model = new ProcessModel();
+        model.add("pipeline", process);
+        session = new SourceTermSession("real-predictive-ambient-film-linepack", model);
+        session.addInventorySource("rupture", "pipeline", "real-predictive-ambient-film-linepack");
+      } else {
+        session = new SourceTermSession("real-predictive-ambient-film-linepack", process);
+        session.addInventorySource("rupture", "real-predictive-ambient-film-linepack");
+      }
+      session.runSteadyState();
+      SourceTermFrame frame = session.step(0.01).get(0);
+      SourceTermFrame.verifyEnvelope(frame.toJson());
+      JsonObject provenance = JsonParser.parseString(frame.toJson()).getAsJsonObject().getAsJsonObject("provenance");
+      assertEquals("CYLINDRICAL_TWO_NODE_MATERIAL_WALL_PREDICTIVE_INTERNAL_AND_AMBIENT_CROSSFLOW_FILMS",
+          provenance.get("pipeHeatTransferBoundary").getAsString());
+      assertEquals("PREDICTED_FIXED_PROPERTY_AMBIENT_CROSSFLOW_OUTER_AREA",
+          provenance.get("pipeEnvironmentHeatTransferCoefficientMode").getAsString());
+      assertEquals("CHURCHILL_BERNSTEIN_CIRCULAR_CYLINDER_CROSSFLOW_1977",
+          provenance.get("pipeExternalConvectionCorrelation").getAsString());
+      assertTrue(provenance.get("pipeAmbientCrossflowReynolds").getAsDouble() <= 1.0e7);
+      assertTrue(provenance.get("pipeAmbientCrossflowCoefficientWPerM2K").getAsDouble() > 0.0);
+      write("source-term-contract-fixtures", "real-gas-predictive-ambient-film-pipe-" + useModel + ".json",
+          frame.toJson());
+    }
+  }
+
+  @Test
+  void predictiveNaturalConvectionClosesEnergyAndRetainsRefinementEvidence() throws Exception {
+    double[] cfls = new double[] {0.45, 0.30, 0.20};
+    double[] environmentHeat = new double[cfls.length];
+    StringBuilder receipt = new StringBuilder(
+        "cfl,environment_heat_J,ambient_natural_film_min_W_per_m2_K,ambient_natural_film_max_W_per_m2_K,energy_residual_J\n");
+    for (int i = 0; i < cfls.length; i++) {
+      RealGasPipeDecompression pipe = predictiveNaturalConvectionWallPipe(12, cfls[i]);
+      assertTrue(pipe.hasPredictiveInternalGasFilm());
+      assertTrue(pipe.hasPredictiveAmbientNaturalConvectionFilm());
+      double initialCoefficient = pipe.getAmbientNaturalConvectionCoefficientProfileWPerM2K()[0];
+      pipe.runTransient(0.02, UUID.randomUUID());
+      environmentHeat[i] = pipe.getCumulativeHeatTransferJ();
+      double[] coefficients = pipe.getAmbientNaturalConvectionCoefficientProfileWPerM2K();
+      assertTrue(coefficients.length == 12);
+      double minCoefficient = Double.POSITIVE_INFINITY;
+      double maxCoefficient = 0.0;
+      for (double coefficient : coefficients) {
+        assertTrue(Double.isFinite(coefficient) && coefficient > 0.0);
+        minCoefficient = Math.min(minCoefficient, coefficient);
+        maxCoefficient = Math.max(maxCoefficient, coefficient);
+      }
+      assertNotEquals(initialCoefficient, coefficients[coefficients.length - 1]);
+      double residual = pipe.getRemainingEnergyJ() + pipe.getReleasedEnergyJ() - pipe.getInitialEnergyJ()
+          - pipe.getCumulativeHeatTransferJ();
+      assertEquals(0.0, residual, Math.abs(pipe.getInitialEnergyJ()) * 3.0e-10);
+      receipt.append(cfls[i]).append(',').append(environmentHeat[i]).append(',').append(minCoefficient).append(',')
+          .append(maxCoefficient).append(',').append(residual).append('\n');
+    }
+    assertTrue(Math.abs(environmentHeat[2] - environmentHeat[1]) <= Math.abs(environmentHeat[1] - environmentHeat[0]),
+        receipt.toString());
+    write("source-term-benchmarks", "real-gas-pipe-predictive-natural-convection-cfl-refinement.csv",
+        receipt.toString());
+  }
+
+  @Test
+  void predictiveNaturalConvectionFramesAreSchemaValidForBothProcessContainers() throws Exception {
+    for (boolean useModel : new boolean[] {false, true}) {
+      RealGasPipeDecompression pipe = predictiveNaturalConvectionWallPipe(8, 0.30);
+      ProcessSystem process = new ProcessSystem();
+      process.add(pipe);
+      SourceTermSession session;
+      if (useModel) {
+        ProcessModel model = new ProcessModel();
+        model.add("pipeline", process);
+        session = new SourceTermSession("real-predictive-natural-convection-linepack", model);
+        session.addInventorySource("rupture", "pipeline", "real-predictive-natural-convection-linepack");
+      } else {
+        session = new SourceTermSession("real-predictive-natural-convection-linepack", process);
+        session.addInventorySource("rupture", "real-predictive-natural-convection-linepack");
+      }
+      session.runSteadyState();
+      SourceTermFrame frame = session.step(0.01).get(0);
+      SourceTermFrame.verifyEnvelope(frame.toJson());
+      JsonObject provenance = JsonParser.parseString(frame.toJson()).getAsJsonObject().getAsJsonObject("provenance");
+      assertEquals("CYLINDRICAL_TWO_NODE_MATERIAL_WALL_PREDICTIVE_INTERNAL_AND_AMBIENT_NATURAL_CONVECTION_FILMS",
+          provenance.get("pipeHeatTransferBoundary").getAsString());
+      assertEquals("PREDICTED_LOCAL_FIXED_PROPERTY_AMBIENT_NATURAL_CONVECTION_OUTER_AREA",
+          provenance.get("pipeEnvironmentHeatTransferCoefficientMode").getAsString());
+      assertEquals("CHURCHILL_CHU_HORIZONTAL_CYLINDER_1975",
+          provenance.get("pipeExternalConvectionCorrelation").getAsString());
+      assertTrue(provenance.get("pipeAmbientNaturalConvectionRayleighMax").getAsDouble() <= 1.0e12);
+      assertTrue(provenance.get("pipeAmbientNaturalConvectionCoefficientMinWPerM2K").getAsDouble() > 0.0);
+      write("source-term-contract-fixtures", "real-gas-predictive-natural-convection-pipe-" + useModel + ".json",
+          frame.toJson());
+    }
+  }
+
+  @Test
+  void diffuseGrayRadiationClosesEnergyAndRetainsRefinementEvidence() throws Exception {
+    double emissivity = 0.8;
+    double sigma = 5.670374419e-8;
+    double expectedCoefficient = emissivity * sigma * (300.0 + 330.0) * (300.0 * 300.0 + 330.0 * 330.0);
+    double expectedHeatFlux = emissivity * sigma * (Math.pow(300.0, 4) - Math.pow(330.0, 4));
+    RealGasPipeDecompression algebra = diffuseGrayRadiationWallPipe(8, 0.30);
+    assertTrue(algebra.hasDiffuseGrayRadiation());
+    assertEquals(expectedCoefficient, algebra.getDiffuseGrayRadiationCoefficientProfileWPerM2K()[0], 1.0e-12);
+    assertEquals(expectedHeatFlux, algebra.getDiffuseGrayRadiationHeatFluxProfileWPerM2()[0], 1.0e-9);
+
+    double[] cfls = new double[] {0.45, 0.30, 0.20};
+    double[] environmentHeat = new double[cfls.length];
+    StringBuilder receipt = new StringBuilder(
+        "cfl,environment_heat_J,radiation_coefficient_min_W_per_m2_K,radiation_coefficient_max_W_per_m2_K,radiation_heat_flux_min_W_per_m2,radiation_heat_flux_max_W_per_m2,energy_residual_J\n");
+    for (int i = 0; i < cfls.length; i++) {
+      RealGasPipeDecompression pipe = diffuseGrayRadiationWallPipe(12, cfls[i]);
+      pipe.runTransient(0.02, UUID.randomUUID());
+      environmentHeat[i] = pipe.getCumulativeHeatTransferJ();
+      double[] coefficients = pipe.getDiffuseGrayRadiationCoefficientProfileWPerM2K();
+      double[] heatFluxes = pipe.getDiffuseGrayRadiationHeatFluxProfileWPerM2();
+      double minCoefficient = Double.POSITIVE_INFINITY;
+      double maxCoefficient = 0.0;
+      double minHeatFlux = Double.POSITIVE_INFINITY;
+      double maxHeatFlux = Double.NEGATIVE_INFINITY;
+      for (int cell = 0; cell < coefficients.length; cell++) {
+        assertTrue(Double.isFinite(coefficients[cell]) && coefficients[cell] > 0.0);
+        assertTrue(Double.isFinite(heatFluxes[cell]) && heatFluxes[cell] < 0.0);
+        minCoefficient = Math.min(minCoefficient, coefficients[cell]);
+        maxCoefficient = Math.max(maxCoefficient, coefficients[cell]);
+        minHeatFlux = Math.min(minHeatFlux, heatFluxes[cell]);
+        maxHeatFlux = Math.max(maxHeatFlux, heatFluxes[cell]);
+      }
+      double residual = pipe.getRemainingEnergyJ() + pipe.getReleasedEnergyJ() - pipe.getInitialEnergyJ()
+          - pipe.getCumulativeHeatTransferJ();
+      assertEquals(0.0, residual, Math.abs(pipe.getInitialEnergyJ()) * 3.0e-10);
+      receipt.append(cfls[i]).append(',').append(environmentHeat[i]).append(',').append(minCoefficient).append(',')
+          .append(maxCoefficient).append(',').append(minHeatFlux).append(',').append(maxHeatFlux).append(',')
+          .append(residual).append('\n');
+    }
+    assertTrue(Math.abs(environmentHeat[2] - environmentHeat[1]) <= Math.abs(environmentHeat[1] - environmentHeat[0]),
+        receipt.toString());
+    RealGasPipeDecompression convectionOnly = predictiveNaturalConvectionWallPipe(12, 0.20);
+    convectionOnly.runTransient(0.02, UUID.randomUUID());
+    assertTrue(environmentHeat[2] < convectionOnly.getCumulativeHeatTransferJ());
+    write("source-term-benchmarks", "real-gas-pipe-diffuse-gray-radiation-cfl-refinement.csv", receipt.toString());
+  }
+
+  @Test
+  void diffuseGrayRadiationFramesAreSchemaValidAndInvalidConfigurationsFailClosed() throws Exception {
+    RealGasPipeDecompression.WallThermalBoundary equalTemperatureBoundary = RealGasPipeDecompression.WallThermalBoundary
+        .cylindricalTwoNodeWall(0.005, 0.001, 7850.0, 500.0, 45.0, 80.0, 10.0, 300.0, 300.0)
+        .withDiffuseGrayRadiation(1.0);
+    RealGasPipeDecompression equalTemperature = new RealGasPipeDecompression("equal-temperature-radiation", gas(20.0),
+        4.0, 0.005, 1.0, 101325.0, 0.01, 0.005, equalTemperatureBoundary, 8, 0.30);
+    assertEquals(0.0, equalTemperature.getDiffuseGrayRadiationHeatFluxProfileWPerM2()[0], 0.0);
+    assertTrue(equalTemperature.getDiffuseGrayRadiationCoefficientProfileWPerM2K()[0] > 0.0);
+    assertThrows(IllegalArgumentException.class, () -> equalTemperatureBoundary.withDiffuseGrayRadiation(0.0));
+    assertThrows(IllegalArgumentException.class, () -> equalTemperatureBoundary.withDiffuseGrayRadiation(1.01));
+    assertThrows(IllegalStateException.class, () -> RealGasPipeDecompression.WallThermalBoundary
+        .capacitive(80.0, 35.0, 45000.0, 330.0, 300.0).withDiffuseGrayRadiation(0.8));
+
+    for (boolean useModel : new boolean[] {false, true}) {
+      RealGasPipeDecompression pipe = diffuseGrayRadiationWallPipe(8, 0.30);
+      ProcessSystem process = new ProcessSystem();
+      process.add(pipe);
+      SourceTermSession session;
+      if (useModel) {
+        ProcessModel model = new ProcessModel();
+        model.add("pipeline", process);
+        session = new SourceTermSession("real-diffuse-gray-radiation-linepack", model);
+        session.addInventorySource("rupture", "pipeline", "real-diffuse-gray-radiation-linepack");
+      } else {
+        session = new SourceTermSession("real-diffuse-gray-radiation-linepack", process);
+        session.addInventorySource("rupture", "real-diffuse-gray-radiation-linepack");
+      }
+      session.runSteadyState();
+      SourceTermFrame frame = session.step(0.01).get(0);
+      SourceTermFrame.verifyEnvelope(frame.toJson());
+      JsonObject provenance = JsonParser.parseString(frame.toJson()).getAsJsonObject().getAsJsonObject("provenance");
+      assertEquals(
+          "CYLINDRICAL_TWO_NODE_MATERIAL_WALL_PREDICTIVE_INTERNAL_AND_AMBIENT_NATURAL_CONVECTION_FILMS_PLUS_DIFFUSE_GRAY_RADIATION",
+          provenance.get("pipeHeatTransferBoundary").getAsString());
+      assertEquals("DIFFUSE_GRAY_LARGE_ISOTHERMAL_SURROUNDINGS_VIEW_FACTOR_ONE",
+          provenance.get("pipeAmbientRadiationModel").getAsString());
+      assertEquals(0.8, provenance.get("pipeAmbientRadiationSurfaceEmissivity").getAsDouble(), 0.0);
+      assertTrue(provenance.get("pipeAmbientRadiationCoefficientMinWPerM2K").getAsDouble() > 0.0);
+      assertTrue(provenance.get("pipeAmbientRadiationHeatFluxMaxWPerM2").getAsDouble() < 0.0);
+      write("source-term-contract-fixtures", "real-gas-diffuse-gray-radiation-pipe-" + useModel + ".json",
+          frame.toJson());
     }
   }
 

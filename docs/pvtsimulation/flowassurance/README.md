@@ -64,6 +64,7 @@ larger workflow. The calculators do not add that governance automatically.
 | Cubic-EOS characterization | `PedersenAsphalteneCharacterization` | Adds characterized pseudo-components and supports binary-interaction tuning |
 | Calibrated onset envelope, blends, gas injection | `AsphalteneSolidModel` | Calibrate to a measured onset; see [solid model](asphaltene_modeling#9-calibrated-solid-model-asphaltenesolidmodel) |
 | CPA parameter fitting | `AsphalteneOnsetFitting` | See [parameter fitting](asphaltene_parameter_fitting) |
+| Additive, dispersant or polymer effect on stability | `PCSAFTPseudoComponent`, `PCSAFTAsphalteneTitration` | PC-SAFT titration onset with fitted segment parameters; see [PC-SAFT for asphaltenes, additives and polymers](pcsaft_complex_molecules) |
 | Pressure-onset flash | `neqsim.thermodynamicoperations.flashops.saturationops.AsphalteneOnsetPressureFlash` | Run the flash object and read `getOnsetPressure()` |
 | Temperature-onset flash | `neqsim.thermodynamicoperations.flashops.saturationops.AsphalteneOnsetTemperatureFlash` | Run the flash object and read its onset result |
 
@@ -89,6 +90,7 @@ before using it for design decisions.
 - [Parameter fitting](asphaltene_parameter_fitting)
 - [Method comparison](asphaltene_method_comparison)
 - [Validation cases](asphaltene_validation)
+- [PC-SAFT for asphaltenes, additives and polymers](pcsaft_complex_molecules)
 
 ## Related documentation
 

@@ -22,9 +22,13 @@ public abstract class AttractiveTermBaseClass implements AttractiveTermInterface
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(AttractiveTermBaseClass.class);
 
+  /** Component whose critical properties define this attractive term. */
   private ComponentEosInterface component = null;
+  /** Base coefficient used by attractive-term alpha correlations. */
   protected double m;
+  /** Pure-component parameters for the fluid-phase alpha correlation. */
   protected double[] parameters = new double[3];
+  /** Pure-component parameters for solid-phase alpha correlations. */
   protected double[] parametersSolid = new double[3];
 
   /**

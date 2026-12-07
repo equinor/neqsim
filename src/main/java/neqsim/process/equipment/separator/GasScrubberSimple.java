@@ -48,13 +48,20 @@ public class GasScrubberSimple extends Separator {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(GasScrubberSimple.class);
 
+  /** Gas-phase thermodynamic system. */
   SystemInterface gasSystem;
+  /** Water-phase thermodynamic system. */
   SystemInterface waterSystem;
+  /** Liquid-phase thermodynamic system. */
   SystemInterface liquidSystem;
+  /** Cloned thermodynamic system. */
   SystemInterface thermoSystemCloned;
 
+  /** Scrubber inlet stream. */
   StreamInterface inletStream;
+  /** Gas outlet stream. */
   StreamInterface gasOutStream;
+  /** Liquid outlet stream. */
   StreamInterface liquidOutStream;
 
   /**

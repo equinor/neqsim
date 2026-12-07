@@ -1,5 +1,7 @@
 package neqsim.process.equipment.flare.network;
 
+import java.io.IOException;
+import java.io.ObjectInputStream;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -83,8 +85,9 @@ import neqsim.util.validation.ValidationResult;
  *
  * <p>
  * Limits of the model: single-phase gas (a warning is given if an equilibrium flash finds liquid), adiabatic pipes, no
- * kinetic-energy term in the energy balance, sudden size changes only, and source flows that do not depend on the back
- * pressure.
+ * kinetic-energy term in the energy balance, and sudden size changes only. Source flow is imposed by default. An opt-in
+ * bounded same-step iteration can instead couple the quasi-steady network back pressure to connected valve hydraulics;
+ * it does not add header linepack or advance valve lift and actuator state.
  * </p>
  *
  * @author ESOL
@@ -146,6 +149,14 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     private int propertyTablePoints = 24;
     private boolean liquidCheck = true;
     private boolean updateValveOutletPressure;
+    private int valveCouplingMaxIterations = 1;
+    private double valveCouplingAbsolutePressureToleranceBara = 1.0e-5;
+    private double valveCouplingAbsoluteFlowToleranceKgPerS = 1.0e-6;
+    private double valveCouplingRelativeTolerance = 1.0e-6;
+    private boolean valveCouplingConverged = true;
+    private int valveCouplingIterations = 1;
+    private double valveCouplingPressureResidualBara;
+    private double valveCouplingFlowResidualKgPerS;
     private StreamInterface outletStream;
     private boolean solved;
     private boolean converged;
@@ -156,6 +167,25 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     private double tableMaxBara;
     private boolean automaticFlowDirection = true;
     private double tipExitMach = Double.NaN;
+
+    /**
+     * Restores legacy serialized networks with the one-pass coupling policy.
+     *
+     * @param input serialized object input
+     * @throws IOException if the serialized state cannot be read
+     * @throws ClassNotFoundException if a serialized member class is unavailable
+     */
+    private void readObject(ObjectInputStream input) throws IOException, ClassNotFoundException {
+      input.defaultReadObject();
+      if (valveCouplingMaxIterations < 1) {
+        valveCouplingMaxIterations = 1;
+        valveCouplingAbsolutePressureToleranceBara = 1.0e-5;
+        valveCouplingAbsoluteFlowToleranceKgPerS = 1.0e-6;
+        valveCouplingRelativeTolerance = 1.0e-6;
+        valveCouplingConverged = true;
+        valveCouplingIterations = 1;
+      }
+    }
   }
 
   /**
@@ -314,12 +344,96 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
   /**
    * Chooses whether the solved back pressure is written to the outlet pressure of the valves that sources are connected
    * to. When on, a valve that is run after the network (in the next pass of a process with recycles, or in the next
-   * time step of a transient calculation) discharges at the back pressure of the flare network. The default is off.
+   * time step of a transient calculation) discharges at the back pressure of the flare network. The default is off. Use
+   * {@link #setValveCouplingIterationPolicy(int, double, double, double)} to opt into a bounded same-step hydraulic
+   * fixed-point iteration.
    *
    * @param update true to write the back pressure to the connected valves
    */
   public void setUpdateValveOutletPressure(boolean update) {
     solver.updateValveOutletPressure = update;
+  }
+
+  /**
+   * Configures bounded same-step iteration between connected valve hydraulics and network back pressure.
+   *
+   * <p>
+   * One iteration preserves the legacy one-pass result. A value above one opts into fixed-point iteration. Each
+   * additional pass applies the latest solved back pressure and recalculates connected valves with zero elapsed time
+   * and the same physical-step UUID, so lift, actuator travel and clocks are not advanced twice. Sources are processed
+   * in insertion order. Convergence requires both pressure and flow changes for every source to satisfy
+   * {@code absoluteTolerance + relativeTolerance * max(abs(previous), abs(current))}.
+   * </p>
+   *
+   * @param maxIterations maximum network solutions in one call, at least one
+   * @param absolutePressureToleranceBara absolute source back-pressure tolerance, bara, positive and finite
+   * @param absoluteFlowToleranceKgPerS absolute source mass-flow tolerance, kg/s, positive and finite
+   * @param relativeTolerance dimensionless relative tolerance, positive and finite
+   * @throws IllegalArgumentException if any argument is outside its declared range
+   */
+  public void setValveCouplingIterationPolicy(int maxIterations, double absolutePressureToleranceBara,
+      double absoluteFlowToleranceKgPerS, double relativeTolerance) {
+    if (maxIterations < 1) {
+      throw new IllegalArgumentException("valve coupling max iterations must be at least one");
+    }
+    if (!(absolutePressureToleranceBara > 0.0) || !Double.isFinite(absolutePressureToleranceBara)) {
+      throw new IllegalArgumentException("valve coupling absolute pressure tolerance must be positive and finite");
+    }
+    if (!(absoluteFlowToleranceKgPerS > 0.0) || !Double.isFinite(absoluteFlowToleranceKgPerS)) {
+      throw new IllegalArgumentException("valve coupling absolute flow tolerance must be positive and finite");
+    }
+    if (!(relativeTolerance > 0.0) || !Double.isFinite(relativeTolerance)) {
+      throw new IllegalArgumentException("valve coupling relative tolerance must be positive and finite");
+    }
+    solver.valveCouplingMaxIterations = maxIterations;
+    solver.valveCouplingAbsolutePressureToleranceBara = absolutePressureToleranceBara;
+    solver.valveCouplingAbsoluteFlowToleranceKgPerS = absoluteFlowToleranceKgPerS;
+    solver.valveCouplingRelativeTolerance = relativeTolerance;
+  }
+
+  /**
+   * Returns whether bounded same-step valve/header iteration is active.
+   *
+   * @return true when valve pressure feedback is enabled and more than one iteration is allowed
+   */
+  public boolean isValveCouplingIterationEnabled() {
+    return solver.updateValveOutletPressure && solver.valveCouplingMaxIterations > 1;
+  }
+
+  /**
+   * Returns the configured maximum same-step valve/header iterations.
+   *
+   * @return maximum network solutions in one call
+   */
+  public int getValveCouplingMaxIterations() {
+    return solver.valveCouplingMaxIterations;
+  }
+
+  /**
+   * Returns the configured absolute source back-pressure tolerance.
+   *
+   * @return absolute pressure tolerance, bara
+   */
+  public double getValveCouplingAbsolutePressureTolerance() {
+    return solver.valveCouplingAbsolutePressureToleranceBara;
+  }
+
+  /**
+   * Returns the configured absolute source mass-flow tolerance.
+   *
+   * @return absolute flow tolerance, kg/s
+   */
+  public double getValveCouplingAbsoluteFlowTolerance() {
+    return solver.valveCouplingAbsoluteFlowToleranceKgPerS;
+  }
+
+  /**
+   * Returns the configured relative source pressure and flow tolerance.
+   *
+   * @return dimensionless relative tolerance
+   */
+  public double getValveCouplingRelativeTolerance() {
+    return solver.valveCouplingRelativeTolerance;
   }
 
   /**
@@ -1788,12 +1902,165 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     }
     solve();
     updateOutletStream(id);
+    solver.valveCouplingConverged = true;
+    solver.valveCouplingIterations = 1;
+    solver.valveCouplingPressureResidualBara = 0.0;
+    solver.valveCouplingFlowResidualKgPerS = 0.0;
     if (solver.updateValveOutletPressure) {
-      for (FlareNetworkSource source : sources.values()) {
-        source.applyBackPressureToValve();
-      }
+      applyBackPressureToValves();
+      iterateValveCoupling(id);
     }
     setCalculationIdentifier(id);
+  }
+
+  /**
+   * Applies the current solved back pressure to connected valves in stable source insertion order.
+   */
+  private void applyBackPressureToValves() {
+    for (FlareNetworkSource source : sources.values()) {
+      source.applyBackPressureToValve();
+    }
+  }
+
+  /**
+   * Performs the opt-in bounded fixed-point iteration between valve flow and network back pressure.
+   *
+   * @param id physical-step calculation identity
+   */
+  private void iterateValveCoupling(UUID id) {
+    if (solver.valveCouplingMaxIterations <= 1 || !hasConnectedValveSource()) {
+      return;
+    }
+    double[] previousFlows = sourceFlows();
+    double[] previousPressures = sourceBackPressures();
+    solver.valveCouplingConverged = false;
+    for (int iteration = 2; iteration <= solver.valveCouplingMaxIterations; iteration++) {
+      if (!recalculateConnectedValves(id)) {
+        solver.valveCouplingConverged = true;
+        return;
+      }
+      for (FlareNetworkSource source : sources.values()) {
+        source.refresh();
+      }
+      solve();
+      updateOutletStream(id);
+      solver.valveCouplingIterations = iteration;
+      double[] currentFlows = sourceFlows();
+      double[] currentPressures = sourceBackPressures();
+      solver.valveCouplingConverged = updateValveCouplingResiduals(previousFlows, currentFlows, previousPressures,
+          currentPressures);
+      applyBackPressureToValves();
+      if (solver.valveCouplingConverged) {
+        return;
+      }
+      previousFlows = currentFlows;
+      previousPressures = currentPressures;
+    }
+    warnings.add("valve/header coupling did not converge after " + solver.valveCouplingIterations
+        + " iterations: max pressure residual " + round(solver.valveCouplingPressureResidualBara)
+        + " bara, max flow residual " + round(solver.valveCouplingFlowResidualKgPerS) + " kg/s");
+  }
+
+  /**
+   * Returns whether at least one source has a connected valve.
+   *
+   * @return true when same-step valve recalculation is possible
+   */
+  private boolean hasConnectedValveSource() {
+    for (FlareNetworkSource source : sources.values()) {
+      if (source.hasConnectedValve()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Recalculates every connected valve at zero elapsed time.
+   *
+   * @param id physical-step calculation identity
+   * @return true when at least one connected simulation element was recalculated
+   */
+  private boolean recalculateConnectedValves(UUID id) {
+    boolean recalculated = false;
+    for (FlareNetworkSource source : sources.values()) {
+      recalculated = source.recalculateConnectedValve(id) || recalculated;
+    }
+    return recalculated;
+  }
+
+  /**
+   * Returns source mass flows in stable source insertion order.
+   *
+   * @return source mass flows, kg/s
+   */
+  private double[] sourceFlows() {
+    double[] values = new double[sources.size()];
+    int index = 0;
+    for (FlareNetworkSource source : sources.values()) {
+      values[index++] = source.getMassFlow();
+    }
+    return values;
+  }
+
+  /**
+   * Returns source back pressures in stable source insertion order.
+   *
+   * @return source back pressures, bara
+   */
+  private double[] sourceBackPressures() {
+    double[] values = new double[sources.size()];
+    int index = 0;
+    for (FlareNetworkSource source : sources.values()) {
+      values[index++] = source.getBackPressure();
+    }
+    return values;
+  }
+
+  /**
+   * Updates coupling residuals and checks all source pressure and flow changes.
+   *
+   * @param previousFlows previous source mass flows, kg/s
+   * @param currentFlows current source mass flows, kg/s
+   * @param previousPressures previous source back pressures, bara
+   * @param currentPressures current source back pressures, bara
+   * @return true when every pressure and flow change satisfies its combined tolerance
+   */
+  private boolean updateValveCouplingResiduals(double[] previousFlows, double[] currentFlows,
+      double[] previousPressures, double[] currentPressures) {
+    boolean converged = true;
+    double maxFlowResidual = 0.0;
+    double maxPressureResidual = 0.0;
+    for (int index = 0; index < currentFlows.length; index++) {
+      double flowResidual = Math.abs(currentFlows[index] - previousFlows[index]);
+      double pressureResidual = Math.abs(currentPressures[index] - previousPressures[index]);
+      maxFlowResidual = Math.max(maxFlowResidual, flowResidual);
+      maxPressureResidual = Math.max(maxPressureResidual, pressureResidual);
+      converged = converged
+          && valveCouplingWithinTolerance(previousFlows[index], currentFlows[index],
+              solver.valveCouplingAbsoluteFlowToleranceKgPerS)
+          && valveCouplingWithinTolerance(previousPressures[index], currentPressures[index],
+              solver.valveCouplingAbsolutePressureToleranceBara);
+    }
+    solver.valveCouplingFlowResidualKgPerS = maxFlowResidual;
+    solver.valveCouplingPressureResidualBara = maxPressureResidual;
+    return converged;
+  }
+
+  /**
+   * Checks a scalar change against the configured absolute-plus-relative tolerance.
+   *
+   * @param previous previous value
+   * @param current current value
+   * @param absoluteTolerance absolute tolerance in the value's unit
+   * @return true when the finite values satisfy the tolerance
+   */
+  private boolean valveCouplingWithinTolerance(double previous, double current, double absoluteTolerance) {
+    if (!Double.isFinite(previous) || !Double.isFinite(current)) {
+      return false;
+    }
+    double scale = Math.max(Math.abs(previous), Math.abs(current));
+    return Math.abs(current - previous) <= absoluteTolerance + solver.valveCouplingRelativeTolerance * scale;
   }
 
   /**
@@ -2263,14 +2530,22 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     solver.peakTotalFlowKgPerS = snapshot.numbers[1];
     solver.timeOfPeakTotalFlow = snapshot.numbers[2];
     solver.tipExitMach = snapshot.numbers[3];
+    solver.valveCouplingAbsolutePressureToleranceBara = snapshot.numbers[4];
+    solver.valveCouplingAbsoluteFlowToleranceKgPerS = snapshot.numbers[5];
+    solver.valveCouplingRelativeTolerance = snapshot.numbers[6];
+    solver.valveCouplingPressureResidualBara = snapshot.numbers[7];
+    solver.valveCouplingFlowResidualKgPerS = snapshot.numbers[8];
     solver.elementsPerPipe = snapshot.counts[0];
     solver.propertyTablePoints = snapshot.counts[1];
     solver.iterations = snapshot.counts[2];
+    solver.valveCouplingMaxIterations = snapshot.counts[3];
+    solver.valveCouplingIterations = snapshot.counts[4];
     solver.liquidCheck = snapshot.flags[0];
     solver.updateValveOutletPressure = snapshot.flags[1];
     solver.solved = snapshot.flags[2];
     solver.converged = snapshot.flags[3];
     solver.automaticFlowDirection = snapshot.flags[4];
+    solver.valveCouplingConverged = snapshot.flags[5];
     replace(warnings, snapshot.warnings);
     replace(splitFractions, snapshot.splitFractions);
     replace(peakBackPressureBara, snapshot.peakBackPressureBara);
@@ -2344,10 +2619,14 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
         nodeStates.put(node.getName(), node.captureState());
       }
       numbers = new double[] {source.solver.atmosphericPressurePa, source.solver.peakTotalFlowKgPerS,
-          source.solver.timeOfPeakTotalFlow, source.solver.tipExitMach};
-      counts = new int[] {source.solver.elementsPerPipe, source.solver.propertyTablePoints, source.solver.iterations};
+          source.solver.timeOfPeakTotalFlow, source.solver.tipExitMach,
+          source.solver.valveCouplingAbsolutePressureToleranceBara,
+          source.solver.valveCouplingAbsoluteFlowToleranceKgPerS, source.solver.valveCouplingRelativeTolerance,
+          source.solver.valveCouplingPressureResidualBara, source.solver.valveCouplingFlowResidualKgPerS};
+      counts = new int[] {source.solver.elementsPerPipe, source.solver.propertyTablePoints, source.solver.iterations,
+          source.solver.valveCouplingMaxIterations, source.solver.valveCouplingIterations};
       flags = new boolean[] {source.solver.liquidCheck, source.solver.updateValveOutletPressure, source.solver.solved,
-          source.solver.converged, source.solver.automaticFlowDirection};
+          source.solver.converged, source.solver.automaticFlowDirection, source.solver.valveCouplingConverged};
       warnings = new ArrayList<String>(source.warnings);
       splitFractions = new LinkedHashMap<String, Double>(source.splitFractions);
       peakBackPressureBara = new LinkedHashMap<String, Double>(source.peakBackPressureBara);
@@ -2445,6 +2724,54 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
   public int getIterations() {
     requireSolved();
     return solver.iterations;
+  }
+
+  /**
+   * Returns whether the same-step valve/header fixed point converged.
+   *
+   * <p>
+   * The result is true when the opt-in iteration is inactive or no valve-connected source exists.
+   * </p>
+   *
+   * @return true when the active coupling converged
+   * @throws IllegalStateException if the network has not been solved
+   */
+  public boolean isValveCouplingConverged() {
+    requireSolved();
+    return solver.valveCouplingConverged;
+  }
+
+  /**
+   * Returns the number of network solutions used by the last valve/header coupling call.
+   *
+   * @return coupling iterations, one for the legacy one-pass path
+   * @throws IllegalStateException if the network has not been solved
+   */
+  public int getValveCouplingIterations() {
+    requireSolved();
+    return solver.valveCouplingIterations;
+  }
+
+  /**
+   * Returns the maximum absolute source back-pressure change in the last coupling iteration.
+   *
+   * @return maximum pressure residual, bara
+   * @throws IllegalStateException if the network has not been solved
+   */
+  public double getValveCouplingPressureResidual() {
+    requireSolved();
+    return solver.valveCouplingPressureResidualBara;
+  }
+
+  /**
+   * Returns the maximum absolute source mass-flow change in the last coupling iteration.
+   *
+   * @return maximum flow residual, kg/s
+   * @throws IllegalStateException if the network has not been solved
+   */
+  public double getValveCouplingFlowResidual() {
+    requireSolved();
+    return solver.valveCouplingFlowResidualKgPerS;
   }
 
   /**
@@ -2652,6 +2979,17 @@ public class FlareHeaderNetwork extends ProcessEquipmentBaseClass
     root.put("name", getName());
     root.put("converged", solver.converged);
     root.put("iterations", solver.iterations);
+    Map<String, Object> valveCoupling = new LinkedHashMap<String, Object>();
+    valveCoupling.put("enabled", isValveCouplingIterationEnabled());
+    valveCoupling.put("converged", solver.valveCouplingConverged);
+    valveCoupling.put("iterations", solver.valveCouplingIterations);
+    valveCoupling.put("maxIterations", solver.valveCouplingMaxIterations);
+    valveCoupling.put("absolutePressureTolerance_bara", solver.valveCouplingAbsolutePressureToleranceBara);
+    valveCoupling.put("absoluteFlowTolerance_kg_per_s", solver.valveCouplingAbsoluteFlowToleranceKgPerS);
+    valveCoupling.put("relativeTolerance", solver.valveCouplingRelativeTolerance);
+    valveCoupling.put("pressureResidual_bara", solver.valveCouplingPressureResidualBara);
+    valveCoupling.put("flowResidual_kg_per_s", solver.valveCouplingFlowResidualKgPerS);
+    root.put("valveCoupling", valveCoupling);
     root.put("atmosphericPressure_bara", solver.atmosphericPressurePa / 1.0e5);
     root.put("splitFractions", splitFractions);
     root.put("reversedPipes", getReversedPipes());

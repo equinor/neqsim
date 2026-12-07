@@ -265,6 +265,12 @@ and -30 °C after 123.9 h; `TwoFluidPipe` after 92.5 h and 123.7 h.
 | 25 | `PipelineDryingStudy` | 199 | 10.1 | 11.5 |
 | 25 | `TwoFluidPipe` | 182 | 10.6 | 12.9 |
 
+The case results above were computed on 2026-11-29 with the previous symmetric SRK-CPA water–MEG pair. The
+composition-dependent pair fitted to binary water + MEG data (see the
+[hydrate guide](../thermo/hydrate_models.md#srk-cpa-watermeg-pair-fitted-to-binary-water--meg-data)) lowers the water
+activity of this 92 wt% MEG film: the screening outlet gas holds 188 instead of 199 ppm
+(`PipelineDryingTwoFluidComparisonTest`), so drying in these cases is about 6 % slower.
+
 - **The models agree while the film holds much more water than the gas in the line.** For the 0.1 mm film the
   outlet water content differs by 1 % until the drying front arrives, the water left by at most 0.5 kg, and the
   times to -20 °C and -30 °C by 3 % and 0.2 %.

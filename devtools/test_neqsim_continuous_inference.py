@@ -425,7 +425,10 @@ def test_calibrate_auto_std_from_history_and_pending(tmp_path):
     rng = np.random.default_rng(1)
     with open(os.path.join(ctx.state_dir, "kpi_history.csv"), "w", newline="") as f:
         f.write("cycle_id,time,kpi,value\n")
-        f.writelines(f"c{i},2026-01-{i % 28 + 1:02d}T00:00:00+00:00,P_meas,{40.0 + rng.normal(0, 0.4)}\n" for i in range(30))
+        f.writelines(
+            f"c{i},2026-01-{i % 28 + 1:02d}T00:00:00+00:00,P_meas,{40.0 + rng.normal(0, 0.4)}\n"
+            for i in range(30)
+        )
     ctx2 = _ctx(tmp_path, plan, {"T_meas": 24.0, "P_meas": 40.0}, cycle="c2")
     result2 = stage(ctx2, {"name": "calibrate"})
     report2 = _read_json(os.path.join(ctx2.cycle_dir, "calibration.json"))

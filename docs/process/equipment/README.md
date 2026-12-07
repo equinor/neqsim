@@ -7,9 +7,10 @@ Use this index to choose an equipment-specific guide. For an executable, end-to-
 start with the [process-package quick start](../README); it is compiled and run by the
 documentation regression suite.
 
-The [complete source-backed equipment catalog](equipment_catalog) lists all 234 concrete
-`ProcessEquipmentInterface` implementations on the current source tree. Its generated inventory
-is checked in CI, so a newly added equipment class cannot remain absent from this documentation.
+The [complete source-backed equipment catalog](equipment_catalog) derives the current concrete
+`ProcessEquipmentInterface` implementations and source-package totals from the Java inheritance
+tree. Its generated inventory is checked in CI, so a newly added equipment class cannot remain
+absent from this documentation. Treat that generated page as the single source of inventory totals.
 
 ## Equipment Categories
 
@@ -177,7 +178,7 @@ is checked in CI, so a newly added equipment class cannot remain absent from thi
 
 | Catalog | Coverage | Description |
 | --- | --- | --- |
-| [Complete equipment catalog](equipment_catalog) | 234 concrete classes in 33 source packages | Generated from the Java inheritance tree and checked against source in CI |
+| [Complete equipment catalog](equipment_catalog) | Current source-derived inventory | Generated from the Java inheritance tree and checked against source in CI |
 
 
 ## API Ownership
