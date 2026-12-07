@@ -2272,7 +2272,7 @@ so it is never written back as a recorded `**GitHub issue:**` marker — only a
 real `gh`-created URL is.
 
 See `devtools/file_neqsim_issue.py` for the implementation and
-`devtools/test_file_neqsim_issue.py` for its regression tests.
+`devtools/tests/test_file_neqsim_issue.py` for its regression tests.
 
 ### 6.5 — Workaround Documentation
 

@@ -45,7 +45,7 @@ jobs:
               - '.github/scripts/java_source_change_filter.py'
               - '.github/scripts/test_java_source_change_filter.py'
               - 'devtools/collect_electrolyte_evidence.py'
-              - 'devtools/test_collect_electrolyte_evidence.py'
+              - 'devtools/tests/test_collect_electrolyte_evidence.py'
             run_javadoc:
               - '**/*.java'
               - '**/pom*.xml'

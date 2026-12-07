@@ -50,7 +50,7 @@ predictions and finite-substep comparisons. [validation.json](validation.json)
 records executed checks. Tolerances are not fitted to these results.
 
 The separate workspace JVM command is documented in native-results.json and in
-`devtools/test_binary_reservoir_java.py`. It must run in its own process so its
+`devtools/tests/test_binary_reservoir_java.py`. It must run in its own process so its
 fixture owns JVM initialization/shutdown. Java only receives phase withdrawal
 amounts and named injection. Produced component amounts, surface GOR and tank
 pressures are predictions. The final interval's pressure, composition and GOR
