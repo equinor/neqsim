@@ -1204,6 +1204,99 @@ class HookPluginOnlyTest(unittest.TestCase):
         self.assertTrue((Path(targets[0]) / "setup.py").is_file())
         self.assertEqual(targets[1], "neqsim")
 
+    def test_windows_staging_retries_transient_rename_access_denied(self):
+        source = self.root / "source"
+        _write(source / "toolkit" / "setup.py", "from setuptools import setup\n")
+        self.ns["IS_WINDOWS"] = True
+        self.ns["windows_long_path"] = lambda path, is_windows=None: os.fspath(path)
+        original_rename = Path.rename
+        staging = (
+            self.ns["state"]
+            / "sources"
+            / "1.0.0"
+            / self.ns["source_id"]
+            / "toolkit.staging"
+        )
+        attempts = []
+
+        def rename(destination):
+            attempts.append(destination)
+            if len(attempts) < 3:
+                raise PermissionError(5, "Access is denied")
+            return original_rename(staging, destination)
+
+        with mock.patch.object(Path, "rename", side_effect=rename), mock.patch.object(
+            self.ns["time"], "sleep"
+        ) as sleep:
+            staged = self.ns["staged_source"](source / "toolkit", "toolkit")
+
+        self.assertEqual(len(attempts), 3)
+        self.assertEqual(
+            staged,
+            self.ns["state"]
+            / "sources"
+            / "1.0.0"
+            / self.ns["source_id"]
+            / "toolkit",
+        )
+        self.assertTrue((staged / "setup.py").is_file())
+        self.assertEqual(sleep.call_args_list, [mock.call(0.2), mock.call(0.4)])
+
+    def test_windows_staging_uses_completed_tree_when_rename_stays_denied(self):
+        source = self.root / "source"
+        _write(source / "toolkit" / "setup.py", "from setuptools import setup\n")
+        self.ns["IS_WINDOWS"] = True
+        self.ns["windows_long_path"] = lambda path, is_windows=None: os.fspath(path)
+        self.ns["log"] = self.ns["state"] / "install.log"
+        self.ns["root"] = source
+        self.ns["REQUIREMENTS"] = ["${PLUGIN_ROOT}/toolkit"]
+        self.ns["pip_install"] = mock.Mock(return_value=True)
+        self.ns["install_live_requirements"] = mock.Mock(return_value=[])
+        self.ns["install_internal_requirements"] = mock.Mock()
+        self.ns["import_check"] = mock.Mock(return_value=True)
+        self.ns["wait_for_other_installs"] = mock.Mock()
+        self.ns["run_warmups"] = mock.Mock()
+
+        with mock.patch.object(
+            Path, "rename", side_effect=PermissionError(5, "Access is denied")
+        ), mock.patch.object(self.ns["time"], "sleep") as sleep:
+            result = self.ns["install_packages"](sys.executable)
+
+        staged = Path(self.ns["pip_install"].call_args.args[1])
+        self.assertEqual(result, 0)
+        self.assertEqual(staged.name, "toolkit.staging")
+        self.assertTrue((staged / "setup.py").is_file())
+        self.assertTrue(staged.is_dir())
+        self.assertTrue(self.ns["stamp"].is_file())
+        sleep.assert_called_with(1.0)
+        self.assertEqual(sleep.call_count, 4)
+        self.assertIn(
+            "staging rename failed after 5 attempts; using completed staging tree",
+            self.ns["log"].read_text(encoding="utf-8"),
+        )
+
+    def test_windows_project_package_discovery_uses_staging_fallback(self):
+        source = self.root / "source"
+        _write(source / "setup.py", "from setuptools import setup\n")
+        _write(source / "pyproject.toml", "[build-system]\n")
+        _write(source / "README.md", "staging test\n")
+        _write(
+            source / "skills" / "sample" / "src" / "sample_package" / "__init__.py",
+            "",
+        )
+        self.ns["IS_WINDOWS"] = True
+        self.ns["windows_long_path"] = lambda path, is_windows=None: os.fspath(path)
+        self.ns["root"] = source
+
+        with mock.patch.object(
+            Path, "rename", side_effect=PermissionError(5, "Access is denied")
+        ), mock.patch.object(self.ns["time"], "sleep"):
+            staged = self.ns["staged_source"](source, "project", project=True)
+
+        self.assertEqual(staged.name, "project.staging")
+        self.assertEqual(self.ns["package_source_root"](), staged)
+        self.assertEqual(self.ns["skill_packages"](), ["sample_package"])
+
     def test_windows_core_staging_failure_cleans_up(self):
         self.ns["IS_WINDOWS"] = True
         self.ns["REQUIREMENTS"] = ["${PLUGIN_ROOT}/toolkit", "neqsim"]
