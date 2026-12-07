@@ -444,6 +444,11 @@ neqsim agent CMD         # manage community/private agents (list/search/install/
 `neqsim java --set-user-home "<JDK home>"` persists `JAVA_HOME` for the current
 user only. Use it only after confirming the selected JDK; it refuses to replace
 an existing setting and does not modify `PATH`.
+The session hook bounds its JDK probes to keep startup responsive; `neqsim java`
+can perform a full search. If plugin-managed MCP uses bare `java` and PATH is
+not a validated JDK, the hook prints a VS Code user `mcp.json` server entry
+with the selected executable and launcher. Merge that entry into existing
+servers and start a new chat. Saving `JAVA_HOME` alone does not change PATH.
 
 Run `neqsim --help` for the full list.
 

@@ -86,7 +86,7 @@ def test_find_installs_prefers_jdk_then_newest(tmp_path, monkeypatch):
     new_jdk = _make_java_home(tmp_path, "jdk-21", version="21.0.12.1")
     new_jre = _make_java_home(tmp_path, "jre-25", version="25.0.1", with_javac=False)
     monkeypatch.delenv("JAVA_HOME", raising=False)
-    monkeypatch.setattr(jl, "_java_home_from_path", lambda: None)
+    monkeypatch.setattr(jl, "_java_home_from_path", lambda **kwargs: None)
     monkeypatch.setattr(jl, "_registry_java_homes", list)
     monkeypatch.setattr(jl, "_glob_roots", lambda: [(str(tmp_path / "*"), "test")])
 
@@ -98,7 +98,7 @@ def test_find_installs_prefers_jdk_then_newest(tmp_path, monkeypatch):
 def test_find_installs_skips_versions_below_minimum(tmp_path, monkeypatch):
     _make_java_home(tmp_path, "jdk-7", version="1.7.0_80")
     monkeypatch.delenv("JAVA_HOME", raising=False)
-    monkeypatch.setattr(jl, "_java_home_from_path", lambda: None)
+    monkeypatch.setattr(jl, "_java_home_from_path", lambda **kwargs: None)
     monkeypatch.setattr(jl, "_registry_java_homes", list)
     monkeypatch.setattr(jl, "_glob_roots", lambda: [(str(tmp_path / "*"), "test")])
 
@@ -144,7 +144,7 @@ def test_find_jdk_installs_returns_only_working_standalone_jdk_21_plus(
     )
     monkeypatch.delenv("JAVA_HOME", raising=False)
     monkeypatch.delenv("NEQSIM_MCP_JAVA", raising=False)
-    monkeypatch.setattr(jl, "_java_home_from_path", lambda: None)
+    monkeypatch.setattr(jl, "_java_home_from_path", lambda **kwargs: None)
     monkeypatch.setattr(jl, "_registry_java_homes", list)
     monkeypatch.setattr(
         jl, "_glob_roots", lambda: [(str(tmp_path / "*"), "test location")]
@@ -159,7 +159,81 @@ def test_find_jdk_installs_returns_only_working_standalone_jdk_21_plus(
 
 
 def test_glob_roots_do_not_include_ide_runtimes():
-    assert all("redhat.java" not in pattern for pattern, _ in jl._glob_roots())
+    assert all(
+        "redhat.java" not in pattern and "JetBrains" not in pattern
+        for pattern, _ in jl._glob_roots()
+    )
+
+
+@pytest.mark.parametrize("path", ["JetBrains/IDE/jbr", ".vscode/extensions/redhat.java-1/jre"])
+def test_inspect_jdk_rejects_ide_owned_homes(tmp_path, monkeypatch, path):
+    home = _make_java_home(tmp_path, path, version="21")
+    _successful_jdk_probe(monkeypatch, 21)
+    assert jl.inspect_jdk(home) is None
+
+
+def test_explicit_java_symlink_resolves_to_jdk(tmp_path, monkeypatch):
+    home = _make_java_home(tmp_path, "jdk-21", version="21")
+    link = tmp_path / "java"
+    try:
+        link.symlink_to(home / "bin" / jl._exe("java"))
+    except OSError:
+        pytest.skip("symlink creation unavailable")
+    monkeypatch.setenv("NEQSIM_MCP_JAVA", str(link))
+    monkeypatch.delenv("JAVA_HOME", raising=False)
+    monkeypatch.setattr(jl, "_java_home_from_path", lambda **kwargs: None)
+    monkeypatch.setattr(jl, "_registry_java_homes", list)
+    monkeypatch.setattr(jl, "_glob_roots", list)
+    _successful_jdk_probe(monkeypatch, 21)
+    assert jl.find_jdk_installs()[0].home == str(home)
+
+
+def test_jdk_discovery_respects_total_probe_deadline(tmp_path, monkeypatch):
+    import subprocess
+
+    for name in ("jdk-a", "jdk-b", "jdk-c"):
+        _make_java_home(tmp_path, name, version="21")
+    clock = [0.0]
+    monkeypatch.setattr(jl.time, "monotonic", lambda: clock[0])
+    monkeypatch.delenv("JAVA_HOME", raising=False)
+    monkeypatch.delenv("NEQSIM_MCP_JAVA", raising=False)
+    monkeypatch.setattr(jl, "_java_home_from_path", lambda **kwargs: None)
+    monkeypatch.setattr(jl, "_registry_java_homes", list)
+    monkeypatch.setattr(jl, "_glob_roots", lambda: [(str(tmp_path / "*"), "test")])
+
+    def stalled(command, **kwargs):
+        clock[0] += kwargs["timeout"]
+        raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+
+    monkeypatch.setattr(jl.subprocess, "run", stalled)
+    assert jl.find_jdk_installs(deadline=2.0) == []
+    assert clock[0] == 2.0
+
+
+def test_jdk_discovery_reaches_valid_candidate_after_stalled_jdks(tmp_path, monkeypatch):
+    import subprocess
+
+    for name in ("jdk-a", "jdk-b", "jdk-c"):
+        _make_java_home(tmp_path, name, version="21")
+    clock = [0.0]
+    monkeypatch.setattr(jl.time, "monotonic", lambda: clock[0])
+    monkeypatch.delenv("JAVA_HOME", raising=False)
+    monkeypatch.delenv("NEQSIM_MCP_JAVA", raising=False)
+    monkeypatch.setattr(jl, "_java_home_from_path", lambda **kwargs: None)
+    monkeypatch.setattr(jl, "_registry_java_homes", list)
+    monkeypatch.setattr(jl, "_glob_roots", lambda: [(str(tmp_path / "*"), "test")])
+
+    def run(command, **kwargs):
+        if "jdk-c" not in command[0]:
+            clock[0] += kwargs["timeout"]
+            raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+        output = "javac 21" if "javac" in command[0] else 'openjdk version "21"'
+        return type("Result", (), {"returncode": 0, "stdout": output, "stderr": ""})()
+
+    monkeypatch.setattr(jl.subprocess, "run", run)
+    installs = jl.find_jdk_installs(deadline=10.0)
+    assert [item.home for item in installs] == [str(tmp_path / "jdk-c")]
+    assert clock[0] == 4.0
 
 
 def test_ensure_java_home_keeps_a_valid_existing_value(tmp_path, monkeypatch):

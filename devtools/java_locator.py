@@ -27,6 +27,7 @@ import re
 import shlex
 import subprocess
 import sys
+import time
 
 try:
     import quiet_subprocess
@@ -129,16 +130,17 @@ def _major_from_release_file(home):
     return None
 
 
-def _major_from_java_binary(home):
+def _major_from_java_binary(home, timeout=15):
     """Read the major version by running ``java -version`` in a Java home.
 
     @param home the Java home directory
+    @param timeout maximum probe duration in seconds
     @return the integer major version, or None when the probe fails
     """
     java = os.path.join(home, "bin", _exe("java"))
     try:
         result = subprocess.run(
-            [java, "-version"], capture_output=True, text=True, timeout=15
+            [java, "-version"], capture_output=True, text=True, timeout=timeout
         )
     except (OSError, subprocess.SubprocessError):
         return None
@@ -147,16 +149,17 @@ def _major_from_java_binary(home):
     return parse_java_major(result.stderr or result.stdout or "")
 
 
-def _major_from_javac_binary(home):
+def _major_from_javac_binary(home, timeout=15):
     """Read the compiler major version by running ``javac -version``.
 
     @param home the Java home directory
+    @param timeout maximum probe duration in seconds
     @return the integer major version, or None when the probe fails
     """
     javac = os.path.join(home, "bin", _exe("javac"))
     try:
         result = subprocess.run(
-            [javac, "-version"], capture_output=True, text=True, timeout=15
+            [javac, "-version"], capture_output=True, text=True, timeout=timeout
         )
     except (OSError, subprocess.SubprocessError):
         return None
@@ -191,19 +194,48 @@ def _inspect(home, source, allow_binary_probe=True):
     return JavaInstall(home, major, is_jdk, library, source)
 
 
-def inspect_jdk(home, source="explicit", min_major=MCP_MIN_JAVA):
+def _ide_owned(home):
+    """Reject known IDE-managed runtimes, including paths reached via symlinks."""
+    for path in (os.path.abspath(home), os.path.realpath(home)):
+        parts = path.replace("\\", "/").lower().split("/")
+        if any(
+            part.startswith(("redhat.java-", "vscjava.vscode-java-pack-"))
+            or part in ("jetbrains", "jbr", ".vscode-server", ".vscode-oss")
+            or part.endswith(".app")
+            for part in parts
+        ):
+            return True
+    return False
+
+
+def inspect_jdk(home, source="explicit", min_major=MCP_MIN_JAVA, deadline=None):
     """Validate a standalone JDK, including working Java and compiler binaries.
 
     @param home the candidate JDK home directory
     @param source a short label describing where the candidate came from
     @param min_major the lowest acceptable Java major version
+    @param deadline optional monotonic deadline for all binary probes
     @return a JavaInstall, or None when the candidate is not a suitable JDK
     """
+    if not home or _ide_owned(home):
+        return None
     install = _inspect(home, source, allow_binary_probe=False)
     if install is None or not install.is_jdk:
         return None
-    java_major = _major_from_java_binary(install.home)
-    javac_major = _major_from_javac_binary(install.home)
+
+    def timeout():
+        if deadline is None:
+            return 15
+        return min(2.0, max(0.0, deadline - time.monotonic()))
+
+    remaining = timeout()
+    if remaining <= 0:
+        return None
+    java_major = _major_from_java_binary(install.home, timeout=remaining)
+    remaining = timeout()
+    if java_major is None or remaining <= 0:
+        return None
+    javac_major = _major_from_javac_binary(install.home, timeout=remaining)
     if (
         java_major is None
         or javac_major is None
@@ -215,12 +247,13 @@ def inspect_jdk(home, source="explicit", min_major=MCP_MIN_JAVA):
     return install._replace(major=java_major)
 
 
-def _java_home_from_path():
+def _java_home_from_path(timeout=15):
     """Resolve the Java home of the ``java`` executable on PATH.
 
     Asks the JVM for its own ``java.home`` so a launcher shim (for example the
     Windows ``javapath`` directory) does not yield a bogus home.
 
+    @param timeout maximum probe duration in seconds
     @return the Java home directory, or None when java is not on PATH
     """
     try:
@@ -228,7 +261,7 @@ def _java_home_from_path():
             ["java", "-XshowSettings:properties", "-version"],
             capture_output=True,
             text=True,
-            timeout=15,
+            timeout=timeout,
         )
     except (OSError, subprocess.SubprocessError):
         return None
@@ -340,7 +373,6 @@ def _glob_roots():
                 (os.path.join(home, "scoop", "apps", "*", "current"), "scoop"),
                 ("C:\\appl\\*jdk*", "site install"),
                 ("C:\\appl\\*", "site install"),
-                (os.path.join(local, "JetBrains", "*", "jbr"), "JetBrains IDE"),
             ]
         )
     elif _IS_MAC:
@@ -424,16 +456,17 @@ def find_java_installs(min_major=8, probe_limit=8):
     return sorted(found.values(), key=lambda i: (i.is_jdk, i.major or 0), reverse=True)
 
 
-def find_jdk_installs(min_major=MCP_MIN_JAVA):
+def find_jdk_installs(min_major=MCP_MIN_JAVA, deadline=None):
     """Find standalone, working JDKs that meet a minimum Java version.
 
     @param min_major the lowest acceptable Java major version
+    @param deadline optional monotonic deadline for discovery and binary probes
     @return validated JavaInstall records, newest first
     """
     candidates = []
     explicit = os.environ.get("NEQSIM_MCP_JAVA", "").strip()
     if explicit:
-        explicit_path = os.path.abspath(explicit)
+        explicit_path = os.path.realpath(explicit)
         candidates.append(
             (
                 explicit_path
@@ -445,7 +478,10 @@ def find_jdk_installs(min_major=MCP_MIN_JAVA):
     env_home = os.environ.get("JAVA_HOME", "").strip()
     if env_home:
         candidates.append((env_home, "JAVA_HOME"))
-    path_home = _java_home_from_path()
+    remaining = (
+        15 if deadline is None else min(2.0, max(0.0, deadline - time.monotonic()))
+    )
+    path_home = _java_home_from_path(timeout=remaining) if remaining > 0 else None
     if path_home:
         candidates.append((path_home, "PATH"))
     candidates.extend((home, "Windows registry") for home in _registry_java_homes())
@@ -472,11 +508,15 @@ def find_jdk_installs(min_major=MCP_MIN_JAVA):
     found = {}
     seen = set()
     for home, source in candidates:
-        key = os.path.normcase(os.path.abspath(home))
+        if deadline is not None and time.monotonic() >= deadline:
+            break
+        key = os.path.normcase(os.path.realpath(home))
         if key in seen:
             continue
         seen.add(key)
-        install = inspect_jdk(home, source=source, min_major=min_major)
+        install = inspect_jdk(
+            home, source=source, min_major=min_major, deadline=deadline
+        )
         if install is not None:
             found[key] = install
     return sorted(found.values(), key=lambda install: install.major, reverse=True)
