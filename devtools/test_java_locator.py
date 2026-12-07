@@ -212,6 +212,9 @@ def test_ensure_java_home_returns_none_when_nothing_found(tmp_path, monkeypatch)
     assert jl.ensure_java_home() is None
 
 
+@pytest.mark.skipif(
+    sys.platform.startswith("win"), reason="POSIX login-profile persistence"
+)
 def test_configure_user_java_home_requires_validated_jdk_and_preserves_existing(
     tmp_path, monkeypatch
 ):
