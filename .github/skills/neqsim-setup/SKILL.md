@@ -145,7 +145,12 @@ Run `neqsim doctor` and relay the result. It detects its own mode:
   the MCP server**), the packaged NeqSim JAR starts and flashes, MCP server jar
   cache, `neqsim` CLI, base/task/document roots, template.
 
-Report only the `[!!]` and `[??]` lines with their fix hints. Typical fixes:
+Report only the `[!!]` and `[??]` lines with their fix hints. If the user
+needs more setup context, run `neqsim doctor --verbose`; it shows the selected
+Python interpreter, saved setup settings, installed setup profiles, and an
+allowlist of setup/plugin environment variables. It does not dump the full
+environment. The output may contain local paths, so review it before sharing.
+Typical fixes:
 
 | Symptom | Fix |
 |---|---|

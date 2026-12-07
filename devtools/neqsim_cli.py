@@ -5,7 +5,7 @@ neqsim - Unified CLI for NeqSim development and agentic workflows.
 Usage:
     neqsim try               Try NeqSim in an interactive playground
     neqsim onboard           Interactive setup wizard for new contributors
-    neqsim doctor            Check your environment is healthy
+    neqsim doctor [--verbose] Check your environment; --verbose shows setup details
     neqsim docker ensure     Start installed Docker if needed and wait for its engine
     neqsim contribute        Guided wizard for your first contribution
     neqsim new-task TITLE    Create a task-solving workspace
