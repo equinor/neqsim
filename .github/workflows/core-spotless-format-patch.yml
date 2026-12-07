@@ -4,6 +4,13 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
 
+  # Temporary exact-head qualification while the modular PR merge ref conflicts.
+  push:
+    branches: [agents/multi-pom-extraction-architecture-setup]
+    paths:
+      - '.github/workflows/core-spotless-format-patch.yml'
+      - 'neqsim-*/src/**/*.java'
+
 permissions:
   contents: read
 
