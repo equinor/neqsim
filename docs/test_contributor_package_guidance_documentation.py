@@ -41,7 +41,6 @@ class ContributorPackageGuidanceDocumentationTest(unittest.TestCase):
             text,
         )
 
-
     def test_repository_readme_links_canonical_contributor_guides(self):
         text = REPOSITORY_README.read_text(encoding="utf-8")
         expected = (
@@ -56,7 +55,7 @@ class ContributorPackageGuidanceDocumentationTest(unittest.TestCase):
                 self.assertEqual(1, text.count(link))
                 self.assertTrue(target.is_file())
                 target_text = target.read_text(encoding="utf-8")
-                self.assertTrue(target_text.startswith("---\\n"))
+                self.assertTrue(target_text.startswith("---\n"))
                 self.assertIn("description:", target_text.split("---", 2)[1])
 
         self.assertNotIn("](docs/DEVELOPER_SETUP.md)", text)
