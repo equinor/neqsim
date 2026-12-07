@@ -36,6 +36,8 @@ The `LoopedPipeNetwork` class extends basic pipeline network concepts to support
 
 ---
 
+For pressure-driven liquid networks with curve pumps, valve characteristics, pressure-dependent liquid properties and static pressure tappings, see the [oil network hydraulics guide](../oil_network_operations.md#liquid-hydraulic-options).
+
 ## LoopedPipeNetwork Class
 
 ### Class Hierarchy

@@ -18,7 +18,7 @@ import neqsim.thermo.system.SystemSrkEos;
  *
  * <h2>Benchmark Cases</h2>
  * <ul>
- * <li><b>Single Pipe (Darcy-Weisbach)</b>: Analytical ΔP from Swamee-Jain / Darcy-Weisbach equation</li>
+ * <li><b>Single Pipe (Darcy-Weisbach)</b>: Analytical ΔP from Haaland / Darcy-Weisbach equation</li>
  * <li><b>Two Parallel Pipes</b>: Known flow split from equal/unequal diameter pipes</li>
  * <li><b>Triangle Loop</b>: Classic 3-pipe loop with Hardy Cross analytical solution</li>
  * <li><b>Two-Loop Network</b>: Synthetic example with 5 pipes and 2 loops</li>
@@ -61,7 +61,7 @@ public class NetworkValidationBenchmarks {
    *
    * <p>
    * Verifies: For a single straight pipe of known L, D, roughness, with a given mass flow, the network solver produces
-   * the same pressure drop as the Darcy-Weisbach equation with the Swamee-Jain friction factor.
+   * the same pressure drop as the Darcy-Weisbach equation with the Haaland friction factor.
    * </p>
    *
    * <p>
@@ -69,7 +69,7 @@ public class NetworkValidationBenchmarks {
    * </p>
    *
    * <pre>
-   * f = 0.25 / [log10(e/(3.7D) + 5.74/Re^0.9)]^2   (Swamee-Jain)
+   * f = 1 / [-1.8 log10((e/(3.7D))^1.11 + 6.9/Re)]^2   (Haaland)
    * dP = f * (L/D) * (rho * v^2 / 2)
    * </pre>
    *
@@ -93,12 +93,7 @@ public class NetworkValidationBenchmarks {
     double massFlow = 10.0; // 10 kg/s
 
     // Analytical calculation
-    double area = Math.PI * diameter * diameter / 4.0;
-    double velocity = massFlow / (density * area);
-    double reynolds = density * velocity * diameter / viscosity;
-    double relRough = roughness / diameter;
-    double swameeJainF = 0.25 / Math.pow(Math.log10(relRough / 3.7 + 5.74 / Math.pow(reynolds, 0.9)), 2);
-    double analyticalDp = swameeJainF * (length / diameter) * (density * velocity * velocity / 2.0);
+    double analyticalDp = darcyPressureDrop(massFlow, length, diameter, roughness, density, viscosity);
 
     // Network solver
     LoopedPipeNetwork network = new LoopedPipeNetwork("bench1_single");
@@ -235,8 +230,14 @@ public class NetworkValidationBenchmarks {
     double area = Math.PI * diameter * diameter / 4.0;
     double velocity = massFlow / (density * area);
     double reynolds = density * velocity * diameter / viscosity;
-    double friction = reynolds < 2300.0 ? 64.0 / reynolds
-        : 0.25 / Math.pow(Math.log10(roughness / (3.7 * diameter) + 5.74 / Math.pow(reynolds, 0.9)), 2);
+    double friction = 64.0 / reynolds;
+    if (reynolds > 2300.0) {
+      double turbulentRe = Math.max(4000.0, reynolds);
+      double inverseRoot = -1.8 * Math.log10(Math.pow(roughness / (3.7 * diameter), 1.11) + 6.9 / turbulentRe);
+      double turbulentFriction = 1.0 / (inverseRoot * inverseRoot);
+      double weight = Math.min(1.0, (reynolds - 2300.0) / 1700.0);
+      friction = (1.0 - weight) * (64.0 / 2300.0) + weight * turbulentFriction;
+    }
     return friction * length / diameter * density * velocity * velocity / 2.0;
   }
 
