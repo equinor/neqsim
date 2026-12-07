@@ -94,19 +94,24 @@ NeqSim's monorepo structure is a strategic advantage for AI-assisted development
 ## How AI Developers Should Use These Tests
 
 ### 1. **As a Reference Library**
-Before implementing a new feature (e.g., a new equipment type, thermo model, or solver), run these tests:
+Before implementing a new feature (e.g., a new equipment type, thermo model, or solver), run these tests from the repository root. Install the current core first so the agentic module uses the matching dependency:
+
+```bash
+./mvnw -pl :neqsim-core -am install -DskipTests -Dmaven.javadoc.skip=true
+```
+
 ```bash
 # Run all integration tests
-mvn test -Dtest=ThermoToProcessTests,PVTToFlowTests,EndToEndSimulationTests
+./mvnw -pl :neqsim-agentic test -Dsurefire.failIfNoSpecifiedTests=true -Dtest=ThermoToProcessTests,PVTToFlowTests,EndToEndSimulationTests
 
 # Run a single scenario
-mvn test -Dtest=ThermoToProcessTests#testThermoToDistillationDeethanizer
+./mvnw -pl :neqsim-agentic test -Dsurefire.failIfNoSpecifiedTests=true -Dtest=ThermoToProcessTests#testThermoToDistillationDeethanizer
 ```
 
 ### 2. **As Regression Checks**
 After modifying a thermodynamic model, equation of state, or separator logic, **all** integration tests should still pass:
 ```bash
-mvn clean test -Dtest=neqsim.integration.*
+./mvnw -pl :neqsim-agentic clean test -Dsurefire.failIfNoSpecifiedTests=true -Dtest=neqsim.integration.*
 ```
 Failures indicate unintended side effects on downstream modules.
 
@@ -131,21 +136,21 @@ The AI agent has a concrete reference for what "working code" looks like.
 ### Prerequisites
 - Java 8+ (NeqSim target is Java 8 compatibility)
 - Maven 3.8.9+
-- All dependencies installed via `mvn clean install` in the root project
+- Current core installed with `./mvnw -pl :neqsim-core -am install -DskipTests -Dmaven.javadoc.skip=true` from the repository root
 
 ### Running the Tests
 ```bash
 # Single test class
-mvn test -Dtest=ThermoToProcessTests
+./mvnw -pl :neqsim-agentic test -Dsurefire.failIfNoSpecifiedTests=true -Dtest=ThermoToProcessTests
 
 # Single test method
-mvn test -Dtest=ThermoToProcessTests#testThermoToDistillationDeethanizer
+./mvnw -pl :neqsim-agentic test -Dsurefire.failIfNoSpecifiedTests=true -Dtest=ThermoToProcessTests#testThermoToDistillationDeethanizer
 
 # All integration tests
-mvn test -Dtest=neqsim.integration.*
+./mvnw -pl :neqsim-agentic test -Dsurefire.failIfNoSpecifiedTests=true -Dtest=neqsim.integration.*
 
-# All tests (including integration)
-mvn test
+# All tests in the agentic module (including integration)
+./mvnw -pl :neqsim-agentic test
 ```
 
 ### Expected Execution Time
