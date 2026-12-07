@@ -34,15 +34,14 @@ Use the host shell's native path syntax when entering a filesystem path in a
 command.
 
 An installed setup profile may supply task and document roots; otherwise new
-tasks use the checkout's `task_solve/` folder or the installed toolkit's
-`<user-home>/neqsim_tasks` folder, and the document root is unset. Always show the
-resolved paths rather than assuming them. Explicit paths, per-folder
+tasks go to `<user-home>/neqsim-agentic-ai/tasks` and the document root is
+`<user-home>/neqsim-agentic-ai/docs` (both under the unsaved default base
+folder), in a source checkout as well as in a plugin or pip install. Always
+show the resolved paths rather than assuming them. Explicit paths, per-folder
 environment variables and saved settings take precedence over a profile.
 Profile-provided paths must be absolute; on Windows, use a drive-qualified path
 or a UNC share rather than a root-relative or drive-relative path.
 Resetting a saved setting restores the applicable profile or default behavior.
-
-In descriptive prose, `<user-home>` means the current user's home directory.
 
 ## 0. Find the CLI
 

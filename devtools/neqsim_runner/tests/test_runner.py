@@ -529,3 +529,32 @@ class TestMonotonicClock:
         s = Supervisor(store=None)
         assert hasattr(s, "_mono_starts")
         assert isinstance(s._mono_starts, dict)
+
+# ── Default locations ──
+
+
+class TestDefaultPaths:
+    def test_uses_task_root_without_legacy_db(self, tmp_path, monkeypatch):
+        from neqsim_runner import paths
+
+        root = tmp_path / "tasks"
+        monkeypatch.setattr(paths, "_legacy_dirs", lambda: [tmp_path / "legacy"])
+        monkeypatch.setattr(paths, "_task_root", lambda: root)
+        assert paths.default_db_path() == str(root / "neqsim_runner.db")
+        assert paths.default_output_base() == str(root / "runner_output")
+
+    def test_reuses_existing_legacy_db(self, tmp_path, monkeypatch):
+        from neqsim_runner import paths
+
+        legacy = tmp_path / "task_solve"
+        legacy.mkdir()
+        (legacy / "neqsim_runner.db").write_bytes(b"")
+        monkeypatch.setattr(paths, "_legacy_dirs", lambda: [legacy])
+        monkeypatch.setattr(paths, "_task_root", lambda: tmp_path / "tasks")
+        assert paths.default_db_path() == str(legacy / "neqsim_runner.db")
+
+    def test_task_root_follows_new_task_setting(self, tmp_path, monkeypatch):
+        from neqsim_runner import paths
+
+        monkeypatch.setenv("NEQSIM_TASK_ROOT", str(tmp_path / "configured"))
+        assert paths._task_root() == tmp_path / "configured"
