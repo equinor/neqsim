@@ -25,6 +25,8 @@ on:
   push:
     branches:
       - master
+      # Temporary exact-head qualification while the modular PR merge ref is conflicted.
+      - agents/multi-pom-extraction-architecture-setup
     paths:
       - 'pom*.xml'
       - '.mvn/**'
