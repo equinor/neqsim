@@ -37,6 +37,7 @@ import neqsim.process.mechanicaldesign.subsea.SURFCostEstimator.LineDesign;
 import neqsim.process.equipment.pipeline.RadialThermalLayer;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /** Acceptance tests for exact canonical route-design alternative enumeration. */
 class SubseaLineDesignOptimizationTest {
@@ -142,6 +143,80 @@ class SubseaLineDesignOptimizationTest {
         () -> external.createLineDesignDecisionVariable(externallyProfiledTopology, "production-flowline",
             Arrays.asList(profiled, uniform), 0));
     assertArrayEquals(new double[] {3.0, 3.0}, externallyProfiledPipe.getHeatTransferProfileWm2K(), 0.0);
+  }
+
+  /** Select the least-cost route alternative that satisfies the solved arrival-temperature constraint. */
+  @Test
+  void selectsLeastCostThermallyFeasibleProfile() {
+    FieldNetworkTopology topology = thermalOptimizationTopology();
+    LoopedPipeNetwork network = topology.getHydraulicNetwork();
+    LoopedPipeNetwork.NetworkPipe pipe = network.getPipe("production-flowline");
+    PipeModelType originalModel = pipe.getHydraulicModelType();
+    double minimumOutletTemperatureC = 25.0;
+    double[] distanceM = new double[] {0.0, 2500.0, 5000.0};
+    LineDesign uninsulatedProfile = LineDesign.builder(8.625).wallThicknessMm(8.0).materialGrade("X52")
+        .installationMethod("S-lay").heatTransferProfile(distanceM, new double[] {30.0, 30.0, 30.0})
+        .ambientTemperatureProfile(distanceM, new double[] {2.0, 4.0, 6.0})
+        .minimumOutletTemperatureC(minimumOutletTemperatureC).build();
+    LineDesign insulatedUniform = LineDesign.builder(8.625).wallThicknessMm(8.0).materialGrade("X52")
+        .installationMethod("S-lay").insulation(RadialThermalLayer.MaterialType.PU_FOAM, 100.0)
+        .thermalBoundary(4.0, 300.0, 100.0).minimumOutletTemperatureC(minimumOutletTemperatureC).build();
+    SubseaProductionSystem subsea = new SubseaProductionSystem("thermal profile optimization");
+    NetworkDecisionVariable selection = subsea.createLineDesignDecisionVariable(topology, "production-flowline",
+        Arrays.asList(uninsulatedProfile, insulatedUniform), 0);
+
+    network.run();
+    double uninsulatedOutletC = pipe.getOutletTemperature() - 273.15;
+    double uninsulatedCostUsd = subsea.estimateSurfCosts(topology).getCapitalCostSummary().get("totalSURF");
+    NetworkConstraint arrivalConstraint = subsea.createMinimumOutletTemperatureConstraints(topology, true).get(0);
+    assertFalse(arrivalConstraint.evaluate(network).isSatisfied());
+
+    selection.setValue(network, 1.0);
+    network.run();
+    double insulatedOutletC = pipe.getOutletTemperature() - 273.15;
+    double insulatedCostUsd = subsea.estimateSurfCosts(topology).getCapitalCostSummary().get("totalSURF");
+    assertTrue(arrivalConstraint.evaluate(network).isSatisfied());
+    assertTrue(uninsulatedOutletC < minimumOutletTemperatureC);
+    assertTrue(insulatedOutletC > minimumOutletTemperatureC);
+    assertTrue(insulatedCostUsd > uninsulatedCostUsd);
+    selection.setValue(network, 0.0);
+
+    NetworkOptimizer optimizer = new NetworkOptimizer(network);
+    optimizer.setMaxEvaluations(2);
+    optimizer.addDecisionVariable(selection);
+    optimizer.addObjective(subsea.createSurfCapitalCostObjective(topology, 1.0e-6));
+    optimizer.addConstraint(NetworkConstraints.convergence());
+    optimizer.addConstraint(NetworkConstraints.massBalance(1.0e-8, true));
+    optimizer.addConstraint(arrivalConstraint);
+
+    NetworkOptimizer.OptimizationResult result = optimizer.optimize();
+
+    assertTrue(result.converged);
+    assertEquals("DISCRETE_ENUMERATION", result.algorithm);
+    assertEquals(2, result.functionEvaluations);
+    assertFalse(optimizer.getTrajectory().get(0).isFeasible());
+    assertTrue(optimizer.getTrajectory().get(1).isFeasible());
+    assertEquals(1.0, result.decisionValues.get("edge.production-flowline.lineDesign"), 1.0e-12);
+    assertSame(insulatedUniform, subsea.getLineDesigns().get("production-flowline"));
+    assertEquals(originalModel, pipe.getHydraulicModelType());
+    assertNull(pipe.getHeatTransferProfileWm2K());
+    assertNull(pipe.getAmbientTemperatureProfileK());
+    assertEquals(insulatedUniform.resolveOverallHeatTransferCoefficientWm2K(), pipe.getOverallHeatTransferCoeff(),
+        1.0e-12);
+    assertTrue(network.isConverged());
+    assertEquals(0.0, network.getMassBalanceError(), 1.0e-8);
+
+    SystemInterface pressureAdjusted = pipe.getInletFluid();
+    double inletEnthalpy = pressureAdjusted.getEnthalpy();
+    pressureAdjusted.setPressure(pipe.getOutletFluid().getPressure("bara"), "bara");
+    ThermodynamicOperations operations = new ThermodynamicOperations(pressureAdjusted);
+    operations.PHflash(inletEnthalpy);
+    pressureAdjusted.initProperties();
+    double conductance = pipe.getOverallHeatTransferCoeff() * Math.PI * pipe.getDiameter() * pipe.getLength();
+    double exponent = -conductance / (Math.abs(pipe.getFlowRate()) * pressureAdjusted.getCp("J/kgK"));
+    double expectedOutletK = pipe.getAmbientTemperature()
+        + (pressureAdjusted.getTemperature("K") - pipe.getAmbientTemperature()) * Math.exp(exponent);
+    assertEquals(expectedOutletK, pipe.getOutletTemperature(), 1.0e-8);
   }
 
   /** Return the current selected route's governing ST-F101 utilization. */
@@ -278,6 +353,28 @@ class SubseaLineDesignOptimizationTest {
     topology.addFixedPressureSink("host", "HOST-01", NodeRole.HOST, Service.PRODUCTION, 50.0, 0.0);
     topology.addPipe("production-flowline", "FL-01", EdgeRole.FLOWLINE, Service.PRODUCTION, FlowDirection.FROM_TO,
         "well", "production", "host", "arrival", 5000.0, 0.203075, PipeModelType.BEGGS_BRILL);
+    topology.validateForExecution();
+    return topology;
+  }
+
+  /** Build one fixed-rate single-phase route for thermal design optimization. */
+  private FieldNetworkTopology thermalOptimizationTopology() {
+    SystemInterface gas = new SystemSrkEos(333.15, 100.0);
+    gas.addComponent("methane", 0.95);
+    gas.addComponent("ethane", 0.05);
+    gas.setMixingRule("classic");
+
+    FieldNetworkTopology topology = new FieldNetworkTopology("thermal design optimization");
+    topology.addPressureSource("well", "W-01", NodeRole.PRODUCTION_WELL, Service.PRODUCTION, 100.0, 3600.0, 0.0);
+    topology.addDemandSink("host", "HOST-01", NodeRole.HOST, Service.PRODUCTION, 3600.0, 0.0);
+    topology.addPipe("production-flowline", "FL-01", EdgeRole.FLOWLINE, Service.PRODUCTION, FlowDirection.FROM_TO,
+        "well", "production", "host", "arrival", 5000.0, 0.203075, PipeModelType.DARCY_WEISBACH);
+    LoopedPipeNetwork network = topology.getHydraulicNetwork();
+    network.setFluidTemplate(gas);
+    network.setNodeFluid("well", gas);
+    network.setSolverType(LoopedPipeNetwork.SolverType.NEWTON_RAPHSON);
+    network.setMaxIterations(80);
+    network.setTolerance(10.0);
     topology.validateForExecution();
     return topology;
   }
