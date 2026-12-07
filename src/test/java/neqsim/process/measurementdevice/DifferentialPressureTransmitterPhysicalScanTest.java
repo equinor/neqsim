@@ -187,10 +187,14 @@ class DifferentialPressureTransmitterPhysicalScanTest extends neqsim.NeqSimTest 
   @Test
   void disabledSamplingPreservesLegacyDirectReadBehaviour() {
     DifferentialPressureTransmitter transmitter = createTransmitter(20.0, 10.0);
-    transmitter.setFault(SensorFaultType.LINEAR_DRIFT, 1.0);
     UUID id = step("legacy", 0);
-
+    transmitter.setTransientSamplingEnabled(true);
     transmitter.sampleTransient(0.25, id);
+    assertTrue(transmitter.hasTransientSample(id));
+
+    transmitter.setTransientSamplingEnabled(false);
+    transmitter.setFault(SensorFaultType.LINEAR_DRIFT, 1.0);
+    transmitter.sampleTransient(0.25, step("legacy-disabled", 1));
 
     assertFalse(transmitter.hasTransientSample(id));
     assertEquals(11.0, transmitter.getMeasuredValue("bar"), 1.0e-12);
