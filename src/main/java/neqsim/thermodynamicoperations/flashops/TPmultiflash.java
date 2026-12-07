@@ -20,6 +20,7 @@ import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemFurstElectrolyteEos;
+import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemUMRPRUMCEos;
 
@@ -862,7 +863,7 @@ public class TPmultiflash extends TPflash {
             dominantComp = i;
           }
         }
-        system.setBeta(newPhaseIdx, system.getPhase(0).getComponent(dominantComp).getz());
+        system.setBeta(newPhaseIdx, getWilsonPhaseSeedFraction(dominantComp));
         try {
           system.init(1);
         } catch (Exception ex) {
@@ -1482,7 +1483,7 @@ public class TPmultiflash extends TPflash {
               dominantComp = i;
             }
           }
-          system.setBeta(newPhaseIdx, system.getPhase(0).getComponent(dominantComp).getz());
+          system.setBeta(newPhaseIdx, getWilsonPhaseSeedFraction(dominantComp));
           try {
             system.init(1);
           } catch (Exception ex) {
@@ -1501,22 +1502,26 @@ public class TPmultiflash extends TPflash {
   }
 
   /**
-   * Returns a bounded initial fraction for a phase admitted by a Wilson-K stability trial.
+   * Returns the initial fraction for a phase admitted by a Wilson-K stability trial.
    *
    * <p>
-   * A negative tangent-plane distance establishes that the current topology is unstable, but it does not determine the
-   * equilibrium amount of the new phase. Seeding beta from the trial's dominant overall component can therefore
-   * introduce an order-one material phase before the phase-fraction solve. Use the existing ordinary beta solver's
-   * regularization scale so the trial is incipient without being pinned below the solver's useful correction scale,
-   * then let the beta/equilibrium solve grow or remove it.
+   * GERG stability trials are seeded at the beta solver's regularization scale. The direct GERG flash can already hold
+   * a closed vapour/liquid split before the multiphase search; admitting another trial at the dominant component's
+   * order-one feed fraction can displace that closed split before the beta solver establishes whether the trial is
+   * material. Other model families retain their established composition-based seed because a global incipient seed
+   * changes qualified UMR-PRU and reservoir-fluid phase selection.
    * </p>
    *
    * @param dominantComponent index of the largest component in the trial composition
-   * @return bounded incipient phase fraction
+   * @return initial phase fraction
    */
-  private double getIncipientWilsonPhaseFraction(int dominantComponent) {
+  private double getWilsonPhaseSeedFraction(int dominantComponent) {
+    double componentFraction = system.getPhase(0).getComponent(dominantComponent).getz();
+    if (!(system instanceof SystemGERG2008Eos)) {
+      return componentFraction;
+    }
     double numericalSeed = Math.max(1.0e-3, 100.0 * phaseFractionMinimumLimit);
-    return Math.min(system.getPhase(0).getComponent(dominantComponent).getz(), numericalSeed);
+    return Math.min(componentFraction, numericalSeed);
   }
 
   /**
