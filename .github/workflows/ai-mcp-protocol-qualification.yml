@@ -13,6 +13,12 @@ on:
       - master
     paths:
       - 'pom*.xml'
+      - '.mvn/**'
+      - 'mvnw'
+      - 'mvnw.cmd'
+      - 'src/main/java/neqsim/process/safety/**'
+      - 'src/test/java/neqsim/process/safety/**'
+      - 'src/main/resources/neqsim/mcp/**'
       - 'neqsim-agentic/**'
       - 'neqsim-mcp-server/**'
       - '.github/workflows/ai-mcp-protocol-qualification.yml'
@@ -21,6 +27,12 @@ on:
       - master
     paths:
       - 'pom*.xml'
+      - '.mvn/**'
+      - 'mvnw'
+      - 'mvnw.cmd'
+      - 'src/main/java/neqsim/process/safety/**'
+      - 'src/test/java/neqsim/process/safety/**'
+      - 'src/main/resources/neqsim/mcp/**'
       - 'neqsim-agentic/**'
       - 'neqsim-mcp-server/**'
       - '.github/workflows/ai-mcp-protocol-qualification.yml'
