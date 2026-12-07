@@ -564,6 +564,30 @@ bulk ambient fluid; mixed/forced convection, radiation and temperature-dependent
 combined by this factory. Its algebra, conservation and refinement evidence do not constitute
 independent ambient-heat-transfer qualification.
 
+When the normal ambient flow and buoyancy act transversely or assist one another, a separate
+factory evaluates both bounded correlations and combines their outer-area coefficients with the
+positive Churchill--Usagi cube rule (DOI `10.1002/aic.690180606`):
+
+```java
+RealGasPipeDecompression.WallThermalBoundary mixedWall =
+    RealGasPipeDecompression.WallThermalBoundary
+        .cylindricalTwoNodeWallWithPredictiveGasAndMixedConvection(
+            0.15, 0.01, 7850.0, 500.0, 45.0,
+            1.177, 5.0, 1.846e-5, 0.0263, 1007.0, 1.0 / 300.0,
+            300.0, 330.0, 300.0);
+```
+
+$$h_{mix}^3=h_f^3+h_n^3$$
+
+The forced contribution remains fixed at the declared property basis; the natural contribution and
+the combined coefficient are recomputed from every live outer-wall temperature. Both constituent
+validity envelopes apply and any violation fails the caller step closed. Frames retain the forced,
+natural and combined coefficient receipts, the exponent, SI property inputs and correlation
+identities. `getAmbientMixedConvectionCoefficientProfileWPerM2K()` returns a defensive live profile.
+The positive cube rule is limited to assisting or transverse interaction. Opposing flow, arbitrary
+flow orientation, separation changes and variable properties require separate models. This is
+correlation/conservation evidence, not independent mixed-convection qualification.
+
 For a radiating bare outer wall, any conservative two-node boundary can opt into additive
 diffuse-gray exchange with large isothermal surroundings:
 
@@ -601,12 +625,13 @@ This adds finite upstream storage, pressure feedback and optional distributed co
 heat exchange or a finite-capacitance wall. The cylindrical adapters derive capacity and area
 conversion from caller-supplied geometry/material properties; the two-node option additionally
 resolves one conservative radial temperature gradient. The opt-in internal smooth-tube and ambient
-forced-crossflow or natural-convection correlations predict bounded films from explicit properties;
+forced-crossflow, natural-convection or assisting/transverse mixed-convection correlations predict
+bounded films from explicit properties;
 other paths retain
 prescribed coefficients. The two-node wall can add exact diffuse-gray exchange to large isothermal
 surroundings with explicit emissivity, view-factor-one scope, live coefficient/flux provenance and
 the same conservative refinement ledger. No boundary predicts material properties, external
-temperature, mixed convection, participating-media or spectral radiation, shielding, solar load,
+temperature, opposing-flow or orientation-general mixed convection, participating-media or spectral radiation,
 insulation, fire, soil/seawater transfer, higher-order radial conduction,
 vessel nozzle loss, internal vessel waves, phase separation, wall elasticity, a second rupture end,
 non-equilibrium multiphase transport, solids, or qualification. The vessel and every pipe cell must
@@ -729,6 +754,7 @@ flow physics and experimental qualification remain separate work in
 The numerical limit of the selected release model still applies. No facility qualification
 or independent safety/domain review is implied.
 \n### Receiving-pressure event provenance\n\n`inventoryPressureEquilibrationEvent` records whether the last successful transient call landed on the no-flow boundary. `inventoryReleaseDurationS` is the physical discharge duration within that caller timestep. Event trials use the same EOS, component removal and enthalpy balance as ordinary substeps; failed event location commits no state.\n
+
 
 
 

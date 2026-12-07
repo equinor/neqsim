@@ -94,6 +94,14 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
         101325.0, 0.01, 0.005, boundary, cells, cfl);
   }
 
+  private static RealGasPipeDecompression predictiveMixedConvectionWallPipe(int cells, double cfl) {
+    RealGasPipeDecompression.WallThermalBoundary boundary = RealGasPipeDecompression.WallThermalBoundary
+        .cylindricalTwoNodeWallWithPredictiveGasAndMixedConvection(0.005, 0.001, 7850.0, 500.0, 45.0, 1.177, 5.0,
+            1.846e-5, 0.0263, 1007.0, 1.0 / 300.0, 300.0, 330.0, 300.0);
+    return new RealGasPipeDecompression("real-predictive-mixed-convection-linepack", gas(20.0), 4.0, 0.005, 1.0,
+        101325.0, 0.01, 0.005, boundary, cells, cfl);
+  }
+
   private static RealGasPipeDecompression diffuseGrayRadiationWallPipe(int cells, double cfl) {
     RealGasPipeDecompression.WallThermalBoundary boundary = RealGasPipeDecompression.WallThermalBoundary
         .cylindricalTwoNodeWallWithPredictiveGasAndNaturalConvection(0.005, 0.001, 7850.0, 500.0, 45.0, 1.177, 1.846e-5,
@@ -786,6 +794,78 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
       assertTrue(provenance.get("pipeAmbientNaturalConvectionRayleighMax").getAsDouble() <= 1.0e12);
       assertTrue(provenance.get("pipeAmbientNaturalConvectionCoefficientMinWPerM2K").getAsDouble() > 0.0);
       write("source-term-contract-fixtures", "real-gas-predictive-natural-convection-pipe-" + useModel + ".json",
+          frame.toJson());
+    }
+  }
+
+  @Test
+  void predictiveMixedConvectionClosesAlgebraEnergyAndRefinement() throws Exception {
+    RealGasPipeDecompression algebra = predictiveMixedConvectionWallPipe(8, 0.30);
+    assertTrue(algebra.hasPredictiveAmbientCrossflowFilm());
+    assertTrue(algebra.hasPredictiveAmbientNaturalConvectionFilm());
+    assertTrue(algebra.hasPredictiveAmbientMixedConvectionFilm());
+    double forcedCoefficient = algebra.getAmbientCrossflowCoefficientWPerM2K();
+    double naturalCoefficient = algebra.getAmbientNaturalConvectionCoefficientProfileWPerM2K()[0];
+    double expectedMixedCoefficient = Math.cbrt(forcedCoefficient * forcedCoefficient * forcedCoefficient
+        + naturalCoefficient * naturalCoefficient * naturalCoefficient);
+    assertEquals(expectedMixedCoefficient, algebra.getAmbientMixedConvectionCoefficientProfileWPerM2K()[0], 1.0e-12);
+
+    double[] cfls = new double[] {0.45, 0.30, 0.20};
+    double[] environmentHeat = new double[cfls.length];
+    StringBuilder receipt = new StringBuilder(
+        "cfl,environment_heat_J,ambient_mixed_film_min_W_per_m2_K,ambient_mixed_film_max_W_per_m2_K,energy_residual_J\n");
+    for (int i = 0; i < cfls.length; i++) {
+      RealGasPipeDecompression pipe = predictiveMixedConvectionWallPipe(12, cfls[i]);
+      pipe.runTransient(0.02, UUID.randomUUID());
+      environmentHeat[i] = pipe.getCumulativeHeatTransferJ();
+      double[] coefficients = pipe.getAmbientMixedConvectionCoefficientProfileWPerM2K();
+      double minCoefficient = Double.POSITIVE_INFINITY;
+      double maxCoefficient = 0.0;
+      for (double coefficient : coefficients) {
+        assertTrue(Double.isFinite(coefficient) && coefficient > forcedCoefficient);
+        minCoefficient = Math.min(minCoefficient, coefficient);
+        maxCoefficient = Math.max(maxCoefficient, coefficient);
+      }
+      double residual = pipe.getRemainingEnergyJ() + pipe.getReleasedEnergyJ() - pipe.getInitialEnergyJ()
+          - pipe.getCumulativeHeatTransferJ();
+      assertEquals(0.0, residual, Math.abs(pipe.getInitialEnergyJ()) * 3.0e-10);
+      receipt.append(cfls[i]).append(',').append(environmentHeat[i]).append(',').append(minCoefficient).append(',')
+          .append(maxCoefficient).append(',').append(residual).append('\n');
+    }
+    assertTrue(Math.abs(environmentHeat[2] - environmentHeat[1]) <= Math.abs(environmentHeat[1] - environmentHeat[0]),
+        receipt.toString());
+    write("source-term-benchmarks", "real-gas-pipe-predictive-mixed-convection-cfl-refinement.csv", receipt.toString());
+  }
+
+  @Test
+  void predictiveMixedConvectionFramesAreSchemaValidForBothProcessContainers() throws Exception {
+    for (boolean useModel : new boolean[] {false, true}) {
+      RealGasPipeDecompression pipe = predictiveMixedConvectionWallPipe(8, 0.30);
+      ProcessSystem process = new ProcessSystem();
+      process.add(pipe);
+      SourceTermSession session;
+      if (useModel) {
+        ProcessModel model = new ProcessModel();
+        model.add("pipeline", process);
+        session = new SourceTermSession("real-predictive-mixed-convection-linepack", model);
+        session.addInventorySource("rupture", "pipeline", "real-predictive-mixed-convection-linepack");
+      } else {
+        session = new SourceTermSession("real-predictive-mixed-convection-linepack", process);
+        session.addInventorySource("rupture", "real-predictive-mixed-convection-linepack");
+      }
+      session.runSteadyState();
+      SourceTermFrame frame = session.step(0.01).get(0);
+      SourceTermFrame.verifyEnvelope(frame.toJson());
+      JsonObject provenance = JsonParser.parseString(frame.toJson()).getAsJsonObject().getAsJsonObject("provenance");
+      assertEquals("CYLINDRICAL_TWO_NODE_MATERIAL_WALL_PREDICTIVE_INTERNAL_AND_AMBIENT_MIXED_CONVECTION_FILMS",
+          provenance.get("pipeHeatTransferBoundary").getAsString());
+      assertEquals("PREDICTED_LOCAL_FIXED_PROPERTY_AMBIENT_ASSISTING_OR_TRANSVERSE_MIXED_CONVECTION_OUTER_AREA",
+          provenance.get("pipeEnvironmentHeatTransferCoefficientMode").getAsString());
+      assertEquals("CHURCHILL_USAGI_POSITIVE_CUBE_SUM_FORCED_AND_NATURAL_1972",
+          provenance.get("pipeAmbientMixedConvectionCombination").getAsString());
+      assertEquals(3.0, provenance.get("pipeAmbientMixedConvectionExponent").getAsDouble(), 0.0);
+      assertTrue(provenance.get("pipeAmbientMixedConvectionCoefficientMinWPerM2K").getAsDouble() > 0.0);
+      write("source-term-contract-fixtures", "real-gas-predictive-mixed-convection-pipe-" + useModel + ".json",
           frame.toJson());
     }
   }
