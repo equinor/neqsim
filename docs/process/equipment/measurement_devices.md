@@ -761,17 +761,19 @@ Base class for stream-based measurement devices.
 
 ## Physical-step sample and hold
 
-`PressureTransmitter`, `DifferentialPressureTransmitter`, `TemperatureTransmitter`,
+`PressureTransmitter`, `DifferentialPressureTransmitter`, `TemperatureTransmitter`, `CompositionAnalyzer`,
 `VolumeFlowTransmitter` and the total-vessel-level `LevelTransmitter` support an additive physical-step sampling mode
 that is disabled by default. When explicitly enabled and registered with a `ProcessSystem`, each advances its fault,
 noise, first-order filter and discrete-delay state once per physical-step UUID using the actual timestep. Controllers,
 history and alarm evaluation reuse the same held sample. This removes read-count dependence from qualified transient
 studies while preserving legacy direct-read behaviour for existing models and all unaudited instrument families.
 
-For temperature and flow loops, configure the transmitter unit before enabling sampling. The held value retains that
-engineering unit and `getTransientSample(String)` performs explicit conversion. Differential pressure retains the
-signed convention `P(high) - P(low)`; negative readings are not clipped. Its held-sample conversion uses pressure
-*difference* scales, so `barg` and `psig` aliases do not add atmospheric offsets.
+For temperature, flow and composition loops, configure the instrument unit before enabling sampling. The held value
+retains that engineering unit and `getTransientSample(String)` performs explicit conversion. Composition samples
+support `mole/mole`, `mol fraction`, `mole fraction`, `mol%`, `mole%` and `ppm`; modifier parameters are in
+the configured unit. Differential pressure retains the signed convention `P(high) - P(low)`; negative readings are
+not clipped. Its held-sample conversion uses pressure *difference* scales, so `barg` and `psig` aliases do not add
+atmospheric offsets.
 
 ```java
 DifferentialPressureTransmitter pdt =
@@ -795,9 +797,13 @@ process binding. Concrete subclasses and external online-signal operation fail t
 define a complete state or external-I/O contract.
 
 Level is the unitless total-liquid fraction returned by a `Separator` or `Tank`; it is not an oil/water interface
-measurement. Differential-pressure sampling uses the two stream pressures available at the physical scan. It does not
-model impulse-line fill, wet/dry legs, manifold equalization, installation elevation, 4–20 mA range mapping or vendor
-accuracy. Those inputs and any proof-test, voting, independence or SIL claim remain outside the numerical contract.
+measurement. Composition sampling reads the declared component at the configured overall, gas or liquid pickup point
+and fails before publishing a new sample when that component or phase is unavailable. It does not infer sample-probe
+or tube inventory, regulator dynamics, sample conditioning, chromatograph cycle time, cross-sensitivity or phase
+carryover from the standalone `AnalyserSampleSystem` screening model. Differential-pressure sampling uses the two
+stream pressures available at the physical scan. It does not model impulse-line fill, wet/dry legs, manifold
+equalization, installation elevation, 4–20 mA range mapping or vendor accuracy. Those inputs and any calibration,
+proof-test, voting, independence or SIL claim remain outside the numerical contract.
 
 The scan occurs after scheduled events and INPUT field values and before equipment/controller execution. A controller
 therefore consumes the start-of-step held value while process inventories advance during that step. Use declared
