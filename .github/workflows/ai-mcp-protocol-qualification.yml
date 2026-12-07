@@ -42,6 +42,10 @@ jobs:
     name: Qualify MCP contracts over packaged MCP
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      CORE_CONTRACT_TEST: neqsim.process.safety.processsafetysystem.ProcessSafetySystemReviewEngineTest
+      AGENTIC_CONTRACT_TESTS: neqsim.mcp.runners.ModelRegistryTest,neqsim.mcp.runners.SessionRunnerTest,neqsim.mcp.runners.SessionRunnerContractTest,neqsim.mcp.runners.StatePersistenceRunnerTest,neqsim.mcp.runners.AutomationLoopRunnerTest,neqsim.mcp.runners.AutomationVariableWriteContractTest,neqsim.mcp.runners.McpRunnerContractTest,neqsim.mcp.runners.VisualizationRunnerTest,neqsim.mcp.runners.PluginRegistryContractTest,neqsim.mcp.runners.GeneralCapabilityRunnerTest,neqsim.mcp.runners.TaskSolverRunnerTest,neqsim.mcp.runners.StreamingRunnerTest,neqsim.mcp.runners.McpPrincipalScopingTest,neqsim.mcp.runners.CompositionRunnerTest,neqsim.mcp.runners.RiskMatrixRunnerTest,neqsim.mcp.runners.LOPARunnerTest,neqsim.mcp.runners.ValidatorTest,neqsim.mcp.runners.EngineeringValidatorTest,neqsim.mcp.runners.ProcessComparisonRunnerTest,neqsim.mcp.runners.OperationalStudyRunnerTest,neqsim.mcp.runners.HazopScenarioRunnerTest,neqsim.mcp.runners.SafetySystemPerformanceRunnerTest,neqsim.mcp.runners.OpenDrainReviewRunnerTest,neqsim.mcp.runners.NorsokS001Clause10ReviewRunnerTest,neqsim.mcp.runners.ReportRunnerTest,neqsim.mcp.runners.SecurityRunnerTest,neqsim.mcp.runners.McpSecurityEnforcementTest,neqsim.mcp.runners.ResponseSizeGuardTest
+      SERVER_CONTRACT_TEST: neqsim.mcp.server.ResponseWireSizeTest
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -63,14 +67,14 @@ jobs:
 
       - name: Install exact core and qualify the core safety contract
         run: |
-          mvn -B -pl :neqsim-core -am install \
-            -Dtest=neqsim.process.safety.processsafetysystem.ProcessSafetySystemReviewEngineTest \
+          mvn -B -pl :neqsim-core -am clean install \
+            -Dtest="$CORE_CONTRACT_TEST" \
             -Djacoco.skip=true -Dmaven.javadoc.skip=true -Dsurefire.failIfNoSpecifiedTests=true -ntp
 
       - name: Install exact MCP library and qualify its Java contracts
         run: |
-          mvn -B -pl :neqsim-agentic install \
-            -Dtest=neqsim.mcp.runners.ModelRegistryTest,neqsim.mcp.runners.SessionRunnerTest,neqsim.mcp.runners.SessionRunnerContractTest,neqsim.mcp.runners.StatePersistenceRunnerTest,neqsim.mcp.runners.AutomationLoopRunnerTest,neqsim.mcp.runners.AutomationVariableWriteContractTest,neqsim.mcp.runners.McpRunnerContractTest,neqsim.mcp.runners.VisualizationRunnerTest,neqsim.mcp.runners.PluginRegistryContractTest,neqsim.mcp.runners.GeneralCapabilityRunnerTest,neqsim.mcp.runners.TaskSolverRunnerTest,neqsim.mcp.runners.StreamingRunnerTest,neqsim.mcp.runners.McpPrincipalScopingTest,neqsim.mcp.runners.CompositionRunnerTest,neqsim.mcp.runners.RiskMatrixRunnerTest,neqsim.mcp.runners.LOPARunnerTest,neqsim.mcp.runners.ValidatorTest,neqsim.mcp.runners.EngineeringValidatorTest,neqsim.mcp.runners.ProcessComparisonRunnerTest,neqsim.mcp.runners.OperationalStudyRunnerTest,neqsim.mcp.runners.HazopScenarioRunnerTest,neqsim.mcp.runners.SafetySystemPerformanceRunnerTest,neqsim.mcp.runners.OpenDrainReviewRunnerTest,neqsim.mcp.runners.NorsokS001Clause10ReviewRunnerTest,neqsim.mcp.runners.ReportRunnerTest,neqsim.mcp.runners.SecurityRunnerTest,neqsim.mcp.runners.McpSecurityEnforcementTest,neqsim.mcp.runners.ResponseSizeGuardTest \
+          mvn -B -pl :neqsim-agentic clean install \
+            -Dtest="$AGENTIC_CONTRACT_TESTS" \
             -Djacoco.skip=true -Dmaven.javadoc.skip=true -Dsurefire.failIfNoSpecifiedTests=true -ntp
 
       - name: Build exact MCP server package
@@ -79,23 +83,33 @@ jobs:
           NEQSIM_VERSION=$(mvn -N help:evaluate -Dexpression=project.version -q -DforceStdout)
           cd neqsim-mcp-server
           mvn -B clean package -Dneqsim.version="$NEQSIM_VERSION" \
-            -Dtest=neqsim.mcp.server.ResponseWireSizeTest -Dsurefire.failIfNoSpecifiedTests=true \
+            -Dtest="$SERVER_CONTRACT_TEST" -Dsurefire.failIfNoSpecifiedTests=true \
             -Dmaven.javadoc.skip=true -ntp
 
-      - name: Require response-size regression evidence from both modules
+      - name: Require evidence for every selected Java contract
         run: |
           python - <<'PY'
+          import os
           import xml.etree.ElementTree as ET
           from pathlib import Path
 
-          for path, minimum in (
-              ("neqsim-agentic/target/surefire-reports/TEST-neqsim.mcp.runners.ResponseSizeGuardTest.xml", 5),
-              ("neqsim-mcp-server/target/surefire-reports/TEST-neqsim.mcp.server.ResponseWireSizeTest.xml", 3),
-          ):
-              report = ET.parse(Path(path)).getroot()
-              assert int(report.attrib["tests"]) >= minimum, path
-              for field in ("failures", "errors", "skipped"):
-                  assert int(report.attrib[field]) == 0, (path, field)
+          groups = (
+              ("target/surefire-reports", os.environ["CORE_CONTRACT_TEST"]),
+              ("neqsim-agentic/target/surefire-reports", os.environ["AGENTIC_CONTRACT_TESTS"]),
+              ("neqsim-mcp-server/target/surefire-reports", os.environ["SERVER_CONTRACT_TEST"]),
+          )
+          minima = {
+              "neqsim.process.safety.processsafetysystem.ProcessSafetySystemReviewEngineTest": 4,
+              "neqsim.mcp.runners.ResponseSizeGuardTest": 5,
+              "neqsim.mcp.server.ResponseWireSizeTest": 3,
+          }
+          for directory, selection in groups:
+              for name in selection.split(","):
+                  path = Path(directory) / f"TEST-{name}.xml"
+                  report = ET.parse(path).getroot()
+                  assert int(report.attrib["tests"]) >= minima.get(name, 1), path
+                  for field in ("failures", "errors", "skipped"):
+                      assert int(report.attrib[field]) == 0, (path, field)
           PY
 
       - name: Verify MCP artifact version contract
