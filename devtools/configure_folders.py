@@ -57,9 +57,13 @@ def configure_folders(
     if isinstance(old_base_value, str) and old_base_value.strip():
         old_base = new_task.resolve_base_folder(old_base_value)
         proposed_base = old_base
+        profile = {}
     else:
-        old_base = None
-        proposed_base = new_task.default_base_folder()
+        from setup_profiles import profile_defaults
+
+        profile = profile_defaults()
+        old_base = new_task.resolve_base_folder()
+        proposed_base = old_base
 
     output_fn("Choose where NeqSim task and source-document data will be stored.")
     output_fn("Press Enter to accept each proposed folder, or enter a different path.")
@@ -72,6 +76,10 @@ def configure_folders(
     document_proposal = _proposed_child(
         settings, "document_root", "docs", old_base, base_folder
     )
+    if not settings.get("task_root") and "task_root" in profile:
+        task_proposal = profile["task_root"]
+    if not settings.get("document_root") and "document_root" in profile:
+        document_proposal = profile["document_root"]
     task_root = _ask_path("Tasks folder", task_proposal, input_fn)
     document_root = _ask_path("Docs folder", document_proposal, input_fn)
 

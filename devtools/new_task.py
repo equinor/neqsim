@@ -36,7 +36,8 @@ Usage:
     neqsim new-task --reset-document-root
 
 Destination precedence: --task-root, NEQSIM_TASK_ROOT, saved task root,
-saved base folder `tasks/`, installed setup profile, then the unsaved
+saved base folder `tasks/`, installed setup profile root or profile base
+`tasks/`, then the unsaved
 <user-home>/neqsim-agentic-ai/tasks/ default. Settings:
 <user-home>/.neqsim/task_defaults.json.
 The short top-level equivalents are `neqsim --set-task-root PATH`,
@@ -52,7 +53,8 @@ PATH`, `neqsim --show-report-template`, and `neqsim --reset-report-template`.
 
 The document root is the folder agents read source documents from, including
 every subfolder. It resolves as: explicit path, NEQSIM_DOCUMENT_ROOT, the
-saved `document_root` setting, saved base `docs/`, installed setup profile, then
+saved `document_root` setting, saved base `docs/`, installed setup profile
+root or profile base `docs/`, then
 the unsaved `<user-home>/neqsim-agentic-ai/docs/` default. The short top-level equivalents are
 `neqsim --set-document-root PATH`, `neqsim --show-document-root`,
 `neqsim --reset-document-root`, and `neqsim documents [PATTERN]` to search it.
@@ -109,10 +111,14 @@ def default_base_folder():
 
 
 def resolve_base_folder(base_folder=None):
-    """Resolve an explicit, saved, or conventional shared base folder."""
+    """Resolve explicit, saved, profile, or conventional shared base folder."""
     selected = base_folder
     if not selected:
         selected = read_task_defaults().get("base_folder")
+    if selected is None:
+        from setup_profiles import profile_defaults
+
+        selected = profile_defaults().get("base_folder")
     if selected is None:
         selected = default_base_folder()
     if not isinstance(selected, str) or not selected.strip():
@@ -124,6 +130,7 @@ def default_task_solve_dir(project_root=None):
     """Return the task root, preferring explicit setup-profile defaults.
 
     An explicitly supplied project root retains the legacy checkout behavior.
+    A profile's ``task_root`` takes precedence over its ``base_folder``.
 
     @param project_root optional legacy checkout or installation root
     @return the selected or conventional task root
@@ -144,7 +151,10 @@ def default_task_solve_dir(project_root=None):
 
 
 def default_document_root():
-    """Return the document root from saved base, profile, or home default."""
+    """Return the document root from saved base, profile, or home default.
+
+    A profile's ``document_root`` takes precedence over its ``base_folder``.
+    """
     settings = read_task_defaults()
     if settings.get("base_folder"):
         return os.path.join(resolve_base_folder(), "docs")
@@ -455,10 +465,11 @@ def resolve_document_root(document_root=None):
 
     The document root is the folder agents read source documents from, and every
     subfolder below it is in scope. An installed setup profile supplies a
-    default when no base folder or explicit root is configured. The conventional
+    default when no base folder or explicit root is configured. A profile
+    document root takes precedence over a profile base folder. The conventional
     base-folder default is returned even before its directory exists; it is not
-    created or persisted by this resolver. An explicitly configured but missing
-    folder raises.
+    created or persisted by this resolver. An explicitly configured but
+    missing folder raises.
 
     Parameters
     ----------

@@ -6,7 +6,7 @@ from importlib.metadata import entry_points
 from pathlib import Path
 
 PROFILE_GROUP = "neqsim.setup_profiles"
-PROFILE_KEYS = frozenset({"task_root", "document_root"})
+PROFILE_KEYS = frozenset({"base_folder", "task_root", "document_root"})
 
 
 def profile_defaults():
@@ -14,6 +14,8 @@ def profile_defaults():
 
     Providers are zero-argument callables returning a mapping of supported
     setting names to absolute paths. An empty mapping means not applicable.
+    ``base_folder`` supplies the shared parent for tasks and documents unless a
+    more-specific profile root is provided.
     """
     defaults = {}
     owners = {}

@@ -146,9 +146,11 @@ For new tasks, resolve the parent folder with `neqsim --show-task-root`.
 The default base folder is `<user-home>/neqsim-agentic-ai`, with task folders
 in `tasks/` and source documents in `docs/`. This conventional default is
 derived and not saved. Precedence: explicit `--task-root PATH`,
-`NEQSIM_TASK_ROOT`, saved task-root override, saved base `tasks/`, installed
-setup profile, then the unsaved conventional default. Choose a base explicitly
-with `neqsim --set-base-folder "PATH"`; this creates `tasks/` and `docs/` and
+`NEQSIM_TASK_ROOT`, saved task-root override, saved base `tasks/`, an installed
+setup profile's `task_root` or `base_folder/tasks/`, then the unsaved
+conventional default. A profile's `task_root` is more specific than its
+`base_folder`. Choose a base explicitly with `neqsim --set-base-folder "PATH"`;
+this creates `tasks/` and `docs/` and
 saves only the chosen path. `neqsim --reset-base-folder` clears the base and
 task/document-root overrides while preserving the report-template setting and
 existing folders. `neqsim --set-task-root "PATH"` (or `cwd`) and
@@ -174,8 +176,10 @@ source library for every task.
 `neqsim --reset-document-root`, and `neqsim documents [PATTERN]` search it
 recursively (the dash-less spelling and an unquoted path with spaces both work).
 Precedence: explicit path > `NEQSIM_DOCUMENT_ROOT` > saved document-root
-override > saved base `docs/` > installed setup profile > unsaved conventional
-default. Each new task records the resolved value as `inputs.document_root` in
+override > saved base `docs/` > an installed setup profile's `document_root`
+or `base_folder/docs/` > unsaved conventional default. A profile's
+`document_root` is more specific than its `base_folder`. Each new task records
+the resolved value as `inputs.document_root` in
 its `study_config.yaml`, and
 lists the library's files in
 `step1_scope_and_research/references/document_root_index.md`, so a resumed task
@@ -2253,7 +2257,8 @@ See `AGENTS.md` "Jupyter Notebook Creation Guidelines" section for common class 
 The default base is `<user-home>/neqsim-agentic-ai`, with task folders in
 `tasks/` and source documents in `docs/`; the conventional path is not saved.
 Resolution is explicit `--task-root PATH` > `NEQSIM_TASK_ROOT` > saved task-root
-override > saved base `tasks/` > installed setup profile > conventional default.
+override > saved base `tasks/` > an installed setup profile's `task_root` or
+`base_folder/tasks/` > conventional default.
 Choose a base with `neqsim --set-base-folder "PATH"`; `neqsim --reset-base-folder`
 removes it and the saved task/document-root overrides, preserving report-template
 settings and existing folders. `neqsim --set-task-root "PATH"` (or `cwd`) and
@@ -2273,8 +2278,9 @@ If no local library is available, proceed with user-supplied documents and log
 missing evidence as a data gap; the conventional default directory is not
 created automatically.
 Precedence: explicit path > `NEQSIM_DOCUMENT_ROOT` > saved document-root
-override > saved base `docs/` > installed setup profile > conventional
-default. Every new task records the resolved value as `inputs.document_root` in
+override > saved base `docs/` > an installed setup profile's `document_root`
+or `base_folder/docs/` > conventional default. Every new task records the
+resolved value as `inputs.document_root` in
 its `study_config.yaml` and lists the library's files in
 `step1_scope_and_research/references/document_root_index.md`, so a resumed task
 and every child agent see what is available without running the CLI (refresh it

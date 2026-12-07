@@ -1046,11 +1046,13 @@ def check_task_root():
     else:
         from setup_profiles import profile_defaults
 
-        source = (
-            "from installed setup profile"
-            if "task_root" in profile_defaults()
-            else "default base folder (not saved)"
-        )
+        profile = profile_defaults()
+        if "task_root" in profile:
+            source = "from installed setup profile"
+        elif "base_folder" in profile:
+            source = "under the installed setup profile base folder"
+        else:
+            source = "default base folder (not saved)"
     _check(
         "New tasks are created in",
         True,
@@ -1123,11 +1125,13 @@ def check_document_root():
     else:
         from setup_profiles import profile_defaults
 
-        source = (
-            "from installed setup profile"
-            if "document_root" in profile_defaults()
-            else "default base folder (not saved)"
-        )
+        profile = profile_defaults()
+        if "document_root" in profile:
+            source = "from installed setup profile"
+        elif "base_folder" in profile:
+            source = "under the installed setup profile base folder"
+        else:
+            source = "default base folder (not saved)"
     _check(
         "Documents are read from",
         True,

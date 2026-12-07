@@ -4,6 +4,7 @@ import json
 import os
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import new_task
 import pytest
@@ -91,6 +92,21 @@ def test_doctor_reports_root_source(tmp_path, monkeypatch):
     neqsim_doctor.check_document_root()
     assert "default base folder (not saved)" in checks[-1][2]
 
+    base = tmp_path / "profile-base"
+    provider = SimpleNamespace(
+        name="site",
+        value="site:defaults",
+        load=lambda: lambda: {"base_folder": str(base)},
+    )
+    monkeypatch.setattr(setup_profiles, "entry_points", lambda **kwargs: [provider])
+    neqsim_doctor.check_task_root()
+    assert str(base / "tasks") in checks[-1][2]
+    assert "installed setup profile base folder" in checks[-1][2]
+    neqsim_doctor.check_document_root()
+    assert str(base / "docs") in checks[-1][2]
+    assert "installed setup profile base folder" in checks[-1][2]
+
+    monkeypatch.setattr(setup_profiles, "entry_points", lambda **kwargs: [])
     new_task.save_default_task_root(str(tmp_path / "saved-tasks"))
     new_task.save_default_document_root(str(tmp_path / "saved-docs"))
     neqsim_doctor.check_task_root()
