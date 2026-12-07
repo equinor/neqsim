@@ -186,6 +186,15 @@ discovery surface most agents use first. Use `getCapabilities`, `getExample`, an
 or the same value encoded as a JSON string. Send the object directly; the server re-encodes it
 before the tool runs, so both forms give identical results.
 
+**Client hints.** The `initialize` response carries server `instructions` that state the
+discovery, validation and run workflow once, so the model does not have to infer it from 71
+tool descriptions. Every tool also declares MCP annotations: a `title`, `openWorldHint: false`,
+and `readOnlyHint: true` for calculation and discovery tools, so clients can run them without a
+confirmation prompt. Tools that change server state (`manageModel`, `manageSession`,
+`manageState`, `manageSecurity`, `manageIndustrialProfile`, `manageValidationProfile`,
+`runPlugin`, `streamSimulation`, `saveSimulationState`) are not read-only, and the `manage*`
+tools are marked `destructiveHint: true` because some of their actions delete or revoke.
+
 ### 1. `runFlash` — Thermodynamic Flash Calculation
 
 Computes phase equilibrium for a fluid mixture. Returns per-phase densities, viscosities,
