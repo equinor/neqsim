@@ -1252,6 +1252,7 @@ def lookup_skill_python(query):
             and manifest["name"] == owner
             and manifest["version"] == data["version"]
             and not busy
+            and not worker_is_active(path.parent.parent / "pip.lock")
             and entry["status"] == "ready"
             and python
             and name in packages
