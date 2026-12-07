@@ -68,6 +68,7 @@ def isolated_doctor(tmp_path, monkeypatch):
     """Keep the JAR check real while isolating unrelated host diagnostics."""
     monkeypatch.setattr(doctor, "PROJECT_ROOT", str(tmp_path))
     monkeypatch.setattr(doctor, "_results", [])
+    monkeypatch.setattr(doctor, "check_plugin_snapshots", lambda: None)
     for name in (
         "check_java",
         "check_maven",
@@ -244,6 +245,108 @@ def test_verbose_doctor_reports_settings_and_allowlisted_environment(
     assert "do-not-print" not in output
     assert "also-do-not-print" not in output
     assert "project_root" not in output
+
+
+@pytest.mark.ci
+def test_plugin_snapshot_check_compares_installed_versions_with_marketplace(
+    monkeypatch, tmp_path, capsys
+):
+    """Installed plugin manifests are compared without changing the snapshots."""
+    import base64
+    import json
+
+    import discovery_registry
+
+    plugin_root = tmp_path / "home" / ".vscode" / "agent-plugins"
+    monkeypatch.delenv("NEQSIM_AGENT_PLUGINS_HOME", raising=False)
+    monkeypatch.setattr(discovery_registry, "plugin_bases", lambda: [plugin_root])
+    manifests = {
+        "neqsim": "1.2.0",
+        "neqsim-community": "1.5.1",
+        "neqsim-enterprise": "1.13.4",
+    }
+    for name, version in manifests.items():
+        plugin_dir = (
+            plugin_root
+            / "github.com"
+            / "equinor"
+            / "neqsim-copilot-plugin"
+            / name
+        )
+        plugin_dir.mkdir(parents=True)
+        (plugin_dir / "plugin.json").write_text(
+            json.dumps({"name": name, "version": version}), encoding="utf-8"
+        )
+
+    marketplace = {
+        "plugins": [
+            {"name": "neqsim", "version": "1.2.1"},
+            {"name": "neqsim-community", "version": "1.5.1"},
+        ]
+    }
+    calls = []
+
+    def run_gh(command, **kwargs):
+        calls.append((command, kwargs))
+        encoded = base64.b64encode(json.dumps(marketplace).encode("utf-8")).decode(
+            "ascii"
+        )
+        return subprocess.CompletedProcess(
+            command,
+            0,
+            encoded[:20] + "\n" + encoded[20:],
+            "",
+        )
+
+    monkeypatch.setattr(doctor.subprocess, "run", run_gh)
+    doctor.check_plugin_snapshots()
+
+    output = capsys.readouterr().out
+    assert "VS Code marketplace plugin snapshot" in output
+    assert "neqsim: update available (Marketplace 1.2.1)" in output
+    assert "neqsim-community: up-to-date (Marketplace 1.5.1)" in output
+    assert (
+        "neqsim-enterprise: comparison unavailable "
+        "(plugin is not listed in Marketplace)"
+    ) in output
+    assert len(calls) == 1
+    assert calls[0][0] == [
+        "gh",
+        "api",
+        doctor.MARKETPLACE_API_ENDPOINT,
+        "--jq",
+        ".content",
+    ]
+    assert calls[0][1]["timeout"] == 10
+    assert calls[0][1]["env"]["GH_PROMPT_DISABLED"] == "1"
+
+
+@pytest.mark.ci
+def test_plugin_snapshot_check_reports_unavailable_when_marketplace_is_offline(
+    monkeypatch, tmp_path, capsys
+):
+    """An offline Marketplace lookup is explicit and does not imply currency."""
+    import json
+
+    plugin_root = tmp_path / "plugins"
+    plugin_dir = plugin_root / "neqsim"
+    plugin_dir.mkdir(parents=True)
+    (plugin_dir / "plugin.json").write_text(
+        json.dumps({"name": "neqsim", "version": "1.2.0"}), encoding="utf-8"
+    )
+    monkeypatch.setenv("NEQSIM_AGENT_PLUGINS_HOME", str(plugin_root))
+
+    def fail_offline(command, **_kwargs):
+        assert command[0] == "gh"
+        return subprocess.CompletedProcess(command, 1, "", "could not resolve host")
+
+    monkeypatch.setattr(doctor.subprocess, "run", fail_offline)
+    doctor.check_plugin_snapshots()
+
+    output = capsys.readouterr().out
+    assert "neqsim: Marketplace comparison unavailable" in output
+    assert "could not resolve host" in output
+    assert "up-to-date" not in output
 
 
 def test_normal_doctor_does_not_print_verbose_details(isolated_doctor, capsys):

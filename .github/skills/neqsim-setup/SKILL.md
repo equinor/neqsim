@@ -12,7 +12,10 @@ last_verified: "2026-12-07"
   document root, report template, and `neqsim doctor` results without changing
   setup.
 - `/neqsim-setup --check --verbose` does the same with
-  `neqsim doctor --verbose`. `--verbose` alone adds diagnostic detail to the
+  `neqsim doctor --verbose`, including versions of detected NeqSim plugin
+  snapshots and a read-only comparison with Marketplace metadata when reachable.
+  An unavailable comparison is reported explicitly; it does not imply the
+  installed plugin is current. `--verbose` alone adds diagnostic detail to the
   normal interactive setup.
 
 For `--check`, run the CLI discovery in section 0, the four `--show-*`
