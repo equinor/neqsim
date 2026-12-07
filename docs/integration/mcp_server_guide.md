@@ -176,10 +176,15 @@ npx @modelcontextprotocol/inspector java -jar target/neqsim-mcp-server-1.0.0-SNA
 
 ## MCP Tools Reference
 
-The server exposes 63 tools via the Model Context Protocol. The tools are organized by
+The server exposes 71 tools via the Model Context Protocol. The tools are organized by
 governance tier in the server README; this guide highlights the common entry points and
 discovery surface most agents use first. Use `getCapabilities`, `getExample`, and
 `getSchema` to discover the full tool set.
+
+**Structured arguments.** Parameters documented as JSON (`components`, `processJson`,
+`inputJson`, `pvtJson` and the other `...Json` arguments) accept either a JSON object or array,
+or the same value encoded as a JSON string. Send the object directly; the server re-encodes it
+before the tool runs, so both forms give identical results.
 
 ### 1. `runFlash` — Thermodynamic Flash Calculation
 
@@ -190,7 +195,7 @@ thermal conductivities, heat capacities, compressibility factors, and compositio
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `components` | JSON string | Yes | Component-to-mole-fraction map |
+| `components` | JSON object (or the same object encoded as a string) | Yes | Component-to-mole-fraction map |
 | `temperature` | number | Yes | Temperature value |
 | `temperatureUnit` | string | Yes | `C`, `K`, or `F` |
 | `pressure` | number | Yes | Pressure value |
@@ -210,7 +215,7 @@ thermal conductivities, heat capacities, compressibility factors, and compositio
   "params": {
     "name": "runFlash",
     "arguments": {
-      "components": "{\"methane\": 0.85, \"ethane\": 0.10, \"propane\": 0.05}",
+      "components": {"methane": 0.85, "ethane": 0.10, "propane": 0.05},
       "temperature": 25.0,
       "temperatureUnit": "C",
       "pressure": 50.0,

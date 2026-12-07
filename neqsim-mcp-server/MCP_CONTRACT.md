@@ -269,8 +269,9 @@ codes where a machine-readable code is available:
 - New tools may be added at any time.
 - New optional fields may be added to existing tool inputs and outputs.
 - Accepted input forms may be **widened** (as in v1.8, where every tool taking a
-  process definition also began accepting a `modelId`). Previously valid input
-  stays valid.
+  process definition also began accepting a `modelId`, and v1.9, where every
+  argument documented as JSON text also accepts a JSON object or array).
+  Previously valid input stays valid.
 - Warning messages (human-readable text) may be reworded.
 - Experimental tools may be promoted to stable or removed.
 - Default EOS model may change between major versions (currently SRK).
@@ -298,6 +299,7 @@ of the server version.
 | 1.6 | 1.6.0+ | Admin-gated profile changes, one-shot approvals, state sandboxing, SQL hardening |
 | 1.7 | 1.7.0+ | Bounded optimization decision space (`getAdjustableParameters`, `runProcessLoop`) |
 | 1.8 | 1.8.0+ | Model handles (`manageModel`), transport-resolved caller identity, principal-scoped state, bounded execution limits |
+| 1.9 | 1.9.0+ | Arguments documented as JSON text (`components`, `processJson`, `...Json`) also accept a JSON object or array |
 
 ---
 

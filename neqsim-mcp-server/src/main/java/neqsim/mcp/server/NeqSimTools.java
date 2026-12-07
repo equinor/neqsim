@@ -7,6 +7,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.quarkiverse.mcp.server.Tool;
 import io.quarkiverse.mcp.server.ToolArg;
+import io.quarkiverse.mcp.server.ToolGuardrails;
 import jakarta.enterprise.context.ApplicationScoped;
 import neqsim.mcp.catalog.ExampleCatalog;
 import neqsim.mcp.catalog.SchemaCatalog;
@@ -115,6 +116,7 @@ public class NeqSimTools {
    * @param flashType type of flash calculation
    * @return JSON string with phase equilibrium results
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run a thermodynamic flash calculation on a fluid mixture. "
       + "Computes phase equilibrium, densities, viscosities, heat capacities, "
       + "and component compositions for each phase present. "
@@ -173,6 +175,7 @@ public class NeqSimTools {
    * @param processJson complete process definition as JSON
    * @return JSON string with simulation results
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run a process simulation from a JSON definition. "
       + "Build flowsheets with streams, separators, compressors, heat exchangers, "
       + "valves, mixers with plural inlets, splitters, recycle loops, distillation columns, "
@@ -211,6 +214,7 @@ public class NeqSimTools {
    * @param inputJson the JSON string to validate
    * @return JSON string with validation results
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Validate a tool input before running it. Flash and process JSON are auto-detected and "
       + "checked for component names, T/P ranges, EOS compatibility, unresolved inlet references and equipment "
       + "parameters placed outside 'properties'. Any other tool input is validated against its catalog schema by "
@@ -239,6 +243,7 @@ public class NeqSimTools {
    * @param query search term for component lookup
    * @return JSON string with matching components
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Search the NeqSim thermodynamic component database by name. "
       + "Returns matching component names for use in flash calculations and process simulations. "
       + "Supports partial matching (e.g. 'meth' finds 'methane', 'methanol').")
@@ -266,6 +271,7 @@ public class NeqSimTools {
    * @param name the example name
    * @return JSON example string
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Get an example JSON template for NeqSim tools. "
       + "Categories: flash (tp-simple-gas, tp-two-phase, dew-point-t, "
       + "bubble-point-p, cpa-with-water), process (simple-separation, "
@@ -305,6 +311,7 @@ public class NeqSimTools {
    * @param schemaType input or output
    * @return JSON schema string
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Get the JSON schema for a NeqSim tool's input or output format. Tool names are snake_case "
       + "(runRelief -> run_relief). For run_process, the input schema is the authoritative discoverable grammar for "
       + "ProcessSystem and ProcessModel JSON, including equipment types, inlet/inlets wiring, "
@@ -341,6 +348,7 @@ public class NeqSimTools {
    * @param processJson complete process definition as JSON
    * @return JSON string with list of unit names and equipment types
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run a process simulation and list all addressable equipment units. "
       + "Returns unit names and types for use with listUnitVariables, "
       + "getSimulationVariable, and setSimulationVariable tools.")
@@ -368,6 +376,7 @@ public class NeqSimTools {
    * @param unitName the equipment unit name to query
    * @return JSON string with list of variables and their metadata
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run a process simulation and list all variables for a specific "
       + "equipment unit. Each variable has an address (for reading/writing), type "
       + "(INPUT = writable, OUTPUT = read-only), default unit, and description. "
@@ -399,6 +408,7 @@ public class NeqSimTools {
    * @param unit desired unit of measurement
    * @return JSON string with the variable value
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run a process simulation and read a specific variable value "
       + "using dot-notation addressing. Example addresses: "
       + "'HP Sep.gasOutStream.temperature', 'Compressor.power', "
@@ -434,6 +444,7 @@ public class NeqSimTools {
    * @param unit unit of the value
    * @return JSON string with updated simulation results
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run a process, modify an INPUT variable, re-run, and return "
       + "updated results. Use this for sensitivity analysis or optimization. "
       + "Only INPUT-type variables can be modified (use listUnitVariables to check). "
@@ -467,6 +478,7 @@ public class NeqSimTools {
    * @param stateVersion version string
    * @return JSON string with the serialized state
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run a process simulation and save its complete state as a "
       + "JSON lifecycle snapshot. Use for reproducibility, version tracking, "
       + "and comparing design iterations. The returned state can be passed to "
@@ -497,6 +509,7 @@ public class NeqSimTools {
    * @param stateJson2 second state JSON from saveSimulationState
    * @return JSON string with differences between the two states
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Compare two simulation state snapshots and return the differences. "
       + "Shows modified parameters, added/removed equipment, and changed stream conditions. "
       + "Use after saveSimulationState to track design changes between iterations.")
@@ -528,6 +541,7 @@ public class NeqSimTools {
    * @param operation the operation that failed
    * @return JSON diagnostic result with suggestions
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Diagnose a failed automation operation and get suggestions for fixing it. "
       + "Call this when getSimulationVariable or setSimulationVariable returns an error. "
       + "Returns fuzzy name matches, auto-corrections, and actionable remediation hints. "
@@ -559,6 +573,7 @@ public class NeqSimTools {
    * @param processJson process definition as JSON
    * @return JSON learning report
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Get the automation learning report showing operation history statistics, "
       + "success rates, error patterns, learned auto-corrections, and recommendations. "
       + "Use this after multiple automation operations to understand what went wrong "
@@ -585,6 +600,7 @@ public class NeqSimTools {
    * @param operationalJson JSON specification with action and study inputs
    * @return JSON string with operational study results
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run plant-agnostic operational studies from P&ID semantics, plant-data "
       + "tag bindings, NeqSim automation addresses, valve actions, and controller time series. "
       + "Actions: getSchema, validateTagMap, applyFieldData, runScenario, "
@@ -637,6 +653,7 @@ public class NeqSimTools {
    * @param eos equation of state
    * @return JSON property table
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Calculate a table of thermodynamic properties by sweeping temperature "
       + "or pressure over a range. Returns density, viscosity, Cp, Z-factor, enthalpy, "
       + "and more at each point. This is the 'quick engineering answer' tool — no process "
@@ -708,6 +725,7 @@ public class NeqSimTools {
    * @param eos equation of state
    * @return JSON with phase envelope data
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Calculate the PT phase envelope (bubble/dew point curves) for a "
       + "fluid mixture. Returns pressure-temperature points along the phase boundary, "
       + "plus cricondenbar and cricondentherm if available. Essential for flow assurance "
@@ -739,6 +757,7 @@ public class NeqSimTools {
    *
    * @return JSON capabilities manifest
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Discover what NeqSim can calculate. Returns a structured manifest "
       + "of supported thermodynamic models, flash types, equipment types, engineering "
       + "domains, and calculation modes. Call this first to understand available "
@@ -770,6 +789,7 @@ public class NeqSimTools {
    * @param cases JSON array of case specifications
    * @return JSON string with batch results
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run multiple flash calculations in a single call for sensitivity "
       + "studies and parameter sweeps. Define a base fluid, then provide an array of cases "
       + "each varying temperature, pressure, or composition. Much more efficient than "
@@ -834,6 +854,7 @@ public class NeqSimTools {
    * @param crossValidationJson JSON specification with baseProcess, models, and compareVariables
    * @return JSON with per-model results, deviations, and risk flags
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Cross-validate a process model by running it under multiple equations "
       + "of state (e.g. SRK, PR, CPA, GERG2008) and comparing key output variables. "
       + "Quantifies model-selection risk for UniSim-to-NeqSim conversions or any design "
@@ -865,6 +886,7 @@ public class NeqSimTools {
    * @param studyJson JSON specification with baseProcess, sweeps, and outputs
    * @return JSON with all case results and summary statistics
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run a parametric study by sweeping one or more input variables and "
       + "recording output variables for each case. Supports full-factorial (all combinations) "
       + "and one-at-a-time (vary one while others at midpoint) modes. Ideal for license-free "
@@ -900,6 +922,7 @@ public class NeqSimTools {
    * @param pvtJson JSON specification with fluid, experiment type, and conditions
    * @return JSON with PVT experiment results
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run a PVT laboratory experiment simulation on a fluid. "
       + "Supports: CME (constant mass expansion), CVD (constant volume depletion), "
       + "differentialLiberation, saturationPressure, saturationTemperature, "
@@ -936,6 +959,7 @@ public class NeqSimTools {
    * @param flowAssuranceJson JSON specification with fluid and analysis type
    * @return JSON with flow assurance analysis results
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run a flow assurance analysis on a fluid mixture. "
       + "Supports: hydrateRiskMap (hydrate formation temperatures/pressures), "
       + "waxAppearance (WAT), asphalteneStability (onset pressure), "
@@ -969,6 +993,7 @@ public class NeqSimTools {
    * @param chemistryJson JSON specification with analysis type and parameters
    * @return JSON with chemistry analysis results
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run an open, standards-traceable chemistry/integrity analysis. "
       + "Supports: electrolyteScale (Davies activity-coefficient saturation indices for "
       + "CaCO3/BaSO4/CaSO4/SrSO4), mechanisticCorrosion (NORSOK M-506 + Nesic mass-transfer "
@@ -997,6 +1022,7 @@ public class NeqSimTools {
    * @param materialsReviewJson JSON specification with optional process JSON and material register
    * @return JSON with materials review recommendations and integrity findings
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run a process-wide materials selection, corrosion/degradation, "
       + "and integrity lifetime review. Consumes optional runProcess-style processJson plus "
       + "materialsRegister/items or normalized stidData from technical databases. Evaluates "
@@ -1027,6 +1053,7 @@ public class NeqSimTools {
    * @param openDrainReviewJson JSON specification with open-drain areas or normalized STID data
    * @return JSON with open-drain review findings and provenance
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run an open-drain review against NORSOK S-001 Clause 9. "
       + "Consumes normalized STID/P&ID evidence such as openDrainAreas, drainAreas, "
       + "drainSystems, helideckDrains, temporaryStorageAreas, or stidData. Optional "
@@ -1059,6 +1086,7 @@ public class NeqSimTools {
    *        instrument, and tagreader evidence
    * @return JSON with Clause 10 review findings and provenance
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run a NORSOK S-001 Clause 10 process safety system review. "
       + "Consumes normalized C&E, SRS, PSV list, STID/P&ID, instrument-data, and tagreader "
       + "evidence for PSD valves, PSVs, alarms/actions, response time, logic solver, "
@@ -1097,6 +1125,7 @@ public class NeqSimTools {
    * @param standardJson JSON specification with fluid and standard to apply
    * @return JSON with standard calculation results
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Calculate gas or oil properties per industry standards. "
       + "Supports 22 standards: ISO 6976 (calorific value, Wobbe index), "
       + "ISO 12213 (compressibility), ISO 13443 (energy), ISO 18453 (cricondentherm), "
@@ -1129,12 +1158,13 @@ public class NeqSimTools {
   // ═══════════════════════════════════════════════════════════════════════════
 
   /**
-  * Simulate multiphase pipeline flow using Beggs and Brill or the finite-volume two-fluid solver.
+   * Simulate multiphase pipeline flow using Beggs and Brill or the finite-volume two-fluid solver.
    *
    * @param pipelineJson JSON specification with fluid, pipe geometry, and flow conditions
    * @return JSON with pressure drop, temperature profile, and flow regime
    */
-    @Tool(description = "Simulate multiphase pipeline flow using Beggs & Brill (default) or the "
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
+  @Tool(description = "Simulate multiphase pipeline flow using Beggs & Brill (default) or the "
       + "finite-volume two-fluid solver. Calculates pressure, temperature, liquid holdup, flow regime, "
       + "phase velocities, inventory, erosion margin, and flow-assurance/slug indicators. The two-fluid "
       + "solver accepts nonuniform length, elevation, heat-transfer, and ambient-temperature profiles and "
@@ -1167,6 +1197,7 @@ public class NeqSimTools {
    * @param waterHammerJson JSON specification with fluid, pipe or STID route, tag data, and events
    * @return JSON with surge metrics, pressure envelopes, time series, warnings, and evidence
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run a water-hammer / liquid-hammer screening study for fast valve closure, "
       + "pump trip, or check-valve slam scenarios. Accepts NeqSim fluid composition, pipe geometry, "
       + "STID/E3D route segments, tagreader field data, design pressure, and valve event schedule. "
@@ -1203,6 +1234,7 @@ public class NeqSimTools {
    * @param reservoirJson JSON specification with fluid, reservoir volumes, and producers
    * @return JSON with reservoir pressure decline and production data
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Simulate a reservoir using material balance (tank model). "
       + "Creates a SimpleReservoir with gas/oil/water volumes, adds producer and "
       + "injector wells, and optionally runs transient depletion over multiple years. "
@@ -1237,6 +1269,7 @@ public class NeqSimTools {
    * @param economicsJson JSON specification with CAPEX, OPEX, production, prices, and fiscal regime
    * @return JSON with NPV, IRR, payback, and annual cash flows
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run field development economics analysis. Calculates NPV, IRR, "
       + "payback period, and annual cash flows with detailed tax breakdown. "
       + "Supports multiple fiscal regimes: Norwegian NCS (78% marginal rate with "
@@ -1276,6 +1309,7 @@ public class NeqSimTools {
    * @param dynamicJson JSON specification with process, duration, and optional tuning
    * @return JSON with time-series results from all transmitters
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run a dynamic (transient) process simulation. Takes a standard "
       + "process JSON, automatically instruments it with PID controllers and "
       + "measurement devices (pressure, level, temperature, flow transmitters), "
@@ -1310,6 +1344,7 @@ public class NeqSimTools {
    * @param bioprocessJson JSON specification with reactor type and parameters
    * @return JSON with bioprocess results
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run a bioprocessing reactor simulation. Supports: "
       + "anaerobicDigester (biogas from organic waste — food waste, manure, sewage sludge), "
       + "fermentation (ethanol, biochemicals — Monod, Contois kinetics), "
@@ -1350,6 +1385,7 @@ public class NeqSimTools {
    * @param sessionJson JSON with action and session parameters
    * @return JSON with session state or results
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Manage a persistent simulation session. Enables incremental process "
       + "construction: create a session with a fluid, add equipment one-by-one, modify "
       + "parameters, and re-run — all without resending the entire JSON each time. "
@@ -1391,6 +1427,7 @@ public class NeqSimTools {
    * @param processJson JSON process definition
    * @return JSON with the adjustable-parameter registry (address, bounds, unit, source)
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Enumerate the bounded decision space of a process flowsheet — the "
       + "adjustable parameters and adjusters an optimizer may perturb. Builds and runs the "
       + "process once, then returns each parameter's address, lower/upper bounds, unit, and "
@@ -1421,6 +1458,7 @@ public class NeqSimTools {
    * @param readbackUnit unit applied to every read-back, or empty for per-variable defaults
    * @return JSON with one schema-versioned trial result per batch and a feasible-trial count
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run a closed-loop parametric / optimization sweep on a process. The "
       + "flowsheet is built and run exactly once, then each trial batch of setpoints is applied "
       + "in place and re-converged (reusing the previous converged state) — far cheaper than "
@@ -1465,6 +1503,7 @@ public class NeqSimTools {
    * @param taskJson JSON with task description and parameters
    * @return JSON with keyword classification, fixed plan, step results, validation, and report
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "[EXPERIMENTAL — Tier 3] Route a supported engineering task through "
       + "a deterministic fixed plan of existing NeqSim runners. Keyword families cover "
       + "compression, separation, dehydration, pipeline, PVT, flow assurance, reservoir, "
@@ -1497,6 +1536,7 @@ public class NeqSimTools {
    * @param workflowJson JSON with workflow steps
    * @return JSON with all step results and combined output
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Compose a multi-domain workflow by chaining simulation steps. "
       + "Define a sequence of runners (flash, process, pipeline, pvt, flow_assurance, "
       + "reservoir, economics, dynamic, standards, bioprocess) and chain them together — "
@@ -1527,6 +1567,7 @@ public class NeqSimTools {
    * @param agenticJson JSON with action plan, trust, or study
    * @return JSON with standardized agentic engineering result
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run the agentic engineering kernel. Actions: 'plan' builds an Engineering "
       + "Intent Graph and reviewable Workflow Plan; 'trust' builds an Evidence Graph and trust "
       + "score for a result package; 'study' ranks candidate designs against objectives and "
@@ -1562,6 +1603,7 @@ public class NeqSimTools {
    * @param context the validation context
    * @return JSON with validation findings
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Validate simulation results against engineering design rules. "
       + "Checks: temperature/pressure physical limits, compressor efficiency (75-88%) and "
       + "compression ratio (<4.5 per stage per API 617), separator residence time "
@@ -1598,6 +1640,7 @@ public class NeqSimTools {
    * @param reportJson JSON with report type, title, and data
    * @return JSON with Markdown report, tables, chart data, and validation
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Generate a structured engineering report from simulation results. "
       + "Produces a professional Markdown report with tables, chart-ready data arrays "
       + "(for plotting by AI agents), summary statistics, and optional engineering "
@@ -1631,6 +1674,7 @@ public class NeqSimTools {
    * @param bridgeJson JSON with tool output and metadata
    * @return JSON in task_solve results.json schema
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Convert any MCP tool output into the task_solve results.json format "
       + "for professional engineering report generation. Takes raw output from any tool "
       + "(runFlash, runProcess, runPVT, runPipeline, calculateStandard, runFieldEconomics, etc.), "
@@ -1667,6 +1711,7 @@ public class NeqSimTools {
    * @param pluginJson JSON with plugin name and input
    * @return JSON with plugin output or plugin list
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run a registered plugin or list available plugins. "
       + "Plugins extend NeqSim MCP with domain-specific calculations. "
       + "Use action 'list' to discover available plugins, or 'run' to execute one.")
@@ -1709,6 +1754,7 @@ public class NeqSimTools {
    * @param progressJson JSON with operation ID or action
    * @return JSON with progress details
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Check progress of long-running simulations. "
       + "Use 'listActive' to see all running operations, or provide an 'operationId' "
       + "to get detailed progress (percentage, current step, milestones).")
@@ -1748,6 +1794,7 @@ public class NeqSimTools {
    * @param streamJson JSON with streaming action and parameters
    * @return JSON with operation ID or polled results
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run bounded in-process simulations with incremental polling. "
       + "Starts canonical NeqSim parametric sweeps, dynamic simulations, or deterministic "
       + "Monte Carlo studies. Requests are capped at 1000 sweep points, 10000 dynamic "
@@ -1784,6 +1831,7 @@ public class NeqSimTools {
    * @param vizJson JSON with visualization type and data
    * @return JSON with SVG/Mermaid/HTML content
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Generate inline visualizations for simulation results. "
       + "Produces SVG charts, Mermaid flowsheet diagrams, and styled HTML tables. "
       + "Types: phaseEnvelope, flowsheet, compressorMap, propertyTable, barChart, pieChart, "
@@ -1817,6 +1865,7 @@ public class NeqSimTools {
    * @param compositionJson JSON with composition action and parameters
    * @return JSON with workflow plan or server info
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Plan bounded multi-server workflow metadata only; this tool does not connect to "
       + "or execute external servers. Browse external-server metadata, inspect fixed workflow templates, "
       + "and create deterministic host-execution plans. Requests are capped at 16384 bytes and reject "
@@ -1855,6 +1904,7 @@ public class NeqSimTools {
    * @param securityJson JSON with security action and parameters
    * @return JSON with security status or audit entries
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Manage MCP server security: API key management, audit logging, "
       + "rate limiting, and access control configuration. "
       + "Actions: createApiKey, revokeApiKey, authenticate, getAuditLog, "
@@ -1887,6 +1937,7 @@ public class NeqSimTools {
    * @param persistJson JSON with persistence action and parameters
    * @return JSON with save confirmation, loaded state, or comparison
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Persist simulation states across server restarts. "
       + "Save sessions to versioned JSON files, load saved states to create new sessions, "
       + "compare versions, and export for sharing. "
@@ -1919,6 +1970,7 @@ public class NeqSimTools {
    * @param profileJson JSON with profile action and parameters
    * @return JSON with profile details or validation results
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Manage domain-specific validation profiles for different jurisdictions. "
       + "Built-in profiles: ncs (Norway), ukcs (UK), gom (Gulf of Mexico), brazil, generic. "
       + "Create custom profiles with operator-specific overrides. "
@@ -1954,6 +2006,7 @@ public class NeqSimTools {
    * @param catalogJson JSON with catalog query
    * @return JSON with catalog data
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Browse the NeqSim data catalog. Query thermodynamic component properties, "
       + "equation-of-state models, pipe/plate/casing materials, design standards, and database "
       + "tables. Actions: listComponentFamilies, getComponentProperties, listEOSModels, "
@@ -1984,6 +2037,7 @@ public class NeqSimTools {
    * @param memberFilter optional method-name filter
    * @return JSON with runtime-derived constructors, methods, and knowledge pointers
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Inspect the exact public Java API available in the running NeqSim artifact. "
       + "Accepts a fully qualified neqsim.* class, common classes such as ProcessSystem or "
       + "ProcessModel, and JSON equipment aliases such as Mixer, Recycle, or Compressor. "
@@ -2012,6 +2066,7 @@ public class NeqSimTools {
    * @param capabilityJson JSON search or invocation request
    * @return JSON with capability matches or a calculation result
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Discover calculation methods and process equipment from the running NeqSim artifact, "
       + "then invoke JSON-safe public static calculations without a domain-specific MCP tool. "
       + "Use action='coverage' for paginated agent/skill/API mappings and explicit evidence gaps. "
@@ -2041,6 +2096,7 @@ public class NeqSimTools {
    * @param sizingJson JSON with equipmentType, fluid, and sizing parameters
    * @return JSON string with sizing results
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Perform quick equipment sizing for separators and compressors. "
       + "For separators: calculates vessel diameter and length using Souders-Brown approach. "
       + "For compressors: calculates power, outlet temperature, and recommended stages. "
@@ -2069,6 +2125,7 @@ public class NeqSimTools {
    * @param utilityJson JSON with utilityType and design-basis parameters
    * @return JSON string with utility design results
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Perform screening-level utility-system design (boiler, deaerator, "
       + "refrigeration cycle, nitrogen generation, or multi-pressure steam network). "
       + "Sizes duties, flows, power, CO2 emissions, and operating cost from a design basis. "
@@ -2100,6 +2157,7 @@ public class NeqSimTools {
    * @param comparisonJson JSON with cases array
    * @return JSON string with comparison results
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Compare two to 32 process configurations in deterministic request order. "
       + "Requests are limited to 1 MiB UTF-8; optional unique names are limited to 256 characters. "
       + "Each case is delegated to canonical ProcessRunner and partial failures remain visible with "
@@ -2134,6 +2192,7 @@ public class NeqSimTools {
    * @param reliefJson JSON spec with relief case and inputs
    * @return JSON string with sizing result
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run bounded pressure-relief sizing screening (maximum 16384 UTF-8 bytes) "
       + "using NeqSim's canonical API 520/API 521-oriented equations. Supports gas, liquid, "
       + "twoPhase, and fireHeatInput cases. Returns sizing evidence and explicit advisory "
@@ -2170,6 +2229,7 @@ public class NeqSimTools {
    * @param lopaJson JSON spec with scenario, frequencies, and layers
    * @return JSON string with LOPA result and gap analysis
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run bounded caller-supplied LOPA screening (maximum 16384 UTF-8 bytes and 100 layers). "
       + "Uses NeqSim's canonical LOPA result to multiply ordered layer PFDs and compare the mitigated "
       + "frequency with a caller-supplied target. IEC 61511 and CCPS are context only: this tool does not "
@@ -2202,6 +2262,7 @@ public class NeqSimTools {
    * @param silJson JSON spec with SIF metadata and component reliability data
    * @return JSON string with bounded SIF PFD screening evidence
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Bounded caller-supplied Safety Instrumented Function PFD screening. "
       + "Accepts at most 16384 UTF-8 bytes and 100 components, using canonical NeqSim formulae "
       + "for 1oo1, 1oo2, and 2oo3. The PFD-based SIL band is indicative only: this does not "
@@ -2231,6 +2292,7 @@ public class NeqSimTools {
    * @param riskJson JSON spec with risk events
    * @return JSON string with scored matrix
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Score caller-supplied events on a bounded generic 5x5 screening matrix. "
       + "The request is capped at 16384 UTF-8 bytes and 100 events. Each event uses exactly one "
       + "input mode: integer probability/consequence levels from 1 to 5, or non-negative "
@@ -2263,6 +2325,7 @@ public class NeqSimTools {
    * @param flareJson JSON spec with heat duty and radiation parameters
    * @return JSON string with radiation profile and safe-distance contour
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Compute bounded flare-tip thermal-radiation screening with the canonical "
       + "NeqSim Flare model. Requests are capped at 16384 UTF-8 bytes and exactly one positive "
       + "finite heat duty. Accepts 1 to 200 positive finite distances plus bounded flame height "
@@ -2294,6 +2357,7 @@ public class NeqSimTools {
    *        register
    * @return JSON string with HAZOP rows, scenario simulations, and report markdown
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Generate a simulation-backed HAZOP worksheet from a NeqSim process "
       + "definition. Accepts STID/P&ID-extracted nodes, safeguards, evidence references, "
       + "failure modes, and an optional barrier register. Runs generated safety scenarios "
@@ -2325,6 +2389,7 @@ public class NeqSimTools {
    *        and design limits
    * @return JSON string with the matching quantified consequence findings
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Quantify a single HAZOP deviation for a P&ID node against a NeqSim "
       + "process simulation. Where runHAZOP builds a whole worksheet, this answers the focused "
       + "question an interactive P&ID Safety Analyser asks: for this node and this "
@@ -2367,6 +2432,7 @@ public class NeqSimTools {
    * @param barrierJson JSON spec with evidence, performance standards, barriers, and SCEs
    * @return JSON string with validation findings and safety-analysis handoffs
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Validate and transform an evidence-linked safety barrier register. "
       + "Accepts at most 65536 UTF-8 bytes, 100 items per collection, 256 object members, "
       + "4096 characters per text value, and 12 nested levels. Returns advisory validation "
@@ -2397,6 +2463,7 @@ public class NeqSimTools {
    * @param safetySystemJson JSON with register, demands, detector data, and optional SIF data
    * @return JSON string with safety-system performance report
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Analyze active and passive safety-system barrier performance from STID, "
       + "C&E, SRS, firewater, detector-layout, PFP, and optional quantitative SIL/PFD data. "
       + "Returns a SafetySystemPerformanceReport plus NORSOK S-001, ISO 13702, and "
@@ -2429,6 +2496,7 @@ public class NeqSimTools {
    * @param rcaJson JSON with process definition, equipment name, symptom, and optional evidence
    * @return JSON with ranked failure hypotheses, evidence, and recommended actions
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run root cause analysis on process equipment integrating OREDA failure "
       + "data, plant historian time-series, STID design conditions, and NeqSim process "
       + "simulation. Returns ranked failure hypotheses with Bayesian confidence scoring. "
@@ -2473,6 +2541,7 @@ public class NeqSimTools {
    * @param profileJson JSON with action and optional parameters
    * @return JSON with profile information or confirmation
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Manage industrial deployment profiles that control tool access, "
       + "validation enforcement, and approval gates. "
       + "Profiles: DESKTOP_ENGINEER (all tools), STUDY_TEAM (collaborative), "
@@ -2583,6 +2652,7 @@ public class NeqSimTools {
    * @param trustJson JSON with action and optional tool name
    * @return JSON with trust metadata
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Get benchmark trust metadata for NeqSim MCP tools. "
       + "Shows validation status (VALIDATED/TESTED/EXPERIMENTAL), reference validation "
       + "cases with accuracy bounds, known limitations, and unsupported conditions. "
@@ -2619,6 +2689,7 @@ public class NeqSimTools {
    * @param toolName the tool name to check
    * @return JSON with access decision
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Check if a tool is allowed in the current industrial deployment mode "
       + "and whether it requires human approval before execution. "
       + "Use this in governed deployments (DIGITAL_TWIN, ENTERPRISE) to verify "
@@ -2669,6 +2740,7 @@ public class NeqSimTools {
    * @param modelJson JSON with the model action and parameters
    * @return JSON with the model handle or requested model data
    */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Register a process model once and address it by a stable modelId instead of "
       + "resending the full flowsheet JSON on every call. The returned modelId can be passed "
       + "wherever a tool expects processJson (runProcess, listSimulationUnits, listUnitVariables, "
