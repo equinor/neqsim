@@ -688,8 +688,8 @@ neqsim doctor              # quick diagnostic if something isn't working
 
 - [CONTRIBUTING.md](CONTRIBUTING.md) - Code of conduct, PR process, AI-assisted contributions
 - [VISION_AGENTS.md](VISION_AGENTS.md) - What belongs in the agentic system (core vs. community)
-- [Developer setup guide](docs/DEVELOPER_SETUP.md) - Build, test, and project structure
-- [Contributing structure](docs/contributing-structure.md) - Where to place code, tests, and resources
+- [Developer setup guide](docs/development/DEVELOPER_SETUP.md) - Build, test, and project structure
+- [Contributing structure](docs/development/contributing-structure.md) - Where to place code, tests, and resources
 
 #### Where to start
 
