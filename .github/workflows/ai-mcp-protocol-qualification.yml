@@ -58,7 +58,7 @@ jobs:
       - name: Install exact MCP library and qualify its Java contracts
         run: |
           mvn -B -pl :neqsim-agentic install \
-            -Dtest=neqsim.mcp.runners.ModelRegistryTest,neqsim.mcp.runners.SessionRunnerTest,neqsim.mcp.runners.SessionRunnerContractTest,neqsim.mcp.runners.StatePersistenceRunnerTest,neqsim.mcp.runners.AutomationLoopRunnerTest,neqsim.mcp.runners.AutomationVariableWriteContractTest,neqsim.mcp.runners.McpRunnerContractTest,neqsim.mcp.runners.VisualizationRunnerTest,neqsim.mcp.runners.PluginRegistryContractTest,neqsim.mcp.runners.GeneralCapabilityRunnerTest,neqsim.mcp.runners.TaskSolverRunnerTest,neqsim.mcp.runners.StreamingRunnerTest,neqsim.mcp.runners.McpPrincipalScopingTest,neqsim.mcp.runners.CompositionRunnerTest,neqsim.mcp.runners.RiskMatrixRunnerTest,neqsim.mcp.runners.LOPARunnerTest,neqsim.mcp.runners.ValidatorTest,neqsim.mcp.runners.EngineeringValidatorTest,neqsim.mcp.runners.ProcessComparisonRunnerTest,neqsim.mcp.runners.OperationalStudyRunnerTest,neqsim.mcp.runners.HazopScenarioRunnerTest,neqsim.mcp.runners.SafetySystemPerformanceRunnerTest,neqsim.mcp.runners.OpenDrainReviewRunnerTest,neqsim.mcp.runners.NorsokS001Clause10ReviewRunnerTest,neqsim.mcp.runners.ReportRunnerTest,neqsim.mcp.runners.SecurityRunnerTest,neqsim.mcp.runners.McpSecurityEnforcementTest \
+            -Dtest=neqsim.mcp.runners.ModelRegistryTest,neqsim.mcp.runners.SessionRunnerTest,neqsim.mcp.runners.SessionRunnerContractTest,neqsim.mcp.runners.StatePersistenceRunnerTest,neqsim.mcp.runners.AutomationLoopRunnerTest,neqsim.mcp.runners.AutomationVariableWriteContractTest,neqsim.mcp.runners.McpRunnerContractTest,neqsim.mcp.runners.VisualizationRunnerTest,neqsim.mcp.runners.PluginRegistryContractTest,neqsim.mcp.runners.GeneralCapabilityRunnerTest,neqsim.mcp.runners.TaskSolverRunnerTest,neqsim.mcp.runners.StreamingRunnerTest,neqsim.mcp.runners.McpPrincipalScopingTest,neqsim.mcp.runners.CompositionRunnerTest,neqsim.mcp.runners.RiskMatrixRunnerTest,neqsim.mcp.runners.LOPARunnerTest,neqsim.mcp.runners.ValidatorTest,neqsim.mcp.runners.EngineeringValidatorTest,neqsim.mcp.runners.ProcessComparisonRunnerTest,neqsim.mcp.runners.OperationalStudyRunnerTest,neqsim.mcp.runners.HazopScenarioRunnerTest,neqsim.mcp.runners.SafetySystemPerformanceRunnerTest,neqsim.mcp.runners.OpenDrainReviewRunnerTest,neqsim.mcp.runners.NorsokS001Clause10ReviewRunnerTest,neqsim.mcp.runners.ReportRunnerTest,neqsim.mcp.runners.SecurityRunnerTest,neqsim.mcp.runners.McpSecurityEnforcementTest,neqsim.mcp.runners.ResponseSizeGuardTest \
             -Djacoco.skip=true -Dmaven.javadoc.skip=true -Dsurefire.failIfNoSpecifiedTests=true -ntp
 
       - name: Build exact MCP server package
@@ -66,7 +66,25 @@ jobs:
         run: |
           NEQSIM_VERSION=$(mvn -N help:evaluate -Dexpression=project.version -q -DforceStdout)
           cd neqsim-mcp-server
-          mvn -B package -Dneqsim.version="$NEQSIM_VERSION" -DskipTests -Dmaven.javadoc.skip=true -ntp
+          mvn -B clean package -Dneqsim.version="$NEQSIM_VERSION" \
+            -Dtest=neqsim.mcp.server.ResponseWireSizeTest -Dsurefire.failIfNoSpecifiedTests=true \
+            -Dmaven.javadoc.skip=true -ntp
+
+      - name: Require response-size regression evidence from both modules
+        run: |
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          for path, minimum in (
+              ("neqsim-agentic/target/surefire-reports/TEST-neqsim.mcp.runners.ResponseSizeGuardTest.xml", 5),
+              ("neqsim-mcp-server/target/surefire-reports/TEST-neqsim.mcp.server.ResponseWireSizeTest.xml", 3),
+          ):
+              report = ET.parse(Path(path)).getroot()
+              assert int(report.attrib["tests"]) >= minimum, path
+              for field in ("failures", "errors", "skipped"):
+                  assert int(report.attrib[field]) == 0, (path, field)
+          PY
 
       - name: Verify MCP artifact version contract
         run: python neqsim-mcp-server/tests/protocol/test_artifact_version_contract.py
