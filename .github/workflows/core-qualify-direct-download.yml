@@ -86,14 +86,33 @@ jobs:
       - name: Smoke test installed wheel with only its bundled JAR
         working-directory: ${{ runner.temp }}
         run: |
-          unset CLASSPATH PYTHONPATH NEQSIM_JAR
+          unset CLASSPATH PYTHONPATH NEQSIM_JAR NEQSIM_JVM_AUTOSTART
           "$RUNNER_TEMP/wheel-env/bin/python" -I - <<'PY'
+          import hashlib
           import math
+          import os
           import tempfile
           from pathlib import Path
+          import jpype
+          import neqsim
           from neqsim import jneqsim, save_neqsim, open_neqsim
 
+          staging = Path(os.environ["RUNNER_TEMP"]) / "staging"
+          staged_jars = list(staging.glob("neqsim-*.jar"))
+          bundled_jars = list((Path(neqsim.__file__).resolve().parent / "lib").glob("neqsim-*.jar"))
+          assert len(staged_jars) == len(bundled_jars) == 1, "Expected exactly one engine JAR"
+          assert staged_jars[0].name == bundled_jars[0].name, "Bundled engine name differs from staged release"
+          def sha256(path):
+              with path.open("rb") as stream:
+                  return hashlib.file_digest(stream, "sha256").hexdigest()
+
+          assert sha256(staged_jars[0]) == sha256(bundled_jars[0]), "Bundled engine differs from staged release"
+
           fluid = jneqsim.thermo.system.SystemSrkEos(298.15, 20.0)
+          source = fluid.getClass().getProtectionDomain().getCodeSource()
+          assert source is not None, "Engine class has no code source"
+          loaded_jar = Path(str(jpype.JClass("java.io.File")(source.getLocation().toURI()).getCanonicalPath()))
+          assert loaded_jar == bundled_jars[0].resolve(), f"Engine loaded from unexpected location: {loaded_jar}"
           fluid.addComponent("methane", 1.0)
           fluid.setMixingRule("classic")
           jneqsim.thermodynamicoperations.ThermodynamicOperations(fluid).TPflash()
