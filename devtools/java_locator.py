@@ -4,8 +4,8 @@ java_locator.py - Find an installed JDK/JRE when it is not on PATH.
 On locked-down corporate machines Java is often installed but invisible to the
 shell: no ``java`` on PATH and no ``JAVA_HOME``. JPype then fails with
 ``JVMNotFoundException`` even though a perfectly usable JVM sits in Program
-Files, the user profile, or inside the VS Code Java extension. This module
-searches the places Java actually lands and returns a home JPype can use.
+Files or the user profile. This module searches supported standalone install
+locations and returns a home JPype can use; IDE-bundled runtimes are excluded.
 
 Typical use::
 
@@ -14,13 +14,17 @@ Typical use::
     import jpype; jpype.startJVM(...)
 
 Discovery is read-only and never installs anything. Nothing here needs admin
-rights, and no environment variable is changed outside the current process.
+rights. ``ensure_java_home`` only changes this process; the explicit
+``configure_user_java_home`` command persists a user-level setting after
+validation and consent.
 """
 
+import argparse
 import collections
 import glob
 import os
 import re
+import shlex
 import subprocess
 import sys
 
@@ -36,6 +40,7 @@ JavaInstall = collections.namedtuple(
     "JavaInstall", "home major is_jdk jvm_library source"
 )
 
+MCP_MIN_JAVA = 21
 _IS_WINDOWS = sys.platform.startswith("win")
 _IS_MAC = sys.platform == "darwin"
 
@@ -95,7 +100,10 @@ def parse_java_major(version_text):
         return None
     quoted = re.search(r'version "([^"]+)"', version_text)
     raw = quoted.group(1) if quoted else version_text.strip().strip('"')
-    parts = raw.split(".")
+    match = re.search(r"[0-9]+(?:\.[0-9]+)*", raw)
+    if not match:
+        return None
+    parts = match.group(0).split(".")
     try:
         if parts[0] == "1" and len(parts) > 1:
             return int(parts[1])
@@ -134,6 +142,26 @@ def _major_from_java_binary(home):
         )
     except (OSError, subprocess.SubprocessError):
         return None
+    if result.returncode != 0:
+        return None
+    return parse_java_major(result.stderr or result.stdout or "")
+
+
+def _major_from_javac_binary(home):
+    """Read the compiler major version by running ``javac -version``.
+
+    @param home the Java home directory
+    @return the integer major version, or None when the probe fails
+    """
+    javac = os.path.join(home, "bin", _exe("javac"))
+    try:
+        result = subprocess.run(
+            [javac, "-version"], capture_output=True, text=True, timeout=15
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode != 0:
+        return None
     return parse_java_major(result.stderr or result.stdout or "")
 
 
@@ -161,6 +189,30 @@ def _inspect(home, source, allow_binary_probe=True):
     return JavaInstall(home, major, is_jdk, library, source)
 
 
+def inspect_jdk(home, source="explicit", min_major=MCP_MIN_JAVA):
+    """Validate a standalone JDK, including working Java and compiler binaries.
+
+    @param home the candidate JDK home directory
+    @param source a short label describing where the candidate came from
+    @param min_major the lowest acceptable Java major version
+    @return a JavaInstall, or None when the candidate is not a suitable JDK
+    """
+    install = _inspect(home, source, allow_binary_probe=False)
+    if install is None or not install.is_jdk:
+        return None
+    java_major = _major_from_java_binary(install.home)
+    javac_major = _major_from_javac_binary(install.home)
+    if (
+        java_major is None
+        or javac_major is None
+        or java_major != javac_major
+        or java_major < min_major
+        or (install.major is not None and install.major != java_major)
+    ):
+        return None
+    return install._replace(major=java_major)
+
+
 def _java_home_from_path():
     """Resolve the Java home of the ``java`` executable on PATH.
 
@@ -179,11 +231,13 @@ def _java_home_from_path():
     except (OSError, subprocess.SubprocessError):
         return None
     match = re.search(r"java\.home\s*=\s*(.+)", result.stderr or result.stdout or "")
+    if result.returncode != 0:
+        return None
     return match.group(1).strip() if match else None
 
 
 def _registry_java_homes():
-    """Read Java homes registered under HKLM\\SOFTWARE\\JavaSoft on Windows.
+    """Read JDK homes registered by common Windows vendor installers.
 
     @return a list of Java home directories, empty on non-Windows or on error
     """
@@ -194,41 +248,55 @@ def _registry_java_homes():
     except ImportError:
         return []
     homes = []
-    roots = ["JDK", "Java Development Kit", "JRE", "Java Runtime Environment"]
-    for product in roots:
-        key_path = "SOFTWARE\\JavaSoft\\" + product
-        for view in (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
-            try:
-                key = winreg.OpenKey(
-                    winreg.HKEY_LOCAL_MACHINE, key_path, 0, winreg.KEY_READ | view
-                )
-            except OSError:
-                continue
-            try:
-                index = 0
-                while True:
-                    try:
-                        version = winreg.EnumKey(key, index)
-                    except OSError:
-                        break
-                    index += 1
-                    try:
-                        sub = winreg.OpenKey(key, version)
-                        home, _ = winreg.QueryValueEx(sub, "JavaHome")
+    roots = [
+        ("SOFTWARE\\JavaSoft\\JDK", False),
+        ("SOFTWARE\\JavaSoft\\Java Development Kit", False),
+        ("SOFTWARE\\Eclipse Adoptium\\JDK", True),
+        ("SOFTWARE\\Eclipse Foundation\\JDK", True),
+        ("SOFTWARE\\Microsoft\\JDK", True),
+        ("SOFTWARE\\Azul Systems\\Zulu", True),
+        ("SOFTWARE\\Amazon Corretto\\JDK", True),
+        ("SOFTWARE\\BellSoft\\Liberica", True),
+    ]
+
+    def visit(hive, key_path, depth):
+        try:
+            key = winreg.OpenKey(hive, key_path, 0, winreg.KEY_READ)
+        except OSError:
+            return
+        try:
+            for value_name in ("JavaHome", "Path", "InstallationPath"):
+                try:
+                    home, _ = winreg.QueryValueEx(key, value_name)
+                    if home:
                         homes.append(home)
-                    except OSError:
-                        continue
-            finally:
-                key.Close()
+                except OSError:
+                    continue
+            if depth <= 0:
+                return
+            index = 0
+            while True:
+                try:
+                    child = winreg.EnumKey(key, index)
+                except OSError:
+                    break
+                index += 1
+                visit(hive, key_path + "\\" + child, depth - 1)
+        finally:
+            key.Close()
+
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        for key_path, recursive in roots:
+            visit(hive, key_path, 3 if recursive else 1)
     return homes
 
 
 def _glob_roots():
     """Return glob patterns for directories that commonly contain Java homes.
 
-    Covers vendor installers, no-admin unpacked JDKs in the user profile, and
-    the JREs bundled with the VS Code Java extension and JetBrains IDEs — the
-    usual places Java hides on a managed corporate machine.
+    Covers vendor installers and no-admin unpacked JDKs in the user profile.
+    IDE-bundled runtimes are intentionally excluded: they are not a standalone
+    JDK and may disappear when the IDE extension is updated or removed.
 
     @return a list of (glob pattern, source label) tuples for this platform
     """
@@ -236,12 +304,20 @@ def _glob_roots():
     patterns = []
     if _IS_WINDOWS:
         local = os.environ.get("LOCALAPPDATA", os.path.join(home, "AppData", "Local"))
+        bases = [
+            os.environ.get("ProgramFiles"),
+            os.environ.get("ProgramFiles(x86)"),
+            os.environ.get("ProgramW6432"),
+            os.path.join(local, "Programs"),
+            local,
+        ]
         vendors = [
             "Java",
             "Eclipse Adoptium",
             "Eclipse Foundation",
             "AdoptOpenJDK",
             "Microsoft",
+            "OpenJDK",
             "Amazon Corretto",
             "Zulu",
             "BellSoft",
@@ -250,7 +326,7 @@ def _glob_roots():
             "SapMachine",
             "GraalVM",
         ]
-        for base in ("C:\\Program Files", local + "\\Programs", local):
+        for base in filter(None, bases):
             for vendor in vendors:
                 patterns.append((os.path.join(base, vendor, "*"), "vendor install"))
         patterns.extend(
@@ -300,14 +376,6 @@ def _glob_roots():
                 (os.path.join(home, "*jdk*"), "user profile"),
             ]
         )
-    # JREs shipped inside the VS Code Java extension, on every platform.
-    for editor in (".vscode", ".vscode-insiders", ".vscode-server"):
-        patterns.append(
-            (
-                os.path.join(home, editor, "extensions", "redhat.java-*", "jre", "*"),
-                "VS Code Java extension",
-            )
-        )
     return patterns
 
 
@@ -354,6 +422,51 @@ def find_java_installs(min_major=8, probe_limit=8):
     return sorted(found.values(), key=lambda i: (i.is_jdk, i.major or 0), reverse=True)
 
 
+def find_jdk_installs(min_major=MCP_MIN_JAVA):
+    """Find standalone, working JDKs that meet a minimum Java version.
+
+    @param min_major the lowest acceptable Java major version
+    @return validated JavaInstall records, newest first
+    """
+    candidates = []
+    explicit = os.environ.get("NEQSIM_MCP_JAVA", "").strip()
+    if explicit:
+        explicit_path = os.path.abspath(explicit)
+        candidates.append(
+            (
+                explicit_path
+                if os.path.isdir(explicit_path)
+                else os.path.dirname(os.path.dirname(explicit_path)),
+                "NEQSIM_MCP_JAVA",
+            )
+        )
+    env_home = os.environ.get("JAVA_HOME", "").strip()
+    if env_home:
+        candidates.append((env_home, "JAVA_HOME"))
+    path_home = _java_home_from_path()
+    if path_home:
+        candidates.append((path_home, "PATH"))
+    candidates.extend((home, "Windows registry") for home in _registry_java_homes())
+    for pattern, source in _glob_roots():
+        candidates.extend(
+            (match, source)
+            for match in sorted(glob.glob(pattern))
+            if os.path.isdir(match)
+        )
+
+    found = {}
+    seen = set()
+    for home, source in candidates:
+        key = os.path.normcase(os.path.abspath(home))
+        if key in seen:
+            continue
+        seen.add(key)
+        install = inspect_jdk(home, source=source, min_major=min_major)
+        if install is not None:
+            found[key] = install
+    return sorted(found.values(), key=lambda install: install.major, reverse=True)
+
+
 def find_java_home(min_major=8):
     """Return the best usable Java home on this machine.
 
@@ -367,25 +480,23 @@ def find_java_home(min_major=8):
 def ensure_java_home(min_major=8, verbose=False):
     """Make a JVM discoverable to this process when Java is installed but hidden.
 
-    Leaves a working ``JAVA_HOME`` untouched. Otherwise it searches for an
-    installed Java and sets ``JAVA_HOME`` plus ``PATH`` for the current process
-    only — no user or machine environment variable is modified.
+    Leaves an existing ``JAVA_HOME`` untouched. If it is invalid, returns None
+    rather than silently replacing it. Otherwise it searches for installed Java
+    and sets ``JAVA_HOME`` for the current process only; no persistent setting or
+    PATH entry is modified.
 
     @param min_major the lowest acceptable Java major version
     @param verbose whether to print the resolved Java home
     @return the Java home now in effect, or None when no usable Java was found
     """
     current = os.environ.get("JAVA_HOME", "").strip()
-    if current and _inspect(current, "JAVA_HOME"):
-        return current
+    if current:
+        return current if _inspect(current, "JAVA_HOME") else None
     installs = find_java_installs(min_major=min_major)
     if not installs:
         return None
     best = installs[0]
     os.environ["JAVA_HOME"] = best.home
-    bin_dir = os.path.join(best.home, "bin")
-    if bin_dir not in os.environ.get("PATH", "").split(os.pathsep):
-        os.environ["PATH"] = bin_dir + os.pathsep + os.environ.get("PATH", "")
     if verbose:
         print(
             "JAVA_HOME set for this process: {h} (Java {v}, {kind}, found via {s})".format(
@@ -398,25 +509,175 @@ def ensure_java_home(min_major=8, verbose=False):
     return best.home
 
 
-def main(argv=None):
-    """Print the Java installations found on this machine.
+def configure_user_java_home(home):
+    """Persist JAVA_HOME for the current user after validating a standalone JDK.
 
-    @param argv optional argument list; unused, present for CLI symmetry
-    @return process exit code: 0 when a Java was found, 1 otherwise
+    Refuses to replace an existing process or user-level JAVA_HOME. On Windows,
+    writes only HKCU\\Environment; on POSIX, appends an exported value to the
+    active user's login profile. It never changes PATH or machine-level settings.
+
+    @param home the JDK home directory to persist
+    @return a message describing the saved setting and restart requirement
+    @raises ValueError if the candidate is not a suitable JDK or JAVA_HOME exists
+    @raises OSError if the user-level setting cannot be written
     """
-    installs = find_java_installs()
+    current = os.environ.get("JAVA_HOME", "").strip()
+    if current:
+        raise ValueError(
+            "JAVA_HOME is already set in this process; refusing to replace it."
+        )
+    install = inspect_jdk(home, min_major=MCP_MIN_JAVA)
+    if install is None:
+        raise ValueError(
+            "The selected path is not a working standalone JDK 21+; JAVA_HOME was not changed."
+        )
+
+    if _IS_WINDOWS:
+        import winreg
+
+        machine_environment = (
+            "SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment"
+        )
+        try:
+            with winreg.OpenKey(
+                winreg.HKEY_LOCAL_MACHINE,
+                machine_environment,
+                0,
+                winreg.KEY_QUERY_VALUE,
+            ) as machine_key:
+                machine_home, _ = winreg.QueryValueEx(machine_key, "JAVA_HOME")
+        except FileNotFoundError:
+            machine_home = ""
+        if machine_home:
+            raise ValueError(
+                "A machine-level JAVA_HOME already exists; refusing to replace or override it."
+            )
+
+        key_path = "Environment"
+        with winreg.CreateKeyEx(
+            winreg.HKEY_CURRENT_USER,
+            key_path,
+            0,
+            winreg.KEY_SET_VALUE | winreg.KEY_QUERY_VALUE,
+        ) as key:
+            try:
+                existing, _ = winreg.QueryValueEx(key, "JAVA_HOME")
+            except FileNotFoundError:
+                existing = ""
+            if existing:
+                raise ValueError(
+                    "A user-level JAVA_HOME already exists; refusing to replace it."
+                )
+            winreg.SetValueEx(key, "JAVA_HOME", 0, winreg.REG_SZ, install.home)
+        try:
+            import ctypes
+
+            result = ctypes.c_size_t()
+            notified = ctypes.windll.user32.SendMessageTimeoutW(
+                0xFFFF,
+                0x001A,
+                0,
+                "Environment",
+                0x0002,
+                5000,
+                ctypes.byref(result),
+            )
+        except (AttributeError, OSError):
+            notified = 0
+        refresh_note = (
+            " Windows could not notify existing apps; sign out or restart Windows "
+            "before opening VS Code."
+            if not notified
+            else ""
+        )
+        return (
+            "Saved user-level JAVA_HOME to {}. Restart VS Code/Copilot completely "
+            "for new processes to inherit it; the current process is unchanged.{}"
+        ).format(install.home, refresh_note)
+
+    shell = os.path.basename(os.environ.get("SHELL", ""))
+    if _IS_MAC and shell == "zsh":
+        profile = os.path.expanduser("~/.zprofile")
+    elif shell == "bash" and os.path.isfile(os.path.expanduser("~/.bash_profile")):
+        profile = os.path.expanduser("~/.bash_profile")
+    else:
+        profile = os.path.expanduser("~/.profile")
+    known_profiles = (
+        "~/.profile",
+        "~/.bash_profile",
+        "~/.bashrc",
+        "~/.zprofile",
+        "~/.zshrc",
+    )
+    for candidate in known_profiles:
+        candidate = os.path.expanduser(candidate)
+        if candidate == profile or not os.path.isfile(candidate):
+            continue
+        with open(candidate, "r", encoding="utf-8") as handle:
+            if re.search(r"(?m)^\s*(?:export\s+)?JAVA_HOME\s*=", handle.read()):
+                raise ValueError(
+                    "A user shell profile already sets JAVA_HOME; refusing to replace it."
+                )
+    try:
+        with open(profile, "r", encoding="utf-8") as handle:
+            content = handle.read()
+    except FileNotFoundError:
+        content = ""
+    if re.search(r"(?m)^\s*(?:export\s+)?JAVA_HOME\s*=", content):
+        raise ValueError(
+            "The login profile already sets JAVA_HOME; refusing to replace it."
+        )
+    with open(profile, "a", encoding="utf-8") as handle:
+        if content and not content.endswith("\n"):
+            handle.write("\n")
+        handle.write("\nexport JAVA_HOME={}\n".format(shlex.quote(install.home)))
+    return (
+        "Saved JAVA_HOME in {}. Restart VS Code/Copilot completely and launch it "
+        "from a shell that reads this profile; the current process is unchanged."
+    ).format(profile)
+
+
+def main(argv=None):
+    """List standalone JDKs or persist a selected JDK after explicit consent.
+
+    @param argv optional command-line arguments
+    @return process exit code: 0 on success, 1 when no JDK is found or setup fails
+    """
+    parser = argparse.ArgumentParser(
+        description="Discover and configure a standalone JDK."
+    )
+    parser.add_argument(
+        "--set-user-home",
+        metavar="PATH",
+        help="persist JAVA_HOME for the current user (requires prior user consent)",
+    )
+    parser.add_argument(
+        "--min-major",
+        type=int,
+        default=MCP_MIN_JAVA,
+        help="minimum JDK major version for listing (default: 21)",
+    )
+    args = parser.parse_args(argv)
+    if args.set_user_home:
+        try:
+            print(configure_user_java_home(args.set_user_home))
+        except (OSError, ValueError) as exc:
+            print("Could not configure JAVA_HOME: {}".format(exc), file=sys.stderr)
+            return 1
+        return 0
+
+    installs = find_jdk_installs(min_major=args.min_major)
     if not installs:
         print(
-            "No usable Java found. Install a JDK 21 (no admin needed: unpack a "
-            "Temurin archive into your user profile)."
+            "No standalone JDK {}+ found. Install one or supply its home path; "
+            "IDE-bundled runtimes are not used.".format(args.min_major)
         )
         return 1
-    print("Usable Java installations (best first):")
+    print("Standalone JDK installations (newest first):")
     for install in installs:
         print(
-            "  Java {v:<4} {kind}  {home}   [{source}]".format(
-                v=install.major or "?",
-                kind="JDK" if install.is_jdk else "JRE",
+            "  Java {v:<4} {home}   [{source}]".format(
+                v=install.major,
                 home=install.home,
                 source=install.source,
             )

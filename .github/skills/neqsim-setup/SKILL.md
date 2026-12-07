@@ -183,7 +183,30 @@ Report skipped entries, errors and both locations for incomplete moves. An
 existing destination entry is kept in place. Reconfiguration can finish even
 if the user leaves all files at their old locations.
 
-## 2. Verify
+## 2. Configure Java only with consent
+
+The SessionStart hook and `neqsim doctor` use the shared standalone-JDK
+discovery. It validates that `bin/java` and `bin/javac` both run and report the
+same Java 21+ version. It searches supported vendor installation metadata and
+standard install locations, including Windows registry entries, but never uses
+the VS Code Java extension's bundled runtime.
+
+When `JAVA_HOME` is unset, run `neqsim java` to list every validated candidate
+and its discovery source. Show the selected JDK and why it was chosen, then ask
+before saving anything. Only after an explicit yes, run
+`neqsim java --set-user-home "<selected JDK home>"`. This writes only the
+current user's JAVA_HOME (Windows user environment registry or the active
+login-shell profile); it never changes PATH or machine-level configuration.
+The command refuses to overwrite an existing process or user-level value.
+After a successful save, tell the user to fully restart VS Code/Copilot because
+a SessionStart child cannot change the parent process environment.
+
+If no suitable JDK is found, say so and provide installation or user-supplied
+path guidance. If JAVA_HOME already exists but is invalid, report it and do not
+offer a replacement command until the user corrects or unsets that value.
+`--check` remains read-only and must not run the configure command.
+
+## 3. Verify
 
 Run `neqsim doctor` and relay the result. It detects its own mode:
 
@@ -203,7 +226,8 @@ Typical fixes:
 
 | Symptom | Fix |
 |---|---|
-| Java < 21 | install a JDK 21+ first on PATH (`winget install EclipseAdoptium.Temurin.21.JDK`); NeqSim itself runs on 8+ but the MCP server needs 21 |
+| No standalone JDK 21+ | install a JDK 21+ (`winget install EclipseAdoptium.Temurin.21.JDK`) or unpack a JDK into the user profile; NeqSim itself runs on 8+ but the MCP server needs a working JDK 21+ |
+| `JAVA_HOME` is invalid | correct or remove the existing setting yourself; setup and startup discovery never replace an existing value |
 | MCP output shows *Could not find or load main class `${PLUGIN_ROOT}`.servers.NeqsimMcpLauncher.java*, exit code 1 | expected: VS Code does not expand `${PLUGIN_ROOT}` in an Agent Plugins `mcp.json` (microsoft/vscode#336882), so the plugin's own `neqsim` server entry always errors. Do **not** blame Java and do not edit the plugin's `mcp.json`. The working entry is an absolute one in the **VS Code user** `mcp.json` (`%APPDATA%\Code\User\mcp.json`), which the SessionStart hook writes; if it is missing the hook never ran — see §0. Manual equivalent: `"servers": { "neqsim": { "type": "stdio", "command": "java", "args": ["<plugin folder>/servers/NeqsimMcpLauncher.java"] } }`, then open a new chat |
 | *Registered server java* FAIL, or no `neqsim_*` tools and `<user-home>/.neqsim/mcp-server/` missing | the `neqsim` entry in the VS Code user `mcp.json` runs a Java below 21 (typically Java 8 first on PATH shadowing a newer JDK): the launcher is source-launched and dies with *Could not find or load main class* before it can complain. Re-run the plugin install script (it pins the newest JDK 21+ into the entry) or set `NEQSIM_MCP_JAVA` and start a new chat (the session hook re-pins). Prove the fix without VS Code: `"<jdk21+>/bin/java" "<plugin>/servers/NeqsimMcpLauncher.java" --prefetch` (exit 0 = OK). MCP tools bind at chat-session start: after any fix open a **new chat** or Reload Window |
 | no packaged JAR | `<python-executable> -m pip install neqsim` or set `NEQSIM_JAR` |
@@ -212,7 +236,7 @@ Typical fixes:
 | `neqsim` on PATH comes from another interpreter | copy the absolute interpreter command printed by doctor (PowerShell on Windows) |
 | task root not writable | choose another folder with `--set-task-root` or `--set-base-folder` |
 
-## 3. Confirm
+## 4. Confirm
 
 Finish with a three-line summary: base folder, task root, document root, report
 template (or "built-in"), and the

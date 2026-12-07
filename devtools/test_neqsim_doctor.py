@@ -6,7 +6,10 @@ import sysconfig
 from types import SimpleNamespace
 
 import neqsim_doctor as doctor
+import java_locator
 import pytest
+
+pytestmark = pytest.mark.ci
 
 
 @pytest.mark.parametrize("recovered", [True, False])
@@ -16,6 +19,8 @@ def test_java_startup_timeout_is_retried_once(monkeypatch, recovered):
     monkeypatch.setattr(doctor.shutil, "which", lambda name: "/jdk/bin/java")
     monkeypatch.setattr(doctor, "_java_home_is_valid", lambda: (False, ""))
     monkeypatch.setattr(doctor, "_java_missing_hint", lambda: "Check the JVM")
+    monkeypatch.setattr(doctor, "_discovered_java_hint", lambda: None)
+    monkeypatch.setattr(java_locator, "find_jdk_installs", lambda min_major=21: [])
     monkeypatch.delenv("JAVA_HOME", raising=False)
     calls = []
 
@@ -61,6 +66,37 @@ def test_java_nonzero_exit_is_a_health_failure(monkeypatch):
         result for result in doctor._results if result["name"] == "Java installed"
     )
     assert not installed["passed"]
+
+
+def test_java_21_runtime_without_standalone_jdk_does_not_pass_mcp_check(monkeypatch):
+    """A Java 21 JRE on PATH is not enough to satisfy the MCP JDK requirement."""
+    monkeypatch.setattr(doctor, "_results", [])
+    monkeypatch.setattr(doctor, "TOOLKIT_MODE", True)
+    monkeypatch.setattr(doctor.shutil, "which", lambda name: "/runtime/bin/java")
+    monkeypatch.setattr(doctor, "_java_home_is_valid", lambda: (False, ""))
+    monkeypatch.delenv("JAVA_HOME", raising=False)
+    monkeypatch.setattr(
+        java_locator,
+        "find_jdk_installs",
+        lambda min_major=21: [],
+    )
+    monkeypatch.setattr(doctor, "_discovered_java_hint", lambda: None)
+    monkeypatch.setattr(
+        doctor.subprocess,
+        "run",
+        lambda command, **kwargs: subprocess.CompletedProcess(
+            command, 0, "", 'openjdk version "21.0.4"'
+        ),
+    )
+
+    doctor.check_java()
+
+    result = next(
+        item
+        for item in doctor._results
+        if item["name"] == "Standalone JDK version >= 21 (MCP server)"
+    )
+    assert not result["passed"]
 
 
 @pytest.fixture
