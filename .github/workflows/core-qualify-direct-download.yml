@@ -116,10 +116,30 @@ jobs:
           runtime_version = str(jpype.JClass("java.lang.System").getProperty("java.specification.version"))
           assert runtime_version == "17", f"Unexpected JVM version: {runtime_version}"
           fluid = jneqsim.thermo.system.SystemSrkEos(298.15, 20.0)
-          source = fluid.getClass().getProtectionDomain().getCodeSource()
-          assert source is not None, "Engine class has no code source"
-          loaded_jar = Path(str(jpype.JClass("java.io.File")(source.getLocation().toURI()).getCanonicalPath()))
+          engine_class = fluid.getClass()
+          source = engine_class.getProtectionDomain().getCodeSource()
+          location = source.getLocation() if source is not None else None
+          if location is None:
+              # JPype adds the wheel JAR after JVM startup; its dynamic loader
+              # may define classes with a null CodeSource location.
+              entry = str(engine_class.getName()).replace(".", "/") + ".class"
+              loader = engine_class.getClassLoader()
+              assert loader is not None, "Engine class has no defining loader"
+              resources = loader.getResources(entry)
+              urls = []
+              while resources.hasMoreElements():
+                  urls.append(resources.nextElement())
+              assert len(urls) == 1, f"Expected exactly one engine class resource, found: {urls}"
+              resource = engine_class.getResource("/" + entry)
+              assert resource is not None and resource.equals(urls[0]), "Engine class resource differs from loader resource"
+              assert str(resource.getProtocol()) == "jar", f"Engine resource is not in a JAR: {resource}"
+              connection = resource.openConnection()
+              assert str(connection.getEntryName()) == entry, "Unexpected engine class entry"
+              location = connection.getJarFileURL()
+          assert str(location.getProtocol()) == "file", f"Engine archive is not local: {location}"
+          loaded_jar = Path(str(jpype.JClass("java.io.File")(location.toURI()).getCanonicalPath()))
           assert loaded_jar == bundled_jars[0].resolve(), f"Engine loaded from unexpected location: {loaded_jar}"
+          print(f"Qualified engine archive: {loaded_jar}; JVM {runtime_version}")
           fluid.addComponent("methane", 1.0)
           fluid.setMixingRule("classic")
           jneqsim.thermodynamicoperations.ThermodynamicOperations(fluid).TPflash()
