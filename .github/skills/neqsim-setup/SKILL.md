@@ -28,6 +28,17 @@ In descriptive prose, `<user-home>` means the current user's home directory.
 
 ## 0. Find the CLI
 
+On Windows, submit each setup command directly to the execution tool; do not
+add a PowerShell wrapper that calls `$host.SetShouldExit(...)`. In
+ConstrainedLanguage that call can fail after the command runs, obscuring its
+actual exit status. If the execution host adds the wrapper itself and reports
+`MethodInvocationNotSupportedInConstrainedLanguage`, do not infer that the
+CLI failed or succeeded and do not repeat installation or setting changes on
+that basis. Ask the user to run the same command directly in a PowerShell
+terminal and report its output and, immediately after a native command,
+`$LASTEXITCODE`. Diagnose the host wrapper separately; do not change the
+machine's language or execution policy.
+
 Run `neqsim --show-task-root`. If the shell says `neqsim` is not recognized,
 use `<python-executable> -m neqsim_cli --show-task-root` where
 `<python-executable>` is `NEQSIM_PYTHON` if set, else the first `python3` /
