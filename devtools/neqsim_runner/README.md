@@ -209,7 +209,7 @@ save_result({"power_kW": final_power, "temperature_C": final_temp})
 | `NEQSIM_JOB_ARGS` | JSON string with job arguments |
 | `NEQSIM_OUTPUT_DIR` | Directory for result files |
 | `NEQSIM_CHECKPOINT_PATH` | Path for checkpoint file |
-| `NEQSIM_MODE` | `"devtools"` or `"pip"` |
+| `NEQSIM_MODE` | `"devtools"` (checkout `target/classes`) or `"packaged"` (no checkout, e.g. plugin install: the `neqsim` pip package JAR) |
 | `NEQSIM_PROJECT_ROOT` | NeqSim project root (devtools mode only) |
 
 ## Task Progress (Context Survival)

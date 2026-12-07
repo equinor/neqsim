@@ -244,9 +244,34 @@ class TestWorkerBootstrap:
 
         assert "NEQSIM_REQUIRE_DEVTOOLS" in _WORKER_BOOTSTRAP
         assert "from neqsim import jneqsim" not in _WORKER_BOOTSTRAP
-        assert "pip mode is disabled" in _WORKER_BOOTSTRAP
+        assert 'NEQSIM_MODE"] = "packaged"' in _WORKER_BOOTSTRAP
         assert "PYTHONPATH" in _NOTEBOOK_EXECUTOR
         assert "NEQSIM_PROJECT_ROOT" in _NOTEBOOK_EXECUTOR
+
+    def test_spec_requires_devtools_only_with_checkout(self, tmp_path, monkeypatch):
+        from neqsim_runner import worker
+
+        script = tmp_path / "s.py"
+        script.write_text("print(1)\n")
+        monkeypatch.setattr(worker, "_detect_project_root", lambda seed=None: None)
+        wp = worker.WorkerProcess(Job(str(script)), output_base=str(tmp_path / "out"))
+        wp._prepare()
+        spec = json.loads(
+            (tmp_path / "out" / wp.job.job_id / "_job_spec.json").read_text()
+        )
+        assert spec["require_devtools"] is False
+        assert "project_root" not in spec
+
+        wp = worker.WorkerProcess(
+            Job(str(script)),
+            project_root=str(tmp_path),
+            output_base=str(tmp_path / "o2"),
+        )
+        wp._prepare()
+        spec = json.loads(
+            (tmp_path / "o2" / wp.job.job_id / "_job_spec.json").read_text()
+        )
+        assert spec["require_devtools"] is True
 
     def test_notebook_script_setup_uses_devtools_only(self):
         from neqsim_runner.agent_bridge import _process_code_cell
@@ -529,6 +554,7 @@ class TestMonotonicClock:
         s = Supervisor(store=None)
         assert hasattr(s, "_mono_starts")
         assert isinstance(s._mono_starts, dict)
+
 
 # ── Default locations ──
 

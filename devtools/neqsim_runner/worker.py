@@ -112,7 +112,7 @@ class WorkerProcess:
             "output_dir": str(job_dir / "output"),
             "checkpoint_path": str(job_dir / "checkpoint.json"),
             "timeout": self.job.timeout_seconds,
-            "require_devtools": True,
+            "require_devtools": bool(self.project_root),
         }
         if self.project_root:
             spec["project_root"] = self.project_root
