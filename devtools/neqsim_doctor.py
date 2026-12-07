@@ -38,6 +38,9 @@ PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
 # Toolkit mode: installed via pip / the agent plugin, no source checkout beside us.
 TOOLKIT_MODE = not os.path.isfile(os.path.join(PROJECT_ROOT, "pom.xml"))
 MCP_MIN_JAVA = 21
+MARKETPLACE_API_ENDPOINT = (
+    "repos/equinor/neqsim-copilot-plugin/contents/marketplace.json"
+)
 
 # ── Result tracking ──────────────────────────────────────
 _results = []
@@ -106,6 +109,171 @@ def _verbose_value(value):
     return repr(value)
 
 
+def _plugin_snapshot_manifests():
+    """Find installed NeqSim plugin manifests and their installation roots."""
+    import json
+
+    from pathlib import Path
+
+    import discovery_registry
+
+    override = os.environ.get("NEQSIM_AGENT_PLUGINS_HOME")
+    manifests = []
+    seen = set()
+    for base in discovery_registry.plugin_bases():
+        if override and os.path.normcase(os.path.abspath(str(base))) == os.path.normcase(
+            os.path.abspath(override)
+        ):
+            install_type = "custom plugin root (NEQSIM_AGENT_PLUGINS_HOME)"
+        elif str(base).endswith(os.path.join(".copilot", "installed-plugins")):
+            install_type = "Copilot CLI plugin snapshot"
+        elif str(base).endswith(os.path.join(".vscode", "agent-plugins")):
+            install_type = "VS Code marketplace plugin snapshot"
+        elif str(base).endswith(os.path.join("Code", "agentPlugins")):
+            install_type = "VS Code user-data plugin snapshot"
+        else:
+            install_type = "plugin snapshot"
+
+        for depth in range(1, 5):
+            pattern = "/".join(["*"] * depth + ["plugin.json"])
+            for manifest in sorted(base.glob(pattern)):
+                manifest = Path(manifest)
+                normalized = os.path.normcase(os.path.abspath(str(manifest)))
+                if normalized in seen or not manifest.is_file():
+                    continue
+                seen.add(normalized)
+                try:
+                    with manifest.open(encoding="utf-8") as handle:
+                        data = json.load(handle)
+                except (OSError, ValueError, UnicodeDecodeError):
+                    data = {}
+                if not isinstance(data, dict):
+                    data = {}
+                name = str(data.get("name") or manifest.parent.name)
+                if name in ("neqsim", "neqsim-community", "neqsim-enterprise"):
+                    manifests.append(
+                        {
+                            "name": name,
+                            "version": str(data.get("version") or ""),
+                            "manifest": manifest,
+                            "install_type": install_type,
+                        }
+                    )
+    return manifests
+
+
+def _marketplace_plugin_versions():
+    """Return Marketplace plugin versions, or a diagnostic-safe error string."""
+    import base64
+    import json
+
+    try:
+        result = subprocess.run(
+            ["gh", "api", MARKETPLACE_API_ENDPOINT, "--jq", ".content"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            env={**os.environ, "GH_PROMPT_DISABLED": "1"},
+        )
+    except FileNotFoundError:
+        return None, "GitHub CLI (gh) is not installed"
+    except subprocess.TimeoutExpired:
+        return None, "GitHub CLI Marketplace lookup timed out after 10 seconds"
+    except OSError as error:
+        return None, str(error) or error.__class__.__name__
+    if result.returncode != 0:
+        detail = result.stderr.strip().splitlines()
+        return (
+            None,
+            detail[-1]
+            if detail
+            else f"gh api exited with status {result.returncode}",
+        )
+    try:
+        encoded = "".join(result.stdout.split())
+        if len(encoded) > 1400000:
+            return None, "marketplace metadata exceeded the 1 MB safety limit"
+        content = base64.b64decode(encoded, validate=True)
+        if len(content) > 1000000:
+            return None, "marketplace metadata exceeded the 1 MB safety limit"
+        marketplace = json.loads(content.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError) as error:
+        return None, str(error) or error.__class__.__name__
+
+    entries = marketplace.get("plugins") if isinstance(marketplace, dict) else None
+    if not isinstance(entries, list):
+        return None, "marketplace metadata has no valid plugins list"
+    versions = {
+        entry["name"]: str(entry.get("version") or "")
+        for entry in entries
+        if isinstance(entry, dict) and isinstance(entry.get("name"), str)
+    }
+    return versions, None
+
+
+def _plugin_version_key(version):
+    """Return a sortable version tuple for the Marketplace's numeric releases."""
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version or ""):
+        return None
+    return tuple(int(part) for part in version.split("."))
+
+
+def check_plugin_snapshots():
+    """Report installed NeqSim plugin versions and their Marketplace status."""
+    print("\n--- NeqSim plugin snapshots (--verbose) ---")
+    installed = _plugin_snapshot_manifests()
+    if not installed:
+        print("  No installed NeqSim plugin manifests detected.")
+        return
+
+    print("  Installed version source: plugin.json manifest")
+    print(f"  Marketplace version source: gh api {MARKETPLACE_API_ENDPOINT}")
+    for plugin in installed:
+        version = plugin["version"] or "(version unavailable)"
+        print(
+            "  {name} {version} - {install_type}: {manifest}".format(
+                name=plugin["name"],
+                version=version,
+                install_type=plugin["install_type"],
+                manifest=plugin["manifest"],
+            )
+        )
+
+    marketplace_versions, error = _marketplace_plugin_versions()
+    if error:
+        for plugin in installed:
+            print(
+                f"  {plugin['name']}: Marketplace comparison unavailable ({error})"
+            )
+        return
+
+    for plugin in installed:
+        name = plugin["name"]
+        installed_version = plugin["version"]
+        marketplace_version = marketplace_versions.get(name)
+        if marketplace_version is None:
+            status = "comparison unavailable (plugin is not listed in Marketplace)"
+        elif not marketplace_version:
+            status = "comparison unavailable (Marketplace manifest has no version)"
+        elif not installed_version:
+            status = "comparison unavailable (installed manifest has no version)"
+        else:
+            installed_key = _plugin_version_key(installed_version)
+            marketplace_key = _plugin_version_key(marketplace_version)
+            if installed_key is None or marketplace_key is None:
+                status = "comparison unavailable (unsupported version format)"
+            elif installed_key == marketplace_key:
+                status = f"up-to-date (Marketplace {marketplace_version})"
+            elif installed_key < marketplace_key:
+                status = f"update available (Marketplace {marketplace_version})"
+            else:
+                status = (
+                    f"installed version is newer than Marketplace "
+                    f"({marketplace_version})"
+                )
+        print(f"  {name}: {status}")
+
+
 def _print_verbose_diagnostics():
     """Print allowlisted setup settings and runtime context without dumping env."""
     print("\n--- Diagnostic details (--verbose) ---")
@@ -145,6 +313,7 @@ def _print_verbose_diagnostics():
         "Installed setup profiles: "
         + (", ".join(profiles) if profiles else "(none)")
     )
+    check_plugin_snapshots()
     print("NeqSim setup/plugin environment variables:")
     for name in _VERBOSE_ENVIRONMENT_VARIABLES:
         print(f"  {name}={_verbose_value(os.environ.get(name))}")
