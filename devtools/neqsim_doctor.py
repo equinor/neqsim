@@ -8,6 +8,7 @@ Usage:
     neqsim doctor          # run all checks
     neqsim doctor --fix    # attempt auto-fixes where possible
     neqsim doctor --skip-jar  # check a CLI installation before the Java build
+    neqsim doctor --verbose  # include setup settings and runtime details
 
 Inspired by OpenClaw's `openclaw doctor` pattern.
 """
@@ -21,6 +22,7 @@ import sys
 import sysconfig
 import time
 from datetime import datetime
+from importlib.metadata import entry_points
 
 try:
     import quiet_subprocess
@@ -38,6 +40,31 @@ MCP_MIN_JAVA = 21
 
 # ── Result tracking ──────────────────────────────────────
 _results = []
+_VERBOSE_ENVIRONMENT_VARIABLES = (
+    "NEQSIM_PYTHON",
+    "NEQSIM_AGENTIC_AI_ROOT",
+    "NEQSIM_TASK_ROOT",
+    "NEQSIM_DOCUMENT_ROOT",
+    "NEQSIM_REPORT_TEMPLATE",
+    "NEQSIM_PROJECT_ROOT",
+    "NEQSIM_NO_VSCODE",
+    "NEQSIM_NO_EXPLORER",
+    "NEQSIM_JAR",
+    "NEQSIM_MCP_JAVA",
+    "NEQSIM_VSCODE_FLAVOR",
+    "NEQSIM_VSCODE_SKILLS_DIR",
+    "NEQSIM_VSCODE_AGENTS_DIR",
+    "NEQSIM_SKILL_NO_PIP",
+    "NEQSIM_SKILLS_HOME",
+    "NEQSIM_AGENTS_HOME",
+    "NEQSIM_AGENT_PLUGINS_HOME",
+    "JAVA_HOME",
+    "VIRTUAL_ENV",
+    "PLUGIN_DATA",
+    "PLUGIN_ROOT",
+    "APPDATA",
+    "XDG_CONFIG_HOME",
+)
 
 
 def _check(name, passed, message, fix_hint=None):
@@ -69,6 +96,61 @@ def _warn(name, message, fix_hint=None):
     print(f"  [??] {name}: {message}")
     if fix_hint:
         print(f"       Hint: {fix_hint}")
+
+
+def _verbose_value(value):
+    """Return a single-line representation of a setup value."""
+    if value is None or value == "":
+        return "(unset)"
+    return repr(value)
+
+
+def _print_verbose_diagnostics():
+    """Print allowlisted setup settings and runtime context without dumping env."""
+    print("\n--- Diagnostic details (--verbose) ---")
+    print(f"Python executable: {sys.executable!r}")
+    print(f"Python version: {sys.version.split()[0]}")
+    print(f"Python prefix: {sys.prefix!r}")
+    print(f"Python base prefix: {sys.base_prefix!r}")
+    print(f"Working directory: {os.getcwd()!r}")
+    print(f"'neqsim' on PATH: {shutil.which('neqsim')!r}")
+    print(f"'java' on PATH: {shutil.which('java')!r}")
+
+    if SCRIPT_DIR not in sys.path:
+        sys.path.insert(0, SCRIPT_DIR)
+    try:
+        import new_task
+
+        settings_path = new_task.task_defaults_path()
+        settings = new_task.read_task_defaults()
+    except (ImportError, OSError, ValueError) as error:
+        print(f"Saved setup settings: unavailable ({error})")
+    else:
+        state = "present" if os.path.isfile(settings_path) else "not created"
+        print(f"Settings file: {settings_path!r} ({state})")
+        for key in (
+            "base_folder",
+            "task_root",
+            "task_roots",
+            "document_root",
+            "report_template",
+        ):
+            print(f"  saved {key}: {_verbose_value(settings.get(key))}")
+
+    profiles = sorted(
+        {profile.name for profile in entry_points(group="neqsim.setup_profiles")}
+    )
+    print(
+        "Installed setup profiles: "
+        + (", ".join(profiles) if profiles else "(none)")
+    )
+    print("NeqSim setup/plugin environment variables:")
+    for name in _VERBOSE_ENVIRONMENT_VARIABLES:
+        print(f"  {name}={_verbose_value(os.environ.get(name))}")
+    print(
+        "The full process environment is not shown. Values may contain local "
+        "paths; review them before sharing this output."
+    )
 
 
 # ══════════════════════════════════════════════════════════
@@ -1163,7 +1245,7 @@ def check_git():
 
 
 def main(argv=None):
-    """Run health checks, optionally skipping the build artifact for CLI setup."""
+    """Run health checks, optionally skipping JAR checks or printing details."""
     argv = sys.argv[1:] if argv is None else argv
     _results.clear()
     print("=" * 60)
@@ -1178,6 +1260,9 @@ def main(argv=None):
         )
     )
     print("=" * 60)
+
+    if "--verbose" in argv:
+        _print_verbose_diagnostics()
 
     java_major = check_java()
     if TOOLKIT_MODE:
