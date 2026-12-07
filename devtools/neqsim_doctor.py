@@ -228,30 +228,24 @@ def check_plugin_snapshots():
 
     print("  Installed version source: plugin.json manifest")
     print(f"  Marketplace version source: gh api {MARKETPLACE_API_ENDPOINT}")
-    for plugin in installed:
-        version = plugin["version"] or "(version unavailable)"
-        print(
-            "  {name} {version} - {install_type}: {manifest}".format(
-                name=plugin["name"],
-                version=version,
-                install_type=plugin["install_type"],
-                manifest=plugin["manifest"],
-            )
-        )
-
     marketplace_versions, error = _marketplace_plugin_versions()
     if error:
-        for plugin in installed:
-            print(
-                f"  {plugin['name']}: Marketplace comparison unavailable ({error})"
-            )
-        return
+        print(f"  Marketplace comparison unavailable: {error}")
 
-    for plugin in installed:
+    previous_name = None
+    for plugin in sorted(
+        installed,
+        key=lambda item: (item["name"], item["install_type"], str(item["manifest"])),
+    ):
         name = plugin["name"]
         installed_version = plugin["version"]
-        marketplace_version = marketplace_versions.get(name)
-        if marketplace_version is None:
+        marketplace_version = marketplace_versions.get(name) if not error else None
+        if name != previous_name:
+            print(f"  {name} (Marketplace: {marketplace_version or 'unavailable'})")
+            previous_name = name
+        if error:
+            status = "comparison unavailable"
+        elif marketplace_version is None:
             status = "comparison unavailable (plugin is not listed in Marketplace)"
         elif not marketplace_version:
             status = "comparison unavailable (Marketplace manifest has no version)"
@@ -263,15 +257,20 @@ def check_plugin_snapshots():
             if installed_key is None or marketplace_key is None:
                 status = "comparison unavailable (unsupported version format)"
             elif installed_key == marketplace_key:
-                status = f"up-to-date (Marketplace {marketplace_version})"
+                status = "up-to-date"
             elif installed_key < marketplace_key:
-                status = f"update available (Marketplace {marketplace_version})"
+                status = "update available"
             else:
-                status = (
-                    f"installed version is newer than Marketplace "
-                    f"({marketplace_version})"
-                )
-        print(f"  {name}: {status}")
+                status = "installed version is newer than Marketplace"
+        print(
+            "    {install_type}: {version} - {status}\n"
+            "      {manifest}".format(
+                install_type=plugin["install_type"],
+                version=installed_version or "(version unavailable)",
+                status=status,
+                manifest=plugin["manifest"],
+            )
+        )
 
 
 def _print_verbose_diagnostics():

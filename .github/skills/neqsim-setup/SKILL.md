@@ -13,7 +13,8 @@ last_verified: "2026-12-07"
   setup.
 - `/neqsim-setup --check --verbose` does the same with
   `neqsim doctor --verbose`, including versions of detected NeqSim plugin
-  snapshots and a read-only comparison with Marketplace metadata when reachable.
+  snapshots grouped by plugin and installed environment, with a read-only
+  comparison with Marketplace metadata when reachable.
   An unavailable comparison is reported explicitly; it does not imply the
   installed plugin is current. `--verbose` alone adds diagnostic detail to the
   normal interactive setup.

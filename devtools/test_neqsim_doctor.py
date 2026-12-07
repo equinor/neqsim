@@ -258,8 +258,11 @@ def test_plugin_snapshot_check_compares_installed_versions_with_marketplace(
     import discovery_registry
 
     plugin_root = tmp_path / "home" / ".vscode" / "agent-plugins"
+    cli_root = tmp_path / "home" / ".copilot" / "installed-plugins"
     monkeypatch.delenv("NEQSIM_AGENT_PLUGINS_HOME", raising=False)
-    monkeypatch.setattr(discovery_registry, "plugin_bases", lambda: [plugin_root])
+    monkeypatch.setattr(
+        discovery_registry, "plugin_bases", lambda: [plugin_root, cli_root]
+    )
     manifests = {
         "neqsim": "1.2.0",
         "neqsim-community": "1.5.1",
@@ -277,6 +280,11 @@ def test_plugin_snapshot_check_compares_installed_versions_with_marketplace(
         (plugin_dir / "plugin.json").write_text(
             json.dumps({"name": name, "version": version}), encoding="utf-8"
         )
+    cli_dir = cli_root / "neqsim-copilot-plugin" / "neqsim"
+    cli_dir.mkdir(parents=True)
+    (cli_dir / "plugin.json").write_text(
+        json.dumps({"name": "neqsim", "version": "1.2.1"}), encoding="utf-8"
+    )
 
     marketplace = {
         "plugins": [
@@ -302,13 +310,19 @@ def test_plugin_snapshot_check_compares_installed_versions_with_marketplace(
     doctor.check_plugin_snapshots()
 
     output = capsys.readouterr().out
-    assert "VS Code marketplace plugin snapshot" in output
-    assert "neqsim: update available (Marketplace 1.2.1)" in output
-    assert "neqsim-community: up-to-date (Marketplace 1.5.1)" in output
+    assert output.count("  neqsim (Marketplace: 1.2.1)") == 1
     assert (
-        "neqsim-enterprise: comparison unavailable "
-        "(plugin is not listed in Marketplace)"
+        "Copilot CLI plugin snapshot: 1.2.1 - up-to-date\n"
+        f"      {cli_dir / 'plugin.json'}"
     ) in output
+    assert "VS Code marketplace plugin snapshot: 1.2.0 - update available" in output
+    assert output.index("  neqsim (Marketplace:") < output.index(
+        "  neqsim-community (Marketplace:"
+    ) < output.index("  neqsim-enterprise (Marketplace:")
+    assert "neqsim-community (Marketplace: 1.5.1)" in output
+    assert "VS Code marketplace plugin snapshot: 1.5.1 - up-to-date" in output
+    assert "neqsim-enterprise (Marketplace: unavailable)" in output
+    assert "comparison unavailable (plugin is not listed in Marketplace)" in output
     assert len(calls) == 1
     assert calls[0][0] == [
         "gh",
@@ -344,9 +358,49 @@ def test_plugin_snapshot_check_reports_unavailable_when_marketplace_is_offline(
     doctor.check_plugin_snapshots()
 
     output = capsys.readouterr().out
-    assert "neqsim: Marketplace comparison unavailable" in output
+    assert "Marketplace comparison unavailable: could not resolve host" in output
+    assert "neqsim (Marketplace: unavailable)" in output
+    assert (
+        "custom plugin root (NEQSIM_AGENT_PLUGINS_HOME): "
+        "1.2.0 - comparison unavailable"
+    ) in output
     assert "could not resolve host" in output
     assert "up-to-date" not in output
+
+
+@pytest.mark.ci
+@pytest.mark.parametrize(
+    ("installed", "marketplace", "expected"),
+    [
+        ("2.0.0", "1.0.0", "installed version is newer than Marketplace"),
+        ("1.0.0-beta", "1.0.0", "comparison unavailable (unsupported version format)"),
+        ("", "1.0.0", "comparison unavailable (installed manifest has no version)"),
+        ("1.0.0", "", "comparison unavailable (Marketplace manifest has no version)"),
+    ],
+)
+def test_plugin_snapshot_check_preserves_comparison_statuses(
+    monkeypatch, capsys, installed, marketplace, expected
+):
+    """Unusual versions remain distinguishable in the grouped output."""
+    monkeypatch.setattr(
+        doctor,
+        "_plugin_snapshot_manifests",
+        lambda: [
+            {
+                "name": "neqsim",
+                "version": installed,
+                "install_type": "test installation",
+                "manifest": "/test/plugin.json",
+            }
+        ],
+    )
+    monkeypatch.setattr(
+        doctor, "_marketplace_plugin_versions", lambda: ({"neqsim": marketplace}, None)
+    )
+
+    doctor.check_plugin_snapshots()
+
+    assert expected in capsys.readouterr().out
 
 
 def test_normal_doctor_does_not_print_verbose_details(isolated_doctor, capsys):
