@@ -118,6 +118,8 @@ entry point and bundles `plugin_installer.py` alongside it in each plugin.
 Maintain the shared installer logic in `devtools/plugin_installer.py`, not in
 the generated marketplace copies. Each plugin carries its own copy so its
 session hook can run before any other plugin or Python package is installed.
+On Windows, staged source directories retry transient rename failures and use
+the completed staging tree as the build source if the rename remains blocked.
 
 ## Versioning and releases
 

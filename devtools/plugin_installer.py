@@ -787,8 +787,19 @@ def staged_source(source, name, project=False):
     if staging.exists():
         shutil.rmtree(staging)
     copy_source_tree(source, staging, project=project)
-    staging.rename(destination)
-    return destination
+    for attempt in range(5):
+        try:
+            staging.rename(destination)
+            return destination
+        except PermissionError as exc:
+            if attempt == 4:
+                with open(str(log), "a", encoding="utf-8") as out:
+                    out.write(
+                        "== staging rename failed after 5 attempts; using completed "
+                        "staging tree {}: {}\n".format(staging, exc)
+                    )
+                return staging
+            time.sleep(min(0.2 * (2 ** attempt), 1.0))
 
 
 def stamp_text(python):
@@ -1042,7 +1053,10 @@ def skill_packages():
 def package_source_root():
     """Use the staged source for package discovery after a Windows installation."""
     staged = state / "sources" / version / source_id / "project"
-    return staged if staged.is_dir() else root
+    if staged.is_dir():
+        return staged
+    staging = staged.with_name(staged.name + ".staging")
+    return staging if staging.is_dir() else root
 
 
 def import_check(python, out):
