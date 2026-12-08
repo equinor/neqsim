@@ -132,6 +132,12 @@ public class PumpChartAlternativeMapLookupExtrapolate extends CompressorChartAlt
 
   /** {@inheritDoc} */
   @Override
+  public double getRepresentativeFlowRate(double speed) {
+    return 0.5 * (getMinimumFlow() + getMaximumFlow());
+  }
+
+  /** {@inheritDoc} */
+  @Override
   public double getSpecificSpeed() {
     double flowBEP = getBestEfficiencyFlowRate();
     if (flowBEP <= 0) {

@@ -58,9 +58,13 @@ its installed head curve. A shut-out branch has zero flow and reports
 `CHECK_VALVE_CLOSED`. Its downstream **node** is on the header side of the
 check valve. `getPumpDischargePressurePa()` gives the pump-side pressure and
 `getCheckValveDifferentialPa()` gives the pressure held across the valve.
-At zero flow, a riser still carries its static head. The closed branch reports
+A check-valved pump can only deliver forward flow in a converged solution, including
+when its curve specifies constant efficiency or shaft power. At zero flow, a riser still carries its static head. The closed branch reports
 zero hydraulic shaft demand and the configured minimum-flow violation.
-Actual deadhead shaft power and heat-up require additional pump data.
+Actual deadhead shaft power and heat-up require additional pump data. Just above
+opening, a shaft-power curve with a finite shutoff power can imply very high
+specific work at a trickle flow. If the outlet enthalpy flash fails, the edge
+reports `INFEASIBLE` and the network reports `isConverged() == false`.
 
 The solver evaluates the chart directly during pressure/flow iterations for
 standard, uncoupled pumps with a fixed suction, then runs the equipment at
@@ -99,8 +103,8 @@ without gas use bulk liquid properties under a homogeneous, no-slip assumption.
 | --- | --- |
 | Valve opening table | The two-argument `setChokeOpeningCurve` uses monotone cubic interpolation. Pass `TabulatedValveCharacteristic.Interpolation.LINEAR` as the third argument for a piecewise-linear vendor table. |
 | Pump line-up and range | Zero rpm isolates a check-valved curve pump in the Newton solver and reports `STOPPED`. Setting a positive speed restores the branch. Read `isPumpOutsideReferenceCurve()` on the edge after solving to check the final flowing point against the speed-scaled vendor limits. |
-| Local liquid properties | `setLiquidPropertyTable(minBara, maxBara, points)` flashes equally spaced samples once per run at the template temperature and composition. Darcy pipes and simplified valves interpolate density and dynamic viscosity at the physical upstream pressure, including reverse flow. Pumps retain the suction-state calculation. Choose a range covering the operating pressures and verify interpolation accuracy by refining the grid. Trial pressures can reach the endpoints, but a converged upstream pressure outside the table raises an error. `clearLiquidPropertyTable()` restores template properties. Use compositional hydraulics when source compositions differ. |
-| Static pressure in a known bore | `setStaticPressureBoundaryBore(nodeName, diameterM)` specifies a static tapping at a fixed-pressure terminal connected to one Darcy pipe. In an uncoupled, single-liquid Newton network, ordinary nodal pressures then represent total pressure. The terminal balance adds $\rho v^2/2$ to the specified static pressure using the actual flow and tapping diameter. Zero bore removes the correction. |
+| Local liquid properties | `setLiquidPropertyTable(minBara, maxBara, points)` flashes equally spaced samples once per run at the template temperature and composition. Darcy pipes and simplified valves interpolate density and dynamic viscosity at the physical upstream pressure, including reverse flow. Below $10^{-10}$ kg/s in either direction they use the mean of the two node pressures, so the static head of a stagnant riser is independent of roundoff in the flow. Pumps retain the suction-state calculation. Choose a range covering the operating pressures and verify interpolation accuracy by refining the grid. Trial pressures can reach the endpoints, but a converged lookup pressure outside the table raises an error. `clearLiquidPropertyTable()` restores template properties. Use compositional hydraulics when source compositions differ. |
+| Static pressure in a known bore | `setStaticPressureBoundaryBore(nodeName, diameterM)` specifies a static tapping at a fixed-pressure terminal connected to one Darcy pipe or one simplified Kv valve. In an uncoupled, liquid-only Newton network, ordinary nodal pressures then represent total pressure. The terminal balance adds $\rho v^2/2$ to the specified static pressure using the actual flow and tapping diameter. For oil with free water, the correction uses the homogeneous bulk density. Zero bore removes the correction. |
 
 ## Crude assays and common component slates
 

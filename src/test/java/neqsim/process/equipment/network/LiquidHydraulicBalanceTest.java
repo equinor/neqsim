@@ -4,7 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import java.util.Arrays;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import neqsim.process.equipment.network.LoopedPipeNetwork.NetworkPipe;
 import neqsim.process.equipment.pump.Pump;
 import neqsim.process.mechanicaldesign.valve.TabulatedValveCharacteristic.Interpolation;
@@ -275,4 +279,201 @@ class LiquidHydraulicBalanceTest {
     assertEquals(1e5, 0.5 * rho * (3 * vPipe * vPipe + vTap * vTap), 0.01);
   }
 
+  /**
+   * @param speed pump speed in rpm
+   * @param rating constant efficiency, efficiency curve, or shaft power curve
+   * @return pump with the same head curve for all three ratings
+   */
+  private static Pump ratedPump(double speed, String rating) {
+    double[] efficiency = "constant".equals(rating) ? new double[] {80} : new double[] {1.6, 0.112, -4e-5};
+    double[] power = "power".equals(rating) ? new double[] {2e5, 300} : null;
+    Pump pump = new Pump("curve pump");
+    pump.getPumpChart().setHeadUnit("meter");
+    pump.getPumpChart().setReferenceCurve(PumpReferenceCurve.polynomial(1500, 0, 2500, new double[] {180, 0, -2e-5},
+        power == null ? efficiency : null, power, 750, null));
+    pump.setSpeed(speed);
+    return pump;
+  }
+
+  /**
+   * @param fluid suction fluid
+   * @param speeds branch pump speeds in rpm, with zero for a stopped pump
+   * @param rating pump rating representation
+   * @param pieces number of riser sections
+   * @param valves whether each branch has a Kv valve before the tee
+   * @return network with a common 30 m lift and 9 bara sink
+   */
+  private static LoopedPipeNetwork parallelBranches(SystemInterface fluid, double[] speeds, String rating, int pieces,
+      boolean valves) {
+    LoopedPipeNetwork net = network(fluid);
+    net.addJunctionNode("tee", 30);
+    net.addFixedPressureSinkNode("out", 9, 30);
+    net.addPipe("tee", "out", "common", 300, 0.6, 4.5e-5);
+    for (int i = 0; i < speeds.length; i++) {
+      String tank = "tank" + i;
+      String from = "dis" + i;
+      net.addSourceNode(tank, 3, 0, 0);
+      net.addJunctionNode(from, 0);
+      NetworkPipe edge = net.addPumpWithCurve(tank, from, "pump" + i, ratedPump(1500, rating));
+      edge.setPumpSpeed(speeds[i]);
+      for (int j = 1; j <= pieces; j++) {
+        String to = "tee";
+        if (valves || j < pieces) {
+          to = "section" + i + "_" + j;
+          net.addJunctionNode(to, 30.0 * j / pieces);
+        }
+        net.addPipe(from, to, "riser" + i + "_" + j, 30.0 / pieces, 0.4, 4.5e-5);
+        from = to;
+      }
+      if (valves) {
+        net.addChoke(from, "tee", "valve" + i, 1500, 100);
+      }
+    }
+    return net;
+  }
+
+  /**
+   * A stopped or shut-out branch retains hydrostatic head along the segmented riser.
+   *
+   * @param branches number of parallel branches
+   * @param trailingSpeed speed of the third and subsequent pumps in rpm
+   * @param pieces number of equal sections per riser
+   */
+  @ParameterizedTest
+  @CsvSource({"3, 1500, 5", "3, 0, 5", "3, 900, 5", "5, 0, 5", "3, 0, 20"})
+  void pressureTableWithSegmentedRisers(int branches, double trailingSpeed, int pieces) {
+    SystemInterface fluid = oil(0);
+    double[] speeds = new double[branches];
+    Arrays.fill(speeds, trailingSpeed);
+    speeds[0] = 1500;
+    speeds[1] = 1500;
+    LoopedPipeNetwork net = parallelBranches(fluid, speeds, "power", pieces, true);
+    net.setLiquidPropertyTable(1, 30, 30);
+    net.run();
+    assertTrue(net.isConverged(), () -> "Residual (Pa) " + net.getMaxResidual());
+    assertTrue(net.getIterationCount() < 25, () -> "Iterations " + net.getIterationCount());
+    assertEquals(net.getPipeFlowRate("pump0"), net.getPipeFlowRate("pump1"), 1e-5);
+    if (trailingSpeed < 1500) {
+      assertEquals(1621.4, net.getPipeFlowRate("pump0") / fluid.getDensity("kg/m3"), 0.1);
+      assertEquals(2 * net.getPipeFlowRate("pump0"), net.getPipeFlowRate("common"), 1e-5);
+      for (int i = 2; i < branches; i++) {
+        assertEquals(0, net.getPipeFlowRate("pump" + i), 0);
+        assertEquals(trailingSpeed == 0 ? "STOPPED" : "CHECK_VALVE_CLOSED",
+            net.getPipe("pump" + i).getPumpOperatingStatus());
+        assertTrue(net.getNodePressure("dis" + i) > net.getNodePressure("tee") + 2);
+      }
+    }
+  }
+
+  /**
+   * Check the one-way constraint on both sides of opening.
+   *
+   * @param rating pump rating representation
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"constant", "efficiency", "power"})
+  void parallelPumpOpeningSpeed(String rating) {
+    SystemInterface fluid = oil(0);
+    double density = fluid.getDensity("kg/m3");
+    for (double speed : new double[] {600, 900, 1000, 1050, 1100, 1150, 1170, 1180, 1183, 1185, 1186, 1186.3, 1186.3844,
+        1186.386, 1187}) {
+      LoopedPipeNetwork net = parallelBranches(fluid, new double[] {1500, speed}, rating, 1, false);
+      net.run();
+      assertTrue(net.isConverged(), () -> rating + " at " + speed + " rpm, residual (Pa) " + net.getMaxResidual());
+      NetworkPipe edge = net.getPipe("pump1");
+      if (speed < 1186.385) {
+        assertEquals(0, edge.getFlowRate(), 0, "rpm " + speed);
+        assertEquals("CHECK_VALVE_CLOSED", edge.getPumpOperatingStatus());
+        assertEquals(0, edge.getPumpPowerKW(), 0);
+        assertTrue(edge.getCheckValveDifferentialPa() >= 0);
+        assertEquals(1824.258, net.getPipeFlowRate("common") / density, 0.01);
+      } else {
+        assertTrue(edge.getFlowRate() > 0);
+        assertTrue(edge.getPumpPowerKW() > 0);
+      }
+      assertEquals(net.getPipeFlowRate("common"), net.getPipeFlowRate("pump0") + net.getPipeFlowRate("pump1"), 1e-5);
+    }
+  }
+
+  /**
+   * Compare direct and stub tappings with a separate loss of one velocity head on the same bore.
+   *
+   * @param water water mole fraction
+   * @param valve true for a terminal Kv valve, false for a Darcy pipe
+   */
+  @ParameterizedTest
+  @CsvSource({"0, false", "0, true", "0.02, false", "0.02, true"})
+  void terminalBoreMatchesOneVelocityHead(double water, boolean valve) {
+    SystemInterface fluid = oil(water);
+    double[] flows = new double[3];
+    double[] pressures = new double[3];
+    for (int i = 0; i < flows.length; i++) {
+      LoopedPipeNetwork net = network(fluid);
+      net.addSourceNode("tank", 3, 0);
+      net.addJunctionNode("a");
+      net.addJunctionNode("b");
+      net.addFixedPressureSinkNode("out", 9);
+      net.addPumpWithCurve("tank", "a", "pump", ratedPump(1500, "power"));
+      net.addPipe("a", "b", "line", 200, 0.4, 4.5e-5);
+      String end = i == 0 ? "out" : "c";
+      if (i > 0) {
+        net.addJunctionNode(end);
+      }
+      if (valve) {
+        net.addChoke("b", end, "last", 3000, 100);
+      } else {
+        net.addPipe("b", end, "last", 5, 0.4, 4.5e-5);
+      }
+      if (i == 2) {
+        net.addFixedLoss(end, "out", "velocity head", 0.3, 1);
+      } else {
+        if (i == 1) {
+          net.addPipe(end, "out", "stub", 0, 0.3, 4.5e-5);
+        }
+        net.setStaticPressureBoundaryBore("out", 0.3);
+      }
+      net.run();
+      assertTrue(net.isConverged());
+      flows[i] = net.getPipeFlowRate("pump") / fluid.getDensity("kg/m3");
+      pressures[i] = net.getNodePressure("b");
+    }
+    for (int i = 0; i < 2; i++) {
+      assertEquals(flows[2], flows[i], 1e-5);
+      assertEquals(pressures[2], pressures[i], 1e-8);
+    }
+  }
+
+  /** Equal bores cancel the kinetic correction but still require a liquid-only fluid. */
+  @Test
+  void staticBoreRejectsGasEvenWithEqualTerminalBores() {
+    SystemInterface gas = new SystemSrkEos(293.15, 3);
+    gas.addComponent("methane", 1);
+    gas.setMixingRule("classic");
+    LoopedPipeNetwork net = network(gas);
+    net.addSourceNode("in", 3, 0);
+    net.addFixedPressureSinkNode("out", 2);
+    net.addChoke("in", "out", "valve", 1500, 100);
+    net.setStaticPressureBoundaryBore("in", 0.3);
+    net.setStaticPressureBoundaryBore("out", 0.3);
+    assertThrows(IllegalStateException.class, net::run);
+    assertFalse(net.isConverged());
+  }
+
+  /** A source-side tapping adds velocity head to the driving pressure at either valve orientation. */
+  @Test
+  void sourceBoreWorksWithReversedValveOrientation() {
+    SystemInterface fluid = oil(0.02);
+    double rho = fluid.getDensity("kg/m3");
+    LoopedPipeNetwork net = network(fluid);
+    net.addSourceNode("source", 5, 0);
+    net.addFixedPressureSinkNode("sink", 4);
+    net.addChoke("sink", "source", "valve", 1500, 100);
+    net.setStaticPressureBoundaryBore("source", 0.4);
+    net.run();
+    assertTrue(net.isConverged());
+    double q = -net.getPipeFlowRate("valve") / rho;
+    double velocity = q / (3600 * Math.PI * 0.4 * 0.4 / 4);
+    assertTrue(q > 0);
+    assertEquals(1e5 + 0.5 * rho * velocity * velocity, 100 * rho * Math.pow(q / 1500, 2), 0.01);
+  }
 }
