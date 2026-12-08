@@ -60,7 +60,8 @@ public final class ValveCapacityReserveAssessment {
    * @return volumetric flow in m3/h
    */
   public static double liquidFlowM3h(double cv, double dpBar, double specificGravity) {
-    if (cv < 0.0 || dpBar < 0.0 || specificGravity <= 0.0) {
+    if (!Double.isFinite(cv) || !Double.isFinite(dpBar) || !Double.isFinite(specificGravity) || cv < 0.0
+        || dpBar < 0.0 || specificGravity <= 0.0) {
       throw new IllegalArgumentException("cv and dp must be >= 0 and specificGravity > 0");
     }
     return N1_M3H_BAR * cv * Math.sqrt(dpBar / specificGravity);
@@ -75,8 +76,9 @@ public final class ValveCapacityReserveAssessment {
    * @return implied Cv
    */
   public static double impliedCv(double flowM3h, double dpBar, double specificGravity) {
-    if (dpBar <= 0.0 || specificGravity <= 0.0) {
-      throw new IllegalArgumentException("dpBar and specificGravity must be > 0");
+    if (!Double.isFinite(flowM3h) || !Double.isFinite(dpBar) || !Double.isFinite(specificGravity)
+        || flowM3h < 0.0 || dpBar <= 0.0 || specificGravity <= 0.0) {
+      throw new IllegalArgumentException("flow must be nonnegative and dpBar and specificGravity must be positive");
     }
     return flowM3h / (N1_M3H_BAR * Math.sqrt(dpBar / specificGravity));
   }
@@ -92,7 +94,14 @@ public final class ValveCapacityReserveAssessment {
    */
   public static double characteristicCv(double cvMax, double openingFraction, Characteristic characteristic,
       double rangeability) {
-    double x = Math.max(0.0, Math.min(1.0, openingFraction));
+    if (!Double.isFinite(cvMax) || cvMax <= 0.0 || !Double.isFinite(openingFraction) || openingFraction < 0.0
+        || openingFraction > 1.0 || characteristic == null) {
+      throw new IllegalArgumentException("positive rated Cv, opening in [0, 1] and a characteristic are required");
+    }
+    if (characteristic == Characteristic.EQUAL_PERCENTAGE && (!Double.isFinite(rangeability) || rangeability <= 1.0)) {
+      throw new IllegalArgumentException("equal-percentage rangeability must be finite and greater than one");
+    }
+    double x = openingFraction;
     if (characteristic == Characteristic.LINEAR) {
       return cvMax * x;
     }
@@ -109,7 +118,11 @@ public final class ValveCapacityReserveAssessment {
    * @return capacity factor between 0 and 1 (sqrt of mixture to liquid density ratio)
    */
   public static double twoPhaseMassCapacityFactor(double voidFraction, double rhoLiquid, double rhoGas) {
-    double a = Math.max(0.0, Math.min(1.0, voidFraction));
+    if (!Double.isFinite(voidFraction) || voidFraction < 0.0 || voidFraction > 1.0 || !Double.isFinite(rhoLiquid)
+        || !Double.isFinite(rhoGas) || rhoLiquid <= 0.0 || rhoGas <= 0.0 || rhoGas > rhoLiquid) {
+      throw new IllegalArgumentException("void fraction in [0, 1] and positive gas/liquid densities are required");
+    }
+    double a = voidFraction;
     double rhoMix = a * rhoGas + (1.0 - a) * rhoLiquid;
     return Math.sqrt(rhoMix / rhoLiquid);
   }
@@ -123,12 +136,12 @@ public final class ValveCapacityReserveAssessment {
    * </p>
    *
    * @param cvMax rated maximum Cv
-   * @param normalOpeningPercent controller output at normal operation (0 to 100)
-   * @param normalFlowM3h flow at normal operation in m3/h
+   * @param normalOpeningPercent controller output at normal operation (greater than 0, up to 100)
+   * @param normalFlowM3h positive flow at normal operation in m3/h
    * @param saturatedFlowM3h flow through the valve while the output is saturated at 100 percent
    * @param totalHeadBar total head available over the valve and the upstream train in bar
    * @param upstreamDropBar upstream train pressure drop at the reference flow in bar
-   * @param upstreamReferenceFlowM3h reference flow for the upstream drop in m3/h
+   * @param upstreamReferenceFlowM3h positive reference flow for the upstream drop in m3/h
    * @param specificGravity liquid density relative to water
    * @param characteristic inherent characteristic
    * @param rangeability rangeability R of the equal-percentage characteristic
@@ -137,10 +150,17 @@ public final class ValveCapacityReserveAssessment {
   public static Result assess(double cvMax, double normalOpeningPercent, double normalFlowM3h, double saturatedFlowM3h,
       double totalHeadBar, double upstreamDropBar, double upstreamReferenceFlowM3h, double specificGravity,
       Characteristic characteristic, double rangeability) {
+    if (!Double.isFinite(normalOpeningPercent) || normalOpeningPercent <= 0.0 || normalOpeningPercent > 100.0
+        || !Double.isFinite(normalFlowM3h) || normalFlowM3h <= 0.0 || !Double.isFinite(saturatedFlowM3h)
+        || saturatedFlowM3h < 0.0 || !Double.isFinite(totalHeadBar) || totalHeadBar <= 0.0
+        || !Double.isFinite(upstreamDropBar) || upstreamDropBar < 0.0 || !Double.isFinite(upstreamReferenceFlowM3h)
+        || upstreamReferenceFlowM3h <= 0.0) {
+      throw new IllegalArgumentException("finite positive normal flow, head, reference flow and opening are required");
+    }
     double kUp = upstreamDropBar / (upstreamReferenceFlowM3h * upstreamReferenceFlowM3h);
     double dpNormal = totalHeadBar - kUp * normalFlowM3h * normalFlowM3h;
     double dpSat = totalHeadBar - kUp * saturatedFlowM3h * saturatedFlowM3h;
-    if (dpNormal <= 0.0 || dpSat <= 0.0) {
+    if (!Double.isFinite(dpNormal) || !Double.isFinite(dpSat) || dpNormal <= 0.0 || dpSat <= 0.0) {
       throw new IllegalArgumentException("total head does not cover the upstream drop");
     }
     double cvNormal = impliedCv(normalFlowM3h, dpNormal, specificGravity);
@@ -148,6 +168,10 @@ public final class ValveCapacityReserveAssessment {
     double observed = cvSat / cvNormal;
     double expected = characteristicCv(cvMax, 1.0, characteristic, rangeability)
         / characteristicCv(cvMax, normalOpeningPercent / 100.0, characteristic, rangeability);
+    double fractionOfCvMax = cvSat / cvMax;
+    if (!Double.isFinite(observed) || !Double.isFinite(expected) || !Double.isFinite(fractionOfCvMax)) {
+      throw new IllegalArgumentException("capacity reserve cannot be evaluated from the supplied operating states");
+    }
     Verdict verdict;
     if (observed < 1.25 && expected > 1.25) {
       verdict = Verdict.NO_RESERVE;
@@ -156,7 +180,7 @@ public final class ValveCapacityReserveAssessment {
     } else {
       verdict = Verdict.ADEQUATE_RESERVE;
     }
-    return new Result(cvNormal, cvSat, cvSat / cvMax, observed, expected, dpNormal, dpSat, verdict);
+    return new Result(cvNormal, cvSat, fractionOfCvMax, observed, expected, dpNormal, dpSat, verdict);
   }
 
   /** Immutable result of {@link #assess}. */
