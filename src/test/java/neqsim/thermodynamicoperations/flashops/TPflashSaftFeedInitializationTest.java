@@ -13,7 +13,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * Qualification of fresh-feed initialization and the SAFT-VR Mie TP-flash lifecycle.
  *
  * <p>
- * The synthetic methane/n-butane feed checks direct and public dispatch, strict equilibrium closure, poor
+ * The synthetic methane/n-butane feed checks direct and explicit facade calls, strict equilibrium closure, poor
  * initialization, state reuse, return continuity, and deterministic repeat. It is numerical qualification of the Java
  * calculation, not independent parameter validation.
  * </p>
@@ -48,6 +48,20 @@ class TPflashSaftFeedInitializationTest {
             (direct ? "direct" : "public") + " fresh feed at " + temperature + " K");
       }
     }
+  }
+
+  /** Verifies runtime dispatch to the SAFT solver and restoration of the original low flow. */
+  @Test
+  void modelSelectedSaftFlashRestoresLowFlow() {
+    SystemSAFTVRMie system = feed(200.0);
+    double originalMoles = 1.0e-7;
+    system.setTotalNumberOfMoles(originalMoles);
+    ThermodynamicOperations operations = new ThermodynamicOperations(system);
+
+    operations.TPflashForModel();
+
+    assertEquals(TPflashSAFT.class, operations.getOperation().getClass());
+    assertEquals(originalMoles, system.getTotalNumberOfMoles(), 1.0e-18);
   }
 
   @Test
@@ -91,7 +105,7 @@ class TPflashSaftFeedInitializationTest {
     if (direct) {
       new TPflashSAFT(system).run();
     } else {
-      new ThermodynamicOperations(system).TPflash();
+      new ThermodynamicOperations(system).TPflashSAFT();
     }
     system.init(3);
   }

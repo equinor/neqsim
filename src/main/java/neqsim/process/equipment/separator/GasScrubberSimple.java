@@ -171,7 +171,7 @@ public class GasScrubberSimple extends Separator {
   public void run(UUID id) {
     thermoSystem = inletStream.getThermoSystem().clone();
     ThermodynamicOperations thermoOps = new ThermodynamicOperations(thermoSystem);
-    thermoOps.TPflash();
+    thermoOps.TPflashForModel();
     if (separatorSection.size() > 0) {
       calcLiquidCarryoverFraction();
       thermoSystem.addLiquidToGas(getLiquidCarryoverFraction());

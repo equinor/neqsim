@@ -45,7 +45,7 @@
  * cylindrical material/geometry adapters for fail-closed lumped capacity or conservative two-node radial conduction,
  * plus opt-in bounded predictive smooth-tube internal gas-film and fixed-property ambient crossflow, natural convection
  * or assisting/transverse mixed convection, with optional additive diffuse-gray exchange to large isothermal
- * surroundings</li>
+ * surroundings using explicit emissivity, a scalar view factor and an independent surroundings temperature</li>
  * <li>{@link neqsim.process.safety.release.TwoSidedRealGasPipeRupture} - Two distinct, directional EOS-backed branch
  * inventories and source frames for an adiabatic full-bore rupture inside a finite gas pipe, with instantaneous default
  * opening or one shared prescribed delayed linear effective-area ramp</li>

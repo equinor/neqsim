@@ -537,13 +537,13 @@ public class Heater extends TwoPortEquipment
       system = getOutletStream().getThermoSystem().clone();
     } else if (setTemperature) {
       system.setTemperature(temperatureOut, temperatureUnit);
-      testOps.TPflash();
+      testOps.TPflashForModel();
     } else if (setEnergyInput || isSetEnergyStream()) {
       testOps.PHflash(newEnthalpy, 0);
     } else {
       // System.out.println("temperaturee out " + inStream.getTemperature());
       system.setTemperature(inStream.getTemperature() + dT, temperatureUnit);
-      testOps.TPflash();
+      testOps.TPflashForModel();
     }
 
     // Physical properties initialize thermodynamic properties at level 2, which is sufficient

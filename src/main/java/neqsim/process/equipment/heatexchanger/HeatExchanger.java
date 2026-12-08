@@ -457,7 +457,7 @@ public class HeatExchanger extends Heater
       SystemInterface specifiedOut = inStream[outStreamSpecificationNumber].getThermoSystem().clone();
       specifiedOut.setTemperature(temperatureOut, temperatureOutUnit);
       ThermodynamicOperations specOps = new ThermodynamicOperations(specifiedOut);
-      specOps.TPflash();
+      specOps.TPflashForModel();
       // Rebuild caloric properties before using the pinned side in the energy balance.
       specifiedOut.init(2);
       outStream[outStreamSpecificationNumber]
@@ -1214,7 +1214,7 @@ public class HeatExchanger extends Heater
         SystemInterface limit = inlet[side].clone();
         double evaluationTemperature = capacityEvaluationTemperature(limit, inlet[1 - side].getTemperature());
         limit.setTemperature(evaluationTemperature);
-        new ThermodynamicOperations(limit).TPflash();
+        new ThermodynamicOperations(limit).TPflashForModel();
         limit.initProperties();
         requireSinglePhaseRatingState(limit);
         if (limit.getPhase(0).getType() != inlet[side].getPhase(0).getType()) {
@@ -1421,14 +1421,14 @@ public class HeatExchanger extends Heater
     SystemInterface hotAtColdIn = hotSys.clone();
     double hotProbeTemperature = capacityEvaluationTemperature(hotAtColdIn, tColdInK);
     hotAtColdIn.setTemperature(hotProbeTemperature);
-    new ThermodynamicOperations(hotAtColdIn).TPflash();
+    new ThermodynamicOperations(hotAtColdIn).TPflashForModel();
     hotAtColdIn.init(2);
     double dHhotFull = hotAtColdIn.getEnthalpy() - hHotIn;
 
     SystemInterface coldAtHotIn = coldSys.clone();
     double coldProbeTemperature = capacityEvaluationTemperature(coldAtHotIn, tHotInK);
     coldAtHotIn.setTemperature(coldProbeTemperature);
-    new ThermodynamicOperations(coldAtHotIn).TPflash();
+    new ThermodynamicOperations(coldAtHotIn).TPflashForModel();
     double dHcoldFull = coldAtHotIn.getEnthalpy() - hColdIn;
 
     double cHot = (dTspan > 0.0) ? Math.abs(dHhotFull / (hotProbeTemperature - tHotInK)) : 0.0;
@@ -2955,7 +2955,7 @@ public class HeatExchanger extends Heater
    * @param fluid normalized detached fluid
    */
   private static void flashSinglePhase(SystemInterface fluid) {
-    new ThermodynamicOperations(fluid).TPflash();
+    new ThermodynamicOperations(fluid).TPflashForModel();
     fluid.initProperties();
     if (fluid.getNumberOfPhases() != 1 || !Double.isFinite(fluid.getEnthalpy("J/kg"))
         || !Double.isFinite(fluid.getCp("J/kgK")) || fluid.getCp("J/kgK") <= 0.0

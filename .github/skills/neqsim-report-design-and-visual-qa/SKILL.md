@@ -120,7 +120,7 @@ Keep that editorial change distinct from a formatting-only pilot.
 
 ## Validation and ownership
 
-Focused regression suite: `devtools/tests/test_report_design.py`. It covers source and
+Focused regression suite: `devtools/tests/reporting/test_report_design.py`. It covers source and
 content preservation, template branding, merged cells, section widths, captions,
 oversized rows, page previews, CLI routing and explicit rendering failures.
 Synthetic fixtures only: private reports, logos and screenshots stay in the task.

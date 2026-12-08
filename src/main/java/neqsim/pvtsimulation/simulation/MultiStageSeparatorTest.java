@@ -278,7 +278,7 @@ public class MultiStageSeparatorTest extends BasePVTsimulation {
     currentFluid.setTemperature(reservoirTemperature);
 
     ThermodynamicOperations ops = new ThermodynamicOperations(currentFluid);
-    ops.TPflash();
+    ops.TPflashForModel();
     currentFluid.initPhysicalProperties();
 
     // Store reservoir fluid volume for Bo calculation
@@ -305,7 +305,7 @@ public class MultiStageSeparatorTest extends BasePVTsimulation {
       currentFluid.setPressure(stage.getPressure());
       currentFluid.setTemperature(stage.getTemperature() + 273.15);
       ops.setSystem(currentFluid);
-      ops.TPflash();
+      ops.TPflashForModel();
       currentFluid.initPhysicalProperties();
 
       // Determine if we have gas and liquid phases
@@ -319,7 +319,7 @@ public class MultiStageSeparatorTest extends BasePVTsimulation {
         gasPhase.setPressure(1.01325);
         gasPhase.setTemperature(288.15);
         ThermodynamicOperations gasOps = new ThermodynamicOperations(gasPhase);
-        gasOps.TPflash();
+        gasOps.TPflashForModel();
         gasPhase.initPhysicalProperties();
 
         double gasVolumeSC = gasPhase.getVolume();
@@ -366,7 +366,7 @@ public class MultiStageSeparatorTest extends BasePVTsimulation {
         gasPhase.setPressure(1.01325);
         gasPhase.setTemperature(288.15);
         ThermodynamicOperations gasOps = new ThermodynamicOperations(gasPhase);
-        gasOps.TPflash();
+        gasOps.TPflashForModel();
         gasPhase.initPhysicalProperties();
 
         double gasVolumeSC = gasPhase.getVolume();
@@ -392,7 +392,7 @@ public class MultiStageSeparatorTest extends BasePVTsimulation {
         stockTankFluid.setPressure(1.01325);
         stockTankFluid.setTemperature(288.15);
         ThermodynamicOperations stOps = new ThermodynamicOperations(stockTankFluid);
-        stOps.TPflash();
+        stOps.TPflashForModel();
         stockTankFluid.initPhysicalProperties();
 
         // Get stock tank oil volume and density

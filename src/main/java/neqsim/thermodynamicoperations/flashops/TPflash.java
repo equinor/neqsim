@@ -938,6 +938,12 @@ public class TPflash extends Flash {
         new TPmultiflash(candidate, false).run();
         candidate.orderByDensity();
         candidate.init(1);
+        // The stability solve may stop just outside the two-phase fugacity gate.
+        // Preserve its active set and use the bounded material-balanced SSI refinement.
+        if (candidate.getNumberOfPhases() == 2 && maximumLogFugacityResidual(candidate.getPhase(0),
+            candidate.getPhase(1)) >= PHASE_ROOT_EQUILIBRIUM_TOLERANCE) {
+          new TPflash(candidate, false).refineInvalidNeutralGasLiquidTwoPhaseEndpointLegacy();
+        }
         if (acceptConservativeHydrocarbonRecovery(candidate, homogeneousGibbs)) {
           return;
         }

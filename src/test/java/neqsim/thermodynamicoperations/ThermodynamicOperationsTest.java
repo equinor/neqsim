@@ -58,6 +58,19 @@ public class ThermodynamicOperationsTest extends neqsim.NeqSimTest {
     }
   }
 
+  /** Verifies that the named TP flashes reject a fluid for which they do not apply. */
+  @Test
+  void namedTpFlashesRejectIncompatibleSystem() {
+    SystemInterface fluid = new SystemSrkEos(300.0, 10.0);
+    fluid.addComponent("methane", 1.0);
+    fluid.setMixingRule("classic");
+    ThermodynamicOperations operations = new ThermodynamicOperations(fluid);
+
+    Assertions.assertThrows(IllegalArgumentException.class, operations::TPflashSAFT);
+    Assertions.assertThrows(IllegalArgumentException.class, operations::TPflashSoreideWhitson);
+    Assertions.assertNull(operations.getOperation());
+  }
+
   @Test
   void testFluidDefined() {
     double[] fractions = new double[] {98.0, 2.0};

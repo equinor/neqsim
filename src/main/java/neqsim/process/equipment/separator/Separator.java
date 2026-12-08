@@ -192,7 +192,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
       }
       ThermodynamicOperations ops = new ThermodynamicOperations(thermoSystem);
       if (thermoSystem.getNumberOfComponents() > 1) {
-        ops.TPflash();
+        ops.TPflashForModel();
       } else {
         thermoSystem.setBeta(getFeedStream().getFluid().getBeta());
       }
@@ -1391,7 +1391,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
       thermoSystem2.initProperties();
     } else if (Math.abs(pressureDrop) > 1e-6) {
       ThermodynamicOperations ops = new ThermodynamicOperations(thermoSystem2);
-      ops.TPflash();
+      ops.TPflashForModel();
       thermoSystem2.initProperties();
     }
     separateFreeMercury();

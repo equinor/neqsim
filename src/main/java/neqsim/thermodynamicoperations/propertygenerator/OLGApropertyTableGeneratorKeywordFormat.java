@@ -798,7 +798,7 @@ public class OLGApropertyTableGeneratorKeywordFormat extends neqsim.thermodynami
     thermoSystem.setTemperature(stdTemp);
     thermoSystem.setPressure(stdPres);
 
-    thermoOps.TPflash();
+    thermoOps.TPflashForModel();
     thermoSystem.initPhysicalProperties();
 
     // A dry gas has no liquid at standard conditions and a dead oil has no gas, so neither
@@ -876,7 +876,7 @@ public class OLGApropertyTableGeneratorKeywordFormat extends neqsim.thermodynami
       thermoSystem.setPressure(pressures[i]);
       for (int j = 0; j < temperatures.length; j++) {
         thermoSystem.setTemperature(temperatures[j]);
-        thermoOps.TPflash();
+        thermoOps.TPflashForModel();
         thermoSystem.init(2);
         thermoSystem.initPhysicalProperties();
 

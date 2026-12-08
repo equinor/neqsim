@@ -600,6 +600,39 @@ It does not claim DEXPI schema export, rendered P&ID/PFD quality, MCP transport 
 hydraulic accuracy or accountable engineering approval. Those consumers must use this
 canonical graph rather than reconstructing topology from labels.
 
+### Assessed field-network block-flow projection
+
+`FieldNetworkBlockFlowProjection.fromFieldNetworkTopology(...)` consumes that same
+canonical identity graph through the existing `EngineeringBlockFlowProjection`. Reviewed
+section assignments use exact field-node IDs; omitted nodes remain separate blocks. An
+edge between nodes assigned to one section becomes an internal connection, while every
+other edge remains an explicit directed block flow. Labels never create connectivity.
+
+```java
+Map<String, String> sections = new LinkedHashMap<String, String>();
+sections.put("template-a", "Production gathering");
+sections.put("host", "Host reception");
+FieldNetworkBlockFlowProjection.Result bfd =
+    FieldNetworkBlockFlowProjection.fromFieldNetworkTopology(
+        topology, "FIELD-A", "REV-A", sections);
+if (!bfd.isComplete()) {
+  // Resolve bfd.getDiagnostics() before document publication.
+}
+```
+
+The immutable result traces every canonical field edge to exactly one projected block or
+block-flow connection. Its assessment also retains equipment tag, edge role, production or
+injection service, direction and explicit hydraulic-model identity for document-boundary
+review. Deterministic mixed-fidelity acceptance covers an internal Beggs-Brill production
+flowline, a two-fluid riser and a separate Darcy-Weisbach injection line without modifying
+the caller topology.
+
+This is assessed identity and semantic-loss evidence for a PFD/BFD source projection. Route
+geometry, detailed equipment layout and solved pressure, temperature, holdup, phase velocity
+and transient state are deliberately omitted and reported as warnings. DEXPI XML exchange,
+controlled drawing sheets, rendering/layout quality and accountable engineering approval are
+not qualified by this projection and require their existing separate assessment gates.
+
 ### Powered injection and field-scale acceptance
 
 `FieldNetworkTopology` now creates typed choke, fixed-outlet-pressure pump,
@@ -1572,7 +1605,10 @@ second transition detector or interpret a heuristic `OPTIMAL` status as operatin
    tested scope.
 4. Consume the merged canonical field-to-`EngineeringGraph` identity projection in reviewed
    Java/Python builders, agent/MCP routes (#3153) and DEXPI/P&ID/PFD export (#2899/#1332).
-   Do not rebuild field connectivity in those consumers. Use synthetic/public acceptance cases
+   The assessed field BFD projection now retains exact edge coverage and explicit loss
+   diagnostics without rebuilding connectivity. Next route that immutable result through the
+   governed MCP module after #5520 settles, then qualify native DEXPI XML and rendered drawing
+   delivery through the existing exchange/layout gates. Use synthetic/public acceptance cases
    and retain reproducible results.
 
 Related guides: [production networks](../process/equipment/production_well_networks.md),

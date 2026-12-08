@@ -3,12 +3,12 @@
   "provenance": {
     "kind": "synthetic_reference",
     "reference_generator": "pvt_examples/generate_reference.py",
-    "engine_source_revision": "9f1c667aeed816a3fa0ce78f5981fcbfc3eb4e3e",
-    "engine_and_workflow_identity": "4c7fcf0ec4659cb0b9275825de28d696c03145421e6776a13bed91a12884a7de",
+    "engine_source_revision": "336b12e6189d38600eb86c791d40e78569822ff5",
+    "engine_and_workflow_identity": "ceb55df5ea44d6a03970333085d3258674c4e0d1d858ce6cc4a586094ac9c38e",
     "reference_eos": "PR, classic mixing rule 2, declared LBC transport",
     "reference_grouped_methane_heavy_bip": 0.04,
     "initial_candidate": "Same composition and characterization, original database BIPs before fitting",
-    "reference_parameter_identity": "1897b54f1b9e5b7868c215476af1aa21e1f7500e4e1503375e4796c7396acab7",
+    "reference_parameter_identity": "ce14abb6ab5708b99a3988ba8058f49c7a6787fd5a371a5c2053bfbfcb3e4743",
     "added_noise": "none",
     "noise_seed": null,
     "independence": "Temperature and experiment hold-outs test numerical recovery; all share the same synthetic EOS and do not establish independent physical accuracy",
@@ -3355,7 +3355,7 @@
       "format": "neqsim-fluid",
       "version": "1.0",
       "generatedBy": "NeqSim",
-      "generatedAt": "2026-10-25 20:17:56",
+      "generatedAt": "2026-12-08 11:17:46",
       "eos": "PR",
       "prcorr": false,
       "reservoirTemperature": {
@@ -3699,21 +3699,21 @@
           100.0,
           50.0
         ],
-        "saturationPressureBara": 221.13239860534668,
+        "saturationPressureBara": 221.13240814208984,
         "values": {
           "relativeVolume": [
-            0.9282912109797654,
-            0.962079556029221,
-            1.0529405209614346,
-            1.753777011415927,
-            3.4404083638543987
+            0.9281961409942682,
+            0.9620300254166431,
+            1.0530134512554141,
+            1.754794517546558,
+            3.4436990838409827
           ],
           "liquidRelativeVolume": [
             null,
             null,
-            93.24431785285705,
-            73.57628550261678,
-            65.53485428145545
+            92.78663993628672,
+            71.60508662496756,
+            62.965773634999856
           ],
           "phaseZeroDensityKgPerM3": [
             582.3343399912129,
@@ -3730,18 +3730,18 @@
             681.1342946527749
           ],
           "gasZ": [
-            1.366130107820125,
-            1.0618913268250152,
-            0.822079509727325,
-            0.8562547328835254,
-            0.9064158346975575
+            1.3641516160183167,
+            1.0604074579736593,
+            0.8526524365166941,
+            0.8725144121646213,
+            0.9146153575369806
           ],
           "yFactor": [
             null,
             null,
-            1.995862358508046,
-            1.6070057426904858,
-            1.4024898548950957
+            1.993117561831217,
+            1.6048395334908887,
+            1.400601320135584
           ]
         }
       }
@@ -3767,7 +3767,7 @@
           50.0,
           10.0
         ],
-        "saturationPressureBara": 221.13239860534668,
+        "saturationPressureBara": 221.13240814208984,
         "values": {
           "boM3PerSm3": [
             1.8967035195995945,
@@ -3777,18 +3777,18 @@
             1.1013226579503568
           ],
           "rsSm3PerSm3": [
-            281.11536855208686,
-            235.3679930136075,
-            96.99813472573118,
-            49.393905544650785,
-            6.459207527265729
+            276.4601171277506,
+            232.35307134527062,
+            96.56450661709425,
+            49.39191820546375,
+            6.528823322627611
           ],
           "bgM3PerSm3": [
             0.0,
-            0.005393432680803867,
-            0.011227344955990088,
-            0.023625474442197515,
-            0.12504502679951443
+            0.005594013063288157,
+            0.0114407728929113,
+            0.02384165333570793,
+            0.12525391549276138
           ],
           "oilDensityKgPerM3": [
             561.8540719809606,
@@ -3799,10 +3799,10 @@
           ],
           "gasZ": [
             0.0,
-            0.822079509727325,
-            0.8556489700715273,
-            0.9002623929859833,
-            0.9529826402678271
+            0.8526524365166941,
+            0.8719145604784285,
+            0.908500014984259,
+            0.9545746052064387
           ]
         }
       }
@@ -3828,21 +3828,21 @@
           100.0,
           50.0
         ],
-        "saturationPressureBara": 217.1352825164795,
+        "saturationPressureBara": 217.13529205322266,
         "values": {
           "relativeVolume": [
-            0.9325208708654128,
-            0.9636262343895289,
-            1.0413869860710052,
-            1.714134000544475,
-            3.3525912013082477
+            0.9324297577272266,
+            0.9635778082889361,
+            1.04144527391792,
+            1.7151155239316336,
+            3.3558212399416627
           ],
           "liquidRelativeVolume": [
             null,
             null,
-            94.74604436597426,
-            75.15004367827002,
-            67.18060908476272
+            94.37038125745026,
+            73.20419983499758,
+            64.608722649007
           ],
           "phaseZeroDensityKgPerM3": [
             590.3007122015246,
@@ -3859,18 +3859,18 @@
             685.5562298435618
           ],
           "gasZ": [
-            1.3848322161344557,
-            1.0732687294627445,
-            0.8121896482791588,
-            0.8491822280411436,
-            0.9029625860252649
+            1.382799242939234,
+            1.0717439995663283,
+            0.8440192511907937,
+            0.8660247571108114,
+            0.9114625437252184
           ],
           "yFactor": [
             null,
             null,
-            2.0701293018874987,
-            1.6402423414537386,
-            1.4208612395008324
+            2.0672190618353845,
+            1.6379911795121513,
+            1.4189131944269373
           ]
         }
       }
@@ -3892,22 +3892,39 @@
           50.0,
           10.0
         ],
-        "absentPhaseConvention": "Existing ViscositySim returns zero when a phase is absent",
+        "phaseAvailability": {
+          "gas": [
+            true,
+            true,
+            true
+          ],
+          "oil": [
+            true,
+            true,
+            true
+          ],
+          "aqueous": [
+            false,
+            false,
+            false
+          ]
+        },
+        "absentPhaseConvention": "JSON null when the corresponding flashed phase is absent; phaseAvailability records each point",
         "values": {
           "gasViscosityPaS": [
-            1.478865502787547e-05,
-            1.3153979920067252e-05,
-            1.1933799839763858e-05
+            1.5024899219171835e-05,
+            1.3253915561897008e-05,
+            1.1986038828716543e-05
           ],
           "oilViscosityPaS": [
-            0.00027095053480159293,
-            0.0004659756480393515,
-            0.0010065347116680699
+            0.00037760859646550045,
+            0.0006097357777216979,
+            0.0011485995177323172
           ],
           "aqueousViscosityPaS": [
-            0.0,
-            0.0,
-            0.0
+            null,
+            null,
+            null
           ]
         }
       }
@@ -3920,11 +3937,11 @@
       "property": "relative_volume",
       "unit": "1",
       "values": [
-        0.9282912109797654,
-        0.962079556029221,
-        1.0529405209614346,
-        1.753777011415927,
-        3.4404083638543987
+        0.9281961409942682,
+        0.9620300254166431,
+        1.0530134512554141,
+        1.754794517546558,
+        3.4436990838409827
       ],
       "uncertainty": [
         0.001,
@@ -3938,7 +3955,7 @@
       "source": {
         "fixture": "oil_reference.json",
         "table": "OIL-CCE/relative_volume",
-        "reference_parameter_identity": "1897b54f1b9e5b7868c215476af1aa21e1f7500e4e1503375e4796c7396acab7"
+        "reference_parameter_identity": "ce14abb6ab5708b99a3988ba8058f49c7a6787fd5a371a5c2053bfbfcb3e4743"
       },
       "acceptance_max_absolute_error": 0.0005
     },
@@ -3948,11 +3965,11 @@
       "property": "rs_sm3_sm3",
       "unit": "Sm3/Sm3",
       "values": [
-        281.11536855208686,
-        235.3679930136075,
-        96.99813472573118,
-        49.393905544650785,
-        6.459207527265729
+        276.4601171277506,
+        232.35307134527062,
+        96.56450661709425,
+        49.39191820546375,
+        6.528823322627611
       ],
       "uncertainty": [
         0.5,
@@ -3966,7 +3983,7 @@
       "source": {
         "fixture": "oil_reference.json",
         "table": "OIL-DLE/rs_sm3_sm3",
-        "reference_parameter_identity": "1897b54f1b9e5b7868c215476af1aa21e1f7500e4e1503375e4796c7396acab7"
+        "reference_parameter_identity": "ce14abb6ab5708b99a3988ba8058f49c7a6787fd5a371a5c2053bfbfcb3e4743"
       },
       "acceptance_max_absolute_error": 0.05
     },
@@ -3994,7 +4011,7 @@
       "source": {
         "fixture": "oil_reference.json",
         "table": "OIL-DLE/bo_m3_sm3",
-        "reference_parameter_identity": "1897b54f1b9e5b7868c215476af1aa21e1f7500e4e1503375e4796c7396acab7"
+        "reference_parameter_identity": "ce14abb6ab5708b99a3988ba8058f49c7a6787fd5a371a5c2053bfbfcb3e4743"
       },
       "acceptance_max_absolute_error": 0.001
     },
@@ -4022,7 +4039,7 @@
       "source": {
         "fixture": "oil_reference.json",
         "table": "OIL-DLE/oil_density_kg_m3",
-        "reference_parameter_identity": "1897b54f1b9e5b7868c215476af1aa21e1f7500e4e1503375e4796c7396acab7"
+        "reference_parameter_identity": "ce14abb6ab5708b99a3988ba8058f49c7a6787fd5a371a5c2053bfbfcb3e4743"
       },
       "acceptance_max_absolute_error": 0.1
     },
@@ -4032,11 +4049,11 @@
       "property": "relative_volume",
       "unit": "1",
       "values": [
-        0.9325208708654128,
-        0.9636262343895289,
-        1.0413869860710052,
-        1.714134000544475,
-        3.3525912013082477
+        0.9324297577272266,
+        0.9635778082889361,
+        1.04144527391792,
+        1.7151155239316336,
+        3.3558212399416627
       ],
       "uncertainty": [
         0.001,
@@ -4050,7 +4067,7 @@
       "source": {
         "fixture": "oil_reference.json",
         "table": "OIL-CCE-HOLDOUT/relative_volume",
-        "reference_parameter_identity": "1897b54f1b9e5b7868c215476af1aa21e1f7500e4e1503375e4796c7396acab7"
+        "reference_parameter_identity": "ce14abb6ab5708b99a3988ba8058f49c7a6787fd5a371a5c2053bfbfcb3e4743"
       },
       "acceptance_max_absolute_error": 0.0005
     },
@@ -4060,9 +4077,9 @@
       "property": "viscosity_pa_s",
       "unit": "Pa s",
       "values": [
-        0.00027095053480159293,
-        0.0004659756480393515,
-        0.0010065347116680699
+        0.00037760859646550045,
+        0.0006097357777216979,
+        0.0011485995177323172
       ],
       "uncertainty": [
         1e-05,
@@ -4074,7 +4091,7 @@
       "source": {
         "fixture": "oil_reference.json",
         "table": "OIL-VISCOSITY/viscosity_pa_s",
-        "reference_parameter_identity": "1897b54f1b9e5b7868c215476af1aa21e1f7500e4e1503375e4796c7396acab7"
+        "reference_parameter_identity": "ce14abb6ab5708b99a3988ba8058f49c7a6787fd5a371a5c2053bfbfcb3e4743"
       },
       "acceptance_max_absolute_error": 1e-05,
       "phase": "oil"

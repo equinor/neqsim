@@ -116,7 +116,11 @@ unprocessed; record a blocked/manual-review status when extraction cannot run.
 The workflow below was written in the NeqSim source checkout. It also runs from
 the pip-installed toolkit (`neqsim-dev-setup`, installed automatically by the
 core agent plugin's SessionStart hook) and, degraded, from chat with only the
-MCP server. Detect the environment first (agent Step 0) and apply this table.
+MCP server. Follow solve-task Step 0 first. Carry the ready `solve-python` executable in
+every delegated task alongside its absolute task folder. Run Python commands
+with that executable. If a registered specialist requires another environment,
+report the mismatch before running it. For an MCP-only calculation no Python
+discovery is necessary.
 
 | Step / tool | Workspace (checkout) | Toolkit (pip, no checkout) | Chat-only (MCP) |
 |---|---|---|---|

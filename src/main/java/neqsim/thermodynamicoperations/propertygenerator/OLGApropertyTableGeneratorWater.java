@@ -244,7 +244,7 @@ public class OLGApropertyTableGeneratorWater extends neqsim.thermodynamicoperati
     thermoSystem.setTemperature(stdTemp);
     thermoSystem.setPressure(stdPres);
 
-    thermoOps.TPflash();
+    thermoOps.TPflashForModel();
 
     // GOR = thermoSystem.getPhase(0).getTotalVolume() /
     // thermoSystem.getPhase(1).getTotalVolume();
@@ -287,9 +287,9 @@ public class OLGApropertyTableGeneratorWater extends neqsim.thermodynamicoperati
           logger.info("TPflash... " + thermoSystem.getTemperature() + " pressure " + thermoSystem.getPressure());
           if (thermoSystem.getTemperature() > (273.15 + 106.8)) {
             logger.info("here I am");
-            thermoOps.TPflash();
+            thermoOps.TPflashForModel();
           } else {
-            thermoOps.TPflash();
+            thermoOps.TPflashForModel();
           }
           thermoSystem.init(3);
           thermoSystem.initPhysicalProperties();

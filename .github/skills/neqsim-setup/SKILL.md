@@ -19,8 +19,8 @@ last_verified: "2026-12-08"
   installed plugin is current. `--verbose` alone adds diagnostic detail to the
   normal interactive setup.
 
-For `--check`, run the CLI discovery in section 0, the four `--show-*`
-commands in section 1, and the doctor in section 2. Skip the questions and all
+For `--check`, run the CLI discovery in section 0, the read-only folder and template
+queries in section 1, and the doctor in section 2. Skip the questions and all
 setup actions: do not run `--set-*`, `--reset-*`, create, move or open folders,
 install packages, or modify settings. If the CLI or a check is unavailable,
 report the problem and a fix hint instead of applying a fix. Do not retry with
@@ -55,10 +55,11 @@ ConstrainedLanguage that call can fail after the command runs, obscuring its
 actual exit status. If the execution host adds the wrapper itself and reports
 `MethodInvocationNotSupportedInConstrainedLanguage`, do not infer that the
 CLI failed or succeeded and do not repeat installation or setting changes on
-that basis. Ask the user to run the same command directly in a PowerShell
-terminal and report its output and, immediately after a native command,
-`$LASTEXITCODE`. Diagnose the host wrapper separately; do not change the
-machine's language or execution policy. The same signature is tracked in
+that basis. Compare a harmless command in a direct terminal and in the host.
+Run the selected Python with `-c "import sys; sys.exit(0)"`, then separately
+with `-c "import sys; sys.exit(7)"`; read `$LASTEXITCODE` immediately after
+each native invocation. Record the host and version and both statuses. Inspect
+current state before repeating any setting change. Keep language policy in place. The same signature is tracked in
 [Copilot CLI #5679](https://github.com/github/copilot-cli/issues/5679).
 
 Run `neqsim --show-task-root`. If the shell says `neqsim` is not recognized,
@@ -119,7 +120,9 @@ The source install scripts (`install.ps1`, `install.cmd`, and `install.sh`)
 prompt in this order: base folder, tasks folder, then docs folder. They propose
 `%USERPROFILE%\neqsim-agentic-ai` on Windows or `$HOME/neqsim-agentic-ai` on
 macOS/Linux, followed by `tasks` and `docs` under the selected base. Pressing
-Enter explicitly accepts and saves each displayed proposal. In a
+Enter accepts the displayed proposal. On first use with conventional defaults
+this initializes the folders. In an existing setup, accepting the current paths
+preserves their settings and any additional search roots. In a
 non-interactive shell the installer skips these prompts and does not change
 folder settings.
 
@@ -127,38 +130,32 @@ For interactive setup, run `neqsim setup-migration` **before the first folder
 change**. Keep its JSON values for `tasks` and `documents` for this setup
 session. A null value means there is no previous fixed root to migrate.
 
-Show the current values first:
+Read `neqsim folder-status` and `neqsim --show-report-template` first.
+Show the effective base, new-task destination and document root with each
+reported source. Show the existing search/index roots separately. A saved
+`task_root` is a single destination; `task_roots` lists search locations and
+its first entry is the creation fallback when the singular setting is absent.
 
-```
-neqsim --show-base-folder
-neqsim --show-task-root
-neqsim --show-document-root
-neqsim --show-report-template
-```
+If these settings already serve the request, keep them and continue directly
+to verification. In particular, an unsaved home default alongside saved roots
+elsewhere is a valid setup. Never ask “use the default base or keep settings?”
+A request to keep or accept the current paths entails no setting command.
 
-Then ask, one question each, showing the actual path returned by the
-corresponding `--show-*` command as the prefilled default. When unset, these
-commands present the defaults above; existing environment or
-saved overrides take precedence and must not be replaced without confirmation.
-If the user accepts the displayed value, keep it; do not persist a new override
-just to accept the system default.
+For a requested change to the base, run `neqsim folder-status --base "PATH"`.
+Show `preview.clears` (including additional search roots), the resulting
+effective paths with their sources, and which paths change. Environment
+overrides can mask the change. If only persistence changes, say so. Confirm
+the specific change once before `neqsim --set-base-folder "PATH"`; skip the
+write and confirmation when `settings_changed` is false. The explicit setter
+creates the base's children and removes saved task/document overrides.
 
-| Setting | Question | Command |
-|---|---|---|
-| Shared base folder | "Use the default `<user-home>/neqsim-agentic-ai` or choose a different parent folder for task and source-document data?" | `neqsim --set-base-folder "PATH"` |
-| Task root override | "Where should new task folders be created? The displayed path is the default; `cwd` means the terminal's folder." | `neqsim --set-task-root "PATH"` |
-| Document root override | "Which folder holds your standards, TRs, datasheets and drawings? The displayed path is the default; agents search it and all subfolders." | `neqsim --set-document-root "PATH"` |
-| Report template | "Which `.docx`/`.dotx` template should Word reports use? Leave empty for built-in styling." | `neqsim --set-report-template "PATH"` |
+For a requested individual override, show its current value/source and confirm
+the new value before using `--set-task-root`, `--set-document-root` or
+`--set-report-template`. A task root of `cwd` follows the terminal's folder.
+Only offer to reset a setting when the user intends to restore inheritance.
 
-The default base is derived from the home folder and is not saved. Do not run
-`--set-base-folder` when the user accepts that default. If they choose a base,
-setting it creates `tasks/` and `docs/` and clears any saved task/document-root
-overrides. `--reset-base-folder` clears the saved base and both overrides while
-preserving report-template settings; existing folders are never moved or deleted.
-
-After setting the base, task root, or document root (skip for `cwd`, which has no
-single folder to reveal), ask: "Open this folder in File Explorer now?" and, if
-yes, re-run the same `--set-base-folder` / `--set-task-root` /
+If the user wants to open a fixed folder after a change, include the option
+in the confirmed setting command. Use the relevant `--set-base-folder` / `--set-task-root` /
 `--set-document-root` command with
 `--explorer` appended (add `--vscode` too if the user also wants it added to the
 VS Code workspace — both flags combine freely, e.g.
@@ -167,7 +164,7 @@ the command still prints how to open the folder by hand.
 
 Quote paths with spaces. Do not guess or persist a path the user did not give;
 `--reset-task-root` and `--reset-document-root` restore the corresponding
-base-folder defaults, while `--reset-report-template` removes only the saved
+next applicable source (including the first saved `task_roots` entry), while `--reset-report-template` removes only the saved
 template. `--reset-base-folder` clears the saved base and both root overrides.
 Per-session overrides are the environment variables `NEQSIM_TASK_ROOT`,
 `NEQSIM_DOCUMENT_ROOT`, and `NEQSIM_REPORT_TEMPLATE`.
@@ -208,7 +205,14 @@ offer a replacement command until the user corrects or unsets that value.
 
 ## 3. Verify
 
-Run `neqsim doctor` and relay the result. It detects its own mode:
+Run `neqsim doctor` and relay the result. For an Agent Plugins installation, check the
+configuration consumed by the active host. When the host is known, pass
+`--host copilot-cli`, `--host vscode` (plugin manifest), or
+`--host vscode-legacy` (user registration). For a custom install, Insiders,
+remote editor, or multiple profiles/snapshots, pass the active
+`--mcp-config "PATH"`. "Verified" describes the inspected declaration.
+Check the host's active MCP tools separately to establish live activation.
+Doctor detects its installation mode:
 
 - **workspace** (source checkout): Java, Maven, built JAR, Python `neqsim`,
   agents/skills files, base/task/document roots, template, git.
@@ -228,8 +232,8 @@ Typical fixes:
 |---|---|
 | No standalone JDK 21+ | install a JDK 21+ (`winget install EclipseAdoptium.Temurin.21.JDK`) or unpack a JDK into the user profile; NeqSim itself runs on 8+ but the MCP server needs a working JDK 21+ |
 | `JAVA_HOME` is invalid | correct or remove the existing setting yourself; setup and startup discovery never replace an existing value |
-| MCP output shows *Could not find or load main class `${PLUGIN_ROOT}`.servers.NeqsimMcpLauncher.java*, exit code 1 | expected: VS Code does not expand `${PLUGIN_ROOT}` in an Agent Plugins `mcp.json` (microsoft/vscode#336882), so the plugin's own `neqsim` server entry always errors. Do **not** blame Java and do not edit the plugin's `mcp.json`. The working entry is an absolute one in the **VS Code user** `mcp.json` (`%APPDATA%\Code\User\mcp.json`), which the SessionStart hook writes; if it is missing the hook never ran — see §0. Manual equivalent: `"servers": { "neqsim": { "type": "stdio", "command": "java", "args": ["<plugin folder>/servers/NeqsimMcpLauncher.java"] } }`, then open a new chat |
-| *Registered server java* FAIL, or no `neqsim_*` tools and `<user-home>/.neqsim/mcp-server/` missing | the server may use an old Java or a runtime without a compiler on PATH. The hook pins a validated JDK in the legacy user entry; when that registration is skipped (VS Code 1.141+ or `NEQSIM_SKIP_USER_MCP`), merge the server entry printed by the hook into the VS Code user `mcp.json`, using its absolute JDK executable and launcher path. `JAVA_HOME` alone does not change PATH. Run `neqsim java` for a full search if startup discovery times out. Prove the fix without VS Code: `"<jdk21+>/bin/java" "<plugin>/servers/NeqsimMcpLauncher.java" --prefetch` (exit 0 = OK). MCP tools bind at chat-session start: after any fix open a **new chat** or Reload Window |
+| MCP output contains a literal `${PLUGIN_ROOT}` in the Java class name | Check the active host and version. Legacy VS Code needs an absolute launcher in its user/profile `mcp.json`. For plugin-capable VS Code or Copilot CLI inspect the enabled plugin and its declared launcher. Restart that host after correcting its registration. |
+| *Registered server java* FAIL | Check the Java command from the configuration doctor identified. The legacy user entry can pin an absolute JDK. For a plugin manifest using bare `java`, check the host process PATH. Use `neqsim java` to identify a JDK and restart the host after correcting its environment. A standalone `--prefetch` checks the runtime separately. |
 | no packaged JAR | `<python-executable> -m pip install neqsim` or set `NEQSIM_JAR` |
 | `NeqSimSourceMismatchError` from `neqsim_init` | For multiple distinct NeqSim JARs, keep one provider. For a missing class, wrong source or changed JAR, check the classpath and start a fresh kernel with `neqsim_init` first. For an unknown source, use a class loader that exposes a local file or JAR resource. The [Jupyter guide](../../../docs/development/jupyter_development_workflow.md#the-namespace-object) explains the paths and when a startup digest is available. |
 | `NeqSimStaleClassesError` from `neqsim_init` | `target/classes` (or the JAR) was rebuilt after the running JVM started, so it still runs the old classes. Restart Python/the kernel, or call `neqsim_init(recompile=True)` in a notebook |

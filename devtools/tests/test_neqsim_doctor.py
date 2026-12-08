@@ -203,11 +203,10 @@ def test_saved_settings_report_the_expanded_settings_file_path(monkeypatch, tmp_
             "report_template": str(tmp_path / "template.docx"),
         },
     )
-    monkeypatch.setattr(new_task, "resolve_task_root", lambda: str(tmp_path / "tasks"))
     monkeypatch.setattr(
         new_task, "resolve_report_template", lambda: str(tmp_path / "template.docx")
     )
-    monkeypatch.setattr(new_task, "resolve_document_root", lambda: str(tmp_path / "docs"))
+    (tmp_path / "docs").mkdir()
     monkeypatch.delenv("NEQSIM_TASK_ROOT", raising=False)
     monkeypatch.delenv("NEQSIM_REPORT_TEMPLATE", raising=False)
     monkeypatch.delenv("NEQSIM_DOCUMENT_ROOT", raising=False)

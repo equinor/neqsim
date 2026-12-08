@@ -13,32 +13,61 @@ import neqsim.thermo.system.SystemPrEos;
 class TPflashPvtRegressionConservationTest extends neqsim.NeqSimTest {
   /** Exact CCE pressure schedule in bara. */
   private static final double[] PRESSURES = {450.0, 350.0, 250.0, 150.0, 100.0, 50.0};
-  /** Same-EOS synthetic CCE observations used only as a numerical regression fixture. */
-  private static final double[] RELATIVE_VOLUMES = {0.8818646539990737, 0.9895841502339903, 1.2523406069893022,
-      1.9944112681257402, 3.023300270092615, 6.294377074774111};
+  /** Historical CCE observations whose calibration visits the incipient split at 343.6584 bara. */
+  private static final double[] HISTORICAL_RELATIVE_VOLUMES = {0.8818646539990737, 0.9895841502339903,
+      1.2523406069893022, 1.9944112681257402, 3.023300270092615, 6.294377074774111};
+
+  /** Verifies both phases at the specific dew-side trial rejected by the historical calibration. */
+  @Test
+  void incipientCondensateSplitClosesFugacityAndInventory() {
+    SystemInterface fluid = createCondensate();
+    RegressionParameter.BIP_METHANE_C7PLUS.applyToFluid(fluid, 0.02598142857142857);
+    fluid.setPressure(343.65843391418457);
+    new TPflash(fluid).run();
+    assertEquals(2, fluid.getNumberOfPhases());
+    assertTrue(fluid.hasPhaseType("gas") && fluid.hasPhaseType("oil"));
+    double liquidFraction = fluid.getPhase("oil").getBeta();
+    assertTrue(liquidFraction > 0.0 && liquidFraction < 1.0e-4);
+    assertQualifiedEndpoint(fluid);
+  }
 
   /**
-   * Replays the exact bounded calibration that exposed an incipient split rejected after phase cleanup.
-   *
-   * <p>
-   * The retained observations were generated with the same PR formulation and do not establish physical accuracy. This
-   * test qualifies numerical phase selection, fugacity equality and inventory closure only.
-   * </p>
+   * Retains the original bounded calibration path that exposed the nonconservative flash. The historical observations
+   * predate the corrected CCE volume convention.
    */
   @Test
   void boundedCondensateCalibrationRetainsConservativeEndpoint() {
+    RegressionResult result = calibrate(HISTORICAL_RELATIVE_VOLUMES);
+    assertTrue(Double.isFinite(result.getTotalObjective()));
+    assertEndpointAgreement(result);
+  }
+
+  /** Checks fit quality against the frozen CCE reference generated with the current volume convention. */
+  @Test
+  void currentCondensateReferenceRetainsBoundedFit() {
+    // CONDENSATE-CCE/relative_volume in devtools/pvt_examples/condensate_reference.json, BIP = 0.025.
+    double[] relativeVolumes = {0.8869350556111226, 0.9900451161927425, 1.2415579353315134, 1.9518745771654613,
+        2.9367362877339165, 6.067840120259794};
+    RegressionResult result = calibrate(relativeVolumes);
+    assertTrue(result.getTotalObjective() < 1.0e-6, "Same-EOS fixture must retain its bounded numerical fit");
+    assertEndpointAgreement(result);
+  }
+
+  /** Regresses the methane/heavy interaction parameter on the six CCE pressures. */
+  private static RegressionResult calibrate(double[] relativeVolumes) {
     PVTRegression regression = new PVTRegression(createCondensate());
     regression.setVerbose(false);
     regression.setMaxIterations(15);
-    regression.addCCEData(PRESSURES, RELATIVE_VOLUMES, 383.15);
+    regression.addCCEData(PRESSURES, relativeVolumes, 383.15);
     regression.addRegressionParameter(RegressionParameter.BIP_METHANE_C7PLUS, 0.024, 0.026, 0.0248);
-
     RegressionResult result = regression.runRegression();
     double fittedBip = result.getOptimizedValue(RegressionParameter.BIP_METHANE_C7PLUS);
     assertTrue(Double.isFinite(fittedBip) && fittedBip >= 0.024 && fittedBip <= 0.026);
-    assertTrue(Double.isFinite(result.getTotalObjective()) && result.getTotalObjective() < 1.0e-6,
-        "Same-EOS fixture must retain its bounded numerical fit");
+    return result;
+  }
 
+  /** Compares ordinary and explicit multiphase paths on the fitted fluid at each pressure. */
+  private static void assertEndpointAgreement(RegressionResult result) {
     for (double pressure : PRESSURES) {
       SystemInterface ordinary = result.getTunedFluid().clone();
       ordinary.setTemperature(383.15);
