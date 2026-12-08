@@ -99,7 +99,8 @@ uv run --project devtools --locked --group test python -m unittest discover -s d
 ```
 
 Docker, Java locator and quiet-subprocess tests are grouped in
-`devtools/tests/runtime/`.
+`devtools/tests/runtime/`; shared reporting tests are in
+`devtools/tests/reporting/`.
 
 Run Ruff on the Python development tools with the locked lint dependency group:
 

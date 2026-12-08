@@ -6,7 +6,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 KIT = (
-    Path(__file__).resolve().parents[1] / "task_template" / "step3_report" / "report_kit.py"
+    Path(__file__).resolve().parents[2] / "task_template" / "step3_report" / "report_kit.py"
 )
 spec = importlib.util.spec_from_file_location("report_kit", KIT)
 kit = importlib.util.module_from_spec(spec)

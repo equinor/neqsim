@@ -17,7 +17,7 @@ import zlib
 from pathlib import Path
 from unittest.mock import patch
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
 GENERATOR = (
     PROJECT_ROOT / "devtools" / "task_template" / "step3_report" / "generate_report.py"
 )
@@ -198,7 +198,7 @@ def extract_template():
     """Load the task launcher template with the same generator hint as new-task."""
     import importlib.util
 
-    script_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    script_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     new_task_path = os.path.join(script_dir, "new_task.py")
     spec = importlib.util.spec_from_file_location("new_task_mod", new_task_path)
     mod = importlib.util.module_from_spec(spec)
@@ -449,7 +449,7 @@ def test_spec_heading_aliases_match_norwegian_headings():
     import pathlib
 
     path = (
-        pathlib.Path(__file__).resolve().parents[1]
+        pathlib.Path(__file__).resolve().parents[2]
         / "task_template"
         / "step3_report"
         / "generate_report.py"

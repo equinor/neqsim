@@ -11,7 +11,7 @@ import pytest
 docx = pytest.importorskip("docx")
 
 GENERATOR = (
-    Path(__file__).resolve().parents[1]
+    Path(__file__).resolve().parents[2]
     / "task_template"
     / "step3_report"
     / "generate_report.py"
