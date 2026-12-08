@@ -68,6 +68,12 @@ import neqsim.util.ExcludeFromJacocoGeneratedReport;
  * detector configuration, concentration and inherited alarm/measurement state. Subclasses and online-signal bindings
  * remain fail-closed.
  *
+ * <p>
+ * Physical-step sampling is additive and disabled by default. When enabled, the first scan initializes at the supplied
+ * local concentration. Later scans treat {@link #responseTime} as T90, integrate the exact first-order response, then
+ * apply inherited fault, noise, filter and discrete-delay state once per physical-step identifier. The concentration is
+ * an external or synthetic local exposure input; this class does not calculate release dispersion or detector coverage.
+ *
  * @author ESOL
  * @version $Id: $Id
  */
