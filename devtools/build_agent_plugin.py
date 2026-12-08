@@ -101,6 +101,7 @@ MCP_LATEST = "latest"
 # hook installs (best effort, wheelhouse first). ``dependencies`` is always included.
 LIVE_REQUIREMENTS_FILE = "requirements-live.txt"
 INTERNAL_REQUIREMENTS_FILE = "requirements-internal.txt"
+SKILL_RUNTIME_CHECKS_FILE = "skill-runtime-checks.json"
 SESSION_WARMUP_FILE = "session_warmup.json"
 WARMUP_PLUGIN_FILE = "session-warmup.json"
 _WARMUP_MODULE_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.]*$")
@@ -680,6 +681,18 @@ def skill_live_requirements(pyproject: Path) -> list[str]:
         return specs
 
 
+def skill_required_dependencies(pyproject: Path) -> list[str]:
+    """Return a skill project's mandatory dependencies, excluding optional extras."""
+    text = pyproject.read_text(encoding="utf-8")
+    try:
+        import tomllib
+
+        project = tomllib.loads(text).get("project", {})
+        return list(project.get("dependencies", []))
+    except ImportError:
+        return _toml_string_list(_toml_section(text, "project"), "dependencies")
+
+
 _DIRECT_URL_RE = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*@\s*(\S+)")
 _REQ_NAME_RE = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
 
@@ -776,6 +789,127 @@ def collect_internal_requirements(skill_dirs: Iterable[Path]) -> list[str]:
             if direct and _norm_name(direct.group(1)) not in bundled:
                 specs.setdefault(_norm_name(direct.group(1)), spec.strip())
     return sorted(specs.values(), key=str.lower)
+
+
+def _declared_skill_packages(skill: Path) -> list[str]:
+    """Return Python requirements declared in a skill's frontmatter."""
+    try:
+        metadata = af.parse_frontmatter((skill / "SKILL.md").read_text(encoding="utf-8"))
+    except OSError:
+        return []
+    requirements = set()
+    for key in ("python_packages", "required_packages"):
+        declared = metadata.get(key, [])
+        if isinstance(declared, str):
+            declared = [declared]
+        for item in declared if isinstance(declared, list) else []:
+            without_notes = re.sub(r"\s*\([^)]*\)", "", item)
+            for package in re.split(r"\s+and\s+|,\s*", without_notes):
+                package = package.strip()
+                if _REQ_NAME_RE.match(package):
+                    requirements.add(package)
+    return sorted(requirements, key=str.lower)
+
+
+def _declared_skill_dependencies(skill: Path) -> list[str]:
+    """Return other skills listed as required in the skill's frontmatter."""
+    try:
+        metadata = af.parse_frontmatter((skill / "SKILL.md").read_text(encoding="utf-8"))
+    except OSError:
+        return []
+    required = metadata.get("required_skills", [])
+    if isinstance(required, str):
+        required = [required]
+    return sorted(
+        {item.strip().strip("\"'") for item in required if item.strip()}
+        if isinstance(required, list)
+        else set(),
+        key=str.lower,
+    )
+
+
+def skill_runtime_checks(
+    skill_dirs: Iterable[Path], all_skill_dirs: Iterable[Path] | None = None
+) -> dict[str, dict[str, list[str]]]:
+    """Map each skill to imports and transitive requirements from required skills."""
+    skill_dirs = list(skill_dirs)
+    all_skill_dirs = list(all_skill_dirs or skill_dirs)
+    packages_by_skill = {
+        skill.name: sorted(
+            path.parent.name
+            for path in (skill / "src").glob("*/__init__.py")
+        )
+        for skill in all_skill_dirs
+    }
+    dependencies_by_skill = {}
+    skill_by_distribution = {}
+    required_skills_by_skill = {}
+    skill_by_name = {}
+    for skill in all_skill_dirs:
+        skill_by_name.setdefault(skill.name, skill)
+        pyproject = skill / "pyproject.toml"
+        if not pyproject.is_file():
+            dependencies_by_skill[skill.name] = _declared_skill_packages(skill)
+        else:
+            distribution = _project_name(pyproject)
+            if distribution:
+                skill_by_distribution[_norm_name(distribution)] = skill.name
+            dependencies_by_skill[skill.name] = (
+                skill_required_dependencies(pyproject) + _declared_skill_packages(skill)
+            )
+        required_skills_by_skill[skill.name] = _declared_skill_dependencies(skill)
+
+    checks = {}
+    for skill in skill_dirs:
+        packages = set()
+        requirements = set()
+        visited = set()
+        required_skills = set()
+        missing_skills = set()
+        pending = [skill.name]
+        while pending:
+            name = pending.pop()
+            if name in visited:
+                continue
+            visited.add(name)
+            if name != skill.name:
+                required_skills.add(name)
+            packages.update(packages_by_skill.get(name, []))
+            for spec in dependencies_by_skill.get(name, []):
+                match = _REQ_NAME_RE.match(spec.strip())
+                if not match:
+                    continue
+                requirements.add(spec.strip())
+                dependency = skill_by_distribution.get(_norm_name(match.group(1)))
+                if dependency and dependency not in visited:
+                    pending.append(dependency)
+            for dependency in required_skills_by_skill.get(name, []):
+                if dependency not in skill_by_name:
+                    missing_skills.add(dependency)
+                elif dependency not in visited:
+                    pending.append(dependency)
+        checks[skill.name] = {
+            "packages": sorted(packages),
+            "requirements": sorted(requirements, key=str.lower),
+            "required_skills": sorted(required_skills, key=str.lower),
+            "missing_skills": sorted(missing_skills, key=str.lower),
+        }
+    return checks
+
+
+def write_skill_runtime_checks(
+    dest_root: Path,
+    skill_dirs: Iterable[Path],
+    all_skill_dirs: Iterable[Path] | None = None,
+) -> None:
+    """Write the runtime checks used to determine per-skill installation readiness."""
+    data = {
+        "schema_version": 2,
+        "skills": skill_runtime_checks(skill_dirs, all_skill_dirs),
+    }
+    (dest_root / SKILL_RUNTIME_CHECKS_FILE).write_text(
+        json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
 
 
 def write_live_requirements(dest_root: Path, skill_dirs: Iterable[Path]) -> int:
@@ -1021,7 +1155,11 @@ def select_specs(all_specs: list[PluginSpec], only: list[str] | None):
 
 
 def build_plugin(
-    spec: PluginSpec, out_root: Path, known_skills: set, args
+    spec: PluginSpec,
+    out_root: Path,
+    known_skills: set,
+    args,
+    all_skill_dirs: Iterable[Path] | None = None,
 ) -> dict[str, object]:
     plugin_dir = out_root / spec.name
     old_version, old_digest = previous_state(plugin_dir)
@@ -1077,6 +1215,7 @@ def build_plugin(
     if spec.pip_install_roots:
         live_count = write_live_requirements(staging, skill_sources)
         live_requirements = LIVE_REQUIREMENTS_FILE
+        write_skill_runtime_checks(staging, skill_sources, all_skill_dirs)
         if write_session_warmups(staging, skill_sources, errors):
             warmup_file = WARMUP_PLUGIN_FILE
     write_hooks(
@@ -1240,11 +1379,20 @@ def main(argv=None) -> int:
     if args.mcp_version == "pom":
         args.mcp_version = neqsim_release_version()
 
-    specs, known_skills = select_specs(default_specs(), args.only)
+    all_specs = default_specs()
+    specs, known_skills = select_specs(all_specs, args.only)
+    all_skill_dirs = [
+        skill
+        for available_spec in all_specs
+        for _, skill in iter_skills(available_spec.skills_roots)
+    ]
 
     out_root = args.out.resolve()
     out_root.mkdir(parents=True, exist_ok=True)
-    results = [build_plugin(spec, out_root, known_skills, args) for spec in specs]
+    results = [
+        build_plugin(spec, out_root, known_skills, args, all_skill_dirs)
+        for spec in specs
+    ]
     if not args.check:
         write_marketplace(out_root, results)
 
