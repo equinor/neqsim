@@ -556,10 +556,11 @@ Scheduled event actions that change these detectors can therefore be rolled back
 deterministically together with scheduler pending/fired bookkeeping. Concrete descendants and
 online-signal bindings remain fail-closed.
 
-This is an in-memory numerical rollback contract, not fire-and-gas detector certification. The
-configured response time and detection delay are retained settings; the current detector classes do
-not integrate those values as physical sensor dynamics. External I/O, voting logic, ESD action,
-detector coverage, reliability and safety-integrity qualification remain outside this support.
+This is an in-memory numerical rollback contract, not fire-and-gas detector certification. An
+opt-in physical scan can integrate the gas detector's declared T90 response time; direct reads and
+the fire detector's configured detection delay retain their legacy immediate/metadata behaviour.
+External I/O, voting logic, ESD action, detector coverage, reliability and safety-integrity
+qualification remain outside this support.
 
 ### PushButton transaction boundary
 
@@ -762,7 +763,8 @@ Base class for stream-based measurement devices.
 ## Physical-step sample and hold
 
 `PressureTransmitter`, `DifferentialPressureTransmitter`, `TemperatureTransmitter`, `CompositionAnalyzer`,
-`VolumeFlowTransmitter` and the total-vessel-level `LevelTransmitter` support an additive physical-step sampling mode
+`GasDetector`, `VolumeFlowTransmitter` and the total-vessel-level `LevelTransmitter` support an additive
+physical-step sampling mode
 that is disabled by default. When explicitly enabled and registered with a `ProcessSystem`, each advances its fault,
 noise, first-order filter and discrete-delay state once per physical-step UUID using the actual timestep. Controllers,
 history and alarm evaluation reuse the same held sample. This removes read-count dependence from qualified transient
@@ -777,6 +779,13 @@ sample-line transport time. Differential pressure retains the signed convention 
 are not clipped. Its held-sample conversion uses pressure *difference* scales, so `barg` and `psig` aliases do not add
 atmospheric offsets.
 
+For an enabled `GasDetector`, `responseTime` is T90 and the intrinsic first-order time constant is
+`T90 / ln(10)`. The first scan initializes the detector at the supplied local concentration; later scans integrate the
+exact constant-input exponential before applying inherited fault, noise, filtering and discrete delay. Combustible
+samples convert explicitly between %LEL and ppm using the declared positive LEL. Toxic and oxygen detectors retain ppm
+and %O2 respectively. The supplied concentration is a local exposure input, not a release, dispersion or detector
+coverage calculation.
+
 ```java
 DifferentialPressureTransmitter pdt =
     new DifferentialPressureTransmitter("PDT-101", upstream, downstream);
@@ -789,6 +798,12 @@ process.add(pdt);
 // ProcessSystem samples once before equipment and controller execution.
 process.runTransient(0.25, physicalStepId);
 double heldDifferenceKPa = pdt.getTransientSample("kPa");
+
+GasDetector gas = new GasDetector("GD-101", GasDetector.GasType.COMBUSTIBLE);
+gas.setLowerExplosiveLimit(50000.0); // ppm
+gas.setResponseTime(10.0);           // T90, seconds
+gas.setTransientSamplingEnabled(true);
+process.add(gas);
 ```
 
 The first-order filter uses the exact constant-input update
@@ -807,7 +822,10 @@ or tube inventory, regulator dynamics, sample conditioning, chromatograph cycle 
 carryover from the standalone `AnalyserSampleSystem` screening model. Differential-pressure sampling uses the two
 stream pressures available at the physical scan. It does not model impulse-line fill, wet/dry legs, manifold
 equalization, installation elevation, 4–20 mA range mapping or vendor accuracy. Those inputs and any calibration,
-proof-test, voting, independence or SIL claim remain outside the numerical contract.
+proof-test, voting, independence or SIL claim remain outside the numerical contract. Gas-detector
+sampling likewise does not model release dispersion, local cloud transport, placement/coverage,
+cross-sensitivity, poisoning, environmental dependence, calibration, voting, reliability or ESD
+action; the fire-detector delay remains outside this physical-scan contract.
 
 The scan occurs after scheduled events and INPUT field values and before equipment/controller execution. A controller
 therefore consumes the start-of-step held value while process inventories advance during that step. Use declared
