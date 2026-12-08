@@ -895,7 +895,7 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
       testSys.setPressure(pressure);
       testSys.setMultiPhaseCheck(true);
       ThermodynamicOperations testOps = new ThermodynamicOperations(testSys);
-      testOps.TPflash();
+      testOps.TPflashForModel();
       return testSys.getNumberOfPhases();
     } catch (Exception e) {
       return -1;

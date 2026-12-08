@@ -230,7 +230,7 @@ public class ComponentSplitter extends ProcessEquipmentBaseClass {
         thermoSystem.init(0);
         splitStream[i].setThermoSystem(thermoSystem);
         ThermodynamicOperations thermoOps = new ThermodynamicOperations(splitStream[i].getThermoSystem());
-        thermoOps.TPflash();
+        thermoOps.TPflashForModel();
         // The composition changed; TPflash alone does not rebuild caloric properties.
         splitStream[i].getThermoSystem().init(2);
       } else {

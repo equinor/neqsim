@@ -675,26 +675,7 @@ $$A(T_r, c_s) = 1.0 + 0.453 \left[ 1.0 - T_r \left( 1.0 - 0.0103 \cdot c_s^{1.1}
 - $T_r = T / T_c$ is the reduced temperature
 - $c_s$ is the salinity expressed as equivalent NaCl molality (mol/kg H₂O)
 
-```java
-import neqsim.thermo.system.SystemSoreideWhitson;
-import neqsim.thermodynamicoperations.ThermodynamicOperations;
-
-// Create Søreide-Whitson system for produced water
-SystemSoreideWhitson fluid = new SystemSoreideWhitson(353.15, 30.0);  // 80°C, 30 bara
-fluid.addComponent("water", 0.92);
-fluid.addComponent("methane", 0.05);
-fluid.addComponent("CO2", 0.02);
-fluid.addComponent("ethane", 0.01);
-
-// Add formation water salinity
-fluid.setTotalFlowRate(1.0, "mole/sec");
-fluid.addSalinity("NaCl", 0.03, "mole/sec");
-fluid.setMixingRule(11);
-
-// Perform flash calculation
-ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-ops.TPflash();
-```
+See the [Søreide–Whitson brine example](SoreideWhitsonModel.md#java-example-basic-usage) for fluid setup and the equilibrium calculation.
 
 > **📖 Detailed Documentation:** For complete mathematical formulation, salt type coefficients, validation data, and literature references, see [Søreide-Whitson Model Documentation](SoreideWhitsonModel.md).
 >
