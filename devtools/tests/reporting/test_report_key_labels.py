@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 
 CANONICAL = (
-    Path(__file__).resolve().parents[1]
+    Path(__file__).resolve().parents[2]
     / "task_template"
     / "step3_report"
     / "generate_report.py"
