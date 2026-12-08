@@ -63,9 +63,7 @@ def check_strict_yaml(path: Path, label: str, problems: list) -> None:
         )
         return
     if not isinstance(data, dict):
-        problems.append(
-            f"{label}: {path.name} frontmatter is not a YAML mapping"
-        )
+        problems.append(f"{label}: {path.name} frontmatter is not a YAML mapping")
 
 
 def main(root: Path) -> int:

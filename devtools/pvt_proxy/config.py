@@ -623,9 +623,7 @@ class ProjectConfig:
         return p if p.is_absolute() else (self.base_dir / p)
 
 
-def parse_config(
-    data: dict[str, Any], base_dir: Path | None = None
-) -> ProjectConfig:
+def parse_config(data: dict[str, Any], base_dir: Path | None = None) -> ProjectConfig:
     """Validate a configuration mapping and return a :class:`ProjectConfig`."""
     raw = copy.deepcopy(data)
     data = _take(

@@ -349,9 +349,7 @@ def check_basis(basis):
                     "threats." + tid,
                 )
             )
-    for path, text in psr_basis._walk_strings(
-        basis
-    ):
+    for path, text in psr_basis._walk_strings(basis):
         hits = psr_basis.placeholder_hits(text)
         if hits:
             out.append(

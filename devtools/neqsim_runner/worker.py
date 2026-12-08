@@ -80,9 +80,11 @@ class WorkerProcess:
 
     def __init__(self, job, project_root=None, output_base=None):
         self.job = job
-        self.output_base = (
-            Path(output_base) if output_base else Path("task_solve") / "runner_output"
-        )
+        if not output_base:
+            from neqsim_runner.paths import default_output_base
+
+            output_base = default_output_base()
+        self.output_base = Path(output_base)
         self.process = None
         self._bootstrap_file = None
         self._log_stdout = None
@@ -110,7 +112,7 @@ class WorkerProcess:
             "output_dir": str(job_dir / "output"),
             "checkpoint_path": str(job_dir / "checkpoint.json"),
             "timeout": self.job.timeout_seconds,
-            "require_devtools": True,
+            "require_devtools": bool(self.project_root),
         }
         if self.project_root:
             spec["project_root"] = self.project_root

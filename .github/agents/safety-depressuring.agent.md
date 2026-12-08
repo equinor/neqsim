@@ -242,12 +242,21 @@ When asked for the largest rate a PSV group may send to the flare, follow
    none, build the header system in NeqSim with
    `neqsim.process.equipment.flare.network.FlareHeaderNetwork` from the line list and isometrics
    (`neqsim-relief-flare-network` Pattern 7): it gives back pressure, Mach number and rho v2 in
-   every pipe, searches the maximum common PSV rate with `findMaximumSourceFlow`, and feeds
+   every pipe and the Mach number at the tip exit, finds the flow direction of the loop pipes,
+   searches the maximum common PSV rate with `findMaximumSourceFlow`, and feeds
    `Tr1951AivNetwork.fromFlareNetwork` for AIV. Do not build an ad-hoc parametric hydraulic model.
-   When both exist, use the NeqSim network as the independent check and report the differences.
+   Give the pipes as drawn and let the network find the flow direction; do not copy directions
+   from another solver. When both exist, use the NeqSim network as the independent check and
+   report the differences (one study, 2026-12-01: maximum rate within 0.4 %, pipe pressures within
+   0.1 %).
 2. Before running, ask for (or record as an assumption) the TR1951 +5 dB PSV credit decision, the
    relieving-pressure definition, which PSVs relieve simultaneously and the control-valve datasheet
    (xT, C1, upstream temperature, downstream line).
+   Without another basis, propose the common one in `neqsim-relief-flare-network` Pattern 7b
+   (total back pressure 12 barg; Mach 0.7 tail pipes, 0.8 headers upstream of the knock-out drum,
+   1.0 drum to tip and tip exit; rho v2 200 000), have it confirmed, and also report the rate at a
+   stricter standard header limit (often 0.6). Size the feeding valve with the downstream line loss
+   and over a range of upstream pressures, and screen bottlenecks before recommending a bigger valve.
 3. Solve the scenario at three or more PSV rates stepped down from the file rate. Feed the PSV outlet
    back pressure, Mach utilisation and back-pressure utilisation to `PsvFlareRateLimit`, with every
    control valve of the scenario as a fixed source on its route. Report all three limits, the

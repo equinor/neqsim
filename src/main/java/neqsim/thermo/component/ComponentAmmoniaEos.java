@@ -12,6 +12,7 @@ import neqsim.thermo.phase.PhaseInterface;
  * @author esol
  */
 public class ComponentAmmoniaEos extends ComponentEos {
+  /** Serialization version. */
   private static final long serialVersionUID = 1000L;
 
   /**

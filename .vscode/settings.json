@@ -50,6 +50,10 @@
   // No workspace-wide interpreter: select one per machine (Python: Select Interpreter) or set
   // NEQSIM_PYTHON; see "Running calculations" in AGENTS.md.
   "python.terminal.activateEnvironment": true,
+  "python.analysis.exclude": [
+    "devtools/.venv",
+    "**/target"
+  ],
   "jupyter.notebookFileRoot": "${workspaceFolder}",
   // ─── Search Exclusions ───
   "search.exclude": {

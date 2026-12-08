@@ -1,7 +1,7 @@
 ---
 name: neqsim-eos-regression
 description: "EOS parameter regression workflow for fitting equation-of-state models to experimental data. USE WHEN: tuning binary interaction parameters (kij), matching saturation pressures, fitting PVT data (CME, CVD, DL), characterizing C7+ fractions, or validating EOS predictions against lab measurements. Covers SRK, PR, CPA parameter fitting strategies."
-last_verified: "2026-11-25"
+last_verified: "2026-12-06"
 ---
 
 # EOS Parameter Regression Workflow
@@ -108,6 +108,40 @@ fluid.getPhase(0).getMixingRule()
 fluid.getPhase(1).getMixingRule()
     .setBinaryInteractionParameter(0, 3, 0.02);
 ```
+
+#### CPA rule 10: composition-dependent pair with four parameters
+
+A `classic-CPA_Tx` pair has two limits, one for each component in excess, and each limit has its own
+temperature coefficient: `kij = (ni (kij_x + kij_xT f(T)) + nj (kji_x + kji_xT f(T))) / (ni + nj)`, with
+`f(T) = T` (or `1/T` when `KIJTType` is 1) and `ni`, `nj` the moles of the two components in the phase.
+Fit the two coefficients separately when VLE or LLE data at several temperatures show that the two ends
+of the composition range drift differently; one shared coefficient is the default.
+
+```java
+fluid.setMixingRule(10); // first: it reloads the table and discards custom values
+for (PhaseInterface phase : fluid.getPhases()) {
+  if (phase == null) {
+    continue;
+  }
+  EosMixingRulesInterface rule = ((PhaseEosInterface) phase).getEosMixingRule();
+  rule.setBinaryInteractionParameterij(i, j, kijX);     // limit with component i in excess
+  rule.setBinaryInteractionParameterji(i, j, kjiX);     // limit with component j in excess
+  rule.setBinaryInteractionParameterijT1(i, j, kijXT);  // its temperature coefficient
+  rule.setBinaryInteractionParameterjiT1(i, j, kjiXT);
+  phase.resetMixingRule(EosMixingRuleType.CLASSIC_TX_CPA); // reselect, or the values are ignored
+}
+```
+
+- Without `resetMixingRule` a fluid whose bundled pairs are all symmetric keeps `classic-CPA` or
+  `classic-CPA_T`, which ignores the limits. Check `rule.getName()` is `classic-CPA_Tx`.
+- `setBinaryInteractionParameterT1(i, j, v)` sets one coefficient for both limits.
+- To store a fit, fill the INTER columns `cpakijx_SRK`, `cpakjix_SRK`, `cpakijxT_SRK` and `cpakjixT_SRK`
+  (the two limits belong to `COMP1` and `COMP2` of the row). Blank coefficient cells use `cpakijT_SRK`.
+- Four parameters need data that cover both ends of the composition range at two or more temperatures;
+  otherwise keep the shared coefficient (see pitfall 1).
+
+Equation, defaults and measured cost:
+[mixing rules guide](../../../docs/thermo/mixing_rules_guide.md#composition-dependent-pairs-four-parameters).
 
 ### Step 4: Define Objective Function
 

@@ -79,9 +79,7 @@ def resolve_internal_target(source_path: Path, destination: str) -> tuple[Path, 
         )
     resolved_path = next((path for path in candidates if path.is_file()), None)
     if resolved_path is None:
-        raise AssertionError(
-            f"Unresolved link from {source_path}: {destination}"
-        )
+        raise AssertionError(f"Unresolved link from {source_path}: {destination}")
     return resolved_path, fragment
 
 

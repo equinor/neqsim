@@ -513,7 +513,7 @@ public class ThreePhaseSeparator extends Separator {
       // Perform HP flash (enthalpy-pressure flash) with heat input
       thermoOps.PHflash(newEnthalpy, 0); // Second parameter is typically 0
     } else {
-      thermoOps.TPflash();
+      thermoOps.TPflashForModel();
     }
 
     if (useTempMultiPhaseCheck) {
@@ -582,7 +582,8 @@ public class ThreePhaseSeparator extends Separator {
     } else {
       finalizePhaseOutlet(gasOutStream, id);
     }
-    if (thermoSystem2.hasPhaseType("oil") && thermoSystem2.getNumberOfComponents() > 1) {
+    if (thermoSystem2.hasPhaseType("oil") && thermoSystem2.getNumberOfComponents() > 1
+        && (gasInOil != 0.0 || aqueousInOil != 0.0)) {
       liquidOutStream.run(id);
     } else {
       finalizePhaseOutlet(liquidOutStream, id);
@@ -638,7 +639,7 @@ public class ThreePhaseSeparator extends Separator {
       }
       ThermodynamicOperations ops = new ThermodynamicOperations(thermoSystem);
       if (thermoSystem.getNumberOfComponents() > 1) {
-        ops.TPflash();
+        ops.TPflashForModel();
       } else {
         thermoSystem.setBeta(getFeedStream().getFluid().getBeta());
       }

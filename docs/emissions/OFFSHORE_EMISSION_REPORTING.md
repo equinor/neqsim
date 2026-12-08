@@ -477,9 +477,10 @@ produced_water.addComponent("methane", 0.05)
 produced_water.addComponent("CO2", 0.02)
 produced_water.addComponent("ethane", 0.01)
 
-# Set formation water salinity (~80,000 ppm TDS)
-produced_water.addSalinity("NaCl", 1.2, "mole/sec")  # Dominant salt
-produced_water.addSalinity("CaCl2", 0.08, "mole/sec")
+# Add 0.03 mol/s NaCl on a 1 mol/s feed basis
+produced_water.setTotalFlowRate(1.0, "mole/sec")
+produced_water.addSalinity("NaCl", 0.03, "mole/sec")
+produced_water.setMixingRule(11)
 
 # The Søreide-Whitson model modifies the water alpha function:
 # alpha = A² where A(Tr,cs) = 1 + 0.453[1-Tr(1-0.0103·cs^1.1)] + 0.0034(Tr^-3 - 1)

@@ -14,17 +14,37 @@ import java.util.Objects;
  * @version 1.0
  */
 public final class RefineryHydrotreatingSulfurNitrogenHydrogenEmissionsBalance implements Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1000L;
+  /** Kilograms per metric tonne. */
   private static final double KILOGRAMS_PER_TONNE = 1000.0;
 
+  /** Upstream coupled sulfur/nitrogen hydrogen utility receipt. */
   private final RefineryHydrotreatingSulfurNitrogenHydrogenUtilityBalance utilityBalance;
+  /** Supply emission factor in kg CO2e per kg fresh hydrogen. */
   private final double hydrogenSupplyEmissionFactorKgCo2EquivalentPerKgHydrogen;
+  /** Scenario carbon price per tonne CO2e. */
   private final double carbonPricePerTonneCo2Equivalent;
+  /** Hydrogen-supply emissions in kg CO2e per hour. */
   private final double hydrogenSupplyEmissionsKgCo2EquivalentPerHour;
+  /** Hydrogen-supply emissions in kg CO2e per tonne feed. */
   private final double hydrogenSupplyEmissionsKgCo2EquivalentPerTonneFeed;
+  /** Carbon cost per hour in the caller's currency. */
   private final double carbonCostPerHour;
+  /** Carbon cost per tonne feed in the caller's currency. */
   private final double carbonCostPerTonneFeed;
 
+  /**
+   * Stores an indirect-emissions receipt.
+   *
+   * @param utilityBalance upstream coupled hydrogen utility receipt
+   * @param hydrogenSupplyEmissionFactorKgCo2EquivalentPerKgHydrogen emission factor in kg CO2e per kg fresh H2
+   * @param carbonPricePerTonneCo2Equivalent carbon price per tonne CO2e
+   * @param hydrogenSupplyEmissionsKgCo2EquivalentPerHour emissions in kg CO2e per hour
+   * @param hydrogenSupplyEmissionsKgCo2EquivalentPerTonneFeed emissions in kg CO2e per tonne feed
+   * @param carbonCostPerHour carbon cost per hour
+   * @param carbonCostPerTonneFeed carbon cost per tonne feed
+   */
   private RefineryHydrotreatingSulfurNitrogenHydrogenEmissionsBalance(
       RefineryHydrotreatingSulfurNitrogenHydrogenUtilityBalance utilityBalance,
       double hydrogenSupplyEmissionFactorKgCo2EquivalentPerKgHydrogen, double carbonPricePerTonneCo2Equivalent,
@@ -47,6 +67,8 @@ public final class RefineryHydrotreatingSulfurNitrogenHydrogenEmissionsBalance i
    * fresh H2
    * @param carbonPricePerTonneCo2Equivalent explicit scenario price in caller-owned currency units per tonne CO2e
    * @return immutable indirect-emissions receipt
+   * @throws NullPointerException if the utility receipt is null
+   * @throws IllegalArgumentException if the emission factor or carbon price is negative or non-finite
    */
   public static RefineryHydrotreatingSulfurNitrogenHydrogenEmissionsBalance calculate(
       RefineryHydrotreatingSulfurNitrogenHydrogenUtilityBalance utilityBalance,
@@ -73,37 +95,65 @@ public final class RefineryHydrotreatingSulfurNitrogenHydrogenEmissionsBalance i
         emissionsPerTonneFeed, carbonCostPerHour, carbonCostPerTonneFeed);
   }
 
-  /** @return upstream immutable hydrogen utility receipt */
+  /**
+   * Returns the upstream hydrogen utility receipt.
+   *
+   * @return immutable utility receipt
+   */
   public RefineryHydrotreatingSulfurNitrogenHydrogenUtilityBalance getUtilityBalance() {
     return utilityBalance;
   }
 
-  /** @return caller-owned hydrogen-supply emission factor in kg CO2e per kg fresh H2 */
+  /**
+   * Returns the hydrogen-supply emission factor.
+   *
+   * @return factor in kg CO2e per kg fresh H2
+   */
   public double getHydrogenSupplyEmissionFactorKgCo2EquivalentPerKgHydrogen() {
     return hydrogenSupplyEmissionFactorKgCo2EquivalentPerKgHydrogen;
   }
 
-  /** @return caller-owned carbon price in currency units per tonne CO2e */
+  /**
+   * Returns the carbon price.
+   *
+   * @return caller-owned currency units per tonne CO2e
+   */
   public double getCarbonPricePerTonneCo2Equivalent() {
     return carbonPricePerTonneCo2Equivalent;
   }
 
-  /** @return indirect hydrogen-supply emissions in kg CO2e/h */
+  /**
+   * Returns the indirect hydrogen-supply emissions rate.
+   *
+   * @return emissions in kg CO2e/h
+   */
   public double getHydrogenSupplyEmissionsKgCo2EquivalentPerHour() {
     return hydrogenSupplyEmissionsKgCo2EquivalentPerHour;
   }
 
-  /** @return indirect hydrogen-supply emissions in kg CO2e per tonne liquid feed */
+  /**
+   * Returns the indirect emissions intensity.
+   *
+   * @return emissions in kg CO2e per tonne liquid feed
+   */
   public double getHydrogenSupplyEmissionsKgCo2EquivalentPerTonneFeed() {
     return hydrogenSupplyEmissionsKgCo2EquivalentPerTonneFeed;
   }
 
-  /** @return caller-priced carbon cost in currency units/h */
+  /**
+   * Returns the carbon-cost rate.
+   *
+   * @return caller-priced cost in currency units/h
+   */
   public double getCarbonCostPerHour() {
     return carbonCostPerHour;
   }
 
-  /** @return caller-priced carbon cost in currency units per tonne liquid feed */
+  /**
+   * Returns the carbon cost per tonne feed.
+   *
+   * @return caller-priced cost in currency units per tonne liquid feed
+   */
   public double getCarbonCostPerTonneFeed() {
     return carbonCostPerTonneFeed;
   }

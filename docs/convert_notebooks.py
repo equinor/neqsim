@@ -454,6 +454,7 @@ CURATED_NOTEBOOKS = (
             "blowdown/flare, materials, readiness, and governed DEXPI workflow"
         ),
         "path": ("examples/notebooks/" "dexpi_engineering_full_processsystem.ipynb"),
+        "guide": "../integration/process-to-engineering-workflow.md",
     },
     {
         "title": "DEXPI Engineering ProcessModel",
@@ -462,6 +463,7 @@ CURATED_NOTEBOOKS = (
             "inputs and readiness comparison"
         ),
         "path": ("examples/notebooks/" "dexpi_engineering_processmodel.ipynb"),
+        "guide": "../integration/process-to-engineering-workflow.md",
     },
     {
         "title": "DEXPI P&ID Visualization",
@@ -471,6 +473,7 @@ CURATED_NOTEBOOKS = (
             "figure"
         ),
         "path": "examples/notebooks/dexpi_pid_visualization.ipynb",
+        "guide": "../integration/process-to-engineering-workflow.md",
     },
     {
         "title": "Energy Network Dispatch and Reporting",
@@ -483,6 +486,7 @@ CURATED_NOTEBOOKS = (
             "examples/notebooks/energy_networks/"
             "01_energy_dispatch_and_reporting.ipynb"
         ),
+        "guide": "../process/energy_dispatch.md",
     },
     {
         "title": "Rotating Equipment and Converter Maps",
@@ -494,6 +498,7 @@ CURATED_NOTEBOOKS = (
             "examples/notebooks/energy_networks/"
             "02_rotating_equipment_and_converter_maps.ipynb"
         ),
+        "guide": "../process/equipment/energy_conversion.md",
     },
     {
         "title": "Thermal Utilities and Hydraulics",
@@ -505,6 +510,7 @@ CURATED_NOTEBOOKS = (
             "examples/notebooks/energy_networks/"
             "03_thermal_utilities_and_hydraulics.ipynb"
         ),
+        "guide": "../process/thermal_utility_quality.md",
     },
     {
         "title": "Chronological Offshore Energy Benchmark",
@@ -516,6 +522,7 @@ CURATED_NOTEBOOKS = (
             "examples/notebooks/energy_networks/"
             "04_time_series_commitment_offshore_benchmark.ipynb"
         ),
+        "guide": "../process/offshore_energy_reference_case.md",
     },
 )
 

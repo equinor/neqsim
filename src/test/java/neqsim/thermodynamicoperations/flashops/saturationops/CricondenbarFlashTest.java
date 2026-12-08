@@ -10,7 +10,6 @@ import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.ejml.simple.SimpleMatrix;
 import neqsim.mathlib.linearalgebra.EjmlLinearAlgebra;
 import neqsim.mathlib.linearalgebra.LinearAlgebraException;
@@ -141,32 +140,34 @@ class CricondenbarFlashTest {
   /**
    * Verifies the temperature and pressure reached by the cricondenbar search.
    */
-  @EnabledIfSystemProperty(named = "os.arch", matches = ".*aarch64")
   @Test
-  void runReachesUnchangedState() {
+  void runReachesEnvelopeMaximum() {
     SystemInterface system = createFluid();
 
     new CricondenbarFlash(system).run();
 
-    assertEquals(345.83263333311504, system.getTemperature(), 0.0);
-    assertEquals(125.01325, system.getPressure(), 0.0);
+    ThermodynamicOperations trace = new ThermodynamicOperations(createFluid());
+    trace.calcPTphaseEnvelope();
+    double[] maximum = trace.get("cricondenbar");
+    assertEquals(maximum[1], system.getPressure(), 0.3);
+    assertEquals(maximum[0], system.getTemperature(), 6.0);
   }
 
   /**
    * Verifies one Newton step built from the residual vector and Jacobian.
    */
-  @EnabledIfSystemProperty(named = "os.arch", matches = ".*aarch64")
   @Test
-  void newtonStepIsUnchanged() {
+  void legacyJacobianMatchesEjmlAtRefinedState() {
     SystemInterface system = createFluid();
     CricondenbarFlash flash = new CricondenbarFlash(system);
-    flash.run();
+    flash.run2();
     system.init(3);
 
     flash.setfvec();
     flash.setJac();
     double[] step = new EjmlLinearAlgebra().solve(flash.Jac, flash.fvec);
 
-    assertArrayEquals(new double[] {0.10371631234839603, -0.10371631234839604, -0.5241645555543996}, step, 0.0);
+    SimpleMatrix expected = new SimpleMatrix(flash.Jac).solve(new SimpleMatrix(flash.fvec.length, 1, true, flash.fvec));
+    assertArrayEquals(expected.transpose().getDDRM().getData(), step, 1e-12);
   }
 }

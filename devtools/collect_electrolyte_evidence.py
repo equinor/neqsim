@@ -23,6 +23,7 @@ from pathlib import Path
 PACKAGE = "neqsim.thermodynamicoperations.flashops.saturationops."
 SOURCE_DIR = "src/test/java/neqsim/thermodynamicoperations/flashops/saturationops/"
 FIXTURE_DIR = "src/test/resources/data/chemistry_benchmarks/"
+KAMPS_SENSITIVITY_CSV = "co2-kcl-kamps2007-furst-loading-sensitivity-assessment.csv"
 ASSESSMENTS = (
     (
         "CO2KClHydrateAccuracyAssessmentTest",
@@ -57,6 +58,12 @@ ASSESSMENTS = (
     (
         "KClCO2MousaviLoadingKernelAssessmentTest",
         "co2-kcl-mousavi-loading-kernel-assessment.csv",
+        29,
+        "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv",
+    ),
+    (
+        "ElectrolyteCPAMMMousaviLoadingKernelAssessmentTest",
+        "electrolyte-cpa-mm-mousavi-loading-kernel-assessment.csv",
         29,
         "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv",
     ),
@@ -111,9 +118,15 @@ ASSESSMENTS = (
     ),
     (
         "KClCO2Kamps2007FurstLoadingSensitivityAssessmentTest",
-        "co2-kcl-kamps2007-furst-loading-sensitivity-assessment.csv",
-        144,
+        KAMPS_SENSITIVITY_CSV,
+        146,
         "co2_kcl_solubility_kamps2007_thermoml.csv",
+    ),
+    (
+        "KClCO2MarkhamKobeFurstScaleAssessmentTest",
+        "co2-kcl-markham-kobe1941-furst-scale-assessment.csv",
+        52,
+        "co2_kcl_solubility_markham_kobe1941.csv",
     ),
     (
         "ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest",
@@ -126,6 +139,12 @@ ASSESSMENTS = (
         ),
     ),
     (
+        "ElectrolyteCPAMMKampsLoadingShapeAssessmentTest",
+        "electrolyte-cpa-mm-kamps-loading-shape-assessment.csv",
+        105,
+        "co2_kcl_solubility_kamps2007_thermoml.csv",
+    ),
+    (
         "ElectrolyteCPAMMPureWaterReferenceAssessmentTest",
         "electrolyte-cpa-mm-pure-water-reference-assessment.csv",
         24,
@@ -134,6 +153,12 @@ ASSESSMENTS = (
             "co2_water_nacl_solubility_liu2021.csv",
             "co2_brine_hydrate_dholabhai1993_full.csv",
         ),
+    ),
+    (
+        "KClCO2CPAMMDielectricRuleAssessmentTest",
+        "co2-kcl-cpa-mm-dielectric-rule-assessment.csv",
+        77,
+        "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv",
     ),
     (
         "MixedBrineCO2SolubilityMousaviChapoyBurgass2024AssessmentTest",
@@ -226,12 +251,67 @@ ASSESSMENTS = (
         110,
         "co2_brine_hydrate_dholabhai1993_full.csv",
     ),
+    (
+        "PitzerPureWaterFourPhaseReferenceAssessmentTest",
+        "pitzer-pure-water-four-phase-reference-assessment.csv",
+        7,
+        "co2_water_four_phase_q1_melnikov2023.csv",
+    ),
+    (
+        "PitzerPureWaterHydrateCurveAssessmentTest",
+        "pitzer-pure-water-hydrate-curve-assessment.csv",
+        10,
+        "co2_water_hydrate_semenov2022.csv",
+    ),
+    (
+        "PitzerKClHydrateDomainAssessmentTest",
+        "pitzer-kcl-hydrate-domain-assessment.csv",
+        8,
+        "co2_kcl_hydrate_dholabhai1993.csv",
+    ),
+    (
+        "PitzerKClLatrach2025TransferAssessmentTest",
+        "pitzer-kcl-latrach2025-transfer-assessment.csv",
+        105,
+        (
+            "co2_kcl_solubility_kamps2007_thermoml.csv",
+            "co2_kcl_solubility_mousavi_chapoy_burgass2024.csv",
+            "co2_mixed_brine_solubility_mousavi_chapoy_burgass2024_table_a24.csv",
+            "co2_kcl_hydrate_dholabhai1993.csv",
+            "co2_water_nacl_solubility_mousavi_chapoy_burgass2024.csv",
+            "co2_water_cacl2_mgcl2_solubility_liu2021.csv",
+        ),
+    ),
 )
 PROVENANCE = "docs/thermo/co2_kcl_interaction_provenance.md"
 PROVENANCE_BY_PRODUCER = {
+    "PitzerPureWaterFourPhaseReferenceAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "co2_water_four_phase_q1_melnikov2023.md"
+    ),
+    "PitzerPureWaterHydrateCurveAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "co2_water_hydrate_semenov2022.md"
+    ),
+    "PitzerKClHydrateDomainAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "co2_kcl_hydrate_dholabhai1993.md"
+    ),
+    "PitzerKClLatrach2025TransferAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "pitzer_kcl_latrach2025_transfer_matrix.md"
+    ),
+    "ElectrolyteCPAMMMousaviLoadingKernelAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "electrolyte_cpa_mm_mousavi_loading_kernel_matrix.md"
+    ),
     "ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest": (
         "src/test/resources/data/chemistry_benchmarks/"
         "electrolyte_cpa_mm_co2_brine_holdout_matrix.md"
+    ),
+    "ElectrolyteCPAMMKampsLoadingShapeAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "electrolyte_cpa_mm_kamps_loading_shape_matrix.md"
     ),
     "ElectrolyteCPAMMPureWaterReferenceAssessmentTest": (
         "src/test/resources/data/chemistry_benchmarks/"
@@ -257,6 +337,20 @@ def csv_shape(path):
     if any(len(row) != len(rows[0]) for row in rows[1:]):
         raise ValueError("CSV row width differs from its header")
     return {"columns": rows[0], "data_rows": len(rows) - 1}
+
+
+def check_kamps_reciprocal_fits(path):
+    """Require one fit in each calibration direction in the retained Kamps CSV."""
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        fits = sorted(
+            (row["calibration_family"], row["holdout_family"])
+            for row in csv.DictReader(stream)
+            if row["record_type"] == "LOADING_COUPLING_FIT"
+        )
+    if fits != [("HIGH", "LOW"), ("LOW", "HIGH")]:
+        raise ValueError(
+            "Expected one Kamps reciprocal fit per direction (LOW to HIGH and HIGH to LOW)"
+        )
 
 
 def producer_result(path, class_name):
@@ -371,6 +465,8 @@ def collect(root, output, selected, context, checkout_sha):
                             expected_rows, entry["data_rows"]
                         )
                     )
+                if filename == KAMPS_SENSITIVITY_CSV:
+                    check_kamps_reciprocal_fits(report)
             elif entry["producer_result"]["status"] == "passed":
                 raise ValueError("Passed assessment did not produce its CSV")
         except (
@@ -443,4 +539,3 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

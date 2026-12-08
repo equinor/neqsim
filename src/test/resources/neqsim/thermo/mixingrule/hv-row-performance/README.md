@@ -84,7 +84,7 @@ deliberate workloads alongside the serial timing process.
 ./mvnw -q dependency:build-classpath -Dmdep.outputFile=target/test-classpath.txt -Dmdep.includeScope=test
 python3 devtools/benchmark_huron_vidal_rows.py --baseline-classes ../baseline/target/classes --candidate-classes target/classes --test-classes target/test-classes --classpath-file target/test-classpath.txt --baseline-head f1982968aac7dd2bf02340fe13a97635462e624f --output target/hv-row-raw --forks 2
 python3 devtools/benchmark_huron_vidal_rows.py --audit target/hv-row-raw
-python3 -m unittest discover -s devtools -p test_benchmark_huron_vidal_rows.py -v
+python3 -m unittest discover -s devtools/tests -t devtools -p test_benchmark_huron_vidal_rows.py -v
 ```
 
 Per-fork medians are the independent observations; rounds are not additional

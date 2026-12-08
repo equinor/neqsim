@@ -1769,6 +1769,27 @@
       "limitations": "Experimental Java/JPype discovery route for two well-mixed calorically perfect gas chambers. It couples moving volumes, pressure work, bidirectional choked/subcritical bypass, breakaway/stall and launcher/receiver events with mass/energy/refinement evidence. Public Hendrix length/bore are geometry provenance only; all other example inputs are synthetic and no redistributed experimental trace is claimed. No distributed TwoFluidPipe pressure waves, wall heat, pipe friction, swept liquid, residual film, receiver liquid capacity, gelled-oil restart, pig trains, experimental trajectory validation or field/commercial qualification. See docs/process/pig-motion.md."
     },
     {
+      "id": "pipeline-sand-transport",
+      "title": "Well-screen, plant piping and pig receiver sand inventory",
+      "domain": "flow-assurance",
+      "tool": "inspectApi",
+      "apis": [
+        "neqsim.process.equipment.pipeline.TwoFluidPipe",
+        "neqsim.process.equipment.pipeline.twophasepipe.SandTransportStudy",
+        "neqsim.process.equipment.reservoir.SandScreenRetention"
+      ],
+      "skills": [
+        "neqsim-flow-assurance"
+      ],
+      "agents": [
+        "flow-assurance"
+      ],
+      "testSources": [
+        "src/test/java/neqsim/process/equipment/pipeline/SandTransportStudyTest.java"
+      ],
+      "limitations": "Opt-in Java/JPype piecewise steady forward liquid transport, user-supplied thresholds and kinetics. Measured retention or measured well feed. Completed pig pass uses supplied recovery, with a distinct receiver mass ledger. Within-series air/water ordering and synthetic inventory balance only. No field-qualified rate limit, plugging, screen-failure diagnosis, dead-leg deposition or local erosion."
+    },
+    {
       "id": "pipeline-film-transfer",
       "title": "Experimental post-pigging gas/aqueous film transfer",
       "domain": "flow-assurance",

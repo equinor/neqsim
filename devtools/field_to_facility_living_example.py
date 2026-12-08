@@ -313,9 +313,7 @@ def cycle_item(task, cycle_id):
         if item.get("cycle") == cycle_id
     ]
     if len(items) != 1:
-        raise RuntimeError(
-            f"Expected exactly one ledger item for cycle {cycle_id}"
-        )
+        raise RuntimeError(f"Expected exactly one ledger item for cycle {cycle_id}")
     return items[0]
 
 

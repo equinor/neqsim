@@ -6,7 +6,10 @@ import java.io.Serializable;
  * One pipe of a flare network: tail pipe, sub-header, header or flare stack.
  *
  * <p>
- * The pipe is given in its flow direction, from the node named {@code fromNode} to the node named {@code toNode}.
+ * The pipe is given from the node named {@code fromNode} to the node named {@code toNode}, which is the direction the
+ * flow is expected to take. In a loop the network can turn the pipe if the gas flows the other way
+ * ({@link FlareHeaderNetwork#setAutomaticFlowDirection(boolean)}); {@link #isFlowReversed()}, {@link #getInletNode()}
+ * and {@link #getOutletNode()} tell the direction of the solved flow, and inlet and outlet results always follow it.
  * Fittings are given as a loss coefficient K = A + B f<sub>T</sub>, where f<sub>T</sub> is the Darcy friction factor
  * for fully rough flow at the pipe roughness. After {@link FlareHeaderNetwork#solve()} the pipe holds the calculated
  * flow, pressures, temperatures, velocities, Mach numbers and &rho;v<sup>2</sup> at both ends.
@@ -30,6 +33,7 @@ public final class FlareNetworkPipe implements Serializable {
   private double wallThicknessM = Double.NaN;
   private double machLimit = Double.NaN;
   private double rhoV2Limit = Double.NaN;
+  private boolean flowReversed;
 
   private double massFlowKgPerS;
   private double inletPressurePa = Double.NaN;
@@ -70,9 +74,9 @@ public final class FlareNetworkPipe implements Serializable {
   }
 
   /**
-   * Sets the rise of the pipe in the flow direction.
+   * Sets the rise of the pipe from its from node to its to node.
    *
-   * @param elevationChangeM outlet elevation minus inlet elevation, m
+   * @param elevationChangeM elevation of the to node minus elevation of the from node, m
    * @return this pipe
    */
   public FlareNetworkPipe setElevationChange(double elevationChangeM) {
@@ -194,7 +198,7 @@ public final class FlareNetworkPipe implements Serializable {
   }
 
   /**
-   * Returns the name of the upstream node.
+   * Returns the name of the node the pipe was given from: the upstream node unless the flow is reversed.
    *
    * @return node name
    */
@@ -203,12 +207,48 @@ public final class FlareNetworkPipe implements Serializable {
   }
 
   /**
-   * Returns the name of the downstream node.
+   * Returns the name of the node the pipe was given to: the downstream node unless the flow is reversed.
    *
    * @return node name
    */
   public String getToNode() {
     return toNode;
+  }
+
+  /**
+   * Tells whether the gas flows against the direction the pipe was given in, from its to node to its from node.
+   *
+   * @return true if the flow is reversed
+   */
+  public boolean isFlowReversed() {
+    return flowReversed;
+  }
+
+  /**
+   * Sets the flow direction used by the network.
+   *
+   * @param reversed true if the gas flows from the to node to the from node
+   */
+  void setFlowReversed(boolean reversed) {
+    this.flowReversed = reversed;
+  }
+
+  /**
+   * Returns the name of the node at the inlet of the pipe in the flow direction.
+   *
+   * @return node name
+   */
+  public String getInletNode() {
+    return flowReversed ? toNode : fromNode;
+  }
+
+  /**
+   * Returns the name of the node at the outlet of the pipe in the flow direction.
+   *
+   * @return node name
+   */
+  public String getOutletNode() {
+    return flowReversed ? fromNode : toNode;
   }
 
   /**
@@ -239,12 +279,21 @@ public final class FlareNetworkPipe implements Serializable {
   }
 
   /**
-   * Returns the rise of the pipe in the flow direction.
+   * Returns the rise of the pipe from its from node to its to node.
    *
    * @return elevation change, m
    */
   public double getElevationChange() {
     return elevationChangeM;
+  }
+
+  /**
+   * Returns the rise of the pipe in the flow direction.
+   *
+   * @return outlet elevation minus inlet elevation, m
+   */
+  public double getFlowElevationChange() {
+    return flowReversed ? -elevationChangeM : elevationChangeM;
   }
 
   /**
@@ -487,11 +536,12 @@ public final class FlareNetworkPipe implements Serializable {
   /**
    * Captures the settings that can be changed and the solved state of the pipe, for a transient step checkpoint.
    *
-   * @return checkpoint: gas stream, numbers and choke flag
+   * @return checkpoint: gas stream, numbers, choke flag and flow direction
    */
   Object[] captureState() {
     return new Object[] {stream, new double[] {elevationChangeM, roughnessM, fittingA, fittingB, wallThicknessM,
-        machLimit, rhoV2Limit, massFlowKgPerS, inletPressurePa, outletPressurePa, frictionFactor}, choked};
+        machLimit, rhoV2Limit, massFlowKgPerS, inletPressurePa, outletPressurePa, frictionFactor}, choked,
+        flowReversed};
   }
 
   /**
@@ -508,6 +558,7 @@ public final class FlareNetworkPipe implements Serializable {
     wallThicknessM = v[4];
     machLimit = v[5];
     rhoV2Limit = v[6];
+    flowReversed = (Boolean) state[3];
     setResult((FlareGasStream) state[0], v[7], v[8], v[9], v[10], (Boolean) state[2]);
   }
 }

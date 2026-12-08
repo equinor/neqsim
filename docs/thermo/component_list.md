@@ -25,7 +25,7 @@ NeqSim provides two pure component parameter databases:
 
 | Database | Components | Performance | Use Case |
 |----------|------------|-------------|----------|
-| **Standard** | 389 | Fast (embedded) | Typical oil & gas simulations |
+| **Standard** | 390 | Fast (embedded) | Typical oil & gas simulations |
 | **Extended** | 76,704 | Slower (loaded on demand) | Specialty chemicals, research |
 
 The **standard database** is the default and covers most components needed for oil & gas applications. It loads instantly as an embedded database.
@@ -107,8 +107,10 @@ The database CSV files are located in the NeqSim repository:
 
 The UMR-PRU table is joined to `COMP.csv` on an **exact match of the name**, so a
 component whose name differs between the two files silently ends up with no
-groups. 277 of the 389 standard components carry a group assignment; the rest are
-ions, salts and other species the model does not apply to.
+groups. 274 of the 390 standard component names have exact matches in the current
+group table. The three unmatched group-table names are `iC5`, `3-E-C5`, and
+`c-C8de`; those rows are not joined to a current `COMP.csv` name. The remaining
+standard records include ions, salts, and other species outside this group model.
 
 `COMP.csv` also carries an **`InChIKey`** column, a structure-derived identifier
 that is the same for a substance however it is named. It is the reliable way to

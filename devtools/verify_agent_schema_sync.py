@@ -79,13 +79,13 @@ def main(argv=None):
         for sibling in siblings:
             vendored_path = root.parent / sibling / VENDORED_REL / schema_name
             if not vendored_path.exists():
-                message = f"{sibling}: vendored {schema_name} not found at {vendored_path}"
+                message = (
+                    f"{sibling}: vendored {schema_name} not found at {vendored_path}"
+                )
                 if args.strict:
                     errors.append(message)
                 else:
-                    print(
-                        f"SKIP: {sibling} ({schema_name} sibling not checked out)"
-                    )
+                    print(f"SKIP: {sibling} ({schema_name} sibling not checked out)")
                 continue
             checked += 1
             if load_json(vendored_path) != canonical:
@@ -93,16 +93,12 @@ def main(argv=None):
                     f"{sibling}: vendored {schema_name} differs from canonical {canonical_path}"
                 )
             else:
-                print(
-                    f"OK: {sibling} vendored {schema_name} matches canonical"
-                )
+                print(f"OK: {sibling} vendored {schema_name} matches canonical")
 
     for error in errors:
         print(f"ERROR: {error}")
     if errors:
-        print(
-            f"\nSchema sync FAILED ({len(errors)} issues, {checked} checked)."
-        )
+        print(f"\nSchema sync FAILED ({len(errors)} issues, {checked} checked).")
         return 1
     print(f"\nSchema sync passed ({checked} vendored copies checked).")
     return 0

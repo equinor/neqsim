@@ -516,6 +516,20 @@ print(summary["validation"])
 | Standards | `--standards my_register.yaml`; requirement matrices in `requirement_matrices` of the basis |
 | Standard conditions | `--std-temperature`, `--std-pressure` (or `conventions.standard_conditions` in a given basis) |
 
+## Accessible PFD line styles
+
+For a colour-independent detail-sheet PFD, `PfdDiagram.edge(..., dash=...)` accepts the Matplotlib
+line-style string for an individual stream. Use one consistent pattern per fluid when the pattern is meant to
+carry service identity. The renderer applies the selected pattern to every routed leg and the final arrow segment.
+When all streams of a fluid use the same pattern, the legend sample repeats that pattern.
+
+If streams assigned to one fluid mix patterns, including a solid stream and a dashed stream, the legend deliberately remains solid
+instead of implying that one pattern represents the fluid. Either normalize the pattern for that fluid or label
+the exceptional streams directly; do not rely on a mixed-style legend as the only key. The option changes drawing
+encoding only: it does not change process topology, stream identity, fluid classification, or simulation results.
+Run `neqsim pfd-check` on the generated layout and complete the visual sign-off for colour and monochrome output
+before publication.
+
 Balance residuals are classified honestly. Separator and scrubber outlets are re-flashed isothermally and component
 splitters re-flash at inlet conditions, so their energy residual is **not** a closure error: it is shown as `NOTE`
 with its size expressed as an equivalent temperature shift of the inlet heat-capacity flow (limit 2 K). Recycle tear

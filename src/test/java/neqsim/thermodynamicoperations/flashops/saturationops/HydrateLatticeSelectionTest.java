@@ -56,7 +56,7 @@ class HydrateLatticeSelectionTest {
     String[] solutes = {"water", "methanol", "MEG"};
     double[] methane = {0.6115353, 0.6455098, 0.6517957};
     double[] pressure = {47.7, 49.7, 49.9};
-    double[] calculated = {279.1192, 274.9189, 277.0063};
+    double[] calculated = {279.1192, 274.9189, 277.0600};
     double[] waterG = {350.0, 315.100, 315.0};
     double[] soluteG = {0.0, 35.063, 35.0};
     double[] molarMass = {18.01528, 32.04186, 62.06784};

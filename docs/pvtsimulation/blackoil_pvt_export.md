@@ -51,8 +51,8 @@ The result exposes the generated table and conversion context:
 | `pvt` | `BlackOilPVTTable` containing the pressure-indexed records |
 | `blackOilSystem` | Configured `SystemBlackOil` backed by that table |
 | `rho_o_sc`, `rho_g_sc`, `rho_w_sc` | Standard-condition phase densities in kg/m³ |
-| `bubblePoint` | Bubble point for an oil; do not interpret this field for a retrograde condensate |
-| `saturationPressure` | Highest pressure with two hydrocarbon phases; bubble point for oil and dew point for a retrograde condensate |
+| `bubblePoint` | Bubble point for an oil, refined to within 0.05 bar between the bracketing grid nodes (a table record is added there, so `Rs` above it is the full solution GOR); do not interpret this field for a retrograde condensate |
+| `saturationPressure` | Highest pressure with two hydrocarbon phases; bubble point for oil (equal to the refined `bubblePoint`) and dew point for a retrograde condensate (grid node) |
 | `retrogradeCondensate` | Indicates that liquid drops out from a gas below the saturation pressure |
 
 Table records use bar for pressure, Sm³/Sm³ for `Rs` and `Rv`,

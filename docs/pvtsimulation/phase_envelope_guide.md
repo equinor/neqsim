@@ -32,14 +32,27 @@ NeqSim uses a **continuation method** (Newton-Raphson based) to trace the phase 
 
 3. **Envelope Tracing**: Newton-Raphson solver steps along the envelope, adjusting T and P to maintain phase equilibrium
 
-4. **Critical Point Detection**: When K-values for both light and heavy components approach 1.0 (K ≈ 1), the algorithm:
-   - Records the critical point position
-   - Inverts phase types (switches from bubble to dew branch or vice versa)
-   - Continues tracing on the other side
+4. **Critical Point Passage**: The tracer lands a short distance before the critical point, then steps to the mirrored state on the other side with the phase types exchanged:
+   - The critical point is interpolated at ln K = 0 between the points on either side
+   - It is stored as the last point of one branch and the first point of the other, so the dew and bubble curves meet in it
+   - Tracing continues on the other side
 
 5. **Automatic Restart**: If the algorithm fails before completing, it automatically restarts from the opposite end to capture the full envelope
 
-6. **Cricondenbar/Cricondentherm Refinement**: After tracing, the discrete maximum-pressure and maximum-temperature estimates are refined using the Michelsen simultaneous Newton method (see [Direct Cricondenbar and Cricondentherm Refinement](#direct-cricondenbar-and-cricondentherm-refinement))
+6. **Cricondenbar/Cricondentherm Refinement**: After tracing, the discrete maximum-pressure and maximum-temperature estimates can be refined by finding a zero of the local envelope slope (see [Direct Cricondenbar and Cricondentherm Refinement](#direct-cricondenbar-and-cricondentherm-refinement))
+   - The reported cricondentherm and cricondenbar are converged points of the curve and are part of the returned
+     arrays; the highest traced point alone would be a few tenths of a kelvin or bar low with 10 K steps.
+
+**Models and speed.** The tracer takes steps of up to 10 K or 10 bar and needs about three equation-of-state
+evaluations per point. GERG-2008 (including the hydrogen and ammonia variants) and EOS-CG have analytical fugacity
+derivatives and are traced the same way as cubic equations; a natural gas envelope with GERG-2008 takes a few
+hundredths of a second. PC-SAFT traces with numerical second derivatives and is slower.
+
+**Open envelopes.** Some mixtures have no closed envelope: below the temperature where the light component can
+form a second liquid, the bubble curve continues as a liquid-liquid boundary that rises with falling temperature
+(methane with 20 % n-heptane on SRK is an example, below about 140 K). The trace follows that boundary to the pressure
+limit and `calcPTphaseEnvelope()` throws `IllegalStateException`; the traced segments remain available from the
+operation.
 
 ### Convergence and UMR-PRU
 
@@ -68,9 +81,8 @@ before treating it as a complete boundary. This method counts finite points,
 not segment separators, and is not proof that two restarted branches meet.
 The opposite-side restart is traced independently: its temperature can exceed
 the last temperature on the failed branch without indicating that the branches
-have met. Critical-point refinement uses a private system so trial critical
-states cannot change the temperature, pressure, compositions or properties of
-an accepted envelope point.
+have met. The critical point is interpolated between accepted envelope points
+and does not change their temperature, pressure, compositions or properties.
 
 Branch getters refer to the physical dew and bubble curves regardless of
 which side starts the trace. This corrects older bubble-first calls whose
@@ -101,11 +113,11 @@ The Michelsen continuation method traces the envelope as two logical branches se
 |--------|------|-------------|
 | Dew curve | `dewT`, `dewP` | Temperatures/pressures along the dew point curve |
 | Bubble curve | `bubT`, `bubP` | Temperatures/pressures along the bubble point curve |
-| Critical | `criticalPoint1` | `[T(K), P(bara)]` where K-values converge to 1 |
+| Critical | `criticalPoint1` | `[T(K), P(bara)]` where K-values converge to 1; also the shared end point of the dew and bubble curves |
 | Cricondenbar | `cricondenbar` | `[T(K), P(bara)]` at maximum pressure |
 | Cricondentherm | `cricondentherm` | `[T(K), P(bara)]` at maximum temperature |
 
-> **Branch-break sentinels.** The tracer runs up to two passes and may cross several critical points. At every branch transition it inserts a `NaN` value into the flat arrays (`dewT`, `dewP`, `dewH`, `dewDens`, `dewS`, `bubT`, `bubP`, `bubH`, `bubDens`, `bubS`). `matplotlib` renders `NaN` as a polyline gap, so the disjoint segments are drawn as separate lines instead of being stitched together with a spurious straight line across the two-phase region. When you iterate the flat arrays yourself, skip `NaN` entries or use the structured segment API below.
+> **Branch-break sentinels.** The tracer runs up to two passes and may cross several critical points. At every branch transition it inserts a `NaN` value into the flat arrays (`dewT`, `dewP`, `dewH`, `dewDens`, `dewS`, `bubT`, `bubP`, `bubH`, `bubDens`, `bubS`). `matplotlib` renders `NaN` as a polyline gap, so the disjoint segments are drawn as separate lines instead of being stitched together with a spurious straight line across the two-phase region. The two segments on either side of a critical point both contain it, so the curves are continuous there. When you iterate the flat arrays yourself, skip `NaN` entries or use the structured segment API below.
 
 
 ---
@@ -659,56 +671,28 @@ double[] massFrac = ops.get("qualityMassFrac_0.5"); // Mass fractions
 
 ## Direct Cricondenbar and Cricondentherm Refinement
 
-The phase envelope tracer finds the cricondenbar and cricondentherm as discrete maximum-pressure and maximum-temperature points on the traced curve. For high-precision applications, these estimates can be refined to machine precision using thethe Michelsen simultaneous Newton method.
+The tracer returns the largest sampled pressure and temperature. To refine either one, pass its
+coordinates and the two compositions from the same trace to the corresponding operation. Use
+a separate operations object if you need to read more data from the completed trace.
 
-### How It Works
-
-Instead of the envelope tracer's discrete tracking (which is limited by the step size between traced points), the refinement solves a full $(n_c + 2)$-dimensional Newton system simultaneously:
-
-- **Unknowns**: $\ln K_1, \dots, \ln K_{n_c}, \ln T, \ln P$
-- **Equations**: $n_c$ equilibrium equations (fugacity equality), 1 Rachford-Rice summation, and 1 extremum specification
-
-The extremum specification differs for each type:
-
-| Extremum | Condition | Specification Equation |
-|----------|-----------|----------------------|
-| **Cricondenbar** | $dT/dP = 0$ | $S_P = \sum_i s_i \cdot T(\partial \ln \hat{\varphi}_i^V/\partial T - \partial \ln \hat{\varphi}_i^L/\partial T) = 0$ |
-| **Cricondentherm** | $dP/dT = 0$ | $S_T = \sum_i s_i \cdot P(\partial \ln \hat{\varphi}_i^V/\partial P - \partial \ln \hat{\varphi}_i^L/\partial P) = 0$ |
-
-where $s_i = (y_i - x_i) / \|\mathbf{y} - \mathbf{x}\|$ is a normalized composition direction vector.
-
-### Convergence
-
-The simultaneous Newton system provides **quadratic convergence**, typically reaching $\|\mathbf{g}\|_2 < 10^{-10}$ in 3-8 iterations from the discrete envelope estimate. Key features:
-
-- Analytical Jacobian using fugacity coefficient derivatives from `system.init(3)`
-- Damped Newton steps to handle large initial corrections
-- Gaussian elimination with partial pivoting (no external matrix library)
-- Graceful fallback to the discrete estimate if Newton does not converge
-
-### Usage (Java)
-
-The refinement is invoked through `calcCricoP()` and `calcCricoT()`:
+| Operation | Condition at the refined point |
+|-----------|--------------------------------|
+| `calcCricoP` | Maximum pressure along the local branch, with $dP/dT=0$ |
+| `calcCricoT` | Maximum temperature along the local branch, with $dT/dP=0$ |
+| `calcCricondenBar()` | Trace the mixture envelope, refine its pressure maximum and return the pressure in bara |
 
 ```java
-ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-ops.calcPTphaseEnvelope();
-
-// Get refined cricondenbar [T(K), P(bara)]
-double[] cricondenbar = ops.get("cricondenbar");
-System.out.printf("Cricondenbar: %.4f bara at %.2f K%n", cricondenbar[1], cricondenbar[0]);
-
-// Get refined cricondentherm [T(K), P(bara)]
-double[] cricondentherm = ops.get("cricondentherm");
-System.out.printf("Cricondentherm: %.2f K at %.4f bara%n", cricondentherm[0], cricondentherm[1]);
+ThermodynamicOperations trace = new ThermodynamicOperations(fluid.clone());
+trace.calcPTphaseEnvelope();
+double[] point = trace.get("cricondenbar").clone();
+double[] x = trace.get("cricondenbarX").clone();
+double[] y = trace.get("cricondenbarY").clone();
+new ThermodynamicOperations(fluid).calcCricoP(point, x, y);
 ```
 
-### Implementation Classes
-
-| Class | Purpose |
-|-------|---------|
-| `CricondenBarFlash` | Michelsen $(n_c+2)$ Newton refinement for maximum pressure ($S_P = 0$) |
-| `CricondenThermFlash` | Michelsen $(n_c+2)$ Newton refinement for maximum temperature ($S_T = 0$) |
+On success, `point[0]` is temperature in K, `point[1]` is pressure in bara and the two arrays
+contain the refined compositions in trace order. Refinement requires distinct coexisting phases.
+An invalid seed raises an argument error. An unsolved local maximum raises a calculation error.
 
 For the full mathematical formulation, see the [Phase Envelope Algorithm](../thermodynamicoperations/phase_envelope_algorithm#11-direct-cricondenbar-and-cricondentherm-refinement) documentation.
 
@@ -734,8 +718,8 @@ For the full mathematical formulation, see the [Phase Envelope Algorithm](../the
 
 | Method | Description |
 |--------|-------------|
-| `calcCricoP(...)` | Refine cricondenbar using Michelsen simultaneous Newton ($S_P = 0$) |
-| `calcCricoT(...)` | Refine cricondentherm using Michelsen simultaneous Newton ($S_T = 0$) |
+| `calcCricoP(...)` | Refine cricondenbar at zero pressure slope |
+| `calcCricoT(...)` | Refine cricondentherm at zero temperature slope |
 
 ---
 

@@ -1,7 +1,7 @@
 ---
 name: neqsim-flow-assurance
 description: "Flow assurance patterns for NeqSim. USE WHEN: predicting hydrate, wax, asphaltene, CO2/H2S corrosion (NORSOK M-506), mineral scale and brine mixing, valve scale drift and remediation, sulfur S8 deposition, metal-loss screening, pipeline hydraulics, DNV-RP-F109/F105/F104/F110/F114 screening, water hammer, slug flow, thermal analysis or inhibitor dosing. Code patterns plus the governing standards for every threat."
-last_verified: "2026-11-29"
+last_verified: "2026-12-06"
 ---
 
 # Flow Assurance Analysis with NeqSim
@@ -124,6 +124,16 @@ use PVTsim parameters. Check with `((PhaseHydrate) fluid.getPhases()[4]).getHydr
 When no ions are present, prefer `SystemSrkCPAstatoil` over `SystemElectrolyteCPAstatoil`: same hydrate
 temperature, 5–10× faster flash (e-CPA hydrate point 1–3 s, measured 21 Nov 2026).
 
+Methane hydrate with MEG, SRK-CPA rule 10 (measured 5 Dec 2026, binary-fitted water–MEG pair in INTER row 7227):
+0.442 K mean absolute error on 61 points at 6.9-65 wt% (MultiFlash 7.0 0.419 K, CSMGem 0.940 K) and 0.492 K on the
+25 Semenov et al. (2023) points; still −0.5 to −0.7 K cold at 20-40 wt% and +1.5 K at 65 wt%. Report that
+uncertainty with any MEG dose. The pair also changes regeneration and drying results (water activity of rich MEG
+is lower); see the [hydrate guide](../../../docs/thermo/hydrate_models.md#srk-cpa-watermeg-pair-fitted-to-binary-water--meg-data).
+Ion-free `SystemElectrolyteCPAstatoil` gives the `SystemSrkCPAstatoil` result for water–MEG. Its other pairs, including
+TEG–water and TEG–methane, keep their symmetric values. Its TEG results therefore differ from SRK-CPA; water in the gas
+of a TEG contactor at 303 K and 70 bara is about 7 % lower. Use `SystemSrkCPAstatoil` for TEG dehydration without ions:
+on 11 water-rich water + TEG bubble points at 85 kPa it is within 1.59 K against 3.84 K for e-CPA (6 Dec 2026).
+
 `SystemPitzer` handles MEG (+ NaCl) through a fitted dataset (MEG ≤ 17.6 mol/kg). With N2 present the Pitzer
 hydrate search cannot go below 278.12 K, so for MEG-inhibited low-temperature cases use e-CPA.
 
@@ -142,7 +152,7 @@ Do not label onset calculations as hydrate amounts, kinetics or validated comple
 Carry forward the experimental assessment separately from convergence: the mixed-chloride high-pressure cases
 include errors exceeding 1 K. Do not generalize the NaCl benchmark to all salts, concentrations or pressures.
 
-### Hydrate Formation Temperature
+### Hydrate formation temperature, pressure and diagnostics
 
 ```java
 // CPA EOS required for accurate water-hydrocarbon modeling
@@ -157,9 +167,25 @@ fluid.setMultiPhaseCheck(true);
 fluid.setHydrateCheck(true);
 
 ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-ops.hydrateFormationTemperature();
-double hydrateT_C = fluid.getTemperature() - 273.15;
+HydrateEquilibriumDiagnostics onset = ops.hydrateFormationTemperatureWithDiagnostics();
+double hydrateT_C = onset.getTemperature() - 273.15;
+double residual = onset.getHydrateResidual();
 ```
+
+Import `HydrateEquilibriumDiagnostics` from `neqsim.thermodynamicoperations.flashops.saturationops`.
+At fixed temperature use `ops.hydrateFormationPressureWithDiagnostics()` and read `getPressure()` in bara.
+The legacy temperature and pressure calls also update the fluid. Read `ops.getHydrateEquilibriumDiagnostics()`
+after completion and save it before the next flash. Report `isConverged()`, the dimensionless residual,
+`getWaterReference()` and `getHydrateStructure()` (1 = sI, 2 = sII, 3 = sH, 0 = unresolved).
+GF and PVTsim compare ice Ih and fluid water. `GAS_WATER` denotes equilibrium with water vapor.
+Use `getPhaseTypes()` for the material fluid phases and `gasHydrateTPflash()` for a finite amount
+at fixed T and P when ice is absent. The [worked examples](../../../docs/benchmarks/automatic_hydrate_boundary.md)
+include methane, mixed gas, MEG and salts.
+
+Use `getHydrateStructureName()` to report sI, sII or sH. `wasStructureHEvaluated()` reports whether sH participated.
+For methane and water with one of
+`methylcyclohexane`, `neohexane` or `isopentane`, use a multiphase feed and report the promoter and
+measured applicability from the [sH qualification guide](../../../docs/thermo/structure_h_parameter_qualification.md).
 
 Call `setHydrateCheck(true)`. Since 21 Nov 2026 `hydrateFormationTemperature()` and
 `hydrateFormationPressure()` add the hydrate phase themselves if it is missing, but older releases fail
@@ -427,6 +453,11 @@ Gotchas:
   omega 1.2-1.5 for the solid model. (Before 2026-11-22 the Pedersen correlation gave omega = 2.5 at
   1000 g/mol through a natural-log error; it now gives 1.18 at 1.10 g/cm3. Tc also gained its missing
   density term and Pc its atm-to-bar conversion, so Pedersen onsets from before that date differ.)
+- Additives, dispersants and polymers: use `PCSAFTPseudoComponent` + `PCSAFTAsphalteneTitration` (PC-SAFT
+  liquid-liquid titration onset with an optional additive and k_ij). Parameters for the asphaltene and the
+  additive must be fitted to measured onsets. Do not put a polymer through the general `TPflash`: its fugacity
+  coefficient underflows a double, and only `getLogFugacityCoefficient()` keeps the value (added 2026-12-05).
+  See `docs/pvtsimulation/flowassurance/pcsaft_complex_molecules.md`.
 - `PedersenAsphalteneCharacterization.calculateOnsetPressure` raises `IllegalStateException` when the fluid
   is already split at the start pressure. `AsphalteneOnsetFunction` (fitting) instead returns finite
   penalties: the start pressure if already unstable, the minimum pressure if no onset is found.
@@ -1473,15 +1504,27 @@ List<String> violations = net.getSandViolations();
 Erosion per DNV RP O501: E = K * Csand * v^2.6 * dp^0.2.
 Deposition flagged when v < 1 m/s.
 
+### Diagnose sand in a well screen, flowline or plant line
+
+On a revision exposing `TwoFluidPipe.createSandTransportStudy`, use the
+[well-to-piping example](../../../docs/process/pipeline-sand-transport.md). Check release availability.
+Use one grain-class inventory per tagged line and externally supported screen-retention curve, or a measured
+post-screen feed. Carry interval mass between equipment exactly once. Compare clean-feed rate increases with
+a new-sand-source scenario. Record supplier/test provenance, input uncertainty and observed cleanout kilograms.
+Flag blind branches, recirculating tees, dry-gas and reverse-flow sections separately. Use local component
+geometry for erosion; a diameter alone cannot settle either wear or deposition.
+
+For pigging, apply measured or scenario bed recovery only after a completed traversal, report dry receiver kg
+separately from flow-carried outlet kg, and reconcile both against remaining bed and mobile inventory.
+
 ### Sand TRANSPORT is a different question from sand EROSION
 
 Erosion asks "is the fluid too fast?"; transport asks "is the fluid fast enough
 to keep the sand moving?". They pull in **opposite directions**, so a line can
 be comfortably inside its erosional limit and still be laying down a sand bed.
-NeqSim currently models erosion only (`ErosionPredictionCalculator`,
-`LoopedPipeNetwork.calculateSandTransport()`), and the network deposition rule
-above is a hard-coded `v < 1 m/s`, not a transport criterion. Compute the
-transport check explicitly.
+The legacy network deposition flag uses a fixed 1 m/s mixture velocity. The opt-in pipe study above
+provides size-class inventory for externally specified liquid-speed thresholds. For a first threshold estimate
+with a documented applicability basis, consider the following screening methods.
 
 **Evaluate transport on the in-situ LIQUID velocity, never on the mixture
 velocity.** Sand is carried by the liquid, and because of slip
@@ -1620,6 +1663,8 @@ commercial-simulator comparison.
   boundary consistency separately.
 
 ### Mineral Scale (thermodynamics + kinetics + brine mixing)
+
+For a plant-wide scale investigation, use [neqsim-process-scale](../neqsim-process-scale/SKILL.md) to trace water, screen solved stations and localize the first supersaturated interval.
 
 For commingled formation waters with dissolved silica, follow the
 [produced-water route](../neqsim-produced-water-compatibility/SKILL.md)

@@ -28,12 +28,18 @@ import java.util.Map;
  * @version 1.0
  */
 public class StateVector implements Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1000L;
 
+  /** State values keyed by name in insertion order. */
   private final Map<String, Double> values;
+  /** Lower bounds keyed by variable name. */
   private final Map<String, Double> lowerBounds;
+  /** Upper bounds keyed by variable name. */
   private final Map<String, Double> upperBounds;
+  /** Units keyed by variable name. */
   private final Map<String, String> units;
+  /** Creation timestamp in milliseconds since the epoch. */
   private final long timestampMs;
 
   /**

@@ -169,6 +169,7 @@ def create_fluid(temperature_K, pressure_bara):
     # Flash the fluid
     ops = ThermodynamicOperations(fluid)
     ops.TPflash()
+    fluid.initPhysicalProperties("density")
     
     return fluid
 
@@ -192,7 +193,7 @@ print("\nFluid ready for VFP calculations!")
 ```
 Test fluid created with 11 components
 Number of phases: 2
-Density: 0.0 kg/m3
+Density: 103.0 kg/m3
 Gas volume fraction: 0.855
 
 Fluid ready for VFP calculations!

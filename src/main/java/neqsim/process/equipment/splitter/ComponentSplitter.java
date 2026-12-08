@@ -29,10 +29,15 @@ public class ComponentSplitter extends ProcessEquipmentBaseClass {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(ComponentSplitter.class);
 
+  /** Working thermodynamic system for an outlet. */
   SystemInterface thermoSystem;
+  /** Splitter inlet stream. */
   StreamInterface inletStream;
+  /** Component-split outlet streams. */
   StreamInterface[] splitStream;
+  /** Default outlet count before streams are initialized. */
   protected int splitNumber = 1;
+  /** Per-component fractions directed to the first outlet. */
   double[] splitFactor = new double[1];
   /**
    * Basis on which {@link #splitFactor} is interpreted: {@code "molar"} (default) or {@code "mass"}. Mirrors the
@@ -225,7 +230,7 @@ public class ComponentSplitter extends ProcessEquipmentBaseClass {
         thermoSystem.init(0);
         splitStream[i].setThermoSystem(thermoSystem);
         ThermodynamicOperations thermoOps = new ThermodynamicOperations(splitStream[i].getThermoSystem());
-        thermoOps.TPflash();
+        thermoOps.TPflashForModel();
         // The composition changed; TPflash alone does not rebuild caloric properties.
         splitStream[i].getThermoSystem().init(2);
       } else {

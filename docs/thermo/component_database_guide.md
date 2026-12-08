@@ -50,7 +50,9 @@ the removed JDBC-ODBC bridge.
 The **COMP** table is the primary pure component property database in NeqSim. It contains over 150 parameters per component, organized into functional groups that support different thermodynamic models and property calculations.
 
 Key characteristics:
-- **~260 components** in the standard database
+- **390 unique component records** in the current standard database
+- **Record coverage is not model qualification**: each model still requires its own parameters,
+  applicability check, and validation evidence
 - **CSV format** for easy maintenance and version control
 - **Loaded at runtime** into an in-memory H2 database
 - **Extensible** via temporary tables or database modification
@@ -189,6 +191,35 @@ nonfinite P, and P above the critical pressure. A fitted correlation may have a
 narrower range; rejected results are not clipped to Pc and admitted results are not a general
 quality guarantee. Below the melting point a liquid correlation can describe a
 metastable liquid, not solid sublimation.
+
+#### Handling an absent saturation pressure in Java or Python
+
+Call `component.getSaturationPressureResult(temperatureK)` when the reason for an
+absent value affects the caller's decision. `result.getForm()` identifies the
+equation selected from the component record. `result.getStatus()` reports the
+first applicable outcome in the order below. Java and JPype callers can read
+`result.getPressureBar().getAsDouble()` after checking
+`result.getPressureBar().isPresent()`. For acetone at 298.15 K, the status is
+`VALUE` and the returned pressure is approximately 0.306 bara.
+
+| Status | Meaning |
+| --- | --- |
+| `INVALID_TEMPERATURE` | Temperature is nonfinite or at most zero K. |
+| `ION` | The component is charged or explicitly marked as an ion. |
+| `MISSING_CORRELATION` | The component has no available fit, including a missing label or an all-zero tuple. |
+| `UNKNOWN_FORM` | The record has an unrecognized label and no dispatchable DIPPR exponent. |
+| `INVALID_CRITICAL_DATA` | The critical temperature or pressure is nonfinite or nonpositive. |
+| `ABOVE_CRITICAL_TEMPERATURE` | The component has a correlation and the requested temperature exceeds its critical temperature. |
+| `NUMERICAL_FAILURE` | Evaluation in the admitted domain produced a nonfinite or nonpositive pressure, or a pressure above the critical pressure. |
+| `VALUE` | The optional contains a finite, positive absolute pressure at or below the component's critical pressure. |
+
+The original scalar pressure, derivative and inverse methods retain the historical
+Wagner fallback for custom labels with a zero exponent. Use `loglog` to identify
+an intentional Wagner record to the typed API. The old extended-table spelling
+`log10` with zero exponent also follows the scalar fallback. A nonzero exponent
+above the documented threshold still selects DIPPR unless the record is marked
+unavailable or explicitly selects a base-ten form. The database does not supply
+per-row fitted temperature limits through this API.
 
 EOS saturation calculations and adsorption estimates already recognize NaN and
 use their own initial guesses or estimation paths. Activity models requiring a
@@ -402,11 +433,11 @@ for NeqSim KCl parameters or a KCl/hydrate qualification.
 
 Parameters for gas hydrate equilibrium calculations.
 
-Source-derived sH dissociation data and a preliminary fitting tool are documented
-in [Structure-H parameter qualification](./structure_h_parameter_qualification.md).
-Their system-correlation coefficients do not populate COMP. Qualified sH
-Langmuir/Kihara component parameters remain unavailable; missing values and the
-existing sI/sII parameters and hydrate-former flags are unchanged.
+The cubic columns below describe sI and sII. For sH, the three-cage model uses dedicated
+methane helper and large-cage promoter constants. Fitted values, component names,
+independent pressure errors and the reproduction command are in the
+[structure-H qualification guide](./structure_h_parameter_qualification.md).
+The same guide records the separate halogenated-promoter system correlations.
 
 | Column | Description | Unit | Model Usage |
 |--------|-------------|------|-------------|

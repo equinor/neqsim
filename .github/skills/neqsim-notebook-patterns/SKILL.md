@@ -1,7 +1,7 @@
 ---
 name: neqsim-notebook-patterns
 description: "Jupyter notebook patterns for NeqSim. USE WHEN: creating or reviewing Jupyter notebooks that use NeqSim for process simulation, thermodynamics, or PVT analysis. Covers devtools workspace setup, class imports, notebook structure, visualization requirements, and results.json schema."
-last_verified: "2026-11-20"
+last_verified: "2026-12-06"
 ---
 
 # Jupyter Notebook Patterns for NeqSim
@@ -10,7 +10,7 @@ Standard patterns for creating Jupyter notebooks that use workspace NeqSim Java 
 
 ## Devtools Setup Cell (Use in Every Task Notebook)
 
-Task notebooks under `task_solve/` MUST load NeqSim through
+Task notebooks under the resolved task root MUST load NeqSim through
 `devtools/neqsim_dev_setup.py`. This puts workspace Java classes from
 `target/classes` on the JVM classpath, so new or modified Java classes are
 available without copying a packaged JAR into the `neqsim` Python package.
@@ -67,7 +67,7 @@ Splitter = ns.Splitter
 
 Do not use `from neqsim import jneqsim` in task notebooks or runner workflows.
 That imports the installed Python package and can miss workspace Java changes.
-Only published Colab-style examples outside `task_solve/` may use `jneqsim` as
+Only published Colab-style examples outside the resolved task root may use `jneqsim` as
 an external-user pattern.
 
 ## Common Class Paths
@@ -143,7 +143,7 @@ ImpurityMonitor = ns.JClass("neqsim.process.measurementdevice.ImpurityMonitor")
 
 ## Execution Default for Task Notebooks
 
-For notebooks inside `task_solve/`, use **NeqSim Runner** by default instead of
+For notebooks inside the resolved task root, use **NeqSim Runner** by default instead of
 manual cell-by-cell execution in a shared VS Code/Jupyter kernel. The runner
 executes each notebook in an isolated subprocess with its own JVM, records state
 in `runner.db`, writes outputs under `runner_output/`, and retries failed jobs.

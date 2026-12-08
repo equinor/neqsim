@@ -34,6 +34,45 @@ $$
 
 where $g_i^0$ is the dimensionless standard Gibbs energy, $x_{ji}$ is the mole fraction, $\hat{\varphi}_{ji}$ is the fugacity coefficient, and $\lambda_k$ are the Lagrange multipliers for element balance constraints.
 
+## Mixed-solvent electrolyte-CPA acceptance boundary
+
+The ordinary reactive-flash workflow is not sufficient evidence for every mixed-solvent
+electrolyte state. NeqSim applies an additional fail-closed gate when all of the following are
+true:
+
+- the fluid is a `SystemElectrolyteCPAstatoil`;
+- chemical reactions and multiphase checking are enabled; and
+- the feed contains positive hydrocarbon, CO₂, water, MEG, and chloride inventories.
+
+Both `ThermodynamicOperations.TPflash()` and `reactiveTPflash()` route this bounded family
+through the same acceptance boundary. The solver works on an isolated clone. It transfers the
+candidate phases and reaction state back to the caller only after every check below passes.
+
+| Acceptance evidence | Required boundary |
+| --- | --- |
+| Phase structure | An aqueous phase remains present and the species basis is unchanged. |
+| Phase accounting | Phase amounts, phase fractions, compositions, and total moles close. |
+| Conserved inventory | Total mass, elemental inventories, and non-reacting spectator species close against the feed. |
+| Ionic ownership | Ions remain in the aqueous phase and total/reactive-phase charge closes. |
+| Reaction equilibrium | The maximum absolute reaction log residual is at most `2.0e-6`. |
+| Phase equilibrium | Every active neutral component has an interphase log-fugacity residual at most `1.0e-5`. |
+
+A failed check raises `IllegalStateException` before the candidate is published. The caller's
+original phase objects, chemical-reaction state, total moles, and component feed amounts remain
+available for diagnosis or a corrected retry. Do not catch the exception and continue the
+flowsheet with an apparent outlet. Record the station, model, component inventory, reaction-data
+source, exception message, and operating condition, then withhold dependent outlet rates,
+compositions, pH, and scale results. A rejected flash is not a dry-station result and is not
+evidence of zero scale potential.
+
+`SystemPitzer` has a separate boundary. Its automatic reactive-carbonate carrier-brine dataset
+can be combined with the reviewed MEG overlay, but the complete neutral-solute interaction audit
+must still pass. Missing MEG interactions with the active reaction basis raise an error; NeqSim
+does not silently install fitted parameters or promote the state to a qualified result. See
+[Electrolyte CPA Model](ElectrolyteCPAModel) for the electrolyte-CPA operating boundary and
+[Pitzer Parameter Provenance](pitzer_parameter_provenance) for dataset identity, missing-row
+diagnostics, held-out evidence, and remaining qualification work.
+
 ## Quick Start
 
 ### Java

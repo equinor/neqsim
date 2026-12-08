@@ -36,6 +36,17 @@ new DrawioPfdExporter(plant).setTitle("Offshore processing").setDrawingNumber("P
     .export(Paths.get("offshore_processing.drawio"));
 ```
 
+For a plant of several platforms, give each area to its platform and declare the hand-offs between the platforms.
+The overview sheet then shows one dashed frame per platform, blocks in flow order, numbered lines between areas and
+labelled lines between the frames (see "Large processes"):
+
+```java
+new DrawioPfdExporter(plant)
+    .setAreaGroup("P1 Separation", "P1").setAreaGroup("P1 Compression", "P1").setAreaGroup("P2 Separation", "P2")
+    .addAreaConnection("P1", "P2", "Export gas B1").addAreaConnection("P2", "P1", "Return gas B2")
+    .export(Paths.get("two_platforms.drawio"));
+```
+
 From Python (neqsim-python):
 
 ```python
@@ -82,7 +93,7 @@ Not yet covered: writing the draw.io drawing back to DEXPI. For NeqSim to DEXPI,
 | Stream numbers | Every process line carries a number in a diamond. Off-page connector pairs share one number. |
 | Sheets | Large areas are split at the rank with the fewest crossing lines (`setMaxEquipmentPerSheet`, default 14; A3 landscape by default, a larger sheet is chosen if content does not fit). Lines that continue elsewhere end in off-page connectors that show the other drawing number and, above the connector, the destination equipment and area. |
 | Sheet furniture | Frame; legend of the symbols used on the sheet; notes (units, calculation blocks not drawn, analysis objects not drawn); title block with owner, title, document type, drawing number, sheet n of N, revision, date and status. |
-| Stream data | One or more heat and material balance sheets per area: from/to, phase, vapour fraction, temperature (deg C), pressure (bara), mass and molar flow, molar mass and overall composition (mol%). Distinct stream objects keep separate lines and table entries even when their names match. Disable with `setIncludeStreamTables(false)` or `setIncludeComposition(false)`. |
+| Stream data | One or more heat and material balance sheets per area: from/to, phase, vapour fraction, temperature (deg C), pressure (bara), mass and molar flow, molar mass, actual volume flow (Am3/hr), standard volume flow (Sm3/hr for streams with a vapour phase, idSm3/hr for streams with a liquid phase) and overall composition (mol%). Distinct stream objects keep separate lines and table entries even when their names match. Disable with `setIncludeStreamTables(false)` or `setIncludeComposition(false)`. |
 
 ## Large processes
 
@@ -94,8 +105,37 @@ Not yet covered: writing the draw.io drawing back to DEXPI. For NeqSim to DEXPI,
 | Layout check | Each process sheet can be written as a `neqsim.pfd_layout.v1` spec and checked with `neqsim pfd-check` (skill `neqsim-pfd-layout-review`). | `exportLayoutSpecs(dir, stem)` |
 | Columns | Condenser and reboiler of a `DistillationColumn` are drawn beside the column with overhead, reflux, bottoms and vapour-return lines. | `setDrawColumnAuxiliaries(false)` |
 | Process modules | Drawn as package blocks, or expanded into their unit operations. | `setExpandModules(true)` |
-| Recycle loops | Short loops (anti-surge, minimum flow, local returns) are ranked as a block, and sheet cuts avoid them, so a compressor and its anti-surge return stay on one sheet. A valve that only feeds a return line is lifted out of the main row, so the main line runs straight. | - |
+| Recycle loops | Short loops (anti-surge, minimum flow, local returns, reflux) are ranked as a block, and sheet cuts avoid them, so a compressor and its anti-surge return stay on one sheet. A valve that only feeds a return line is lifted out of the main row, so the main line runs straight. | - |
+| Long recycles | A recycle spanning six or more columns (lean-oil return, whole-plant recycle) is drawn as a pair of connectors with one stream number, as on a P&ID, instead of a line across the sheet. | `setLongRecycleConnectors(n)` (0 = always lines) |
 | Off-page captions | "From/To area / unit: stream" above each connector, sized to its text and kept clear of lines. A signal line split across sheets stays a dashed signal line. | - |
+| Overview sheet | A `ProcessModel` gets a block-flow sheet: one block per area (drawing numbers of its sheets, number of units), placed in columns in flow order (longest path; lines that close a loop are left out of the ranking), inter-area lines routed through the gaps between the blocks with one lane per line and numbered with the stream numbers of the sheets. The sheet grows to A2 or A1 with the number of blocks. | `setIncludeOverview(false)` |
+| Platforms | `setAreaGroup(area, group)` puts areas into a dashed frame with the group name; frames are placed left to right in flow order. | `setAreaGroup(areaName, group)` |
+| Hand-offs between platforms | Areas that pass fluid through copied boundary streams share no stream object, so no line can be found from the topology. `addAreaConnection(from, to, label)` draws the hand-off on the overview, between two areas or, with group names, between the two frames (next frame through the gap, any other under the frames, one lane per line). | `addAreaConnection(from, to, label)` |
+| Boundary streams | A stream no line connects to is not drawn; an area that has only such streams gets no sheet. The overview block and the notes name them. | - |
+| Notes | Notes are shortened to the notes box (two lines each, then "..."), so they never run into the title block. | - |
+
+## Tags, services and utilities
+
+Name the units in the model after the plant: a unit named `VA20300 crude flash drum` is drawn with the bold tag
+`VA20300` and the service `crude flash drum`; `HB20300 A-M` and `HA20301 A/B` keep their train suffix in the tag. The
+tag is read from the start of the name (letters, digits, optional `A/B` or `A-M`, optional `20-` prefix) and the rest
+is the service. `setTag`, `setService(unitName, service)` and `setTagFromUnitName(false)` override or switch this off;
+without a tag in the name the generic symbol description is shown. A service text longer than about 26 characters
+is broken into several label lines so it does not widen the column of the symbol.
+
+```java
+new DrawioPfdExporter(process)
+    .setUtility("HA20301 A/B crude / hot oil heater", "Hot oil")             // dashed supply and return, "Q = ..., Hot oil"
+    .setTag("VE24300 deethaniser reboiler", "HA24301")                       // column reboiler: "<column name> reboiler"
+    .setUtility("VE24300 deethaniser reboiler", "Hot oil")
+    .setLongRecycleConnectors(6)
+    .export(Paths.get("scup.drawio"));
+```
+
+The reboiler and condenser that a `DistillationColumn` draws beside itself are addressed as
+`"<column name> reboiler"` and `"<column name> condenser"`; they show their duty (`Q = 2.44 MW`). A utility is drawn as a
+dashed supply line into and a dashed return line out of the symbol (on the side without process lines), each with the
+medium name; nothing is drawn unless `setUtility` names a medium, because the model has no utility network.
 
 ## Instrumentation, control loops and safety systems
 
@@ -138,9 +178,13 @@ new class has no rule). Classification walks the class hierarchy, so a new subcl
 
 The full class-to-symbol table, with the standard basis of each symbol, is in [draw.io PFD symbol map](drawio_pfd_symbols).
 
-Overrides: `setSymbol(unitName, symbolKey)` (for example a separator drawn as `scrubber`, a valve as `choke_valve`) and
-`setTag(unitName, tag)`. Unit names containing *scrubber*, *knock* or *kod* are drawn as scrubbers, names containing
+Overrides: `setSymbol(unitName, symbolKey)` (for example a separator drawn as `scrubber`, a valve as `choke_valve`),
+`setTag(unitName, tag)`, `setService(unitName, service)` and `setUtility(unitName, medium)`. Unit names containing
+*scrubber*, *knock* or *kod* are drawn as scrubbers, names containing
 *choke* as chokes, and separators with vertical orientation as vertical vessels.
+
+Solve the model before drawing: a flowsheet with recycles and exchangers must be converged (`runUntilConverged(25)`
+and check the result), otherwise stream tables, duties and phases on the drawing can be from an unfinished pass.
 
 ## Built-in self-check and repair
 

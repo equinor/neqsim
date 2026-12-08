@@ -6,6 +6,7 @@ import neqsim.thermo.phase.PhaseType;
 
 /** Shared correlations and domain checks for solid-solution wax models. */
 final class WaxModelCorrelations {
+  /** Prevents instantiation of this correlation utility. */
   private WaxModelCorrelations() {
   }
 

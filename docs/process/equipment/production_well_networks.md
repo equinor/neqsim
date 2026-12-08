@@ -493,6 +493,10 @@ terminal studies:
 - first-class liquid pump/booster edges;
 - crude assays, parcels, tanks, blends, and cargo schedules.
 
+For liquid pump shut-out, pressure-driven parallel trains, liquid choke
+characteristics, and Darcy pipe fittings, see [Oil pipeline and terminal
+operations](../oil_network_operations.md#liquid-pump-and-booster-edges).
+
 Legacy hydraulics use one `fluidTemplate` for all edges. Enable coupled mode
 only when source composition, condensation, compression temperature, or heat
 transfer can materially change allocation:

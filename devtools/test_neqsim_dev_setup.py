@@ -13,6 +13,7 @@ def test_workspace_uses_maven_dependencies_when_thin_jar_exists(tmp_path, monkey
     classes.mkdir()
 
     started = {}
+    monkeypatch.setattr(neqsim_dev_setup, "loaded_neqsim_source", lambda probe: classes)
     monkeypatch.setattr(neqsim_dev_setup, "_ensure_jvm_available", lambda verbose: None)
     monkeypatch.setattr(neqsim_dev_setup, "_has_compiled_classes", lambda path: True)
     monkeypatch.setattr(neqsim_dev_setup, "_build_dependency_classpath", lambda root: ["dep.jar"])
@@ -24,7 +25,9 @@ def test_workspace_uses_maven_dependencies_when_thin_jar_exists(tmp_path, monkey
         lambda *args, **kwargs: started.update(kwargs),
     )
 
-    neqsim_dev_setup.neqsim_init(tmp_path, extra_classpath=["extra.jar"], verbose=False)
+    session = neqsim_dev_setup.neqsim_init(tmp_path, extra_classpath=["extra.jar"], verbose=False)
+
+    assert session.LOADED_SOURCE == classes
 
     assert started["classpath"] == [
         str(classes),

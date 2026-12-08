@@ -14,6 +14,7 @@ import java.io.Serializable;
  * @version 1.0
  */
 public final class EquipmentDesignOutcome implements Serializable {
+  /** Serialization version identifier. */
   private static final long serialVersionUID = 1000L;
 
   /** Status of an equipment design attempt. */
@@ -28,12 +29,26 @@ public final class EquipmentDesignOutcome implements Serializable {
     SKIPPED
   }
 
+  /** Name of the equipment item. */
   private final String equipmentName;
+  /** Java type of the equipment, or an empty string when unavailable. */
   private final String equipmentType;
+  /** Status of the design attempt. */
   private final Status status;
+  /** Exception class name for a failure, otherwise null. */
   private final String errorType;
+  /** Failure or skip message, otherwise null. */
   private final String message;
 
+  /**
+   * Creates an equipment outcome.
+   *
+   * @param equipmentName name of the equipment
+   * @param equipmentType equipment Java type, or an empty string
+   * @param status status of the design attempt
+   * @param errorType exception class name for a failure, otherwise null
+   * @param message failure or skip message, otherwise null
+   */
   private EquipmentDesignOutcome(String equipmentName, String equipmentType, Status status, String errorType,
       String message) {
     this.equipmentName = equipmentName;
@@ -82,32 +97,56 @@ public final class EquipmentDesignOutcome implements Serializable {
         "Not attempted because fail-fast execution stopped after an earlier failure");
   }
 
-  /** @return equipment name */
+  /**
+   * Returns the equipment name.
+   *
+   * @return equipment name
+   */
   public String getEquipmentName() {
     return equipmentName;
   }
 
-  /** @return equipment Java type, or an empty string when unavailable */
+  /**
+   * Returns the equipment type.
+   *
+   * @return equipment Java type, or an empty string when unavailable
+   */
   public String getEquipmentType() {
     return equipmentType;
   }
 
-  /** @return outcome status */
+  /**
+   * Returns the outcome status.
+   *
+   * @return outcome status
+   */
   public Status getStatus() {
     return status;
   }
 
-  /** @return exception class name for a failed outcome, otherwise {@code null} */
+  /**
+   * Returns the failure exception type.
+   *
+   * @return exception class name for a failed outcome, otherwise {@code null}
+   */
   public String getErrorType() {
     return errorType;
   }
 
-  /** @return failure or skip message, otherwise {@code null} */
+  /**
+   * Returns the outcome message.
+   *
+   * @return failure or skip message, otherwise {@code null}
+   */
   public String getMessage() {
     return message;
   }
 
-  /** @return {@code true} only when the calculation completed successfully */
+  /**
+   * Checks whether the equipment was calculated successfully.
+   *
+   * @return {@code true} only when the calculation completed successfully
+   */
   public boolean isCalculated() {
     return status == Status.CALCULATED;
   }

@@ -452,7 +452,7 @@ changing temperature, pressure, composition, or model settings.
 
 ## See Also
 
-- **[Reading Fluid Properties Guide](../thermo/reading_fluid_properties)** - Property access and initialization
-- **[Thermodynamic Models](../thermo/thermodynamic_models)** - Model theory and selection
-- **[Phase Envelope Guide](../pvtsimulation/phase_envelope_guide)** - Algorithms, results, and troubleshooting
+- **[Reading Fluid Properties Guide](../thermo/reading_fluid_properties.md)** - Property access and initialization
+- **[Thermodynamic Models](../thermo/thermodynamic_models.md)** - Model theory and selection
+- **[Phase Envelope Guide](../pvtsimulation/phase_envelope_guide.md)** - Algorithms, results, and troubleshooting
 - **[JavaDoc: SystemInterface](https://equinor.github.io/neqsim/javadoc/neqsim/thermo/system/SystemInterface.html)** - Complete API

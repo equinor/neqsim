@@ -5,6 +5,7 @@ import java.util.UUID;
 import neqsim.process.dynamics.TransientStateParticipant;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
+import neqsim.util.unit.PressureUnit;
 
 /**
  * Differential-pressure transmitter that reports the pressure difference between two streams in bar. Useful for orifice
@@ -14,12 +15,20 @@ import neqsim.util.ExcludeFromJacocoGeneratedReport;
  * @author Even Solbraa
  * @version 1.0
  */
-public class DifferentialPressureTransmitter extends MeasurementDeviceBaseClass
-    implements TransientStateParticipant<DifferentialPressureTransmitter.DifferentialPressureTransmitterState> {
+public class DifferentialPressureTransmitter extends MeasurementDeviceBaseClass implements TransientMeasurementDevice,
+    TransientStateParticipant<DifferentialPressureTransmitter.DifferentialPressureTransmitterState> {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
   /** Persistent identity used only for transient transaction provenance. */
   private String transientStateParticipantId = UUID.randomUUID().toString();
+  /** Whether process transient execution samples and holds one value per physical step. */
+  private boolean transientSamplingEnabled = false;
+  /** Physical-step identity associated with the held sample. */
+  private UUID lastTransientSampleIdentifier;
+  /** Held pressure difference in {@link #transientSampleUnit}. */
+  private double transientSampleValue = Double.NaN;
+  /** Engineering unit used when the held pressure-difference sample was produced. */
+  private String transientSampleUnit = "bar";
 
   private StreamInterface highPressureStream;
   private StreamInterface lowPressureStream;
@@ -79,6 +88,63 @@ public class DifferentialPressureTransmitter extends MeasurementDeviceBaseClass
 
   /** {@inheritDoc} */
   @Override
+  public void setTransientSamplingEnabled(boolean enabled) {
+    transientSamplingEnabled = enabled;
+    if (!enabled) {
+      lastTransientSampleIdentifier = null;
+      transientSampleValue = Double.NaN;
+      transientSampleUnit = getUnit();
+    }
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public boolean isTransientSamplingEnabled() {
+    return transientSamplingEnabled;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void sampleTransient(double dt, UUID physicalStepIdentifier) {
+    if (!transientSamplingEnabled) {
+      return;
+    }
+    if (physicalStepIdentifier == null) {
+      throw new IllegalArgumentException("Differential-pressure-transmitter physical-step identifier must not be null");
+    }
+    if (!Double.isFinite(dt) || dt <= 0.0) {
+      throw new IllegalArgumentException(
+          "Differential-pressure-transmitter sample interval must be finite and positive: " + dt);
+    }
+    if (physicalStepIdentifier.equals(lastTransientSampleIdentifier)) {
+      return;
+    }
+    String sampleUnit = getUnit();
+    double pHigh = highPressureStream.getThermoSystem().getPressure(sampleUnit);
+    double pLow = lowPressureStream.getThermoSystem().getPressure(sampleUnit);
+    transientSampleValue = applySignalModifiers(pHigh - pLow, dt);
+    transientSampleUnit = sampleUnit;
+    lastTransientSampleIdentifier = physicalStepIdentifier;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public boolean hasTransientSample(UUID physicalStepIdentifier) {
+    return transientSamplingEnabled && physicalStepIdentifier != null
+        && physicalStepIdentifier.equals(lastTransientSampleIdentifier);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double getTransientSample(String unit) {
+    if (lastTransientSampleIdentifier == null || !Double.isFinite(transientSampleValue)) {
+      throw new IllegalStateException("Differential-pressure transmitter has no held physical-step sample");
+    }
+    return PressureUnit.convertDifference(transientSampleValue, transientSampleUnit, unit);
+  }
+
+  /** {@inheritDoc} */
+  @Override
   @ExcludeFromJacocoGeneratedReport
   public void displayResult() {
     System.out.println(getName() + ": ΔP = " + getMeasuredValue("bar") + " bar");
@@ -111,7 +177,8 @@ public class DifferentialPressureTransmitter extends MeasurementDeviceBaseClass
   @Override
   public DifferentialPressureTransmitterState captureTransientState() {
     return new DifferentialPressureTransmitterState(getTransientStateIdentity(), highPressureStream, lowPressureStream,
-        captureMeasurementDeviceTransientState());
+        captureMeasurementDeviceTransientState(), transientSamplingEnabled, lastTransientSampleIdentifier,
+        transientSampleValue, transientSampleUnit);
   }
 
   /** {@inheritDoc} */
@@ -127,6 +194,10 @@ public class DifferentialPressureTransmitter extends MeasurementDeviceBaseClass
     highPressureStream = snapshot.highPressureStream;
     lowPressureStream = snapshot.lowPressureStream;
     restoreMeasurementDeviceTransientState(snapshot.measurementState);
+    transientSamplingEnabled = snapshot.transientSamplingEnabled;
+    lastTransientSampleIdentifier = snapshot.lastTransientSampleIdentifier;
+    transientSampleValue = snapshot.transientSampleValue;
+    transientSampleUnit = snapshot.transientSampleUnit;
   }
 
   /** Immutable differential-pressure-transmitter rollback point. */
@@ -137,13 +208,35 @@ public class DifferentialPressureTransmitter extends MeasurementDeviceBaseClass
     private final StreamInterface highPressureStream;
     private final StreamInterface lowPressureStream;
     private final MeasurementDeviceTransientState measurementState;
+    private final boolean transientSamplingEnabled;
+    private final UUID lastTransientSampleIdentifier;
+    private final double transientSampleValue;
+    private final String transientSampleUnit;
 
+    /**
+     * Creates an immutable rollback snapshot.
+     *
+     * @param stateIdentity stable participant identity
+     * @param highPressureStream high-side stream binding
+     * @param lowPressureStream low-side stream binding
+     * @param measurementState base measurement-device state
+     * @param transientSamplingEnabled whether physical-step sampling is enabled
+     * @param lastTransientSampleIdentifier held-sample physical-step identity
+     * @param transientSampleValue held pressure-difference sample
+     * @param transientSampleUnit held sample engineering unit
+     */
     private DifferentialPressureTransmitterState(String stateIdentity, StreamInterface highPressureStream,
-        StreamInterface lowPressureStream, MeasurementDeviceTransientState measurementState) {
+        StreamInterface lowPressureStream, MeasurementDeviceTransientState measurementState,
+        boolean transientSamplingEnabled, UUID lastTransientSampleIdentifier, double transientSampleValue,
+        String transientSampleUnit) {
       this.stateIdentity = stateIdentity;
       this.highPressureStream = highPressureStream;
       this.lowPressureStream = lowPressureStream;
       this.measurementState = measurementState;
+      this.transientSamplingEnabled = transientSamplingEnabled;
+      this.lastTransientSampleIdentifier = lastTransientSampleIdentifier;
+      this.transientSampleValue = transientSampleValue;
+      this.transientSampleUnit = transientSampleUnit;
     }
   }
 }

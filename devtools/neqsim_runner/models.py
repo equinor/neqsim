@@ -41,7 +41,6 @@ class InvalidTransitionError(Exception):
     """Raised when a job status transition is not allowed."""
 
 
-
 class Job:
     """
     A simulation job — one unit of work that runs in an isolated subprocess.

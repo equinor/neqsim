@@ -205,7 +205,7 @@ standalone file under the existing `neqsim-<version>.jar` asset name.
 ```bash
 ./mvnw install
 ```
-Installs to `~/.m2/repository/com/equinor/neqsim/neqsim/<version>/`
+Installs the artifact into Maven's configured local repository.
 
 ---
 
@@ -263,7 +263,7 @@ Copy-Item target\neqsim-3.5.0-standalone.jar $env:APPDATA\Python\Python312\site-
 ```bash
 # Linux/Mac
 ./mvnw -Pdirect-download package -DskipTests
-cp target/neqsim-3.5.0-standalone.jar ~/.local/lib/python3.12/site-packages/neqsim/lib/neqsim-3.5.0.jar
+cp target/neqsim-3.5.0-standalone.jar "$HOME/.local/lib/python3.12/site-packages/neqsim/lib/neqsim-3.5.0.jar"
 ```
 
 **Note**: Adjust Python version and path as needed. The runtime loads `lib/*` (flat), so copy the JAR directly into `neqsim/lib/`, not a `java11`/`java8` subfolder.
@@ -294,7 +294,7 @@ cp target/neqsim-3.5.0-standalone.jar ~/.local/lib/python3.12/site-packages/neqs
 **Solution**: Check network/proxy settings, or manually download:
 1. Check Maven version in `.mvn/wrapper/maven-wrapper.properties`
 2. Download from https://maven.apache.org/download.cgi
-3. Place in `~/.m2/wrapper/dists/`
+3. Place it in the Maven Wrapper distribution cache configured for this checkout.
 
 ### OutOfMemoryError During Build
 **Solution**: Increase Maven memory:
@@ -309,7 +309,7 @@ export MAVEN_OPTS="-Xmx2g -XX:MaxPermSize=512m"
 **Solution**: Force copy and restart Python/Jupyter:
 ```powershell
 .\mvnw.cmd -Pdirect-download package -DskipTests
-Copy-Item target\neqsim-3.5.0.jar <path-to-python-neqsim> -Force
+Copy-Item target\neqsim-3.5.0-standalone.jar "$env:APPDATA\Python\Python312\site-packages\neqsim\lib\neqsim-3.5.0.jar" -Force
 # Restart Jupyter kernel or Python interpreter
 ```
 

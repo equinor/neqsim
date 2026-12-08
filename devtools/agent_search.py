@@ -188,9 +188,7 @@ def _discover_roots(
     return roots
 
 
-def _load_agents(
-    repo_root: Path, extra: list[Path] | None = None
-) -> list[AgentRecord]:
+def _load_agents(repo_root: Path, extra: list[Path] | None = None) -> list[AgentRecord]:
     # Dedup by (repo, name) so cross-repo variants that intentionally share a
     # name (e.g. a community screening agent and its enterprise policy-gated
     # counterpart) are BOTH indexed — dropping either hides functionality.
@@ -308,9 +306,7 @@ def main() -> int:
         missing = registry.missing_skills(skills, known_skills)
         if missing:
             skill_hint += "  UNRESOLVED: " + ", ".join(missing[:4])
-        print(
-            f"  {score:0.3f}  {name:<38} (@{handle}) [{repo}]{skill_hint}"
-        )
+        print(f"  {score:0.3f}  {name:<38} (@{handle}) [{repo}]{skill_hint}")
     return 0
 
 

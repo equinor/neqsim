@@ -150,9 +150,7 @@ class FluidCase:
         }
 
 
-def normalize(
-    z: Sequence[float], where: str, tol: float | None = None
-) -> list[float]:
+def normalize(z: Sequence[float], where: str, tol: float | None = None) -> list[float]:
     """Validate a mole-fraction vector and normalize it to sum 1.
 
     ``tol`` rejects vectors whose sum differs from 1 by more than ``tol`` (explicit input);

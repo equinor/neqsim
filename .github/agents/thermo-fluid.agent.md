@@ -1,7 +1,7 @@
 ---
 name: thermo-fluid
-last_verified: "2026-11-26"
-description: Creates NeqSim thermodynamic fluids, selects EOS and mixing rules (SRK, PR, CPA, Huron Vidal, NRTL), and runs flashes and PT phase envelopes. Handles oil characterization, polar systems, multiphase checks, phase stability, dew/bubble curves and critical points. Selects physical-property models for density, viscosity, thermal conductivity, binary/effective diffusion and gas-oil-water interfacial tension, with phase guards and validation.
+last_verified: "2026-12-06"
+description: Creates NeqSim thermodynamic fluids, selects EOS and mixing rules (SRK, PR, CPA, Huron Vidal, NRTL), and runs flashes and PT phase envelopes. Handles oil characterization, polar systems, water-glycol freezing diagrams, multiphase checks, phase stability, dew/bubble curves and critical points. Selects physical-property models for density, viscosity, thermal conductivity, binary/effective diffusion and gas-oil-water interfacial tension, with phase guards and validation.
 required_skills:
 - neqsim-cooling-water
 - neqsim-phase-envelope
@@ -60,6 +60,25 @@ When correcting an existing component's identity (for example glycerol, which wa
 dispositions with `devtools/check_henry_water_data.py`, and re-express CPA `a0`/`c1` if `TC` changes (see the
 `neqsim-eos-regression` skill). `GlycerolIdentityDataTest` shows the regression pattern.
 
+## Water-glycol freezing diagrams
+
+For water-MEG or water-TEG freezing-point diagrams, load the
+`neqsim-cpa-water-boundaries` skill. Calculate the water-ice, applicable
+glycol-crystal and water-glycol solid-complex branches independently; report
+the concentration basis, pressure, model, convergence status, residuals and
+all branch intersections. Determine the stable boundary from every supported
+solid phase rather than labeling a metastable ice/glycol crossing as the
+eutectic.
+
+Use `calcSolidComplexTemperatureWithDiagnostics(glycol, "water")` for the
+solid-complex branch. It returns an immutable result with convergence,
+temperature, iteration count, residual and failure reason. The solve is for
+one composition; loop over independent fluid copies for a diagram. TEG-water
+complex equilibrium is supported and regression-tested, but that does not
+establish a TEG-crystal model or experimental accuracy. Do not copy MEG solid
+data to TEG. See the [solid-complex temperature guide](../../docs/thermodynamicoperations/solid_complex_temperature.md)
+and the [CPA water and solid boundary skill](../skills/neqsim-cpa-water-boundaries/SKILL.md).
+
 ## CPA water-related onset requests
 
 For **water dew point with CPA** or **vannduggpunkt med CPA**, load the
@@ -75,6 +94,17 @@ Report per-boundary status and phase reference, including when a liquid-water
 gas dew point is inapplicable to an already multiphase fluid. The hydrate solve
 must retain the actual aqueous water activity rather than assume free water.
 See the [tested CPA boundary guide](../../docs/thermodynamicoperations/cpa_water_phase_boundaries.md).
+
+For hydrate onset alone use `hydrateFormationTemperatureWithDiagnostics()` at fixed pressure or
+`hydrateFormationPressureWithDiagnostics()` at fixed temperature. Report the water reference,
+the lattice from `getHydrateStructureName()`, pressure in bara, temperature in K and convergence residual from the returned snapshot.
+Existing temperature and pressure calls support `getHydrateEquilibriumDiagnostics()` after completion.
+See the [hydrate diagnostic fields and examples](../../docs/thermodynamicoperations/hydrate_flash_operations.md#read-the-hydrate-boundary-result).
+
+Use `getHydrateStructureName()` to report sI, sII or sH. `wasStructureHEvaluated()` reports whether sH participated.
+For methane and water with one of
+`methylcyclohexane`, `neohexane` or `isopentane`, use a multiphase feed and report the promoter and
+measured applicability from the [sH qualification guide](../../docs/thermo/structure_h_parameter_qualification.md).
 
 ## Oil Characterization
 **Precharacterized library first.** For a named Norwegian well or field, check the
@@ -153,6 +183,9 @@ When users need to tune EOS parameters to match experimental data (kij fitting, 
 - Load the `neqsim-eos-regression` skill for the full regression workflow
 - Strategy: select base EOS → collect experimental data → define objective function → optimize with scipy or Levenberg-Marquardt
 - Common targets: binary interaction parameters (kij), volume translation, alpha function parameters
+- CPA rule 10 pairs can have four parameters (two composition limits, each with its own temperature
+  coefficient: `setBinaryInteractionParameterij/ji` and `...ijT1/jiT1`, then
+  `phase.resetMixingRule(EosMixingRuleType.CLASSIC_TX_CPA)` on every phase); see the skill
 
 ```java
 // Example: Adjust kij for CO2-methane
@@ -166,6 +199,7 @@ double[][] kij = fluid.getMixingRule().getBinaryInteractionParameters();
 ## Electrolyte / Brine Systems
 For produced water, scale prediction, MEG/DEG injection, or any system with ions:
 - Load the `neqsim-electrolyte-systems` skill for setup patterns
+- For reactive CO₂/MEG/Na-Ca chloride separator feeds, report any electrolyte-CPA closure or Pitzer interaction failure and withhold the affected outlet and scale results.
 - Use `SystemElectrolyteCPAstatoil` with mixing rule `10`, or `SystemPitzer` with `"classic"` for Pitzer aqueous activities
 - For chloride brines of Na+, K+, Ca++ and Mg++ only, `SystemElectrolyteCPAMM` (mixing rule `10`) is 3–12× faster and closer to measured brine hydrate temperatures; not for sulfate, bicarbonate or reactive chemistry (`docs/thermo/electrolyte_cpa_mm.md`)
 - Add ions with their charge: `fluid.addComponent("Na+", 0.01)`, `fluid.addComponent("Cl-", 0.01)`

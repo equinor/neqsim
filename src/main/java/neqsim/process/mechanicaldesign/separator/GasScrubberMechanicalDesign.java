@@ -180,7 +180,10 @@ public class GasScrubberMechanicalDesign extends SeparatorMechanicalDesign {
     double maxGasVelocity = gasLoadFactor * Math.sqrt((liqDensity - gasDensity) / gasDensity);
     innerDiameter = Math.sqrt(4.0 * (getMaxDesignVolumeFlow() / 3600.0)
         / (neqsim.thermo.ThermodynamicConstantsInterface.pi * maxGasVelocity * Fg));
-    tantanLength = innerDiameter * 5.0;
+    // TR1965 / NORSOK P-002 9.3 height build-up (levels, inlet and demisting distances) instead of a fixed 5D
+    double scrubberLiquidFlow = separator.getThermoSystem().getLiquidVolume() / 1.0e5 * volumeSafetyFactor;
+    tantanLength = SeparatorMechanicalDesign.verticalVesselTanTanLength(innerDiameter, scrubberLiquidFlow,
+        scrubberLiquidFlow * 60.0, calcInletNozzleID(), gasLoadFactor > 0.11);
     updateWallThicknessForSizedDiameter();
     // System.out.println("inner Diameter " + innerDiameter);
 
@@ -218,7 +221,6 @@ public class GasScrubberMechanicalDesign extends SeparatorMechanicalDesign {
      */
     setWeigthVesselShell(emptyVesselWeight);
 
-    tantanLength = innerDiameter * 5;
     setInnerDiameter(innerDiameter);
 
     // Vessel internal volume (m3) from the scrubber-sized geometry. super.calcDesign() set this

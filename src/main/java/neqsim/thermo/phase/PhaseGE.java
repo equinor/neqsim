@@ -196,14 +196,37 @@ public abstract class PhaseGE extends Phase implements PhaseGEInterface {
    */
   protected PhaseGE createWaterInfiniteDilutionPhase(int solute, int solvent) {
     PhaseGE reference = (PhaseGE) clone();
+    double totalMoles = reference.setWaterReferenceComposition(solute, solvent);
+    reference.init(totalMoles, numberOfComponents, 2, getType(), 1.0);
+    return reference;
+  }
+
+  /**
+   * Initializes the dilute component state on an isolated reference for single-component activity models.
+   *
+   * @param solute solute component index
+   * @param solvent water component index
+   */
+  final void initWaterReferenceComponents(int solute, int solvent) {
+    double totalMoles = setWaterReferenceComposition(solute, solvent);
+    super.init(totalMoles, numberOfComponents, 2, getType(), 1.0);
+  }
+
+  /**
+   * Sets the composition on a reference copy while retaining its parameters and component order.
+   *
+   * @param solute solute component index
+   * @param solvent water component index
+   * @return total moles for reference initialization
+   */
+  private double setWaterReferenceComposition(int solute, int solvent) {
     double totalMoles = solute == solvent ? 1.0 : 1.0 + 1.0e-10;
     for (int index = 0; index < numberOfComponents; index++) {
       double moles = index == solvent ? 1.0 : index == solute ? 1.0e-10 : 1.0e-50;
-      reference.getComponent(index).setx(moles / totalMoles);
-      reference.getComponent(index).setNumberOfMolesInPhase(totalMoles);
+      getComponent(index).setx(moles / totalMoles);
+      getComponent(index).setNumberOfMolesInPhase(totalMoles);
     }
-    reference.init(totalMoles, numberOfComponents, 2, getType(), 1.0);
-    return reference;
+    return totalMoles;
   }
 
   /**

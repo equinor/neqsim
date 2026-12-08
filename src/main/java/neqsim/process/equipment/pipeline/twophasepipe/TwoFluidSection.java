@@ -148,6 +148,49 @@ public class TwoFluidSection extends PipeSection {
 
   // ============ Three-phase support ============
 
+  private double oilSoundSpeed;
+  private double waterSoundSpeed;
+  private boolean hasLiquidPhaseSoundSpeeds;
+
+  /**
+   * Retain distinct EOS speeds for phase momentum and pressure corrections. The bulk liquid uses the in-situ water cut,
+   * which can change between property updates.
+   *
+   * @param oil frozen oil sound speed (m/s)
+   * @param water frozen aqueous sound speed (m/s)
+   */
+  public void setLiquidPhaseSoundSpeeds(double oil, double water) {
+    oilSoundSpeed = oil;
+    waterSoundSpeed = water;
+    hasLiquidPhaseSoundSpeeds = true;
+  }
+
+  /** @return frozen oil speed in m/s, or the supplied bulk value for a lumped section */
+  public double getOilSoundSpeed() {
+    return hasLiquidPhaseSoundSpeeds ? oilSoundSpeed : super.getLiquidSoundSpeed();
+  }
+
+  /** @return frozen aqueous speed in m/s, or the supplied bulk value for a lumped section */
+  public double getWaterSoundSpeed() {
+    return hasLiquidPhaseSoundSpeeds ? waterSoundSpeed : super.getLiquidSoundSpeed();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double getLiquidSoundSpeed() {
+    return hasLiquidPhaseSoundSpeeds
+        ? ThermodynamicCoupling.homogeneousSoundSpeed(waterCut, oilDensity, oilSoundSpeed, waterDensity,
+            waterSoundSpeed)
+        : super.getLiquidSoundSpeed();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void setLiquidSoundSpeed(double speed) {
+    super.setLiquidSoundSpeed(speed);
+    hasLiquidPhaseSoundSpeeds = false;
+  }
+
   /** Oil holdup within liquid phase (oil/(oil+water)). */
   private double oilFractionInLiquid = 1.0;
 

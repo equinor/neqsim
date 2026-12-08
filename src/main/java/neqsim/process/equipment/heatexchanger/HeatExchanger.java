@@ -45,6 +45,23 @@ import org.apache.commons.lang3.SerializationUtils;
  */
 public class HeatExchanger extends Heater
     implements HeatExchangerInterface, StateVectorProvider, TransientStateParticipant<HeatExchanger.Snapshot> {
+  /**
+   * Estimate the stream heat capacity rate over the trial interval.
+   *
+   * @param side stream index
+   * @param deltaH trial enthalpy change in W
+   * @return heat capacity rate in W/K, using the inlet derivative at zero span
+   */
+  private double capacityRate(int side, double deltaH) {
+    double span = Math.abs(outStream[side].getTemperature() - inStream[side].getTemperature());
+    if (span == 0.0) {
+      SystemInterface inlet = inStream[side].getThermoSystem();
+      inlet.init(2);
+      return inlet.getCp();
+    }
+    return Math.abs(deltaH) / span;
+  }
+
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
@@ -63,31 +80,51 @@ public class HeatExchanger extends Heater
     RATING
   }
 
+  /** Whether an exchanger outlet temperature is specified. */
   boolean setTemperature = false;
+  /** Outlet streams for the two exchanger sides. */
   StreamInterface[] outStream = new Stream[2];
+  /** Inlet streams for the two exchanger sides. */
   StreamInterface[] inStream = new Stream[2];
+  /** Working fluid for the exchanger calculation. */
   SystemInterface system;
+  /** Calculated number of transfer units. */
   volatile double NTU;
+  /** Specified outlet temperature. */
   protected double temperatureOut = 0;
+  /** Unit for the outlet-temperature specification. */
   protected String temperatureOutUnit = "K";
 
+  /** Specified temperature difference. */
   protected double dT = 0.0;
 
+  /** Calculated enthalpy difference. */
   double dH = 0.0;
+  /** Overall heat-transfer conductance. */
   private double UAvalue = 500.0;
+  /** Calculated heat duty. */
   volatile double duty = 0.0;
+  /** Ratio used to balance hot and cold duties. */
   private double hotColdDutyBalance = 1.0;
+  /** Whether initial calculation setup is pending. */
   volatile boolean firstTime = true;
+  /** Initial outlet-temperature guess. */
   public double guessOutTemperature = 273.15 + 130.0;
+  /** Unit of the initial outlet-temperature guess. */
   public String guessOutTemperatureUnit = "K";
+  /** Side selected for the outlet-temperature specification. */
   int outStreamSpecificationNumber = 0;
+  /** Calculated thermal effectiveness. */
   public volatile double thermalEffectiveness = 0.0;
+  /** Selected exchanger flow arrangement. */
   private String flowArrangement = "concentric tube counterflow";
   /** Last side-0 utility composition, atomically published for recalculation checks [g/kg solution]. */
   private volatile double lastSalinity0 = Double.NaN;
   /** Last bulk utility composition on side 1 [g/kg solution]. */
   private volatile double lastSalinity1 = Double.NaN;
+  /** Whether the temperature-difference specification is enabled. */
   private boolean useDeltaT = false;
+  /** Temperature-difference specification. */
   private double deltaT = 1.0;
 
   /** Design mode: SIZING (default, uses user-supplied UA) or RATING (calculates UA). */
@@ -420,7 +457,7 @@ public class HeatExchanger extends Heater
       SystemInterface specifiedOut = inStream[outStreamSpecificationNumber].getThermoSystem().clone();
       specifiedOut.setTemperature(temperatureOut, temperatureOutUnit);
       ThermodynamicOperations specOps = new ThermodynamicOperations(specifiedOut);
-      specOps.TPflash();
+      specOps.TPflashForModel();
       // Rebuild caloric properties before using the pinned side in the energy balance.
       specifiedOut.init(2);
       outStream[outStreamSpecificationNumber]
@@ -477,8 +514,7 @@ public class HeatExchanger extends Heater
       outStream[streamToSet].run(id);
       double dEntalphy1 = outStream[streamToSet].getThermoSystem().getEnthalpy()
           - inStream[streamToSet].getThermoSystem().getEnthalpy();
-      double C1 = Math.abs(dEntalphy1) / Math.abs((outStream[streamToSet].getThermoSystem().getTemperature()
-          - inStream[streamToSet].getThermoSystem().getTemperature()));
+      double C1 = capacityRate(streamToSet, dEntalphy1);
 
       outStream[streamToCalculate]
           .setTemperature(inStream[streamToSet].getThermoSystem().getTemperature() - sign * deltaT, "K");
@@ -488,8 +524,7 @@ public class HeatExchanger extends Heater
       outStream[streamToCalculate].run(id);
       double dEntalphy2 = outStream[streamToCalculate].getThermoSystem().getEnthalpy()
           - inStream[streamToCalculate].getThermoSystem().getEnthalpy();
-      double C2 = Math.abs(dEntalphy2) / Math.abs(outStream[streamToCalculate].getThermoSystem().getTemperature()
-          - inStream[streamToCalculate].getThermoSystem().getTemperature());
+      double C2 = capacityRate(streamToCalculate, dEntalphy2);
       double Cmin = C1;
       double Cmax = C2;
       if (C2 < C1) {
@@ -659,6 +694,20 @@ public class HeatExchanger extends Heater
       // systemOut1.setTemperature(inTemp1);
       outStream[streamToSet].setThermoSystem(systemOut0);
       outStream[streamToCalculate].setThermoSystem(systemOut1);
+      if (systemOut0.getTotalNumberOfMoles() == 0.0 || systemOut1.getTotalNumberOfMoles() == 0.0) {
+        duty = 0.0;
+        thermalEffectiveness = 0.0;
+        NTU = 0.0;
+        hotColdDutyBalance = 1.0;
+        for (StreamInterface outlet : outStream) {
+          outlet.setCalculationIdentifier(id);
+        }
+        publishHeatDuty();
+        setCalculationIdentifier(id);
+        updateLastState();
+        return;
+      }
+
       outStream[streamToSet]
           .setTemperature(capacityEvaluationTemperature(systemOut0, inStream[streamToCalculate].getTemperature()), "K");
       if (!outStream[streamToSet].getSpecification().equals("TP")) {
@@ -667,8 +716,7 @@ public class HeatExchanger extends Heater
       outStream[streamToSet].run(id);
       double dEntalphy1 = outStream[streamToSet].getThermoSystem().getEnthalpy()
           - inStream[streamToSet].getThermoSystem().getEnthalpy();
-      double C1 = Math.abs(dEntalphy1) / Math.abs((outStream[streamToSet].getThermoSystem().getTemperature()
-          - inStream[streamToSet].getThermoSystem().getTemperature()));
+      double C1 = capacityRate(streamToSet, dEntalphy1);
 
       outStream[streamToCalculate].setTemperature(
           capacityEvaluationTemperature(systemOut1, inStream[streamToSet].getThermoSystem().getTemperature()), "K");
@@ -678,8 +726,7 @@ public class HeatExchanger extends Heater
       outStream[streamToCalculate].run(id);
       double dEntalphy2 = outStream[streamToCalculate].getThermoSystem().getEnthalpy()
           - inStream[streamToCalculate].getThermoSystem().getEnthalpy();
-      double C2 = Math.abs(dEntalphy2) / Math.abs(outStream[streamToCalculate].getThermoSystem().getTemperature()
-          - inStream[streamToCalculate].getThermoSystem().getTemperature());
+      double C2 = capacityRate(streamToCalculate, dEntalphy2);
       double Cmin = C1;
       double Cmax = C2;
       if (C2 < C1) {
@@ -1167,7 +1214,7 @@ public class HeatExchanger extends Heater
         SystemInterface limit = inlet[side].clone();
         double evaluationTemperature = capacityEvaluationTemperature(limit, inlet[1 - side].getTemperature());
         limit.setTemperature(evaluationTemperature);
-        new ThermodynamicOperations(limit).TPflash();
+        new ThermodynamicOperations(limit).TPflashForModel();
         limit.initProperties();
         requireSinglePhaseRatingState(limit);
         if (limit.getPhase(0).getType() != inlet[side].getPhase(0).getType()) {
@@ -1374,14 +1421,14 @@ public class HeatExchanger extends Heater
     SystemInterface hotAtColdIn = hotSys.clone();
     double hotProbeTemperature = capacityEvaluationTemperature(hotAtColdIn, tColdInK);
     hotAtColdIn.setTemperature(hotProbeTemperature);
-    new ThermodynamicOperations(hotAtColdIn).TPflash();
+    new ThermodynamicOperations(hotAtColdIn).TPflashForModel();
     hotAtColdIn.init(2);
     double dHhotFull = hotAtColdIn.getEnthalpy() - hHotIn;
 
     SystemInterface coldAtHotIn = coldSys.clone();
     double coldProbeTemperature = capacityEvaluationTemperature(coldAtHotIn, tHotInK);
     coldAtHotIn.setTemperature(coldProbeTemperature);
-    new ThermodynamicOperations(coldAtHotIn).TPflash();
+    new ThermodynamicOperations(coldAtHotIn).TPflashForModel();
     double dHcoldFull = coldAtHotIn.getEnthalpy() - hColdIn;
 
     double cHot = (dTspan > 0.0) ? Math.abs(dHhotFull / (hotProbeTemperature - tHotInK)) : 0.0;
@@ -2698,8 +2745,12 @@ public class HeatExchanger extends Heater
     SystemInterface[] result = new SystemInterface[2];
     for (int side = 0; side < 2; side++) {
       double flow = getInStream(side).getFlowRate("kg/sec");
-      if (!Double.isFinite(flow) || flow <= 0.0) {
-        throw new IllegalArgumentException("This thermal model requires finite positive inlet mass flow");
+      if (!Double.isFinite(flow) || flow < 0.0) {
+        throw new IllegalArgumentException("This thermal model requires finite nonnegative inlet mass flow");
+      }
+      double volume = side == 0 ? getShellHoldupVolume() : getTubeHoldupVolume();
+      if (flow == 0.0 && volume <= 0.0) {
+        throw new IllegalArgumentException("A zero-flow side requires positive nominal fluid holdup");
       }
       result[side] = getInStream(side).getFluid().clone();
       result[side].setTotalFlowRate(1.0, "kg/sec");
@@ -2904,7 +2955,7 @@ public class HeatExchanger extends Heater
    * @param fluid normalized detached fluid
    */
   private static void flashSinglePhase(SystemInterface fluid) {
-    new ThermodynamicOperations(fluid).TPflash();
+    new ThermodynamicOperations(fluid).TPflashForModel();
     fluid.initProperties();
     if (fluid.getNumberOfPhases() != 1 || !Double.isFinite(fluid.getEnthalpy("J/kg"))
         || !Double.isFinite(fluid.getCp("J/kgK")) || fluid.getCp("J/kgK") <= 0.0
@@ -2981,11 +3032,17 @@ public class HeatExchanger extends Heater
    * @version 1.0
    */
   private static final class ThermalState implements Serializable {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
+    /** Fluid and wall temperatures. */
     private final double[] temperature;
+    /** Fluid specific enthalpies. */
     private final double[] enthalpy;
+    /** Nominal fixed fluid masses. */
     private final double[] mass;
+    /** Composition and pressure identities. */
     private final String[] signatures;
+    /** Wall and nominal-volume parameters. */
     private final double[] structure;
 
     /**

@@ -1,7 +1,7 @@
 ---
 name: neqsim-rotating-equipment-design
 description: "NeqSim rotating-equipment studies. USE WHEN: dry gas seal or seal gas conditioning troubleshooting, regulator JT condensation, primary vent leakage, buffer/separation gas, API 692/ISO 6368 scope, startup and standby margins, compressor vendor maps/trains, turboexpanders, pump NPSH/API 610 or mechanical screening. APIs: DryGasSealAnalyzer, SealGasSupplyConditioning, DryGasSealMonitor, LabyrinthSealFlowCalculator, CompressorThermalModel."
-last_verified: "2026-11-27"
+last_verified: "2026-12-04"
 ---
 
 # Rotating Equipment Design
@@ -163,6 +163,7 @@ power_kw = train.getPower("kW")
 | Validated surge distance | `getValidatedDistanceToSurge()` returns the normal distance or `Double.NaN` when the chart point is extrapolated |
 | Train power | `CompressorTrain.getPower("kW")` |
 | Pump map | `PumpChart.getHead(flow,speed)`, `getEfficiency(flow,speed)`, `getNPSHRequired(flow,speed)` |
+| Fixed-impeller vendor pump data | `PumpReferenceCurve.polynomial(...)` or `table(...)` with `getPumpChart().setReferenceCurve(...)`. Supply actual m³/h, rpm, head unit, optional NPSHr in metres, and either percent efficiency or shaft watts with test density. Polynomial coefficients start at the constant term. |
 | Pump NPSH/hydraulics | `PumpHydraulicsNpshCalculator.getNpshAvailable()`, `getNpshMargin()`, `getHydraulicPower()`, `getBrakePower()` |
 | API 610 review | `PumpApi610DesignCalculator.getAssessmentStatus()`, `getChecks()` and per-check unit/limit/status |
 | Expander/compressor power | `getPowerExpander("kW")`, `getPowerCompressor("kW")`; coupled machine residual from `getPowerBalanceResidual()` |

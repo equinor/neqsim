@@ -26,6 +26,7 @@ none of this completes field, vendor, independent-verification or AFC qualificat
 | `SubseaProductionSystem`, `TiebackRouteNetwork` | Direct/cluster/daisy-chain/template builders and cost/geometry metadata; forward equipment execution with configured rates/choke pressures. Route network is explicitly screening metadata. | Reuse architecture/design equipment and route provenance. Add a mapping to detailed network identities rather than assuming architecture labels already provide coupled pressure/flow solution. |
 | `SubseaTree`, `SubseaManifold`, `SubseaJumper`, `PLET`, `PLEM`, risers, mechanical-design classes and SURF cost estimators | Existing process/design objects and design/cost screening workflows. | Keep real equipment as owners of geometry, mechanical design and cost. Template/manifold/PLEM labels alone add no junction physics; junction conservation belongs to the network. |
 | `TwoFluidPipe`, `TwoFluidPipeNetwork` | Mechanistic pipe steady/transient states; a storage-node transient network with phase mass balance and opt-in named-component/total-energy inventory. Conservative nodes route exact signed branch transfers from one frozen state. One or more algebraic zero-volume junctions solve common pressure and equilibrium donors from detached branch candidates, with a global multi-junction Newton residual, explicit interphase transfer and exact named-component/energy receipts. Branches may select positive integer subcycle factors while retaining frozen outer-interval boundaries and one aggregate conservative transaction. Branches and nodes are published only after every junction and whole-network closure passes. Fixed-pressure reverse-flow boundaries require an explicit thermodynamic fluid owner. | Use `TwoFluidPipe` for steady resistance evaluation here. Reuse the existing transient network in #2911; do not build a second transient engine or claim asynchronous multirate or general mixed-fidelity dynamics. |
+| `SandScreenRetention`, `SandTransportStudy` | Completion evidence or supplied size bins map to downstream rates; one study per grain class and pipe advances over solved hydraulic states; mobile, bed, outlet and completed-pass receiver mass remain explicit. Sand is not added to the thermodynamic fluid. | Keep completion retention evidence, pipe-state advancement and the receiver ledger distinct. Record a pass only after an externally confirmed completed traversal and include `getPigReceiverMassKg()` in mass closure. This does not qualify screen plugging or failure, resolved pig mechanics, erosion qualification, or an operating limit. |
 | `TransientGasNetwork`, `TransientCompositionalPipeNetwork` | Dedicated gas linepack and bounded prescribed-flow species transport. | Retain their documented applicability. Neither qualifies general oil/gas/water dynamic SURF networks. |
 | `FieldLifecycleModel`, `FieldLifecycleSimulator` | Existing SURF + facility `ProcessSystem`/`ProcessModel` composition, reservoir and injection streams, lifecycle economics and constraints. | Connect solved network outlets to these existing streams and areas. Preserve existing detailed user-built equipment instead of regenerating it. |
 | Agent/MCP inventory | Pipe tools, API discovery and capability evidence distinguish source presence from executable operations. | Register discovery and regression evidence without claiming the instance-based network builder is already an MCP invocation contract; coordinate exposure with #3153. |
@@ -562,6 +563,107 @@ conservative mass flow, identity/port/service errors, loop diagnostics and repla
 These tests qualify the identity/integration contract; they do not independently
 qualify B&B or two-fluid correlations or field design.
 
+### Canonical engineering-diagram and agent identity projection
+
+`FieldNetworkDiagramGraphAdapter.fromFieldNetworkTopology(...)` projects the typed
+field identities into the existing exchange-independent `EngineeringGraph` used by
+the process-diagram and DEXPI campaigns. It does not create or solve another field
+graph. The wrapped `LoopedPipeNetwork` remains the only connectivity and hydraulic
+owner, and the adapter is read-only.
+
+The projection retains every exact field node and edge ID as `fieldIdentity`, stable
+equipment tags, typed production/injection service, field roles, named ports, declared
+direction, hydraulic element type, line geometry and explicit per-edge hydraulic model.
+Wells, host and injection-source boundaries map to engineering boundaries; subsea
+equipment maps to equipment nodes; non-physical junctions map to process taps; and
+field edges map to canonical pipe-segment connection nodes with explicit source and
+target nozzles. Existing `EngineeringGraph` JSON and fingerprint contracts then provide
+a deterministic, defensive snapshot for reviewed Java/Python, diagram, DEXPI and
+agent/MCP consumers.
+
+```java
+FieldNetworkDiagramGraphAdapter.Result identity =
+    FieldNetworkDiagramGraphAdapter.fromFieldNetworkTopology(
+        topology, "FIELD-A", "REV-A");
+if (!identity.isComplete()) {
+  // Review identity.getDiagnostics(); execution-blocking topology findings are retained.
+}
+String canonicalGraphJson = identity.getGraphJson();
+```
+
+`FieldNetworkDiagramGraphAdapterTest` covers one mixed production/injection field whose
+production flowline, production riser and injection line retain Beggs-Brill, two-fluid
+and Darcy-Weisbach selection, respectively. It verifies deterministic replay, exact
+stable-ID/tag/service/role projection, unchanged caller JSON and fail-closed propagation
+of unclassified hydraulic objects. This is software qualification of the identity bridge.
+It does not claim DEXPI schema export, rendered P&ID/PFD quality, MCP transport exposure,
+hydraulic accuracy or accountable engineering approval. Those consumers must use this
+canonical graph rather than reconstructing topology from labels.
+
+### Assessed field-network block-flow projection
+
+`FieldNetworkBlockFlowProjection.fromFieldNetworkTopology(...)` consumes that same
+canonical identity graph through the existing `EngineeringBlockFlowProjection`. Reviewed
+section assignments use exact field-node IDs; omitted nodes remain separate blocks. An
+edge between nodes assigned to one section becomes an internal connection, while every
+other edge remains an explicit directed block flow. Labels never create connectivity.
+
+```java
+Map<String, String> sections = new LinkedHashMap<String, String>();
+sections.put("template-a", "Production gathering");
+sections.put("host", "Host reception");
+FieldNetworkBlockFlowProjection.Result bfd =
+    FieldNetworkBlockFlowProjection.fromFieldNetworkTopology(
+        topology, "FIELD-A", "REV-A", sections);
+if (!bfd.isComplete()) {
+  // Resolve bfd.getDiagnostics() before document publication.
+}
+```
+
+The immutable result traces every canonical field edge to exactly one projected block or
+block-flow connection. Its assessment also retains equipment tag, edge role, production or
+injection service, direction and explicit hydraulic-model identity for document-boundary
+review. Deterministic mixed-fidelity acceptance covers an internal Beggs-Brill production
+flowline, a two-fluid riser and a separate Darcy-Weisbach injection line without modifying
+the caller topology.
+
+This is assessed identity and semantic-loss evidence for a PFD/BFD source projection. Route
+geometry, detailed equipment layout and solved pressure, temperature, holdup, phase velocity
+and transient state are deliberately omitted and reported as warnings. DEXPI XML exchange,
+controlled drawing sheets, rendering/layout quality and accountable engineering approval are
+not qualified by this projection and require their existing separate assessment gates.
+
+`EngineeringDiagramDelivery.deliver(...)` now provides that separate fail-closed gate for a
+complete `FieldNetworkBlockFlowProjection.Result`. It requires the BFD content profile and
+caller-controlled DEXPI 2.0.1 provenance, then routes the unchanged projected graph through the
+existing controlled document set, native SVG/PDF renderer and DEXPI Process topology assessment.
+The delivery manifest keeps the source field-graph fingerprint, exact field-edge-to-projection
+locations and the equipment tag, service, role, direction and hydraulic-model properties for each
+edge. It explicitly records that hydraulic runtime state is absent and independent qualification
+is pending.
+
+```java
+Dexpi20PlantExportMetadata metadata = Dexpi20PlantExportMetadata
+    .builder("2026-12-08T20:00:00+01:00", "NeqSim", "Equinor", "reviewed-version")
+    .plantProperty(
+        Dexpi20PlantExportMetadata.PlantProperty.PROCESS_PLANT_IDENTIFICATION_CODE,
+        "FIELD-A")
+    .build();
+EngineeringDiagramDelivery.Request delivery = EngineeringDiagramDelivery.Request
+    .builder("FIELD-A", "REV-A", "BFD-FIELD-A-001", "SURF block flow",
+        EngineeringDiagramDocumentSet.ContentProfile.BFD)
+    .build();
+EngineeringDiagramDelivery.Report report = EngineeringDiagramDelivery.deliver(
+    bfd, outputDirectory, delivery, metadata);
+```
+
+The native DEXPI exchange classifies only explicit block-flow incidence: boundary blocks become
+sources or sinks and intermediate blocks become generic fluid-transport steps. It does not infer
+physical equipment methods from section labels, and it exchanges no solved pressure, temperature,
+holdup, phase velocity or transient state. Successful schema/profile and material-topology checks,
+deterministic native rendering and software layout checks are implementation evidence only; an
+accountable drawing review and independent DEXPI toolchain qualification remain separate.
+
 ### Powered injection and field-scale acceptance
 
 `FieldNetworkTopology` now creates typed choke, fixed-outlet-pressure pump,
@@ -663,9 +765,42 @@ applied to flexible construction.
 
 `applyLineThermalDesigns(topology)` validates stable edge identity and rigid ID consistency, writes
 wall, U-value and ambient temperature to the exact existing `NetworkPipe`, enables the existing
-thermal-hydraulic coupling, and leaves per-edge hydraulic fidelity unchanged. It fails rather than
-replace an existing route-dependent U-value or ambient-temperature profile. Use those existing
-profiles directly where seabed conditions or insulation vary along the route.
+thermal-hydraulic coupling, and leaves per-edge hydraulic fidelity unchanged. Route-varying
+conditions use the same immutable line-design identity and the existing `NetworkPipe` profile
+implementation:
+
+```java
+double[] stationM = {0.0, 2500.0, 5000.0};
+LineDesign profiledFlowline = LineDesign.builder(8.625)
+    .wallThicknessMm(8.0)
+    .heatTransferProfile(stationM, new double[] {2.0, 1.5, 1.0})
+    .ambientTemperatureProfile(stationM, new double[] {2.0, 6.0, 10.0})
+    .minimumOutletTemperatureC(20.0)
+    .build();
+subsea.setLineDesign("production-flowline", profiledFlowline);
+subsea.applyLineThermalDesigns(topology);
+```
+
+Stations are measured from the edge from-node, must start at zero and must end at the exact edge
+length. Both station and value arrays are defensively copied, and values are validated before the hydraulic edge is mutated,
+and a uniform U-value cannot be combined with a U-value profile. Applying a line design still fails
+rather than overwriting a profile already owned directly by the `NetworkPipe`.
+
+The existing discrete `createLineDesignDecisionVariable(...)` path can switch between uniform and
+route-profiled alternatives without rebuilding the topology. Candidate registration validates every
+profile against the exact edge length. Each optimizer trial clears only candidate-owned thermal
+profiles, applies the selected immutable design, and restores the previous uniform/profile state
+atomically when the trial is rejected. Profiles already installed directly on the `NetworkPipe`
+remain externally owned and fail closed at decision-variable registration. This extends the existing
+#4188/#3154/#2941 enumeration path; it does not introduce a second optimizer.
+
+The corresponding solved-design acceptance composes that selector with the existing convergence,
+mass-balance, minimum-outlet-temperature and Class 4 CAPEX contracts. On its synthetic 1 kg/s,
+5 km single-phase route, the cheaper uninsulated profile arrives at 4.0 degrees Celsius and fails a
+25 degrees Celsius constraint; the optimizer selects the more expensive 100 mm PU-foam alternative,
+which arrives at 34.998 degrees Celsius. The selected steady outlet independently closes the
+plug-flow energy equation to 1e-8 K. This proves transaction/constraint/objective integration, not
+project thermal, insulation-vendor, multiphase or cost qualification.
 
 `NetworkConstraints.edgeMinimumOutletTemperature(...)` and the `SubseaProductionSystem` constraint
 list evaluate the solved physical outlet in kelvin. They fail closed for an unconverged network,
@@ -673,9 +808,18 @@ disabled thermal coupling, stagnant edge or non-finite temperature. `SubseaLineT
 checks canonical identity, unchanged Darcy fidelity, heat loss to a 4 degrees Celsius ambient and
 controlled pass/fail thresholds and an independent plug-flow energy equation at the solved pressure
 and mass rate. `SURFCostEstimatorTest` checks both the insulation-thickness trend and the U-value
-against an independently assembled cylindrical resistance network. These analytical checks raise
-the implementation evidence level; they are not qualification against measured field arrival
-temperatures or a commercial simulator.
+against an independently assembled cylindrical resistance network.
+
+`PublishedBuriedPipelineArrivalTemperatureAcceptanceTest` adds an open-access cross-model
+comparison against Yuan et al. (2023), [doi:10.1002/ese3.1446](https://doi.org/10.1002/ese3.1446).
+One effective U-value is identified from the paper's 100 km, 600 mm buried-pipeline case. With that
+value held fixed, the unchanged canonical route solver predicts the published 50 km and 150 km
+cross-dimensional outlet temperatures within 0.21 K and 0.53 K, respectively. See the
+[published arrival-temperature acceptance](PUBLISHED_ARRIVAL_TEMPERATURE_ACCEPTANCE.md) for the
+inputs, results and exact boundary. This qualifies steady length scaling with an externally supplied
+uniform U-value and buried-depth ambient temperature. It does not qualify soil or fluid-property
+prediction, multiphase thermal behavior, cooldown/startup, field arrival temperature or a commercial
+simulator.
 
 For a rigid line, `LineDesign.dnvStF101Input(...)` attaches a complete
 `DnvStF101PipelineDesignInput`; `LineDesign.onBottomStabilityInput(...)` attaches a complete
@@ -685,6 +829,15 @@ then invoke the existing fail-closed engineering kernels and return immutable ty
 results keyed by edge ID. Each result retains readiness findings, standard/input provenance,
 review-required status and the assessment when calculation is permitted.
 Environmental loads and soil data remain outside the hydraulic topology.
+
+The DNV-ST-F101 input now separates the pressure-containment characteristic wall from explicit
+collapse and propagation-buckling walls through `limitStateWallThicknesses(...)`. This prevents a
+corroded/tolerance-reduced containment wall from being silently reused for every structural limit
+state. An official public DNV 2017 spreadsheet example independently checks the collapse and
+propagation equation routes at 257.7 barg characteristic collapse pressure and 0.51/1.76
+utilization. That historical equation-level comparison does not qualify the 2021 edition, other
+limit states, a project load case or DNV conformity. Unmigrated callers retain the original shared
+thickness with an explicit review warning.
 
 No structural value is inferred from hydraulic pressure, depth, material labels or route geometry.
 The DNV-ST-F101 route requires an explicit wall thickness and an exact matching OD/wall input;
@@ -768,6 +921,12 @@ the field pressures and flows.
 Production `WellSystem` bindings retain their full IPR/VLP calculation and expose the
 inner convergence flag, pressure residual and iteration count in the coupled result.
 Production `WellFlow` bindings reuse the selected IPR model in pressure-to-rate mode.
+Liquid `InflowPerformance` bindings additionally require
+`WellFlow.setProducedMassPerStockTankVolume(kgPerSm3)`: their solved stock-tank liquid
+rate does not by itself define the complete wellstream mass supplied to the network.
+The factor must come from the selected PVT/separator/recombination basis. Missing evidence
+fails the coupled result with `EVALUATION_FAILED` instead of carrying the inlet stream's
+seed rate into the network. Gas-standard legacy IPR branches retain their existing basis.
 Injection `WellFlow` bindings reuse multi-zone injectivity, zone allocation and
 fracture-pressure checks. Configured production drawdown/minimum-BHP constraints and
 injection fracture limits fail the coupled acceptance result instead of silently
@@ -797,6 +956,19 @@ and multi-zone injection `WellFlow`, repeated execution with a monotonic host
 backpressure response, conservation, shut-in, BHP/drawdown and fracture limits,
 incompatible injection fluids, and semantic binding errors. This is integration and
 conservation evidence, not independent IPR/VLP, injectivity or field qualification.
+
+`FieldWellNetworkReferenceQualificationTest` adds a narrower independent reference layer:
+it reproduces the normalized Vogel curve from J. V. Vogel, *JPT* 20 (1), 83-92,
+[SPE-1476-PA](https://doi.org/10.2118/1476-PA), then verifies two unequal live liquid wells
+against the equation at their solved canonical-node pressures, including explicit
+stock-tank-to-mass conversion and junction closure. `RadialDarcyWaterInjectivityTest` also
+checks the embedded IF97 specific volume at 300 K and 3 MPa against Table 5 of
+[IAPWS R7-97(2012)](https://iapws.org/technical-guidance/release/IF97-Rev) and bounds the
+NeqSim pressure-based viscosity fit against the 298.15 K, 998 kg/m3 point from
+[IAPWS R12-08](https://iapws.org/technical-guidance/release/viscosity) within the fit's
+declared 0.5% RMS envelope. These are published-correlation/property implementation checks,
+not calibrated field injectivity, OEM pump-map/NPSH, fracture, reservoir-history or transient
+qualification. Those independent data dependencies remain open.
 
 The report now also retains one immutable `CouplingIteration` for every completed
 outer iteration. Each record contains its one-based iteration number, hydraulic
@@ -1171,7 +1343,7 @@ rate and power within 1e-4 relative tolerance. Run it with
 `FieldToFacilityOptimizationAcceptanceTest.createTenWellLifecycleEvidenceJson(cycleId)` is a public test-scope
 bridge for the cross-language acceptance workflow. It executes the same independent early/current fixtures and
 returns the exact schema-v8 exporter output; Python does not assemble or repair its nested evidence. The executable
-`devtools.test_field_to_facility_living_workflow` regression binds that output to a generated living-task cycle and
+`devtools.tests.test_field_to_facility_living_workflow` regression binds that output to a generated living-task cycle and
 requires the existing production guard, ledger, promotion, living report and canonical report to accept the same
 immutable block. The production-optimization documentation workflow compiles `target/test-classes` and runs this
 regression against current source.
@@ -1302,6 +1474,83 @@ Keep #2911's adaptive
 state/physical-step-identity policy and #3298's failed transient qualification gate separate.
 Lifecycle period-change reporting remains in the #4188/#3154 lane, including #4370.
 
+### Published CR 120-2 pump-map and NPSH acceptance
+
+`PublishedPumpMapInjectionAcceptanceTest` replaces the preceding extrapolated synthetic-map
+limitation for one bounded water-injection operating point. It configures the existing `Pump` /
+`PumpChart` and typed `FieldNetworkTopology.addPumpWithCurve(...)` edge from graph-digitized
+Grundfos CR 120-2 product-curve data (product 95922152, 50 Hz, 2950 rpm, ISO 9906:2012 grade
+3B). The six retained points span 20--120 m3/h and include head, pump efficiency and NPSH
+required. The public [product-curve artwork](https://www.lenntech.com/uploads/grundfos/95922152/cr-120-2-a-f-a-e-hqqe_curve.png)
+provides the model-specific graph; the official [Grundfos CR/CRI/CRN data booklet](https://api.grundfos.com/literature/Grundfosliterature-776429.pdf#page=68)
+independently identifies the CR/CRN 120 family, 50 Hz/ISO 9906 curve basis and the head,
+efficiency, power and NPSH quantities. The test records graph-reading tolerances of 1.3 m head,
+4.5 efficiency percentage points and 0.75 m NPSH rather than treating plotted pixels as an exact
+digital data table.
+
+The acceptance fixture uses `SystemWaterIF97` water at 293.15 K, one typed injection source,
+the published-map pump, one manifold, two unequal live mass-injectivity `WellFlow` wells and two
+Darcy-Weisbach branches. It therefore exercises the same canonical pump, topology, hydraulic
+solver and live-well coupler used by the field model. The exact local Temurin 17.0.21+9 run on
+2 December 2026 converged at 64.3404 m3/h, inside the digitized map, with 38.9997 m head,
+9.72643 kW shaft power, 20.1905 m NPSH available and 1.82030 m fitted NPSH required. Pump status
+was `NORMAL` and whole-network mass residual was 0.0 kg/s at displayed precision.
+
+The test independently reconstructs the accepted head from the density-corrected curve and the
+shaft demand from
+
+$$P_{shaft}=\frac{\rho g Q H}{\eta}.$$
+
+It separately evaluates the fitted NPSH-required curve at the solved volume rate, requires
+$NPSH_a > 1.3 NPSH_r$, closes pump flow against both well branches to 1e-8 kg/s and requires the
+coupler's mass residual below 1e-8 kg/s. A second acceptance path checks every digitized point and
+the expected decreasing-head, efficiency-rise-to-BEP and high-flow NPSH-rise trends. Run both with
+`./mvnw -Dtest=PublishedPumpMapInjectionAcceptanceTest test`.
+
+This is independently traceable **published-curve implementation qualification** and conservative
+same-topology integration evidence. It is not an OEM-certified digital curve, witnessed factory
+test, vendor selection, minimum-continuous-stable-flow or motor/driver-envelope approval, NPSH3
+margin approval, calibrated field injectivity, fracture qualification or transient pump/network
+qualification. The linear well coefficients remain synthetic. Before design or optimization use,
+replace the digitization with project/vendor data, establish the applicable tolerance and driver
+limits, and independently justify the field injectivity range. Feed those accepted bounds into the
+existing #4188/#3154/#2941 operating-envelope and optimization contracts; do not add another pump
+or optimizer abstraction.
+
+### Published injectivity envelope and fracture-threshold acceptance
+
+`PublishedInjectionWellEnvelopeAcceptanceTest` qualifies two independent public observations
+through the existing `WellFlow` / `FieldWellNetworkCoupler` / typed `FieldNetworkTopology`
+path. It does not add an injection-well, network or hydraulic abstraction. The first source is the
+2020 University of Iceland
+[Hverahlid HE-36 step test](https://www.grocentre.is/static/files/GTP/Publications/01mesay.pdf#page=40):
+a 40 L/s rate change produced 10 bar on the increasing step and 8 bar on the decreasing step,
+corresponding to measured indices of 4 and 5 L/(s bar). With a declared 1000 kg/m3 reference
+density, the test maps the 4.5 L/(s bar) midpoint to 4.5 kg/(s bar) and reproduces an
+8.88889 bar pressure response within the published envelope. A live single-well canonical
+fixture then checks the same explicit pressure-to-mass law, well/branch rate identity and
+whole-network mass closure.
+
+The second source is the 2018 Kentucky Geological Survey
+[No. 1 Hanson Aggregates Maryville--Basal test](https://kgs.uky.edu/kgsweb/olops/pub/kgs/IC01_13.pdf#page=31).
+That separate well had 2020 psi static bottom-hole pressure and fractured at 2689 psi during
+2.0 bbl/min fresh-water injection. Exact conversions yield 139.274097 bara static,
+185.400024 bara fracture pressure, 5.299576 kg/s and a 0.114894 kg/(s bar) endpoint secant.
+The canonical fixture accepts a pressure just below the observed boundary and reports
+`FRACTURE_LIMIT_EXCEEDED` just above it rather than silently clipping the calculated rate.
+The endpoint secant is a transparent acceptance-fixture mapping, not a claim that the complete
+pre-fracture response is linear.
+
+These datasets remain separate; they are not combined into one field or used to transfer
+geology between sites. The result is independently traceable public-data mapping and
+same-topology integration evidence. It does not qualify geothermal heat transfer or transients,
+oilfield reservoir history, salinity/relative-permeability/damage effects, fracture propagation,
+project pressure margins or a predictive operating envelope. Replace the declared reference
+density, coefficient and fracture threshold with project-specific well-test evidence before
+design or optimization. The qualified bounds can then enter the existing #4188/#3154/#2941
+constraint and lifecycle contracts without rebuilding the topology; transient qualification
+continues separately under #2911/#3298.
+
 ## Dependency-ordered continuation
 
 The alternative spline-map pump's BEP/status prerequisite is checked separately from the
@@ -1342,11 +1591,27 @@ second transition detector or interpret a heuristic `OPTIMAL` status as operatin
    now revises its task-local shared-power operating limit, invalidates and supersedes the earlier receipt, reruns only
    the explicitly affected optimization/guard/publication stages, retains unrelated validated work, and links the
    fresh cycle-bound receipt to the invalidated proposal. This exercises #4187 resume/change semantics without adding
-   another task-state system or reusing stale simulator evidence. Next independently qualify the injectivity range and
-   the maps, then feed accepted map-region/driver-limit migrations into these diagnostics
+   another task-state system or reusing stale simulator evidence. The public HE-36 envelope and
+   separate KGS fracture threshold now qualify the explicit liquid mass-injectivity mapping and
+   fail-closed canonical coupling over their stated bounds. Next replace those public acceptance
+   fixtures with project-specific injectivity/fracture evidence and feed accepted
+   map-region/driver-limit migrations into these diagnostics
    without creating a second scheduler or optimizer.
 2. Qualify steady arrival temperature, DNV-ST-F101 and DNV-RP-F109 route cases against independent
-   field, laboratory or commercial-simulator evidence. The software contract for staged
+   field, laboratory or commercial-simulator evidence. A public buried-pipeline cross-model length
+   sweep now checks the canonical steady route energy equation with one externally supplied uniform
+   U-value; it does not qualify soil/fluid-property prediction, multiphase heat transfer or field
+   arrival temperature. A public DNV 2017 worked example now
+   independently checks the collapse and propagation equation routes and forced their wall-thickness
+   bases to be separated; it does not qualify the supported 2021 edition or remaining limit states.
+   The F109 static-flotation equation now has an independent comparator against DNV's public
+   StableLines v1.7 example (284 N/m minimum submerged weight after rounding), while hydrodynamic
+   uplift remains a separate limit state. A fail-closed external-required-weight route also imports
+   that example's KP 0 empty and operating requirements (3748 and 5229 N/m) into the same typed
+   assessment and checks required against actual submerged weight. This qualifies evidence receipt
+   and decision arithmetic, not NeqSim's static model. This public 2017-era comparison does not qualify the
+   supported 2021-05 edition plus 2025-09 amendment, generalized tables, soils, environmental
+   transformations, or dynamic response. The software contract for staged
    OD/ID/wall/material/installation/insulation/stability alternatives now exists with synthetic
    fail-closed acceptance evidence; independent qualification is still required before design use.
    Then couple qualified alternatives to multi-period lifecycle economics and reduced-order
@@ -1369,8 +1634,15 @@ second transition detector or interpret a heuristic `OPTIMAL` status as operatin
    field/commercial comparisons; only then
    consider asynchronous multirate boundary coupling. Enable dynamics only within the quantitatively
    tested scope.
-4. Add reviewed Java/Python builders, agent/MCP routes (#3153) and DEXPI identity export
-   (#2899/#1332). Use synthetic/public acceptance cases and retain reproducible results.
+4. Consume the merged canonical field-to-`EngineeringGraph` identity projection in reviewed
+   Java/Python builders, agent/MCP routes (#3153) and DEXPI/P&ID/PFD export (#2899/#1332).
+   The assessed field BFD projection now retains exact edge coverage and explicit loss
+   diagnostics without rebuilding connectivity. The existing engineering-diagram delivery now
+   accepts that immutable result and publishes assessed DEXPI 2.0.1 Process XML plus deterministic
+   SVG/PDF BFD artifacts while retaining exact hydraulic identity in its evidence manifest. Next
+   run independent DEXPI consumer and accountable drawing-review qualification, and route the same
+   immutable result through the governed MCP module after #5520 settles. Use synthetic/public
+   acceptance cases and retain reproducible results.
 
 Related guides: [production networks](../process/equipment/production_well_networks.md),
 [gas network coupling](../process/gas_network_operations.md),

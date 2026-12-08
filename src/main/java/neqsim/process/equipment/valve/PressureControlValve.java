@@ -27,21 +27,33 @@ public class PressureControlValve extends ControlValve {
     DIFFERENTIAL
   }
 
+  /** Pressure setpoint in bara. */
   private double pressureSetpoint = 20.0;
+  /** Controlled pressure definition. */
   private ControlMode controlMode = ControlMode.DOWNSTREAM;
+  /** Incremental proportional gain in percent opening per bara error. */
   private double controllerGain = 5.0;
+  /** Sampled pressure process variable in bara. */
   private double processVariable = 0.0;
+  /** Setpoint minus sampled process variable in bara. */
   private double controlError = 0.0;
+  /** Whether embedded automatic control is enabled. */
   private boolean autoMode = true;
   /** Last physical-step identity that advanced the embedded control calculation. */
   private UUID lastControlStepId = null;
 
-  /** @param name name of the pressure control valve */
+  /**
+   * Creates a named pressure control valve.
+   *
+   * @param name name of the pressure control valve
+   */
   public PressureControlValve(String name) {
     super(name);
   }
 
   /**
+   * Creates a pressure control valve with an inlet stream.
+   *
    * @param name name of the pressure control valve
    * @param inStream inlet stream
    */
@@ -49,52 +61,92 @@ public class PressureControlValve extends ControlValve {
     super(name, inStream);
   }
 
-  /** @param setpoint pressure setpoint in bara */
+  /**
+   * Sets the pressure setpoint.
+   *
+   * @param setpoint pressure setpoint in bara
+   */
   public void setPressureSetpoint(double setpoint) {
     pressureSetpoint = setpoint;
   }
 
-  /** @return pressure setpoint in bara */
+  /**
+   * Returns the pressure setpoint.
+   *
+   * @return pressure setpoint in bara
+   */
   public double getPressureSetpoint() {
     return pressureSetpoint;
   }
 
-  /** @param mode controlled pressure definition */
+  /**
+   * Sets the controlled pressure definition.
+   *
+   * @param mode controlled pressure definition
+   */
   public void setControlMode(ControlMode mode) {
     controlMode = mode;
   }
 
-  /** @return controlled pressure definition */
+  /**
+   * Returns the controlled pressure definition.
+   *
+   * @return controlled pressure definition
+   */
   public ControlMode getControlMode() {
     return controlMode;
   }
 
-  /** @param gain incremental proportional gain in percent opening per bara error */
+  /**
+   * Sets the controller gain.
+   *
+   * @param gain incremental proportional gain in percent opening per bara error
+   */
   public void setControllerGain(double gain) {
     controllerGain = gain;
   }
 
-  /** @return controller gain */
+  /**
+   * Returns the controller gain.
+   *
+   * @return controller gain
+   */
   public double getControllerGain() {
     return controllerGain;
   }
 
-  /** @return sampled process variable in bara */
+  /**
+   * Returns the sampled process variable.
+   *
+   * @return sampled process variable in bara
+   */
   public double getProcessVariable() {
     return processVariable;
   }
 
-  /** @return setpoint minus sampled process variable in bara */
+  /**
+   * Returns the control error.
+   *
+   * @return setpoint minus sampled process variable in bara
+   */
   public double getControlError() {
     return controlError;
   }
 
-  /** @param auto true for automatic, false for manual */
+  /**
+   * Sets automatic or manual mode.
+   *
+   * @param auto true for automatic, false for manual
+   */
   public void setAutoMode(boolean auto) {
     autoMode = auto;
   }
 
-  /** @return true in automatic mode */
+  /**
+   * Reports whether automatic mode is enabled.
+   *
+   * @return true in automatic mode
+   */
   public boolean isAutoMode() {
     return autoMode;
   }
@@ -153,6 +205,12 @@ public class PressureControlValve extends ControlValve {
     }
   }
 
+  /**
+   * Determines whether the controller should advance for this step.
+   *
+   * @param id physical-step identity
+   * @return true when the control calculation should advance
+   */
   private boolean shouldAdvanceControl(UUID id) {
     boolean advance = !isPhysicalStepIdempotencyEnabled() || id == null || !id.equals(lastControlStepId);
     if (advance && isPhysicalStepIdempotencyEnabled()) {
@@ -161,6 +219,7 @@ public class PressureControlValve extends ControlValve {
     return advance;
   }
 
+  /** Samples the configured pressure and updates the control error. */
   private void samplePressure() {
     double inletPressure = getInletStream().getPressure("bara");
     double outletPressure = getOutletStream() == null ? inletPressure : getOutletStream().getPressure("bara");
@@ -179,6 +238,11 @@ public class PressureControlValve extends ControlValve {
     controlError = pressureSetpoint - processVariable;
   }
 
+  /**
+   * Applies an incremental pressure-control command.
+   *
+   * @param transientMode true to update the transient actuator target
+   */
   private void applyControlCommand(boolean transientMode) {
     double currentCommand = transientMode ? getTargetPercentValveOpening() : getPercentValveOpening();
     double adjustment = controllerGain * controlError;
@@ -229,15 +293,28 @@ public class PressureControlValve extends ControlValve {
 
   /** Serializable checkpoint for embedded pressure-control state. */
   public static final class PressureControlTransientState extends TransientState {
+    /** Serialization version UID. */
     private static final long serialVersionUID = 1000L;
+    /** Pressure setpoint in bara. */
     private final double pressureSetpoint;
+    /** Controlled pressure definition. */
     private final ControlMode controlMode;
+    /** Controller gain at capture. */
     private final double controllerGain;
+    /** Sampled pressure process variable in bara. */
     private final double processVariable;
+    /** Control error in bara. */
     private final double controlError;
+    /** Automatic-mode state at capture. */
     private final boolean autoMode;
+    /** Last physical step that advanced control. */
     private final UUID lastControlStepId;
 
+    /**
+     * Captures the pressure-control state.
+     *
+     * @param source valve to capture
+     */
     private PressureControlTransientState(PressureControlValve source) {
       super(source);
       pressureSetpoint = source.pressureSetpoint;

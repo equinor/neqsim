@@ -64,6 +64,9 @@ jobs:
           cd neqsim-mcp-server
           mvn -B package -Dneqsim.version="$NEQSIM_VERSION" -DskipTests -Dmaven.javadoc.skip=true -ntp
 
+      - name: Verify MCP artifact version contract
+        run: python neqsim-mcp-server/tests/protocol/test_artifact_version_contract.py
+
       - name: Run focused real-MCP API-inspection qualification
         run: cd neqsim-mcp-server && python tests/protocol/test_inspect_api_protocol.py
 

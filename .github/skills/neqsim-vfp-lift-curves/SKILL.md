@@ -1,7 +1,7 @@
 ---
 name: neqsim-vfp-lift-curves
 description: "Generate deliverable VFPPROD and VFPINJ lift curve tables (vertical lift performance, tubing performance, THP and BHP tables) for Eclipse and OPM Flow from calibrated well, flowline and topside models with NeqSim VfpTableBuilder, TubingVlpProvider, ForwardVlpProvider and EclipseVFPExporter. USE WHEN: a simulator needs lift curves, a VFP table is built from tubing, flowline or full-system models and validated by IPR x VFP, or an existing deck shows U-shaped BHP, extrapolation or a dry-gas jump."
-last_verified: "2026-11-26"
+last_verified: "2026-12-07"
 ---
 
 # VFP lift curves (VFPPROD / VFPINJ) for Eclipse and OPM Flow
@@ -131,6 +131,8 @@ exporter uses a placeholder correlation and logs a warning. The JSON face is `ne
   ratios (stb/Mscf for WGR and OGR in FIELD). Standard conditions must equal the deck's surface conditions.
 - Keyword layout: `VFPPROD table datum 'FLO' 'WFR' 'GFR' 'THP' 'ALQ' 'UNITS' 'BHP' /`, then rate, THP, WFR, GFR, ALQ
   axes, then one record per THP, WFR, GFR, ALQ index (1-based) holding BHP for every rate.
+- `VfpTable` accepts an empty or whitespace-only ALQ header definition as no lift, but requires the singleton ALQ axis
+  to be zero. `GRAT` is supported for a nonzero gas-lift axis; other ALQ definitions are rejected.
 - `WCONPROD` items: 10 = THP limit, 11 = VFP table number, 12 = ALQ. The tubing table datum must equal the well
   reference depth used for BHP limits.
 - BHP above THP, strictly increasing axes and finite values are mandatory; the builder raises BHP to THP and

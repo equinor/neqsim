@@ -212,6 +212,95 @@ public class NeqSimEOSCG {
   }
 
   /**
+   * Fluid number of a phase component in the EOS-CG kernel.
+   *
+   * @param component component index in the phase
+   * @return fluid number from 1, or 0 for a component that the model has no fluid for
+   */
+  private int fluidNumber(int component) {
+    switch (phase.getComponent(component).getComponentName()) {
+    case "methane":
+      return 1;
+    case "nitrogen":
+      return 2;
+    case "CO2":
+      return 3;
+    case "ethane":
+      return 4;
+    case "propane":
+      return 5;
+    case "i-butane":
+      return 6;
+    case "n-butane":
+      return 7;
+    case "i-pentane":
+      return 8;
+    case "n-pentane":
+      return 9;
+    case "n-hexane":
+      return 10;
+    case "n-heptane":
+      return 11;
+    case "n-octane":
+      return 12;
+    case "n-nonane":
+      return 13;
+    case "nC10":
+      return 14;
+    case "hydrogen":
+      return 15;
+    case "oxygen":
+      return 16;
+    case "CO":
+      return 17;
+    case "water":
+      return 18;
+    case "H2S":
+      return 19;
+    case "helium":
+      return 20;
+    case "argon":
+      return 21;
+    case "SO2":
+      return 22;
+    case "ammonia":
+      return 23;
+    case "chlorine":
+      return 24;
+    case "HCl":
+    case "hydrochloric acid":
+      return 25;
+    case "MEA":
+      return 26;
+    case "DEA":
+      return 27;
+    case "MDEA":
+    case "methyldiethanolamine":
+    case "methyl diethanolamine":
+      return 28;
+    default:
+      // Other components are lumped with the normal alkane of the nearest molar mass above propane.
+      double molarMass = phase.getComponent(component).getMolarMass();
+      if (molarMass > 44.096759796142 / 1000.0 && molarMass < 58.1236991882324 / 1000.0) {
+        return 7;
+      } else if (molarMass > 58.1236991882324 / 1000.0 && molarMass < 72.15064 / 1000.0) {
+        return 8;
+      } else if (molarMass > 72.15064 / 1000.0 && molarMass < 86.2 / 1000.0) {
+        return 10;
+      } else if (molarMass > 86.2 / 1000.0 && molarMass < 100.204498291016 / 1000.0) {
+        return 11;
+      } else if (molarMass > 100.204498291016 / 1000.0 && molarMass < 107.0 / 1000.0) {
+        return 12;
+      } else if (molarMass > 107.0 / 1000.0 && molarMass < 121.0 / 1000.0) {
+        return 13;
+      } else if (molarMass > 121.0 / 1000.0) {
+        return 14;
+      }
+      return 0;
+    }
+  }
+
+  /**
    * Calculate EOS-CG properties at a specified molar density without solving a pressure-density root.
    *
    * @param molarDensityMolPerL molar density in mol/L
@@ -248,123 +337,35 @@ public class NeqSimEOSCG {
     this.phase = phase;
     Arrays.fill(notNormalizedComposition, 0.0);
     for (int i = 0; i < phase.getNumberOfComponents(); i++) {
-      String componentName = phase.getComponent(i).getComponentName();
-
-      switch (componentName) {
-      case "methane":
-        notNormalizedComposition[1] = phase.getComponent(i).getx();
-        break;
-      case "nitrogen":
-        notNormalizedComposition[2] = phase.getComponent(i).getx();
-        break;
-      case "CO2":
-        notNormalizedComposition[3] = phase.getComponent(i).getx();
-        break;
-      case "ethane":
-        notNormalizedComposition[4] = phase.getComponent(i).getx();
-        break;
-      case "propane":
-        notNormalizedComposition[5] = phase.getComponent(i).getx();
-        break;
-      case "i-butane":
-        notNormalizedComposition[6] = phase.getComponent(i).getx();
-        break;
-      case "n-butane":
-        notNormalizedComposition[7] = phase.getComponent(i).getx();
-        break;
-      case "i-pentane":
-        notNormalizedComposition[8] = phase.getComponent(i).getx();
-        break;
-      case "n-pentane":
-        notNormalizedComposition[9] = phase.getComponent(i).getx();
-        break;
-      case "n-hexane":
-        notNormalizedComposition[10] = phase.getComponent(i).getx();
-        break;
-      case "n-heptane":
-        notNormalizedComposition[11] = phase.getComponent(i).getx();
-        break;
-      case "n-octane":
-        notNormalizedComposition[12] = phase.getComponent(i).getx();
-        break;
-      case "n-nonane":
-        notNormalizedComposition[13] = phase.getComponent(i).getx();
-        break;
-      case "nC10":
-        notNormalizedComposition[14] = phase.getComponent(i).getx();
-        break;
-      case "hydrogen":
-        notNormalizedComposition[15] = phase.getComponent(i).getx();
-        break;
-      case "oxygen":
-        notNormalizedComposition[16] = phase.getComponent(i).getx();
-        break;
-      case "CO":
-        notNormalizedComposition[17] = phase.getComponent(i).getx();
-        break;
-      case "water":
-        notNormalizedComposition[18] = phase.getComponent(i).getx();
-        break;
-      case "H2S":
-        notNormalizedComposition[19] = phase.getComponent(i).getx();
-        break;
-      case "helium":
-        notNormalizedComposition[20] = phase.getComponent(i).getx();
-        break;
-      case "argon":
-        notNormalizedComposition[21] = phase.getComponent(i).getx();
-        break;
-      case "SO2":
-        notNormalizedComposition[22] = phase.getComponent(i).getx();
-        break;
-      case "ammonia":
-        notNormalizedComposition[23] = phase.getComponent(i).getx();
-        break;
-      case "chlorine":
-        notNormalizedComposition[24] = phase.getComponent(i).getx();
-        break;
-      case "HCl":
-      case "hydrochloric acid":
-        notNormalizedComposition[25] = phase.getComponent(i).getx();
-        break;
-      case "MEA":
-        notNormalizedComposition[26] = phase.getComponent(i).getx();
-        break;
-      case "DEA":
-        notNormalizedComposition[27] = phase.getComponent(i).getx();
-        break;
-      case "MDEA":
-      case "methyldiethanolamine":
-      case "methyl diethanolamine":
-        notNormalizedComposition[28] = phase.getComponent(i).getx();
-        break;
-      default:
-        double molarMass = phase.getComponent(i).getMolarMass();
-        if (molarMass > 44.096759796142 / 1000.0 && molarMass < 58.1236991882324 / 1000.0) {
-          notNormalizedComposition[7] += phase.getComponent(i).getx();
-        }
-        if (molarMass > 58.1236991882324 / 1000.0 && molarMass < 72.15064 / 1000.0) {
-          notNormalizedComposition[8] += phase.getComponent(i).getx();
-        }
-        if (molarMass > 72.15064 / 1000.0 && molarMass < 86.2 / 1000.0) {
-          notNormalizedComposition[10] += phase.getComponent(i).getx();
-        }
-        if (molarMass > 86.2 / 1000.0 && molarMass < 100.204498291016 / 1000.0) {
-          notNormalizedComposition[11] += phase.getComponent(i).getx();
-        }
-        if (molarMass > 100.204498291016 / 1000.0 && molarMass < 107.0 / 1000.0) {
-          notNormalizedComposition[12] += phase.getComponent(i).getx();
-        }
-        if (molarMass > 107.0 / 1000.0 && molarMass < 121.0 / 1000.0) {
-          notNormalizedComposition[13] += phase.getComponent(i).getx();
-        }
-        if (molarMass > 121.0 / 1000.0) {
-          notNormalizedComposition[14] += phase.getComponent(i).getx();
-        }
-        break;
+      int fluid = fluidNumber(i);
+      if (fluid > 0) {
+        notNormalizedComposition[fluid] += phase.getComponent(i).getx();
       }
     }
     normalizeComposition();
+  }
+
+  /**
+   * Analytical derivatives of the residual Helmholtz energy with respect to the mole numbers of the phase components,
+   * at constant temperature and volume.
+   *
+   * @param temperature temperature in K
+   * @param molarDensity molar density in mol/L
+   * @return derivatives in phase component order, for the mole numbers of the phase
+   */
+  public MultiFluidResidualDerivatives getResidualDerivatives(double temperature, double molarDensity) {
+    int components = phase.getNumberOfComponents();
+    int[] fluid = new int[components];
+    double[] moles = new double[components];
+    double phaseMoles = phase.getNumberOfMolesInPhase();
+    if (!(phaseMoles > 0.0)) {
+      phaseMoles = 1.0;
+    }
+    for (int i = 0; i < components; i++) {
+      fluid[i] = fluidNumber(i);
+      moles[i] = phase.getComponent(i).getx() * phaseMoles;
+    }
+    return MultiFluidResidualDerivatives.evaluate(kernel().multiFluidKernel(), temperature, molarDensity, fluid, moles);
   }
 
   public void normalizeComposition() {

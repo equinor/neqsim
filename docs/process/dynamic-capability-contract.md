@@ -630,8 +630,9 @@ integrity, safety action, virtual commissioning or OTS use.
 Concrete local `GasDetector` and `FireDetector` instances participate when registered as
 measurement devices in a `ProcessSystem`. Their snapshots include stable transaction identity,
 all inherited measurement/alarm state, and every detector field that an event or operator action
-can change. Gas snapshots preserve detector type, concentration, species, location, LEL and
-configured response time. Fire snapshots preserve the fire latch, signal level, threshold,
+can change. Gas snapshots preserve detector type, concentration, species, location, LEL,
+configured response time, opt-in physical-scan enablement, intrinsic response, held output/unit and
+physical-step provenance. Fire snapshots preserve the fire latch, signal level, threshold,
 configured delay and location.
 
 A `ProcessSystem` transaction already snapshots its `EventScheduler` pending/fired membership.
@@ -643,10 +644,14 @@ fail-closed subclass/online modes, foreign-snapshot rejection and Java-serializa
 
 Only registered, in-memory detector state is covered. Arbitrary event callbacks may mutate other
 objects or external systems and remain outside the transaction unless those objects participate
-independently. The detector response-time and detection-delay values are currently configuration
-metadata rather than integrated physical sensor dynamics. This gate does not qualify detector
-placement, fire/gas dispersion, voting, reliability, alarm/trip integrity, ESD action, external
-I/O, safety integrity, certification, virtual commissioning or OTS use.
+independently. When explicitly enabled, a concrete local `GasDetector` integrates its configured
+T90 as an exact first-order response once per physical-step UUID, then applies the inherited signal
+chain and shares one held sample with controllers, history and alarm evaluation. The supplied
+concentration remains a local external/synthetic exposure input. Legacy direct reads are immediate
+and unchanged; the fire-detector detection delay remains configuration metadata. This gate does
+not qualify detector placement, fire/gas dispersion, cross-sensitivity, poisoning, voting,
+reliability, alarm/trip integrity, ESD action, external I/O, safety integrity, certification,
+virtual commissioning or OTS use.
 
 ## Local manual push-button transaction coverage
 

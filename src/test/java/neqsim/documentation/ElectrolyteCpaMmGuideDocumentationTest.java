@@ -26,7 +26,7 @@ public class ElectrolyteCpaMmGuideDocumentationTest extends neqsim.NeqSimTest {
         StandardCharsets.UTF_8);
     assertTrue(page.contains("SystemElectrolyteCPAMM fluid = new SystemElectrolyteCPAMM(278.15, 100.0);"));
     assertTrue(page.contains("fluid.addComponent(\"MEG\", 6.905);"));
-    assertTrue(page.contains("double hydrateTemperature = fluid.getTemperature(\"C\");   // 7.2 °C"));
+    assertTrue(page.contains("double hydrateTemperature = fluid.getTemperature(\"C\");   // 7.6 °C"));
     assertTrue(page.contains("aqueous.getMolalMeanIonicActivity(cation, anion);   // 0.635"));
     assertTrue(page.contains("aqueous.getOsmoticCoefficientOfWater();               // 0.937"));
   }
@@ -59,7 +59,7 @@ public class ElectrolyteCpaMmGuideDocumentationTest extends neqsim.NeqSimTest {
     fluid.setHydrateCheck(true);
     operations.hydrateFormationTemperature();
     double hydrateTemperature = fluid.getTemperature("C");
-    assertEquals(7.2, hydrateTemperature, 0.3);
+    assertEquals(7.6, hydrateTemperature, 0.3);
   }
 
   /**

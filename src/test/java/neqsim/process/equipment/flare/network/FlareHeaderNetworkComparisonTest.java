@@ -1,14 +1,18 @@
 package neqsim.process.equipment.flare.network;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import com.google.gson.JsonArray;
@@ -57,13 +61,28 @@ class FlareHeaderNetworkComparisonTest {
    * @return network
    */
   private static FlareHeaderNetwork build(JsonObject flows) {
+    return build(flows, 0);
+  }
+
+  /**
+   * Builds the network of the comparison case with some pipes given against their flow direction.
+   *
+   * @param flows mass flow of each source, kg/h
+   * @param turnEvery every pipe whose position in the list is a multiple of this number is given from its downstream
+   * node to its upstream node; 0 to give all pipes in their flow direction
+   * @return network
+   */
+  private static FlareHeaderNetwork build(JsonObject flows, int turnEvery) {
     FlareHeaderNetwork network = new FlareHeaderNetwork("relief network");
     network.setAtmosphericPressure(document.get("atmosphericPressureBara").getAsDouble());
+    int position = 0;
     for (JsonElement element : document.getAsJsonArray("pipes")) {
       JsonObject p = element.getAsJsonObject();
-      network.addPipe(new FlareNetworkPipe(p.get("name").getAsString(), p.get("from").getAsString(),
-          p.get("to").getAsString(), p.get("insideDiameterMm").getAsDouble() / 1000.0, p.get("lengthM").getAsDouble())
-          .setElevationChange(p.get("elevationChangeM").getAsDouble())
+      boolean turn = turnEvery > 0 && position++ % turnEvery == 0;
+      network.addPipe(new FlareNetworkPipe(p.get("name").getAsString(), p.get(turn ? "to" : "from").getAsString(),
+          p.get(turn ? "from" : "to").getAsString(), p.get("insideDiameterMm").getAsDouble() / 1000.0,
+          p.get("lengthM").getAsDouble())
+          .setElevationChange((turn ? -1.0 : 1.0) * p.get("elevationChangeM").getAsDouble())
           .setRoughness(p.get("roughnessMm").getAsDouble() / 1000.0)
           .setFittingLoss(p.get("fittingA").getAsDouble(), p.get("fittingB").getAsDouble())
           .setWallThickness(p.get("wallThicknessMm").getAsDouble() / 1000.0));
@@ -216,5 +235,81 @@ class FlareHeaderNetworkComparisonTest {
     // The contraction behind control valve 2 is sonic once the header pressure has dropped (cases 1 to 3).
     assertEquals(caseIndex > 0, network.getSource("CV-2").isChoked());
     assertEquals(caseIndex == 0, network.getWarnings().isEmpty(), network.getWarnings().toString());
+  }
+
+  /**
+   * Pipes can be given against the flow. With every third pipe turned, the network finds the flow direction and gives
+   * the same flows and pressures as with all pipes given in their flow direction.
+   */
+  @Test
+  void findsFlowDirectionOfPipesGivenAgainstTheFlow() {
+    JsonObject flows = document.getAsJsonArray("cases").get(0).getAsJsonObject()
+        .getAsJsonObject("sourceMassFlowKgPerH");
+    FlareHeaderNetwork given = build(flows);
+    given.run();
+    assertTrue(given.getReversedPipes().isEmpty());
+
+    FlareHeaderNetwork turned = build(flows, 3);
+    assertTrue(turned.validate().isEmpty(), turned.validate().toString());
+    turned.run();
+    assertTrue(turned.isConverged(), "flow split converged");
+    List<String> expected = new ArrayList<String>();
+    int position = 0;
+    for (FlareNetworkPipe pipe : given.getPipes()) {
+      FlareNetworkPipe other = turned.getPipe(pipe.getName());
+      if (position++ % 3 == 0) {
+        expected.add(pipe.getName());
+        assertEquals(pipe.getFromNode(), other.getToNode());
+      }
+      assertEquals(pipe.getFromNode(), other.getInletNode(), pipe.getName());
+      assertEquals(pipe.getMassFlow(), other.getMassFlow(), 0.01, pipe.getName() + " flow");
+      assertEquals(pipe.getInletPressure(), other.getInletPressure(), 1.0e-4, pipe.getName() + " inlet pressure");
+      assertEquals(pipe.getOutletMach(), other.getOutletMach(), 1.0e-4, pipe.getName() + " outlet Mach");
+    }
+    assertEquals(expected, turned.getReversedPipes());
+    for (FlareNetworkSource source : given.getSources()) {
+      assertEquals(source.getBackPressure(), turned.getSource(source.getName()).getBackPressure(), 1.0e-4);
+    }
+    assertEquals(61, Tr1951AivNetwork.fromFlareNetwork(turned, true).evaluate().size());
+
+    turned.setAutomaticFlowDirection(false);
+    assertFalse(turned.validate().isEmpty(), "without the search the turned pipes are reported");
+  }
+
+  /**
+   * With the safety valves closed, the gas of the two control valves takes another way through the loops than in the
+   * cases with all valves open. The network turns the loop pipes concerned and converges; the pressure at the outlet of
+   * the closed safety valves (the superimposed back pressure) agrees with the reference solver, which gave 1.1881 bara
+   * with 247 kg/h through each safety valve.
+   */
+  @Test
+  void controlValvesAloneTurnLoopPipes() {
+    JsonObject flows = new JsonObject();
+    for (Map.Entry<String, JsonElement> entry : document.getAsJsonArray("cases").get(0).getAsJsonObject()
+        .getAsJsonObject("sourceMassFlowKgPerH").entrySet()) {
+      flows.addProperty(entry.getKey(), entry.getKey().startsWith("PSV") ? 247.078 : entry.getValue().getAsDouble());
+    }
+    FlareHeaderNetwork network = build(flows);
+    network.run();
+    assertTrue(network.isConverged(), network.getWarnings().toString());
+    assertFalse(network.getReversedPipes().isEmpty(), "loop pipes flow against the direction of the full relief case");
+    for (String name : new String[] {"PSV-A", "PSV-B", "PSV-C", "PSV-D"}) {
+      assertEquals(1.1881, network.getSource(name).getBackPressure(), 0.005, name);
+    }
+    List<String> low = new ArrayList<String>(network.getReversedPipes());
+
+    for (String name : new String[] {"PSV-A", "PSV-B", "PSV-C", "PSV-D"}) {
+      network.getSource(name).setMassFlow(0.0);
+    }
+    network.run();
+    assertTrue(network.isConverged(), network.getWarnings().toString());
+    assertEquals(1.186, network.getSource("PSV-A").getBackPressure(), 0.005);
+
+    for (String name : new String[] {"PSV-A", "PSV-B", "PSV-C", "PSV-D"}) {
+      network.getSource(name).setMassFlow(123539.0 / 3600.0);
+    }
+    network.run();
+    assertTrue(network.isConverged(), network.getWarnings().toString());
+    assertTrue(network.getReversedPipes().isEmpty(), "back to the directions given, was " + low);
   }
 }

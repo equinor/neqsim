@@ -204,6 +204,7 @@ Continue with [mineral-scale formation](mineral_scale_formation.md),
 | Asphaltene management | Empirical screen or calibrated onset/stability model | Fluid-specific laboratory data, deposition behavior, and chemical qualification |
 | Scale management | Saturation tendency and water-mixing scenarios | Kinetics, precipitation/deposition tests, treatment compatibility, dose and monitoring |
 | Corrosion/materials | Screening rate and process-condition inputs | Applicable standard assessment, wall condition, materials, inspection, and integrity review |
+| Sand erosion management | API RP 14E velocity screening, the simplified sand-erosion estimate, and DNV-RP-O501 component models | Measured sand load and particle distribution, actual geometry and materials, corrosion/erosion allowance, transport and detection evidence, and project qualification |
 | Depressurization or restart | Process/pipeline transient scenarios | Safeguarding, flare/blowdown capacity, controls, procedures, and multidisciplinary approval |
 
 Do not infer sour-service requirements from bulk H2S mole fraction alone. Do not
@@ -214,6 +215,8 @@ chemistry, integrity, and standards workflows.
 ## Related documentation
 
 - [Flow-assurance landing page](flowassurance/README.md)
+- [Simplified erosion-prediction screening](flowassurance/erosion_prediction.md)
+- [DNV-RP-O501 sand management](../process/sand_management.md)
 - [pH stabilization and corrosion control](ph_stabilization_corrosion.md)
 - [NORSOK M-506 corrosion calculation](../process/corrosion/norsok_m506_corrosion_rate.md)
 - [NORSOK M-001 material selection](../process/corrosion/norsok_m001_material_selection.md)
