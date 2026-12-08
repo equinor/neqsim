@@ -733,6 +733,12 @@ public class PumpChart implements PumpChartInterface, java.io.Serializable {
     return bestFlow;
   }
 
+  /** {@inheritDoc} */
+  @Override
+  public double getRepresentativeFlowRate(double speed) {
+    return 0.5 * (minReducedFlow + maxReducedFlow) * speed;
+  }
+
   /**
    * Calculate pump specific speed at best efficiency point.
    *

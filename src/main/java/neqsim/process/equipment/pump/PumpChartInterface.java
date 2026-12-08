@@ -210,6 +210,16 @@ public interface PumpChartInterface extends Cloneable {
   }
 
   /**
+   * Select an interior flow to estimate a secant of the head curve for a hydraulic solver.
+   *
+   * @param speed pump speed in rpm
+   * @return representative flow in m3/hr
+   */
+  default double getRepresentativeFlowRate(double speed) {
+    return getBestEfficiencyFlowRate(speed);
+  }
+
+  /**
    * Calculate pump specific speed at BEP.
    *
    * @return specific speed (dimensionless)
