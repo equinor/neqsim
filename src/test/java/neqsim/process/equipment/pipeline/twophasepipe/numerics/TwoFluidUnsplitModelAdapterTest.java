@@ -577,7 +577,7 @@ class TwoFluidUnsplitModelAdapterTest {
   /** Verify rejected-state diagnostics leave both accepted cells and the published operator ledger unchanged. */
   @Test
   void terminalClosureProbeIsTransactional() {
-    TwoFluidSection[] accepted = {section(0.0), section(10.0)};
+    TwoFluidSection[] accepted = {section(0.0), section(10.0), section(20.0)};
     TwoFluidConservationEquations equations = new TwoFluidConservationEquations();
     equations.setIncludeEnergyEquation(false);
     equations.setIncludeMassTransfer(false);
@@ -590,8 +590,8 @@ class TwoFluidUnsplitModelAdapterTest {
     double[] beforePressure = pressures(accepted);
     TwoFluidUnsplitModelAdapter adapter = adapter(equations, accepted);
     double[][] candidate = states(accepted);
-    candidate[0][3] *= 0.5;
-    String detail = adapter.describeRejectedTrial(candidate, beforePressure, 0.1, 4.0e6, true, 0);
+    candidate[1][3] *= 0.5;
+    String detail = adapter.describeRejectedTrial(candidate, beforePressure, 0.1, 4.0e6, true, 1);
 
     assertTrue(detail.contains("candidateRegime="));
     assertTrue(detail.contains("gasMomentumRate="));
@@ -605,12 +605,17 @@ class TwoFluidUnsplitModelAdapterTest {
     assertTrue(detail.contains("gasInterfacialPressureRate="));
     assertTrue(detail.contains("gasVirtualMassRate="));
     assertTrue(detail.contains("gasSteadyCorrectionRate="));
+    assertTrue(detail.contains("gasPressureLeftFace="));
+    assertTrue(detail.contains("gasPressureRightFace="));
+    assertTrue(detail.contains("gasPressureStencil="));
+    assertTrue(detail.contains("gasPressureGradientCoefficient="));
+    assertTrue(detail.contains("gasPressureGradientReconstruction="));
     assertSame(published, equations.getLastMassBalanceRate());
     assertMatrixEquals(publishedFaces, equations.getLastPhaseMassFaceFluxes());
     assertEquals(4.8e6, equations.getOutletBoundaryPressure(), 0.0);
     assertMatrixEquals(before, states(accepted));
     assertArrayEquals(beforePressure, pressures(accepted), 0.0);
-    assertEquals(before[0][3] * 0.5, candidate[0][3], 0.0);
+    assertEquals(before[1][3] * 0.5, candidate[1][3], 0.0);
   }
 
   private static TwoFluidSection section(double position) {

@@ -2111,8 +2111,8 @@ public class TwoFluidConservationEquations implements Serializable {
       return new TransactionalEvaluation(rates, lastMassBalanceRate, lastPhaseMassFaceFluxes, lastEnergyFaceFluxes,
           lastBoundaryPhaseMomentumFluxes, lastBoundaryPhasePressureForces, lastDirectionalPhaseFaceFluxes,
           lastPhaseMassSourcesPerLength, lastMomentumSourceForcesPerLength,
-          lastPressureCouplingMomentumRatesPerLength, getLastStratifiedHydrostaticPressureForces(),
-          outletBackflowClamped);
+          lastPressureCouplingMomentumRatesPerLength, interfacePressure,
+          getLastStratifiedHydrostaticPressureForces(), outletBackflowClamped);
     } finally {
       saved.restore();
     }
@@ -2131,6 +2131,7 @@ public class TwoFluidConservationEquations implements Serializable {
     private final double[][] phaseMassSourcesPerLength;
     private final double[][] momentumSourceForcesPerLength;
     private final double[][] pressureCouplingMomentumRatesPerLength;
+    private final double[] interfacePressures;
     private final double[][] stratifiedHydrostaticPressureForces;
     private final boolean outletBackflowClamped;
 
@@ -2138,7 +2139,8 @@ public class TwoFluidConservationEquations implements Serializable {
         double[] energyFaceFluxes, double[][] boundaryPhaseMomentumFluxes, double[][] boundaryPhasePressureForces,
         DirectionalPhaseFaceFlux[][] directionalPhaseFaceFluxes, double[][] phaseMassSourcesPerLength,
         double[][] momentumSourceForcesPerLength, double[][] pressureCouplingMomentumRatesPerLength,
-        double[][] stratifiedHydrostaticPressureForces, boolean outletBackflowClamped) {
+        double[] interfacePressures, double[][] stratifiedHydrostaticPressureForces,
+        boolean outletBackflowClamped) {
       this.rates = copyMatrixArray(rates);
       this.massBalanceRate = massBalanceRate;
       this.phaseMassFaceFluxes = copyMatrixArray(phaseMassFaceFluxes);
@@ -2149,6 +2151,7 @@ public class TwoFluidConservationEquations implements Serializable {
       this.phaseMassSourcesPerLength = copyMatrixArray(phaseMassSourcesPerLength);
       this.momentumSourceForcesPerLength = copyMatrixArray(momentumSourceForcesPerLength);
       this.pressureCouplingMomentumRatesPerLength = copyMatrixArray(pressureCouplingMomentumRatesPerLength);
+      this.interfacePressures = interfacePressures.clone();
       this.stratifiedHydrostaticPressureForces = copyMatrixArray(stratifiedHydrostaticPressureForces);
       this.outletBackflowClamped = outletBackflowClamped;
     }
@@ -2188,7 +2191,7 @@ public class TwoFluidConservationEquations implements Serializable {
       return new TransactionalEvaluation(corrected, massBalanceRate, phaseMassFaceFluxes, energyFaceFluxes,
           boundaryPhaseMomentumFluxes, boundaryPhasePressureForces, directionalPhaseFaceFluxes,
           phaseMassSourcesPerLength, momentumSourceForcesPerLength, pressureCouplingMomentumRatesPerLength,
-          stratifiedHydrostaticPressureForces, outletBackflowClamped);
+          interfacePressures, stratifiedHydrostaticPressureForces, outletBackflowClamped);
     }
 
     /** @return immutable external boundary and domain source rates in kg/s */
@@ -2259,6 +2262,15 @@ public class TwoFluidConservationEquations implements Serializable {
      */
     public double[][] getPressureCouplingMomentumRatesPerLength() {
       return copyMatrixArray(pressureCouplingMomentumRatesPerLength);
+    }
+
+    /**
+     * Return the internal-face pressures used by the pressure-gradient momentum operator.
+     *
+     * @return defensive pressure array in Pa, shape [cellCount - 1]
+     */
+    public double[] getInterfacePressures() {
+      return interfacePressures.clone();
     }
 
     /**

@@ -414,6 +414,18 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
             .append(", gasVirtualMassRate=").append(pressureCouplingRates[cell][3])
             .append(", gasSteadyCorrectionRate=").append(pressureCouplingRates[cell][6]);
       }
+      double[] interfacePressures = transport.getInterfacePressures();
+      if (cell > 0 && cell < interfacePressures.length) {
+        double gasPressureGradientCoefficient =
+            -section.getGasHoldup() * section.getArea() / section.getLength();
+        double gasPressureStencil = interfacePressures[cell] - interfacePressures[cell - 1];
+        details.append(", gasPressureLeftFace=").append(interfacePressures[cell - 1])
+            .append(", gasPressureRightFace=").append(interfacePressures[cell])
+            .append(", gasPressureStencil=").append(gasPressureStencil)
+            .append(", gasPressureGradientCoefficient=").append(gasPressureGradientCoefficient)
+            .append(", gasPressureGradientReconstruction=")
+            .append(gasPressureGradientCoefficient * gasPressureStencil);
+      }
     }
     return details.toString();
   }
