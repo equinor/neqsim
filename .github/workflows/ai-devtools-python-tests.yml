@@ -140,14 +140,14 @@ jobs:
       - name: Run hermetic pytest suites
         run: |
           uv run --project devtools --locked --group test python -m pytest -q \
-            devtools/tests/test_agent_search.py \
+            devtools/tests/discovery/test_agent_search.py \
             devtools/tests/test_check_documentation_search.py \
             devtools/tests/test_check_path_lengths.py \
             devtools/tests/test_industrial_sm_benchmark.py \
-            devtools/tests/test_skill_search.py \
+            devtools/tests/discovery/test_skill_search.py \
             devtools/tests/test_process_scale_skill.py \
-            devtools/tests/test_discovery_registry.py \
-            devtools/tests/test_verify_agent_skill_refs.py \
+            devtools/tests/discovery/test_discovery_registry.py \
+            devtools/tests/discovery/test_verify_agent_skill_refs.py \
             devtools/tests/test_neqsim_dev_setup_source.py \
             devtools/tests/test_fa_solver_runtime.py \
             devtools/tests/test_pvt_dle_mass.py \
@@ -296,8 +296,8 @@ jobs:
       - name: Run toolkit smoke tests on the minimum supported Python
         run: |
           uv run --project devtools --locked --group test python -m pytest -q \
-            devtools/tests/test_agent_search.py \
-            devtools/tests/test_skill_search.py \
+            devtools/tests/discovery/test_agent_search.py \
+            devtools/tests/discovery/test_skill_search.py \
             devtools/tests/test_process_scale_skill.py \
             devtools/tests/test_new_task.py \
             devtools/tests/test_neqsim_doctor.py \

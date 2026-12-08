@@ -18,7 +18,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 import agent_search
 
@@ -307,7 +307,7 @@ class LiveCoverageTest(unittest.TestCase):
     """Best-effort: if the neqsim repo agents are present, index is non-empty."""
 
     def test_neqsim_agents_indexed(self):
-        repo_root = Path(__file__).resolve().parents[2]
+        repo_root = Path(__file__).resolve().parents[3]
         if not (repo_root / ".github" / "agents").is_dir():
             self.skipTest("neqsim .github/agents not present")
         recs = agent_search._load_agents(repo_root)
