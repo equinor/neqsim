@@ -58,9 +58,17 @@ class ProcessRunnerTest {
     assertTrue(replayResult.getAsJsonObject("report").getAsJsonObject("Switch").get("outletModel").getAsString()
         .contains("CPA"));
     String missing = json.replace("\"water\":0,\"methane\":1", "\"methane\":1");
+    JsonObject preflight = JsonParser.parseString(Validator.validate(missing)).getAsJsonObject();
+    assertFalse(preflight.get("valid").getAsBoolean(), preflight.toString());
+    assertTrue(preflight.get("issues").toString().contains("INVALID_TRANSITION_MAPPING"));
+    assertTrue(preflight.get("issues").toString().contains("water"));
+    String unsupported = json.replace("\"TEG\":0", "\"not_a_component\":0");
+    assertTrue(Validator.validate(unsupported).contains("UNKNOWN_COMPONENT"));
+    String dry = missing.replace("\"water\":0.001", "\"water\":0.0");
+    assertTrue(JsonParser.parseString(Validator.validate(dry)).getAsJsonObject().get("valid").getAsBoolean());
     JsonObject bad = JsonParser.parseString(ProcessRunner.run(missing)).getAsJsonObject();
     assertEquals("error", bad.get("status").getAsString());
-    assertTrue(bad.get("errors").toString().contains("water"));
+    assertTrue(bad.getAsJsonObject("validation").get("issues").toString().contains("water"));
     String unknown = json.replace("\"fluidRef\":\"glycol\"", "\"fluidRef\":\"unknown\"");
     assertFalse(JsonParser.parseString(Validator.validate(unknown)).getAsJsonObject().get("valid").getAsBoolean());
   }

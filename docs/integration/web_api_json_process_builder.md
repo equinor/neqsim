@@ -135,7 +135,7 @@ Use one `StreamTransition` between an upstream stream and the first unit in the 
 }
 ```
 
-Pass this JSON to MCP `validateInput` and `runProcess`. The boundary report gives both models, phase counts and the total mass-flow difference in kg/h. A missing destination component with nonzero flow causes an error. For existing Java applications the three-argument constructor retains the historical projection behavior and logs any dropped flow. Select strict mapping with `setRequireAllComponents(true)`.
+Pass this JSON to MCP `validateInput` and `runProcess`. Preflight checks the receiving template and component mapping for a directly declared feed. For upstream equipment outlets, external fluid files and recycle streams, the transition checks actual component flows before updating the receiving stream. The boundary report gives both models, phase counts and the total mass-flow difference in kg/h. A missing destination component with nonzero flow causes an error. For existing Java applications the three-argument constructor retains the historical projection behavior and logs any dropped flow. Select strict mapping with `setRequireAllComponents(true)`.
 
 ### Equipment Definitions
 
