@@ -425,6 +425,22 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
             .append(", gasPressureGradientCoefficient=").append(gasPressureGradientCoefficient)
             .append(", gasPressureGradientReconstruction=")
             .append(gasPressureGradientCoefficient * gasPressureStencil);
+        double[][] pressureComponents = transport.getGasFacePressureComponents();
+        if (cell < pressureComponents.length && pressureComponents[cell - 1].length >= 4
+            && pressureComponents[cell].length >= 4) {
+          details.append(", gasBasePressureLeftFace=").append(pressureComponents[cell - 1][0])
+              .append(", gasBasePressureRightFace=").append(pressureComponents[cell][0])
+              .append(", gasBasePressureStencil=")
+              .append(pressureComponents[cell][0] - pressureComponents[cell - 1][0])
+              .append(", gasHydrostaticCorrectionLeftFace=").append(pressureComponents[cell - 1][1])
+              .append(", gasHydrostaticCorrectionRightFace=").append(pressureComponents[cell][1])
+              .append(", gasHydrostaticCorrectionStencil=")
+              .append(pressureComponents[cell][1] - pressureComponents[cell - 1][1])
+              .append(", gasPressureInterpolationVelocityLeftFace=").append(pressureComponents[cell - 1][2])
+              .append(", gasPressureInterpolationVelocityRightFace=").append(pressureComponents[cell][2])
+              .append(", gasPressureGradientDefectLeftFace=").append(pressureComponents[cell - 1][3])
+              .append(", gasPressureGradientDefectRightFace=").append(pressureComponents[cell][3]);
+        }
       }
     }
     return details.toString();
