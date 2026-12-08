@@ -24,6 +24,8 @@ import neqsim.process.equipment.compressor.SafeSplineStoneWallCurve;
 import neqsim.process.equipment.compressor.SafeSplineSurgeCurve;
 import neqsim.process.equipment.distillation.DistillationColumn;
 import neqsim.process.equipment.heatexchanger.HeatExchanger;
+import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchanger2;
+import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchangerInterface;
 import neqsim.process.equipment.manifold.Manifold;
 import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.separator.Separator;
@@ -1543,9 +1545,26 @@ public class JsonProcessBuilder {
         } else {
           return false; // Retry on next iteration (forward/recycle reference)
         }
-      } else if (equipment instanceof HeatExchanger && resolved.size() == 2) {
-        ((HeatExchanger) equipment).setFeedStream(0, resolved.get(0));
-        ((HeatExchanger) equipment).setFeedStream(1, resolved.get(1));
+      } else if (equipment instanceof HeatExchanger || equipment instanceof MultiStreamHeatExchangerInterface) {
+        if (!allResolved) {
+          if (allowPartial) {
+            errors.add(new SimulationResult.ErrorDetail("UNRESOLVED_EXCHANGER_SIDE",
+                "Missing inlet on exchanger '" + name + "'", name, "Resolve all side inlet references"));
+          }
+          return false;
+        }
+        if (resolved.size() < 2 || (equipment instanceof HeatExchanger && resolved.size() != 2)) {
+          errors.add(new SimulationResult.ErrorDetail("INVALID_EXCHANGER_INLETS",
+              "Invalid number of sides for exchanger '" + name + "': " + resolved.size(), name,
+              "Use two ordered inlets for HeatExchanger and at least two for a multistream unit"));
+          return true;
+        }
+        if (equipment instanceof HeatExchanger) {
+          ((HeatExchanger) equipment).setFeedStream(0, resolved.get(0));
+          ((HeatExchanger) equipment).setFeedStream(1, resolved.get(1));
+        } else {
+          wireMultiStreamExchanger((MultiStreamHeatExchangerInterface) equipment, resolved, unitDef);
+        }
       } else if (allResolved) {
         for (StreamInterface stream : resolved) {
           wireInletStream(equipment, stream);
@@ -1890,6 +1909,45 @@ public class JsonProcessBuilder {
   }
 
   /**
+   * Connects all sides in one pass after resolving every inlet.
+   *
+   * @param exchanger multistream exchanger
+   * @param feeds ordered inlet streams
+   * @param unitDef equipment definition with optional explicit stream roles and outlet specifications
+   */
+  private void wireMultiStreamExchanger(MultiStreamHeatExchangerInterface exchanger, List<StreamInterface> feeds,
+      JsonObject unitDef) {
+    JsonObject props = unitDef.getAsJsonObject("properties");
+    if (props == null || !props.has("streamSpecs")) {
+      for (StreamInterface feed : feeds) {
+        exchanger.addInStream(feed);
+      }
+      return;
+    }
+    if (!(exchanger instanceof MultiStreamHeatExchanger2) || !props.get("streamSpecs").isJsonArray()
+        || props.getAsJsonArray("streamSpecs").size() != feeds.size()) {
+      errors.add(
+          new SimulationResult.ErrorDetail("INVALID_EXCHANGER_SPECS", "Invalid streamSpecs for " + exchanger.getName(),
+              exchanger.getName(), "Provide one spec per MultiStreamHeatExchanger2 inlet"));
+      return;
+    }
+    JsonArray specs = props.getAsJsonArray("streamSpecs");
+    for (int i = 0; i < feeds.size(); i++) {
+      JsonObject spec = specs.get(i).isJsonObject() ? specs.get(i).getAsJsonObject() : new JsonObject();
+      String role = spec.has("role") && spec.get("role").isJsonPrimitive() ? spec.get("role").getAsString() : "";
+      JsonElement temp = spec.get("outletTemperatureC");
+      if (!("hot".equals(role) || "cold".equals(role)) || (temp != null && !(temp.isJsonPrimitive()
+          && temp.getAsJsonPrimitive().isNumber() && Double.isFinite(temp.getAsDouble())))) {
+        errors.add(new SimulationResult.ErrorDetail("INVALID_EXCHANGER_SPECS", "Invalid streamSpecs entry at side " + i,
+            exchanger.getName(), "Specify role hot or cold and an optional numeric outletTemperatureC"));
+        return;
+      }
+      ((MultiStreamHeatExchanger2) exchanger).addInStreamMSHE(feeds.get(i), role,
+          temp == null ? null : temp.getAsDouble());
+    }
+  }
+
+  /**
    * Resolves a stream reference string to an actual StreamInterface.
    *
    * <p>
@@ -1965,28 +2023,21 @@ public class JsonProcessBuilder {
             // fall through to default outlet
           }
         }
-        // Handle indexed HeatExchanger ports: "hx0", "hx1", etc.
-        if (port.startsWith("hx") && port.length() > 2) {
+        // A side index must resolve on that exchanger. Never fall back to another outlet.
+        if ((unit instanceof HeatExchanger || unit instanceof MultiStreamHeatExchangerInterface)
+            && (port.startsWith("hx") || (port.startsWith("outlet") && port.length() > 6))) {
+          String suffix = port.substring(port.startsWith("hx") ? 2 : 6);
           try {
-            int idx = Integer.parseInt(port.substring(2));
-            if (unit instanceof HeatExchanger) {
-              return ((HeatExchanger) unit).getOutStream(idx);
-            }
-          } catch (NumberFormatException nfe) {
-            // fall through to default outlet
+            int side = Integer.parseInt(suffix);
+            return unit instanceof HeatExchanger ? ((HeatExchanger) unit).getOutStream(side)
+                : ((MultiStreamHeatExchangerInterface) unit).getOutStream(side);
+          } catch (IndexOutOfBoundsException | NumberFormatException invalidSide) {
+            return null;
           }
         }
-        // Handle indexed HeatExchanger ports emitted by JsonProcessExporter:
-        // "outlet1", "outlet2", etc. Plain "outlet" remains the first outlet.
-        if (port.startsWith("outlet") && port.length() > 6) {
-          try {
-            int idx = Integer.parseInt(port.substring(6));
-            if (unit instanceof HeatExchanger) {
-              return ((HeatExchanger) unit).getOutStream(idx);
-            }
-          } catch (NumberFormatException nfe) {
-            // fall through to default outlet
-          }
+        if (unit instanceof MultiStreamHeatExchangerInterface) {
+          List<StreamInterface> sides = unit.getOutletStreams();
+          return sides.isEmpty() ? null : sides.get(0);
         }
         // Handle HeatExchanger which uses getOutStream(int) instead of
         // getOutletStream()
@@ -2094,7 +2145,7 @@ public class JsonProcessBuilder {
             "topPressure", "bottomPressure",
             // Beggs and Brill pipe heat transfer settings are applied by applyBeggsAndBrillsHeatTransfer
             "insulation", "formationTemperature", "heatTransferMode", "componentSplitFactors", "feedTrays",
-            "condenserTemperature", "reboilerTemperature"));
+            "condenserTemperature", "reboilerTemperature", "streamSpecs"));
     if (equipment instanceof Recycle) {
       applyRecycleProperties((Recycle) equipment, properties);
     }

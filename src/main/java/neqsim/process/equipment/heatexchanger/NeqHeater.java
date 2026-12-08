@@ -39,18 +39,11 @@ public class NeqHeater extends Heater {
 
   /** {@inheritDoc} */
   @Override
-  public void setOutTemperature(double temperature) {
-    this.setTemperature = true;
-    this.temperatureOut = temperature;
-  }
-
-  /** {@inheritDoc} */
-  @Override
   public void run(UUID id) {
     system = inStream.getThermoSystem().clone();
     double oldH = system.getEnthalpy();
     if (setTemperature) {
-      system.setTemperature(temperatureOut);
+      system.setTemperature(temperatureOut, getSpecifiedOutletTemperatureUnit());
     } else {
       system.setTemperature(system.getTemperature() + dT);
     }
