@@ -163,6 +163,22 @@ jobs:
           inspect neqsim.process.ml.StateVector "$evidence/state-vector.txt"
           require_member "$evidence/state-vector.txt" 'neqsim.process.ml.StateVector();' '()V'
           inspect neqsim.process.util.monitor.FluidResponse "$evidence/fluid-response.txt"
+          inspect neqsim.process.util.monitor.Value "$evidence/monitor-value.txt"
+          require_member "$evidence/monitor-value.txt" 'neqsim.process.util.monitor.Value(java.lang.String, java.lang.String);' '(Ljava/lang/String;Ljava/lang/String;)V'
+          for field in value unit; do
+            require_member "$evidence/monitor-value.txt" " $field;" 'Ljava/lang/String;'
+          done
+          require_member "$evidence/fluid-response.txt" 'neqsim.process.util.monitor.FluidResponse(neqsim.thermo.system.SystemInterface);' '(Lneqsim/thermo/system/SystemInterface;)V'
+          require_member "$evidence/fluid-response.txt" 'neqsim.process.util.monitor.FluidResponse(java.lang.String);' '(Ljava/lang/String;)V'
+          require_member "$evidence/fluid-response.txt" 'neqsim.process.util.monitor.FluidResponse(java.lang.String, neqsim.thermo.system.SystemInterface);' '(Ljava/lang/String;Lneqsim/thermo/system/SystemInterface;)V'
+          inspect neqsim.process.util.monitor.StreamResponse "$evidence/stream-response.txt"
+          # HashMap descriptors erase generic types, but existing consumers cast
+          # the nested values to the original monitor.Value class.
+          for field in properties composition conditions; do
+            member="java.util.HashMap<java.lang.String, java.util.HashMap<java.lang.String, neqsim.process.util.monitor.Value>> $field;"
+            require_member "$evidence/fluid-response.txt" "$member" 'Ljava/util/HashMap;'
+            require_member "$evidence/stream-response.txt" "$member" 'Ljava/util/HashMap;'
+          done
           inspect neqsim.process.util.monitor.ThreePhaseSeparatorResponse "$evidence/separator.txt"
           require_member "$evidence/separator.txt" ' gasFluid;' 'Lneqsim/process/util/monitor/FluidResponse;'
           require_member "$evidence/separator.txt" ' oilFluid;' 'Lneqsim/process/util/monitor/FluidResponse;'
