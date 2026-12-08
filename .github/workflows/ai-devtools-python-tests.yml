@@ -63,10 +63,10 @@ jobs:
           python-version: "3.13"
       - run: python -m pip install pytest
       - run: >-
-          python -m pytest -q devtools/test_configure_folders.py
-          devtools/test_neqsim_doctor.py::test_module_hint_uses_selected_interpreter
-          devtools/test_neqsim_doctor.py::test_printed_command_runs_selected_virtualenv
-          devtools/test_build_agent_plugin.py::HookPluginOnlyTest::test_noneditable_release_is_reused_across_hosts
+          python -m pytest -q devtools/tests/test_configure_folders.py
+          devtools/tests/test_neqsim_doctor.py::test_module_hint_uses_selected_interpreter
+          devtools/tests/test_neqsim_doctor.py::test_printed_command_runs_selected_virtualenv
+          devtools/tests/test_build_agent_plugin.py::HookPluginOnlyTest::test_noneditable_release_is_reused_across_hosts
 
   devtools-tests:
     name: Run devtools Python tests
@@ -102,14 +102,14 @@ jobs:
           NEQSIM_TEST_RESERVOIR_JAVA: "1"
         run: >-
           uv run --project devtools --locked --group test python -m pytest -q -s
-          devtools/test_reservoir_history_java.py
+          devtools/tests/test_reservoir_history_java.py
 
       - name: Qualify independent binary two-phase reservoir chain
         env:
           NEQSIM_TEST_RESERVOIR_JAVA: "1"
         run: |
           uv run --project devtools --locked --group test python -m unittest discover -s src/test/resources/neqsim/pvtsimulation/binary-tank -p 'test_*.py' -v
-          uv run --project devtools --locked --group test python -m pytest -q -s devtools/test_binary_reservoir_java.py
+          uv run --project devtools --locked --group test python -m pytest -q -s devtools/tests/test_binary_reservoir_java.py
 
       - name: Verify SRK local-flux receipts and rejection controls
         run: |
@@ -129,105 +129,105 @@ jobs:
       - name: Run hermetic pytest suites
         run: |
           uv run --project devtools --locked --group test python -m pytest -q \
-            devtools/test_agent_search.py \
-            devtools/test_check_documentation_search.py \
-            devtools/test_check_path_lengths.py \
-            devtools/test_industrial_sm_benchmark.py \
-            devtools/test_skill_search.py \
-            devtools/test_process_scale_skill.py \
-            devtools/test_discovery_registry.py \
-            devtools/test_verify_agent_skill_refs.py \
-            devtools/test_neqsim_dev_setup_source.py \
-            devtools/test_fa_solver_runtime.py \
-            devtools/test_pvt_dle_mass.py \
-            devtools/test_pvt_separator_mass.py \
-            devtools/test_reservoir_history_intake.py \
-            devtools/test_reservoir_component_intake.py \
-            devtools/test_reservoir_component_selection.py \
-            devtools/test_reservoir_history_bridge.py \
-            devtools/test_pvt_study.py \
-            devtools/test_pvt_report.py \
-            devtools/test_pvt_proxy.py \
+            devtools/tests/test_agent_search.py \
+            devtools/tests/test_check_documentation_search.py \
+            devtools/tests/test_check_path_lengths.py \
+            devtools/tests/test_industrial_sm_benchmark.py \
+            devtools/tests/test_skill_search.py \
+            devtools/tests/test_process_scale_skill.py \
+            devtools/tests/test_discovery_registry.py \
+            devtools/tests/test_verify_agent_skill_refs.py \
+            devtools/tests/test_neqsim_dev_setup_source.py \
+            devtools/tests/test_fa_solver_runtime.py \
+            devtools/tests/test_pvt_dle_mass.py \
+            devtools/tests/test_pvt_separator_mass.py \
+            devtools/tests/test_reservoir_history_intake.py \
+            devtools/tests/test_reservoir_component_intake.py \
+            devtools/tests/test_reservoir_component_selection.py \
+            devtools/tests/test_reservoir_history_bridge.py \
+            devtools/tests/test_pvt_study.py \
+            devtools/tests/test_pvt_report.py \
+            devtools/tests/test_pvt_proxy.py \
             docs/test_pvt_fluid_study_report_documentation.py \
-            devtools/test_report_workflow.py \
-            devtools/test_report_template.py \
-            devtools/test_report_heading_numbering.py \
-            devtools/test_generate_work_record.py \
-            devtools/test_generate_sources_md.py \
-            devtools/test_evidence_sources.py \
-            devtools/test_collect_electrolyte_evidence.py \
-            devtools/test_summarize_huron_vidal_clone.py \
-            devtools/test_benchmark_huron_vidal_columns.py \
-            devtools/test_task_corpus.py \
-            devtools/test_new_task.py \
-            devtools/test_file_neqsim_issue.py \
-            devtools/test_task_publication_schedule.py \
-            devtools/test_neqsim_continuous.py \
-            devtools/test_neqsim_production.py \
-            devtools/test_map_driver_lifecycle_link.py \
-            devtools/test_neqsim_living_tasks.py \
-            devtools/test_neqsim_doctor.py \
-            devtools/test_unisim_outputs.py \
-            devtools/test_unisim_session.py
+            devtools/tests/test_report_workflow.py \
+            devtools/tests/test_report_template.py \
+            devtools/tests/test_report_heading_numbering.py \
+            devtools/tests/test_generate_work_record.py \
+            devtools/tests/test_generate_sources_md.py \
+            devtools/tests/test_evidence_sources.py \
+            devtools/tests/test_collect_electrolyte_evidence.py \
+            devtools/tests/test_summarize_huron_vidal_clone.py \
+            devtools/tests/test_benchmark_huron_vidal_columns.py \
+            devtools/tests/test_task_corpus.py \
+            devtools/tests/test_new_task.py \
+            devtools/tests/test_file_neqsim_issue.py \
+            devtools/tests/test_task_publication_schedule.py \
+            devtools/tests/test_neqsim_continuous.py \
+            devtools/tests/test_neqsim_production.py \
+            devtools/tests/test_map_driver_lifecycle_link.py \
+            devtools/tests/test_neqsim_living_tasks.py \
+            devtools/tests/test_neqsim_doctor.py \
+            devtools/tests/test_unisim_outputs.py \
+            devtools/tests/test_unisim_session.py
 
       - name: Verify pure-CO2 retained-data auditor guards
-        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_audit_huron_vidal_pure_co2.py -v
+        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_pure_co2.py -v
 
       - name: Verify process overview and drawing regressions
         run: |
           uv run --project devtools --locked --group test python -m pytest -q \
-            devtools/test_process_overview.py \
-            devtools/test_process_report_regressions.py \
-            devtools/test_psr_diagrams.py \
-            devtools/test_pid_quality_review.py \
-            devtools/test_pfd_diagram_language.py \
-            devtools/test_pfd_layout_check.py
+            devtools/tests/test_process_overview.py \
+            devtools/tests/test_process_report_regressions.py \
+            devtools/tests/test_psr_diagrams.py \
+            devtools/tests/test_pid_quality_review.py \
+            devtools/tests/test_pfd_diagram_language.py \
+            devtools/tests/test_pfd_layout_check.py
 
       - name: Verify selected-pair performance receipt guards
-        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_run_huron_vidal_selected_pair_benchmark.py -v
+        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_run_huron_vidal_selected_pair_benchmark.py -v
 
       - name: Verify HV binary controls and retained performance evidence
         run: |
-          uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_benchmark_huron_vidal_rows.py -v
-          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools -p test_benchmark_huron_vidal_rows.py -v
+          uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_benchmark_huron_vidal_rows.py -v
+          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools/tests -t devtools -p test_benchmark_huron_vidal_rows.py -v
 
       - name: Verify nitrogen-water source versions and uncertainty boundaries
         run: |
-          uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_audit_huron_vidal_nitrogen_sources.py -v
-          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools -p test_audit_huron_vidal_nitrogen_sources.py -v
+          uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_nitrogen_sources.py -v
+          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_nitrogen_sources.py -v
 
       - name: Verify multicomponent MEG source data and uncertainty boundaries
         run: |
-          uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_audit_huron_vidal_natural_gas.py -v
-          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools -p test_audit_huron_vidal_natural_gas.py -v
+          uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_natural_gas.py -v
+          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_natural_gas.py -v
 
       - name: Verify quarantined HV measurement provenance
         run: |
-          uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_audit_huron_vidal_meg_receipts.py -v
-          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools -p test_audit_huron_vidal_meg_receipts.py -v
+          uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_meg_receipts.py -v
+          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_meg_receipts.py -v
 
       - name: Verify staged MEG-methane replay admission
         run: |
-          uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_huron_vidal_meg_methane_replay.py -v
-          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools -p test_huron_vidal_meg_methane_replay.py -v
+          uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_huron_vidal_meg_methane_replay.py -v
+          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools/tests -t devtools -p test_huron_vidal_meg_methane_replay.py -v
 
       - name: Verify Maven resolution retry boundaries
-        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_maven_resolution_retry.py -v
+        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_maven_resolution_retry.py -v
 
       - name: Verify release version gate
-        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_release_version_gate.py -v
+        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_release_version_gate.py -v
 
       - name: Run mechanical design mesh contract tests
-        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_mechanical_design_json_to_mesh.py -v
+        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_mechanical_design_json_to_mesh.py -v
 
       - name: Verify structure-H experimental fitting qualification
-        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_fit_structure_h_dissociation.py -v
+        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_fit_structure_h_dissociation.py -v
 
       - name: Run plant layout geometry and delivery contract tests
-        run: uv run --project devtools --locked --group test python devtools/test_layout_study.py -v
+        run: uv run --project devtools --locked --group test python devtools/tests/test_layout_study.py -v
 
       - name: Run report generator integration test (script)
-        run: uv run --project devtools --locked --group test devtools/test_report_gen.py
+        run: uv run --project devtools --locked --group test devtools/tests/test_report_gen.py
 
   devtools-tests-python311:
     name: Run devtools Python tests (Python 3.11 floor)
@@ -267,61 +267,61 @@ jobs:
       - name: Run toolkit smoke tests on the minimum supported Python
         run: |
           uv run --project devtools --locked --group test python -m pytest -q \
-            devtools/test_agent_search.py \
-            devtools/test_skill_search.py \
-            devtools/test_process_scale_skill.py \
-            devtools/test_new_task.py \
-            devtools/test_neqsim_doctor.py \
-            devtools/test_generate_sources_md.py
+            devtools/tests/test_agent_search.py \
+            devtools/tests/test_skill_search.py \
+            devtools/tests/test_process_scale_skill.py \
+            devtools/tests/test_new_task.py \
+            devtools/tests/test_neqsim_doctor.py \
+            devtools/tests/test_generate_sources_md.py
 
       - name: Verify P&ID quality evidence guards on the minimum supported Python
-        run: uv run --project devtools --locked --group test python -m pytest -q devtools/test_pid_quality_review.py
+        run: uv run --project devtools --locked --group test python -m pytest -q devtools/tests/test_pid_quality_review.py
 
       - name: Verify HV benchmark receipt guards on the minimum supported Python
-        run: uv run --project devtools --locked --group test python -m pytest -q devtools/test_benchmark_huron_vidal_columns.py
+        run: uv run --project devtools --locked --group test python -m pytest -q devtools/tests/test_benchmark_huron_vidal_columns.py
 
       - name: Verify process report regressions on the minimum supported Python
-        run: uv run --project devtools --locked --group test python -m pytest -q devtools/test_process_report_regressions.py
+        run: uv run --project devtools --locked --group test python -m pytest -q devtools/tests/test_process_report_regressions.py
 
       - name: Verify pure-CO2 auditor guards on the minimum supported Python
-        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_audit_huron_vidal_pure_co2.py -v
+        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_pure_co2.py -v
 
       - name: Verify selected-pair receipts on the minimum supported Python
-        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_run_huron_vidal_selected_pair_benchmark.py -v
+        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_run_huron_vidal_selected_pair_benchmark.py -v
 
       - name: Verify HV binary evidence on the minimum supported Python
         run: |
-          uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_benchmark_huron_vidal_rows.py -v
-          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools -p test_benchmark_huron_vidal_rows.py -v
+          uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_benchmark_huron_vidal_rows.py -v
+          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools/tests -t devtools -p test_benchmark_huron_vidal_rows.py -v
 
       - name: Verify nitrogen-water source versions and uncertainty boundaries
         run: |
-          uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_audit_huron_vidal_nitrogen_sources.py -v
-          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools -p test_audit_huron_vidal_nitrogen_sources.py -v
+          uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_nitrogen_sources.py -v
+          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_nitrogen_sources.py -v
 
       - name: Verify multicomponent MEG source data and uncertainty boundaries
         run: |
-          uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_audit_huron_vidal_natural_gas.py -v
-          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools -p test_audit_huron_vidal_natural_gas.py -v
+          uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_natural_gas.py -v
+          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_natural_gas.py -v
 
       - name: Verify quarantined HV measurement provenance
         run: |
-          uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_audit_huron_vidal_meg_receipts.py -v
-          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools -p test_audit_huron_vidal_meg_receipts.py -v
+          uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_meg_receipts.py -v
+          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_meg_receipts.py -v
 
       - name: Verify staged MEG-methane replay admission
         run: |
-          uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_huron_vidal_meg_methane_replay.py -v
-          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools -p test_huron_vidal_meg_methane_replay.py -v
+          uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_huron_vidal_meg_methane_replay.py -v
+          uv run --project devtools --locked --group test python -O -m unittest discover -s devtools/tests -t devtools -p test_huron_vidal_meg_methane_replay.py -v
 
       - name: Verify Maven retry boundaries on the minimum supported Python
-        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_maven_resolution_retry.py -v
+        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_maven_resolution_retry.py -v
 
       - name: Verify release version gate on the minimum supported Python
-        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_release_version_gate.py -v
+        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_release_version_gate.py -v
 
       - name: Verify structure-H experimental fitting qualification on the minimum supported Python
-        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_fit_structure_h_dissociation.py -v
+        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_fit_structure_h_dissociation.py -v
 
   setup-tests-windows:
     name: Setup profile tests (Windows)
@@ -339,13 +339,13 @@ jobs:
         run: uv sync --project devtools --locked --group test
 
       - name: Test setup profiles and task roots
-        run: uv run --project devtools --locked --group test python -m pytest -q -m ci devtools/test_setup_profiles.py devtools/test_new_task.py devtools/test_task_corpus.py
+        run: uv run --project devtools --locked --group test python -m pytest -q -m ci devtools/tests/test_setup_profiles.py devtools/tests/test_new_task.py devtools/tests/test_task_corpus.py
 
       - name: Test Windows plugin staging and installer cleanup
-        run: uv run --project devtools --locked --group test python -m pytest -q -m ci devtools/test_build_agent_plugin.py -k "windows_staging or windows_core_staging or windows_project_package_discovery or windows_core_toolkit_target"
+        run: uv run --project devtools --locked --group test python -m pytest -q -m ci devtools/tests/test_build_agent_plugin.py -k "windows_staging or windows_core_staging or windows_project_package_discovery or windows_core_toolkit_target"
 
       - name: Test setup profiles on minimum supported Python (Windows)
-        run: uv run --python 3.11 --project devtools --locked --group test python -m pytest -q -m ci devtools/test_setup_profiles.py devtools/test_new_task.py devtools/test_task_corpus.py
+        run: uv run --python 3.11 --project devtools --locked --group test python -m pytest -q -m ci devtools/tests/test_setup_profiles.py devtools/tests/test_new_task.py devtools/tests/test_task_corpus.py
 
       - name: Test setup profiles with Python 3.12 (Windows)
-        run: uv run --python 3.12 --project devtools --locked --group test python -m pytest -q -m ci devtools/test_setup_profiles.py devtools/test_new_task.py devtools/test_task_corpus.py
+        run: uv run --python 3.12 --project devtools --locked --group test python -m pytest -q -m ci devtools/tests/test_setup_profiles.py devtools/tests/test_new_task.py devtools/tests/test_task_corpus.py

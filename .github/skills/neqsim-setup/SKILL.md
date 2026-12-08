@@ -1,7 +1,7 @@
 ---
 name: neqsim-setup
 description: "Configure and verify the NeqSim task environment: shared base folder, task/document roots, Word report template, and health of Java, the NeqSim JAR, the MCP server and the neqsim CLI. USE WHEN: a user runs /neqsim-setup, asks to set or show the task/document folder, work path or report template, asks 'is my NeqSim setup working', does first-time setup after installing the plugin, or @solve-task cannot resolve a task root. Settings live in <user-home>/.neqsim/task_defaults.json."
-last_verified: "2026-12-07"
+last_verified: "2026-12-08"
 ---
 
 # NeqSim setup (`/neqsim-setup`)
@@ -12,7 +12,11 @@ last_verified: "2026-12-07"
   document root, report template, and `neqsim doctor` results without changing
   setup.
 - `/neqsim-setup --check --verbose` does the same with
-  `neqsim doctor --verbose`. `--verbose` alone adds diagnostic detail to the
+  `neqsim doctor --verbose`, including versions of detected NeqSim plugin
+  snapshots grouped by plugin and installed environment, with a read-only
+  comparison with Marketplace metadata when reachable.
+  An unavailable comparison is reported explicitly; it does not imply the
+  installed plugin is current. `--verbose` alone adds diagnostic detail to the
   normal interactive setup.
 
 For `--check`, run the CLI discovery in section 0, the four `--show-*`
@@ -34,15 +38,14 @@ Use the host shell's native path syntax when entering a filesystem path in a
 command.
 
 An installed setup profile may supply task and document roots; otherwise new
-tasks use the checkout's `task_solve/` folder or the installed toolkit's
-`<user-home>/neqsim_tasks` folder, and the document root is unset. Always show the
-resolved paths rather than assuming them. Explicit paths, per-folder
+tasks go to `<user-home>/neqsim-agentic-ai/tasks` and the document root is
+`<user-home>/neqsim-agentic-ai/docs` (both under the unsaved default base
+folder), in a source checkout as well as in a plugin or pip install. Always
+show the resolved paths rather than assuming them. Explicit paths, per-folder
 environment variables and saved settings take precedence over a profile.
 Profile-provided paths must be absolute; on Windows, use a drive-qualified path
 or a UNC share rather than a root-relative or drive-relative path.
 Resetting a saved setting restores the applicable profile or default behavior.
-
-In descriptive prose, `<user-home>` means the current user's home directory.
 
 ## 0. Find the CLI
 
@@ -180,7 +183,30 @@ Report skipped entries, errors and both locations for incomplete moves. An
 existing destination entry is kept in place. Reconfiguration can finish even
 if the user leaves all files at their old locations.
 
-## 2. Verify
+## 2. Configure Java only with consent
+
+The SessionStart hook and `neqsim doctor` use the shared standalone-JDK
+discovery. It validates that `bin/java` and `bin/javac` both run and report the
+same Java 21+ version. It searches supported vendor installation metadata and
+standard install locations, including Windows registry entries, but never uses
+the VS Code Java extension's bundled runtime.
+
+When `JAVA_HOME` is unset, run `neqsim java` to list every validated candidate
+and its discovery source. Show the selected JDK and why it was chosen, then ask
+before saving anything. Only after an explicit yes, run
+`neqsim java --set-user-home "<selected JDK home>"`. This writes only the
+current user's JAVA_HOME (Windows user environment registry or the active
+login-shell profile); it never changes PATH or machine-level configuration.
+The command refuses to overwrite an existing process or user-level value.
+After a successful save, tell the user to fully restart VS Code/Copilot because
+a SessionStart child cannot change the parent process environment.
+
+If no suitable JDK is found, say so and provide installation or user-supplied
+path guidance. If JAVA_HOME already exists but is invalid, report it and do not
+offer a replacement command until the user corrects or unsets that value.
+`--check` remains read-only and must not run the configure command.
+
+## 3. Verify
 
 Run `neqsim doctor` and relay the result. It detects its own mode:
 
@@ -200,16 +226,17 @@ Typical fixes:
 
 | Symptom | Fix |
 |---|---|
-| Java < 21 | install a JDK 21+ first on PATH (`winget install EclipseAdoptium.Temurin.21.JDK`); NeqSim itself runs on 8+ but the MCP server needs 21 |
+| No standalone JDK 21+ | install a JDK 21+ (`winget install EclipseAdoptium.Temurin.21.JDK`) or unpack a JDK into the user profile; NeqSim itself runs on 8+ but the MCP server needs a working JDK 21+ |
+| `JAVA_HOME` is invalid | correct or remove the existing setting yourself; setup and startup discovery never replace an existing value |
 | MCP output shows *Could not find or load main class `${PLUGIN_ROOT}`.servers.NeqsimMcpLauncher.java*, exit code 1 | expected: VS Code does not expand `${PLUGIN_ROOT}` in an Agent Plugins `mcp.json` (microsoft/vscode#336882), so the plugin's own `neqsim` server entry always errors. Do **not** blame Java and do not edit the plugin's `mcp.json`. The working entry is an absolute one in the **VS Code user** `mcp.json` (`%APPDATA%\Code\User\mcp.json`), which the SessionStart hook writes; if it is missing the hook never ran — see §0. Manual equivalent: `"servers": { "neqsim": { "type": "stdio", "command": "java", "args": ["<plugin folder>/servers/NeqsimMcpLauncher.java"] } }`, then open a new chat |
-| *Registered server java* FAIL, or no `neqsim_*` tools and `<user-home>/.neqsim/mcp-server/` missing | the `neqsim` entry in the VS Code user `mcp.json` runs a Java below 21 (typically Java 8 first on PATH shadowing a newer JDK): the launcher is source-launched and dies with *Could not find or load main class* before it can complain. Re-run the plugin install script (it pins the newest JDK 21+ into the entry) or set `NEQSIM_MCP_JAVA` and start a new chat (the session hook re-pins). Prove the fix without VS Code: `"<jdk21+>/bin/java" "<plugin>/servers/NeqsimMcpLauncher.java" --prefetch` (exit 0 = OK). MCP tools bind at chat-session start: after any fix open a **new chat** or Reload Window |
+| *Registered server java* FAIL, or no `neqsim_*` tools and `<user-home>/.neqsim/mcp-server/` missing | the server may use an old Java or a runtime without a compiler on PATH. The hook pins a validated JDK in the legacy user entry; when that registration is skipped (VS Code 1.141+ or `NEQSIM_SKIP_USER_MCP`), merge the server entry printed by the hook into the VS Code user `mcp.json`, using its absolute JDK executable and launcher path. `JAVA_HOME` alone does not change PATH. Run `neqsim java` for a full search if startup discovery times out. Prove the fix without VS Code: `"<jdk21+>/bin/java" "<plugin>/servers/NeqsimMcpLauncher.java" --prefetch` (exit 0 = OK). MCP tools bind at chat-session start: after any fix open a **new chat** or Reload Window |
 | no packaged JAR | `<python-executable> -m pip install neqsim` or set `NEQSIM_JAR` |
 | `NeqSimSourceMismatchError` from `neqsim_init` | For multiple distinct NeqSim JARs, keep one provider. For a missing class, wrong source or changed JAR, check the classpath and start a fresh kernel with `neqsim_init` first. For an unknown source, use a class loader that exposes a local file or JAR resource. The [Jupyter guide](../../../docs/development/jupyter_development_workflow.md#the-namespace-object) explains the paths and when a startup digest is available. |
 | `NeqSimStaleClassesError` from `neqsim_init` | `target/classes` (or the JAR) was rebuilt after the running JVM started, so it still runs the old classes. Restart Python/the kernel, or call `neqsim_init(recompile=True)` in a notebook |
 | `neqsim` on PATH comes from another interpreter | copy the absolute interpreter command printed by doctor (PowerShell on Windows) |
 | task root not writable | choose another folder with `--set-task-root` or `--set-base-folder` |
 
-## 3. Confirm
+## 4. Confirm
 
 Finish with a three-line summary: base folder, task root, document root, report
 template (or "built-in"), and the

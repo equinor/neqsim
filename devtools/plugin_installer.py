@@ -32,10 +32,11 @@ The launcher runs in Java source-launch mode and therefore needs a JDK 21+. A
 Java 8 first on PATH (Oracle javapath, an old Software Center install) makes
 ``java NeqsimMcpLauncher.java`` fail before the launcher's own version check can
 run, so the MCP server silently never starts and no ``neqsim_*`` tools appear.
-The hook therefore resolves a JDK 21+ itself (NEQSIM_MCP_JAVA, JAVA_HOME, PATH,
-then the usual JDK install folders), warns in chat when none exists, and pins
-the absolute java path into the ``neqsim`` server entry of the VS Code user
-mcp.json whenever that entry would otherwise run an unusable ``java``.
+The hook uses the shared standalone-JDK locator (NEQSIM_MCP_JAVA, JAVA_HOME,
+PATH, supported install locations and Windows registry); bundled IDE runtimes
+are excluded. It warns in chat when no suitable JDK exists, offers an explicit
+user-consented JAVA_HOME configuration when one is found, and pins the
+validated absolute java path into the VS Code user mcp.json when required.
 """
 
 import hashlib
@@ -45,6 +46,7 @@ import os
 import re
 import shlex
 import shutil
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -136,7 +138,7 @@ def mcp_needs_prefetch():
     return time.time() * 1000 - checked_ms > MCP_REFRESH_S * 1000
 
 
-def java_major(java):
+def java_major(java, timeout=20):
     """Major version of the JDK that owns ``java`` (8, 21, ...), or None.
 
     Reads ``<jdk>/release`` beside ``bin/`` first (no process start), then falls
@@ -167,7 +169,7 @@ def java_major(java):
             [str(java), "-version"],
             capture_output=True,
             text=True,
-            timeout=20,
+            timeout=timeout,
             creationflags=NO_WINDOW,
         )
         m = re.search(r'version "([^"]+)"', (r.stderr or "") + (r.stdout or ""))
@@ -178,226 +180,84 @@ def java_major(java):
     return None
 
 
-def java_install_roots():
-    """Folders whose children are JDK homes on this OS (best effort, no admin)."""
-    home = Path.home()
-    if os.name == "nt":
-        bases = [
-            os.environ.get("ProgramFiles"),
-            os.environ.get("ProgramFiles(x86)"),
-            os.environ.get("ProgramW6432"),
-            str(
-                Path(os.environ.get("LOCALAPPDATA", str(home / "AppData" / "Local")))
-                / "Programs"
-            ),
-        ]
-        vendors = [
-            "Eclipse Adoptium",
-            "Eclipse Foundation",
-            "Java",
-            "Microsoft",
-            "Zulu",
-            "Amazon Corretto",
-            "BellSoft",
-            "OpenJDK",
-            "RedHat",
-            "Semeru",
-            "SapMachine",
-        ]
-        roots = [Path(b) / v for b in bases if b for v in vendors]
-        roots += [
-            home / ".jdks",
-            home / "scoop" / "apps",
-            home / "graalvm",
-            home,
-            Path("C:/tools"),
-            Path("C:/appl"),
-        ]
-    elif sys.platform == "darwin":
-        roots = [
-            Path("/Library/Java/JavaVirtualMachines"),
-            home / "Library" / "Java" / "JavaVirtualMachines",
-            Path("/opt/homebrew/opt"),
-            Path("/usr/local/opt"),
-            home / ".sdkman" / "candidates" / "java",
-            home / ".jdks",
-            home / "graalvm",
-            home,
-        ]
-    else:
-        roots = [
-            Path("/usr/lib/jvm"),
-            Path("/usr/java"),
-            Path("/opt"),
-            Path("/opt/java"),
-            home / ".sdkman" / "candidates" / "java",
-            home / ".jdks",
-            home / "graalvm",
-            home,
-        ]
-    return roots
-
-
 def explicit_java_candidates():
-    """Java executables the user chose: NEQSIM_MCP_JAVA, JAVA_HOME, then PATH."""
+    """Java homes the user chose: NEQSIM_MCP_JAVA, then JAVA_HOME."""
     explicit = os.environ.get("NEQSIM_MCP_JAVA")
     if explicit:
-        p = Path(explicit)
-        yield p / "bin" / JAVA_EXE if p.is_dir() else p
+        p = Path(explicit).resolve()
+        yield p if p.is_dir() else p.parent.parent
     jhome = os.environ.get("JAVA_HOME")
     if jhome:
-        yield Path(jhome) / "bin" / JAVA_EXE
-    from shutil import which
-
-    on_path = which("java")
-    if on_path:
-        yield Path(on_path)
+        yield Path(jhome)
 
 
-def vscode_java_candidates():
-    """JREs bundled with the VS Code Java extension.
+def _shared_java_locator():
+    """Import the shared JDK discovery module bundled beside this installer."""
+    import java_locator
 
-    On a managed machine this is often the only JDK 21+ present, and it is never
-    on PATH.
-    """
-    home = Path.home()
-    for editor in (".vscode", ".vscode-insiders", ".vscode-server"):
-        ext = home / editor / "extensions"
-        if not ext.is_dir():
-            continue
-        try:
-            for pack in sorted(ext.glob("redhat.java-*"), reverse=True):
-                for jre in sorted((pack / "jre").glob("*"), reverse=True):
-                    cand = jre / "bin" / JAVA_EXE
-                    if cand.is_file():
-                        yield cand
-        except OSError:
-            continue
+    return java_locator
 
 
-def installed_java_candidates():
-    """Java executables under the usual JDK install folders (newest folder name first)."""
-    for root in java_install_roots():
-        try:
-            children = sorted(root.iterdir(), reverse=True) if root.is_dir() else []
-        except OSError:
-            continue
-        for child in children:
-            name = child.name.lower()
-            if root == Path.home() and not any(
-                k in name for k in ("jdk", "temurin", "graalvm", "zulu", "corretto")
-            ):
-                continue
-            for cand in (
-                child / "bin" / JAVA_EXE,
-                child / "Contents" / "Home" / "bin" / JAVA_EXE,
-                child / "current" / "bin" / JAVA_EXE,
-                child
-                / "libexec"
-                / "openjdk.jdk"
-                / "Contents"
-                / "Home"
-                / "bin"
-                / JAVA_EXE,
-            ):
-                if cand.is_file():
-                    yield cand
-                    break
-    for cand in vscode_java_candidates():
-        yield cand
-    for cand in registry_java_candidates():
-        yield cand
-
-
-def registry_java_candidates():
-    """JDK homes that vendor MSI installers record in the Windows registry.
-
-    Catches a JDK installed outside the usual folders when neither PATH nor
-    JAVA_HOME points at it.
-    """
-    if os.name != "nt":
-        return
-    try:
-        import winreg
-    except ImportError:
-        return
-    sep = chr(92)  # backslash, kept out of this template's escaping
-    vendors = (
-        ("JavaSoft", "JDK"),
-        ("Eclipse Adoptium", "JDK"),
-        ("Eclipse Foundation", "JDK"),
-        ("Microsoft", "JDK"),
-        ("Azul Systems", "Zulu"),
-        ("Amazon Corretto", "JDK"),
-        ("BellSoft", "Liberica"),
-    )
-
-    def walk(hive, key, depth):
-        try:
-            handle = winreg.OpenKey(hive, key)
-        except OSError:
-            return
-        with handle:
-            for value in ("JavaHome", "Path", "InstallationPath"):
-                try:
-                    home, _kind = winreg.QueryValueEx(handle, value)
-                except OSError:
-                    continue
-                if home:
-                    yield Path(str(home)) / "bin" / JAVA_EXE
-            if depth <= 0:
-                return
-            index = 0
-            while True:
-                try:
-                    sub = winreg.EnumKey(handle, index)
-                except OSError:
-                    break
-                index += 1
-                yield from walk(hive, key + sep + sub, depth - 1)
-
-    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
-        for vendor, product in vendors:
-            yield from walk(hive, sep.join(("SOFTWARE", vendor, product)), 3)
-
-
-def find_mcp_java():
+def find_mcp_java(installs=None, deadline=None):
     """Best JDK for the MCP launcher.
 
     Returns ``(java, major, path_java, path_major)``: the first explicit candidate
-    (NEQSIM_MCP_JAVA, JAVA_HOME, PATH) with major >= MCP_MIN_JAVA, else the highest
-    version among installed JDKs; plus what a bare ``java`` on PATH resolves to
-    (None when there is none). ``java`` is None when no usable JDK exists.
+    (NEQSIM_MCP_JAVA, JAVA_HOME, PATH) that passes shared standalone-JDK
+    validation, else the highest version among discovered JDKs; plus what a bare
+    ``java`` on PATH resolves to (None when there is none).
+
+    @param installs optional previously discovered JDK list
+    @return selected java executable, its major, PATH java, and PATH major
     """
     from shutil import which
 
+    locator = _shared_java_locator()
     path_java = which("java")
-    path_major = java_major(path_java) if path_java else None
-    seen = set()
-
-    def usable(cand):
-        try:
-            key = str(cand.resolve())
-        except OSError:
-            key = str(cand)
-        if key in seen or not cand.is_file():
-            return None
-        seen.add(key)
-        major = java_major(cand)
-        return major if major is not None and major >= MCP_MIN_JAVA else None
-
-    for cand in explicit_java_candidates():
-        major = usable(cand)
-        if major:
-            return str(cand), major, path_java, path_major
-    best = None
-    for cand in installed_java_candidates():
-        major = usable(cand)
-        if major and (best is None or major > best[1]):
-            best = (str(cand), major)
-    if best is None:
+    candidates = (
+        installs
+        if installs is not None
+        else locator.find_jdk_installs(min_major=MCP_MIN_JAVA, deadline=deadline)
+    )
+    path_home = Path(path_java).resolve().parent.parent if path_java else None
+    path_install = next(
+        (
+            item
+            for item in candidates
+            if item.source == "PATH"
+            or (path_home and Path(item.home).resolve() == path_home)
+        ),
+        None,
+    )
+    remaining = (
+        20 if deadline is None else min(1.0, max(0.0, deadline - time.monotonic()))
+    )
+    path_major = (
+        java_major(path_java, timeout=remaining) if path_java and remaining > 0 else None
+    )
+    if path_major is not None and path_major >= MCP_MIN_JAVA and (
+        path_install is None or path_major != path_install.major
+    ):
+        path_major = None
+    for home in explicit_java_candidates():
+        install = next(
+            (item for item in candidates if Path(item.home).resolve() == home.resolve()),
+            None,
+        )
+        if install is not None:
+            java = Path(install.home) / "bin" / JAVA_EXE
+            return str(java), install.major, path_java, path_major
+    if path_install is not None:
+        return (
+            str(Path(path_install.home) / "bin" / JAVA_EXE),
+            path_install.major,
+            path_java,
+            path_major,
+        )
+    if not candidates:
         return None, None, path_java, path_major
-    return best[0], best[1], path_java, path_major
+    install = candidates[0]
+    java = Path(install.home) / "bin" / JAVA_EXE
+    return str(java), install.major, path_java, path_major
 
 
 def vscode_user_mcp_files():
@@ -488,7 +348,7 @@ def vscode_expands_plugin_root():
     return version is not None and version >= (1, 141)
 
 
-def ensure_mcp_entry(java, path_major):
+def ensure_mcp_entry(java, path_major, deadline=None):
     """Register / repair the plugin's ``neqsim`` server in the VS Code user mcp.json.
 
     VS Code (1.138, microsoft/vscode#336882) does not expand ``${PLUGIN_ROOT}`` in an
@@ -547,11 +407,21 @@ def ensure_mcp_entry(java, path_major):
                 and os.sep not in cmd
                 and "/" not in cmd
             )
-            usable = (
-                path_ok
-                if bare
-                else (Path(cmd).is_file() and (java_major(cmd) or 0) >= MCP_MIN_JAVA)
-            )
+            if bare:
+                usable = path_ok
+            elif Path(cmd).resolve() == Path(java).resolve():
+                usable = True
+            else:
+                cmd_home = Path(cmd).resolve().parent.parent
+                install = _shared_java_locator().inspect_jdk(
+                    cmd_home, min_major=MCP_MIN_JAVA, deadline=deadline
+                )
+                usable = (
+                    install is not None
+                    and Path(cmd).is_file()
+                    and Path(cmd).resolve()
+                    == (Path(install.home) / "bin" / JAVA_EXE).resolve()
+                )
             if not usable and Path(cmd) != Path(java):
                 entry["command"] = java
                 changed = True
@@ -580,11 +450,22 @@ def prefetch_mcp():
     server setup (None when nothing needs the user's attention), independent of
     whether a prefetch ran.
     """
-    java, major, path_java, path_major = find_mcp_java()
+    deadline = time.monotonic() + 10
+    installs = _shared_java_locator().find_jdk_installs(
+        min_major=MCP_MIN_JAVA, deadline=deadline
+    )
+    java, major, path_java, path_major = find_mcp_java(
+        installs=installs, deadline=deadline
+    )
     note = None
     if java is None:
         found = (
-            "java on PATH is Java {} at {}".format(path_major, path_java)
+            "java on PATH is {} at {}".format(
+                "Java {}".format(path_major)
+                if path_major is not None
+                else "not a validated JDK",
+                path_java,
+            )
             if path_java
             else "no java on PATH or JAVA_HOME"
         )
@@ -594,10 +475,20 @@ def prefetch_mcp():
             "or AccessIT; portable: unzip a Temurin JDK and set NEQSIM_MCP_JAVA to its folder), then "
             "start a new chat."
         ).format(MCP_MIN_JAVA, found, MCP_MIN_JAVA)
+        if time.monotonic() >= deadline:
+            note += (
+                " JDK discovery reached its startup time limit;"
+                " run `neqsim java` for a full search."
+            )
     else:
-        created, patched = ensure_mcp_entry(java, path_major)
+        created, patched = ensure_mcp_entry(java, path_major, deadline=deadline)
         shadow = (
-            "java on PATH is Java {} ({})".format(path_major, path_java)
+            "java on PATH is {} ({})".format(
+                "Java {}".format(path_major)
+                if path_major is not None
+                else "not a validated JDK",
+                path_java,
+            )
             if path_java
             else "no java on PATH"
         )
@@ -616,12 +507,52 @@ def prefetch_mcp():
                 "NeqSim MCP server: {}, so the 'neqsim' server in {} was pinned to the JDK {} at "
                 "{}. Start a new chat (or Developer: Reload Window) for the neqsim_* tools to appear."
             ).format(shadow, ", ".join(patched), major, java)
+        elif (
+            path_major is None or path_major < MCP_MIN_JAVA
+        ) and vscode_expands_plugin_root():
+            entry = {
+                "servers": {
+                    "neqsim-standalone": {
+                        "type": "stdio",
+                        "command": java,
+                        "args": [str(root / "servers" / "NeqsimMcpLauncher.java")],
+                    }
+                }
+            }
+            note = (
+                "NeqSim MCP server: {}; the plugin's bare java cannot use the selected JDK. "
+                "Add this server to your VS Code user mcp.json (merge it with existing servers), "
+                "then start a new chat: {}"
+            ).format(shadow, json.dumps(entry))
         elif path_major is None or path_major < MCP_MIN_JAVA:
             note = (
                 "NeqSim MCP server: {}; a JDK {} exists at {}. If the neqsim_* tools are missing, "
-                "set the 'neqsim' server's command in the VS Code user mcp.json to that java (or run the "
-                "plugin install script / set JAVA_HOME) and start a new chat."
+                "start a new chat."
             ).format(shadow, major, java)
+    java_home = os.environ.get("JAVA_HOME", "").strip()
+    if not java_home and installs:
+        candidate_text = "; ".join(
+            "Java {} at {} [{}]".format(item.major, item.home, item.source)
+            for item in installs
+        )
+        selected_home = str(Path(java).parent.parent) if java else installs[0].home
+        offer = (
+            "JAVA_HOME is unset. Standalone JDK candidates: {}. Selected for NeqSim MCP: "
+            "{}. No environment setting was changed. If you want JAVA_HOME saved, ask "
+            "/neqsim-setup; it will ask for your confirmation before running "
+            "`neqsim java --set-user-home \"{}\"`. Fully restart VS Code/Copilot after saving."
+        ).format(candidate_text, selected_home, selected_home)
+        note = (note + " " if note else "") + offer
+    elif java_home and time.monotonic() < deadline and not any(
+        os.path.normcase(os.path.abspath(java_home))
+        == os.path.normcase(os.path.abspath(item.home))
+        for item in installs
+    ):
+        warning = (
+            "JAVA_HOME is set to {}, but it is not a validated standalone JDK {}+; "
+            "the existing value was not changed."
+        ).format(java_home, MCP_MIN_JAVA)
+        note = (note + " " if note else "") + warning
     try:
         state.mkdir(parents=True, exist_ok=True)
         with open(str(mcp_log), "a", encoding="utf-8") as out:
@@ -1121,24 +1052,97 @@ def skill_package_map(plugin_root=None):
     return skills
 
 
+def skill_runtime_map(plugin_root=None):
+    """Load each skill's packages and transitive mandatory requirements."""
+    if plugin_root is None:
+        plugin_root = root
+    expected_packages = skill_package_map(plugin_root)
+    runtime_file = Path(plugin_root) / "skill-runtime-checks.json"
+    try:
+        data = json.loads(runtime_file.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {
+            name: {
+                "packages": packages,
+                "requirements": [],
+                "required_skills": [],
+                "missing_skills": [],
+            }
+            for name, packages in expected_packages.items()
+        }
+    skills = data["skills"]
+    if data["schema_version"] != 2 or not isinstance(skills, dict):
+        raise ValueError("invalid skill runtime-check manifest")
+    if set(skills) != set(expected_packages):
+        raise ValueError("skill runtime-check manifest does not match bundled skills")
+    checks = {}
+    for name, entry in skills.items():
+        if not isinstance(entry, dict):
+            raise ValueError("skill runtime-check entry must be an object")
+        packages = entry["packages"]
+        requirements = entry["requirements"]
+        required_skills = entry["required_skills"]
+        missing_skills = entry["missing_skills"]
+        if (
+            not isinstance(packages, list)
+            or not all(isinstance(item, str) for item in packages)
+            or not isinstance(requirements, list)
+            or not all(isinstance(item, str) for item in requirements)
+            or not isinstance(required_skills, list)
+            or not all(isinstance(item, str) for item in required_skills)
+            or not isinstance(missing_skills, list)
+            or not all(isinstance(item, str) for item in missing_skills)
+        ):
+            raise ValueError("skill runtime-check fields must be lists of strings")
+        checks[name] = {
+            "packages": packages,
+            "requirements": requirements,
+            "required_skills": required_skills,
+            "missing_skills": missing_skills,
+        }
+    return checks
+
+
+def canonical_python(python):
+    """Return a case-normalized absolute interpreter path for identity comparisons."""
+    return os.path.normcase(os.path.abspath(python))
+
+
+def requirement_distribution_keys(requirements):
+    """Return normalized distribution names for valid requirement specifications."""
+    keys = set()
+    for spec in requirements:
+        match = re.match(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)", spec)
+        if match:
+            keys.add("distribution:" + re.sub(r"[-_.]+", "-", match.group(1)).lower())
+    return keys
+
+
 def write_skill_registry(python, status, failed_packages=()):
     """Atomically publish this plugin's local, interpreter-specific skill status."""
     failed = set(failed_packages)
     entries = {}
-    for name, packages in skill_package_map().items():
+    for name, checks in skill_runtime_map().items():
+        packages = checks["packages"]
+        requirements = checks["requirements"]
         entry_status = status
         if status == "ready" and (
             failed.intersection(packages)
+            or failed.intersection(requirement_distribution_keys(requirements))
+            or checks["missing_skills"]
             or (not packages and failed.intersection(VERIFY_IMPORTS))
         ):
             entry_status = "failed"
         entries[name] = {
-            "interpreter": os.path.abspath(python) if python else None,
+            "interpreter": canonical_python(python) if python else None,
             "status": entry_status,
             "packages": packages,
+            "requirements": requirements,
+            "required_skills": checks["required_skills"],
+            "missing_skills": checks["missing_skills"],
         }
     data = {
-        "schema_version": 1,
+        "schema_version": 2,
         "plugin": plugin_name,
         "version": version,
         "plugin_root": str(root.absolute()),
@@ -1168,24 +1172,98 @@ def worker_is_active(path):
         return False
 
 
+def current_worker_token():
+    """Return the token currently recorded in this plugin's worker lock."""
+    try:
+        contents = lock.read_text(encoding="utf-8").split()
+    except (OSError, ValueError):
+        return None
+    return contents[0] if contents else None
+
+
+def owns_worker_lock(token):
+    """Whether this worker still owns the readiness lock."""
+    return bool(token and current_worker_token() == token)
+
+
+def set_worker_lock_phase(token, phase):
+    """Update the lock phase only while the caller still owns it."""
+    if not owns_worker_lock(token):
+        return False
+    lock.write_text("{} {}".format(token, phase), encoding="utf-8")
+    return True
+
+
+def release_worker_lock(token):
+    """Remove the readiness lock only if it still belongs to this worker."""
+    if owns_worker_lock(token):
+        try:
+            lock.unlink()
+        except FileNotFoundError:
+            pass
+
+
+def worker_token_from_args():
+    """Read the explicit lock token passed to a detached worker."""
+    try:
+        index = sys.argv.index("--lock-token")
+        return sys.argv[index + 1]
+    except (ValueError, IndexError):
+        return None
+
+
+def claim_worker_lock(phase):
+    """Atomically claim the readiness lock, reclaiming an expired worker record."""
+    state.mkdir(parents=True, exist_ok=True)
+    while True:
+        token = secrets.token_hex(16)
+        try:
+            fd = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            if worker_is_active(lock):
+                return None
+            try:
+                lock.unlink()
+            except FileNotFoundError:
+                continue
+            except OSError:
+                return None
+            continue
+        try:
+            os.write(fd, "{} {}".format(token, phase).encode("ascii"))
+        except OSError:
+            try:
+                lock.unlink()
+            except OSError:
+                pass
+            raise
+        finally:
+            os.close(fd)
+        return token
+
+
 def registry_matches(python):
     """Whether a completed registry reflects this plugin and interpreter."""
     try:
         data = json.loads(registry.read_text(encoding="utf-8"))
         skills = data["skills"]
-        expected_packages = skill_package_map()
+        expected_checks = skill_runtime_map()
         return (
             isinstance(skills, dict)
-            and data["schema_version"] == 1
+            and data["schema_version"] == 2
             and data["version"] == version
             and data["plugin"] == plugin_name
             and data["plugin_root"] == str(root.absolute())
             and data["status"] == "ready"
-            and set(skills) == set(expected_packages)
+            and set(skills) == set(expected_checks)
             and all(
-                entry["interpreter"] == os.path.abspath(python)
+                entry["interpreter"] == canonical_python(python)
                 and entry["status"] in ("ready", "failed")
-                and entry["packages"] == expected_packages[name]
+                and entry["packages"] == expected_checks[name]["packages"]
+                and entry["requirements"] == expected_checks[name]["requirements"]
+                and entry["required_skills"]
+                == expected_checks[name]["required_skills"]
+                and entry["missing_skills"] == expected_checks[name]["missing_skills"]
                 for name, entry in skills.items()
             )
         )
@@ -1244,19 +1322,35 @@ def lookup_skill_python(query):
         python = entry["interpreter"]
         plugin_root = Path(data["plugin_root"])
         manifest = json.loads((plugin_root / "plugin.json").read_text(encoding="utf-8"))
-        packages = skill_package_map(plugin_root)
+        runtime_checks = skill_runtime_map(plugin_root)
         worker_lock = path.parent / "install.lock"
         busy = worker_is_active(worker_lock)
+        selected_python = os.environ.get("NEQSIM_PYTHON")
         valid = (
-            data["schema_version"] == 1
+            data["schema_version"] == 2
             and manifest["name"] == owner
             and manifest["version"] == data["version"]
+            and (
+                owner != plugin_name
+                or (
+                    data["plugin_root"] == str(root.absolute())
+                    and data["version"] == version
+                )
+            )
             and not busy
             and not worker_is_active(path.parent.parent / "pip.lock")
             and entry["status"] == "ready"
             and python
-            and name in packages
-            and entry["packages"] == packages[name]
+            and name in runtime_checks
+            and entry["packages"] == runtime_checks[name]["packages"]
+            and entry["requirements"] == runtime_checks[name]["requirements"]
+            and entry["required_skills"] == runtime_checks[name]["required_skills"]
+            and entry["missing_skills"] == runtime_checks[name]["missing_skills"]
+            and not runtime_checks[name]["missing_skills"]
+            and (
+                not selected_python
+                or canonical_python(python) == canonical_python(selected_python)
+            )
             and Path(python).is_file()
             and os.access(python, os.X_OK)
         )
@@ -1280,28 +1374,35 @@ def lookup_skill_python(query):
 
 
 def import_check(python, out):
-    """Import every bundled skill package, plus any name in VERIFY_IMPORTS, once and
-    log the ones that fail.
+    """Verify skill imports and mandatory distribution requirements, logging failures.
 
     VERIFY_IMPORTS covers a plugin (the core one) that ships no skill packages but
     still pip-installs a real Python API, such as ``neqsim``, so the same after-
     install confirmation applies to it.
 
     This is the line /neqsim-setup reads to tell a healthy plugin install from one
-    whose live dependencies are missing: ``IMPORT_OK=<n> IMPORT_FAILED=<m>`` followed
-    by one ``FAILED <package> (<error>)`` line per broken import.
+    whose packages or mandatory dependencies are missing:
+    ``IMPORT_OK=<n> IMPORT_FAILED=<m>`` followed by one ``FAILED`` line per failure.
     """
-    # Include current shipped packages even when Windows is using staged sources.
-    current = {
-        package for packages in skill_package_map().values() for package in packages
-    }
-    pkgs = sorted(set(skill_packages()) | current | set(VERIFY_IMPORTS))
-    if not pkgs:
+    checks = skill_runtime_map()
+    packages = set(VERIFY_IMPORTS)
+    requirements = set()
+    missing_skills = set()
+    for entry in checks.values():
+        packages.update(entry["packages"])
+        requirements.update(entry["requirements"])
+        missing_skills.update(entry["missing_skills"])
+    imports = sorted(packages | set(skill_packages()))
+    requirements = sorted(requirements, key=str.lower)
+    if not imports and not requirements and not missing_skills:
         return True, set()
     code = (
-        "import importlib, sys\n"
+        "import importlib, json, platform, sys\n"
+        "packages = json.loads(sys.argv[1])\n"
+        "requirements = json.loads(sys.argv[2])\n"
+        "missing_skills = json.loads(sys.argv[3])\n"
         "bad = []\n"
-        "for name in sys.argv[1:]:\n"
+        "for name in packages:\n"
         "    try:\n"
         "        if name == 'neqsim':\n"
         "            from java_locator import ensure_java_home\n"
@@ -1309,19 +1410,56 @@ def import_check(python, out):
         "        importlib.import_module(name)\n"
         "    except Exception as exc:\n"
         "        bad.append('%s (%s: %s)' % (name, type(exc).__name__, exc))\n"
-        "print('IMPORT_OK=%d IMPORT_FAILED=%d' % (len(sys.argv) - 1 - len(bad), len(bad)))\n"
+        "if requirements:\n"
+        "    try:\n"
+        "        from pip._vendor.packaging.requirements import Requirement\n"
+        "    except ImportError:\n"
+        "        from packaging.requirements import Requirement\n"
+        "    from importlib import metadata\n"
+        "    checked = 0\n"
+        "    for spec in requirements:\n"
+        "        req = Requirement(spec)\n"
+        "        if req.marker and not req.marker.evaluate():\n"
+        "            continue\n"
+        "        checked += 1\n"
+        "        if req.name.lower() == 'python':\n"
+        "            installed = platform.python_version()\n"
+        "        else:\n"
+        "            try:\n"
+        "                installed = metadata.distribution(req.name).version\n"
+        "            except metadata.PackageNotFoundError:\n"
+        "                installed = None\n"
+        "        if installed is None or (req.specifier and not req.specifier.contains(installed, prereleases=True)):\n"
+        "            name = __import__('re').sub(r'[-_.]+', '-', req.name).lower()\n"
+        "            bad.append('distribution:%s (missing or incompatible: %s)' % (name, spec))\n"
+        "else:\n"
+        "    checked = 0\n"
+        "for name in missing_skills:\n"
+        "    bad.append('skill:%s (required skill is not bundled)' % name)\n"
+        "total = len(packages) + checked + len(missing_skills)\n"
+        "print('IMPORT_OK=%d IMPORT_FAILED=%d' % (total - len(bad), len(bad)))\n"
         "for line in bad:\n"
         "    print('  FAILED ' + line)\n"
         "sys.exit(1 if bad else 0)\n"
     )
     out.write(
-        "== {} import check of {} skill packages\n".format(
-            time.strftime("%Y-%m-%d %H:%M:%S"), len(pkgs)
+        "== {} runtime check of {} import packages, {} requirements, and {} unresolved skills\n".format(
+            time.strftime("%Y-%m-%d %H:%M:%S"),
+            len(imports),
+            len(requirements),
+            len(missing_skills),
         )
     )
     out.flush()
     result = subprocess.run(
-        [python, "-c", code] + pkgs,
+        [
+            python,
+            "-c",
+            code,
+            json.dumps(imports),
+            json.dumps(requirements),
+            json.dumps(sorted(missing_skills)),
+        ],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
@@ -1335,7 +1473,8 @@ def import_check(python, out):
         if line.strip().startswith("FAILED ")
     }
     if result.returncode and not failed:
-        failed = set(pkgs)
+        failed = set(imports) | requirement_distribution_keys(requirements)
+        failed.update("skill:" + name for name in missing_skills)
     return result.returncode == 0, failed
 
 
@@ -1389,7 +1528,7 @@ def wait_for_other_installs(timeout_s=900):
             try:
                 fresh = time.time() - other.stat().st_mtime < LOCK_MAX_AGE_S
                 busy = busy or (
-                    fresh and other.read_text(encoding="utf-8").strip() != "check"
+                    fresh and other.read_text(encoding="utf-8").split()[-1] != "check"
                 )
             except OSError:
                 continue
@@ -1398,10 +1537,15 @@ def wait_for_other_installs(timeout_s=900):
         time.sleep(2)
 
 
-def run_install(python):
+def run_install(python, token=None):
     """Foreground worker (called with --run in the detached process)."""
     shared = None
     released = []
+    token = token or current_worker_token()
+    if token is None:
+        token = claim_worker_lock("install")
+    if token is None:
+        return 1
 
     def release():
         if shared is not None and not released:
@@ -1413,32 +1557,29 @@ def run_install(python):
 
     try:
         state.mkdir(parents=True, exist_ok=True)
+        if not owns_worker_lock(token):
+            return 1
         shared = acquire_pip_lock()
     except BaseException:
         # install_packages has not started, so its finally block cannot clean up.
-        try:
-            lock.unlink(missing_ok=True)
-        except OSError:
-            pass
+        release_worker_lock(token)
         raise
     try:
-        return install_packages(python, release)
+        return install_packages(python, release, token)
     finally:
         release()
 
 
-def install_packages(python, release=lambda: None):
+def install_packages(python, release=lambda: None, token=None):
     """Install, then import-check; ``release`` frees the shared pip lock after the pip stage."""
+    token = token or current_worker_token()
     try:
-        return _install_packages(python, release)
+        return _install_packages(python, release, token)
     finally:
-        try:
-            lock.unlink()
-        except FileNotFoundError:
-            pass
+        release_worker_lock(token)
 
 
-def _install_packages(python, release):
+def _install_packages(python, release, token=None):
     state.mkdir(parents=True, exist_ok=True)
     with open(str(log), "a", encoding="utf-8") as out:
         out.write(
@@ -1492,18 +1633,20 @@ def _install_packages(python, release):
             install_internal_requirements(python, out)
         release()
         if ok:
-            try:
-                lock.write_text("check", encoding="utf-8")
-            except OSError:
-                pass
+            if token and not set_worker_lock_phase(token, "check"):
+                out.write("== worker lock ownership lost before runtime checks\n")
+                ok = False
             wait_for_other_installs()
-            ok, failed_packages = import_check(python, out)
+            if ok:
+                ok, failed_packages = import_check(python, out)
         status = "OK" if ok else "FAILED"
         if ok and failed_live:
             status = "OK (skill packages installed; {} live dependencies missing, see above)".format(
                 len(failed_live)
             )
         out.write("== {} {}\n".format(time.strftime("%Y-%m-%d %H:%M:%S"), status))
+    if token and not owns_worker_lock(token):
+        return 1
     write_skill_registry(python, "ready" if installed else "failed", failed_packages)
     if ok:
         stamp.write_text(stamp_text(python), encoding="utf-8")
@@ -1514,39 +1657,66 @@ def _install_packages(python, release):
 
 
 def launch_worker(python, mode):
-    """Release the readiness lock if the detached worker cannot be started."""
-    state.mkdir(parents=True, exist_ok=True)
-    lock.write_text(str(os.getpid()), encoding="utf-8")
+    """Claim the readiness lock and start a worker with its ownership token."""
+    phase = "check" if mode == "--refresh-registry" else "install"
+    if phase == "check" and not stamp_matches(python):
+        return False
+    token = claim_worker_lock(phase)
+    if token is None:
+        return False
     try:
+        write_skill_registry(python, "pending")
         detached(
             [
                 python,
                 str(Path(__file__).resolve().with_name("install_skill_packages.py")),
                 mode,
+                "--lock-token",
+                token,
             ]
         )
-    except OSError:
-        lock.unlink(missing_ok=True)
+    except BaseException:
+        release_worker_lock(token)
         raise
+    return True
 
 
 def spawn_worker(python):
     launch_worker(python, "--run")
 
 
-def refresh_registry(python):
+def refresh_registry(python, token=None):
     """Verify an existing installation without repeating pip installs."""
+    token = token or current_worker_token()
+    if not owns_worker_lock(token):
+        return 1
+    if not stamp_matches(python):
+        try:
+            with open(str(log), "a", encoding="utf-8") as out:
+                out.write(
+                    "== {} registry refresh refused: installation stamp is missing or stale\n".format(
+                        time.strftime("%Y-%m-%d %H:%M:%S")
+                    )
+                )
+        finally:
+            release_worker_lock(token)
+        return 1
     try:
-        lock.write_text("check", encoding="utf-8")
+        if not set_worker_lock_phase(token, "check"):
+            return 1
         wait_for_other_installs()
+        if not owns_worker_lock(token) or not stamp_matches(python):
+            return 1
         with open(str(log), "a", encoding="utf-8") as out:
             ok, failed = import_check(python, out)
+        if not owns_worker_lock(token) or not stamp_matches(python):
+            return 1
         write_skill_registry(python, "ready", failed)
         if not ok:
             stamp.unlink(missing_ok=True)
         return 0 if ok else 1
     finally:
-        lock.unlink(missing_ok=True)
+        release_worker_lock(token)
 
 
 def run_warmups(python):
@@ -1629,15 +1799,21 @@ def main():
         return lookup_skill_python(sys.argv[2])
     python = pick_python()
     if "--run" in sys.argv:
-        if not python:
-            lock.unlink(missing_ok=True)
+        token = worker_token_from_args()
+        if not owns_worker_lock(token):
             return 1
-        return run_install(python)
+        if not python:
+            release_worker_lock(token)
+            return 1
+        return run_install(python, token)
     if "--refresh-registry" in sys.argv:
-        if not python:
-            lock.unlink(missing_ok=True)
+        token = worker_token_from_args()
+        if not owns_worker_lock(token):
             return 1
-        return refresh_registry(python)
+        if not python:
+            release_worker_lock(token)
+            return 1
+        return refresh_registry(python, token)
     mcp_started, java_note = False, None
     if (
         PREFETCH_MCP
@@ -1663,7 +1839,6 @@ def main():
                 )
             )
     elif not stamp_matches(python) and not worker_is_active(lock):
-        write_skill_registry(python, "pending")
         spawn_worker(python)
         mcp_note = (
             " The NeqSim MCP server jar (~90 MB) is downloading alongside; its tools appear "
@@ -1680,7 +1855,6 @@ def main():
         )
     ready = bool(python and stamp_matches(python))
     if ready and not registry_matches(python) and not worker_is_active(lock):
-        write_skill_registry(python, "pending")
         launch_worker(python, "--refresh-registry")
         messages.append(
             "NeqSim plugin '{}': verifying the existing skill installation; see {}.".format(

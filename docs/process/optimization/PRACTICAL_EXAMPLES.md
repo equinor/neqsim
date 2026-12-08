@@ -1081,7 +1081,7 @@ sets and error propagation, and verifies the power limit and mass balance.
 ```bash
 ./mvnw -Dtest=ProcessOptimizationEngineOperatingPointTest,PracticalOptimizationDocumentationTest test
 uv sync --project devtools --group test --group optimization-docs --upgrade-package neqsim
-uv run --project devtools --locked --group test --group optimization-docs python -m unittest devtools.test_practical_optimization_examples -v
+uv run --project devtools --locked --group test --group optimization-docs python -m unittest devtools.tests.test_practical_optimization_examples -v
 ```
 
 The Python examples are tested with Python 3.12 and Java 17 against the latest

@@ -10,7 +10,7 @@ requires-python = ">=3.11"
 # `neqsim` supplies the packaged JAR that neqsim_dev_setup falls back to when
 # no source checkout is present (agent-plugin installs).
 dependencies = [
-    "jpype1>=1.7.1",
+    "jpype1>=1.8.1",
     "pyyaml>=6.0.3",
     "neqsim>=3.29.0",
     "python-docx>=1.2.0",

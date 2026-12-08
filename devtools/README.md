@@ -89,8 +89,17 @@ Use the test dependency group when running devtools tests:
 
 ```bash
 uv sync --project devtools --locked --group test
-uv run --project devtools --locked --group test python -m pytest devtools/
+uv run --project devtools --locked --group test python -m pytest devtools/tests/
 ```
+
+For a single unittest suite, set the discovery root to `devtools` so tests can import the checkout's modules.
+
+```bash
+uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_run_huron_vidal_selected_pair_benchmark.py
+```
+
+Docker, Java locator and quiet-subprocess tests are grouped in
+`devtools/tests/runtime/`.
 
 Run Ruff on the Python development tools with the locked lint dependency group:
 
@@ -120,6 +129,14 @@ the generated marketplace copies. Each plugin carries its own copy so its
 session hook can run before any other plugin or Python package is installed.
 On Windows, staged source directories retry transient rename failures and use
 the completed staging tree as the build source if the rename remains blocked.
+Skill bundles also include `skill-runtime-checks.json`, generated from each
+skill's mandatory project dependencies, frontmatter package declarations, and
+the transitive dependency closure of required skills. Missing required skills
+fail readiness. The installer verifies distribution versions as well as package
+imports before marking a skill ready. Its registry is scoped to the plugin
+root, version, and selected interpreter. Install and refresh workers atomically
+claim an ownership-token lock; a registry refresh is refused unless the matching
+installation stamp is still valid.
 
 ## Versioning and releases
 
@@ -428,6 +445,7 @@ neqsim try               # interactive playground — explore NeqSim in 30 secon
 neqsim onboard           # interactive setup wizard
 neqsim doctor            # check your environment is healthy (including a built JAR)
 neqsim doctor --skip-jar # initial CLI/agent setup; explicitly omit only the JAR check
+neqsim java              # list validated standalone JDKs
 neqsim contribute        # guided wizard for your first contribution
 neqsim new-task TITLE    # create a task-solving workspace
 neqsim process-report MODEL   # process-study report (stream tables, BFD/PFD, balances, validation) from a Python/JSON/.neqsim model; see docs/development/PROCESS_STUDY_REPORT.md
@@ -439,6 +457,15 @@ neqsim new-skill NAME    # scaffold a new AI skill
 neqsim skill CMD         # manage community/private skills (list/search/install/export/doctor)
 neqsim agent CMD         # manage community/private agents (list/search/install/export/doctor/validate/schema)
 ```
+
+`neqsim java --set-user-home "<JDK home>"` persists `JAVA_HOME` for the current
+user only. Use it only after confirming the selected JDK; it refuses to replace
+an existing setting and does not modify `PATH`.
+The session hook bounds its JDK probes to keep startup responsive; `neqsim java`
+can perform a full search. If plugin-managed MCP uses bare `java` and PATH is
+not a validated JDK, the hook prints a VS Code user `mcp.json` server entry
+with the selected executable and launcher. Merge that entry into existing
+servers and start a new chat. Saving `JAVA_HOME` alone does not change PATH.
 
 Run `neqsim --help` for the full list.
 
