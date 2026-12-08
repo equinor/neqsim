@@ -594,7 +594,7 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
       // thermoSystem.setTotalNumberOfMoles(molarFlow);
       thermoSystem.setTemperature(outTemperature);
       thermoSystem.setPressure(pressure, pressureUnit);
-      thermoOps.TPflash();
+      thermoOps.TPflashForModel();
       thermoSystem.init(3);
     } else {
       if (!pumpChart.isUsePumpChart() && calculateAsCompressor) {

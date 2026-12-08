@@ -136,7 +136,7 @@ public class SoreideWhitsonSystemTest {
     testSystem.setTemperature(45.0, "C");
 
     ThermodynamicOperations testOps = new ThermodynamicOperations(testSystem);
-    testOps.TPflash();
+    testOps.TPflashSoreideWhitson();
 
     // Check phase mole fractions for both gas and aqueous phases (with salinity)
     double[] expectedGasFractions = {1.10836E-1, 2.2151E-1, 3.32509E-1, 3.3251E-1, 2.63456E-3};
