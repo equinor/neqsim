@@ -245,7 +245,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   /** Pressure drop across the separator in bar. */
   private double pressureDrop = 0.0;
   /** Number of inlet streams. */
-  public int numberOfInputStreams = 0;
+  public volatile int numberOfInputStreams = 0;
   /** Mixer collecting the inlet streams. */
   Mixer inletStreamMixer = new Mixer("Separator Inlet Stream Mixer");
   /** Separator efficiency. */
@@ -706,7 +706,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    *
    * @param inletStream a {@link neqsim.process.equipment.stream.StreamInterface} object
    */
-  public void setInletStream(StreamInterface inletStream) {
+  public synchronized void setInletStream(StreamInterface inletStream) {
     inletStreamMixer.addStream(inletStream);
     numberOfInputStreams = inletStreamMixer.getNumberOfInputStreams();
     invalidateRunCache();
@@ -738,7 +738,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    * @param gas saved gas product
    * @param liquid saved liquid product
    */
-  void restoreScrubberPorts(StreamInterface inlet, StreamInterface gas, StreamInterface liquid) {
+  synchronized void restoreScrubberPorts(StreamInterface inlet, StreamInterface gas, StreamInterface liquid) {
     if (inletStreamMixer.getNumberOfInputStreams() == 0 && inlet != null) {
       inletStreamMixer.addStream(inlet);
       numberOfInputStreams = 1;
@@ -753,7 +753,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    *
    * @param newStream a {@link neqsim.process.equipment.stream.StreamInterface} object
    */
-  public void addStream(StreamInterface newStream) {
+  public synchronized void addStream(StreamInterface newStream) {
     if (numberOfInputStreams == 0) {
       setInletStream(newStream);
       numberOfInputStreams = 1;
