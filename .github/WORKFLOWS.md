@@ -30,7 +30,7 @@ diagnostic, which Maven reports as `MojoExecutionException` instead of
 `DependencyResolutionException`. Other execution exceptions are not retryable.
 Both attempts use `-U` to recheck failed downloads. Compilation errors and test
 failures fail immediately; the retry preserves the selected tests and the final
-Maven exit status. `devtools/test_maven_resolution_retry.py` executes the actual
+Maven exit status. `devtools/tests/test_maven_resolution_retry.py` executes the actual
 workflow steps with controlled Maven outcomes in both Python CI jobs.
 
 ### Windows JVM crash workaround
@@ -82,6 +82,7 @@ requests publication. Manual dispatch remains available for releases and repairs
 |---|---|---|---|
 | [ai-code-health.yml](workflows/ai-code-health.yml) | [AI] Code Health | PR, push, manual | Source dependency contracts, reviewed debt baseline, PMD/SpotBugs findings, protected coding-grader smoke tests and evidence artifacts; never commits or pushes. |
 | [ai-devtools-python-tests.yml](workflows/ai-devtools-python-tests.yml) | [AI] Devtools Python Tests | PR, push | Python toolkit, hermetic agent installation/discovery, production guard, and ledger tests. |
+| [ai-pvt-study-qualification.yml](workflows/ai-pvt-study-qualification.yml) | [AI] PVT Study Qualification | PR, master push, manual | Compiled-source forward proxy, strict oil and condensate CLI studies, and numerical holdout. |
 | [ai-skills-and-agents-lint.yml](workflows/ai-skills-and-agents-lint.yml) | [AI] Skills and Agents Lint | PR, push | Agent/skill structure, API references, and mapping consistency. |
 | [ai-engineering-capability-coverage.yml](workflows/ai-engineering-capability-coverage.yml) | [AI] Engineering Capability Coverage | PR, push | Rebuilds, validates and retains the engineering capability inventory as an artifact. A conditional step updates eligible same-repository PR branches; default-branch, fork and Dependabot runs never push. |
 | [ai-mcp-protocol-qualification.yml](workflows/ai-mcp-protocol-qualification.yml) | [AI] MCP Protocol Qualification | PR, push | Packaged MCP protocol and capability contracts. |
