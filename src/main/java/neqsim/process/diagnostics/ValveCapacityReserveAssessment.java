@@ -120,7 +120,7 @@ public final class ValveCapacityReserveAssessment {
   public static double twoPhaseMassCapacityFactor(double voidFraction, double rhoLiquid, double rhoGas) {
     if (!Double.isFinite(voidFraction) || voidFraction < 0.0 || voidFraction > 1.0 || !Double.isFinite(rhoLiquid)
         || !Double.isFinite(rhoGas) || rhoLiquid <= 0.0 || rhoGas <= 0.0 || rhoGas > rhoLiquid) {
-      throw new IllegalArgumentException("void fraction in [0, 1] and positive gas/liquid densities are required");
+      throw new IllegalArgumentException("void fraction in [0, 1] and positive densities with gas density no greater than liquid are required");
     }
     double a = voidFraction;
     double rhoMix = a * rhoGas + (1.0 - a) * rhoLiquid;
@@ -169,7 +169,8 @@ public final class ValveCapacityReserveAssessment {
     double expected = characteristicCv(cvMax, 1.0, characteristic, rangeability)
         / characteristicCv(cvMax, normalOpeningPercent / 100.0, characteristic, rangeability);
     double fractionOfCvMax = cvSat / cvMax;
-    if (!Double.isFinite(observed) || !Double.isFinite(expected) || !Double.isFinite(fractionOfCvMax)) {
+    if (!Double.isFinite(cvNormal) || cvNormal <= 0.0 || !Double.isFinite(cvSat) || !Double.isFinite(observed)
+        || !Double.isFinite(expected) || !Double.isFinite(fractionOfCvMax)) {
       throw new IllegalArgumentException("capacity reserve cannot be evaluated from the supplied operating states");
     }
     Verdict verdict;
