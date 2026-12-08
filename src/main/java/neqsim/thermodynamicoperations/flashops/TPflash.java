@@ -901,15 +901,17 @@ public class TPflash extends Flash {
     }
 
     SystemInterface candidate = system.clone();
+    String directRejection = "not attempted";
+    String coldRejection = "not attempted";
     MULTIPHASE_RESCUE_ACTIVE.set(Boolean.TRUE);
     try {
+      // The removed slot may still contain the incipient composition. TPmultiflash's
+      // stability trials compare against both stored phase compositions, even for a
+      // one-phase feed. Reset both slots so a real new phase is not mistaken for
+      // a duplicate of the inactive slot. Also reset the physical slot mapping.
+      resetNeutralCandidateToFeed(candidate);
       candidate.setNumberOfPhases(1);
       candidate.setBeta(0, 1.0);
-      for (int componentIndex = 0; componentIndex < candidate.getPhase(0).getNumberOfComponents(); componentIndex++) {
-        candidate.getPhase(0).getComponent(componentIndex)
-            .setx(candidate.getPhase(0).getComponent(componentIndex).getz());
-      }
-      candidate.getPhase(0).normalize();
       double homogeneousGibbs = Double.POSITIVE_INFINITY;
       PhaseType homogeneousRoot = null;
       for (PhaseType root : CUBIC_ROOT_PHASE_TYPES) {
@@ -927,7 +929,11 @@ public class TPflash extends Flash {
       // Start with the conserved homogeneous state: no duplicate ordinary flash is needed
       // when the multiphase stability/beta solver already finds the qualified split.
       try {
-        candidate.setPhaseType(0, PhaseType.GAS);
+        if (homogeneousRoot == null) {
+          throw new IllegalStateException("No finite homogeneous Gibbs reference");
+        }
+        candidate.setPhaseType(0, homogeneousRoot);
+        candidate.setPhaseType(1, homogeneousRoot == PhaseType.GAS ? PhaseType.LIQUID : PhaseType.GAS);
         candidate.init(1, 0);
         new TPmultiflash(candidate, false).run();
         candidate.orderByDensity();
@@ -935,7 +941,9 @@ public class TPflash extends Flash {
         if (acceptConservativeHydrocarbonRecovery(candidate, homogeneousGibbs)) {
           return;
         }
+        directRejection = describeHydrocarbonRecoveryCandidate(candidate, homogeneousGibbs);
       } catch (Exception ex) {
+        directRejection = "solver exception: " + ex;
         logger.debug("Direct hydrocarbon endpoint stability recovery failed: {}", ex.getMessage());
       }
 
@@ -943,11 +951,17 @@ public class TPflash extends Flash {
       resetNeutralCandidateToFeed(candidate);
       candidate.setMultiPhaseCheck(true);
       candidate.setEnhancedMultiPhaseCheck(false);
-      TPflash recoveryFlash = new TPflash(candidate, false);
-      recoveryFlash.run();
-      candidate.init(1);
-      if (acceptConservativeHydrocarbonRecovery(candidate, homogeneousGibbs)) {
-        return;
+      try {
+        TPflash recoveryFlash = new TPflash(candidate, false);
+        recoveryFlash.run();
+        candidate.init(1);
+        if (acceptConservativeHydrocarbonRecovery(candidate, homogeneousGibbs)) {
+          return;
+        }
+        coldRejection = describeHydrocarbonRecoveryCandidate(candidate, homogeneousGibbs);
+      } catch (Exception ex) {
+        coldRejection = "solver exception: " + ex;
+        logger.debug("Cold hydrocarbon endpoint stability recovery failed: {}", ex.getMessage());
       }
 
       if (conservativeHomogeneousRecoveryAllowed && homogeneousRoot != null) {
@@ -967,12 +981,52 @@ public class TPflash extends Flash {
       }
     } catch (Exception ex) {
       throw new IllegalStateException("TPflash could not recover a conservative hydrocarbon endpoint; component "
-          + "balance residual=" + materialResidual, ex);
+          + "balance residual=" + materialResidual + "; direct={" + directRejection + "}; cold={" + coldRejection + "}",
+          ex);
     } finally {
       MULTIPHASE_RESCUE_ACTIVE.set(Boolean.FALSE);
     }
-    throw new IllegalStateException(
-        "TPflash rejected a nonconservative hydrocarbon endpoint; component balance " + "residual=" + materialResidual);
+    throw new IllegalStateException("TPflash rejected a nonconservative hydrocarbon endpoint; component balance "
+        + "residual=" + materialResidual + "; direct={" + directRejection + "}; cold={" + coldRejection + "}");
+  }
+
+  /**
+   * Describes a rejected recovery endpoint without reinitializing it or affecting ordinary successful flashes.
+   *
+   * @param candidate rejected endpoint
+   * @param homogeneousGibbs Gibbs energy of the conserved homogeneous minimum
+   * @return numerical diagnostics for the failed recovery gate
+   */
+  private String describeHydrocarbonRecoveryCandidate(SystemInterface candidate, double homogeneousGibbs) {
+    StringBuilder description = new StringBuilder();
+    int phaseCount = candidate.getNumberOfPhases();
+    description.append("phases=").append(phaseCount);
+    for (int phase = 0; phase < phaseCount; phase++) {
+      PhaseInterface fluidPhase = candidate.getPhase(phase);
+      description.append(", phase[").append(phase).append("]=").append(fluidPhase.getType()).append(", beta=")
+          .append(candidate.getBeta(phase)).append(", x=[");
+      double compositionSum = 0.0;
+      for (int component = 0; component < fluidPhase.getNumberOfComponents(); component++) {
+        double x = fluidPhase.getComponent(component).getx();
+        compositionSum += x;
+        if (component > 0) {
+          description.append(", ");
+        }
+        description.append(x);
+      }
+      description.append("], sumX=").append(compositionSum);
+    }
+    description.append(", materialResidual=").append(maximumComponentMaterialBalanceResidual(candidate));
+    if (phaseCount == 2) {
+      description.append(", logFugacityResidual=")
+          .append(maximumLogFugacityResidual(candidate.getPhase(0), candidate.getPhase(1)));
+    }
+    description.append(", homogeneousGibbs=").append(homogeneousGibbs).append(", deltaGibbs=")
+        .append(candidate.getGibbsEnergy() - homogeneousGibbs).append(", neutral=")
+        .append(isNeutralFluidCandidate(candidate)).append(", balanced=")
+        .append(isBalancedEquilibriumCandidate(candidate)).append(", distinctMultiphase=")
+        .append(hasAcceptableMultiphaseCandidate(candidate));
+    return description.toString();
   }
 
   /**
