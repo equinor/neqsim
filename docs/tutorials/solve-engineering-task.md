@@ -34,7 +34,8 @@ The workflow combines them:
 | Interprets risks in engineering language | Enforces mass and energy balances |
 | Gracefully handles incomplete information | Manages edge conditions without hallucination |
 
-The LLM structures and interprets the work. NeqSim executes deterministic engineering models.\nYou still validate the selected model, inputs, numerical behavior, and results against the task criteria.
+The LLM structures and interprets the work. NeqSim executes deterministic engineering models.
+You still validate the selected model, inputs, numerical behavior, and results against the task criteria.
 
 ---
 

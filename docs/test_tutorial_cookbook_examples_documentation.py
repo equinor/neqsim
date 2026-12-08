@@ -354,6 +354,7 @@ class TutorialCookbookExamplesDocumentationContractTest(unittest.TestCase):
             '"pip", "install"',
             "all 16 agents and 14 skills",
             "360+ documentation pages",
+            r"models.\nYou still validate",
         ):
             with self.subTest(stale=stale):
                 self.assertNotIn(stale, page)
