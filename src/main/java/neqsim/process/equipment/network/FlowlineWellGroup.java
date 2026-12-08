@@ -229,6 +229,7 @@ public class FlowlineWellGroup implements Serializable {
     private final double dischargePressure;
     private final boolean converged;
     private final boolean allDead;
+    private final boolean marginal;
 
     /**
      * Create a group result.
@@ -239,15 +240,17 @@ public class FlowlineWellGroup implements Serializable {
      * @param dischargePressure pressure after the topside choke in bara
      * @param converged whether the manifold pressure balance was met
      * @param allDead whether no well produces
+     * @param marginal whether the point is a marginal maximum of the pressure balance
      */
     Result(Map<String, WellResult> wellResults, double manifoldPressure, double flowlineOutletPressure,
-        double dischargePressure, boolean converged, boolean allDead) {
+        double dischargePressure, boolean converged, boolean allDead, boolean marginal) {
       this.wellResults = Collections.unmodifiableMap(wellResults);
       this.manifoldPressure = manifoldPressure;
       this.flowlineOutletPressure = flowlineOutletPressure;
       this.dischargePressure = dischargePressure;
       this.converged = converged;
       this.allDead = allDead;
+      this.marginal = marginal;
     }
 
     /**
@@ -312,6 +315,17 @@ public class FlowlineWellGroup implements Serializable {
      */
     public boolean isAllDead() {
       return allDead;
+    }
+
+    /**
+     * Whether the operating point is a marginal maximum of the pressure balance: the wells just fail to reach the
+     * discharge pressure at the top of their lift curve, and the flowline is taken to operate at the best attainable
+     * point.
+     *
+     * @return true when marginal
+     */
+    public boolean isMarginal() {
+      return marginal;
     }
 
     /**
@@ -612,19 +626,23 @@ public class FlowlineWellGroup implements Serializable {
     double pLo = dischargePressureBara + topsideChokePressureDrop + 0.05;
     double pHi = maxReservoirPressure + 1.0;
     if (active.isEmpty() || pHi - topsideChokePressureDrop - dischargePressureBara <= 0.05) {
-      return buildResult(active, Double.NaN, new double[active.size()], false, true, dischargePressureBara);
+      return buildResult(active, Double.NaN, new double[active.size()], false, true, dischargePressureBara, false);
     }
 
     Evaluation lo = evaluate(active, pLo, dischargePressureBara);
-    Evaluation hi = null;
     Evaluation best = lo;
+    boolean marginal = false;
     if (lo.balance < 0.0) {
+      List<Evaluation> scan = new ArrayList<Evaluation>();
+      scan.add(lo);
       double step = 2.0;
       double p = pLo;
       Evaluation below = lo;
+      Evaluation hi = null;
       while (hi == null) {
         p = Math.min(p + step, pHi);
         Evaluation e = evaluate(active, p, dischargePressureBara);
+        scan.add(e);
         if (e.balance >= 0.0 || p >= pHi) {
           hi = e;
         } else {
@@ -634,31 +652,84 @@ public class FlowlineWellGroup implements Serializable {
       }
       lo = below;
       best = hi;
-      int side = 0;
-      for (int it = 0; it < 14 && hi.balance >= 0.0 && Math.abs(best.balance) >= 0.1; it++) {
-        double denom = hi.balance - lo.balance;
-        double p2 = denom != 0.0 ? hi.pressure - hi.balance * (hi.pressure - lo.pressure) / denom
-            : 0.5 * (lo.pressure + hi.pressure);
-        p2 = Math.min(Math.max(p2, lo.pressure + 1.0e-3), hi.pressure - 1.0e-3);
-        Evaluation e = evaluate(active, p2, dischargePressureBara);
-        best = e;
-        if (e.balance < 0.0) {
-          lo = e;
-          if (side == -1) {
-            hi = new Evaluation(hi.pressure, hi.balance * 0.5, hi.rates, hi.outlet);
+      Evaluation marginalPoint = findMarginalMaximum(active, scan, dischargePressureBara);
+      if (marginalPoint != null) {
+        best = marginalPoint;
+        marginal = true;
+      } else {
+        int side = 0;
+        for (int it = 0; it < 12 && Math.abs(best.balance) >= 0.1; it++) {
+          double denom = hi.balance - lo.balance;
+          double p2 = denom != 0.0 ? hi.pressure - hi.balance * (hi.pressure - lo.pressure) / denom
+              : 0.5 * (lo.pressure + hi.pressure);
+          p2 = Math.min(Math.max(p2, lo.pressure + 1.0e-3), hi.pressure - 1.0e-3);
+          Evaluation e = evaluate(active, p2, dischargePressureBara);
+          best = e;
+          if (e.balance < 0.0) {
+            lo = e;
+            if (side == -1) {
+              hi = new Evaluation(hi.pressure, hi.balance * 0.5, hi.rates, hi.outlet);
+            }
+            side = -1;
+          } else {
+            hi = e;
+            if (side == 1) {
+              lo = new Evaluation(lo.pressure, lo.balance * 0.5, lo.rates, lo.outlet);
+            }
+            side = 1;
           }
-          side = -1;
-        } else {
-          hi = e;
-          if (side == 1) {
-            lo = new Evaluation(lo.pressure, lo.balance * 0.5, lo.rates, lo.outlet);
-          }
-          side = 1;
         }
       }
     }
     boolean converged = Math.abs(best.balance) < 1.0;
-    return buildResult(active, best.pressure, best.rates, converged, false, dischargePressureBara);
+    return buildResult(active, best.pressure, best.rates, converged, false, dischargePressureBara, marginal);
+  }
+
+  /**
+   * Look for a marginal operating point: a local maximum of the pressure balance that stays just below zero.
+   *
+   * <p>
+   * A well sitting at the top of its lift curve gives a balance that touches zero without crossing it, so the plain
+   * root search finds no solution. A local maximum within 3 bar below zero is refined by golden-section search and is
+   * accepted when it reaches within 0.4 bar of zero.
+   * </p>
+   *
+   * @param active active wells
+   * @param scan evaluations scanned upwards in manifold pressure, lowest pressure first
+   * @param discharge discharge pressure in bara
+   * @return the marginal point, or null when there is none
+   */
+  private Evaluation findMarginalMaximum(List<Well> active, List<Evaluation> scan, double discharge) {
+    for (int i = 1; i < scan.size() - 1; i++) {
+      Evaluation c = scan.get(i);
+      if (c.balance > -3.0 && c.balance < 0.0 && c.balance >= scan.get(i - 1).balance
+          && c.balance >= scan.get(i + 1).balance) {
+        double a = scan.get(i - 1).pressure;
+        double b = scan.get(i + 1).pressure;
+        Evaluation best = c;
+        for (int k = 0; k < 7; k++) {
+          double c1 = a + 0.382 * (b - a);
+          double c2 = a + 0.618 * (b - a);
+          Evaluation e1 = evaluate(active, c1, discharge);
+          Evaluation e2 = evaluate(active, c2, discharge);
+          if (e1.balance > best.balance) {
+            best = e1;
+          }
+          if (e2.balance > best.balance) {
+            best = e2;
+          }
+          if (e1.balance >= e2.balance) {
+            b = c2;
+          } else {
+            a = c1;
+          }
+        }
+        if (best.balance > -0.4) {
+          return best;
+        }
+      }
+    }
+    return null;
   }
 
   /** Manifold pressure trial with the resulting rates and pressure balance. */
@@ -713,11 +784,12 @@ public class FlowlineWellGroup implements Serializable {
    * @param rates rate of each active well in Sm3/day
    * @param converged whether the balance was met
    * @param allDead whether the solve was skipped because nothing can flow
+   * @param marginal whether the point is a marginal maximum of the pressure balance
    * @param discharge discharge pressure in bara
    * @return the result
    */
   private Result buildResult(List<Well> active, double manifoldPressure, double[] rates, boolean converged,
-      boolean allDead, double discharge) {
+      boolean allDead, double discharge, boolean marginal) {
     Map<String, WellResult> map = new LinkedHashMap<String, WellResult>();
     for (Well w : wells) {
       map.put(w.wellName, new WellResult(0.0, Double.NaN, Double.NaN, Double.NaN, Double.NaN));
@@ -738,7 +810,7 @@ public class FlowlineWellGroup implements Serializable {
     }
     double disc = Double.isNaN(outlet) ? Double.NaN : outlet - topsideChokePressureDrop;
     return new Result(map, on.isEmpty() ? Double.NaN : manifoldPressure, outlet, disc, converged && !on.isEmpty(),
-        on.isEmpty());
+        on.isEmpty(), marginal);
   }
 
   /**

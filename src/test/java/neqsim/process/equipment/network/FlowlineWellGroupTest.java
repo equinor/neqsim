@@ -122,6 +122,22 @@ class FlowlineWellGroupTest {
   }
 
   @Test
+  void documentationExampleRuns() {
+    WellstreamRecombiner recombiner = FlowlineWellGroupTest.recombiner;
+    FlowlineWellGroup group = new FlowlineWellGroup("PA11");
+    group.setFlowline(Arrays.asList(new FlowlineWellGroup.PipeSegment(3000.0, 0.0, 0.25, 4.5e-5),
+        new FlowlineWellGroup.PipeSegment(300.0, 120.0, 0.25, 4.5e-5)), 335.0, 1.0, 1.0);
+    group.setTopsideChokePressureDrop(3.0);
+    FlowlineWellGroup.Well well = group.addWell("A", recombiner.recombine(150.0, 0.1),
+        InflowPerformance.linear(40.0, 260.0));
+    well.setTubing(2300.0, 2000.0, 0.1, 3.0e-5);
+    well.setTreeChokePressureDrop(4.0);
+    FlowlineWellGroup.Result result = group.solve(60.0);
+    assertTrue(result.getWellResult("A").getRate() > 100.0);
+    assertFalse(result.isMarginal());
+  }
+
+  @Test
   void invalidSetupIsRejected() {
     FlowlineWellGroup g = new FlowlineWellGroup("empty");
     assertThrows(IllegalStateException.class, () -> g.solve(DISCHARGE));
