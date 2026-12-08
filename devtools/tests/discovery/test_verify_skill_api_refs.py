@@ -5,7 +5,7 @@ import subprocess
 import sys
 from datetime import date, timedelta
 
-DEVTOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DEVTOOLS = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 REPO_ROOT = os.path.dirname(DEVTOOLS)
 SCRIPT = os.path.join(DEVTOOLS, "verify_skill_api_refs.py")
 
