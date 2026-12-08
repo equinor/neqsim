@@ -102,10 +102,6 @@ public class PressureVesselDesignStandard extends DesignStandard {
     } else if (standardName.equals("BS 5500 - Pressure Vessel") || standardName.startsWith("PD-5500")) {
       wallT = differentialPressureBar / 10.0 * innerDiameter * 1e3 / (2.0 * maxAllowableStress - jointEfficiency / 10.0)
           + equipment.getCorrosionAllowance();
-    } else if (standardName.equals("European Code") || standardName.startsWith("EN-13445")) {
-      wallT = differentialPressureBar / 10.0 * innerDiameter / 2.0 * 1e3
-          / (2.0 * maxAllowableStress * jointEfficiency - 0.2 * differentialPressureBar / 10.0)
-          + equipment.getCorrosionAllowance();
     } else {
       wallT = differentialPressureBar / 10.0 * innerDiameter / 2.0 * 1e3
           / (2.0 * maxAllowableStress * jointEfficiency - 0.2 * differentialPressureBar / 10.0)
