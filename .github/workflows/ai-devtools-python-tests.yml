@@ -139,15 +139,15 @@ jobs:
             devtools/tests/test_verify_agent_skill_refs.py \
             devtools/tests/test_neqsim_dev_setup_source.py \
             devtools/tests/flow_assurance/test_fa_solver_runtime.py \
-            devtools/tests/test_pvt_dle_mass.py \
-            devtools/tests/test_pvt_separator_mass.py \
+            devtools/tests/pvt/test_pvt_dle_mass.py \
+            devtools/tests/pvt/test_pvt_separator_mass.py \
             devtools/tests/test_reservoir_history_intake.py \
             devtools/tests/test_reservoir_component_intake.py \
             devtools/tests/test_reservoir_component_selection.py \
             devtools/tests/test_reservoir_history_bridge.py \
-            devtools/tests/test_pvt_study.py \
-            devtools/tests/test_pvt_report.py \
-            devtools/tests/test_pvt_proxy.py \
+            devtools/tests/pvt/test_pvt_study.py \
+            devtools/tests/pvt/test_pvt_report.py \
+            devtools/tests/pvt/test_pvt_proxy.py \
             docs/test_pvt_fluid_study_report_documentation.py \
             devtools/tests/test_report_workflow.py \
             devtools/tests/test_report_template.py \
