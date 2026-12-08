@@ -205,7 +205,7 @@ class ProcessOverviewDocumentationContractTest(unittest.TestCase):
         for signature in (
             "public StreamInterface getGasOutStream()",
             "public StreamInterface getLiquidOutStream()",
-            "public void addStream(StreamInterface newStream)",
+            "public synchronized void addStream(StreamInterface newStream)",
         ):
             with self.subTest(signature=signature):
                 self.assertIn(signature, self.separator)
