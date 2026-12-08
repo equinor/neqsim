@@ -177,8 +177,8 @@ jobs:
         run: |
           uv run --project devtools --locked --group test python -m pytest -q \
             devtools/tests/test_process_overview.py \
-            devtools/tests/test_process_report_regressions.py \
-            devtools/tests/test_psr_diagrams.py \
+            devtools/tests/process_report/test_process_report_regressions.py \
+            devtools/tests/process_report/test_psr_diagrams.py \
             devtools/tests/test_pid_quality_review.py \
             devtools/tests/test_pfd_diagram_language.py \
             devtools/tests/test_pfd_layout_check.py
@@ -281,7 +281,7 @@ jobs:
         run: uv run --project devtools --locked --group test python -m pytest -q devtools/tests/test_benchmark_huron_vidal_columns.py
 
       - name: Verify process report regressions on the minimum supported Python
-        run: uv run --project devtools --locked --group test python -m pytest -q devtools/tests/test_process_report_regressions.py
+        run: uv run --project devtools --locked --group test python -m pytest -q devtools/tests/process_report/test_process_report_regressions.py
 
       - name: Verify pure-CO2 auditor guards on the minimum supported Python
         run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_pure_co2.py -v
