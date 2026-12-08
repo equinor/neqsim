@@ -221,7 +221,7 @@ public final class SchemaCatalog {
             "PipeBeggsAndBrills", "SimpleReservoir", "Manifold", "Flare", "FlareStack", "GibbsReactor",
             "PlugFlowReactor", "StirredTankReactor", "SimpleTEGAbsorber", "Electrolyzer", "CO2Electrolyzer", "FuelCell",
             "WindTurbine", "BatteryStorage", "SolarPanel", "WindFarm", "OffshoreEnergySystem", "SubseaPowerCable",
-            "StreamSaturatorUtil"));
+            "StreamSaturatorUtil", "StreamTransition"));
     unitProps.put("type", equipmentType);
     unitProps.put("name", stringProp("Unique equipment name"));
     unitProps.put("inlet", stringProp("Single inlet reference: unit name or unit.port, e.g. 'HP Sep.gasOut'"));
@@ -231,7 +231,9 @@ public final class SchemaCatalog {
     inlets.put("items", stringProp("Inlet stream reference"));
     inlets.put("description", "Multiple inlet references for Mixer, Manifold, HeatExchanger, and similar units");
     unitProps.put("inlets", inlets);
-    unitProps.put("fluidRef", stringProp("Named fluid key from the root fluids object"));
+    unitProps.put("outlet", stringProp("For Recycle, the tear stream updated by the recycle"));
+    unitProps.put("fluidRef", stringProp(
+        "Named fluid key from the root fluids object. Required target EOS template for a TP StreamTransition."));
     Map<String, Object> propsObj = new LinkedHashMap<String, Object>();
     propsObj.put("type", "object");
     propsObj.put("description", "Equipment-specific properties as key: [value, unit] pairs");

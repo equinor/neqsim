@@ -40,6 +40,7 @@ import neqsim.process.equipment.util.AccelerationMethod;
 import neqsim.process.equipment.util.Adjuster;
 import neqsim.process.equipment.util.Calculator;
 import neqsim.process.equipment.util.Recycle;
+import neqsim.process.equipment.util.StreamTransition;
 import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.thermo.component.ComponentEos;
 import neqsim.thermo.component.ComponentInterface;
@@ -158,9 +159,6 @@ public class JsonProcessExporter {
     for (Map.Entry<String, com.google.gson.JsonElement> entry : boundaryFluids.entrySet()) {
       namedFluids.add(entry.getKey(), entry.getValue());
     }
-    if (namedFluids.size() > 0) {
-      root.add("fluids", namedFluids);
-    }
 
     // Process section — ordered array of units
     JsonArray processArray = new JsonArray();
@@ -173,8 +171,26 @@ public class JsonProcessExporter {
     for (ProcessEquipmentInterface unit : units) {
       JsonObject unitJson = exportUnit(unit);
       if (unitJson != null) {
+        if (unit instanceof StreamTransition) {
+          StreamTransition transition = (StreamTransition) unit;
+          String ref = sanitizeFluidReference(unit.getName()) + "_target";
+          while (namedFluids.has(ref)) {
+            ref += "_";
+          }
+          namedFluids.add(ref, exportFluid(transition.getOutletStream().getFluid()));
+          unitJson.addProperty("fluidRef", ref);
+          if (!transition.isRequireAllComponents()) {
+            if (!unitJson.has("properties")) {
+              unitJson.add("properties", new JsonObject());
+            }
+            unitJson.getAsJsonObject("properties").addProperty("requireAllComponents", false);
+          }
+        }
         processArray.add(unitJson);
       }
+    }
+    if (namedFluids.size() > 0) {
+      root.add("fluids", namedFluids);
     }
     root.add("process", processArray);
 

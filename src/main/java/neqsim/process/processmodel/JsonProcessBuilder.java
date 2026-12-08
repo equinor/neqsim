@@ -35,6 +35,7 @@ import neqsim.process.equipment.util.AccelerationMethod;
 import neqsim.process.equipment.util.Adjuster;
 import neqsim.process.equipment.util.Calculator;
 import neqsim.process.equipment.util.Recycle;
+import neqsim.process.equipment.util.StreamTransition;
 import neqsim.process.equipment.util.SetPoint;
 import neqsim.thermo.component.ComponentEos;
 import neqsim.thermo.component.ComponentInterface;
@@ -80,6 +81,7 @@ public class JsonProcessBuilder {
   private static final int MAX_AUTORUN_PASSES = 15;
 
   /** Registry of named fluids created during build. */
+  private final List<StreamTransition> transitions = new ArrayList<>();
   private final Map<String, SystemInterface> namedFluids = new LinkedHashMap<>();
 
   /** Registry of named equipment created during build. */
@@ -162,6 +164,7 @@ public class JsonProcessBuilder {
   public SimulationResult buildFromJsonObject(JsonObject root, SystemInterface preBuiltFluid) {
     errors.clear();
     warnings.clear();
+    transitions.clear();
     namedFluids.clear();
     namedEquipment.clear();
 
@@ -443,6 +446,16 @@ public class JsonProcessBuilder {
         } catch (Exception e) {
           warnings.add("process.run() threw: " + e.getMessage() + " — partial results may still be available");
         }
+      }
+      for (StreamTransition transition : transitions) {
+        String problem = transition.getMappingError();
+        if (problem != null) {
+          errors.add(new SimulationResult.ErrorDetail("INVALID_TRANSITION_MAPPING", problem, transition.getName(),
+              "Include every flowing inlet component in the receiving fluid"));
+        }
+      }
+      if (!errors.isEmpty()) {
+        return SimulationResult.failure(process, errors, warnings);
       }
       // Report generation can also fail if some units have corrupted state
       String report = null;
@@ -1188,6 +1201,19 @@ public class JsonProcessBuilder {
 
       if ("Stream".equalsIgnoreCase(type)) {
         equipment = createStream(name, unitDef, defaultFluid);
+      } else if ("StreamTransition".equalsIgnoreCase(type)) {
+        String ref = unitDef.has("fluidRef") ? unitDef.get("fluidRef").getAsString() : "";
+        SystemInterface destination = namedFluids.get(ref);
+        if (destination == null) {
+          errors.add(new SimulationResult.ErrorDetail("UNKNOWN_TRANSITION_FLUID",
+              "No destination fluid '" + ref + "' for transition '" + name + "'", name,
+              "Define the receiving model in fluids and reference it with fluidRef"));
+          return;
+        }
+        StreamTransition transition = new StreamTransition(name);
+        transition.setOutletStream(new Stream(name + " out", destination.clone()));
+        transitions.add(transition);
+        equipment = transition;
       } else if ("DistillationColumn".equalsIgnoreCase(type) || "Column".equalsIgnoreCase(type)) {
         equipment = createDistillationColumn(name, unitDef);
       } else {

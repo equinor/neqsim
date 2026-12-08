@@ -21,6 +21,50 @@ import neqsim.mcp.catalog.ExampleCatalog;
  */
 class ProcessRunnerTest {
 
+  /**
+   * Exercises the same validation and execution paths as the MCP tools, including a JSON export round trip.
+   */
+  @Test
+  void recycleOutletIsAStreamReference() {
+    String json = "{\"fluid\":{\"model\":\"SRK\",\"components\":{\"methane\":1}},\"process\":["
+        + "{\"type\":\"Stream\",\"name\":\"feed\"},{\"type\":\"Stream\",\"name\":\"tear\"},"
+        + "{\"type\":\"Recycle\",\"name\":\"return\",\"inlet\":\"feed\",\"outlet\":\"tear\"}]}";
+    assertTrue(JsonParser.parseString(Validator.validate(json)).getAsJsonObject().get("valid").getAsBoolean());
+  }
+
+  /** Checks the native SRK-to-CPA route and a missing destination component. */
+  @Test
+  void conservativeModelTransition() {
+    String src = "{\"model\":\"SRK\",\"components\":{\"methane\":0.999,\"water\":0.001},"
+        + "\"pressure\":50,\"temperature\":308.15,\"mixingRule\":\"classic\"}";
+    String target = "{\"model\":\"CPA\",\"mixingRule\":\"CLASSIC_TX_CPA\","
+        + "\"components\":{\"TEG\":0,\"water\":0,\"methane\":1}}";
+    String json = "{\"fluid\":" + src + ",\"fluids\":{\"glycol\":" + target + "},\"process\":["
+        + "{\"type\":\"Stream\",\"name\":\"Wet\",\"properties\":{\"flowRate\":[1000,\"kg/hr\"]}},"
+        + "{\"type\":\"StreamTransition\",\"name\":\"Switch\",\"fluidRef\":\"glycol\",\"inlet\":\"Wet\"},"
+        + "{\"type\":\"Stream\",\"name\":\"Product\",\"inlet\":\"Switch.out\"}]}";
+    JsonObject validation = JsonParser.parseString(Validator.validate(json)).getAsJsonObject();
+    assertTrue(validation.get("valid").getAsBoolean(), validation.toString());
+    assertFalse(validation.toString().contains("UNKNOWN_EQUIPMENT_TYPE"));
+    JsonObject response = JsonParser.parseString(ProcessRunner.run(json)).getAsJsonObject();
+    assertEquals("success", response.get("status").getAsString(), response.toString());
+    JsonObject handoff = response.getAsJsonObject("report").getAsJsonObject("Switch");
+    assertTrue(handoff.get("outletModel").getAsString().contains("CPA"));
+    assertEquals(0.0, handoff.get("massFlowDifferenceKgPerHour").getAsDouble(), 1e-7);
+    neqsim.process.processmodel.SimulationResult built = neqsim.process.processmodel.ProcessSystem.fromJsonAndRun(json);
+    String replay = new neqsim.process.processmodel.JsonProcessExporter().toJson(built.getProcessSystem(), false);
+    JsonObject replayResult = JsonParser.parseString(ProcessRunner.run(replay)).getAsJsonObject();
+    assertEquals("success", replayResult.get("status").getAsString(), replayResult.toString());
+    assertTrue(replayResult.getAsJsonObject("report").getAsJsonObject("Switch").get("outletModel").getAsString()
+        .contains("CPA"));
+    String missing = json.replace("\"water\":0,\"methane\":1", "\"methane\":1");
+    JsonObject bad = JsonParser.parseString(ProcessRunner.run(missing)).getAsJsonObject();
+    assertEquals("error", bad.get("status").getAsString());
+    assertTrue(bad.get("errors").toString().contains("water"));
+    String unknown = json.replace("\"fluidRef\":\"glycol\"", "\"fluidRef\":\"unknown\"");
+    assertFalse(JsonParser.parseString(Validator.validate(unknown)).getAsJsonObject().get("valid").getAsBoolean());
+  }
+
   @Test
   void testRun_simpleProcess() {
     String json = "{" + "\"fluid\": {" + "  \"model\": \"SRK\"," + "  \"temperature\": 298.15,"

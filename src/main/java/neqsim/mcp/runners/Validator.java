@@ -350,6 +350,20 @@ public class Validator {
     for (int i = 0; i < processArray.size(); i++) {
       JsonObject unit = processArray.get(i).getAsJsonObject();
       validateProcessUnit(unit, i, definedNames, issues);
+      if (unit.has("type") && "StreamTransition".equalsIgnoreCase(unit.get("type").getAsString())) {
+        String ref = unit.has("fluidRef") && unit.get("fluidRef").isJsonPrimitive() ? unit.get("fluidRef").getAsString()
+            : "";
+        if (!(root.has("fluids") && root.getAsJsonObject("fluids").has(ref))
+            && !("default".equals(ref) && root.has("fluid"))) {
+          issues.add(Issue.error("UNKNOWN_TRANSITION_FLUID", "Unknown destination fluid '" + ref + "'",
+              "Set fluidRef to the name of the receiving fluid, including all flowing components"));
+        }
+        if ((!unit.has("inlet") && !externallyFedUnits.contains(unit.has("name") ? unit.get("name").getAsString() : ""))
+            || unit.has("inlets")) {
+          issues.add(Issue.error("INVALID_TRANSITION_INLET", "StreamTransition needs exactly one feed",
+              "Use a single inlet reference or an inter-area link"));
+        }
+      }
       validateInletReferences(unit, i, allNames, externallyFedUnits, issues);
     }
   }
@@ -557,7 +571,8 @@ public class Validator {
     List<String> misplaced = new ArrayList<String>();
     for (Map.Entry<String, JsonElement> entry : unit.entrySet()) {
       String key = entry.getKey();
-      if (!UNIT_LEVEL_KEYS.contains(key) && !key.startsWith("_")) {
+      boolean recycleOutlet = "outlet".equals(key) && "Recycle".equalsIgnoreCase(type);
+      if (!UNIT_LEVEL_KEYS.contains(key) && !key.startsWith("_") && !recycleOutlet) {
         misplaced.add(key);
       }
     }

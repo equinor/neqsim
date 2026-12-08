@@ -117,6 +117,26 @@ Use the `fluids` map when different streams need different compositions:
 }
 ```
 
+### Change the equation of state at a process boundary
+
+Use one `StreamTransition` between an upstream stream and the first unit in the receiving area. Set `fluidRef` to the receiving fluid in `fluids`. Include all flowing inlet components in that template. Additional components such as TEG can start at zero. The transition copies the component molar flows at inlet temperature and pressure and flashes with the receiving model. Phase count and calculated enthalpy can change. Route any resulting liquid to the appropriate separator outlet.
+
+```json
+{
+  "fluid": {"model": "SRK", "mixingRule": "classic", "temperature": 308.15, "pressure": 50,
+            "components": {"methane": 0.999, "water": 0.001}},
+  "fluids": {"glycol": {"model": "CPA", "mixingRule": "CLASSIC_TX_CPA", "multiPhaseCheck": true,
+                        "components": {"TEG": 0, "water": 0, "methane": 1}}},
+  "process": [
+    {"type": "Stream", "name": "Wet gas", "properties": {"flowRate": [1000, "kg/hr"]}},
+    {"type": "StreamTransition", "name": "CPA boundary", "inlet": "Wet gas", "fluidRef": "glycol"},
+    {"type": "Separator", "name": "Contactor inlet scrubber", "inlet": "CPA boundary.out"}
+  ]
+}
+```
+
+Pass this JSON to MCP `validateInput` and `runProcess`. The boundary report gives both models, phase counts and the total mass-flow difference in kg/h. A missing destination component with nonzero flow causes an error. For existing Java applications the three-argument constructor retains the historical projection behavior and logs any dropped flow. Select strict mapping with `setRequireAllComponents(true)`.
+
 ### Equipment Definitions
 
 Each entry in the `process` array defines one equipment unit:
@@ -140,7 +160,7 @@ Each entry in the `process` array defines one equipment unit:
 | `name` | string | No | Unique name (auto-generated if omitted) |
 | `tagName` | string | No | Process or instrument tag name preserved by JSON export/import |
 | `inlet` | string | No | Stream reference for inlet (see Stream Wiring below) |
-| `fluidRef` | string | No | Named fluid reference for Stream-type units |
+| `fluidRef` | string | No | Named fluid for a feed stream or required receiving fluid for a StreamTransition |
 | `properties` | object | No | Property setters applied via reflection |
 
 ### Supported Equipment Types
