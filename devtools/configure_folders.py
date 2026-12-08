@@ -22,13 +22,8 @@ def folder_status(proposed_base=None):
     settings = new_task.read_task_defaults()
 
     def effective(values):
-        base = values.get("base_folder")
-        result = {
-            "base_folder": {
-                "path": new_task.base_path(base),
-                "source": "saved base_folder" if base else "unsaved default",
-            }
-        }
+        base, source = new_task.default_folder_choice("base_folder", values)
+        result = {"base_folder": {"path": base, "source": source}}
         for key in ("task_root", "document_root"):
             path, source = new_task.root_choice(key, values)
             result[key] = {"path": path, "source": source}
@@ -119,16 +114,11 @@ def configure_folders(
 
     previous = setup_migration.configured_roots()
     settings = new_task.read_task_defaults()
-    old_base_value = settings.get("base_folder")
-    if isinstance(old_base_value, str) and old_base_value.strip():
-        old_base = new_task.resolve_base_folder(old_base_value)
-        proposed_base = old_base
-    else:
-        old_base = None
-        proposed_base = new_task.default_base_folder()
+    current = folder_status()["current"]
+    proposed_base = current["base_folder"]["path"]
+    old_base = proposed_base if settings.get("base_folder") else None
 
     output_fn("Choose where NeqSim task and source-document data will be stored.")
-    current = folder_status()["current"]
     for key, choice in current.items():
         output_fn(f"  {key}: {choice['path']} ({choice['source']})")
     if settings.get("task_roots"):

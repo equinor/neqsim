@@ -225,23 +225,28 @@ approval (`neqsim setup-migration --help`).
 
 Installed distributions can provide environment-specific defaults through the
 `neqsim.setup_profiles` Python entry-point group. Each entry point is a
-zero-argument callable returning a mapping containing `task_root` and/or
-`document_root` as absolute paths, or an empty mapping when not applicable.
+zero-argument callable returning a mapping containing `base_folder`,
+`task_root`, and/or `document_root` as absolute paths, or an empty mapping
+when not applicable. A profile-specific root takes precedence over the shared
+base folder; otherwise roots are derived under `tasks/` and `docs/`.
 On Windows, paths must include a drive (for example `C:\dept\docs`) or a UNC
 share; root-relative paths such as `\dept\docs` and drive-relative paths such
 as `C:dept\docs` are rejected. Conflicting providers and invalid paths raise an
-error. Profile defaults are used only when no explicit path, per-folder
-environment variable or saved setting is configured; they are not saved
-automatically.
+error. For each setting, explicit paths, per-folder environment variables and
+saved values take precedence over the corresponding profile value; profile
+defaults are not saved automatically. Base-folder resolution is explicit path
+> saved `base_folder` > profile `base_folder` > the unsaved conventional
+default.
 
 The task-root precedence is `--task-root PATH` > `NEQSIM_TASK_ROOT` > saved
 singular `task_root` / first saved `task_roots` entry > saved base `tasks/` >
-installed setup profile > the unsaved `<user-home>/neqsim-agentic-ai/tasks/`
-default. When `NEQSIM_TASK_ROOT` lists multiple paths, new tasks use its first
-path. Corpus search includes all configured roots unless an explicit root is
-supplied. Document-root precedence is explicit path > `NEQSIM_DOCUMENT_ROOT` >
-saved document root > saved base `docs/` > installed setup profile >
-unsaved `<user-home>/neqsim-agentic-ai/docs/`. `--reset-task-root` and
+profile `task_root` > profile `base_folder/tasks/` > the unsaved
+`<user-home>/neqsim-agentic-ai/tasks/` default. When `NEQSIM_TASK_ROOT` lists
+multiple paths, new tasks use its first path. Corpus search includes all
+configured roots unless an explicit root is supplied. Document-root precedence
+is explicit path > `NEQSIM_DOCUMENT_ROOT` > saved document root > saved base
+`docs/` > profile `document_root` > profile `base_folder/docs/` > unsaved
+`<user-home>/neqsim-agentic-ai/docs/`. `--reset-task-root` and
 `--reset-document-root` remove their saved overrides without moving existing
 folders.
 

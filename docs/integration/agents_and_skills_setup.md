@@ -88,7 +88,8 @@ folder. Press Enter to accept and save the proposed defaults:
 `<user-home>/neqsim-agentic-ai`, `tasks/` under that base, and `docs/` under
 that base. The platform-specific base is `%USERPROFILE%\neqsim-agentic-ai` on
 Windows and `$HOME/neqsim-agentic-ai` on macOS and Linux. An installed setup
-profile may supply environment-specific roots. To review or change the saved
+profile may supply a shared `base_folder`, or more-specific task and document
+roots. Profile-provided paths must be absolute. To review or change the saved
 locations later, use:
 
 ```powershell
@@ -121,7 +122,8 @@ the selected interpreter's absolute module command. On Windows, paste that
 command into PowerShell.
 
 Explicit paths, environment variables, and saved root settings take precedence
-over base-folder defaults and setup profiles. `--reset-task-root` and
+over base-folder defaults and setup profiles. Profile-specific roots take
+precedence over the profile's shared base folder. `--reset-task-root` and
 `--reset-document-root` remove their saved overrides, restoring the selected
 base or profile defaults. The `/neqsim-setup` prompts present the current paths
 as defaults; accepting a derived default does not save it.

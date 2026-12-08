@@ -3,6 +3,7 @@
 import json
 import sys
 from io import StringIO
+from types import SimpleNamespace
 
 import configure_folders
 import new_task
@@ -43,6 +44,71 @@ def test_prompts_and_saves_proposed_base_and_child_folders(monkeypatch, tmp_path
     assert saved["document_root"] == str(base / "docs")
     assert (base / "tasks").is_dir()
     assert (base / "docs").is_dir()
+
+
+def test_folder_prompt_uses_profile_base_folder(monkeypatch, tmp_path):
+    settings_path = _patch_settings(monkeypatch, tmp_path)
+    import setup_profiles
+
+    base = tmp_path / "profile base"
+    provider = SimpleNamespace(
+        name="site",
+        value="site:defaults",
+        load=lambda: lambda: {"base_folder": str(base)},
+    )
+    monkeypatch.setattr(setup_profiles, "entry_points", lambda **kwargs: [provider])
+    proposed = tmp_path / "replacement"
+    status = configure_folders.folder_status(str(proposed))
+    assert status["current"]["base_folder"] == {
+        "path": str(base), "source": "installed setup profile",
+    }
+    assert status["preview"]["effective"]["document_root"] == {
+        "path": str(proposed / "docs"), "source": "saved base_folder",
+    }
+    prompts = []
+    answers = iter(("", "", ""))
+
+    configure_folders.configure_folders(
+        input_fn=lambda prompt: prompts.append(prompt) or next(answers),
+        output_fn=lambda _message: None,
+    )
+
+    assert str(base) in prompts[0]
+    assert str(base / "tasks") in prompts[1]
+    assert str(base / "docs") in prompts[2]
+    assert not settings_path.exists()
+    assert not base.exists()
+
+
+def test_folder_prompt_uses_profile_specific_roots(monkeypatch, tmp_path):
+    _patch_settings(monkeypatch, tmp_path)
+    import setup_profiles
+
+    base = tmp_path / "profile base"
+    tasks = tmp_path / "profile tasks"
+    docs = tmp_path / "profile docs"
+    provider = SimpleNamespace(
+        name="site",
+        value="site:defaults",
+        load=lambda: lambda: {
+            "base_folder": str(base),
+            "task_root": str(tasks),
+            "document_root": str(docs),
+        },
+    )
+    monkeypatch.setattr(setup_profiles, "entry_points", lambda **kwargs: [provider])
+    prompts = []
+    answers = iter(("", "", ""))
+
+    configure_folders.configure_folders(
+        input_fn=lambda prompt: prompts.append(prompt) or next(answers),
+        output_fn=lambda _message: None,
+    )
+
+    assert str(base) in prompts[0]
+    assert str(tasks) in prompts[1]
+    assert str(docs) in prompts[2]
+    assert new_task.read_task_defaults() == {}
 
 
 def test_prompts_allow_custom_folders_with_spaces(monkeypatch, tmp_path):

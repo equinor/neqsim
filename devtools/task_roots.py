@@ -12,9 +12,9 @@ Resolution order, most specific first:
   2. NEQSIM_TASK_ROOT (may list several roots separated by os.pathsep)
   3. ``task_root`` and ``task_roots`` in the user settings file
   4. ``tasks/`` under the saved base folder
-  5. an installed setup profile, then the unsaved
-     ``<user-home>/neqsim-agentic-ai/tasks`` default when no configured root
-     resolves to an existing directory
+  5. an installed setup profile root or its ``base_folder``/``tasks/``, then
+     the unsaved ``<user-home>/neqsim-agentic-ai/tasks`` default when no
+     configured root resolves to an existing directory
 
 An explicit root replaces the others so a write command only touches the folder
 it was pointed at. Otherwise environment and saved roots are kept together, so
@@ -199,7 +199,8 @@ def add_task_root_argument(parser):
         metavar="PATH",
         help="Folder holding task folders (repeatable). Defaults to "
         "NEQSIM_TASK_ROOT, the saved neqsim --set-task-root value, "
-        "then saved base tasks/, an installed setup profile, or the unsaved "
+        "then saved base tasks/, an installed setup profile root or profile "
+        "base/tasks/, or the unsaved "
         "<user-home>/neqsim-agentic-ai/tasks default.",
     )
     return parser

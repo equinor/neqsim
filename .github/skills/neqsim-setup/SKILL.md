@@ -37,8 +37,10 @@ In descriptive prose, `<user-home>` means the current user's home directory.
 Use the host shell's native path syntax when entering a filesystem path in a
 command.
 
-An installed setup profile may supply task and document roots; otherwise new
-tasks go to `<user-home>/neqsim-agentic-ai/tasks` and the document root is
+An installed setup profile can supply a shared `base_folder`, a `task_root`,
+or a `document_root`. A specific profile root takes precedence over the
+profile base. Other roots use `tasks/` and `docs/` beneath that base.
+Without a profile or user overrides, new tasks go to `<user-home>/neqsim-agentic-ai/tasks` and the document root is
 `<user-home>/neqsim-agentic-ai/docs` (both under the unsaved default base
 folder), in a source checkout as well as in a plugin or pip install. Always
 show the resolved paths rather than assuming them. Explicit paths, per-folder
