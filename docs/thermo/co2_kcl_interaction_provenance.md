@@ -2153,3 +2153,12 @@ dependence without fitting these two families. This increment changes no
 production equation, database parameter, hydrate term, empirical temperature
 offset or solver tolerance.
 
+The Java 21 CI run for `ad0b7ca` retained a complete half-scale response for
+KAMPS-094, which the direct run rejected on component inventory. CI therefore
+had 42 paired states. The
+LOW-to-HIGH holdout RMSE increased from 0.0112803 to 0.0118190, and neither
+fit had an implied scale inside 0.5–1.0. The evidence collector requires 146
+data rows, including one fit in each calibration direction. The number of
+converged sensitivity states and the numerical fit values come from the CSV
+for each run. [CI shard and evidence](https://github.com/equinor/neqsim/actions/runs/48019577650/job/147318323914)
+
