@@ -379,7 +379,27 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
   }
 
   /**
-   * Solve z^3 + c2*z^2 + c1*z + c0 = 0 using Cardano's largest root and stable quadratic deflation.
+   * Solves a monic cubic and uses backward deflation to recover small real roots.
+   *
+   * <p>
+   * Backward deflation uses the original coefficients to avoid cancellation when undoing the cubic shift. NeqSim
+   * attempts it after either cubic branch whenever the greatest real root is finite and nonzero. Wolters [5, Section V]
+   * deflates only when one root's magnitude exceeds both others by a specified ratio.
+   *
+   * <p>
+   * References:
+   * <ul>
+   * <li>[1] D. J. Wolters, <a href="https://quarticequations.com/Cubic.pdf">Practical Algorithm for Solving the Cubic
+   * Equation</a>, July 15, 2026.</li>
+   * <li>[2] W. H. Press et al., <a href="https://numerical.recipes/book.html"><em>Numerical Recipes: The Art of
+   * Scientific Computing</em></a>, 3rd ed., Cambridge University Press, 2007, Sections 5.6 and 9.5.</li>
+   * <li>[3] J. F. Blinn, <a href="https://doi.org/10.1109/MCG.2007.60">How to Solve a Cubic Equation, Part 5: Back to
+   * Numerics</a>, <em>IEEE Computer Graphics and Applications</em>, vol. 27, no. 3, pp. 78-89, 2007.</li>
+   * <li>[4] R. W. D. Nickalls, <a href="https://www.nickalls.org/dick/papers/maths/descartes2006.pdf">Viete, Descartes
+   * and the cubic equation</a>, <em>The Mathematical Gazette</em>, vol. 90, no. 518, pp. 203-208, 2006.</li>
+   * <li>[5] D. J. Wolters, <a href="https://quarticequations.com/Round_Off%20Error.pdf#page=45">Round-Off Error
+   * Mitigation in Solving Cubic and Quartic Equations</a>, July 15, 2026.</li>
+   * </ul>
    *
    * @param c2 coefficient for z^2
    * @param c1 coefficient for z
@@ -387,53 +407,76 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
    * @return array containing real roots (non-real roots returned as NaN)
    */
   private double[] solveCubic(double c2, double c1, double c0) {
-    double a = 1.0;
-    double b = c2;
-    double c = c1;
-    double d = c0;
-
-    // Convert to depressed cubic t^3 + pt + q = 0
-    double p = (3.0 * a * c - b * b) / (3.0 * a * a);
-    double q = (2.0 * b * b * b - 9.0 * a * b * c + 27.0 * a * a * d) / (27.0 * a * a * a);
-    double disc = q * q / 4.0 + p * p * p / 27.0;
+    // Wolters [1], Figure 1 and Equations (2), (5): set t = z + c2/3 to obtain t^3 + 3*q*t - 2*r = 0.
+    double depressedP = c1 - c2 * c2 / 3.0;
+    double depressedQ = 2.0 * c2 * c2 * c2 / 27.0 - c2 * c1 / 3.0 + c0;
+    double q = depressedP / 3.0;
+    double r = -depressedQ / 2.0;
+    // Wolters [1], Figure 1: r^2 + q^3. Keep coefficient-form evaluation for the low-pressure root regressions.
+    double disc = depressedQ * depressedQ / 4.0 + depressedP * depressedP * depressedP / 27.0;
     double[] roots = new double[3];
 
-    if (disc >= 0) {
+    if (disc > 0.0) {
+      // Press et al. [2], Equations (5.6.15)-(5.6.17), in the notation of Wolters [1], Equations (16)-(18).
       double sqrtDisc = Math.sqrt(disc);
-      double u = Math.cbrt(-q / 2.0 + sqrtDisc);
-      double v = Math.cbrt(-q / 2.0 - sqrtDisc);
-      roots[0] = u + v - b / (3.0 * a);
+      double A = Math.cbrt(Math.abs(r) + sqrtDisc);
+      double u;
+      double v;
+      if (r >= 0.0) {
+        u = A;
+        v = -q / A;
+      } else {
+        v = -A;
+        u = q / A;
+      }
+
+      double depressedRoot;
+      if (q <= 0.0) {
+        depressedRoot = u + v;
+      } else {
+        // Wolters [1], Equation (19): La Porte's formula via Blinn [3] avoids cancellation in u + v.
+        depressedRoot = 2.0 * r / (u * u + v * v + q);
+      }
+      roots[0] = depressedRoot - c2 / 3.0;
       roots[1] = Double.NaN;
       roots[2] = Double.NaN;
     } else {
-      double r = Math.sqrt(-p * p * p / 27.0);
-      double acosArg = -q / (2.0 * r);
-      // Clamp to [-1, 1] to guard against floating-point overshoot near disc=0
-      acosArg = Math.max(-1.0, Math.min(1.0, acosArg));
-      double phi = Math.acos(acosArg);
-      double m = 2.0 * Math.cbrt(r);
-      roots[0] = m * Math.cos(phi / 3.0) - b / (3.0 * a);
-      // For phi in [0, pi], cos(phi/3) gives the largest root; recover the other two by deflation below.
-      roots[1] = Double.NaN;
-      roots[2] = Double.NaN;
+      // Viete's cosine solution: Wolters [1], Equations (21), (23)-(26).
+      // Nickalls [4], Equation (2), gives the equivalent sine form.
+      double theta = 0.0;
+      if (q != 0.0) {
+        double sqrtMinusQ = Math.sqrt(-q);
+        double acosArg = r / (-q * sqrtMinusQ);
+        // NeqSim clamps to [-1, 1] to guard against floating-point overshoot near disc=0.
+        acosArg = Math.max(-1.0, Math.min(1.0, acosArg));
+        theta = Math.acos(acosArg);
+      }
+      double phi = theta / 3.0;
+      double rootMagnitude = 2.0 * Math.sqrt(-q);
+      double shift = c2 / 3.0;
+      roots[0] = rootMagnitude * Math.cos(phi) - shift;
+      roots[1] = rootMagnitude * Math.cos(phi - 2.0 * Math.PI / 3.0) - shift;
+      roots[2] = rootMagnitude * Math.cos(phi + 2.0 * Math.PI / 3.0) - shift;
     }
 
-    // At low pressure, subtracting b/(3a) from the trigonometric roots loses the small liquid roots.
-    // Deflate by the well-scaled largest root, deriving the quadratic coefficient from c1 rather than c2+z.
+    // Wolters [5], Equations (56)-(57): recover the quadratic coefficients by backward deflation (Press et al. [2],
+    // Section 9.5).
     double largest = roots[0];
     if (Double.isFinite(largest) && largest != 0.0) {
       double product = -c0 / largest;
       double linear = (product - c1) / largest;
       double quadraticDiscriminant = linear * linear - 4.0 * product;
-      roots[0] = largest;
-      roots[1] = Double.NaN;
-      roots[2] = Double.NaN;
       if (quadraticDiscriminant >= 0.0) {
+        // Press et al. [2], Equations (5.6.4)-(5.6.5): choose the sign to avoid cancellation in the numerator and use
+        // the product of the roots to recover the other root.
         double quadraticRoot = -0.5 * (linear + Math.copySign(Math.sqrt(quadraticDiscriminant), linear));
         if (quadraticRoot != 0.0) {
           roots[1] = quadraticRoot;
           roots[2] = product / quadraticRoot;
         }
+      } else {
+        roots[1] = Double.NaN;
+        roots[2] = Double.NaN;
       }
     }
     return roots;

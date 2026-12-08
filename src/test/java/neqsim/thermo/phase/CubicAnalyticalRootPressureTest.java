@@ -2,11 +2,13 @@ package neqsim.thermo.phase;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemSrkEos;
+import neqsim.util.exception.IsNaNException;
 
 /**
  * Physical pressure/root closure for the cubic fallback, including cancellation-prone dilute pressures.
@@ -51,6 +53,33 @@ class CubicAnalyticalRootPressureTest {
         }
       }
     }
+  }
+
+  /**
+   * Checks pressure closure at a state that exposes cancellation in Cardano's one-real-root branch.
+   *
+   * @throws IsNaNException if the analytical volume solver cannot find a root
+   */
+  @Test
+  void analyticalVolumeReproducesPressureForWater() throws IsNaNException {
+    double temperature = 300.0;
+    // For pure water at 300 K, the Soave-Redlich-Kwong equation of state gives
+    // A (dimensionless attraction) = 0.0156846284490008 * P and
+    // B (dimensionless excluded volume) = 0.000846308095014368 * P, with P in bara.
+    // Setting the linear coefficient of Cardano's shifted cubic,
+    // p = A - B - B^2 - 1/3, to 5e-7 gives 22.4888032988 bara (the lower solution).
+    // We chose p = 5e-7 so that a nonzero cube-root argument rounds to zero
+    // in double precision and the lost term causes a clear pressure error.
+    double pressure = 22.488803;
+    SystemInterface fluid = new SystemSrkEos(temperature, pressure);
+    fluid.addComponent("water", 1.0);
+    fluid.setMixingRule(2);
+    fluid.init(1);
+
+    PhaseEos phase = (PhaseEos) fluid.getPhase(0);
+    phase.molarVolumeAnalytical(pressure, temperature, PhaseType.LIQUID);
+
+    assertPhysicalRoot(phase, pressure);
   }
 
   /**
