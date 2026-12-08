@@ -14,6 +14,7 @@ on:
       - 'neqsim-mcp-server/pom.xml'
       - 'devtools/neqsim_dev_setup.py'
       - 'devtools/test_neqsim_dev_setup.py'
+      - 'devtools/tests/test_neqsim_dev_setup.py'
       - 'devtools/pyproject.toml'
       - 'devtools/uv.lock'
       - '.mvn/**'
@@ -49,7 +50,19 @@ jobs:
           python-version: '3.13'
       - uses: astral-sh/setup-uv@v5
       - name: Qualify source-tree JVM bootstrap and dependency cache
-        run: uv run --project devtools --locked --group test python -m pytest -q devtools/test_neqsim_dev_setup.py
+        run: |
+          set -euo pipefail
+          bootstrap_tests=()
+          for candidate in devtools/test_neqsim_dev_setup.py devtools/tests/test_neqsim_dev_setup.py; do
+            if [[ -f "$candidate" ]]; then
+              bootstrap_tests+=("$candidate")
+            fi
+          done
+          if [[ ${#bootstrap_tests[@]} -ne 1 ]]; then
+            echo "Expected exactly one source-tree JVM bootstrap test file; found ${#bootstrap_tests[@]}. Reconcile the test relocation before packaging." >&2
+            exit 1
+          fi
+          uv run --project devtools --locked --group test python -m pytest -q "${bootstrap_tests[0]}"
       - name: Build both distributions without publishing
         run: |
           ./mvnw -B -ntp -Pdirect-download -DskipTests -Djacoco.skip=true clean package
