@@ -226,6 +226,19 @@ jobs:
       - name: Run plant layout geometry and delivery contract tests
         run: uv run --project devtools --locked --group test python devtools/tests/test_layout_study.py -v
 
+      - name: Verify remaining shared reporting contracts
+        run: |
+          uv run --project devtools --locked --group test python -m pytest -q -rs \
+            devtools/tests/reporting/test_discipline_report_manifest.py \
+            devtools/tests/reporting/test_report_design.py \
+            devtools/tests/reporting/test_report_key_labels.py \
+            devtools/tests/reporting/test_report_kit.py \
+            devtools/tests/reporting/test_report_language.py \
+            devtools/tests/reporting/test_report_pdf.py \
+            devtools/tests/reporting/test_report_presentation.py \
+            devtools/tests/reporting/test_report_prose_rendering.py \
+            devtools/tests/reporting/test_report_validation_polarity.py
+
       - name: Run report generator integration test (script)
         run: uv run --project devtools --locked --group test python devtools/tests/reporting/test_report_gen.py
 
