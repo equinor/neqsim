@@ -478,7 +478,7 @@ public class Splitter extends ProcessEquipmentBaseClass
         splitStream[i].getThermoSystem().addComponent(index, change);
       }
       ThermodynamicOperations thermoOps = new ThermodynamicOperations(splitStream[i].getThermoSystem());
-      thermoOps.TPflash();
+      thermoOps.TPflashForModel();
       // Mole scaling invalidates the cached extensive caloric properties.
       splitStream[i].getThermoSystem().init(2);
       flashedOutlet = i;

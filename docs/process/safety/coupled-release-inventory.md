@@ -596,29 +596,38 @@ diffuse-gray exchange with large isothermal surroundings:
 
 ```java
 RealGasPipeDecompression.WallThermalBoundary radiatingWall = naturalWall
-    .withDiffuseGrayRadiation(0.8);
-// Emissivity is dimensionless and must satisfy 0 < emissivity <= 1.
+    .withDiffuseGrayRadiation(0.8, 0.35, 315.0);
+// Emissivity and scalar view factor are dimensionless and in (0, 1].
+// The radiation-surroundings temperature is independent of the 300 K ambient fluid.
 ```
 
-The existing external or ambient temperature is also the surroundings temperature and the view
-factor is fixed at one. The exact signed heat flux into the wall is
+The three-argument overload accepts a scalar wall-to-surroundings view factor and an independent
+isothermal surroundings temperature. The original one-argument overload remains equivalent to
+view factor one at the existing external/ambient temperature. The exact signed heat flux into the
+wall is
 
-$$q''_{rad}=\varepsilon\sigma\left(T_{sur}^4-T_2^4\right)$$
+$$q''_{rad}=\varepsilon F\sigma\left(T_{sur}^4-T_2^4\right)$$
 
-and is evaluated conservatively through the secant coefficient
+It is evaluated conservatively through the secant coefficient
 
-$$h_{rad}=\varepsilon\sigma(T_{sur}+T_2)(T_{sur}^2+T_2^2),\qquad
+$$h_{rad}=\varepsilon F\sigma(T_{sur}+T_2)(T_{sur}^2+T_2^2),\qquad
 q''_{rad}=h_{rad}(T_{sur}-T_2).$$
+
+The cumulative environment ledger is the algebraic sum of convection evaluated against the bulk
+ambient temperature and radiation evaluated against $T_{sur}$. Setting $F=1$ and
+$T_{sur}=T_e$ reproduces the original one-argument boundary exactly.
 
 The live $h_{rad}$ is added to the selected prescribed, forced-crossflow or natural-convection
 coefficient inside both the outer-node energy transaction and its explicit stability limit. Frames
-retain emissivity, view factor, surroundings temperature, the Stefan--Boltzmann constant and current
+retain emissivity, the caller-declared scalar view factor, surroundings temperature, the
+Stefan--Boltzmann constant and current
 coefficient/flux ranges. `getDiffuseGrayRadiationCoefficientProfileWPerM2K()` and
 `getDiffuseGrayRadiationHeatFluxProfileWPerM2()` expose defensive live profiles for numerical
-inspection. The opt-in fails closed for a massless, lumped or otherwise non-two-node
+inspection; dedicated getters expose the immutable view factor and surroundings temperature. The
+opt-in fails closed for a massless, lumped or otherwise non-two-node
 boundary. It represents opaque diffuse-gray surface exchange only: no participating medium,
-spectral/selective surface, non-unit view factor, shielding, solar load, fire exposure or
-temperature-dependent emissivity is predicted. Algebra, conservation and refinement evidence do
+spectral/selective surface, geometry-derived or directional view-factor field, shielding, solar
+load, fire exposure or temperature-dependent emissivity is predicted. Algebra, conservation and refinement evidence do
 not constitute independent thermal qualification.
 
 Adiabatic and massless fixed-boundary modes allocate no wall-temperature nodes. Their post-step
@@ -632,7 +641,8 @@ forced-crossflow, natural-convection or assisting/transverse mixed-convection co
 bounded films from explicit properties;
 other paths retain
 prescribed coefficients. The two-node wall can add exact diffuse-gray exchange to large isothermal
-surroundings with explicit emissivity, view-factor-one scope, live coefficient/flux provenance and
+surroundings with explicit emissivity, a bounded scalar view factor, independent surroundings
+temperature, live coefficient/flux provenance and
 the same conservative refinement ledger. No boundary predicts material properties, external
 temperature, opposing-flow or orientation-general mixed convection, participating-media or spectral radiation,
 insulation, fire, soil/seawater transfer, higher-order radial conduction,
@@ -757,6 +767,7 @@ flow physics and experimental qualification remain separate work in
 The numerical limit of the selected release model still applies. No facility qualification
 or independent safety/domain review is implied.
 \n### Receiving-pressure event provenance\n\n`inventoryPressureEquilibrationEvent` records whether the last successful transient call landed on the no-flow boundary. `inventoryReleaseDurationS` is the physical discharge duration within that caller timestep. Event trials use the same EOS, component removal and enthalpy balance as ordinary substeps; failed event location commits no state.\n
+
 
 
 

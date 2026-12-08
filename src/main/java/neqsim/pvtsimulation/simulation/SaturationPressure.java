@@ -73,7 +73,7 @@ public class SaturationPressure extends BasePVTsimulation {
 
       if (Double.isNaN(twoPhasePressure) || Double.isNaN(singlePhasePressure)) {
         getThermoSystem().setPressure(MAXIMUM_SEARCH_PRESSURE_BARA);
-        thermoOps.TPflash();
+        thermoOps.TPflashForModel();
         return getThermoSystem().getPressure();
       }
 
@@ -93,7 +93,7 @@ public class SaturationPressure extends BasePVTsimulation {
    */
   private boolean isTwoPhaseAtPressure(double trialPressure) {
     getThermoSystem().setPressure(trialPressure);
-    thermoOps.TPflash();
+    thermoOps.TPflashForModel();
     return getThermoSystem().getNumberOfPhases() > 1;
   }
 
@@ -118,7 +118,7 @@ public class SaturationPressure extends BasePVTsimulation {
       }
     } while (Math.abs(maxPres - minPres) > PRESSURE_TOLERANCE_BARA && iteration < MAXIMUM_BISECTION_ITERATIONS);
     getThermoSystem().setPressure(maxPres);
-    thermoOps.TPflash();
+    thermoOps.TPflashForModel();
     return getThermoSystem().getPressure();
   }
 
