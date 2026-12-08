@@ -454,12 +454,10 @@ public class GasDetector extends MeasurementDeviceBaseClass
     String configuredUnit = normalizeGasUnit(getUnit());
     String expectedUnit = normalizeGasUnit(gasType.getDefaultUnit());
     if (!configuredUnit.equals(expectedUnit)) {
-      throw new IllegalStateException(
-          "Gas-detector configured unit '" + getUnit() + "' does not match " + gasType + " input unit '"
-              + gasType.getDefaultUnit() + "'");
+      throw new IllegalStateException("Gas-detector configured unit '" + getUnit() + "' does not match " + gasType
+          + " input unit '" + gasType.getDefaultUnit() + "'");
     }
-    if (gasType == GasType.COMBUSTIBLE
-        && (!Double.isFinite(lowerExplosiveLimit) || lowerExplosiveLimit <= 0.0)) {
+    if (gasType == GasType.COMBUSTIBLE && (!Double.isFinite(lowerExplosiveLimit) || lowerExplosiveLimit <= 0.0)) {
       throw new IllegalStateException("Combustible gas-detector LEL must be finite and positive");
     }
   }
