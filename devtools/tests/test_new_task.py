@@ -101,16 +101,10 @@ def test_doctor_reports_root_source(tmp_path, monkeypatch):
 def test_setup_show_commands_present_default_roots(defaults, tmp_path, monkeypatch, capsys):
     import neqsim_cli
 
-    monkeypatch.setattr(
-        new_task, "default_task_solve_dir", lambda: str(tmp_path / "fallback")
-    )
-    monkeypatch.setattr(
-        new_task, "default_document_root", lambda: str(tmp_path / "fallback-docs")
-    )
-
+    base = tmp_path / "neqsim-agentic-ai"
     for flag, expected in (
-        ("--show-task-root", str(tmp_path / "fallback")),
-        ("--show-document-root", str(tmp_path / "fallback-docs")),
+        ("--show-task-root", str(base / "tasks")),
+        ("--show-document-root", str(base / "docs")),
     ):
         monkeypatch.setattr(sys, "argv", ["neqsim", flag])
         with pytest.raises(SystemExit) as exit_info:
