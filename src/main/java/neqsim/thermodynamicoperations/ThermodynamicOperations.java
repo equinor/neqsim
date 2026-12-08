@@ -4,6 +4,7 @@ import java.awt.BorderLayout;
 import java.awt.Container;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Supplier;
 import javax.swing.JFrame;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
@@ -15,6 +16,8 @@ import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemProperties;
+import neqsim.thermo.system.SystemSAFTVRMie;
+import neqsim.thermo.system.SystemSoreideWhitson;
 import neqsim.thermodynamicoperations.flashops.CalcIonicComposition;
 import neqsim.thermodynamicoperations.flashops.CriticalPointFlash;
 import neqsim.thermodynamicoperations.flashops.OptimizedVUflash;
@@ -32,6 +35,8 @@ import neqsim.thermodynamicoperations.flashops.PVrefluxflash;
 import neqsim.thermodynamicoperations.flashops.SaturateWithWater;
 import neqsim.thermodynamicoperations.flashops.SolidFlash1;
 import neqsim.thermodynamicoperations.flashops.THflash;
+import neqsim.thermodynamicoperations.flashops.TPflash;
+import neqsim.thermodynamicoperations.flashops.TPflashSAFT;
 import neqsim.thermodynamicoperations.flashops.TPgradientFlash;
 import neqsim.thermodynamicoperations.flashops.TSFlash;
 import neqsim.thermodynamicoperations.flashops.TUflash;
@@ -173,36 +178,68 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    */
   public void TPVflash(double volumeSpec, String unit) {
     unit = "m3";
-    TPflash();
+    TPflashForModel();
     double startVolume = system.getVolume(unit);
     system.setTotalNumberOfMoles(system.getTotalNumberOfMoles() * volumeSpec / startVolume);
     system.init(3);
   }
 
   /**
-   * Perform a temperature-pressure flash.
+   * Perform a temperature-pressure flash with historical solver selection.
+   *
+   * <p>
+   * When the fluid model is known, use {@link #TPflashSAFT()} or {@link #TPflashSoreideWhitson()} for those models. Use
+   * {@link #TPflashForModel()} when accepting a fluid model at runtime.
    */
   public void TPflash() {
-    // Check if system is Soreide-Whitson and use the special flash if so
-    if (system != null && system.getClass().getName().equals("neqsim.thermo.system.SystemSoreideWhitson")) {
+    runTPflashForModel();
+  }
+
+  /**
+   * Perform a temperature-pressure flash for a fluid whose model is supplied at runtime. Selects {@link #TPflashSAFT()}
+   * for SAFT-VR Mie, {@link #TPflashSoreideWhitson()} for the exact Soreide-Whitson system type, or the standard solver
+   * for other systems. Calls {@link #TPflash()} so that existing overrides continue to work.
+   */
+  public void TPflashForModel() {
+    TPflash();
+  }
+
+  /** Select and run the TP flash for the bound fluid model. */
+  private void runTPflashForModel() {
+    if (system instanceof SystemSAFTVRMie) {
+      TPflashSAFT();
+    } else if (isExactSoreideWhitsonSystem()) {
       TPflashSoreideWhitson();
-      return;
+    } else {
+      runTPflash(() -> new TPflash(system, system.doSolidPhaseCheck()));
     }
+  }
+
+  /**
+   * Perform a temperature-pressure flash using the SAFT-VR Mie solver.
+   *
+   * @throws IllegalArgumentException if the system is not a SAFT-VR Mie system
+   */
+  public void TPflashSAFT() {
+    if (!(system instanceof SystemSAFTVRMie)) {
+      throw new IllegalArgumentException("TPflashSAFT requires a SystemSAFTVRMie system");
+    }
+    runTPflash(() -> new TPflashSAFT(system, system.doSolidPhaseCheck()));
+  }
+
+  /**
+   * Run the selected TP operation with low-flow normalization.
+   *
+   * @param flashFactory constructs the selected operation after low-flow normalization
+   */
+  private void runTPflash(Supplier<TPflash> flashFactory) {
     double flowRate = system.getTotalNumberOfMoles();
     boolean normalizeFlow = flowRate < 1e-5 && !neqsim.thermo.system.ReactiveMegFlash.appliesTo(system);
     if (normalizeFlow) {
       system.setTotalNumberOfMoles(1.0);
       system.init(1);
     }
-    if (system instanceof neqsim.thermo.system.SystemSAFTVRMie) {
-      // SAFT-VR Mie uses a specialized TPflash with separate volume solvers per phase
-      // for improved robustness with the non-cubic EOS.
-      // Standard bubble/dew point algorithms use the standard init(1) path which works
-      // via the overridden molarVolume() and dFdN/dFdNdT/dFdNdV derivatives.
-      operation = new neqsim.thermodynamicoperations.flashops.TPflashSAFT(system, system.doSolidPhaseCheck());
-    } else {
-      operation = new neqsim.thermodynamicoperations.flashops.TPflash(system, system.doSolidPhaseCheck());
-    }
+    operation = flashFactory.get();
     if (!isRunAsThread()) {
       getOperation().run();
     } else {
@@ -221,26 +258,30 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * TPflashSoreideWhitson.
+   * Perform a Soreide-Whitson temperature-pressure flash, repeating phase equilibrium as aqueous salinity changes.
+   *
+   * @throws IllegalArgumentException if the system is not a Soreide-Whitson system
    */
   public void TPflashSoreideWhitson() {
+    if (!(system instanceof SystemSoreideWhitson)) {
+      throw new IllegalArgumentException("TPflashSoreideWhitson requires a SystemSoreideWhitson system");
+    }
+    SystemSoreideWhitson brine = (SystemSoreideWhitson) system;
     double flowRate = system.getTotalNumberOfMoles();
     if (flowRate < 1e-5) {
       system.setTotalNumberOfMoles(1.0);
       system.init(1);
     }
-    operation = new neqsim.thermodynamicoperations.flashops.TPflash(system, system.doSolidPhaseCheck());
-
     boolean rerun = true;
     int iterationCount = 0;
     while (rerun) {
-      operation = new neqsim.thermodynamicoperations.flashops.TPflash(system, system.doSolidPhaseCheck());
+      operation = new TPflash(system, system.doSolidPhaseCheck());
       if (!isRunAsThread()) {
         getOperation().run();
       } else {
         run();
       }
-      rerun = ((neqsim.thermo.system.SystemSoreideWhitson) system).calcSalinity();
+      rerun = brine.calcSalinity();
       iterationCount++;
       if (iterationCount >= 10) {
         System.err.println(
@@ -269,6 +310,15 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   public void TPflash(boolean checkForSolids) {
     operation = new neqsim.thermodynamicoperations.flashops.TPflash(system, checkForSolids);
     getOperation().run();
+  }
+
+  /**
+   * Check the exact Soreide-Whitson type to preserve the historical solver selection for subclasses.
+   *
+   * @return whether the bound system is an instance of the exact Soreide-Whitson class
+   */
+  private boolean isExactSoreideWhitsonSystem() {
+    return system != null && system.getClass() == SystemSoreideWhitson.class;
   }
 
   /**
@@ -543,7 +593,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
     SystemInterface tmpSystem = system.clone();
     ThermodynamicOperations ops = new ThermodynamicOperations(tmpSystem);
     try {
-      ops.TPflash();
+      ops.TPflashForModel();
       if (tmpSystem.getPhase(0).getType() == PhaseType.GAS) {
         try {
           ops.dewPointTemperatureFlash();
@@ -1293,7 +1343,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
     SystemInterface tmpSystem = system.clone();
     ThermodynamicOperations ops = new ThermodynamicOperations(tmpSystem);
     try {
-      ops.TPflash();
+      ops.TPflashForModel();
       if (tmpSystem.getPhase(0).getType() == PhaseType.GAS) {
         try {
           ops.dewPointTemperatureFlash();
@@ -1892,7 +1942,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
       systemTemp.setTemperature(temperature[i]);
       systemTemp.setPressure(pressure[i]);
 
-      opsTemp.TPflash();
+      opsTemp.TPflashForModel();
       // systemTemp.display();
       systemTemp = systemTemp.phaseToSystem(0);
     }
@@ -1915,7 +1965,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * @return a double
    */
   public double calcTOLHydrateFormationTemperature() {
-    TPflash();
+    TPflashForModel();
 
     SystemInterface systemTemp = system.phaseToSystem(0);
     ThermodynamicOperations opsTemp = new ThermodynamicOperations(systemTemp);
@@ -1926,7 +1976,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
     }
     // systemTemp.display();
     system.setTemperature(systemTemp.getTemperature());
-    TPflash();
+    TPflashForModel();
     return system.getTemperature();
   }
 
@@ -2781,7 +2831,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
       logger.error(ex.getMessage(), ex);
     }
     system.setTemperature(system.getTemperature() - dT);
-    TPflash();
+    TPflashForModel();
     double condensationRate = system.getPhase(1).getMass() / (system.getVolume() * 1.0e-5);
     try {
       dewPointTemperatureFlash();
@@ -2961,12 +3011,12 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
     case PT:
       system.setPressure(spec1, unitSpec1);
       system.setTemperature(spec2, unitSpec2);
-      TPflash();
+      TPflashForModel();
       break;
     case TP:
       system.setTemperature(spec1, unitSpec1);
       system.setPressure(spec2, unitSpec2);
-      TPflash();
+      TPflashForModel();
       break;
     case TV:
       system.setTemperature(spec1, unitSpec1);
@@ -3120,7 +3170,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
         switch (flashType) {
         case PT:
           this.system.setTemperature(Sp2);
-          this.TPflash();
+          this.TPflashForModel();
           break;
         case PH:
           this.PHflash(Sp2, "J/mol");

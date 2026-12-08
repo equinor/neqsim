@@ -89,8 +89,17 @@ Use the test dependency group when running devtools tests:
 
 ```bash
 uv sync --project devtools --locked --group test
-uv run --project devtools --locked --group test python -m pytest devtools/
+uv run --project devtools --locked --group test python -m pytest devtools/tests/
 ```
+
+For a single unittest suite, set the discovery root to `devtools` so tests can import the checkout's modules.
+
+```bash
+uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_run_huron_vidal_selected_pair_benchmark.py
+```
+
+Docker, Java locator and quiet-subprocess tests are grouped in
+`devtools/tests/runtime/`.
 
 Run Ruff on the Python development tools with the locked lint dependency group:
 
@@ -118,6 +127,16 @@ entry point and bundles `plugin_installer.py` alongside it in each plugin.
 Maintain the shared installer logic in `devtools/plugin_installer.py`, not in
 the generated marketplace copies. Each plugin carries its own copy so its
 session hook can run before any other plugin or Python package is installed.
+On Windows, staged source directories retry transient rename failures and use
+the completed staging tree as the build source if the rename remains blocked.
+Skill bundles also include `skill-runtime-checks.json`, generated from each
+skill's mandatory project dependencies, frontmatter package declarations, and
+the transitive dependency closure of required skills. Missing required skills
+fail readiness. The installer verifies distribution versions as well as package
+imports before marking a skill ready. Its registry is scoped to the plugin
+root, version, and selected interpreter. Install and refresh workers atomically
+claim an ownership-token lock; a registry refresh is refused unless the matching
+installation stamp is still valid.
 
 ## Versioning and releases
 
@@ -198,7 +217,10 @@ creates both children and saves only the path explicitly chosen; it clears saved
 task-root/document-root overrides. The setting is shared by all NeqSim clones in
 `<user-home>/.neqsim/task_defaults.json`. `--reset-base-folder` removes the
 saved base and both root overrides without moving or deleting folders; the
-report-template setting is preserved.
+report-template setting is preserved. Interactive setup offers separate moves for
+existing tasks and documents when their roots change. Each move requires
+confirmation. The CLI supports a read-only preview and explicit per-root
+approval (`neqsim setup-migration --help`).
 
 Installed distributions can provide environment-specific defaults through the
 `neqsim.setup_profiles` Python entry-point group. Each entry point is a
@@ -226,6 +248,32 @@ is explicit path > `NEQSIM_DOCUMENT_ROOT` > saved document root > saved base
 `<user-home>/neqsim-agentic-ai/docs/`. `--reset-task-root` and
 `--reset-document-root` remove their saved overrides without moving existing
 folders.
+
+In `task_defaults.json`, `task_root` is one path string. Use a JSON array
+of path strings for `task_roots`; a platform path-list string is also accepted
+(`;` on Windows, `:` on POSIX, double-quote paths containing the separator).
+Search/index tools combine existing environment, singular and plural roots,
+deduplicate them in that order, and use the base/profile default only when none
+exists. A repeated explicit search root restricts the operation to those roots.
+`--reset-task-root` clears only the singular key. An explicit base save/reset
+clears both keys and the document override. Files stay at their existing paths.
+Run `neqsim folder-status` for the effective paths and sources, or
+`neqsim folder-status --base "PATH"` to preview a base save, including every
+setting it would remove. Accepting current paths in chat leaves settings alone.
+
+For Python solves, `neqsim solve-python --python "ABSOLUTE_EXECUTABLE" --require neqsim_cli`
+checks the selected executable and imports under a 30-second deadline. Repeat
+`--require` for each needed module. A ready result supplies the absolute
+executable for child processes and delegated agents, preserving virtual
+environments. A missing module, launch failure, timeout or policy block is
+reported without a configuration, creation or install attempt.
+
+For MCP diagnostics, choose `neqsim doctor --host copilot-cli`, `--host vscode`
+(plugin registration) or `--host vscode-legacy` (user registration). Specify
+`--mcp-config "PATH"` for a profile, remote host, or nonstandard plugin location.
+Doctor distinguishes a verified declaration, a missing registration, and a
+configuration it could not check. A verified declaration does not establish
+live host activation. Check the host's MCP tools for that.
 
 Add `--vscode` to any `--set-base-folder`, `--set-task-root`, or
 `--set-document-root` command to also
@@ -428,6 +476,7 @@ neqsim try               # interactive playground — explore NeqSim in 30 secon
 neqsim onboard           # interactive setup wizard
 neqsim doctor            # check your environment is healthy (including a built JAR)
 neqsim doctor --skip-jar # initial CLI/agent setup; explicitly omit only the JAR check
+neqsim java              # list validated standalone JDKs
 neqsim contribute        # guided wizard for your first contribution
 neqsim new-task TITLE    # create a task-solving workspace
 neqsim process-report MODEL   # process-study report (stream tables, BFD/PFD, balances, validation) from a Python/JSON/.neqsim model; see docs/development/PROCESS_STUDY_REPORT.md
@@ -439,6 +488,15 @@ neqsim new-skill NAME    # scaffold a new AI skill
 neqsim skill CMD         # manage community/private skills (list/search/install/export/doctor)
 neqsim agent CMD         # manage community/private agents (list/search/install/export/doctor/validate/schema)
 ```
+
+`neqsim java --set-user-home "<JDK home>"` persists `JAVA_HOME` for the current
+user only. Use it only after confirming the selected JDK; it refuses to replace
+an existing setting and does not modify `PATH`.
+The session hook bounds its JDK probes to keep startup responsive; `neqsim java`
+can perform a full search. If plugin-managed MCP uses bare `java` and PATH is
+not a validated JDK, the hook prints a VS Code user `mcp.json` server entry
+with the selected executable and launcher. Merge that entry into existing
+servers and start a new chat. Saving `JAVA_HOME` alone does not change PATH.
 
 Run `neqsim --help` for the full list.
 
@@ -540,7 +598,7 @@ for a full explanation of the architecture and internals.
 | `new_skill.py` | Scaffold a new skill for the agentic system (`neqsim new-skill "name"`) |
 | `install_skill.py` | Community/private skill manager — `neqsim skill list/search/info/install[/--all]/installed/export/remove/publish/sync-packages/ensure/doctor/private-init/add-repo` |
 | `install_agent.py` | Community/private agent manager — `neqsim agent list/search/info/install[/--all]/installed/export/remove/validate/run/schema/doctor/private-init/add-repo` |
-| `neqsim_doctor.py` | Diagnostic tool — checks Java, Maven, JAR, Python, agents, skills, cross-tool configs |
+| `neqsim_doctor.py` | Diagnostic tool — checks Java, Maven, JAR, Python, agents, skills, cross-tool configs; `neqsim doctor --verbose` shows setup settings and allowlisted environment variables |
 | `onboard.py` | Interactive onboarding wizard — walks new contributors through full environment setup |
 | `consistency_checker.py` | **Pre-report quality gate.** Extracts numerical values from notebooks and results.json, detects inconsistencies (numerical mismatches, scope mismatches, contradictory claims). Run before `generate_report.py`. Produces `consistency_report.json`. |
 | `unisim_reader.py` | UniSim/HYSYS .usc COM reader → NeqSim Python/notebook/EOT/JSON. Full-mode conversion with E300 full-fluid export, registry-driven operation mapping, port-specific forward refs, and auto-recycle wiring. |

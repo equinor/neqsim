@@ -59,3 +59,36 @@ profiled-to-uniform-to-profiled switching, rejected-trial restoration and unchan
 model identity. This is implementation and internal transaction evidence. Project route
 temperatures, U-values, DNV-ST-F101 inputs, DNV-RP-F109 inputs and optimized selections still
 require independent qualification before design use.
+
+## Solved thermal and CAPEX acceptance
+
+`SubseaLineDesignOptimizationTest.selectsLeastCostThermallyFeasibleProfile` composes the same
+selector with the existing convergence, mass-balance, solved outlet-temperature and Class 4 SURF
+CAPEX contracts. The synthetic case fixes a 1 kg/s methane/ethane stream at 60 degrees Celsius
+through one 5 km, 0.203075 m-ID Darcy-Weisbach flowline. Both alternatives retain the same edge,
+wall, material and installation basis:
+
+- candidate 0 is the cheaper uninsulated route profile with 30 W/(m2 K), a 2/4/6 degrees Celsius
+  ambient profile and no costed insulation;
+- candidate 1 uses 100 mm typed PU-foam insulation, a 4 degrees Celsius ambient and a calculated
+  bore-area U-value of 0.530151 W/(m2 K).
+
+The shared arrival constraint is 25 degrees Celsius. The exact local ECJ 3.41.0 Java-17-language
+compile and Java 21.0.13.1 Surefire run produced:
+
+| Candidate | Outlet temperature | Class 4 total SURF CAPEX | Feasible |
+| --- | ---: | ---: | --- |
+| Uninsulated profile | 4.000000 degrees Celsius | 53.484505 MUSD | No |
+| 100 mm PU foam | 34.998110 degrees Celsius | 53.579232 MUSD | Yes |
+
+Complete discrete enumeration rejects the cheaper candidate and selects the insulated candidate.
+The selected outlet also matches an independently assembled steady plug-flow energy equation to
+1e-8 K, the hydraulic model identity is unchanged, and whole-network mass residual remains below
+1e-8 kg/s.
+
+This is a deterministic synthetic optimizer/thermal/CAPEX integration check. The Darcy edge uses
+its documented lumped thermal representation; it is not distributed multiphase heat-transfer,
+project route-temperature, insulation-vendor, field-arrival-temperature or cost qualification.
+Replace the synthetic profiles, thermal properties, installation basis and constraint with
+project evidence before design use. Beggs-Brill/two-fluid comparison and transient qualification
+remain separate from this optimization acceptance.

@@ -9,7 +9,8 @@ import neqsim.thermo.ThermodynamicConstantsInterface;
 /**
  * A manufacturer's head, efficiency or shaft power, and optional NPSHr at one speed and fixed impeller diameter.
  * Polynomial coefficients are ordered from constant term upwards. Tables use linear interpolation. All curves use
- * actual inlet flow in m3/h. Out-of-range queries warn and use the nearest endpoint at the equivalent reference flow.
+ * actual inlet flow in m3/h. Out-of-range queries warn and use the nearest endpoint by default. Select
+ * {@link #withHighFlowTangent()} to extend head above the maximum reference flow.
  *
  * @author NeqSim
  * @version 1.0
@@ -25,6 +26,7 @@ public final class PumpReferenceCurve implements Serializable {
   private final double[] efficiencyOrPower;
   private final double[] npsh;
   private final double powerTestDensity;
+  final boolean highFlowTangent;
 
   /**
    * Configure a reference-speed polynomial. Supply exactly one efficiency or power curve.
@@ -94,6 +96,7 @@ public final class PumpReferenceCurve implements Serializable {
     if (power != null && (!Double.isFinite(density) || density <= 0)) {
       throw new IllegalArgumentException("A shaft power curve requires positive test density in kg/m3");
     }
+    highFlowTangent = false;
     referenceSpeed = speed;
     minimumFlow = minFlow;
     maximumFlow = maxFlow;
@@ -102,6 +105,59 @@ public final class PumpReferenceCurve implements Serializable {
     efficiencyOrPower = copySeries(power == null ? efficiency : power);
     this.npsh = npsh == null ? null : copySeries(npsh);
     powerTestDensity = power == null ? 0.0 : density;
+  }
+
+  /**
+   * Return a curve using the high-flow endpoint tangent for head beyond the measured range. Efficiency, shaft power and
+   * NPSHr retain their endpoint values at reference speed.
+   *
+   * @return curve with high-flow head extrapolation enabled
+   */
+  public PumpReferenceCurve withHighFlowTangent() {
+    return new PumpReferenceCurve(this);
+  }
+
+  /**
+   * Share immutable vendor data while selecting tangent extrapolation.
+   *
+   * @param source original curve
+   */
+  private PumpReferenceCurve(PumpReferenceCurve source) {
+    referenceSpeed = source.referenceSpeed;
+    minimumFlow = source.minimumFlow;
+    maximumFlow = source.maximumFlow;
+    knots = source.knots;
+    head = source.head;
+    efficiencyOrPower = source.efficiencyOrPower;
+    npsh = source.npsh;
+    powerTestDensity = source.powerTestDensity;
+    highFlowTangent = true;
+  }
+
+  /**
+   * Evaluate reference-speed head at the equivalent reference flow.
+   *
+   * @param flow actual flow in m3/h
+   * @param speed operating rpm
+   * @return head before affinity scaling
+   */
+  double operatingHead(double flow, double speed) {
+    double endpoint = referenceFlow(flow, speed);
+    double equivalent = flow / (speed / referenceSpeed);
+    double result = head(endpoint);
+    if (highFlowTangent && equivalent > maximumFlow) {
+      double slope = 0.0;
+      if (knots == null) {
+        for (int i = head.length - 1; i > 0; i--) {
+          slope = slope * maximumFlow + i * head[i];
+        }
+      } else {
+        int last = knots.length - 1;
+        slope = (head[last] - head[last - 1]) / (knots[last] - knots[last - 1]);
+      }
+      result += slope * (equivalent - maximumFlow);
+    }
+    return result;
   }
 
   /**
@@ -135,8 +191,7 @@ public final class PumpReferenceCurve implements Serializable {
     }
     double equivalent = flow / (speed / referenceSpeed);
     if (equivalent < minimumFlow || equivalent > maximumFlow) {
-      logger.warn("Reference flow {} m3/h outside vendor range [{}, {}]; using nearest endpoint", equivalent,
-          minimumFlow, maximumFlow);
+      logger.warn("Reference flow {} m3/h outside vendor range [{}, {}]", equivalent, minimumFlow, maximumFlow);
       return Math.max(minimumFlow, Math.min(maximumFlow, equivalent));
     }
     return equivalent;

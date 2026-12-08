@@ -1,5 +1,7 @@
 package neqsim.process.equipment.pipeline;
 
+import neqsim.fluidmechanics.util.FrictionFactorCalculator;
+
 import java.util.UUID;
 import com.google.gson.GsonBuilder;
 import neqsim.fluidmechanics.flowsystem.FlowSystemInterface;
@@ -203,25 +205,8 @@ public class AdiabaticPipe extends Pipeline implements neqsim.process.design.Aut
    * @return the Darcy friction factor
    */
   public double calcWallFrictionFactor(double reynoldsNumber) {
-    if (Math.abs(reynoldsNumber) < 1e-10) {
-      flowRegime = "no-flow";
-      return 0.0;
-    }
-    double relativeRoughnes = getPipeWallRoughness() / insideDiameter;
-    if (Math.abs(reynoldsNumber) < 2300) {
-      flowRegime = "laminar";
-      return 64.0 / reynoldsNumber;
-    } else if (Math.abs(reynoldsNumber) < 4000) {
-      // Transition zone - interpolate between laminar and turbulent
-      flowRegime = "transition";
-      double fLaminar = 64.0 / 2300.0;
-      double fTurbulent = Math.pow((1.0 / (-1.8 * Math.log10(6.9 / 4000.0 + Math.pow(relativeRoughnes / 3.7, 1.11)))),
-          2.0);
-      return fLaminar + (fTurbulent - fLaminar) * (reynoldsNumber - 2300.0) / 1700.0;
-    } else {
-      flowRegime = "turbulent";
-      return Math.pow((1.0 / (-1.8 * Math.log10(6.9 / reynoldsNumber + Math.pow(relativeRoughnes / 3.7, 1.11)))), 2.0);
-    }
+    flowRegime = FrictionFactorCalculator.getFlowRegime(reynoldsNumber);
+    return FrictionFactorCalculator.calcDarcyFrictionFactor(reynoldsNumber, getPipeWallRoughness() / insideDiameter);
   }
 
   /**

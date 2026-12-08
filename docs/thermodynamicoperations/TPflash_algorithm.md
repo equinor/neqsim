@@ -1073,13 +1073,14 @@ The stability analysis proceeds in two stages. First, **Wilson K-based trial pha
 
 These Wilson trials are part of ordinary `setMultiPhaseCheck(true)` as well as explicit enhanced
 multiphase checking. A negative tangent-plane distance identifies a missing phase composition, but
-does not determine that phase's equilibrium amount. The admitted trial therefore starts at the
+does not determine that phase's equilibrium amount. Direct GERG-2008 trials therefore start at the
 ordinary beta solver's regularization scale (normally `1e-3`, and never larger than the dominant
-component's overall fraction). This keeps the trial incipient without pinning it below the solver's
-useful correction scale. The existing phase-fraction and fugacity-equilibrium solve then grows or
-removes the phase. This avoids turning a
-stability composition guess into an order-one material split while preserving Wilson coverage for
-hydrate, electrolyte, and ordinary multiphase callers.
+component's overall fraction). This keeps a new GERG trial incipient when the ordinary flash has
+already found a closed vapour/liquid split, so the trial cannot displace that split before the beta
+solver establishes a material phase. Other model families retain their qualified composition-based
+seed because a global incipient seed changes established UMR-PRU and reservoir-fluid phase
+selection. The existing phase-fraction and fugacity-equilibrium solve still grows or removes every
+admitted phase.
 
 **Stage 2: Pure-component trials** (fallback for cases K-based trials miss):
 
@@ -2594,11 +2595,10 @@ tranche.
 ### 6.4.16 SAFT-VR Mie fresh-feed lifecycle qualification
 
 The synthetic SAFT-VR Mie qualification uses `SystemSAFTVRMie`, the classic
-mixing rule, and a feed of 0.60 methane and 0.40 n-butane at 200 K and 250 K
-and 30 bara. It compares direct `TPflashSAFT` execution with public
-`ThermodynamicOperations.TPflash()` dispatch after merged PR #3831 corrected
-fresh-feed initialization. This is deterministic numerical qualification, not
-independent validation or a re-fit of SAFT-VR Mie parameters.
+mixing rule, and a feed of 0.60 methane and 0.40 n-butane at 30 bara and
+temperatures of 200 K and 250 K. `TPflashSAFT` initializes feed mole fractions
+before reading them. These cases check numerical consistency using the existing
+SAFT-VR Mie parameters; they provide no independent experimental validation.
 
 Every qualified state must contain GAS and OIL phases with finite bounded phase
 fractions and compositions. Beta and phase compositions must normalize within
@@ -2607,16 +2607,16 @@ fractions and compositions. Beta and phase compositions must normalize within
 must remain below `1e-6`. Both phases require positive finite compressibility,
 and total Gibbs energy and enthalpy must remain finite.
 
-Fresh and explicitly initialized feeds, and direct and public dispatch, must
-agree within `1e-8`. The regression also qualifies recovery from beta values
-within `1e-12` of a bound, a reused 200 K to 250 K state change, return to the
-200 K state, and an immediate deterministic repeat.
+[`TPflashSaftFeedInitializationTest`](https://github.com/equinor/neqsim/blob/master/src/test/java/neqsim/thermodynamicoperations/flashops/TPflashSaftFeedInitializationTest.java)
+checks that fresh feeds match an explicitly initialized reference within `1e-8`
+through both the direct `TPflashSAFT` solver and `ThermodynamicOperations.TPflashSAFT()`.
+The regression also checks recovery from beta values within `1e-12` of a bound,
+a reused 200 K to 250 K state change, return to the 200 K state, and an immediate
+deterministic repeat.
 
-The focused class performs 14 complete TP flashes. This fixed workload is
-regression evidence only; no wall-clock threshold or speedup is claimed.
-SAFT-VR Mie derivatives or parameters, saturation and phase-envelope
-operations, electrolytes, public APIs, process equipment, proprietary data,
-and Huldra are outside this tranche.
+This qualification makes no wall-clock or speedup claim. SAFT-VR Mie derivatives
+or parameters, saturation and phase-envelope operations, electrolytes, public
+API and equipment qualification, proprietary data, and Huldra are outside its scope.
 
 The fugacity gate matches the production `TPflashSAFT` stopping criterion of
 `1e-6` relative K-value change. Windows Java 21 recorded residuals up to

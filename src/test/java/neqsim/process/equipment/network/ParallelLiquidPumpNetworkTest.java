@@ -36,6 +36,22 @@ class ParallelLiquidPumpNetworkTest {
     }
   }
 
+  /** Check fast curve evaluation and closure with free water and no gas. */
+  @Test
+  void parallelWetOilPumps() {
+    SystemInterface oil = new SystemSrkEos(293.15, 3.0);
+    oil.addComponent("nC10", 0.98);
+    oil.addComponent("water", 0.02);
+    oil.setMixingRule("classic");
+    oil.setMultiPhaseCheck(true);
+    new ThermodynamicOperations(oil).TPflash();
+    oil.initProperties();
+    assertEquals(2, oil.getNumberOfPhases());
+    assertFalse(oil.hasPhaseType("gas"));
+    checkLineup(oil, new double[] {1500, 1500});
+    checkLineup(oil, new double[] {1500, 900});
+  }
+
   /** Reproduce a fourteen-pump lineup with twelve library species and eight TBP fractions. */
   @Test
   void parallelPumpsWithCharacterizedOil() {
@@ -96,14 +112,14 @@ class ParallelLiquidPumpNetworkTest {
       NetworkPipe pump = network.getPipe("P" + i);
       double availability = pump.getAvailability();
       double shutoff = availability * 180.0 * Math.pow(speeds[i] / 1500.0, 2);
-      double staticLoad = header - 3.0e5 + density * 9.81 * 27.4;
+      double staticLoad = header - 3.0e5 + density * 9.80665 * 27.4;
       if (staticLoad > shutoff * density * 9.80665) {
         assertEquals(0.0, pump.getFlowRate(), 1.0e-10);
         assertEquals("CHECK_VALVE_CLOSED", pump.getPumpOperatingStatus());
         assertEquals(shutoff, pump.getPumpHeadM(), 1.0e-8);
         assertEquals(3.0e5 + shutoff * density * 9.80665, pump.getPumpDischargePressurePa(), 1.0e-4);
         assertEquals(staticLoad - shutoff * density * 9.80665, pump.getCheckValveDifferentialPa(), 0.01);
-        assertEquals(header + density * 9.81 * 27.4, network.getNodePressure("bottom" + i) * 1.0e5, 0.01);
+        assertEquals(header + density * 9.80665 * 27.4, network.getNodePressure("bottom" + i) * 1.0e5, 0.01);
         assertEquals(3.0e5 - network.getNodePressure("bottom" + i) * 1.0e5, pump.getHeadLoss(), 1.0e-5);
         assertEquals(2.0, pump.getPumpMinimumFlowResidualKgS(), 0.0);
         assertEquals(0.0, pump.getPumpPowerKW(), 0.0);
@@ -216,7 +232,7 @@ class ParallelLiquidPumpNetworkTest {
   }
 
   /**
-   * Darcy-Weisbach pressure loss using the Swamee-Jain friction factor.
+   * Darcy-Weisbach pressure loss using the Haaland friction factor with linear transition.
    *
    * @param q actual volumetric flow in cubic metres per hour
    * @param diameter pipe bore in metres
@@ -228,8 +244,13 @@ class ParallelLiquidPumpNetworkTest {
   private static double friction(double q, double diameter, double length, double density, double viscosity) {
     double velocity = q / 3600.0 / (Math.PI * diameter * diameter / 4.0);
     double reynolds = density * velocity * diameter / viscosity;
-    double factor = reynolds < 2300.0 ? 64.0 / reynolds
-        : 0.25 / Math.pow(Math.log10(4.5e-5 / diameter / 3.7 + 5.74 / Math.pow(reynolds, 0.9)), 2);
+    double factor = 64.0 / reynolds;
+    if (reynolds >= 2300.0) {
+      double turbulent = Math
+          .pow(-1.8 * Math.log10(Math.pow(4.5e-5 / diameter / 3.7, 1.11) + 6.9 / Math.max(reynolds, 4000.0)), -2.0);
+      factor = reynolds >= 4000.0 ? turbulent
+          : 64.0 / 2300.0 + (turbulent - 64.0 / 2300.0) * (reynolds - 2300.0) / 1700.0;
+    }
     return factor * length / diameter * density * velocity * velocity / 2.0;
   }
 

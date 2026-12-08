@@ -10,7 +10,7 @@ requires-python = ">=3.11"
 # `neqsim` supplies the packaged JAR that neqsim_dev_setup falls back to when
 # no source checkout is present (agent-plugin installs).
 dependencies = [
-    "jpype1>=1.7.1",
+    "jpype1>=1.8.1",
     "pyyaml>=6.0.3",
     "neqsim>=3.29.0",
     "python-docx>=1.2.0",
@@ -74,7 +74,7 @@ neqsim = "neqsim_cli:main"
 # new_task -> task_template/ work in both.
 py-modules = [
     "neqsim_dev_setup", "process_workflow", "neqsim_cli", "quiet_subprocess", "docker_runtime", "install_skill", "install_agent",
-    "new_task", "setup_profiles", "task_roots", "task_corpus", "generate_work_record", "report_design", "discipline_report_manifest",
+    "new_task", "configure_folders", "solve_python", "setup_migration", "setup_profiles", "task_roots", "task_corpus", "generate_work_record", "report_design", "discipline_report_manifest",
     "validate_task_results", "consistency_checker", "generate_sources_md",
     "pdf_to_figures", "skill_search", "agent_search", "agent_frontmatter", "bm25",
     "discovery_registry", "discipline_report_manifest",
