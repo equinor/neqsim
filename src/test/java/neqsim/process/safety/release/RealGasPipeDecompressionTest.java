@@ -103,10 +103,15 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
   }
 
   private static RealGasPipeDecompression diffuseGrayRadiationWallPipe(int cells, double cfl) {
+    return diffuseGrayRadiationWallPipe(cells, cfl, 1.0, 300.0);
+  }
+
+  private static RealGasPipeDecompression diffuseGrayRadiationWallPipe(int cells, double cfl, double viewFactor,
+      double surroundingsTemperatureK) {
     RealGasPipeDecompression.WallThermalBoundary boundary = RealGasPipeDecompression.WallThermalBoundary
         .cylindricalTwoNodeWallWithPredictiveGasAndNaturalConvection(0.005, 0.001, 7850.0, 500.0, 45.0, 1.177, 1.846e-5,
             0.0263, 1007.0, 1.0 / 300.0, 300.0, 330.0, 300.0)
-        .withDiffuseGrayRadiation(0.8);
+        .withDiffuseGrayRadiation(0.8, viewFactor, surroundingsTemperatureK);
     return new RealGasPipeDecompression("real-diffuse-gray-radiation-linepack", gas(20.0), 4.0, 0.005, 1.0, 101325.0,
         0.01, 0.005, boundary, cells, cfl);
   }
@@ -916,6 +921,24 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
     convectionOnly.runTransient(0.02, UUID.randomUUID());
     assertTrue(environmentHeat[2] < convectionOnly.getCumulativeHeatTransferJ());
     write("source-term-benchmarks", "real-gas-pipe-diffuse-gray-radiation-cfl-refinement.csv", receipt.toString());
+
+    double[] independentEnvironmentHeat = new double[cfls.length];
+    StringBuilder independentReceipt = new StringBuilder(
+        "cfl,environment_heat_J,view_factor,surroundings_temperature_K,energy_residual_J\n");
+    for (int i = 0; i < cfls.length; i++) {
+      RealGasPipeDecompression pipe = diffuseGrayRadiationWallPipe(12, cfls[i], 0.35, 315.0);
+      pipe.runTransient(0.02, UUID.randomUUID());
+      independentEnvironmentHeat[i] = pipe.getCumulativeHeatTransferJ();
+      double residual = pipe.getRemainingEnergyJ() + pipe.getReleasedEnergyJ() - pipe.getInitialEnergyJ()
+          - pipe.getCumulativeHeatTransferJ();
+      assertEquals(0.0, residual, Math.abs(pipe.getInitialEnergyJ()) * 3.0e-10);
+      independentReceipt.append(cfls[i]).append(',').append(independentEnvironmentHeat[i]).append(',').append(0.35)
+          .append(',').append(315.0).append(',').append(residual).append('\n');
+    }
+    assertTrue(Math.abs(independentEnvironmentHeat[2] - independentEnvironmentHeat[1]) <= Math
+        .abs(independentEnvironmentHeat[1] - independentEnvironmentHeat[0]), independentReceipt.toString());
+    write("source-term-benchmarks", "real-gas-pipe-diffuse-gray-scalar-view-factor-cfl-refinement.csv",
+        independentReceipt.toString());
   }
 
   @Test
@@ -929,11 +952,35 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
     assertTrue(equalTemperature.getDiffuseGrayRadiationCoefficientProfileWPerM2K()[0] > 0.0);
     assertThrows(IllegalArgumentException.class, () -> equalTemperatureBoundary.withDiffuseGrayRadiation(0.0));
     assertThrows(IllegalArgumentException.class, () -> equalTemperatureBoundary.withDiffuseGrayRadiation(1.01));
+    assertThrows(IllegalArgumentException.class,
+        () -> equalTemperatureBoundary.withDiffuseGrayRadiation(0.8, 0.0, 315.0));
+    assertThrows(IllegalArgumentException.class,
+        () -> equalTemperatureBoundary.withDiffuseGrayRadiation(0.8, 1.01, 315.0));
+    assertThrows(IllegalArgumentException.class,
+        () -> equalTemperatureBoundary.withDiffuseGrayRadiation(0.8, 0.35, 0.0));
     assertThrows(IllegalStateException.class, () -> RealGasPipeDecompression.WallThermalBoundary
         .capacitive(80.0, 35.0, 45000.0, 330.0, 300.0).withDiffuseGrayRadiation(0.8));
 
+    double viewFactor = 0.35;
+    double surroundingsTemperatureK = 315.0;
+    double sigma = 5.670374419e-8;
+    double expectedCoefficient = 0.8 * viewFactor * sigma * (surroundingsTemperatureK + 330.0)
+        * (surroundingsTemperatureK * surroundingsTemperatureK + 330.0 * 330.0);
+    double expectedHeatFlux = 0.8 * viewFactor * sigma * (Math.pow(surroundingsTemperatureK, 4) - Math.pow(330.0, 4));
+    RealGasPipeDecompression independentSurroundings = diffuseGrayRadiationWallPipe(8, 0.30, viewFactor,
+        surroundingsTemperatureK);
+    assertEquals(viewFactor, independentSurroundings.getDiffuseGrayRadiationViewFactor(), 0.0);
+    assertEquals(surroundingsTemperatureK, independentSurroundings.getDiffuseGrayRadiationSurroundingsTemperatureK(),
+        0.0);
+    assertEquals(expectedCoefficient, independentSurroundings.getDiffuseGrayRadiationCoefficientProfileWPerM2K()[0],
+        1.0e-12);
+    assertEquals(expectedHeatFlux, independentSurroundings.getDiffuseGrayRadiationHeatFluxProfileWPerM2()[0], 1.0e-9);
+    RealGasPipeDecompression unitView = diffuseGrayRadiationWallPipe(8, 0.30, 1.0, surroundingsTemperatureK);
+    assertEquals(viewFactor, independentSurroundings.getDiffuseGrayRadiationHeatFluxProfileWPerM2()[0]
+        / unitView.getDiffuseGrayRadiationHeatFluxProfileWPerM2()[0], 1.0e-12);
+
     for (boolean useModel : new boolean[] {false, true}) {
-      RealGasPipeDecompression pipe = diffuseGrayRadiationWallPipe(8, 0.30);
+      RealGasPipeDecompression pipe = diffuseGrayRadiationWallPipe(8, 0.30, viewFactor, surroundingsTemperatureK);
       ProcessSystem process = new ProcessSystem();
       process.add(pipe);
       SourceTermSession session;
@@ -953,9 +1000,12 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
       assertEquals(
           "CYLINDRICAL_TWO_NODE_MATERIAL_WALL_PREDICTIVE_INTERNAL_AND_AMBIENT_NATURAL_CONVECTION_FILMS_PLUS_DIFFUSE_GRAY_RADIATION",
           provenance.get("pipeHeatTransferBoundary").getAsString());
-      assertEquals("DIFFUSE_GRAY_LARGE_ISOTHERMAL_SURROUNDINGS_VIEW_FACTOR_ONE",
+      assertEquals("DIFFUSE_GRAY_LARGE_ISOTHERMAL_SURROUNDINGS_SCALAR_VIEW_FACTOR",
           provenance.get("pipeAmbientRadiationModel").getAsString());
       assertEquals(0.8, provenance.get("pipeAmbientRadiationSurfaceEmissivity").getAsDouble(), 0.0);
+      assertEquals(viewFactor, provenance.get("pipeAmbientRadiationViewFactor").getAsDouble(), 0.0);
+      assertEquals(surroundingsTemperatureK,
+          provenance.get("pipeAmbientRadiationSurroundingsTemperatureK").getAsDouble(), 0.0);
       assertTrue(provenance.get("pipeAmbientRadiationCoefficientMinWPerM2K").getAsDouble() > 0.0);
       assertTrue(provenance.get("pipeAmbientRadiationHeatFluxMaxWPerM2").getAsDouble() < 0.0);
       write("source-term-contract-fixtures", "real-gas-diffuse-gray-radiation-pipe-" + useModel + ".json",
