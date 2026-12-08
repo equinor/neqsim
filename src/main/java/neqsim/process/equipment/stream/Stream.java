@@ -531,7 +531,7 @@ public class Stream extends ProcessEquipmentBaseClass
     }
 
     ThermodynamicOperations thermoOps = new ThermodynamicOperations(thermoSystem);
-    thermoOps.TPflash();
+    thermoOps.TPflashForModel();
     thermoSystem.initProperties();
     if (stream != null) {
       stream.setFluid(thermoSystem);
@@ -625,20 +625,20 @@ public class Stream extends ProcessEquipmentBaseClass
       setSpecification("PH");
     }
     if (getSpecification().equals("TP")) {
-      thermoOps.TPflash();
+      thermoOps.TPflashForModel();
     } else if (getSpecification().equals("dewP")) {
       try {
         thermoOps.dewPointTemperatureFlash();
       } catch (Exception ex) {
         logger.error(ex.getMessage(), ex);
-        thermoOps.TPflash();
+        thermoOps.TPflashForModel();
       }
     } else if (getSpecification().equals("dewT")) {
       try {
         thermoOps.dewPointPressureFlash();
       } catch (Exception ex) {
         logger.error(ex.getMessage(), ex);
-        thermoOps.TPflash();
+        thermoOps.TPflashForModel();
       }
     } else if (getSpecification().equals("gas quality")) {
       try {
@@ -646,31 +646,31 @@ public class Stream extends ProcessEquipmentBaseClass
         thermoOps.constantPhaseFractionTemperatureFlash(getGasQuality());
       } catch (Exception ex) {
         logger.error(ex.getMessage(), ex);
-        thermoOps.TPflash();
+        thermoOps.TPflashForModel();
       }
     } else if (getSpecification().equals("bubP")) {
       try {
         thermoOps.bubblePointTemperatureFlash();
       } catch (Exception ex) {
         logger.error(ex.getMessage(), ex);
-        thermoOps.TPflash();
+        thermoOps.TPflashForModel();
       }
     } else if (getSpecification().equals("bubT")) {
       try {
         thermoOps.bubblePointPressureFlash(false);
       } catch (Exception ex) {
         logger.error(ex.getMessage(), ex);
-        thermoOps.TPflash();
+        thermoOps.TPflashForModel();
       }
     } else if (getSpecification().equals("PH")) {
       try {
         thermoOps.PHflash(thermoSystem.getEnthalpy(), 0);
       } catch (Exception ex) {
         logger.error(ex.getMessage(), ex);
-        thermoOps.TPflash();
+        thermoOps.TPflashForModel();
       }
     } else {
-      thermoOps.TPflash();
+      thermoOps.TPflashForModel();
     }
 
     initStreamProperties();
@@ -734,7 +734,7 @@ public class Stream extends ProcessEquipmentBaseClass
   @Override
   public void flashStream() {
     ThermodynamicOperations ops = new ThermodynamicOperations(getFluid());
-    ops.TPflash();
+    ops.TPflashForModel();
   }
 
   /**

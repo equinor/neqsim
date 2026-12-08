@@ -1,7 +1,7 @@
 ---
 name: neqsim-api-patterns
 description: "NeqSim Java/Python API patterns for fluids, flashes, process equipment and units. USE WHEN: selecting EOS/mixing-rule selection and property retrieval, including viscosity, thermal conductivity, binary/effective diffusion, gas-oil-water interfacial tension and black-oil PVT table conversion. Follow linked references for exact model selection, initialization and tested examples."
-last_verified: "2026-12-05"
+last_verified: "2026-12-06"
 ---
 
 # NeqSim API Patterns
@@ -233,6 +233,8 @@ fluid = EclipseFluidReadWrite.read("path/to/fluid.e300", target_fluid)
 ```
 
 ## Flash Calculations and Property Retrieval
+
+For model-specific TP flashes, see the [flash method reference](../../../docs/thermodynamicoperations/README.md#common-flash-specifications).
 
 ```java
 ThermodynamicOperations ops = new ThermodynamicOperations(fluid);

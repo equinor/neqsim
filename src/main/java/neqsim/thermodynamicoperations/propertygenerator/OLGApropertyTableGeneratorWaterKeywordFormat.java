@@ -847,7 +847,7 @@ public class OLGApropertyTableGeneratorWaterKeywordFormat extends neqsim.thermod
     thermoSystem.setTemperature(stdTemp);
     thermoSystem.setPressure(stdPres);
 
-    thermoOps.TPflash();
+    thermoOps.TPflashForModel();
     thermoSystem.initPhysicalProperties();
 
     PhaseInterface stdGas = thermoSystem.hasPhaseType("gas") ? thermoSystem.getPhaseOfType("gas") : null;
@@ -994,7 +994,7 @@ public class OLGApropertyTableGeneratorWaterKeywordFormat extends neqsim.thermod
       SystemInterface standard = thermoSystem.clone();
       standard.setTemperature(stdTemp);
       standard.setPressure(stdPres);
-      new ThermodynamicOperations(standard).TPflash();
+      new ThermodynamicOperations(standard).TPflashForModel();
       standard.init(3);
       if (!standard.hasPhaseType("aqueous")) {
         return null;
@@ -1092,7 +1092,7 @@ public class OLGApropertyTableGeneratorWaterKeywordFormat extends neqsim.thermod
       thermoSystem.setPressure(pressures[i]);
       for (int j = 0; j < temperatures.length; j++) {
         thermoSystem.setTemperature(temperatures[j]);
-        thermoOps.TPflash();
+        thermoOps.TPflashForModel();
         thermoSystem.init(2);
         thermoSystem.initPhysicalProperties();
         /*

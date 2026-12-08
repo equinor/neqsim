@@ -1044,21 +1044,8 @@ ops.TPflash();
 
 ### 10.5 Sour Gas with Brine
 
-```java
-SystemSoreideWhitson fluid = new SystemSoreideWhitson(380.0, 250.0);
-fluid.addComponent("methane", 0.65);
-fluid.addComponent("CO2", 0.20);
-fluid.addComponent("H2S", 0.05);
-fluid.addComponent("water", 0.10);
-fluid.addSalinity("NaCl", 3.0, "mole/sec");  // Add NaCl salinity
-fluid.setMixingRule(11);  // Søreide-Whitson
-
-ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-ops.TPflash();
-
-System.out.println("Number of phases: " + fluid.getNumberOfPhases());
-fluid.prettyPrint();
-```
+Use mixing rule `11` with `SystemSoreideWhitson`. The [brine example](SoreideWhitsonModel.md#java-example-basic-usage)
+shows how to specify the NaCl-equivalent salt flow and calculate equilibrium.
 
 ### 10.6 Pharmaceutical/Chemical (UNIFAC Predictive)
 

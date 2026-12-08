@@ -71,7 +71,7 @@ public class EquilibriumStream extends Stream {
   public void run(UUID id) {
     logger.info("start flashing stream... " + streamNumber);
     ThermodynamicOperations thermoOps = new ThermodynamicOperations(thermoSystem);
-    thermoOps.TPflash();
+    thermoOps.TPflashForModel();
     thermoSystem.initProperties();
     logger.info("number of phases: " + thermoSystem.getNumberOfPhases());
     logger.info("beta: " + thermoSystem.getBeta());

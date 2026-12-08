@@ -49,6 +49,14 @@ The shipped examples exercise the software with visibly synthetic oil and
 gas-condensate definitions. They have no independent laboratory observations;
 their result is numerical workflow/replay evidence, not experimental accuracy.
 
+The oil reference tables use corrected cell volumes for CCE, ideal gas at
+standard conditions for DLE solution GOR, and the LBC mixture viscosity
+correlation. The generator evaluates a separately specified methane/heavy
+interaction parameter of 0.04. The demo starts its fit at 0.03 and checks the
+held-out temperature, DLE and viscosity results against the frozen observations.
+The fixture records the engine revision and acceptance limits in
+`devtools/pvt_examples/oil_reference.json`.
+
 <!-- parse -->
 ```powershell
 neqsim pvt-study --demo oil --out pvt_oil_demo
