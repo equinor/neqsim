@@ -41,9 +41,9 @@ jobs:
       - name: Test debt checks, coding grader and scalar parser
         run: >-
           uv run --project devtools --locked --group test python -m pytest -q
-          devtools/test_code_health.py devtools/test_coding_eval.py
-          devtools/test_prepare_code_health_input.py
-          devtools/test_verify_skills_agents.py devtools/test_agent_frontmatter.py
+          devtools/tests/test_code_health.py devtools/tests/test_coding_eval.py
+          devtools/tests/test_prepare_code_health_input.py
+          devtools/tests/test_verify_skills_agents.py devtools/tests/test_agent_frontmatter.py
       - name: Reject new source and dependency findings
         run: >-
           uv run --project devtools --locked devtools/code_health.py

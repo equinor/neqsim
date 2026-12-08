@@ -88,7 +88,7 @@ must run separately and their timings must not enter this matrix.
 python3 devtools/run_huron_vidal_selected_pair_benchmark.py --classpath-file target/test-classpath.txt --source-head ab66ca997b22cf965ee7d6d9f63a8fc7b8559d92 --output target/hv-selected-pair-raw
 python3 devtools/audit_huron_vidal_selected_pair.py target/hv-selected-pair-raw --archive target/hv-selected-pair-raw.zip --summary target/hv-selected-pair-summary.json
 python3 devtools/audit_huron_vidal_selected_pair.py src/test/resources/neqsim/thermo/mixingrule/hv-selected-pair-performance/raw.zip --summary target/hv-selected-pair-reproduced.json
-python3 -m unittest discover -s devtools -p test_run_huron_vidal_selected_pair_benchmark.py -v
+python3 -m unittest discover -s devtools/tests -t devtools -p test_run_huron_vidal_selected_pair_benchmark.py -v
 ```
 
 The raw ZIP preserves every JVM receipt, process log, measured round and complete phase vector

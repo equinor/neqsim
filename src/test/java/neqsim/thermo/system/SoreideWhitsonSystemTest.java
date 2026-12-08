@@ -22,6 +22,35 @@ public class SoreideWhitsonSystemTest {
   private static final double WATER_MOLAR_MASS_KG_PER_MOL = 0.01801528;
 
   /**
+   * Checks that each named salt adds its NaCl-equivalent flow in either supported unit.
+   *
+   * @param saltFormula the salt formula supplied by the caller
+   * @param conversionFactor the expected NaCl-equivalent conversion factor
+   */
+  @ParameterizedTest
+  @CsvSource({"NaCl, 1.0", "NACL, 1.0", "' nacl ', 1.0", "Na2SO4, 3.0", "MgSO4, 2.75", "Mg(NO3)2, 1.3", "NaNO3, 0.6",
+      "KCl, 0.5", "KNO3, 0.3"})
+  void testNamedSaltConversion(String saltFormula, double conversionFactor) {
+    SystemSoreideWhitson system = new SystemSoreideWhitson();
+    system.addSalinity(saltFormula, 1.0, "mole/sec");
+    assertEquals(conversionFactor, system.getSalinity(), 1.0e-12);
+
+    system.addSalinity(saltFormula, 3600.0, "mole/hr");
+    assertEquals(2.0 * conversionFactor, system.getSalinity(), 1.0e-12);
+  }
+
+  /**
+   * Checks that salts without conversion factors are rejected without changing the stored flow.
+   */
+  @Test
+  void testUnsupportedNamedSalts() {
+    SystemSoreideWhitson system = new SystemSoreideWhitson();
+    assertThrows(IllegalArgumentException.class, () -> system.addSalinity("CaCl2", 1.0, "mole/sec"));
+    assertThrows(IllegalArgumentException.class, () -> system.addSalinity("MgCl2", 1.0, "mole/sec"));
+    assertEquals(0.0, system.getSalinity(), 0.0);
+  }
+
+  /**
    * Test Soreide-Whitson system with zero salinity. Checks that the phase mole fractions for nitrogen, CO2, methane,
    * ethane, and water in both gas and aqueous phases match the expected values for a system with no added salt.
    */
@@ -100,8 +129,8 @@ public class SoreideWhitsonSystemTest {
     testSystem.addComponent("methane", 0.3, "mole/sec");
     testSystem.addComponent("ethane", 0.3, "mole/sec");
     testSystem.addComponent("water", 0.1, "mole/sec");
-    testSystem.addSalinity(0.05, "mole/sec");
     testSystem.setTotalFlowRate(15, "mole/sec");
+    testSystem.addSalinity("NaCl", 0.05, "mole/sec");
     testSystem.setMixingRule(11);
     testSystem.setPressure(40.0, "bara");
     testSystem.setTemperature(45.0, "C");

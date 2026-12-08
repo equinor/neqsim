@@ -52,7 +52,7 @@ network preserves that threshold and rejects bypassed positive-flow results inst
 of accepting zero-work pressure rise. See the [SURF integration guide](../fielddevelopment/SURF_NETWORK_INTEGRATION.md)
 for the tested limit/bypass separation and qualification boundary.
 
-For a single liquid supplied at fixed suction pressure, a curve pump with a
+For a liquid supplied at fixed suction pressure, including oil with a free aqueous phase, a curve pump with a
 discharge check valve has two Newton equations. A delivering branch follows
 its installed head curve. A shut-out branch has zero flow and reports
 `CHECK_VALVE_CLOSED`. Its downstream **node** is on the header side of the
@@ -72,7 +72,7 @@ A vendor curve whose declared range excludes zero gives
 `SHUTOFF_HEAD_UNAVAILABLE` when its check valve must close. The network
 requires a qualified shutoff head to accept that operating point.
 
-Single-phase liquid chokes use $\Delta p = (\rho/1000)(Q/K_v)^2$ with pressure
+Gas-free liquid chokes use $\Delta p = (\rho/1000)(Q/K_v)^2$ with pressure
 drop in bar, actual flow in m³/h and density in kg/m³. The default opening
 characteristic is linear. `setChokeOpeningCurve` accepts measured openings
 in percent and Cv or Kv values normalized to the installed full-open coefficient.
@@ -84,6 +84,23 @@ snapshot of the installed fittings. `setLossCoefficient` adds a lumped K on the 
 
 Curve inputs must document flow unit, head unit, reference density, speed, and
 efficiency basis. A chart-backed pump must be reattached after JSON restoration.
+
+### Liquid hydraulic options
+
+The Darcy pipe and simplified tubing use $64/Re$ below $Re=2300$, the
+Haaland correlation above $Re=4000$, and a linear blend of the endpoint factors
+in between. Pipe, simplified valve and pump edges include the signed static
+head $\rho g(z_{to}-z_{from})$, with $g=9.80665$ m/s². Elevations belong to the
+physical connection points. For IEC gas chokes, regulators and compressors,
+place a change of elevation in an adjacent pipe. Oil and aqueous phases
+without gas use bulk liquid properties under a homogeneous, no-slip assumption.
+
+| Option | Configuration and interpretation |
+| --- | --- |
+| Valve opening table | The two-argument `setChokeOpeningCurve` uses monotone cubic interpolation. Pass `TabulatedValveCharacteristic.Interpolation.LINEAR` as the third argument for a piecewise-linear vendor table. |
+| Pump line-up and range | Zero rpm isolates a check-valved curve pump in the Newton solver and reports `STOPPED`. Setting a positive speed restores the branch. Read `isPumpOutsideReferenceCurve()` on the edge after solving to check the final flowing point against the speed-scaled vendor limits. |
+| Local liquid properties | `setLiquidPropertyTable(minBara, maxBara, points)` flashes equally spaced samples once per run at the template temperature and composition. Darcy pipes and simplified valves interpolate density and dynamic viscosity at the physical upstream pressure, including reverse flow. Pumps retain the suction-state calculation. Choose a range covering the operating pressures and verify interpolation accuracy by refining the grid. Trial pressures can reach the endpoints, but a converged upstream pressure outside the table raises an error. `clearLiquidPropertyTable()` restores template properties. Use compositional hydraulics when source compositions differ. |
+| Static pressure in a known bore | `setStaticPressureBoundaryBore(nodeName, diameterM)` specifies a static tapping at a fixed-pressure terminal connected to one Darcy pipe. In an uncoupled, single-liquid Newton network, ordinary nodal pressures then represent total pressure. The terminal balance adds $\rho v^2/2$ to the specified static pressure using the actual flow and tapping diameter. Zero bore removes the correction. |
 
 ## Crude assays and common component slates
 

@@ -663,7 +663,7 @@ The `manageState` tool saves and restores simulation states across server restar
 | `delete`  | Remove a saved state file                             |
 | `export`  | Export state in a portable format                     |
 
-States are stored in `~/.neqsim/saved_simulations/` by default. File names are
+States are stored in `<user-home>/.neqsim/saved_simulations/` by default. File names are
 validated and legacy `filePath` loads are accepted only when the target remains
 inside the configured storage directory. External storage directories are blocked
 unless `NEQSIM_MCP_ALLOW_EXTERNAL_STATE_DIR=true` or
@@ -818,8 +818,8 @@ cd neqsim-mcp-server
 ..\mvnw.cmd package -DskipTests "-Dmaven.javadoc.skip=true" -Plocal-dev
 ```
 
-> **Tip:** The `-Plocal-dev` profile resolves NeqSim from your local Maven repo
-> (`~/.m2/`) using the SNAPSHOT version, so you can test MCP server changes
+> **Tip:** The `-Plocal-dev` profile resolves NeqSim from Maven's configured local
+> repository using the SNAPSHOT version, so you can test MCP server changes
 > against unreleased NeqSim core changes without publishing a release.
 
 This produces: `target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar` (~55 MB).

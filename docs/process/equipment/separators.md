@@ -883,6 +883,20 @@ states near the bubble point, such as a small gas cap in an almost
 liquid-filled vessel. Either way the accepted state must close both
 specifications.
 
+When conservative transient-energy integration is enabled with a positive
+relative tolerance, the separator keeps the physical volume/internal-energy
+target fixed for two VU attempts (reported by
+`getConservativeTransientVuMaximumAttempts()`). The first attempt retains the
+model's normal acceptance and initialization policy. If its closure is outside
+the explicit equipment limit, a second solve retries the same physical target
+from an independent clone of the same pre-flash inventory seed. That retry
+must close to one-tenth of the equipment limit (reported by
+`getConservativeTransientVuSolverMargin()`). The rejected candidate therefore
+cannot bias the retry or select a reconstructed target. Each solver result is
+checked against the original physical target; neither that target nor the
+equipment tolerance changes. Exhausting the two-attempt bound rejects and
+rolls back the complete physical step.
+
 In a healthy gas–oil–water run both fallbacks stay at zero. A nonzero count on
 a slow vessel step points at the inner TP flash; see the
 [flash guide](../../thermo/flash_calculations_guide) for the stage order and

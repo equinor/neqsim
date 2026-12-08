@@ -50,7 +50,9 @@ the removed JDBC-ODBC bridge.
 The **COMP** table is the primary pure component property database in NeqSim. It contains over 150 parameters per component, organized into functional groups that support different thermodynamic models and property calculations.
 
 Key characteristics:
-- **~260 components** in the standard database
+- **390 unique component records** in the current standard database
+- **Record coverage is not model qualification**: each model still requires its own parameters,
+  applicability check, and validation evidence
 - **CSV format** for easy maintenance and version control
 - **Loaded at runtime** into an in-memory H2 database
 - **Extensible** via temporary tables or database modification
@@ -431,11 +433,11 @@ for NeqSim KCl parameters or a KCl/hydrate qualification.
 
 Parameters for gas hydrate equilibrium calculations.
 
-Source-derived sH dissociation data and a preliminary fitting tool are documented
-in [Structure-H parameter qualification](./structure_h_parameter_qualification.md).
-Their system-correlation coefficients do not populate COMP. Qualified sH
-Langmuir/Kihara component parameters remain unavailable; missing values and the
-existing sI/sII parameters and hydrate-former flags are unchanged.
+The cubic columns below describe sI and sII. For sH, the three-cage model uses dedicated
+methane helper and large-cage promoter constants. Fitted values, component names,
+independent pressure errors and the reproduction command are in the
+[structure-H qualification guide](./structure_h_parameter_qualification.md).
+The same guide records the separate halogenated-promoter system correlations.
 
 | Column | Description | Unit | Model Usage |
 |--------|-------------|------|-------------|

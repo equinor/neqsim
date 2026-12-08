@@ -114,15 +114,17 @@ class SaturationTemperatureTest extends neqsim.NeqSimTest {
       throw new Exception(ex);
     }
     // Re-based when c-C7 and c-C8 moved from the aliphatic to the cyclic UNIFAC groups, and again for the Equinor
-    // UMR-PRU parameter set (n-heptane Mathias-Copeman alpha, ring CH and C interactions).
-    assertEquals((testOps.get("cricondentherm")[0] - 273.15), 23.44449836709117, 0.02);
-    assertEquals(testOps.get("cricondentherm")[1], 47.40113769319353, 0.02);
+    // UMR-PRU parameter set (n-heptane Mathias-Copeman alpha, ring CH and C interactions). The cricondentherm is
+    // now a converged point of the curve instead of the highest traced point, which lay 0.07 K and 3.2 bar off; a
+    // trace with 0.1 K steps gives 23.51498 C at 44.16 bara. The maximum is flat, so its pressure is less sharp.
+    assertEquals((testOps.get("cricondentherm")[0] - 273.15), 23.51498, 0.002);
+    assertEquals(testOps.get("cricondentherm")[1], 44.16, 0.05);
 
     testSystem.setPressure(testOps.get("cricondentherm")[1], "bara");
     SaturationTemperature satTempSim = new SaturationTemperature(testSystem);
     satTempSim.run();
     // Closure: the saturation temperature at the cricondentherm pressure is the cricondentherm.
-    assertEquals(satTempSim.getThermoSystem().getTemperature() - 273.15, 23.444505310058616, 0.001);
+    assertEquals(satTempSim.getThermoSystem().getTemperature() - 273.15, 23.51498, 0.002);
   }
 
   private static SystemInterface createIssue3269Fluid() {

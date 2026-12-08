@@ -104,27 +104,6 @@ public class SystemGERG2008Eos extends SystemEos {
     setImplementedTemperatureDeriativesofFugacity(false);
   }
 
-  /** {@inheritDoc} */
-  @Override
-  public void init(int initType) {
-    if (requiresNumericPhaseEnvelopeDerivatives(initType)) {
-      initNumeric(initType);
-    } else {
-      super.init(initType);
-    }
-  }
-
-  /**
-   * Use numerical fugacity derivatives only while the reference-EOS phase-envelope tracer is active.
-   *
-   * @param initType requested thermodynamic initialization level
-   * @return true when the active phase-envelope tracer requires numerical derivatives
-   */
-  private boolean requiresNumericPhaseEnvelopeDerivatives(int initType) {
-    return initType >= 2 && getPhase(0) instanceof PhaseGERG2008Eos
-        && ((PhaseGERG2008Eos) getPhase(0)).isPhaseEnvelopeCalculation();
-  }
-
   /**
    * Get the current GERG-2008 model type.
    *

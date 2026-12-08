@@ -12,14 +12,38 @@ import java.util.OptionalDouble;
 public final class SaturationPressureResult {
   /** The first applicable outcome, in the evaluation order documented in the component database guide. */
   public enum Status {
-    VALUE, INVALID_TEMPERATURE, ION, MISSING_CORRELATION, UNKNOWN_FORM, INVALID_CRITICAL_DATA,
-    ABOVE_CRITICAL_TEMPERATURE, NUMERICAL_FAILURE
+    /** A valid pressure was calculated. */
+    VALUE,
+    /** The temperature is non-finite or non-positive. */
+    INVALID_TEMPERATURE,
+    /** The component is an ion. */
+    ION,
+    /** No vapor-pressure correlation is available. */
+    MISSING_CORRELATION,
+    /** The correlation form is unrecognized. */
+    UNKNOWN_FORM,
+    /** Critical temperature or pressure is non-finite or non-positive. */
+    INVALID_CRITICAL_DATA,
+    /** The temperature exceeds the critical temperature. */
+    ABOVE_CRITICAL_TEMPERATURE,
+    /** The calculated pressure is invalid or exceeds the critical pressure. */
+    NUMERICAL_FAILURE
   }
 
+  /** Evaluation outcome. */
   private final Status status;
+  /** Correlation form reported by the component. */
   private final AntoineForm form;
+  /** Calculated pressure in bara, present only for a valid result. */
   private final OptionalDouble pressureBar;
 
+  /**
+   * Creates the outcome of a saturation-pressure evaluation.
+   *
+   * @param status evaluation outcome
+   * @param form correlation form reported by the component
+   * @param pressureBar calculated pressure in bara when present
+   */
   private SaturationPressureResult(Status status, AntoineForm form, OptionalDouble pressureBar) {
     this.status = status;
     this.form = form;
@@ -59,17 +83,29 @@ public final class SaturationPressureResult {
     return new SaturationPressureResult(status, form, OptionalDouble.empty());
   }
 
-  /** @return reason for absence or VALUE when a pressure is present */
+  /**
+   * Returns the evaluation outcome.
+   *
+   * @return reason for absence or VALUE when a pressure is present
+   */
   public Status getStatus() {
     return status;
   }
 
-  /** @return selected correlation form or its classification for an unrecognized or missing record */
+  /**
+   * Returns the correlation form.
+   *
+   * @return selected correlation form or its classification for an unrecognized or missing record
+   */
   public AntoineForm getForm() {
     return form;
   }
 
-  /** @return absolute pressure in bar, present only for VALUE */
+  /**
+   * Returns the calculated pressure when available.
+   *
+   * @return absolute pressure in bar, present only for VALUE
+   */
   public OptionalDouble getPressureBar() {
     return pressureBar;
   }

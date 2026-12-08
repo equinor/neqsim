@@ -14,7 +14,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.pipeline.TwoFluidBenchmarkMetrics;
@@ -38,10 +37,9 @@ import neqsim.thermo.system.SystemSrkEos;
  *
  * <p>
  * The separate 600 s qualification method records the #3298 WS1 acceptance contract: reproduce the public pressure
- * amplitude and liquid-production cycle period within 30%, preserve the steady flowline hold-up within 1%, complete
- * multiple cycles, and avoid clamps, correction limits, rejected substeps, and conservation failures. It remains
- * disabled while any of those gates fail. Enabling a long test that is known to fail would turn the slow-test shard red
- * without qualifying the model.
+ * amplitude and inlet-pressure cycle period within 30%, preserve the steady flowline hold-up within 1%, complete
+ * multiple cycles, and avoid clamps, correction limits, rejected substeps, and conservation failures. It runs on
+ * explicit request with both the historical elevation profile and an explicit cell-face terrain profile.
  * </p>
  *
  * <p>
@@ -110,7 +108,7 @@ class SevereSluggingExperimentalBenchmarkTest {
   private static final double RECORDED_PRESSURE_SWING_LOWER_BOUND_IN_RISER_HEADS = 0.05;
   /** Smallest slug the outlet tracker must register on the resolved mesh, in m. */
   private static final double MINIMUM_TRACKED_SLUG_LENGTH_M = 0.5;
-  /** Diagnostic mesh-spread bound; the stricter experimental gate remains disabled above. */
+  /** Diagnostic mesh-spread bound; the separate sustained test applies the experimental gate. */
   private static final double MAXIMUM_AMPLITUDE_MESH_SPREAD = 0.40;
 
   private static TransientMetrics reference;
@@ -122,12 +120,12 @@ class SevereSluggingExperimentalBenchmarkTest {
 
   @BeforeAll
   static void simulateBenchmarkCases() {
-    reference = simulate(RESOLVED_SECTION_COUNT, 0.1, 0.0, SUPPORTING_SIMULATION_SECONDS);
-    referenceRepeat = simulate(RESOLVED_SECTION_COUNT, 0.1, 0.0, SUPPORTING_SIMULATION_SECONDS);
+    reference = simulate(RESOLVED_SECTION_COUNT, 0.1, 0.0, SUPPORTING_SIMULATION_SECONDS, false);
+    referenceRepeat = simulate(RESOLVED_SECTION_COUNT, 0.1, 0.0, SUPPORTING_SIMULATION_SECONDS, false);
     perturbedTrajectory = simulate(RESOLVED_SECTION_COUNT, 0.1, ATTRACTOR_SAMPLING_PERTURBATION,
-        SUPPORTING_SIMULATION_SECONDS);
-    refinedMesh = simulate(REFINED_SECTION_COUNT, 0.1, 0.0, SUPPORTING_SIMULATION_SECONDS);
-    coarseOuterStep = simulate(RESOLVED_SECTION_COUNT, 0.2, 0.0, SUPPORTING_SIMULATION_SECONDS);
+        SUPPORTING_SIMULATION_SECONDS, false);
+    refinedMesh = simulate(REFINED_SECTION_COUNT, 0.1, 0.0, SUPPORTING_SIMULATION_SECONDS, false);
+    coarseOuterStep = simulate(RESOLVED_SECTION_COUNT, 0.2, 0.0, SUPPORTING_SIMULATION_SECONDS, false);
     ensemble = Collections
         .unmodifiableList(Arrays.asList(reference, perturbedTrajectory, refinedMesh, coarseOuterStep));
     for (TransientMetrics metrics : ensemble) {
@@ -137,13 +135,13 @@ class SevereSluggingExperimentalBenchmarkTest {
 
   private static void logMetrics(TransientMetrics metrics) {
     logger.info(String.format(Locale.ROOT,
-        "%s: meanP=%.0f Pa peakToPeak=%.0f Pa (%.2f x riser head) p10p90=%.0f Pa liquidPeriod=%.2f s "
+        "%s: meanP=%.0f Pa peakToPeak=%.0f Pa (%.2f x riser head) p10p90=%.0f Pa medianCycleSwing=%.0f Pa liquidPeriod=%.2f s "
             + "liquidCycles=%d pressurePeriod=%.2f s pressureCycles=%d qMax=%.3f qMin=%.3f kg/s "
             + "steadyFlowlineHoldup=%.5f settledFlowlineHoldup=%.5f slug=%.3f m tEnd=%.1f s limited=%s rejected=%d",
         metrics.label, metrics.meanInletPressurePa, metrics.peakToPeakPressurePa,
         metrics.peakToPeakPressurePa / RISER_HYDROSTATIC_HEAD_PA, metrics.p10ToP90PressurePa,
-        metrics.liquidCyclePeriodSeconds, metrics.completedLiquidCycleCount, metrics.pressureCyclePeriodSeconds,
-        metrics.completedPressureCycleCount, metrics.maximumLiquidOutletKgPerSecond,
+        metrics.medianCycleSwingPa, metrics.liquidCyclePeriodSeconds, metrics.completedLiquidCycleCount,
+        metrics.pressureCyclePeriodSeconds, metrics.completedPressureCycleCount, metrics.maximumLiquidOutletKgPerSecond,
         metrics.minimumLiquidOutletKgPerSecond, metrics.steadyFlowlineLiquidHoldup,
         metrics.meanSettledFlowlineLiquidHoldup, metrics.maximumSlugLengthM, metrics.simulationEndTimeSeconds,
         metrics.transientCoupledCorrectionLimited, metrics.transientCoupledRejectedSubsteps));
@@ -151,11 +149,11 @@ class SevereSluggingExperimentalBenchmarkTest {
 
   /**
    * Qualifies the sustained resolved-mesh trajectory against the public Tengesdal experiment and #3298 WS1 gates.
+   *
+   * @param faceTerrain whether to place the bend and the pressure outlet at cell faces
    */
-  @Test
-  @Disabled("Blocked by #3298 WS1: coupled amplitude, cycle, hold-up, and nonlinear-quality gates do not all pass")
-  void sustainsThePublicLimitCycleForSixHundredSeconds() {
-    TransientMetrics sustained = simulate(RESOLVED_SECTION_COUNT, 0.1, 0.0, SUSTAINED_SIMULATION_SECONDS);
+  static void qualifySixHundredSeconds(boolean faceTerrain) {
+    TransientMetrics sustained = simulate(RESOLVED_SECTION_COUNT, 0.1, 0.0, SUSTAINED_SIMULATION_SECONDS, faceTerrain);
     logMetrics(sustained);
     assertAll("600 s Tengesdal Test 3 qualification",
         () -> assertEquals(SUSTAINED_SIMULATION_SECONDS, sustained.simulationEndTimeSeconds, 1.0e-9),
@@ -169,16 +167,21 @@ class SevereSluggingExperimentalBenchmarkTest {
         () -> assertTrue(sustained.completedLiquidCycleCount >= 2,
             "completed liquid-production cycles=" + sustained.completedLiquidCycleCount),
         () -> assertExperimentalAgreement(sustained.peakToPeakPressurePa, sustained.pressureCyclePeriodSeconds),
+        () -> assertEquals(EXPERIMENTAL_PRESSURE_AMPLITUDE_PA, sustained.medianCycleSwingPa,
+            EXPERIMENTAL_PRESSURE_AMPLITUDE_PA * EXPERIMENTAL_RELATIVE_TOLERANCE,
+            "median completed-cycle pressure swing (Pa)"),
         () -> assertEquals(FLOWLINE_HOLDUP_TARGET, sustained.steadyFlowlineLiquidHoldup,
             FLOWLINE_HOLDUP_TARGET * FLOWLINE_HOLDUP_RELATIVE_TOLERANCE, "steady flowline liquid hold-up"),
         () -> assertTrue(sustained.maximumLiquidOutletKgPerSecond > 1.25 * LIQUID_FEED_KG_PER_S),
-        () -> assertTrue(sustained.minimumLiquidOutletKgPerSecond < 0.75 * LIQUID_FEED_KG_PER_S));
-    for (Phase phase : Phase.values()) {
-      assertTrue(sustained.maximumRelativeClosure.get(phase) < 1.0e-9,
-          phase + " 600 s closure=" + sustained.maximumRelativeClosure.get(phase));
-      assertTrue(Double.isFinite(sustained.finalInventoryKg.get(phase)));
-      assertTrue(sustained.finalInventoryKg.get(phase) >= 0.0);
-    }
+        () -> assertTrue(sustained.minimumLiquidOutletKgPerSecond < 0.75 * LIQUID_FEED_KG_PER_S),
+        () -> assertTrue(sustained.completedPressureCycleCount >= 2,
+            "completed inlet-pressure cycles=" + sustained.completedPressureCycleCount),
+        () -> assertAll(Arrays.stream(Phase.values()).map(phase -> () -> {
+          assertTrue(sustained.maximumRelativeClosure.get(phase) < 1.0e-9,
+              phase + " 600 s closure=" + sustained.maximumRelativeClosure.get(phase));
+          assertTrue(Double.isFinite(sustained.finalInventoryKg.get(phase)));
+          assertTrue(sustained.finalInventoryKg.get(phase) >= 0.0);
+        })));
   }
 
   /**
@@ -335,10 +338,10 @@ class SevereSluggingExperimentalBenchmarkTest {
   }
 
   private static TransientMetrics simulate(int numberOfSections, double outerTimeStepSeconds,
-      double inletPressurePerturbation, double simulationSeconds) {
+      double inletPressurePerturbation, double simulationSeconds, boolean faceTerrain) {
     String label = numberOfSections + " sections, dt=" + outerTimeStepSeconds + " s, perturbation="
-        + inletPressurePerturbation + ", duration=" + simulationSeconds + " s";
-    TwoFluidPipe pipe = createLargeFacilityTestThree(numberOfSections, inletPressurePerturbation);
+        + inletPressurePerturbation + ", duration=" + simulationSeconds + " s, face terrain=" + faceTerrain;
+    TwoFluidPipe pipe = createLargeFacilityTestThree(numberOfSections, inletPressurePerturbation, faceTerrain);
     UUID simulationId = UUID
         .nameUUIDFromBytes((numberOfSections + ":" + outerTimeStepSeconds).getBytes(StandardCharsets.UTF_8));
     int steps = (int) Math.round(simulationSeconds / outerTimeStepSeconds);
@@ -376,17 +379,18 @@ class SevereSluggingExperimentalBenchmarkTest {
     LowProductionCycleMetrics liquidCycle = analyzeLowProductionCycles(sampleTimes, liquidOutletSamples);
     double maximumSlugLength = pipe.getMaxSlugLengthAtOutlet();
     return new TransientMetrics(label, SOURCE_URL, maximum(pressureSamples) - minimum(pressureSamples),
-        pressureCycle.getP10ToP90Band(), mean(pressureSamples), pressureCycle.getPeriodSeconds(),
-        pressureCycle.getCompletedCycleCount(), liquidCycle.periodSeconds, liquidCycle.completedCycleCount,
-        minimum(liquidOutletSamples), maximum(liquidOutletSamples), steadyFlowlineLiquidHoldup,
-        mean(flowlineLiquidHoldupSamples), maximumSlugLength, pipe.getSimulationTime(),
+        pressureCycle.getP10ToP90Band(), pressureCycle.getMedianCyclePeakToPeak(), mean(pressureSamples),
+        pressureCycle.getPeriodSeconds(), pressureCycle.getCompletedCycleCount(), liquidCycle.periodSeconds,
+        liquidCycle.completedCycleCount, minimum(liquidOutletSamples), maximum(liquidOutletSamples),
+        steadyFlowlineLiquidHoldup, mean(flowlineLiquidHoldupSamples), maximumSlugLength, pipe.getSimulationTime(),
         pipe.isSteadyStateWallClockLimited(), pipe.isTransientOutletBackflowClamped(),
         pipe.isTransientCoupledPressureMomentumCorrectionLimited(),
         pipe.isTransientCoupledPressureMomentumFailureDetected(),
         pipe.getTransientCoupledPressureMomentumRejectedSubsteps(), maximumClosure, finalInventory);
   }
 
-  private static TwoFluidPipe createLargeFacilityTestThree(int numberOfSections, double inletPressurePerturbation) {
+  private static TwoFluidPipe createLargeFacilityTestThree(int numberOfSections, double inletPressurePerturbation,
+      boolean faceTerrain) {
     double crystexSurrogateMolarMassKgPerMol = 0.220;
     double nitrogenMolarMassKgPerMol = 0.0280134;
     double airDensityAtStandardConditionsKgPerM3 = 1.204;
@@ -412,21 +416,12 @@ class SevereSluggingExperimentalBenchmarkTest {
     inlet.run();
 
     double totalLengthM = PHYSICAL_FLOWLINE_LENGTH_M + RISER_HEIGHT_M;
-    double inclinationRad = Math.toRadians(-3.0);
-    double flowlineDropM = PHYSICAL_FLOWLINE_LENGTH_M * Math.sin(inclinationRad);
-    double[] elevationM = new double[numberOfSections];
-    for (int section = 0; section < numberOfSections; section++) {
-      double positionM = totalLengthM * section / (numberOfSections - 1.0);
-      elevationM[section] = positionM <= PHYSICAL_FLOWLINE_LENGTH_M ? positionM * Math.sin(inclinationRad)
-          : flowlineDropM + positionM - PHYSICAL_FLOWLINE_LENGTH_M;
-    }
-
     TwoFluidPipe pipe = new TwoFluidPipe("Tengesdal 2002 large facility test 3", inlet);
     pipe.setLength(totalLengthM);
     pipe.setDiameter(DIAMETER_M);
     pipe.setRoughness(1.5e-6);
     pipe.setNumberOfSections(numberOfSections);
-    pipe.setElevationProfile(elevationM);
+    configureTestThreeTerrain(pipe, numberOfSections, totalLengthM, faceTerrain);
     pipe.setOutletPressure(1.01325, "bara");
     pipe.setInletBoundaryCondition(BoundaryCondition.STREAM_CONNECTED);
     pipe.setOutletBoundaryCondition(BoundaryCondition.CONSTANT_PRESSURE);
@@ -447,6 +442,33 @@ class SevereSluggingExperimentalBenchmarkTest {
     pipe.setSteadyStateMaxWallClockTime(Double.POSITIVE_INFINITY);
     pipe.run();
     return pipe;
+  }
+
+  private static void configureTestThreeTerrain(TwoFluidPipe pipe, int numberOfSections, double totalLengthM,
+      boolean faceTerrain) {
+    double inclinationRad = Math.toRadians(-3.0);
+    if (faceTerrain) {
+      int flowlineCells = (int) Math.round(numberOfSections * PHYSICAL_FLOWLINE_LENGTH_M / totalLengthM);
+      int riserCells = numberOfSections - flowlineCells;
+      double[] cellLengths = new double[numberOfSections];
+      double[] faceElevations = new double[numberOfSections + 1];
+      for (int i = 0; i < numberOfSections; i++) {
+        boolean inFlowline = i < flowlineCells;
+        cellLengths[i] = inFlowline ? PHYSICAL_FLOWLINE_LENGTH_M / flowlineCells : RISER_HEIGHT_M / riserCells;
+        faceElevations[i + 1] = faceElevations[i] + cellLengths[i] * (inFlowline ? Math.sin(inclinationRad) : 1.0);
+      }
+      pipe.setSectionLengths(cellLengths);
+      pipe.setCellFaceElevationProfile(faceElevations);
+      return;
+    }
+    double flowlineDropM = PHYSICAL_FLOWLINE_LENGTH_M * Math.sin(inclinationRad);
+    double[] elevationM = new double[numberOfSections];
+    for (int section = 0; section < numberOfSections; section++) {
+      double positionM = totalLengthM * section / (numberOfSections - 1.0);
+      elevationM[section] = positionM <= PHYSICAL_FLOWLINE_LENGTH_M ? positionM * Math.sin(inclinationRad)
+          : flowlineDropM + positionM - PHYSICAL_FLOWLINE_LENGTH_M;
+    }
+    pipe.setElevationProfile(elevationM);
   }
 
   private static double[] toArray(List<Double> values) {
@@ -603,6 +625,7 @@ class SevereSluggingExperimentalBenchmarkTest {
     private final String sourceUrl;
     private final double peakToPeakPressurePa;
     private final double p10ToP90PressurePa;
+    private final double medianCycleSwingPa;
     private final double meanInletPressurePa;
     private final double pressureCyclePeriodSeconds;
     private final int completedPressureCycleCount;
@@ -623,9 +646,9 @@ class SevereSluggingExperimentalBenchmarkTest {
     private final Map<Phase, Double> finalInventoryKg;
 
     private TransientMetrics(String label, String sourceUrl, double peakToPeakPressurePa, double p10ToP90PressurePa,
-        double meanInletPressurePa, double pressureCyclePeriodSeconds, int completedPressureCycleCount,
-        double liquidCyclePeriodSeconds, int completedLiquidCycleCount, double minimumLiquidOutletKgPerSecond,
-        double maximumLiquidOutletKgPerSecond, double steadyFlowlineLiquidHoldup,
+        double medianCycleSwingPa, double meanInletPressurePa, double pressureCyclePeriodSeconds,
+        int completedPressureCycleCount, double liquidCyclePeriodSeconds, int completedLiquidCycleCount,
+        double minimumLiquidOutletKgPerSecond, double maximumLiquidOutletKgPerSecond, double steadyFlowlineLiquidHoldup,
         double meanSettledFlowlineLiquidHoldup, double maximumSlugLengthM, double simulationEndTimeSeconds,
         boolean steadyStateWallClockLimited, boolean transientOutletBackflowClamped,
         boolean transientCoupledCorrectionLimited, boolean transientCoupledFailureDetected,
@@ -635,6 +658,7 @@ class SevereSluggingExperimentalBenchmarkTest {
       this.sourceUrl = sourceUrl;
       this.peakToPeakPressurePa = peakToPeakPressurePa;
       this.p10ToP90PressurePa = p10ToP90PressurePa;
+      this.medianCycleSwingPa = medianCycleSwingPa;
       this.meanInletPressurePa = meanInletPressurePa;
       this.pressureCyclePeriodSeconds = pressureCyclePeriodSeconds;
       this.completedPressureCycleCount = completedPressureCycleCount;

@@ -1,7 +1,6 @@
 package neqsim.thermo.system;
 
 import neqsim.thermo.phase.PhaseEOSCGEos;
-import neqsim.thermo.phase.PhaseGERG2008Eos;
 import neqsim.thermo.phase.PhaseHydrate;
 import neqsim.thermo.phase.PhasePureComponentSolid;
 import neqsim.thermo.phase.PhaseType;
@@ -78,24 +77,4 @@ public class SystemEOSCGEos extends SystemEos {
     setImplementedTemperatureDeriativesofFugacity(false);
   }
 
-  /** {@inheritDoc} */
-  @Override
-  public void init(int initType) {
-    if (requiresNumericPhaseEnvelopeDerivatives(initType)) {
-      initNumeric(initType);
-    } else {
-      super.init(initType);
-    }
-  }
-
-  /**
-   * Determines whether numerical fugacity derivatives are needed during phase-envelope tracing.
-   *
-   * @param initType requested thermodynamic initialization level
-   * @return true when the active phase-envelope tracer requires numerical derivatives
-   */
-  private boolean requiresNumericPhaseEnvelopeDerivatives(int initType) {
-    return initType >= 2 && getPhase(0) instanceof PhaseGERG2008Eos
-        && ((PhaseGERG2008Eos) getPhase(0)).isPhaseEnvelopeCalculation();
-  }
 }

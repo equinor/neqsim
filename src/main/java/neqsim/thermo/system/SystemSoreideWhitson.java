@@ -1,13 +1,14 @@
 package neqsim.thermo.system;
 
+import java.util.Locale;
 import neqsim.thermo.component.ComponentEosInterface;
 import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.component.attractiveeosterm.AttractiveTermInterface;
 import neqsim.thermo.component.attractiveeosterm.AttractiveTermSoreideWhitson;
 import neqsim.thermo.mixingrule.SoreideWhitsonParameterization;
 import neqsim.thermo.phase.PhaseInterface;
-import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.phase.PhaseSoreideWhitson;
+import neqsim.thermo.phase.PhaseType;
 
 /**
  * This class defines a thermodynamic system using the Søreide-Whitson Peng-Robinson EoS (modified alpha and mixing
@@ -82,11 +83,13 @@ public class SystemSoreideWhitson extends SystemPrEos1978 {
   }
 
   /**
-   * Add the salinity value for a specific salt type and unit.
+   * Add a supported salt flow to the NaCl-equivalent salinity. Salt formulas are matched without regard to case or
+   * surrounding whitespace.
    *
-   * @param saltType the type of salt (e.g., "Na2SO4", "MgSO4", "Mg(NO3)2", "NaCl", "NaNO3", "KCl", "KNO3")
-   * @param value the amount of salt added
+   * @param saltType one of "Na2SO4", "MgSO4", "Mg(NO3)2", "NaCl", "NaNO3", "KCl", or "KNO3"
+   * @param value the salt molar flow before applying the NaCl-equivalent conversion factor
    * @param unit the unit of the value ("mole/hr" or "mole/sec")
+   * @throws IllegalArgumentException if the salt type or unit is null or unsupported
    */
   public void addSalinity(String saltType, double value, String unit) {
     if (saltType == null) {
@@ -106,23 +109,23 @@ public class SystemSoreideWhitson extends SystemPrEos1978 {
     default:
       throw new IllegalArgumentException("Unsupported unit: " + unit);
     }
-    switch (saltType.trim().toUpperCase()) {
-    case "Na2SO4":
+    switch (saltType.trim().toUpperCase(Locale.ROOT)) {
+    case "NA2SO4":
       this.salinity = this.salinity + 3.0 * valueInMoleSec;
       break;
-    case "MgSO4":
+    case "MGSO4":
       this.salinity = this.salinity + 2.75 * valueInMoleSec;
       break;
-    case "Mg(NO3)2":
+    case "MG(NO3)2":
       this.salinity = this.salinity + 1.3 * valueInMoleSec;
       break;
-    case "NaCl":
+    case "NACL":
       this.salinity = this.salinity + 1.0 * valueInMoleSec;
       break;
-    case "NaNO3":
+    case "NANO3":
       this.salinity = this.salinity + 0.6 * valueInMoleSec;
       break;
-    case "KCl":
+    case "KCL":
       this.salinity = this.salinity + 0.5 * valueInMoleSec;
       break;
     case "KNO3":

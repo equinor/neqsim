@@ -241,7 +241,7 @@ Output: `target/neqsim-<version>-shaded.jar`
 ```bash
 ./mvnw install
 ```
-Installs to `~/.m2/repository/com/equinor/neqsim/neqsim/<version>/`
+Installs the artifact into Maven's configured local repository.
 
 ---
 
@@ -298,7 +298,7 @@ Copy-Item target\neqsim-3.5.0.jar $env:APPDATA\Python\Python312\site-packages\ne
 ```bash
 # Linux/Mac
 ./mvnw package -DskipTests
-cp target/neqsim-3.5.0.jar ~/.local/lib/python3.12/site-packages/neqsim/lib/
+cp target/neqsim-3.5.0.jar $HOME/.local/lib/python3.12/site-packages/neqsim/lib/
 ```
 
 **Note**: Adjust Python version and path as needed. The runtime loads `lib/*` (flat), so copy the JAR directly into `neqsim/lib/`, not a `java11`/`java8` subfolder.
@@ -329,7 +329,7 @@ cp target/neqsim-3.5.0.jar ~/.local/lib/python3.12/site-packages/neqsim/lib/
 **Solution**: Check network/proxy settings, or manually download:
 1. Check Maven version in `.mvn/wrapper/maven-wrapper.properties`
 2. Download from https://maven.apache.org/download.cgi
-3. Place in `~/.m2/wrapper/dists/`
+3. Place it in the Maven Wrapper distribution cache configured for this checkout.
 
 ### OutOfMemoryError During Build
 **Solution**: Increase Maven memory:

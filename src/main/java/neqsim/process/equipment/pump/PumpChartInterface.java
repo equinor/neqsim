@@ -53,6 +53,26 @@ public interface PumpChartInterface extends Cloneable {
   }
 
   /**
+   * Check the declared vendor reference-flow range at the operating speed.
+   *
+   * @param flow actual inlet flow in m3/h
+   * @param speed operating speed in rpm
+   * @return true for an out-of-range point on a reference curve
+   */
+  default boolean isOutsideReferenceCurve(double flow, double speed) {
+    return false;
+  }
+
+  /**
+   * @param flow actual inlet flow in m3/h
+   * @param speed operating speed in rpm
+   * @return true when the selected high-flow tangent supplies the head
+   */
+  default boolean isHeadExtrapolated(double flow, double speed) {
+    return false;
+  }
+
+  /**
    * Evaluate a supplied shaft-power curve at the actual flow, speed and density.
    *
    * @param flow actual flow in m3/h

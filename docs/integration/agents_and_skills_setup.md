@@ -83,17 +83,51 @@ The Java health check retries a timed-out JVM launch once with a 30-second limit
 after its initial 10-second check. Persistent timeouts and nonzero Java exits
 remain health-check failures.
 
-Optionally choose where the agents save solved tasks (otherwise they use
-`<repo>/task_solve`):
+The installer asks for a shared base folder, then a tasks folder and a docs
+folder. Press Enter to accept and save the proposed defaults:
+`<user-home>/neqsim-agentic-ai`, `tasks/` under that base, and `docs/` under
+that base. The platform-specific base is `%USERPROFILE%\neqsim-agentic-ai` on
+Windows and `$HOME/neqsim-agentic-ai` on macOS and Linux. An installed setup
+profile may supply environment-specific roots. To review or change the saved
+locations later, use:
 
 ```powershell
-neqsim --set-task-root "D:\Engineering Tasks"   # or: cwd, to follow the terminal folder
+neqsim --show-base-folder
+neqsim --set-base-folder "PATH"
 neqsim --show-task-root
+neqsim --show-document-root
 ```
 
-The setting lives in `~/.neqsim/task_defaults.json` and applies to every NeqSim
-clone, so task folders can be kept outside the repository. `neqsim --reset-task-root`
-removes it; existing tasks stay where they are.
+The selected base and its `tasks/` and `docs/` children are shared by all NeqSim
+clones. Setting the base creates both children and clears any saved task-root or
+document-root overrides. Use `neqsim --reset-base-folder` to clear the saved
+base and those overrides; it does not move or delete folders and preserves the
+report-template setting. Individual roots can still be set with
+`neqsim --set-task-root "PATH"` or `neqsim --set-document-root "PATH"`.
+
+When you change folders using the installer or `/neqsim-setup`, setup separately
+offers to move existing tasks and documents. Each prompt shows the effective
+source and destination. Press Enter to keep the files at their old location.
+First-time setup and `/neqsim-setup --check` do not migrate files. Existing
+destination entries are skipped, including whole task folders with the same name.
+Review both paths if setup reports an incomplete move.
+
+VS Code and Copilot CLI can reuse the same verified non-editable plugin build
+in the same Python environment. Editable packages retain their source location.
+If `neqsim` on PATH points to another installation or is missing, doctor prints
+the selected interpreter's absolute module command. On Windows, paste that
+command into PowerShell.
+
+Explicit paths, environment variables, and saved root settings take precedence
+over base-folder defaults and setup profiles. `--reset-task-root` and
+`--reset-document-root` remove their saved overrides, restoring the selected
+base or profile defaults. The `/neqsim-setup` prompts present the current paths
+as defaults; accepting a derived default does not save it.
+
+For a non-interactive check without changing folders or settings, run
+`/neqsim-setup --check` in chat. Add `--verbose` for detailed diagnostics.
+If the CLI is unavailable, the check reports the problem rather than installing
+or changing anything.
 
 Optionally point the report generator at your organisation's Word template so every
 generated Word report carries the right styles, fonts, headers, and footers:
@@ -194,11 +228,11 @@ Or write the workspace file yourself and open it:
 
 **The task folder is deliberately not a clone** — task output (evidence,
 notebooks, results, reports) must never be written into a code repository.
-Register it once so every agent and every clone uses it, then add that same folder
-to the workspace:
+The default task folder is `<user-home>/neqsim-agentic-ai/tasks`. It is shared across
+clones and kept outside the code repository. Use the printed path to add it
+manually with **File → Add Folder to Workspace**:
 
 ```powershell
-neqsim --set-task-root "C:\Users\<user>\neqsim-task-solve"
 neqsim --show-task-root
 ```
 

@@ -3,6 +3,7 @@ package neqsim.process.controllerdevice;
 import java.io.Serializable;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import neqsim.process.measurementdevice.CompressorSurgeMarginMeasurement;
 import neqsim.process.measurementdevice.MeasurementDeviceInterface;
 import neqsim.process.measurementdevice.TransientMeasurementDevice;
 import java.util.UUID;
@@ -155,6 +156,18 @@ public class AntiSurgeController extends ControllerDeviceBaseClass {
     }
     if (compressor == null) {
       logger.warn("AntiSurgeController has no compressor configured; output held");
+      calcIdentifier = id;
+      return;
+    }
+    if (surgeMarginMeasurement instanceof CompressorSurgeMarginMeasurement
+        && ((CompressorSurgeMarginMeasurement) surgeMarginMeasurement).hasNoForwardFlowScan(id)) {
+      // Freeze the integral and restart rate prediction at the first subsequent measured margin.
+      lastMargin = Double.NaN;
+      predictedMargin = Double.NaN;
+      filteredMarginRate = 0.0;
+      targetValveOpening = clamp(emergencyOpening);
+      valveOpening = applyActuatorDynamics(targetValveOpening, dt);
+      applyToValve();
       calcIdentifier = id;
       return;
     }
@@ -445,7 +458,9 @@ public class AntiSurgeController extends ControllerDeviceBaseClass {
   /** {@inheritDoc} */
   @Override
   public double getMeasuredValue() {
-    return Double.isNaN(lastMargin) && compressor != null ? compressor.getDistanceToSurge() : lastMargin;
+    return Double.isNaN(lastMargin) && surgeMarginMeasurement == null && compressor != null
+        ? compressor.getDistanceToSurge()
+        : lastMargin;
   }
 
   /**

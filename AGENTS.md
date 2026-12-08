@@ -80,6 +80,11 @@
   eligible same-repository PR branches when permissions and branch protection allow. Default-branch
   runs, fork PRs and Dependabot PRs validate and retain output without pushing.
   Register new engineering operations with routes and evidence; source presence is not validation.
+- **Plugin updates use pushed default branches only:** before generating a plugin update, verify every
+  source repository is clean and its checked-out commit exactly matches its fetched remote default-branch
+  head. Never generate an update from uncommitted changes, local overlays, unmerged branches, or stale
+  snapshots. If a source change is needed, merge and push it to that repository's default branch first;
+  if the remote state cannot be verified, stop.
 - **AI workflow names:** GitHub Actions workflows for agent, skill, MCP, task, or research
   tooling MUST use `ai-<purpose>.yml` in lowercase kebab-case, directly in `.github/workflows/`.
   Categorize by primary responsibility: publishing MCP artifacts still uses `publish-`.
@@ -120,8 +125,13 @@ and `@code-review` for independent code review. Commands and baseline policy liv
   installed (`neqsim doctor` names it). Always call it by absolute path (`<python>` in examples);
   never bare `python`/`pip`/`pytest`, never create/activate/select environments; children reuse
   `sys.executable`. Missing package or interpreter = report the blocker.
-- **Task notebooks** load workspace classes through `devtools/neqsim_dev_setup.py`
-  (`ns = neqsim_init(project_root=...)`, then `ns.*` / `ns.JClass`); never `from neqsim import jneqsim`.
+- **Python in a source checkout runs on the checkout's classes** — every script, plot, notebook and
+  runner job, not only task notebooks. Start the JVM through `devtools/neqsim_dev_setup.py`
+  (`ns = neqsim_init(project_root=...)`, then `ns.*` / `ns.JClass`) so NeqSim is loaded from
+  `target/classes`; never the PyPI or a packaged NeqSim JAR, never `from neqsim import jneqsim` before
+  `neqsim_init`. A wrong or suspect result is then fixed in the Java source and re-run
+  (`recompile=True` or `mvnw compile`). Without another selected interpreter use the toolkit
+  environment: `uv run --project devtools --locked python <script>`.
   Java not found → `uv run --project devtools --locked devtools/java_locator.py` / `ensure_java_home()` before declaring it missing.
 - **Build/test:** `mvnw.cmd install`; focused core test `mvnw.cmd -pl :neqsim-core test -Dtest=Class#method -Dsurefire.failIfNoSpecifiedTests=true`.
   For a focused MCP/agent-tooling test (`neqsim.mcp`, `util.agentic`, `util.validation` facade, `integration`),
@@ -186,13 +196,16 @@ Use the `solve-task` agent; its workflow is the `neqsim-task-workflow` skill (lo
 Non-negotiables:
 
 1. **Create the task folder first:** `neqsim new-task "title" --type X --author "Name" --prompt "<verbatim request>"`
-   (`neqsim` not found → `<python> -m neqsim_cli ...`, same arguments). Root: `neqsim --show-task-root`
-   (explicit > `NEQSIM_TASK_ROOT` > `~/.neqsim/task_defaults.json` > `task_solve/`). Pass the absolute
+  (`neqsim` not found → `<python> -m neqsim_cli ...`, same arguments). Root:
+  `neqsim --show-task-root` (explicit > `NEQSIM_TASK_ROOT` > saved task root >
+  saved base `tasks/` > installed setup profile > checkout or unsaved
+  `<user-home>/neqsim-agentic-ai/tasks` default). Pass the absolute
    task path to every child agent/tool; resume existing tasks in place; never fall back silently.
 2. **All output and downloaded documents stay in the task folder** — documents under
    `step1_scope_and_research/references/<source>/`; run
    `uv run --project devtools --locked devtools/generate_sources_md.py <task> --organize` for `SOURCES.md` + manifest.
-   Search the optional document root (`neqsim documents PATTERN`, read-only) and run
+   Search the document root (`neqsim documents PATTERN`, read-only; defaults to
+   `<user-home>/neqsim-agentic-ai/docs`) and run
    `neqsim fetch-docs <task>` before calling a standard, datasheet or P&ID unavailable.
    **Always search the whole document root including every subfolder** (the command recurses;
    a manual search must use a recursive listing, never just the top level) and try several

@@ -44,7 +44,8 @@ public final class VfpTable implements Serializable {
     if (!"GOR".equals(gasRatioType) && !"OGR".equals(gasRatioType)) {
       throw new IllegalArgumentException("Unsupported gas ratio " + gasRatioType + "; expected GOR or OGR");
     }
-    if (!"".equals(definitions.get(4)) && !"GRAT".equals(definitions.get(4))) {
+    String alqType = definitions.get(4).trim();
+    if (!"".equals(alqType) && !"GRAT".equals(alqType)) {
       throw new IllegalArgumentException("Unsupported ALQ definition " + definitions.get(4));
     }
     axes = parsed.getAxes();
@@ -60,7 +61,7 @@ public final class VfpTable implements Serializable {
         }
       }
     }
-    if ("".equals(definitions.get(4)) && axes[4][0] != 0) {
+    if ("".equals(alqType) && axes[4][0] != 0) {
       throw new IllegalArgumentException("Empty ALQ definition requires ALQ zero");
     }
     bhp = parsed.getBhp();

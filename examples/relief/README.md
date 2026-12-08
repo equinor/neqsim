@@ -56,6 +56,62 @@ The wet case deliberately stays on the finite-volume path and records
 it does not qualify liquid carryover, wet KO-drum losses, linepack, flare radiation,
 vendor sizing or a project disposal system.
 
+## Native KO-drum inventory qualification
+
+Pass `--disposal-model native-separator` together with
+`--network-profile reference` to replace the Python VU inventory with an actual
+NeqSim `Separator` tagged `90-V-001`. The synthetic geometry is a horizontal,
+rigid and adiabatic 8.0 m³ drum with 2.0 m internal diameter and 2.546479 m
+tangent length. It is initialized at 1.2 bara with the V-101 gas composition.
+The native `90-FV-001` tip valve is calibrated once with the NeqSim gas-valve
+law to pass 10.0 kg/s from 3.2 bara to the declared 1.2-bara boundary for the
+opening reference composition and temperature.
+
+Calibration uses the valve's calculated molar capacity multiplied by the gas
+molar mass. A second capacity query checks the fitted Kv at the rating point.
+The physical step proceeds as follows.
+
+1. Advance the source vessels and solve the dry header and valves at the
+   opening KO pressure.
+2. Save the separator state. Each trial restores it and copies the header
+   discharge into the separator inlet. This keeps mixer pressure updates
+   isolated from the network. The dry liquid outlet remains closed.
+3. Scale the opening gas to the trial withdrawal rate and equilibrate that
+   stream before integrating its enthalpy. Solve for a rate that matches
+   valve capacity at the closing KO state, using interpolation with periodic
+   bisection. Limit withdrawal to the opening gas inventory and the tip rating.
+4. Keep the converged full step. Set the closing gas stream to the accepted
+   mass rate, check capacity again and run the tip valve with the same UUID.
+   A failed trial or valve solve restores the separator snapshot and aborts
+   the run. No substeps are used.
+
+The existing explicit VU inventory remains the independent benchmark. For PSV,
+BDV, simultaneous and delayed dry cases, the verifier runs both models at 0.1
+and 0.05 s. The frozen native acceptance limits are:
+
+| Check | Limit |
+| --- | ---: |
+| Native KO cumulative relative energy residual | 1e-5 |
+| Relative KO volume residual | 1e-5 |
+| Native tip fixed-point flow residual | 1e-8 kg/s |
+| 0.1/0.05 s peak KO-pressure change | 0.25 bar |
+| 0.1/0.05 s peak tip-flow change | 0.10 kg/s |
+| Peak pressure difference from explicit VU reference | 0.50 bar |
+| Peak tip-flow difference from explicit VU reference | 0.20 kg/s |
+| Integrated tip-mass difference from explicit VU reference | 2% |
+
+The same simultaneous 0.1 s case is reconstructed twice and must produce an
+exactly equal JSON receipt. Each row checks the calculated outlet mass flow,
+both equipment UUIDs, the accepted step count and elapsed time. The independent
+ledger uses opening gas composition and enthalpy for the integrated withdrawal.
+The tip reports the instantaneous closing state. These checks apply to the
+synthetic benchmark only.
+
+The native path is intentionally dry. It does not qualify wet tailpipes, liquid
+drainage, carryover, distributed header linepack, metal thermal inertia or a
+project flare system. The wet case stays on the independent finite-volume path
+and remains an explicit engineering `HOLD`.
+
 ## Reproduce
 
 From the repository root with Java 17+, Maven, Python and JPype1 installed:

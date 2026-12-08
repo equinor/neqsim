@@ -1295,24 +1295,67 @@ public class SubseaProductionSystem implements Serializable {
       }
       LoopedPipeNetwork.NetworkPipe pipe = network.getPipe(entry.getKey());
       if (pipe.getHeatTransferProfileWm2K() != null || pipe.getAmbientTemperatureProfileK() != null) {
-        throw new IllegalStateException("Uniform line thermal design for edge '" + entry.getKey()
+        throw new IllegalStateException("Line thermal design for edge '" + entry.getKey()
             + "' cannot replace an existing route-dependent heat-transfer or ambient-temperature profile");
       }
-      resolvedUValues.put(entry.getKey(), design.resolveOverallHeatTransferCoefficientWm2K());
+      if (design.hasHeatTransferProfile()) {
+        validateLineThermalProfileLength(entry.getKey(), pipe, design.getHeatTransferProfileDistanceM(),
+            "heat-transfer");
+      } else {
+        resolvedUValues.put(entry.getKey(), design.resolveOverallHeatTransferCoefficientWm2K());
+      }
+      if (design.hasAmbientTemperatureProfile()) {
+        validateLineThermalProfileLength(entry.getKey(), pipe, design.getAmbientTemperatureProfileDistanceM(),
+            "ambient-temperature");
+      }
     }
-    for (Map.Entry<String, Double> entry : resolvedUValues.entrySet()) {
-      LineDesign design = lineDesigns.get(entry.getKey());
+
+    int configuredEdges = 0;
+    for (Map.Entry<String, LineDesign> entry : lineDesigns.entrySet()) {
+      LineDesign design = entry.getValue();
+      if (!design.hasThermalHydraulicConfiguration()) {
+        continue;
+      }
       LoopedPipeNetwork.NetworkPipe pipe = network.getPipe(entry.getKey());
       if (!design.isFlexible()) {
         pipe.setWallThickness(design.resolveWallThicknessMm() / 1000.0);
       }
-      pipe.setOverallHeatTransferCoeff(entry.getValue());
-      pipe.setAmbientTemperature(design.getAmbientTemperatureC() + 273.15);
+      if (design.hasHeatTransferProfile()) {
+        pipe.setHeatTransferProfile(design.getHeatTransferProfileDistanceM(), design.getHeatTransferProfileWm2K());
+      } else {
+        pipe.setOverallHeatTransferCoeff(resolvedUValues.get(entry.getKey()));
+      }
+      if (design.hasAmbientTemperatureProfile()) {
+        pipe.setAmbientTemperatureProfile(design.getAmbientTemperatureProfileDistanceM(),
+            toKelvinProfile(design.getAmbientTemperatureProfileC()));
+      } else {
+        pipe.setAmbientTemperature(design.getAmbientTemperatureC() + 273.15);
+      }
+      configuredEdges++;
     }
-    if (!resolvedUValues.isEmpty()) {
+    if (configuredEdges > 0) {
       network.setThermalHydraulicsEnabled(true);
     }
-    return resolvedUValues.size();
+    return configuredEdges;
+  }
+
+  /** Validate that a line-design profile binds to the complete exact hydraulic edge. */
+  private void validateLineThermalProfileLength(String edgeId, LoopedPipeNetwork.NetworkPipe pipe, double[] distanceM,
+      String profileName) {
+    double tolerance = Math.max(1.0e-8, pipe.getLength() * 1.0e-9);
+    if (Math.abs(distanceM[distanceM.length - 1] - pipe.getLength()) > tolerance) {
+      throw new IllegalArgumentException("Line-design " + profileName + " profile for edge '" + edgeId
+          + "' must end at the exact pipe length " + pipe.getLength() + " m");
+    }
+  }
+
+  /** Convert an immutable design profile from degrees Celsius to kelvin. */
+  private double[] toKelvinProfile(double[] temperatureC) {
+    double[] temperatureK = temperatureC.clone();
+    for (int index = 0; index < temperatureK.length; index++) {
+      temperatureK[index] += 273.15;
+    }
+    return temperatureK;
   }
 
   /**
@@ -1561,6 +1604,15 @@ public class SubseaProductionSystem implements Serializable {
       if (!(insideDiameterM > 0.0) || !Double.isFinite(insideDiameterM)) {
         throw new IllegalArgumentException("Line-design candidate must resolve to a finite positive inside diameter");
       }
+      LoopedPipeNetwork.NetworkPipe candidatePipe = topology.getHydraulicNetwork().getPipe(edgeId);
+      if (candidate.hasHeatTransferProfile()) {
+        validateLineThermalProfileLength(edgeId, candidatePipe, candidate.getHeatTransferProfileDistanceM(),
+            "heat-transfer");
+      }
+      if (candidate.hasAmbientTemperatureProfile()) {
+        validateLineThermalProfileLength(edgeId, candidatePipe, candidate.getAmbientTemperatureProfileDistanceM(),
+            "ambient-temperature");
+      }
       if (candidate.hasThermalHydraulicConfiguration() != thermalConfigured
           || candidate.hasDnvStF101Input() != dnvStF101Configured
           || candidate.hasOnBottomStabilityInput() != stabilityConfigured) {
@@ -1577,7 +1629,7 @@ public class SubseaProductionSystem implements Serializable {
     if (thermalConfigured
         && (pipe.getHeatTransferProfileWm2K() != null || pipe.getAmbientTemperatureProfileK() != null)) {
       throw new IllegalArgumentException(
-          "Uniform line-design alternatives cannot replace route-dependent thermal profiles on edge '" + edgeId + "'");
+          "Line-design alternatives cannot replace externally owned thermal profiles on edge '" + edgeId + "'");
     }
   }
 
@@ -1587,7 +1639,8 @@ public class SubseaProductionSystem implements Serializable {
     LoopedPipeNetwork.NetworkPipe pipe = network.getPipe(edgeId);
     double insideDiameterM = design.getResolvedInnerDiameterM();
     double wallThicknessM = design.getWallThicknessMm() / 1000.0;
-    double uValue = design.hasThermalHydraulicConfiguration() ? design.resolveOverallHeatTransferCoefficientWm2K()
+    double uValue = design.hasThermalHydraulicConfiguration() && !design.hasHeatTransferProfile()
+        ? design.resolveOverallHeatTransferCoefficientWm2K()
         : Double.NaN;
 
     boolean hadDesign = lineDesigns.containsKey(edgeId);
@@ -1596,17 +1649,28 @@ public class SubseaProductionSystem implements Serializable {
     double previousWallThicknessM = pipe.getWallThickness();
     double previousUValue = pipe.getOverallHeatTransferCoeff();
     double previousAmbientK = pipe.getAmbientTemperature();
+    double[] previousHeatDistanceM = pipe.getHeatTransferProfileDistanceM();
+    double[] previousHeatTransferWm2K = pipe.getHeatTransferProfileWm2K();
+    double[] previousAmbientDistanceM = pipe.getAmbientTemperatureProfileDistanceM();
+    double[] previousAmbientProfileK = pipe.getAmbientTemperatureProfileK();
     boolean previousThermalEnabled = network.isThermalHydraulicsEnabled();
     try {
       pipe.setDiameter(insideDiameterM);
       pipe.setWallThickness(wallThicknessM);
       if (design.hasThermalHydraulicConfiguration()) {
-        if (pipe.getHeatTransferProfileWm2K() != null || pipe.getAmbientTemperatureProfileK() != null) {
-          throw new IllegalStateException(
-              "Uniform line-design candidate cannot replace an existing route-dependent thermal profile");
+        pipe.clearHeatTransferProfile();
+        pipe.clearAmbientTemperatureProfile();
+        if (design.hasHeatTransferProfile()) {
+          pipe.setHeatTransferProfile(design.getHeatTransferProfileDistanceM(), design.getHeatTransferProfileWm2K());
+        } else {
+          pipe.setOverallHeatTransferCoeff(uValue);
         }
-        pipe.setOverallHeatTransferCoeff(uValue);
-        pipe.setAmbientTemperature(design.getAmbientTemperatureC() + 273.15);
+        if (design.hasAmbientTemperatureProfile()) {
+          pipe.setAmbientTemperatureProfile(design.getAmbientTemperatureProfileDistanceM(),
+              toKelvinProfile(design.getAmbientTemperatureProfileC()));
+        } else {
+          pipe.setAmbientTemperature(design.getAmbientTemperatureC() + 273.15);
+        }
         network.setThermalHydraulicsEnabled(true);
       }
       lineDesigns.put(edgeId, design);
@@ -1616,6 +1680,14 @@ public class SubseaProductionSystem implements Serializable {
       pipe.setWallThickness(previousWallThicknessM);
       pipe.setOverallHeatTransferCoeff(previousUValue);
       pipe.setAmbientTemperature(previousAmbientK);
+      pipe.clearHeatTransferProfile();
+      pipe.clearAmbientTemperatureProfile();
+      if (previousHeatDistanceM != null) {
+        pipe.setHeatTransferProfile(previousHeatDistanceM, previousHeatTransferWm2K);
+      }
+      if (previousAmbientDistanceM != null) {
+        pipe.setAmbientTemperatureProfile(previousAmbientDistanceM, previousAmbientProfileK);
+      }
       network.setThermalHydraulicsEnabled(previousThermalEnabled);
       if (hadDesign) {
         lineDesigns.put(edgeId, previousDesign);

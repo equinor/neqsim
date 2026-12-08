@@ -5,7 +5,7 @@ neqsim - Unified CLI for NeqSim development and agentic workflows.
 Usage:
     neqsim try               Try NeqSim in an interactive playground
     neqsim onboard           Interactive setup wizard for new contributors
-    neqsim doctor            Check your environment is healthy
+    neqsim doctor [--verbose] Check your environment; --verbose shows setup details
     neqsim docker ensure     Start installed Docker if needed and wait for its engine
     neqsim contribute        Guided wizard for your first contribution
     neqsim new-task TITLE    Create a task-solving workspace
@@ -31,6 +31,9 @@ Usage:
                             opens it now)
     neqsim --show-task-root  Print the folder new tasks are created in
     neqsim --reset-task-root Remove the saved task-root setting
+    neqsim --set-base-folder P Set the shared parent folder for task and document data
+    neqsim --show-base-folder  Print the resolved shared parent folder
+    neqsim --reset-base-folder Remove saved base, task, and document folders
     neqsim --set-report-template P   Build Word reports from template P
     neqsim --show-report-template    Print the configured report template
     neqsim --reset-report-template   Remove the saved report template
@@ -103,6 +106,10 @@ COMMANDS = {
     "doctor": {
         "module": "neqsim_doctor",
         "desc": "Check your development environment is healthy",
+    },
+    "java": {
+        "module": "java_locator",
+        "desc": "Discover standalone JDKs or configure user-level JAVA_HOME",
     },
     "docker": {
         "module": "docker_runtime",
@@ -282,10 +289,12 @@ def _print_usage():
     print("  (TASK is a folder path, or a folder name inside the task root)")
     print()
     print("Task destination:")
+    print("  setup-migration    Show configured roots or move approved folder contents (--help)")
     print(
         "  --set-task-root P  Create new tasks in folder P ('cwd' follows the terminal)"
     )
-    print("  --show-task-root   Print the folder new tasks are created in")
+    print("  --show-task-root   Print the task folder")
+    print("                     Default: installed setup profile or checkout/toolkit default")
     print(
         "  --reset-task-root  Remove the saved setting (existing tasks are unchanged)"
     )
@@ -304,7 +313,8 @@ def _print_usage():
     print(
         "  --set-document-root P    Read documents from folder P and all its subfolders"
     )
-    print("  --show-document-root     Print the folder agents read documents from")
+    print("  --show-document-root     Print the document folder")
+    print("                           Default: installed setup profile or not configured")
     print("  --reset-document-root    Remove the saved document root")
     print("  documents [PATTERN]      List documents under the document root")
     print("  documents --index [DIR]  Refresh a task's document_root_index.md")
@@ -326,6 +336,12 @@ TASK_ROOT_FLAGS = (
     "--show-task-root",
     "--reset-task-root",
     "task-root",
+)
+BASE_FOLDER_FLAGS = (
+    "--set-base-folder",
+    "--show-base-folder",
+    "--reset-base-folder",
+    "base-folder",
 )
 REPORT_TEMPLATE_FLAGS = (
     "--set-report-template",
@@ -608,7 +624,7 @@ def _handle_document_root(argv):
         except (OSError, ValueError) as error:
             print(f"Document root is not usable: {error}")
             sys.exit(2)
-        print(root or '(none — set one with: neqsim --set-document-root "PATH")')
+        print(root)
 
 
 def _index_all_tasks(new_task, explicit_root, dry_run):
@@ -717,6 +733,50 @@ def _handle_task_root(argv):
         print(new_task.resolve_task_root())
 
 
+def _handle_base_folder(argv):
+    """Set, show, or reset the shared parent folder for tasks and documents."""
+    import new_task
+
+    flag = _setting_flag(argv[0], BASE_FOLDER_FLAGS)
+    add_to_vscode, open_explorer, rest = _take_flags(
+        argv[1:], VSCODE_FLAGS, EXPLORER_FLAGS
+    )
+    value = _setting_value(rest)
+    if flag == "base-folder":
+        flag = "--set-base-folder" if value else "--show-base-folder"
+
+    if flag == "--set-base-folder":
+        if not value:
+            print('Usage: neqsim --set-base-folder "PATH"')
+            sys.exit(2)
+        try:
+            stored = new_task.save_default_base_folder(value)
+        except (OSError, ValueError) as error:
+            print(f"Could not save base folder: {error}")
+            sys.exit(2)
+        print(f"Base folder: {stored}")
+        print(f"Task folders: {os.path.join(stored, 'tasks')}")
+        print(f"Source documents: {os.path.join(stored, 'docs')}")
+        print("The selected base folder is saved for all NeqSim clones.")
+        _offer_post_set_actions(stored, add_to_vscode, open_explorer)
+    elif flag == "--reset-base-folder":
+        try:
+            new_task.clear_default_base_folder()
+        except (OSError, ValueError) as error:
+            print(f"Could not reset base folder: {error}")
+            sys.exit(2)
+        print(
+            "Saved base, task-root, and document-root settings removed. "
+            "Report-template settings and existing folders are unchanged."
+        )
+    else:
+        try:
+            print(new_task.resolve_base_folder())
+        except (OSError, ValueError) as error:
+            print(f"Base folder is not usable: {error}")
+            sys.exit(2)
+
+
 def _is_checkout():
     """True in a NeqSim source checkout, where the engine is the freshly built source."""
     return os.path.isfile(os.path.join(PROJECT_ROOT, "pom.xml"))
@@ -792,6 +852,10 @@ def main():
         _handle_task_root(sys.argv[1:])
         sys.exit(0)
 
+    if _setting_flag(cmd, BASE_FOLDER_FLAGS) in BASE_FOLDER_FLAGS:
+        _handle_base_folder(sys.argv[1:])
+        sys.exit(0)
+
     if _setting_flag(cmd, REPORT_TEMPLATE_FLAGS) in REPORT_TEMPLATE_FLAGS:
         _handle_report_template(sys.argv[1:])
         sys.exit(0)
@@ -799,6 +863,11 @@ def main():
     if _setting_flag(cmd, DOCUMENT_ROOT_FLAGS) in DOCUMENT_ROOT_FLAGS:
         _handle_document_root(sys.argv[1:])
         sys.exit(0)
+
+    if cmd == "setup-migration":
+        import setup_migration
+
+        sys.exit(setup_migration.main(sys.argv[2:]))
 
     if cmd == "documents":
         sys.exit(_handle_documents(sys.argv[2:]))

@@ -671,15 +671,7 @@ public class PipeSection implements Cloneable, Serializable {
    * @return Mixture sound speed (m/s)
    */
   public double getWallisSoundSpeed() {
-    double rho_m = getMixtureDensity();
-    double termG = (gasHoldup > 1e-6) ? gasHoldup / (gasDensity * gasSoundSpeed * gasSoundSpeed) : 0;
-    double termL = (liquidHoldup > 1e-6) ? liquidHoldup / (liquidDensity * liquidSoundSpeed * liquidSoundSpeed) : 0;
-
-    double compressibility = termG + termL;
-    if (compressibility <= 0 || rho_m <= 0) {
-      return Math.max(gasSoundSpeed, liquidSoundSpeed);
-    }
-
-    return Math.sqrt(1.0 / (rho_m * compressibility));
+    return ThermodynamicCoupling.homogeneousSoundSpeed(liquidHoldup, gasDensity, gasSoundSpeed, liquidDensity,
+        getLiquidSoundSpeed());
   }
 }

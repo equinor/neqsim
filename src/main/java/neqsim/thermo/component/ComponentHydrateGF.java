@@ -2,8 +2,10 @@ package neqsim.thermo.component;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import neqsim.thermo.phase.PhaseHydrate;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.phase.StructureHHydrate;
 
 /**
  * ComponentHydrateGF class.
@@ -148,6 +150,7 @@ public class ComponentHydrateGF extends ComponentHydrate {
       fugacityCoefficient = maxFug;
     }
     hydrateStructure = stableStructure;
+    selectStructureH(phase, Double.NaN);
     return fugacityCoefficient;
   }
 
@@ -215,6 +218,10 @@ public class ComponentHydrateGF extends ComponentHydrate {
   /** {@inheritDoc} */
   @Override
   public double calcYKI(int stucture, int cavityType, PhaseInterface phase) {
+    if (stucture == 2) {
+      StructureHHydrate candidate = ((PhaseHydrate) phase).getStructureH();
+      return candidate == null ? 0.0 : candidate.occupancy(componentName, cavityType);
+    }
     if (componentName.equals("water")) {
       return 0.0;
     }
@@ -238,11 +245,30 @@ public class ComponentHydrateGF extends ComponentHydrate {
   /** {@inheritDoc} */
   @Override
   public double calcCKI(int stucture, int cavityType, PhaseInterface phase) {
+    if (stucture == 2) {
+      return StructureHHydrate.langmuir(componentName, cavityType, phase.getTemperature());
+    }
     // this is equation 8.8
     if (componentName.equals("water")) {
       return 0.0;
     }
     return Ak[stucture][cavityType] / (phase.getTemperature())
         * Math.exp(Bk[stucture][cavityType] / (phase.getTemperature()));
+  }
+
+  /**
+   * Derivative of ln(C) with respect to 1/T for the guest Langmuir constant C = (A/T) exp(B/T).
+   *
+   * @param structure zero-based hydrate structure index
+   * @param cage zero-based cavity type
+   * @param phase phase supplying the temperature
+   * @return derivative in kelvin
+   * @throws IllegalArgumentException when the Langmuir constant is undefined or zero
+   */
+  public double logLangmuirInverseTemperatureDerivative(int structure, int cage, PhaseInterface phase) {
+    if (!(Ak[structure][cage] > 0.0) || "water".equals(componentName)) {
+      throw new IllegalArgumentException("A positive guest Langmuir constant is required");
+    }
+    return Bk[structure][cage] + phase.getTemperature();
   }
 }

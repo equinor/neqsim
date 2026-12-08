@@ -462,7 +462,34 @@ without the analytic Jacobian, the new step control and the new `AUTO` route.
   states in one of 36 further cases (top product 99.5 against 89.1 kg/hr on a 6-tray column), so
   those columns keep the previous `AUTO` ladder.
 
+#### Repeated AUTO solves
+
+On an eligible ideal-stage reflux column, AUTO retains the last rigorous preferred solver.
+For an unchanged column, an exact cache hit can return without iterations. A change to the
+feed, specifications or active convergence gates requires a new solution. Preferred probes
+run on copies so a rejected attempt does not contaminate the ordinary fallback ladder.
+Benchmark unchanged, changed-feed and changed-specification calls separately: changes of
+specification can be slower than a fresh solve.
+
+For accuracy-sensitive uses check the actual solver, status, each external component balance,
+signed enthalpy balance including duties, and measured recovery or purity against its target.
+Do not count an unaccepted or reconciled answer as a successful speedup.
+
+For TEG regeneration, compare a changed-feed solve with a newly initialized column at
+the **same** rich-glycol composition and stripping-gas flow. Check water in the lean
+glycol, overhead water removal, external component balances, and both terminal duties.
+`TegFeedPerturbationTest` exercises the two feed changes independently. A request for
+`WEGSTEIN` can finish with direct substitution on the CPA column; report the actual
+solver, not just the requested solver, in a timing comparison.
+
 ### Simultaneous correction: analytic Jacobian and step control
+
+For an ordinary tray with a specified heat input, use `column.getTray(i).setHeatInput(...)`
+in watts (positive for heating). A connected `EnergyStream` removes its signed duty
+from this input. For example, 100 kW of direct heating and a connected stream with
+a duty of +25 kW add 75 kW to the material. The column energy diagnostic uses this
+net heat for each ordinary tray and the published duty for each reboiler and condenser.
+Use the same convention when comparing feed and product enthalpy rates.
 
 `NAPHTALI_SANDHOLM` solves the material, equilibrium-summation and energy (or terminal
 specification) equations of all stages together. The stage variables are the liquid component

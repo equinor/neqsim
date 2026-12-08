@@ -1,7 +1,7 @@
 ---
 name: neqsim-standards-lookup
 description: "Industry standards lookup and compliance tracking for NeqSim engineering tasks. USE WHEN: any engineering task requires standards compliance (API, ISO, NORSOK, DNV, ASME, EN, ASTM), ISO 18453 / GERG-water water dew point, risk assessment, or safety analysis. Provides equipment-to-standards mapping, calculation setup rules, database query patterns, results.json schema for standards_applied, and risk standards quick-reference."
-last_verified: "2026-12-04"
+last_verified: "2026-12-06"
 ---
 
 # NeqSim Standards Lookup
@@ -33,13 +33,19 @@ Report equipment sizes as buildable standard sizes with a `size_basis`
 ## Search the Local Standards Library First (MANDATORY)
 
 Before paraphrasing a standard from memory, citing it second-hand, or declaring
-it unobtainable, search the user's configured document root. It holds full PDFs
-and is more authoritative than recall:
+it unobtainable, search the resolved document root. By default this is
+`<user-home>/neqsim-agentic-ai/docs/`; the default is derived and is not saved. Use
+`neqsim --show-document-root` to resolve the current path:
 
 ```bash
-neqsim --show-document-root       # may be unset - then there is no library
+neqsim --show-document-root
 neqsim documents "API 521"        # recursive; every word must appear in the path
 ```
+
+If the root is invalid, or the user wants a custom location, use `neqsim-setup`.
+Do not guess or save a path the user has not selected. A missing default directory
+is simply an empty library; do not claim that a standard is unavailable until the
+resolved directory has been searched.
 
 Words may be in any order and need not be adjacent (`"API 521"` finds
 `API STD 521 ...`), but a standard filed under another body's number (for
@@ -60,8 +66,8 @@ subagent may have no CLI access. Refresh it with `neqsim documents --index .`.
   for company documents) so the task folder stays self-contained, and cite the
   document number in `standards_applied`.
 - Only after this search comes up empty may a standard be recorded as a
-  `data_gap`. When no document root is configured, say so explicitly in the gap
-  entry rather than implying the standard does not exist.
+  `data_gap`. If the resolved document root is missing or empty, say so explicitly
+  in the gap entry rather than implying the standard does not exist.
 
 ## Equipment → Standards Mapping
 
@@ -134,14 +140,15 @@ and route the task to the [gas-quality agent](../../agents/gas-quality.agent.md)
 `EquipmentDesignKernelRegistry.lookup(StandardType.DNV_RP_F109)` exposes a
 `SCREENING` kernel for the exact catalogued edition `2021-05+AMD 2025-09`.
 It separately checks static flotation from specific gravity, hydrodynamic uplift, and a transparent absolute-static lateral
-screen, or checks displacement supplied by an externally validated generalized or
-dynamic response model. It intentionally excludes licensed generalized-design
+screen, or checks required submerged weight or displacement supplied by an externally validated
+model. It intentionally excludes licensed generalized-design
 tables, response generation, environmental-statistics derivation, soil-model
 qualification, and conformity assessment. Do not report a passing kernel result as
 DNV certification or clause-complete compliance; report the implemented check scope
 and retain `engineeringApprovalRequired=true`. The DNV StableLines v1.7 public-example
-regression checks only the 2017-era static-flotation equation and reported rounded minimum
-submerged weight; it does not qualify the supported edition or StableLines response methods.
+regressions check the 2017-era static-flotation equation and import its KP 0 required weights
+through the external-evidence route. They qualify the equation and evidence interface only, not
+the supported edition or StableLines response methods.
 
 ### DNV-ST-F101 pipeline screening
 

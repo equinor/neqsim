@@ -34,9 +34,10 @@ argument-hint: "Describe the engineering task — e.g., 'JT cooling for rich gas
 
 State the environment in your first reply. Never attempt Maven, `target/classes` or
 Java edits outside **Workspace**; never let a missing tool silently downgrade a
-Design/Development deliverable - name what was skipped. If the task root, document
-root or report template is unset or invalid, run the `neqsim-setup` skill
-(`/neqsim-setup`) before continuing rather than guessing a folder.
+Design/Development deliverable - name what was skipped. Defaults are derived from
+`<user-home>/neqsim-agentic-ai/` (`tasks/` and `docs/`) and are not saved. If a root is invalid,
+or the user wants a custom location, run the `neqsim-setup` skill (`/neqsim-setup`);
+never guess or persist a path the user did not select.
 
 **Before writing ANY files, notes, notebooks, or analysis, you MUST do one of these:**
 
@@ -45,10 +46,11 @@ root or report template is unset or invalid, run the `neqsim-setup` skill
   do not create a duplicate folder.
 - **New task:** Otherwise create a task folder immediately.
 
-**Destination:** the configured task root (`neqsim --show-task-root`; precedence
-`--task-root` > `NEQSIM_TASK_ROOT` > `~/.neqsim/task_defaults.json` > repository
-`task_solve/`). Use the absolute path returned by creation for every artifact and
-pass it explicitly to every delegated agent, runner, validator and MCP tool; report a
+**Destination:** the resolved task root (`neqsim --show-task-root`; precedence
+`--task-root` > `NEQSIM_TASK_ROOT` > saved task-root override > saved base folder
+`tasks/` > setup-profile task root > unsaved `<user-home>/neqsim-agentic-ai/tasks/`
+default). Use the absolute path returned by creation for every artifact and pass
+it explicitly to every delegated agent, runner, validator and MCP tool; report a
 tool that cannot accept it rather than letting it create a second task elsewhere.
 
 For new tasks, make only the minimal mental classification needed to choose the
@@ -63,8 +65,8 @@ before the folder exists.
      `<python-executable> -m neqsim_cli new-task ...` — same entry point, same
      arguments. Never skip the step or create the folder by hand, and use the
      same form for every later `neqsim ...` command.
-2. **Confirm** the folder `task_solve/YYYY-MM-DD_task_slug/` was created
-3. **Read** the generated `task_solve/YYYY-MM-DD_task_slug/README.md`
+2. **Confirm** the folder returned by `neqsim new-task` was created
+3. **Read** the generated `<task-folder>/README.md`
 4. **Open `user_input.md`** and verify section 1 contains the original prompt. If it is empty (e.g. you forgot `--prompt`), paste the verbatim user message there now.
 5. **Search earlier tasks** in the configured task root: `neqsim tasks search <keywords> --exclude <this task>`; review the top hits and record them in `step1_scope_and_research/notes.md` (workflow step 6).
 
@@ -260,6 +262,16 @@ data would fundamentally change the method or decision. Record each key assumpti
 - Likely impact on results
 - Confidence level (high/medium/low)
 - How to replace it with project data
+
+### Source Citation Rule
+
+Every value, limit or statement taken from a document (standard, action record or attachment, ticket,
+meeting notes, spreadsheet, drawing) is cited with the document identity **and** the place in it:
+number or id, attachment or file name, revision or date, and table, item, section, page or sheet, plus
+how it was read (text, table, screenshot, digitised) and whether it is verified. When the user asks
+where something comes from, answer with the document and location, and record the same reference in
+the source table or constraint register of the task so it is not asked again. See
+`neqsim-professional-reporting` Principle 4.
 
 ### Task Intent Rule
 

@@ -1,13 +1,53 @@
 ---
 name: neqsim-cpa-water-boundaries
-description: "Calculate and explain liquid-water, ice and hydrate onset temperatures together with Statoil CPA and mixing rule 10. USE WHEN: water dew point with CPA, vannduggpunkt med CPA, frost/ice formation, hydrate comparison, inhibitors such as MEG or methanol, or oil/gas/water multiphase fluids."
+last_verified: "2026-12-06"
+description: "Calculate and explain CPA water, ice, hydrate, and water-glycol solid boundaries. USE WHEN: water dew point with CPA, vannduggpunkt med CPA, frost/ice formation, MEG-water or TEG-water freezing diagrams, hydrate comparison, inhibitors, or oil/gas/water multiphase fluids."
 ---
 
-# CPA water, ice and hydrate boundaries
+# CPA water and solid boundaries
 
 For a request such as **water dew point with CPA** or **vannduggpunkt med CPA**,
 calculate and report all three boundaries by default, unless the user explicitly
 requests only one. Explain the phase reference and convergence status of each.
+
+## Water-glycol freezing diagrams
+
+For a binary water-MEG or water-TEG freezing diagram, distinguish the requested
+single-composition solid-complex temperature from a composition sweep. Use
+`SystemSrkCPAstatoil` with numeric mixing rule 10, state pressure and the glycol
+concentration basis, and make each branch an independent equilibrium
+calculation. For binary mass concentration, define
+`glycol_wt_percent = 100 * m_glycol / (m_glycol + m_water)`.
+
+Calculate the water-ice branch and the glycol-crystal branch only when the
+selected solid model and pure-component data support them. For high-pressure
+natural-gas feeds containing hydrate formers, also calculate the hydrate
+equilibrium line at each composition using the actual gas, water and glycol
+inventory; do not remove gas or add free water to simplify the feed. Keep the
+hydrate branch distinct from ice and the glycol-water solid complex, and
+include it when identifying the first stable solid boundary during cooling.
+
+Calculate the water-glycol solid-complex branch with
+`calcSolidComplexTemperatureWithDiagnostics(glycol, "water")`. The current
+built-in equilibrium parameters cover MEG-water and TEG-water (and
+methanol-water); the operation requires both components in a valid aqueous
+phase. Its `SolidComplexTemperatureResult` reports convergence, temperature,
+iteration count, dimensionless residual and failure reason. A failed result is
+not a usable branch; do not plot a last trial temperature as equilibrium.
+
+The solid-complex operation returns one equilibrium temperature for the
+supplied composition; it does not generate a complete diagram. Sweep
+composition with independent fluid copies, retain the result diagnostics for
+each point, then find and report every intersection between branches. Determine
+the stable boundary from all applicable solid phases, including hydrate for
+high-pressure natural-gas feeds. An ice/glycol-crystal crossing can be
+metastable if the complex or hydrate branch becomes stable first.
+
+TEG-water complex equilibrium is regression-tested, but that does not qualify a
+TEG-crystal line or establish experimental accuracy of the built-in parameters.
+Do not infer TEG solid data from MEG. Label predictions as model results unless
+validated against appropriate experimental freezing data. See the [solid-complex
+temperature API guide](../../../docs/thermodynamicoperations/solid_complex_temperature.md).
 
 ## Choose the interface
 

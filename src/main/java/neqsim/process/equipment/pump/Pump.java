@@ -587,6 +587,7 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
       return;
     }
 
+    boolean passiveResistance = false;
     if (useOutTemperature) {
       thermoSystem = inStream.getThermoSystem().clone();
       ThermodynamicOperations thermoOps = new ThermodynamicOperations(thermoSystem);
@@ -604,10 +605,12 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
         thermoOps.PSflash(entropy);
         // double densOutIdeal = getThermoSystem().getDensity();
         if (!powerSet) {
+          // Keep the specified efficiency: recomputing it from zero ideal and shaft work gives NaN.
           dH = (getThermoSystem().getEnthalpy() - hinn) / isentropicEfficiency;
+        } else {
+          isentropicEfficiency = (getThermoSystem().getEnthalpy() - hinn) / dH;
         }
         double hout = hinn + dH;
-        isentropicEfficiency = (getThermoSystem().getEnthalpy() - hinn) / dH;
         dH = hout - hinn;
         thermoOps = new ThermodynamicOperations(getThermoSystem());
         thermoOps.PHflash(hout, 0);
@@ -679,15 +682,18 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
         // Calculate shaft power and enthalpy rise
         double volumetricFlow = thermoSystem.getFlowRate("kg/sec") / densityInlet; // m³/s
         double hydraulicPower = volumetricFlow * deltaP_Pa; // W
+        passiveResistance = pumpHead < 0.0 && pumpChart.isHeadExtrapolated(flowRate_m3hr, getSpeed());
         double ratedPower = Double.NaN;
-        if (!pumpChart.hasDensityCorrection() && !(pumpChart.isUseViscosityCorrection() && viscosity_cSt > 4.0)) {
+        if (!passiveResistance && !pumpChart.hasDensityCorrection()
+            && !(pumpChart.isUseViscosityCorrection() && viscosity_cSt > 4.0)) {
           ratedPower = pumpChart.getShaftPower(flowRate_m3hr, getSpeed(), densityInlet);
         }
         double shaftPower = Double.isNaN(ratedPower) ? hydraulicPower / efficiencyDecimal : ratedPower;
         if (!Double.isNaN(ratedPower)) {
           isentropicEfficiency = 100.0 * hydraulicPower / shaftPower;
         }
-        dH = shaftPower; // J/s = W
+        // Beyond runout a negative extrapolated head represents a dissipative restriction.
+        dH = passiveResistance ? 0.0 : shaftPower; // J/s = W
 
         // Flash to find outlet temperature
         ThermodynamicOperations thermoOps = new ThermodynamicOperations(getThermoSystem());
@@ -720,7 +726,7 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
     // thermoSystem.setPressure(pressure);
     // System.out.println("entropy inn.." + entropy);
     // thermoOps.PSflash(entropy);
-    dH = thermoSystem.getEnthalpy() - hinn;
+    dH = passiveResistance ? 0.0 : thermoSystem.getEnthalpy() - hinn;
     getEnergyPort("shaftPower").setDuty(dH);
     outStream.setThermoSystem(thermoSystem);
     finishRun(id);

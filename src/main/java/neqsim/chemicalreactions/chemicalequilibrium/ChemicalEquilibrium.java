@@ -1,5 +1,6 @@
 package neqsim.chemicalreactions.chemicalequilibrium;
 
+import java.util.Arrays;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.ejml.data.DMatrixRMaj;
@@ -12,7 +13,9 @@ import neqsim.chemicalreactions.chemicalreaction.ChemicalReactionConcentrationBa
 import neqsim.thermo.ThermodynamicConstantsInterface;
 import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.phase.PhaseDesmukhMather;
+import neqsim.thermo.phase.PhaseElectrolyteCPAstatoil;
 import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 
 /**
@@ -188,15 +191,35 @@ public class ChemicalEquilibrium implements java.io.Serializable {
    * calcRefPot.
    */
   public void calcRefPot() {
+    calcRefPot(null, null);
+  }
+
+  /**
+   * Updates reduced chemical potentials using the current composition. Only the binary solute-solvent reference
+   * fugacity is constant during a fixed-temperature, fixed-pressure Statoil CPA speciation solve.
+   *
+   * @param referenceLogs per-species log reference fugacities for this solve, or null for normal model dispatch
+   * @param references binary phases that supplied the cached values, or null for normal model dispatch
+   */
+  private void calcRefPot(double[] referenceLogs, PhaseInterface[] references) {
+    PhaseInterface phase = system.getPhase(phasenumb);
     for (int i = 0; i < components.length; i++) {
       // calculates the reduced chemical potential mu/RT
-      this.chem_ref[i] = components[i].getReferencePotential() / (R * system.getPhase(phasenumb).getTemperature());
+      this.chem_ref[i] = components[i].getReferencePotential() / (R * phase.getTemperature());
       logactivityVec[i] = 0.0;
       if (components[i].calcActivity()) {
-        logactivityVec[i] = system.getPhase(phasenumb).getLogActivityCoefficient(components[i].getComponentNumber(),
-            components[waterNumb].getComponentNumber());
-        // System.out.println("activity " + Math.exp(logactivityVec[i]) + " " +
-        // components[i].getComponentName());
+        int species = components[i].getComponentNumber();
+        int solvent = components[waterNumb].getComponentNumber();
+        if (referenceLogs == null || "solvent".equals(phase.getComponent(species).getReferenceStateType())) {
+          logactivityVec[i] = phase.getLogActivityCoefficient(species, solvent);
+        } else {
+          double bulkLogPhi = phase.getComponent(species).getLogFugacityCoefficient();
+          if (!Double.isFinite(referenceLogs[i]) || references[i] != phase.getRefPhase(species)) {
+            referenceLogs[i] = phase.getLogInfiniteDiluteFugacity(species, solvent);
+            references[i] = phase.getRefPhase(species);
+          }
+          logactivityVec[i] = bulkLogPhi - referenceLogs[i];
+        }
       }
     }
   }
@@ -544,6 +567,17 @@ public class ChemicalEquilibrium implements java.io.Serializable {
     upMoles = 0;
     int stagnationCount = 0;
     double bestError = Double.MAX_VALUE;
+    PhaseInterface initialPhase = system.getPhase(phasenumb);
+    double initialTemperature = initialPhase.getTemperature();
+    double initialPressure = initialPhase.getPressure();
+    PhaseType initialType = initialPhase.getType();
+    double[] referenceLogs = null;
+    PhaseInterface[] references = null;
+    if (initialPhase.getClass() == PhaseElectrolyteCPAstatoil.class && getClass() == ChemicalEquilibrium.class) {
+      referenceLogs = new double[NSPEC];
+      Arrays.fill(referenceLogs, Double.NaN);
+      references = new PhaseInterface[NSPEC];
+    }
 
     // Save original derivative setting for adaptive mode
     boolean originalDerivativeSetting = useFugacityDerivatives;
@@ -647,7 +681,14 @@ public class ChemicalEquilibrium implements java.io.Serializable {
           }
           system.init_x_y(); // Recalculate x values to match restored moles
 
-          calcRefPot();
+          if (referenceLogs != null && system.getPhase(phasenumb) == initialPhase
+              && initialPhase.getTemperature() == initialTemperature && initialPhase.getPressure() == initialPressure
+              && initialPhase.getType() == initialType) {
+            calcRefPot(referenceLogs, references);
+          } else {
+            referenceLogs = null;
+            calcRefPot();
+          }
         }
 
         // Gradually relax tolerance for difficult convergence cases

@@ -225,12 +225,32 @@ public class PhasePitzer extends PhaseGE {
 
   /** {@inheritDoc} */
   @Override
-  public double getExcessGibbsEnergy(PhaseInterface phase, int numberOfComponents, double temperature, double pressure,
-      PhaseType pt) {
+  public double getActivityCoefficientInfDilWater(int solute, int solvent) {
+    if (getClass() != PhasePitzer.class) {
+      return super.getActivityCoefficientInfDilWater(solute, solvent);
+    }
+    // Pitzer evaluates each species directly from the composition and parameters of the reference.
+    PhasePitzer reference = clone();
+    reference.initWaterReferenceComponents(solute, solvent);
+    reference.prepareActivityParameters();
+    reference.validateNeutralParameterCoverageOncePerState();
+    return ((ComponentGePitzer) reference.getComponent(solute)).getGamma(reference, numberOfComponents, temperature,
+        pressure, reference.getType());
+  }
+
+  /** Loads and validates ionic parameters for the composition being evaluated. */
+  private void prepareActivityParameters() {
     if (!parametersLoaded) {
       loadParametersFromDatabase();
     }
     validateParameterCoverageOncePerState();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double getExcessGibbsEnergy(PhaseInterface phase, int numberOfComponents, double temperature, double pressure,
+      PhaseType pt) {
+    prepareActivityParameters();
     double GE = 0.0;
     for (int i = 0; i < numberOfComponents; i++) {
       GE += phase.getComponent(i).getx() * Math

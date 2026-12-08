@@ -176,6 +176,11 @@ use the two-argument setter when supplying a value in a different unit.
 
 ## Valve characteristic and mechanical design
 
+For a tabulated Cv or Kv characteristic the default interpolation between vendor points
+is monotone cubic Hermite. Select `TabulatedValveCharacteristic.Interpolation.LINEAR`
+in the constructor or the network edge's three-argument `setChokeOpeningCurve` to
+interpolate linearly. Both modes normalize to the coefficient at the final point.
+
 The inherent characteristic belongs to `ValveMechanicalDesign`, not directly to
 `ThrottlingValve`. Supported strings include `linear`, `equal percentage`, and
 `quick opening`.

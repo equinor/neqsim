@@ -436,7 +436,10 @@ equation with EOS enthalpy flashes, and brackets the largest solution whose exit
 remains below one. A receiving pressure above the critical exit pressure triggers a second
 bounded mass-flux solve so the physical exit pressure matches the receiver. A lower receiving
 pressure retains the critical pipe state and reports a separately resolved isentropic
-ambient-expanded station. The requested effective area remains $C_d\pi D^2/4$.
+ambient-expanded station. Version `1.0.1` uses a bounded secant step when successive EOS density
+residuals decrease. If the accelerated solve fails, the station restarts from the upstream fluid
+with the original damped iteration. Both paths require the same equilibrium gas and density
+convergence checks. The requested effective area remains $C_d\pi D^2/4$.
 
 This is a quasi-steady model, not a transient pipe solver. It represents neither pressure-wave
 propagation nor line packing, finite pipe inventory, the second side of a rupture, heat transfer,

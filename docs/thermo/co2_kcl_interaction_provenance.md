@@ -2019,3 +2019,34 @@ equation, parameter, mixing rule, hydrate term, solver tolerance, or temperature
 offset. Exact source roles and the stop boundary are frozen in
 [the dedicated matrix note](../../src/test/resources/data/chemistry_benchmarks/electrolyte_cpa_mm_kamps_loading_shape_matrix.md).
 
+## Independent Markham-Kobe low-pressure KCl holdout
+
+`KClCO2SolubilityMarkhamKobe1941AssessmentTest` adds an independent source-family check at 273.35, 298.15 and
+313.15 K, 0.1-4.0 mol KCl/kg water and 101.325 kPa CO2 partial pressure. The numeric table is cited to Markham and
+Kobe (1941), DOI `10.1021/ja01847a025`, and independently checked against IUPAC-NIST Solubility Data Series volume 62.
+AquaSolDB v2.1, DOI `10.5281/zenodo.23470595`, was used for source discovery and provenance only; the pinned database
+commit, file hash and CC BY 4.0 compilation-license boundary are recorded in the
+[fixture notes](../../src/test/resources/data/chemistry_benchmarks/co2_kcl_solubility_markham_kobe1941.md).
+
+The source observable is the matched Kuenen-coefficient ratio $S(m_{\mathrm{KCl}})/S(0)$ at each temperature. The
+executable assessment solves the model total pressure to reproduce the source CO2 partial pressure and compares the
+model brine-to-pure-water CO2-molality ratio. It reports current-baseline error, monotonicity, water activity, guest
+fugacity, effective fugacity over aqueous mole fraction, phase identity, component closure, fugacity closure and
+pressure-solve iterations. The source ratio avoids an external pure-water correlation and any dependence on the
+database's derived molality conversion.
+
+This source was not used to select, fit or activate a parameter. It is an assessment-only independent KCl holdout.
+The 2024 Mousavi Table A.24 mixed-brine series and all independent Dholabhai and Burgass hydrate families remain
+untouched transfer holdouts. A production formulation or parameter change still requires a frozen calibration split,
+bounded identifiable fit or sourced compatible parameters, uncertainty/sensitivity, all transfer controls,
+convergence, non-regression and timing evidence.
+
+On the retained current formulation, the 16 ratios give a 1.3624% mean absolute relative error, 0.018882 log-RMSE
+and +0.005949 mean log residual. All three concentration series are monotonically salting-out in source and model.
+Every state retains GAS+AQUEOUS topology, reaches the source partial pressure within 1e-7 bara in three iterations,
+and closes component inventory below 1e-10 mol and molecular fugacity below 1e-8 in log ratio. The largest residual is
++5.323% at 273.35 K and 3 molal KCl; the 298.15 K, 4 molal point is +3.070%, while the remaining 298.15-313.15 K
+points are within 1.87%. This is a reproducible low-temperature/high-loading discrepancy, not evidence that a single
+ion coefficient is identifiable. The owning issue remains #4234. The smallest defensible next step is a predeclared,
+bounded salt-pair temperature/curvature sensitivity against a separate calibration family, followed by this entire
+source as a frozen holdout and then Table A.24 and hydrate transfer controls. No production change is made here.

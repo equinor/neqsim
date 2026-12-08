@@ -35,6 +35,15 @@ public class EOSCG {
   }
 
   /**
+   * View of the model for the analytical composition derivatives.
+   *
+   * @return the reducing parameters and the residual function of EOS-CG
+   */
+  MultiFluidKernel multiFluidKernel() {
+    return correlations.multiFluidKernel();
+  }
+
+  /**
    * Get the analytical isothermal slope from the preceding pressure evaluation.
    *
    * @return pressure slope in kPa per mol/L

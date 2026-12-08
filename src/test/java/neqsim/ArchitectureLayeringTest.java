@@ -110,8 +110,8 @@ public class ArchitectureLayeringTest {
    */
   @Test
   void thermoLayerDoesNotDependOnHigherLayers() {
-    noClasses().that().resideInAnyPackage(THERMO_LAYER).and()
-        .doNotBelongToAnyOf(CrudeDesalterCalculator.class).should().dependOnClassesThat().resideInAnyPackage(ABOVE_THERMO)
+    noClasses().that().resideInAnyPackage(THERMO_LAYER).and().doNotBelongToAnyOf(CrudeDesalterCalculator.class).should()
+        .dependOnClassesThat().resideInAnyPackage(ABOVE_THERMO)
         .because("neqsim-thermo must be publishable without process, fluidmechanics or pvtsimulation").check(classes);
 
     // The pre-existing stream descriptor is retained for compiled consumers. Before splitting thermo into a separate

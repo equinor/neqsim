@@ -35,7 +35,9 @@ else the Objective/Task Description section of task_spec.md, else study.title.
 Report.docx is built from a Word template when one is configured, so company
 fonts, colours, styles, headers, and footers apply. Resolution order:
 --template PATH, NEQSIM_REPORT_TEMPLATE, then the saved `report_template` in
-~/.neqsim/task_defaults.json (set once with `neqsim --set-report-template PATH`).
+the user settings file (Windows: `%USERPROFILE%\\.neqsim\\task_defaults.json`;
+macOS/Linux: `$HOME/.neqsim/task_defaults.json`; set with
+`neqsim --set-report-template PATH`).
 The template's own body text is dropped unless --keep-template-content is given;
 page setup, headers, footers, and styles are always inherited. Paper.docx keeps
 journal formatting and ignores the template.
@@ -804,10 +806,12 @@ def prune_superseded_outputs(current_files):
 
 # ── Word template (corporate branding) ───────────────────
 # Resolution order: --template PATH, NEQSIM_REPORT_TEMPLATE, the saved
-# `report_template` in ~/.neqsim/task_defaults.json (neqsim --set-report-template),
+# `report_template` in the user settings file (neqsim --set-report-template),
 # then built-in styling. Word documents are then built on the template so the
 # company fonts, colours, styles, headers, and footers apply.
-TASK_DEFAULTS_FILE = os.path.expanduser("~/.neqsim/task_defaults.json")
+TASK_DEFAULTS_FILE = os.path.join(
+    os.path.expanduser("~"), ".neqsim", "task_defaults.json"
+)
 REPORT_TEMPLATE_EXTENSIONS = (".docx", ".dotx")
 REPORT_TEMPLATE = None  # set in __main__ from CLI/env/settings
 KEEP_TEMPLATE_CONTENT = False  # --keep-template-content keeps the template body

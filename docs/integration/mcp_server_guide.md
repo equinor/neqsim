@@ -152,7 +152,7 @@ legacy HTTP/SSE endpoint at `http://localhost:8080/mcp/sse` for older clients.
 
 Edit the config file:
 - **Windows:** `%APPDATA%\Claude\claude_desktop_config.json`
-- **macOS:** `~/Library/Application Support/Claude/claude_desktop_config.json`
+- **macOS:** `$HOME/Library/Application Support/Claude/claude_desktop_config.json`
 
 ```json
 {
