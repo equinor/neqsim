@@ -241,7 +241,7 @@ contains the source/selection hashes and initialization reference. The
 `calibration_provenance` string describes the accepted model's metadata;
 it is not a content hash of every EOS parameter.
 
-The [compiled-Java bridge test](../../devtools/tests/test_reservoir_history_java.py)
+The [compiled-Java bridge test](../../devtools/tests/reservoir/test_reservoir_history_java.py)
 reuses the [independent gas-only laboratory/tank reference](../../src/test/resources/neqsim/pvtsimulation/gas-lab-tank/reference.json).
 The numerical reference and its independent generator predate this handoff.
 Production and injection components enter as prescribed interval amounts.

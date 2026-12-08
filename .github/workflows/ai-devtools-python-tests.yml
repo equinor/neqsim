@@ -102,14 +102,14 @@ jobs:
           NEQSIM_TEST_RESERVOIR_JAVA: "1"
         run: >-
           uv run --project devtools --locked --group test python -m pytest -q -s
-          devtools/tests/test_reservoir_history_java.py
+          devtools/tests/reservoir/test_reservoir_history_java.py
 
       - name: Qualify independent binary two-phase reservoir chain
         env:
           NEQSIM_TEST_RESERVOIR_JAVA: "1"
         run: |
           uv run --project devtools --locked --group test python -m unittest discover -s src/test/resources/neqsim/pvtsimulation/binary-tank -p 'test_*.py' -v
-          uv run --project devtools --locked --group test python -m pytest -q -s devtools/tests/test_binary_reservoir_java.py
+          uv run --project devtools --locked --group test python -m pytest -q -s devtools/tests/reservoir/test_binary_reservoir_java.py
 
       - name: Verify SRK local-flux receipts and rejection controls
         run: |
@@ -141,10 +141,10 @@ jobs:
             devtools/tests/test_fa_solver_runtime.py \
             devtools/tests/test_pvt_dle_mass.py \
             devtools/tests/test_pvt_separator_mass.py \
-            devtools/tests/test_reservoir_history_intake.py \
-            devtools/tests/test_reservoir_component_intake.py \
-            devtools/tests/test_reservoir_component_selection.py \
-            devtools/tests/test_reservoir_history_bridge.py \
+            devtools/tests/reservoir/test_reservoir_history_intake.py \
+            devtools/tests/reservoir/test_reservoir_component_intake.py \
+            devtools/tests/reservoir/test_reservoir_component_selection.py \
+            devtools/tests/reservoir/test_reservoir_history_bridge.py \
             devtools/tests/test_pvt_study.py \
             devtools/tests/test_pvt_report.py \
             devtools/tests/test_pvt_proxy.py \

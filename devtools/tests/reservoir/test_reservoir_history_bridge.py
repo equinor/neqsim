@@ -8,7 +8,7 @@ import pytest
 from pvt_data import PVTStudyError
 from reservoir_history_intake import build_component_history
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 
 
 def inputs():

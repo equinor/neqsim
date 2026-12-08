@@ -9,7 +9,7 @@ import pytest
 from pvt_data import PVTStudyError, identity
 from reservoir_history_intake import audit_component_moles
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 
 
 def example():
