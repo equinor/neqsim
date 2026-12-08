@@ -284,9 +284,9 @@ class KClCO2Kamps2007FurstLoadingSensitivityAssessmentTest {
    * Fits the dilute-anchor-preserving multiplier on one salt family and transfers it to the other.
    *
    * <p>
-   * The local candidate is {@code lambda(m0) = 1 + C*m0}. Its response is estimated from production scale one and
-   * the predeclared half-scale sensitivity. Centering within each temperature/salt block removes one nuisance
-   * intercept and fits only loading shape. The reciprocal family is never used during calibration.
+   * The local candidate is {@code lambda(m0) = 1 + C*m0}. Its response is estimated from production scale one and the
+   * predeclared half-scale sensitivity. Centering within each temperature/salt block removes one nuisance intercept and
+   * fits only loading shape. The reciprocal family is never used during calibration.
    * </p>
    *
    * @param blocks low/median/high source design grouped by temperature and salt family
@@ -354,8 +354,8 @@ class KClCO2Kamps2007FurstLoadingSensitivityAssessmentTest {
         if (!point.hasScale(1.0) || !point.hasScale(HALF_SCALE)) {
           continue;
         }
-        double sensitivity = (Math.log(point.modelMolality.get(1.0))
-            - Math.log(point.modelMolality.get(HALF_SCALE))) / (1.0 - HALF_SCALE);
+        double sensitivity = (Math.log(point.modelMolality.get(1.0)) - Math.log(point.modelMolality.get(HALF_SCALE)))
+            / (1.0 - HALF_SCALE);
         rawPredictor.add(point.modelMolality.get(1.0) * sensitivity);
         rawResponse.add(point.residual.get(1.0));
       }
@@ -582,10 +582,10 @@ class KClCO2Kamps2007FurstLoadingSensitivityAssessmentTest {
      * @param boundedScaleStates implied scales inside the evaluated interval
      * @param totalScaleStates total states with a complete sensitivity response
      */
-    private CouplingFit(String calibrationFamily, String holdoutFamily, CouplingData calibration,
-        CouplingData holdout, double coefficient, double standardError, double calibrationBaselineRmse,
-        double calibrationCandidateRmse, double holdoutBaselineRmse, double holdoutCandidateRmse,
-        int holdoutImproved, double minimumScale, double maximumScale, int boundedScaleStates, int totalScaleStates) {
+    private CouplingFit(String calibrationFamily, String holdoutFamily, CouplingData calibration, CouplingData holdout,
+        double coefficient, double standardError, double calibrationBaselineRmse, double calibrationCandidateRmse,
+        double holdoutBaselineRmse, double holdoutCandidateRmse, int holdoutImproved, double minimumScale,
+        double maximumScale, int boundedScaleStates, int totalScaleStates) {
       this.calibrationFamily = calibrationFamily;
       this.holdoutFamily = holdoutFamily;
       this.calibration = calibration;
@@ -609,9 +609,8 @@ class KClCO2Kamps2007FurstLoadingSensitivityAssessmentTest {
      * @return true only for resolved, improving and sensitivity-bounded reciprocal transfer
      */
     private boolean qualified() {
-      return Math.abs(coefficient) >= 2.0 * standardError
-          && calibrationCandidateRmse < calibrationBaselineRmse && holdoutCandidateRmse < holdoutBaselineRmse
-          && boundedScaleStates == totalScaleStates;
+      return Math.abs(coefficient) >= 2.0 * standardError && calibrationCandidateRmse < calibrationBaselineRmse
+          && holdoutCandidateRmse < holdoutBaselineRmse && boundedScaleStates == totalScaleStates;
     }
   }
 }
