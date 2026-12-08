@@ -2900,6 +2900,69 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
   }
 
   /**
+   * Calibrate the friction multiplier so that the calculated outlet pressure matches a measured one.
+   *
+   * <p>
+   * The outlet pressure falls monotonically as the multiplier rises, so the multiplier is found by bisection on the
+   * logarithm of the multiplier. A run that fails because the pressure reaches zero counts as an outlet pressure of
+   * zero (multiplier too large). The pipe is left run with the calibrated multiplier.
+   * </p>
+   *
+   * @param targetOutletPressureBara measured outlet pressure in bara
+   * @param minMultiplier lowest multiplier to consider, positive
+   * @param maxMultiplier highest multiplier to consider, greater than {@code minMultiplier}
+   * @param toleranceBar accepted outlet pressure error in bar, positive
+   * @return the calibrated friction multiplier
+   * @throws IllegalArgumentException if the arguments are invalid or the target pressure lies outside the pressures
+   * obtained with the lowest and highest multiplier
+   */
+  public double calibrateFrictionMultiplier(double targetOutletPressureBara, double minMultiplier, double maxMultiplier,
+      double toleranceBar) {
+    if (!(minMultiplier > 0.0) || !(maxMultiplier > minMultiplier) || !(toleranceBar > 0.0)) {
+      throw new IllegalArgumentException("invalid calibration bounds or tolerance");
+    }
+    double lo = minMultiplier;
+    double hi = maxMultiplier;
+    double pLo = outletPressureForFrictionMultiplier(lo);
+    double pHi = outletPressureForFrictionMultiplier(hi);
+    if (targetOutletPressureBara > pLo + toleranceBar || targetOutletPressureBara < pHi - toleranceBar) {
+      throw new IllegalArgumentException("target outlet pressure " + targetOutletPressureBara
+          + " bara is outside the range " + pHi + " to " + pLo + " bara reachable with the multiplier bounds");
+    }
+    double mid = lo;
+    for (int i = 0; i < 60; i++) {
+      mid = Math.sqrt(lo * hi);
+      double p = outletPressureForFrictionMultiplier(mid);
+      if (Math.abs(p - targetOutletPressureBara) <= toleranceBar) {
+        break;
+      }
+      if (p > targetOutletPressureBara) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    outletPressureForFrictionMultiplier(mid);
+    return mid;
+  }
+
+  /**
+   * Run the pipe with a friction multiplier and return the outlet pressure.
+   *
+   * @param multiplier friction multiplier to apply, positive
+   * @return outlet pressure in bara, zero when the calculation fails because the pressure reaches zero
+   */
+  private double outletPressureForFrictionMultiplier(double multiplier) {
+    setFrictionMultiplier(multiplier);
+    try {
+      run();
+      return getOutletStream().getPressure("bara");
+    } catch (RuntimeException ex) {
+      return 0.0;
+    }
+  }
+
+  /**
    * Get the calibration multiplier on the two-phase friction pressure loss.
    *
    * @return friction multiplier (1.0 = uncalibrated)
