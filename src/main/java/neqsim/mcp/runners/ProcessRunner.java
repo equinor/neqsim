@@ -226,6 +226,11 @@ public class ProcessRunner {
               + "'Stream') or a 'unitName.port' alias such as gasOut, liquidOut, out, splitStream_0. "
               + "Call validateInput first; it lists the unresolved references and the defined unit names.");
     }
+    for (String warning : result.getWarnings()) {
+      if (warning.startsWith("process.run() threw")) {
+        return errorJson("PROCESS_EXECUTION_FAILED", warning, "Check the equipment specifications and retry the run.");
+      }
+    }
     String simJson = result.toJson();
 
     String model = extractModel(normalizedJson);

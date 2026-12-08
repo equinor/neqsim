@@ -223,11 +223,11 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   /** Separator inventory thermodynamic system. */
   SystemInterface thermoSystem;
   /** Gas-phase thermodynamic system. */
-  SystemInterface gasSystem;
+  volatile SystemInterface gasSystem;
   /** Water-phase thermodynamic system. */
   SystemInterface waterSystem;
   /** Liquid-phase thermodynamic system. */
-  SystemInterface liquidSystem;
+  volatile SystemInterface liquidSystem;
   /** Cloned separator thermodynamic system. */
   SystemInterface thermoSystemCloned;
   /** Most recently flashed thermodynamic system. */
@@ -759,7 +759,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
       numberOfInputStreams = 1;
     } else {
       inletStreamMixer.addStream(newStream);
-      numberOfInputStreams++;
+      numberOfInputStreams = inletStreamMixer.getNumberOfInputStreams();
       invalidateRunCache();
     }
   }
