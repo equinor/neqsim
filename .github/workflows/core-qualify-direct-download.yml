@@ -15,6 +15,7 @@ on:
       - 'devtools/neqsim_dev_setup.py'
       - 'devtools/test_neqsim_dev_setup.py'
       - 'devtools/tests/test_neqsim_dev_setup.py'
+      - 'devtools/tests/test_neqsim_dev_setup_source.py'
       - 'devtools/pyproject.toml'
       - 'devtools/uv.lock'
       - '.mvn/**'
@@ -63,6 +64,16 @@ jobs:
             exit 1
           fi
           uv run --project devtools --locked --group test python -m pytest -q "${bootstrap_tests[0]}"
+          # The newer source-identity contract must also survive integration.
+          identity_test=devtools/tests/test_neqsim_dev_setup_source.py
+          if grep -q '^def _attach_source(' devtools/neqsim_dev_setup.py; then
+            test -f "$identity_test"
+          fi
+          if [[ -f "$identity_test" ]]; then
+            uv run --project devtools --locked --group test python -m pytest -q "$identity_test"
+          else
+            echo "Source-identity tests not yet present on this exact branch; combined qualification remains outstanding."
+          fi
       - name: Build both distributions without publishing
         run: |
           ./mvnw -B -ntp -Pdirect-download -DskipTests -Djacoco.skip=true clean package
@@ -85,6 +96,45 @@ jobs:
           cd "$RUNNER_TEMP/staging"
           sha256sum *.jar > engine.sha256
           sha256sum -c engine.sha256
+      - name: Qualify actual source-tree JVM with packaged JARs present
+        run: |
+          set -euo pipefail
+          unset CLASSPATH PYTHONPATH NEQSIM_JAR NEQSIM_JVM_AUTOSTART
+          uv run --project devtools --locked --group test python - <<'PY'
+          import math
+          import os
+          import sys
+          from pathlib import Path
+
+          root = Path.cwd().resolve()
+          sys.path.insert(0, str(root / "devtools"))
+          from neqsim_dev_setup import neqsim_init
+
+          ns = neqsim_init(project_root=root, verbose=False)
+          engine = ns.JClass("neqsim.thermo.system.SystemSrkEos")
+          java_file = ns.JClass("java.io.File")
+          java_system = ns.JClass("java.lang.System")
+          expected = (root / "target" / "classes").resolve(strict=True)
+          location = engine.class_.getProtectionDomain().getCodeSource().getLocation()
+          loaded = Path(str(java_file(location.toURI()).getCanonicalPath()))
+          assert loaded == expected, f"Engine loaded from {loaded}, expected {expected}"
+          archives = {p.resolve() for p in (root / "target").glob("neqsim-*.jar")}
+          assert archives, "The source smoke test must run with packaged JARs present"
+          classpath = {
+              Path(p).resolve()
+              for p in str(java_system.getProperty("java.class.path")).split(os.pathsep)
+              if p
+          }
+          assert not archives.intersection(classpath), "Packaged project JAR leaked into source classpath"
+          fluid = engine(298.15, 20.0)
+          fluid.addComponent("methane", 1.0)
+          fluid.setMixingRule("classic")
+          ns.JClass("neqsim.thermodynamicoperations.ThermodynamicOperations")(fluid).TPflash()
+          fluid.initProperties()
+          density = fluid.getDensity("kg/m3")
+          assert math.isfinite(density) and density > 0
+          print(f"Qualified source engine: {loaded}; packaged JARs excluded: {len(archives)}")
+          PY
       - name: Check out exact downstream Python consumer
         uses: actions/checkout@v7
         with:
