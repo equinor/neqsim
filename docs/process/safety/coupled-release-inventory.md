@@ -608,10 +608,14 @@ wall is
 
 $$q''_{rad}=\varepsilon F\sigma\left(T_{sur}^4-T_2^4\right)$$
 
-and is evaluated conservatively through the secant coefficient
+It is evaluated conservatively through the secant coefficient
 
 $$h_{rad}=\varepsilon F\sigma(T_{sur}+T_2)(T_{sur}^2+T_2^2),\qquad
 q''_{rad}=h_{rad}(T_{sur}-T_2).$$
+
+The cumulative environment ledger is the algebraic sum of convection evaluated against the bulk
+ambient temperature and radiation evaluated against $T_{sur}$. Setting $F=1$ and
+$T_{sur}=T_e$ reproduces the original one-argument boundary exactly.
 
 The live $h_{rad}$ is added to the selected prescribed, forced-crossflow or natural-convection
 coefficient inside both the outer-node energy transaction and its explicit stability limit. Frames
