@@ -58,8 +58,14 @@ on:
 
 jobs:
   windows-setup:
-    name: Verify Windows plugin setup and folder migrations
-    runs-on: windows-latest
+    name: Verify ${{ matrix.platform }} plugin setup and folder migrations
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {platform: Windows, os: windows-latest}
+          - {platform: macOS, os: macos-latest}
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -68,6 +74,7 @@ jobs:
       - run: python -m pip install pytest
       - run: >-
           python -m pytest -q devtools/tests/test_configure_folders.py
+          devtools/tests/test_solve_setup.py
           devtools/tests/test_neqsim_doctor.py::test_module_hint_uses_selected_interpreter
           devtools/tests/test_neqsim_doctor.py::test_printed_command_runs_selected_virtualenv
           devtools/tests/test_build_agent_plugin.py::HookPluginOnlyTest::test_noneditable_release_is_reused_across_hosts
@@ -170,6 +177,7 @@ jobs:
             devtools/tests/test_neqsim_production.py \
             devtools/tests/test_map_driver_lifecycle_link.py \
             devtools/tests/test_neqsim_living_tasks.py \
+            devtools/tests/test_solve_setup.py \
             devtools/tests/test_neqsim_doctor.py \
             devtools/tests/test_unisim_outputs.py \
             devtools/tests/test_unisim_session.py

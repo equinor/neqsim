@@ -13,7 +13,9 @@ Usage:
 Inspired by OpenClaw's `openclaw doctor` pattern.
 """
 
+import argparse
 import glob
+import json
 import os
 import re
 import shlex
@@ -24,6 +26,7 @@ import sysconfig
 import time
 from datetime import datetime
 from importlib.metadata import entry_points
+from pathlib import Path
 
 try:
     import quiet_subprocess
@@ -303,7 +306,21 @@ def _print_verbose_diagnostics():
             "document_root",
             "report_template",
         ):
-            print(f"  saved {key}: {_verbose_value(settings.get(key))}")
+            value = settings.get(key)
+            if key == "task_roots" and value is None:
+                continue
+            purpose = {"task_root": " (preferred new-task destination)",
+                       "task_roots": " (search roots; first is fallback destination)"}.get(key, "")
+            print(f"  saved {key}: {_verbose_value(value)}{purpose}")
+        try:
+            from configure_folders import folder_status
+
+            status = folder_status()
+            for key, choice in status["current"].items():
+                print(f"  effective {key}: {choice['path']} ({choice['source']})")
+            print("  Existing task search/index roots: " + (", ".join(status["search_roots"]) or "(none)"))
+        except (ValueError, OSError) as error:
+            print(f"  Effective folders unavailable: {error}")
 
     profiles = sorted(
         {profile.name for profile in entry_points(group="neqsim.setup_profiles")}
@@ -862,78 +879,187 @@ def check_packaged_jar():
         _check("JVM starts and flashes", False, str(error))
 
 
-def _vscode_user_mcp_files():
-    """VS Code user ``mcp.json`` paths that exist on this machine."""
-    if sys.platform.startswith("win"):
-        base = os.environ.get(
-            "APPDATA", os.path.join(os.path.expanduser("~"), "AppData", "Roaming")
-        )
-        dirs = [
-            os.path.join(base, "Code", "User"),
-            os.path.join(base, "Code - Insiders", "User"),
-        ]
-    elif sys.platform == "darwin":
-        base = os.path.join(os.path.expanduser("~"), "Library", "Application Support")
-        dirs = [
-            os.path.join(base, "Code", "User"),
-            os.path.join(base, "Code - Insiders", "User"),
-        ]
-    else:
-        base = os.environ.get(
-            "XDG_CONFIG_HOME", os.path.join(os.path.expanduser("~"), ".config")
-        )
-        dirs = [
-            os.path.join(base, "Code", "User"),
-            os.path.join(base, "Code - Insiders", "User"),
-        ]
-    return [
-        os.path.join(d, "mcp.json")
-        for d in dirs
-        if os.path.isfile(os.path.join(d, "mcp.json"))
-    ]
+MCP_HOSTS = ("auto", "copilot-cli", "vscode", "vscode-legacy")
 
 
-def _registered_mcp_entry():
-    """``(mcp_json_path, command, launcher)`` of the plugin's ``neqsim`` server, or None.
-
-    The plugin installer / session hook register the launcher by absolute path in the
-    VS Code user mcp.json (VS Code does not expand ``${PLUGIN_ROOT}``); that entry -
-    not the plugin's own mcp.json - decides which ``java`` starts the server.
-    """
-    import json
-
-    for path in _vscode_user_mcp_files():
-        try:
-            with open(path, encoding="utf-8") as handle:
-                cfg = json.load(handle)
-        except (OSError, ValueError):
-            continue
-        servers = cfg.get("servers") if isinstance(cfg, dict) else None
-        entry = servers.get("neqsim") if isinstance(servers, dict) else None
-        if not isinstance(entry, dict):
-            continue
-        args = [str(a) for a in entry.get("args", [])]
-        launcher = next((a for a in args if a.endswith("NeqsimMcpLauncher.java")), None)
-        if launcher:
-            return path, str(entry.get("command", "java")), launcher
+def _active_mcp_host():
+    """Use active-session evidence. Installed editors alone say nothing about the host."""
+    root = os.environ.get("COPILOT_PLUGIN_ROOT") or os.environ.get("PLUGIN_ROOT", "")
+    if ".copilot" in Path(root).parts and "installed-plugins" in Path(root).parts:
+        return "copilot-cli"
+    vscode_root = any(
+        part.lower() in (".vscode", ".vscode-insiders", "agentplugins")
+        for part in Path(root).parts
+    )
+    if vscode_root and os.environ.get("TERM_PROGRAM", "").lower() == "vscode":
+        version = re.match(r"(\d+)\.(\d+)", os.environ.get("TERM_PROGRAM_VERSION", ""))
+        if version:
+            return (
+                "vscode"
+                if tuple(map(int, version.groups())) >= (1, 141)
+                else "vscode-legacy"
+            )
     return None
 
 
-def check_mcp_launcher(java_major):
-    """Toolkit mode: the plugin's MCP server launcher and its cached jar.
+def _legacy_mcp_file():
+    if sys.platform.startswith("win"):
+        base = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support"
+    else:
+        base = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
+    insiders = os.environ.get("NEQSIM_VSCODE_FLAVOR", "").lower() == "insiders"
+    return base / ("Code - Insiders" if insiders else "Code") / "User" / "mcp.json"
 
-    Checks the ``java`` the *registered* server entry will run, because a Java 8
-    first on PATH cannot source-launch ``NeqsimMcpLauncher.java`` and fails before
-    the launcher's own version message - the server then never starts and leaves
-    no jar cache behind, which is the tell-tale this check reports.
-    """
+
+def _host_mcp_file(host):
+    if host == "vscode-legacy":
+        return _legacy_mcp_file()
+    for variable in ("PLUGIN_ROOT", "COPILOT_PLUGIN_ROOT"):
+        root = os.environ.get(variable)
+        if root:
+            plugin = Path(root)
+            if host == "vscode" and ".copilot" in plugin.parts:
+                continue
+            if host == "copilot-cli" and any(
+                p in (".vscode", ".vscode-insiders") for p in plugin.parts
+            ):
+                continue
+            try:
+                manifest = json.loads(
+                    (plugin / "plugin.json").read_text(encoding="utf-8-sig")
+                )
+            except (OSError, ValueError):
+                continue
+            if isinstance(manifest, dict) and manifest.get("name") == "neqsim":
+                return plugin / "mcp.json"
+    prefix = "Copilot CLI" if host == "copilot-cli" else "VS Code"
+    candidates = [
+        item["manifest"].parent / "mcp.json"
+        for item in _plugin_snapshot_manifests()
+        if item["name"] == "neqsim" and item["install_type"].startswith(prefix)
+    ]
+    if len(candidates) == 1:
+        return candidates[0]
+    return None
+
+
+def _read_mcp_config(path, legacy):
+    """VS Code user configuration permits JSON comments and trailing commas."""
+    raw = path.read_text(encoding="utf-8-sig")
+    if legacy:
+        string = r'"(?:\\.|[^"\\])*"'
+        raw = re.sub(
+            string + r"|//[^\n\r]*|/\*[\s\S]*?\*/",
+            lambda m: m[0] if m[0].startswith('"') else " ",
+            raw,
+        )
+        raw = re.sub(
+            string + r"|,(?=\s*[}\]])",
+            lambda m: m[0] if m[0].startswith('"') else "",
+            raw,
+        )
+    return json.loads(raw)
+
+
+def mcp_registration(host, config=None):
+    """Inspect one host configuration. The result does not assert live server activation."""
+    if host == "auto":
+        host = _active_mcp_host()
+    if not host:
+        return (
+            "not checked",
+            "active host unknown; specify --host and optionally --mcp-config",
+            None,
+        )
+    path = Path(config).absolute() if config is not None else _host_mcp_file(host)
+    if path is None:
+        return (
+            "not checked",
+            f"{host}: identify the active plugin's mcp.json with --mcp-config",
+            None,
+        )
+    location = f"{host} configuration {path}"
+    hint = (
+        "check this VS Code user/profile registration"
+        if host == "vscode-legacy"
+        else f"check the enabled NeqSim plugin in {host} or specify its active --mcp-config"
+    )
+    try:
+        cfg = _read_mcp_config(path, host == "vscode-legacy")
+    except FileNotFoundError:
+        return "missing", f"{location}: file absent; {hint}", None
+    except (OSError, ValueError) as error:
+        return (
+            "not checked",
+            f"{location}: {error}; inspect the configuration in the host",
+            None,
+        )
+    key = "servers" if host == "vscode-legacy" else "mcpServers"
+    servers = cfg.get(key, {}) if isinstance(cfg, dict) else None
+    if not isinstance(servers, dict):
+        return "not checked", f"{location}: invalid {key} mapping", None
+    if "neqsim" not in servers:
+        return "missing", f"{location}: no neqsim entry in {key}; {hint}", None
+    entry = servers["neqsim"]
+    if not isinstance(entry, dict):
+        return "not checked", f"{location}: invalid neqsim entry", None
+    command, args = entry.get("command"), entry.get("args", [])
+    if (
+        not isinstance(command, str)
+        or not command.strip()
+        or not isinstance(args, list)
+    ):
+        return (
+            "not checked",
+            f"{location}: nonstandard entry; inspect transport in the host",
+            None,
+        )
+    if entry.get("type", "stdio") != "stdio":
+        return "not checked", f"{location}: inspect transport in the host", None
+    launcher = next(
+        (
+            a
+            for a in args
+            if isinstance(a, str) and Path(a).name == "NeqsimMcpLauncher.java"
+        ),
+        None,
+    )
+    if host != "vscode-legacy" and launcher:
+        launcher = launcher.replace("${PLUGIN_ROOT}", str(path.parent))
+    if not launcher or not os.path.isabs(launcher):
+        return (
+            "not checked",
+            f"{location}: inspect the custom or unresolved launcher in the host",
+            None,
+        )
+    if Path(command).name.lower() not in ("java", "java.exe"):
+        return (
+            "not checked",
+            f"{location}: inspect the custom launcher command in the host",
+            None,
+        )
+    return (
+        "verified",
+        f"{location}: neqsim stdio declaration; live activation untested",
+        (str(path), command, os.path.normpath(launcher)),
+    )
+
+
+def check_mcp_launcher(java_major, host="auto", config=None):
+    """Report the host configuration separately from launcher and runtime evidence."""
     print("\n--- NeqSim MCP server ---")
     cache = os.path.join(os.path.expanduser("~"), ".neqsim", "mcp-server")
     jars = glob.glob(os.path.join(cache, "neqsim-mcp-server-*-runner.jar"))
     data = os.environ.get("PLUGIN_DATA")
     if data:
         jars += glob.glob(os.path.join(data, "neqsim-mcp-server-*-runner.jar"))
-    entry = _registered_mcp_entry()
+    status, detail, entry = mcp_registration(host, config)
+    if status == "not checked":
+        _warn("Host MCP registration", f"{status}: {detail}")
+    else:
+        _check("Host MCP registration", status == "verified", f"{status}: {detail}")
     launcher_java = None
     launcher_major = None
     if entry:
@@ -941,7 +1067,25 @@ def check_mcp_launcher(java_major):
         launcher_java = (
             command if (os.sep in command or "/" in command) else shutil.which(command)
         )
-        if launcher_java and os.path.isfile(launcher_java):
+        # An explicitly supplied configuration can be a shared or downloaded file.
+        # Only probe a command from that file if it matches a locally selected Java.
+        local_java = [shutil.which("java"), os.environ.get("NEQSIM_MCP_JAVA")]
+        if os.environ.get("JAVA_HOME"):
+            local_java.append(
+                os.path.join(
+                    os.environ["JAVA_HOME"],
+                    "bin",
+                    "java.exe" if os.name == "nt" else "java",
+                )
+            )
+        probe_allowed = not config or (
+            launcher_java
+            and any(
+                candidate and Path(candidate).resolve() == Path(launcher_java).resolve()
+                for candidate in local_java
+            )
+        )
+        if probe_allowed and launcher_java and os.path.isfile(launcher_java):
             try:
                 result = subprocess.run(
                     [launcher_java, "-version"],
@@ -953,13 +1097,17 @@ def check_mcp_launcher(java_major):
             except Exception:  # noqa: BLE001 - reported as unknown below
                 launcher_major = None
         pinned = "pinned" if launcher_java == command else f"bare `{command}` -> PATH"
-        if launcher_major is None:
+        if not probe_allowed:
+            _warn(
+                "Registered server java",
+                f"version not checked for custom command in {mcp_path}",
+            )
+        elif launcher_major is None:
             _check(
                 "Registered server java",
                 False,
                 f"{command} ({pinned}) cannot be run",
-                fix_hint=f"Fix the 'neqsim' server command in {mcp_path} (re-run the plugin install script, "
-                "or set NEQSIM_MCP_JAVA and start a new chat so the session hook re-pins it)",
+                fix_hint=f"Check Java resolution in this host for the command declared in {mcp_path}.",
             )
         else:
             _check(
@@ -979,14 +1127,6 @@ def check_mcp_launcher(java_major):
             os.path.isfile(launcher),
             launcher,
             fix_hint="The plugin folder moved or was uninstalled; re-run the plugin install script",
-        )
-    else:
-        _warn(
-            "Registered server entry",
-            "no 'neqsim' server pointing at NeqsimMcpLauncher.java in the VS Code user mcp.json",
-            fix_hint="Expected when the plugin's own mcp.json is used (Copilot CLI, VS Code 1.141+); on "
-            "older VS Code run the plugin install script, which registers the launcher by "
-            "absolute path",
         )
     if jars:
         _check("Server jar cached", True, os.path.basename(sorted(jars)[-1]))
@@ -1015,10 +1155,9 @@ def check_mcp_launcher(java_major):
         except (IndexError, ValueError, OSError):
             _warn(
                 "Tracking latest release",
-                "latest-release.txt unreadable; the launcher "
-                "re-resolves on next start",
+                "latest-release.txt unreadable; the launcher re-resolves on next start",
             )
-    effective = launcher_major if launcher_major is not None else java_major
+    effective = launcher_major if entry else java_major
     if effective is not None and effective < MCP_MIN_JAVA:
         _check(
             "Server can start",
@@ -1391,6 +1530,16 @@ def check_devtools():
         )
 
 
+def _root_source_description(source):
+    import new_task
+
+    if source == "unsaved default":
+        return "default base folder (not saved)"
+    if "saved" in source:
+        return f"{source.replace('_', ' ')} in {new_task.task_defaults_path()}"
+    return source
+
+
 def check_task_root():
     """Report the folder new task folders are created in."""
     print("\n--- Task destination ---")
@@ -1399,8 +1548,7 @@ def check_task_root():
     try:
         import new_task
 
-        resolved = new_task.resolve_task_root()
-        settings = new_task.read_task_defaults()
+        resolved, source = new_task.root_choice("task_root", new_task.read_task_defaults())
     except Exception as error:
         _check(
             "Task root",
@@ -1409,25 +1557,10 @@ def check_task_root():
             fix_hint='Set a valid folder: neqsim --set-task-root "PATH"',
         )
         return
-    settings = new_task.read_task_defaults()
-    if os.environ.get("NEQSIM_TASK_ROOT"):
-        source = "from NEQSIM_TASK_ROOT"
-    elif settings.get("task_root") or settings.get("task_roots"):
-        source = f"saved task root in {new_task.task_defaults_path()}"
-    elif settings.get("base_folder"):
-        source = f"under the saved base folder in {new_task.task_defaults_path()}"
-    else:
-        from setup_profiles import profile_defaults
-
-        source = (
-            "from installed setup profile"
-            if "task_root" in profile_defaults()
-            else "default base folder (not saved)"
-        )
     _check(
         "New tasks are created in",
         True,
-        f"{resolved} ({source})",
+        f"{resolved} ({_root_source_description(source)})",
     )
 
 
@@ -1476,8 +1609,9 @@ def check_document_root():
     try:
         import new_task
 
-        root = new_task.resolve_document_root()
-        settings = new_task.read_task_defaults()
+        root, source = new_task.root_choice("document_root", new_task.read_task_defaults())
+        if source in ("NEQSIM_DOCUMENT_ROOT", "saved document_root") and not os.path.isdir(root):
+            raise ValueError(f"Document root folder not found: {root}")
     except Exception as error:
         _check(
             "Document root",
@@ -1487,24 +1621,10 @@ def check_document_root():
             "(or neqsim --reset-document-root)",
         )
         return
-    if os.environ.get("NEQSIM_DOCUMENT_ROOT"):
-        source = "from NEQSIM_DOCUMENT_ROOT"
-    elif settings.get("document_root"):
-        source = f"saved document root in {new_task.task_defaults_path()}"
-    elif settings.get("base_folder"):
-        source = f"under the saved base folder in {new_task.task_defaults_path()}"
-    else:
-        from setup_profiles import profile_defaults
-
-        source = (
-            "from installed setup profile"
-            if "document_root" in profile_defaults()
-            else "default base folder (not saved)"
-        )
     _check(
         "Documents are read from",
         True,
-        f"{root} and all subfolders ({source})",
+        f"{root} and all subfolders ({_root_source_description(source)})",
     )
 
 
@@ -1538,6 +1658,13 @@ def check_git():
 def main(argv=None):
     """Run health checks, optionally skipping JAR checks or printing details."""
     argv = sys.argv[1:] if argv is None else argv
+    parser = argparse.ArgumentParser(description="Check your NeqSim environment.")
+    parser.add_argument("--verbose", action="store_true")
+    parser.add_argument("--skip-jar", action="store_true")
+    parser.add_argument("--fix", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--host", choices=MCP_HOSTS, default="auto")
+    parser.add_argument("--mcp-config", metavar="FILE", help="Active host configuration to inspect")
+    args = parser.parse_args(argv)
     _results.clear()
     print("=" * 60)
     print("  NeqSim Doctor - Environment Diagnostic")
@@ -1560,12 +1687,14 @@ def main(argv=None):
         # Build tooling is irrelevant here; what matters is that the packaged
         # engine, the MCP launcher, the CLI and the task/document folders work.
         check_packaged_jar()
-        check_mcp_launcher(java_major)
+        check_mcp_launcher(java_major, args.host, args.mcp_config)
         check_cli_on_path()
         check_task_root()
         check_report_template()
         check_document_root()
     else:
+        if args.host != "auto" or args.mcp_config or _active_mcp_host():
+            check_mcp_launcher(java_major, args.host, args.mcp_config)
         check_maven()
         if "--skip-jar" in argv:
             _warn(
