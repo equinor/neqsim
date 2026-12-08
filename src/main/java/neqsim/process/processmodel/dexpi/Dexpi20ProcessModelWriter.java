@@ -159,6 +159,114 @@ public final class Dexpi20ProcessModelWriter {
   }
 
   /**
+   * Writes an assessed canonical block-flow graph using exact DEXPI 2.0.1 definitions.
+   *
+   * <p>
+   * Equipment nodes declared as {@code MATERIAL_BLOCK} become generic Process steps. Their source/sink/transport
+   * classification is derived only from explicit material connections; no physical unit-operation method is invented.
+   * </p>
+   *
+   * @param graph canonical block-flow engineering graph
+   * @param outputStream output XML stream
+   * @param metadata controlled export provenance
+   * @throws IOException if serialization fails
+   */
+  static void write201(EngineeringGraph graph, OutputStream outputStream, Dexpi20PlantExportMetadata metadata)
+      throws IOException {
+    if (graph == null || outputStream == null || metadata == null) {
+      throw new IllegalArgumentException("graph, outputStream and metadata must not be null");
+    }
+    writeGraph(graph, outputStream, metadata);
+  }
+
+  private static void writeGraph(EngineeringGraph graph, OutputStream outputStream,
+      Dexpi20PlantExportMetadata metadata) throws IOException {
+    List<EngineeringNode> blocks = new ArrayList<EngineeringNode>();
+    List<EngineeringNode> connections = new ArrayList<EngineeringNode>();
+    Map<String, Integer> incoming = new LinkedHashMap<String, Integer>();
+    Map<String, Integer> outgoing = new LinkedHashMap<String, Integer>();
+    for (EngineeringNode node : graph.getNodes().values()) {
+      if (node.getKind() == EngineeringNode.Kind.EQUIPMENT
+          && "MATERIAL_BLOCK".equals(property(node, "projectionKind"))) {
+        blocks.add(node);
+        incoming.put(node.getId(), Integer.valueOf(0));
+        outgoing.put(node.getId(), Integer.valueOf(0));
+      } else if (node.getKind() == EngineeringNode.Kind.PIPE_SEGMENT) {
+        connections.add(node);
+      }
+    }
+    if (blocks.isEmpty() || connections.isEmpty()) {
+      throw new IllegalArgumentException("DEXPI Process block-flow export requires blocks and material connections");
+    }
+    for (EngineeringNode connection : connections) {
+      String sourceId = ownerId(graph, connection, "sourceEndpointId");
+      String targetId = ownerId(graph, connection, "targetEndpointId");
+      if (!outgoing.containsKey(sourceId) || !incoming.containsKey(targetId)) {
+        throw new IllegalArgumentException("Unresolved block-flow material connection: " + connection.getId());
+      }
+      outgoing.put(sourceId, Integer.valueOf(outgoing.get(sourceId).intValue() + 1));
+      incoming.put(targetId, Integer.valueOf(incoming.get(targetId).intValue() + 1));
+    }
+    try {
+      Document document = createDocument();
+      Element model = document.createElement("Model");
+      String modelName = identifier(graph.getProjectId(), "NeqSimBlockFlowModel");
+      model.setAttribute("name", modelName);
+      model.setAttribute("uri", "urn:neqsim:dexpi:2.0.1:process:" + modelName);
+      document.appendChild(model);
+      appendImport(document, model, "Core", Dexpi201XmlWriter.CORE_MODEL);
+      appendImport(document, model, "Process", "https://data.dexpi.org/models/2.0.1/Process.xml");
+
+      Element engineeringModel = object(document, null, "Core/EngineeringModel");
+      model.appendChild(engineeringModel);
+      Dexpi20XmlWriter.appendEngineeringModelMetadata(document, engineeringModel, metadata);
+      Element conceptualModel = components(document, engineeringModel, "ConceptualModel");
+      Element processModel = object(document, "ProcessModel1", "Process/ProcessModel");
+      conceptualModel.appendChild(processModel);
+
+      Element processSteps = components(document, processModel, "ProcessSteps");
+      Map<String, Step> steps = new LinkedHashMap<String, Step>();
+      for (EngineeringNode block : blocks) {
+        String type = incoming.get(block.getId()).intValue() == 0 ? "Process/Process.Source"
+            : outgoing.get(block.getId()).intValue() == 0 ? "Process/Process.Sink"
+                : "Process/Process.TransportingFluids";
+        steps.put(block.getId(), appendStep(document, processSteps, block.getId(), block.getLabel(), type));
+      }
+
+      Element processConnections = components(document, processModel, "ProcessConnections");
+      for (EngineeringNode connection : connections) {
+        String sourceId = ownerId(graph, connection, "sourceEndpointId");
+        String targetId = ownerId(graph, connection, "targetEndpointId");
+        String connectionId = connection.getId();
+        String sourcePort = appendPort(document, steps.get(sourceId), connectionId + ":source", connectionId,
+            "Outlet");
+        String targetPort = appendPort(document, steps.get(targetId), connectionId + ":target", connectionId,
+            "Inlet");
+        Element stream = object(document, connectionId, "Process/Process.Stream");
+        data(document, stream, "Identifier", connectionId);
+        data(document, stream, "Label", connection.getLabel());
+        references(document, stream, "Source", sourcePort);
+        references(document, stream, "Target", targetPort);
+        processConnections.appendChild(stream);
+      }
+      transform(document, outputStream);
+    } catch (ParserConfigurationException ex) {
+      throw new IOException("Could not create DEXPI 2.0.1 Process XML document", ex);
+    } catch (TransformerException ex) {
+      throw new IOException("Could not serialize DEXPI 2.0.1 Process XML document", ex);
+    }
+  }
+
+  private static String ownerId(EngineeringGraph graph, EngineeringNode connection, String endpointProperty) {
+    EngineeringNode endpoint = graph.getNode(property(connection, endpointProperty));
+    if (endpoint == null) {
+      return "";
+    }
+    String owner = property(endpoint, "ownerNodeId");
+    return owner.isEmpty() && endpoint.getKind() == EngineeringNode.Kind.EQUIPMENT ? endpoint.getId() : owner;
+  }
+
+  /**
    * Serializes one supported Process snapshot.
    *
    * @param processSystem source process
