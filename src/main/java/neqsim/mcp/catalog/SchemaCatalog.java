@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import neqsim.process.equipment.EquipmentFactory;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 
@@ -214,14 +215,7 @@ public final class SchemaCatalog {
     processItems.put("type", "object");
     Map<String, Object> unitProps = new LinkedHashMap<String, Object>();
     Map<String, Object> equipmentType = stringProp("Factory-backed equipment type");
-    equipmentType.put("enum",
-        Arrays.asList("Stream", "Separator", "ThreePhaseSeparator", "GasScrubber", "Compressor", "Pump", "Expander",
-            "Heater", "Cooler", "HeatExchanger", "ThrottlingValve", "Mixer", "Splitter", "ComponentSplitter",
-            "DistillationColumn", "Recycle", "Adjuster", "SetPoint", "Calculator", "Tank", "AdiabaticPipe",
-            "PipeBeggsAndBrills", "SimpleReservoir", "Manifold", "Flare", "FlareStack", "GibbsReactor",
-            "PlugFlowReactor", "StirredTankReactor", "SimpleTEGAbsorber", "Electrolyzer", "CO2Electrolyzer", "FuelCell",
-            "WindTurbine", "BatteryStorage", "SolarPanel", "WindFarm", "OffshoreEnergySystem", "SubseaPowerCable",
-            "StreamSaturatorUtil", "StreamTransition"));
+    equipmentType.put("enum", EquipmentFactory.getSupportedEquipmentTypes());
     unitProps.put("type", equipmentType);
     unitProps.put("name", stringProp("Unique equipment name"));
     unitProps.put("inlet", stringProp("Single inlet reference: unit name or unit.port, e.g. 'HP Sep.gasOut'"));
@@ -229,7 +223,8 @@ public final class SchemaCatalog {
     inlets.put("type", "array");
     inlets.put("minItems", 1);
     inlets.put("items", stringProp("Inlet stream reference"));
-    inlets.put("description", "Multiple inlet references for Mixer, Manifold, HeatExchanger, and similar units");
+    inlets.put("description",
+        "Ordered inlet references. HeatExchanger has two sides; MultiStreamHeatExchanger and MultiStreamHeatExchanger2 accept two or more. Use hxN for side N (zero based).");
     unitProps.put("inlets", inlets);
     unitProps.put("outlet", stringProp("For Recycle, the tear stream updated by the recycle"));
     unitProps.put("fluidRef", stringProp(

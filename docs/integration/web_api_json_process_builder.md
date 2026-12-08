@@ -169,6 +169,33 @@ Any type registered in `EquipmentFactory` is supported, including:
 
 `Stream`, `Separator`, `ThreePhaseSeparator`, `Compressor`, `Expander`, `Pump`, `Heater`, `Cooler`, `HeatExchanger`, `Mixer`, `Splitter`, `ThrottlingValve` (`Valve`), `Recycle`, `Adjuster`, `Tank`, `Flare`, `Ejector`, and more.
 
+### Multistream exchangers
+
+Order the exchanger feeds in an `inlets` array. `E.hx0`, `E.hx1`, and
+`E.hx2` select the corresponding side outlets of a three-stream unit named
+`E`. Indices start at zero. A two-stream `HeatExchanger` takes exactly two
+inlets. `MultiStreamHeatExchanger`, `MultiStreamHeatExchanger2`, and
+`LNGHeatExchanger` accept additional sides. For the latter two types,
+`streamSpecs` can set the roles and fixed outlet temperatures in inlet order.
+For example, this configuration specifies a 65 °C outlet for the second
+cold stream and a 5 K approach.
+
+```json
+{
+  "name": "E",
+  "type": "MultiStreamHeatExchanger2",
+  "inlets": ["Hot", "Cold A", "Cold B"],
+  "properties": {
+    "temperatureApproach": 5.0,
+    "streamSpecs": [
+      {"role": "hot"},
+      {"role": "cold"},
+      {"role": "cold", "outletTemperatureC": 65.0}
+    ]
+  }
+}
+```
+
 ### Property Setting
 
 Properties are applied via reflection using setter methods. Two formats are supported:

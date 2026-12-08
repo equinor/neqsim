@@ -137,6 +137,35 @@ public class MultiStreamHeatExchanger2 extends Heater implements MultiStreamHeat
     addStreamState(inStream, streamType, outletTemp);
   }
 
+  /**
+   * Returns the UA supplied to the solver independently of the calculated UA.
+   *
+   * @return specified UA or null when none was supplied
+   */
+  public Double getSpecifiedUA() {
+    return UA;
+  }
+
+  /**
+   * Returns the thermal role of a side.
+   *
+   * @param index zero-based side index
+   * @return hot or cold
+   */
+  public String getStreamType(int index) {
+    return streamTypes.get(index);
+  }
+
+  /**
+   * Returns the specified outlet temperature independently of a solved free outlet.
+   *
+   * @param index zero-based side index
+   * @return specified Celsius temperature, or null for a free outlet
+   */
+  public Double getSpecifiedOutletTemperatureC(int index) {
+    return unknownOutlets.get(index) ? null : outletTemps.get(index);
+  }
+
   /** {@inheritDoc} */
   @Override
   public List<StreamInterface> getInletStreams() {
