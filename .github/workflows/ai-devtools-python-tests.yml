@@ -349,3 +349,75 @@ jobs:
 
       - name: Test setup profiles with Python 3.12 (Windows)
         run: uv run --python 3.12 --project devtools --locked --group test python -m pytest -q -m ci devtools/tests/test_setup_profiles.py devtools/tests/test_new_task.py devtools/tests/test_task_corpus.py
+
+  # Exercise the real synthetic condensate calibration, not only the Java endpoint
+  # fixture. Oil calibration remains independently tracked by #4564 and #5711.
+  pvt-condensate-recovery:
+    name: Exact-source condensate recovery
+    if: github.event_name == 'pull_request' && github.head_ref == 'codex/2937-condensate-collapse-recovery-20261208'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+      NEQSIM_PROJECT_ROOT: ${{ github.workspace }}
+      PYTHONPATH: ${{ github.workspace }}/devtools
+      NEQSIM_PVT_TEST_JVM: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: devtools/uv.lock
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Compile exact candidate source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          uv sync --project devtools --locked --group test
+          ./mvnw -B -ntp -DskipTests compile \
+            org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath \
+            -Dmdep.outputFile=target/neqsim-dev-classpath.txt
+          mkdir -p "$RUNNER_TEMP/condensate-evidence"
+
+      - name: Run strict condensate CLI and numerical holdout
+        run: |
+          set -euo pipefail
+          tests=()
+          for candidate in devtools/tests/test_pvt_study.py devtools/tests/pvt/test_pvt_study.py; do
+            if [[ -f "$candidate" ]]; then tests+=("$candidate"); fi
+          done
+          test "${#tests[@]}" -eq 1
+          status=0
+          uv run --project devtools --locked --group test python -m pytest -q \
+            "${tests[0]}::test_real_cli_oil_and_condensate_complete_export_replay[condensate]" \
+            "${tests[0]}::test_bounded_cce_fit_and_separate_temperature_numerical_holdout" \
+            --basetemp "$RUNNER_TEMP/condensate-evidence/studies" \
+            --junitxml "$RUNNER_TEMP/condensate-evidence/results.xml" || status=$?
+          uv run --project devtools --locked --group test python - <<'PY'
+          import os
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          report = Path(os.environ["RUNNER_TEMP"]) / "condensate-evidence/results.xml"
+          cases = list(ET.parse(report).getroot().iter("testcase"))
+          assert len(cases) == 2, len(cases)
+          assert all(case.find("skipped") is None for case in cases), "PVT test skipped"
+          PY
+          exit "$status"
+
+      - name: Retain strict PVT qualification evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: condensate-recovery-exact-head
+          path: ${{ runner.temp }}/condensate-evidence/
