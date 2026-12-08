@@ -60,8 +60,8 @@ public final class ValveCapacityReserveAssessment {
    * @return volumetric flow in m3/h
    */
   public static double liquidFlowM3h(double cv, double dpBar, double specificGravity) {
-    if (!Double.isFinite(cv) || !Double.isFinite(dpBar) || !Double.isFinite(specificGravity) || cv < 0.0
-        || dpBar < 0.0 || specificGravity <= 0.0) {
+    if (!Double.isFinite(cv) || !Double.isFinite(dpBar) || !Double.isFinite(specificGravity) || cv < 0.0 || dpBar < 0.0
+        || specificGravity <= 0.0) {
       throw new IllegalArgumentException("cv and dp must be >= 0 and specificGravity > 0");
     }
     return N1_M3H_BAR * cv * Math.sqrt(dpBar / specificGravity);
@@ -76,8 +76,8 @@ public final class ValveCapacityReserveAssessment {
    * @return implied Cv
    */
   public static double impliedCv(double flowM3h, double dpBar, double specificGravity) {
-    if (!Double.isFinite(flowM3h) || !Double.isFinite(dpBar) || !Double.isFinite(specificGravity)
-        || flowM3h < 0.0 || dpBar <= 0.0 || specificGravity <= 0.0) {
+    if (!Double.isFinite(flowM3h) || !Double.isFinite(dpBar) || !Double.isFinite(specificGravity) || flowM3h < 0.0
+        || dpBar <= 0.0 || specificGravity <= 0.0) {
       throw new IllegalArgumentException("flow must be nonnegative and dpBar and specificGravity must be positive");
     }
     return flowM3h / (N1_M3H_BAR * Math.sqrt(dpBar / specificGravity));
@@ -120,7 +120,8 @@ public final class ValveCapacityReserveAssessment {
   public static double twoPhaseMassCapacityFactor(double voidFraction, double rhoLiquid, double rhoGas) {
     if (!Double.isFinite(voidFraction) || voidFraction < 0.0 || voidFraction > 1.0 || !Double.isFinite(rhoLiquid)
         || !Double.isFinite(rhoGas) || rhoLiquid <= 0.0 || rhoGas <= 0.0 || rhoGas > rhoLiquid) {
-      throw new IllegalArgumentException("void fraction in [0, 1] and positive densities with gas density no greater than liquid are required");
+      throw new IllegalArgumentException(
+          "void fraction in [0, 1] and positive densities with gas density no greater than liquid are required");
     }
     double a = voidFraction;
     double rhoMix = a * rhoGas + (1.0 - a) * rhoLiquid;

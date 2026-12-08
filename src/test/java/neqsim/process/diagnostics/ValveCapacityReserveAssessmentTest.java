@@ -76,16 +76,16 @@ class ValveCapacityReserveAssessmentTest {
    */
   @Test
   void undefinedReserveInputsAreRejected() {
-    assertThrows(IllegalArgumentException.class, () -> ValveCapacityReserveAssessment
-        .assess(17.2, 57.0, 0.0, 4.4, 2.5, 0.8, 5.39, 1.014, Characteristic.LINEAR, 50.0));
-    assertThrows(IllegalArgumentException.class, () -> ValveCapacityReserveAssessment
-        .assess(17.2, 57.0, 4.8, 4.4, 2.5, 0.0, 0.0, 1.014, Characteristic.LINEAR, 50.0));
-    assertThrows(IllegalArgumentException.class, () -> ValveCapacityReserveAssessment
-        .assess(17.2, 57.0, 4.8, Double.NaN, 2.5, 0.8, 5.39, 1.014, Characteristic.LINEAR, 50.0));
-    assertThrows(IllegalArgumentException.class, () -> ValveCapacityReserveAssessment
-        .assess(0.0, 57.0, 4.8, 4.4, 2.5, 0.8, 5.39, 1.014, Characteristic.LINEAR, 50.0));
-    assertThrows(IllegalArgumentException.class, () -> ValveCapacityReserveAssessment
-        .assess(17.2, 0.0, 4.8, 4.4, 2.5, 0.8, 5.39, 1.014, Characteristic.LINEAR, 50.0));
+    assertThrows(IllegalArgumentException.class, () -> ValveCapacityReserveAssessment.assess(17.2, 57.0, 0.0, 4.4, 2.5,
+        0.8, 5.39, 1.014, Characteristic.LINEAR, 50.0));
+    assertThrows(IllegalArgumentException.class, () -> ValveCapacityReserveAssessment.assess(17.2, 57.0, 4.8, 4.4, 2.5,
+        0.0, 0.0, 1.014, Characteristic.LINEAR, 50.0));
+    assertThrows(IllegalArgumentException.class, () -> ValveCapacityReserveAssessment.assess(17.2, 57.0, 4.8,
+        Double.NaN, 2.5, 0.8, 5.39, 1.014, Characteristic.LINEAR, 50.0));
+    assertThrows(IllegalArgumentException.class, () -> ValveCapacityReserveAssessment.assess(0.0, 57.0, 4.8, 4.4, 2.5,
+        0.8, 5.39, 1.014, Characteristic.LINEAR, 50.0));
+    assertThrows(IllegalArgumentException.class, () -> ValveCapacityReserveAssessment.assess(17.2, 0.0, 4.8, 4.4, 2.5,
+        0.8, 5.39, 1.014, Characteristic.LINEAR, 50.0));
   }
 
   /**
@@ -106,8 +106,7 @@ class ValveCapacityReserveAssessmentTest {
   void screeningHelpersRejectInvalidInputs() {
     assertThrows(IllegalArgumentException.class,
         () -> ValveCapacityReserveAssessment.liquidFlowM3h(Double.NaN, 2.0, 1.0));
-    assertThrows(IllegalArgumentException.class,
-        () -> ValveCapacityReserveAssessment.impliedCv(-1.0, 2.0, 1.0));
+    assertThrows(IllegalArgumentException.class, () -> ValveCapacityReserveAssessment.impliedCv(-1.0, 2.0, 1.0));
     assertThrows(IllegalArgumentException.class,
         () -> ValveCapacityReserveAssessment.characteristicCv(17.2, 0.5, null, 50.0));
     assertThrows(IllegalArgumentException.class,
