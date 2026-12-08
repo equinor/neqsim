@@ -458,6 +458,8 @@ neqsim skill CMD         # manage community/private skills (list/search/install/
 neqsim agent CMD         # manage community/private agents (list/search/install/export/doctor/validate/schema)
 ```
 
+Flow-assurance report and solver tests are in `devtools/tests/flow_assurance/`.
+
 `neqsim java --set-user-home "<JDK home>"` persists `JAVA_HOME` for the current
 user only. Use it only after confirming the selected JDK; it refuses to replace
 an existing setting and does not modify `PATH`.
