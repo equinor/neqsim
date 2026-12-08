@@ -19,10 +19,8 @@ formula_mass_mismatch	C2H4O-
 formula_mass_mismatch	CH2O-
 formula_mass_mismatch	Ca++
 formula_mass_mismatch	CaCO3
-formula_mass_mismatch	DEA+
 formula_mass_mismatch	HCN-
 formula_mass_mismatch	HNO2-
-formula_mass_mismatch	MDEA+
 formula_mass_mismatch	N2H4-
 formula_mass_mismatch	N2O-
 formula_mass_mismatch	NH2OH-
@@ -53,10 +51,8 @@ over_shared_formula	C8H18
 over_shared_formula	C9H12
 over_shared_formula	C9H18
 over_shared_formula	C9H20
-over_shared_formula	CH4O
 over_shared_formula	H3NO
 over_shared_formula	H4N2
-over_shared_formula	PiperazineCarbamate
 over_shared_liqdens	0.0
 over_shared_liqdens	0.667
 over_shared_liqdens	0.797
