@@ -14,15 +14,15 @@ class TPflashPvtRegressionConservationTest extends neqsim.NeqSimTest {
   /** Exact CCE pressure schedule in bara. */
   private static final double[] PRESSURES = {450.0, 350.0, 250.0, 150.0, 100.0, 50.0};
   /** Same-EOS synthetic CCE observations used only as a numerical regression fixture. */
-  private static final double[] RELATIVE_VOLUMES = {0.8818646539990737, 0.9895841502339903,
-      1.2523406069893022, 1.9944112681257402, 3.023300270092615, 6.294377074774111};
+  private static final double[] RELATIVE_VOLUMES = {0.8818646539990737, 0.9895841502339903, 1.2523406069893022,
+      1.9944112681257402, 3.023300270092615, 6.294377074774111};
 
   /**
    * Replays the exact bounded calibration that exposed an incipient split rejected after phase cleanup.
    *
    * <p>
-   * The retained observations were generated with the same PR formulation and do not establish physical accuracy.
-   * This test qualifies numerical phase selection, fugacity equality and inventory closure only.
+   * The retained observations were generated with the same PR formulation and do not establish physical accuracy. This
+   * test qualifies numerical phase selection, fugacity equality and inventory closure only.
    * </p>
    */
   @Test
@@ -103,8 +103,7 @@ class TPflashPvtRegressionConservationTest extends neqsim.NeqSimTest {
       for (int phase = 0; phase < fluid.getNumberOfPhases(); phase++) {
         recovered += fluid.getBeta(phase) * fluid.getPhase(phase).getComponent(component).getx();
       }
-      assertEquals(fluid.getComponent(component).getz(), recovered, 1.0e-10,
-          "Component inventory must close");
+      assertEquals(fluid.getComponent(component).getz(), recovered, 1.0e-10, "Component inventory must close");
       if (fluid.getNumberOfPhases() == 2 && fluid.getComponent(component).getz() > 1.0e-50) {
         double first = fluid.getPhase(0).getComponent(component).getx()
             * fluid.getPhase(0).getComponent(component).getFugacityCoefficient();
