@@ -177,11 +177,12 @@ jobs:
         run: |
           uv run --project devtools --locked --group test python -m pytest -q \
             devtools/tests/test_process_overview.py \
-            devtools/tests/process_report/test_process_report_regressions.py \
-            devtools/tests/process_report/test_psr_diagrams.py \
             devtools/tests/test_pid_quality_review.py \
             devtools/tests/test_pfd_diagram_language.py \
             devtools/tests/test_pfd_layout_check.py
+
+      - name: Run all relocated process-report tests
+        run: uv run --project devtools --locked --group test python -m pytest -q -rs devtools/tests/process_report
 
       - name: Verify selected-pair performance receipt guards
         run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_run_huron_vidal_selected_pair_benchmark.py -v
