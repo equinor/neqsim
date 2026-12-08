@@ -7,8 +7,10 @@ from unittest.mock import Mock
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import docker_runtime as dr
+
+pytestmark = pytest.mark.ci
 
 
 def result(code=0, stdout="linux\n", stderr=""):
@@ -292,5 +294,5 @@ def test_unified_cli_dispatch_and_toolkit_packaging(monkeypatch):
     neqsim_cli.main()
     assert sys.argv == ["neqsim docker", "ensure", "--linux"]
     main.assert_called_once()
-    manifest = tomllib.loads((Path(__file__).resolve().parents[1] / "pyproject.toml").read_text())
+    manifest = tomllib.loads((Path(__file__).resolve().parents[2] / "pyproject.toml").read_text())
     assert "docker_runtime" in manifest["tool"]["setuptools"]["py-modules"]
