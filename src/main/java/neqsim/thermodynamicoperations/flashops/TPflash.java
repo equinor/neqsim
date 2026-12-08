@@ -1012,9 +1012,14 @@ public class TPflash extends Flash {
    */
   private boolean acceptConservativeHydrocarbonRecovery(SystemInterface candidate, double homogeneousGibbs) {
     double gibbsTolerance = Math.max(1.0e-6, Math.abs(homogeneousGibbs) * 1.0e-8);
+    // The live endpoint is non-conservative, so its Gibbs energy is not a valid
+    // reference. For a recovered split compare with the conserved homogeneous
+    // minimum and require a strict decrease, but do not apply the larger
+    // material-improvement margin used when replacing an already valid state.
+    // Feasibility, equilibrium, distinct-phase and inventory gates remain below.
     boolean acceptableGibbs = Double.isFinite(homogeneousGibbs) && Double.isFinite(candidate.getGibbsEnergy())
         && (candidate.getNumberOfPhases() == 1 ? candidate.getGibbsEnergy() <= homogeneousGibbs + gibbsTolerance
-            : isLowerGibbsMultiphaseCandidate(candidate, homogeneousGibbs));
+            : hasAcceptableMultiphaseCandidate(candidate) && candidate.getGibbsEnergy() < homogeneousGibbs);
     if (!isNeutralFluidCandidate(candidate) || !isBalancedEquilibriumCandidate(candidate)
         || maximumComponentMaterialBalanceResidual(candidate) > COLLAPSED_HYDROCARBON_MATERIAL_BALANCE_TOLERANCE
         || !acceptableGibbs) {
