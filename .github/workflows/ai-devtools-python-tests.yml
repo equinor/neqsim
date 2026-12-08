@@ -138,7 +138,7 @@ jobs:
             devtools/tests/test_discovery_registry.py \
             devtools/tests/test_verify_agent_skill_refs.py \
             devtools/tests/test_neqsim_dev_setup_source.py \
-            devtools/tests/test_fa_solver_runtime.py \
+            devtools/tests/flow_assurance/test_fa_solver_runtime.py \
             devtools/tests/test_pvt_dle_mass.py \
             devtools/tests/test_pvt_separator_mass.py \
             devtools/tests/test_reservoir_history_intake.py \
