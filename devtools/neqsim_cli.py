@@ -107,6 +107,10 @@ COMMANDS = {
         "module": "neqsim_doctor",
         "desc": "Check your development environment is healthy",
     },
+    "java": {
+        "module": "java_locator",
+        "desc": "Discover standalone JDKs or configure user-level JAVA_HOME",
+    },
     "docker": {
         "module": "docker_runtime",
         "desc": "Start installed Docker on demand and verify engine readiness (ensure --linux)",

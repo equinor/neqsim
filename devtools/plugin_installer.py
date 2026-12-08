@@ -32,10 +32,11 @@ The launcher runs in Java source-launch mode and therefore needs a JDK 21+. A
 Java 8 first on PATH (Oracle javapath, an old Software Center install) makes
 ``java NeqsimMcpLauncher.java`` fail before the launcher's own version check can
 run, so the MCP server silently never starts and no ``neqsim_*`` tools appear.
-The hook therefore resolves a JDK 21+ itself (NEQSIM_MCP_JAVA, JAVA_HOME, PATH,
-then the usual JDK install folders), warns in chat when none exists, and pins
-the absolute java path into the ``neqsim`` server entry of the VS Code user
-mcp.json whenever that entry would otherwise run an unusable ``java``.
+The hook uses the shared standalone-JDK locator (NEQSIM_MCP_JAVA, JAVA_HOME,
+PATH, supported install locations and Windows registry); bundled IDE runtimes
+are excluded. It warns in chat when no suitable JDK exists, offers an explicit
+user-consented JAVA_HOME configuration when one is found, and pins the
+validated absolute java path into the VS Code user mcp.json when required.
 """
 
 import hashlib
@@ -137,7 +138,7 @@ def mcp_needs_prefetch():
     return time.time() * 1000 - checked_ms > MCP_REFRESH_S * 1000
 
 
-def java_major(java):
+def java_major(java, timeout=20):
     """Major version of the JDK that owns ``java`` (8, 21, ...), or None.
 
     Reads ``<jdk>/release`` beside ``bin/`` first (no process start), then falls
@@ -168,7 +169,7 @@ def java_major(java):
             [str(java), "-version"],
             capture_output=True,
             text=True,
-            timeout=20,
+            timeout=timeout,
             creationflags=NO_WINDOW,
         )
         m = re.search(r'version "([^"]+)"', (r.stderr or "") + (r.stdout or ""))
@@ -179,226 +180,84 @@ def java_major(java):
     return None
 
 
-def java_install_roots():
-    """Folders whose children are JDK homes on this OS (best effort, no admin)."""
-    home = Path.home()
-    if os.name == "nt":
-        bases = [
-            os.environ.get("ProgramFiles"),
-            os.environ.get("ProgramFiles(x86)"),
-            os.environ.get("ProgramW6432"),
-            str(
-                Path(os.environ.get("LOCALAPPDATA", str(home / "AppData" / "Local")))
-                / "Programs"
-            ),
-        ]
-        vendors = [
-            "Eclipse Adoptium",
-            "Eclipse Foundation",
-            "Java",
-            "Microsoft",
-            "Zulu",
-            "Amazon Corretto",
-            "BellSoft",
-            "OpenJDK",
-            "RedHat",
-            "Semeru",
-            "SapMachine",
-        ]
-        roots = [Path(b) / v for b in bases if b for v in vendors]
-        roots += [
-            home / ".jdks",
-            home / "scoop" / "apps",
-            home / "graalvm",
-            home,
-            Path("C:/tools"),
-            Path("C:/appl"),
-        ]
-    elif sys.platform == "darwin":
-        roots = [
-            Path("/Library/Java/JavaVirtualMachines"),
-            home / "Library" / "Java" / "JavaVirtualMachines",
-            Path("/opt/homebrew/opt"),
-            Path("/usr/local/opt"),
-            home / ".sdkman" / "candidates" / "java",
-            home / ".jdks",
-            home / "graalvm",
-            home,
-        ]
-    else:
-        roots = [
-            Path("/usr/lib/jvm"),
-            Path("/usr/java"),
-            Path("/opt"),
-            Path("/opt/java"),
-            home / ".sdkman" / "candidates" / "java",
-            home / ".jdks",
-            home / "graalvm",
-            home,
-        ]
-    return roots
-
-
 def explicit_java_candidates():
-    """Java executables the user chose: NEQSIM_MCP_JAVA, JAVA_HOME, then PATH."""
+    """Java homes the user chose: NEQSIM_MCP_JAVA, then JAVA_HOME."""
     explicit = os.environ.get("NEQSIM_MCP_JAVA")
     if explicit:
-        p = Path(explicit)
-        yield p / "bin" / JAVA_EXE if p.is_dir() else p
+        p = Path(explicit).resolve()
+        yield p if p.is_dir() else p.parent.parent
     jhome = os.environ.get("JAVA_HOME")
     if jhome:
-        yield Path(jhome) / "bin" / JAVA_EXE
-    from shutil import which
-
-    on_path = which("java")
-    if on_path:
-        yield Path(on_path)
+        yield Path(jhome)
 
 
-def vscode_java_candidates():
-    """JREs bundled with the VS Code Java extension.
+def _shared_java_locator():
+    """Import the shared JDK discovery module bundled beside this installer."""
+    import java_locator
 
-    On a managed machine this is often the only JDK 21+ present, and it is never
-    on PATH.
-    """
-    home = Path.home()
-    for editor in (".vscode", ".vscode-insiders", ".vscode-server"):
-        ext = home / editor / "extensions"
-        if not ext.is_dir():
-            continue
-        try:
-            for pack in sorted(ext.glob("redhat.java-*"), reverse=True):
-                for jre in sorted((pack / "jre").glob("*"), reverse=True):
-                    cand = jre / "bin" / JAVA_EXE
-                    if cand.is_file():
-                        yield cand
-        except OSError:
-            continue
+    return java_locator
 
 
-def installed_java_candidates():
-    """Java executables under the usual JDK install folders (newest folder name first)."""
-    for root in java_install_roots():
-        try:
-            children = sorted(root.iterdir(), reverse=True) if root.is_dir() else []
-        except OSError:
-            continue
-        for child in children:
-            name = child.name.lower()
-            if root == Path.home() and not any(
-                k in name for k in ("jdk", "temurin", "graalvm", "zulu", "corretto")
-            ):
-                continue
-            for cand in (
-                child / "bin" / JAVA_EXE,
-                child / "Contents" / "Home" / "bin" / JAVA_EXE,
-                child / "current" / "bin" / JAVA_EXE,
-                child
-                / "libexec"
-                / "openjdk.jdk"
-                / "Contents"
-                / "Home"
-                / "bin"
-                / JAVA_EXE,
-            ):
-                if cand.is_file():
-                    yield cand
-                    break
-    for cand in vscode_java_candidates():
-        yield cand
-    for cand in registry_java_candidates():
-        yield cand
-
-
-def registry_java_candidates():
-    """JDK homes that vendor MSI installers record in the Windows registry.
-
-    Catches a JDK installed outside the usual folders when neither PATH nor
-    JAVA_HOME points at it.
-    """
-    if os.name != "nt":
-        return
-    try:
-        import winreg
-    except ImportError:
-        return
-    sep = chr(92)  # backslash, kept out of this template's escaping
-    vendors = (
-        ("JavaSoft", "JDK"),
-        ("Eclipse Adoptium", "JDK"),
-        ("Eclipse Foundation", "JDK"),
-        ("Microsoft", "JDK"),
-        ("Azul Systems", "Zulu"),
-        ("Amazon Corretto", "JDK"),
-        ("BellSoft", "Liberica"),
-    )
-
-    def walk(hive, key, depth):
-        try:
-            handle = winreg.OpenKey(hive, key)
-        except OSError:
-            return
-        with handle:
-            for value in ("JavaHome", "Path", "InstallationPath"):
-                try:
-                    home, _kind = winreg.QueryValueEx(handle, value)
-                except OSError:
-                    continue
-                if home:
-                    yield Path(str(home)) / "bin" / JAVA_EXE
-            if depth <= 0:
-                return
-            index = 0
-            while True:
-                try:
-                    sub = winreg.EnumKey(handle, index)
-                except OSError:
-                    break
-                index += 1
-                yield from walk(hive, key + sep + sub, depth - 1)
-
-    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
-        for vendor, product in vendors:
-            yield from walk(hive, sep.join(("SOFTWARE", vendor, product)), 3)
-
-
-def find_mcp_java():
+def find_mcp_java(installs=None, deadline=None):
     """Best JDK for the MCP launcher.
 
     Returns ``(java, major, path_java, path_major)``: the first explicit candidate
-    (NEQSIM_MCP_JAVA, JAVA_HOME, PATH) with major >= MCP_MIN_JAVA, else the highest
-    version among installed JDKs; plus what a bare ``java`` on PATH resolves to
-    (None when there is none). ``java`` is None when no usable JDK exists.
+    (NEQSIM_MCP_JAVA, JAVA_HOME, PATH) that passes shared standalone-JDK
+    validation, else the highest version among discovered JDKs; plus what a bare
+    ``java`` on PATH resolves to (None when there is none).
+
+    @param installs optional previously discovered JDK list
+    @return selected java executable, its major, PATH java, and PATH major
     """
     from shutil import which
 
+    locator = _shared_java_locator()
     path_java = which("java")
-    path_major = java_major(path_java) if path_java else None
-    seen = set()
-
-    def usable(cand):
-        try:
-            key = str(cand.resolve())
-        except OSError:
-            key = str(cand)
-        if key in seen or not cand.is_file():
-            return None
-        seen.add(key)
-        major = java_major(cand)
-        return major if major is not None and major >= MCP_MIN_JAVA else None
-
-    for cand in explicit_java_candidates():
-        major = usable(cand)
-        if major:
-            return str(cand), major, path_java, path_major
-    best = None
-    for cand in installed_java_candidates():
-        major = usable(cand)
-        if major and (best is None or major > best[1]):
-            best = (str(cand), major)
-    if best is None:
+    candidates = (
+        installs
+        if installs is not None
+        else locator.find_jdk_installs(min_major=MCP_MIN_JAVA, deadline=deadline)
+    )
+    path_home = Path(path_java).resolve().parent.parent if path_java else None
+    path_install = next(
+        (
+            item
+            for item in candidates
+            if item.source == "PATH"
+            or (path_home and Path(item.home).resolve() == path_home)
+        ),
+        None,
+    )
+    remaining = (
+        20 if deadline is None else min(1.0, max(0.0, deadline - time.monotonic()))
+    )
+    path_major = (
+        java_major(path_java, timeout=remaining) if path_java and remaining > 0 else None
+    )
+    if path_major is not None and path_major >= MCP_MIN_JAVA and (
+        path_install is None or path_major != path_install.major
+    ):
+        path_major = None
+    for home in explicit_java_candidates():
+        install = next(
+            (item for item in candidates if Path(item.home).resolve() == home.resolve()),
+            None,
+        )
+        if install is not None:
+            java = Path(install.home) / "bin" / JAVA_EXE
+            return str(java), install.major, path_java, path_major
+    if path_install is not None:
+        return (
+            str(Path(path_install.home) / "bin" / JAVA_EXE),
+            path_install.major,
+            path_java,
+            path_major,
+        )
+    if not candidates:
         return None, None, path_java, path_major
-    return best[0], best[1], path_java, path_major
+    install = candidates[0]
+    java = Path(install.home) / "bin" / JAVA_EXE
+    return str(java), install.major, path_java, path_major
 
 
 def vscode_user_mcp_files():
@@ -489,7 +348,7 @@ def vscode_expands_plugin_root():
     return version is not None and version >= (1, 141)
 
 
-def ensure_mcp_entry(java, path_major):
+def ensure_mcp_entry(java, path_major, deadline=None):
     """Register / repair the plugin's ``neqsim`` server in the VS Code user mcp.json.
 
     VS Code (1.138, microsoft/vscode#336882) does not expand ``${PLUGIN_ROOT}`` in an
@@ -548,11 +407,21 @@ def ensure_mcp_entry(java, path_major):
                 and os.sep not in cmd
                 and "/" not in cmd
             )
-            usable = (
-                path_ok
-                if bare
-                else (Path(cmd).is_file() and (java_major(cmd) or 0) >= MCP_MIN_JAVA)
-            )
+            if bare:
+                usable = path_ok
+            elif Path(cmd).resolve() == Path(java).resolve():
+                usable = True
+            else:
+                cmd_home = Path(cmd).resolve().parent.parent
+                install = _shared_java_locator().inspect_jdk(
+                    cmd_home, min_major=MCP_MIN_JAVA, deadline=deadline
+                )
+                usable = (
+                    install is not None
+                    and Path(cmd).is_file()
+                    and Path(cmd).resolve()
+                    == (Path(install.home) / "bin" / JAVA_EXE).resolve()
+                )
             if not usable and Path(cmd) != Path(java):
                 entry["command"] = java
                 changed = True
@@ -581,11 +450,22 @@ def prefetch_mcp():
     server setup (None when nothing needs the user's attention), independent of
     whether a prefetch ran.
     """
-    java, major, path_java, path_major = find_mcp_java()
+    deadline = time.monotonic() + 10
+    installs = _shared_java_locator().find_jdk_installs(
+        min_major=MCP_MIN_JAVA, deadline=deadline
+    )
+    java, major, path_java, path_major = find_mcp_java(
+        installs=installs, deadline=deadline
+    )
     note = None
     if java is None:
         found = (
-            "java on PATH is Java {} at {}".format(path_major, path_java)
+            "java on PATH is {} at {}".format(
+                "Java {}".format(path_major)
+                if path_major is not None
+                else "not a validated JDK",
+                path_java,
+            )
             if path_java
             else "no java on PATH or JAVA_HOME"
         )
@@ -595,10 +475,20 @@ def prefetch_mcp():
             "or AccessIT; portable: unzip a Temurin JDK and set NEQSIM_MCP_JAVA to its folder), then "
             "start a new chat."
         ).format(MCP_MIN_JAVA, found, MCP_MIN_JAVA)
+        if time.monotonic() >= deadline:
+            note += (
+                " JDK discovery reached its startup time limit;"
+                " run `neqsim java` for a full search."
+            )
     else:
-        created, patched = ensure_mcp_entry(java, path_major)
+        created, patched = ensure_mcp_entry(java, path_major, deadline=deadline)
         shadow = (
-            "java on PATH is Java {} ({})".format(path_major, path_java)
+            "java on PATH is {} ({})".format(
+                "Java {}".format(path_major)
+                if path_major is not None
+                else "not a validated JDK",
+                path_java,
+            )
             if path_java
             else "no java on PATH"
         )
@@ -617,12 +507,52 @@ def prefetch_mcp():
                 "NeqSim MCP server: {}, so the 'neqsim' server in {} was pinned to the JDK {} at "
                 "{}. Start a new chat (or Developer: Reload Window) for the neqsim_* tools to appear."
             ).format(shadow, ", ".join(patched), major, java)
+        elif (
+            path_major is None or path_major < MCP_MIN_JAVA
+        ) and vscode_expands_plugin_root():
+            entry = {
+                "servers": {
+                    "neqsim-standalone": {
+                        "type": "stdio",
+                        "command": java,
+                        "args": [str(root / "servers" / "NeqsimMcpLauncher.java")],
+                    }
+                }
+            }
+            note = (
+                "NeqSim MCP server: {}; the plugin's bare java cannot use the selected JDK. "
+                "Add this server to your VS Code user mcp.json (merge it with existing servers), "
+                "then start a new chat: {}"
+            ).format(shadow, json.dumps(entry))
         elif path_major is None or path_major < MCP_MIN_JAVA:
             note = (
                 "NeqSim MCP server: {}; a JDK {} exists at {}. If the neqsim_* tools are missing, "
-                "set the 'neqsim' server's command in the VS Code user mcp.json to that java (or run the "
-                "plugin install script / set JAVA_HOME) and start a new chat."
+                "start a new chat."
             ).format(shadow, major, java)
+    java_home = os.environ.get("JAVA_HOME", "").strip()
+    if not java_home and installs:
+        candidate_text = "; ".join(
+            "Java {} at {} [{}]".format(item.major, item.home, item.source)
+            for item in installs
+        )
+        selected_home = str(Path(java).parent.parent) if java else installs[0].home
+        offer = (
+            "JAVA_HOME is unset. Standalone JDK candidates: {}. Selected for NeqSim MCP: "
+            "{}. No environment setting was changed. If you want JAVA_HOME saved, ask "
+            "/neqsim-setup; it will ask for your confirmation before running "
+            "`neqsim java --set-user-home \"{}\"`. Fully restart VS Code/Copilot after saving."
+        ).format(candidate_text, selected_home, selected_home)
+        note = (note + " " if note else "") + offer
+    elif java_home and time.monotonic() < deadline and not any(
+        os.path.normcase(os.path.abspath(java_home))
+        == os.path.normcase(os.path.abspath(item.home))
+        for item in installs
+    ):
+        warning = (
+            "JAVA_HOME is set to {}, but it is not a validated standalone JDK {}+; "
+            "the existing value was not changed."
+        ).format(java_home, MCP_MIN_JAVA)
+        note = (note + " " if note else "") + warning
     try:
         state.mkdir(parents=True, exist_ok=True)
         with open(str(mcp_log), "a", encoding="utf-8") as out:

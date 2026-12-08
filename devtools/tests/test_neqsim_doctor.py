@@ -1,12 +1,42 @@
 """Health-check regressions for CLI installation before building the JAR."""
 
+import ntpath
 import os
 import subprocess
 import sysconfig
 from types import SimpleNamespace
 
 import neqsim_doctor as doctor
+import java_locator
 import pytest
+
+pytestmark = pytest.mark.ci
+
+
+def test_portable_jdk_hint_uses_current_users_native_home_path():
+    """Portable setup examples use an actual native path, not shell-specific syntax."""
+    home = os.path.join(os.path.expanduser("~"), "jdk-21")
+
+    hint = doctor._portable_jdk_hint()
+
+    assert home in hint
+    assert 'neqsim java --set-user-home "{}"'.format(home) in hint
+    assert "$HOME" not in hint
+    assert "<id>" not in hint
+
+
+def test_windows_jdk_hint_mentions_standard_location_and_native_user_path(monkeypatch):
+    """Windows users get their profile path and normal install locations."""
+    monkeypatch.setattr(doctor.sys, "platform", "win32")
+    monkeypatch.setattr(doctor.os, "path", ntpath)
+    monkeypatch.setenv("USERPROFILE", r"C:\Users\testuser")
+
+    hint = doctor._portable_jdk_hint()
+
+    assert "Program Files" in hint
+    assert r"C:\Users\testuser\jdk-21" in hint
+    assert r'neqsim java --set-user-home "C:\Users\testuser\jdk-21"' in hint
+    assert "<id>" not in hint
 
 
 @pytest.mark.parametrize("recovered", [True, False])
@@ -16,6 +46,8 @@ def test_java_startup_timeout_is_retried_once(monkeypatch, recovered):
     monkeypatch.setattr(doctor.shutil, "which", lambda name: "/jdk/bin/java")
     monkeypatch.setattr(doctor, "_java_home_is_valid", lambda: (False, ""))
     monkeypatch.setattr(doctor, "_java_missing_hint", lambda: "Check the JVM")
+    monkeypatch.setattr(doctor, "_discovered_java_hint", lambda: None)
+    monkeypatch.setattr(java_locator, "find_jdk_installs", lambda min_major=21: [])
     monkeypatch.delenv("JAVA_HOME", raising=False)
     calls = []
 
@@ -61,6 +93,37 @@ def test_java_nonzero_exit_is_a_health_failure(monkeypatch):
         result for result in doctor._results if result["name"] == "Java installed"
     )
     assert not installed["passed"]
+
+
+def test_java_21_runtime_without_standalone_jdk_does_not_pass_mcp_check(monkeypatch):
+    """A Java 21 JRE on PATH is not enough to satisfy the MCP JDK requirement."""
+    monkeypatch.setattr(doctor, "_results", [])
+    monkeypatch.setattr(doctor, "TOOLKIT_MODE", True)
+    monkeypatch.setattr(doctor.shutil, "which", lambda name: "/runtime/bin/java")
+    monkeypatch.setattr(doctor, "_java_home_is_valid", lambda: (False, ""))
+    monkeypatch.delenv("JAVA_HOME", raising=False)
+    monkeypatch.setattr(
+        java_locator,
+        "find_jdk_installs",
+        lambda min_major=21: [],
+    )
+    monkeypatch.setattr(doctor, "_discovered_java_hint", lambda: None)
+    monkeypatch.setattr(
+        doctor.subprocess,
+        "run",
+        lambda command, **kwargs: subprocess.CompletedProcess(
+            command, 0, "", 'openjdk version "21.0.4"'
+        ),
+    )
+
+    doctor.check_java()
+
+    result = next(
+        item
+        for item in doctor._results
+        if item["name"] == "Standalone JDK version >= 21 (MCP server)"
+    )
+    assert not result["passed"]
 
 
 @pytest.fixture

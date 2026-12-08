@@ -336,32 +336,38 @@ def _portable_jdk_hint():
 
     @return a multi-line remediation string tailored to the current platform
     """
+    jdk_home = os.path.join(os.path.expanduser("~"), "jdk-21")
     if sys.platform.startswith("win"):
         return (
-            "No admin? Use a portable JDK (no installer needed):\n"
+            "First run `neqsim java`; it searches standard install locations, "
+            "including Program Files. If no JDK is found, use an approved installer "
+            "or a portable JDK (no installer needed):\n"
             "         1. Download a Temurin JDK 21 .zip from "
             "https://adoptium.net/temurin/releases/?package=jdk\n"
-            "         2. Extract into your profile, e.g. C:\\Users\\<id>\\jdk-21\n"
-            "         3. Set user-scope env vars (no admin, new terminal to apply):\n"
-            "            [Environment]::SetEnvironmentVariable('JAVA_HOME','C:\\Users\\<id>\\jdk-21','User')\n"
-            "            [Environment]::SetEnvironmentVariable('PATH',"
-            "$env:PATH+';C:\\Users\\<id>\\jdk-21\\bin','User')\n"
+            "         2. Extract into a writable folder in your profile, e.g. {}\n"
+            "         3. Review it with `neqsim java`. After you explicitly consent, "
+            "save JAVA_HOME for your user with:\n"
+            "            neqsim java --set-user-home \"{}\"\n"
+            "            (This does not change PATH or machine-level settings.)\n"
             "         mvnw.cmd needs java on PATH or a valid JAVA_HOME to build."
-        )
+        ).format(jdk_home, jdk_home)
     return (
-        "No admin? Use a portable JDK (no installer needed):\n"
+        "First run `neqsim java`; it searches standard install locations. If no JDK "
+        "is found, use your OS or organization-approved installer, or a portable JDK "
+        "(no installer needed):\n"
         "         1. Download a Temurin JDK 21 .tar.gz from "
         "https://adoptium.net/temurin/releases/?package=jdk\n"
-        "         2. Extract into your home dir, e.g. $HOME/jdk-21\n"
-        "         3. Add to your shell rc file:\n"
-        "            export JAVA_HOME=$HOME/jdk-21\n"
-        "            export PATH=$JAVA_HOME/bin:$PATH\n"
+        "         2. Extract into a writable folder in your home directory, e.g. {}\n"
+        "         3. Review it with `neqsim java`. After you explicitly consent, "
+        "save JAVA_HOME for your user with:\n"
+        "            neqsim java --set-user-home \"{}\"\n"
+        "            (This does not change PATH or machine-level settings.)\n"
         "         ./mvnw needs java on PATH or a valid JAVA_HOME to build."
-    )
+    ).format(jdk_home, jdk_home)
 
 
 def _discovered_java_hint():
-    """Return a hint naming an installed Java that is simply not on PATH.
+    """Return a hint listing suitable standalone JDKs and the selected candidate.
 
     Java is frequently installed on managed corporate machines without being
     exported, so point at what is already there before asking for a download.
@@ -370,27 +376,36 @@ def _discovered_java_hint():
     """
     sys.path.insert(0, SCRIPT_DIR)
     try:
-        from java_locator import find_java_installs
+        from java_locator import find_jdk_installs
     except ImportError:
         return None
-    installs = find_java_installs()
+    installs = find_jdk_installs()
     if not installs:
         return None
     best = installs[0]
-    if sys.platform.startswith("win"):
-        persist = (
-            "         Make it permanent (user scope, no admin, new terminal to apply):\n"
-            f"            [Environment]::SetEnvironmentVariable('JAVA_HOME','{best.home}','User')"
+    candidates = "; ".join(
+        f"JDK {install.major} at {install.home} [{install.source}]"
+        for install in installs
+    )
+    java_home_is_set = bool(os.environ.get("JAVA_HOME", "").strip())
+    configure = (
+        "Existing JAVA_HOME is set but invalid and will not be overwritten."
+        if java_home_is_set
+        else (
+            "After you explicitly consent, save the selected user-level value with "
+            f'`neqsim java --set-user-home "{best.home}"`.'
         )
-    else:
-        persist = (
-            "         Make it permanent by adding to your shell rc file:\n"
-            f"            export JAVA_HOME={best.home}"
-        )
+    )
     return (
-        "Java {v} is already installed here (found via {s}):\n"
-        "            {h}\n{persist}"
-    ).format(v=best.major or "?", s=best.source, h=best.home, persist=persist)
+        "Standalone JDK candidates (newest first): {candidates}.\n"
+        "Selected JDK {version} at {home}. {configure} The hook changes no persistent "
+        "setting; fully restart VS Code/Copilot after saving."
+    ).format(
+        candidates=candidates,
+        version=best.major,
+        home=best.home,
+        configure=configure,
+    )
 
 
 def _java_missing_hint():
@@ -423,15 +438,19 @@ def _parse_java_major(version_output):
 
 
 def _java_home_is_valid():
-    """Return whether JAVA_HOME points at a usable JDK.
+    """Return whether JAVA_HOME points at a working JDK 8 or newer.
 
     @return a (is_valid, java_home) tuple; java_home is "" when unset
     """
     java_home = os.environ.get("JAVA_HOME", "").strip()
     if not java_home:
         return False, ""
-    java_bin = "java.exe" if sys.platform.startswith("win") else "java"
-    return os.path.isfile(os.path.join(java_home, "bin", java_bin)), java_home
+    sys.path.insert(0, SCRIPT_DIR)
+    try:
+        from java_locator import inspect_jdk
+    except ImportError:
+        return False, java_home
+    return inspect_jdk(java_home, source="JAVA_HOME", min_major=8) is not None, java_home
 
 
 def check_java():
@@ -527,23 +546,33 @@ def check_java():
                 else "NeqSim requires JDK 8 or newer. " + _portable_jdk_hint()
             ),
         )
-        # The installed plugin needs Java 21 for its MCP server. In a source
-        # workspace, older supported JDKs may still run CLI-only checks, so report
-        # the MCP limitation without failing unrelated workspace health checks.
-        mcp_name = f"Java version >= {MCP_MIN_JAVA} (MCP server)"
-        mcp_message = f"Detected Java {major}"
-        mcp_hint = (
-            f"The NeqSim MCP server needs a JDK {MCP_MIN_JAVA}+ (winget install "
-            f"EclipseAdoptium.Temurin.{MCP_MIN_JAVA}.JDK). "
-        ) + _portable_jdk_hint()
-        if major >= MCP_MIN_JAVA:
-            _check(mcp_name, True, mcp_message)
-        elif TOOLKIT_MODE:
-            _check(mcp_name, False, mcp_message, fix_hint=mcp_hint)
-        else:
-            _warn(mcp_name, mcp_message, fix_hint=mcp_hint)
         if major < MCP_MIN_JAVA and java_on_path:
             _check_shadowed_jdk(major, java_home_valid, java_home)
+
+    sys.path.insert(0, SCRIPT_DIR)
+    try:
+        from java_locator import find_jdk_installs
+
+        mcp_jdks = find_jdk_installs(min_major=MCP_MIN_JAVA)
+    except ImportError:
+        mcp_jdks = []
+    mcp_name = f"Standalone JDK version >= {MCP_MIN_JAVA} (MCP server)"
+    if mcp_jdks:
+        selected = mcp_jdks[0]
+        _check(
+            mcp_name,
+            True,
+            f"Validated JDK {selected.major} at {selected.home}",
+        )
+    else:
+        mcp_hint = (
+            f"No working standalone JDK {MCP_MIN_JAVA}+ was found. "
+            + (_discovered_java_hint() or _portable_jdk_hint())
+        )
+        if TOOLKIT_MODE:
+            _check(mcp_name, False, "No validated standalone JDK 21+ found", fix_hint=mcp_hint)
+        else:
+            _warn(mcp_name, "No validated standalone JDK 21+ found", fix_hint=mcp_hint)
     return major
 
 

@@ -442,6 +442,7 @@ neqsim try               # interactive playground — explore NeqSim in 30 secon
 neqsim onboard           # interactive setup wizard
 neqsim doctor            # check your environment is healthy (including a built JAR)
 neqsim doctor --skip-jar # initial CLI/agent setup; explicitly omit only the JAR check
+neqsim java              # list validated standalone JDKs
 neqsim contribute        # guided wizard for your first contribution
 neqsim new-task TITLE    # create a task-solving workspace
 neqsim process-report MODEL   # process-study report (stream tables, BFD/PFD, balances, validation) from a Python/JSON/.neqsim model; see docs/development/PROCESS_STUDY_REPORT.md
@@ -453,6 +454,15 @@ neqsim new-skill NAME    # scaffold a new AI skill
 neqsim skill CMD         # manage community/private skills (list/search/install/export/doctor)
 neqsim agent CMD         # manage community/private agents (list/search/install/export/doctor/validate/schema)
 ```
+
+`neqsim java --set-user-home "<JDK home>"` persists `JAVA_HOME` for the current
+user only. Use it only after confirming the selected JDK; it refuses to replace
+an existing setting and does not modify `PATH`.
+The session hook bounds its JDK probes to keep startup responsive; `neqsim java`
+can perform a full search. If plugin-managed MCP uses bare `java` and PATH is
+not a validated JDK, the hook prints a VS Code user `mcp.json` server entry
+with the selected executable and launcher. Merge that entry into existing
+servers and start a new chat. Saving `JAVA_HOME` alone does not change PATH.
 
 Run `neqsim --help` for the full list.
 

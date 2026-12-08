@@ -609,6 +609,12 @@ def write_hooks(
     shutil.copyfile(
         REPO_ROOT / "devtools" / "plugin_installer.py", scripts / "plugin_installer.py"
     )
+    shutil.copyfile(
+        REPO_ROOT / "devtools" / "java_locator.py", scripts / "java_locator.py"
+    )
+    shutil.copyfile(
+        REPO_ROOT / "devtools" / "quiet_subprocess.py", scripts / "quiet_subprocess.py"
+    )
     (scripts / "install_skill_packages.sh").write_text(
         HOOK_SH, encoding="utf-8", newline="\n"
     )

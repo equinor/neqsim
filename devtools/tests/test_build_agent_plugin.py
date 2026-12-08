@@ -25,6 +25,7 @@ pytestmark = pytest.mark.ci
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import build_agent_plugin as bap
+import java_locator as jl
 
 
 def _write(path: Path, text: str) -> None:
@@ -228,6 +229,7 @@ class BuildPluginTest(unittest.TestCase):
             "install_skill_packages.ps1",
             "install_skill_packages.py",
             "plugin_installer.py",
+            "java_locator.py",
         ):
             self.assertTrue((scripts / name).exists(), name)
         hook_py = _hook_source(plugin)
@@ -719,14 +721,31 @@ class HookJavaResolutionTest(unittest.TestCase):
         os.environ["PLUGIN_ROOT"] = str(self.root)
         os.environ.pop("JAVA_HOME", None)
         os.environ.pop("NEQSIM_MCP_JAVA", None)
+        self._locator_patches = (
+            mock.patch.object(jl, "_java_home_from_path", return_value=None),
+            mock.patch.object(
+                jl,
+                "_glob_roots",
+                return_value=[(str(self.root / "jdks" / "*"), "test location")],
+            ),
+            mock.patch.object(jl, "_registry_java_homes", return_value=[]),
+            mock.patch.object(
+                jl,
+                "_major_from_java_binary",
+                side_effect=lambda home, **kwargs: jl._major_from_release_file(home),
+            ),
+            mock.patch.object(
+                jl,
+                "_major_from_javac_binary",
+                side_effect=lambda home, **kwargs: jl._major_from_release_file(home),
+            ),
+        )
+        for patcher in self._locator_patches:
+            patcher.start()
+            self.addCleanup(patcher.stop)
         exec(src.replace("sys.exit(main())", ""), self.ns)
         self.ns["state"] = self.root / "state"
         self.ns["mcp_log"] = self.root / "state" / "mcp-prefetch.log"
-        self.ns["java_install_roots"] = lambda: [self.root / "jdks"]
-        # Keep the machine's real JDKs (VS Code Java extension JRE, registry) out of the test.
-        self.registry_java_candidates = self.ns["registry_java_candidates"]
-        self.ns["vscode_java_candidates"] = lambda: iter(())
-        self.ns["registry_java_candidates"] = lambda: iter(())
         # Behave like VS Code < 1.141 (no ${PLUGIN_ROOT} expansion) unless a test says otherwise.
         self.ns["vscode_version"] = lambda: (1, 138)
         os.environ.pop("NEQSIM_SKIP_USER_MCP", None)
@@ -769,13 +788,10 @@ class HookJavaResolutionTest(unittest.TestCase):
             def __init__(self, node):
                 self.node = node
 
-            def __enter__(self):
-                return self
+            def Close(self):
+                return None
 
-            def __exit__(self, *exc):
-                return False
-
-        def open_key(hive, key):
+        def open_key(hive, key, *args):
             if (hive, key) not in tree:
                 raise OSError(key)
             return Handle(tree[(hive, key)])
@@ -793,18 +809,38 @@ class HookJavaResolutionTest(unittest.TestCase):
         fake = SimpleNamespace(
             HKEY_CURRENT_USER=1,
             HKEY_LOCAL_MACHINE=2,
+            KEY_READ=1,
             OpenKey=open_key,
             QueryValueEx=query_value,
             EnumKey=enum_key,
         )
-        real_os = self.ns["os"]
-        self.ns["os"] = SimpleNamespace(name="nt", environ=os.environ)
-        try:
-            with mock.patch.dict(sys.modules, {"winreg": fake}):
-                found = list(self.registry_java_candidates())
-        finally:
-            self.ns["os"] = real_os
-        self.assertEqual(found, [self.jdk21 / "bin" / self.ns["JAVA_EXE"]])
+        self._locator_patches[2].stop()
+        with (
+            mock.patch.object(jl, "_IS_WINDOWS", True),
+            mock.patch.dict(sys.modules, {"winreg": fake}),
+        ):
+            found = jl._registry_java_homes()
+        self.assertEqual(found, [str(self.jdk21)])
+
+    def test_no_usable_jdk_gives_chat_warning(self):
+        self._path_first(self.jdk8)
+        with mock.patch.object(jl, "_glob_roots", return_value=[]):
+            started, note = self.ns["prefetch_mcp"]()
+        self.assertFalse(started)
+        self.assertIn("needs a JDK 21+", note)
+        self.assertIn("Java 8", note)
+        self.assertIn("neqsim_* tools will not appear", note)
+
+    def test_startup_lists_candidates_and_asks_before_setting_java_home(self):
+        self.ns["vscode_user_mcp_files"] = lambda: []
+        started, note = self.ns["prefetch_mcp"]()
+        self.assertFalse(started)
+        self.assertIn(str(self.jdk21), note)
+        self.assertIn(str(self.jdk25), note)
+        self.assertIn("Selected for NeqSim MCP", note)
+        self.assertIn("ask /neqsim-setup", note)
+        self.assertIn("No environment setting was changed", note)
+        self.assertNotIn("JAVA_HOME", os.environ)
 
     def tearDown(self):
         os.environ.clear()
@@ -817,6 +853,17 @@ class HookJavaResolutionTest(unittest.TestCase):
         java = home / "bin" / ("java.exe" if os.name == "nt" else "java")
         java.write_bytes(b"")
         java.chmod(0o755)  # shutil.which() skips non-executable files on POSIX
+        javac = home / "bin" / ("javac.exe" if os.name == "nt" else "javac")
+        javac.write_bytes(b"")
+        javac.chmod(0o755)
+        if os.name == "nt":
+            library = home / "bin" / "server" / "jvm.dll"
+        elif sys.platform == "darwin":
+            library = home / "lib" / "server" / "libjvm.dylib"
+        else:
+            library = home / "lib" / "server" / "libjvm.so"
+        library.parent.mkdir(parents=True)
+        library.write_bytes(b"")
         (home / "release").write_text(
             f'JAVA_VERSION="{java_version}"\n', encoding="utf-8"
         )
@@ -848,16 +895,51 @@ class HookJavaResolutionTest(unittest.TestCase):
         self.assertEqual((Path(java), major), (self._java(self.jdk21), 21))
         os.environ["NEQSIM_MCP_JAVA"] = str(self.jdk25)
         java, major, _, _ = self.ns["find_mcp_java"]()
-        self.assertEqual((Path(java), major), (self._java(self.jdk25), 25))
+        self.assertEqual((Path(java).resolve(), major), (self._java(self.jdk25).resolve(), 25))
 
-    def test_no_usable_jdk_gives_chat_warning(self):
+    def test_explicit_symlink_to_java_selects_its_jdk(self):
+        link = self.root / "java-link"
+        try:
+            link.symlink_to(self._java(self.jdk21))
+        except OSError:
+            self.skipTest("symlink creation unavailable")
+        os.environ["NEQSIM_MCP_JAVA"] = str(link)
+        java, major, _, _ = self.ns["find_mcp_java"]()
+        self.assertEqual((Path(java).resolve(), major), (self._java(self.jdk21).resolve(), 21))
+
+    def test_runtime_on_path_and_existing_runtime_are_replaced(self):
+        runtime = self._fake_jdk("runtime-21", "21")
+        (runtime / "bin" / ("javac.exe" if os.name == "nt" else "javac")).unlink()
+        self._path_first(runtime)
+        mcp = self.root / "User" / "mcp.json"
+        mcp.parent.mkdir()
+        self.ns["vscode_user_mcp_files"] = lambda: [mcp]
+        self.ns["mcp_needs_prefetch"] = lambda: False
+        self.ns["prefetch_mcp"]()
+        cfg = json.loads(mcp.read_text(encoding="utf-8"))
+        self.assertEqual(cfg["servers"]["neqsim"]["command"], str(self._java(self.jdk25)))
+        cfg["servers"]["neqsim"]["command"] = str(self.jdk21 / "bin" / "missing-java")
+        mcp.write_text(json.dumps(cfg), encoding="utf-8")
+        self.ns["prefetch_mcp"]()
+        cfg = json.loads(mcp.read_text(encoding="utf-8"))
+        self.assertEqual(cfg["servers"]["neqsim"]["command"], str(self._java(self.jdk25)))
+        cfg["servers"]["neqsim"]["command"] = str(self._java(runtime))
+        mcp.write_text(json.dumps(cfg), encoding="utf-8")
+        self.ns["prefetch_mcp"]()
+        cfg = json.loads(mcp.read_text(encoding="utf-8"))
+        self.assertEqual(cfg["servers"]["neqsim"]["command"], str(self._java(self.jdk25)))
+
+    def test_skipped_registration_supplies_actionable_server_setting(self):
         self._path_first(self.jdk8)
-        self.ns["java_install_roots"] = list
-        started, note = self.ns["prefetch_mcp"]()
-        self.assertFalse(started)
-        self.assertIn("needs a JDK 21+", note)
-        self.assertIn("Java 8", note)
-        self.assertIn("neqsim_* tools will not appear", note)
+        self.ns["mcp_needs_prefetch"] = lambda: False
+        for use_opt_out in (False, True):
+            self.ns["vscode_version"] = lambda: (1, 138) if use_opt_out else (1, 141)
+            if use_opt_out:
+                os.environ["NEQSIM_SKIP_USER_MCP"] = "1"
+            _, note = self.ns["prefetch_mcp"]()
+            self.assertIn("VS Code user mcp.json", note)
+            self.assertIn(json.dumps(str(self._java(self.jdk25))), note)
+            self.assertIn("neqsim-standalone", note)
 
     def test_pins_own_mcp_entry_only_when_bare_java_is_unusable(self):
         mcp = self.root / "User" / "mcp.json"
