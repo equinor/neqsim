@@ -780,8 +780,8 @@ class UnsplitTransientSolverTest {
     update[2] = 0.5;
     update[9] = 1.0;
 
-    String diagnostic =
-        UnsplitTransientSolver.describeLineSearchFailure(currentResidual, jacobian, update, 0.25, trialResidual);
+    String diagnostic = UnsplitTransientSolver.describeLineSearchFailure(currentResidual, jacobian, update, 0.25,
+        trialResidual);
 
     assertTrue(diagnostic.contains("currentRow=cell=0, variable=gasMomentum"));
     assertTrue(diagnostic.contains("actualRow=cell=1, variable=gasMomentum"));

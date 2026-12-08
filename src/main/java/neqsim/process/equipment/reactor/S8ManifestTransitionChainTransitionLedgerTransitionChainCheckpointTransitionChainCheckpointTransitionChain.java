@@ -437,7 +437,7 @@ public final class S8ManifestTransitionChainTransitionLedgerTransitionChainCheck
   }
 
   /** Immutable ordered checkpoint-transition chain. */
-  public static final class Result implements Serializable {
+  public static final class Result implements Serializable, S8TerminalChain {
     private static final long serialVersionUID = 1000L;
     private final String checkpointTransitionChainCheckpointTransitionChainIdentifier;
     private final String checkpointTransitionChainCheckpointIdentifier;

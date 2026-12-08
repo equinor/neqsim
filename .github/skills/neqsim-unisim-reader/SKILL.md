@@ -1,7 +1,7 @@
 ---
 name: neqsim-unisim-reader
 description: "Reads Honeywell UniSim Design / Aspen HYSYS .usc files via COM and converts them to NeqSim ProcessSystem / ProcessModule models, and writes NeqSim JSON back to .usc. USE WHEN: a user has UniSim/HYSYS files to recreate or compare in NeqSim. Covers own-process COM sessions (copy, pop-up watchdog, time limit), COM navigation, column connectivity, component mapping, E300 fluid transfer, operation handlers, sub-flowsheets, batch regression and result verification."
-last_verified: "2026-11-30"
+last_verified: "2026-12-05"
 ---
 
 # UniSim Design / HYSYS → NeqSim Conversion Skill
@@ -43,7 +43,7 @@ Supporting tools:
 | `devtools/unisim_run_generated.py` | Execute every generated model in its own subprocess and report how far it gets |
 | `devtools/unisim_probe_ops.py` | Dump the readable COM properties of an operation type |
 | `devtools/unisim_probe_column.py` | Dump a column's attached streams and `ColumnFlowsheet` internals |
-| `devtools/test_unisim_outputs.py` | Pure-Python regression tests (no COM needed) |
+| `devtools/tests/test_unisim_outputs.py` | Pure-Python regression tests (no COM needed) |
 
 ---
 
@@ -242,6 +242,16 @@ with UniSimSession(visible=True) as session:        # own UniSim process, ended 
 - UniSim uses -32767 for empty/unset values — filter these out
 - Property values accessed via `.GetValue(unit_string)`
 - Composition accessed via `.GetValues()` returning a sequence
+
+### Power and duty of rotating units, coolers and heaters
+
+`DutyValue` is a plain double in internal units and raises `com_error` on unsolved units; `hasattr` does not
+catch that and used to drop the whole operation. The reader now uses `_has` (catches every COM error) and reads
+power/duty in kW from the `Energy` / `Duty` RealVariable, then the attached energy stream, then the stream enthalpy
+balance (`fill_energy_from_streams`). The source is stored in `properties['power_source']` /
+`properties['duty_source']`. Exchanger `HeatTransferArea` is read as `area_m2` - it is the value as entered
+(UniSim default 60.3 m2 when not rated), not a sizing result. Design-phase cases saved in an older UniSim often stop
+with an inconsistency when reopened: count the streams without flow before using the H&MB.
 
 ### Own the UniSim process (`devtools/unisim_session.py`)
 
@@ -445,7 +455,6 @@ for loading into NeqSim via `EclipseFluidReadWrite.read()`:
 - `TBOIL` — normal boiling points (K)
 - `VCRIT` — critical volumes (m3/kg-mol)
 - `PARACHOR` — parachor values (if unknown: `4.0 * MW^0.77`)
-- `SSHIFT` — volume shift parameters (can be all zeros)
 - `BIC` — binary interaction coefficients (lower triangular)
 - `ZI` — mole fractions
 
@@ -453,6 +462,7 @@ for loading into NeqSim via `EclipseFluidReadWrite.read()`:
 - `BICS` — volume-corrected BICs at surface conditions (parsed but same format as BIC)
 - `OMEGAA` — per-component OmegaA override values (one value per line + `/` terminator)
 - `OMEGAB` — per-component OmegaB override values (same format)
+- `SSHIFT` — per-component volume shift; an explicit zero requests unshifted EOS volume, including for water
 - `SSHIFTS` — volume shift at surface conditions (same format as SSHIFT)
 - `PEDERSEN` — keyword (no values) → activates Pedersen viscosity correlation
 
@@ -1909,7 +1919,7 @@ to NeqSim and extend the converter registry instead:
 5. Promote an adapter to a real NeqSim equipment class only when equations,
    ports, properties, and regression tests are clear.
 
-Validate registry changes with `uv run --project devtools --locked devtools/test_unisim_outputs.py`. The
+Validate registry changes with `uv run --project devtools --locked devtools/tests/test_unisim_outputs.py`. The
 suite includes pure-Python checks for output modes, E300 transfer, operation
 handler strategy, and JSON `_unisim_operation_mapping` summaries.
 
@@ -1930,6 +1940,42 @@ with UniSimWriter(visible=True) as writer:   # own UniSim process; template opti
 `template_path="case.usc"` (with `clear_template=True` to empty it) still
 works; the template is opened as a temporary copy and never modified, and
 `save_path` may not point at it.
+
+For pressure-driven liquid pumps, valves and segmented pipes, supply the
+`properties.hydraulics` inputs documented in
+[the conversion guide](../../../docs/process/unisim-to-neqsim-conversion.md#pressure-driven-liquid-hydraulics).
+Use a preserved template basis for fitted EOS/pseudocomponents. The R510
+monikers are built in (measured 5 Dec 2026, issue #5533); use the offline
+`unisim_names` index only for another release. For coupled branches use
+`hydraulicBalance`. Probe with `session.check_licence()` and batch edits inside
+`session.hold(case)`.
+
+R510 hydraulic COM rules (measured live, 5 December 2026):
+
+- **Pump curves and valve user tables go through the operation XML.** A new
+  pump has no curve and a missing table row refuses BackDoor writes
+  (E_FAIL/E_ACCESSDENIED). `ProvideXMLForOperation(name, 8)` /
+  `ApplyXMLForOperation(name, 8, xml)` replaces them; the call returns False
+  even on success, so read the values back. XML values are internal SI (flow in
+  m3/s, speed in Hz). UniSim stores curves ordered by speed.
+- **A pump solves on curves only with outlet pressure and (for efficiency
+  curves) efficiency unspecified.** Set "Use Curves" (`:Boolean.509`) before the
+  operating speed (`:Frequency.500`), or UniSim shows "You can only select the
+  speed if the curves are active". A speed on a single-curve pump leaves it
+  unsolved; give two or more curves.
+- **Valve:** full US Cv `:ExtraData.501` (typed `Resistance`), opening
+  `:Percent.500`, user table `:Selection.500 = 3`, steady ΔP from Cv
+  `:Selection.410 = 1` with the outlet pressure erased.
+- **Pipe:** a segment without an energy stream stays unsolved; give it a
+  zero-duty one. Fitting types cannot be set through COM and the per-row
+  equivalent length does not change ΔP, so add fittings' (L/D)·D to the row
+  length. Do not edit `PipeSegmentType` through XML: it ended the server.
+- **Adjust:** `TargetVariable` takes a variable or a sheet cell's `CellVariable`
+  (not the cell); set a numeric target with `TargetValue.SetValue(v, unit)`.
+  Sheet cells link through `ImportedVariable`/`ExportedVariable`; formulas use
+  displayed units (kPa).
+- **Blank case:** `Solver.CanSolve = False` is refused until the fluid package
+  exists; the writer retries the hold after the basis is set up.
 
 ### Verified COM rules (UniSim Design R510)
 

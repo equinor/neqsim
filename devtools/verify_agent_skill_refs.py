@@ -326,9 +326,7 @@ def main():
     # 1. Inventory skill folders
     skill_folders, missing_skill_md = get_skill_folders(skills_dir)
     for name in missing_skill_md:
-        errors.append(
-            f"MISSING SKILL.md: Folder '{name}' exists but has no SKILL.md"
-        )
+        errors.append(f"MISSING SKILL.md: Folder '{name}' exists but has no SKILL.md")
 
     # 2. Collect all skill references from agent files
     all_refs = set()
@@ -432,9 +430,7 @@ def main():
         with open(str(index_path), "w", encoding="utf-8") as f:
             json.dump(index, f, indent=2, sort_keys=True)
         print(f"Generated skill index: {index_path.relative_to(root)}")
-        print(
-            f"  {len(index)} keywords mapped to {len(skill_folders)} skills"
-        )
+        print(f"  {len(index)} keywords mapped to {len(skill_folders)} skills")
         print()
 
     # 5. Report
@@ -450,9 +446,7 @@ def main():
             f"External skill references (sibling *-skills repos): {len(external_refs)}"
         )
     if cross_repo_count:
-        print(
-            f"Cross-repo skill loads (sibling *-skills repos): {cross_repo_count}"
-        )
+        print(f"Cross-repo skill loads (sibling *-skills repos): {cross_repo_count}")
     print()
 
     if errors:
@@ -473,9 +467,7 @@ def main():
         print("All checks passed.")
 
     if errors:
-        print(
-            f"Result: FAIL ({len(errors)} errors, {len(warnings)} warnings)"
-        )
+        print(f"Result: FAIL ({len(errors)} errors, {len(warnings)} warnings)")
         return 1
     else:
         print(f"Result: PASS ({len(warnings)} warnings)")

@@ -224,6 +224,21 @@ public class ControlValveSizing_IEC_60534 extends ControlValveSizing {
   }
 
   /**
+   * Converts the required effective coefficient to a rated coefficient for equipment sizing. At full travel these
+   * coefficients are identical, including for a standalone sizing model.
+   *
+   * @param effectiveKv required hydraulic coefficient
+   * @param percentOpening valve travel in percent
+   * @return rated Kv at full travel
+   */
+  protected double ratedKv(double effectiveKv, double percentOpening) {
+    if (percentOpening == 100.0 || valveMechanicalDesign == null) {
+      return effectiveKv;
+    }
+    return effectiveKv / valveMechanicalDesign.getValveCharacterizationMethod().getOpeningFactor(percentOpening);
+  }
+
+  /**
    * getValve.
    *
    * @return a {@link neqsim.process.equipment.valve.ValveInterface} object
@@ -305,9 +320,7 @@ public class ControlValveSizing_IEC_60534 extends ControlValveSizing {
       // Formula for non-choked flow
       Kv = Qloc / (N1 * Math.sqrt(dP * rho0 / rho));
     }
-    if (valveMechanicalDesign != null) {
-      Kv = Kv / valveMechanicalDesign.getValveCharacterizationMethod().getOpeningFactor(percentOpening);
-    }
+    Kv = ratedKv(Kv, percentOpening);
 
     ans.put("FF", FF);
     ans.put("choked", choked);
@@ -465,10 +478,10 @@ public class ControlValveSizing_IEC_60534 extends ControlValveSizing {
    * @param mu Dynamic viscosity [Pa.s] - Note: Not used in this turbulent model
    * @param P1 Upstream pressure [Pa]
    * @param Q Flow rate [m^3/s]
-   * @param actualKv The actual installed valve's Kv
+   * @param actualKv Effective Kv at the operating opening
    * @param FL Liquid pressure recovery factor
    * @param Fd Valve style modifier
-   * @param allowChoked Whether to allow choked flowfindOutletPressureForFixedKvLiquid
+   * @param allowChoked Whether to allow choked flow
    * @param allowLaminar Whether to allow laminar flow
    * @return Outlet pressure P2 [Pa]
    */
@@ -489,8 +502,8 @@ public class ControlValveSizing_IEC_60534 extends ControlValveSizing {
       // Convert the midpoint guess from kPa back to Pa for the sizing function call.
       double guessP2_pa = P2_mid_kPa * 1000.0;
 
-      Map<String, Object> result = sizeControlValveLiquid(rho, Psat, Pc, P1, guessP2_pa, Q,
-          ((ValveInterface) getValveMechanicalDesign().getProcessEquipment()).getPercentValveOpening());
+      // actualKv already includes the travel characteristic. Compare on an effective-Kv basis.
+      Map<String, Object> result = sizeControlValveLiquid(rho, Psat, Pc, P1, guessP2_pa, Q, 100.0);
       double requiredKv = (double) result.get("Kv");
 
       // Bisection logic
@@ -576,9 +589,7 @@ public class ControlValveSizing_IEC_60534 extends ControlValveSizing {
       Kv = Qloc_std / (N9 * locP1 * Y) * Math.sqrt(MW * T * Z / x);
     }
 
-    if (valveMechanicalDesign != null) {
-      Kv = Kv / valveMechanicalDesign.getValveCharacterizationMethod().getOpeningFactor(percentOpening);
-    }
+    Kv = ratedKv(Kv, percentOpening);
 
     ans.put("choked", choked);
     ans.put("Y", Y);
@@ -743,7 +754,7 @@ public class ControlValveSizing_IEC_60534 extends ControlValveSizing {
    * @param Z Compressibility Factor
    * @param P1 Upstream pressure [Pa]
    * @param Q Volumetric flow rate [m^3/s]
-   * @param actualKv The actual installed valve's Kv
+   * @param actualKv Effective Kv at the operating opening
    * @return The calculated outlet pressure P2 [Pa] that satisfies the conditions.
    */
   public double findOutletPressureForFixedKvGas(double T, double MW, double gamma, double Z, double P1, double Q,

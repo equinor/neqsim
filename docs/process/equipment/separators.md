@@ -135,6 +135,8 @@ StreamInterface condensate = scrubber.getLiquidOutStream();
 
 The `ThreePhaseSeparator` extends `Separator` and separates a multiphase feed into three outlet streams: gas, oil, and water (aqueous). During `run()`, it temporarily enables the thermodynamic multiphase check for its internal flash and restores the cloned fluid setting afterward. Calling `setMultiPhaseCheck(true)` on the feed is therefore not a separator prerequisite; use it when the upstream feed itself must be initialized or inspected as multiphase. Distinct oil and aqueous phases still depend on the selected thermodynamic model, composition, temperature, and pressure.
 
+The steady three-phase separator initializes the separated oil outlet directly when it receives neither gas nor aqueous entrainment. For a hybrid EOS–GE fluid, the extracted oil retains its EOS oil role during initialization. It reflashes the oil outlet when either phase enters it, so any entrained inventory can equilibrate at the outlet conditions.
+
 With entrainment, an outlet's name identifies its destination rather than a guaranteed single thermodynamic phase. For example, water entrained into the oil outlet can form a separate aqueous phase when that outlet is flashed. Retaining this split conserves the entrained component inventory and determines the outlet enthalpy used by downstream valves and other equipment.
 
 Absent product phases use a negligible-inventory fluid template. Its component
@@ -880,6 +882,20 @@ volume for pressure along a constant-volume path
 states near the bubble point, such as a small gas cap in an almost
 liquid-filled vessel. Either way the accepted state must close both
 specifications.
+
+When conservative transient-energy integration is enabled with a positive
+relative tolerance, the separator keeps the physical volume/internal-energy
+target fixed for two VU attempts (reported by
+`getConservativeTransientVuMaximumAttempts()`). The first attempt retains the
+model's normal acceptance and initialization policy. If its closure is outside
+the explicit equipment limit, a second solve retries the same physical target
+from an independent clone of the same pre-flash inventory seed. That retry
+must close to one-tenth of the equipment limit (reported by
+`getConservativeTransientVuSolverMargin()`). The rejected candidate therefore
+cannot bias the retry or select a reconstructed target. Each solver result is
+checked against the original physical target; neither that target nor the
+equipment tolerance changes. Exhausting the two-attempt bound rejects and
+rolls back the complete physical step.
 
 In a healthy gas–oil–water run both fallbacks stay at zero. A nonzero count on
 a slow vessel step points at the inner TP flash; see the

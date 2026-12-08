@@ -9,6 +9,131 @@
 
 ---
 
+## 2026-12-06 — Mixing rule 10: a temperature coefficient for each limit of a composition-dependent pair
+
+- Added: a `classic-CPA_Tx` pair can have four parameters,
+  `kij = (ni (kij_x + kij_xT f(T)) + nj (kji_x + kji_xT f(T))) / (ni + nj)`. New on `EosMixingRulesInterface`:
+  `setBinaryInteractionParameterijT1`, `setBinaryInteractionParameterjiT1` and getters
+  `getBinaryInteractionParameterij`, `...ji`, `...ijT1`, `...jiT1`. New optional INTER columns `cpakijxT_SRK`
+  and `cpakjixT_SRK`.
+- Defaults: blank or missing columns give both limits `cpakijT_SRK`, so no bundled pair changes; results with
+  one coefficient per pair are bit-identical to the previous code. `setBinaryInteractionParameterT1` still
+  sets one coefficient for both limits.
+- Usage: set the parameters on every phase from `fluid.getPhases()` after `setMixingRule(10)`, then call
+  `phase.resetMixingRule(EosMixingRuleType.CLASSIC_TX_CPA)`; rule 10 selects `classic-CPA_Tx` when the two
+  coefficients of a pair differ. A malformed or non-finite populated column stops `setMixingRule`.
+- Changed: the stream cricondenbar/cricondentherm cache now also invalidates when a limit or its temperature
+  coefficient changes.
+- Skills/agents updated: `neqsim-eos-regression`, `thermo-fluid.agent.md`.
+
+## 2026-12-06 — SRK-CPA water–MEG pair fitted to binary water + MEG data
+
+- Changed: INTER row 7227 (water–MEG) has a composition-dependent SRK-CPA pair, `cpakijx_SRK = -0.1101`
+  (water-rich) and `cpakjix_SRK = -0.1386` (MEG-rich), fitted to freezing points, total pressures and
+  101.3 kPa boiling temperatures of water + MEG only. Rule 10 now selects `classic-CPA_Tx` for fluids with
+  water and MEG. `cpakij_SRK` stays −0.115.
+- Effect: methane hydrate with MEG is 0.442 K MAE on the 61 points of #5608 (was 0.719 K) and 0.492 K on
+  Semenov et al. (was 0.938 K). Results with MEG change everywhere SRK-CPA is used: hydrate inhibitor
+  dosing, MEG regeneration (overhead flow about −0.4 %) and pipeline drying with rich MEG (water in gas
+  about −6 % at 92 wt%). Update hard-coded MEG regression values.
+- Changed: `SystemElectrolyteCPAstatoil` reads `cpakijx_SRK`/`cpakjix_SRK` for water–MEG only, so ion-free
+  e-CPA gives the SRK-CPA result for water–MEG. Its other pairs, including TEG–water and TEG–methane, keep their
+  symmetric `cpakij_SRK` values even when water–MEG selects `classic-CPA_Tx`, so its TEG results are unchanged and
+  still differ from SRK-CPA. SRK-CPA and CPA-MM are unchanged without MEG.
+- Skills/agents updated: `neqsim-flow-assurance`, `flow-assurance.agent.md`.
+
+## 2026-12-04 — PT phase envelope: faster stepping; analytical GERG-2008 and EOS-CG fugacity derivatives
+
+- Changed: `SysNewtonRhapsonPhaseEnvelope` predicts the next point with a cubic Hermite polynomial through the last
+  two points and their tangents, lets the step double after an easy point, limits the predicted (not only the
+  tangent) change to `dTmax`/`dPmax`, and does not re-evaluate the accepted state. A cubic-EOS envelope needs 37 to
+  56 % fewer equation-of-state evaluations and has fewer points (65 instead of 75 for methane/propane/n-heptane).
+  Do not hard-code point counts or indices. The legacy `PTphaseEnvelope` operation and quality lines use the same
+  solver.
+- Changed: `cricondentherm` and `cricondenbar` from `calcPTphaseEnvelope()` are converged points of the curve and
+  are inserted in `dewT`/`dewP` or `bubT`/`bubP`. They are up to a few tenths of a kelvin or bar higher than
+  before, and the pressure at the cricondentherm (a flat maximum) can move by several bar. Update hard-coded
+  expectations; a trace with `setDTmax(0.1)`/`setDPmax(0.1)` reproduces the new values.
+- Changed: `SystemGERG2008Eos` (all `GERG2008Type` variants) and `SystemEOSCGEos` return analytical `dfugdt`,
+  `dfugdp`, `dfugdn` and partial molar volumes (`getVoli()`), from `MultiFluidResidualDerivatives`. The former
+  values were placeholders that only satisfied the Gibbs-Duhem sums. Fugacity coefficients are now analytical too,
+  instead of central differences; results that depend on them move by 1e-8 to 2e-7 relative (the truncation error
+  of the differences), which shows in regression values held to more digits than that. Phase envelopes with these models are 7 to 350 times faster and complete
+  where they stalled. `isImplementedCompositionDeriativesofFugacity()` still returns false for these systems, so
+  the flash algorithms are unchanged.
+- Changed: the tracer no longer calls `PhaseGERG2008Eos.setPhaseEnvelopeCalculation(true)`, and the systems no
+  longer switch to `initNumeric` during a trace. The setter remains and only selects the older density-root
+  refinement.
+- Fixed: `ComponentPCSAFT.dFdNdN` and `ComponentSAFTVRMie.dFdNdN` perturbed a mole number with
+  `Component.setNumberOfMolesInPhase`, which takes the moles of the whole phase; `ComponentPCSAFT.dFdNdT`
+  re-initialised its work copies at level 0, which reset the phase composition to the feed. `dfugdn` and `dfugdt`
+  were wrong in any phase whose composition or amount differs from the feed. PC-SAFT derivatives now match finite
+  differences in two-phase states. Not fixed: a PC-SAFT envelope still stalls near 30 bara for
+  methane/propane/n-heptane, and SAFT-VR Mie, CSP-SRK, BWRS and the Wong-Sandler mixing rule still have fugacity
+  derivatives that disagree with finite differences.
+- Changed: a mixture whose bubble curve continues as a liquid-liquid boundary to the pressure limit (methane with
+  20 % n-heptane on SRK) now throws the "pressure or point limit" `IllegalStateException`. The former result jumped
+  from that boundary onto a metastable low-temperature bubble curve and reported a closed envelope.
+- Docs: `docs/thermodynamicoperations/phase_envelope_algorithm.md` sections 2, 3.2 to 3.4 and 10,
+  `docs/pvtsimulation/phase_envelope_guide.md`, `docs/thermo/gerg2008_eoscg.md` ("Fugacity derivatives"). Skill
+  updated: `neqsim-phase-envelope`. Tests: `MultiFluidResidualDerivativesTest`, `GERG2008ConsistencyTest`, `SaftDerivativeConsistencyTest`,
+  `PTPhaseEnvelopeMichelsenTest` (`extremaAreConvergedPointsOfTheCurve` and the two tests after it).
+
+## 2026-12-04 — PT phase envelope: dew and bubble curves meet in the critical point
+
+- Changed: `PTPhaseEnvelopeMichelsen` (behind `ThermodynamicOperations.calcPTphaseEnvelope(...)`) passes a critical
+  point with a controlled landing and mirrored jump in ln K instead of inferring it from K-values within 5 % of
+  unity. The critical point is interpolated at ln K = 0 and stored as the last point of the branch that ends in it
+  and the first point of the branch that starts in it. The NaN break between the two branches remains, but there is
+  no longer a gap in temperature and pressure: `dewT`/`dewP` end and `bubT`/`bubP` start in `criticalPoint1` for a
+  dew-first trace.
+- Changed: `criticalPoint1` values move, by less than 0.3 K or bar in nine of ten of 150 random SRK/PR mixtures and
+  by up to about 2 K where the former one-sided extrapolation was poor. The new values agree within 0.003 K and 0.003 bar
+  with the Heidemann-Khalil criteria for 20 SRK and PR test mixtures. Update hard-coded expectations.
+- Changed: the critical point takes part in `cricondentherm`/`cricondenbar`, which matters for narrow envelopes of
+  similar components. Mixtures of isomers no longer report a spurious critical point at the starting pressure.
+- Changed: the number of points per branch differs slightly; do not hard-code array lengths or indices.
+- New on `SysNewtonRhapsonPhaseEnvelope`: `setCriticalPassage(boolean)` (off by default, so the legacy
+  `PTphaseEnvelope` operation is unaffected), `hasCrossedCriticalPoint()`, `hasCriticalPassageFailed()`,
+  `getCriticalTemperature()`, `getCriticalPressure()`, `getCriticalJumpFraction()`.
+- Fixed for every caller of the solver: the polynomial predictor uses only the monotone tail of the specification
+  history, and a new specification variable continues in the direction it last moved. Both remove cases where the
+  trace turned around and followed the same branch twice.
+- Agent rule: Python in a source checkout runs on the checkout's classes through `devtools/neqsim_dev_setup.py`
+  (AGENTS.md "Running calculations", `.github/instructions/neqsim-calculation-routing.instructions.md`). The PyPI
+  JAR predates this change and still shows the gap.
+- Docs: `docs/thermodynamicoperations/phase_envelope_algorithm.md` section 6,
+  `docs/pvtsimulation/phase_envelope_guide.md`. Skill updated: `neqsim-phase-envelope`. Tests:
+  `PTPhaseEnvelopeMichelsenTest` (`branchesMeetInTheCriticalPoint` and the four tests after it).
+## 2026-12-04 — Beggs and Brill calibration controls; TUBING role accepts a profiled pipe
+
+- New: `PipeBeggsAndBrills.setHoldupCorrection(HoldupCorrection.PAYNE)` applies the Payne et al. (1979) inclined-flow
+  correction (holdup × 0.924 uphill, × 0.685 downhill). Default `NONE` leaves results unchanged.
+- New: `PipeBeggsAndBrills.setHoldupMultiplier(double)` and `setFrictionMultiplier(double)` are calibration
+  multipliers on the gravity (holdup) and friction terms, as used in network/VLP matching. Default 1.0. The holdup
+  stays bounded by the no-slip fraction and one. Docs: `docs/process/PipeBeggsAndBrills.md` "Holdup correction and
+  calibration multipliers". Test: `PipeBeggsAndBrillsCalibrationTest`.
+- Fixed: `FieldNetworkTopology` validation accepted only a dedicated VLP `TUBING` element for the `TUBING` edge role.
+  A profiled Beggs and Brill pipe added through `addPipe` (deviation and geothermal profile) is now accepted for the
+  role, with no `EDGE_ROLE_ELEMENT_MISMATCH` error.
+- Skill updated: `neqsim-production-system-modeling` covers deepwater loop solving, riser-status inference, split-sample
+  calibration and Newton-Raphson tolerance and runtime.
+## 2026-12-04 — DistillationColumn stops early when the specifications admit no steady state
+
+- Changed: the sequential solvers of `DistillationColumn` stop before the iteration limit when internal traffic grows
+  on every sweep while the bottom and overhead products have settled with feed minus products still open
+  (issue 5515). The verdict is the one the iteration limit gave before: `FAILED`, `solved()` false,
+  `isInternalInventoryAccumulating()` true, status reason containing "accumulating". No public API changed.
+- Effect: a repeated solve of such a column inside a recycle loop takes 9 sweeps instead of 86; the TEG regeneration
+  flowsheet of the issue with a 70 C condenser went from 718 to 124 column sweeps. `getLastIterationCount()` and the
+  reflux left in the streams of a failed column are therefore lower than before. Columns with side draws, pumparounds
+  or hydraulic coupling, and columns that converge, are unchanged.
+- Agents: an accumulating column is a specification error, usually two fixed terminal temperatures. Change a
+  specification; do not raise the iteration limit or switch solver. `setInternalFlowStationarityTolerance(
+  Double.POSITIVE_INFINITY)` switches the stationarity gate and the early stop off.
+- Updated: `docs/process/equipment/distillation.md` (section "Internal-flow stationarity and columns without a steady
+  state"), skill `neqsim-distillation-design`.
+
 ## 2026-11-30 — draw.io PFD exporter for ProcessSystem and ProcessModel
 
 - New: `neqsim.process.processmodel.diagram.DrawioPfdExporter` writes an editable draw.io file from a
@@ -6090,7 +6215,7 @@ design.applyDemistingInternal(new DemistingInternal("WireMesh", "wire_mesh"));
 Five improvements for professional engineering use:
 
 1. **Build coordination** — `neqsim-mcp-server/pom.xml` now has a `local-dev` Maven
-   profile (`-Plocal-dev`) that resolves NeqSim from local `~/.m2/` using SNAPSHOT
+   profile (`-Plocal-dev`) that resolves NeqSim from local maven repository using SNAPSHOT
    version. Keeps MCP server and core in sync during development.
 
 2. **HTTP/SSE transport** — Added `quarkus-mcp-server-sse` dependency alongside

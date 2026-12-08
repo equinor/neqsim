@@ -16,6 +16,12 @@ import neqsim.thermo.ThermodynamicConstantsInterface;
  * and specified Darcy factor. The tip uses a quadratic or tabulated pressure characteristic up to its rated flow. The
  * solution compares available capacity with demand; it does not prescribe the demand as the discharge.
  *
+ * <p>
+ * For the pressure, Mach number and momentum flux in every pipe of a header system with sub-headers, tees, parallel
+ * headers and a knock-out drum at given source flows, use
+ * {@link neqsim.process.equipment.flare.network.FlareHeaderNetwork}.
+ * </p>
+ *
  * @author Even Solbraa
  * @version 1.0
  */

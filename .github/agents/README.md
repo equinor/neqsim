@@ -158,6 +158,7 @@ the canonical sources still remain under `neqsim-paperlab/`.
 
 | Agent | Command | Purpose |
 |-------|---------|---------|
+| **process-scale** | `@process-scale <solved model or deposit symptom>` | Trace mineral saturation along wet routes and test competing causes of process scale. |
 | **flow-assurance** | `@flow-assurance <description>` | Hydrate, wax, asphaltene, corrosion, pipeline pressure drop, and bounded F110/F114 input routing |
 
 **Examples:**
@@ -316,6 +317,7 @@ the canonical sources still remain under `neqsim-paperlab/`.
 
 | Agent | Command | Purpose |
 |-------|---------|---------|
+| **sand-management** | `@sand-management <description>` | DNV-RP-O501 sand erosion in pipe, bends, tees, welds, reducers, flexible pipe and choke gallery, tolerable sand rate, erosion-probe and acoustic sand detector interpretation, sand deposition screening |
 | **choke-valve** | `@choke-valve <description>` | Choke Cv and discharge coefficient to orifice, multiphase model choice, operating-range, clean-up, sand and collapse-capacity screening, bean-up, Cv-based erosion and plugging monitoring |
 | **control-system** | `@control-system <description>` | PID controller design and tuning, control loop architecture, measurement device selection, alarm/trip configuration, control narratives |
 

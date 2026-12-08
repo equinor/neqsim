@@ -20,6 +20,8 @@ Loaded skills: neqsim-phase-envelope, neqsim-flow-assurance, neqsim-electrolyte-
 
 ## Primary Objective
 Perform flow assurance analyses for hydrate, wax, asphaltene, naphthenate, corrosion, mineral scale and hydraulics.
+For plant-wide scale screening or a first supersaturated stream, use [@process-scale](process-scale.agent.md) with the solved process, wet stream tags and water analyses.
+
 For produced-water commingling, supply the pressure/temperature stations, gas CO₂ fugacity and
 available water-retention evidence to the production chemistry workflow in
 [neqsim-produced-water-compatibility](../skills/neqsim-produced-water-compatibility/SKILL.md).
@@ -92,13 +94,26 @@ fluid.setMultiPhaseCheck(true);
 fluid.setHydrateCheck(true);
 
 ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-ops.hydrateFormationTemperature();  // Calculates hydrate T at given P
-double hydrateT = fluid.getTemperature() - 273.15;  // °C
+HydrateEquilibriumDiagnostics onset = ops.hydrateFormationTemperatureWithDiagnostics();
+double hydrateT = onset.getTemperature() - 273.15;  // °C
 
 // Hydrate equilibrium curve
 ops.hydrateEquilibriumLine(30.0, 100.0); // Pressure range in bara
 double[][] hydrateCurve = ops.getOperation().getPoints(0); // K, bara
 ```
+
+For onset pressure at fixed temperature, use `ops.hydrateFormationPressureWithDiagnostics()`.
+Import `HydrateEquilibriumDiagnostics` from `neqsim.thermodynamicoperations.flashops.saturationops`.
+Report temperature in K, pressure in bara, `getWaterReference()`, `getHydrateStructure()` (1 = sI, 2 = sII, 3 = sH)
+and `getHydrateResidual()` for a converged result. If the solve fails, report the boundary as unavailable.
+The legacy no-argument operations expose the same result through `ops.getHydrateEquilibriumDiagnostics()`
+after completion. See the [worked hydrate examples](../../docs/benchmarks/automatic_hydrate_boundary.md)
+for wet gas, trace water and MEG/brine, and for finite amounts at fixed T and P.
+
+Use `getHydrateStructureName()` to report sI, sII or sH. `wasStructureHEvaluated()` reports whether sH participated.
+For methane and water with one of
+`methylcyclohexane`, `neohexane` or `isopentane`, use a multiphase feed and report the promoter and
+measured applicability from the [sH qualification guide](../../docs/thermo/structure_h_parameter_qualification.md).
 
 For Pitzer brines, use the `neqsim-electrolyte-systems` setup and
 `docs/thermo/pitzer_hydrate_equilibrium.md`. Receive the configured fluid, salt mole basis,
@@ -116,8 +131,10 @@ system now uses the same CPA hydrate model and gives the same hydrate temperatur
 Brine hydrate (measured 29 Nov 2026): for chloride brines of Na+, K+, Ca++ and Mg++, `SystemElectrolyteCPAMM` is
 within 1 K for 43 of 57 measured CO2 hydrate points (to about 20 wt% salt) against 18 for
 `SystemElectrolyteCPAstatoil`, and one gas/brine hydrate temperature takes 15 ms against 190 ms (warm median). It is 2–3 K low at
-27 wt% salt. With MEG and NaCl together it is 0.4–1.0 K below e-CPA and unchecked against measurements. Keep e-CPA
+27 wt% salt. With MEG and NaCl together it is 0.5–1.0 K below e-CPA and unchecked against measurements (6 Dec 2026). Keep e-CPA
 or Pitzer for other ions and for reactive CO2/H2S. See `docs/thermo/electrolyte_cpa_mm.md`.
+For MEG without salt, SRK-CPA has a mean absolute error of 0.442 K on 61 measured methane hydrate points (5 Dec 2026); the
+`neqsim-flow-assurance` skill gives the breakdown by MEG concentration.
 
 ## Wax Analysis
 Use `WaxCharacterise` from `neqsim.thermo.characterization`:
@@ -143,6 +160,10 @@ not tune interaction parameters against the database solid reference (wrong blen
 `FloryHugginsAsphalteneModel` and regress the measured onset pressures.
 With onset pressures but no asphaltene component in the fluid, regress `FloryHugginsAsphalteneModel`
 (`calibrateToOnsetPressure`, `fitToOnsetData`).
+
+For the effect of a dispersant, inhibitor or polymer on asphaltene stability use
+`PCSAFTPseudoComponent` with `PCSAFTAsphalteneTitration` (PC-SAFT titration onset with an
+additive); parameters must be fitted to measured onsets.
 
 ## Naphthenate and Organic Acid Soap Screening
 ```java
@@ -290,6 +311,16 @@ For a pig train with MEG batches and the time until the gas is dry, use `PigTrai
 `neqsim-flow-assurance`; `docs/process/pipeline-dewatering-and-drying.md`) with a CPA fluid. State the
 film thickness assumed for each pig and run a range of it, report the MEG content of the final film
 and of the arriving batches, and give the outlet water content with the pressure it refers to.
+
+## Sand in process piping and flowlines
+
+For sand in a well completion, a deposit in a plant line, or a sand pulse after a rate change, use the
+`neqsim-flow-assurance` sand workflow and [plant piping guide](../../docs/process/pipeline-sand-transport.md).
+Trace actual line IDs and measured feed through the operating lineup. Report local liquid speed, deposit location,
+sand kg in/out and uncertainty. Distinguish screen bypass, fresh well influx and pickup from a stored bed.
+
+For pigging, apply measured or scenario bed recovery only after a completed traversal, report dry receiver kg
+separately from flow-carried outlet kg, and reconcile both against remaining bed and mobile inventory.
 
 ## Pipe Flow Networks
 ```java

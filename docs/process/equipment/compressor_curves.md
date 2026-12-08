@@ -74,7 +74,9 @@ chart's head and efficiency are matched to the same thermodynamic calculation
 used without a chart, including the selected GERG-2008, Leachman or Vega property
 model. For a PTC 10-2022 test map, select the vendor's reported method
 (`sandberg_colby`, `huntington`, or `sandberg_colby_multistep`). Chart inversion
-uses the same pressure-specified method and integration settings. Head in `meter` is converted using 9.81 m/s²; `kJ/kg` is specific work.
+uses the same pressure-specified method, trace-liquid limit and integration settings.
+A pressure-target speed solve reuses exact reference heads at repeated efficiencies
+and checks the accepted map point before skipping the discharge-pressure inversion. Head in `meter` is converted using 9.81 m/s²; `kJ/kg` is specific work.
 Inlet guide vane corrections are applied before matching the thermodynamic head.
 
 This corrects the historical use of constant inlet properties regardless of the

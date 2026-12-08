@@ -1,7 +1,7 @@
 ---
 name: neqsim-power-generation
 description: "Power generation patterns for NeqSim. USE WHEN: modeling gas turbines, steam turbines, HRSG, combined cycle systems, waste heat recovery, or calculating fuel gas consumption and thermal efficiency. Covers GasTurbine, SteamTurbine, HRSG, CombinedCycleSystem classes and heat integration with PinchAnalysis."
-last_verified: "2026-07-04"
+last_verified: "2026-12-03"
 ---
 
 # Power Generation with NeqSim
@@ -214,12 +214,26 @@ HRSG hrsg = new HRSG("HRSG-001", exhaustGasStream);
 hrsg.setSteamPressure(40.0);            // bara
 hrsg.setSteamTemperature(400.0, "C");
 hrsg.setFeedWaterTemperature(105.0, "C");
-hrsg.setApproachTemperature(15.0);
+hrsg.setApproachTemperature(15.0);      // stack: gas out >= feedwater + approach
+hrsg.setPinchTemperature(10.0);         // evaporator pinch, default 10 K
 hrsg.run();
 
 double duty_W = hrsg.getHeatTransferred();
 double steamFlow = hrsg.getSteamFlowRate("kg/hr");
 double stackT = hrsg.getGasOutletTemperature() - 273.15;  // °C
+double tSat = hrsg.getSteamSaturationTemperature();       // K (IAPWS-IF97)
+boolean pinchLimited = hrsg.getPinchLimited();
+```
+
+Single-pressure pinch model (since 2026-12): steam, saturated-liquid and feedwater
+enthalpies come from IAPWS-IF97. The superheater + evaporator can only cool the gas to
+`Tsat(p) + pinch`, which sets the steam flow `Q_hot / (h_steam - h_f,sat)`; the
+economiser then adds `m_s * (h_f,sat - h_fw)`. If that would cool the gas below
+`feedwater + approach`, the stack limit governs instead (`getPinchLimited()` is false).
+Steam temperature is capped at `T_gas,in - approach` (warning logged); gas inlet below
+`Tsat + pinch` gives zero steam. Earlier versions cooled straight to feedwater + approach
+and overstated steam flow (example: 90 kg/s exhaust at 505 °C, 25 bara/400 °C steam,
+50 °C feedwater, 12 K pinch gives 10.1 kg/s, previously 11.8 kg/s; `HRSGTest`).
 ```
 
 ## 4. Combined Cycle System

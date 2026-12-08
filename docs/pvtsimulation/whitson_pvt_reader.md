@@ -93,6 +93,7 @@ Read a parameter file and create a fluid with equal molar composition:
 ```java
 import neqsim.thermo.util.readwrite.WhitsonPVTReader;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 // Read parameter file
 SystemInterface fluid = WhitsonPVTReader.read("path/to/volveparam.txt");
@@ -104,6 +105,7 @@ fluid.setPressure(200.0);       // 200 bar
 // Run flash calculation
 ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
 ops.TPflash();
+fluid.initProperties();
 
 // Get properties
 double density = fluid.getDensity("kg/m3");

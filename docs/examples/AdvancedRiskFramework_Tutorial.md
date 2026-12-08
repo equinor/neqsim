@@ -186,5 +186,5 @@ targets for a real compressor, separator, SIF, or facility.
 - [Risk framework overview](../risk/README.md)
 - [Dynamic risk simulation](../risk/dynamic-simulation.md)
 - [Condition-based reliability](../risk/condition-based.md)
-- [Process safety documentation](../process/safety/)
+- [Process safety documentation](../process/safety/index.md)
 - [Troubleshooting guide](../troubleshooting/index.md)

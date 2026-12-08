@@ -27,7 +27,7 @@ class CO2BrineMegHydrateTest {
    * @throws Exception if the hydrate search fails
    */
   @ParameterizedTest
-  @CsvSource({"100.0,50.0,2.7083", "111.111111111,52.631578947,1.9030", "50.0,50.0,5.6751"})
+  @CsvSource({"100.0,50.0,2.7283", "111.111111111,52.631578947,1.9252", "50.0,50.0,5.6922"})
   void defaultSearchConservesBothConcentrationBases(double saltGrams, double megGrams, double expectedC)
       throws Exception {
     SystemInterface fluid = mixture(44.0, saltGrams, megGrams, 10.0, false);

@@ -229,6 +229,26 @@ with `setWallMass(...)`, wall heat capacity with `setWallCp(...)`, heat-transfer
 `runTransient(double dt, UUID id)`, where `dt` is seconds. The no-argument `runTransient()` call
 shown in older examples is not a `HeatExchanger` API.
 
+### Zero-flow utility isolation
+
+An enabled dynamic exchanger accepts exactly zero inlet mass flow on one side only when that side
+has a positive nominal fluid holdup. Set the connected inlet stream to `0.0 kg/sec` and run the
+stream before advancing the exchanger. The corresponding outlet remains at zero mass flow, its
+advective boundary-energy term is zero, and the retained fluid node continues exchanging heat
+with the wall and the other side. With both sides isolated and both holdups positive, the implicit
+model redistributes stored heat while conserving the combined fluid-plus-wall thermal inventory.
+
+A negative or nonfinite flow is invalid. Zero flow with zero nominal holdup is also rejected before
+the exchanger clock or thermal state is published because that combination has neither an
+advective nor an inventory basis. Use `getLastThermalBalance()` to inspect boundary energy and the
+first-law residual after every accepted interval, and retain snapshot/restart checks when utility
+loss is credited in a dynamic study.
+
+This zero-flow contract represents thermal isolation of a declared retained inventory. It does not
+model utility-header pressure decay, draining or refill, natural circulation, boiling/condensation,
+ambient heat loss, valve hydraulics, or vendor-specific geometry. Add those boundaries explicitly
+when they affect the study.
+
 Use a `ProcessSystem` transient workflow when the exchanger is coupled to upstream equipment,
 controllers, or recycles; see [dynamic simulation](../dynamic-simulation).
 

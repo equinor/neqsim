@@ -15,7 +15,7 @@ that a workflow invokes an LLM.
 
 | Workflow | Actions Display Name | Events | Responsibility |
 |---|---|---|---|
-| [core-run-build-test-and-javadoc.yml](workflows/core-run-build-test-and-javadoc.yml) | [Core] Build, Test, and Javadoc | Push, PR, manual | Java 8/21 tests on Ubuntu/Windows, Javadoc, numerical contracts, eight slow-test shards, coverage, and retained Surefire reports. The Java 21 fast-test matrix has a 120-minute job budget for coverage overhead and hosted-runner variation. Preserves four legacy slow-test check contexts; fast matrix failures do not cancel other platforms. Also retains agent benchmark and agent-skill checks. |
+| [core-run-build-test-and-javadoc.yml](workflows/core-run-build-test-and-javadoc.yml) | [Core] Build, Test, and Javadoc | Push, PR, manual | Java 8/21 tests on Ubuntu/Windows, Javadoc, numerical contracts, eight slow-test shards, coverage, and retained Surefire reports. Runs JUnit for Java changes (including comments), guides and runtime/test resources because source-text and documentation contracts depend on them. The Java classifier is advisory until those dependencies are inventoried; its tests run in the change-detection job. The Java 21 fast-test matrix has a 180-minute job budget for coverage overhead and hosted-runner variation. Preserves four legacy slow-test check contexts; fast matrix failures do not cancel other platforms. Also retains agent benchmark and agent-skill checks. |
 | [core-codeql-security-analysis.yml](workflows/core-codeql-security-analysis.yml) | [Core] CodeQL Security Analysis | Push, PR, schedule | Java security and quality analysis. |
 | [core-pre-commit-checks.yml](workflows/core-pre-commit-checks.yml) | [Core] Pre-commit Checks | PR, manual | Check-only contributor quality gate; never formats or pushes changes. |
 | [core-spotless-format-patch.yml](workflows/core-spotless-format-patch.yml) | [Core] Spotless Format Patch | PR | Produces a formatting patch artifact without committing changes. |
@@ -29,7 +29,7 @@ diagnostic, which Maven reports as `MojoExecutionException` instead of
 `DependencyResolutionException`. Other execution exceptions are not retryable.
 Both attempts use `-U` to recheck failed downloads. Compilation errors and test
 failures fail immediately; the retry preserves the selected tests and the final
-Maven exit status. `devtools/test_maven_resolution_retry.py` executes the actual
+Maven exit status. `devtools/tests/test_maven_resolution_retry.py` executes the actual
 workflow steps with controlled Maven outcomes in both Python CI jobs.
 
 ### Windows JVM crash workaround
@@ -81,6 +81,7 @@ requests publication. Manual dispatch remains available for releases and repairs
 |---|---|---|---|
 | [ai-code-health.yml](workflows/ai-code-health.yml) | [AI] Code Health | PR, push, manual | Source dependency contracts, reviewed debt baseline, PMD/SpotBugs findings, protected coding-grader smoke tests and evidence artifacts; never commits or pushes. |
 | [ai-devtools-python-tests.yml](workflows/ai-devtools-python-tests.yml) | [AI] Devtools Python Tests | PR, push | Python toolkit, hermetic agent installation/discovery, production guard, and ledger tests. |
+| [ai-pvt-study-qualification.yml](workflows/ai-pvt-study-qualification.yml) | [AI] PVT Study Qualification | PR, master push, manual | Compiled-source forward proxy, strict oil and condensate CLI studies, and numerical holdout. |
 | [ai-skills-and-agents-lint.yml](workflows/ai-skills-and-agents-lint.yml) | [AI] Skills and Agents Lint | PR, push | Agent/skill structure, API references, and mapping consistency. |
 | [ai-engineering-capability-coverage.yml](workflows/ai-engineering-capability-coverage.yml) | [AI] Engineering Capability Coverage | PR, push | Rebuilds, validates and retains the engineering capability inventory as an artifact. A conditional step updates eligible same-repository PR branches; default-branch, fork and Dependabot runs never push. |
 | [ai-mcp-protocol-qualification.yml](workflows/ai-mcp-protocol-qualification.yml) | [AI] MCP Protocol Qualification | PR, push | Packaged MCP protocol and capability contracts. |

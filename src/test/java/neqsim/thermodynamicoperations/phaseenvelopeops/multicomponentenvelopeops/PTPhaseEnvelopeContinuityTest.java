@@ -286,8 +286,9 @@ class PTPhaseEnvelopeContinuityTest extends neqsim.NeqSimTest {
     assertEquals(3, fluid.getPhase(0).getNumberOfComponents());
 
     PTPhaseEnvelopeMichelsen operation = assertContinuousEnvelope(fluid, "UMR-PRU 3 components");
-    assertEquals(-32.23, operation.getCricondenTherm()[0] - 273.15, 1.0, "cricondentherm temperature drifted");
-    assertEquals(52.14, operation.getCricondenTherm()[1], 2.0, "cricondentherm pressure drifted");
+    // Converged extremum; a trace with 0.1 K steps gives -32.108 C at 55.5 bara.
+    assertEquals(-32.108, operation.getCricondenTherm()[0] - 273.15, 0.01, "cricondentherm temperature drifted");
+    assertEquals(55.50, operation.getCricondenTherm()[1], 0.1, "cricondentherm pressure drifted");
   }
 
   /**

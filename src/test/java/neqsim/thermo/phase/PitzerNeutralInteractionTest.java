@@ -17,6 +17,29 @@ import neqsim.thermo.system.SystemPitzer;
 class PitzerNeutralInteractionTest extends neqsim.NeqSimTest {
   private static final double TEMPERATURE = 298.15;
 
+  /** The scalar water reference matches a full phase evaluation for each species and preserves the feed. */
+  @Test
+  void scalarWaterReferenceMatchesFullReference() {
+    SystemPitzer fluid = new SystemPitzer(313.15, 30.0);
+    fluid.addComponent("CO2", 0.2);
+    fluid.addComponent("Na+", 1.0);
+    fluid.addComponent("water", 55.5);
+    fluid.addComponent("Cl-", 1.0);
+    fluid.init(0);
+    PhasePitzer phase = (PhasePitzer) fluid.getPhase(1);
+    int water = index(phase, "water");
+    for (double temperature : new double[] {313.15, 298.15}) {
+      phase.setTemperature(temperature);
+      for (int solute = 0; solute < phase.getNumberOfComponents(); solute++) {
+        double amount = phase.getComponent(solute).getNumberOfMolesInPhase();
+        PhaseGE reference = phase.createWaterInfiniteDilutionPhase(solute, water);
+        assertEquals(reference.getActivityCoefficient(solute), phase.getActivityCoefficientInfDilWater(solute, water),
+            0.0, phase.getComponent(solute).getName());
+        assertEquals(amount, phase.getComponent(solute).getNumberOfMolesInPhase(), 0.0);
+      }
+    }
+  }
+
   @Test
   void lambdaAndZetaMatchPhreeqcActivityAndOsmoticPlacement() {
     PhasePitzer phase = createSingleNeutralBrine();

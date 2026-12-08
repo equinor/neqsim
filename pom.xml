@@ -24,7 +24,7 @@
 		<project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 		<checkstyle.config.location>.config/checkstyle_neqsim.xml</checkstyle.config.location>
 		<!-- Keep in sync with java.checkstyle.version in .vscode/settings.json -->
-		<checkstyle.version>14.4.0</checkstyle.version>
+		<checkstyle.version>14.5.0</checkstyle.version>
 		<skipFlattening>false</skipFlattening>
 		<argLine></argLine>
 		<!-- Exclude slow and benchmark tests by default. Run with -DexcludedTestGroups= to include all tests.
@@ -257,6 +257,40 @@
 			</resource>
 		</resources>
 		<plugins>
+			<!-- Ship the original S8 class descriptors without restoring long tracked paths. -->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-antrun-plugin</artifactId>
+				<version>3.2.0</version>
+				<executions>
+					<execution>
+						<id>generate-s8-compatibility-api</id>
+						<phase>generate-sources</phase>
+						<goals><goal>run</goal></goals>
+						<configuration>
+							<target>
+								<ant antfile="${project.basedir}/devtools/s8-compat.xml" inheritAll="false">
+									<property name="source" location="${project.basedir}/src/main/java/neqsim/process/equipment/reactor"/>
+									<property name="output" location="${project.build.directory}/s8"/>
+								</ant>
+							</target>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+			<plugin>
+				<groupId>org.codehaus.mojo</groupId>
+				<artifactId>build-helper-maven-plugin</artifactId>
+				<version>3.9.0</version>
+				<executions>
+					<execution>
+						<id>include-s8-compatibility-api</id>
+						<phase>generate-sources</phase>
+						<goals><goal>add-source</goal></goals>
+						<configuration><sources><source>${project.build.directory}/s8</source></sources></configuration>
+					</execution>
+				</executions>
+			</plugin>
 			<!-- Keep resource processing independent of Maven's bundled lifecycle defaults. -->
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
@@ -298,7 +332,7 @@
 			<plugin>
 				<groupId>org.codehaus.mojo</groupId>
 				<artifactId>flatten-maven-plugin</artifactId>
-				<version>1.10.0</version>
+				<version>1.10.1</version>
 				<configuration>
 					<updatePomFile>true</updatePomFile>
 					<flattenMode>oss</flattenMode>

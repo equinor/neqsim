@@ -190,7 +190,7 @@ Related: `neqsim-eos-regression`, `neqsim-phase-envelope`,
 
 Use the binary PR reference and frozen scope in
 `src/test/resources/neqsim/pvtsimulation/binary-tank/` with
-`devtools/test_binary_reservoir_java.py` when assessing predicted produced
+`devtools/tests/reservoir/test_binary_reservoir_java.py` when assessing predicted produced
 composition and surface GOR alongside bounded volume matching. See
 `docs/pvtsimulation/reservoir_phase_production.md` for the complete protocol,
 separate laboratory/reservoir holdouts, units and finite-substep limits.

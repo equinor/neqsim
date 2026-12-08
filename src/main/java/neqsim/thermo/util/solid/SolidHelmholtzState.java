@@ -9,16 +9,26 @@ import java.io.Serializable;
  * @version 1.0
  */
 public final class SolidHelmholtzState implements Serializable {
+  /** Serialization version identifier. */
   private static final long serialVersionUID = 1000L;
 
+  /** Molar volume in m3/mol. */
   private final double molarVolume;
+  /** Molar Helmholtz energy in J/mol. */
   private final double helmholtzEnergy;
+  /** Molar internal energy in J/mol. */
   private final double internalEnergy;
+  /** Molar entropy in J/(mol K). */
   private final double entropy;
+  /** Molar enthalpy in J/mol. */
   private final double enthalpy;
+  /** Molar Gibbs energy in J/mol. */
   private final double gibbsEnergy;
+  /** Molar constant-pressure heat capacity in J/(mol K). */
   private final double heatCapacityCp;
+  /** Molar constant-volume heat capacity in J/(mol K). */
   private final double heatCapacityCv;
+  /** Natural logarithm of the fugacity coefficient. */
   private final double logFugacityCoefficient;
 
   /**
@@ -33,6 +43,7 @@ public final class SolidHelmholtzState implements Serializable {
    * @param heatCapacityCp molar constant-pressure heat capacity in J/(mol K)
    * @param heatCapacityCv molar constant-volume heat capacity in J/(mol K)
    * @param logFugacityCoefficient natural logarithm of the fugacity coefficient
+   * @throws IllegalArgumentException if molar volume is not finite and positive
    */
   public SolidHelmholtzState(double molarVolume, double helmholtzEnergy, double internalEnergy, double entropy,
       double enthalpy, double gibbsEnergy, double heatCapacityCp, double heatCapacityCv,
@@ -51,47 +62,83 @@ public final class SolidHelmholtzState implements Serializable {
     this.logFugacityCoefficient = logFugacityCoefficient;
   }
 
-  /** @return molar volume in m3/mol */
+  /**
+   * Returns the molar volume.
+   *
+   * @return molar volume in m3/mol
+   */
   public double getMolarVolume() {
     return molarVolume;
   }
 
-  /** @return molar Helmholtz energy in J/mol */
+  /**
+   * Returns the molar Helmholtz energy.
+   *
+   * @return molar Helmholtz energy in J/mol
+   */
   public double getHelmholtzEnergy() {
     return helmholtzEnergy;
   }
 
-  /** @return molar internal energy in J/mol */
+  /**
+   * Returns the molar internal energy.
+   *
+   * @return molar internal energy in J/mol
+   */
   public double getInternalEnergy() {
     return internalEnergy;
   }
 
-  /** @return molar entropy in J/(mol K) */
+  /**
+   * Returns the molar entropy.
+   *
+   * @return molar entropy in J/(mol K)
+   */
   public double getEntropy() {
     return entropy;
   }
 
-  /** @return molar enthalpy in J/mol */
+  /**
+   * Returns the molar enthalpy.
+   *
+   * @return molar enthalpy in J/mol
+   */
   public double getEnthalpy() {
     return enthalpy;
   }
 
-  /** @return molar Gibbs energy in J/mol */
+  /**
+   * Returns the molar Gibbs energy.
+   *
+   * @return molar Gibbs energy in J/mol
+   */
   public double getGibbsEnergy() {
     return gibbsEnergy;
   }
 
-  /** @return molar constant-pressure heat capacity in J/(mol K) */
+  /**
+   * Returns the molar constant-pressure heat capacity.
+   *
+   * @return molar constant-pressure heat capacity in J/(mol K)
+   */
   public double getHeatCapacityCp() {
     return heatCapacityCp;
   }
 
-  /** @return molar constant-volume heat capacity in J/(mol K) */
+  /**
+   * Returns the molar constant-volume heat capacity.
+   *
+   * @return molar constant-volume heat capacity in J/(mol K)
+   */
   public double getHeatCapacityCv() {
     return heatCapacityCv;
   }
 
-  /** @return natural logarithm of the fugacity coefficient */
+  /**
+   * Returns the logarithmic fugacity coefficient.
+   *
+   * @return natural logarithm of the fugacity coefficient
+   */
   public double getLogFugacityCoefficient() {
     return logFugacityCoefficient;
   }

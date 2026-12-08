@@ -37,3 +37,12 @@ The linked checkpoints retain the scientific and numerical contracts of their so
 only proves exact ordered continuity between two manifest states; caller-owned persistence and concurrency control
 remain outside NeqSim's chemistry evidence layer.
 
+
+
+## Java API compatibility
+
+The short `S8ManifestTransition…` names are the preferred imports. Both Maven builds also ship the original
+`AqueousHydrogenSulfideOxidationS8StreamApplicationBatchReconciliationCheckpointManifestTransition…` classes
+in the same reactor package. Existing compiled clients and Java-serialized receipts retain their original class
+descriptors. Continue a receipt chain with its original naming family. The terminal checkpoint accepts either family's
+typed result. When explicitly testing rejection of a null chain, pass a typed null variable so Java can select the overload.

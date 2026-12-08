@@ -81,161 +81,19 @@ public class CricondenbarFlash extends ConstantDutyPressureFlash {
   }
 
   /**
-   * run2.
+   * Calculate the same refined maximum as the primary entry point.
    */
   public void run2() {
-    ThermodynamicOperations localOperation = new ThermodynamicOperations(system);
-
-    system.init(0);
-    system.setTemperature(system.getPhase(0).getPseudoCriticalTemperature() + 20);
-    system.setPressure(system.getPhase(0).getPseudoCriticalPressure());
-    system.init(3);
-    int iterations = 0;
-
-    int maxNumberOfIterations = 300;
-    try {
-      localOperation.dewPointTemperatureFlash();
-    } catch (Exception ex) {
-      logger.error(ex.getMessage(), ex);
-    }
-    system.setNumberOfPhases(2);
-    system.setBeta(0.5);
-    system.setTemperature(system.getTemperature() - 20);
-    system.init(3);
-    // system.display();
-    double Q1 = 0;
-    double Qold = 0.0;
-    double dQ1dT = 0;
-    double oldTemperature = 0;
-    double oldIterTemp = 0;
-    do {
-      oldIterTemp = system.getTemperature();
-      iterations = 0;
-      do {
-        iterations++;
-        initMoleFraction();
-        system.init(3);
-        Qold = Q1;
-        Q1 = 0.0;
-        for (int i = 0; i < system.getPhase(0).getNumberOfComponents(); i++) {
-          Q1 -= system.getPhase(1).getComponent(i).getx()
-              * (system.getPhase(0).getComponent(i).getdfugdt() - system.getPhase(1).getComponent(i).getdfugdt());
-        }
-        if (iterations > 1) {
-          dQ1dT = (Q1 - Qold) / (system.getTemperature() - oldTemperature);
-        } else {
-          dQ1dT = Q1 * 100.0;
-        }
-
-        oldTemperature = system.getTemperature();
-        system.setTemperature(system.getTemperature() - 0.5 * Q1 / dQ1dT);
-
-        system.init(3);
-        logger.info("temp " + system.getTemperature() + " Q1 " + Q1 + " pressure " + system.getPressure());
-      } while (Math.abs(Q1) > 1e-10 && iterations < maxNumberOfIterations);
-
-      iterations = 0;
-      double presOld = system.getPressure();
-      do {
-        logger.info("temp " + system.getTemperature() + " Q1 " + Q1 + " pressure " + system.getPressure());
-        double[] dx = null;
-
-        iterations++;
-        try {
-          system.init(3);
-          setfvec();
-          setJac();
-          dx = ALGEBRA.solve(Jac, fvec);
-        } catch (Exception ex) {
-          logger.error(ex.getMessage(), ex);
-        }
-        if (dx == null) {
-          logger.error("Failed to solve linear system for dx, skipping iteration.");
-          continue;
-        }
-        double damping = iterations * 1.0 / (10.0 + iterations);
-        for (int i = 0; i < system.getPhase(0).getNumberOfComponents(); i++) {
-          double xlocal = system.getPhase(1).getComponent(i).getx() - damping * dx[i];
-          if (xlocal < 1e-30) {
-            xlocal = 1e-30;
-          }
-          if (xlocal > 1.0 - 1e-30) {
-            xlocal = 1.0 - 1e-30;
-          }
-          logger.info("x" + (xlocal) + " press " + system.getPressure() + " fvec " + ALGEBRA.euclideanNorm(fvec));
-          system.getPhase(1).getComponent(i).setx(xlocal);
-        }
-        system.setPressure(system.getPressure() - damping * dx[system.getPhase(0).getNumberOfComponents()]);
-      } while (Math.abs(ALGEBRA.euclideanNorm(fvec)) > 1.0e-12 && iterations < maxNumberOfIterations
-          && Math.abs(presOld - system.getPressure()) < 10.0);
-    } while (Math.abs(oldIterTemp - system.getTemperature()) > 1e-3);
+    run();
   }
 
   /** {@inheritDoc} */
   @Override
   public void run() {
-    ThermodynamicOperations localOperation = new ThermodynamicOperations(system);
-
-    system.init(0);
-    // system.setTemperature(system.getPhase(0).getPseudoCriticalTemperature() + 7);
-    // system.setPressure(system.getPhase(0).getPseudoCriticalPressure() / 2.0);
-    system.init(3);
-
-    int iterations = 0;
-    localOperation.TPflash();
-    double Q1 = 0;
-    double Qold = 0.0;
-    double dQ1dT = 1.0;
-    double oldTemperature = 0;
-    double dewTemp = 0;
-
-    for (int ii = 0; ii < 45; ii++) {
-      system.setPressure(system.getPressure() + 1.0);
-      try {
-        // if(ii<2) localOperation.dewPointTemperatureFlash();
-        // else localOperation.dewPointPressureFlash();
-        dewTemp = system.getTemperature();
-        system.getPressure();
-      } catch (Exception ex) {
-        logger.error(ex.getMessage(), ex);
-      }
-
-      iterations = 0;
-      do {
-        iterations++;
-        // initMoleFraction();
-        localOperation.TPflash();
-        // TPflash can replace the phase state and initializes fugacities only.
-        // Refresh temperature derivatives on the resulting state before using them.
-        system.init(2);
-        // system.display();
-        Qold = Q1;
-        Q1 = 0.0;
-        for (int i = 0; i < system.getPhase(0).getNumberOfComponents(); i++) {
-          Q1 -= system.getPhase(1).getComponent(i).getx()
-              * (system.getPhase(0).getComponent(i).getdfugdt() - system.getPhase(1).getComponent(i).getdfugdt());
-        }
-        // Test convergence before forming the derivative surrogate -Q1 * 100.
-        // At an exactly zero residual the proposed update would otherwise be 0/0.
-        if (Math.abs(Q1) <= 1.0e-10) {
-          break;
-        }
-        if (iterations > 3) {
-          dQ1dT = (Q1 - Qold) / (system.getTemperature() - oldTemperature);
-        } else {
-          dQ1dT = -Q1 * 100.0;
-        }
-
-        oldTemperature = system.getTemperature();
-        system.setTemperature(system.getTemperature() - iterations * 1.0 / (iterations + 10.0) * Q1 / dQ1dT);
-
-        logger.info("temp " + system.getTemperature() + "dewTemp " + dewTemp + " Q1 " + Q1 + " pressure "
-            + system.getPressure());
-      } while (Math.abs(Q1) > 1e-10 && iterations < 15); // maxNumberOfIterations);
-      logger.info("temp " + system.getTemperature() + " Q1 " + Q1);
-      // if(ii<2) system.setTemperature(dewTemp-);
-      logger.info("fvec " + ALGEBRA.euclideanNorm(fvec) + " pressure " + system.getPressure());
-    }
+    ThermodynamicOperations trace = new ThermodynamicOperations(system.clone());
+    trace.calcPTphaseEnvelope();
+    new ThermodynamicOperations(system).calcCricoP(trace.get("cricondenbar"), trace.get("cricondenbarX"),
+        trace.get("cricondenbarY"));
   }
 
   /**

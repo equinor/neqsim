@@ -64,21 +64,33 @@ public class ESPPump extends Pump {
   static Logger logger = LogManager.getLogger(ESPPump.class);
 
   // ESP-specific parameters
+  /** Number of pump stages. */
   private int numberOfStages = 100;
+  /** Design-condition head per stage in meters. */
   private double headPerStage = 10.0; // meters per stage at design conditions
+  /** Maximum effective inlet gas void fraction. */
   private double maxGVF = 0.30; // Maximum tolerable GVF (30%)
+  /** Effective gas void fraction above which surging is flagged. */
   private double surgingGVF = 0.15; // GVF threshold for surging warning
+  /** Whether a gas separator is included at the intake. */
   private boolean hasGasSeparator = false;
+  /** Fraction of inlet gas removed by the separator in the performance model. */
   private double gasSeparatorEfficiency = 0.0; // 0-1 fraction of gas removed
 
   // Operating state
+  /** Gas void fraction at the pump inlet. */
   private double gasVoidFraction = 0.0;
+  /** Current head multiplier accounting for gas degradation. */
   private double headDegradationFactor = 1.0;
+  /** Whether the last calculated effective gas fraction exceeded the surging threshold. */
   private boolean isSurging = false;
+  /** Whether gas lock was detected. */
   private boolean isGasLocked = false;
 
   // Degradation model parameters (empirical correlation)
+  /** Linear gas void fraction coefficient in the head degradation correlation. */
   private double degradationCoeffA = 0.5; // Linear term coefficient
+  /** Quadratic gas void fraction coefficient in the head degradation correlation. */
   private double degradationCoeffB = 2.0; // Quadratic term coefficient
 
   /**

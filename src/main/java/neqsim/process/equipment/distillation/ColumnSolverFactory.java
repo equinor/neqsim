@@ -722,11 +722,12 @@ final class ColumnSolverFactory {
     if (!column.isPreferredSimultaneousCorrectionCandidate() || hasAdjustableProductSpecification(column)) {
       return null;
     }
+    boolean meshFirst = column.prefersPreviousAutoMeshSolver();
     ColumnSolveResult result = runPreferredRigorousCandidate(column, id, summary, feasibilityReport,
-        DistillationColumn.SolverType.NAPHTALI_SANDHOLM);
+        meshFirst ? DistillationColumn.SolverType.MESH_RESIDUAL : DistillationColumn.SolverType.NAPHTALI_SANDHOLM);
     if (result == null) {
       result = runPreferredRigorousCandidate(column, id, summary, feasibilityReport,
-          DistillationColumn.SolverType.MESH_RESIDUAL);
+          meshFirst ? DistillationColumn.SolverType.NAPHTALI_SANDHOLM : DistillationColumn.SolverType.MESH_RESIDUAL);
     }
     return result;
   }
@@ -758,7 +759,7 @@ final class ColumnSolverFactory {
           || candidate.getLastSolveStatus() != DistillationColumn.SolveStatus.RIGOROUS_CONVERGED) {
         return null;
       }
-      column.acceptAutoSolverCandidate(candidate, result.getSolverType());
+      column.acceptPreferredAutoResidualCandidate(candidate, result.getSolverType());
       column.setLastAutoFeasibilityReport(feasibilityReport);
       column.setLastAutoSolverSummary(summary.toString());
       column.recordAutoSolverEvent("selected preferred " + result.getSolverType());

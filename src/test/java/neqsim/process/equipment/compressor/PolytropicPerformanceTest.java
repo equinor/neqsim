@@ -8,6 +8,7 @@ import neqsim.process.equipment.compressor.PolytropicPerformance.PropertyModel;
 import neqsim.process.equipment.compressor.PolytropicPerformance.Result;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemPrEos1978;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
@@ -207,6 +208,115 @@ class PolytropicPerformanceTest {
     new ThermodynamicOperations(outlet).TPflash();
     assertEquals(PolytropicPerformance.evaluate(inlet, outlet, "sandberg_colby").getHeadJPerKg(), fresh.getHeadJPerKg(),
         1e-4);
+  }
+
+  /**
+   * Recombines equilibrium PR78 gas, condensate and water at a known total liquid mole fraction.
+   *
+   * @param liquidFraction liquid fraction on the suction tie line
+   * @return equilibrated two-phase suction
+   */
+  static SystemInterface dewPointFeed(double liquidFraction) {
+    SystemInterface fluid = new SystemPrEos1978(300.0, 35.6);
+    fluid.addComponent("methane", 0.8);
+    fluid.addComponent("n-decane", 0.1);
+    fluid.addComponent("water", 0.1);
+    fluid.setMixingRule("classic");
+    fluid.setMultiPhaseCheck(true);
+    ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
+    ops.TPflash();
+    double[] vapor = fluid.getPhase("gas").getMolarComposition();
+    double[] condensate = fluid.getPhase("oil").getMolarComposition();
+    double[] water = fluid.getPhase("aqueous").getMolarComposition();
+    for (int i = 0; i < vapor.length; i++) {
+      vapor[i] += liquidFraction * (0.5 * (condensate[i] + water[i]) - vapor[i]);
+    }
+    fluid.setMolarComposition(vapor);
+    ops.TPflash();
+    assertEquals(3, fluid.getNumberOfPhases());
+    assertEquals(0.5 * liquidFraction, fluid.getPhase("oil").getBeta(), 1e-9);
+    assertEquals(0.5 * liquidFraction, fluid.getPhase("aqueous").getBeta(), 1e-9);
+    return fluid;
+  }
+
+  /** Each test method must recover the same result as the separated suction gas. */
+  @Test
+  void acceptsTraceCondensateAtSuction() {
+    SystemInterface wet = dewPointFeed(4e-8);
+    SystemInterface vapor = wet.phaseToSystem("gas");
+    SystemInterface discharge = wet.clone();
+    discharge.setPressure(109.0);
+    discharge.setTemperature(405.0);
+    SystemInterface dryDischarge = vapor.clone();
+    dryDischarge.setPressure(109.0);
+    dryDischarge.setTemperature(405.0);
+    for (String method : new String[] {"sandberg_colby", "huntington", MULTISTEP}) {
+      Result result = PolytropicPerformance.evaluate(wet, discharge, method);
+      Result expected = PolytropicPerformance.evaluate(vapor, dryDischarge, method);
+      assertEquals(4e-8, result.getSuctionLiquidMoleFraction(), 1e-9);
+      assertEquals(1e-6, result.getLiquidMoleFractionLimit(), 0.0);
+      assertEquals(expected.getEfficiency(), result.getEfficiency(), 1e-8);
+      assertEquals(expected.getHeadJPerKg(), result.getHeadJPerKg(), 1e-3);
+      assertEquals(405.0, PolytropicPerformance.dischargeTemperature(wet, 109.0, result.getEfficiency(), method,
+          PropertyModel.EOS, 10, 1e-5), 1e-4);
+
+      Stream feed = new Stream("dew point gas", wet);
+      Compressor compressor = new Compressor("scrubber gas compressor", feed);
+      compressor.setUsePolytropicCalc(true);
+      compressor.setPolytropicMethod(method);
+      compressor.setOutletPressure(109.0);
+      assertEquals(expected.getEfficiency(), compressor.solveEfficiency(405.0), 1e-8, method);
+      compressor.setPolytropicLiquidMoleFractionLimit(0.0);
+      assertThrows(IllegalArgumentException.class, () -> compressor.solveEfficiency(405.0));
+    }
+    assertEquals(3, wet.getNumberOfPhases());
+    assertEquals(35.6, wet.getPressure(), 0.0);
+  }
+
+  /** Wet suction and condensation along an initially dry compression path must both be diagnosed. */
+  @Test
+  void rejectsSignificantLiquidAtSuctionOrDischarge() {
+    SystemInterface wet = dewPointFeed(1.4e-6);
+    SystemInterface outlet = wet.clone();
+    outlet.setTemperature(405);
+    outlet.setPressure(109);
+    for (String method : new String[] {"sandberg_colby", "huntington", MULTISTEP}) {
+      IllegalArgumentException rejected = assertThrows(IllegalArgumentException.class,
+          () -> PolytropicPerformance.evaluate(wet, outlet, method));
+      assertTrue(rejected.getMessage().contains("liquid mole fraction="));
+      Result allowed = PolytropicPerformance.evaluate(wet, outlet, method, PropertyModel.EOS, 10, 1e-5, 3e-6);
+      assertEquals(1.4e-6, allowed.getSuctionLiquidMoleFraction(), 1e-9);
+      assertEquals(3e-6, allowed.getLiquidMoleFractionLimit(), 0.0);
+    }
+    SystemInterface dry = wet.phaseToSystem("gas");
+    SystemInterface cold = dry.clone();
+    cold.setPressure(60.0);
+    cold.setTemperature(270.0);
+    IllegalArgumentException rejected = assertThrows(IllegalArgumentException.class,
+        () -> PolytropicPerformance.evaluate(dry, cold, "huntington"));
+    assertTrue(rejected.getMessage().contains("60.0 bara"));
+  }
+
+  /** The independent starting grids converge to the same measured efficiency. */
+  @Test
+  void coarseAndFineInitialGridsAgree() {
+    SystemInterface inlet = gas("methane", 300, 35.6);
+    SystemInterface outlet = gas("methane", 405, 109);
+    Result coarse = PolytropicPerformance.evaluate(inlet, outlet, MULTISTEP, PropertyModel.EOS, 10, 1e-5);
+    Result fine = PolytropicPerformance.evaluate(inlet, outlet, MULTISTEP, PropertyModel.EOS, 40, 1e-5);
+    assertEquals(fine.getEfficiency(), coarse.getEfficiency(), 1e-5 * fine.getEfficiency());
+    assertTrue(coarse.getSteps() < fine.getSteps());
+    Compressor compressor = new Compressor("measured", new Stream("methane", inlet));
+    compressor.setUsePolytropicCalc(true);
+    compressor.setPolytropicMethod(MULTISTEP);
+    compressor.setOutletPressure(109);
+    compressor.setNumberOfCompressorCalcSteps(3);
+    assertEquals(10, compressor.getPolytropicInitialSteps());
+    assertEquals(coarse.getEfficiency(), compressor.solveEfficiency(405), 1e-10);
+    compressor.setPolytropicInitialSteps(40);
+    assertEquals(fine.getEfficiency(), compressor.solveEfficiency(405), 1e-10);
+    assertThrows(IllegalArgumentException.class, () -> compressor.setPolytropicInitialSteps(1));
+    assertThrows(IllegalArgumentException.class, () -> compressor.setPolytropicLiquidMoleFractionLimit(Double.NaN));
   }
 
   /** Rejects undefined endpoints, misspelled methods and invalid numerical settings. */

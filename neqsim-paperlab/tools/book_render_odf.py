@@ -16,10 +16,10 @@ try:
     from odf.draw import Frame, Image
     from odf.opendocument import OpenDocumentText
     from odf.style import (
-        GraphicProperties,
-        MasterPage,
-        PageLayout,
-        PageLayoutProperties,
+        GraphicProperties,  # noqa: F401
+        MasterPage,  # noqa: F401
+        PageLayout,  # noqa: F401
+        PageLayoutProperties,  # noqa: F401
         ParagraphProperties,
         Style,
         TextProperties,
@@ -598,7 +598,5 @@ def render_book_odf(book_dir, chapter_filter=None):
         print(f"  NOTE: book.odt was locked, saved as {out_path.name}")
 
     size_kb = out_path.stat().st_size / 1024
-    print(
-        f"[book_render_odf] ODF document generated: {out_path}  ({size_kb:.0f} KB)"
-    )
+    print(f"[book_render_odf] ODF document generated: {out_path}  ({size_kb:.0f} KB)")
     return out_path

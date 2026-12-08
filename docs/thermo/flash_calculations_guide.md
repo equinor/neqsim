@@ -43,7 +43,7 @@ This guide provides comprehensive documentation of flash calculations available 
 - [Reference EoS Flash Methods](#reference-eos-flash-methods)
   - [GERG-2008 Flashes](#gerg-2008-flashes)
   - [Leachman (Hydrogen) Flashes](#leachman-hydrogen-flashes)
-  - [Vega (CO₂) Flashes](#vega-co2-flashes)
+  - [Vega (CO₂) Flashes](#vega-co-flashes)
 - [Hydrate Calculations](#hydrate-calculations)
 - [Unit Handling](#unit-handling)
 - [Error Handling](#error-handling)
@@ -843,6 +843,18 @@ void VHflash(double Vspec, double Hspec)
 void VHflash(double V, double H, String unitV, String unitH)
 ```
 
+The solver accepts an equilibrium state when both the scaled volume and enthalpy errors are
+at most $10^{-8}$. Volume is scaled by the specified total volume. The enthalpy scale is the
+larger of the absolute target enthalpy and 1 J per mole of feed. Failure to close both
+specifications raises `IllegalStateException`.
+
+For nonreacting PR and SRK fluids, a single-phase predictor uses EOS derivatives and a full
+TP flash verifies the solution. In a vapor–liquid split, the solver differentiates the
+equilibrium phase amounts and compositions with respect to temperature and pressure to calculate
+volume and enthalpy slopes. Zero-mole components retain their slots and transfer zero moles.
+If these derivatives are unavailable or the step fails to reduce the residual, the
+multiphase solver computes the slopes from independent TP flashes.
+
 **Example:**
 ```java
 ops.VHflash(0.5, -50000.0, "m3", "J");
@@ -861,7 +873,16 @@ Given volume and internal energy, find temperature, pressure, and phase split. C
 ```java
 void VUflash(double Vspec, double Uspec)
 void VUflash(double V, double U, String unitV, String unitU)
+void VUflash(double V, double U, String unitV, String unitU,
+             boolean warmStartInitialization, double solutionEnergyTolerance)
 ```
+
+The six-argument overload is an opt-in multicomponent contract. Its finite positive relative
+internal-energy tolerance decides whether the ordinary optimized VU iterate is accepted or the
+detached recovery and constant-volume polish continue. It uses the same phase-summed
+`SystemInterface.getInternalEnergy()` value that equipment validates and never changes the
+specified volume or energy. Specialized pure-component VU paths reject a non-default explicit
+tolerance with an unsupported-operation diagnostic rather than silently ignoring it.
 
 **Example - Dynamic depressurization:**
 ```java
@@ -1107,8 +1128,11 @@ void bubblePointTemperatureFlash()
 **Pressure flash (find P at given T):**
 ```java
 void bubblePointPressureFlash()
-void bubblePointPressureFlash(boolean derivatives)  // Include dP/dT, dP/dx
+void bubblePointPressureFlash(boolean derivatives)
 ```
+
+The derivative pressure solver retries with successive substitution if its pressure step is
+invalid or its final composition fails the bubble-point closure check.
 
 **Example:**
 ```java
@@ -1271,7 +1295,9 @@ fugacity equality and fresh timings, is required before claiming a performance i
 
 ### Hydrocarbon Dew Point
 
-Calculate the cricondentherm (maximum temperature for two-phase region).
+At the specified temperature, solve for the pressure where a hydrocarbon liquid first appears
+from the vapor. For a nonreactive mixture, an unsuccessful trial can be retried from a Wilson
+dew-pressure estimate. The dispatcher raises an exception if it cannot establish a dew point.
 
 ```java
 void dewPointPressureFlashHC()

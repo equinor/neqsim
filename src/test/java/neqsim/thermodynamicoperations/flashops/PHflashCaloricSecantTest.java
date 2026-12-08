@@ -111,4 +111,27 @@ class PHflashCaloricSecantTest extends neqsim.NeqSimTest {
     assertEquals(targetEnthalpy, target.getEnthalpy(), 0.0);
     assertEquals(totalMoles, target.getTotalNumberOfMoles(), 0.0);
   }
+
+  /** Check recovery when a large heat input drives the inverse-temperature proposal through zero. */
+  @Test
+  void largeHeatingStepRecoversKnownGasEnthalpy() {
+    SystemInterface fluid = new SystemSrkEos(650.0, 73.0);
+    fluid.addComponent("methane", 0.95);
+    fluid.addComponent("ethane", 0.05);
+    fluid.setMixingRule("classic");
+    new ThermodynamicOperations(fluid).TPflash();
+    fluid.init(2);
+    double targetEnthalpy = fluid.getEnthalpy();
+
+    fluid.setTemperature(320.0);
+    PHflash flash = new PHflash(fluid, targetEnthalpy, 0);
+    CountedTPflash inner = new CountedTPflash(fluid);
+    flash.tpFlash = inner;
+    flash.run();
+
+    assertEquals(650.0, fluid.getTemperature(), 1e-6);
+    assertEquals(targetEnthalpy, fluid.getEnthalpy(), Math.abs(targetEnthalpy) * 1e-8);
+    assertEquals(73.0, fluid.getPressure(), 0.0);
+    assertTrue(inner.calls <= 40, "Allow 33 bounded heating steps and final refinement");
+  }
 }

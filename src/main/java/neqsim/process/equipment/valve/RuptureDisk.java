@@ -27,8 +27,11 @@ public class RuptureDisk extends ThrottlingValve {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Pressure at which the disk ruptures, in bara. */
   private double burstPressure = 10.0; // Pressure at which disk ruptures (bara)
+  /** Pressure at which the disk is fully open, in bara. */
   private double fullOpenPressure = 10.5; // Pressure at which disk is fully open (bara)
+  /** Whether the disk has ruptured. */
   private boolean hasRuptured = false; // Track if disk has ruptured (one-time event)
 
   /**

@@ -82,9 +82,7 @@ class PackageLandingPageDocumentationContractTest(unittest.TestCase):
                 self.assertTrue(
                     source_link in self.primary_hub or published_link in self.site_home
                 )
-                self.assertIn(
-                    f"{package_directory}/README.md", self.reference_index
-                )
+                self.assertIn(f"{package_directory}/README.md", self.reference_index)
 
 
 if __name__ == "__main__":

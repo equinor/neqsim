@@ -27,6 +27,7 @@ import neqsim.thermo.component.ComponentEosInterface;
  * @version $Id: $Id
  */
 public class AttractiveTermSoreideWhitson extends AttractiveTermPr1978 {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1L;
 
   /**

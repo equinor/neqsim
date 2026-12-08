@@ -18,6 +18,8 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import neqsim.thermodynamicoperations.flashops.saturationops.KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference;
+import neqsim.thermodynamicoperations.flashops.saturationops.KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Result;
 
 /**
  * No-fit CO2 diagnostic for the Mousavi-Chapoy-Burgass four-salt Table A24 brine.
@@ -31,6 +33,7 @@ class MixedBrineCO2SolubilityMousaviChapoyBurgass2024AssessmentTest {
   private static final String RESOURCE = "/data/chemistry_benchmarks/co2_mixed_brine_solubility_mousavi_chapoy_burgass2024_table_a24.csv";
   private static final String OUTPUT = "target/co2-mixed-brine-solubility-mousavi-chapoy-burgass2024-table-a24-assessment.csv";
   private static final double CO2_FEED_MOLES = 10.0;
+  private static final int MAX_MATCH_ATTEMPTS = 6;
   private static final double WATER_MOLAR_MASS_KG_PER_MOL = 0.01801528;
   private static final double NACL_MOLAR_MASS_KG_PER_MOL = 0.05844277;
   private static final double KCL_MOLAR_MASS_KG_PER_MOL = 0.0745513;
@@ -80,33 +83,7 @@ class MixedBrineCO2SolubilityMousaviChapoyBurgass2024AssessmentTest {
     Files.write(Paths.get(OUTPUT), report, StandardCharsets.UTF_8);
 
     for (ReferenceRow row : rows) {
-      KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference exactReference = row
-          .toExplicitReference(exactRecipe);
-      KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference roundedReference = row.toRoundedReference();
-      KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Result result = KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest
-          .calculate(exactReference, CO2_FEED_MOLES);
-      KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Result constrained = KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest
-          .calculate(exactReference, CO2_FEED_MOLES, true);
-      KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Result rounded = KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest
-          .calculate(roundedReference, CO2_FEED_MOLES);
-      KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Result pureWater = KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest
-          .calculate(exactReference.withoutSalt(), result.co2FeedMoles);
-
-      assertEquals(result.co2FeedMoles, pureWater.co2FeedMoles, 0.0, row.pointId + " matched pure-water CO2 reservoir");
-      assertEquals(result.co2FeedMoles, constrained.co2FeedMoles, 0.0,
-          row.pointId + " matched constrained-root CO2 reservoir");
-      assertTrue(constrained.molecularLogFugacityResidual < 1.0e-8,
-          row.pointId + " constrained molecular fugacity closure");
-      assertTrue(pureWater.componentBalanceResidualMol <= 1.0e-10,
-          row.pointId + " matched pure-water component balance");
-      assertTrue(pureWater.molecularLogFugacityResidual < 1.0e-8,
-          row.pointId + " matched pure-water molecular fugacity closure");
-      assertTrue(Math.abs(result.decompositionIdentityResidual(pureWater)) < 1.0e-12,
-          row.pointId + " dissolved-CO2 decomposition identity");
-      assertTrue(Math.abs(constrained.decompositionIdentityResidual(pureWater)) < 1.0e-12,
-          row.pointId + " constrained dissolved-CO2 decomposition identity");
-
-      String outputRow = toCsv(row, exactRecipe, result, constrained, rounded, pureWater);
+      String outputRow = calculateMatchedRow(row, exactRecipe);
       report.add(outputRow);
       Files.write(Paths.get(OUTPUT), Collections.singletonList(outputRow), StandardCharsets.UTF_8,
           StandardOpenOption.APPEND);
@@ -120,6 +97,72 @@ class MixedBrineCO2SolubilityMousaviChapoyBurgass2024AssessmentTest {
   }
 
   /**
+   * Compares the default flash and the three controls at a common finite CO2 inventory.
+   *
+   * @param row source temperature, pressure and reported concentration
+   * @param exactRecipe brine prepared from the source reagent masses
+   * @return validated assessment row for the matched states
+   */
+  private static String calculateMatchedRow(ReferenceRow row, PreparedBrine exactRecipe) {
+    Reference exactReference = row.toExplicitReference(exactRecipe);
+    Reference roundedReference = row.toRoundedReference();
+    Reference pureWaterReference = exactReference.withoutSalt();
+    Result result = null;
+    Result constrained = null;
+    Result rounded = null;
+    Result pureWater = null;
+    double commonFeed = CO2_FEED_MOLES;
+    for (int attempt = 0; attempt < MAX_MATCH_ATTEMPTS; attempt++) {
+      result = calculateAtFeed(result, exactReference, commonFeed, false);
+      constrained = calculateAtFeed(constrained, exactReference, result.co2FeedMoles, true);
+      rounded = calculateAtFeed(rounded, roundedReference, result.co2FeedMoles, false);
+      pureWater = calculateAtFeed(pureWater, pureWaterReference, result.co2FeedMoles, false);
+
+      // Any flash can enlarge the reservoir to recover a two-phase state. Bring the other controls to that inventory.
+      double requiredFeed = Math.max(pureWater.co2FeedMoles, Math.max(constrained.co2FeedMoles, rounded.co2FeedMoles));
+      if (requiredFeed > result.co2FeedMoles) {
+        commonFeed = requiredFeed;
+        continue;
+      }
+      assertEquals(result.co2FeedMoles, pureWater.co2FeedMoles, 0.0, row.pointId + " matched pure-water CO2 reservoir");
+      assertEquals(result.co2FeedMoles, constrained.co2FeedMoles, 0.0,
+          row.pointId + " matched constrained-root CO2 reservoir");
+      assertEquals(result.co2FeedMoles, rounded.co2FeedMoles, 0.0,
+          row.pointId + " matched rounded-recipe CO2 reservoir");
+      assertTrue(constrained.molecularLogFugacityResidual < 1.0e-8,
+          row.pointId + " constrained molecular fugacity closure");
+      assertTrue(pureWater.componentBalanceResidualMol <= 1.0e-10,
+          row.pointId + " matched pure-water component balance");
+      assertTrue(pureWater.molecularLogFugacityResidual < 1.0e-8,
+          row.pointId + " matched pure-water molecular fugacity closure");
+      assertTrue(Math.abs(result.decompositionIdentityResidual(pureWater)) < 1.0e-12,
+          row.pointId + " dissolved-CO2 decomposition identity");
+      assertTrue(Math.abs(constrained.decompositionIdentityResidual(pureWater)) < 1.0e-12,
+          row.pointId + " constrained dissolved-CO2 decomposition identity");
+
+      return toCsv(row, exactRecipe, result, constrained, rounded, pureWater);
+    }
+    throw new AssertionError(row.pointId + " could not match all CO2 reservoirs after " + MAX_MATCH_ATTEMPTS
+        + " attempts; last required inventory was " + commonFeed + " mol");
+  }
+
+  /**
+   * Reuses a converged state if its actual inventory already matches the requested reservoir.
+   *
+   * @param previous result for this reference and solver, if available
+   * @param reference brine or pure-water state
+   * @param feed required CO2 inventory in mol
+   * @param constrained whether to use the constrained root solver
+   * @return converged state including the inventory actually used
+   */
+  private static Result calculateAtFeed(Result previous, Reference reference, double feed, boolean constrained) {
+    if (previous != null && previous.co2FeedMoles == feed) {
+      return previous;
+    }
+    return KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.calculate(reference, feed, constrained);
+  }
+
+  /**
    * Serializes one source row and its exact, numerical, composition and pure-water controls.
    *
    * @param row source state
@@ -130,11 +173,8 @@ class MixedBrineCO2SolubilityMousaviChapoyBurgass2024AssessmentTest {
    * @param pureWater matched no-salt result
    * @return one CSV row
    */
-  private static String toCsv(ReferenceRow row, PreparedBrine recipe,
-      KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Result result,
-      KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Result constrained,
-      KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Result rounded,
-      KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Result pureWater) {
+  private static String toCsv(ReferenceRow row, PreparedBrine recipe, Result result, Result constrained, Result rounded,
+      Result pureWater) {
     double modelMolecularFraction = result.molecularMolePercent / 100.0;
     double constrainedMolecularFraction = constrained.molecularMolePercent / 100.0;
     double roundedMolecularFraction = rounded.molecularMolePercent / 100.0;

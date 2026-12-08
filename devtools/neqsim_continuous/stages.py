@@ -573,7 +573,7 @@ def ledger(ctx, spec):
                 proposal["title"],
                 proposal.get("category", "operational"),
                 cycle=ctx.cycle_id,
-                **fields
+                **fields,
             )
     for key, item in items.items():
         if key in invalidated:

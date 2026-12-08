@@ -174,9 +174,7 @@ def step_build(check_only=False, skip=False):
         jar = existing_jars[0]
         mod_time = datetime.fromtimestamp(os.path.getmtime(jar))
         age_hours = (datetime.now() - mod_time).total_seconds() / 3600
-        _ok(
-            f"JAR already exists: {os.path.basename(jar)} ({age_hours:.0f}h old)"
-        )
+        _ok(f"JAR already exists: {os.path.basename(jar)} ({age_hours:.0f}h old)")
         if check_only or skip:
             return True
         if age_hours < 24:
@@ -302,9 +300,7 @@ def step_python_neqsim(check_only=False):
                 _ok("Local dev runtime available via devtools/neqsim_dev_setup.py")
                 return True
             if local_stderr.strip():
-                _info(
-                    f"Local dev runtime check output: {local_stderr.strip()[:200]}"
-                )
+                _info(f"Local dev runtime check output: {local_stderr.strip()[:200]}")
 
         _fail("Python neqsim package not installed.")
         print()

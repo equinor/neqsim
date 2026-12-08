@@ -33,7 +33,47 @@ _SUFFIXES = (
     "s",
 )
 # Words that carry no routing signal in this catalogue.
-STOPWORDS = frozenset(["a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "in", "into", "is", "it", "its", "of", "on", "or", "that", "the", "this", "to", "with", "neqsim", "use", "when", "using", "used", "task", "tasks", "agent", "agents", "skill", "skills", "model", "models", "results"])
+STOPWORDS = frozenset(
+    [
+        "a",
+        "an",
+        "and",
+        "are",
+        "as",
+        "at",
+        "be",
+        "by",
+        "for",
+        "from",
+        "in",
+        "into",
+        "is",
+        "it",
+        "its",
+        "of",
+        "on",
+        "or",
+        "that",
+        "the",
+        "this",
+        "to",
+        "with",
+        "neqsim",
+        "use",
+        "when",
+        "using",
+        "used",
+        "task",
+        "tasks",
+        "agent",
+        "agents",
+        "skill",
+        "skills",
+        "model",
+        "models",
+        "results",
+    ]
+)
 
 
 def stem(token: str) -> str:

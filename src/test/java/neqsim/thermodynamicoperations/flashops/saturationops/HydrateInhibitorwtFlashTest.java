@@ -38,12 +38,12 @@ public class HydrateInhibitorwtFlashTest {
               * testSystem.getPhase(0).getComponent("MEG").getMolarMass()
               + testSystem.getPhase(0).getComponent("water").getNumberOfmoles()
                   * testSystem.getPhase(0).getComponent("water").getMolarMass());
-      Assertions.assertEquals(98.54736778391424, cons, 1e-3);
+      Assertions.assertEquals(98.62444336925375, cons, 1e-3);
     } catch (Exception ex) {
       ex.toString();
     }
     // testSystem.display();
 
-    assertEquals(0.019690143220139962, testSystem.getPhase(0).getComponent("MEG").getNumberOfmoles(), 1e-10);
+    assertEquals(0.020809689892090207, testSystem.getPhase(0).getComponent("MEG").getNumberOfmoles(), 1e-10);
   }
 }

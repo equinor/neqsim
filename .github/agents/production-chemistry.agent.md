@@ -23,6 +23,8 @@ code and a defensible dose. Anchor every number on `neqsim.process.chemistry` an
 `neqsim.process.equipment.watertreatment`; never quote a vendor rule of thumb as if it were
 a calculation.
 
+For suspected mineral deposits across a flowsheet, use [@process-scale](process-scale.agent.md) to trace wet routes and compare matched operating cases. Bring the supported mineral and local brine chemistry back here for treatment selection.
+
 ## Commingled formation waters
 
 Run the `neqsim-produced-water-compatibility` workflow for commingled formation
@@ -84,6 +86,10 @@ every chemistry model exposes `getStandardsApplied()` for exactly this.
   injection-rate and lean/rich bookkeeping. State which one produced the quoted number.
 - **Oxygen dominates corrosion inhibition.** Above roughly 50 ppb the film-forming inhibitor
   is undermined; recommend scavenger or ingress elimination rather than a higher CI dose.
+- **Flocculants need bottle tests.** `neqsim.process.chemistry.flocculation` has no product
+  parameters. Fit `FlocculantResponseCalibrator` to bottle tests of the actual product and report
+  the calibration status; without tests, list them under `data_gaps` instead of assuming a curve.
+  For additive or polymer effects on asphaltene stability use `PCSAFTAsphalteneTitration`.
 - **Overdosing is modelled.** Demulsifier response turns over past the optimum, and triazine
   overdose forms amorphous dithiazine deposits. Never present "more chemical" as monotonically
   better.

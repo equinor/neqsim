@@ -192,9 +192,8 @@ public final class TwoFluidUnsplitIntegrator {
     boolean trackedForces = localSlugTracker != null && equations.isConservativeSlugForceIntegrationEnabled();
     // A material-wave donor can switch across zero velocity. Permit the existing bounded
     // nonlinear restart on this opt-in pressure-coupled route without changing source ownership.
-    boolean allowNewtonRestart =
-        trackedForces
-            || (pressureInterpolationEnabled && equations.isMaterialWaveRusanovEnabled());
+    boolean allowNewtonRestart = trackedForces
+        || (pressureInterpolationEnabled && equations.isMaterialWaveRusanovEnabled());
     TwoFluidUnsplitModelAdapter first = new TwoFluidUnsplitModelAdapter(equations, acceptedSections, spatialStep,
         densityModel);
     first.validatePreparedOperator();
@@ -249,9 +248,8 @@ public final class TwoFluidUnsplitIntegrator {
           logger.debug(
               "{} unsplit rejection: time={}, dt={}, reason={}, residual={}, row={}, tolerance={}, iterations={}, minimumNewtonStep={}{}",
               trackedForces ? "Tracked" : "Material-wave", time, dt, candidate.getTerminationReason(),
-              candidate.getMaximumScaledResidual(),
-              candidate.getMaximumScaledResidualIndex(), localTolerance, candidate.getIterations(),
-              candidate.getMinimumAcceptedStepLength(),
+              candidate.getMaximumScaledResidual(), candidate.getMaximumScaledResidualIndex(), localTolerance,
+              candidate.getIterations(), candidate.getMinimumAcceptedStepLength(),
               IntervalPreparationException.describeWorstCell(candidate, local));
         }
         double middle = time + 0.5 * dt;

@@ -641,9 +641,8 @@ public final class UnsplitTransientSolver implements Serializable {
       if (!accepted) {
         if (restart == null) {
           if (logger.isDebugEnabled()) {
-            logger.debug("Unsplit Newton line-search failure: {}",
-                describeLineSearchFailure(current.residual, jacobian, normalizedUpdate, lastRejectedStepLength,
-                    trial.residual));
+            logger.debug("Unsplit Newton line-search failure: {}", describeLineSearchFailure(current.residual, jacobian,
+                normalizedUpdate, lastRejectedStepLength, trial.residual));
           }
           terminationReason = TerminationReason.LINE_SEARCH_FAILED;
           break;
@@ -1731,22 +1730,22 @@ public final class UnsplitTransientSolver implements Serializable {
    */
   private static String variableName(int variable) {
     switch (variable) {
-      case 0:
-        return "gasMass";
-      case 1:
-        return "oilMass";
-      case 2:
-        return "waterMass";
-      case 3:
-        return "gasMomentum";
-      case 4:
-        return "oilMomentum";
-      case 5:
-        return "waterMomentum";
-      case 6:
-        return "pressure";
-      default:
-        return "unknown";
+    case 0:
+      return "gasMass";
+    case 1:
+      return "oilMass";
+    case 2:
+      return "waterMass";
+    case 3:
+      return "gasMomentum";
+    case 4:
+      return "oilMomentum";
+    case 5:
+      return "waterMomentum";
+    case 6:
+      return "pressure";
+    default:
+      return "unknown";
     }
   }
 

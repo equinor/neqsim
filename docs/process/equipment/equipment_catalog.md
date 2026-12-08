@@ -8,7 +8,7 @@ non-abstract class that implements `ProcessEquipmentInterface`, directly or thro
 base class. Helper classes, result records, strategies, enums, and interfaces are intentionally
 excluded from the equipment count.
 
-**Current source inventory:** 246 concrete equipment classes in 34 packages.
+**Current source inventory:** 247 concrete equipment classes in 34 packages.
 
 Regenerate this page after adding or removing equipment:
 
@@ -32,7 +32,7 @@ uv run --project devtools --locked devtools/generate_equipment_documentation_cat
 | `energy` | [Energy conversion equipment](energy_conversion)<br>Motors, generators, converters, utility sources, and network solvers | `CommittedEnergyGenerator`, `ElectricMotor`, `EnergyConverter`, `EnergyNetworkSolver`, `Gearbox`, `Generator`, `Inverter`, `LoadMappedEnergyConverter`, `PrimeMover`, `ThermalUtilityConsumer`, `ThermalUtilitySource`, `Transformer` |
 | `expander` | [Expanders](expanders)<br>Turboexpanders and coupled expander-compressor units | `Expander`, `ExpanderOld`, `MapTurboExpanderCompressor`, `TurboExpanderCompressor` |
 | `filter` | [Filters](filters)<br>Particulate, charcoal, and sulfur filters | `CharCoalFilter`, `Filter`, `SulfurFilter` |
-| `flare` | [Flares](flares)<br>Flare units and stacks | `Flare`, `FlareStack` |
+| `flare` | [Flares](flares)<br>Flare units and stacks | `Flare`, `FlareHeaderNetwork`, `FlareStack` |
 | `heatexchanger` | [Heat exchangers](heat_exchangers)<br>Heaters, coolers, exchangers, evaporators, and dryers | `AirCooler`, `Cooler`, `Dryer`, `FiredHeater`, `HeatExchanger`, `Heater`, `LNGHeatExchanger`, `MultiEffectEvaporator`, `MultiStreamHeatExchanger`, `MultiStreamHeatExchanger2`, `NeqHeater`, `ReBoiler`, `SteamHeater`, `WaterCooler` |
 | `lng` | [LNG cargo ageing](../lng-ageing)<br>LNG storage, ageing, boil-off, and transport scenarios | `LNGAgeingScenario` |
 | `manifold` | [Manifolds](manifolds)<br>Multi-inlet production and routing manifolds | `Manifold` |

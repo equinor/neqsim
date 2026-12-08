@@ -25,15 +25,25 @@ import neqsim.process.fielddevelopment.reservoir.VlpProvider;
  * @version 1.0
  */
 public final class VfpTableLookup implements VlpProvider {
+  /** Identifier of the VFP table. */
   private final int tableNumber;
+  /** Table datum depth. */
   private final double datumDepth;
+  /** Rate basis from the table header. */
   private final String rateType;
+  /** Water ratio basis from the table header. */
   private final String waterRatioType;
+  /** Gas ratio basis from the table header. */
   private final String gasRatioType;
+  /** Interpolation axes. */
   private final double[][] axes;
+  /** Tabulated bottom-hole pressures. */
   private final double[][][][][] bhp;
+  /** Whether to extrapolate outside the table axes. */
   private boolean extrapolate = true;
+  /** Number of lookups performed. */
   private long lookups = 0;
+  /** Number of lookups outside the axes. */
   private long outsideAxes = 0;
 
   /**

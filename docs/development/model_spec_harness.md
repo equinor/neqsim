@@ -59,7 +59,7 @@ group R/Q and applicable saturation pressure must be positive.
 NaN and infinity always fail a `VALUE` case.
 
 An unavailable saturation case asserts its declared cause (missing correlation, ion,
-or temperature above Tc), the availability query and the legacy NaN result. A NaN
+or temperature above Tc), the typed result status, the empty pressure optional, the availability query and the legacy NaN result. A NaN
 from an otherwise supported case is **not** converted into success. The bare UNIQUAC
 case requires `UnsupportedOperationException` with a UNIQUAC diagnostic. An unrelated
 exception or newly returned placeholder does not satisfy this contract.
@@ -260,8 +260,8 @@ consistency evidence; they do not expand this catalog's physical scope.
 
 ## Inventory-to-catalog gate
 
-`inventory.tsv` classifies 132 concrete types: 69 implementations
-of `SystemInterface`, 62 implementations of `PhaseInterface`, and the explicitly selected
+`inventory.tsv` classifies 131 concrete types: 69 implementations
+of `SystemInterface`, 61 implementations of `PhaseInterface`, and the explicitly selected
 `ComponentSrk` saturation-correlation entry point. All concrete subclasses in the two
 system/phase packages are discovered from compiled project classes, including nested
 classes. Abstract bases, interfaces, enums and helpers not implementing those interfaces
@@ -278,7 +278,7 @@ fails instead of reporting an empty inventory.
 | --- | --- |
 | `PARTIAL` (36 types) | The named adapter, properties and exact catalog cases/domains have evidence; every other property/domain remains unqualified |
 | `UNSUPPORTED` (1 type) | Bare UNIQUAC's declared constructor-rejection contract is tested; this does not label subclasses unsupported |
-| `DEBT` (95 types) | No numerical claim from this catalog; linked campaign issue and review condition are mandatory |
+| `DEBT` (94 types) | No numerical claim from this catalog; linked campaign issue and review condition are mandatory |
 
 Every fixture is bound exactly once to its concrete type. Property sets must agree with
 the referenced cases; unknown/stale types, changed kinds, missing cases and duplicate

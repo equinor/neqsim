@@ -18,11 +18,20 @@ import neqsim.thermo.system.SystemInterface;
  * @version 1.0
  */
 public final class BlockedOutletRelief {
+  /** Scenario name. */
   private String name = "Blocked outlet";
+  /** Maximum credible inflow in kg/s. */
   private double inflowRateKgPerS = Double.NaN;
+  /** Relieving pressure in bara. */
   private double reliefPressureBara = Double.NaN;
+  /** Relieving temperature in kelvin. */
   private double reliefTemperatureK = Double.NaN;
+  /** Inflow fluid used for relieving properties. */
   private SystemInterface fluid = null;
+
+  /** Creates a blocked-outlet relief calculator. */
+  public BlockedOutletRelief() {
+  }
 
   /**
    * Sets the scenario name.

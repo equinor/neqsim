@@ -626,8 +626,7 @@ public class AUSMPlusFluxCalculator implements Serializable {
       flux.massFlux = (0.5 * (FL_mass + FR_mass) - 0.5 * sMax * (UR_mass - UL_mass)) * area;
       flux.momentumFlux = (0.5 * (FL_mom + FR_mom) - 0.5 * sMax * (UR_mom - UL_mom)) * area;
       flux.energyFlux = (0.5 * (FL_ene + FR_ene) - 0.5 * sMax * (UR_ene - UL_ene)) * area;
-      flux.holdupFlux = 0.5 * (left.holdup * uLeft + right.holdup * uRight)
-          - 0.5 * sMax * (right.holdup - left.holdup);
+      flux.holdupFlux = 0.5 * (left.holdup * uLeft + right.holdup * uRight) - 0.5 * sMax * (right.holdup - left.holdup);
     }
     flux.interfaceHoldup = 0.5 * (left.holdup + right.holdup);
     if (flux.interfaceHoldup == 0.0) {

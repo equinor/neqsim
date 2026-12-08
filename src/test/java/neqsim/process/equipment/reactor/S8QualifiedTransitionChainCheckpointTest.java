@@ -91,8 +91,9 @@ class S8QualifiedTransitionChainCheckpointTest {
     assertThrows(IllegalArgumentException.class, () -> S8QualifiedTransitionChainCheckpoint.create(" ", 31L, chain));
     assertThrows(IllegalArgumentException.class, () -> S8QualifiedTransitionChainCheckpoint
         .create("checkpoint-transition-chain-checkpoint-transition-chain-checkpoint-A", -1L, chain));
-    assertThrows(IllegalArgumentException.class, () -> S8QualifiedTransitionChainCheckpoint
-        .create("checkpoint-transition-chain-checkpoint-transition-chain-checkpoint-A", 31L, null));
+    assertThrows(IllegalArgumentException.class, () -> S8QualifiedTransitionChainCheckpoint.create(
+        "checkpoint-transition-chain-checkpoint-transition-chain-checkpoint-A", 31L,
+        (S8ManifestTransitionChainTransitionLedgerTransitionChainCheckpointTransitionChainCheckpointTransitionChain.Result) null));
     assertThrows(IllegalArgumentException.class, () -> S8QualifiedTransitionChainCheckpoint
         .verify("checkpoint-transition-chain-checkpoint-transition-chain-checkpoint-A", 31L, chain, null));
     assertFalse(S8QualifiedTransitionChainCheckpoint

@@ -313,10 +313,10 @@ public class TwoFluidConservationEquations implements Serializable {
         inletBoundaryState.getGasSoundSpeed(), 0.0, inletCell.getGasDensity(), inletCell.getGasSoundSpeed(),
         inletCell.getGasVelocity(), inletBoundaryState.getPressure() - inletCell.getPressure()));
     double oilVelocity = acousticBoundaryVelocity(inletBoundaryState.getOilDensity(),
-        inletBoundaryState.getLiquidSoundSpeed(), 0.0, inletCell.getOilDensity(), inletCell.getLiquidSoundSpeed(),
+        inletBoundaryState.getOilSoundSpeed(), 0.0, inletCell.getOilDensity(), inletCell.getOilSoundSpeed(),
         inletCell.getOilVelocity(), inletBoundaryState.getPressure() - inletCell.getPressure());
     double waterVelocity = acousticBoundaryVelocity(inletBoundaryState.getWaterDensity(),
-        inletBoundaryState.getLiquidSoundSpeed(), 0.0, inletCell.getWaterDensity(), inletCell.getLiquidSoundSpeed(),
+        inletBoundaryState.getWaterSoundSpeed(), 0.0, inletCell.getWaterDensity(), inletCell.getWaterSoundSpeed(),
         inletCell.getWaterVelocity(), inletBoundaryState.getPressure() - inletCell.getPressure());
     face.setOilVelocity(oilVelocity);
     face.setWaterVelocity(waterVelocity);
@@ -2004,10 +2004,8 @@ public class TwoFluidConservationEquations implements Serializable {
       }
     }
 
-    double[][] pressureCouplingRates =
-        momentumForceDiagnosticsEnabled ? new double[nCells][9] : new double[0][9];
-    double[][] previousMomentumRates =
-        momentumForceDiagnosticsEnabled ? snapshotMomentumRates(dUdt) : new double[0][3];
+    double[][] pressureCouplingRates = momentumForceDiagnosticsEnabled ? new double[nCells][9] : new double[0][9];
+    double[][] previousMomentumRates = momentumForceDiagnosticsEnabled ? snapshotMomentumRates(dUdt) : new double[0][3];
     applyInterfacialPressure(sections, dUdt, !separatePressure);
     if (momentumForceDiagnosticsEnabled) {
       captureMomentumRateContribution(dUdt, previousMomentumRates, pressureCouplingRates, 0);
@@ -2060,8 +2058,8 @@ public class TwoFluidConservationEquations implements Serializable {
    * @param contributions destination with three columns per operator
    * @param columnOffset first destination column for this operator
    */
-  private static void captureMomentumRateContribution(double[][] rates, double[][] previous,
-      double[][] contributions, int columnOffset) {
+  private static void captureMomentumRateContribution(double[][] rates, double[][] previous, double[][] contributions,
+      int columnOffset) {
     for (int cell = 0; cell < rates.length; cell++) {
       for (int phase = 0; phase < 3; phase++) {
         double current = rates[cell][IDX_GAS_MOMENTUM + phase];
@@ -2116,9 +2114,9 @@ public class TwoFluidConservationEquations implements Serializable {
       double[][] rates = calcRHS(sections, dx);
       return new TransactionalEvaluation(rates, lastMassBalanceRate, lastPhaseMassFaceFluxes, lastEnergyFaceFluxes,
           lastBoundaryPhaseMomentumFluxes, lastBoundaryPhasePressureForces, lastDirectionalPhaseFaceFluxes,
-          lastPhaseMassSourcesPerLength, lastMomentumSourceForcesPerLength,
-          lastPressureCouplingMomentumRatesPerLength, interfacePressure, gasFacePressureComponents,
-          getLastStratifiedHydrostaticPressureForces(), outletBackflowClamped);
+          lastPhaseMassSourcesPerLength, lastMomentumSourceForcesPerLength, lastPressureCouplingMomentumRatesPerLength,
+          interfacePressure, gasFacePressureComponents, getLastStratifiedHydrostaticPressureForces(),
+          outletBackflowClamped);
     } finally {
       saved.restore();
     }
@@ -2199,8 +2197,7 @@ public class TwoFluidConservationEquations implements Serializable {
       return new TransactionalEvaluation(corrected, massBalanceRate, phaseMassFaceFluxes, energyFaceFluxes,
           boundaryPhaseMomentumFluxes, boundaryPhasePressureForces, directionalPhaseFaceFluxes,
           phaseMassSourcesPerLength, momentumSourceForcesPerLength, pressureCouplingMomentumRatesPerLength,
-          interfacePressures, gasFacePressureComponents, stratifiedHydrostaticPressureForces,
-          outletBackflowClamped);
+          interfacePressures, gasFacePressureComponents, stratifiedHydrostaticPressureForces, outletBackflowClamped);
     }
 
     /** @return immutable external boundary and domain source rates in kg/s */
@@ -2333,8 +2330,7 @@ public class TwoFluidConservationEquations implements Serializable {
     private final DirectionalPhaseFaceFlux[][] savedDirectionalFaces = copyMatrixArray(lastDirectionalPhaseFaceFluxes);
     private final double[][] savedSources = copyMatrixArray(lastPhaseMassSourcesPerLength);
     private final double[][] savedForces = copyMatrixArray(lastMomentumSourceForcesPerLength);
-    private final double[][] savedPressureCouplingRates =
-        copyMatrixArray(lastPressureCouplingMomentumRatesPerLength);
+    private final double[][] savedPressureCouplingRates = copyMatrixArray(lastPressureCouplingMomentumRatesPerLength);
 
     private void restore() {
       interfaceGasHoldup = savedGasHoldup;
@@ -4620,7 +4616,8 @@ public class TwoFluidConservationEquations implements Serializable {
       int momentum = TwoFluidConservationEquations.IDX_GAS_MOMENTUM + phase;
       double previousImpedance = 0.0;
       for (int cell = 0; cell < count; cell++) {
-        double sound = phase == 0 ? cells[cell].getGasSoundSpeed() : cells[cell].getLiquidSoundSpeed();
+        double sound = phase == 0 ? cells[cell].getGasSoundSpeed()
+            : phase == 1 ? cells[cell].getOilSoundSpeed() : cells[cell].getWaterSoundSpeed();
         double impedance = state[cell][phase] > 0.0 ? state[cell][phase] * sound : 0.0;
         if (!Double.isFinite(impedance) || state[cell][phase] > 0.0 && impedance <= 0.0) {
           throw new IllegalStateException(
@@ -4655,7 +4652,8 @@ public class TwoFluidConservationEquations implements Serializable {
     double velocity = water ? sec.getWaterVelocity() : sec.getOilVelocity();
     double mass = water ? sec.getWaterMassPerLength() : sec.getOilMassPerLength();
     double holdup = density > 0.0 && sec.getArea() > 0.0 ? mass / (density * sec.getArea()) : 0.0;
-    return new PhaseState(density, velocity, sec.getPressure(), sec.getLiquidSoundSpeed(),
+    return new PhaseState(density, velocity, sec.getPressure(),
+        water ? sec.getWaterSoundSpeed() : sec.getOilSoundSpeed(),
         (water ? sec.getWaterEnthalpy() : sec.getOilEnthalpy()) + 0.5 * velocity * velocity, holdup);
   }
 
@@ -4676,8 +4674,7 @@ public class TwoFluidConservationEquations implements Serializable {
     state.density = rhoO;
     state.velocity = sec.getOilVelocity();
     state.pressure = sec.getPressure();
-    // Use liquid sound speed for oil (simplified)
-    state.soundSpeed = sec.getLiquidSoundSpeed();
+    state.soundSpeed = sec.getOilSoundSpeed();
     state.enthalpy = sec.getLiquidEnthalpy() * sec.getOilFractionInLiquid();
     // Use true holdup from conservative variables for mass-consistent flux
     double A = sec.getArea();
@@ -4707,8 +4704,7 @@ public class TwoFluidConservationEquations implements Serializable {
     state.density = rhoW;
     state.velocity = sec.getWaterVelocity();
     state.pressure = sec.getPressure();
-    // Use liquid sound speed for water (simplified)
-    state.soundSpeed = sec.getLiquidSoundSpeed();
+    state.soundSpeed = sec.getWaterSoundSpeed();
     state.enthalpy = sec.getLiquidEnthalpy() * sec.getWaterCut();
     // Use true holdup from conservative variables for mass-consistent flux
     double A = sec.getArea();

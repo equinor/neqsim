@@ -228,7 +228,8 @@ class UMRPRUPhaseEnvelopeRegressionTest {
     assertTrue(Arrays.stream(envelope.get("cricondenbar")).allMatch(Double::isNaN));
     assertTrue(Arrays.stream(envelope.get("cricondentherm")).allMatch(Double::isNaN));
     for (String branch : new String[] {"dew", "bub"}) {
-      assertTrue(Arrays.stream(envelope.get(branch + "P")).filter(Double::isFinite).count() > 10);
+      // A branch from 1 to 20 bara takes fewer than ten points now that the step doubles after an easy point.
+      assertTrue(Arrays.stream(envelope.get(branch + "P")).filter(Double::isFinite).count() > 5);
       assertTrue(Arrays.stream(envelope.get(branch + "P")).filter(Double::isFinite)
           .allMatch(pressure -> pressure > 0.0 && pressure <= 20.0));
     }

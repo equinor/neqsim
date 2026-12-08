@@ -209,7 +209,7 @@ save_result({"power_kW": final_power, "temperature_C": final_temp})
 | `NEQSIM_JOB_ARGS` | JSON string with job arguments |
 | `NEQSIM_OUTPUT_DIR` | Directory for result files |
 | `NEQSIM_CHECKPOINT_PATH` | Path for checkpoint file |
-| `NEQSIM_MODE` | `"devtools"` or `"pip"` |
+| `NEQSIM_MODE` | `"devtools"` (checkout `target/classes`) or `"packaged"` (no checkout, e.g. plugin install: the `neqsim` pip package JAR) |
 | `NEQSIM_PROJECT_ROOT` | NeqSim project root (devtools mode only) |
 
 ## Task Progress (Context Survival)
@@ -281,8 +281,17 @@ bridge = AgentBridge(
 
 ## Output Structure
 
+`AgentBridge` writes job output to `<task_dir>/runner_output/` and its queue to
+`<task_dir>/runner.db`. Jobs submitted without a task (`submit_job`, the
+`python -m neqsim_runner` CLI) use the task root that `neqsim new-task` uses
+(`neqsim --show-task-root`, by default `<user-home>/neqsim-agentic-ai/tasks`):
+`<task root>/neqsim_runner.db` and `<task root>/runner_output/`. A
+`neqsim_runner.db` that already exists in a legacy location
+(`<checkout>/task_solve/`, `<user-home>/neqsim_tasks/` or the current folder) is
+reused so that queued jobs stay visible. `--db` and `--output` override both.
+
 ```
-task_solve/runner_output/
+<task_dir or task root>/runner_output/
   job-abc123/
     _job_spec.json            # Job definition
     _worker_bootstrap.py      # Bootstrap entry point (or _notebook_executor.py)

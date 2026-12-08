@@ -428,6 +428,105 @@ writer.close()
 - **Renamed operations**: if UniSim creates an operation under a default name (`K-100`), the writer warns with the real name.
 - **Solve status**: after the solve, variables UniSim flags as inconsistent are listed in `get_build_report()`.
 
+### Pressure-driven liquid hydraulics
+
+The writer accepts explicit hydraulic specifications in process JSON. They
+belong under the equipment's `properties.hydraulics`. A hydraulic specification
+supplies the pressure-flow relation, so the writer omits a second outlet-pressure
+specification on that unit. For a source model that exports only outlet pressure,
+attach the vendor curves and geometry before conversion.
+
+| Equipment | Hydraulic inputs |
+| --- | --- |
+| `Pump` | `curves`, optional operating `speed_rpm`. Each curve contains its reference `speed_rpm`, strictly increasing `flow_m3h`, and `head_m`; `efficiency_percent` is optional but given for all curves or none. An operating speed needs at least two curves. The writer unspecifies the outlet pressure and, with efficiency curves, the efficiency. |
+| `ThrottlingValve` | Full US `cv` and `opening_percent`. Optional `table` contains (opening %, capacity %) pairs from 0 to 100 % opening with non-decreasing capacity; it becomes a UniSim user table. The outlet pressure follows from Cv and flow. |
+| `AdiabaticPipe` | `rows`, each with `length_m`, signed `elevation_change_m` (at most the length), `diameter_m`, `roughness_m`, and optional `equivalent_length_m` for its fittings, e.g. Crane (L/D) times diameter. `adiabatic` (default true) gives the pipe a zero-duty energy stream. |
+
+The R510 COM patterns were measured on a licensed installation on
+5 December 2026 and are built into `devtools/unisim_hydraulics.py`:
+
+- Pump curves and the valve user table are written into the operation XML
+  (`ProvideXMLForOperation`/`ApplyXMLForOperation`, flag 8) and read back,
+  because a new pump has no curve, a missing table row refuses BackDoor writes,
+  and `ApplyXMLForOperation` returns False even on success.
+- "Use Curves" (`:Boolean.509`) is set before the operating speed
+  (`:Frequency.500`); UniSim refuses the speed otherwise and leaves a
+  single-curve pump with a speed unsolved.
+- The valve uses `:ExtraData.501` (full Cv), `:Percent.500` (opening),
+  `:Selection.500 = 3` (user table) and `:Selection.410 = 1` (steady pressure
+  drop from Cv).
+- A pipe segment without an energy stream stays unsolved. UniSim R510 has no
+  COM route to its fitting types, and the equivalent length of a pipe row does
+  not change its pressure drop, so fittings are added to the row length while
+  the elevation change stays unchanged.
+
+For another release, compare these names with
+`python -m unisim_names unisimdesign.tlb Support names.json`, which indexes the
+installed type library and datasheets without starting UniSim. The type library
+requires Windows pywin32. Keep generated vendor metadata local. The monikers of
+the valve can be overridden with `cv_moniker` and `opening_moniker`.
+
+List hydraulic controls after the streams and operations they reference.
+A `SpreadsheetBlock` accepts a `properties.cells` array. Each cell has a
+zero-based `column` and `row` and either a numerical `value` or a
+`formula` beginning with `=`, or an `import` variable reference. Formulas use
+displayed units (kPa for pressure in the default SI set). A formula cell
+can export to a variable without a specification using an `export` reference;
+an export onto a specified or calculated variable stops the solver with an
+inconsistency. The links use the R510 `ImportedVariable` and `ExportedVariable`
+members unless `import_member` or `export_member` names another. An `Adjuster`
+takes the COM references `adjusted` and `target` and a `targetValue`, either a
+number or `[value, unit]`. A target can be a spreadsheet cell; the writer uses
+its `CellVariable`, because R510 rejects the cell object itself. A reference selects a
+`stream` or `operation`, and a typed `member` or an operation-relative
+`moniker`. A sheet cell reference uses `operation` and `cell: [column,row]`.
+
+For several coupled conditions, put `hydraulicBalance` alongside `process`.
+Its `flows` array gives stream variable references with the initial flow
+and unit. Its `pressures` array contains one `left` and `right` variable
+reference pair and pressure `unit` per flow. For example, a branch flow entry
+can be `{"stream": "Tank feed", "member": "MassFlow", "unit": "kg/h", "initial": 36000}`.
+The outer Python solver holds UniSim while it changes the flows, solves the
+case, then measures each pressure difference in the specified unit. Use a
+common pressure unit for all pairs. Its optional `options.tolerance` is the
+allowed maximum absolute residual in that unit. Install the
+`unisim-hydraulics` extra for the outer solver. Avoid simultaneously specifying
+the same flows with native Adjusts. Multi-branch cases may need the outer
+solve again after their lineup changes. PFD icon placement in invisible sessions
+is outside this workflow.
+
+To retain a template EOS, specify `template_path` and
+`preserve_template_basis=True`, or pass `--template` and
+`--preserve-template-basis`. This empties the copied flowsheet and preserves
+its single fluid package, pseudocomponents and component order. Every requested
+feed component must exist in that package.
+
+Before a live run, `session.check_licence()` saves and reopens a blank probe
+and observes the owned process for 20 seconds (configurable). A confirmed
+application licence dialog raises `UniSimLicenceError`; unrelated COM open
+errors propagate. `open_work_file(path)` opens a builder-owned result directly.
+Use `with session.hold(case)` for batch edits and `session.wait_idle(case, seconds)`
+when waiting on an existing solve. Both operations have a wall-clock limit.
+Offline tests cover method dispatch, units, branch balancing and licence state.
+Qualify each release's COM bindings by saving, reopening and comparing measured
+branch pressures and flows on a licensed installation. The opt-in
+`test_live_r510_hydraulic_save_reopen` in `devtools/tests/test_unisim_session.py`
+uses `NEQSIM_UNISIM_HYDRAULIC_FIXTURE`, a local JSON containing the
+writer `model`, optional relative `template` path, and an `expected` list.
+Each expected stream measurement supplies `stream`, COM `member`, `unit`,
+independent reference `value` and absolute tolerance `atol`.
+
+R510 qualification (5 December 2026, blank case, water at 100 t/h and 2 bara,
+SRK): a pump with 1450 and 1200 rpm curves at 1450 rpm, a Cv 200 valve with a
+user table at 50 % opening, and a three-row pipe (100/209/50 m, +10/−5/0 m,
+0.15/0.15/0.10 m) were built from NeqSim JSON, saved, reopened and solved. The
+outlet pressures were 11.4716, 6.1795 and 4.6899 bara against 11.4574, 6.1649
+and 4.6808 bara from hand calculations (curve interpolation, the Cv equation,
+Darcy–Weisbach with Colebrook, UniSim density and viscosity). The valve
+pressure drop agrees within 0.001 bar; the pipe friction is 0.4 % above
+Colebrook. `newton_flows` met a pipe-outlet pressure within 2e-6 bar, and an
+Adjust on a spreadsheet-cell target converged.
+
 ### Reverse Mapping Tables
 
 The writer uses reverse mappings to translate NeqSim names back to UniSim:
@@ -960,5 +1059,5 @@ if not result.isError():
 | `devtools/unisim_writer.py` | Reverse direction: `UniSimWriter` — NeqSim JSON to `.usc` |
 | `devtools/unisim_session.py` | Shared COM session for reader, writer and add-on scripts: own UniSim process, pop-up watchdog, time limits, work on a copy, solve status |
 | `devtools/explore_unisim_com.py` | Diagnostic tool: dump COM object model from any `.usc` file |
-| `devtools/test_unisim_outputs.py` | Pure-Python regression tests for output modes, E300 fluid export, operation handler strategy, and mapping summaries (no COM needed) |
+| `devtools/tests/test_unisim_outputs.py` | Pure-Python regression tests for output modes, E300 fluid export, operation handler strategy, and mapping summaries (no COM needed) |
 | `examples/notebooks/unisim_to_neqsim_conversion.ipynb` | Example notebook with test cases |

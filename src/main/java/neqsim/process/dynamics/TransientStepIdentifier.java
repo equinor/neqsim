@@ -22,8 +22,10 @@ import java.util.UUID;
  * @version 1.0
  */
 public final class TransientStepIdentifier {
+  /** Namespace for deterministic step identifiers. */
   private static final String NAMESPACE = "neqsim-transient-step-v1";
 
+  /** Prevents instantiation of this identifier utility. */
   private TransientStepIdentifier() {
   }
 
@@ -96,17 +98,36 @@ public final class TransientStepIdentifier {
     return nameUuid("adaptive-physical", parentIdentifier.toString() + ":" + attemptIndex, substepIndex);
   }
 
+  /**
+   * Builds a deterministic identifier from its namespace and components.
+   *
+   * @param kind identifier category
+   * @param scope run or parent identity
+   * @param index step or evaluation index
+   * @return name-based UUID
+   */
   private static UUID nameUuid(String kind, String scope, long index) {
     String value = NAMESPACE + ":" + kind.length() + ":" + kind + ":" + scope.length() + ":" + scope + ":" + index;
     return UUID.nameUUIDFromBytes(value.getBytes(StandardCharsets.UTF_8));
   }
 
+  /**
+   * Requires a nonblank scope.
+   *
+   * @param scope run or scenario identity
+   */
   private static void validateScope(String scope) {
     if (scope == null || scope.trim().isEmpty()) {
       throw new IllegalArgumentException("scope must not be null or empty");
     }
   }
 
+  /**
+   * Requires a nonnegative index.
+   *
+   * @param name index name for diagnostics
+   * @param index index to check
+   */
   private static void validateIndex(String name, long index) {
     if (index < 0L) {
       throw new IllegalArgumentException(name + " must be >= 0: " + index);

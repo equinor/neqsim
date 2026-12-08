@@ -40,7 +40,9 @@ release; do not assume that source-checkout scripts are installed toolkit module
    `neqsim-thermodynamic-initialization` before selecting narrower initialization.
 5. Report the phase, model, unit and validity range with each result. Distinguish
    dynamic viscosity (Pa s), kinematic viscosity (m²/s), conductivity (W/(m K)),
-   diffusion (m²/s), density (kg/m³) and interfacial tension (N/m).
+   diffusion (m²/s), density (kg/m³) and interfacial tension (N/m). For liquid Reynolds numbers,
+   use the phase physical-property density (including any selected volume correction)
+   when converting dynamic to kinematic viscosity.
 6. Distinguish Maxwell-Stefan binary coefficients from Fick and effective
    coefficients. Follow the guide's required effective-coefficient calculation
    step and component indexing; they are not interchangeable diffusivities.

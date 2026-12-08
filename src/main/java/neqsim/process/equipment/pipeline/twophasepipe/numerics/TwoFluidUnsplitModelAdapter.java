@@ -373,9 +373,8 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
     for (int face = Math.max(0, cell - 1); face <= cell && face < faces.length; face++) {
       DirectionalPhaseFaceFlux gas = faces[face][0];
       if (gas != null) {
-        details.append(", gasFace[").append(face).append("]: forwardMass=")
-            .append(gas.getForwardMassFlowKgPerSecond()).append(", reverseMass=")
-            .append(gas.getReverseMassFlowKgPerSecond()).append(", advectiveMomentum=")
+        details.append(", gasFace[").append(face).append("]: forwardMass=").append(gas.getForwardMassFlowKgPerSecond())
+            .append(", reverseMass=").append(gas.getReverseMassFlowKgPerSecond()).append(", advectiveMomentum=")
             .append(gas.getAdvectiveMomentumN()).append(", pressureTraction=").append(gas.getPressureTractionN());
       }
     }
@@ -384,8 +383,7 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
     DirectionalPhaseFaceFlux leftGas = cell > 0 && cell - 1 < faces.length ? faces[cell - 1][0] : null;
     DirectionalPhaseFaceFlux rightGas = cell < faces.length ? faces[cell][0] : null;
     boolean hasLeft = cell == 0 ? boundaryMomentum.length > 0 && boundaryPressure.length > 0 : leftGas != null;
-    boolean hasRight = cell == trial.length - 1
-        ? boundaryMomentum.length > 1 && boundaryPressure.length > 1
+    boolean hasRight = cell == trial.length - 1 ? boundaryMomentum.length > 1 && boundaryPressure.length > 1
         : rightGas != null;
     if (hasLeft && hasRight) {
       double leftAdvective = cell == 0 ? boundaryMomentum[0][0] - boundaryPressure[0][0]
@@ -411,27 +409,23 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
       double[][] pressureCouplingRates = transport.getPressureCouplingMomentumRatesPerLength();
       if (cell < pressureCouplingRates.length && pressureCouplingRates[cell].length >= 9) {
         details.append(", gasInterfacialPressureRate=").append(pressureCouplingRates[cell][0])
-            .append(", gasVirtualMassRate=").append(pressureCouplingRates[cell][3])
-            .append(", gasSteadyCorrectionRate=").append(pressureCouplingRates[cell][6]);
+            .append(", gasVirtualMassRate=").append(pressureCouplingRates[cell][3]).append(", gasSteadyCorrectionRate=")
+            .append(pressureCouplingRates[cell][6]);
       }
       double[] interfacePressures = transport.getInterfacePressures();
       if (cell > 0 && cell < interfacePressures.length) {
-        double gasPressureGradientCoefficient =
-            -section.getGasHoldup() * section.getArea() / section.getLength();
+        double gasPressureGradientCoefficient = -section.getGasHoldup() * section.getArea() / section.getLength();
         double gasPressureStencil = interfacePressures[cell] - interfacePressures[cell - 1];
-        details.append(", gasPressureLeftFace=").append(interfacePressures[cell - 1])
-            .append(", gasPressureRightFace=").append(interfacePressures[cell])
-            .append(", gasPressureStencil=").append(gasPressureStencil)
+        details.append(", gasPressureLeftFace=").append(interfacePressures[cell - 1]).append(", gasPressureRightFace=")
+            .append(interfacePressures[cell]).append(", gasPressureStencil=").append(gasPressureStencil)
             .append(", gasPressureGradientCoefficient=").append(gasPressureGradientCoefficient)
-            .append(", gasPressureGradientReconstruction=")
-            .append(gasPressureGradientCoefficient * gasPressureStencil);
+            .append(", gasPressureGradientReconstruction=").append(gasPressureGradientCoefficient * gasPressureStencil);
         double[][] pressureComponents = transport.getGasFacePressureComponents();
         if (cell < pressureComponents.length && pressureComponents[cell - 1].length >= 4
             && pressureComponents[cell].length >= 4) {
           details.append(", gasBasePressureLeftFace=").append(pressureComponents[cell - 1][0])
               .append(", gasBasePressureRightFace=").append(pressureComponents[cell][0])
-              .append(", gasBasePressureStencil=")
-              .append(pressureComponents[cell][0] - pressureComponents[cell - 1][0])
+              .append(", gasBasePressureStencil=").append(pressureComponents[cell][0] - pressureComponents[cell - 1][0])
               .append(", gasHydrostaticCorrectionLeftFace=").append(pressureComponents[cell - 1][1])
               .append(", gasHydrostaticCorrectionRightFace=").append(pressureComponents[cell][1])
               .append(", gasHydrostaticCorrectionStencil=")

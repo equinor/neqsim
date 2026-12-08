@@ -481,7 +481,7 @@ public class ThrottlingValve extends TwoPortEquipment
     ThermodynamicOperations thermoOps = new ThermodynamicOperations(thermoSystem);
     if (isIsoThermal() || Math.abs(thermoSystem.getPressure("bara") - inletPressure) < 1e-6
         || thermoSystem.getTotalNumberOfMoles() < 1e-12 || thermoSystem.getPressure("bara") == 0) {
-      thermoOps.TPflash();
+      thermoOps.TPflashForModel();
     } else {
       runPHflashWithNaNRetry(thermoOps, enthalpy);
     }
@@ -623,7 +623,7 @@ public class ThrottlingValve extends TwoPortEquipment
 
       ThermodynamicOperations thermoOps = new ThermodynamicOperations(thermoSystem);
       if (isIsoThermal()) {
-        thermoOps.TPflash();
+        thermoOps.TPflashForModel();
       } else {
         runPHflashWithNaNRetry(thermoOps, enthalpy);
       }

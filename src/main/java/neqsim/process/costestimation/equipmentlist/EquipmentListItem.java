@@ -87,6 +87,8 @@ public class EquipmentListItem implements java.io.Serializable {
   }
 
   String tag = "";
+  String tagSource = "";
+  String typeCode = "";
   String name = "";
   String service = "";
   String area = "";
@@ -158,6 +160,27 @@ public class EquipmentListItem implements java.io.Serializable {
    */
   public String getTag() {
     return tag;
+  }
+
+  /**
+   * Returns where the tag came from.
+   *
+   * @return "user" (set with {@link EquipmentList#setTag}), "unit name" (a plant tag found in the NeqSim unit name) or
+   * "generated"
+   */
+  public String getTagSource() {
+    return tagSource;
+  }
+
+  /**
+   * Returns the NORSOK Z-DP-002 style equipment type code, for example VA (separator), VG (scrubber), HA (shell and
+   * tube), HB (plate), HC (air cooled), KA (centrifugal compressor) or PA (centrifugal pump). When the tag is a plant
+   * tag the code is taken from the tag.
+   *
+   * @return type code, empty for valves
+   */
+  public String getTypeCode() {
+    return typeCode;
   }
 
   /**
@@ -665,6 +688,8 @@ public class EquipmentListItem implements java.io.Serializable {
   public Map<String, Object> toMap() {
     Map<String, Object> map = new LinkedHashMap<String, Object>();
     map.put("tag", tag);
+    map.put("tagSource", tagSource);
+    map.put("typeCode", typeCode);
     map.put("service", service);
     map.put("neqsimName", name);
     map.put("neqsimClass", neqsimClass);

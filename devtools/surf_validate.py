@@ -13,7 +13,8 @@ BAD_TOKENS = re.compile(
     r"(?<![A-Za-z0-9_])(nan|NaN|-?inf|None)(?![A-Za-z0-9_])|\[\[|\]\]"
 )
 CONFORMITY = re.compile(
-    r"complied|conforms|conformity (achieved|demonstrated)|compliant with", re.IGNORECASE
+    r"complied|conforms|conformity (achieved|demonstrated)|compliant with",
+    re.IGNORECASE,
 )
 REQUIRED_HEADINGS = [
     "1 Executive summary",
@@ -94,7 +95,9 @@ def check_data(ds):
                 for eid, e in rec[dom]["edges"].items():
                     st = e.get("model_status") or ""
                     if re.search(
-                        r"fail|fallback|stale|not_converged|unconverged", st, re.IGNORECASE
+                        r"fail|fallback|stale|not_converged|unconverged",
+                        st,
+                        re.IGNORECASE,
                     ):
                         bad_status.append(
                             (cid, "%s/%s/%s: %s" % (cid, case, eid, st[:50]))

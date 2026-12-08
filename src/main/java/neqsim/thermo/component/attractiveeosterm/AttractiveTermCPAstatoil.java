@@ -12,6 +12,7 @@ public class AttractiveTermCPAstatoil extends AttractiveTermSrk {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Legacy original alpha parameter; currently initialized to zero. */
   double orgpar = 0.0;
 
   /**

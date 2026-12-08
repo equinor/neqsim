@@ -52,10 +52,14 @@ import neqsim.process.processmodel.ProcessSystem;
  * @version 1.0
  */
 public class ProcessRewardFunction implements Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1000L;
 
+  /** Process evaluated by the reward components. */
   private final ProcessSystem process;
+  /** Weighted components of the reward. */
   private final List<RewardComponent> components;
+  /** Weighted component values from the last calculation. */
   private Map<String, Double> lastBreakdown;
 
   /**
@@ -428,6 +432,7 @@ public class ProcessRewardFunction implements Serializable {
    * Abstract base class for reward components.
    */
   private abstract static class RewardComponent implements Serializable {
+    /** Serialization version. */
     private static final long serialVersionUID = 1000L;
 
     /** Component name. */

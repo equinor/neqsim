@@ -8,8 +8,11 @@ import java.util.Map;
 import java.util.UUID;
 import neqsim.process.equipment.ProcessEquipmentBaseClass;
 import neqsim.process.equipment.ProcessEquipmentInterface;
+import neqsim.process.equipment.capacity.CapacityConstraint;
 import neqsim.process.equipment.network.FieldWellNetworkCoupler.CouplingResult;
+import neqsim.process.equipment.network.FieldWellNetworkCoupler.WellBinding;
 import neqsim.process.equipment.network.FieldWellNetworkCoupler.WellResult;
+import neqsim.process.equipment.reservoir.WellFlow;
 import neqsim.process.equipment.stream.StreamInterface;
 
 /**
@@ -35,6 +38,12 @@ public final class FieldWellNetworkProcessUnit extends ProcessEquipmentBaseClass
 
   /** Route-configuration selectors over existing canonical network edges. */
   private final Map<String, RouteConfigurationSelector> routeSelectors = new LinkedHashMap<String, RouteConfigurationSelector>();
+
+  /** Whether bound WellFlow constraints are projected through this process-system adapter. */
+  private volatile boolean boundWellCapacityConstraintsEnabled = false;
+
+  /** Process-unit constraint names managed by the bound-well projection. */
+  private final List<String> boundWellCapacityConstraintNames = new ArrayList<String>();
 
   /**
    * Immutable named line-up of available edges in one canonical field network.
@@ -162,6 +171,45 @@ public final class FieldWellNetworkProcessUnit extends ProcessEquipmentBaseClass
   }
 
   /**
+   * Expose enabled constraints from bound {@link WellFlow} equipment through this process-system unit.
+   *
+   * <p>
+   * The projection uses the canonical well-node identity as a prefix and delegates every live value to the existing
+   * well constraint. It creates no new physical limit and does not change the field topology, hydraulics or coupling
+   * acceptance. Injection wells therefore expose the same per-zone fracture-BHP limits that already fail closed in the
+   * coupler, while production wells may expose their configured drawdown and minimum-BHP limits. Constraint source,
+   * confidence, validity and operating-limit metadata are copied from the owning well at each run.
+   * </p>
+   *
+   * <p>
+   * This method enables each bound WellFlow's own constraints. Configure their evidence metadata before running the
+   * surrounding process model. Bound {@link neqsim.process.equipment.reservoir.WellSystem} objects are not altered.
+   * Configure this projection before execution; enabling it concurrently with a run is not supported.
+   * </p>
+   *
+   * @return this process unit for chaining
+   */
+  public FieldWellNetworkProcessUnit useBoundWellCapacityConstraints() {
+    boundWellCapacityConstraintsEnabled = true;
+    for (WellBinding binding : coupler.getBindings()) {
+      if (binding.getWellFlow() != null) {
+        binding.getWellFlow().useWellConstraints();
+      }
+    }
+    refreshBoundWellCapacityConstraints();
+    return this;
+  }
+
+  /**
+   * Report whether bound WellFlow constraints are projected through this unit.
+   *
+   * @return true when the projection is enabled
+   */
+  public boolean isBoundWellCapacityConstraintsEnabled() {
+    return boundWellCapacityConstraintsEnabled;
+  }
+
+  /**
    * Get the sole hydraulic network.
    *
    * @return canonical hydraulic graph used by the wrapped coupler
@@ -193,7 +241,8 @@ public final class FieldWellNetworkProcessUnit extends ProcessEquipmentBaseClass
   /** {@inheritDoc} */
   @Override
   public ProcessEquipmentInterface copy() {
-    FieldWellNetworkProcessUnit copy = new FieldWellNetworkProcessUnit(getName(), coupler.copy());
+    FieldWellNetworkCoupler copiedCoupler = coupler.copy();
+    FieldWellNetworkProcessUnit copy = new FieldWellNetworkProcessUnit(getName(), copiedCoupler);
     for (Map.Entry<String, RouteConfigurationSelector> entry : routeSelectors.entrySet()) {
       RouteConfigurationSelector selector = entry.getValue();
       if (selector.exclusiveSingleEdge) {
@@ -202,7 +251,38 @@ public final class FieldWellNetworkProcessUnit extends ProcessEquipmentBaseClass
         copy.registerRouteConfigurationSelector(entry.getKey(), selector.configurations, selector.provenance);
       }
     }
+    if (boundWellCapacityConstraintsEnabled) {
+      copy.useBoundWellCapacityConstraints();
+      copyBoundWellConstraintMetadata(copiedCoupler);
+      copy.refreshBoundWellCapacityConstraints();
+    }
     return copy;
+  }
+
+  /**
+   * Preserve configured well-constraint evidence metadata on an independent copied coupler.
+   *
+   * @param copiedCoupler copied runtime bindings that own independent WellFlow objects
+   */
+  private void copyBoundWellConstraintMetadata(FieldWellNetworkCoupler copiedCoupler) {
+    Map<String, WellBinding> copiedBindings = new LinkedHashMap<String, WellBinding>();
+    for (WellBinding binding : copiedCoupler.getBindings()) {
+      copiedBindings.put(binding.getNodeId(), binding);
+    }
+    for (WellBinding sourceBinding : coupler.getBindings()) {
+      WellBinding copiedBinding = copiedBindings.get(sourceBinding.getNodeId());
+      if (sourceBinding.getWellFlow() == null || copiedBinding == null || copiedBinding.getWellFlow() == null) {
+        continue;
+      }
+      WellFlow sourceWell = sourceBinding.getWellFlow();
+      WellFlow copiedWell = copiedBinding.getWellFlow().useWellConstraints();
+      for (Map.Entry<String, CapacityConstraint> entry : sourceWell.getCapacityConstraints().entrySet()) {
+        CapacityConstraint copiedConstraint = copiedWell.getCapacityConstraints().get(entry.getKey());
+        if (copiedConstraint != null) {
+          copyConstraintDefinition(copiedConstraint, entry.getValue());
+        }
+      }
+    }
   }
 
   /**
@@ -613,9 +693,94 @@ public final class FieldWellNetworkProcessUnit extends ProcessEquipmentBaseClass
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
+    if (boundWellCapacityConstraintsEnabled) {
+      refreshBoundWellCapacityConstraints();
+    }
     CouplingResult result = coupler.run(id);
     isSolved = isCompleteFiniteResult(result);
     setCalculationIdentifier(id);
+  }
+
+  /** Rebuild only the process-unit constraints managed by the bound-well projection. */
+  private void refreshBoundWellCapacityConstraints() {
+    for (String name : boundWellCapacityConstraintNames) {
+      removeCapacityConstraint(name);
+    }
+    boundWellCapacityConstraintNames.clear();
+    if (!boundWellCapacityConstraintsEnabled) {
+      return;
+    }
+    for (WellBinding binding : coupler.getBindings()) {
+      WellFlow well = binding.getWellFlow();
+      if (well == null) {
+        continue;
+      }
+      for (CapacityConstraint source : well.getCapacityConstraints().values()) {
+        if (!source.isEnabled()) {
+          continue;
+        }
+        String qualifiedName = binding.getNodeId() + "/" + source.getName();
+        if (getCapacityConstraints().containsKey(qualifiedName)
+            && !boundWellCapacityConstraintNames.contains(qualifiedName)) {
+          throw new IllegalStateException(
+              "Bound-well capacity constraint conflicts with existing constraint: " + qualifiedName);
+        }
+        addCapacityConstraint(copyConstraint(qualifiedName, source));
+        boundWellCapacityConstraintNames.add(qualifiedName);
+      }
+    }
+  }
+
+  /**
+   * Copy one constraint definition while delegating its live scalar to the owning well.
+   *
+   * @param qualifiedName canonical node-prefixed constraint name
+   * @param source bound WellFlow constraint
+   * @return process-unit projection of the same physical limit
+   */
+  private CapacityConstraint copyConstraint(String qualifiedName, final CapacityConstraint source) {
+    CapacityConstraint copy = copyConstraintDefinition(
+        new CapacityConstraint(qualifiedName, source.getUnit(), source.getType()), source)
+        .setValueSupplier(new java.util.function.DoubleSupplier() {
+          @Override
+          public double getAsDouble() {
+            return source.getCurrentValue();
+          }
+        });
+    return copy;
+  }
+
+  /**
+   * Copy mutable definition and provenance fields between compatible capacity constraints.
+   *
+   * @param target target constraint with the required identity, unit and direction
+   * @param source source definition
+   * @return updated target
+   */
+  private CapacityConstraint copyConstraintDefinition(CapacityConstraint target, CapacityConstraint source) {
+    CapacityConstraint copy = target.setDesignValue(source.getDesignValue()).setMaxValue(source.getMaxValue())
+        .setMinValue(source.getMinValue()).setWarningThreshold(source.getWarningThreshold())
+        .setSeverity(source.getSeverity()).setSource(source.getSource(), source.getSourceReference())
+        .setDataSource(source.getDataSource()).setDescription(source.getDescription()).setEnabled(source.isEnabled())
+        .setShadowPrice(source.getShadowPrice());
+    if (source.hasConfidence()) {
+      copy.setConfidence(source.getConfidence());
+    }
+    if (source.hasValidityRange()) {
+      copy.setValidityRange(source.getValidityMinimum(), source.getValidityMaximum());
+    }
+    if (source.hasOperatingLimit()) {
+      copy.setOperatingLimit(source.getOperatingLimit(), source.getOperatingLimitSource(),
+          source.getOperatingLimitSourceReference());
+      if (source.hasOperatingLimitConfidence()) {
+        copy.setOperatingLimitConfidence(source.getOperatingLimitConfidence());
+      }
+      if (source.hasOperatingLimitValidityRange()) {
+        copy.setOperatingLimitValidityRange(source.getOperatingLimitValidityMinimum(),
+            source.getOperatingLimitValidityMaximum());
+      }
+    }
+    return copy;
   }
 
   /**

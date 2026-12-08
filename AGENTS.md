@@ -28,6 +28,11 @@
   interpolators) must be `private transient` (SpotBugs SE_BAD_FIELD).
 - **Verify APIs before use:** find the class, read constructor/method signatures, never assume
   convenience overloads, enum locations or getter arguments.
+- **Java builds use Maven:** the ordinary Java build and test goals do not require `uv`.
+  Python package and devtools work uses its Python-specific setup. Repository-wide quality gates,
+  including code-health comparisons and engineering coverage regeneration, still use the locked
+  devtools runner where specified. If it is unavailable locally, record validation as pending;
+  do not bypass the corresponding CI gates.
 - **Discover across all functionality:** in a source checkout use
   `uv run --project devtools --locked devtools/capability_search.py "<task or API>" --json`.
   It returns current source types, workflow agents/skills, guides and test references;
@@ -41,7 +46,7 @@
   `pomJava8.xml` coordinated and test dependency changes on actual Java 8. Never refresh the
   baseline merely to make a PR green. Record commands and exact-head results.
 - **Ruff is a required pre-push gate for Python changes:** run
-  `uvx --from ruff==0.14.10 ruff check <changed .py/.ipynb files>` from the repository root.
+  `uvx --from ruff==0.17.6 ruff check <changed .py/.ipynb files>` from the repository root.
   This pinned, isolated tool invocation does not require a globally installed Ruff or modify the
   devtools lockfile. Fix every reported finding in those files before pushing. Include the exact
   command and result in the handoff; findings in untouched files are outside this gate unless the
@@ -75,6 +80,11 @@
   eligible same-repository PR branches when permissions and branch protection allow. Default-branch
   runs, fork PRs and Dependabot PRs validate and retain output without pushing.
   Register new engineering operations with routes and evidence; source presence is not validation.
+- **Plugin updates use pushed default branches only:** before generating a plugin update, verify every
+  source repository is clean and its checked-out commit exactly matches its fetched remote default-branch
+  head. Never generate an update from uncommitted changes, local overlays, unmerged branches, or stale
+  snapshots. If a source change is needed, merge and push it to that repository's default branch first;
+  if the remote state cannot be verified, stop.
 - **AI workflow names:** GitHub Actions workflows for agent, skill, MCP, task, or research
   tooling MUST use `ai-<purpose>.yml` in lowercase kebab-case, directly in `.github/workflows/`.
   Categorize by primary responsibility: publishing MCP artifacts still uses `publish-`.
@@ -115,11 +125,24 @@ and `@code-review` for independent code review. Commands and baseline policy liv
   installed (`neqsim doctor` names it). Always call it by absolute path (`<python>` in examples);
   never bare `python`/`pip`/`pytest`, never create/activate/select environments; children reuse
   `sys.executable`. Missing package or interpreter = report the blocker.
-- **Task notebooks** load workspace classes through `devtools/neqsim_dev_setup.py`
-  (`ns = neqsim_init(project_root=...)`, then `ns.*` / `ns.JClass`); never `from neqsim import jneqsim`.
+- **Python in a source checkout runs on the checkout's classes** — every script, plot, notebook and
+  runner job, not only task notebooks. Start the JVM through `devtools/neqsim_dev_setup.py`
+  (`ns = neqsim_init(project_root=...)`, then `ns.*` / `ns.JClass`) so NeqSim is loaded from
+  `target/classes`; never the PyPI or a packaged NeqSim JAR, never `from neqsim import jneqsim` before
+  `neqsim_init`. A wrong or suspect result is then fixed in the Java source and re-run
+  (`recompile=True` or `mvnw compile`). Without another selected interpreter use the toolkit
+  environment: `uv run --project devtools --locked python <script>`.
   Java not found → `uv run --project devtools --locked devtools/java_locator.py` / `ensure_java_home()` before declaring it missing.
 - **Build/test:** `mvnw.cmd install`; single test `mvnw.cmd test -Dtest=Class#method`;
   static analysis `checkstyle:check spotbugs:check pmd:check`.
+- **Concurrent agent builds:** Before a build, test, formatter or analyzer that writes this checkout,
+  coordinate with other sessions and atomically acquire the checkout-root `.agent-build.lock` directory
+  (`mkdir`, not a check followed by creation). Record the owning host, PID and task inside it; hold the
+  lock until the entire command and its children finish, then remove only your own lock. If acquisition
+  fails or an uncoordinated build is active, wait or agree on another checkout; never remove a lock of
+  unknown ownership or assume it is stale. Keep locks outside `target`, which Maven may clean. Separate
+  worktrees are optional unless isolation is explicitly required; avoid overwriting shared local Maven
+  artifacts by using distinct candidate versions or separate local repositories.
 - **"Package and update python":** `.\mvnw.cmd package -DskipTests`, then copy
   `target\neqsim-<version>.jar` into `...\site-packages\neqsim\lib\` (flat, not a java11 subfolder).
 
@@ -166,13 +189,16 @@ Use the `solve-task` agent; its workflow is the `neqsim-task-workflow` skill (lo
 Non-negotiables:
 
 1. **Create the task folder first:** `neqsim new-task "title" --type X --author "Name" --prompt "<verbatim request>"`
-   (`neqsim` not found → `<python> -m neqsim_cli ...`, same arguments). Root: `neqsim --show-task-root`
-   (explicit > `NEQSIM_TASK_ROOT` > `~/.neqsim/task_defaults.json` > `task_solve/`). Pass the absolute
+  (`neqsim` not found → `<python> -m neqsim_cli ...`, same arguments). Root:
+  `neqsim --show-task-root` (explicit > `NEQSIM_TASK_ROOT` > saved task root >
+  saved base `tasks/` > installed setup profile > checkout or unsaved
+  `<user-home>/neqsim-agentic-ai/tasks` default). Pass the absolute
    task path to every child agent/tool; resume existing tasks in place; never fall back silently.
 2. **All output and downloaded documents stay in the task folder** — documents under
    `step1_scope_and_research/references/<source>/`; run
    `uv run --project devtools --locked devtools/generate_sources_md.py <task> --organize` for `SOURCES.md` + manifest.
-   Search the optional document root (`neqsim documents PATTERN`, read-only) and run
+   Search the document root (`neqsim documents PATTERN`, read-only; defaults to
+   `<user-home>/neqsim-agentic-ai/docs`) and run
    `neqsim fetch-docs <task>` before calling a standard, datasheet or P&ID unavailable.
    **Always search the whole document root including every subfolder** (the command recurses;
    a manual search must use a recursive listing, never just the top level) and try several
@@ -238,8 +264,9 @@ add cross-references both ways, and keep site-specific detail in the enterprise 
 
 A change is not done until, in the same branch and PR:
 
-- the `docs/` page for every class whose behaviour, defaults or public API changed says what the
-  code now does, with its snippets covered by a test;
+- the canonical documentation covers new public APIs and user-facing behavior changes, with changed
+  snippets covered by a test. Internal-only changes need documentation updates only if they make
+  existing guidance inaccurate;
 - the owning skill and any agent that recommends the changed API give the new recommendation and
   bump `last_verified`;
 - a recommendation between alternatives (solver, EOS, method) states the measurement behind it:

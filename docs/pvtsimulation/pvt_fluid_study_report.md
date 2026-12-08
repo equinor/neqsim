@@ -49,6 +49,14 @@ The shipped examples exercise the software with visibly synthetic oil and
 gas-condensate definitions. They have no independent laboratory observations;
 their result is numerical workflow/replay evidence, not experimental accuracy.
 
+The synthetic tables use corrected cell volumes for CCE, ideal gas at
+standard conditions for oil DLE solution GOR, and the LBC mixture viscosity
+correlation. The generator fixes the methane/heavy interaction parameter at
+0.04 for oil and 0.025 for condensate. The demos start their fits at 0.03 and
+0.0248 respectively and check the held-out temperature, depletion and viscosity
+results against the frozen observations. The two `*_reference.json` files in
+`devtools/pvt_examples/` record the generating revision and acceptance limits.
+
 <!-- parse -->
 ```powershell
 neqsim pvt-study --demo oil --out pvt_oil_demo
@@ -106,6 +114,13 @@ The Java adapter is
 PVT simulation, explicit consistency checks, native snapshots and E300 auditing
 to Java callers and to the Python workflow through JPype. Its exact supported
 model guards are part of the export contract.
+
+Before characterization, the workflow verifies that this adapter comes from the
+same JAR or class directory as the NeqSim thermodynamic classes. The dataset's
+`software` record includes `requested_runtime_source`, `loaded_runtime_source`
+and `loaded_runtime_sha256`. The digest is `null` for a class directory or a JVM
+started outside `neqsim_init()`. The [Jupyter development guide](../development/jupyter_development_workflow.md#the-namespace-object)
+describes how to obtain a verified startup digest.
 
 | Capability | Contract and limit |
 | --- | --- |

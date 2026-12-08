@@ -1,0 +1,4 @@
+interface:
+  display_name: "NeqSim Process Scale Troubleshooting"
+  short_description: "Trace mineral scale through a solved NeqSim flowsheet"
+  default_prompt: "Use $neqsim-process-scale to locate the first scale hotspot in my process and test the likely cause."
