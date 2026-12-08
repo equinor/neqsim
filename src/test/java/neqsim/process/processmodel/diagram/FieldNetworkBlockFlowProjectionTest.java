@@ -119,8 +119,7 @@ class FieldNetworkBlockFlowProjectionTest {
     FieldNetworkBlockFlowProjection.Result projection = FieldNetworkBlockFlowProjection
         .fromFieldNetworkTopology(topology, "FIELD-A", "A", sections);
     EngineeringDiagramDelivery.Request request = EngineeringDiagramDelivery.Request
-        .builder("FIELD-A", "A", "BFD-FIELD-A-001", "Production and injection SURF BFD", ContentProfile.BFD)
-        .build();
+        .builder("FIELD-A", "A", "BFD-FIELD-A-001", "Production and injection SURF BFD", ContentProfile.BFD).build();
     Dexpi20PlantExportMetadata metadata = Dexpi20PlantExportMetadata
         .builder("2026-12-08T20:00:00+01:00", "NeqSim", "Equinor", "campaign-4228")
         .plantProperty(PlantProperty.PROCESS_PLANT_IDENTIFICATION_CODE, "FIELD-A").build();

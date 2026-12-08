@@ -179,8 +179,8 @@ public final class Dexpi20ProcessModelWriter {
     writeGraph(graph, outputStream, metadata);
   }
 
-  private static void writeGraph(EngineeringGraph graph, OutputStream outputStream,
-      Dexpi20PlantExportMetadata metadata) throws IOException {
+  private static void writeGraph(EngineeringGraph graph, OutputStream outputStream, Dexpi20PlantExportMetadata metadata)
+      throws IOException {
     List<EngineeringNode> blocks = new ArrayList<EngineeringNode>();
     List<EngineeringNode> connections = new ArrayList<EngineeringNode>();
     Map<String, Integer> incoming = new LinkedHashMap<String, Integer>();
@@ -238,10 +238,8 @@ public final class Dexpi20ProcessModelWriter {
         String sourceId = ownerId(graph, connection, "sourceEndpointId");
         String targetId = ownerId(graph, connection, "targetEndpointId");
         String connectionId = connection.getId();
-        String sourcePort = appendPort(document, steps.get(sourceId), connectionId + ":source", connectionId,
-            "Outlet");
-        String targetPort = appendPort(document, steps.get(targetId), connectionId + ":target", connectionId,
-            "Inlet");
+        String sourcePort = appendPort(document, steps.get(sourceId), connectionId + ":source", connectionId, "Outlet");
+        String targetPort = appendPort(document, steps.get(targetId), connectionId + ":target", connectionId, "Inlet");
         Element stream = object(document, connectionId, "Process/Process.Stream");
         data(document, stream, "Identifier", connectionId);
         data(document, stream, "Label", connection.getLabel());
