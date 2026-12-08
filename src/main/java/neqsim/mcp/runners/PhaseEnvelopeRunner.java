@@ -67,10 +67,26 @@ public class PhaseEnvelopeRunner {
       return errorJson("MISSING_COMPONENTS", "No 'components' specified",
           "Provide a components map, e.g. {\"methane\": 0.85, \"ethane\": 0.15}");
     }
+    if (!input.get("components").isJsonObject()) {
+      return errorJson("INVALID_COMPOSITION", "Expected an object of component amounts",
+          "Provide a component-to-amount map");
+    }
+    double total = 0.0;
     JsonObject componentsJson = input.getAsJsonObject("components");
     Map<String, Double> components = new HashMap<String, Double>();
     for (Map.Entry<String, JsonElement> entry : componentsJson.entrySet()) {
-      components.put(entry.getKey(), entry.getValue().getAsDouble());
+      JsonElement value = entry.getValue();
+      if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber() || !Double.isFinite(value.getAsDouble())
+          || value.getAsDouble() < 0) {
+        return errorJson("INVALID_COMPOSITION", "Invalid amount for " + entry.getKey(),
+            "Use a finite nonnegative molar amount");
+      }
+      total += value.getAsDouble();
+      components.put(entry.getKey(), value.getAsDouble());
+    }
+    if (!Double.isFinite(total) || total <= 0) {
+      return errorJson("INVALID_COMPOSITION", "Total molar amount must be finite and positive",
+          "Supply at least one positive amount");
     }
 
     // --- Parse mixing rule ---
@@ -80,9 +96,17 @@ public class PhaseEnvelopeRunner {
       // Create fluid at a reference condition
       SystemInterface fluid = FlashRunner.createFluid(model, 288.15, 1.01325);
       for (Map.Entry<String, Double> comp : components.entrySet()) {
-        fluid.addComponent(comp.getKey(), comp.getValue());
+        fluid.addComponent(comp.getKey(), comp.getValue() / total);
       }
       fluid.setMixingRule(mixingRule);
+      JsonObject fractions = new JsonObject();
+      for (int i = 0; i < fluid.getNumberOfComponents(); i++) {
+        fractions.addProperty(fluid.getComponent(i).getName(),
+            fluid.getComponent(i).getNumberOfmoles() / fluid.getTotalNumberOfMoles());
+      }
+      JsonObject feed = new JsonObject();
+      feed.addProperty("basis", "mole_fraction");
+      feed.add("components", fractions);
 
       // Calculate phase envelope
       ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
@@ -121,6 +145,7 @@ public class PhaseEnvelopeRunner {
 
       JsonObject data = new JsonObject();
       data.addProperty("model", model);
+      data.add("feed", feed);
       data.addProperty("numberOfPoints", envelopePoints.size());
       data.add("envelope", envelopePoints.deepCopy());
       if (criticalPoints.size() > 0) {

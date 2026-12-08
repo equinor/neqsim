@@ -112,6 +112,13 @@ double producedLiquidWaterMassFraction =
 
 ### Gas Scrubber
 
+The gas product from `GasScrubberSimple` and `NeqGasScrubber` contains the gas phase.
+Their single liquid product collects both oil and aqueous phases. Product stream references
+remain connected when the feed flow changes. For a `GasScrubberSimple` with separator sections,
+the fraction of liquid carried into gas is the product of the section penetration fractions
+(one minus each efficiency). Gas carryunder is applied to the inlet gas before the two products
+are summed. Both transfers conserve each component.
+
 ```java
 import neqsim.process.equipment.separator.GasScrubber;
 import neqsim.process.equipment.stream.StreamInterface;

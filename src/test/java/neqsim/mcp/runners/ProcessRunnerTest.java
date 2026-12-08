@@ -619,4 +619,43 @@ class ProcessRunnerTest {
     }
     throw new AssertionError("Process unit not found: " + name);
   }
+
+  @Test
+  void imposedOutletImbalanceFailsProcessGate() {
+    String definition = "{\"fluid\":{\"model\":\"SRK\",\"components\":{\"methane\":0.7,\"n-heptane\":0.3}},"
+        + "\"process\":[{\"type\":\"Stream\",\"name\":\"Feed\",\"properties\":{\"flowRate\":[10000,\"kg/hr\"]}},"
+        + "{\"type\":\"Separator\",\"name\":\"Sep\",\"inlet\":\"Feed\"}]}";
+    neqsim.process.processmodel.SimulationResult simulation = neqsim.process.processmodel.ProcessSystem
+        .fromJsonAndRun(definition);
+    neqsim.process.equipment.separator.Separator sep = (neqsim.process.equipment.separator.Separator) simulation
+        .getProcessSystem().getUnit("Sep");
+    sep.getGasOutStream().setFlowRate(sep.getGasOutStream().getFlowRate("kg/hr") + 1000, "kg/hr");
+    JsonObject result = JsonParser.parseString(simulation.toJson()).getAsJsonObject();
+    JsonObject evidence = result.getAsJsonObject("report").getAsJsonObject("massBalanceEvidence");
+    assertTrue(
+        evidence.getAsJsonObject("units").getAsJsonObject("Sep").get("failedConfiguredThreshold").getAsBoolean());
+    ProcessRunner.applyProcessValidation(result, null, true, new JsonArray(), false);
+    assertFalse(result.getAsJsonObject("validation").get("valid").getAsBoolean());
+    assertEquals("failed", result.getAsJsonObject("qualityGate").get("verdict").getAsString());
+  }
+
+  @Test
+  void separatorMassEvidenceUsesEveryPhysicalFeed() {
+    for (String type : new String[] {"Separator", "ThreePhaseSeparator"}) {
+      for (String inlets : new String[] {"\"inlet\":\"Feed\"", "\"inlets\":[\"Feed\",\"Second\"]"}) {
+        String json = "{\"fluid\":{\"model\":\"SRK\",\"temperature\":300,\"pressure\":30,"
+            + "\"mixingRule\":\"classic\",\"components\":{\"methane\":0.7,\"n-heptane\":0.3}},"
+            + "\"process\":[{\"type\":\"Stream\",\"name\":\"Feed\",\"properties\":{\"flowRate\":[10000,\"kg/hr\"]}},"
+            + "{\"type\":\"Stream\",\"name\":\"Second\",\"properties\":{\"flowRate\":[2500,\"kg/hr\"]}},"
+            + "{\"type\":\"" + type + "\",\"name\":\"Sep\"," + inlets + "}]}";
+        JsonObject response = JsonParser.parseString(ProcessRunner.run(json)).getAsJsonObject();
+        JsonObject evidence = response.getAsJsonObject("report").getAsJsonObject("massBalanceEvidence");
+        JsonObject sep = evidence.getAsJsonObject("units").getAsJsonObject("Sep");
+        assertTrue(sep.get("evaluated").getAsBoolean(), evidence.toString());
+        assertEquals(0.0, sep.get("absoluteError").getAsDouble(), 1e-7);
+        assertFalse(sep.get("failedConfiguredThreshold").getAsBoolean());
+        assertEquals("passed", response.getAsJsonObject("qualityGate").get("verdict").getAsString());
+      }
+    }
+  }
 }
