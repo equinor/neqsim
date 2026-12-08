@@ -232,3 +232,5 @@ reserve room for the label under each symbol.
   `drawio_preview.py --library` and look at it.
 - Related: `professional-process-overview` (one-sheet A3 PDF/SVG overview), `neqsim-pfd-layout-review` (layout gate),
   `neqsim-dexpi-conformance-validation` (DEXPI P&IDs). Docs: `docs/process/processmodel/drawio_pfd_export.md`.
+
+For MCP, set `includeDrawio` to true inside the `runProcess` definition. Read the per-sheet verdicts before using the compressed editable drawing. The server withholds XML on a failed or unavailable check.

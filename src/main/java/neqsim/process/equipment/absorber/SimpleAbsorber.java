@@ -476,7 +476,75 @@ public class SimpleAbsorber extends Separator implements AbsorberInterface {
 
   /** {@inheritDoc} */
   @Override
-  public AbsorberMechanicalDesign getMechanicalDesign() {
+  public void sizeFromFlow(double safetyFactor) {
+    autoSize(safetyFactor);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void autoSize(double safetyFactor) {
+    getMechanicalDesign().setDesignFlowFactor(safetyFactor);
+    autoSize();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void autoSize() {
+    AbsorberMechanicalDesign design = getMechanicalDesign();
+    design.calcDesign();
+    design.setDesign();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void autoSize(String company, String trDocument) {
+    getMechanicalDesign().setCompanySpecificDesignStandards(company);
+    autoSize();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public boolean isAutoSized() {
+    return getMechanicalDesign().isCalculated();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public String getSizingReportJson() {
+    return getMechanicalDesign().toJson();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public String getSizingReport() {
+    AbsorberMechanicalDesign design = getMechanicalDesign();
+    if (!design.isCalculated()) {
+      return getName() + ": packed tower sizing has not completed";
+    }
+    return String.format(java.util.Locale.ROOT,
+        "%s: %s packing, %.2f m ID x %.2f m tangent length, %.2f m bed, %.1f%% of flood at %s, %.0f kg dry", getName(),
+        design.getPackingPreset(), design.getInnerDiameter(), design.getTantanLength(), design.getPackingHeight(),
+        design.getFloodingPercent(), design.getGoverningStage(), design.getWeightTotal());
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  protected AbsorberMechanicalDesign createMechanicalDesign() {
     return new AbsorberMechanicalDesign(this);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    if (!(super.getMechanicalDesign() instanceof AbsorberMechanicalDesign)) {
+      super.initMechanicalDesign();
+    }
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public AbsorberMechanicalDesign getMechanicalDesign() {
+    initMechanicalDesign();
+    return (AbsorberMechanicalDesign) super.getMechanicalDesign();
   }
 }

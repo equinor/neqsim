@@ -276,6 +276,27 @@ public class Dryer extends ProcessEquipmentBaseClass {
   }
 
   /**
+   * Sizes the heating surface of a contact dryer using its solved heat input, the specified effective mean
+   * utility-to-product driving temperature difference and the design overall coefficient.
+   *
+   * @param overallCoefficient overall coefficient for this material and dryer in W/(m2 K)
+   * @param effectiveDeltaTK effective mean temperature difference in K
+   * @return heat transfer area in m2
+   */
+  public double sizeHeatingSurface(double overallCoefficient, double effectiveDeltaTK) {
+    if (!Double.isFinite(overallCoefficient) || overallCoefficient <= 0.0 || !Double.isFinite(effectiveDeltaTK)
+        || effectiveDeltaTK <= 0.0) {
+      throw new IllegalArgumentException("Use a positive design overall coefficient and effective driving temperature");
+    }
+    if (getCalculationIdentifier() == null || !Double.isFinite(heatDuty) || heatDuty <= 0.0) {
+      throw new IllegalStateException("Run the dryer with a positive heating duty before sizing");
+    }
+    overallHeatTransferCoefficient = overallCoefficient;
+    heatTransferArea = heatDuty / (overallCoefficient * effectiveDeltaTK);
+    return heatTransferArea;
+  }
+
+  /**
    * Get the heat duty for drying.
    *
    * @return heat duty in Watts
@@ -380,6 +401,10 @@ public class Dryer extends ProcessEquipmentBaseClass {
     map.put("name", getName());
     map.put("type", "Dryer");
     map.put("dryerType", dryerType);
+    if (heatTransferArea > 0.0) {
+      map.put("designHeatingSurface_m2", heatTransferArea);
+      map.put("designOverallCoefficient_W_m2K", overallHeatTransferCoefficient);
+    }
     map.put("targetMoistureContent", targetMoistureContent);
     map.put("thermalEfficiency", thermalEfficiency);
     map.put("heatDuty_W", heatDuty);

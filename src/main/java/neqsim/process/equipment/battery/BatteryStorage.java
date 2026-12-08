@@ -1,5 +1,6 @@
 package neqsim.process.equipment.battery;
 
+import neqsim.process.mechanicaldesign.powergeneration.ElectricalSupplyMechanicalDesign;
 import java.util.UUID;
 import neqsim.process.equipment.ProcessEquipmentBaseClass;
 import neqsim.process.equipment.stream.EnergyBus;
@@ -21,6 +22,24 @@ import neqsim.util.validation.ValidationResult;
  * @version 2.0
  */
 public class BatteryStorage extends ProcessEquipmentBaseClass {
+  /** Persistent mechanical design basis for this unit. */
+  private ElectricalSupplyMechanicalDesign mechanicalDesign;
+
+  /** {@inheritDoc} */
+  @Override
+  public ElectricalSupplyMechanicalDesign getMechanicalDesign() {
+    if (mechanicalDesign == null || mechanicalDesign.getProcessEquipment() != this) {
+      mechanicalDesign = new ElectricalSupplyMechanicalDesign(this);
+    }
+    return mechanicalDesign;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    getMechanicalDesign();
+  }
+
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
@@ -175,6 +194,24 @@ public class BatteryStorage extends ProcessEquipmentBaseClass {
     validateEfficiency(dischargeEfficiency, "Discharge efficiency");
     this.chargeEfficiency = chargeEfficiency;
     this.dischargeEfficiency = dischargeEfficiency;
+  }
+
+  /**
+   * Returns the discharge efficiency.
+   *
+   * @return discharge efficiency in fractional units
+   */
+  public double getDischargeEfficiency() {
+    return dischargeEfficiency;
+  }
+
+  /**
+   * Returns the bus discharge limit.
+   *
+   * @return bus discharge limit in watts
+   */
+  public double getMaximumDischargePower() {
+    return maximumDischargePower;
   }
 
   /**

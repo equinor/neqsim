@@ -33,6 +33,13 @@ public final class SystemMechanicalDesignResult implements Serializable {
   /** Number of skipped items. */
   private final int skippedCount;
 
+  /** Equipment requiring an external or as-yet unavailable mechanical sizing method. */
+  private final int unsupportedCount;
+  /** Confirmed computational items without standalone mechanical equipment. */
+  private final int notApplicableCount;
+  /** Calculated duties or components without complete package dimensions and weights. */
+  private final int partialCount;
+
   /**
    * Create an immutable system result.
    *
@@ -49,6 +56,9 @@ public final class SystemMechanicalDesignResult implements Serializable {
     int successful = 0;
     int failed = 0;
     int skipped = 0;
+    int unsupported = 0;
+    int notApplicable = 0;
+    int partial = 0;
     for (EquipmentDesignOutcome outcome : equipmentOutcomes) {
       if (outcome.getStatus() == EquipmentDesignOutcome.Status.CALCULATED) {
         successful++;
@@ -56,11 +66,20 @@ public final class SystemMechanicalDesignResult implements Serializable {
         failed++;
       } else if (outcome.getStatus() == EquipmentDesignOutcome.Status.SKIPPED) {
         skipped++;
+      } else if (outcome.getStatus() == EquipmentDesignOutcome.Status.UNSUPPORTED) {
+        unsupported++;
+      } else if (outcome.getStatus() == EquipmentDesignOutcome.Status.NOT_APPLICABLE) {
+        notApplicable++;
+      } else if (outcome.getStatus() == EquipmentDesignOutcome.Status.PARTIAL) {
+        partial++;
       }
     }
     this.calculatedCount = successful;
     this.failedCount = failed;
     this.skippedCount = skipped;
+    this.unsupportedCount = unsupported;
+    this.notApplicableCount = notApplicable;
+    this.partialCount = partial;
   }
 
   /**
@@ -118,12 +137,39 @@ public final class SystemMechanicalDesignResult implements Serializable {
   }
 
   /**
-   * Check whether every process item was successfully calculated.
+   * Returns the number of equipment items without a native mechanical calculation.
    *
-   * @return {@code true} when there are no failures or skipped items
+   * @return uncalculated physical or unclassified equipment
+   */
+  public int getUnsupportedCount() {
+    return unsupportedCount;
+  }
+
+  /**
+   * Returns the number of packages with only a partial design.
+   *
+   * @return items for which a capacity or component was sized
+   */
+  public int getPartialCount() {
+    return partialCount;
+  }
+
+  /**
+   * Returns the number of model objects with no physical equipment to size.
+   *
+   * @return computational objects without a separate mechanical scope
+   */
+  public int getNotApplicableCount() {
+    return notApplicableCount;
+  }
+
+  /**
+   * Check whether all applicable process equipment was successfully calculated.
+   *
+   * @return {@code true} when there are no failures, unsupported equipment or skipped items
    */
   public boolean isComplete() {
-    return failedCount == 0 && skippedCount == 0;
+    return failedCount == 0 && skippedCount == 0 && unsupportedCount == 0 && partialCount == 0;
   }
 
   /**

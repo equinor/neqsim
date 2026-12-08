@@ -4,6 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import com.google.gson.GsonBuilder;
+import neqsim.process.mechanicaldesign.reactor.ReactionChamberMechanicalDesign;
 import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.thermo.system.SystemInterface;
@@ -23,6 +24,24 @@ import neqsim.thermo.system.SystemInterface;
 public class PartialOxidationReactor extends TwoPortEquipment {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+
+  /** Mechanical design basis and latest result. */
+  private ReactionChamberMechanicalDesign mechanicalDesign;
+
+  /** {@inheritDoc} */
+  @Override
+  public ReactionChamberMechanicalDesign getMechanicalDesign() {
+    initMechanicalDesign();
+    return mechanicalDesign;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    if (mechanicalDesign == null) {
+      mechanicalDesign = new ReactionChamberMechanicalDesign(this);
+    }
+  }
 
   /** Target oxygen-to-carbon ratio. */
   private double oxygenToCarbonTarget = 0.55;
@@ -231,6 +250,15 @@ public class PartialOxidationReactor extends TwoPortEquipment {
    */
   public double getDrySyngasLhvMjPerNm3() {
     return drySyngasLhvMjPerNm3;
+  }
+
+  /**
+   * Returns the pre-quench combustion zone from the latest solution.
+   *
+   * @return solved hot burner zone, or null before running
+   */
+  public SyngasBurnerZone getBurnerZone() {
+    return burnerZone;
   }
 
   /**

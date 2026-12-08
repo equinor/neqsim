@@ -1,5 +1,6 @@
 package neqsim.process.equipment.electrolyzer;
 
+import neqsim.process.mechanicaldesign.powergeneration.ElectricalSupplyMechanicalDesign;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -25,6 +26,24 @@ import neqsim.thermo.system.SystemInterface;
  * Electrochemical reactor converting CO₂ rich feeds to value added products.
  */
 public class CO2Electrolyzer extends ProcessEquipmentBaseClass {
+  /** Persistent mechanical design basis for this unit. */
+  private ElectricalSupplyMechanicalDesign mechanicalDesign;
+
+  /** {@inheritDoc} */
+  @Override
+  public ElectricalSupplyMechanicalDesign getMechanicalDesign() {
+    if (mechanicalDesign == null || mechanicalDesign.getProcessEquipment() != this) {
+      mechanicalDesign = new ElectricalSupplyMechanicalDesign(this);
+    }
+    return mechanicalDesign;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    getMechanicalDesign();
+  }
+
   private static final long serialVersionUID = 1000L;
   private static final Logger logger = LogManager.getLogger(CO2Electrolyzer.class);
   private static final double FARADAY_CONSTANT = 96485.3329; // C/mol e-
@@ -65,6 +84,15 @@ public class CO2Electrolyzer extends ProcessEquipmentBaseClass {
   public CO2Electrolyzer(String name, StreamInterface inlet) {
     this(name);
     setInletStream(inlet);
+  }
+
+  /**
+   * Returns the operating voltage per cell.
+   *
+   * @return operating voltage per cell in volts
+   */
+  public double getCellVoltage() {
+    return cellVoltage;
   }
 
   private void initializeDefaultElectronNumbers() {

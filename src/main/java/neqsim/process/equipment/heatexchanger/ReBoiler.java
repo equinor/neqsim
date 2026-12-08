@@ -1,6 +1,7 @@
 package neqsim.process.equipment.heatexchanger;
 
 import java.util.UUID;
+import neqsim.process.mechanicaldesign.heatexchanger.HeatExchangerMechanicalDesign;
 import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermo.system.SystemInterface;
@@ -17,9 +18,46 @@ public class ReBoiler extends TwoPortEquipment {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Retains sizing inputs and results across plant reports and design runs. */
+  private HeatExchangerMechanicalDesign mechanicalDesign;
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    if (mechanicalDesign == null) {
+      mechanicalDesign = new HeatExchangerMechanicalDesign(this);
+    }
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public HeatExchangerMechanicalDesign getMechanicalDesign() {
+    initMechanicalDesign();
+    return mechanicalDesign;
+  }
+
   boolean setTemperature = false;
   SystemInterface system;
   private double reboilerDuty = 0.0;
+  private UtilityStreamSpecification utilitySpecification;
+
+  /**
+   * Sets the heating-medium temperatures and overall coefficient for area sizing.
+   *
+   * @param specification utility specification at the design condition
+   */
+  public void setUtilitySpecification(UtilityStreamSpecification specification) {
+    utilitySpecification = specification;
+  }
+
+  /**
+   * Gets the utility basis for thermal sizing.
+   *
+   * @return utility-side conditions or null if not specified
+   */
+  public UtilityStreamSpecification getUtilitySpecification() {
+    return utilitySpecification;
+  }
 
   /**
    * Constructor for ReBoiler.

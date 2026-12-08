@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import com.google.gson.GsonBuilder;
+import neqsim.process.mechanicaldesign.reactor.ReactionChamberMechanicalDesign;
 import neqsim.process.equipment.ProcessEquipmentBaseClass;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
@@ -25,6 +26,24 @@ public class FurnaceBurner extends ProcessEquipmentBaseClass {
   private StreamInterface airInlet;
   private StreamInterface outletStream;
   private GibbsReactor reactor;
+
+  /** Mechanical design basis and latest result. */
+  private ReactionChamberMechanicalDesign mechanicalDesign;
+
+  /** {@inheritDoc} */
+  @Override
+  public ReactionChamberMechanicalDesign getMechanicalDesign() {
+    initMechanicalDesign();
+    return mechanicalDesign;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    if (mechanicalDesign == null) {
+      mechanicalDesign = new ReactionChamberMechanicalDesign(this);
+    }
+  }
 
   /** Burner design options controlling how the energy balance is handled. */
   public enum BurnerDesign {

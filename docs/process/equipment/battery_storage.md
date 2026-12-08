@@ -360,3 +360,9 @@ void setDischargeEfficiency(double efficiency)
 void run()
 void run(UUID id)
 ```
+
+For storage capacity at a specified discharge duty and operating state-of-charge
+window, use the battery's retained mechanical design and its
+`setDischargeService(hours, usableFraction)` method. The calculation accounts
+for bus-side energy and discharge efficiency. See
+[Power equipment sizing](power_generation.md#preliminary-power-equipment-sizing).

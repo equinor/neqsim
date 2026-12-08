@@ -6,6 +6,7 @@ import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.physicalproperties.PhysicalPropertyType;
+import neqsim.process.mechanicaldesign.reactor.TubularReactorMechanicalDesign;
 import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermo.system.SystemInterface;
@@ -30,8 +31,48 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * @author NeqSim Team
  * @version 1.0
  */
-public class CO2ImpurityKineticReactor extends TwoPortEquipment {
+public class CO2ImpurityKineticReactor extends TwoPortEquipment implements ReactorTubeGeometry {
   private static final long serialVersionUID = 1006L;
+  /** Mechanical design basis and latest result. */
+  private TubularReactorMechanicalDesign mechanicalDesign;
+
+  /** {@inheritDoc} */
+  @Override
+  public double getTubeLengthM() {
+    double diameter = getTubeInsideDiameterM();
+    return volumeMl * 1.0e-6 / (Math.PI * diameter * diameter / 4.0);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double getTubeInsideDiameterM() {
+    if (!useGeometryResidenceTime) {
+      throw new IllegalStateException("Specify the experimental cylindrical reactor geometry before tube sizing");
+    }
+    return diameterCm / 100.0;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public int getNumberOfTubes() {
+    return 1;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public TubularReactorMechanicalDesign getMechanicalDesign() {
+    initMechanicalDesign();
+    return mechanicalDesign;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    if (mechanicalDesign == null) {
+      mechanicalDesign = new TubularReactorMechanicalDesign(this);
+    }
+  }
+
   private static final Logger logger = LogManager.getLogger(CO2ImpurityKineticReactor.class);
   private static final double GAS_CONSTANT = 8.314462618;
   private static final double MINIMUM_MOLES = 1.0e-30;

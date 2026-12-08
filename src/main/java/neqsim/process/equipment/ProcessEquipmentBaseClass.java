@@ -34,6 +34,7 @@ import neqsim.process.equipment.stream.EnergyPortMode;
 import neqsim.process.equipment.stream.EnergyStream;
 import neqsim.process.equipment.stream.EnergyType;
 import neqsim.process.mechanicaldesign.MechanicalDesign;
+import neqsim.process.mechanicaldesign.VendorModuleMechanicalDesign;
 import neqsim.process.util.report.Report;
 import neqsim.process.util.report.ReportConfig;
 import neqsim.process.util.report.ReportConfig.DetailLevel;
@@ -132,6 +133,8 @@ public abstract class ProcessEquipmentBaseClass extends SimulationBaseClass
    * material, fail-safe action) for this equipment. Lazily created on first access.
    */
   private neqsim.process.mechanicaldesign.DesignConditions designConditions = null;
+  /** Optional user-supplied engineering basis for a repeatable package. */
+  private VendorModuleMechanicalDesign vendorModuleDesign;
 
   /**
    * Capacity constraints for this equipment, keyed by constraint name. Marked transient because
@@ -256,7 +259,27 @@ public abstract class ProcessEquipmentBaseClass extends SimulationBaseClass
   /** {@inheritDoc} */
   @Override
   public MechanicalDesign getMechanicalDesign() {
-    return new MechanicalDesign(this);
+    return vendorModuleDesign == null ? new MechanicalDesign(this) : vendorModuleDesign;
+  }
+
+  /**
+   * Uses published or project-rated equal parallel packages for an item without a native mechanical design. Existing
+   * equipment-specific sizing remains authoritative. Supply the process load using
+   * {@link VendorModuleMechanicalDesign#setDesignLoad(double, int)} before running system design.
+   *
+   * @param design a reference-based design constructed for this exact object
+   * @throws IllegalArgumentException for another equipment item or an equipment-specific design override
+   */
+  public void setVendorModuleDesign(VendorModuleMechanicalDesign design) {
+    if (design == null || design.getProcessEquipment() != this) {
+      throw new IllegalArgumentException("The package reference must belong to this equipment");
+    }
+    VendorModuleMechanicalDesign previous = vendorModuleDesign;
+    vendorModuleDesign = design;
+    if (getMechanicalDesign() != design) {
+      vendorModuleDesign = previous;
+      throw new IllegalArgumentException("This equipment supplies its own mechanical design");
+    }
   }
 
   /** {@inheritDoc} */

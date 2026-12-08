@@ -1,5 +1,6 @@
 package neqsim.process.equipment.electrolyzer;
 
+import neqsim.process.mechanicaldesign.electrolyzer.ElectrolyzerMechanicalDesign;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -26,6 +27,24 @@ import neqsim.thermo.system.SystemInterface;
  * @version 1.0
  */
 public class Electrolyzer extends ProcessEquipmentBaseClass {
+  /** Persistent mechanical design basis for this unit. */
+  private ElectrolyzerMechanicalDesign mechanicalDesign;
+
+  /** {@inheritDoc} */
+  @Override
+  public ElectrolyzerMechanicalDesign getMechanicalDesign() {
+    if (mechanicalDesign == null || mechanicalDesign.getProcessEquipment() != this) {
+      mechanicalDesign = new ElectrolyzerMechanicalDesign(this);
+    }
+    return mechanicalDesign;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    getMechanicalDesign();
+  }
+
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
   /** Logger object for class. */

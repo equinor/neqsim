@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import com.google.gson.GsonBuilder;
+import neqsim.process.mechanicaldesign.reactor.TubularReactorMechanicalDesign;
 import neqsim.process.equipment.ProcessEquipmentBaseClass;
 import neqsim.process.equipment.stream.StreamInterface;
 
@@ -24,9 +25,27 @@ import neqsim.process.equipment.stream.StreamInterface;
  * @author NeqSim contributors
  * @version 1.0
  */
-public class ReformerFurnace extends ProcessEquipmentBaseClass {
+public class ReformerFurnace extends ProcessEquipmentBaseClass implements ReactorTubeGeometry {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+
+  /** Mechanical design basis and latest result. */
+  private TubularReactorMechanicalDesign mechanicalDesign;
+
+  /** {@inheritDoc} */
+  @Override
+  public TubularReactorMechanicalDesign getMechanicalDesign() {
+    initMechanicalDesign();
+    return mechanicalDesign;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    if (mechanicalDesign == null) {
+      mechanicalDesign = new TubularReactorMechanicalDesign(this);
+    }
+  }
 
   /** Process feed to the reformer tubes. */
   private StreamInterface processInletStream;
@@ -93,6 +112,24 @@ public class ReformerFurnace extends ProcessEquipmentBaseClass {
 
   /** Effective tube outlet temperature used after heat-balance coupling. */
   private double effectiveReformingTemperatureK = Double.NaN;
+
+  /** {@inheritDoc} */
+  @Override
+  public double getTubeLengthM() {
+    return tubeLengthM;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double getTubeInsideDiameterM() {
+    return tubeInnerDiameterM;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public int getNumberOfTubes() {
+    return numberOfTubes;
+  }
 
   /**
    * Creates a reformer furnace.

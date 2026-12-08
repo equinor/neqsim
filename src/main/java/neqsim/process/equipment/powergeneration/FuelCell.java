@@ -1,5 +1,6 @@
 package neqsim.process.equipment.powergeneration;
 
+import neqsim.process.mechanicaldesign.powergeneration.ElectricalSupplyMechanicalDesign;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -16,12 +17,32 @@ import neqsim.thermo.system.SystemInterface;
  * @author OpenAI
  */
 public class FuelCell extends TwoPortEquipment {
+  /** Persistent mechanical design basis for this unit. */
+  private ElectricalSupplyMechanicalDesign mechanicalDesign;
+
+  /** {@inheritDoc} */
+  @Override
+  public ElectricalSupplyMechanicalDesign getMechanicalDesign() {
+    if (mechanicalDesign == null || mechanicalDesign.getProcessEquipment() != this) {
+      mechanicalDesign = new ElectricalSupplyMechanicalDesign(this);
+    }
+    return mechanicalDesign;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    getMechanicalDesign();
+  }
+
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(FuelCell.class);
 
   private StreamInterface oxidantStream;
+  /** Hydrogen combustion to water vapour at 298.15 K (NIST CODATA), J/mol hydrogen. */
+  private static final double HYDROGEN_LHV_J_PER_MOL = 241826.0;
   private double efficiency = 0.6;
   private double power = 0.0;
   private double heatLoss = 0.0;
@@ -157,7 +178,7 @@ public class FuelCell extends TwoPortEquipment {
     system.init(3);
     outStream.setThermoSystem(system);
 
-    double fuelEnergy = inStream.LCV() * inStream.getFlowRate("mole/sec");
+    double fuelEnergy = consumedH2 * HYDROGEN_LHV_J_PER_MOL;
     power = efficiency * fuelEnergy;
     heatLoss = fuelEnergy - power;
 

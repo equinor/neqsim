@@ -5,6 +5,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
+import neqsim.process.mechanicaldesign.adsorber.AdsorberMechanicalDesign;
 import neqsim.physicalproperties.interfaceproperties.solidadsorption.AdsorptionInterface;
 import neqsim.physicalproperties.interfaceproperties.solidadsorption.BETAdsorption;
 import neqsim.physicalproperties.interfaceproperties.solidadsorption.FreundlichAdsorption;
@@ -43,6 +44,15 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
 public class AdsorptionBed extends TwoPortEquipment {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1001L;
+  private AdsorberMechanicalDesign mechanicalDesign;
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    if (mechanicalDesign == null) {
+      mechanicalDesign = new AdsorberMechanicalDesign(this);
+    }
+  }
 
   /** Logger object for this class. */
   private static final Logger logger = LogManager.getLogger(AdsorptionBed.class);
@@ -757,6 +767,51 @@ public class AdsorptionBed extends TwoPortEquipment {
   }
 
   /**
+   * Sizes one on-line bed for removal of a specified feed component in one adsorption period. The input is usable
+   * cyclic working capacity at the selected temperature, partial pressures and regeneration conditions. Contact
+   * kinetics and breakthrough must be checked with the bed model. The result uses the same solid inventory convention
+   * as {@link #getAdsorbentMass()}.
+   *
+   * @param component inlet component to capture
+   * @param onStreamHours duration of the adsorption step in hours
+   * @param captureFraction fraction of the entering component mass to capture
+   * @param workingCapacity usable kg of captured component per kg of adsorbent
+   * @param superficialVelocity gas superficial velocity at actual feed conditions (m/s)
+   */
+  public void sizeForWorkingCapacity(String component, double onStreamHours, double captureFraction,
+      double workingCapacity, double superficialVelocity) {
+    if (!(onStreamHours > 0.0 && workingCapacity > 0.0 && superficialVelocity > 0.0 && captureFraction > 0.0
+        && captureFraction <= 1.0) || !Double.isFinite(onStreamHours) || !Double.isFinite(workingCapacity)
+        || !Double.isFinite(superficialVelocity)) {
+      throw new IllegalArgumentException(
+          "A finite positive adsorption duration, capture, working capacity and velocity are required");
+    }
+    if (transientInitialised) {
+      throw new IllegalStateException("Reset the dynamic bed before resizing its adsorbent inventory");
+    }
+    if (getInletStream() == null || component == null) {
+      throw new IllegalStateException("A connected gas stream and adsorbed component are required");
+    }
+    SystemInterface feed = getInletStream().getThermoSystem();
+    if (feed.getNumberOfPhases() != 1 || !feed.hasPhaseType("gas") || !feed.hasComponent(component)) {
+      throw new IllegalArgumentException("A single gas phase containing the adsorbed component is required");
+    }
+    double flow = getInletStream().getFlowRate("m3/sec");
+    double loadingRate = getInletStream().getFlowRate("mole/sec") * feed.getComponent(component).getz()
+        * feed.getComponent(component).getMolarMass() * 3600.0;
+    double area = flow / superficialVelocity;
+    double mass = loadingRate * onStreamHours * captureFraction / workingCapacity;
+    double bedLengthM = mass / (area * (1.0 - voidFraction) * adsorbentBulkDensity);
+    if (!(area > 0.0 && bedLengthM > 0.0 && voidFraction > 0.0 && voidFraction < 1.0) || !Double.isFinite(area)
+        || !Double.isFinite(bedLengthM)) {
+      throw new IllegalStateException(
+          "Positive feed throughput, adsorbent density and usable void fraction are required");
+    }
+    setBedDiameter(Math.sqrt(4.0 * area / Math.PI));
+    setBedLength(bedLengthM);
+  }
+
+  /**
    * Get the total mass of adsorbent in the bed.
    *
    * @return adsorbent mass in kg
@@ -1200,4 +1255,12 @@ public class AdsorptionBed extends TwoPortEquipment {
   public AdsorptionInterface getIsothermModel() {
     return isothermModel;
   }
+
+  /** {@inheritDoc} */
+  @Override
+  public AdsorberMechanicalDesign getMechanicalDesign() {
+    initMechanicalDesign();
+    return mechanicalDesign;
+  }
+
 }

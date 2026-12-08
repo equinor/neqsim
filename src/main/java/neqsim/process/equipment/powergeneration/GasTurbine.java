@@ -24,6 +24,8 @@ import neqsim.process.equipment.stream.EnergyType;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.mechanicaldesign.compressor.CompressorMechanicalDesign;
+import neqsim.process.mechanicaldesign.compressor.CompressorMechanicalDesignResponse;
+import neqsim.process.mechanicaldesign.powergeneration.PowerGenerationMechanicalDesign;
 import neqsim.standards.gasquality.Standard_ISO6976;
 import neqsim.thermo.ThermodynamicConstantsInterface;
 import neqsim.thermo.system.SystemInterface;
@@ -115,7 +117,6 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
     super(name);
     registerEnergyPort("shaftPower", EnergyType.SHAFT_WORK, EnergyPortDirection.OUTPUT, EnergyPortMode.CALCULATED);
     registerEnergyPort("exhaustHeat", EnergyType.HEAT, EnergyPortDirection.OUTPUT, EnergyPortMode.CALCULATED);
-    // needs to be changed to gas tubing mechanical design
     SystemInterface airThermoSystem = new neqsim.thermo.Fluid().create("combustion air");
     airThermoSystem.createDatabase(true);
     // airThermoSystem.display();
@@ -165,10 +166,111 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
     }
   }
 
+  private PowerGenerationMechanicalDesign turbineDesign;
+  private CompressorMechanicalDesign compatibleDesign;
+
+  /**
+   * Returns the package calculation for the turbine and optional waste-heat recovery unit.
+   *
+   * @return retained gas turbine package design
+   */
+  public PowerGenerationMechanicalDesign getTurbineMechanicalDesign() {
+    if (turbineDesign == null || turbineDesign.getProcessEquipment() != this) {
+      turbineDesign = new PowerGenerationMechanicalDesign(this);
+    }
+    return turbineDesign;
+  }
+
   /** {@inheritDoc} */
   @Override
+  public void initMechanicalDesign() {
+    getMechanicalDesign();
+  }
+
+  /**
+   * Returns the turbine package sizing through the original compressor-typed method signature.
+   *
+   * @return package design exposed through the legacy mechanical-design interface
+   * @see #getTurbineMechanicalDesign()
+   */
+  @Override
   public CompressorMechanicalDesign getMechanicalDesign() {
-    return new CompressorMechanicalDesign(this);
+    if (compatibleDesign == null || compatibleDesign.getProcessEquipment() != this) {
+      compatibleDesign = new TurbinePackageAdapter(this);
+    }
+    return compatibleDesign;
+  }
+
+  /**
+   * Preserves the public return type of the legacy turbine method while routing normal mechanical design to its
+   * package.
+   *
+   * @author NeqSim contributors
+   * @version 1.0
+   */
+  private static class TurbinePackageAdapter extends CompressorMechanicalDesign {
+    private static final long serialVersionUID = 1000L;
+    private final GasTurbine turbine;
+
+    /**
+     * Links the legacy method to the turbine package.
+     *
+     * @param turbine owner of both mechanical design views
+     */
+    TurbinePackageAdapter(GasTurbine turbine) {
+      super(turbine);
+      this.turbine = turbine;
+      costEstimate = turbine.getTurbineMechanicalDesign().getCostEstimate();
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public void setMaxDesignPower(double powerKW) {
+      turbine.getTurbineMechanicalDesign().setMaxDesignPower(powerKW);
+      super.setMaxDesignPower(powerKW);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public void calcDesign() {
+      PowerGenerationMechanicalDesign design = turbine.getTurbineMechanicalDesign();
+      design.calcDesign();
+      super.setMaxDesignPower(design.getPower());
+      setWeightTotal(design.getWeightTotal());
+      setModuleLength(design.getModuleLength());
+      setModuleWidth(design.getModuleWidth());
+      setModuleHeight(design.getModuleHeight());
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public void setDesign() {
+      calcDesign();
+      if (getPower() > 0.0) {
+        turbine.setRatedPower(getPower(), "kW");
+      }
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public CompressorMechanicalDesignResponse getResponse() {
+      CompressorMechanicalDesignResponse response = new CompressorMechanicalDesignResponse();
+      response.populateFromMechanicalDesign(this);
+      response.addSpecificParameter("turbineClass", turbine.getTurbineMechanicalDesign().getTurbineClass());
+      response.addSpecificParameter("ratedShaftPower_kW", getPower());
+      return response;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public CompressorValidationResult validateDesign() {
+      CompressorValidationResult result = new CompressorValidationResult();
+      if (getPower() <= 0.0 || getWeightTotal() <= 0.0) {
+        result.setValid(false);
+        result.addIssue("No turbine package sizing result; calculate a case with fuel or a specified nameplate");
+      }
+      return result;
+    }
   }
 
   /**

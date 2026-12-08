@@ -1,5 +1,6 @@
 package neqsim.process.equipment.energy;
 
+import neqsim.process.mechanicaldesign.motor.DriveMotorMechanicalDesign;
 import java.util.Objects;
 import neqsim.process.equipment.compressor.driver.ElectricMotorDriver;
 import neqsim.process.equipment.stream.EnergyPort;
@@ -21,6 +22,24 @@ import neqsim.util.validation.ValidationResult;
  * @version 2.0
  */
 public class ElectricMotor extends EnergyConverter {
+  /** Persistent mechanical design basis for this unit. */
+  private DriveMotorMechanicalDesign mechanicalDesign;
+
+  /** {@inheritDoc} */
+  @Override
+  public DriveMotorMechanicalDesign getMechanicalDesign() {
+    if (mechanicalDesign == null || mechanicalDesign.getProcessEquipment() != this) {
+      mechanicalDesign = new DriveMotorMechanicalDesign(this);
+    }
+    return mechanicalDesign;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    getMechanicalDesign();
+  }
+
   private static final long serialVersionUID = 1000L;
 
   private ElectricMotorDriver performanceModel;

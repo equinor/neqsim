@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import neqsim.process.mechanicaldesign.flare.FlareMechanicalDesign;
 import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.flare.dto.FlareCapacityDTO;
 import neqsim.process.equipment.flare.dto.FlareDispersionSurrogateDTO;
@@ -22,6 +23,24 @@ import neqsim.util.unit.PowerUnit;
  */
 public class Flare extends TwoPortEquipment {
   private static final long serialVersionUID = 1000;
+
+  /** Retains sizing inputs and results across plant reports and design runs. */
+  private FlareMechanicalDesign mechanicalDesign;
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    if (mechanicalDesign == null) {
+      mechanicalDesign = new FlareMechanicalDesign(this);
+    }
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public FlareMechanicalDesign getMechanicalDesign() {
+    initMechanicalDesign();
+    return mechanicalDesign;
+  }
 
   private double heatDuty = 0.0; // J/s
   private double co2Emission = 0.0; // kg/s
@@ -72,10 +91,7 @@ public class Flare extends TwoPortEquipment {
   @Override
   public void run(UUID id) {
     SystemInterface thermoSystem = inStream.getThermoSystem().clone();
-    // ISO 6976:1995, legacy 15.55 C combustion reference, independent of volume basis.
-    Standard_ISO6976 calorificValue = inStream.getISO6976("molar", 0.0, 15.55);
-    calorificValue.calculate();
-    heatDuty = calorificValue.getValue("InferiorCalorificValue") * 1000.0 * inStream.getFlowRate("mole/sec");
+    heatDuty = calculateAvailableHeatDuty(inStream);
 
     double molesTotalPerSec = inStream.getFlowRate("mole/sec");
     double molesCarbonPerSec = 0.0;
@@ -190,6 +206,18 @@ public class Flare extends TwoPortEquipment {
    */
   public double getHeatDuty() {
     return heatDuty;
+  }
+
+  /**
+   * Calculates the available heat release at complete combustion consistently on a molar basis.
+   *
+   * @param feed relief gas with molar flow and ISO 6976 composition
+   * @return complete-combustion heat rate in W
+   */
+  public static double calculateAvailableHeatDuty(StreamInterface feed) {
+    Standard_ISO6976 calorificValue = feed.getISO6976("molar", 0.0, 15.55);
+    calorificValue.calculate();
+    return calorificValue.getValue("InferiorCalorificValue") * 1000.0 * feed.getFlowRate("mole/sec");
   }
 
   /**

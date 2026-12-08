@@ -3,6 +3,7 @@ package neqsim.process.equipment.reactor;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import neqsim.process.mechanicaldesign.reactor.ReactorMechanicalDesign;
 import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermo.system.SystemInterface;
@@ -48,6 +49,23 @@ import neqsim.thermo.system.SystemInterface;
 public class GibbsReactorCO2 extends TwoPortEquipment {
 
   private static final long serialVersionUID = 1L;
+  /** Mechanical design basis and latest result. */
+  private ReactorMechanicalDesign mechanicalDesign;
+
+  /** {@inheritDoc} */
+  @Override
+  public ReactorMechanicalDesign getMechanicalDesign() {
+    initMechanicalDesign();
+    return mechanicalDesign;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    if (mechanicalDesign == null) {
+      mechanicalDesign = new ReactorMechanicalDesign(this);
+    }
+  }
 
   /** Logger for this class. */
   private static final Logger logger = LogManager.getLogger(GibbsReactorCO2.class);

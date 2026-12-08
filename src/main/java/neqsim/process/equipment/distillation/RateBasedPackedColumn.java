@@ -1,5 +1,6 @@
 package neqsim.process.equipment.distillation;
 
+import neqsim.process.mechanicaldesign.absorber.AbsorberMechanicalDesign;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -78,6 +79,18 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
 
   /** Gas inlet stream entering the bottom of the packed section. */
   private StreamInterface gasInStream;
+
+  /** Cached project packing and mechanical sizing basis. */
+  private AbsorberMechanicalDesign packedMechanicalDesign;
+
+  /** {@inheritDoc} */
+  @Override
+  public AbsorberMechanicalDesign getMechanicalDesign() {
+    if (packedMechanicalDesign == null) {
+      packedMechanicalDesign = new AbsorberMechanicalDesign(this);
+    }
+    return packedMechanicalDesign;
+  }
 
   /** Liquid inlet stream entering the top of the packed section. */
   private StreamInterface liquidInStream;
@@ -1324,6 +1337,8 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
           liquidSensibleHeat, snapshot.pressureDropPerMeter, snapshot.percentFlood, totalTransfer, componentTransfers,
           equilibrium.gasMoleFractions, equilibrium.liquidMoleFractions, equilibrium.equilibriumRatios,
           ColumnSolver.EQUATION_ORIENTED.name(), iterations, maxFluxResidual, heatResidual, segmentEnergyResidual);
+      result.gasMassFlowKgPerSec = getGasPhase(state.gasLeaving.get(segment)).getFlowRate("kg/sec");
+      result.liquidMassFlowKgPerSec = getLiquidPhase(state.liquidLeaving.get(segment)).getFlowRate("kg/sec");
       results.add(result);
     }
     double[] residualArray = toPrimitiveArray(residuals);
@@ -1788,6 +1803,8 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
         interfaceEquilibrium.gasMoleFractions, interfaceEquilibrium.liquidMoleFractions,
         interfaceEquilibrium.equilibriumRatios, SegmentSolver.SEQUENTIAL_EXPLICIT.name(), 0, 0.0, 0.0,
         gas.getEnthalpy() + liquid.getEnthalpy() - inletTotalEnthalpy);
+    result.gasMassFlowKgPerSec = getGasPhase(gas).getFlowRate("kg/sec");
+    result.liquidMassFlowKgPerSec = getLiquidPhase(liquid).getFlowRate("kg/sec");
     return new SegmentComputation(gas, liquid, result);
   }
 
@@ -1959,6 +1976,8 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
         evaluation.interfaceEquilibrium.liquidMoleFractions, evaluation.interfaceEquilibrium.equilibriumRatios,
         SegmentSolver.SIMULTANEOUS_RESIDUAL.name(), evaluation.iterations, evaluation.maxFluxResidualMolPerSec,
         evaluation.heatBalanceResidualW, enthalpyBalanceResidual);
+    result.gasMassFlowKgPerSec = getGasPhase(gas).getFlowRate("kg/sec");
+    result.liquidMassFlowKgPerSec = getLiquidPhase(liquid).getFlowRate("kg/sec");
     return new SegmentComputation(gas, liquid, result);
   }
 
@@ -3206,6 +3225,19 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
 
     /** Segment number from bottom to top. */
     private final int segmentNumber;
+
+    private double gasMassFlowKgPerSec;
+    private double liquidMassFlowKgPerSec;
+
+    /** @return flowing gas mass in kg/s at the solved segment */
+    public double getGasMassFlowKgPerSec() {
+      return gasMassFlowKgPerSec;
+    }
+
+    /** @return flowing liquid mass in kg/s at the solved segment */
+    public double getLiquidMassFlowKgPerSec() {
+      return liquidMassFlowKgPerSec;
+    }
 
     /** Segment midpoint height from bottom in metres. */
     private final double heightFromBottom;

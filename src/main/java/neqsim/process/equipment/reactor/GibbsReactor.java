@@ -702,13 +702,16 @@ public class GibbsReactor extends TwoPortEquipment {
   /** {@inheritDoc} */
   @Override
   public ReactorMechanicalDesign getMechanicalDesign() {
+    initMechanicalDesign();
     return mechanicalDesign;
   }
 
   /** {@inheritDoc} */
   @Override
   public void initMechanicalDesign() {
-    mechanicalDesign = new ReactorMechanicalDesign(this);
+    if (mechanicalDesign == null) {
+      mechanicalDesign = new ReactorMechanicalDesign(this);
+    }
   }
 
   /**

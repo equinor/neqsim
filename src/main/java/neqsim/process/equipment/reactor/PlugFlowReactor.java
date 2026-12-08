@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import neqsim.process.mechanicaldesign.reactor.TubularReactorMechanicalDesign;
 import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermo.system.SystemInterface;
@@ -91,12 +92,42 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * @see CatalystBed
  * @see ReactorAxialProfile
  */
-public class PlugFlowReactor extends TwoPortEquipment {
+public class PlugFlowReactor extends TwoPortEquipment implements ReactorTubeGeometry {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1001L;
 
+  /** Mechanical design basis and latest result. */
+  private TubularReactorMechanicalDesign mechanicalDesign;
+
+  /** {@inheritDoc} */
+  @Override
+  public TubularReactorMechanicalDesign getMechanicalDesign() {
+    initMechanicalDesign();
+    return mechanicalDesign;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    if (mechanicalDesign == null) {
+      mechanicalDesign = new TubularReactorMechanicalDesign(this);
+    }
+  }
+
   /** Logger object for class. */
   private static final Logger logger = LogManager.getLogger(PlugFlowReactor.class);
+
+  /** {@inheritDoc} */
+  @Override
+  public double getTubeLengthM() {
+    return getLength();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double getTubeInsideDiameterM() {
+    return getDiameter();
+  }
 
   /**
    * Energy balance mode.

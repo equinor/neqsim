@@ -10,6 +10,7 @@ import org.apache.logging.log4j.Logger;
 import neqsim.process.equipment.ProcessEquipmentBaseClass;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.process.mechanicaldesign.heatexchanger.EvaporatorMechanicalDesign;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
@@ -76,8 +77,14 @@ public class MultiEffectEvaporator extends ProcessEquipmentBaseClass {
   /** Overall heat transfer coefficient in W/(m2*K). */
   private double overallHeatTransferCoefficient = 2000.0;
 
-  /** Total heat transfer area in m2 (calculated). */
-  private double totalHeatTransferArea = 0.0;
+  /** Specified thermal design duty for each effect in kW. */
+  private double[] designDutiesKw;
+
+  /** Effective condensing-to-boiling temperature difference for each effect in K. */
+  private double[] designApproachesK;
+
+  /** Mechanical design view of the current effect basis. */
+  private transient EvaporatorMechanicalDesign mechanicalDesign;
 
   /** Total steam consumption in kg/hr (calculated). */
   private double steamConsumption = 0.0;
@@ -178,6 +185,10 @@ public class MultiEffectEvaporator extends ProcessEquipmentBaseClass {
     if (effects < 1) {
       throw new IllegalArgumentException("Number of effects must be at least 1");
     }
+    if (numberOfEffects != effects) {
+      designDutiesKw = null;
+      designApproachesK = null;
+    }
     this.numberOfEffects = effects;
   }
 
@@ -250,6 +261,9 @@ public class MultiEffectEvaporator extends ProcessEquipmentBaseClass {
    * @param u heat transfer coefficient in W/(m2*K)
    */
   public void setOverallHeatTransferCoefficient(double u) {
+    if (!Double.isFinite(u) || u <= 0.0) {
+      throw new IllegalArgumentException("Overall heat transfer coefficient must be positive and finite");
+    }
     this.overallHeatTransferCoefficient = u;
   }
 
@@ -263,12 +277,94 @@ public class MultiEffectEvaporator extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Get the total heat transfer area (calculated after run).
+   * Sizes the heating surface of each effect from its thermal design duty and net temperature difference. For
+   * condensing and boiling fluids this is the corrected effective driving temperature difference, including
+   * boiling-point elevation and inter-effect losses. The process flashes alone do not determine the external heat input
+   * or the heating steam state.
    *
-   * @return area in m2
+   * @param dutiesKw nonnegative heat-transfer duty per effect in kW, with at least one active effect
+   * @param approachesK positive net temperature difference per effect in K
+   * @return total required heat transfer area in square metres
+   * @throws IllegalArgumentException when the basis is incomplete, nonfinite or outside these bounds
+   */
+  public double sizeForEffectDuties(double[] dutiesKw, double[] approachesK) {
+    if (dutiesKw == null || approachesK == null || dutiesKw.length != numberOfEffects
+        || approachesK.length != numberOfEffects) {
+      throw new IllegalArgumentException("Specify one duty and temperature approach per effect");
+    }
+    double[] duties = dutiesKw.clone();
+    double[] approaches = approachesK.clone();
+    double area = 0.0;
+    for (int i = 0; i < duties.length; i++) {
+      if (!Double.isFinite(duties[i]) || duties[i] < 0.0 || !Double.isFinite(approaches[i]) || approaches[i] <= 0.0) {
+        throw new IllegalArgumentException("Each effect requires finite nonnegative duty and positive approach");
+      }
+      area += effectArea(duties[i], approaches[i]);
+    }
+    if (!Double.isFinite(area) || area <= 0.0) {
+      throw new IllegalArgumentException("The supplied basis must give a finite positive heating surface");
+    }
+    designDutiesKw = duties;
+    designApproachesK = approaches;
+    return area;
+  }
+
+  /**
+   * Calculates one effect's required surface using Q = U A delta-T.
+   *
+   * @param dutyKw heat duty in kW
+   * @param approachK temperature difference in K
+   * @return required surface in square metres
+   */
+  private double effectArea(double dutyKw, double approachK) {
+    return dutyKw / overallHeatTransferCoefficient * (1000.0 / approachK);
+  }
+
+  /**
+   * Gets the required heat-transfer surface of each effect using the current coefficient.
+   *
+   * @return a new array of areas in square metres, empty until the effect basis is supplied
+   */
+  public double[] getEffectHeatTransferAreas() {
+    if (designDutiesKw == null) {
+      return new double[0];
+    }
+    double[] areas = new double[designDutiesKw.length];
+    for (int i = 0; i < areas.length; i++) {
+      areas[i] = effectArea(designDutiesKw[i], designApproachesK[i]);
+    }
+    return areas;
+  }
+
+  /**
+   * Gets the sum of the heating surfaces of the effects.
+   *
+   * @return required surface in square metres, or NaN when a thermal sizing basis is missing
    */
   public double getTotalHeatTransferArea() {
-    return totalHeatTransferArea;
+    if (designDutiesKw == null) {
+      return Double.NaN;
+    }
+    double sum = 0.0;
+    for (double area : getEffectHeatTransferAreas()) {
+      sum += area;
+    }
+    return sum;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public EvaporatorMechanicalDesign getMechanicalDesign() {
+    if (mechanicalDesign == null) {
+      mechanicalDesign = new EvaporatorMechanicalDesign(this);
+    }
+    return mechanicalDesign;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    getMechanicalDesign();
   }
 
   /**
@@ -394,6 +490,12 @@ public class MultiEffectEvaporator extends ProcessEquipmentBaseClass {
     map.put("steamEconomy", steamEconomy);
     map.put("overallHeatTransferCoefficient_W_m2K", overallHeatTransferCoefficient);
     map.put("effectPressures_bara", effectPressures);
+    if (designDutiesKw != null) {
+      map.put("designDuties_kW", designDutiesKw.clone());
+      map.put("designApproaches_K", designApproachesK.clone());
+      map.put("requiredEffectAreas_m2", getEffectHeatTransferAreas());
+      map.put("totalHeatTransferArea_m2", getTotalHeatTransferArea());
+    }
     return map;
   }
 }
