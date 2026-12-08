@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from docx import Document
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import pvt_report
 
 

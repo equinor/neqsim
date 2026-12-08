@@ -11,7 +11,7 @@ import pytest
 from pvt_data import PVTStudyError, identity
 from pvt_separator_mass import UNITS, audit_separator_mass
 
-EXAMPLE = Path(__file__).resolve().parents[1] / "pvt_examples" / "separator_mass_audit.json"
+EXAMPLE = Path(__file__).resolve().parents[2] / "pvt_examples" / "separator_mass_audit.json"
 MASS = "mass_balance_kg_per_m3_stock_tank_oil"
 GOR = "gor_balance_sm3_per_m3_stock_tank_oil"
 
