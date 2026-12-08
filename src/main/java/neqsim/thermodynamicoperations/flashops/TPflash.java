@@ -942,6 +942,7 @@ public class TPflash extends Flash {
           return;
         }
         directRejection = describeHydrocarbonRecoveryCandidate(candidate, homogeneousGibbs);
+        logger.debug("Direct hydrocarbon endpoint rejected: {}", directRejection);
       } catch (Exception ex) {
         directRejection = "solver exception: " + ex;
         logger.debug("Direct hydrocarbon endpoint stability recovery failed: {}", ex.getMessage());
@@ -959,9 +960,10 @@ public class TPflash extends Flash {
           return;
         }
         coldRejection = describeHydrocarbonRecoveryCandidate(candidate, homogeneousGibbs);
+        logger.debug("Cold hydrocarbon endpoint rejected: {}", coldRejection);
       } catch (Exception ex) {
         coldRejection = "solver exception: " + ex;
-        logger.debug("Cold hydrocarbon endpoint stability recovery failed: {}", ex.getMessage());
+        throw ex;
       }
 
       if (conservativeHomogeneousRecoveryAllowed && homogeneousRoot != null) {
@@ -1000,7 +1002,8 @@ public class TPflash extends Flash {
   private String describeHydrocarbonRecoveryCandidate(SystemInterface candidate, double homogeneousGibbs) {
     StringBuilder description = new StringBuilder();
     int phaseCount = candidate.getNumberOfPhases();
-    description.append("phases=").append(phaseCount);
+    description.append("T=").append(candidate.getTemperature()).append(", P=").append(candidate.getPressure())
+        .append(", phases=").append(phaseCount);
     for (int phase = 0; phase < phaseCount; phase++) {
       PhaseInterface fluidPhase = candidate.getPhase(phase);
       description.append(", phase[").append(phase).append("]=").append(fluidPhase.getType()).append(", beta=")
