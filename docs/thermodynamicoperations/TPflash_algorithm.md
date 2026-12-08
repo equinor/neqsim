@@ -2595,11 +2595,10 @@ tranche.
 ### 6.4.16 SAFT-VR Mie fresh-feed lifecycle qualification
 
 The synthetic SAFT-VR Mie qualification uses `SystemSAFTVRMie`, the classic
-mixing rule, and a feed of 0.60 methane and 0.40 n-butane at 200 K and 250 K
-and 30 bara. It compares direct `TPflashSAFT` execution with public
-`ThermodynamicOperations.TPflash()` dispatch after merged PR #3831 corrected
-fresh-feed initialization. This is deterministic numerical qualification, not
-independent validation or a re-fit of SAFT-VR Mie parameters.
+mixing rule, and a feed of 0.60 methane and 0.40 n-butane at 30 bara and
+temperatures of 200 K and 250 K. `TPflashSAFT` initializes feed mole fractions
+before reading them. These cases check numerical consistency using the existing
+SAFT-VR Mie parameters; they provide no independent experimental validation.
 
 Every qualified state must contain GAS and OIL phases with finite bounded phase
 fractions and compositions. Beta and phase compositions must normalize within
@@ -2608,16 +2607,16 @@ fractions and compositions. Beta and phase compositions must normalize within
 must remain below `1e-6`. Both phases require positive finite compressibility,
 and total Gibbs energy and enthalpy must remain finite.
 
-Fresh and explicitly initialized feeds, and direct and public dispatch, must
-agree within `1e-8`. The regression also qualifies recovery from beta values
-within `1e-12` of a bound, a reused 200 K to 250 K state change, return to the
-200 K state, and an immediate deterministic repeat.
+[`TPflashSaftFeedInitializationTest`](https://github.com/equinor/neqsim/blob/master/src/test/java/neqsim/thermodynamicoperations/flashops/TPflashSaftFeedInitializationTest.java)
+checks that fresh feeds match an explicitly initialized reference within `1e-8`
+through both the direct `TPflashSAFT` solver and `ThermodynamicOperations.TPflashSAFT()`.
+The regression also checks recovery from beta values within `1e-12` of a bound,
+a reused 200 K to 250 K state change, return to the 200 K state, and an immediate
+deterministic repeat.
 
-The focused class performs 14 complete TP flashes. This fixed workload is
-regression evidence only; no wall-clock threshold or speedup is claimed.
-SAFT-VR Mie derivatives or parameters, saturation and phase-envelope
-operations, electrolytes, public APIs, process equipment, proprietary data,
-and Huldra are outside this tranche.
+This qualification makes no wall-clock or speedup claim. SAFT-VR Mie derivatives
+or parameters, saturation and phase-envelope operations, electrolytes, public
+API and equipment qualification, proprietary data, and Huldra are outside its scope.
 
 The fugacity gate matches the production `TPflashSAFT` stopping criterion of
 `1e-6` relative K-value change. Windows Java 21 recorded residuals up to

@@ -92,7 +92,7 @@ public class PTphaseEnvelopeNew3 implements OperationInterface {
         system.setPressure(pressures[i], "bara");
         system.setTemperature(temperatures[j], "C");
         try {
-          testOps.TPflash();
+          testOps.TPflashForModel();
         } catch (Exception e) {
           // System.err
           // .println("Flash failed at P=" + pressures[i] + " bara, T=" + temperatures[j]
@@ -139,7 +139,7 @@ public class PTphaseEnvelopeNew3 implements OperationInterface {
             system.setTemperature(tTransition, "C");
             double bettaVal;
             try {
-              testOps.TPflash();
+              testOps.TPflashForModel();
               bettaVal = system.getBeta();
             } catch (Exception e) {
               bettaVal = Double.NaN;
@@ -187,7 +187,7 @@ public class PTphaseEnvelopeNew3 implements OperationInterface {
     system.setPressure(pressure, "bara");
     system.setTemperature(temperature, "C");
     try {
-      testOps.TPflash();
+      testOps.TPflashForModel();
       return system.getBeta();
     } catch (Exception e) {
       return Double.NaN;

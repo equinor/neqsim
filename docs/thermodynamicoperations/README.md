@@ -61,11 +61,16 @@ public final class StateFlashExample {
 }
 ```
 
+## Common flash specifications
+
 Common state flashes exposed by the facade include:
 
 | Method | Fixed variables | Typical use |
 | --- | --- | --- |
 | `TPflash()` | Temperature, pressure | Equilibrium state at specified conditions |
+| `TPflashSAFT()` | Temperature, pressure | Dedicated SAFT-VR Mie equilibrium |
+| `TPflashSoreideWhitson()` | Temperature, pressure | Søreide–Whitson equilibrium with aqueous salinity iteration |
+| `TPflashForModel()` | Temperature, pressure | Equilibrium for a fluid model supplied by the caller at runtime |
 | `PHflash(H)` | Pressure, total enthalpy | Throttling and heat-duty calculations |
 | `PSflash(S)` | Pressure, total entropy | Isentropic compression or expansion |
 | `PUflash(U)` | Pressure, total internal energy | Pressure-constrained energy balance |

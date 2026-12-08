@@ -992,7 +992,7 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
           if (!Double.isNaN(getOutTemperature())) {
             mixedStream.getThermoSystem().setTemperature(getOutTemperature());
           }
-          testOps.TPflash();
+          testOps.TPflashForModel();
           mixedStream.getThermoSystem().init(2);
         } else {
           try {
@@ -1002,7 +1002,7 @@ public class Mixer extends ProcessEquipmentBaseClass implements MixerInterface, 
             logger.error(ex.getMessage(), ex);
             if (!Double.isNaN(guessTemperature())) {
               mixedStream.getThermoSystem().setTemperature(guessTemperature());
-              testOps.TPflash();
+              testOps.TPflashForModel();
             }
           }
         }

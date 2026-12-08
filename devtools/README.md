@@ -99,7 +99,8 @@ uv run --project devtools --locked --group test python -m unittest discover -s d
 ```
 
 Docker, Java locator and quiet-subprocess tests are grouped in
-`devtools/tests/runtime/`.
+`devtools/tests/runtime/`; shared reporting tests are in
+`devtools/tests/reporting/`.
 
 Run Ruff on the Python development tools with the locked lint dependency group:
 
@@ -243,6 +244,32 @@ saved document root > saved base `docs/` > installed setup profile >
 unsaved `<user-home>/neqsim-agentic-ai/docs/`. `--reset-task-root` and
 `--reset-document-root` remove their saved overrides without moving existing
 folders.
+
+In `task_defaults.json`, `task_root` is one path string. Use a JSON array
+of path strings for `task_roots`; a platform path-list string is also accepted
+(`;` on Windows, `:` on POSIX, double-quote paths containing the separator).
+Search/index tools combine existing environment, singular and plural roots,
+deduplicate them in that order, and use the base/profile default only when none
+exists. A repeated explicit search root restricts the operation to those roots.
+`--reset-task-root` clears only the singular key. An explicit base save/reset
+clears both keys and the document override. Files stay at their existing paths.
+Run `neqsim folder-status` for the effective paths and sources, or
+`neqsim folder-status --base "PATH"` to preview a base save, including every
+setting it would remove. Accepting current paths in chat leaves settings alone.
+
+For Python solves, `neqsim solve-python --python "ABSOLUTE_EXECUTABLE" --require neqsim_cli`
+checks the selected executable and imports under a 30-second deadline. Repeat
+`--require` for each needed module. A ready result supplies the absolute
+executable for child processes and delegated agents, preserving virtual
+environments. A missing module, launch failure, timeout or policy block is
+reported without a configuration, creation or install attempt.
+
+For MCP diagnostics, choose `neqsim doctor --host copilot-cli`, `--host vscode`
+(plugin registration) or `--host vscode-legacy` (user registration). Specify
+`--mcp-config "PATH"` for a profile, remote host, or nonstandard plugin location.
+Doctor distinguishes a verified declaration, a missing registration, and a
+configuration it could not check. A verified declaration does not establish
+live host activation. Check the host's MCP tools for that.
 
 Add `--vscode` to any `--set-base-folder`, `--set-task-root`, or
 `--set-document-root` command to also
@@ -576,6 +603,7 @@ for a full explanation of the architecture and internals.
 | `test_unisim_outputs.py` | Pure-Python regression tests for UniSim converter output modes, E300 fluid export, operation handler strategies, and mapping summaries (no COM needed) |
 | `explore_unisim_com.py` | Diagnostic: dump UniSim COM object model from any .usc file |
 | `pdf_to_figures.py` | Convert PDF pages to PNG images for AI analysis. Use `pdf_to_pngs()` for single files, `pdf_folder_to_pngs()` for batch. Requires the `pdf` extra (`uv sync --project devtools --locked --extra pdf`). |
+| `tests/discovery/` | Agent, skill and capability discovery and reference-validation tests. |
 | `neqsim_runner/` | Supervised simulation execution — isolated subprocesses with own JVM, auto-retry, checkpointing, rate limiting, and context-window-exhaustion resilience. See [`neqsim_runner/README.md`](neqsim_runner/README.md). |
 
 ## Solving Engineering Tasks

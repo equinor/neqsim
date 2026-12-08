@@ -272,7 +272,7 @@ public final class PvtSeparatorPath implements Serializable {
   private static void flash(SystemInterface fluid, double pressure, double temperature) {
     fluid.setPressure(pressure);
     fluid.setTemperature(temperature);
-    new ThermodynamicOperations(fluid).TPflash();
+    new ThermodynamicOperations(fluid).TPflashForModel();
     fluid.initProperties();
   }
 }

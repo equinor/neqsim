@@ -37,6 +37,32 @@ class ConservativeSpeciesTransportTest {
   }
 
   @Test
+  void traceLastComponentIsJudgedAgainstTotalMassClosure() {
+    String[] names = {"methane", "ethane", "n-decane"};
+    double[] cellMassKg = {1.0e6, 1.0e6, 1.0e6, 1.0e6};
+    // Hydraulic total-mass update with a 1e-11 relative round-off, as from a converged pipe solve.
+    double[] newCellMassKg = {1.0e6 + 1.0e-5, 1.0e6 + 1.0e-5, 1.0e6 + 1.0e-5, 1.0e6 + 1.0e-5};
+    double[] faceMassFlowKgPerSecond = {100.0, 100.0, 100.0, 100.0, 100.0};
+    double[][] oldMassFraction = {{0.9, 0.9, 0.9, 0.9}, {0.1 - 1.0e-9, 0.1 - 1.0e-9, 0.1 - 1.0e-9, 0.1 - 1.0e-9},
+        {1.0e-9, 1.0e-9, 1.0e-9, 1.0e-9}};
+    double[] inletMassFraction = {0.8, 0.2 - 2.0e-9, 2.0e-9};
+    double totalClosureResidualKg = 4.0e-5;
+
+    for (SpeciesAdvectionScheme scheme : SpeciesAdvectionScheme.values()) {
+      OnePhaseSpeciesConservationReport report = ConservativeSpeciesTransport.solve(names, oldMassFraction,
+          inletMassFraction, cellMassKg, newCellMassKg, faceMassFlowKgPerSecond, 600.0, scheme,
+          new double[] {1000.0, 1000.0, 1000.0, 1000.0});
+
+      assertTrue(report.isConverged(), scheme + ": " + report.getMessage());
+      assertEquals(totalClosureResidualKg, report.getInventoryResidualKg()[2], 1.0e-9, scheme.toString());
+      assertEquals(totalClosureResidualKg / 4.0e6, report.getRelativeInventoryResidual()[2], 1.0e-15,
+          scheme.toString());
+      assertTrue(report.getRelativeInventoryResidual()[0] < 1.0e-14, scheme + ": " + report.getMessage());
+      assertTrue(report.getMinimumMassFraction() >= 0.0, scheme + ": " + report.getMessage());
+    }
+  }
+
+  @Test
   void reproducesImplicitUpwindStepRecurrence() {
     String[] names = {"carrier", "tracer"};
     double[][] oldMassFraction = {{1.0, 1.0, 1.0, 1.0}, {0.0, 0.0, 0.0, 0.0}};

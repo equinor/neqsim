@@ -1129,7 +1129,7 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
     refFluid.setPressure(refPressure, pressUnit);
     neqsim.thermodynamicoperations.ThermodynamicOperations ops = new neqsim.thermodynamicoperations.ThermodynamicOperations(
         refFluid);
-    ops.TPflash();
+    ops.TPflashForModel();
     refFluid.initProperties();
     return refFluid.getDensity("kg/m3");
   }

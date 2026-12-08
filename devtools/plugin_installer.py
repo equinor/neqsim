@@ -803,7 +803,8 @@ def runtime_context(python, ready):
         " Before running a skill's Python, look up its interpreter with `{} {} "
         "--skill-python <plugin>:<skill-name>` (omit the plugin prefix only when "
         "unambiguous). Use the returned absolute path, quoted, for every Python "
-        "command; do not assume `python` is on PATH. If lookup fails or setup is "
+        "command. If a parent solve already supplied an executable, compare it with "
+        "the lookup and report any mismatch before running the skill. If lookup fails or setup is "
         "pending, inspect the reported registry and install log rather than guessing.".format(
             quoted, quoted_script
         )
@@ -811,7 +812,9 @@ def runtime_context(python, ready):
     if plugin_name != "neqsim":
         return status
     return (
-        status + " Use available NeqSim MCP tools first for one-off calculations. "
+        status + " For a Python solve, pass the session or selected absolute executable to solve-python "
+        "and pass its ready python path to every delegated agent. Do not invoke "
+        "configurePythonEnvironment for discovery. Use available NeqSim MCP tools first for one-off calculations. "
         "For task folders, runner and reports use `{} <arguments>`; do not assume "
         "the neqsim executable is on PATH. In agent/skill recipes, replace "
         "`devtools/NAME.py` with the installed module using this interpreter "

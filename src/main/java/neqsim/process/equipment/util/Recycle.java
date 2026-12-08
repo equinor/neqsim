@@ -495,7 +495,7 @@ public class Recycle extends ProcessEquipmentBaseClass
       // logger.info("filan temp " + mixedStream.getTemperature());
     } else {
       setDownstreamProperties();
-      testOps.TPflash();
+      testOps.TPflashForModel();
     }
     mixedStream.setCalculationIdentifier(id);
 
@@ -1118,7 +1118,7 @@ public class Recycle extends ProcessEquipmentBaseClass
     SystemInterface candidate = fluid.clone();
     try {
       candidate.setMolarComposition(fractions);
-      new ThermodynamicOperations(candidate).TPflash();
+      new ThermodynamicOperations(candidate).TPflashForModel();
       mixedStream.setThermoSystem(candidate);
     } catch (RuntimeException ex) {
       resetAccelerationState();

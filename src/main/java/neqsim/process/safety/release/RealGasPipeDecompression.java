@@ -507,8 +507,7 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
       return gasHeatTransferRate(state, wallTemperatures, cell);
     }
     double boundaryTemperatureK = hasRadialWallConduction() ? outerWallTemperatures[cell] : wallTemperatures[cell];
-    return wallThermalBoundary.environmentCoefficientWPerM2K(boundaryTemperatureK) * cellExternalAreaM2
-        * (externalTemperatureK - boundaryTemperatureK);
+    return wallThermalBoundary.environmentHeatFluxWPerM2(boundaryTemperatureK) * cellExternalAreaM2;
   }
 
   private double nextHeatTransferRate(CellState[] states) {
@@ -516,8 +515,7 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
     for (int cell = 0; cell < states.length; cell++) {
       if (hasCapacitiveWall()) {
         double boundaryTemperatureK = hasRadialWallConduction() ? outerWallTemperatureK[cell] : wallTemperatureK[cell];
-        sum += wallThermalBoundary.environmentCoefficientWPerM2K(boundaryTemperatureK) * cellExternalAreaM2
-            * (externalTemperatureK - boundaryTemperatureK);
+        sum += wallThermalBoundary.environmentHeatFluxWPerM2(boundaryTemperatureK) * cellExternalAreaM2;
       } else {
         sum += gasHeatTransferRate(states[cell], wallTemperatureK, cell);
       }
@@ -790,10 +788,10 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
         maxHeatFlux = Math.max(maxHeatFlux, heatFlux);
       }
       diagnostics.add(new Diagnostic("DIFFUSE_GRAY_AMBIENT_RADIATION",
-          "Large isothermal surroundings; view factor=1.0, emissivity="
-              + wallThermalBoundary.diffuseGraySurfaceEmissivity + ", T_surroundings=" + externalTemperatureK
-              + " K, outer-area h_rad=" + minCoefficient + "--" + maxCoefficient + " W/(m2 K), q_rad=" + minHeatFlux
-              + "--" + maxHeatFlux + " W/m2"));
+          "Large isothermal surroundings; scalar view factor=" + wallThermalBoundary.diffuseGrayViewFactor
+              + ", emissivity=" + wallThermalBoundary.diffuseGraySurfaceEmissivity + ", T_surroundings="
+              + wallThermalBoundary.radiationSurroundingsTemperatureK + " K, outer-area h_rad=" + minCoefficient + "--"
+              + maxCoefficient + " W/(m2 K), q_rad=" + minHeatFlux + "--" + maxHeatFlux + " W/m2"));
     }
     if (!releaseOpeningProfile.isInstantaneous()) {
       diagnostics.add(new Diagnostic("PRESCRIBED_FINITE_OPENING",
@@ -1128,11 +1126,16 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
         minHeatFlux = Math.min(minHeatFlux, heatFlux);
         maxHeatFlux = Math.max(maxHeatFlux, heatFlux);
       }
-      provenance.put("pipeAmbientRadiationModel", "DIFFUSE_GRAY_LARGE_ISOTHERMAL_SURROUNDINGS_VIEW_FACTOR_ONE");
+      provenance.put("pipeAmbientRadiationModel",
+          wallThermalBoundary.diffuseGrayViewFactor == 1.0
+              && wallThermalBoundary.radiationSurroundingsTemperatureK == externalTemperatureK
+                  ? "DIFFUSE_GRAY_LARGE_ISOTHERMAL_SURROUNDINGS_VIEW_FACTOR_ONE"
+                  : "DIFFUSE_GRAY_LARGE_ISOTHERMAL_SURROUNDINGS_SCALAR_VIEW_FACTOR");
       provenance.put("pipeAmbientRadiationSurfaceEmissivity",
           Double.toString(wallThermalBoundary.diffuseGraySurfaceEmissivity));
-      provenance.put("pipeAmbientRadiationViewFactor", "1.0");
-      provenance.put("pipeAmbientRadiationSurroundingsTemperatureK", Double.toString(externalTemperatureK));
+      provenance.put("pipeAmbientRadiationViewFactor", Double.toString(wallThermalBoundary.diffuseGrayViewFactor));
+      provenance.put("pipeAmbientRadiationSurroundingsTemperatureK",
+          Double.toString(wallThermalBoundary.radiationSurroundingsTemperatureK));
       provenance.put("pipeAmbientRadiationStefanBoltzmannWPerM2K4", Double.toString(STEFAN_BOLTZMANN_W_PER_M2_K4));
       provenance.put("pipeAmbientRadiationCoefficientMinWPerM2K", Double.toString(minCoefficient));
       provenance.put("pipeAmbientRadiationCoefficientMaxWPerM2K", Double.toString(maxCoefficient));
@@ -1400,6 +1403,16 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
     return wallThermalBoundary.usesDiffuseGrayRadiation();
   }
 
+  /** @return scalar radiation view factor in (0,1], or zero when radiation is disabled */
+  public double getDiffuseGrayRadiationViewFactor() {
+    return wallThermalBoundary.diffuseGrayViewFactor;
+  }
+
+  /** @return isothermal radiation-surroundings temperature in K, or zero when radiation is disabled */
+  public double getDiffuseGrayRadiationSurroundingsTemperatureK() {
+    return wallThermalBoundary.radiationSurroundingsTemperatureK;
+  }
+
   /**
    * Returns current local secant-linearized radiation coefficients on the pipe outer-area basis.
    *
@@ -1646,6 +1659,8 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
     private final PipeExternalConvection.Result externalCrossflowConvection;
     private final HorizontalCylinderNaturalConvection.Inputs ambientNaturalConvection;
     private final double diffuseGraySurfaceEmissivity;
+    private final double diffuseGrayViewFactor;
+    private final double radiationSurroundingsTemperatureK;
 
     /**
      * Creates a boundary without material-geometry provenance.
@@ -1698,7 +1713,7 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
           initialWallTemperatureK, externalTemperatureK, innerDiameterM, outerDiameterM, wallThicknessM,
           wallDensityKgPerM3, wallSpecificHeatJPerKgK, wallConductivityWPerMK, innerFilmCoefficientWPerM2K,
           outerFilmCoefficientWPerM2K, lumpedCharacteristicLengthM, lumpedBiotNumber, outerWallArealHeatCapacityJPerM2K,
-          radialWallConductanceWPerM2K, innerNodeRadiusM, outerNodeRadiusM, splitRadiusM, null, null, 0.0);
+          radialWallConductanceWPerM2K, innerNodeRadiusM, outerNodeRadiusM, splitRadiusM, null, null, 0.0, 0.0, 0.0);
     }
 
     /**
@@ -1727,6 +1742,9 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
      * @param externalCrossflowConvection ambient crossflow receipt, or null for another outer film
      * @param ambientNaturalConvection ambient natural-convection property basis, or null for another outer film
      * @param diffuseGraySurfaceEmissivity surface emissivity in (0,1], or zero when radiation is disabled
+     * @param diffuseGrayViewFactor scalar view factor in (0,1], or zero when radiation is disabled
+     * @param radiationSurroundingsTemperatureK isothermal radiation-surroundings temperature in K, or zero when
+     * radiation is disabled
      */
     private WallThermalBoundary(double gasToWallCoefficientWPerM2K, double wallToEnvironmentCoefficientWPerM2K,
         double wallArealHeatCapacityJPerM2K, double initialWallTemperatureK, double externalTemperatureK,
@@ -1735,7 +1753,8 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
         double outerFilmCoefficientWPerM2K, double lumpedCharacteristicLengthM, double lumpedBiotNumber,
         double outerWallArealHeatCapacityJPerM2K, double radialWallConductanceWPerM2K, double innerNodeRadiusM,
         double outerNodeRadiusM, double splitRadiusM, PipeExternalConvection.Result externalCrossflowConvection,
-        HorizontalCylinderNaturalConvection.Inputs ambientNaturalConvection, double diffuseGraySurfaceEmissivity) {
+        HorizontalCylinderNaturalConvection.Inputs ambientNaturalConvection, double diffuseGraySurfaceEmissivity,
+        double diffuseGrayViewFactor, double radiationSurroundingsTemperatureK) {
       this.gasToWallCoefficientWPerM2K = gasToWallCoefficientWPerM2K;
       this.wallToEnvironmentCoefficientWPerM2K = wallToEnvironmentCoefficientWPerM2K;
       this.wallArealHeatCapacityJPerM2K = wallArealHeatCapacityJPerM2K;
@@ -1759,6 +1778,8 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
       this.externalCrossflowConvection = externalCrossflowConvection;
       this.ambientNaturalConvection = ambientNaturalConvection;
       this.diffuseGraySurfaceEmissivity = diffuseGraySurfaceEmissivity;
+      this.diffuseGrayViewFactor = diffuseGrayViewFactor;
+      this.radiationSurroundingsTemperatureK = radiationSurroundingsTemperatureK;
     }
 
     /** @return an adiabatic boundary with no wall state */
@@ -2023,7 +2044,7 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
           externalConvection.getHeatTransferCoefficientWPerM2K(), 0.0, 0.0,
           ReleaseFlowRequest.positive(outerNodeCapacity, "outerWallArealHeatCapacityJPerM2K"),
           ReleaseFlowRequest.positive(radialConductance, "radialWallConductanceWPerM2K"), innerNodeRadius,
-          outerNodeRadius, splitRadius, externalConvection, null, 0.0);
+          outerNodeRadius, splitRadius, externalConvection, null, 0.0, 0.0, 0.0);
     }
 
     /**
@@ -2087,7 +2108,7 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
           initialOuterFilm, 0.0, 0.0,
           ReleaseFlowRequest.positive(outerNodeCapacity, "outerWallArealHeatCapacityJPerM2K"),
           ReleaseFlowRequest.positive(radialConductance, "radialWallConductanceWPerM2K"), innerNodeRadius,
-          outerNodeRadius, splitRadius, null, naturalConvection, 0.0);
+          outerNodeRadius, splitRadius, null, naturalConvection, 0.0, 0.0, 0.0);
     }
 
     /**
@@ -2160,7 +2181,7 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
           initialOuterFilm, 0.0, 0.0,
           ReleaseFlowRequest.positive(outerNodeCapacity, "outerWallArealHeatCapacityJPerM2K"),
           ReleaseFlowRequest.positive(radialConductance, "radialWallConductanceWPerM2K"), innerNodeRadius,
-          outerNodeRadius, splitRadius, forcedConvection, naturalConvection, 0.0);
+          outerNodeRadius, splitRadius, forcedConvection, naturalConvection, 0.0, 0.0, 0.0);
     }
 
     /**
@@ -2177,10 +2198,36 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
      * @return copied boundary with additive diffuse-gray radiation enabled
      */
     public WallThermalBoundary withDiffuseGrayRadiation(double surfaceEmissivity) {
+      return withDiffuseGrayRadiation(surfaceEmissivity, 1.0, externalTemperatureK);
+    }
+
+    /**
+     * Adds diffuse-gray exchange with caller-declared scalar view factor and isothermal surroundings.
+     *
+     * <p>
+     * The exact signed outer-wall heat flux is {@code emissivity * viewFactor * sigma * (T_surroundings^4 - T_wall^4)}.
+     * The supplied view factor is a bounded sensitivity input, not a geometry-derived enclosure calculation. Radiation
+     * is additive to the selected convective film and is committed through the same conservative wall/environment
+     * energy transaction.
+     * </p>
+     *
+     * @param surfaceEmissivity diffuse-gray wall emissivity in (0,1]
+     * @param viewFactor scalar wall-to-surroundings view factor in (0,1]
+     * @param surroundingsTemperatureK isothermal radiation-surroundings temperature in K
+     * @return copied boundary with additive diffuse-gray radiation enabled
+     */
+    public WallThermalBoundary withDiffuseGrayRadiation(double surfaceEmissivity, double viewFactor,
+        double surroundingsTemperatureK) {
       double emissivity = ReleaseFlowRequest.positive(surfaceEmissivity, "surfaceEmissivity");
       if (emissivity > 1.0) {
         throw new IllegalArgumentException("surfaceEmissivity must not exceed 1.0");
       }
+      double factor = ReleaseFlowRequest.positive(viewFactor, "viewFactor");
+      if (factor > 1.0) {
+        throw new IllegalArgumentException("viewFactor must not exceed 1.0");
+      }
+      double surroundingsTemperature = ReleaseFlowRequest.positive(surroundingsTemperatureK,
+          "surroundingsTemperatureK");
       if (outerWallArealHeatCapacityJPerM2K <= 0.0 || radialWallConductanceWPerM2K <= 0.0) {
         throw new IllegalStateException("Diffuse-gray radiation requires a conservative two-node wall");
       }
@@ -2189,7 +2236,8 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
           wallThicknessM, wallDensityKgPerM3, wallSpecificHeatJPerKgK, wallConductivityWPerMK,
           innerFilmCoefficientWPerM2K, outerFilmCoefficientWPerM2K, lumpedCharacteristicLengthM, lumpedBiotNumber,
           outerWallArealHeatCapacityJPerM2K, radialWallConductanceWPerM2K, innerNodeRadiusM, outerNodeRadiusM,
-          splitRadiusM, externalCrossflowConvection, ambientNaturalConvection, emissivity);
+          splitRadiusM, externalCrossflowConvection, ambientNaturalConvection, emissivity, factor,
+          surroundingsTemperature);
     }
 
     private boolean usesPredictiveGasFilm() {
@@ -2247,8 +2295,9 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
         return 0.0;
       }
       double wallTemperature = ReleaseFlowRequest.positive(boundaryTemperatureK, "boundaryTemperatureK");
-      return diffuseGraySurfaceEmissivity * STEFAN_BOLTZMANN_W_PER_M2_K4 * (externalTemperatureK + wallTemperature)
-          * (externalTemperatureK * externalTemperatureK + wallTemperature * wallTemperature);
+      return diffuseGraySurfaceEmissivity * diffuseGrayViewFactor * STEFAN_BOLTZMANN_W_PER_M2_K4
+          * (radiationSurroundingsTemperatureK + wallTemperature)
+          * (radiationSurroundingsTemperatureK * radiationSurroundingsTemperatureK + wallTemperature * wallTemperature);
     }
 
     /**
@@ -2258,7 +2307,19 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
      * @return signed radiation heat flux in W/m2; cooling is negative
      */
     private double radiationHeatFluxWPerM2(double boundaryTemperatureK) {
-      return radiationCoefficientWPerM2K(boundaryTemperatureK) * (externalTemperatureK - boundaryTemperatureK);
+      return radiationCoefficientWPerM2K(boundaryTemperatureK)
+          * (radiationSurroundingsTemperatureK - boundaryTemperatureK);
+    }
+
+    /**
+     * Resolves total heat flux from the convective environment and radiation surroundings into the wall.
+     *
+     * @param boundaryTemperatureK outer-wall or lumped-wall temperature in K
+     * @return signed total environment heat flux in W/m2
+     */
+    private double environmentHeatFluxWPerM2(double boundaryTemperatureK) {
+      return convectiveEnvironmentCoefficientWPerM2K(boundaryTemperatureK)
+          * (externalTemperatureK - boundaryTemperatureK) + radiationHeatFluxWPerM2(boundaryTemperatureK);
     }
 
     /**

@@ -8,6 +8,8 @@ on:
     paths:
       - "devtools/**"
       - ".github/skills/neqsim-process-scale/scripts/**"
+      - ".github/hooks/run_uv.sh"
+      - ".pre-commit-config.yaml"
       - "src/main/java/neqsim/pvtsimulation/util/CompositionalReservoirHistory.java"
       - "src/main/java/neqsim/pvtsimulation/util/CalibratedPvtModel.java"
       - "src/test/resources/neqsim/pvtsimulation/gas-lab-tank/**"
@@ -32,6 +34,8 @@ on:
     paths:
       - "devtools/**"
       - ".github/skills/neqsim-process-scale/scripts/**"
+      - ".github/hooks/run_uv.sh"
+      - ".pre-commit-config.yaml"
       - "src/main/java/neqsim/pvtsimulation/util/CompositionalReservoirHistory.java"
       - "src/main/java/neqsim/pvtsimulation/util/CalibratedPvtModel.java"
       - "src/test/resources/neqsim/pvtsimulation/gas-lab-tank/**"
@@ -54,8 +58,14 @@ on:
 
 jobs:
   windows-setup:
-    name: Verify Windows plugin setup and folder migrations
-    runs-on: windows-latest
+    name: Verify ${{ matrix.platform }} plugin setup and folder migrations
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {platform: Windows, os: windows-latest}
+          - {platform: macOS, os: macos-latest}
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -64,6 +74,7 @@ jobs:
       - run: python -m pip install pytest
       - run: >-
           python -m pytest -q devtools/tests/test_configure_folders.py
+          devtools/tests/test_solve_setup.py
           devtools/tests/test_neqsim_doctor.py::test_module_hint_uses_selected_interpreter
           devtools/tests/test_neqsim_doctor.py::test_printed_command_runs_selected_virtualenv
           devtools/tests/test_build_agent_plugin.py::HookPluginOnlyTest::test_noneditable_release_is_reused_across_hosts
@@ -129,14 +140,14 @@ jobs:
       - name: Run hermetic pytest suites
         run: |
           uv run --project devtools --locked --group test python -m pytest -q \
-            devtools/tests/test_agent_search.py \
+            devtools/tests/discovery/test_agent_search.py \
             devtools/tests/test_check_documentation_search.py \
             devtools/tests/test_check_path_lengths.py \
             devtools/tests/test_industrial_sm_benchmark.py \
-            devtools/tests/test_skill_search.py \
+            devtools/tests/discovery/test_skill_search.py \
             devtools/tests/test_process_scale_skill.py \
-            devtools/tests/test_discovery_registry.py \
-            devtools/tests/test_verify_agent_skill_refs.py \
+            devtools/tests/discovery/test_discovery_registry.py \
+            devtools/tests/discovery/test_verify_agent_skill_refs.py \
             devtools/tests/test_neqsim_dev_setup_source.py \
             devtools/tests/flow_assurance/test_fa_solver_runtime.py \
             devtools/tests/pvt/test_pvt_dle_mass.py \
@@ -149,10 +160,10 @@ jobs:
             devtools/tests/pvt/test_pvt_report.py \
             devtools/tests/pvt/test_pvt_proxy.py \
             docs/test_pvt_fluid_study_report_documentation.py \
-            devtools/tests/test_report_workflow.py \
-            devtools/tests/test_report_template.py \
-            devtools/tests/test_report_heading_numbering.py \
-            devtools/tests/test_generate_work_record.py \
+            devtools/tests/reporting/test_report_workflow.py \
+            devtools/tests/reporting/test_report_template.py \
+            devtools/tests/reporting/test_report_heading_numbering.py \
+            devtools/tests/reporting/test_generate_work_record.py \
             devtools/tests/test_generate_sources_md.py \
             devtools/tests/test_evidence_sources.py \
             devtools/tests/test_collect_electrolyte_evidence.py \
@@ -166,6 +177,7 @@ jobs:
             devtools/tests/test_neqsim_production.py \
             devtools/tests/test_map_driver_lifecycle_link.py \
             devtools/tests/test_neqsim_living_tasks.py \
+            devtools/tests/test_solve_setup.py \
             devtools/tests/test_neqsim_doctor.py \
             devtools/tests/test_unisim_outputs.py \
             devtools/tests/test_unisim_session.py
@@ -184,11 +196,12 @@ jobs:
         run: |
           uv run --project devtools --locked --group test python -m pytest -q \
             devtools/tests/test_process_overview.py \
-            devtools/tests/test_process_report_regressions.py \
-            devtools/tests/test_psr_diagrams.py \
             devtools/tests/test_pid_quality_review.py \
             devtools/tests/test_pfd_diagram_language.py \
             devtools/tests/test_pfd_layout_check.py
+
+      - name: Run all relocated process-report tests
+        run: uv run --project devtools --locked --group test python -m pytest -q -rs devtools/tests/process_report
 
       - name: Verify selected-pair performance receipt guards
         run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_run_huron_vidal_selected_pair_benchmark.py -v
@@ -221,6 +234,9 @@ jobs:
       - name: Verify Maven resolution retry boundaries
         run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_maven_resolution_retry.py -v
 
+      - name: Verify uv hook launcher
+        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_uv_hook_launcher.py -v
+
       - name: Verify release version gate
         run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_release_version_gate.py -v
 
@@ -233,8 +249,21 @@ jobs:
       - name: Run plant layout geometry and delivery contract tests
         run: uv run --project devtools --locked --group test python devtools/tests/test_layout_study.py -v
 
+      - name: Verify remaining shared reporting contracts
+        run: |
+          uv run --project devtools --locked --group test python -m pytest -q -rs \
+            devtools/tests/reporting/test_discipline_report_manifest.py \
+            devtools/tests/reporting/test_report_design.py \
+            devtools/tests/reporting/test_report_key_labels.py \
+            devtools/tests/reporting/test_report_kit.py \
+            devtools/tests/reporting/test_report_language.py \
+            devtools/tests/reporting/test_report_pdf.py \
+            devtools/tests/reporting/test_report_presentation.py \
+            devtools/tests/reporting/test_report_prose_rendering.py \
+            devtools/tests/reporting/test_report_validation_polarity.py
+
       - name: Run report generator integration test (script)
-        run: uv run --project devtools --locked --group test devtools/tests/test_report_gen.py
+        run: uv run --project devtools --locked --group test python devtools/tests/reporting/test_report_gen.py
 
   devtools-tests-python311:
     name: Run devtools Python tests (Python 3.11 floor)
@@ -274,8 +303,8 @@ jobs:
       - name: Run toolkit smoke tests on the minimum supported Python
         run: |
           uv run --project devtools --locked --group test python -m pytest -q \
-            devtools/tests/test_agent_search.py \
-            devtools/tests/test_skill_search.py \
+            devtools/tests/discovery/test_agent_search.py \
+            devtools/tests/discovery/test_skill_search.py \
             devtools/tests/test_process_scale_skill.py \
             devtools/tests/test_new_task.py \
             devtools/tests/test_neqsim_doctor.py \
@@ -288,7 +317,7 @@ jobs:
         run: uv run --project devtools --locked --group test python -m pytest -q devtools/tests/test_benchmark_huron_vidal_columns.py
 
       - name: Verify process report regressions on the minimum supported Python
-        run: uv run --project devtools --locked --group test python -m pytest -q devtools/tests/test_process_report_regressions.py
+        run: uv run --project devtools --locked --group test python -m pytest -q devtools/tests/process_report/test_process_report_regressions.py
 
       - name: Verify pure-CO2 auditor guards on the minimum supported Python
         run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_pure_co2.py -v
@@ -324,6 +353,9 @@ jobs:
       - name: Verify Maven retry boundaries on the minimum supported Python
         run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_maven_resolution_retry.py -v
 
+      - name: Verify uv hook launcher on the minimum supported Python
+        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools -p test_uv_hook_launcher.py -v
+
       - name: Verify release version gate on the minimum supported Python
         run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_release_version_gate.py -v
 
@@ -356,3 +388,116 @@ jobs:
 
       - name: Test setup profiles with Python 3.12 (Windows)
         run: uv run --python 3.12 --project devtools --locked --group test python -m pytest -q -m ci devtools/tests/test_setup_profiles.py devtools/tests/test_new_task.py devtools/tests/test_task_corpus.py
+
+  # Exact-source comparison for the PVT relocation; keep independent JVMs for
+  # proxy acceptance and CLI demos. A failure on the base is evidence, not a
+  # passing candidate test. Do not substitute a wheel or suppress skips.
+  pvt-exact-source:
+    name: Exact-source PVT qualification (${{ matrix.revision }})
+    if: github.event_name == 'pull_request' && github.head_ref == 'refactor/devtools-tests-pvt'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        revision: [base, head]
+    env:
+      EXPECTED_SHA: ${{ matrix.revision == 'base' && github.event.pull_request.base.sha || github.event.pull_request.head.sha }}
+      NEQSIM_PROJECT_ROOT: ${{ github.workspace }}
+      PYTHONPATH: ${{ github.workspace }}/devtools
+      NEQSIM_PVT_TEST_JVM: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: devtools/uv.lock
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Compile exact source revision
+        id: compile
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          echo "Qualifying $EXPECTED_SHA"
+          uv sync --project devtools --locked --group test
+          ./mvnw -B -ntp -DskipTests compile \
+            org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath \
+            -Dmdep.outputFile=target/neqsim-dev-classpath.txt
+          mkdir -p "$RUNNER_TEMP/pvt-evidence"
+
+      - name: Run real forward-proxy acceptance in an isolated JVM
+        run: |
+          uv run --project devtools --locked --group test python - <<'PY'
+          import os
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          import pytest
+          from neqsim_dev_setup import neqsim_init, verify_loaded_source
+
+          root = Path.cwd()
+          candidates = [root / "devtools/tests" / directory / "test_pvt_proxy_integration.py"
+                        for directory in ("", "pvt")]
+          files = [path for path in candidates if path.is_file()]
+          assert len(files) == 1, files
+          neqsim_init(project_root=root)
+          print("Verified engine:", verify_loaded_source(root / "target/classes"))
+          report = Path(os.environ["RUNNER_TEMP"]) / "pvt-evidence/proxy.xml"
+          status = pytest.main(["-q", "-p", "no:faulthandler", str(files[0]),
+                                "--junitxml", str(report)])
+          if status:
+              raise SystemExit(status)
+          suites = ET.parse(report).getroot().iter("testsuite")
+          cases = [case for suite in suites for case in suite.findall("testcase")]
+          assert len(cases) == 9, len(cases)
+          assert all(case.find("skipped") is None for case in cases), "Proxy test skipped"
+          PY
+
+      - name: Run oil and condensate CLI demos and numerical holdout
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          study_tests=()
+          for candidate in devtools/tests/test_pvt_study.py devtools/tests/pvt/test_pvt_study.py; do
+            if [[ -f "$candidate" ]]; then
+              study_tests+=("$candidate")
+            fi
+          done
+          test "${#study_tests[@]}" -eq 1
+          # Keep the synthetic study outputs even when strict acceptance fails.
+          # In particular, the oil validation.json is needed to diagnose the
+          # baseline quality-gate failure; do not treat matching failures as passes.
+          demo_status=0
+          uv run --project devtools --locked --group test python -m pytest -q \
+            "${study_tests[0]}" \
+            -k 'test_real_cli_oil_and_condensate_complete_export_replay or test_bounded_cce_fit_and_separate_temperature_numerical_holdout' \
+            --basetemp "$RUNNER_TEMP/pvt-evidence/studies" \
+            --junitxml "$RUNNER_TEMP/pvt-evidence/demos.xml" || demo_status=$?
+          uv run --project devtools --locked --group test python - <<'PY'
+          import os
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          report = Path(os.environ["RUNNER_TEMP"]) / "pvt-evidence/demos.xml"
+          cases = list(ET.parse(report).getroot().iter("testcase"))
+          assert len(cases) == 3, len(cases)
+          assert all(case.find("skipped") is None for case in cases), "PVT demo/holdout skipped"
+          PY
+          exit "$demo_status"
+
+      - name: Retain revision-specific PVT evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pvt-exact-source-${{ matrix.revision }}
+          path: ${{ runner.temp }}/pvt-evidence/

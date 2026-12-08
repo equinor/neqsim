@@ -38,7 +38,7 @@ public class PSflashSingleComp extends Flash {
 
     if (system.getPressure() < system.getPhase(0).getComponent(0).getPC()) {
       try {
-        bubOps.TPflash();
+        bubOps.TPflashForModel();
         if (system.getPhase(0).getType() == PhaseType.GAS) {
           bubOps.dewPointTemperatureFlash();
         } else {

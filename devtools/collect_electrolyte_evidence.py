@@ -122,6 +122,12 @@ ASSESSMENTS = (
         "co2_kcl_solubility_kamps2007_thermoml.csv",
     ),
     (
+        "KClCO2MarkhamKobeFurstScaleAssessmentTest",
+        "co2-kcl-markham-kobe1941-furst-scale-assessment.csv",
+        52,
+        "co2_kcl_solubility_markham_kobe1941.csv",
+    ),
+    (
         "ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest",
         "electrolyte-cpa-mm-co2-brine-holdout-assessment.csv",
         45,

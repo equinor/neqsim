@@ -167,7 +167,7 @@ final class OlgaProducedWater {
     copy.setTemperature(temperature);
     copy.setPressure(pressure);
     copy.setMultiPhaseCheck(true);
-    new ThermodynamicOperations(copy).TPflash();
+    new ThermodynamicOperations(copy).TPflashForModel();
     copy.initPhysicalProperties();
     double water = 0.0;
     if (copy.hasPhaseType("aqueous")) {

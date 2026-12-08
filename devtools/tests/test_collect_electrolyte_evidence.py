@@ -123,7 +123,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         manifest, errors = self.collect(selected)
         self.assertEqual(errors, [])
         self.assertTrue(manifest["selected_evidence_complete"])
-        self.assertEqual(manifest["selected_assessment_count"], 37)
+        self.assertEqual(manifest["selected_assessment_count"], 38)
         self.assertEqual(
             [item["data_rows"] for item in manifest["assessments"]],
             [
@@ -142,6 +142,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
                 18,
                 124,
                 144,
+                52,
                 45,
                 105,
                 24,
@@ -167,7 +168,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            sum(item["data_rows"] for item in manifest["assessments"]), 1560
+            sum(item["data_rows"] for item in manifest["assessments"]), 1612
         )
         assessments = {item["producer"]: item for item in manifest["assessments"]}
         archer = assessments[
@@ -388,6 +389,23 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         self.assertEqual(
             item["fixture"],
             self.fixture_digest("co2_kcl_solubility_kamps2007_thermoml.csv"),
+        )
+
+    def test_markham_kobe_furst_scale_retains_independent_source(self):
+        item, source = self.collect_assessment(
+            "KClCO2MarkhamKobeFurstScaleAssessmentTest"
+        )
+        self.assertEqual(
+            item["output"],
+            "co2-kcl-markham-kobe1941-furst-scale-assessment.csv",
+        )
+        self.assertEqual(item["data_rows"], 52)
+        self.assertEqual(
+            (self.output / item["output"]).read_bytes(), source.read_bytes()
+        )
+        self.assertEqual(
+            item["fixture"],
+            self.fixture_digest("co2_kcl_solubility_markham_kobe1941.csv"),
         )
 
     def test_cpa_mm_holdout_matrix_retains_sources_and_frozen_role_note(self):
