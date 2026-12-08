@@ -10,7 +10,7 @@ from time import perf_counter
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 FOLDER = ROOT / "src/test/resources/neqsim/pvtsimulation/binary-tank"
 pytestmark = pytest.mark.skipif(
     os.environ.get("NEQSIM_TEST_RESERVOIR_JAVA") != "1",

@@ -9,7 +9,7 @@ import pytest
 from pvt_data import PVTStudyError, identity
 from reservoir_history_intake import audit_reservoir_history
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 EXAMPLE = ROOT / "devtools/pvt_examples/reservoir_history_intake.json"
 OIL = "well-A oil"
 WATER = "well-B water"
