@@ -72,11 +72,21 @@ import neqsim.util.ExcludeFromJacocoGeneratedReport;
  * @version $Id: $Id
  */
 public class GasDetector extends MeasurementDeviceBaseClass
-    implements TransientStateParticipant<GasDetector.GasDetectorState> {
+    implements TransientMeasurementDevice, TransientStateParticipant<GasDetector.GasDetectorState> {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
   /** Persistent identity used only for transient transaction provenance. */
   private String transientStateParticipantId = UUID.randomUUID().toString();
+  /** Whether process transient execution samples this detector once per physical step. */
+  private boolean transientSamplingEnabled = false;
+  /** Physical-step identity associated with the held sample. */
+  private UUID lastTransientSampleIdentifier;
+  /** Held detector output in {@link #transientSampleUnit}. */
+  private double transientSampleValue = Double.NaN;
+  /** Unit associated with the held detector output. */
+  private String transientSampleUnit = "";
+  /** Intrinsic detector response before inherited signal modifiers. */
+  private double transientResponseValue = Double.NaN;
 
   /**
    * Enumeration of gas detector types.
@@ -339,6 +349,138 @@ public class GasDetector extends MeasurementDeviceBaseClass
     return responseTime;
   }
 
+  /** {@inheritDoc} */
+  @Override
+  public void setTransientSamplingEnabled(boolean enabled) {
+    transientSamplingEnabled = enabled;
+    if (!enabled) {
+      clearTransientSample();
+    }
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public boolean isTransientSamplingEnabled() {
+    return transientSamplingEnabled;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void sampleTransient(double dt, UUID physicalStepIdentifier) {
+    if (!transientSamplingEnabled) {
+      return;
+    }
+    if (physicalStepIdentifier == null) {
+      throw new IllegalArgumentException("Gas-detector physical-step identifier must not be null");
+    }
+    if (!Double.isFinite(dt) || dt <= 0.0) {
+      throw new IllegalArgumentException("Gas-detector sample interval must be finite and positive: " + dt);
+    }
+    if (physicalStepIdentifier.equals(lastTransientSampleIdentifier)) {
+      return;
+    }
+    validateTransientConfiguration();
+
+    double nextResponse = gasConcentration;
+    if (lastTransientSampleIdentifier != null && Double.isFinite(transientResponseValue) && responseTime > 0.0) {
+      double timeConstant = responseTime / Math.log(10.0);
+      double responseFraction = -Math.expm1(-dt / timeConstant);
+      nextResponse = transientResponseValue + responseFraction * (gasConcentration - transientResponseValue);
+    }
+    double nextSample = applySignalModifiers(nextResponse, dt);
+
+    transientResponseValue = nextResponse;
+    transientSampleValue = nextSample;
+    transientSampleUnit = gasType.getDefaultUnit();
+    lastTransientSampleIdentifier = physicalStepIdentifier;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public boolean hasTransientSample(UUID physicalStepIdentifier) {
+    return physicalStepIdentifier != null && physicalStepIdentifier.equals(lastTransientSampleIdentifier);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double getTransientSample(String requestedUnit) {
+    if (lastTransientSampleIdentifier == null || !Double.isFinite(transientSampleValue)) {
+      throw new IllegalStateException("Gas detector has no held physical-step sample");
+    }
+    String targetUnit = requestedUnit == null || requestedUnit.trim().isEmpty() ? transientSampleUnit : requestedUnit;
+    String normalizedTarget = normalizeGasUnit(targetUnit);
+    switch (gasType) {
+    case COMBUSTIBLE:
+      if ("%lel".equals(normalizedTarget)) {
+        return transientSampleValue;
+      }
+      if ("ppm".equals(normalizedTarget)) {
+        return convertPercentLELToPpm(transientSampleValue);
+      }
+      break;
+    case TOXIC:
+      if ("ppm".equals(normalizedTarget)) {
+        return transientSampleValue;
+      }
+      break;
+    case OXYGEN:
+      if ("%o2".equals(normalizedTarget)) {
+        return transientSampleValue;
+      }
+      break;
+    default:
+      break;
+    }
+    throw new IllegalArgumentException(
+        "Gas detector " + getName() + " does not support held-sample unit '" + requestedUnit + "'");
+  }
+
+  /**
+   * Validates the opt-in physical-scan configuration before publishing a new sample.
+   */
+  private void validateTransientConfiguration() {
+    if (!Double.isFinite(gasConcentration)) {
+      throw new IllegalStateException("Gas-detector input concentration must be finite");
+    }
+    if (!Double.isFinite(responseTime) || responseTime < 0.0) {
+      throw new IllegalStateException("Gas-detector T90 response time must be finite and non-negative");
+    }
+    String configuredUnit = normalizeGasUnit(getUnit());
+    String expectedUnit = normalizeGasUnit(gasType.getDefaultUnit());
+    if (!configuredUnit.equals(expectedUnit)) {
+      throw new IllegalStateException(
+          "Gas-detector configured unit '" + getUnit() + "' does not match " + gasType + " input unit '"
+              + gasType.getDefaultUnit() + "'");
+    }
+    if (gasType == GasType.COMBUSTIBLE
+        && (!Double.isFinite(lowerExplosiveLimit) || lowerExplosiveLimit <= 0.0)) {
+      throw new IllegalStateException("Combustible gas-detector LEL must be finite and positive");
+    }
+  }
+
+  /**
+   * Normalizes supported gas-detector unit aliases.
+   *
+   * @param value unit text
+   * @return lower-case unit without spaces
+   */
+  private static String normalizeGasUnit(String value) {
+    if (value == null) {
+      return "";
+    }
+    return value.trim().toLowerCase(java.util.Locale.ROOT).replace(" ", "");
+  }
+
+  /**
+   * Clears held and intrinsic physical-scan state.
+   */
+  private void clearTransientSample() {
+    lastTransientSampleIdentifier = null;
+    transientSampleValue = Double.NaN;
+    transientSampleUnit = "";
+    transientResponseValue = Double.NaN;
+  }
+
   /**
    * Gets the measured value of the gas detector.
    *
@@ -476,7 +618,8 @@ public class GasDetector extends MeasurementDeviceBaseClass
   @Override
   public GasDetectorState captureTransientState() {
     return new GasDetectorState(getTransientStateIdentity(), gasType, gasConcentration, gasSpecies, location,
-        lowerExplosiveLimit, responseTime, captureMeasurementDeviceTransientState());
+        lowerExplosiveLimit, responseTime, transientSamplingEnabled, lastTransientSampleIdentifier,
+        transientSampleValue, transientSampleUnit, transientResponseValue, captureMeasurementDeviceTransientState());
   }
 
   /** {@inheritDoc} */
@@ -495,6 +638,11 @@ public class GasDetector extends MeasurementDeviceBaseClass
     location = snapshot.location;
     lowerExplosiveLimit = snapshot.lowerExplosiveLimit;
     responseTime = snapshot.responseTime;
+    transientSamplingEnabled = snapshot.transientSamplingEnabled;
+    lastTransientSampleIdentifier = snapshot.lastTransientSampleIdentifier;
+    transientSampleValue = snapshot.transientSampleValue;
+    transientSampleUnit = snapshot.transientSampleUnit;
+    transientResponseValue = snapshot.transientResponseValue;
     restoreMeasurementDeviceTransientState(snapshot.measurementState);
   }
 
@@ -508,11 +656,17 @@ public class GasDetector extends MeasurementDeviceBaseClass
     private final String location;
     private final double lowerExplosiveLimit;
     private final double responseTime;
+    private final boolean transientSamplingEnabled;
+    private final UUID lastTransientSampleIdentifier;
+    private final double transientSampleValue;
+    private final String transientSampleUnit;
+    private final double transientResponseValue;
     private final MeasurementDeviceTransientState measurementState;
 
     private GasDetectorState(String stateIdentity, GasType gasType, double gasConcentration, String gasSpecies,
-        String location, double lowerExplosiveLimit, double responseTime,
-        MeasurementDeviceTransientState measurementState) {
+        String location, double lowerExplosiveLimit, double responseTime, boolean transientSamplingEnabled,
+        UUID lastTransientSampleIdentifier, double transientSampleValue, String transientSampleUnit,
+        double transientResponseValue, MeasurementDeviceTransientState measurementState) {
       this.stateIdentity = stateIdentity;
       this.gasType = gasType;
       this.gasConcentration = gasConcentration;
@@ -520,6 +674,11 @@ public class GasDetector extends MeasurementDeviceBaseClass
       this.location = location;
       this.lowerExplosiveLimit = lowerExplosiveLimit;
       this.responseTime = responseTime;
+      this.transientSamplingEnabled = transientSamplingEnabled;
+      this.lastTransientSampleIdentifier = lastTransientSampleIdentifier;
+      this.transientSampleValue = transientSampleValue;
+      this.transientSampleUnit = transientSampleUnit;
+      this.transientResponseValue = transientResponseValue;
       this.measurementState = measurementState;
     }
   }
