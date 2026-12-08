@@ -52,6 +52,9 @@ class FieldNetworkDiagramGraphAdapterTest {
     assertEquals("DARCY_WEISBACH", injectionLine.getProperties().get("hydraulicModel"));
     assertEquals("INJECTION", injectionLine.getProperties().get("fieldService"));
     assertEquals("PIPELINE", injectionLine.getProperties().get("fieldEdgeRole"));
+    assertTrue(graph.getNode(String.valueOf(injectionLine.getProperties().get("sourceEndpointId"))) != null);
+    assertTrue(graph.getNode(String.valueOf(injectionLine.getProperties().get("targetEndpointId"))) != null);
+    assertEquals("MATERIAL", injectionLine.getProperties().get("connectionType"));
     assertEquals(LoopedPipeNetwork.PipeModelType.BEGGS_BRILL,
         topology.getHydraulicNetwork().getEffectiveHydraulicModelType("production-flowline"));
     assertEquals(LoopedPipeNetwork.PipeModelType.TWO_FLUID,
