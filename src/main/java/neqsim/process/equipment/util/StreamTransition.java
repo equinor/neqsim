@@ -38,7 +38,7 @@ public class StreamTransition extends TwoPortEquipment {
   private static final long serialVersionUID = 1000;
 
   private static final Logger logger = LogManager.getLogger(StreamTransition.class);
-  private boolean requireAllComponents;
+  private volatile boolean requireAllComponents;
 
   /**
    * Creates a conservative TP transition. Configure the destination with setOutletStream before running.
