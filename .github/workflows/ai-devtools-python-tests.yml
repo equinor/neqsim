@@ -435,10 +435,15 @@ jobs:
             fi
           done
           test "${#study_tests[@]}" -eq 1
+          # Keep the synthetic study outputs even when strict acceptance fails.
+          # In particular, the oil validation.json is needed to diagnose the
+          # baseline quality-gate failure; do not treat matching failures as passes.
+          demo_status=0
           uv run --project devtools --locked --group test python -m pytest -q \
             "${study_tests[0]}" \
             -k 'test_real_cli_oil_and_condensate_complete_export_replay or test_bounded_cce_fit_and_separate_temperature_numerical_holdout' \
-            --junitxml "$RUNNER_TEMP/pvt-evidence/demos.xml"
+            --basetemp "$RUNNER_TEMP/pvt-evidence/studies" \
+            --junitxml "$RUNNER_TEMP/pvt-evidence/demos.xml" || demo_status=$?
           uv run --project devtools --locked --group test python - <<'PY'
           import os
           from pathlib import Path
@@ -449,6 +454,7 @@ jobs:
           assert len(cases) == 3, len(cases)
           assert all(case.find("skipped") is None for case in cases), "PVT demo/holdout skipped"
           PY
+          exit "$demo_status"
 
       - name: Retain revision-specific PVT evidence
         if: always()
