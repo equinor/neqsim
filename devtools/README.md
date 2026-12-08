@@ -98,6 +98,9 @@ For a single unittest suite, set the discovery root to `devtools` so tests can i
 uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_run_huron_vidal_selected_pair_benchmark.py
 ```
 
+Docker, Java locator and quiet-subprocess tests are grouped in
+`devtools/tests/runtime/`.
+
 Run Ruff on the Python development tools with the locked lint dependency group:
 
 ```bash

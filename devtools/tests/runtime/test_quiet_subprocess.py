@@ -2,7 +2,11 @@
 
 import subprocess
 
+import pytest
+
 import quiet_subprocess
+
+pytestmark = pytest.mark.ci
 
 
 def _install_with_recorder(monkeypatch, visible):
