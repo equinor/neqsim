@@ -133,6 +133,40 @@ jobs:
           --baseline "$RUNNER_TEMP/code-health-baseline.json"
           --rules-baseline "$RUNNER_TEMP/neqsim-rules-baseline.json"
           --output target/code-health-static.json
+      - name: Verify legacy public binary descriptors
+        if: always() && steps.impact.outputs.run == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          status=0
+          inspect() {
+            local type="$1" file="$2"
+            if ! javap -classpath target/classes -public -s "$type" > "$file"; then
+              echo "::error::Missing legacy class $type"
+              status=1
+            fi
+          }
+          require_member() {
+            local file="$1" member="$2" descriptor="$3"
+            if ! awk -v member="$member" -v descriptor="$descriptor" '
+              index($0, member) { getline; sub(/^[[:space:]]*descriptor: /, ""); if ($0 == descriptor) found=1 }
+              END { exit !found }
+            ' "$file"; then
+              echo "::error::Missing legacy member $member with descriptor $descriptor"
+              status=1
+            fi
+          }
+          evidence="$RUNNER_TEMP/legacy-abi"
+          mkdir -p "$evidence"
+          inspect neqsim.standards.oilquality.CrudeDesalterCalculator "$evidence/desalter.txt"
+          require_member "$evidence/desalter.txt" 'fromStreams(neqsim.process.equipment.stream.StreamInterface, neqsim.process.equipment.stream.StreamInterface, double);' '(Lneqsim/process/equipment/stream/StreamInterface;Lneqsim/process/equipment/stream/StreamInterface;D)V'
+          inspect neqsim.process.ml.StateVector "$evidence/state-vector.txt"
+          require_member "$evidence/state-vector.txt" 'neqsim.process.ml.StateVector();' '()V'
+          inspect neqsim.process.util.monitor.FluidResponse "$evidence/fluid-response.txt"
+          inspect neqsim.process.util.monitor.ThreePhaseSeparatorResponse "$evidence/separator.txt"
+          require_member "$evidence/separator.txt" ' gasFluid;' 'Lneqsim/process/util/monitor/FluidResponse;'
+          require_member "$evidence/separator.txt" ' oilFluid;' 'Lneqsim/process/util/monitor/FluidResponse;'
+          exit "$status"
       - name: Retain analyzer and health evidence
         if: always() && steps.impact.outputs.run == 'true'
         uses: actions/upload-artifact@v7
@@ -144,4 +178,5 @@ jobs:
             neqsim-agentic/target/pmd.xml
             target/spotbugsXml.xml
             target/code-health-input/manifest.json
+            ${{ runner.temp }}/legacy-abi/
           if-no-files-found: warn
