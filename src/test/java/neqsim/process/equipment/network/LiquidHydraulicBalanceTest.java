@@ -366,6 +366,97 @@ class LiquidHydraulicBalanceTest {
   }
 
   /**
+   * A Kv valve may sit on either side of the final climb to a parallel pump header.
+   *
+   * @param valveFirst whether the valve precedes the 2 m climb
+   * @param thirdSpeed third pump speed in rpm
+   */
+  @ParameterizedTest
+  @CsvSource({"true, 0", "false, 0", "true, 900", "false, 900", "true, 1500", "false, 1500"})
+  void pressureTableWithValveBesideClimb(boolean valveFirst, double thirdSpeed) {
+    SystemInterface fluid = oil(0);
+    LoopedPipeNetwork net = network(fluid);
+    net.addJunctionNode("tee", 30);
+    net.addFixedPressureSinkNode("out", 9, 30);
+    net.addPipe("tee", "out", "common", 300, 0.6, 4.5e-5);
+    for (int i = 1; i <= 3; i++) {
+      String tank = "tank" + i;
+      String discharge = "dis" + i;
+      String a = "a" + i;
+      String b = "b" + i;
+      net.addSourceNode(tank, 3, 0, 0);
+      net.addJunctionNode(discharge, 0);
+      net.addJunctionNode(a, 28);
+      NetworkPipe pump = net.addPumpWithCurve(tank, discharge, "pump" + i, ratedPump(1500, "power"));
+      pump.setPumpSpeed(i == 3 ? thirdSpeed : 1500);
+      net.addPipe(discharge, a, "riser" + i, 28, 0.4, 4.5e-5);
+      net.addJunctionNode(b, valveFirst ? 28 : 30);
+      if (valveFirst) {
+        net.addChoke(a, b, "valve" + i, 3000, 100);
+        net.addPipe(b, "tee", "climb" + i, 2, 0.4, 4.5e-5);
+      } else {
+        net.addPipe(a, b, "climb" + i, 2, 0.4, 4.5e-5);
+        net.addChoke(b, "tee", "valve" + i, 3000, 100);
+      }
+    }
+    net.setLiquidPropertyTable(1, 30, 8);
+    net.run();
+    assertTrue(net.isConverged(), () -> "Residual (Pa) " + net.getMaxResidual());
+    assertTrue(net.getIterationCount() < 25, () -> "Iterations " + net.getIterationCount());
+    double runningFlow = net.getPipe("pump1").getFlowRate();
+    assertTrue(runningFlow > 0);
+    assertEquals(runningFlow, net.getPipe("pump2").getFlowRate(), 1e-8);
+    double thirdFlow = net.getPipe("pump3").getFlowRate();
+    assertEquals(2 * runningFlow + thirdFlow, net.getPipe("common").getFlowRate(), 1e-8);
+    if (thirdSpeed == 1500) {
+      assertEquals(runningFlow, thirdFlow, 1e-8);
+    } else {
+      assertEquals(0, thirdFlow, 0);
+      assertEquals(0, net.getPipe("climb3").getFlowRate(), 1e-8);
+      assertEquals(thirdSpeed == 0 ? "STOPPED" : "CHECK_VALVE_CLOSED", net.getPipe("pump3").getPumpOperatingStatus());
+      assertEquals(1739.03, runningFlow * 3600 / fluid.getDensity("kg/m3"), 0.1);
+    }
+  }
+
+  /**
+   * Check hydrostatic head against a midpoint flash on both sides of zero flow.
+   *
+   * @param flow signed valve mass flow in kg/s
+   */
+  @ParameterizedTest
+  @ValueSource(doubles = {-1e-7, 0, 1e-7})
+  void elevatedValveUsesColumnDensity(double flow) {
+    SystemInterface fluid = oil(0);
+    LoopedPipeNetwork net = network(fluid);
+    net.addSourceNode("bottom", 15, 0, 0);
+    net.addSinkNode("top", flow * 3600, 100);
+    net.addChoke("bottom", "top", "valve", 3000, 100);
+    net.setLiquidPropertyTable(5, 15, 11);
+    net.run();
+    assertTrue(net.isConverged());
+    assertEquals(flow, net.getPipe("valve").getFlowRate(), 1e-11);
+    double topBara = net.getNodePressure("top");
+    SystemInterface midpoint = fluid.clone();
+    midpoint.setPressure((15 + topBara) / 2, "bara");
+    new ThermodynamicOperations(midpoint).TPflash();
+    midpoint.initProperties();
+    assertEquals(midpoint.getDensity("kg/m3") * 9.80665 * 100, (15 - topBara) * 1e5, 0.1);
+  }
+
+  /** A flowing uphill pipe can have its upstream pressure inside the grid and its midpoint outside. */
+  @Test
+  void pressureTableRejectsOutOfRangeHydrostaticLookup() {
+    LoopedPipeNetwork net = network(oil(0));
+    net.addSourceNode("bottom", 15, 0, 0);
+    net.addSinkNode("top", 3600, 100);
+    net.addPipe("bottom", "top", "riser", 100, 0.4, 4.5e-5);
+    net.setLiquidPropertyTable(14, 16, 3);
+    IllegalStateException error = assertThrows(IllegalStateException.class, net::run);
+    assertTrue(error.getMessage().contains("riser"));
+    assertFalse(net.isConverged());
+  }
+
+  /**
    * Check the one-way constraint on both sides of opening.
    *
    * @param rating pump rating representation

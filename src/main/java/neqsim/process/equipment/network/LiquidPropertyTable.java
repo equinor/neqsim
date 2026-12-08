@@ -66,7 +66,7 @@ final class LiquidPropertyTable {
   }
 
   /**
-   * @param pressure upstream pressure in bara
+   * @param pressure lookup pressure in bara
    * @return interpolated density in kg/m3
    */
   double density(double pressure) {
@@ -74,7 +74,7 @@ final class LiquidPropertyTable {
   }
 
   /**
-   * @param pressure upstream pressure in bara
+   * @param pressure lookup pressure in bara
    * @return interpolated viscosity in Pa s
    */
   double viscosity(double pressure) {
@@ -82,7 +82,7 @@ final class LiquidPropertyTable {
   }
 
   /**
-   * @param pressure upstream pressure in bara
+   * @param pressure lookup pressure in bara
    * @return whether the final pressure is within the tabulated domain
    */
   boolean contains(double pressure) {
