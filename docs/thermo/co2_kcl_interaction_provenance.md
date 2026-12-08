@@ -2083,3 +2083,82 @@ source-family holdout; Table A.24 and Dholabhai/Burgass hydrate families remain
 unread downstream holdouts. No production equation, database parameter, hydrate
 term, empirical temperature offset or numerical tolerance changes.
 
+## Kamps reciprocal Furst-loading coupling discriminator (2026-12-08; validation pending CI)
+
+The retained production scale and independent Markham-Kobe result leave one
+bounded reduced-rank question: can the Kamps loading shape be represented by a
+neutral-CO2-loading dependence of the **complete existing** Furst block without
+changing its Onda-anchored dilute limit? The predeclared local candidate is
+
+$$
+\frac{A^E_{candidate}}{RT}
+=
+\left(1+C m_0\right)\frac{A^E_F}{RT}
++\frac{A^E_{other}}{RT},
+\qquad
+m_0=\frac{n_{CO_2}}{M_w n_w}.
+$$
+
+The multiplier is dimensionless and $C$ has units kg-water/mol-CO2. Since
+$m_0$ is degree zero in all amounts and $A^E_F$ is degree one, the candidate is
+extensive. It recovers the production block as $m_0\rightarrow0$; a production
+implementation would still require the complete product-rule amount, solvent,
+temperature and volume derivatives. No such equation or parameter is activated
+by this discriminator.
+
+`KClCO2Kamps2007FurstLoadingSensitivityAssessmentTest` reuses its source-only
+lowest/median/highest loading design in each of the fourteen Kamps temperature
+and KCl-family blocks. The scale-one production result and the predeclared
+scale-one-half form sensitivity estimate the local response
+
+$$
+S_i=\frac{\ln m_{0,i}(1)-\ln m_{0,i}(0.5)}{0.5},
+\qquad p_i=m_{0,i}(1)S_i,
+$$
+
+and, after centering within each temperature/salt block, fit one coefficient
+from $r_{i,candidate}\simeq r_i+C p_i$. The approximately 2 mol/kg and
+4 mol/kg KCl families are used as reciprocal calibration and no-refit holdout
+partitions. Coefficient standard error, centered baseline-versus-candidate
+RMSE, holdout improvement count and the complete implied scale range
+$1+C m_{0,i}(1)$ are reported. A source state rejected by an existing
+conservation gate remains rejected; no tolerance is relaxed.
+
+Advancement requires a coefficient resolved beyond two standard errors,
+improvement on both calibration and reciprocal holdout, and every implied scale
+inside the evaluated 0.5--1.0 sensitivity interval. An unexpected pass would
+still require an implemented derivative-complete Helmholtz formulation,
+finite-difference/Euler closure, timing and convergence gates, and no-refit
+transfer to the frozen Markham-Kobe, Table A.24, Dholabhai/Burgass hydrate,
+NaCl/CaCl2/MgCl2, Archer water-activity, Yasunishi-Yoshida and pure-water
+controls. Until exact-head CI produces the retained CSV, no numerical result is
+accepted as campaign evidence.
+
+The direct 126-state source execution gives the following provisional result,
+pending exact-head CI retention:
+
+| Calibration to holdout | $C$ (kg-water/mol-CO2) | Calibration centered RMSE | Holdout centered RMSE | Improved holdout states | Implied scale range |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| LOW to HIGH | $0.0562484\pm0.00819439$ | 0.00757947 to 0.00341483 | 0.0112803 to 0.0114766 | 12/21 | 1.00170--1.05168 |
+| HIGH to LOW | $0.0272797\pm0.0122868$ | 0.0112803 to 0.00960525 | 0.00757947 to 0.00487911 | 16/20 | 1.00083--1.02507 |
+
+Both fitted directions require extrapolation above the evaluated sensitivity
+interval for all 41 states with complete scale-one/scale-one-half response. The
+LOW-to-HIGH transfer also regresses the frozen reciprocal family. The local
+multiplier therefore fails the predeclared transfer and bounded-response gates;
+Markham-Kobe, Table A.24 and hydrate families remain unread downstream
+holdouts. The precise missing evidence remains an independent compatible KCl
+loading family, or source-backed loading physics that predicts concentration
+dependence without fitting these two families. This increment changes no
+production equation, database parameter, hydrate term, empirical temperature
+offset or solver tolerance.
+
+The Java 21 CI run for `ad0b7ca` retained a complete half-scale response for
+KAMPS-094, which the direct run rejected on component inventory. CI therefore
+had 42 paired states. The
+LOW-to-HIGH holdout RMSE increased from 0.0112803 to 0.0118190, and neither
+fit had an implied scale inside 0.5–1.0. The evidence collector requires 146
+data rows, including one fit in each calibration direction. The number of
+converged sensitivity states and the numerical fit values come from the CSV
+for each run. [CI shard and evidence](https://github.com/equinor/neqsim/actions/runs/48019577650/job/147318323914)
+
