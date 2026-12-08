@@ -48,6 +48,7 @@ SCOPE_PAGES = (
 )
 
 PVT_LANDING_PAGE = DOCS / "pvtsimulation/README.md"
+PVT_INDEX_PAGE = DOCS / "pvtsimulation/index.md"
 STANDARDS_LANDING_PAGE = DOCS / "standards/README.md"
 PVT_SEPARATOR_TEST = (
     DOCS.parent
@@ -216,6 +217,30 @@ class PvtFlowAssuranceStandardsDocumentationContractTest(unittest.TestCase):
         for marker in regression_markers:
             with self.subTest(regression_marker=marker):
                 self.assertIn(marker, java_test)
+
+    def test_pvt_landing_page_owns_reservoir_navigation(self):
+        landing = PVT_LANDING_PAGE.read_text(encoding="utf-8")
+        index = PVT_INDEX_PAGE.read_text(encoding="utf-8")
+        _title, _description, index_body = parse_front_matter(index)
+
+        self.assertEqual("{% include_relative README.md %}", index_body.strip())
+        expected_targets = (
+            "pedersen_method_qualification",
+            "pvt_fluid_study_report",
+            "dle_mass_audit",
+            "separator_mass_audit",
+            "reservoir_history_intake",
+            "pvt_forward_proxy",
+            "reservoir_material_balance",
+            "reservoir_aquifer_uncertainty",
+            "depletion_pvt_generation",
+            "reservoir_phase_production",
+            "laboratory_gas_density_consistency",
+            "laboratory_cvd_material_balance",
+        )
+        for target in expected_targets:
+            with self.subTest(target=target):
+                self.assertIn(f"]({target})", landing)
 
     def test_e300_component_name_resolution_matches_implementation(self):
         guide = E300_IMPORT_PAGE.read_text(encoding="utf-8")

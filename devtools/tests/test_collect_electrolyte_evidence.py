@@ -62,6 +62,16 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         )
 
     def csv(self, filename=None, rows=None):
+        if filename == evidence.KAMPS_SENSITIVITY_CSV:
+            return self.write(
+                "target/" + filename,
+                "record_type,calibration_family,holdout_family\r\n"
+                + "SOURCE_CONTROL,,\r\n" * 4
+                + "SENSITIVITY_STATE,,\r\n" * 126
+                + "BLOCK_SUMMARY,,\r\n" * 14
+                + "LOADING_COUPLING_FIT,LOW,HIGH\r\n"
+                + "LOADING_COUPLING_FIT,HIGH,LOW\r\n",
+            )
         count = self.rows if rows is None else rows
         # NaN is deliberately preserved for non-measured control endpoints.
         return self.write(
@@ -123,7 +133,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         manifest, errors = self.collect(selected)
         self.assertEqual(errors, [])
         self.assertTrue(manifest["selected_evidence_complete"])
-        self.assertEqual(manifest["selected_assessment_count"], 37)
+        self.assertEqual(manifest["selected_assessment_count"], 38)
         self.assertEqual(
             [item["data_rows"] for item in manifest["assessments"]],
             [
@@ -141,7 +151,8 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
                 44,
                 18,
                 124,
-                144,
+                146,
+                52,
                 45,
                 105,
                 24,
@@ -167,7 +178,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            sum(item["data_rows"] for item in manifest["assessments"]), 1560
+            sum(item["data_rows"] for item in manifest["assessments"]), 1614
         )
         assessments = {item["producer"]: item for item in manifest["assessments"]}
         archer = assessments[
@@ -381,13 +392,60 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         self.assertEqual(
             item["output"], "co2-kcl-kamps2007-furst-loading-sensitivity-assessment.csv"
         )
-        self.assertEqual(item["data_rows"], 144)
+        self.assertEqual(item["data_rows"], 146)
         self.assertEqual(
             (self.output / item["output"]).read_bytes(), source.read_bytes()
         )
         self.assertEqual(
             item["fixture"],
             self.fixture_digest("co2_kcl_solubility_kamps2007_thermoml.csv"),
+        )
+
+    def test_kamps_furst_rejects_incomplete_or_extra_fit_evidence(self):
+        producer = "KClCO2Kamps2007FurstLoadingSensitivityAssessmentTest"
+        self.report(producer=producer)
+        source = self.csv(evidence.KAMPS_SENSITIVITY_CSV)
+        original = source.read_bytes()
+        high_to_low = b"LOADING_COUPLING_FIT,HIGH,LOW\r\n"
+        low_to_high = b"LOADING_COUPLING_FIT,LOW,HIGH\r\n"
+        for case, replacement, message in (
+            ("missing", b"", "Expected 146 data rows, found 145"),
+            ("extra", high_to_low * 2, "Expected 146 data rows, found 147"),
+            ("duplicate", low_to_high, "reciprocal fit"),
+            ("wrong_type", b"BLOCK_SUMMARY,,\r\n", "reciprocal fit"),
+        ):
+            with self.subTest(case=case):
+                source.write_bytes(original.replace(high_to_low, replacement))
+                output = self.output / case
+                manifest, errors = evidence.collect(
+                    self.root,
+                    output,
+                    {evidence.PACKAGE + producer},
+                    self.context,
+                    self.sha,
+                )
+                self.assertEqual(len(errors), 1)
+                self.assertIn(message, errors[0])
+                self.assertFalse(manifest["selected_evidence_complete"])
+                self.assertEqual(
+                    (output / source.name).read_bytes(), source.read_bytes()
+                )
+
+    def test_markham_kobe_furst_scale_retains_independent_source(self):
+        item, source = self.collect_assessment(
+            "KClCO2MarkhamKobeFurstScaleAssessmentTest"
+        )
+        self.assertEqual(
+            item["output"],
+            "co2-kcl-markham-kobe1941-furst-scale-assessment.csv",
+        )
+        self.assertEqual(item["data_rows"], 52)
+        self.assertEqual(
+            (self.output / item["output"]).read_bytes(), source.read_bytes()
+        )
+        self.assertEqual(
+            item["fixture"],
+            self.fixture_digest("co2_kcl_solubility_markham_kobe1941.csv"),
         )
 
     def test_cpa_mm_holdout_matrix_retains_sources_and_frozen_role_note(self):

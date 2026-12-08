@@ -36,7 +36,8 @@ Usage:
     neqsim new-task --reset-document-root
 
 Destination precedence: --task-root, NEQSIM_TASK_ROOT, saved task root,
-saved base folder `tasks/`, installed setup profile, then the unsaved
+saved base folder `tasks/`, installed setup profile root or profile base
+`tasks/`, then the unsaved
 <user-home>/neqsim-agentic-ai/tasks/ default. Settings:
 <user-home>/.neqsim/task_defaults.json.
 The short top-level equivalents are `neqsim --set-task-root PATH`,
@@ -52,7 +53,8 @@ PATH`, `neqsim --show-report-template`, and `neqsim --reset-report-template`.
 
 The document root is the folder agents read source documents from, including
 every subfolder. It resolves as: explicit path, NEQSIM_DOCUMENT_ROOT, the
-saved `document_root` setting, saved base `docs/`, installed setup profile, then
+saved `document_root` setting, saved base `docs/`, installed setup profile
+root or profile base `docs/`, then
 the unsaved `<user-home>/neqsim-agentic-ai/docs/` default. The short top-level equivalents are
 `neqsim --set-document-root PATH`, `neqsim --show-document-root`,
 `neqsim --reset-document-root`, and `neqsim documents [PATTERN]` to search it.
@@ -109,21 +111,74 @@ def default_base_folder():
 
 
 def resolve_base_folder(base_folder=None):
-    """Resolve an explicit, saved, or conventional shared base folder."""
-    selected = base_folder
-    if not selected:
-        selected = read_task_defaults().get("base_folder")
+    """Resolve the explicit, saved, profile, or conventional shared base folder."""
+    if base_folder:
+        return base_path(base_folder)
+    return default_folder_choice("base_folder", read_task_defaults())[0]
+
+
+def base_path(selected):
+    """Expand a base setting or return the conventional unsaved default."""
     if selected is None:
-        selected = default_base_folder()
+        return default_base_folder()
     if not isinstance(selected, str) or not selected.strip():
         raise ValueError("Base folder must be a non-empty path string")
     return os.path.abspath(os.path.expandvars(os.path.expanduser(selected)))
+
+
+def default_folder_choice(key, settings):
+    """Return the base or child folder and its source after per-root overrides."""
+    base = settings.get("base_folder")
+    source = "saved base_folder"
+    if base is None:
+        from setup_profiles import profile_defaults
+
+        profile = profile_defaults()
+        if key in profile:
+            return profile[key], "installed setup profile"
+        base = profile.get("base_folder")
+        source = "installed setup profile base folder" if base else "unsaved default"
+    path = base_path(base)
+    if key != "base_folder":
+        path = os.path.join(path, "tasks" if key == "task_root" else "docs")
+    return path, source
+
+
+def root_choice(key, settings, explicit=None):
+    """Return the effective absolute path and its source without touching disk."""
+    from task_roots import _split
+
+    env_key = "NEQSIM_" + key.upper()
+    value, source = explicit, "explicit path"
+    if not value:
+        env = os.environ.get(env_key)
+        values = _split(env) if key == "task_root" else ([env] if env else [])
+        if values:
+            value, source = values[0], env_key
+        else:
+            if settings is None:
+                settings = read_task_defaults()
+            value, source = settings.get(key), "saved " + key
+            if key == "task_root" and value is None:
+                roots = _split(settings.get("task_roots"))
+                if roots:
+                    value, source = roots[0], "first saved task_roots entry"
+    if value is None:
+        return default_folder_choice(key, settings)
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(
+            f"{key.replace('_', ' ').capitalize()} must be a non-empty path string"
+        )
+    if key == "task_root":
+        value = _normalize_task_root(value)
+    return os.path.abspath(os.path.expandvars(os.path.expanduser(value))), source
 
 
 def default_task_solve_dir(project_root=None):
     """Return the task root, preferring explicit setup-profile defaults.
 
     An explicitly supplied project root retains the legacy checkout behavior.
+    A profile's ``task_root`` takes precedence over its ``base_folder``.
 
     @param project_root optional legacy checkout or installation root
     @return the selected or conventional task root
@@ -132,31 +187,15 @@ def default_task_solve_dir(project_root=None):
         if os.path.isfile(os.path.join(project_root, "pom.xml")):
             return os.path.join(project_root, "task_solve")
         return os.path.join(os.path.expanduser("~"), "neqsim_tasks")
-    settings = read_task_defaults()
-    if settings.get("base_folder"):
-        return os.path.join(resolve_base_folder(), "tasks")
-    from setup_profiles import profile_defaults
-
-    profile = profile_defaults()
-    if "task_root" in profile:
-        return profile["task_root"]
-    return os.path.join(resolve_base_folder(), "tasks")
+    return default_folder_choice("task_root", read_task_defaults())[0]
 
 
 def default_document_root():
     """Return the document root from saved base, profile, or home default."""
-    settings = read_task_defaults()
-    if settings.get("base_folder"):
-        return os.path.join(resolve_base_folder(), "docs")
-    from setup_profiles import profile_defaults
-
-    profile = profile_defaults()
-    if "document_root" in profile:
-        return profile["document_root"]
-    return os.path.join(resolve_base_folder(), "docs")
+    return default_folder_choice("document_root", read_task_defaults())[0]
 
 
-def save_default_base_folder(base_folder):
+def save_default_base_folder(base_folder, *, clear_root_overrides=True):
     """Persist an explicitly selected base and create its standard subfolders."""
     if not isinstance(base_folder, str) or not base_folder.strip():
         raise ValueError("Base folder must be a non-empty path string")
@@ -166,9 +205,9 @@ def save_default_base_folder(base_folder):
     ensure_folder(os.path.join(stored, "docs"), "Document root")
     settings = read_task_defaults()
     settings["base_folder"] = stored
-    settings.pop("task_root", None)
-    settings.pop("task_roots", None)
-    settings.pop("document_root", None)
+    if clear_root_overrides:
+        for key in ("task_root", "task_roots", "document_root"):
+            settings.pop(key, None)
     _write_task_defaults(settings)
     return stored
 
@@ -308,28 +347,7 @@ def open_folder_in_file_manager(path):
 
 def resolve_task_root(task_root=None):
     """Resolve the explicit, per-folder, saved, then shared default task root."""
-    from task_roots import _split
-
-    selected = task_root
-    if not selected:
-        env_roots = _split(os.environ.get("NEQSIM_TASK_ROOT"))
-        if env_roots:
-            selected = env_roots[0]
-    if not selected:
-        settings = read_task_defaults()
-        selected = settings.get("task_root")
-        if selected is None:
-            saved_roots = _split(settings.get("task_roots"))
-            if saved_roots:
-                selected = saved_roots[0]
-    if selected is not None and (not isinstance(selected, str) or not selected.strip()):
-        raise ValueError("Task root must be a non-empty path string")
-    selected = (
-        _normalize_task_root(selected)
-        if selected
-        else default_task_solve_dir()
-    )
-    return os.path.abspath(os.path.expandvars(os.path.expanduser(selected)))
+    return root_choice("task_root", None, task_root)[0]
 
 
 def save_default_task_root(task_root, create=True):
@@ -450,20 +468,24 @@ def clear_default_report_template():
     return removed
 
 
-def resolve_document_root(document_root=None):
+def resolve_document_root(document_root=None, *, create_profile=True):
     """Resolve explicit, environment, saved, then base-folder document root.
 
     The document root is the folder agents read source documents from, and every
     subfolder below it is in scope. An installed setup profile supplies a
-    default when no base folder or explicit root is configured. The conventional
+    default when no base folder or explicit root is configured. A profile
+    document root takes precedence over a profile base folder. The conventional
     base-folder default is returned even before its directory exists; it is not
-    created or persisted by this resolver. An explicitly configured but missing
-    folder raises.
+    created or persisted by this resolver. An explicitly configured but
+    missing folder raises.
 
     Parameters
     ----------
     document_root : str or None
         Explicit folder that overrides environment and saved settings.
+
+    create_profile : bool
+        Create a profile-supplied root on use. Pass False for read-only diagnostics.
 
     Returns
     -------
@@ -475,31 +497,13 @@ def resolve_document_root(document_root=None):
     ValueError
         If the resolved document root is blank or a configured folder is missing.
     """
-    selected = document_root or os.environ.get("NEQSIM_DOCUMENT_ROOT")
-    is_default = not selected
-    if not selected:
-        selected = read_task_defaults().get("document_root")
-        settings = read_task_defaults()
-        selected = settings.get("document_root")
-        is_default = not selected
-    if not selected:
-        settings = read_task_defaults()
-        if settings.get("base_folder"):
-            selected = default_document_root()
-        else:
-            from setup_profiles import profile_defaults
-
-            profile_root = profile_defaults().get("document_root")
-            if profile_root is not None:
-                ensure_folder(profile_root, "Document root")
-                return profile_root
-            selected = default_document_root()
-        is_default = True
-    if not isinstance(selected, str) or not selected.strip():
-        raise ValueError("Document root must be a non-empty folder path")
-    path = os.path.abspath(os.path.expandvars(os.path.expanduser(selected)))
-    if not os.path.isdir(path) and not is_default:
-        raise ValueError(f"Document root folder not found: {path}")
+    path, source = root_choice("document_root", None, document_root)
+    if source == "installed setup profile":
+        if create_profile:
+            ensure_folder(path, "Document root")
+    elif source in ("explicit path", "NEQSIM_DOCUMENT_ROOT", "saved document_root"):
+        if not os.path.isdir(path):
+            raise ValueError(f"Document root folder not found: {path}")
     return path
 
 

@@ -23,6 +23,7 @@ from pathlib import Path
 PACKAGE = "neqsim.thermodynamicoperations.flashops.saturationops."
 SOURCE_DIR = "src/test/java/neqsim/thermodynamicoperations/flashops/saturationops/"
 FIXTURE_DIR = "src/test/resources/data/chemistry_benchmarks/"
+KAMPS_SENSITIVITY_CSV = "co2-kcl-kamps2007-furst-loading-sensitivity-assessment.csv"
 ASSESSMENTS = (
     (
         "CO2KClHydrateAccuracyAssessmentTest",
@@ -117,9 +118,15 @@ ASSESSMENTS = (
     ),
     (
         "KClCO2Kamps2007FurstLoadingSensitivityAssessmentTest",
-        "co2-kcl-kamps2007-furst-loading-sensitivity-assessment.csv",
-        144,
+        KAMPS_SENSITIVITY_CSV,
+        146,
         "co2_kcl_solubility_kamps2007_thermoml.csv",
+    ),
+    (
+        "KClCO2MarkhamKobeFurstScaleAssessmentTest",
+        "co2-kcl-markham-kobe1941-furst-scale-assessment.csv",
+        52,
+        "co2_kcl_solubility_markham_kobe1941.csv",
     ),
     (
         "ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest",
@@ -332,6 +339,20 @@ def csv_shape(path):
     return {"columns": rows[0], "data_rows": len(rows) - 1}
 
 
+def check_kamps_reciprocal_fits(path):
+    """Require one fit in each calibration direction in the retained Kamps CSV."""
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        fits = sorted(
+            (row["calibration_family"], row["holdout_family"])
+            for row in csv.DictReader(stream)
+            if row["record_type"] == "LOADING_COUPLING_FIT"
+        )
+    if fits != [("HIGH", "LOW"), ("LOW", "HIGH")]:
+        raise ValueError(
+            "Expected one Kamps reciprocal fit per direction (LOW to HIGH and HIGH to LOW)"
+        )
+
+
 def producer_result(path, class_name):
     """Read the exact Surefire suite, never infer success from a CSV alone."""
     if path.is_symlink():
@@ -444,6 +465,8 @@ def collect(root, output, selected, context, checkout_sha):
                             expected_rows, entry["data_rows"]
                         )
                     )
+                if filename == KAMPS_SENSITIVITY_CSV:
+                    check_kamps_reciprocal_fits(report)
             elif entry["producer_result"]["status"] == "passed":
                 raise ValueError("Passed assessment did not produce its CSV")
         except (

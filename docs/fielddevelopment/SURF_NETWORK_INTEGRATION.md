@@ -563,6 +563,107 @@ conservative mass flow, identity/port/service errors, loop diagnostics and repla
 These tests qualify the identity/integration contract; they do not independently
 qualify B&B or two-fluid correlations or field design.
 
+### Canonical engineering-diagram and agent identity projection
+
+`FieldNetworkDiagramGraphAdapter.fromFieldNetworkTopology(...)` projects the typed
+field identities into the existing exchange-independent `EngineeringGraph` used by
+the process-diagram and DEXPI campaigns. It does not create or solve another field
+graph. The wrapped `LoopedPipeNetwork` remains the only connectivity and hydraulic
+owner, and the adapter is read-only.
+
+The projection retains every exact field node and edge ID as `fieldIdentity`, stable
+equipment tags, typed production/injection service, field roles, named ports, declared
+direction, hydraulic element type, line geometry and explicit per-edge hydraulic model.
+Wells, host and injection-source boundaries map to engineering boundaries; subsea
+equipment maps to equipment nodes; non-physical junctions map to process taps; and
+field edges map to canonical pipe-segment connection nodes with explicit source and
+target nozzles. Existing `EngineeringGraph` JSON and fingerprint contracts then provide
+a deterministic, defensive snapshot for reviewed Java/Python, diagram, DEXPI and
+agent/MCP consumers.
+
+```java
+FieldNetworkDiagramGraphAdapter.Result identity =
+    FieldNetworkDiagramGraphAdapter.fromFieldNetworkTopology(
+        topology, "FIELD-A", "REV-A");
+if (!identity.isComplete()) {
+  // Review identity.getDiagnostics(); execution-blocking topology findings are retained.
+}
+String canonicalGraphJson = identity.getGraphJson();
+```
+
+`FieldNetworkDiagramGraphAdapterTest` covers one mixed production/injection field whose
+production flowline, production riser and injection line retain Beggs-Brill, two-fluid
+and Darcy-Weisbach selection, respectively. It verifies deterministic replay, exact
+stable-ID/tag/service/role projection, unchanged caller JSON and fail-closed propagation
+of unclassified hydraulic objects. This is software qualification of the identity bridge.
+It does not claim DEXPI schema export, rendered P&ID/PFD quality, MCP transport exposure,
+hydraulic accuracy or accountable engineering approval. Those consumers must use this
+canonical graph rather than reconstructing topology from labels.
+
+### Assessed field-network block-flow projection
+
+`FieldNetworkBlockFlowProjection.fromFieldNetworkTopology(...)` consumes that same
+canonical identity graph through the existing `EngineeringBlockFlowProjection`. Reviewed
+section assignments use exact field-node IDs; omitted nodes remain separate blocks. An
+edge between nodes assigned to one section becomes an internal connection, while every
+other edge remains an explicit directed block flow. Labels never create connectivity.
+
+```java
+Map<String, String> sections = new LinkedHashMap<String, String>();
+sections.put("template-a", "Production gathering");
+sections.put("host", "Host reception");
+FieldNetworkBlockFlowProjection.Result bfd =
+    FieldNetworkBlockFlowProjection.fromFieldNetworkTopology(
+        topology, "FIELD-A", "REV-A", sections);
+if (!bfd.isComplete()) {
+  // Resolve bfd.getDiagnostics() before document publication.
+}
+```
+
+The immutable result traces every canonical field edge to exactly one projected block or
+block-flow connection. Its assessment also retains equipment tag, edge role, production or
+injection service, direction and explicit hydraulic-model identity for document-boundary
+review. Deterministic mixed-fidelity acceptance covers an internal Beggs-Brill production
+flowline, a two-fluid riser and a separate Darcy-Weisbach injection line without modifying
+the caller topology.
+
+This is assessed identity and semantic-loss evidence for a PFD/BFD source projection. Route
+geometry, detailed equipment layout and solved pressure, temperature, holdup, phase velocity
+and transient state are deliberately omitted and reported as warnings. DEXPI XML exchange,
+controlled drawing sheets, rendering/layout quality and accountable engineering approval are
+not qualified by this projection and require their existing separate assessment gates.
+
+`EngineeringDiagramDelivery.deliver(...)` now provides that separate fail-closed gate for a
+complete `FieldNetworkBlockFlowProjection.Result`. It requires the BFD content profile and
+caller-controlled DEXPI 2.0.1 provenance, then routes the unchanged projected graph through the
+existing controlled document set, native SVG/PDF renderer and DEXPI Process topology assessment.
+The delivery manifest keeps the source field-graph fingerprint, exact field-edge-to-projection
+locations and the equipment tag, service, role, direction and hydraulic-model properties for each
+edge. It explicitly records that hydraulic runtime state is absent and independent qualification
+is pending.
+
+```java
+Dexpi20PlantExportMetadata metadata = Dexpi20PlantExportMetadata
+    .builder("2026-12-08T20:00:00+01:00", "NeqSim", "Equinor", "reviewed-version")
+    .plantProperty(
+        Dexpi20PlantExportMetadata.PlantProperty.PROCESS_PLANT_IDENTIFICATION_CODE,
+        "FIELD-A")
+    .build();
+EngineeringDiagramDelivery.Request delivery = EngineeringDiagramDelivery.Request
+    .builder("FIELD-A", "REV-A", "BFD-FIELD-A-001", "SURF block flow",
+        EngineeringDiagramDocumentSet.ContentProfile.BFD)
+    .build();
+EngineeringDiagramDelivery.Report report = EngineeringDiagramDelivery.deliver(
+    bfd, outputDirectory, delivery, metadata);
+```
+
+The native DEXPI exchange classifies only explicit block-flow incidence: boundary blocks become
+sources or sinks and intermediate blocks become generic fluid-transport steps. It does not infer
+physical equipment methods from section labels, and it exchanges no solved pressure, temperature,
+holdup, phase velocity or transient state. Successful schema/profile and material-topology checks,
+deterministic native rendering and software layout checks are implementation evidence only; an
+accountable drawing review and independent DEXPI toolchain qualification remain separate.
+
 ### Powered injection and field-scale acceptance
 
 `FieldNetworkTopology` now creates typed choke, fixed-outlet-pressure pump,
@@ -1533,8 +1634,15 @@ second transition detector or interpret a heuristic `OPTIMAL` status as operatin
    field/commercial comparisons; only then
    consider asynchronous multirate boundary coupling. Enable dynamics only within the quantitatively
    tested scope.
-4. Add reviewed Java/Python builders, agent/MCP routes (#3153) and DEXPI identity export
-   (#2899/#1332). Use synthetic/public acceptance cases and retain reproducible results.
+4. Consume the merged canonical field-to-`EngineeringGraph` identity projection in reviewed
+   Java/Python builders, agent/MCP routes (#3153) and DEXPI/P&ID/PFD export (#2899/#1332).
+   The assessed field BFD projection now retains exact edge coverage and explicit loss
+   diagnostics without rebuilding connectivity. The existing engineering-diagram delivery now
+   accepts that immutable result and publishes assessed DEXPI 2.0.1 Process XML plus deterministic
+   SVG/PDF BFD artifacts while retaining exact hydraulic identity in its evidence manifest. Next
+   run independent DEXPI consumer and accountable drawing-review qualification, and route the same
+   immutable result through the governed MCP module after #5520 settles. Use synthetic/public
+   acceptance cases and retain reproducible results.
 
 Related guides: [production networks](../process/equipment/production_well_networks.md),
 [gas network coupling](../process/gas_network_operations.md),

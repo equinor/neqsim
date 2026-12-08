@@ -17,7 +17,7 @@ def _read_revision(pom_path: Path) -> str:
     project = ET.parse(pom_path).getroot()
     revision = project.findtext("m:properties/m:revision", namespaces=MAVEN_NAMESPACE)
     if not revision:
-        raise AssertionError("Missing Maven revision property in {}".format(pom_path))
+        raise AssertionError(f"Missing Maven revision property in {pom_path}")
     return revision
 
 
@@ -25,10 +25,10 @@ def assert_jar_modules_match(jar_path: Path, expected_version: str) -> None:
     """Require the packaged MCP and core modules to have the expected coordinates."""
     with zipfile.ZipFile(jar_path) as archive:
         for module in MODULES:
-            path = "META-INF/maven/com.equinor.neqsim/{}/pom.properties".format(module)
+            path = f"META-INF/maven/com.equinor.neqsim/{module}/pom.properties"
             if archive.namelist().count(path) != 1:
                 raise AssertionError(
-                    "Expected exactly one {} metadata entry in {}".format(path, jar_path)
+                    f"Expected exactly one {path} metadata entry in {jar_path}"
                 )
             metadata = archive.read(path).decode("utf-8")
             properties = dict(
@@ -44,9 +44,7 @@ def assert_jar_modules_match(jar_path: Path, expected_version: str) -> None:
             for key, value in expected.items():
                 if properties.get(key) != value:
                     raise AssertionError(
-                        "{} metadata {} is {!r}, expected {!r}".format(
-                            module, key, properties.get(key), value
-                        )
+                        f"{module} metadata {key} is {properties.get(key)!r}, expected {value!r}"
                     )
 
 
@@ -55,12 +53,12 @@ def assert_jar_contains_module(jar_path: Path, module_jar: Path) -> None:
     with zipfile.ZipFile(jar_path) as runner, zipfile.ZipFile(module_jar) as module:
         classes = [entry for entry in module.namelist() if entry.endswith(".class")]
         if not classes:
-            raise AssertionError("No classes found in reactor module {}".format(module_jar))
+            raise AssertionError(f"No classes found in reactor module {module_jar}")
         runner_entries = set(runner.namelist())
         for name in classes:
             if name not in runner_entries or runner.read(name) != module.read(name):
                 raise AssertionError(
-                    "{} differs from packaged class {}".format(module_jar.name, name)
+                    f"{module_jar.name} differs from packaged class {name}"
                 )
 
 
@@ -70,9 +68,7 @@ def assert_default_mcp_revision_matches_core() -> None:
     mcp_revision = _read_revision(MCP_SERVER_ROOT / "pom.xml")
     if mcp_revision != core_revision:
         raise AssertionError(
-            "MCP POM default revision {} differs from core revision {}".format(
-                mcp_revision, core_revision
-            )
+            f"MCP POM default revision {mcp_revision} differs from core revision {core_revision}"
         )
 
 
@@ -86,14 +82,14 @@ def assert_packaged_modules_match() -> None:
             "MCP server POM must declare a literal artifact version"
         )
     jar_path = MCP_SERVER_ROOT / "target" / (
-        "neqsim-mcp-server-{}-runner.jar".format(server_version)
+        f"neqsim-mcp-server-{server_version}-runner.jar"
     )
     assert_jar_modules_match(jar_path, core_revision)
     for module, directory in (
         ("neqsim-agentic", REPOSITORY_ROOT / "neqsim-agentic" / "target"),
         ("neqsim-core", REPOSITORY_ROOT / "target"),
     ):
-        module_jar = directory / "{}-{}.jar".format(module, core_revision)
+        module_jar = directory / f"{module}-{core_revision}.jar"
         assert_jar_contains_module(jar_path, module_jar)
 
 
@@ -106,10 +102,8 @@ class McpArtifactVersionContractTest(unittest.TestCase):
         with zipfile.ZipFile(path, "w") as archive:
             for module, version in versions.items():
                 archive.writestr(
-                    "META-INF/maven/com.equinor.neqsim/{}/pom.properties".format(module),
-                    "groupId=com.equinor.neqsim\nartifactId={}\nversion={}\n".format(
-                        module, version
-                    ),
+                    f"META-INF/maven/com.equinor.neqsim/{module}/pom.properties",
+                    f"groupId=com.equinor.neqsim\nartifactId={module}\nversion={version}\n",
                 )
 
     def test_module_versions_must_match(self):

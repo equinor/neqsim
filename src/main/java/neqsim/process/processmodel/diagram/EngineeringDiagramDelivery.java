@@ -21,11 +21,14 @@ import neqsim.process.engineering.model.EngineeringDiagramDesignationRegister;
 import neqsim.process.engineering.model.EngineeringDiagramDocumentSet;
 import neqsim.process.engineering.model.EngineeringDiagramDocumentSet.ContentProfile;
 import neqsim.process.engineering.model.EngineeringDiagramLayoutRegister;
+import neqsim.process.engineering.model.EngineeringGraph;
 import neqsim.process.processmodel.ProcessModel;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.processmodel.dexpi.Dexpi20ProcessModelPackageWriter;
 import neqsim.process.processmodel.dexpi.Dexpi20ProcessModelWriter;
 import neqsim.process.processmodel.dexpi.Dexpi20ProcessTopologyAssessment;
+import neqsim.process.processmodel.dexpi.Dexpi20PlantExportMetadata;
+import neqsim.process.processmodel.dexpi.Dexpi201ProcessModelWriter;
 
 /**
  * Publishes one assessed, deterministic engineering-diagram delivery from a canonical NeqSim process model.
@@ -217,11 +220,19 @@ public final class EngineeringDiagramDelivery {
     private final Map<String, Object> dexpiAssessment;
     private final boolean dexpiComplete;
     private final Map<String, Artifact> artifacts;
+    private final Map<String, Object> sourceEvidence;
     private final String fingerprint;
 
     private Report(Path directory, String sourceScope, EngineeringDiagramDocumentSet documentSet,
         NativeEngineeringDiagramRenderer.Result rendering, Map<String, Object> dexpiAssessment, boolean dexpiComplete,
         Map<String, Artifact> artifacts) {
+      this(directory, sourceScope, documentSet, rendering, dexpiAssessment, dexpiComplete, artifacts,
+          Collections.<String, Object>emptyMap());
+    }
+
+    private Report(Path directory, String sourceScope, EngineeringDiagramDocumentSet documentSet,
+        NativeEngineeringDiagramRenderer.Result rendering, Map<String, Object> dexpiAssessment, boolean dexpiComplete,
+        Map<String, Artifact> artifacts, Map<String, Object> sourceEvidence) {
       this.directory = directory;
       this.sourceScope = sourceScope;
       this.documentSet = documentSet;
@@ -229,6 +240,7 @@ public final class EngineeringDiagramDelivery {
       this.dexpiAssessment = Collections.unmodifiableMap(new LinkedHashMap<String, Object>(dexpiAssessment));
       this.dexpiComplete = dexpiComplete;
       this.artifacts = Collections.unmodifiableMap(new LinkedHashMap<String, Artifact>(artifacts));
+      this.sourceEvidence = Collections.unmodifiableMap(new LinkedHashMap<String, Object>(sourceEvidence));
       fingerprint = fingerprint(toMapWithoutFingerprint());
     }
 
@@ -344,6 +356,9 @@ public final class EngineeringDiagramDelivery {
       }
       result.put("rendererDiagnostics", rendererDiagnostics);
       result.put("dexpiAssessment", dexpiAssessment);
+      if (!sourceEvidence.isEmpty()) {
+        result.put("sourceEvidence", sourceEvidence);
+      }
       List<Map<String, Object>> artifactMaps = new ArrayList<Map<String, Object>>();
       for (Artifact artifact : artifacts.values()) {
         artifactMaps.add(artifact.toMap());
@@ -465,8 +480,53 @@ public final class EngineeringDiagramDelivery {
     });
   }
 
+  /**
+   * Publishes an assessed field-network BFD from the existing canonical field projection.
+   *
+   * @param projection complete read-only field block-flow projection
+   * @param directory new destination directory
+   * @param request controlled BFD delivery request
+   * @param metadata caller-controlled DEXPI 2.0.1 provenance
+   * @return published delivery evidence retaining exact field-edge hydraulic identity
+   * @throws IOException when staging, assessed export, or publication fails
+   */
+  public static Report deliver(FieldNetworkBlockFlowProjection.Result projection, Path directory, Request request,
+      Dexpi20PlantExportMetadata metadata) throws IOException {
+    if (projection == null || metadata == null) {
+      throw new IllegalArgumentException("projection and metadata must not be null");
+    }
+    requireArguments(directory, request);
+    if (request.contentProfile != ContentProfile.BFD) {
+      throw new IllegalArgumentException("field-network block-flow delivery requires the BFD content profile");
+    }
+    if (!projection.isComplete()) {
+      throw new IllegalArgumentException("field-network block-flow projection must be complete");
+    }
+    final EngineeringGraph graph = projection.getGraph();
+    EngineeringDiagramDocumentSet documents = EngineeringDiagramDocumentSet.fromGraph(graph, request.drawingNumber,
+        request.title, request.contentProfile, fieldDiagnostics(projection), request.designationRegister,
+        request.layoutRegister);
+    Map<String, Object> evidence = fieldEvidence(projection);
+    return publish(directory, "FIELD_NETWORK_BFD", documents, request, new DexpiPublication() {
+      @Override
+      public DexpiEvidence write(Path stagingDirectory) throws IOException {
+        Path target = stagingDirectory.resolve(PROCESS_SYSTEM_DEXPI_FILE);
+        Dexpi20ProcessTopologyAssessment.Report assessment = Dexpi201ProcessModelWriter.writeAndAssess(graph,
+            target.toFile(), metadata);
+        return new DexpiEvidence(PROCESS_SYSTEM_DEXPI_FILE, "application/xml", assessment.toMap(),
+            assessment.isSchemaProfileAndSupportedTopologyValid());
+      }
+    }, evidence);
+  }
+
   private static Report publish(Path requestedDirectory, String sourceScope, EngineeringDiagramDocumentSet documents,
       Request request, DexpiPublication dexpiPublication) throws IOException {
+    return publish(requestedDirectory, sourceScope, documents, request, dexpiPublication,
+        Collections.<String, Object>emptyMap());
+  }
+
+  private static Report publish(Path requestedDirectory, String sourceScope, EngineeringDiagramDocumentSet documents,
+      Request request, DexpiPublication dexpiPublication, Map<String, Object> sourceEvidence) throws IOException {
     Path directory = requestedDirectory.toAbsolutePath().normalize();
     if (Files.exists(directory)) {
       throw new IllegalArgumentException("delivery directory must not already exist: " + directory);
@@ -503,13 +563,14 @@ public final class EngineeringDiagramDelivery {
       }
 
       Report stagedReport = new Report(directory, sourceScope, documents, rendering, dexpi.assessment, dexpi.complete,
-          artifacts);
+          artifacts, sourceEvidence);
       if (!stagedReport.isComplete()) {
         throw new IOException("Engineering-diagram delivery is incomplete within its declared scope");
       }
       Files.write(staging.resolve(MANIFEST_FILE), stagedReport.toJson().getBytes(StandardCharsets.UTF_8));
       movePublishedDirectory(staging, directory);
-      return new Report(directory, sourceScope, documents, rendering, dexpi.assessment, dexpi.complete, artifacts);
+      return new Report(directory, sourceScope, documents, rendering, dexpi.assessment, dexpi.complete, artifacts,
+          sourceEvidence);
     } catch (IOException ex) {
       deleteRecursively(staging);
       throw ex;
@@ -517,6 +578,49 @@ public final class EngineeringDiagramDelivery {
       deleteRecursively(staging);
       throw ex;
     }
+  }
+
+  private static List<EngineeringDiagramDocumentSet.Diagnostic> fieldDiagnostics(
+      FieldNetworkBlockFlowProjection.Result projection) {
+    List<EngineeringDiagramDocumentSet.Diagnostic> result = new ArrayList<EngineeringDiagramDocumentSet.Diagnostic>();
+    for (FieldNetworkBlockFlowProjection.Diagnostic diagnostic : projection.getDiagnostics()) {
+      if ("FIELD_BFD_DEXPI_EXCHANGE_NOT_ASSESSED".equals(diagnostic.getCode())) {
+        continue;
+      }
+      EngineeringDiagramDocumentSet.Severity severity = diagnostic
+          .getSeverity() == FieldNetworkBlockFlowProjection.Severity.ERROR
+              ? EngineeringDiagramDocumentSet.Severity.ERROR
+              : diagnostic.getSeverity() == FieldNetworkBlockFlowProjection.Severity.WARNING
+                  ? EngineeringDiagramDocumentSet.Severity.WARNING
+                  : EngineeringDiagramDocumentSet.Severity.INFO;
+      result.add(new EngineeringDiagramDocumentSet.Diagnostic(severity, diagnostic.getCode(), diagnostic.getMessage(),
+          diagnostic.getIdentity()));
+    }
+    result.add(new EngineeringDiagramDocumentSet.Diagnostic(EngineeringDiagramDocumentSet.Severity.INFO,
+        "FIELD_BFD_DELIVERY_DEXPI_ASSESSED",
+        "This delivery separately assesses its native DEXPI 2.0.1 Process exchange against the projected graph", ""));
+    return result;
+  }
+
+  private static Map<String, Object> fieldEvidence(FieldNetworkBlockFlowProjection.Result projection) {
+    Map<String, Object> result = new LinkedHashMap<String, Object>();
+    result.put("canonicalFieldGraphFingerprint", projection.getSourceFingerprint());
+    result.put("projectedLocationByFieldEdge",
+        new TreeMap<String, String>(projection.getProjectedLocationByFieldEdge()));
+    result.put("fieldEdgeProperties", new TreeMap<String, Map<String, String>>(projection.getFieldEdgeProperties()));
+    List<Map<String, Object>> diagnostics = new ArrayList<Map<String, Object>>();
+    for (FieldNetworkBlockFlowProjection.Diagnostic diagnostic : projection.getDiagnostics()) {
+      Map<String, Object> item = new LinkedHashMap<String, Object>();
+      item.put("severity", diagnostic.getSeverity().name());
+      item.put("code", diagnostic.getCode());
+      item.put("identity", diagnostic.getIdentity());
+      item.put("message", diagnostic.getMessage());
+      diagnostics.add(item);
+    }
+    result.put("projectionDiagnostics", diagnostics);
+    result.put("hydraulicStateIncluded", Boolean.FALSE);
+    result.put("independentQualificationStatus", "PENDING");
+    return result;
   }
 
   private static EngineeringDiagramDocumentSet documentSet(ProcessSystem processSystem, Request request) {

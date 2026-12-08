@@ -271,8 +271,9 @@ add cross-references both ways, and keep site-specific detail in the enterprise 
 
 A change is not done until, in the same branch and PR:
 
-- the `docs/` page for every class whose behaviour, defaults or public API changed says what the
-  code now does, with its snippets covered by a test;
+- the canonical documentation covers new public APIs and user-facing behavior changes, with changed
+  snippets covered by a test. Internal-only changes need documentation updates only if they make
+  existing guidance inaccurate;
 - the owning skill and any agent that recommends the changed API give the new recommendation and
   bump `last_verified`;
 - a recommendation between alternatives (solver, EOS, method) states the measurement behind it:

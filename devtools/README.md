@@ -99,7 +99,8 @@ uv run --project devtools --locked --group test python -m unittest discover -s d
 ```
 
 Docker, Java locator and quiet-subprocess tests are grouped in
-`devtools/tests/runtime/`.
+`devtools/tests/runtime/`; shared reporting tests are in
+`devtools/tests/reporting/`.
 
 Run Ruff on the Python development tools with the locked lint dependency group:
 
@@ -224,25 +225,56 @@ approval (`neqsim setup-migration --help`).
 
 Installed distributions can provide environment-specific defaults through the
 `neqsim.setup_profiles` Python entry-point group. Each entry point is a
-zero-argument callable returning a mapping containing `task_root` and/or
-`document_root` as absolute paths, or an empty mapping when not applicable.
+zero-argument callable returning a mapping containing `base_folder`,
+`task_root`, and/or `document_root` as absolute paths, or an empty mapping
+when not applicable. A profile-specific root takes precedence over the shared
+base folder; otherwise roots are derived under `tasks/` and `docs/`.
 On Windows, paths must include a drive (for example `C:\dept\docs`) or a UNC
 share; root-relative paths such as `\dept\docs` and drive-relative paths such
 as `C:dept\docs` are rejected. Conflicting providers and invalid paths raise an
-error. Profile defaults are used only when no explicit path, per-folder
-environment variable or saved setting is configured; they are not saved
-automatically.
+error. For each setting, explicit paths, per-folder environment variables and
+saved values take precedence over the corresponding profile value; profile
+defaults are not saved automatically. Base-folder resolution is explicit path
+> saved `base_folder` > profile `base_folder` > the unsaved conventional
+default.
 
 The task-root precedence is `--task-root PATH` > `NEQSIM_TASK_ROOT` > saved
 singular `task_root` / first saved `task_roots` entry > saved base `tasks/` >
-installed setup profile > the unsaved `<user-home>/neqsim-agentic-ai/tasks/`
-default. When `NEQSIM_TASK_ROOT` lists multiple paths, new tasks use its first
-path. Corpus search includes all configured roots unless an explicit root is
-supplied. Document-root precedence is explicit path > `NEQSIM_DOCUMENT_ROOT` >
-saved document root > saved base `docs/` > installed setup profile >
-unsaved `<user-home>/neqsim-agentic-ai/docs/`. `--reset-task-root` and
+profile `task_root` > profile `base_folder/tasks/` > the unsaved
+`<user-home>/neqsim-agentic-ai/tasks/` default. When `NEQSIM_TASK_ROOT` lists
+multiple paths, new tasks use its first path. Corpus search includes all
+configured roots unless an explicit root is supplied. Document-root precedence
+is explicit path > `NEQSIM_DOCUMENT_ROOT` > saved document root > saved base
+`docs/` > profile `document_root` > profile `base_folder/docs/` > unsaved
+`<user-home>/neqsim-agentic-ai/docs/`. `--reset-task-root` and
 `--reset-document-root` remove their saved overrides without moving existing
 folders.
+
+In `task_defaults.json`, `task_root` is one path string. Use a JSON array
+of path strings for `task_roots`; a platform path-list string is also accepted
+(`;` on Windows, `:` on POSIX, double-quote paths containing the separator).
+Search/index tools combine existing environment, singular and plural roots,
+deduplicate them in that order, and use the base/profile default only when none
+exists. A repeated explicit search root restricts the operation to those roots.
+`--reset-task-root` clears only the singular key. An explicit base save/reset
+clears both keys and the document override. Files stay at their existing paths.
+Run `neqsim folder-status` for the effective paths and sources, or
+`neqsim folder-status --base "PATH"` to preview a base save, including every
+setting it would remove. Accepting current paths in chat leaves settings alone.
+
+For Python solves, `neqsim solve-python --python "ABSOLUTE_EXECUTABLE" --require neqsim_cli`
+checks the selected executable and imports under a 30-second deadline. Repeat
+`--require` for each needed module. A ready result supplies the absolute
+executable for child processes and delegated agents, preserving virtual
+environments. A missing module, launch failure, timeout or policy block is
+reported without a configuration, creation or install attempt.
+
+For MCP diagnostics, choose `neqsim doctor --host copilot-cli`, `--host vscode`
+(plugin registration) or `--host vscode-legacy` (user registration). Specify
+`--mcp-config "PATH"` for a profile, remote host, or nonstandard plugin location.
+Doctor distinguishes a verified declaration, a missing registration, and a
+configuration it could not check. A verified declaration does not establish
+live host activation. Check the host's MCP tools for that.
 
 Add `--vscode` to any `--set-base-folder`, `--set-task-root`, or
 `--set-document-root` command to also
@@ -458,6 +490,8 @@ neqsim skill CMD         # manage community/private skills (list/search/install/
 neqsim agent CMD         # manage community/private agents (list/search/install/export/doctor/validate/schema)
 ```
 
+Flow-assurance report and solver tests are in `devtools/tests/flow_assurance/`.
+
 `neqsim java --set-user-home "<JDK home>"` persists `JAVA_HOME` for the current
 user only. Use it only after confirming the selected JDK; it refuses to replace
 an existing setting and does not modify `PATH`.
@@ -574,6 +608,7 @@ for a full explanation of the architecture and internals.
 | `test_unisim_outputs.py` | Pure-Python regression tests for UniSim converter output modes, E300 fluid export, operation handler strategies, and mapping summaries (no COM needed) |
 | `explore_unisim_com.py` | Diagnostic: dump UniSim COM object model from any .usc file |
 | `pdf_to_figures.py` | Convert PDF pages to PNG images for AI analysis. Use `pdf_to_pngs()` for single files, `pdf_folder_to_pngs()` for batch. Requires the `pdf` extra (`uv sync --project devtools --locked --extra pdf`). |
+| `tests/discovery/` | Agent, skill and capability discovery and reference-validation tests. |
 | `neqsim_runner/` | Supervised simulation execution — isolated subprocesses with own JVM, auto-retry, checkpointing, rate limiting, and context-window-exhaustion resilience. See [`neqsim_runner/README.md`](neqsim_runner/README.md). |
 
 ## Solving Engineering Tasks

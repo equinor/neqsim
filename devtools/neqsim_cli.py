@@ -103,6 +103,10 @@ COMMANDS = {
         "module": "onboard",
         "desc": "Interactive setup wizard for new contributors",
     },
+    "solve-python": {
+        "module": "solve_python",
+        "desc": "Check the selected Python and required imports for a solve",
+    },
     "doctor": {
         "module": "neqsim_doctor",
         "desc": "Check your development environment is healthy",
@@ -289,6 +293,7 @@ def _print_usage():
     print("  (TASK is a folder path, or a folder name inside the task root)")
     print()
     print("Task destination:")
+    print("  folder-status      Show effective folder sources and preview saving a base (--base PATH)")
     print("  setup-migration    Show configured roots or move approved folder contents (--help)")
     print(
         "  --set-task-root P  Create new tasks in folder P ('cwd' follows the terminal)"
@@ -620,7 +625,7 @@ def _handle_document_root(argv):
         print("Saved document root removed.")
     else:
         try:
-            root = new_task.resolve_document_root()
+            root = new_task.resolve_document_root(create_profile=False)
         except (OSError, ValueError) as error:
             print(f"Document root is not usable: {error}")
             sys.exit(2)
@@ -750,13 +755,18 @@ def _handle_base_folder(argv):
             print('Usage: neqsim --set-base-folder "PATH"')
             sys.exit(2)
         try:
+            previous = new_task.read_task_defaults()
             stored = new_task.save_default_base_folder(value)
         except (OSError, ValueError) as error:
             print(f"Could not save base folder: {error}")
             sys.exit(2)
         print(f"Base folder: {stored}")
-        print(f"Task folders: {os.path.join(stored, 'tasks')}")
-        print(f"Source documents: {os.path.join(stored, 'docs')}")
+        for label, key in (("Task folders", "task_root"), ("Source documents", "document_root")):
+            path, source = new_task.root_choice(key, {"base_folder": stored})
+            print(f"{label}: {path} ({source})")
+        for key in ("task_root", "task_roots", "document_root"):
+            if key in previous:
+                print(f"Cleared saved {key}: {previous[key]!r}")
         print("The selected base folder is saved for all NeqSim clones.")
         _offer_post_set_actions(stored, add_to_vscode, open_explorer)
     elif flag == "--reset-base-folder":
@@ -864,6 +874,11 @@ def main():
         _handle_document_root(sys.argv[1:])
         sys.exit(0)
 
+    if cmd == "folder-status":
+        import configure_folders
+
+        sys.exit(configure_folders.status_main(sys.argv[2:]))
+
     if cmd == "setup-migration":
         import setup_migration
 
@@ -960,7 +975,7 @@ def main():
     module_name = COMMANDS[cmd]["module"]
     sys.argv = [f"neqsim {cmd}"] + sys.argv[2:]
 
-    if cmd != "new-task":
+    if cmd not in ("new-task", "solve-python", "doctor"):
         os.chdir(PROJECT_ROOT)
 
     mod = importlib.import_module(module_name)

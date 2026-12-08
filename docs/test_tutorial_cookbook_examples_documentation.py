@@ -323,6 +323,14 @@ class TutorialCookbookExamplesDocumentationContractTest(unittest.TestCase):
         self.assertIn("requires Java 17 or newer", quickstart)
         self.assertIn("neqsim report .", report)
         self.assertIn("Install JDK 17+ and set `JAVA_HOME`", page)
+        self.assertIn(
+            "neqsim_init(project_root=project_root, recompile=False)", page
+        )
+        self.assertIn("ns = neqsim_classes(ns)", page)
+        self.assertIn("fluid = ns.SystemSrkEos(", page)
+        self.assertIn("process = ns.ProcessSystem()", page)
+        self.assertIn("Run `neqsim doctor --verbose`", page)
+        self.assertIn("Launcher for the canonical report generator", page)
         with tempfile.TemporaryDirectory() as empty_task:
             usage = subprocess.run(
                 [sys.executable, str(NEQSIM_CLI), "report", "."],
@@ -340,6 +348,13 @@ class TutorialCookbookExamplesDocumentationContractTest(unittest.TestCase):
             "Install JDK 8+",
             "python step3_report/generate_report.py",
             "python -m pip install python-docx matplotlib",
+            "from neqsim import jneqsim",
+            "jneqsim.",
+            "subprocess.check_call",
+            '"pip", "install"',
+            "all 16 agents and 14 skills",
+            "360+ documentation pages",
+            r"models.\nYou still validate",
         ):
             with self.subTest(stale=stale):
                 self.assertNotIn(stale, page)

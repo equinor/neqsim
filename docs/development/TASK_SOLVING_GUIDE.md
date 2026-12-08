@@ -104,8 +104,10 @@ Task destination precedence is:
 2. The `NEQSIM_TASK_ROOT` environment variable.
 3. The saved task-root override or first saved `task_roots` entry.
 4. `tasks/` under the saved base folder.
-5. An installed setup profile.
+5. An installed setup profile's `task_root` or `base_folder/tasks/`.
 6. `<user-home>/neqsim-agentic-ai/tasks` as an unsaved conventional default.
+
+A profile's `task_root` takes precedence over its `base_folder`.
 
 Relative paths are resolved against the current working directory; saved defaults
 are stored as absolute paths. Spaces, `~`, and environment-variable expansion are

@@ -64,7 +64,7 @@ public class SeparatorTest extends BasePVTsimulation {
       thermoOps.setSystem(getThermoSystem());
       getThermoSystem().setPressure(pressure[i]);
       getThermoSystem().setTemperature(temperature[i]);
-      thermoOps.TPflash();
+      thermoOps.TPflashForModel();
       if (getThermoSystem().getNumberOfPhases() > 1) {
         m3oil[i] = getThermoSystem().getPhase(1).getVolume();
       } else {
@@ -83,7 +83,7 @@ public class SeparatorTest extends BasePVTsimulation {
     getThermoSystem().setTemperature(288.15);
     // The last stage may have replaced the working fluid with its isolated liquid phase.
     thermoOps.setSystem(getThermoSystem());
-    thermoOps.TPflash();
+    thermoOps.TPflashForModel();
     oilVolumeStdCond = getThermoSystem().getPhase("oil").getVolume();
     getThermoSystem().initPhysicalProperties();
     stockTankOilDensity = getThermoSystem().getPhase("oil").getDensity("kg/m3");

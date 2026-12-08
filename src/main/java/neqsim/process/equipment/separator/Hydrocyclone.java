@@ -96,7 +96,7 @@ public class Hydrocyclone extends Separator {
     thermoSystem.setMultiPhaseCheck(true);
     thermoSystem.setPressure(underflowPressure);
     ThermodynamicOperations thermoOps = new ThermodynamicOperations(thermoSystem);
-    thermoOps.TPflash();
+    thermoOps.TPflashForModel();
 
     thermoSystem.addPhaseFractionToPhase(oilInAqueous, "mole", "oil", "aqueous");
     // thermoOps.TPflash();
