@@ -74,8 +74,9 @@ public class SeparatorResponseTest {
 
     // The independent thermo DTOs must preserve the same JSON wire values.
     Gson gson = new Gson();
-    assertEquals(gson.toJsonTree(new neqsim.thermo.util.readwrite.FluidResponse(
-        separator3phase.getGasOutStream().getFluid())), gson.toJsonTree(legacy.gasFluid));
+    assertEquals(
+        gson.toJsonTree(new neqsim.thermo.util.readwrite.FluidResponse(separator3phase.getGasOutStream().getFluid())),
+        gson.toJsonTree(legacy.gasFluid));
     FluidComponentResponse components = new FluidComponentResponse(inletStream.getFluid());
     assertEquals(gson.toJsonTree(new neqsim.thermo.util.readwrite.FluidComponentResponse(inletStream.getFluid())),
         gson.toJsonTree(components));
