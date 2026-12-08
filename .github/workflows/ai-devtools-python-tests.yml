@@ -149,7 +149,7 @@ jobs:
             devtools/tests/discovery/test_discovery_registry.py \
             devtools/tests/discovery/test_verify_agent_skill_refs.py \
             devtools/tests/test_neqsim_dev_setup_source.py \
-            devtools/tests/test_fa_solver_runtime.py \
+            devtools/tests/flow_assurance/test_fa_solver_runtime.py \
             devtools/tests/pvt/test_pvt_dle_mass.py \
             devtools/tests/pvt/test_pvt_separator_mass.py \
             devtools/tests/test_reservoir_history_intake.py \
@@ -181,6 +181,13 @@ jobs:
             devtools/tests/test_neqsim_doctor.py \
             devtools/tests/test_unisim_outputs.py \
             devtools/tests/test_unisim_session.py
+
+      - name: Verify flow-assurance report and engineering input contracts
+        # Separate pytest process: the report suite has optional legacy JVM tests.
+        # Retain explicit skip reasons; these are not source-engine qualification.
+        run: >-
+          uv run --project devtools --locked --group test python -m pytest -q -rs
+          devtools/tests/flow_assurance/test_flow_assurance_report.py
 
       - name: Verify pure-CO2 retained-data auditor guards
         run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_audit_huron_vidal_pure_co2.py -v
