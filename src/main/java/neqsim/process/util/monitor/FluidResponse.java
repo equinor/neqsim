@@ -47,8 +47,8 @@ public class FluidResponse {
    */
   public FluidResponse(String fluidname, SystemInterface inputFluid) {
     this(fluidname);
-    neqsim.thermo.util.readwrite.FluidResponse response =
-        new neqsim.thermo.util.readwrite.FluidResponse(fluidname, inputFluid);
+    neqsim.thermo.util.readwrite.FluidResponse response = new neqsim.thermo.util.readwrite.FluidResponse(fluidname,
+        inputFluid);
     name = response.name;
     properties = Value.copyFromThermo(response.properties);
     composition = Value.copyFromThermo(response.composition);
