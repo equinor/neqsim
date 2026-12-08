@@ -1,6 +1,5 @@
 package neqsim.process.util.monitor;
 
-import neqsim.thermo.util.readwrite.Value;
 import java.util.HashMap;
 import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchanger;
 

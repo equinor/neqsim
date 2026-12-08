@@ -2,6 +2,7 @@ package neqsim.process.util.monitor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.junit.jupiter.api.Test;
+import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import neqsim.process.equipment.heatexchanger.HeatExchanger;
@@ -59,5 +60,24 @@ public class SeparatorResponseTest {
     Double reldens = jsonObject.getAsJsonObject("feed").getAsJsonObject("properties").getAsJsonObject("oil")
         .getAsJsonObject("relative density").get("value").getAsDouble();
     assertEquals(0.688292615281, reldens, 0.01);
+
+    // A compiled legacy client casts these map entries to the monitor Value class.
+    StreamResponse streamResponse = new StreamResponse(inletStream);
+    Value temperature = streamResponse.conditions.get("overall").get("temperature");
+    assertEquals(Value.class, temperature.getClass());
+
+    ThreePhaseSeparatorResponse legacy = new ThreePhaseSeparatorResponse(separator3phase);
+    assertEquals(FluidResponse.class, legacy.gasFluid.getClass());
+    assertEquals(FluidResponse.class, legacy.oilFluid.getClass());
+    Value gasPressure = legacy.gasFluid.conditions.get("overall").get("pressure");
+    assertEquals(Value.class, gasPressure.getClass());
+
+    // The independent thermo DTOs must preserve the same JSON wire values.
+    Gson gson = new Gson();
+    assertEquals(gson.toJsonTree(new neqsim.thermo.util.readwrite.FluidResponse(
+        separator3phase.getGasOutStream().getFluid())), gson.toJsonTree(legacy.gasFluid));
+    FluidComponentResponse components = new FluidComponentResponse(inletStream.getFluid());
+    assertEquals(gson.toJsonTree(new neqsim.thermo.util.readwrite.FluidComponentResponse(inletStream.getFluid())),
+        gson.toJsonTree(components));
   }
 }

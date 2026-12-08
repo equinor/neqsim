@@ -1,6 +1,5 @@
 package neqsim.process.util.monitor;
 
-import neqsim.thermo.util.readwrite.FluidResponse;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.separator.ThreePhaseSeparator;
 
