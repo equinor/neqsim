@@ -226,3 +226,22 @@ geometric: nozzle sides, flow direction and symbol choice still need a look at t
 
 - [PFD diagram export (Graphviz, native SVG/PDF)](diagram_export)
 - Agent and skill: `.github/agents/drawio-pfd.agent.md`, `.github/skills/neqsim-drawio-pfd/SKILL.md`
+
+### Strict Draw.io output through the MCP server
+
+Set the top-level boolean `includeDrawio` to `true` in the process definition passed to
+`runProcess`. The server reuses the final calculated process and returns a top-level
+`drawio` object. This option covers single-area and multi-area models. Each returned
+page is a process sheet. Request `includeFullReport` for the accompanying tabular data.
+
+For `drawio.status = PASS`, base64-decode `drawio.content`, decompress it with gzip and
+save the resulting UTF-8 XML as `process.drawio`. The server runs its packaged
+`pfd-check --strict` on the geometry of every sheet and also checks the exporter's
+own label, symbol, numbering and routing diagnostics. A failed layout returns
+`drawio.status = FAIL` with sheet findings. An unavailable checker or unsolved process
+returns `UNAVAILABLE`. Both cases withhold the drawing and preserve the calculation.
+Layout PASS covers automated geometry. Visually review the result before issue.
+
+The optional check uses Python 3, included in the server Docker image. A standalone
+server may select an installed interpreter with `-Dneqsim.mcp.pfdPython=/path/to/python`.
+Ordinary process runs do not start the interpreter.

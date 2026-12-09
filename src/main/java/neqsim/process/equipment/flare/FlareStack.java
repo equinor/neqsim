@@ -3,6 +3,7 @@ package neqsim.process.equipment.flare;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import neqsim.process.mechanicaldesign.flare.FlareMechanicalDesign;
 import neqsim.physicalproperties.PhysicalPropertyType;
 import neqsim.process.equipment.ProcessEquipmentBaseClass;
 import neqsim.process.equipment.stream.StreamInterface;
@@ -35,6 +36,22 @@ import neqsim.thermo.system.SystemInterface;
  */
 public class FlareStack extends ProcessEquipmentBaseClass {
   private static final long serialVersionUID = 1L;
+
+  /** Retains sizing inputs and results across plant reports and design runs. */
+  private FlareMechanicalDesign mechanicalDesign;
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    getMechanicalDesign();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public FlareMechanicalDesign getMechanicalDesign() {
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new FlareMechanicalDesign(this));
+  }
 
   // Connections
   private StreamInterface reliefInlet; // gas to be flared

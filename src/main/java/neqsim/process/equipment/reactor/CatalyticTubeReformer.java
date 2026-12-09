@@ -4,6 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import com.google.gson.GsonBuilder;
+import neqsim.process.mechanicaldesign.reactor.TubularReactorMechanicalDesign;
 import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
@@ -22,9 +23,25 @@ import neqsim.thermo.system.SystemInterface;
  * @author NeqSim contributors
  * @version 1.0
  */
-public class CatalyticTubeReformer extends TwoPortEquipment {
+public class CatalyticTubeReformer extends TwoPortEquipment implements ReactorTubeGeometry {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+
+  /** Mechanical design basis and latest result. */
+  private TubularReactorMechanicalDesign mechanicalDesign;
+
+  /** {@inheritDoc} */
+  @Override
+  public TubularReactorMechanicalDesign getMechanicalDesign() {
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new TubularReactorMechanicalDesign(this));
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    getMechanicalDesign();
+  }
 
   /** Default reforming temperature in Kelvin. */
   private double reformingTemperatureK = 1123.15;
@@ -74,6 +91,24 @@ public class CatalyticTubeReformer extends TwoPortEquipment {
 
   /** Internal Gibbs reactor reused between runs. */
   private transient GibbsReactor equilibriumReactor;
+
+  /** {@inheritDoc} */
+  @Override
+  public double getTubeLengthM() {
+    return tubeLengthM;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double getTubeInsideDiameterM() {
+    return tubeInnerDiameterM;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public int getNumberOfTubes() {
+    return numberOfTubes;
+  }
 
   /**
    * Creates a catalytic tube reformer.

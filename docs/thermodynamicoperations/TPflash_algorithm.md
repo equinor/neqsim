@@ -29,13 +29,8 @@ specialized EOS-GE, and valid characterized fluids retain their existing
 acceptance paths; this guard does not itself certify equilibrium or global
 stability.
 
-The wet PR/Twu sour-fluid regression for
-[issue #3624](https://github.com/equinor/neqsim/issues/3624) combines a repaired
-[Twu characterization correction](../wiki/tbp_fraction_models#34-twu-model)
-with this failure guard. At 343.15 K and 33 bara, a 100000 kg/h feed gives
-14181.286376 kg/h gas, 84974.581766 kg/h oil, and 844.131858 kg/h water.
-The regression checks phase and separator component balances, normalized phases,
-fugacity equality, repeated/cloned runs, and nearby pressure/temperature cases.
+If a saved Twu fluid contains invalid critical properties, [recreate its
+pseudo-components](../wiki/tbp_fraction_models#34-twu-model) before retrying.
 
 ---
 
@@ -52,11 +47,6 @@ The comparison uses the same electrolyte-CPA model and retains the input phase o
 The candidate must pass the existing reaction, charge, and element closure gates. Feeds with any
 positive neutral solute, including trace methane or CO2, and water-and-ion feeds above their boiling
 boundary retain the general algorithm. Solid and hydrate calculations retain their existing route.
-This handles reactive precipitation trials that previously lost their aqueous root or returned
-invalid ion inventories. No equilibrium constant, salt solubility product, or physical acceptance
-tolerance is changed. `TPflashWaterIonBrineTest`, `SaltPrecipitationTest`, and `ChemistryRunnerTest`
-cover repeated salt removal, nearby states, vapor-unstable rejection, trace-solute rejection, and
-scale equilibrium through Java and MCP.
 
 ## Table of Contents
 
@@ -67,6 +57,7 @@ scale equilibrium through Java and MCP.
    - [1.3 Successive Substitution](#13-successive-substitution)
    - [1.4 Accelerated Successive Substitution](#14-accelerated-successive-substitution)
    - [1.5 Second-Order Newton-Raphson Method](#15-second-order-newton-raphson-method)
+   - [1.6 SAFT flash convergence](#16-saft-flash-convergence)
 2. [Stability Analysis](#2-stability-analysis)
    - [2.1 Theoretical Foundation](#21-theoretical-foundation)
    - [2.2 Tangent Plane Distance Function](#22-tangent-plane-distance-function)
@@ -531,35 +522,16 @@ history-independent. An outer flash that needs each inner result to be
 independent calls `Flash.discardSecondOrderSolver()` before the run, as
 `OptimizedVUflash` does for every trial state.
 
-**A step longer than the feasible interval is discarded (2026-11-21).** The
-line search tries eight step lengths and accepts the first that lowers
-Michelsen's $Q$. If none is accepted, the shortest step (1/256) is still taken.
-With an indefinite Hessian that step can be far outside the domain: for a
-methane/ethane/n-heptane/n-decane/water feed at 172.13 bara and 339.28 K it gave
-a phase fraction of -0.55. The next call wrote that onto the system, the
-iteration reported convergence on a collapsed phase, and the flash returned one
-hydrocarbon phase of 327 kg/m3 instead of gas and oil (issue 5199). `solve()`
-now discards an unaccepted step that moves a component by more than its feed
-amount $z_i$ or the phase fraction by more than one. It restores the iterate
-from before the step and reports the discard through `wasLastStepDiscarded()`.
-`TPflash` then takes a successive substitution step, and the next Newton call
-starts from the system state. Accepted steps and shorter unaccepted steps are
-unchanged. That includes unaccepted steps that cross the phase-fraction limit by
-a small amount: the endpoint recoveries rely on that collapse
-(`TPflashSourGasConsistencyTest`, `TPflashCondensateEndpointConservationTest`),
-and discarding every step that left the domain failed both. Of
-40,000 random flashes of that feed between 140 and 240 bara and 330 and 353 K,
-five changed: one that had lost the oil phase and four that had returned the oil
-phase after the aqueous phase. The other 39,995 give the same phase fractions to
-six decimals, and run time did not change
-(`TPflashIssue5199NewtonStepDomainTest`).
+**Newton step rejection.** If no line-search trial is accepted, the solver can
+take the shortest trial step (1/256). It discards that step if it moves any
+component by more than its feed amount $z_i$ or changes the phase fraction by
+more than one. The solver restores the previous iterate and reports the discard
+through `wasLastStepDiscarded()`. `TPflash` then takes a successive substitution
+step, and the next Newton iteration starts from that state. Smaller steps can
+cross the phase-fraction limit and enter endpoint recovery.
 
-**Fresh-state stability recovery (2026-11-16).** Discarding the solver in every
-`TPflash.run()` remains intentionally rejected because it changes legitimate
-within-run Newton continuation. The previously documented UMR-PRU
-methane/ethane/n-pentane/nC16 case is instead recovered in stability analysis.
-A fresh TP flash now runs composition-perturbation tangent-plane trials when
-all of the following hold: pressure is below 50 bar; at least four active
+**Fresh-state stability recovery.** A fresh TP flash runs composition-perturbation
+tangent-plane trials when all of the following hold: pressure is below 50 bar; at least four active
 components are hydrocarbon or inert; methane is at least 0.5 mole fraction;
 components with `T_c > T + 80 K` total at least 0.01 mole fraction; the active
 critical-temperature span is at least 300 K; and the Wilson vapor and liquid
@@ -576,13 +548,14 @@ normalized phases, material balance and log-fugacity equality within `1e-8`,
 and lower Gibbs energy than the better homogeneous root before supplying
 K-values to the normal TP iteration.
 
-`TVFlashTest.testTVflash` reconstructs the later state twice without cached
-solver history. Both fresh calculations must recover two phases, normalized
-phase fractions and compositions, component material balance within `1e-8`,
-interphase log-fugacity equality within `1e-8`, deterministic Gibbs energy and
-phase fraction, and no Gibbs increase relative to the history-assisted TV
-state. The same assertions cover adjacent representable pressure values around
-the TV endpoint to exercise rounding sensitivity in the Newton line search.
+### 1.6 SAFT flash convergence
+
+`TPflashSAFT` initializes the overall mole fractions before reading them. It
+uses a `1e-6` relative K-value stopping criterion, then solves Rachford–Rice
+with the accepted K-values to synchronize the returned phase fractions and
+compositions. The K-value stopping criterion defines numerical convergence;
+check the fugacity residual and model applicability separately for the
+intended mixture.
 
 ---
 
@@ -1524,6 +1497,12 @@ pressure-closing cubic roots, and have no Gibbs energy increase beyond floating-
 The original state is retained if any check fails. This is a final phase-split update; it does
 not rerun the stability search.
 
+The synthetic SRK regression at 253.46685189059752 K and 77.53775411226596 bara
+checks the incipient vapour fraction against the high-precision value
+`3.508682096277057e-5` with an absolute tolerance of `1e-10`. The companion
+UMR-PRU regression at 293.15 K checks that both flash paths retain a single
+phase at 90.92861701 and 91.394 bara.
+
 ### 3.3 Phase Addition and Removal
 
 **Phase Addition:**
@@ -1631,22 +1610,10 @@ The complete workflow in `TPmultiflash.run()` is:
 
 Beyond stability analysis, NeqSim uses heuristic phase seeding and guarded restarts to improve convergence:
 
-An aqueous trial added after the multiphase beta loop must pass through the existing
-bounded rerun before phase cleanup and return. Setting the flags for another solve
-does not execute it: otherwise the initial aqueous fraction of approximately
-$10^{-5}$ can escape as an unsolved phase, even for separator gas at its dew point.
-`PipeBeggsAndBrillsDewPointTest` checks repeated flashes, component balances and
-phase fugacity equality for this case, alongside the pressure-continuity checks
-described in the [pipeline guide](../process/PipeBeggsAndBrills.md#friction-pressure-drop).
-
-Solving the trial may remove it when the water remains undersaturated; the
-presence of water in the feed does not require an aqueous product phase.
-`EclipseFluidReadWriteTest.testFluidWater222` checks the imported PR-1978 fluid
-at 2.09997 bara through 30, 25, 20, 10 and 30 °C, with repeated flashes at each
-temperature. At 30 °C it has gas and trace oil, with gas water fugacity below
-the pure-liquid-water trial fugacity. Cooling to 20 and 10 °C produces a
-genuine third aqueous phase; reheating removes it. All states must retain
-normalized phases, component balances and equal component fugacities.
+An aqueous trial added after the multiphase beta loop undergoes a bounded solve
+before phase cleanup. The solve can remove the trial when water remains
+undersaturated, so a water-bearing feed does not necessarily have an aqueous
+product phase.
 
 #### 3.5.1 Water-rich Hydrocarbon Vapour Appearance
 
@@ -1710,21 +1677,6 @@ multiphase solve before phase cleanup. The per-operation seed guard prevents
 repeated insertion if the aqueous phase is unstable and disappears during that
 solve. Returning the unsolved seed can produce a finite entropy jump near water
 dropout and make a correctly strict PS flash fail.
-
-`TPflashIssue4659WetRichGasTest` covers the public PR78/classic wet-rich-gas
-example in issue #4659: a continuous entropy scan at 8 bara, component balances
-and fugacity equality, heating/cooling with reused and cloned states through
-phase disappearance, thermodynamic derivative checks, direct PS entropy
-closure, and the 40-step polytropic compressor. PS entropy acceptance tolerances
-are unchanged.
-
-The E300 regression `EclipseFluidReadWriteTest.testFluidWater222` also checks
-removal of an unstable aqueous seed. At 2.09997 bara and 30 °C this fixture's
-gas-water fugacity is about 0.774 of the EOS liquid-water fugacity, so its
-equilibrium has gas and oil only. Cooling to 25 °C produces a stable aqueous
-phase; heating back to 30 °C removes it. Each state must conserve components and
-satisfy fugacity equality, rather than retaining a third phase solely because
-water is present.
 
 ```java
 if (waterZ > 1.0e-6 && !system.hasPhaseType(PhaseType.AQUEOUS)) {
@@ -2093,13 +2045,11 @@ Recommended regression coverage should include both numerical convergence and ph
 |---------------|-------------------|-------------------|
 | Ordinary TPflash speed | Natural-gas SRK/PR mixtures with and without `setMultiPhaseCheck(true)` | Median runtime does not regress outside a defined tolerance |
 | Phase-map topology | Methane/n-heptane PR grid with hydrocarbon LLE region | No failed flash points and no isolated one-cell phase regions |
-| Known phase-map spot cells | Methane/n-heptane PR cells at 78.5/194, 81/194, 186/424, and 191/418 bara/K | Each cold-start flash converges to gas-oil instead of an isolated one-phase island |
 | Critical-region robustness | Rich gas near cricondenbar and cricondentherm | No false single-phase result when TPD finds instability |
 | Polar/VLLE systems | Water, CO2, H2S, methanol, glycols, and CPA/electrolyte examples | Correct aqueous/oil/gas phase count and stable final split |
 | CPA aqueous appearance | Ordinary and explicit-multiphase flashes above and below the water-fugacity screen, including aqueous fractions near `1e-6` | Same stable phase set, beta, phase compositions, properties, material balance, fugacity equality, and deterministic repeatability |
 | Multiphase cleanup | Cases with small beta phases and duplicate aqueous candidates | Removed phases preserve total composition and final mass balance |
-| Missing aqueous phase near a bubble point (#3955) | Public-API 23-component SRK/classic pump inlet; all 81 temperature/pressure cells from 11–31 °C and 1.8–5.0 bara; warm starts, repeats, aliased inactive phase slots, and phase-role lock | Retain AQUEOUS with normalized phases, `1e-8` component/fugacity closure, lower Gibbs energy on recovery, and positive pump work with less than 1 K temperature rise; preserve locked states |
-| Missing water in wet gas-condensate (#4451) | Public 26-component P/A PR78 E300 template plus water, water/HC ratios `0.02`, `50.6/237` and `97.95/237.04`, and HC flows from `1e-6` to `2.37e6 mol/s` at 15 °C and 1.01325 bara | Recover GAS+OIL+AQUEOUS from a supersaturated GAS+OIL endpoint, conserve each component within `1e-10`, close interphase log fugacity within `1e-8`, and agree with the cold public flash independently of total flow. Preserve dry/undersaturated controls, locked phase roles, and distinct active storage slots. |
+| Aqueous phase recovery | Water-rich feeds near a bubble point and wet gas-condensate feeds at different total rates | Recover a missing stable aqueous phase with component and fugacity closure. Check that phase-locked systems and undersaturated feeds retain their phase identities. |
 | Documentation drift | Algorithm doc parameter table versus source constants | Stale thresholds are detected during review |
 
 #### 6.4.1 Hydrogen-Rich Cubic-EOS Qualification
@@ -2137,509 +2087,17 @@ For each experimental tie line, the regression verifies the following:
 This is an evidence-level-1 literature qualification of phase topology and numerical consistency. It does not claim
 that classic cubic EOS models reproduce every hydrogen-rich VLE dataset within experimental uncertainty.
 
-The same reference matrix also anchors a low-pressure phase-boundary safeguard. At 143.05 K and 40.2 atm, an overall
-hydrogen fraction `1e-4` inside the calculated vapor boundary previously collapsed to one phase through ordinary
-`TPflash`, while the explicit-multiphase path retained the equilibrium liquid with beta `1.4778e-4` for SRK and
-`1.5109e-4` for PR. The ordinary stability path had rejected every amplified-K supplementary trial below 50 bar before
-applying its Wilson-sum or tangent-plane screens.
-
-For feeds containing more than `0.01` overall hydrogen, the pressure prefilter now permits that existing supplementary
-trial below 50 bar. All later Wilson-sum, K-value-spread, convergence, non-trivial-composition, and non-physical-state
-rollback gates remain unchanged. The regression recomputes each EOS boundary for the four literature points below
-50 bar, then evaluates overall compositions `1e-4` to either side of both calculated endpoints. Inside states retain
-GAS+OIL with a small phase of order `1e-4`; outside states remain single-phase. Ordinary and explicit-multiphase paths
-must satisfy the same normalization, material-balance, fugacity, property, repeat, poor-initialization, phase
-disappearance, and reappearance gates listed above. Non-hydrogen feeds, hydrogen at or below one mole percent, and the
-established pressure-at-or-above-50-bar path are unchanged.
-
-The remaining `59.9 atm` hydrogen+methane point also qualifies the established high-pressure path at both calculated
-phase boundaries. Before the high-pressure boundary refinement, the ordinary SRK result `1e-4` inside the calculated
-liquid boundary retained the heavy-phase vapor-like cubic root (`Z = 0.605203`) instead of the lower liquid root
-(`Z = 0.256018`). The returned phase fractions and compositions were normalized and material-balanced, but the maximum
-log-fugacity residual was `1.25942` and total Gibbs energy was `3906.28697 J`, compared with `3734.24830 J` for the
-lower-root equilibrium.
-
-A bounded reciprocal ordinary/multiphase refinement now covers only neutral two-phase feeds at or above `50 bar`
-containing
-more than `0.01` overall hydrogen, at least one hydrocarbon, no other active non-inert component, and an incipient phase
-below `0.01`. It first retains the existing beta refinement and complete rollback behavior. An invalid endpoint may be
-replaced only by the reciprocal path when phase topology is preserved, all strict normalization, material-balance, and
-fugacity checks pass, and Gibbs energy is not increased. The corrected SRK residual is `1.63e-12`; PR remains within
-`1.00e-12`. The five-point SRK/PR matrix now checks compositions `1e-4` inside and outside both model boundaries, and
-the `40.2 atm` and `59.9 atm` points both cover poor initialization, deterministic repeat, phase disappearance, and
-reappearance.
-
-This is a correctness fallback, not a performance optimization. A constrained fresh-system probe (20 warmups and five
-blocks of 30 flashes) measured the corrected SRK boundary at about `8.5 ms/flash`, versus `4.3-5.4 ms/flash` for the
-invalid higher-root baseline. The PR boundary and adjacent retained one-phase controls were within run-to-run noise.
-Common flashes return before the hydrogen/high-pressure/incipient-phase screen.
-
-#### 6.4.2 Neutral SRK-CPA MEG Three-Phase Qualification
-
-The neutral associating regression uses `SystemSrkCPAstatoil` with mixing rule 10 at
-298.15 K and 60.0 bara. The synthetic overall inventory is 1 mol nitrogen, 85 mol
-methane, 5 mol ethane, 3 mol propane, 1 mol n-hexane, 1 mol n-decane, 2 mol MEG, and
-5 mol water. It is a numerical qualification of the existing CPA flash path, not an
-independent experimental validation of phase fractions or CPA parameters.
-
-The expected topology is GAS+OIL+AQUEOUS. The focused test now requires every phase
-fraction and composition to be finite, bounded, and normalized within `1e-12`,
-component material balance below `1e-10`, and maximum cross-phase log-fugacity
-residual below `1e-8`. It compares the complete equilibrium by phase type, including
-beta, every component composition, compressibility factor, density, Gibbs energy, and
-enthalpy.
-
-The same matrix covers an exact repeated flash, a deliberately poor initial
-phase-fraction split, a changed state at 300.15 K and 59.5 bara, and a return to the
-original state. Warm and changed-state results must reproduce a fresh cold flash,
-which guards against stale gas-to-oil K-values hiding the water/MEG partitioning into
-the third phase. The thread-local warm-start policy must also be restored after each
-call.
-
-This tranche changes tests and algorithm documentation only; production flash code,
-public APIs, model parameters, tolerances, and runtime paths are unchanged. Therefore
-no production performance change is possible and no speedup is claimed. The added
-focused test performs seven complete neutral CPA flashes so hosted CI records the
-qualification cost without placing a timing threshold on shared runners. Electrolyte
-phase-boundary calculation, ion confinement, and Pitzer parameterization remain
-outside this neutral-fluid matrix.
-
-#### 6.4.3 PR Sour-Gas Three-Phase Qualification
-
-The sour-gas regression uses the classic PR mixing rule with a synthetic overall
-composition of 49.88 mol methane, 9.87 mol CO2, and 40.22 mol H2S, normalized from a
-99.97 mol total. It is a solver qualification of the existing enhanced multiphase
-path, not an experimental validation of the predicted phase boundary or phase
-fractions. Temperature is in kelvin and pressure is absolute bar.
-
-Fresh flashes at 202 K/47 bara, 205 K/50 bara, and 208 K/53 bara must produce one
-GAS phase and two compositionally distinct OIL phases. Each endpoint requires finite,
-bounded phase fractions and compositions, phase and beta normalization within
-`1e-10`, component material balance within `1e-10`, and maximum cross-phase
-log-fugacity residual below `1e-8`. The enhanced three-phase endpoint must also have
-lower Gibbs energy than the ordinary two-phase endpoint at the same state. This last
-comparison documents why `setEnhancedMultiPhaseCheck(true)` is required for this
-qualification instead of silently treating the ordinary converged split as globally
-stable.
-
-At the interior 205 K/50 bara point, the complete three-phase endpoint must be
-recovered from an initial beta of `1e-12`. Moving the same system to 49 bara must
-remove the second liquid while preserving closure; returning to 50 bara must restore
-the cold-flash beta, compressibility factors, compositions, and Gibbs energy. An
-immediate repeated flash must reproduce that result within `1e-10`, guarding both
-phase appearance/disappearance and stale-state behavior.
-
-This deterministic matrix replaces a 25,551-state slow scan that swallowed every
-flash exception and ended with the tautology `threePhaseCount >= 0`. The focused
-six-test sour-gas class completed in 0.694-0.888 s across local runs, including the new
-qualification, while adding enforceable thermodynamic acceptance gates. Production code, public
-APIs, model parameters, and runtime behavior are unchanged, so no production speedup
-is claimed. The scope is limited to PR; SRK and experimental sour-gas tie-line
-validation remain separate model-qualification work.
-
-#### 6.4.4 PR Methane/Heptane Boundary Qualification
-
-The low-temperature binary regression uses 70 mol methane and 30 mol n-heptane with
-the classic Peng-Robinson mixing rule and a methane/heptane binary interaction
-parameter of 0.05. The frozen state is 155.1 K and 84.4 bara, with nearby pressure
-checks at 84.3 and 84.5 bara. This is a deterministic solver qualification of the
-existing model, not experimental validation of the predicted phase boundary or
-phase fractions.
-
-Ordinary, multiphase, and enhanced-multiphase flashes must return the same closed
-methane-rich/n-heptane-rich two-phase equilibrium at the frozen state. The phases
-are matched by n-heptane mole fraction rather than a phase-role enum, because that
-metadata is not part of the thermodynamic equilibrium contract. Every endpoint
-requires compositionally distinct phases, finite and bounded phase fractions and
-compositions, phase and beta normalization within `1e-12`, component material
-balance below `1e-10`, maximum interphase log-fugacity residual below `1e-8`,
-positive compressibility factors, and finite Gibbs energy. The nearby states apply
-the same closure and cross-algorithm gates.
-
-The enhanced path must also recover the reference endpoint from beta `1e-12`.
-Changing a reused state to 84.5 bara, returning it to 84.4 bara, and immediately
-repeating the flash must match fresh-state phase fractions, compositions,
-compressibility factors, topology, and Gibbs energy. These checks guard poor
-initialization, stale state, and nearby-state continuity.
-
-This qualification replaces a JVM `assert` that was disabled in normal JUnit
-execution and removes an unannotated 1,401-state logging scan. Production code,
-public APIs, thermodynamic parameters, defaults, and runtime behavior are unchanged.
-The bounded regression adds no production performance claim.
-
-#### 6.4.5 Water-bearing PR multiphase endpoint qualification
-
-The legacy water-bearing Peng-Robinson regression contains 1 mol nitrogen,
-90 mol methane, 2 mol ethane, 1 mol each of propane, iso-/normal butane,
-iso-/normal pentane, n-hexane and nC10, plus 10 mol water. It uses the classic
-mixing rule without fitted binary interaction parameters. The bounded
-qualification covers 298.15 K near 10 bara and 288.15 K near 500 bara. These
-states are synthetic solver regressions; they are not experimental validation
-of water solubility, phase fractions, or the classic-PR parameterization.
-
-At 10 bara, the multiphase endpoint must retain a closed split, remain within
-`5e-5` relative of the frozen enthalpy reference, and have Gibbs energy no higher
-than the ordinary endpoint. The relative reference tolerance covers the observed
-cross-platform property difference while remaining one hundred times tighter than
-the legacy 0.5 percent enthalpy check. At 500 bara, ordinary and multiphase flashes
-must agree. Nearby checks use 9.9/10.0/10.1 bara and 499/500/501 bara. Both regimes
-require recovery from beta `1e-12`, changed-pressure and return-to-state agreement,
-and deterministic repeat at the low-pressure reference. Equivalent endpoints also
-reproduce enthalpy using the same tight state-comparison tolerance applied to Gibbs
-energy.
-
-Every accepted state requires finite, bounded and normalized beta and
-compositions, beta and phase normalization within `1e-12`, component material
-balance below `1e-10`, maximum interphase log-fugacity residual below `1e-8`
-for components present in both phases, positive compressibility factors, and
-finite Gibbs energy. Phases are paired by water mole fraction, so phase-role
-enum metadata is outside this thermodynamic contract.
-
-This qualification activates two previously unexecuted JUnit methods and adds a
-small fixed flash matrix. Production code, APIs, parameters, defaults and
-runtime behavior are unchanged. No production performance improvement is
-claimed.
-
-#### 6.4.6 High-temperature rich-fluid cubic-EOS qualification
-
-The high-temperature rich-fluid regression uses a synthetic 24-component normal-alkane
-distribution from nitrogen through nC19. The normalized composition contains 30 mol%
-methane, 12 mol% n-heptane, 15 mol% n-octane, successively smaller heavy-normal-alkane
-fractions, 0.163 mol% nitrogen, 0.323 mol% CO2, and zero active H2S. Both SRK and PR use
-the classic mixing rule without fitted binary interaction parameters. Temperature is in
-degrees Celsius and pressure is absolute bar.
-
-At 268 °C and 88 bara, SRK returns a closed two-phase equilibrium while PR returns a
-closed single-phase equilibrium. Ordinary and explicit-multiphase flashes must agree on
-that EOS-specific topology and state. Multiphase comparisons match phases by nC19 mole
-fraction rather than phase-role metadata and require phase fraction, composition, and
-compressibility agreement within `1e-8`. Every accepted endpoint requires finite and
-bounded phase fractions and compositions, phase and beta normalization within `1e-12`,
-component material balance below `1e-10`, maximum interphase log-fugacity residual
-below `1e-8`, positive compressibility factors, and finite Gibbs energy and enthalpy.
-
-The same contracts apply at 267 °C and 269 °C. The 268 °C equilibrium must also be
-recovered from beta `1e-12`, after changing a reused state to 269 °C and returning it
-to 268 °C, and on an immediate repeated flash. These checks cover path agreement, poor
-initialization, nearby-state continuity, stale-state recovery, and deterministic repeat
-for both cubic equations of state.
-
-This bounded JUnit matrix replaces a nine-stage logger-only `main` diagnostic that
-performed no assertions and was not run by the test suite. The two tests execute sixteen
-complete flashes, giving hosted CI a fixed-work performance record without imposing a
-timing threshold on shared runners. Production solver code, public APIs, parameters,
-defaults, and runtime behavior are unchanged, so no production speedup is claimed. The
-synthetic matrix is a numerical solver qualification, not experimental validation of the
-predicted phase fractions or phase boundary.
-
-### 6.4.7 Rich-gas cricondenbar boundary qualification
-
-The established synthetic rich-gas regression contains nitrogen, carbon dioxide, methane,
-ethane, propane, i-butane, n-butane, i-pentane, n-pentane, and n-hexane in the respective
-feed amounts 3.43, 0.34, 62.51, 15.65, 13.22, 1.61, 2.48, 0.35, 0.29, and 0.12. The
-qualification uses SRK and PR with classic mixing rule 2. Temperatures are specified in
-degrees Celsius and pressures as absolute bar. The primary 100 bara matrix covers -8, 0,
-10, and 30 degrees Celsius; a nearby 50 bara point at 0 degrees Celsius exercises the
-pressure direction. This is synthetic regression provenance rather than experimental VLE
-data.
-
-The legacy SRK regression executed the -8 degrees Celsius endpoint without an assertion.
-The replacement requires ordinary and explicit-multiphase paths to agree at every matrix
-point, while independently enforcing phase and beta normalization within `1e-12`,
-component material-balance closure below `1e-10`, and maximum interphase log-fugacity
-residual below `1e-8`. All beta values and compositions must remain finite and bounded,
-compressibility factors must be positive, and Gibbs energy and enthalpy must be finite.
-The established SRK topology anchors remain two phases at 0 and 10 degrees Celsius and
-one phase at 30 degrees Celsius; PR is qualified by equilibrium closure and path agreement
-without inheriting SRK-specific topology.
-
-Additional regressions start the -8 and 0 degrees Celsius states from beta values within
-`1e-12` of a bound, cross the disappearance boundary at 30 degrees Celsius, return through
--8 degrees Celsius, reappear at 0 degrees Celsius, and repeat the settled state. Phase
-matching is based on n-hexane content so phase-order changes cannot hide a mismatch. This
-covers poor initialization, phase appearance and disappearance, changed-state reuse,
-return-state continuity, stale-state recovery, and deterministic repeats across both cubic
-equations of state.
-
-The two JUnit tests execute 41 complete flashes: 22 SRK and 19 PR. That fixed workload gives
-hosted CI a reproducible performance record without a wall-clock threshold on shared
-runners. Production solver code, public APIs, model parameters, units, defaults, and runtime
-behavior are unchanged, so no speedup is claimed. The matrix qualifies numerical solver
-contracts around the synthetic phase boundary; it does not validate the predicted boundary
-against experimental measurements.
-
-
-### 6.4.8 Water-bearing SRK-CPA well-fluid qualification
-
-The well-fluid regression uses `SystemSrkCPAstatoil` with mixing rule 10 and the
-existing public 28-component inventories from `TPFlashTestWellFluid`. The
-characterization contains methane through n-pentane, water, eight nonzero Frigg
-heavy fractions, and eight zero-inventory West-Central heavy-fraction identities.
-The base endpoint is 303.15 K and 65 bara. The water-rich endpoint replaces the
-component amounts with the established normalized molar composition and runs at
-339.04 K and 1.5 bara. Temperature is in kelvin, pressure is absolute bar, density
-is in kg/m3, and component inputs are amounts or normalized mole fractions.
-
-The discoverable qualification requires finite bounded phase fractions and
-compositions, phase and beta normalization within `1e-12`, component material
-balance below `1e-10`, maximum comparable interphase log-fugacity residual below
-`1e-8`, positive compressibility and density, and finite Gibbs energy and
-enthalpy. The water-rich endpoint retains its established phase-zero density
-reference of `1.432253736300898 kg/m3` within `1e-5 kg/m3`. Phase comparisons
-are ordered by water mole fraction and density so phase-array ordering cannot hide
-a lifecycle mismatch.
-
-Both endpoints must recover from beta values within `1e-12` of a bound, remain
-closed at tightly nearby pressure or temperature, match a fresh calculation after
-a changed state, return to the reference state, and repeat deterministically.
-The two JUnit tests execute a fixed matrix of complete SRK-CPA flashes. This
-replaces a class outside Surefire's default discovery pattern and a no-assertion
-method with enforceable thermodynamic contracts. The fixed workload is performance
-evidence only; production solver code, public APIs, parameters, defaults, and
-runtime behavior are unchanged, so no speedup is claimed. The public repository
-composition is numerical regression provenance, not independent experimental
-validation of the well-fluid characterization or CPA parameters.
-
-### 6.4.9 High-temperature rich-fluid gas-fraction anchor
-
-The established 24-component rich-fluid regression uses classic-mixing SRK and PR at
-88 bara and 267--269 degrees Celsius. Temperature is specified in degrees Celsius and
-pressure as absolute bar. The public synthetic composition spans nitrogen, carbon dioxide,
-hydrogen sulfide, methane through n-nonane, and nC10 through nC19.
-
-The discoverable qualification already requires ordinary and explicit-multiphase path
-agreement, phase and beta normalization within `1e-12`, component material balance below
-`1e-10`, maximum comparable interphase log-fugacity residual below `1e-8`, bounded
-finite compositions and phase fractions, positive compressibility, finite Gibbs energy and
-enthalpy, recovery from beta values within `1e-12` of a bound, nearby-state continuity,
-changed/returned-state agreement, and deterministic repeat.
-
-A historical SRK regression additionally anchors the 268 degrees Celsius, 88 bara gas mole
-fraction at `0.00698 +/- 0.001`. That assertion previously remained in
-`TPFlashTestHighTemp`, whose filename is outside Surefire's default discovery pattern.
-The anchor now executes inside `TPFlashHighTempTest`, and the duplicate undiscovered class
-is removed. The tolerance preserves the established numerical contract; it is not an
-experimental uncertainty or validation of the predicted high-temperature phase split.
-
-The bounded test matrix is performance evidence only. Production solver code, public APIs,
-model parameters, defaults, and runtime behavior are unchanged, so no speedup is claimed.
-
-### 6.4.10 Water-rich cubic-EOS vapour-appearance qualification
-
-The synthetic qualification uses classic-mixing `SystemSrkEos` and `SystemPrEos` at 30.8 °C and 45.62 bara. The
-water-free hydrocarbon inventory is 0.55 methane, 0.08 ethane, 0.05 propane, 0.03 n-butane, 0.02 n-pentane, 0.02
-n-hexane, 0.10 n-heptane, and 0.15 n-octane on a mole-fraction basis. Water then dilutes that normalized inventory.
-This is deterministic solver evidence, not an experimental validation of the predicted phase fractions or boundary.
-
-The historical SRK water-cut range from 0.50 through 0.95 must retain GAS+OIL+AQUEOUS equilibrium. SRK and PR are both
-qualified at a water mole fraction of 0.83 and 44.62, 45.62, and 46.62 bara. Every active phase and beta must be finite,
-bounded, and normalized within `1e-12`; maximum component material-balance residual must be below `1e-10`; maximum
-comparable interphase log-fugacity residual must be below `1e-8`; compressibility must be positive; and Gibbs energy
-and enthalpy must be finite.
-
-At the reference state, both equations of state must recover the fresh public `TPflash` endpoint from beta values
-within `1e-12` of a bound and from an ordinary two-phase endpoint passed directly to `TPmultiflash`. Reused systems
-must agree with fresh calculations after a nearby pressure change, after return to the reference pressure, and on an
-immediate deterministic repeat. A water-free GAS+OIL control verifies that the aqueous-only guard does not broaden the
-restart to dry flashes. A locked-phase regression invokes the bounded restart guard directly and requires the phase-role
-lock, logical-to-physical phase mapping, equilibrium state, and frozen numerical gates to remain unchanged.
-
-The focused class executes 35 complete flashes plus one direct locked-phase guard invocation. That bounded count is the
-performance evidence for this test-only qualification; no wall-clock threshold or production speedup is claimed.
-Production solver code, public APIs, model
-parameters/defaults, electrolyte and reactive paths, solids/wax, saturation search, Column Solver, Process Performance,
-and Huldra are outside this tranche.
-
-### 6.4.11 Water-rich SRK-CPA three-phase lifecycle qualification
-
-The associating-fluid qualification uses `SystemSrkCPAstatoil` with mixing rule 10 at 313.15 K and 20.0 bara. The dry
-inventory contains 25 mol methane, 5 mol ethane, 5 mol propane, 4 mol n-butane, 4 mol n-pentane, 6 mol n-hexane, 8 mol
-n-heptane, 8 mol n-octane, 15 mol of a C10 TBP fraction with molar mass 0.142 kg/mol and density 0.78 kg/L, and 20 mol
-of a C20 TBP fraction with molar mass 0.282 kg/mol and density 0.88 kg/L. Water is added from the requested mass
-fraction $w$ as $n_{water}=(11.29556/0.01801528)w/(1-w)$ mol. The constants use kilograms and kilograms per mole, so
-the resulting amount is in moles.
-
-Water mass fractions from 0.40 through 0.80 must retain GAS+OIL+AQUEOUS equilibrium. The established gas-beta anchors
-decrease continuously from `0.0441902453511` at 0.40 water mass fraction to `0.00844359351489` at 0.80. Nearby states
-at 312.65 K/19.5 bara, 313.15 K/20.0 bara, and 313.65 K/20.5 bara must recover the same topology from an initial beta
-of `1e-10`.
-
-Every qualified state requires finite bounded phase fractions and compositions, beta and phase normalization within
-`1e-12`, component material balance below `1e-10`, and maximum comparable interphase log-fugacity residual below
-`1e-8`. Each phase must also have positive finite compressibility and density, while total Gibbs energy and enthalpy
-must remain finite. Phases are matched by `PhaseType`, so phase-array reordering cannot hide a lifecycle mismatch.
-
-A reused reference system is moved from 20.0 to 20.5 bara, compared with a fresh calculation, returned to 20.0 bara,
-and flashed again. The changed state, returned state, and immediate repeat must reproduce the corresponding fresh or
-retained equilibria within the frozen per-property tolerances. The existing `ThreePhaseSeparator` sweep remains a
-process-composability check without changing process-equipment production code.
-
-The focused class performs 22 explicit complete TP flashes plus four bounded separator cases. This fixed workload is
-performance evidence only; no wall-clock threshold or production speedup is claimed. The composition is synthetic
-numerical evidence, not experimental validation of CPA parameters or the predicted phase fractions. Production solver
-code, public APIs, association parameters, mixing-rule defaults, electrolyte/reaction models, saturation search,
-Column Solver, generic Process Performance, proprietary data, and Huldra are outside this tranche.
-
-### 6.4.12 UMR-PRU trace oil-dropout lifecycle qualification
-
-The synthetic qualification uses `SystemUMRPRUMCEos` with the `HV` /
-`UNIFAC_UMRPRU` mixing rule. Its normalized 24-component lean-gas feed contains
-nitrogen, carbon dioxide, methane through n-pentane, both methylpentane isomers,
-normal and cyclic C6-C8 components, benzene, toluene, m-xylene, and normal C9-C12
-heavy ends. The qualified range is 281.15-293.15 K (8-20 °C) at 77-79 bara.
-This is deterministic numerical evidence after component and UNIFAC-table repairs,
-not experimental PVT validation of UMR-PRU parameters or the predicted dew point.
-
-The established 78 bara oil-beta anchors are `9.144142e-4` at 8 °C,
-`3.502455e-4` at 18 °C, and `2.582079e-4` at 20 °C, each with an absolute
-tolerance of `5e-6`. Oil dropout must increase monotonically as temperature
-decreases from 20 to 8 °C. Ordinary and multiphase public TP flashes must recover
-the same GAS+OIL equilibrium at the three anchor temperatures.
-
-Every qualified state requires finite bounded phase fractions and compositions,
-beta and phase normalization within `2e-12`, component material balance below
-`1e-10`, and maximum comparable interphase log-fugacity residual below
-`1e-8`. Each phase must have positive finite compressibility, while total Gibbs
-energy and enthalpy must remain finite. The regression also qualifies recovery
-from beta values within `1e-12` of a bound, nearby pressures, a changed
-temperature/pressure state, return to the reference state, and an immediate
-deterministic repeat. Gas and liquid roles are matched explicitly so phase-array
-ordering cannot hide a lifecycle mismatch.
-
-The focused class performs 31 complete public TP flashes. This fixed workload is
-performance evidence only; no wall-clock threshold or production speedup is
-claimed. Production solver code, public APIs, model parameters or defaults,
-experimental parameter validation, saturation search, electrolyte/reaction
-models, solids/wax, Column Solver, Process Performance, proprietary data, and
-Huldra are outside this tranche.
-
-### 6.4.13 Incipient phase appearance and disappearance lifecycle qualification
-
-The phase-boundary qualification covers two synthetic numerical cases. A classic-mixing
-`SystemSrkEos` feed of methane, ethane, propane, and n-butane at
-253.46685189059752 K and 77.53775411226596 bara must retain an incipient vapour
-fraction of `3.508682096277057e-5` within `1e-10` of the independent high-precision
-SRK solution through the supplementary stability trial and final split refinement. A
-classic-mixing `SystemUMRPRUMCEos` feed of methane, ethane, n-pentane, and nC16
-at 293.15 K must retain a stable single phase at 90.92861701 and 91.394 bara.
-The ordinary and multiphase paths must agree while the sub-residual TPD guard
-retains the reference single phase. Both feeds are synthetic and provide numerical
-regression evidence rather than experimental validation of phase boundaries or
-model parameters.
-
-Every active phase and beta must be finite, bounded, and normalized within
-`3e-12`; maximum component material-balance residual must be below `1e-10`;
-and every phase must have positive finite compressibility. Two-phase states require
-maximum comparable interphase log-fugacity residual below `1e-8`. Single-phase
-states require beta one and `x=z` within `1e-10`. Total Gibbs energy and
-enthalpy must remain finite.
-
-Ordinary and multiphase public TP flashes must agree for both boundary roles. The
-SRK stability diagnostic must continue to report the supplementary unstable trial.
-Both cases must recover from beta values within `1e-12` of a bound. Reused
-systems are moved to a nearby pressure, compared with fresh calculations, returned
-to the reference pressure, and flashed again; the changed and returned states must
-remain equivalent within `1e-8`, while the incipient-vapour immediate repeat uses
-the measured cross-platform beta bound of `2e-9`.
-
-The focused class performs 21 complete TP flashes. That fixed workload is
-performance evidence only; no wall-clock threshold or production speedup is
-claimed. Production stability algorithms, public APIs, model parameters and
-defaults, saturation operations, electrolyte-performance ownership, solids/wax,
-Column Solver, Process Performance, proprietary data, and Huldra are outside this
-tranche.
-
-### 6.4.14 UMR-CPA methane-water dehydration lifecycle qualification
-
-The synthetic dehydration qualification uses `SystemUMRCPAEoS` with the `HV` /
-`UNIFAC_UMRPRU` mixing rule and a normalized feed of 0.98 methane and 0.02 water.
-Its local envelope is 283.15-313.15 K and 30-120 bara. The 298.15 K / 70 bara
-reference retains the existing paper-facing gas-water mole-fraction envelope of
-`1e-5` to `5e-3`. This is deterministic numerical qualification of the public
-flash path, not independent experimental validation or a re-fit of UMR-CPA,
-association, alpha-function, or UNIFAC parameters.
-
-Every state must contain GAS and AQUEOUS phases with finite bounded phase fractions
-and compositions. Beta and phase compositions must normalize within `3e-12`,
-maximum component material-balance residual must remain below `1e-10`, and the
-maximum methane/water interphase log-fugacity residual must remain below `1e-8`.
-Both phases require positive finite compressibility, and total Gibbs energy and
-enthalpy must remain finite.
-
-The temperature matrix requires gas-phase water content to increase from 283.15 to
-313.15 K at 70 bara. The pressure matrix requires it to decrease from 30 to 120
-bara at 298.15 K. Ordinary and explicit-multiphase public TP flashes must agree
-throughout both matrices. The regression also qualifies recovery from beta values
-within `1e-12` of a bound, a changed temperature/pressure state, return to the
-reference state, and an immediate deterministic repeat.
-
-The focused class performs 20 complete public TP flashes. This fixed workload is
-performance evidence only; no wall-clock threshold or speedup is claimed. TEG
-derivative behavior, model or data parameter changes, saturation operations,
-electrolyte/reaction models, public API and serialization changes, Column Solver,
-Process Performance, proprietary data, and Huldra are outside this tranche.
-
-### 6.4.15 PC-SAFT methane/n-hexane phase-split lifecycle qualification
-
-The synthetic PC-SAFT qualification uses `SystemPCSAFT`, mixing rule 1, and an
-equimolar methane/n-hexane feed. Its local phase-split envelope is 248-252 K and
-9-11 bara. At 250 K and 10 bara, the corrected total heat-capacity reference is
-`219.08347126863538 J/K` with an absolute tolerance of `0.1 J/K`. This is
-deterministic numerical qualification of the current Java calculation, not
-independent experimental validation or a re-fit of PC-SAFT parameters.
-
-Every qualified state must contain GAS and OIL phases with finite bounded phase
-fractions and compositions. Beta and phase compositions must normalize within
-`3e-12`, maximum component material-balance residual must remain below
-`1e-10`, and the maximum methane/n-hexane interphase log-fugacity residual must
-remain below `1e-8`. Both phases require positive finite compressibility, and
-total Gibbs energy and enthalpy must remain finite.
-
-Ordinary and explicit-multiphase public TP flashes must agree throughout the nearby
-temperature and pressure matrices. The regression also qualifies recovery from
-beta values within `1e-12` of a bound, a changed temperature/pressure state,
-return to the reference state, and an immediate deterministic repeat.
-
-The focused class performs 20 complete public TP flashes. This fixed workload is
-performance evidence only; no wall-clock threshold or speedup is claimed. PC-SAFT
-parameter or association changes, petroleum characterization, PH/PS operations,
-process equipment, saturation operations, public APIs, MCP payloads, Column
-Solver, Process Performance, proprietary data, and Huldra are outside this
-tranche.
-
-### 6.4.16 SAFT-VR Mie fresh-feed lifecycle qualification
-
-The synthetic SAFT-VR Mie qualification uses `SystemSAFTVRMie`, the classic
-mixing rule, and a feed of 0.60 methane and 0.40 n-butane at 30 bara and
-temperatures of 200 K and 250 K. `TPflashSAFT` initializes feed mole fractions
-before reading them. These cases check numerical consistency using the existing
-SAFT-VR Mie parameters; they provide no independent experimental validation.
-
-Every qualified state must contain GAS and OIL phases with finite bounded phase
-fractions and compositions. Beta and phase compositions must normalize within
-`5e-12`, maximum component material-balance residual must remain below
-`1e-10`, and the maximum methane/n-butane interphase log-fugacity residual
-must remain below `1e-6`. Both phases require positive finite compressibility,
-and total Gibbs energy and enthalpy must remain finite.
-
-[`TPflashSaftFeedInitializationTest`](https://github.com/equinor/neqsim/blob/master/src/test/java/neqsim/thermodynamicoperations/flashops/TPflashSaftFeedInitializationTest.java)
-checks that fresh feeds match an explicitly initialized reference within `1e-8`
-through both the direct `TPflashSAFT` solver and `ThermodynamicOperations.TPflashSAFT()`.
-The regression also checks recovery from beta values within `1e-12` of a bound,
-a reused 200 K to 250 K state change, return to the 200 K state, and an immediate
-deterministic repeat.
-
-This qualification makes no wall-clock or speedup claim. SAFT-VR Mie derivatives
-or parameters, saturation and phase-envelope operations, electrolytes, public
-API and equipment qualification, proprietary data, and Huldra are outside its scope.
-
-The fugacity gate matches the production `TPflashSAFT` stopping criterion of
-`1e-6` relative K-value change. Windows Java 21 recorded residuals up to
-`3.66e-7`; the earlier `1e-8` test threshold required precision beyond that
-contract. This qualification does not change solver tolerances or claim
-`1e-8` equilibrium closure. The final Rachford-Rice solve now uses the
-accepted K-values rather than the preceding K iterate, removing the former
-`5.51e-8` stale-beta inventory residual without another fugacity evaluation.
+For feeds with more than 1 mol% hydrogen, the pressure prefilter permits the
+supplementary amplified-K stability trial below 50 bara. The trial still has to
+pass the Wilson-sum, K-value spread, convergence, and non-trivial-composition
+checks. Nonphysical states are rolled back.
+
+At or above 50 bara, a neutral two-phase feed with more than 1 mol% hydrogen, at
+least one hydrocarbon, no other active non-inert components, and a phase fraction
+below `0.01` is eligible for one reciprocal ordinary/multiphase refinement.
+The candidate must preserve phase topology, pass normalization and material and
+fugacity closure, and avoid a Gibbs-energy increase. Rejection restores the
+original state.
 
 ### 6.5 Hybrid EOS-GE ionic-capacity safeguard
 
@@ -2703,8 +2161,9 @@ relative tolerance of $10^{-10}$ before the phase is relabelled and reinitialize
 compositions and molar phase fractions in place. It preserves forced types and leaves ambiguous labels
 unchanged. The pseudo-critical screen is a classification convention and does not establish global stability.
 
-Regression cases from [issue #5567](https://github.com/equinor/neqsim/issues/5567) exercise phase lookup
-immediately after the flash, after `init(3)` and after a repeated flash.
+Look up the phases by type after the flash. The following calculated examples
+illustrate that a GERG multiphase flash can return a small gas phase, two liquids,
+or gas and a water-rich liquid, depending on the feed and state.
 
 | Feed mole fractions | Temperature (K) | Pressure (bara) | GERG-2008 result with multiphase checking |
 | --- | ---: | ---: | --- |
@@ -2712,42 +2171,9 @@ immediately after the flash, after `init(3)` and after a repeated flash.
 | Methane 0.70, nitrogen 0.25, ethane 0.03, CO₂ 0.02 | 120 | 10 | Two liquids, no gas, majority liquid fraction 0.99862040 |
 | H₂S 0.60, CO₂ 0.35, water 0.04, methane 0.01 | 280 | 0.5 | Gas fraction 0.97969296 and a water-rich liquid |
 
-The sour-water result already closes with the analytical Helmholtz derivatives. The issue reports a
-vapor fraction of 0.97969 from REFPROP 10 in GERG mode. The regression covers nearby states and EOS-CG,
-comparing component balances and interphase fugacities with the ordinary flash. A methane/propane/water
-feed at 280 K and 50 bara also verifies discovery of three distinct phases. The label check is specific
-to GERG and adds no EOS initialization or endpoint snapshot to ordinary or cubic-EOS flashes.
-
-### Direct GERG-2008 gas flash lifecycle
-
-The direct GERG-2008 regression uses `SystemGERG2008Eos` with the standard
-GERG-2008 model and the following synthetic molar feed:
-
-- methane: 0.90
-- ethane: 0.05
-- propane: 0.03
-- carbon dioxide: 0.02
-
-The qualification covers 300-350 K and 50-100 bara. It activates the two
-historically disabled direct-flash checks and exercises an initial state, changed
-temperature, changed pressure, an independently constructed changed state,
-return to the initial state, deterministic repeat, and complete thermodynamic
-property access.
-
-Every state must remain a single GAS phase with beta and composition
-normalization within `5e-12`, component material balance and `x=z` below
-`1e-10`, positive finite component fugacity coefficients, compressibility,
-density, heat capacities, and sound speed, and finite energy and
-Joule-Thomson outputs. The regression also requires density to decrease when
-temperature rises at fixed pressure and increase when pressure rises at fixed
-temperature. Fresh and reused calculations must agree within a `1e-8`
-relative budget; the unchanged-state repeat uses `1e-10`.
-
-This is synthetic numerical and state-cache qualification. Existing
-direct-versus-SRK GERG property checks provide supplementary implementation
-comparison, but this matrix does not independently validate GERG parameters,
-multiphase GERG behavior, transport properties, phase envelopes, or process
-equipment and makes no wall-clock performance claim.
+For the sour-water state, the [reported REFPROP 10 comparison](https://github.com/equinor/neqsim/issues/5567)
+gives a vapor fraction of 0.97969 in GERG mode. The label check is specific to
+GERG and adds no EOS initialization or endpoint snapshot to ordinary or cubic-EOS flashes.
 
 ## 7. References
 
@@ -2879,15 +2305,6 @@ at least two components are active, the component critical-temperature span is a
 the least volatile component contributes at least 0.01 of the feed. Public API and tolerances are
 unchanged.
 
-Four deterministic methane/n-heptane regressions were reproduced on SRK and PR:
-
-| EOS | Temperature (K) | Pressure (bar) | `z(n-heptane)` | Ordinary maximum log-fugacity residual before refinement |
-| --- | ---: | ---: | ---: | ---: |
-| SRK | 180 | 50 | 0.05 | 4.58128e-2 |
-| SRK | 180 | 100 | 0.10 | 1.10606e-2 |
-| SRK | 220 | 200 | 0.10 | 5.80033e-5 |
-| PR | 260 | 200 | 0.10 | 1.02025e-2 |
-
 The reciprocal candidate is reset to the feed before reflashing. If it retains two liquid-like
 cubic roots and fails material closure, the lighter phase is initialized on the gas root and the
 heavier phase on the oil root before bounded multiphase beta refinement. Acceptance still requires
@@ -2896,18 +2313,7 @@ residual below `1e-10`, maximum log-fugacity residual below `1e-8`, and a lower 
 the existing numerical allowance. Recursion is guarded and a rejected or failed candidate cannot
 modify the original state.
 
-An exact-master qualification matrix covered 1,200 SRK/PR states: methane/n-heptane and the
-nearby methane/ethane control, 180--380 K, 5--200 bar, and heavy-component feed fractions from
-`1e-8` to `0.8`. All states met ordinary/multiphase agreement of `1e-10` for beta and compositions
-and `1e-8` for compressibility factor. Focused regressions also cover poor initialization, exact
-settled repeats, cold-to-warm and changed-state continuity, nearby compositions, material balance,
-fugacity equality, and screen-excluded controls.
-
-This is a correctness fallback rather than a speed optimization. In a constrained fresh-system
-probe (20 warmups and five blocks of 60 flashes), the corrected SRK 180 K/50 bar case changed from
-a median 14.25 ms/flash for the invalid endpoint to 18.20 ms/flash for the accepted equilibrium.
-The screen-excluded SRK 300 K/100 bar trace-heavy control was 10.98 versus 10.88 ms/flash, within
-run-to-run noise. No speedup is claimed, and common flashes return before the new refinement.
+Flashes that fail the eligibility screen skip the reciprocal solve.
 
 ### Near-cricondenbar rich-gas endpoint refinement
 
@@ -2920,18 +2326,6 @@ dioxide, and a hydrocarbon critical-temperature span of at least 250 K. Other ac
 must be inert. These conditions select only whether to run the established reciprocal stability
 flash; thermodynamic acceptance remains authoritative.
 
-The qualification fluid contains nitrogen, carbon dioxide, methane through n-hexane and uses the
-classic mixing rule. Deterministic failures included:
-
-| EOS | Temperature (K) | Pressure (bara) | Ordinary result before refinement | Maximum log-fugacity residual before refinement | Lower-Gibbs result (J) |
-| --- | ---: | ---: | --- | ---: | ---: |
-| SRK | 273.15 | 100 | GAS+OIL | 1.30055e-2 | 626518.842 |
-| SRK | 283.15 | 100 | GAS+OIL | 1.51337e-2 | 670464.297 |
-| PR | 268.15 | 95 | GAS+OIL | 8.42662e-2 | 586168.078 |
-| PR | 273.15 | 100 | GAS only; material residual 9.88469e-4 | not applicable | 614120.253 |
-| PR | 278.15 | 100 | GAS+OIL | 5.2598e-3 | 636403.262 |
-| PR | 283.15 | 100 | GAS+OIL | 3.1720e-3 | 657662.282 |
-
 The reciprocal candidate must contain one or two neutral fluid phases, remain bounded and
 normalized, close component material balance below `1e-10`, close maximum log-fugacity residual
 below `1e-8`, and lower Gibbs energy beyond the existing allowance. Complete initialized phase
@@ -2940,143 +2334,34 @@ updates targets a tighter `1e-10` log-fugacity residual without changing the sel
 failure, Gibbs increase, or lost closure restores the complete accepted candidate. Final one-phase
 states are normalized to beta one and `x = z`.
 
-Focused SRK/PR regressions cover the six states above, poor initial beta values, deterministic
-repeats, changed-temperature and return-to-state execution, gas/oil appearance, single-phase
-disappearance, material balance, fugacity equality, phase normalization, bounded compositions,
-compressibility factor, density, and ordinary/multiphase agreement. The near-critical comparison
-uses `1e-7` for beta and composition because phase fraction is ill-conditioned at the boundary;
-the independent conservation and fugacity gates remain `1e-10` and `1e-8` respectively.
-
-This is a correctness fallback, not a speed optimization. Valid nonqualifying flashes perform no
-additional thermodynamic solve. A qualifying invalid endpoint performs one reciprocal flash and at
-most five beta updates; qualifying endpoints that already meet the equilibrium gate return after
-an allocation-free composition screen and residual audit. No public API, model parameter, unit, or
-default changes.
+Flashes outside the screen perform no additional thermodynamic solve. A
+qualifying invalid endpoint performs one reciprocal flash and at most five beta
+updates; a qualifying endpoint that already meets the equilibrium criteria
+returns after the composition and residual checks.
 
 
-### UMR-PRU maintained-group flash lifecycle
+### UMR-PRU component coverage
 
-The maintained `UNIFACcompUMRPRU.csv` table supplies the group decompositions used by
-`SystemUMRPRUMCEos` with the `HV` / `UNIFAC_UMRPRU` mixing rule. Components without a
-valid decomposition can otherwise propagate non-finite activity coefficients into a flash. The
-component-table repair therefore has a separate TP-flash lifecycle qualification for newly
-resolvable component families.
+For `SystemUMRPRUMCEos` with the `HV` / `UNIFAC_UMRPRU` mixing rule, each
+component requires a valid group decomposition in `UNIFACcompUMRPRU.csv`.
+Check group coverage when a flash gives non-finite activity coefficients.
+Group-table coverage alone does not establish phase-equilibrium accuracy.
 
-The synthetic matrix covers the following nominal states. Mole amounts are normalized by the
-thermodynamic system; pressure is absolute.
+### Comparing flashes of combined fluids
 
-| Case | Components and mole amounts | Temperature (K) | Pressure (bara) |
-| --- | --- | ---: | ---: |
-| Aromatic heavy end | methane 0.90, propylbenzene 0.10 | 298.15 | 10.0 |
-| Cyclic light hydrocarbons | methane 0.80, c-propane 0.10, c-C4 0.10 | 285.15 | 20.0 |
-| Hydrogen and inert gas | hydrogen 0.10, argon 0.02, methane 0.83, n-hexane 0.05 | 280.15 | 50.0 |
-| Substituted naphthenes | methane 0.80, n-Bcychexane 0.10, Pent-CC6 0.10 | 310.15 | 15.0 |
+Compare the feed inventories and phase compositions by component name, and
+match the phases by type. Component and phase array positions can differ
+when fluids are combined in another order.
 
-The bounded 32-flash regression compares ordinary and explicit-multiphase calculations, starts
-from beta values within `1e-12` of a bound, changes temperature by 1 K and pressure by 2%, returns
-to the nominal state, and repeats the settled calculation. Acceptance requires phase and beta
-normalization within `5e-12`, component material balance below `1e-10`, comparable interphase
-log-fugacity residual below `1e-8`, bounded finite compositions and fractions, positive
-compressibility, and finite Gibbs energy and enthalpy. Single-phase states additionally require
-`beta = 1` and `x = z`; the matrix must exercise at least two multiphase states.
+### Translated Peng–Robinson flash
 
-These public synthetic fluids qualify numerical closure and lifecycle behavior after the group-table
-repair. They do not independently validate UMR-PRU interaction parameters, phase-envelope accuracy,
-or experimental PVT predictions. No solver algorithm, public API, table entry, model default, or
-wall-clock performance claim is introduced by this qualification.
+The translated Peng–Robinson system (`SystemPrEosvolcor`) solves the ordinary
+PR cubic before applying the volume shift. This preserves mechanically stable
+liquid roots whose translated molar volume is below the untranslated
+co-volume. Level-zero initialization refreshes the translation properties
+used by the flash.
 
-
-## Add-fluid order-invariance qualification
-
-A bounded synthetic SRK regression qualifies TP-flash behavior when two independently constructed
-fluids are combined in opposite orders and a petroleum pseudo-component exists only in the
-hydrocarbon-liquid input. The public case combines methane (0.50 mol) and ethane (0.05 mol) with
-n-heptane (0.40 mol) and a synthetic `C10_PC` TBP fraction (0.05 mol, molar mass 0.142 kg/mol,
-relative density 0.82) at 280 K and 28–32 bara using the classic mixing rule.
-
-The regression executes both ordinary and multiphase-enabled `TPflash()` paths. It compares feed
-inventories and phase compositions by component name rather than array position, resolves phases by
-`PhaseType`, starts from beta values within `1e-12` of a bound, changes and restores pressure on
-reused systems, and repeats the settled calculation. Acceptance requires GAS+OIL topology, beta and
-composition normalization within `1e-12`, component material balance below `1e-10`, maximum
-comparable interphase log-fugacity residual below `1e-8`, and order-to-order beta and composition
-agreement within `1e-10`. Compressibility must be finite and positive, and Gibbs energy and
-enthalpy must be finite.
-
-This is numerical qualification of a public synthetic case related to issue #1362. The original
-Matlab/private-fluid composition is unavailable, so the regression neither reproduces that case nor
-establishes general order invariance for arbitrary pseudo-component characterizations. It changes no
-`addFluid` API, pseudo-component characterization, mixing rule, solver tolerance, or model default.
-The bounded flash count is workload evidence only; no wall-clock performance claim is made.
-
-
-### Expanded UMR-PRU component flash lifecycle
-
-The standard component and `UNIFACcompUMRPRU.csv` tables were expanded together so
-`SystemUMRPRUMCEos` can use additional chromatographic hydrocarbon families through the
-`HV` / `UNIFAC_UMRPRU` mixing rule. Database-integrity and finite-density checks establish
-that the rows load, but they do not qualify complete TP-flash equilibrium or state reuse. The
-expanded-table qualification therefore applies the common lifecycle gates to representative new
-aromatic, cyclic, branched-paraffin, and olefin entries.
-
-The synthetic matrix uses the following nominal states. Mole amounts are normalized by the
-thermodynamic system, and pressure is absolute.
-
-| Case | Components and mole amounts | Temperature (K) | Pressure (bara) |
-| --- | --- | ---: | ---: |
-| Aromatic | methane 0.90, 1,2,4-trimethylbenzene 0.10 | 298.15 | 10.0 |
-| Cyclic | methane 0.80, 1,1,2-trimethylcyclopentane 0.10, trans-1,3-dimethylcyclohexane 0.10 | 285.15 | 20.0 |
-| Branched paraffin | methane 0.85, 2,4-dimethylheptane 0.15 | 280.15 | 30.0 |
-| Olefin | methane 0.88, 1-hexene 0.12 | 285.15 | 20.0 |
-
-The bounded 32-flash regression compares ordinary and explicit-multiphase calculations, starts
-from beta values within `1e-12` of a bound, changes temperature by 1 K and pressure by 2%, returns
-to the nominal state, and repeats the settled calculation. Acceptance requires phase and beta
-normalization within `5e-12`, component material balance below `1e-10`, comparable interphase
-log-fugacity residual below `1e-8`, bounded finite compositions and phase fractions, positive
-compressibility, and finite Gibbs energy and enthalpy. Single-phase states additionally require
-`beta = 1` and `x = z`; the matrix must exercise at least two multiphase endpoints.
-
-These public synthetic fluids qualify numerical closure and lifecycle behavior for the expanded
-tables. They do not independently validate component-property corrections, UMR-PRU group or
-interaction parameters, phase-envelope accuracy, experimental PVT predictions, or the
-missing-interaction policy tracked by issue #3727. No solver algorithm, public API, table entry,
-model default, or wall-clock performance claim is introduced.
-
-
-### Translated Peng-Robinson flash lifecycle
-
-The translated Peng-Robinson system (`SystemPrEosvolcor`) solves the ordinary PR cubic before
-applying its volume shift. This preserves mechanically stable liquid roots whose translated molar
-volume is below the untranslated co-volume. Level-zero phase initialization also refreshes the
-translation properties used by a subsequent flash. These shared phase changes support phase-envelope
-work, but TP-flash equilibrium and state reuse are qualified independently.
-
-The bounded synthetic qualification uses the classic mixing rule and the following nominal states.
-Mole amounts are normalized by the thermodynamic system, and pressure is absolute.
-
-| Case | Components and mole amounts | Temperature (K) | Pressure (bara) |
-| --- | --- | ---: | ---: |
-| Large volatility | methane 0.90, n-heptane 0.10 | 260.0 | 200.0 |
-| Rich gas | nitrogen 0.01, carbon dioxide 0.02, methane 0.72, ethane 0.08, propane 0.06, n-butane 0.05, n-hexane 0.06 | 273.15 | 100.0 |
-| Aromatic | methane 0.90, cumene 0.10 | 298.15 | 10.0 |
-| Light control | methane 0.70, ethane 0.20, n-butane 0.10 | 298.15 | 30.0 |
-
-The 32-flash lifecycle matrix compares ordinary and explicit-multiphase calculations, starts from
-beta values within `1e-12` of a bound, changes temperature by 1 K and pressure by 2%, returns to
-the nominal state, and repeats the settled calculation. Acceptance requires phase and composition
-normalization within `5e-12`, component material balance below `1e-10`, comparable interphase
-log-fugacity residual below `1e-8`, bounded finite compositions and phase fractions, positive
-compressibility, and finite Gibbs energy and enthalpy. Single-phase states additionally require
-`beta = 1` and `x = z`; at least two nominal states must be multiphase.
-
-These public synthetic fluids qualify translated-PR TP-flash closure and lifecycle behavior. They
-do not validate the volume-translation correlation or parameters, phase-envelope accuracy,
-experimental PVT predictions, PS/PH flashes, or acoustic-speed calculations. No production solver,
-public API, model parameter, unit, default, or wall-clock performance claim is introduced.
-
-
-### Existing trace-water aqueous split repair (PR #4320)
+### Existing trace-water aqueous split refinement
 
 An aqueous label alone does not establish a valid equilibrium. For neutral, unconstrained
 fluid flashes with a positive water feed fraction below 0.01, an already-present two-phase
@@ -3100,15 +2385,10 @@ same strict acceptance and final failure checks apply. A qualified trace-water g
 candidate is copied directly, just like an oil/aqueous candidate; it is not discarded by
 replaying the ordinary flash used for water-rich cross-algorithm recovery.
 
-The public reservoir regression exposed an upstream inventory problem in
-`SystemThermo.setTotalFlowRate`: subtracting a reservoir-sized component amount to obtain
-a stream-sized flow loses significant digits. Repeated beta solves cannot close a feed
-whose overall fractions do not sum to one. Flow scaling now rebuilds positive component
-amounts from normalized ratios, with no extra EOS initialization or system clone. The
-250 bara, 363.15 K gas-producer regression exercises extraction, both rate changes and
-repeated public TP flashes. Separate inventory tests cover initial amounts from `1e-12`
-to `1e18` mol and retain a `1e-10` mole-fraction nitrogen component. They check component
-ratios, total flow and normalization without loosening the flash contract.
+Repeated beta solves cannot close a feed whose overall mole fractions do not
+sum to one. `SystemThermo.setTotalFlowRate` scales the positive component
+amounts from normalized ratios, preserving feed composition when the total flow
+changes.
 
 If repair was attempted, the public `TPflash.run()` return also checks the final endpoint after
 subsequent phase selection and cleanup. This final check permits one, two or three phases;
@@ -3117,13 +2397,6 @@ it does not force the repaired two-phase topology. An unqualified endpoint raise
 silently. Iterative PH/PS callers can therefore observe an unrecovered numerical failure.
 The check certifies local conservation, normalization and equilibrium closure, not global
 thermodynamic stability or experimental accuracy.
-
-`TPflashTraceWaterRepairTest` qualifies public temperature sweeps, pressure changes and return,
-operation reuse, cold-reference agreement, and actual pump entropy/mass/energy closure with
-SRK, PR and CPA. Separate injected-state tests exercise strict acceptance, failure reporting
-and the no-clone/no-initialization guard. The original deliberately corrupted endpoint test
-remains. The synthetic public cases are lifecycle qualification; they do not reproduce the
-unavailable original process snapshot.
 
 `TPflashEndpointRecoveryBenchmark` includes dry gas, ordinary two-phase, CPA, condensate,
 trace-water oil/aqueous, undersaturated water and three-phase workloads. Arguments are output
@@ -3138,15 +2411,9 @@ failed numerical states must remain visible and cannot count as successful faste
 
 When enhanced or automatic-LLE filtering is applicable, ordinary trial phases are
 visited in the order selected by the homogeneous reference: vapor then liquid for
-a liquid reference, liquid then vapor for a gas reference. A descending-only loop
-previously skipped both trials for a liquid reference. The repair preserves the
-legacy traversal and tangent-plane reset compatibility policy; it is not blanket
-qualification of legacy/default discovery or global stability.
+a liquid reference, liquid then vapor for a gas reference. This trial order does
+not establish global stability.
 
-`FlashStabilityTrialOrderTest` requires actual trial iterations for both reference
-orders. `HuronVidalAqueousMegPressureAssessmentTest` additionally checks the cold
-water/MEG tie-line endpoint, all native thermodynamic identities and numerical
-derivatives, distinct stable roots, component balance and fugacity equality.
 The linked [source assessment](../../src/test/resources/neqsim/thermo/mixingrule/hv-meg-aqueous/README.md)
 separates physical pressure errors from numerical closure. Do not loosen tolerances,
 force phases or refit interactions to conceal a failed discovery calculation.

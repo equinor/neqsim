@@ -274,11 +274,10 @@ for i in range(fluid.getNumberOfPhases()):
 3. `TPmultiflash` performs additional stability analysis against existing phases and adds/removes phases to seek a lower-Gibbs equilibrium
 
 For an ordinary SRK or PR flash of a dry hydrocarbon/inert mixture with
-normalized, nonnegative overall mole fractions, a final single-phase result with component-balance error greater than `1e-10` is rechecked
-on a clone using a cold multiphase stability calculation. This addresses phase
-removal leaving the retained composition different from the overall feed
-(issue #4202). The recovered state must conserve the feed within `1e-10`, satisfy
-phase normalization and log-fugacity equality within `1e-8`, and have no higher
+normalized, nonnegative overall mole fractions, a final single-phase result with
+component-balance error greater than `1e-10` is rechecked on a clone using a cold
+multiphase stability calculation. The recovered state must conserve the feed
+within `1e-10`, satisfy phase normalization and log-fugacity equality within `1e-8`, and have no higher
 Gibbs energy than the better homogeneous root at the conserved feed. A recovered
 two-phase split must strictly lower that Gibbs energy. A failed recovery throws
 an `IllegalStateException`; assigning the feed composition alone is not accepted
@@ -286,16 +285,6 @@ as a stability repair. The user's multiphase setting is preserved. Balanced,
 phase-constrained, aqueous, reactive, ionic, solid, wax and specialized-model
 calculations retain their existing paths. These numerical checks do not establish
 experimental accuracy or prove global stability against every possible phase set.
-
-The synthetic incipient-vapor regression at 253.46685189059752 K and
-77.53775411226596 bara uses an independent high-precision SRK equation reference,
-$\beta_v = 3.508682096277057 \times 10^{-5}$. The stored scalar inputs and a
-standard-library Decimal reproduction are in
-`src/test/resources/neqsim/thermodynamicoperations/flashops/incipient-srk-reference/`.
-Six solutions at 60/80 digits and perturbed initial estimates agree. This replaces
-a legacy iterative reference while retaining the absolute $10^{-10}$ vapor-fraction
-tolerance and the material, fugacity, repeatability and algorithm-agreement checks.
-It qualifies the equations for this synthetic fixture, rather than measured accuracy.
 
 The recovery check is gated by actual removal of a negligible phase during that
 flash. Results without final phase removal skip all recovery component scans,
@@ -338,14 +327,10 @@ already-aqueous endpoints, and genuine three-phase states do not run this trial.
 The bounded recovery does not prove global stability against every possible
 phase set.
 
-The public-API regression for issue #3955 retains water at all 81 points from
-11–31 °C and 1.8–5.0 bara. For its 3781.0149 kg/h pump inlet at 298.15 K and
-2.67 bara, compression to 19 bara gives approximately 2.824 kW and 298.669 K.
-The inlet EOS-volume estimate `Q * deltaP` is 2.829 kW. Using the separately
-volume-corrected physical density gives a different hydraulic estimate; the
-EOS volume is the consistent comparison for this enthalpy/entropy calculation.
-The regression also checks component balance, phase fugacities, repeated flashes,
-warm starts, and the pump entropy balance.
+When cross-checking isentropic pump work against $Q\Delta P$, use the EOS
+volumetric flow for consistency with the enthalpy and entropy calculation.
+A flow based on separately volume-corrected physical density gives a different
+hydraulic estimate.
 
 When restarting a process from a saved fluid, run a TP flash before taking
 its inlet entropy if the saved phase split may have been computed with an older

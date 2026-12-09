@@ -14,7 +14,7 @@ import sys
 
 import pytest
 
-DEVTOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DEVTOOLS = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 VALIDATOR = os.path.join(DEVTOOLS, "validate_task_results.py")
 CLI = os.path.join(DEVTOOLS, "neqsim_cli.py")
 

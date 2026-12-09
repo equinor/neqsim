@@ -2,183 +2,115 @@ package neqsim.process.mechanicaldesign.adsorber;
 
 import neqsim.process.costestimation.adsorber.PSACostEstimate;
 import neqsim.process.equipment.ProcessEquipmentInterface;
+import neqsim.process.equipment.adsorber.AdsorptionBed;
+import neqsim.process.equipment.adsorber.PressureSwingAdsorptionBed;
 import neqsim.process.equipment.adsorber.SimpleAdsorber;
-import neqsim.process.equipment.separator.Separator;
-import neqsim.process.equipment.separator.SeparatorInterface;
+import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.mechanicaldesign.MechanicalDesign;
 import neqsim.process.mechanicaldesign.designstandards.PressureVesselDesignStandard;
 
 /**
- * AdsorberMechanicalDesign class.
+ * Preliminary vessel sizing for a single adsorption bed. Uses its configured packed geometry, or active transfer height
+ * and a specified superficial velocity for the simplified contact model.
  *
- * @author esol
- * @version $Id: $Id
+ * @author Even Solbraa
+ * @version 2.0
  */
 public class AdsorberMechanicalDesign extends MechanicalDesign {
-  /** Serialization version UID. */
-  private static final long serialVersionUID = 1000;
-
-  /** Wall thickness in mm. */
-  private double wallThickness = 0.0;
-  private double outerDiameter = 0.0;
-  double molecularSieveWaterCapacity = 10.0;
+  private static final long serialVersionUID = 1000L;
+  private double differentialPressureBar;
+  private double endAllowanceM;
+  private double designVelocity;
 
   /**
-   * Constructor for AdsorberMechanicalDesign.
+   * Binds this design and its single-bed cost model to the process unit.
    *
-   * @param equipment a {@link neqsim.process.equipment.ProcessEquipmentInterface} object
+   * @param equipment adsorption bed or simplified adsorber
    */
   public AdsorberMechanicalDesign(ProcessEquipmentInterface equipment) {
     super(equipment);
-    costEstimate = new PSACostEstimate(this);
+    PSACostEstimate estimate = new PSACostEstimate(this);
+    estimate.setNumberOfBeds(1);
+    costEstimate = estimate;
   }
 
-  /** {@inheritDoc} */
-  @Override
-  public void readDesignSpecifications() {
-    super.readDesignSpecifications();
-
-    if (getDesignStandard().containsKey("pressure vessel design code")) {
-      System.out.println(
-          "pressure vessel code standard: " + getDesignStandard().get("pressure vessel design code").getStandardName());
-      wallThickness = ((PressureVesselDesignStandard) getDesignStandard().get("pressure vessel design code"))
-          .calcWallThickness();
-    } else {
-      System.out.println("no pressure vessel code standard specified......");
-      return;
+  /**
+   * Sets the design basis for the vessel shell.
+   *
+   * @param differentialPressureBar internal design pressure above external pressure in bar
+   * @param endAllowanceM total tangent length in addition to the active bed, m
+   */
+  public void setVesselBasis(double differentialPressureBar, double endAllowanceM) {
+    if (!(differentialPressureBar > 0.0 && endAllowanceM >= 0.0) || !Double.isFinite(differentialPressureBar)
+        || !Double.isFinite(endAllowanceM)) {
+      throw new IllegalArgumentException("Positive design pressure and non-negative end allowance required");
     }
+    this.differentialPressureBar = differentialPressureBar;
+    this.endAllowanceM = endAllowanceM;
+  }
 
-    if (getDesignStandard().containsKey("adsorption dehydration process design")) {
-      // molecularSieveWaterCapacity = ((SeparatorDesignStandard)
-      // getDesignStandard().get("adsorption dehydration process
-      // design")).getMolecularSieveWaterCapacity();
-    } else {
-      System.out.println("no separator process design specified......");
+  /**
+   * Sets the inlet superficial gas velocity for the simplified transfer-unit model.
+   *
+   * @param velocity project hydraulic basis in m/s at actual inlet conditions
+   */
+  public void setDesignSuperficialVelocity(double velocity) {
+    if (!Double.isFinite(velocity) || velocity <= 0.0) {
+      throw new IllegalArgumentException("Positive finite superficial velocity required in m/s");
     }
+    designVelocity = velocity;
   }
 
   /** {@inheritDoc} */
   @Override
   public void calcDesign() {
     super.calcDesign();
-    SimpleAdsorber separator = (SimpleAdsorber) getProcessEquipment();
-    // double Fg = 1.0;
-
-    double emptyVesselWeight = 0.0;
-    double internalsWeight = 0.0;
-    double externalNozzelsWeight = 0.0;
-    double pipingWeight = 0.0;
-    double structualWeight = 0.0;
-    double electricalWeight = 0.0;
-    double totalSkidWeight = 0.0;
-
-    double moduleWidth = 0.0;
-    double moduleHeight = 0.0;
-    double moduleLength = 0.0;
-    double materialsCost = 0.0;
-    // double sepLength = 0.0;
-
-    // double gasDensity = ((SeparatorInterface)
-    // getProcessEquipment()).getThermoSystem().getPhase(0).getPhysicalProperties().getDensity();
-    // double liqDensity = ((SeparatorInterface)
-    // getProcessEquipment()).getThermoSystem().getPhase(1).getPhysicalProperties().getDensity();
-
-    // maxDesignVolumeFlow = volumeSafetyFactor * ((Separator)
-    // getProcessEquipment()).getThermoSystem().getPhase(0).getVolume() / 1e5;
-
-    // double maxGasVelocity = gasLoadFactor * Math.sqrt((liqDensity - gasDensity) /
-    // gasDensity);
-    // innerDiameter = Math.sqrt(4.0 * getMaxDesignVolumeFlow() /
-    // (thermo.ThermodynamicConstantsInterface.pi * maxGasVelocity * Fg));
-    tantanLength = innerDiameter * 5.0;
-    System.out.println("inner Diameter " + innerDiameter);
-
-    // calculating from standard codes
-
-    emptyVesselWeight = 0.032 * getWallThickness() * innerDiameter * 1e3 * tantanLength;
-    // for (SeparatorSection sep : separator.getSeparatorSections()) {
-    // sep.getMechanicalDesign().calcDesign();
-    // internalsWeight += sep.getMechanicalDesign().getTotalWeight();
-    // }
-
-    System.out.println("internal weight " + internalsWeight);
-
-    externalNozzelsWeight = 0.0;
-    double Wv = emptyVesselWeight + internalsWeight + externalNozzelsWeight;
-    pipingWeight = Wv * 0.4;
-    structualWeight = Wv * 0.1;
-    electricalWeight = Wv * 0.08;
-    totalSkidWeight = Wv + pipingWeight + structualWeight + electricalWeight;
-    materialsCost = totalSkidWeight / 1000.0 * (1000 * 6.0) / 1000.0; // kNOK
-    moduleWidth = innerDiameter * 2;
-    moduleLength = innerDiameter * 2.5;
-    moduleHeight = innerDiameter * 2;
-    // }
-
-    setOuterDiameter(innerDiameter * 2.0 * getWallThickness());
-
-    System.out.println("wall thickness: " + separator.getName() + " " + getWallThickness() + " mm");
-    System.out.println("separator dry weigth: " + emptyVesselWeight + " kg");
-    System.out.println("total skid weigth: " + totalSkidWeight + " kg");
-    System.out.println(
-        "foot print: width:" + moduleWidth + " length " + moduleLength + " height " + moduleHeight + " meter.");
-    System.out.println("mechanical price: " + materialsCost + " kNOK");
-
-    setWeigthVesselShell(emptyVesselWeight);
-
-    tantanLength = innerDiameter * 5;
-    setInnerDiameter(innerDiameter);
-
-    setWeightElectroInstrument(electricalWeight);
-
-    setWeightNozzle(externalNozzelsWeight);
-
-    setWeightPiping(pipingWeight);
-
-    setWeightStructualSteel(structualWeight);
-
-    setWeightTotal(totalSkidWeight);
-
-    setWeigthInternals(internalsWeight);
-
-    setWallThickness(wallThickness);
-
-    setModuleHeight(moduleHeight);
-
-    setModuleWidth(moduleWidth);
-
-    setModuleLength(moduleLength);
-  }
-
-  /** {@inheritDoc} */
-  @Override
-  public void setDesign() {
-    ((SeparatorInterface) getProcessEquipment()).setInternalDiameter(innerDiameter);
-    ((Separator) getProcessEquipment()).setSeparatorLength(tantanLength);
-    // this method will be implemented to set calculated design...
-  }
-
-  /** {@inheritDoc} */
-  @Override
-  public double getOuterDiameter() {
-    return outerDiameter;
-  }
-
-  /** {@inheritDoc} */
-  @Override
-  public double getWallThickness() {
-    return wallThickness;
-  }
-
-  /** {@inheritDoc} */
-  @Override
-  public void setWallThickness(double wallThickness) {
-    this.wallThickness = wallThickness;
-  }
-
-  /** {@inheritDoc} */
-  @Override
-  public void setOuterDiameter(double outerDiameter) {
-    this.outerDiameter = outerDiameter;
+    StreamInterface feed;
+    double diameter;
+    double packedHeight;
+    double adsorbentMass = 0.0;
+    ProcessEquipmentInterface equipment = getProcessEquipment();
+    if (equipment instanceof AdsorptionBed) {
+      AdsorptionBed bed = (AdsorptionBed) equipment;
+      feed = bed.getInletStream();
+      diameter = bed.getBedDiameter();
+      packedHeight = bed.getBedLength();
+      adsorbentMass = bed.getAdsorbentMass();
+    } else {
+      SimpleAdsorber unit = (SimpleAdsorber) equipment;
+      feed = unit.getInStream(0);
+      if (feed == null || !(designVelocity > 0.0) || feed.getThermoSystem().getNumberOfPhases() != 1
+          || !feed.getThermoSystem().hasPhaseType("gas")) {
+        throw new IllegalStateException(
+            "The simplified adsorber needs a single-gas-phase inlet and design superficial velocity");
+      }
+      diameter = Math.sqrt(4.0 * feed.getFlowRate("m3/sec") / (Math.PI * designVelocity));
+      packedHeight = unit.getHTU() * unit.getNTU();
+    }
+    if (feed == null || differentialPressureBar <= 0.0 || differentialPressureBar < feed.getPressure("bara") - 1.01325
+        || !Double.isFinite(packedHeight) || packedHeight <= 0.0 || !Double.isFinite(adsorbentMass)
+        || adsorbentMass < 0.0) {
+      throw new IllegalStateException(
+          "Specify a bed geometry and vessel pressure basis covering the operating condition");
+    }
+    PressureVesselDesignStandard standard = (PressureVesselDesignStandard) getDesignStandard()
+        .get("pressure vessel design code");
+    double thickness = standard.calcWallThickness(diameter, differentialPressureBar);
+    double length = packedHeight + endAllowanceM;
+    double shell = PressureVesselDesignStandard.estimateShellAndHeadsMass(diameter, length, thickness, 7850.0);
+    innerDiameter = diameter;
+    outerDiameter = diameter + 2.0 * thickness;
+    tantanLength = length;
+    wallThickness = thickness;
+    setWeigthVesselShell(shell);
+    setWeightTotal(shell + adsorbentMass);
+    setVolumeTotal(Math.PI / 4.0 * diameter * diameter * length);
+    if (equipment instanceof AdsorptionBed) {
+      PSACostEstimate estimate = (PSACostEstimate) costEstimate;
+      estimate.setSorbentMassPerBedKg(adsorbentMass);
+      if (equipment instanceof PressureSwingAdsorptionBed) {
+        estimate.setSorbent(((PressureSwingAdsorptionBed) equipment).getSorbent());
+      }
+    }
   }
 }

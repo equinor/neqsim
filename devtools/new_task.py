@@ -2313,7 +2313,7 @@ def _docx_to_markdown(path):
         from docx.text.paragraph import Paragraph
     except ImportError:
         raise ValueError(
-            "Reading a .docx prompt file needs python-docx " "(pip install python-docx)"
+            "Reading a .docx prompt file needs python-docx (pip install python-docx)"
         )
     document = docx.Document(path)
     blocks = []
@@ -2703,7 +2703,9 @@ def main():
     options, remaining = parser.parse_known_args()
     try:
         if options.set_base_folder is not None:
-            print(f"Saved base folder: {save_default_base_folder(options.set_base_folder)}")
+            print(
+                f"Saved base folder: {save_default_base_folder(options.set_base_folder)}"
+            )
             return
         if options.reset_base_folder:
             clear_default_base_folder()

@@ -6,6 +6,8 @@ from urllib.parse import unquote
 DOCS_DIR = Path(__file__).resolve().parent
 REPOSITORY_ROOT = DOCS_DIR.parent
 PROCESS_OVERVIEW = DOCS_DIR / "process" / "README.md"
+VALVE_CAPACITY_RESERVE = DOCS_DIR / "process" / "valve_capacity_reserve.md"
+REFERENCE_MANUAL_INDEX = DOCS_DIR / "REFERENCE_MANUAL_INDEX.md"
 EQUIPMENT_OVERVIEW = DOCS_DIR / "process" / "equipment" / "README.md"
 EQUIPMENT_INDEX = DOCS_DIR / "process" / "equipment" / "index.md"
 PROCESS_SYSTEM = (
@@ -30,6 +32,14 @@ SEPARATOR = (
 )
 SAFETY_VALVE = (
     REPOSITORY_ROOT / "src/main/java/neqsim/process/equipment/valve/SafetyValve.java"
+)
+VALVE_CAPACITY_RESERVE_SOURCE = (
+    REPOSITORY_ROOT
+    / "src/main/java/neqsim/process/diagnostics/ValveCapacityReserveAssessment.java"
+)
+VALVE_CAPACITY_RESERVE_TEST = (
+    REPOSITORY_ROOT
+    / "src/test/java/neqsim/process/diagnostics/ValveCapacityReserveAssessmentTest.java"
 )
 
 
@@ -79,9 +89,16 @@ class ProcessOverviewDocumentationContractTest(unittest.TestCase):
     def setUpClass(cls):
         cls.pages = {
             PROCESS_OVERVIEW: PROCESS_OVERVIEW.read_text(encoding="utf-8"),
+            VALVE_CAPACITY_RESERVE: VALVE_CAPACITY_RESERVE.read_text(
+                encoding="utf-8"
+            ),
             EQUIPMENT_OVERVIEW: EQUIPMENT_OVERVIEW.read_text(encoding="utf-8"),
         }
         cls.overview = cls.pages[PROCESS_OVERVIEW]
+        cls.valve_capacity_reserve = cls.pages[VALVE_CAPACITY_RESERVE]
+        cls.reference_manual_index = REFERENCE_MANUAL_INDEX.read_text(
+            encoding="utf-8"
+        )
         cls.equipment_overview = cls.pages[EQUIPMENT_OVERVIEW]
         cls.equipment_index = EQUIPMENT_INDEX.read_text(encoding="utf-8")
         cls.process_system = PROCESS_SYSTEM.read_text(encoding="utf-8")
@@ -93,6 +110,12 @@ class ProcessOverviewDocumentationContractTest(unittest.TestCase):
         cls.two_port_equipment = TWO_PORT_EQUIPMENT.read_text(encoding="utf-8")
         cls.separator = SEPARATOR.read_text(encoding="utf-8")
         cls.safety_valve = SAFETY_VALVE.read_text(encoding="utf-8")
+        cls.valve_capacity_reserve_source = VALVE_CAPACITY_RESERVE_SOURCE.read_text(
+            encoding="utf-8"
+        )
+        cls.valve_capacity_reserve_test = VALVE_CAPACITY_RESERVE_TEST.read_text(
+            encoding="utf-8"
+        )
 
     def test_structure_and_internal_links_are_source_safe(self):
         markdown_links = re.compile(r"(?<!!)\[[^\]]+\]\(([^)]+)\)")
@@ -205,7 +228,7 @@ class ProcessOverviewDocumentationContractTest(unittest.TestCase):
         for signature in (
             "public StreamInterface getGasOutStream()",
             "public StreamInterface getLiquidOutStream()",
-            "public void addStream(StreamInterface newStream)",
+            "public synchronized void addStream(StreamInterface newStream)",
         ):
             with self.subTest(signature=signature):
                 self.assertIn(signature, self.separator)
@@ -227,6 +250,83 @@ class ProcessOverviewDocumentationContractTest(unittest.TestCase):
         ):
             with self.subTest(claim=claim):
                 self.assertIn(claim, self.equipment_overview)
+
+    def test_recent_equipment_sizing_guides_are_indexed(self):
+        routes = (
+            (
+                "mechanical_design/equipment-sizing-coverage",
+                "process/mechanical_design/equipment-sizing-coverage.md",
+            ),
+            (
+                "mechanical_design/process_duty_sizing",
+                "process/mechanical_design/process_duty_sizing.md",
+            ),
+            (
+                "reactor_mechanical_sizing",
+                "process/reactor_mechanical_sizing.md",
+            ),
+        )
+
+        for process_route, reference_route in routes:
+            with self.subTest(process_route=process_route):
+                self.assertEqual(self.overview.count(f"]({process_route})"), 1)
+                self.assertEqual(
+                    self.reference_manual_index.count(f"]({reference_route})"),
+                    1,
+                )
+
+
+    def test_valve_capacity_reserve_guide_matches_api_and_executable_evidence(self):
+        self.assertIn("](valve_capacity_reserve)", self.overview)
+        self.assertIn(
+            "](process/valve_capacity_reserve.md)",
+            self.reference_manual_index,
+        )
+
+        for signature in (
+            "public enum Characteristic",
+            "public enum Verdict",
+            "public static double impliedCv(",
+            "public static double characteristicCv(",
+            "public static double twoPhaseMassCapacityFactor(",
+            "public static Result assess(",
+            "public double getObservedReserveFactor()",
+            "public double getExpectedReserveFactor()",
+            "public Verdict getVerdict()",
+        ):
+            with self.subTest(signature=signature):
+                self.assertIn(signature, self.valve_capacity_reserve_source)
+
+        for documented_call in (
+            "ValveCapacityReserveAssessment.assess(",
+            "Characteristic.EQUAL_PERCENTAGE",
+            "assessment.getObservedReserveFactor()",
+            "assessment.getExpectedReserveFactor()",
+            "assessment.getFractionOfCvMax()",
+            "assessment.getVerdict()",
+            "Verdict.NO_RESERVE",
+        ):
+            with self.subTest(documented_call=documented_call):
+                self.assertIn(documented_call, self.valve_capacity_reserve)
+
+        for evidence in (
+            "void saturatedValveWithoutReserveIsFlagged()",
+            "ValveCapacityReserveAssessment.assess(17.2, 57.0, 4.82, 4.4, 2.5, 0.8, 5.39, 1.014,",
+            "assertEquals(Verdict.NO_RESERVE, r.getVerdict());",
+        ):
+            with self.subTest(evidence=evidence):
+                self.assertIn(evidence, self.valve_capacity_reserve_test)
+
+        normalized_guide = " ".join(self.valve_capacity_reserve.split())
+        for limitation in (
+            "non-choked, non-flashing liquid flow",
+            "does not model flashing, cavitation, viscosity, or reducer effects",
+            "screening result is not valve sizing or design certification",
+            "twoPhaseMassCapacityFactor",
+        ):
+            with self.subTest(limitation=limitation):
+                self.assertIn(limitation, normalized_guide)
+
 
     def test_stale_fragments_and_pseudo_code_do_not_return(self):
         combined = self.overview + self.equipment_overview

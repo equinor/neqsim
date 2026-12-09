@@ -59,7 +59,11 @@
 - **Devtools release versioning:** when a PR explicitly prepares a devtools package release, choose
   the version bump using the policy in `devtools/README.md` (“Versioning and releases”), then update
   `devtools/pyproject.toml` and regenerate/check `devtools/uv.lock` with uv. Do not bump the package
-  version for routine PRs that are not preparing a release.
+  version for routine PRs that are not preparing a release. Before refreshing the core plugin from
+  NeqSim, compare its vendored toolkit with the shipped devtools content: if the content changed
+  without a corresponding package-version change, prepare and merge a devtools release first.
+  Follow the clean pushed-default-branch rule below; the devtools package version and plugin
+  `plugin.json` version are separate.
 - **Quiet by default (agents, skills, plugin):** no pop-up windows, no run-time installs, no surprise
   sign-ins. Child processes use `creationflags=CREATE_NO_WINDOW` (toolkit entry points call
   `quiet_subprocess.install()`); dependencies are declared in the skill `pyproject.toml` and installed
@@ -264,9 +268,8 @@ add cross-references both ways, and keep site-specific detail in the enterprise 
 
 A change is not done until, in the same branch and PR:
 
-- the canonical documentation covers new public APIs and user-facing behavior changes, with changed
-  snippets covered by a test. Internal-only changes need documentation updates only if they make
-  existing guidance inaccurate;
+- canonical docs cover new public APIs, user-facing changes, and corrections to stale guidance.
+  Test changed snippets. Keep issue-specific regression details in tests and fix history in the PR;
 - the owning skill and any agent that recommends the changed API give the new recommendation and
   bump `last_verified`;
 - a recommendation between alternatives (solver, EOS, method) states the measurement behind it:
