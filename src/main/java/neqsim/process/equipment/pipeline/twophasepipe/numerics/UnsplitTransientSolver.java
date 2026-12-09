@@ -641,8 +641,11 @@ public final class UnsplitTransientSolver implements Serializable {
       if (!accepted) {
         if (restart == null) {
           if (logger.isDebugEnabled()) {
-            logger.debug("Unsplit Newton line-search failure: {}", describeLineSearchFailure(current.residual, jacobian,
-                normalizedUpdate, lastRejectedStepLength, trial.residual));
+            logger.debug("Unsplit Newton line-search failure: {}{}",
+                describeLineSearchFailure(current.residual, jacobian, normalizedUpdate, lastRejectedStepLength,
+                    trial.residual),
+                describePressureIteration(previousPressure, pressure, trialPressure, variableScale, normalizedUpdate,
+                    lastRejectedStepLength, maximumAbsoluteIndex(trial.residual)));
           }
           terminationReason = TerminationReason.LINE_SEARCH_FAILED;
           break;
@@ -1647,6 +1650,46 @@ public final class UnsplitTransientSolver implements Serializable {
     message.append(", actualWorstPredicted=").append(predictedResidual[trialRow]);
     message.append(", dominantActualRowColumns=[");
     appendDominantRowContributions(message, jacobian[trialRow], normalizedUpdate, rejectedStepLength);
+    return message.append(']').toString();
+  }
+
+  /**
+   * Describe the pressure trajectory retained around a rejected line-search row.
+   *
+   * @param timeAcceptedPressure accepted time-level pressure in Pa
+   * @param currentNewtonPressure pressure at the current Newton linearization in Pa
+   * @param rejectedTrialPressure pressure at the final rejected line-search trial in Pa
+   * @param variableScale nonlinear variable scales
+   * @param normalizedUpdate normalized Newton update
+   * @param rejectedStepLength length of the final rejected line-search step
+   * @param worstResidualRow flattened row with the largest final trial residual
+   * @return pressure trajectory for the worst cell and its immediate neighbors
+   */
+  static String describePressureIteration(double[] timeAcceptedPressure, double[] currentNewtonPressure,
+      double[] rejectedTrialPressure, double[] variableScale, double[] normalizedUpdate, double rejectedStepLength,
+      int worstResidualRow) {
+    int cellCount = currentNewtonPressure.length;
+    if (timeAcceptedPressure.length != cellCount || rejectedTrialPressure.length != cellCount
+        || variableScale.length != cellCount * BLOCK_SIZE || normalizedUpdate.length != cellCount * BLOCK_SIZE
+        || worstResidualRow < 0 || worstResidualRow >= cellCount * BLOCK_SIZE) {
+      throw new IllegalArgumentException("Pressure-iteration diagnostic inputs must share the solver shape");
+    }
+    int worstCell = worstResidualRow / BLOCK_SIZE;
+    StringBuilder message = new StringBuilder(", pressureIterates=[");
+    for (int cell = Math.max(0, worstCell - 1); cell <= Math.min(cellCount - 1, worstCell + 1); cell++) {
+      if (cell > Math.max(0, worstCell - 1)) {
+        message.append("; ");
+      }
+      int pressureIndex = cell * BLOCK_SIZE + CONSERVATIVE_VARIABLE_COUNT;
+      double fullNewtonDelta = variableScale[pressureIndex] * normalizedUpdate[pressureIndex];
+      message.append("cell=").append(cell).append(", timeAcceptedPressure=").append(timeAcceptedPressure[cell])
+          .append(", currentNewtonPressure=").append(currentNewtonPressure[cell])
+          .append(", accumulatedNewtonDelta=").append(currentNewtonPressure[cell] - timeAcceptedPressure[cell])
+          .append(", rejectedTrialPressure=").append(rejectedTrialPressure[cell])
+          .append(", rejectedTrialDelta=").append(rejectedTrialPressure[cell] - currentNewtonPressure[cell])
+          .append(", fullNewtonPressureDelta=").append(fullNewtonDelta).append(", appliedNewtonPressureDelta=")
+          .append(rejectedStepLength * fullNewtonDelta);
+    }
     return message.append(']').toString();
   }
 

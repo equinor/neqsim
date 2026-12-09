@@ -787,6 +787,26 @@ class UnsplitTransientSolverTest {
     assertTrue(diagnostic.contains("actualRow=cell=1, variable=gasMomentum"));
     assertTrue(diagnostic.contains("column=9, cell=1, variable=waterMass, contribution=-1.5"));
     assertTrue(diagnostic.contains("column=2, cell=0, variable=waterMass, contribution=0.5"));
+
+    double[] timeAcceptedPressure = {100.0, 200.0};
+    double[] currentNewtonPressure = {110.0, 180.0};
+    double[] rejectedTrialPressure = {112.0, 177.0};
+    double[] variableScale = new double[14];
+    variableScale[6] = 10.0;
+    variableScale[13] = 20.0;
+    update[6] = 0.8;
+    update[13] = -0.6;
+    String pressureDiagnostic = UnsplitTransientSolver.describePressureIteration(timeAcceptedPressure,
+        currentNewtonPressure, rejectedTrialPressure, variableScale, update, 0.25, 10);
+
+    assertTrue(pressureDiagnostic.contains(
+        "cell=0, timeAcceptedPressure=100.0, currentNewtonPressure=110.0, accumulatedNewtonDelta=10.0"));
+    assertTrue(pressureDiagnostic.contains("rejectedTrialPressure=112.0, rejectedTrialDelta=2.0"));
+    assertTrue(pressureDiagnostic.contains("fullNewtonPressureDelta=8.0, appliedNewtonPressureDelta=2.0"));
+    assertTrue(pressureDiagnostic.contains(
+        "cell=1, timeAcceptedPressure=200.0, currentNewtonPressure=180.0, accumulatedNewtonDelta=-20.0"));
+    assertTrue(pressureDiagnostic.contains("rejectedTrialPressure=177.0, rejectedTrialDelta=-3.0"));
+    assertTrue(pressureDiagnostic.contains("fullNewtonPressureDelta=-12.0, appliedNewtonPressureDelta=-3.0"));
   }
 
   @Test
