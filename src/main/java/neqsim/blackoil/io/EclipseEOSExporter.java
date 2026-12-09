@@ -561,12 +561,32 @@ public final class EclipseEOSExporter {
     return Double.isFinite(value) && value > 0.0;
   }
 
+  /**
+   * Builds the export pressure points and makes sure the bubble point is one of them.
+   *
+   * <p>
+   * PVTO writes one saturated record per pressure at or below the bubble point and attaches the undersaturated branch
+   * to each of them. Without a record at the bubble point itself, the table has no entry for the oil at its own
+   * solution GOR and a simulator must extrapolate the initial oil. The bubble point is therefore added to a
+   * user-supplied grid when it lies inside the grid range and no grid point already coincides with it.
+   * </p>
+   *
+   * @param bubblePoint bubble point pressure of the table in bara
+   * @param config export configuration with an optional user pressure grid
+   * @return sorted pressure points in bara
+   */
   private static List<Double> generateTablePressures(double bubblePoint, ExportConfig config) {
     List<Double> pressures = new ArrayList<>();
 
     if (config.pressureGrid != null && config.pressureGrid.length > 0) {
       for (double p : config.pressureGrid) {
         pressures.add(p);
+      }
+      double pMin = java.util.Collections.min(pressures);
+      double pMax = java.util.Collections.max(pressures);
+      if (finitePositive(bubblePoint) && bubblePoint >= pMin && bubblePoint <= pMax
+          && !containsPressure(pressures, bubblePoint)) {
+        pressures.add(bubblePoint);
       }
     } else {
       // Generate default pressure points
@@ -579,13 +599,29 @@ public final class EclipseEOSExporter {
         pressures.add(p);
       }
       // Ensure bubble point is included
-      if (!pressures.contains(bubblePoint)) {
+      if (!containsPressure(pressures, bubblePoint)) {
         pressures.add(bubblePoint);
       }
     }
 
     pressures.sort(Double::compareTo);
     return pressures;
+  }
+
+  /**
+   * Checks whether a pressure is already in the list within a relative tolerance of 1e-9.
+   *
+   * @param pressures pressure points in bara
+   * @param pressure pressure to look for in bara
+   * @return true when a coinciding point exists
+   */
+  private static boolean containsPressure(List<Double> pressures, double pressure) {
+    for (Double p : pressures) {
+      if (Math.abs(p - pressure) <= 1.0e-9 * Math.max(1.0, Math.abs(pressure))) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private static double[] generateDefaultPressureGrid(double referencePressure) {

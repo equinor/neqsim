@@ -133,6 +133,21 @@ class EOSExporterTest {
     assertTrue(result.contains("Test export for validation"), "Should contain custom comment");
   }
 
+  /**
+   * A user pressure grid that skips the bubble point must still give a saturated PVTO record at the bubble point, so
+   * the oil at its own solution GOR has an undersaturated branch.
+   */
+  @Test
+  void testUserGridPvtoContainsBubblePointRecord() {
+    EclipseEOSExporter.ExportConfig config = new EclipseEOSExporter.ExportConfig()
+        .setPressureGrid(new double[] {50.0, 100.0, 200.0});
+    String result = EclipseEOSExporter.toString(testPVTTable, 800.0, 1.2, 1000.0, config);
+
+    assertTrue(result.contains("\n  150.0000  150.0000  1.420000"),
+        "PVTO should hold the saturated record Rs 150 at the 150 bara bubble point:\n" + result);
+    assertTrue(result.contains("\n       200.0000  "), "The bubble-point record should carry an undersaturated branch");
+  }
+
   @Test
   void testEclipseExportFromPVTTable() {
     double rhoOilSc = 800.0;
