@@ -45,15 +45,16 @@ The class stores values for number of stages, theoretical stages, stage efficien
 but `run(UUID)` does not read those fields. Their setters therefore do not configure an active
 stage or transfer-unit calculation in the current implementation.
 
-Although `getMechanicalDesign()` returns an `AdsorberMechanicalDesign`, no enabled
+The first call to `getMechanicalDesign()` initializes an `AdsorberMechanicalDesign`. Later calls
+return the same design object. No enabled
 `SimpleAdsorber` regression qualifies a diameter, height, weight, or cost result. Do not use that
 path for engineering sizing.
 
 ## Validation status
 
 The repository's only `SimpleAdsorberTest.testRun` method is disabled with an explicit
-"until ... SimpleAdsorber is fixed" reason. Its process execution is commented out. The class also
-writes directly to the console internally. For those reasons, this page intentionally contains no
+"until ... SimpleAdsorber is fixed" reason. Its process execution is commented out. The class logs the
+feed CO2 amount and loading residual at debug level. This page intentionally contains no
 runnable `SimpleAdsorber` example and makes no numerical performance claim.
 
 The maintained solid-adsorption replacement has enabled construction, geometry, steady-state,

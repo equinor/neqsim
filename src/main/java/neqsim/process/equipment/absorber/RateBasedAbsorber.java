@@ -274,6 +274,16 @@ public class RateBasedAbsorber extends SimpleAbsorber {
     return packedHeight;
   }
 
+  /** @return process packing area in square metres per cubic metre */
+  public double getPackingSpecificArea() {
+    return packingSpecificArea;
+  }
+
+  /** @return process packing void fraction */
+  public double getPackingVoidFraction() {
+    return packingVoidFraction;
+  }
+
   /**
    * Set the packing specific surface area.
    *
@@ -523,6 +533,12 @@ public class RateBasedAbsorber extends SimpleAbsorber {
     double rhoL = liquidPhase.getDensity("kg/m3");
     double muG = gasPhase.getPhase(0).getViscosity("kg/msec");
     double muL = liquidPhase.getPhase(0).getViscosity("kg/msec");
+    result.gasMassFlowKgPerSec = gasPhase.getFlowRate("kg/sec");
+    result.liquidMassFlowKgPerSec = liquidPhase.getFlowRate("kg/sec");
+    result.gasDensityKgPerM3 = rhoG;
+    result.liquidDensityKgPerM3 = rhoL;
+    result.gasViscosityPaS = muG;
+    result.liquidViscosityPaS = muL;
     double sigmaL = gasPhase.getInterphaseProperties().getSurfaceTension(0, 1);
     if (sigmaL <= 0.0) {
       sigmaL = 0.03; // Default if not available
@@ -842,6 +858,19 @@ public class RateBasedAbsorber extends SimpleAbsorber {
 
     /** Stage pressure [Pa]. */
     public double pressure;
+
+    /** Gas mass flow in kg/s. */
+    public double gasMassFlowKgPerSec;
+    /** Liquid mass flow in kg/s. */
+    public double liquidMassFlowKgPerSec;
+    /** Gas density in kg/m3. */
+    public double gasDensityKgPerM3;
+    /** Liquid density in kg/m3. */
+    public double liquidDensityKgPerM3;
+    /** Gas dynamic viscosity in Pa.s. */
+    public double gasViscosityPaS;
+    /** Liquid dynamic viscosity in Pa.s. */
+    public double liquidViscosityPaS;
 
     /** Gas-side KGa [1/s]. */
     public double kGa;

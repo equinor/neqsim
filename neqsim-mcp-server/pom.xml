@@ -102,6 +102,16 @@
     </dependencies>
 
     <build>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <resource>
+                <directory>${project.basedir}/../devtools</directory>
+                <targetPath>neqsim/mcp</targetPath>
+                <includes><include>pfd_layout_check.py</include></includes>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>io.quarkus</groupId>

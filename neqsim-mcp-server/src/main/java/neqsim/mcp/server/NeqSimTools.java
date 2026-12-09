@@ -180,8 +180,9 @@ public class NeqSimTools {
       + "unit.port aliases such as gasOut, liquidOut, out, and splitStream_0; forward references "
       + "support recycle topology. Also accepts ProcessModel JSON with top-level areas, "
       + "interAreaLinks, and convergence settings. Before constructing unfamiliar JSON, call "
-      + "getCapabilities, getSchema(run_process,input), and getExample; then validateInput, run, "
-      + "repair any diagnostics, and verify convergence plus mass/energy balance evidence.")
+      + "getCapabilities, getSchema(run_process,input), and getExample. Set includeFullReport=true for an offline process report and includeEquipmentList=true for a professional mechanical and cost register in Excel, HTML and JSON. Then validateInput, run, "
+      + "repair any diagnostics, and verify convergence plus mass/energy balance evidence. "
+      + "Set includeDrawio=true in the process definition for strictly checked editable process sheets.")
   public String runProcess(
       @ToolArg(description = "Complete process definition as JSON string, OR a modelId returned by "
           + "manageModel(action='register') to reuse a registered model without resending it, "
@@ -2788,7 +2789,10 @@ public class NeqSimTools {
       ensureDataBlock(result);
       ApiEnvelope.applyStandardFields(result, toolName, null, null, null);
       ensureWarningsArray(result);
-      neqsim.mcp.runners.ResponseSizeGuard.enforce(result, toolName);
+      if (neqsim.mcp.runners.ResponseSizeGuard.enforce(result, toolName) || result.has("fullReport")
+          || result.has("drawio")) {
+        return neqsim.mcp.runners.ResponseSizeGuard.compactJson(result);
+      }
       return GSON_PRETTY.toJson(result);
     } catch (Exception e) {
       JsonObject error = new JsonObject();

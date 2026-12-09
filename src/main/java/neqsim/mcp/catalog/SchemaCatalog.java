@@ -288,6 +288,12 @@ public final class SchemaCatalog {
     autoRun.put("type", "boolean");
     autoRun.put("description", "Run the ProcessSystem after construction; runProcess defaults this to true");
     properties.put("autoRun", autoRun);
+    properties.put("includeEquipmentList",
+        boolProp("Add the mechanical size, weight, cost and holds register to the downloadable report"));
+    properties.put("equipmentListOptions", objectProp(
+        "Optional projectName, tags (model name to PFD tag), excludeUnits (model name to estimating reason), and packedColumns (physical tower name, tag, stages bottom to top, packingPreset, hetpM, designFloodFraction, endAllowanceM, designFlowFactor)"));
+    properties.put("includeFullReport", boolProp("Return a ZIP with offline HTML and full process results JSON"));
+    properties.put("includeDrawio", boolProp("Return the editable process drawing only after strict layout review."));
     properties.put("name", stringProp("Optional ProcessSystem or ProcessModel name"));
     Map<String, Object> maxIterations = new LinkedHashMap<String, Object>();
     maxIterations.put("type", "integer");
@@ -354,6 +360,10 @@ public final class SchemaCatalog {
     report.put("type", "object");
     report.put("description", "Per-equipment simulation results with stream properties");
     properties.put("report", report);
+    properties.put("drawio", objectProp("Optional strict drawing review: status PASS, FAIL or UNAVAILABLE, "
+        + "per-sheet results, and gzip+base64 XML content only on PASS."));
+    properties.put("fullReport", objectProp(
+        "Optional base64 ZIP artifact with status, fileName, mediaType, encoding and content. Inspect status before decoding."));
 
     Map<String, Object> errors = new LinkedHashMap<String, Object>();
     errors.put("type", "array");

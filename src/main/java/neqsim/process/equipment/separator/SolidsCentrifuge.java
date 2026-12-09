@@ -72,4 +72,29 @@ public class SolidsCentrifuge extends SolidsSeparator {
   public double getGForce() {
     return gForce;
   }
+
+  /**
+   * Sizes the manufacturer's equivalent gravity-settling area from actual slurry throughput and the limiting particle's
+   * gravity settling velocity. The efficiency corrects ideal sigma-theory capacity. Verify the resulting sigma value
+   * against a vendor geometry, rotor stress and solids handling limit.
+   *
+   * @param settlingVelocityMS test-derived gravity settling velocity at design conditions, m/s
+   * @param separationEfficiency effective fraction of ideal equivalent settling area
+   * @return required manufacturer's nominal equivalent settling area, m2
+   */
+  public double sizeEquivalentSettlingArea(double settlingVelocityMS, double separationEfficiency) {
+    if (!(settlingVelocityMS > 0.0 && separationEfficiency > 0.0 && separationEfficiency <= 1.0)
+        || !Double.isFinite(settlingVelocityMS)) {
+      throw new IllegalArgumentException("Settling velocity must be positive and efficiency in (0,1]");
+    }
+    if (getInletStream() == null || getInletStream().getFluid().hasPhaseType("gas")) {
+      throw new IllegalStateException("Centrifuge sigma sizing requires a gas-free feed");
+    }
+    double area = getInletStream().getFlowRate("m3/sec") / settlingVelocityMS / separationEfficiency;
+    if (!Double.isFinite(area) || area <= 0.0) {
+      throw new IllegalStateException("Positive slurry throughput is required for sizing");
+    }
+    return area;
+  }
+
 }

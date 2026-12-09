@@ -249,6 +249,42 @@ public class EnergyConverter extends ProcessEquipmentBaseClass {
   }
 
   /**
+   * Selects the smallest offered real-power input rating at a specified useful output and design margin. Uses the same
+   * inverse performance model, efficiency map and idle loss as the operating unit. Does not change any installed
+   * limits. A configured performance map limits the feasible duty of that specific machine.
+   *
+   * @param peakOutputW required peak useful output power in W
+   * @param designFactor ratio of design output power to peak output, at least one
+   * @param availableRatingsW candidate nameplate input real-power ratings in W
+   * @return smallest qualifying input rating in W
+   * @throws IllegalArgumentException for invalid criteria or offered ratings
+   * @throws IllegalStateException if no offered rating meets the duty
+   */
+  public double selectInputPowerRatingW(double peakOutputW, double designFactor, double... availableRatingsW) {
+    if (!Double.isFinite(peakOutputW) || peakOutputW <= 0 || !Double.isFinite(designFactor) || designFactor < 1.0
+        || availableRatingsW == null || availableRatingsW.length == 0) {
+      throw new IllegalArgumentException("Provide peak output in W, a design factor >= 1 and offered input ratings");
+    }
+    double requiredInput = calculateRequiredInputForOutput(peakOutputW * designFactor);
+    if (!Double.isFinite(requiredInput) || requiredInput <= 0.0) {
+      throw new IllegalStateException("Cannot size the converter at the requested design duty");
+    }
+    double selected = Double.POSITIVE_INFINITY;
+    for (double rating : availableRatingsW) {
+      if (!Double.isFinite(rating) || rating <= 0.0) {
+        throw new IllegalArgumentException("Every offered input rating must be finite and positive in W");
+      }
+      if (rating >= requiredInput && rating < selected) {
+        selected = rating;
+      }
+    }
+    if (!Double.isFinite(selected)) {
+      throw new IllegalStateException("No offered input power rating meets the required load");
+    }
+    return selected;
+  }
+
+  /**
    * Checks whether the converter is tripped.
    *
    * @return {@code true} when tripped

@@ -673,3 +673,48 @@ if result.isSuccess():
 - [External Optimizer Integration](EXTERNAL_OPTIMIZER_INTEGRATION.md) — Python/SciPy optimization with NeqSim
 - [Python Extension Patterns](../development/python_extension_patterns.md) — JPype integration patterns
 - [Process Simulation](../simulation/) — Advanced simulation techniques
+
+### Download the complete process report through MCP
+
+Set `"includeFullReport": true` at the top level of the definition passed to
+`runProcess`. This works for single systems and multi-area models. A successful
+export places `fullReport` at the top level of the tool response. Base64-decode
+`fullReport.content` and save it as `fullReport.fileName`. Extract the ZIP and
+open `index.html` locally, or read `report.json` for the original equipment
+values, units, phase compositions, model definition and available diagnostic
+and design evidence. The archive uses the final result from the same execution.
+
+Check `fullReport.status` before decoding. `AVAILABLE` means the archive was
+created. `UNAVAILABLE` includes the reason. Validation errors can prevent a run
+from producing a report. A simulation's quality gate and its individual balance
+or capacity checks can disagree. The archive retains those findings. The MCP
+response guard gives requested report and drawing artifacts priority over
+optional inline fields. If an archive itself exceeds the configured response
+budget, `truncation.omitted` identifies it. Request it on its own or increase
+the server's `neqsim.mcp.maxResponseBytes` setting.
+
+Set `"includeEquipmentList": true` for a professional equipment register in the
+same `fullReport` ZIP. The archive includes a printable A3 HTML equipment report,
+an Excel workbook, and the matching equipment JSON. The register uses the solved
+system or areas to estimate size, dry weight, purchased and installed cost.
+Read the basis, bulk valves and holds before using totals. Its default cost
+basis is US Gulf Coast, USD, CEPCI 810 (2025). Model a physical item once for
+estimating. With optional `equipmentListOptions`, use `projectName`, a `tags`
+map from equipment names to project tags, and an `excludeUnits` map from exact
+names to written reasons (such as the second simulated side of one exchanger).
+Exclusions are recorded in the estimate basis. Names apply across areas.
+An excluded physical item is outside the priced subtotal until separately sized.
+
+For a physical packed tower represented by equilibrium separators, supply
+`equipmentListOptions.packedColumns`. Each entry requires `name`, `tag`, a
+bottom-to-top `stages` array of exact two-phase Separator names in one area,
+`packingPreset` (registered metal packing), `hetpM` (m per equilibrium stage),
+`designFloodFraction` (between 0 and 1), `endAllowanceM` (combined upper and
+lower tangent allowance, m), and `designFlowFactor` (at least 1). For example,
+three stages with an assumed HETP of 0.60 m and 2.0 m of end allowance give
+1.80 m of packing and 3.80 m tangent length. The engineer specifies the scope
+and HETP for the actual service. Assign each member stage to one physical tower
+only. The report includes one shell, one set of packing and one purchase price.
+Its structured `packedColumnDesign` lists the governing stage, flood percentage,
+bed pressure drop, wetting check, shell sizing pressure and input assumptions.
+See [Equipment list for cost estimation](../process/equipment_list_cost_estimation.md#packed-absorbers-from-equilibrium-stages).

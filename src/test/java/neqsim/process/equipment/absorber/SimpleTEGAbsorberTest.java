@@ -278,6 +278,11 @@ class SimpleTEGAbsorberTest extends NeqSimTest {
   @Test
   void transfersWaterToRichTegWhenFeedsHaveDifferentComponentSlates() {
     AbsorberCase absorberCase = runAbsorberCase(false);
+    absorberCase.absorber.getMechanicalDesign().configurePacking("Mellapak-250Y", 0.65, 0.70, 2.0);
+    absorberCase.absorber.autoSize();
+    assertTrue(absorberCase.absorber.isAutoSized());
+    assertEquals(0.65 * absorberCase.absorber.getNumberOfTheoreticalStages(),
+        absorberCase.absorber.getMechanicalDesign().getPackingHeight(), 1e-9);
 
     assertConservativeOutlets(absorberCase);
     assertEquals(1.5, absorberCase.absorber.getNumberOfTheoreticalStages(), 1.0e-12);

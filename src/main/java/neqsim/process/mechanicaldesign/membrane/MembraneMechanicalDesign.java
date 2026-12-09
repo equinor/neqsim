@@ -8,9 +8,8 @@ import neqsim.process.mechanicaldesign.MechanicalDesign;
  * Mechanical design for membrane separation modules.
  *
  * <p>
- * Covers hollow-fiber and spiral-wound module sizing, pressure vessel housing design per ASME VIII, membrane area
- * calculation from permeability data, stage-cut optimization, and weight/cost estimation. Applicable to gas separation
- * (CO2/CH4, N2/O2, H2 recovery) and vapor permeation.
+ * Sizes hollow-fiber and spiral-wound modules from specified active area or solved permeate flow and a supplied net
+ * permeate flux. Estimates pressure-housing thickness and installed skid weight for preliminary layout.
  * </p>
  *
  * @author esol
@@ -31,7 +30,10 @@ public class MembraneMechanicalDesign extends MechanicalDesign {
   private int numberOfModules = 0;
 
   /** Membrane area per module in m2. */
-  private double areaPerModule = 100.0;
+  private double areaPerModule = Double.NaN;
+
+  /** Net measured or specified permeate flux, mol/(m2 s), for a fixed-recovery design. */
+  private double designPermeateFlux = Double.NaN;
 
   /** Total required membrane area in m2. */
   private double totalMembraneArea = 0.0;
@@ -97,57 +99,47 @@ public class MembraneMechanicalDesign extends MechanicalDesign {
 
     MembraneSeparator membrane = (MembraneSeparator) getProcessEquipment();
     if (membrane.getInletStream() == null || membrane.getInletStream().getThermoSystem() == null) {
-      return;
+      throw new IllegalStateException("Membrane sizing requires a connected feed");
     }
 
     double feedPressure = membrane.getInletStream().getPressure("bara");
-    double feedTemperatureC = membrane.getInletStream().getTemperature("C");
     double feedFlowMoleSec = membrane.getInletStream().getFlowRate("mole/sec");
+    double permeateFlow = membrane.getPermeateStream().getFlowRate("mole/sec");
+    stageCut = feedFlowMoleSec > 0 ? permeateFlow / feedFlowMoleSec : Double.NaN;
 
-    // Get membrane area from equipment if set
-    double equipmentArea = membrane.getMembraneArea();
-    if (equipmentArea > 0) {
-      totalMembraneArea = equipmentArea;
-    } else {
-      // Estimate based on flow rate and typical flux
-      // Typical gas membrane flux: 10-100 GPU = 3.35e-10 to 3.35e-9 mol/(m2*s*Pa)
-      double typicalFluxMolM2sPa = 1.0e-9;
-      double drivingPressurePa = feedPressure * 0.5 * 1.0e5; // assume 50% pressure ratio
-      totalMembraneArea = feedFlowMoleSec / (typicalFluxMolM2sPa * drivingPressurePa);
-      totalMembraneArea = Math.max(totalMembraneArea, 1.0);
+    double area = membrane.getMembraneArea();
+    if (!(area > 0.0) && designPermeateFlux > 0.0 && permeateFlow > 0.0
+        && membrane.getCalculationIdentifier() != null) {
+      area = permeateFlow / designPermeateFlux;
     }
-
-    // === Module Count ===
-    if ("SPIRAL_WOUND".equals(moduleType)) {
-      areaPerModule = 40.0; // m2 per element, 6 elements per vessel
-      housingDiameter = 0.2; // 8 inch standard
-      housingLength = 6.0; // 6-element vessel
-    } else {
-      areaPerModule = 100.0; // hollow fiber: higher packing density
-      housingDiameter = 0.3;
-      housingLength = 1.2;
+    if (!Double.isFinite(area) || area <= 0.0) {
+      throw new IllegalStateException(
+          "Specify active membrane area or a design permeate flux and solve a positive permeate duty");
     }
-    numberOfModules = Math.max(1, (int) Math.ceil(totalMembraneArea / areaPerModule));
-
-    // === Stage Cut ===
-    if (membrane.getPermeateStream() != null && membrane.getPermeateStream().getThermoSystem() != null) {
-      double permeateFlow = membrane.getPermeateStream().getFlowRate("mole/sec");
-      if (feedFlowMoleSec > 0) {
-        stageCut = permeateFlow / feedFlowMoleSec;
-      }
+    boolean spiralWound = "SPIRAL_WOUND".equals(moduleType);
+    double elementArea = Double.isFinite(areaPerModule) ? areaPerModule : (spiralWound ? 40.0 : 100.0);
+    double requiredElements = Math.ceil(area / elementArea);
+    if (requiredElements > Integer.MAX_VALUE) {
+      throw new IllegalArgumentException("Required membrane element count exceeds supported range");
     }
+    totalMembraneArea = area;
+    numberOfModules = (int) requiredElements;
+    int housings = spiralWound ? (int) Math.ceil(numberOfModules / 6.0) : numberOfModules;
+    housingDiameter = spiralWound ? 0.2 : 0.3;
+    housingLength = spiralWound ? 6.0 : 1.2;
 
     // === Design Pressure ===
     designPressure = feedPressure * designPressureMargin;
-    double designTemperatureC2 = feedTemperatureC + designTemperatureMarginC;
 
     // === Housing Wall Thickness (ASME VIII Div 1) ===
     // t = PR / (SE - 0.6P) + CA
-    double pMPa = designPressure * 0.1; // bara to MPa
-    double rM = housingDiameter / 2.0;
-    double ca = getCorrosionAllowance() / 1000.0; // mm to m
-    housingWallThickness = (pMPa * rM * 1000.0) / (allowableStressMPa * getJointEfficiency() - 0.6 * pMPa) + ca;
-    housingWallThickness = Math.max(housingWallThickness, 4.0); // minimum 4mm
+    double pMPa = Math.max(0.0, designPressure - 1.01325) * 0.1;
+    double denominator = allowableStressMPa * getJointEfficiency() - 0.6 * pMPa;
+    if (!(denominator > 0.0) || !Double.isFinite(denominator)) {
+      throw new IllegalArgumentException("Housing design pressure exceeds shell correlation range");
+    }
+    double structuralThicknessMm = pMPa * housingDiameter * 500.0 / denominator;
+    housingWallThickness = Math.max(structuralThicknessMm, 4.0) + getCorrosionAllowance();
 
     // === Weight Estimation ===
     double steelDensity = 7850.0;
@@ -157,20 +149,20 @@ public class MembraneMechanicalDesign extends MechanicalDesign {
     // Module internals weight
     double internalsWeightPerModule;
     if ("SPIRAL_WOUND".equals(moduleType)) {
-      internalsWeightPerModule = 15.0 * (areaPerModule / 40.0); // ~15 kg per element
+      internalsWeightPerModule = 15.0 * (elementArea / 40.0); // ~15 kg per element
     } else {
       internalsWeightPerModule = 25.0; // hollow fiber cartridge
     }
 
-    totalModuleWeight = numberOfModules * (singleHousingWeight + internalsWeightPerModule);
+    totalModuleWeight = housings * singleHousingWeight + numberOfModules * internalsWeightPerModule;
 
     // Skid: frame, piping, instrumentation add ~40%
     totalSkidWeight = totalModuleWeight * 1.40;
 
     // === Dimensions ===
     // Modules arranged in rows
-    int modulesPerRow = Math.min(numberOfModules, 6);
-    int rows = (int) Math.ceil((double) numberOfModules / modulesPerRow);
+    int modulesPerRow = Math.min(housings, 6);
+    int rows = (int) Math.ceil((double) housings / modulesPerRow);
     double skidLength = modulesPerRow * (housingLength + 0.3) + 1.0;
     double skidWidth = rows * (housingDiameter + 0.5) + 1.0;
     skidFootprint = skidLength * skidWidth;
@@ -178,7 +170,7 @@ public class MembraneMechanicalDesign extends MechanicalDesign {
     // === Set base class fields ===
     innerDiameter = housingDiameter;
     outerDiameter = housingDiameter + 2.0 * housingWallThickness / 1000.0;
-    wallThickness = housingWallThickness;
+    wallThickness = housingWallThickness / 1000.0;
     tantanLength = housingLength;
     moduleLength = skidLength;
     moduleWidth = skidWidth;
@@ -201,6 +193,9 @@ public class MembraneMechanicalDesign extends MechanicalDesign {
    * @param moduleType "HOLLOW_FIBER" or "SPIRAL_WOUND"
    */
   public void setModuleType(String moduleType) {
+    if (!"SPIRAL_WOUND".equals(moduleType) && !"HOLLOW_FIBER".equals(moduleType)) {
+      throw new IllegalArgumentException("Choose HOLLOW_FIBER or SPIRAL_WOUND");
+    }
     this.moduleType = moduleType;
   }
 
@@ -264,7 +259,23 @@ public class MembraneMechanicalDesign extends MechanicalDesign {
    * @param area area in m2
    */
   public void setAreaPerModule(double area) {
+    if (!Double.isFinite(area) || area <= 0.0) {
+      throw new IllegalArgumentException("Element area must be positive and finite in m2");
+    }
     this.areaPerModule = area;
+  }
+
+  /**
+   * Specifies the net permeate flux for area sizing from a solved permeate flow. Use a value measured or guaranteed for
+   * the selected feed, pressures and separation duty.
+   *
+   * @param flux net permeate flux in mol/(m2 s)
+   */
+  public void setDesignPermeateFlux(double flux) {
+    if (!Double.isFinite(flux) || flux <= 0.0) {
+      throw new IllegalArgumentException("Permeate flux must be finite and positive in mol/(m2 s)");
+    }
+    designPermeateFlux = flux;
   }
 
   /**

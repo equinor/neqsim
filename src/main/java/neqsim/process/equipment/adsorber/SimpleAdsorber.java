@@ -1,6 +1,8 @@
 package neqsim.process.equipment.adsorber;
 
 import java.util.UUID;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import neqsim.process.equipment.ProcessEquipmentBaseClass;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
@@ -15,8 +17,16 @@ import neqsim.util.ExcludeFromJacocoGeneratedReport;
  * @version $Id: $Id
  */
 public class SimpleAdsorber extends ProcessEquipmentBaseClass {
+  private static final Logger logger = LogManager.getLogger(SimpleAdsorber.class);
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
+  private AdsorberMechanicalDesign mechanicalDesign;
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    getMechanicalDesign();
+  }
 
   boolean setTemperature = false;
   StreamInterface[] outStream = new Stream[2];
@@ -60,7 +70,7 @@ public class SimpleAdsorber extends ProcessEquipmentBaseClass {
     outStream[0].setThermoSystem(systemOut1);
 
     double molCO2 = inStream1.getThermoSystem().getPhase(0).getComponent("CO2").getNumberOfmoles();
-    System.out.println("mol CO2 " + molCO2);
+    logger.debug("Adsorber feed CO2 amount: {}", molCO2);
     SystemInterface systemOut0 = inStream1.getThermoSystem().clone();
     systemOut0.init(0);
     systemOut0.addComponent("MDEA", molCO2 * absorptionEfficiency);
@@ -202,7 +212,7 @@ public class SimpleAdsorber extends ProcessEquipmentBaseClass {
               / (outStream[1].getThermoSystem().getPhase(1).getComponent("MDEA").getNumberOfMolesInPhase()
                   + outStream[1].getThermoSystem().getPhase(1).getComponent("MDEA+").getNumberOfMolesInPhase()));
 
-      System.out.println("error " + error);
+      logger.debug("Adsorber equilibrium residual: {}", error);
     } while (Math.abs(error) > 1e-4 && iter < 30 && outStream[1].getThermoSystem().getPhase(1).getBeta() > 0
         && outStream[0].getThermoSystem().getPhase(1).getBeta() > 0);
     outStream[1].setCalculationIdentifier(id);
@@ -329,6 +339,7 @@ public class SimpleAdsorber extends ProcessEquipmentBaseClass {
   /** {@inheritDoc} */
   @Override
   public AdsorberMechanicalDesign getMechanicalDesign() {
-    return new AdsorberMechanicalDesign(this);
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new AdsorberMechanicalDesign(this));
   }
 }
