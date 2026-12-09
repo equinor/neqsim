@@ -502,6 +502,11 @@ neqsim skill CMD         # manage community/private skills (list/search/install/
 neqsim agent CMD         # manage community/private agents (list/search/install/export/doctor/validate/schema)
 ```
 
+`neqsim doctor` also checks whether `uv` is available. It is optional: a missing
+or unusable `uv` produces a warning, not a failed health check. When available,
+`uv venv <path>` can create an isolated Python environment for the CLI and skill
+packages; doctor does not create an environment or install packages.
+
 Flow-assurance report and solver tests are in `devtools/tests/flow_assurance/`.
 
 `neqsim java --set-user-home "<JDK home>"` persists `JAVA_HOME` for the current
