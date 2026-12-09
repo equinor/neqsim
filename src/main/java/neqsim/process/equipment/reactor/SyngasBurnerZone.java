@@ -4,6 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import com.google.gson.GsonBuilder;
+import neqsim.process.mechanicaldesign.reactor.ReactionChamberMechanicalDesign;
 import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
@@ -25,6 +26,22 @@ import neqsim.thermo.system.SystemInterface;
 public class SyngasBurnerZone extends TwoPortEquipment {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+
+  /** Mechanical design basis and latest result. */
+  private ReactionChamberMechanicalDesign mechanicalDesign;
+
+  /** {@inheritDoc} */
+  @Override
+  public ReactionChamberMechanicalDesign getMechanicalDesign() {
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new ReactionChamberMechanicalDesign(this));
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    getMechanicalDesign();
+  }
 
   /** Minimum recommended oxygen-to-carbon ratio for stable partial oxidation. */
   private double minimumOxygenToCarbonRatio = 0.45;

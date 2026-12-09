@@ -418,6 +418,40 @@ def test_svg_loader_good_and_bad(tmp_path):
     assert {"NO_ARROWHEAD", "NO_DIRECTION"} & codes(rep)
 
 
+def test_svg_loader_recognizes_native_title_and_flow_groups(tmp_path):
+    native = tmp_path / "native-bfd.svg"
+    native.write_text(
+        """<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm"
+        viewBox="0 0 297 210">
+        <title>Native field BFD</title>
+        <g data-tag="PRODUCTION">
+          <rect x="30" y="70" width="45" height="25" fill="#fff" stroke="#111"/>
+          <text x="52.5" y="82.5" font-size="4" text-anchor="middle">PRODUCTION</text>
+        </g>
+        <g data-tag="HOST">
+          <rect x="210" y="70" width="45" height="25" fill="#fff" stroke="#111"/>
+          <text x="232.5" y="82.5" font-size="4" text-anchor="middle">HOST</text>
+        </g>
+        <g data-stream="production-riser">
+          <polyline points="75,82.5 210,82.5" fill="none" stroke="#111"/>
+          <polygon points="210,82.5 205,80 205,85" fill="#111"/>
+          <text x="142.5" y="75" font-size="3" text-anchor="middle">production riser</text>
+        </g>
+        <rect x="20" y="165" width="257" height="35" fill="none" stroke="#111"/>
+        <text x="25" y="180" font-size="3">STATUS REVIEW REQUIRED</text>
+        </svg>""",
+        encoding="utf-8",
+    )
+
+    spec = chk.load_svg(str(native), kind="bfd")
+    assert spec["title"] is True
+    assert len(spec["nodes"]) == 2
+    assert len(spec["edges"]) == 1
+    rep = chk.review(str(native), kind="bfd")
+    assert "NO_STRUCTURE" not in codes(rep)
+    assert "MISSING_TITLE" not in codes(rep)
+
+
 def test_svg_without_structure_is_not_a_vacuous_pass(tmp_path):
     p = tmp_path / "plain.svg"
     p.write_text(

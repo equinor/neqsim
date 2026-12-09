@@ -222,9 +222,15 @@ public final class ResponseSizeGuard {
       }
     });
     List<String> names = new ArrayList<String>();
+    List<String> requestedArtifacts = new ArrayList<String>();
     for (Map.Entry<String, Integer> entry : sized) {
-      names.add(entry.getKey());
+      if ("runProcess".equals(toolName) && ("drawio".equals(entry.getKey()) || "fullReport".equals(entry.getKey()))) {
+        requestedArtifacts.add(entry.getKey());
+      } else {
+        names.add(entry.getKey());
+      }
     }
+    names.addAll(requestedArtifacts);
     return names;
   }
 
@@ -251,6 +257,11 @@ public final class ResponseSizeGuard {
       return "Use getSchema and getExample for focused tool contracts, getBenchmarkTrust for "
           + "tool-specific trust evidence, and MCP catalog resources for selective discovery. "
           + "The implementation and Phase 0 evidence inventories are retained in this response.";
+    }
+    if ("runProcess".equals(toolName)) {
+      return "Check truncation.omitted. Use manageModel and getSimulationVariable for selective retrieval, "
+          + "or request includeFullReport for complete equipment data. "
+          + "If an explicitly requested artifact was omitted, request it alone or raise the server response budget.";
     }
     return "Register the model with manageModel(action='register'), then read only what you need via "
         + "listSimulationUnits, listUnitVariables and getSimulationVariable on the returned modelId.";
@@ -293,7 +304,17 @@ public final class ResponseSizeGuard {
    * @return size in bytes
    */
   private static int serializedSize(JsonElement element) {
-    return GSON.toJson(element).getBytes(StandardCharsets.UTF_8).length;
+    return compactJson(element).getBytes(StandardCharsets.UTF_8).length;
+  }
+
+  /**
+   * Encodes a payload using the same representation as the transport size check.
+   *
+   * @param element JSON payload
+   * @return compact JSON as measured by the guard
+   */
+  public static String compactJson(JsonElement element) {
+    return GSON.toJson(element);
   }
 
   /**

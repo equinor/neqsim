@@ -80,3 +80,5 @@ agents and skills, the diagram package `neqsim.process.processmodel.diagram`, an
   `DrawioSymbolClassifier` and a test, then update the skill and docs in the same change.
 - When you change symbols, layout rules or options, update `docs/process/processmodel/drawio_pfd_export.md` and the
   skill in the same change.
+
+For a solved MCP process, `runProcess` can return strict-checked process sheets when the definition includes `includeDrawio: true`. Inspect the returned verdict and review the rendered drawing before issue.

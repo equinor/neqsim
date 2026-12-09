@@ -41,6 +41,13 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
 public class MercuryRemovalBed extends TwoPortEquipment {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1002L;
+  private MercuryRemovalMechanicalDesign mechanicalDesign;
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    getMechanicalDesign();
+  }
 
   /** Logger object for this class. */
   private static final Logger logger = LogManager.getLogger(MercuryRemovalBed.class);
@@ -665,7 +672,8 @@ public class MercuryRemovalBed extends TwoPortEquipment {
   /** {@inheritDoc} */
   @Override
   public MercuryRemovalMechanicalDesign getMechanicalDesign() {
-    return new MercuryRemovalMechanicalDesign(this);
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new MercuryRemovalMechanicalDesign(this));
   }
 
   // ======================================================================

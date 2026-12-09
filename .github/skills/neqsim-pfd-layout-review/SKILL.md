@@ -118,8 +118,10 @@ Norwegian reports: `PfdDiagram(..., language="no", fluid_labels={"other": "tilta
 Spec schema (`neqsim.pfd_layout.v1`): `canvas {width,height,unit,intended_width_mm}`, `nodes[] {id, kind, tag,
 bbox[x,y,w,h], texts[], style}`, `edges[] {id, from, to, points[], arrow_end, fluid, stream, label{text,bbox}, role,
 style}`, `labels[]`, `junctions[]`, `title`, `legend`, `footer`, `flow_direction`, `waivers`, `options`.
-SVG written by `psr_diagrams` (`data-tag`/`data-block` node groups, `data-stream`/`data-edge` edge groups) is parsed
-directly; other SVG is read as free shapes and text (limited checks).
+SVG written by `psr_diagrams` or `NativeEngineeringDiagramRenderer` (`data-tag`/`data-block` node groups,
+`data-stream`/`data-edge` edge groups) is parsed directly. A non-empty root SVG `title` satisfies the title
+presence check; visible drawing-title placement is still part of visual review. Other SVG is read as free shapes and
+text (limited checks).
 External utility/driver text uses `data-layout-kind="outside"` on its SVG text element. This identifies
 intentional outside-symbol placement; it does not waive label collisions, line-through-text, font-size
 or arrowhead checks. Keep this metadata in generated SVG rather than suppressing overflow codes globally.

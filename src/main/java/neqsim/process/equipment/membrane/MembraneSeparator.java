@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import neqsim.process.mechanicaldesign.membrane.MembraneMechanicalDesign;
 import neqsim.process.equipment.ProcessEquipmentBaseClass;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
@@ -18,6 +19,23 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  */
 public class MembraneSeparator extends ProcessEquipmentBaseClass {
   private static final long serialVersionUID = 1000;
+
+  /** Retains sizing inputs and results across plant reports and design runs. */
+  private MembraneMechanicalDesign mechanicalDesign;
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    getMechanicalDesign();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public MembraneMechanicalDesign getMechanicalDesign() {
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new MembraneMechanicalDesign(this));
+  }
+
   private static final Logger logger = LogManager.getLogger(MembraneSeparator.class);
 
   private StreamInterface inletStream;

@@ -127,6 +127,24 @@ public class MultiBurnerFiredHeater extends FiniteRateCombustionReactor {
   }
 
   /**
+   * Returns the configured internal hot-chamber diameter.
+   *
+   * @return internal diameter in metres, or NaN before specification
+   */
+  public double getChamberDiameterM() {
+    return chamberDiameterM;
+  }
+
+  /**
+   * Returns the configured internal hot-chamber length.
+   *
+   * @return chamber length in metres, or NaN before specification
+   */
+  public double getChamberLengthM() {
+    return chamberLengthM;
+  }
+
+  /**
    * Set effective tube heat-transfer inputs. Radiation uses a caller-defined combined gas/view-factor emissivity.
    *
    * @param areaM2 effective total tube surface [m2]

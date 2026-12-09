@@ -664,6 +664,14 @@ holdup, phase velocity or transient state. Successful schema/profile and materia
 deterministic native rendering and software layout checks are implementation evidence only; an
 accountable drawing review and independent DEXPI toolchain qualification remain separate.
 
+Native SVG sheets expose each rendered block through a `data-tag` group and each material route
+through a `data-stream` group while retaining canonical `data-semantic-id` values on the actual
+vector primitives. The sheet-level SVG `title` is also consumed by `neqsim pfd-check`. The
+deterministic layout gate can therefore assess BFD boxes, routes, arrowheads, labels and drawing
+furniture instead of returning `NO_STRUCTURE` or a false `MISSING_TITLE` warning. This improves
+drawing-review evidence only; it does not change field topology, hydraulic selection, DEXPI
+semantics or accountable approval status.
+
 ### Powered injection and field-scale acceptance
 
 `FieldNetworkTopology` now creates typed choke, fixed-outlet-pressure pump,
