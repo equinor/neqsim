@@ -58,6 +58,26 @@ its installed head curve. A shut-out branch has zero flow and reports
 `CHECK_VALVE_CLOSED`. Its downstream **node** is on the header side of the
 check valve. `getPumpDischargePressurePa()` gives the pump-side pressure and
 `getCheckValveDifferentialPa()` gives the pressure held across the valve.
+
+To place the check valve downstream of a discharge tapping, model the intervening
+pipe and enable the non-return function on the simplified liquid Kv valve.
+
+```java
+network.addPipe("pump discharge", "riser top", "riser", 20.0, 0.2, 4.5e-5);
+network.addChoke("riser top", "header", "discharge valve", 2000.0, 100.0).setCheckValve(true);
+```
+
+The declared valve direction is from the riser to the header. The open valve follows
+the usual Kv relation. At closure it holds the reverse differential at zero flow,
+including the elevation difference across the valve. In an unbranched discharge
+pipe run from a fixed-suction curve pump, the solver moves the integral check to
+this valve. A tapping on the pump side then reads the pump shutoff discharge
+pressure less the hydrostatic lift to the tapping. The pump reports
+`CHECK_VALVE_CLOSED` and its held differential refers to the physical valve.
+A tee, fixed-pressure node or nonzero withdrawal terminates the series run. At zero rpm the branch is
+isolated at the external valve and the pump develops zero head.
+The check-valve option uses uncoupled liquid Newton hydraulics.
+
 A check-valved pump can only deliver forward flow in a converged solution, including
 when its curve specifies constant efficiency or shaft power. At zero flow, a riser still carries its static head. The closed branch reports
 zero hydraulic shaft demand and the configured minimum-flow violation.
@@ -105,6 +125,7 @@ without gas use bulk liquid properties under a homogeneous, no-slip assumption.
 | Pump line-up and range | Zero rpm isolates a check-valved curve pump in the Newton solver and reports `STOPPED`. Setting a positive speed restores the branch. Read `isPumpOutsideReferenceCurve()` on the edge after solving to check the final flowing point against the speed-scaled vendor limits. |
 | Local liquid properties | `setLiquidPropertyTable(minBara, maxBara, points)` flashes equally spaced samples once per run at the template temperature and composition. For hydrostatic head, each elevation change uses the density at the mean of its two node pressures. This gives the same static head when a stopped or shut-out branch crosses zero flow during Newton iteration, with the valve on either side of the climb. Darcy friction and Kv losses use physical upstream properties in forward and reverse flow, and midpoint properties below $10^{-10}$ kg/s. Pumps retain the suction-state calculation. Choose a range covering the operating pressures and verify interpolation accuracy by refining the grid. Trial pressures can reach the endpoints, but a converged lookup pressure outside the table raises an error. `clearLiquidPropertyTable()` restores template properties. Use compositional hydraulics when source compositions differ. |
 | Static pressure in a known bore | `setStaticPressureBoundaryBore(nodeName, diameterM)` specifies a static tapping at a fixed-pressure terminal connected to one Darcy pipe or one simplified Kv valve. In an uncoupled, liquid-only Newton network, ordinary nodal pressures then represent total pressure. The terminal balance adds $\rho v^2/2$ to the specified static pressure using the actual flow and tapping diameter. For oil with free water, the correction uses the homogeneous bulk density. Zero bore removes the correction. |
+| Reading a pressure gauge | After a converged liquid solve, `getNodeStaticPressure(node, edge)` returns bara in the selected adjacent edge’s bore. It subtracts velocity head using that edge’s solved mass flow and hydraulic density, including the upstream table lookup for flowing liquid. Specify the actual bore with `setDiameter(m)` for an equipment edge created with a nominal diameter. A stagnant edge returns node pressure. A specified static terminal returns its imposed pressure. `getNodeStaticPressure(node)` uses the unique incoming edge in the actual flow direction. At a source, stagnant junction or mixing junction, name the edge explicitly. `getNodePressure(node)` continues to return the pressure used by the solver. |
 
 ## Crude assays and common component slates
 

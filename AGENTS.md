@@ -59,7 +59,11 @@
 - **Devtools release versioning:** when a PR explicitly prepares a devtools package release, choose
   the version bump using the policy in `devtools/README.md` (“Versioning and releases”), then update
   `devtools/pyproject.toml` and regenerate/check `devtools/uv.lock` with uv. Do not bump the package
-  version for routine PRs that are not preparing a release.
+  version for routine PRs that are not preparing a release. Before refreshing the core plugin from
+  NeqSim, compare its vendored toolkit with the shipped devtools content: if the content changed
+  without a corresponding package-version change, prepare and merge a devtools release first.
+  Follow the clean pushed-default-branch rule below; the devtools package version and plugin
+  `plugin.json` version are separate.
 - **Quiet by default (agents, skills, plugin):** no pop-up windows, no run-time installs, no surprise
   sign-ins. Child processes use `creationflags=CREATE_NO_WINDOW` (toolkit entry points call
   `quiet_subprocess.install()`); dependencies are declared in the skill `pyproject.toml` and installed

@@ -164,6 +164,16 @@ publishing, build and test the package from the updated project metadata; the
 generated `devtools/neqsim_dev_setup.egg-info/` files are local build artifacts
 and should not be committed.
 
+Before refreshing the core plugin from NeqSim, compare its vendored toolkit
+with the devtools files that will be shipped. If those files have changed
+without a corresponding package-version change, prepare a devtools package
+release using the policy above, update `pyproject.toml` and `uv.lock`, and
+merge and push it to the default branch before generating the plugin update.
+If the shipped toolkit is unchanged or already has a new version, do not bump
+it again. The toolkit package version is separate from the plugin's
+`plugin.json` version and its content-change version gate. Publication of a
+package release requires its own authorization.
+
 The `install.sh` and `install.ps1` scripts remain available for users who need
 to install the CLI into an existing Python environment. For repository
 development and CI, use the uv project and committed lockfile.
@@ -501,6 +511,11 @@ neqsim new-skill NAME    # scaffold a new AI skill
 neqsim skill CMD         # manage community/private skills (list/search/install/export/doctor)
 neqsim agent CMD         # manage community/private agents (list/search/install/export/doctor/validate/schema)
 ```
+
+`neqsim doctor` also checks whether `uv` is available. It is optional: a missing
+or unusable `uv` produces a warning, not a failed health check. When available,
+`uv venv <path>` can create an isolated Python environment for the CLI and skill
+packages; doctor does not create an environment or install packages.
 
 Flow-assurance report and solver tests are in `devtools/tests/flow_assurance/`.
 

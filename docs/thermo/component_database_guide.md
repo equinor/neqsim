@@ -1161,21 +1161,26 @@ rather than PowerShell redirection, which adds a BOM.
 Neutral DEA is diethanolamine, CAS 111-42-2, formula C4H11NO2, with molar
 mass 105.1356 g/mol, following
 the [NIST Chemistry WebBook](https://webbook.nist.gov/cgi/cbook.cgi?ID=C111422&Mask=4).
-COMP and the legacy test fixture carry these corrected values. The existing
-canonical neutral-component synchronization supplies them when loading the
-extended database as well. The raw COMP_EXT resource is unchanged.
+COMP and COMP_EXT carry the corrected identity; canonical neutral-component
+synchronization also supplies it when loading the extended database.
 
-This bounded identity repair does not qualify the remaining DEA EOS or ionic
-records. NIST also reports a 544.2 K normal boiling point, but its adoption is deferred
-with the legacy critical temperature, pressure and acentric factor: they still
-need a coherent source-qualified replacement and held-out pure/aqueous-mixture
-validation. Related DEA+, DEACOO- and MDEA+ formula/mass records, including
-raw extended data, also remain for coordinated repair under #4382. Primary
-critical-property measurements are reported by
+The formulas for DEA+, DEACOO- and MDEA+ now agree with the elemental
+inventories in `element.csv`; their molar masses are calculated from those
+formulas. Their CAS fields use the unknown marker rather than methane's CAS
+number, which had been copied into the raw extended records. This corrects
+identity and mole/mass conversions, not the ion thermodynamic models.
+
+The DEA critical temperature, pressure and acentric factor remain unqualified:
+they still need a coherent, source-qualified replacement and held-out
+pure/aqueous-mixture validation. NIST reports a normal boiling point of
+544.2 K (271.05 °C), but it is not applied while the table's unqualified
+critical temperature remains at 240.75 °C. These phase-boundary properties
+must be replaced and validated as a coherent set. Primary critical-property measurements are
 [Bogatishcheva et al. (2025)](https://doi.org/10.1016/j.fluid.2025.114343),
-but the accessible abstract does not expose the numerical property tables.
+but its numerical property tables were not accessible during this repair.
 Correct identity and mole/mass conversions do not establish validated DEA
-phase behavior. Keep #4382 open.
+phase behavior; #4382 remains open pending qualification of the critical
+properties.
 
 ## Glycerol identity and data reconstruction (#4069)
 

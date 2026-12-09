@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import neqsim_doctor as doctor
 import java_locator
 import pytest
+from neqsim_doctor import check_uv
 
 pytestmark = pytest.mark.ci
 
@@ -162,6 +163,7 @@ def isolated_doctor(tmp_path, monkeypatch):
     monkeypatch.setattr(doctor, "check_plugin_snapshots", lambda: None)
     for name in (
         "check_java",
+        "check_uv",
         "check_maven",
         "check_python_neqsim",
         "check_agent_files",
@@ -175,6 +177,55 @@ def isolated_doctor(tmp_path, monkeypatch):
     ):
         monkeypatch.setattr(doctor, name, lambda: None)
     return tmp_path
+
+
+@pytest.mark.parametrize("toolkit_mode", [False, True])
+@pytest.mark.parametrize("available", [False, True])
+def test_doctor_checks_uv_without_making_it_required(
+    isolated_doctor, monkeypatch, capsys, toolkit_mode, available
+):
+    monkeypatch.setattr(doctor, "TOOLKIT_MODE", toolkit_mode)
+    monkeypatch.setattr(doctor, "check_uv", check_uv)
+    monkeypatch.setattr(
+        doctor.shutil, "which", lambda name: "/tools/uv" if available else None
+    )
+    monkeypatch.setattr(
+        doctor.subprocess,
+        "run",
+        lambda command, **kwargs: subprocess.CompletedProcess(
+            command, 0, "uv 1.0\n", ""
+        ),
+    )
+    monkeypatch.setattr(doctor, "check_packaged_jar", lambda: None)
+    monkeypatch.setattr(doctor, "check_mcp_launcher", lambda *args: None)
+    monkeypatch.setattr(doctor, "_active_mcp_host", lambda: None)
+
+    assert doctor.main(["--skip-jar"]) == 0
+    output = capsys.readouterr().out
+    if available:
+        assert "[OK] uv: uv 1.0 (/tools/uv)" in output
+        assert "uv venv" in output
+    else:
+        assert "[??] uv: Not found on PATH (optional)" in output
+
+
+@pytest.mark.parametrize("failure", ["exit", "timeout", "oserror"])
+def test_unusable_uv_is_an_optional_warning(monkeypatch, capsys, failure):
+    monkeypatch.setattr(doctor, "_results", [])
+    monkeypatch.setattr(doctor.shutil, "which", lambda name: "/tools/uv")
+
+    def run(command, **kwargs):
+        if failure == "timeout":
+            raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+        if failure == "oserror":
+            raise OSError("permission denied")
+        return subprocess.CompletedProcess(command, 1, "", "broken executable")
+
+    monkeypatch.setattr(doctor.subprocess, "run", run)
+    doctor.check_uv()
+
+    assert doctor._results[0]["passed"]
+    assert "[??] uv:" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("build_state", ["missing", "empty", "sources_only"])
