@@ -5,8 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import neqsim.process.engineering.model.EngineeringDiagramDocumentSet.ContentProfile;
 import neqsim.process.engineering.model.EngineeringGraph;
 import neqsim.process.engineering.model.EngineeringNode;
 import neqsim.process.equipment.network.FieldNetworkTopology;
@@ -15,12 +19,18 @@ import neqsim.process.equipment.network.FieldNetworkTopology.FlowDirection;
 import neqsim.process.equipment.network.FieldNetworkTopology.NodeRole;
 import neqsim.process.equipment.network.FieldNetworkTopology.Service;
 import neqsim.process.equipment.network.LoopedPipeNetwork;
+import neqsim.process.processmodel.dexpi.Dexpi20PlantExportMetadata;
+import neqsim.process.processmodel.dexpi.Dexpi20PlantExportMetadata.PlantProperty;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** Tests the assessed canonical field-network block-flow projection. */
 class FieldNetworkBlockFlowProjectionTest {
+  @TempDir
+  Path temporaryDirectory;
+
   /** Preserve every field edge once while retaining mixed hydraulic identity outside the schematic. */
   @Test
   void projectsProductionAndInjectionSectionsWithCompleteEdgeTraceability() {
@@ -93,6 +103,53 @@ class FieldNetworkBlockFlowProjectionTest {
     assertTrue(hasDiagnostic(result, "UNCLASSIFIED_NODE"));
     assertTrue(hasDiagnostic(result, "UNCLASSIFIED_EDGE"));
     assertTrue(hasDiagnostic(result, "FIELD_BFD_SOURCE_GRAPH_INCOMPLETE"));
+  }
+
+  /** Publish deterministic native drawing and DEXPI evidence without rebuilding or mutating the field. */
+  @Test
+  void deliversAssessedFieldBfdWithExactHydraulicIdentity() throws Exception {
+    FieldNetworkTopology topology = mixedFieldTopology();
+    String definitionBefore = topology.toJson();
+    Map<String, String> sections = new LinkedHashMap<String, String>();
+    sections.put("prod-well", "Production gathering");
+    sections.put("template", "Production gathering");
+    sections.put("host", "Host reception");
+    sections.put("injection-source", "Injection supply");
+    sections.put("injector", "Injection wells");
+    FieldNetworkBlockFlowProjection.Result projection = FieldNetworkBlockFlowProjection
+        .fromFieldNetworkTopology(topology, "FIELD-A", "A", sections);
+    EngineeringDiagramDelivery.Request request = EngineeringDiagramDelivery.Request
+        .builder("FIELD-A", "A", "BFD-FIELD-A-001", "Production and injection SURF BFD", ContentProfile.BFD).build();
+    Dexpi20PlantExportMetadata metadata = Dexpi20PlantExportMetadata
+        .builder("2026-12-08T20:00:00+01:00", "NeqSim", "Equinor", "campaign-4228")
+        .plantProperty(PlantProperty.PROCESS_PLANT_IDENTIFICATION_CODE, "FIELD-A").build();
+
+    EngineeringDiagramDelivery.Report first = EngineeringDiagramDelivery.deliver(projection,
+        temporaryDirectory.resolve("field-bfd-first"), request, metadata);
+    EngineeringDiagramDelivery.Report second = EngineeringDiagramDelivery.deliver(projection,
+        temporaryDirectory.resolve("field-bfd-second"), request, metadata);
+    String xml = new String(Files.readAllBytes(first.getDirectory().resolve("dexpi-process.xml")),
+        StandardCharsets.UTF_8);
+    Map<?, ?> evidence = (Map<?, ?>) first.toMap().get("sourceEvidence");
+    Map<?, ?> properties = (Map<?, ?>) evidence.get("fieldEdgeProperties");
+    Map<?, ?> dexpi = (Map<?, ?>) first.toMap().get("dexpiAssessment");
+
+    assertTrue(first.isComplete(), first.toJson());
+    assertEquals(first.toJson(), second.toJson());
+    assertEquals("FIELD_NETWORK_BFD", first.toMap().get("sourceScope"));
+    assertEquals("CANONICAL_FIELD_TOPOLOGY", dexpi.get("sourceProvenance"));
+    assertEquals("DEFINED", dexpi.get("engineeringState"));
+    assertEquals(projection.getSourceFingerprint(), evidence.get("canonicalFieldGraphFingerprint"));
+    assertEquals("BEGGS_BRILL", ((Map<?, ?>) properties.get("production-flowline")).get("hydraulicModel"));
+    assertEquals("TWO_FLUID", ((Map<?, ?>) properties.get("production-riser")).get("hydraulicModel"));
+    assertEquals("DARCY_WEISBACH", ((Map<?, ?>) properties.get("injection-line")).get("hydraulicModel"));
+    assertEquals(Boolean.FALSE, evidence.get("hydraulicStateIncluded"));
+    assertEquals("PENDING", evidence.get("independentQualificationStatus"));
+    assertTrue(xml.contains("https://data.dexpi.org/models/2.0.1/Process.xml"));
+    assertTrue(xml.contains("Production gathering"));
+    assertTrue(first.getRendering().getSvgBySheetId().values().iterator().next().contains("<svg"));
+    assertTrue(first.getArtifacts().containsKey("drawing-set.pdf"));
+    assertEquals(definitionBefore, topology.toJson());
   }
 
   /**

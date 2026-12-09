@@ -1,5 +1,6 @@
 """Regression contracts for contributor-facing Java package guidance."""
 
+import re
 import unittest
 from pathlib import Path
 
@@ -8,6 +9,9 @@ CONTRIBUTING = ROOT / "CONTRIBUTING.md"
 REPOSITORY_README = ROOT / "README.md"
 DEVELOPER_SETUP = ROOT / "docs/development/DEVELOPER_SETUP.md"
 QUICK_REFERENCE = ROOT / "docs/development/contributing-structure.md"
+GETTING_STARTED = ROOT / "docs/development/GETTING_STARTED_DEVELOPER.md"
+VSCODE_SETTINGS = ROOT / ".vscode/settings.json"
+POM = ROOT / "pom.xml"
 CURRENT_PACKAGES = (
     "neqsim.thermo",
     "neqsim.physicalproperties",
@@ -60,6 +64,50 @@ class ContributorPackageGuidanceDocumentationTest(unittest.TestCase):
 
         self.assertNotIn("](docs/DEVELOPER_SETUP.md)", text)
         self.assertNotIn("](docs/contributing-structure.md)", text)
+
+
+    def test_contributor_tooling_matches_the_pinned_formatter(self):
+        contributing = CONTRIBUTING.read_text(encoding="utf-8")
+        getting_started = GETTING_STARTED.read_text(encoding="utf-8")
+        settings = VSCODE_SETTINGS.read_text(encoding="utf-8")
+        pom = POM.read_text(encoding="utf-8")
+
+        pom_version = re.search(
+            r"<checkstyle.version>([^<]+)</checkstyle.version>", pom
+        )
+        settings_version = re.search(
+            r'"java\.checkstyle\.version":\s*"([^"]+)"', settings
+        )
+        contributing_version = re.search(
+            r'"java\.checkstyle\.version":\s*"([^"]+)"', contributing
+        )
+        self.assertIsNotNone(pom_version)
+        self.assertIsNotNone(settings_version)
+        self.assertIsNotNone(contributing_version)
+        self.assertEqual(pom_version.group(1), settings_version.group(1))
+        self.assertEqual(pom_version.group(1), contributing_version.group(1))
+
+        for text in (settings, contributing):
+            with self.subTest(document="workspace or contributing guide"):
+                self.assertIn(
+                    '"java.format.settings.url": '
+                    '"${workspaceFolder}/.config/neqsim_formatter.xml"',
+                    text,
+                )
+                self.assertIn(
+                    '"java.format.settings.profile": "neqsim_formatter"', text
+                )
+                self.assertIn('"editor.formatOnSave": false', text)
+                self.assertNotIn('"editor.formatOnSave": true', text)
+                self.assertNotIn("eclipse-java-google-style.xml", text)
+
+        for guide in (contributing, getting_started):
+            with self.subTest(guide="contributor formatting guide"):
+                self.assertIn("spotless:apply", guide)
+                self.assertIn("spotless:check", guide)
+
+        self.assertNotIn("practicesofmastery.com", contributing)
+        self.assertNotIn("code formats automatically on save", getting_started)
 
 
 if __name__ == "__main__":
