@@ -73,7 +73,7 @@ public final class ComponentQuery {
    * Resolves an exact engine alias and verifies its canonical identity against the component catalog.
    *
    * @param name component name or alias, possibly null or blank
-   * @return the catalog name with its original case, or null for an unknown name
+   * @return the canonical component name, or null for an unknown name
    */
   private static String resolveKnownName(String name) {
     if (name == null || name.trim().isEmpty()) {
@@ -81,8 +81,33 @@ public final class ComponentQuery {
     }
     ensureLoaded();
     String resolved = ComponentNameResolver.resolve(name.trim());
+    int index = findCatalogIndex(resolved);
+    if (index < 0) {
+      return null;
+    }
+    String catalogName = cachedNames.get(index);
+    return catalogName.equalsIgnoreCase(resolved) ? catalogName : resolved;
+  }
+
+  /**
+   * Finds a catalog entry for a resolved engine name, including legacy catalog locant separators.
+   *
+   * @param resolved the resolved component name
+   * @return catalog index, or -1 when the component is not in the catalog
+   */
+  private static int findCatalogIndex(String resolved) {
     int index = cachedNamesLower.indexOf(resolved.toLowerCase(Locale.ENGLISH));
-    return index >= 0 ? cachedNames.get(index) : null;
+    if (index >= 0 || !ComponentNameResolver.isKnownName(resolved)) {
+      return index;
+    }
+    // The legacy catalog uses commas where some canonical database names use dots between digits.
+    String key = ComponentNameResolver.normalize(resolved);
+    for (int i = 0; i < cachedNames.size(); i++) {
+      if (key.equals(ComponentNameResolver.normalize(cachedNames.get(i)))) {
+        return i;
+      }
+    }
+    return -1;
   }
 
   /**
@@ -106,8 +131,11 @@ public final class ComponentQuery {
     } else {
       String queryLower = query.trim().toLowerCase(Locale.ENGLISH);
       String resolved = resolveKnownName(query);
+      int resolvedIndex = resolved == null ? -1 : findCatalogIndex(resolved);
       for (int i = 0; i < cachedNames.size(); i++) {
-        if (cachedNamesLower.get(i).contains(queryLower) || cachedNames.get(i).equals(resolved)) {
+        if (i == resolvedIndex) {
+          matches.add(resolved);
+        } else if (cachedNamesLower.get(i).contains(queryLower)) {
           matches.add(cachedNames.get(i));
         }
       }
