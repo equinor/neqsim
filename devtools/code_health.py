@@ -386,6 +386,9 @@ def require_module_pmd_reports(paths, root):
             "PMD reports are required for both core and MCP: "
             "target/pmd.xml and neqsim-agentic/target/pmd.xml"
         )
+    versions = {ET.parse(path).getroot().get("version") for path in paths}
+    if len(versions) != 1 or not all(versions):
+        raise ValueError("PMD module reports must identify the same analyzer version")
 
 
 def main(argv=None) -> int:
