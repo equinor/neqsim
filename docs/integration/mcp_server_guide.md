@@ -853,6 +853,48 @@ Unknown names and ambiguous stereoisomer names remain errors. A spelling
 suggestion is advisory and is never substituted automatically. Do not replace a
 rejected name with a suggested component unless it is the intended molecule.
 
+### `runProcess` returns `UNIT_NOT_CREATED`, `INLET_NOT_WIRED` or `PROPERTY_NOT_APPLIED`
+
+A process whose units could not all be created, wired and configured is reported as an error, with
+`qualityGate.verdict` set to `failed`. It used to come back as `success` with a warning.
+
+| Code | Cause | Fix |
+|------|-------|-----|
+| `UNIT_NOT_CREATED` | The equipment `type` is not known to the JSON builder | Use a type from `getSchema` for `run_process` |
+| `INLET_NOT_WIRED` | The type takes no process inlet from the builder, for example a network class | See the next section for networks |
+| `PROPERTY_NOT_APPLIED` | A property name has no matching setter, or the value form does not fit it | Check the name with `inspectApi`; give a plain number, or `[value, unit]` |
+
+Pipe `length`, `diameter`, `elevation`, `inletElevation`, `outletElevation`, `pipeWallRoughness` and
+`wallThickness` accept `[value, unit]` with `m`, `km`, `cm`, `mm`, `inch` or `ft` as well as a plain number in
+metres. The fluid `temperature` and `pressure` accept `[60.0, "C"]` and `[81.0, "barg"]` as well as plain numbers
+in K and bara. When the fluid itself cannot be created, the response reports `FLUID_ERROR` and not the unresolved
+inlet that follows from it. A unit-bearing equipment property requires exactly two entries.
+Empty arrays, extra entries and unsupported object or null values produce `PROPERTY_NOT_APPLIED`.
+The same build diagnostics apply to typed Java results and named areas. An area build error identifies
+the area. An inter-area link that cannot be applied fails the model build.
+`TwoFluidPipe` can be used as a process unit.
+
+### Wells, templates and flowlines with a pressure balance
+
+`runProcess` runs a flowsheet forward with given rates. It does not find the rates that balance reservoir pressure
+against the host back pressure. For that, call the network solver through `runCapability`:
+
+```json
+{
+  "action": "invoke",
+  "className": "neqsim.process.equipment.network.WellNetworkJsonSolver",
+  "methodName": "solve",
+  "arguments": ["{\"fluid\": {...}, \"nodes\": [...], \"elements\": [...]}"]
+}
+```
+
+The definition format is described in
+[Production Well Networks](../process/equipment/production_well_networks.md#json-entry-point). The generic
+capability tool stops a calculation after 5 seconds and takes a definition of up to 16 384 characters. Use
+`SIMPLIFIED` tubing and `DARCY_WEISBACH` pipes through this route, and run Beggs-Brill, Hagedorn-Brown or two-fluid
+networks from Java or Python. Check `status`, `converged` and `warnings` in the result. A dedicated network tool
+with DNV line design and SURF cost is not part of the server yet.
+
 ### LLM Doesn't See the Tools
 
 1. Ensure the JAR is built: check `target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar` exists

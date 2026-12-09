@@ -23,6 +23,7 @@ import neqsim.process.mechanicaldesign.pipeline.DnvStF101PipelineAssessment;
 import neqsim.process.mechanicaldesign.pipeline.DnvStF101PipelineDesignInput;
 import neqsim.process.mechanicaldesign.pipeline.DnvStF101PipelineDesignInput.FabricationRoute;
 import neqsim.process.mechanicaldesign.pipeline.DnvStF101PipelineDesignInput.SafetyClass;
+import neqsim.process.mechanicaldesign.pipeline.PipeMechanicalDesignCalculator;
 import neqsim.process.mechanicaldesign.subsea.DnvRpF109OnBottomStabilityAssessment;
 import neqsim.process.mechanicaldesign.subsea.DnvRpF109OnBottomStabilityInput;
 import neqsim.process.mechanicaldesign.subsea.DnvRpF109OnBottomStabilityInput.AssetType;
@@ -114,6 +115,24 @@ class SubseaLineMechanicalScreeningTest {
         .get("production-flowline");
     assertEquals(EngineeringCalculationResult.Status.BLOCKED, blocked.getStatus());
     assertFalse(blocked.getReadiness().isReady());
+  }
+
+  /**
+   * Accept written forms of the legacy screening codes and direct DNV-ST-F101 to its typed input.
+   */
+  @Test
+  void acceptsWrittenLegacyDesignCodesAndDirectsDnvStF101ToTypedInput() {
+    assertEquals(PipeMechanicalDesignCalculator.DNV_OS_F101,
+        LineDesign.builder(8.625).wallThicknessMm(8.0).designCode("DNV-OS-F101").build().getDesignCode());
+    assertEquals(PipeMechanicalDesignCalculator.ASME_B31_8,
+        LineDesign.builder(8.625).wallThicknessMm(8.0).designCode("asme b31.8").build().getDesignCode());
+    assertEquals(PipeMechanicalDesignCalculator.DNV_OS_F101, LineDesign.builder(8.625).wallThicknessMm(8.0)
+        .designCode(PipeMechanicalDesignCalculator.DNV_OS_F101).build().getDesignCode());
+
+    IllegalArgumentException currentEdition = assertThrows(IllegalArgumentException.class,
+        () -> LineDesign.builder(8.625).designCode("DNV-ST-F101"));
+    assertTrue(currentEdition.getMessage().contains("dnvStF101Input"));
+    assertThrows(IllegalArgumentException.class, () -> LineDesign.builder(8.625).designCode("ISO 13623"));
   }
 
   /**

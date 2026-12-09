@@ -1,0 +1,158 @@
+package neqsim.process.equipment.network;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+/**
+ * Tests for solving a well and flowline network from one JSON definition.
+ *
+ * <p>
+ * The network is synthetic: two wells on one template, a flowline and a riser to a fixed-pressure host. The tests check
+ * the JSON contract, agreement with the same network built through the Java builder and the reported well states.
+ * </p>
+ *
+ * @author NeqSim contributors
+ * @version 1.0
+ */
+class WellNetworkJsonSolverTest {
+  /**
+   * Create the JSON definition of the test network.
+   *
+   * @param secondReservoirPressureBara reservoir pressure of the second well in bara
+   * @param secondChokeOpeningPercent choke opening of the second well in percent
+   * @return definition as a JSON object
+   */
+  private JsonObject definition(double secondReservoirPressureBara, double secondChokeOpeningPercent) {
+    String json = "{'name':'two well template','fluid':{'model':'SRK','temperature_C':80.0,'pressure_bara':250.0,"
+        + "'components':{'methane':0.45,'propane':0.10,'n-heptane':0.20,'nC10':0.25}},"
+        + "'settings':{'tolerance_Pa':10.0,'maxIterations':60},'nodes':["
+        + "{'name':'W1_res','type':'source','pressure_bara':260.0,'elevation_m':-2850.0},"
+        + "{'name':'W1_bh','type':'junction','elevation_m':-2850.0},"
+        + "{'name':'W1_wh','type':'junction','elevation_m':-350.0},"
+        + "{'name':'W2_res','type':'source','pressure_bara':" + secondReservoirPressureBara + ",'elevation_m':-2850.0},"
+        + "{'name':'W2_bh','type':'junction','elevation_m':-2850.0},"
+        + "{'name':'W2_wh','type':'junction','elevation_m':-350.0},"
+        + "{'name':'template','type':'junction','elevation_m':-350.0},"
+        + "{'name':'riser base','type':'junction','elevation_m':-345.0},"
+        + "{'name':'host','type':'sink','pressure_bara':30.0,'elevation_m':25.0}],'elements':["
+        + "{'name':'W1_ipr','type':'wellIPR','from':'W1_res','to':'W1_bh','productivityIndex_kg_s_bar':1.2},"
+        + "{'name':'W1_tubing','type':'tubing','from':'W1_bh','to':'W1_wh','length_m':2800.0,'diameter_m':0.124,"
+        + "'inclination_deg':63.0}," + "{'name':'W1_choke','type':'choke','from':'W1_wh','to':'template','kv':120.0},"
+        + "{'name':'W2_ipr','type':'wellIPR','from':'W2_res','to':'W2_bh','productivityIndex_kg_s_bar':0.6},"
+        + "{'name':'W2_tubing','type':'tubing','from':'W2_bh','to':'W2_wh','length_m':2800.0,'diameter_m':0.124,"
+        + "'inclination_deg':63.0},"
+        + "{'name':'W2_choke','type':'choke','from':'W2_wh','to':'template','kv':120.0,'opening_percent':"
+        + secondChokeOpeningPercent + "},"
+        + "{'name':'flowline','type':'pipe','from':'template','to':'riser base','length_m':8000.0,"
+        + "'diameter_m':0.2032,'hydraulicModel':'DARCY_WEISBACH'},"
+        + "{'name':'riser','type':'pipe','from':'riser base','to':'host','length_m':500.0,'diameter_m':0.2032,"
+        + "'hydraulicModel':'DARCY_WEISBACH'}]}";
+    return JsonParser.parseString(json).getAsJsonObject();
+  }
+
+  /**
+   * Find a named entry in a result array.
+   *
+   * @param array result array of objects with a {@code name}
+   * @param name entry name
+   * @return matching entry
+   */
+  private JsonObject named(JsonArray array, String name) {
+    for (int i = 0; i < array.size(); i++) {
+      JsonObject entry = array.get(i).getAsJsonObject();
+      if (name.equals(entry.get("name").getAsString())) {
+        return entry;
+      }
+    }
+    throw new AssertionError("No entry named " + name);
+  }
+
+  /** The JSON result must match the same network solved through the Java builder. */
+  @Test
+  void solvesDefinitionAndMatchesJavaBuilder() {
+    JsonObject definition = definition(255.0, 100.0);
+    JsonObject result = JsonParser.parseString(WellNetworkJsonSolver.solve(definition.toString())).getAsJsonObject();
+
+    assertEquals("success", result.get("status").getAsString(), result.toString());
+    assertTrue(result.get("converged").getAsBoolean());
+    assertTrue(result.get("iterations").getAsInt() <= 40);
+    assertEquals(0.0, result.get("massBalanceError").getAsDouble(), 1.0e-9);
+
+    LoopedPipeNetwork reference = WellNetworkJsonSolver.build(definition);
+    reference.run();
+    JsonArray elements = result.getAsJsonArray("elements");
+    JsonArray nodes = result.getAsJsonArray("nodes");
+    assertEquals(8, elements.size());
+    assertEquals(9, nodes.size());
+    for (String name : reference.getPipeNames()) {
+      assertEquals(reference.getPipe(name).getFlowRate(), named(elements, name).get("flow_kg_s").getAsDouble(), 1.0e-9,
+          name);
+    }
+    double firstRate = named(elements, "W1_ipr").get("flow_kg_s").getAsDouble();
+    double secondRate = named(elements, "W2_ipr").get("flow_kg_s").getAsDouble();
+    assertEquals("FLOWING", named(elements, "W1_ipr").get("status").getAsString());
+    assertEquals(firstRate + secondRate, result.get("totalWellRate_kg_s").getAsDouble(), 1.0e-9);
+    assertEquals(firstRate + secondRate, named(elements, "riser").get("flow_kg_s").getAsDouble(), 1.0e-6);
+    assertEquals(30.0, named(nodes, "host").get("pressure_bara").getAsDouble(), 1.0e-12);
+    assertEquals(260.0 - firstRate / 1.2, named(nodes, "W1_bh").get("pressure_bara").getAsDouble(), 1.0e-3);
+  }
+
+  /** Cross-flow and a shut-in well must be reported as such, not as a failed calculation. */
+  @Test
+  void reportsCrossFlowAndShutInWells() {
+    JsonObject crossFlow = JsonParser.parseString(WellNetworkJsonSolver.solve(definition(190.0, 100.0).toString()))
+        .getAsJsonObject();
+    assertEquals("success", crossFlow.get("status").getAsString(), crossFlow.toString());
+    JsonObject weakWell = named(crossFlow.getAsJsonArray("elements"), "W2_ipr");
+    assertEquals("CROSS_FLOW", weakWell.get("status").getAsString());
+    assertTrue(weakWell.get("flow_kg_s").getAsDouble() < 0.0);
+    assertTrue(crossFlow.getAsJsonArray("warnings").toString().contains("cross-flow"));
+
+    JsonObject shutIn = JsonParser.parseString(WellNetworkJsonSolver.solve(definition(190.0, 0.0).toString()))
+        .getAsJsonObject();
+    assertEquals("success", shutIn.get("status").getAsString(), shutIn.toString());
+    assertEquals("CLOSED", named(shutIn.getAsJsonArray("elements"), "W2_choke").get("status").getAsString());
+    assertEquals("NO_FLOW", named(shutIn.getAsJsonArray("elements"), "W2_ipr").get("status").getAsString());
+    assertEquals(190.0, named(shutIn.getAsJsonArray("nodes"), "W2_bh").get("pressure_bara").getAsDouble(), 1.0e-3);
+    assertFalse(shutIn.getAsJsonArray("warnings").toString().contains("cross-flow"));
+  }
+
+  /** A faulty definition must return a readable error instead of throwing. */
+  @Test
+  void returnsErrorsForFaultyDefinitions() {
+    JsonObject notJson = JsonParser.parseString(WellNetworkJsonSolver.solve("not json")).getAsJsonObject();
+    assertEquals("error", notJson.get("status").getAsString());
+    assertEquals("INVALID_JSON", notJson.get("code").getAsString());
+
+    JsonObject missingFluid = JsonParser.parseString(WellNetworkJsonSolver.solve("{\"nodes\":[],\"elements\":[]}"))
+        .getAsJsonObject();
+    assertEquals("INVALID_DEFINITION", missingFluid.get("code").getAsString());
+    assertTrue(missingFluid.get("message").getAsString().contains("fluid"));
+
+    JsonObject definition = definition(255.0, 100.0);
+    definition.getAsJsonArray("elements").get(0).getAsJsonObject().addProperty("type", "pump");
+    JsonObject badType = JsonParser.parseString(WellNetworkJsonSolver.solve(definition.toString())).getAsJsonObject();
+    assertEquals("INVALID_DEFINITION", badType.get("code").getAsString());
+    assertTrue(badType.get("message").getAsString().contains("wellIPR, tubing, choke or pipe"));
+  }
+
+  /** A repeated identifier must fail before one branch replaces another or its production is counted twice. */
+  @Test
+  void rejectsDuplicateNodeAndElementNames() {
+    for (String collection : new String[] {"nodes", "elements"}) {
+      JsonObject input = definition(255.0, 100.0);
+      JsonArray items = input.getAsJsonArray(collection);
+      JsonObject first = items.get(0).getAsJsonObject();
+      items.add(first.deepCopy());
+      JsonObject result = JsonParser.parseString(WellNetworkJsonSolver.solve(input.toString())).getAsJsonObject();
+      assertEquals("error", result.get("status").getAsString(), collection);
+      assertEquals("INVALID_DEFINITION", result.get("code").getAsString());
+      assertTrue(result.get("message").getAsString().contains(first.get("name").getAsString()));
+    }
+  }
+}

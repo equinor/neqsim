@@ -170,6 +170,11 @@ public class ProcessRunner {
         return ApiEnvelope.<ProcessResult>errors(issues).withTool("runProcess");
       }
 
+      SimulationResult.ErrorDetail blocking = firstBlockingBuildWarning(simResult);
+      if (blocking != null) {
+        return typedError(blocking.getCode(), blocking.getMessage(), blocking.getRemediation());
+      }
+
       ProcessSystem process = simResult.getProcessSystem();
       String name = process != null ? process.getName() : "unknown";
       String reportJson = simResult.getReportJson();
@@ -222,18 +227,9 @@ public class ProcessRunner {
   private static String runProcessSystem(String normalizedJson, long startTime, boolean preValidationPassed,
       JsonArray validationIssues, JsonObject request) {
     SimulationResult result = ProcessSystem.fromJsonAndRun(normalizedJson);
-    String unresolved = firstUnresolvedInletWarning(result);
-    if (unresolved != null) {
-      // The builder runs the disconnected flowsheet and only warns; for the tool that is a failed run.
-      return errorJson("UNRESOLVED_INLET", "Process ran with disconnected equipment: " + unresolved,
-          "Every 'inlet'/'inlets' entry must name a unit in the 'process' array (feeds are units of type "
-              + "'Stream') or a 'unitName.port' alias such as gasOut, liquidOut, out, splitStream_0. "
-              + "Call validateInput first; it lists the unresolved references and the defined unit names.");
-    }
-    for (String warning : result.getWarnings()) {
-      if (!result.isError() && warning.startsWith("process.run() threw")) {
-        return errorJson("PROCESS_EXECUTION_FAILED", warning, "Check the equipment specifications and retry the run.");
-      }
+    SimulationResult.ErrorDetail blocking = firstBlockingBuildWarning(result);
+    if (blocking != null) {
+      return errorJson(blocking.getCode(), blocking.getMessage(), blocking.getRemediation());
     }
     String simJson = result.toJson();
 
@@ -1302,22 +1298,28 @@ public class ProcessRunner {
         }
         SimulationResult areaResult = new JsonProcessBuilder().build(entry.getValue().toString());
         if (areaResult.isSuccess() && areaResult.getProcessSystem() != null) {
-          result.model.add(areaName, areaResult.getProcessSystem());
-          for (String warning : areaResult.getWarnings()) {
-            result.warnings.add("Area '" + areaName + "': " + warning);
+          SimulationResult.ErrorDetail blocking = firstBlockingBuildWarning(areaResult);
+          if (blocking == null) {
+            result.model.add(areaName, areaResult.getProcessSystem());
+          } else {
+            result.errors.add(new SimulationResult.ErrorDetail(blocking.getCode(),
+                "Area '" + areaName + "': " + blocking.getMessage(), areaName, blocking.getRemediation()));
           }
         } else {
           for (SimulationResult.ErrorDetail error : areaResult.getErrors()) {
             result.errors.add(new SimulationResult.ErrorDetail(error.getCode(),
                 "Area '" + areaName + "': " + error.getMessage(), areaName, error.getRemediation()));
           }
-          for (String warning : areaResult.getWarnings()) {
-            result.warnings.add("Area '" + areaName + "': " + warning);
-          }
+        }
+        for (String warning : areaResult.getWarnings()) {
+          result.warnings.add("Area '" + areaName + "': " + warning);
         }
       }
       if (result.errors.isEmpty() && root.has("interAreaLinks") && root.get("interAreaLinks").isJsonArray()) {
-        result.warnings.addAll(result.model.applyInterAreaLinks(root.getAsJsonArray("interAreaLinks")));
+        for (String failure : result.model.applyInterAreaLinks(root.getAsJsonArray("interAreaLinks"))) {
+          result.errors.add(new SimulationResult.ErrorDetail("INLET_NOT_WIRED", failure, null,
+              "Check sourceArea, source, targetArea, targetUnit and targetInletIndex in interAreaLinks."));
+        }
       }
     } catch (Exception e) {
       result.errors.add(new SimulationResult.ErrorDetail("PROCESS_MODEL_PARSE_ERROR",
@@ -1482,7 +1484,7 @@ public class ProcessRunner {
           }
         }
         root.add("areas", normalizedAreas);
-        return GSON.toJson(root);
+        return root.toString();
       }
 
       if (root.has("fluid") && root.get("fluid").isJsonObject()) {
@@ -1527,7 +1529,7 @@ public class ProcessRunner {
         }
       }
 
-      return GSON.toJson(root);
+      return root.toString();
     } catch (Exception ignored) {
     }
     return json;
@@ -1749,21 +1751,46 @@ public class ProcessRunner {
   }
 
   /**
-   * Finds the first builder warning that reports an inlet reference which could not be wired.
+   * Finds the first builder warning that means the flowsheet that ran is not the flowsheet that was requested.
+   *
+   * <p>
+   * The builder downgrades unit-creation, wiring and property problems to warnings so a partial flowsheet can still be
+   * inspected. For the tool these are failed runs: an unknown equipment type is dropped, an unwired unit never receives
+   * its feed, and a property that was not applied leaves a default such as zero pipe length.
+   * </p>
    *
    * @param result simulation result whose warnings are inspected
-   * @return the unresolved-inlet warning text, or null when every inlet was wired
+   * @return the blocking diagnostic, or null if the build succeeded or already has a primary error
    */
-  private static String firstUnresolvedInletWarning(SimulationResult result) {
-    if (result == null || result.getWarnings() == null) {
+  private static SimulationResult.ErrorDetail firstBlockingBuildWarning(SimulationResult result) {
+    if (result.isError()) {
       return null;
     }
+    SimulationResult.ErrorDetail executionFailure = null;
     for (String warning : result.getWarnings()) {
-      if (warning != null && warning.startsWith("Unresolved inlet")) {
-        return warning;
+      if (warning.startsWith("Unresolved inlet")) {
+        return new SimulationResult.ErrorDetail("UNRESOLVED_INLET",
+            "Process ran with disconnected equipment: " + warning, null,
+            "Use a defined unit name or unit.port reference. Call validateInput to list unresolved inlets.");
+      }
+      if (warning.startsWith("[UNIT_ERROR]")) {
+        return new SimulationResult.ErrorDetail("UNIT_NOT_CREATED", warning, null,
+            "Use an equipment type from getSchema(run_process, input). For well networks use WellNetworkJsonSolver.solve.");
+      }
+      if (warning.startsWith("Cannot set inlet stream on") || warning.startsWith("Error wiring inlet")) {
+        return new SimulationResult.ErrorDetail("INLET_NOT_WIRED", warning, null,
+            "Check the inlet reference and use an equipment type that accepts a process inlet stream.");
+      }
+      if (warning.startsWith("Property '") || warning.startsWith("Error setting '")) {
+        return new SimulationResult.ErrorDetail("PROPERTY_NOT_APPLIED", warning, null,
+            "Check the property and setter with inspectApi. Supply the documented value and unit.");
+      }
+      if (executionFailure == null && warning.startsWith("process.run() threw")) {
+        executionFailure = new SimulationResult.ErrorDetail("PROCESS_EXECUTION_FAILED", warning, null,
+            "Check the equipment specifications and retry the run.");
       }
     }
-    return null;
+    return executionFailure;
   }
 
   /**
