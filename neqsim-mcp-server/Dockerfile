@@ -17,6 +17,8 @@ LABEL org.opencontainers.image.source="https://github.com/equinor/neqsim"
 LABEL org.opencontainers.image.description="NeqSim MCP Server — rigorous thermodynamics for LLMs"
 LABEL org.opencontainers.image.licenses="Apache-2.0"
 
+RUN apk add --no-cache python3
+
 WORKDIR /app
 
 COPY target/neqsim-mcp-server-*-runner.jar /app/server.jar

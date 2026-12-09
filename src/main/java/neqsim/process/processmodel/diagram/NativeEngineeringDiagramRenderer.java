@@ -22,6 +22,7 @@ import neqsim.process.engineering.model.EngineeringDiagramConventionRegister.Sym
 import neqsim.process.engineering.model.EngineeringDiagramConventionRegister.SymbolShape;
 import neqsim.process.engineering.model.EngineeringDiagramDesignationRegister;
 import neqsim.process.engineering.model.EngineeringDiagramDocumentSet;
+import neqsim.process.engineering.model.EngineeringDiagramDocumentSet.ContentProfile;
 import neqsim.process.engineering.model.EngineeringDiagramDocumentSet.Drawing;
 import neqsim.process.engineering.model.EngineeringDiagramDocumentSet.OffPageConnector;
 import neqsim.process.engineering.model.EngineeringDiagramDocumentSet.SemanticObject;
@@ -505,6 +506,8 @@ public final class NativeEngineeringDiagramRenderer {
   private Page buildPage(Drawing drawing, Sheet sheet, Map<String, SemanticObject> objects,
       List<Diagnostic> diagnostics) {
     Page page = new Page(sheet.getId(), format.getWidthMillimetres(), format.getHeightMillimetres());
+    page.svgSourceGroups = professionalPidLayout || drawing.getContentProfile() == ContentProfile.BFD
+        || drawing.getContentProfile() == ContentProfile.PFD;
     double contentRight = page.width - CONTENT_LEFT;
     double contentBottom = page.height - TITLE_BLOCK_HEIGHT - 7.0;
     page.commands
@@ -1345,7 +1348,7 @@ public final class NativeEngineeringDiagramRenderer {
    * @param value actual source identity
    */
   private void annotateSvgGroup(Page page, int firstCommand, String attribute, String value) {
-    if (!professionalPidLayout) {
+    if (!page.svgSourceGroups) {
       return;
     }
     for (int index = firstCommand; index < page.commands.size(); index++) {
@@ -2348,6 +2351,7 @@ public final class NativeEngineeringDiagramRenderer {
     final double height;
     final List<Command> commands = new ArrayList<Command>();
     final List<RouteView> routes = new ArrayList<RouteView>();
+    boolean svgSourceGroups;
 
     Page(String sheetId, double width, double height) {
       this.sheetId = sheetId;

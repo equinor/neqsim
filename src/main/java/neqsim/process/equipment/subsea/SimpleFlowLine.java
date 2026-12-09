@@ -4,6 +4,7 @@ import java.util.UUID;
 import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.pipeline.AdiabaticTwoPhasePipe;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.process.mechanicaldesign.pipeline.PipelineMechanicalDesign;
 import neqsim.thermo.system.SystemInterface;
 
 /**
@@ -40,6 +41,21 @@ public class SimpleFlowLine extends TwoPortEquipment {
    */
   public AdiabaticTwoPhasePipe getPipeline() {
     return pipeline;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    if (pipeline.getMechanicalDesign() == null) {
+      pipeline.initMechanicalDesign();
+    }
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public PipelineMechanicalDesign getMechanicalDesign() {
+    initMechanicalDesign();
+    return pipeline.getMechanicalDesign();
   }
 
   /** {@inheritDoc} */

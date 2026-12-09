@@ -1,7 +1,7 @@
 ---
 name: neqsim-pipeline-and-terminal-networks
 description: "Guides agents through NeqSim pipeline and terminal networks. USE WHEN: users ask to solve a looped gathering/export network, optimize well and choke settings, apply nominations or quality limits, track gas linepack or transient composition, blend crude, or schedule terminal tanks and cargoes. Anchors: LoopedPipeNetwork, NetworkOptimizer, TransientGasNetwork, TransientCompositionalPipeNetwork, NetworkQualityProfile, OilNetworkSchedule."
-last_verified: "2026-12-04"
+last_verified: "2026-12-09"
 ---
 
 # Pipeline and Terminal Networks
@@ -193,7 +193,11 @@ calculation. Finite forward results from a failed pressure-target speed search a
 accepted operating points; rejected results must invalidate power and clear stored thermal state.
 For fixed-suction single-liquid export trains, solve with Newton and preserve both
 the pump-side discharge pressure and the check-valve differential for shut-out
-branches. Include hydrostatic head at zero flow. Use actual m3/h and liquid
+branches. When a pressure tap lies between a pump and a downstream check valve,
+model the discharge pipe and call `setCheckValve(true)` on its terminating Kv valve.
+For a liquid transmitter use `getNodeStaticPressure(node, edge)` in the instrument's
+bore. The one-argument overload selects the unique incoming edge.
+Include hydrostatic head at zero flow. Use actual m3/h and liquid
 specific gravity for choke Kv comparisons. The [oil network guide](../../../docs/process/oil_network_operations.md)
 covers pump run modes, liquid choke tables and Darcy fitting inputs.
 For curve-backed pump edges, require the registered model and enabled chart on every

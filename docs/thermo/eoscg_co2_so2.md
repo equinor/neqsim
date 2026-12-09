@@ -4,14 +4,8 @@ description: "Executable CO2/SO2 TP-flash example with pressure closure, phase c
 ---
 
 
-This example uses 95 mol% CO2 and 5 mol% SO2 at 298.15 K and 50 bara. It requires
-the initialization-order repair for [issue #3702](https://github.com/equinor/neqsim/issues/3702).
-Earlier implementations formed binary reducing factors before loading the critical
-properties of SO2 and the other added EOS-CG components. The resulting infinite
-volume factor caused both density-root attempts to fail, including at 350 K and
-10 bara. The repair loads all critical properties before forming those factors.
-The interaction coefficients, density solver, and rejection of nonconverged
-ideal-gas fallback results are unchanged.
+This example uses 95 mol% CO2 and 5 mol% SO2 at 298.15 K and 50 bara to show how
+to check pressure closure and component conservation in a two-phase EOS-CG flash.
 
 ## Executable mixture flash
 
@@ -70,8 +64,8 @@ compiles, and executes this exact Markdown program with assertions enabled.
 
 ## Numerical validation boundary
 
-The following are calculated results from NeqSim 3.20.0 with the #3702 repair,
-rounded for display. Pressure is absolute; beta is the molar phase fraction.
+The following are calculated results from NeqSim 3.20.0, rounded for display.
+Pressure is absolute; beta is the molar phase fraction.
 
 | Temperature (K) | Pressure (bara) | Phase | Beta | CO2 mole fraction | Density (kg/m3) |
 | ---: | ---: | --- | ---: | ---: | ---: |

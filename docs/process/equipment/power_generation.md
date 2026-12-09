@@ -1059,3 +1059,40 @@ print(gt.getSizingReport())
 - [Sustainability](../sustainability/) - Emissions tracking
 - [Gas Turbine 20-Year Right-Sizing and Retrofit Notebook](https://nbviewer.org/github/equinor/neqsim/blob/master/examples/notebooks/gas_turbine_rightsizing_20yr.ipynb) - End-to-end late-life study using `GasTurbineUnit`, `TurbineDispatchOptimizer`, `LateLifeRetrofitStudy`, and reservoir-driven demand
 - [Gas Turbine & Compressor Driver Coupling Notebook](https://nbviewer.org/github/equinor/neqsim/blob/master/examples/notebooks/gas_turbine_compressor_driver.ipynb) - Focused intro to `GasTurbine`, `GasTurbineUnit`, and `GasTurbineDriver` with ambient derating
+
+## Preliminary power-equipment sizing
+
+`getMechanicalDesign().calcDesign()` calculates the following equipment sizes. Call
+`setMaxDesignPower(kW)` on the same design object to specify a target. Without a
+target, a positive operating duty or installed rating supplies the basis. For
+solar, turbine, wind farm and battery models, `setDesign()` also applies the
+calculated area, unit count or storage capacity to the process unit. The unit
+keeps the design basis across calls. Functional dimensions and their units are
+in `getMechanicalDesign().toJson()`.
+
+| Equipment | Inputs | Result and applicability |
+| --- | --- | --- |
+| SolarPanel | Design irradiance in W/m² and DC conversion efficiency | Active area = DC power / (irradiance × efficiency). At 800 W/m² and 20%, 80 kW needs 500 m². Array spacing and access need a site layout. |
+| WindTurbine | Wind speed in m/s, air density in kg/m³ and power coefficient | Swept area = power / (½ × density × wind speed³ × coefficient), rotor diameter = √(4 × area / π). The model checks the ideal rotor limit on the coefficient. Blade, tower and foundation loads need a separate structural design. |
+| WindFarm | Target installed capacity and rated power per turbine | Minimum whole turbine count, rounded up. This nameplate criterion precedes wake, availability and wind-resource calculations. |
+| BatteryStorage | Delivered discharge power, discharge efficiency, duration and usable state-of-charge window | Required installed energy in Wh = bus power in W × hours / (discharge efficiency × usable fraction). A 500 W load for 2 h at 80% discharge efficiency and a 50% usable window needs 2,500 Wh. Set the window and duration with `setDischargeService(hours, fraction)`. Charging duty, degradation and reserve require separate case assumptions. |
+| FuelCell and CO2Electrolyzer | Loaded cell voltage in V and current density from a matched vendor operating point in A/m² | Total active electrode area in m² = stack DC power / (cell voltage × current density). Call `setElectrodeCurrentDensity` on the design. For a fuel cell also supply `setFuelCellVoltage`. The CO₂ unit uses the cell voltage on the process equipment. |
+| GasTurbine | Rated shaft power, otherwise operating power or fuel flow | The normal mechanical design method returns gas turbine package dimensions and weight. Its retained turbine-specific view is available through `getTurbineMechanicalDesign()`; a fuel stream is required to include waste heat recovery. |
+| GasTurbineUnit with vendor specification | Required shaft power in W, site ambient temperature in K and standby count | `selectInstalledUnitCount` counts identical machines based on available shaft power at site temperature and pressure, with degradation, installation pressure losses and exhaust temperature limits. Check minimum stable operating load separately for actual duty and dispatch. |
+| EnergyConverter and its generator, inverter, transformer, gearbox and prime-mover subclasses | Peak useful power in W, output design factor, offered input real-power ratings in W | `selectInputPowerRatingW` finds the smallest qualifying rating using the unit’s inverse efficiency model and idle loss. For a transformer’s apparent-power rating, use `sizeForLoad(peakSecondaryW, powerFactor, primaryVoltageV)`. That method returns the existing transformer component design with standard kVA selection, losses, preliminary mass and cost. |
+| ElectricMotor | Design shaft power in kW or attached drive nameplate, otherwise calculated operating shaft power | The unit's mechanical design returns the established motor calculation, including envelope, motor dry mass and foundation load. Installation parameters are available through `getMotorDesign()`. |
+| SubseaPowerCable | Candidate conductor sections in mm², design current margin and permitted voltage drop in percent | `selectConductorArea` evaluates the installed cable type and selects the smallest passing section. Selection leaves operating model and calculation results intact. The route, seabed thermal resistance, AC charging and independent vendor cable rating need project verification. |
+
+For the hydrogen fuel cell, the solved DC power equals electrical efficiency
+times the LHV input of the hydrogen actually consumed. Oxygen supply limits
+that reaction to two moles of hydrogen per mole of oxygen. The hydrogen LHV
+is 241.826 kJ/mol at 298.15 K on the water-vapour basis.
+[NIST Chemistry WebBook, gas-phase water thermochemistry](https://webbook.nist.gov/cgi/cbook.cgi?ID=C7732185&Mask=1).
+
+The active-area and storage-capacity methods require vendor package dimensions,
+mass and price for an installed equipment estimate. `OffshoreEnergySystem`
+dispatches the physical component units as a system. Its installed design and
+cost scope belongs with the component equipment.
+
+The wind calculation uses the wind-power relationship described in the
+[US Department of Energy Small Wind Guidebook](https://www.energy.gov/cmei/systems/windexchange/small-wind-guidebook).

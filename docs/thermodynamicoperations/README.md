@@ -126,17 +126,6 @@ place: after an exception, restore a saved inlet or reinitialize before retrying
 These semantics concern the standard EOS PS methods above; specialized GERG2008,
 Leachman and Vega PS methods have their own implementations.
 
-Regression coverage is in `PSFlashEntropyClosureTest`: fresh and continuation
-starts for CO2/nitrogen and CO2/hydrogen, pure-CO2 phase entry, independent cold
-TP-root comparisons, component inventory and phase checks, entropy units and
-system amounts, and explicit failure behavior.
-`PSFlashTraceLiquidTest` adds the issue #4828 PR78 heavy-end reproducer, an
-independent TP-only root, the complete 216-point compression and amount sweep,
-and a gas-only control. It checks the tighter iteration tolerance, independent
-cold-TP agreement, pressure, phase fractions and component conservation.
-Deterministic evaluation-count checks also guard smooth trace-liquid and CO2
-cold recovery and confirm that ordinary gas compression does not enter it.
-
 ## Fixed-temperature entropy and fixed-pressure enthalpy
 
 The standard `TSflash(S)` takes total entropy in J/K. The unit-qualified

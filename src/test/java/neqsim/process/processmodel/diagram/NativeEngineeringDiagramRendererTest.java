@@ -38,6 +38,27 @@ import neqsim.process.processmodel.ProcessSystem;
 import org.junit.jupiter.api.Test;
 
 class NativeEngineeringDiagramRendererTest {
+  /**
+   * Preserves canonical primitive identities and exposes flow-diagram groups for both non-PID profiles.
+   */
+  @Test
+  void exposesNativeFlowDiagramStructureForDeterministicLayoutReview() {
+    for (ContentProfile profile : Arrays.asList(ContentProfile.BFD, ContentProfile.PFD)) {
+      String title = "Native " + profile.name() + " structure";
+      EngineeringDiagramDocumentSet documents = EngineeringDiagramDocumentSet.fromGraph(fixedPortRoutingGraph(),
+          profile.name() + "-NATIVE-STRUCTURE", title, profile);
+      NativeEngineeringDiagramRenderer.Result result = new NativeEngineeringDiagramRenderer(documents,
+          NativeEngineeringDiagramRenderer.RoutingMode.FIXED_PORT_ORTHOGONAL).render();
+      String svg = result.getSvgBySheetId().values().iterator().next();
+
+      assertTrue(svg.contains("<title>" + title));
+      assertTrue(svg.contains("<g data-tag="));
+      assertTrue(svg.contains("<g data-stream=\"connection:parallel-1\""));
+      assertTrue(svg.contains("data-semantic-id=\"equipment:a\""));
+      assertTrue(svg.contains("data-semantic-id=\"connection:parallel-1\""));
+    }
+  }
+
   @Test
   void fixedPortPdfKeepsTheDeclaredPaperFontSize() {
     EngineeringDiagramDocumentSet documents = EngineeringDiagramDocumentSet.fromGraph(fixedPortRoutingGraph(),

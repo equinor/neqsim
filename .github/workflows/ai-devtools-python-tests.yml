@@ -165,15 +165,15 @@ jobs:
             devtools/tests/reporting/test_report_template.py \
             devtools/tests/reporting/test_report_heading_numbering.py \
             devtools/tests/reporting/test_generate_work_record.py \
-            devtools/tests/test_generate_sources_md.py \
-            devtools/tests/test_evidence_sources.py \
+            devtools/tests/task_workflow/test_generate_sources_md.py \
+            devtools/tests/task_workflow/test_evidence_sources.py \
             devtools/tests/test_collect_electrolyte_evidence.py \
             devtools/tests/test_summarize_huron_vidal_clone.py \
             devtools/tests/test_benchmark_huron_vidal_columns.py \
-            devtools/tests/test_task_corpus.py \
-            devtools/tests/test_new_task.py \
-            devtools/tests/test_file_neqsim_issue.py \
-            devtools/tests/test_task_publication_schedule.py \
+            devtools/tests/task_workflow/test_task_corpus.py \
+            devtools/tests/task_workflow/test_new_task.py \
+            devtools/tests/task_workflow/test_file_neqsim_issue.py \
+            devtools/tests/task_workflow/test_task_publication_schedule.py \
             devtools/tests/test_neqsim_continuous.py \
             devtools/tests/test_neqsim_production.py \
             devtools/tests/test_map_driver_lifecycle_link.py \
@@ -307,9 +307,9 @@ jobs:
             devtools/tests/discovery/test_agent_search.py \
             devtools/tests/discovery/test_skill_search.py \
             devtools/tests/test_process_scale_skill.py \
-            devtools/tests/test_new_task.py \
+            devtools/tests/task_workflow/test_new_task.py \
             devtools/tests/test_neqsim_doctor.py \
-            devtools/tests/test_generate_sources_md.py
+            devtools/tests/task_workflow/test_generate_sources_md.py
 
       - name: Verify P&ID quality evidence guards on the minimum supported Python
         run: uv run --project devtools --locked --group test python -m pytest -q devtools/tests/test_pid_quality_review.py
@@ -379,13 +379,13 @@ jobs:
         run: uv sync --project devtools --locked --group test
 
       - name: Test setup profiles and task roots
-        run: uv run --project devtools --locked --group test python -m pytest -q -m ci devtools/tests/test_setup_profiles.py devtools/tests/test_new_task.py devtools/tests/test_task_corpus.py
+        run: uv run --project devtools --locked --group test python -m pytest -q -m ci devtools/tests/test_setup_profiles.py devtools/tests/task_workflow/test_new_task.py devtools/tests/task_workflow/test_task_corpus.py
 
       - name: Test Windows plugin staging and installer cleanup
         run: uv run --project devtools --locked --group test python -m pytest -q -m ci devtools/tests/test_build_agent_plugin.py -k "windows_staging or windows_core_staging or windows_project_package_discovery or windows_core_toolkit_target"
 
       - name: Test setup profiles on minimum supported Python (Windows)
-        run: uv run --python 3.11 --project devtools --locked --group test python -m pytest -q -m ci devtools/tests/test_setup_profiles.py devtools/tests/test_new_task.py devtools/tests/test_task_corpus.py
+        run: uv run --python 3.11 --project devtools --locked --group test python -m pytest -q -m ci devtools/tests/test_setup_profiles.py devtools/tests/task_workflow/test_new_task.py devtools/tests/task_workflow/test_task_corpus.py
 
       - name: Test setup profiles with Python 3.12 (Windows)
-        run: uv run --python 3.12 --project devtools --locked --group test python -m pytest -q -m ci devtools/tests/test_setup_profiles.py devtools/tests/test_new_task.py devtools/tests/test_task_corpus.py
+        run: uv run --python 3.12 --project devtools --locked --group test python -m pytest -q -m ci devtools/tests/test_setup_profiles.py devtools/tests/task_workflow/test_new_task.py devtools/tests/task_workflow/test_task_corpus.py

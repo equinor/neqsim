@@ -477,11 +477,8 @@ The EOS-CG-2021 publication defines a 16-component CCS model: CO₂, water, N₂
 
 Recent updates refreshed the EOS-CG component tables with the EOS-CG-2021 gas constant, MDEA pure-fluid parameters, and binary reducing parameters, improving consistency with the current CCS-mixture model.
 
-The [CO2/SO2 mixture example and numerical validation boundary](eoscg_co2_so2)
-document the initialization-order repair for issue #3702. With that repair, the
-95 mol% CO2 / 5 mol% SO2 flash at 298.15 K and 50 bara converges to gas and liquid;
-the earlier density-root limitation applies to versions without this repair.
-The linked example checks each phase's pressure and the component inventories.
+The [CO2/SO2 mixture example](eoscg_co2_so2) shows how to check phase pressure
+and component inventories in a two-phase flash.
 
 For a requested liquid density, EOS-CG uses the same Chebyshev refinement as
 GERG-2008, with pressure and slope evaluated by the EOS-CG kernel. A positive-
@@ -507,10 +504,6 @@ To use EOS-CG in NeqSim, use the `SystemEOSCGEos` class. This introductory examp
 uses pure CO2 gas at 298.15 K and 10 bara, also covered by the repository's CO2
 density regression. Mixture flashes require separate convergence and accuracy
 validation for the intended composition and operating range.
-
-The previously shown 95 mol% CO2 / 5 mol% SO2 flash at 298.15 K and 50 bara
-fails density-root convergence in the current implementation. The reproducible
-limitation is tracked in [issue #3702](https://github.com/equinor/neqsim/issues/3702).
 
 ```java
 import org.apache.logging.log4j.LogManager;

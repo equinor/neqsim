@@ -21,11 +21,15 @@ import org.apache.logging.log4j.Logger;
 import neqsim.process.costestimation.CostEstimationCalculator;
 import neqsim.process.costestimation.EstimateClass;
 import neqsim.process.costestimation.UnitCostEstimateBaseClass;
+import neqsim.process.costestimation.absorber.AbsorberCostEstimate;
 import neqsim.process.costestimation.column.ColumnCostEstimate;
 import neqsim.process.costestimation.compressor.CompressorCostEstimate;
 import neqsim.process.costestimation.equipmentlist.EquipmentListItem.Category;
 import neqsim.process.costestimation.expander.ExpanderCostEstimate;
 import neqsim.process.equipment.ProcessEquipmentInterface;
+import neqsim.process.equipment.absorber.SimpleAbsorber;
+import neqsim.process.equipment.absorber.SimpleAmineRegenerator;
+import neqsim.process.equipment.distillation.RateBasedPackedColumn;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.compressor.CompressorDriver;
 import neqsim.process.equipment.compressor.DriverType;
@@ -38,6 +42,9 @@ import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.tank.Tank;
 import neqsim.process.mechanicaldesign.MechanicalDesign;
+import neqsim.process.mechanicaldesign.PartialEquipmentDesign;
+import neqsim.process.mechanicaldesign.VendorModuleMechanicalDesign;
+import neqsim.process.mechanicaldesign.absorber.AbsorberMechanicalDesign;
 import neqsim.process.mechanicaldesign.expander.ExpanderMechanicalDesign;
 import neqsim.process.mechanicaldesign.distillation.DistillationColumnMechanicalDesign;
 import neqsim.process.mechanicaldesign.heatexchanger.HeatExchangerMechanicalDesign;
@@ -85,6 +92,9 @@ import neqsim.thermo.system.SystemInterface;
  * @version 1.0
  */
 public class EquipmentList {
+  /** Physical column definitions keyed by model stage name; one shell for all member stages. */
+  private final Map<String, PackedColumnSpecification> packedColumns = new LinkedHashMap<String, PackedColumnSpecification>();
+
   /** Logger. */
   private static final Logger logger = LogManager.getLogger(EquipmentList.class);
 
@@ -192,6 +202,9 @@ public class EquipmentList {
 
   /** Unit operations not listed, with the reason. */
   private final List<String> notListed = new ArrayList<String>();
+
+  /** Explicit estimating exclusions by model unit name, with their engineering reasons. */
+  private final Map<String, String> excludedForEstimate = new LinkedHashMap<String, String>();
 
   /** Warnings from the generation. */
   private final List<String> warnings = new ArrayList<String>();
@@ -376,6 +389,83 @@ public class EquipmentList {
   }
 
   /**
+   * Excludes a model block from the equipment estimate and records the scope decision in the basis.
+   *
+   * @param unitName exact model unit name
+   * @param reason estimating scope or physical equipment represented elsewhere
+   * @return this list
+   */
+  public EquipmentList excludeModelUnit(String unitName, String reason) {
+    if (unitName == null || unitName.trim().isEmpty() || reason == null || reason.trim().isEmpty()) {
+      throw new IllegalArgumentException("Provide the model unit name and a nonempty reason for exclusion");
+    }
+    if (packedColumns.containsKey(unitName)) {
+      throw new IllegalArgumentException(
+          "Stage is already included in physical column " + packedColumns.get(unitName).tag);
+    }
+    excludedForEstimate.put(unitName, reason);
+    generated = false;
+    return this;
+  }
+
+  /**
+   * Replaces the specified equilibrium-stage vessels by one hydraulically rated, mechanically sized packed column.
+   *
+   * @param column physical tower boundary and declared design basis
+   * @return this list
+   */
+  public EquipmentList addPackedColumn(PackedColumnSpecification column) {
+    if (column == null || tagOverrides.containsKey(column.name) || tagOverrides.containsValue(column.tag)) {
+      throw new IllegalArgumentException("Each packed column requires a unique name and project tag");
+    }
+    resolveStages(column);
+    for (String stage : column.stages) {
+      if (packedColumns.containsKey(stage) || excludedForEstimate.containsKey(stage)
+          || tagOverrides.containsKey(stage)) {
+        throw new IllegalArgumentException("Stage already assigned, excluded or tagged separately: " + stage);
+      }
+    }
+    for (String stage : column.stages) {
+      packedColumns.put(stage, column);
+    }
+    return setTag(column.name, column.tag);
+  }
+
+  /**
+   * Resolves the current operating model, requiring distinct two-phase equilibrium vessels in one process area.
+   *
+   * @param column physical tower and ordered names
+   * @return stages from gas inlet to gas outlet
+   */
+  private List<Separator> resolveStages(PackedColumnSpecification column) {
+    List<Separator> stages = new ArrayList<Separator>();
+    ProcessSystem area = null;
+    for (String stage : column.stages) {
+      Separator found = null;
+      for (ProcessSystem system : systems) {
+        for (ProcessEquipmentInterface unit : system.getUnitOperations()) {
+          if (unit.getName().equals(column.name)) {
+            throw new IllegalArgumentException("Physical column name already exists in the model: " + column.name);
+          }
+          if (stage.equals(unit.getName())) {
+            if (found != null || unit.getClass() != Separator.class || (area != null && system != area)) {
+              throw new IllegalArgumentException(
+                  "Stage must identify a unique two-phase Separator in one area: " + stage);
+            }
+            found = (Separator) unit;
+            area = system;
+          }
+        }
+      }
+      if (found == null) {
+        throw new IllegalArgumentException("Unknown packed column stage: " + stage);
+      }
+      stages.add(found);
+    }
+    return stages;
+  }
+
+  /**
    * Sets a project tag for a unit operation, replacing the generated tag.
    *
    * @param unitName unit name in the model
@@ -383,6 +473,14 @@ public class EquipmentList {
    * @return this list
    */
   public EquipmentList setTag(String unitName, String tag) {
+    if (packedColumns.containsKey(unitName)) {
+      throw new IllegalArgumentException("A grouped equilibrium stage cannot also receive its own equipment tag");
+    }
+    for (PackedColumnSpecification tower : packedColumns.values()) {
+      if (tower.name.equals(unitName) != tower.tag.equals(tag)) {
+        throw new IllegalArgumentException("Packed column name and tag are already paired: " + tower.tag);
+      }
+    }
     tagOverrides.put(unitName, tag);
     generated = false;
     return this;
@@ -732,6 +830,13 @@ public class EquipmentList {
    * @return equipment items, ordered by area and category
    */
   public List<EquipmentListItem> generate() {
+    generated = false;
+    Map<PackedColumnSpecification, List<Separator>> resolved = new LinkedHashMap<PackedColumnSpecification, List<Separator>>();
+    for (PackedColumnSpecification tower : packedColumns.values()) {
+      if (!resolved.containsKey(tower)) {
+        resolved.put(tower, resolveStages(tower));
+      }
+    }
     items.clear();
     valves.clear();
     notListed.clear();
@@ -746,34 +851,61 @@ public class EquipmentList {
         if (unit == null || unit instanceof StreamInterface) {
           continue;
         }
-        Category category = classify(unit);
+        if (excludedForEstimate.containsKey(unit.getName())) {
+          notListed.add(area + ": " + unit.getName() + " - " + excludedForEstimate.get(unit.getName()));
+          continue;
+        }
+        PackedColumnSpecification tower = packedColumns.get(unit.getName());
+        if (tower != null) {
+          notListed.add(area + ": " + unit.getName() + " - equilibrium stage of " + tower.tag);
+          if (!tower.stages.get(0).equals(unit.getName())) {
+            continue;
+          }
+        }
+        MechanicalDesign scoped = tower == null ? scopedPackageDesign(unit) : null;
+        Category category = scoped != null ? Category.PACKAGE : tower == null ? classify(unit) : Category.COLUMN;
         if (category == Category.EXCLUDED) {
           notListed.add(area + ": " + unit.getName() + " (" + unit.getClass().getSimpleName() + ")");
           continue;
         }
-        if (nonEquipmentNamePattern != null && unit.getName() != null
+        if (tower == null && nonEquipmentNamePattern != null && unit.getName() != null
             && nonEquipmentNamePattern.matcher(unit.getName()).find()) {
           notListed.add(area + ": " + unit.getName() + " (" + unit.getClass().getSimpleName()
               + ", model calculation block by name)");
           continue;
         }
         EquipmentListItem item = new EquipmentListItem();
-        item.name = unit.getName();
+        item.name = tower == null ? unit.getName() : tower.name;
         item.area = area;
         item.areaNumber = number;
         item.category = category;
-        item.neqsimClass = unit.getClass().getSimpleName();
-        item.service = serviceOverrides.containsKey(unit.getName()) ? serviceOverrides.get(unit.getName())
-            : capitalize(unit.getName());
+        item.neqsimClass = tower == null ? unit.getClass().getSimpleName() : "Packed absorber (equilibrium stages)";
+        item.service = serviceOverrides.containsKey(item.name) ? serviceOverrides.get(item.name)
+            : capitalize(item.name);
         try {
-          describe(unit, item);
+          if (scoped != null) {
+            describeScopedPackage(unit, scoped, item);
+          } else if (tower == null) {
+            describe(unit, item);
+          } else {
+            describePackedColumn(tower, resolved.get(tower), item);
+          }
         } catch (RuntimeException ex) {
           logger.warn("Equipment list: could not describe " + unit.getName(), ex);
           item.holds.add("Data incomplete: " + ex.getMessage());
           warnings.add(unit.getName() + ": " + ex.getMessage());
         }
         item.dataStatus = item.holds.isEmpty() ? "Sized" : "Sized - holds";
-        item.typeCode = typeCodeOf(item, unit.getClass().getSimpleName());
+        if ((tower != null || "Column, packed absorber".equals(item.equipmentType)) && !(item.innerDiameterMm > 0
+            && item.lengthMm > 0 && item.dryWeightTonnes > 0 && item.purchasedCostEach > 0)) {
+          item.dataStatus = "Incomplete packed tower estimate";
+        }
+        if (scoped instanceof PartialEquipmentDesign) {
+          item.dataStatus = item.size.isEmpty() ? "Incomplete process sizing" : "Process sizing only";
+        } else if (scoped instanceof VendorModuleMechanicalDesign) {
+          item.dataStatus = item.dryWeightTonnes > 0 ? "Reference sized - price open" : "Incomplete reference sizing";
+        }
+        item.typeCode = typeCodeOf(item, item.neqsimClass);
         if (category == Category.VALVE) {
           valves.add(item);
         } else {
@@ -889,7 +1021,7 @@ public class EquipmentList {
     item.equipmentType = reboiler ? "Heat exchanger, kettle reboiler (column reboiler)"
         : "Heat exchanger, shell and tube (column overhead condenser)";
     item.designCode = "ASME VIII Div. 1 / TEMA R, type " + (reboiler ? "BKU" : "AES");
-    item.capacity = String.format(Locale.ROOT, "%.0f m2", item.areaM2);
+    item.capacity = String.format(Locale.ROOT, item.areaM2 < 10.0 ? "%.2f m2" : "%.0f m2", item.areaM2);
     item.size = item.capacity;
     item.keyData = String.format(Locale.ROOT, "duty %.0f kW; U %.0f W/m2K; MTD %.0f K (assumed)", dutyKw, basis[0],
         basis[1]);
@@ -913,7 +1045,7 @@ public class EquipmentList {
       // Turton shell-and-tube bare-module constants B1 = 1.63, B2 = 1.66
       item.bareModuleCostEach = calc.calcBareModuleCost(pec, fp, fm, 1.63, 1.66) * factor;
       item.costBasis = "NeqSim shell and tube correlation, " + costMaterial(item.material);
-      benchmark(item, pec, factor);
+      benchmark(item, pec, factor, 0.0);
       Double cal = calibration.get(item.category);
       if (cal != null && cal != 1.0) {
         item.purchasedCostEach *= cal;
@@ -1137,7 +1269,7 @@ public class EquipmentList {
         return Category.EXCLUDED;
       }
       if (n.equals("DistillationColumn") || n.contains("Absorber") || n.contains("Stripper")
-          || n.equals("SimpleTEGAbsorber")) {
+          || n.equals("RateBasedPackedColumn") || n.equals("SimpleAmineRegenerator")) {
         return Category.COLUMN;
       }
       if (n.equals("Hydrocyclone") || n.contains("Filter") || n.equals("Flare") || n.contains("Membrane")
@@ -1207,14 +1339,68 @@ public class EquipmentList {
   // ------------------------------------------------------------------------------------------ item data
 
   /**
-   * Fills an item from the simulation, the design rules, the mechanical design and the cost estimate.
+   * Identifies contracts carrying a limited equipment boundary or an explicit vendor package reference.
    *
-   * @param unit unit operation
-   * @param item item to fill
+   * @param unit model item
+   * @return special design or null for the ordinary equipment workflow
    */
-  private void describe(ProcessEquipmentInterface unit, EquipmentListItem item) {
+  private MechanicalDesign scopedPackageDesign(ProcessEquipmentInterface unit) {
+    try {
+      MechanicalDesign design = unit.getMechanicalDesign();
+      return design instanceof VendorModuleMechanicalDesign || design instanceof PartialEquipmentDesign ? design : null;
+    } catch (RuntimeException ex) {
+      logger.debug("Package scope unavailable for {}", unit.getName(), ex);
+      return null;
+    }
+  }
+
+  /**
+   * Retains the actual size basis for partial designs and reference-sized banks without inventing a package price.
+   *
+   * @param unit equipment operation
+   * @param design partial equipment result or explicit vendor reference
+   * @param item register row
+   */
+  private void describeScopedPackage(ProcessEquipmentInterface unit, MechanicalDesign design, EquipmentListItem item) {
     List<StreamInterface> inlets = safe(unit, true);
-    List<StreamInterface> outlets = safe(unit, false);
+    List<StreamInterface> streams = new ArrayList<StreamInterface>(inlets);
+    streams.addAll(safe(unit, false));
+    if (!streams.isEmpty()) {
+      describeConditions(item, streams, inlets);
+    }
+    item.equipmentType = splitCamel(item.neqsimClass);
+    item.costBasis = "Vendor quote";
+    if (design instanceof PartialEquipmentDesign) {
+      PartialEquipmentDesign partial = (PartialEquipmentDesign) design;
+      item.designCode = "Process sizing";
+      item.holds.add(partial.getScopeDescription());
+      design.calcDesign();
+      item.size = partial.getSizeDescription();
+      return;
+    }
+    VendorModuleMechanicalDesign modules = (VendorModuleMechanicalDesign) design;
+    item.designCode = "Project package reference";
+    item.holds.add("Complete package price requires a project quote");
+    item.remarks.add("Package reference: " + modules.getRatingReference());
+    modules.calcDesign();
+    item.size = modules.getSizeDescription();
+    item.operating = modules.getDutyPackages();
+    item.installed = modules.getInstalledPackages();
+    item.dryWeightTonnes = modules.getPackageDryMassKg() / 1000.0;
+    item.sparing = String.format(Locale.ROOT, "%d duty + %d standby", item.operating, item.installed - item.operating);
+    item.keyData = String.format(Locale.ROOT, "Installed bank %.3f t dry; reported row weight per package",
+        modules.getWeightTotal() / 1000.0);
+  }
+
+  /**
+   * Sets the operating envelope, design conditions and materials on an equipment item.
+   *
+   * @param item physical equipment item
+   * @param all streams defining the pressure and temperature envelope
+   * @param inlets streams across one boundary used for the total mass throughput
+   * @return whether solved process conditions exist
+   */
+  private boolean describeConditions(EquipmentListItem item, List<StreamInterface> all, List<StreamInterface> inlets) {
     double pMax = 0;
     double pMin = Double.MAX_VALUE;
     double tMax = -Double.MAX_VALUE;
@@ -1225,8 +1411,6 @@ public class EquipmentList {
     boolean water = false;
     double pCo2 = 0;
     double pH2s = 0;
-    List<StreamInterface> all = new ArrayList<StreamInterface>(inlets);
-    all.addAll(outlets);
     for (StreamInterface s : all) {
       double p = s.getPressure("bara");
       double t = s.getTemperature("C");
@@ -1256,7 +1440,7 @@ public class EquipmentList {
     }
     if (pMax <= 0) {
       item.holds.add("No process conditions (unit not solved)");
-      return;
+      return false;
     }
     item.massFlowKgPerHour = flow;
     item.operatingPressureBarg = pMax - ATM;
@@ -1289,6 +1473,64 @@ public class EquipmentList {
     }
     item.insulation = tMax >= 60 ? "PP" : tMin < 0 ? "CC" : "";
 
+    return true;
+  }
+
+  /**
+   * Sizes an explicitly grouped tower from the hydraulic load at every declared stage.
+   *
+   * @param tower physical scope and assumed internals
+   * @param stages resolved stages in bottom-to-top order
+   * @param item packed column item
+   */
+  private void describePackedColumn(PackedColumnSpecification tower, List<Separator> stages, EquipmentListItem item) {
+    List<StreamInterface> streams = new ArrayList<StreamInterface>();
+    for (Separator stage : stages) {
+      streams.addAll(safe(stage, true));
+      streams.addAll(safe(stage, false));
+    }
+    List<StreamInterface> products = new ArrayList<StreamInterface>();
+    products.add(stages.get(0).getLiquidOutStream());
+    products.add(stages.get(stages.size() - 1).getGasOutStream());
+    if (!describeConditions(item, streams, products)) {
+      return;
+    }
+    AbsorberMechanicalDesign design = AbsorberMechanicalDesign.forEquilibriumStages(stages);
+    design.configurePacking(tower.packingPreset, tower.hetpM, tower.designFloodFraction, tower.endAllowanceM);
+    design.setDesignFlowFactor(tower.designFlowFactor);
+    design.setMinimumDesignPressureBarg(item.designPressureBarg);
+    design.setCorrosionAllowance(item.corrosionAllowanceMm);
+    design.setShellMaterialBasis(allowableStressMpa, jointEfficiency);
+    design.calcDesign();
+    item.packedColumnDesign.put("stagesBottomToTop", tower.stages);
+    item.packedColumnDesign.put("hetp_m", tower.hetpM);
+    item.packedColumnDesign.put("targetFloodFraction", tower.designFloodFraction);
+    item.packedColumnDesign.put("endAllowance_m", tower.endAllowanceM);
+    item.packedColumnDesign.put("designFlowFactor", tower.designFlowFactor);
+    item.remarks.add("Equilibrium stages, bottom to top: " + join(tower.stages, ", "));
+    item.remarks.add(String.format(Locale.ROOT,
+        "Design basis: HETP %.3f m/stage; %.1f%% flood; %.2f m combined end " + "allowance; flow factor %.3f.",
+        tower.hetpM, tower.designFloodFraction * 100, tower.endAllowanceM, tower.designFlowFactor));
+    packedColumn(design, item);
+    finalizeEstimate(design, item);
+  }
+
+  /**
+   * Fills an item from the simulation, the design rules, the mechanical design and the cost estimate.
+   *
+   * @param unit unit operation
+   * @param item item to fill
+   */
+  private void describe(ProcessEquipmentInterface unit, EquipmentListItem item) {
+    List<StreamInterface> inlets = safe(unit, true);
+    List<StreamInterface> outlets = safe(unit, false);
+    List<StreamInterface> all = new ArrayList<StreamInterface>(inlets);
+    all.addAll(outlets);
+    if (!describeConditions(item, all, inlets)) {
+      return;
+    }
+    double pMax = item.operatingPressureBarg + ATM;
+    double tMax = item.operatingTemperatureMaxC;
     MechanicalDesign design = null;
     Separator separator = unit instanceof Separator ? (Separator) unit : null;
     double modelledDiameter = separator == null ? Double.NaN : separator.getInternalDiameter();
@@ -1314,6 +1556,12 @@ public class EquipmentList {
         }
         if (designFlowFactor > 1.0 && design instanceof SeparatorMechanicalDesign) {
           ((SeparatorMechanicalDesign) design).setVolumeSafetyFactor(designFlowFactor);
+        }
+        if (design instanceof AbsorberMechanicalDesign) {
+          AbsorberMechanicalDesign absorber = (AbsorberMechanicalDesign) design;
+          absorber.setMinimumDesignPressureBarg(item.designPressureBarg);
+          absorber.setCorrosionAllowance(item.corrosionAllowanceMm);
+          absorber.setShellMaterialBasis(allowableStressMpa, jointEfficiency);
         }
         design.calcDesign();
         if (design instanceof SeparatorMechanicalDesign
@@ -1378,6 +1626,16 @@ public class EquipmentList {
       packageUnit(unit, design, item);
       break;
     }
+    finalizeEstimate(design, item);
+  }
+
+  /**
+   * Applies the project spare policy and cost methodology once to a physical item.
+   *
+   * @param design sized mechanical equipment
+   * @param item equipment register item
+   */
+  private void finalizeEstimate(MechanicalDesign design, EquipmentListItem item) {
     int spare = spares.containsKey(item.category) ? spares.get(item.category) : 0;
     item.installed = item.operating + spare;
     item.sparing = spare == 0 ? item.operating + " x 100%" : item.installed + " x 100%";
@@ -1616,6 +1874,42 @@ public class EquipmentList {
   }
 
   /**
+   * Fills a packed tower from the actual hydraulic and mechanical design, using the same shell for weight and cost.
+   *
+   * @param design calculated absorber design
+   * @param item equipment-list item
+   */
+  private void packedColumn(AbsorberMechanicalDesign design, EquipmentListItem item) {
+    item.designCode = vesselDesignCode;
+    item.orientation = "Vertical";
+    item.equipmentType = "Column, packed absorber";
+    item.innerDiameterMm = design.getInnerDiameter() * 1000.0;
+    item.lengthMm = design.getTantanLength() * 1000.0;
+    item.wallThicknessMm = design.getWallThickness() * 1000.0;
+    item.volumeM3 = Math.PI * Math.pow(design.getInnerDiameter(), 2) / 4.0 * design.getTantanLength();
+    item.size = String.format(Locale.ROOT, "ID %,.0f x %,.0f T/T", item.innerDiameterMm, item.lengthMm);
+    item.capacity = String.format(Locale.ROOT, "%.1f%% flood at governing stage %s", design.getFloodingPercent(),
+        design.getGoverningStage());
+    item.keyData = String.format(Locale.ROOT, "%s; packed bed %.2f m; estimated bed pressure drop %.0f Pa",
+        design.getPackingPreset(), design.getPackingHeight(), design.getPackedBedPressureDropPa());
+    item.packedColumnDesign.put("packing", design.getPackingPreset());
+    item.packedColumnDesign.put("packedHeight_m", design.getPackingHeight());
+    item.packedColumnDesign.put("governingStage", design.getGoverningStage());
+    item.packedColumnDesign.put("flood_pct", design.getFloodingPercent());
+    item.packedColumnDesign.put("bedPressureDrop_Pa", design.getPackedBedPressureDropPa());
+    item.packedColumnDesign.put("adequateWetting", design.isWettingAdequate());
+    item.packedColumnDesign.put("shellDesignPressure_barg", design.getMaxDesignPressure("barg"));
+    item.holds.add("Confirm internals, HETP, hydraulic turndown and distributor design with the packing vendor");
+    if (!design.isWettingAdequate()) {
+      item.holds.add("Below the packing minimum wetting rate; review liquid distribution");
+    }
+    weights(design, item, 1000.0, columnLiquidFraction);
+    item.shellWeightKg = design.getWeigthVesselShell();
+    item.remarks.add("Dry weight includes shell, heads, metal packing and the design support allowance");
+    item.wallThicknessMm = design.getWallThickness() * 1000.0;
+  }
+
+  /**
    * Fills a column.
    *
    * @param unit unit
@@ -1625,6 +1919,16 @@ public class EquipmentList {
   private void column(ProcessEquipmentInterface unit, MechanicalDesign design, EquipmentListItem item) {
     item.designCode = vesselDesignCode;
     item.orientation = "Vertical";
+    if (design instanceof AbsorberMechanicalDesign) {
+      packedColumn((AbsorberMechanicalDesign) design, item);
+      return;
+    }
+    if (unit instanceof SimpleAbsorber || unit instanceof SimpleAmineRegenerator
+        || unit instanceof RateBasedPackedColumn) {
+      item.equipmentType = "Column, packed absorber";
+      item.holds.add("Provide solved internal phase loads and the packing basis for hydraulic and mechanical sizing");
+      return;
+    }
     double id = design == null ? 0 : design.getInnerDiameter();
     int trays = 0;
     double reboiler = Double.NaN;
@@ -1739,7 +2043,8 @@ public class EquipmentList {
     if (Double.isNaN(item.areaM2)) {
       item.holds.add("Heat transfer area not sized");
     }
-    item.capacity = Double.isNaN(item.areaM2) ? "" : String.format(Locale.ROOT, "%.0f m2", item.areaM2);
+    item.capacity = Double.isNaN(item.areaM2) ? ""
+        : String.format(Locale.ROOT, item.areaM2 < 10.0 ? "%.2f m2" : "%.0f m2", item.areaM2);
     List<String> data = new ArrayList<String>();
     if (!Double.isNaN(item.dutyKw)) {
       data.add(String.format(Locale.ROOT, "duty %.0f kW", item.dutyKw));
@@ -1756,7 +2061,8 @@ public class EquipmentList {
       item.remarks.add("Utility side (cooling/heating medium) not modelled; area at assumed U");
     }
     item.keyData = join(data, "; ");
-    item.size = Double.isNaN(item.areaM2) ? "" : String.format(Locale.ROOT, "%.0f m2", item.areaM2);
+    item.size = Double.isNaN(item.areaM2) ? ""
+        : String.format(Locale.ROOT, item.areaM2 < 10.0 ? "%.2f m2" : "%.0f m2", item.areaM2);
     weights(design, item, 0, 0);
     if (type.contains("shell") && !Double.isNaN(item.areaM2) && !Double.isNaN(item.dryWeightTonnes)) {
       double typical = item.areaM2 * shellAndTubeKgPerM2 / 1000.0;
@@ -1990,6 +2296,9 @@ public class EquipmentList {
    * @return weight in kg, or NaN
    */
   private static double equipmentWeight(MechanicalDesign design) {
+    if (design instanceof AbsorberMechanicalDesign) {
+      return design.getWeightTotal();
+    }
     double shell = design.getWeigthVesselShell();
     if (shell > 0 && !Double.isNaN(shell)) {
       return shell + nz(design.getWeigthInternals()) + nz(design.getWeightNozzle());
@@ -2107,7 +2416,16 @@ public class EquipmentList {
       String material = costMaterial(item.material);
       item.costBasis = "NeqSim " + estimate.getClass().getSimpleName().replace("CostEstimate", "").replace("Cost", "")
           + " correlation, " + material + (item.material.contains("duplex") ? " factor (duplex proxy)" : "");
-      benchmark(item, pec, factor);
+      double packedInternals = 0.0;
+      if (estimate instanceof AbsorberCostEstimate && item.equipmentType.equals("Column, packed absorber")) {
+        Map<String, Object> split = ((AbsorberCostEstimate) estimate).getCostBreakdown();
+        packedInternals = (((Number) split.get("packingCost_USD")).doubleValue()
+            + ((Number) split.get("liquidDistributorCost_USD")).doubleValue()
+            + ((Number) split.get("mistEliminatorCost_USD")).doubleValue()) / estimate.getMaterialFactor();
+        item.remarks.add(
+            "Packed tower estimate includes packing, distributor and demister on a common basis for all shell methods");
+      }
+      benchmark(item, pec, factor, packedInternals);
       Double cal = calibration.get(item.category);
       if (cal != null && cal != 1.0) {
         item.purchasedCostEach *= cal;
@@ -2174,8 +2492,9 @@ public class EquipmentList {
    * @param item costed item
    * @param pecUsd NeqSim purchased equipment cost in USD (carbon steel basis, without pressure factor)
    * @param factor location factor times exchange rate
+   * @param packedInternals packed internals cost on a common carbon-steel basis, USD
    */
-  private void benchmark(EquipmentListItem item, double pecUsd, double factor) {
+  private void benchmark(EquipmentListItem item, double pecUsd, double factor, double packedInternals) {
     List<EquipmentCostBenchmark.Reference> refs = EquipmentCostBenchmark.references(item, cepci);
     item.neqsimBareModuleCost = item.bareModuleCostEach;
     if (refs.isEmpty()) {
@@ -2188,7 +2507,7 @@ public class EquipmentList {
     if (item.category == Category.VESSEL || item.category == Category.COLUMN) {
       // Turton's factor is the ratio of the required wall to the 6.3 mm base wall; use the code wall of the listed
       // material (allowable stress and joint efficiency) instead of Turton's 850 bar stress basis
-      double wall = codeWallThicknessMm(item);
+      double wall = packedInternals > 0 ? item.wallThicknessMm : codeWallThicknessMm(item);
       fp = Double.isNaN(wall)
           ? EquipmentCostBenchmark.turtonVesselPressureFactor(item.designPressureBarg, item.innerDiameterMm / 1000.0)
           : CostEstimationCalculator.getVesselPressureFactorFromWall(wall / 1000.0);
@@ -2211,6 +2530,18 @@ public class EquipmentList {
       CostEstimationCalculator calc = new CostEstimationCalculator(cepci);
       neqsim = calc.calcVerticalVesselCostByVolume(item.volumeM3) * fp
           + calc.calcSieveTraysCost(item.innerDiameterMm / 1000.0, Math.max(item.trays, 0));
+    }
+    if (packedInternals > 0) {
+      neqsim += packedInternals;
+      for (int i = 0; i < refs.size(); i++) {
+        EquipmentCostBenchmark.Reference shell = refs.get(i);
+        EquipmentCostBenchmark.Reference assembly = new EquipmentCostBenchmark.Reference(shell.getMethod(),
+            shell.getCost() + packedInternals, shell.isInRange());
+        if (shell.isBelowFloor()) {
+          assembly.markBelowFloor();
+        }
+        refs.set(i, assembly);
+      }
     }
     double median = EquipmentCostBenchmark.median(neqsim, refs);
     item.neqsimCostAtPressure = neqsim * factor;
@@ -2497,6 +2828,17 @@ public class EquipmentList {
         + "and cost estimators of each unit, with the operating envelope set from the simulation.");
     map.put("Units", "Pressure barg (bara where stated), temperature deg C, flow kg/h or m3/h at operating conditions, "
         + "power and duty kW, dimensions mm (inside diameter x tangent-to-tangent), weight tonnes.");
+    for (PackedColumnSpecification tower : new java.util.LinkedHashSet<PackedColumnSpecification>(
+        packedColumns.values())) {
+      map.put("Physical column " + tower.tag,
+          String.format(Locale.ROOT,
+              "%s; bottom to top: %s. %s, HETP %.3f m/stage, design flood %.1f%%, end allowance %.2f m, factor %.3f.",
+              tower.name, join(tower.stages, ", "), tower.packingPreset, tower.hetpM, 100.0 * tower.designFloodFraction,
+              tower.endAllowanceM, tower.designFlowFactor));
+    }
+    for (Map.Entry<String, String> exclusion : excludedForEstimate.entrySet()) {
+      map.put("Estimating exclusion: " + exclusion.getKey(), exclusion.getValue());
+    }
     map.put("Operating pressure / temperature", "Maximum and minimum of all inlet and outlet streams of the unit in the"
         + " simulated case. Upset cases (settle-out, blocked outlet, depressurisation) are not included.");
     map.put("Design pressure", designPressureRule == DesignPressureRule.NORSOK_P002

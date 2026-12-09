@@ -24,6 +24,7 @@ import subprocess
 import sys
 import sysconfig
 import time
+import tomllib
 from datetime import datetime
 from importlib.metadata import entry_points
 from pathlib import Path
@@ -124,9 +125,9 @@ def _plugin_snapshot_manifests():
     manifests = []
     seen = set()
     for base in discovery_registry.plugin_bases():
-        if override and os.path.normcase(os.path.abspath(str(base))) == os.path.normcase(
-            os.path.abspath(override)
-        ):
+        if override and os.path.normcase(
+            os.path.abspath(str(base))
+        ) == os.path.normcase(os.path.abspath(override)):
             install_type = "custom plugin root (NEQSIM_AGENT_PLUGINS_HOME)"
         elif str(base).endswith(os.path.join(".copilot", "installed-plugins")):
             install_type = "Copilot CLI plugin snapshot"
@@ -165,6 +166,74 @@ def _plugin_snapshot_manifests():
     return manifests
 
 
+def update_plugin_toolkit(plugin_root=None):
+    """Reinstall the bundled toolkit into the Python running this command."""
+    root = plugin_root or os.environ.get("PLUGIN_ROOT")
+    if not root:
+        roots = {
+            Path(item["manifest"]).parent.resolve()
+            for item in _plugin_snapshot_manifests()
+            if item["name"] == "neqsim"
+            and (Path(item["manifest"]).parent / "toolkit" / "pyproject.toml").is_file()
+        }
+        if len(roots) != 1:
+            print(
+                "Cannot select a NeqSim plugin toolkit: found "
+                f"{len(roots)} candidates. Specify --plugin-root PATH."
+            )
+            for candidate in sorted(roots):
+                print(f"  {candidate}")
+            return 1
+        root = roots.pop()
+    root = Path(root).expanduser().resolve()
+    toolkit = root / "toolkit"
+    try:
+        manifest = json.loads((root / "plugin.json").read_text(encoding="utf-8"))
+        project = tomllib.loads(
+            (toolkit / "pyproject.toml").read_text(encoding="utf-8")
+        )
+    except (OSError, UnicodeError, ValueError) as error:
+        print(f"Cannot read plugin toolkit at {root}: {error}")
+        return 1
+    if (
+        not isinstance(manifest, dict)
+        or manifest.get("name") != "neqsim"
+        or not isinstance(project.get("project"), dict)
+        or project["project"].get("name") != "neqsim-dev-setup"
+    ):
+        print(f"Not a NeqSim plugin with a neqsim-dev-setup toolkit: {root}")
+        return 1
+
+    print(f"Plugin: {root}\nTarget Python: {sys.executable}", flush=True)
+    try:
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pip",
+                "install",
+                "--no-deps",
+                "--force-reinstall",
+                str(toolkit),
+            ],
+            timeout=300,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f"Toolkit installation failed: {error}")
+        return 1
+    if result.returncode:
+        print(
+            f"Toolkit installation failed (pip exit {result.returncode}); "
+            "resolve the pip error above and retry."
+        )
+        return 1
+    print(
+        "Toolkit refreshed. Dependencies were not changed; "
+        "run pip check using the target Python shown above."
+    )
+    return 0
+
+
 def _marketplace_plugin_versions():
     """Return Marketplace plugin versions, or a diagnostic-safe error string."""
     import base64
@@ -188,9 +257,7 @@ def _marketplace_plugin_versions():
         detail = result.stderr.strip().splitlines()
         return (
             None,
-            detail[-1]
-            if detail
-            else f"gh api exited with status {result.returncode}",
+            detail[-1] if detail else f"gh api exited with status {result.returncode}",
         )
     try:
         encoded = "".join(result.stdout.split())
@@ -266,8 +333,7 @@ def check_plugin_snapshots():
             else:
                 status = "installed version is newer than Marketplace"
         print(
-            "    {install_type}: {version} - {status}\n"
-            "      {manifest}".format(
+            "    {install_type}: {version} - {status}\n      {manifest}".format(
                 install_type=plugin["install_type"],
                 version=installed_version or "(version unavailable)",
                 status=status,
@@ -309,8 +375,10 @@ def _print_verbose_diagnostics():
             value = settings.get(key)
             if key == "task_roots" and value is None:
                 continue
-            purpose = {"task_root": " (preferred new-task destination)",
-                       "task_roots": " (search roots; first is fallback destination)"}.get(key, "")
+            purpose = {
+                "task_root": " (preferred new-task destination)",
+                "task_roots": " (search roots; first is fallback destination)",
+            }.get(key, "")
             print(f"  saved {key}: {_verbose_value(value)}{purpose}")
         try:
             from configure_folders import folder_status
@@ -318,7 +386,10 @@ def _print_verbose_diagnostics():
             status = folder_status()
             for key, choice in status["current"].items():
                 print(f"  effective {key}: {choice['path']} ({choice['source']})")
-            print("  Existing task search/index roots: " + (", ".join(status["search_roots"]) or "(none)"))
+            print(
+                "  Existing task search/index roots: "
+                + (", ".join(status["search_roots"]) or "(none)")
+            )
         except (ValueError, OSError) as error:
             print(f"  Effective folders unavailable: {error}")
 
@@ -326,8 +397,7 @@ def _print_verbose_diagnostics():
         {profile.name for profile in entry_points(group="neqsim.setup_profiles")}
     )
     print(
-        "Installed setup profiles: "
-        + (", ".join(profiles) if profiles else "(none)")
+        "Installed setup profiles: " + (", ".join(profiles) if profiles else "(none)")
     )
     check_plugin_snapshots()
     print("NeqSim setup/plugin environment variables:")
@@ -364,7 +434,7 @@ def _portable_jdk_hint():
             "         2. Extract into a writable folder in your profile, e.g. {}\n"
             "         3. Review it with `neqsim java`. After you explicitly consent, "
             "save JAVA_HOME for your user with:\n"
-            "            neqsim java --set-user-home \"{}\"\n"
+            '            neqsim java --set-user-home "{}"\n'
             "            (This does not change PATH or machine-level settings.)\n"
             "         mvnw.cmd needs java on PATH or a valid JAVA_HOME to build."
         ).format(jdk_home, jdk_home)
@@ -377,7 +447,7 @@ def _portable_jdk_hint():
         "         2. Extract into a writable folder in your home directory, e.g. {}\n"
         "         3. Review it with `neqsim java`. After you explicitly consent, "
         "save JAVA_HOME for your user with:\n"
-        "            neqsim java --set-user-home \"{}\"\n"
+        '            neqsim java --set-user-home "{}"\n'
         "            (This does not change PATH or machine-level settings.)\n"
         "         ./mvnw needs java on PATH or a valid JAVA_HOME to build."
     ).format(jdk_home, jdk_home)
@@ -467,7 +537,10 @@ def _java_home_is_valid():
         from java_locator import inspect_jdk
     except ImportError:
         return False, java_home
-    return inspect_jdk(java_home, source="JAVA_HOME", min_major=8) is not None, java_home
+    return (
+        inspect_jdk(java_home, source="JAVA_HOME", min_major=8) is not None,
+        java_home,
+    )
 
 
 def check_java():
@@ -521,12 +594,21 @@ def check_java():
             fix_hint=f"Add {java_home}{os.sep}bin to PATH (user-scope, no admin)",
         )
     else:
-        _check(
-            "Java installed",
-            False,
-            "No java on PATH and JAVA_HOME is not set/valid",
-            fix_hint=_java_missing_hint(),
-        )
+        discovered_hint = _discovered_java_hint()
+        if discovered_hint:
+            _warn(
+                "Java installed",
+                "No java on PATH or valid JAVA_HOME; a standalone JDK was found. "
+                "Configure PATH or JAVA_HOME before using mvnw.",
+                fix_hint=discovered_hint,
+            )
+        else:
+            _check(
+                "Java installed",
+                False,
+                "No java on PATH and JAVA_HOME is not set/valid",
+                fix_hint=_portable_jdk_hint(),
+            )
 
     # JAVA_HOME status (mvnw prefers it; a stale value silently breaks builds).
     if os.environ.get("JAVA_HOME", "").strip():
@@ -582,12 +664,16 @@ def check_java():
             f"Validated JDK {selected.major} at {selected.home}",
         )
     else:
-        mcp_hint = (
-            f"No working standalone JDK {MCP_MIN_JAVA}+ was found. "
-            + (_discovered_java_hint() or _portable_jdk_hint())
+        mcp_hint = f"No working standalone JDK {MCP_MIN_JAVA}+ was found. " + (
+            _discovered_java_hint() or _portable_jdk_hint()
         )
         if TOOLKIT_MODE:
-            _check(mcp_name, False, "No validated standalone JDK 21+ found", fix_hint=mcp_hint)
+            _check(
+                mcp_name,
+                False,
+                "No validated standalone JDK 21+ found",
+                fix_hint=mcp_hint,
+            )
         else:
             _warn(mcp_name, "No validated standalone JDK 21+ found", fix_hint=mcp_hint)
     return major
@@ -636,6 +722,33 @@ def _check_shadowed_jdk(path_major, java_home_valid, java_home):
         False,
         f"PATH -> Java {path_major}, JAVA_HOME -> Java {home_major}",
         fix_hint=hint,
+    )
+
+
+def check_uv():
+    """Report whether uv can be used to create Python virtual environments."""
+    print("\n--- Python environment tooling ---")
+    executable = shutil.which("uv")
+    if not executable:
+        _warn("uv", "Not found on PATH (optional)")
+        return
+    try:
+        result = subprocess.run(
+            [executable, "--version"], capture_output=True, text=True, timeout=5
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        _warn("uv", f"Found at {executable}, but could not run: {exc}")
+        return
+    if result.returncode != 0:
+        detail = result.stderr.strip() or f"exit code {result.returncode}"
+        _warn("uv", f"Found at {executable}, but --version failed: {detail}")
+        return
+    version = result.stdout.strip()
+    _check(
+        "uv",
+        True,
+        f"{version or 'Available'} ({executable}); can create CLI and skill "
+        "virtual environments with uv venv",
     )
 
 
@@ -1548,7 +1661,9 @@ def check_task_root():
     try:
         import new_task
 
-        resolved, source = new_task.root_choice("task_root", new_task.read_task_defaults())
+        resolved, source = new_task.root_choice(
+            "task_root", new_task.read_task_defaults()
+        )
     except Exception as error:
         _check(
             "Task root",
@@ -1609,8 +1724,13 @@ def check_document_root():
     try:
         import new_task
 
-        root, source = new_task.root_choice("document_root", new_task.read_task_defaults())
-        if source in ("NEQSIM_DOCUMENT_ROOT", "saved document_root") and not os.path.isdir(root):
+        root, source = new_task.root_choice(
+            "document_root", new_task.read_task_defaults()
+        )
+        if source in (
+            "NEQSIM_DOCUMENT_ROOT",
+            "saved document_root",
+        ) and not os.path.isdir(root):
             raise ValueError(f"Document root folder not found: {root}")
     except Exception as error:
         _check(
@@ -1660,11 +1780,23 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     parser = argparse.ArgumentParser(description="Check your NeqSim environment.")
     parser.add_argument("--verbose", action="store_true")
+    parser.add_argument(
+        "--update", action="store_true", help="reinstall the plugin toolkit"
+    )
+    parser.add_argument(
+        "--plugin-root", metavar="PATH", help="select the NeqSim plugin root"
+    )
     parser.add_argument("--skip-jar", action="store_true")
     parser.add_argument("--fix", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--host", choices=MCP_HOSTS, default="auto")
-    parser.add_argument("--mcp-config", metavar="FILE", help="Active host configuration to inspect")
+    parser.add_argument(
+        "--mcp-config", metavar="FILE", help="Active host configuration to inspect"
+    )
     args = parser.parse_args(argv)
+    if args.plugin_root and not args.update:
+        parser.error("--plugin-root requires --update")
+    if args.update:
+        return update_plugin_toolkit(args.plugin_root)
     _results.clear()
     print("=" * 60)
     print("  NeqSim Doctor - Environment Diagnostic")
@@ -1683,6 +1815,7 @@ def main(argv=None):
         _print_verbose_diagnostics()
 
     java_major = check_java()
+    check_uv()
     if TOOLKIT_MODE:
         # Build tooling is irrelevant here; what matters is that the packaged
         # engine, the MCP launcher, the CLI and the task/document folders work.

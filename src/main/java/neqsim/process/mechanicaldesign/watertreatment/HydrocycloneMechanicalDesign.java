@@ -2,6 +2,8 @@ package neqsim.process.mechanicaldesign.watertreatment;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.thermo.system.SystemInterface;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.watertreatment.Hydrocyclone;
 import neqsim.process.mechanicaldesign.separator.SeparatorMechanicalDesign;
@@ -187,24 +189,123 @@ public class HydrocycloneMechanicalDesign extends SeparatorMechanicalDesign {
   // DESIGN CALCULATION
   // ---------------------------------------------------------------------------
 
+  /** Vendor-rated feed volumetric throughput per active liner at the stated pressure drop, m3/h. */
+  private double ratedLiquidFlowPerLinerM3h;
+  private double minimumInletToUnderflowDropBar;
+  private double designRejectFraction;
+  private double maximumFreeGasFraction;
+  private double linerFlowFactor = 1.0;
+  private double operatingLiquidFlowM3h;
+  private double availablePressureDropBar;
+  private double inletFreeGasFraction;
+
+  /**
+   * Sets the liner selection basis for the separator-package hydrocyclone model. The water-treatment model supplies its
+   * own liner configuration. The allowable free-gas volume fraction defaults to zero.
+   *
+   * @param coneDiameterMm liner cone diameter, mm
+   * @param ratedLiquidFlowM3h design liquid capacity per active liner, actual m3/h
+   * @param minimumDropBar minimum upstream-to-underflow differential for that rating, bar
+   * @param rejectFraction liquid fraction allowed for the reject nozzle
+   * @param maxSlotsPerVessel maximum number of active plus spare liner slots in one housing
+   * @param standbyLiners installed spare liners across the package
+   */
+  public void setLinerDesignBasis(double coneDiameterMm, double ratedLiquidFlowM3h, double minimumDropBar,
+      double rejectFraction, int maxSlotsPerVessel, int standbyLiners) {
+    if (!(getProcessEquipment() instanceof neqsim.process.equipment.separator.Hydrocyclone)) {
+      throw new IllegalStateException("Set the liner configuration on the water-treatment process model");
+    }
+    if (!(coneDiameterMm > 0.0 && ratedLiquidFlowM3h > 0.0 && minimumDropBar > 0.0) || !Double.isFinite(coneDiameterMm)
+        || !Double.isFinite(ratedLiquidFlowM3h) || !Double.isFinite(minimumDropBar)
+        || !(rejectFraction > 0.0 && rejectFraction < 1.0) || maxSlotsPerVessel < 1 || standbyLiners < 0) {
+      throw new IllegalArgumentException(
+          "Provide positive vendor liner ratings, a reject fraction in (0,1) and valid slot counts");
+    }
+    linerDiameterMm = coneDiameterMm;
+    ratedLiquidFlowPerLinerM3h = ratedLiquidFlowM3h;
+    minimumInletToUnderflowDropBar = minimumDropBar;
+    designRejectFraction = rejectFraction;
+    linersPerVessel = maxSlotsPerVessel;
+    spareLiners = standbyLiners;
+  }
+
+  /**
+   * Applies a design flow multiplier to the solved liquid duty, including nozzle sizing.
+   *
+   * @param factor finite multiplier of one or greater
+   */
+  public void setLinerFlowFactor(double factor) {
+    if (!Double.isFinite(factor) || factor < 1.0) {
+      throw new IllegalArgumentException("Liner flow multiplier must be finite and at least 1.0");
+    }
+    linerFlowFactor = factor;
+  }
+
+  /**
+   * Specifies the qualified gas tolerance for the supplied liquid-liner rating.
+   *
+   * @param fraction maximum inlet free gas fraction by actual volume in [0,1)
+   */
+  public void setMaxFreeGasVolumeFraction(double fraction) {
+    if (!(fraction >= 0.0 && fraction < 1.0)) {
+      throw new IllegalArgumentException("Maximum free gas volume fraction must be in [0,1)");
+    }
+    maximumFreeGasFraction = fraction;
+  }
+
   /** {@inheritDoc} */
   @Override
   public void calcDesign() {
-    super.calcDesign();
-
-    Hydrocyclone hc = (Hydrocyclone) getProcessEquipment();
-
-    // --- Transfer from process equipment ---
-    linerDiameterMm = hc.getLinerDiameterMm();
-    totalActiveLiners = hc.getNumberOfLiners();
-    spareLiners = hc.getNumberOfSpareLiners();
-    linersPerVessel = hc.getLinersPerVessel();
-    numberOfVessels = hc.getNumberOfVessels();
-
-    // --- Operating conditions ---
-    double operatingPressureBara = hc.getLiquidOutStream().getPressure();
+    prepareVesselDesign();
+    double operatingPressureBara;
+    double feedFlowM3h;
+    double rejectRatio;
+    if (getProcessEquipment() instanceof neqsim.process.equipment.separator.Hydrocyclone) {
+      neqsim.process.equipment.separator.Hydrocyclone unit = (neqsim.process.equipment.separator.Hydrocyclone) getProcessEquipment();
+      if (unit.getCalculationIdentifier() == null || !(ratedLiquidFlowPerLinerM3h > 0.0)) {
+        throw new IllegalStateException(
+            "Solve the hydrocyclone and supply its liner rating and minimum pressure differential");
+      }
+      StreamInterface inlet = unit.getCycloneFeed();
+      operatingPressureBara = inlet.getPressure("bara");
+      availablePressureDropBar = operatingPressureBara - unit.getUnderflowPressureBara();
+      if (!(availablePressureDropBar >= minimumInletToUnderflowDropBar)) {
+        throw new IllegalStateException("Inlet-to-underflow pressure drop is below the supplied liner rating");
+      }
+      operatingTemperatureC = inlet.getTemperature("C");
+      SystemInterface fluid = inlet.getThermoSystem();
+      double waterFlow = fluid.hasPhaseType("aqueous") ? fluid.getPhase("aqueous").getFlowRate("m3/hr") : 0.0;
+      double oilFlow = fluid.hasPhaseType("oil") ? fluid.getPhase("oil").getFlowRate("m3/hr") : 0.0;
+      double gasFlow = fluid.hasPhaseType("gas") ? fluid.getPhase("gas").getFlowRate("m3/hr") : 0.0;
+      feedFlowM3h = oilFlow + waterFlow;
+      inletFreeGasFraction = gasFlow / (gasFlow + feedFlowM3h);
+      if (!(waterFlow > 0.0 && feedFlowM3h > 0.0) || !Double.isFinite(feedFlowM3h)
+          || !(inletFreeGasFraction <= maximumFreeGasFraction)) {
+        throw new IllegalStateException(
+            "Liquid liner sizing requires an aqueous feed within the vendor free-gas limit");
+      }
+      operatingLiquidFlowM3h = feedFlowM3h;
+      feedFlowM3h *= linerFlowFactor;
+      double required = Math.ceil(feedFlowM3h / ratedLiquidFlowPerLinerM3h);
+      if (required > Integer.MAX_VALUE - spareLiners) {
+        throw new IllegalArgumentException("Liner count outside supported range");
+      }
+      totalActiveLiners = (int) required;
+      numberOfVessels = (int) Math.ceil((totalActiveLiners + spareLiners) / (double) linersPerVessel);
+      rejectRatio = designRejectFraction;
+    } else {
+      Hydrocyclone hc = (Hydrocyclone) getProcessEquipment();
+      linerDiameterMm = hc.getLinerDiameterMm();
+      totalActiveLiners = hc.getNumberOfLiners();
+      spareLiners = hc.getNumberOfSpareLiners();
+      linersPerVessel = hc.getLinersPerVessel();
+      numberOfVessels = hc.getNumberOfVessels();
+      operatingPressureBara = hc.getLiquidOutStream().getPressure("bara");
+      operatingTemperatureC = hc.getLiquidOutStream().getTemperature("C");
+      feedFlowM3h = hc.getFeedFlowM3h();
+      rejectRatio = hc.getRejectRatio();
+    }
     operatingPressureBarg = operatingPressureBara - 1.01325;
-    operatingTemperatureC = hc.getLiquidOutStream().getTemperature() - 273.15;
 
     // --- Design conditions ---
     designPressureBarg = operatingPressureBarg * designPressureMarginFactor;
@@ -212,7 +313,7 @@ public class HydrocycloneMechanicalDesign extends SeparatorMechanicalDesign {
     designTemperatureLowC = minDesignTemperatureC;
 
     setMaxOperationPressure(operatingPressureBara);
-    setMaxOperationTemperature(hc.getLiquidOutStream().getTemperature());
+    setMaxOperationTemperature(operatingTemperatureC + 273.15);
 
     // --- Vessel sizing ---
     calcVesselDimensions();
@@ -221,10 +322,10 @@ public class HydrocycloneMechanicalDesign extends SeparatorMechanicalDesign {
     calcWallThickness();
 
     // --- Nozzle sizing ---
-    calcNozzleSizes(hc);
+    calcNozzleSizes(feedFlowM3h, rejectRatio);
 
     // --- Weight estimation ---
-    calcWeights(hc);
+    calcWeights();
 
     // --- Populate base class fields ---
     populateBaseFields();
@@ -240,7 +341,7 @@ public class HydrocycloneMechanicalDesign extends SeparatorMechanicalDesign {
    * </p>
    */
   private void calcVesselDimensions() {
-    int totalLinersInVessel = linersPerVessel + (spareLiners / Math.max(1, numberOfVessels));
+    int totalLinersInVessel = (int) Math.ceil((totalActiveLiners + (double) spareLiners) / numberOfVessels);
 
     // Each liner has an outer tube diameter approximately 2x the cone diameter
     double linerOuterDiameterM = (linerDiameterMm * 2.0) / 1000.0;
@@ -305,11 +406,11 @@ public class HydrocycloneMechanicalDesign extends SeparatorMechanicalDesign {
   /**
    * Calculates nozzle internal diameters from flow rates and velocity limits.
    *
-   * @param hc the hydrocyclone equipment
+   * @param feedFlowM3h actual liquid feed rate in m3/h
+   * @param rejectRatio design reject fraction
    */
-  private void calcNozzleSizes(Hydrocyclone hc) {
+  private void calcNozzleSizes(double feedFlowM3h, double rejectRatio) {
     // Feed flow per vessel (m3/s)
-    double feedFlowM3h = hc.getFeedFlowM3h();
     double feedPerVesselM3s = feedFlowM3h / Math.max(1, numberOfVessels) / 3600.0;
 
     // Inlet nozzle: full feed flow
@@ -318,7 +419,6 @@ public class HydrocycloneMechanicalDesign extends SeparatorMechanicalDesign {
     inletNozzleIdMm = roundUpToStandardNozzle(inletNozzleIdMm);
 
     // Overflow nozzle: (1 - rejectRatio) * feed
-    double rejectRatio = hc.getRejectRatio();
     double overflowM3s = feedPerVesselM3s * (1.0 - rejectRatio);
     double areaOverflow = overflowM3s / maxOverflowVelocity;
     overflowNozzleIdMm = Math.sqrt(4.0 * areaOverflow / Math.PI) * 1000.0;
@@ -355,10 +455,8 @@ public class HydrocycloneMechanicalDesign extends SeparatorMechanicalDesign {
 
   /**
    * Calculates vessel and package weights.
-   *
-   * @param hc the hydrocyclone equipment
    */
-  private void calcWeights(Hydrocyclone hc) {
+  private void calcWeights() {
     // Shell weight: pi * D * L * t * density_steel
     double steelDensity = 7850.0; // kg/m3 for stainless steel
     double shellThicknessM = vesselWallThicknessMm / 1000.0;
@@ -373,8 +471,8 @@ public class HydrocycloneMechanicalDesign extends SeparatorMechanicalDesign {
 
     // Liner inserts: each liner is approximately 3 kg per 35mm, scales with diameter
     double linerWeightKg = 3.0 * Math.pow(linerDiameterMm / 35.0, 2.0);
-    int totalLinersInVessel = linersPerVessel + (spareLiners / Math.max(1, numberOfVessels));
-    linerWeightPerVesselKg = linerWeightKg * totalLinersInVessel;
+    double averageLinersPerVessel = (totalActiveLiners + (double) spareLiners) / numberOfVessels;
+    linerWeightPerVesselKg = linerWeightKg * averageLinersPerVessel;
 
     // Nozzle weight (approximate: 15% of vessel weight)
     double nozzleWeight = emptyVesselWeightKg * 0.15;
@@ -436,6 +534,11 @@ public class HydrocycloneMechanicalDesign extends SeparatorMechanicalDesign {
     response.setEquipmentType("Hydrocyclone");
     response.setDesignStandard(designCode);
 
+    if (ratedLiquidFlowPerLinerM3h > 0.0) {
+      for (Map.Entry<String, Object> entry : linerBasis().entrySet()) {
+        response.addSpecificParameter(entry.getKey(), entry.getValue());
+      }
+    }
     // Add hydrocyclone-specific parameters
     response.addSpecificParameter("designPressureBarg", designPressureBarg);
     response.addSpecificParameter("designTemperatureHighC", designTemperatureHighC);
@@ -689,6 +792,28 @@ public class HydrocycloneMechanicalDesign extends SeparatorMechanicalDesign {
     summary.put("rejectNozzleIdMm", rejectNozzleIdMm);
     summary.put("emptyVesselWeightKg", emptyVesselWeightKg);
     summary.put("totalPackageWeightKg", getWeightTotal());
+    if (ratedLiquidFlowPerLinerM3h > 0.0) {
+      summary.putAll(linerBasis());
+    }
     return summary;
   }
+
+  /**
+   * Returns the rated liquid-liner basis and the operating point used for the selection.
+   *
+   * @return unit-labelled design parameters
+   */
+  private Map<String, Object> linerBasis() {
+    Map<String, Object> basis = new java.util.LinkedHashMap<String, Object>();
+    basis.put("operatingLiquidFlowM3h", operatingLiquidFlowM3h);
+    basis.put("designLiquidFlowM3h", operatingLiquidFlowM3h * linerFlowFactor);
+    basis.put("ratedLiquidFlowPerLinerM3h", ratedLiquidFlowPerLinerM3h);
+    basis.put("availablePressureDropBar", availablePressureDropBar);
+    basis.put("minimumPressureDropBar", minimumInletToUnderflowDropBar);
+    basis.put("inletFreeGasVolumeFraction", inletFreeGasFraction);
+    basis.put("maximumFreeGasVolumeFraction", maximumFreeGasFraction);
+    basis.put("designRejectFraction", designRejectFraction);
+    return basis;
+  }
+
 }

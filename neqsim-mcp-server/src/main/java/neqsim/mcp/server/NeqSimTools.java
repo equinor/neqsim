@@ -180,8 +180,9 @@ public class NeqSimTools {
       + "unit.port aliases such as gasOut, liquidOut, out, and splitStream_0; forward references "
       + "support recycle topology. Also accepts ProcessModel JSON with top-level areas, "
       + "interAreaLinks, and convergence settings. Before constructing unfamiliar JSON, call "
-      + "getCapabilities, getSchema(run_process,input), and getExample; then validateInput, run, "
-      + "repair any diagnostics, and verify convergence plus mass/energy balance evidence.")
+      + "getCapabilities, getSchema(run_process,input), and getExample. Set includeFullReport=true for an offline process report and includeEquipmentList=true for a professional mechanical and cost register in Excel, HTML and JSON. Then validateInput, run, "
+      + "repair any diagnostics, and verify convergence plus mass/energy balance evidence. "
+      + "Set includeDrawio=true in the process definition for strictly checked editable process sheets.")
   public String runProcess(
       @ToolArg(description = "Complete process definition as JSON string, OR a modelId returned by "
           + "manageModel(action='register') to reuse a registered model without resending it, "
@@ -2702,9 +2703,6 @@ public class NeqSimTools {
   private static final com.google.gson.Gson GSON_PRETTY = new com.google.gson.GsonBuilder()
       .setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
-  /** Compact tool-response serializer matching the byte accounting in ResponseSizeGuard. */
-  private static final com.google.gson.Gson GSON_WIRE = new com.google.gson.GsonBuilder()
-      .serializeSpecialFloatingPointValues().create();
 
   /** Contract fields that should not be duplicated into the canonical data block. */
   private static final java.util.Set<String> CONTRACT_FIELDS =
@@ -2779,12 +2777,21 @@ public class NeqSimTools {
       if (!result.has("status")) {
         result.addProperty("status", "success");
       }
+      if ("validateInput".equals(toolName) && result.has("valid")) {
+        boolean valid = result.get("valid").getAsBoolean();
+        boolean hasIssues = result.has("issues") && result.getAsJsonArray("issues").size() > 0;
+        String verdict = valid ? (hasIssues ? "warning" : "passed") : "failed";
+        String summary = valid ? (hasIssues ? "Input passed preflight with warnings" : "Input passed preflight")
+            : "Input rejected during preflight";
+        result.add("validation", ApiEnvelope.validationStatus(valid, "preflight", summary));
+        result.add("qualityGate", ApiEnvelope.qualityGate(verdict, summary, true));
+      }
       normalizeValidationField(result, context);
       ensureDataBlock(result);
       ApiEnvelope.applyStandardFields(result, toolName, null, null, null);
       ensureWarningsArray(result);
       neqsim.mcp.runners.ResponseSizeGuard.enforce(result, toolName);
-      return GSON_WIRE.toJson(result);
+      return neqsim.mcp.runners.ResponseSizeGuard.compactJson(result);
     } catch (Exception e) {
       JsonObject error = new JsonObject();
       error.addProperty("apiVersion", ApiEnvelope.API_VERSION);
@@ -2799,7 +2806,7 @@ public class NeqSimTools {
           ApiEnvelope.qualityGate("failed", "Response standardization failed", true));
       error.add("warnings", new JsonArray());
       neqsim.mcp.runners.ResponseSizeGuard.enforce(error, toolName);
-      return GSON_WIRE.toJson(error);
+      return neqsim.mcp.runners.ResponseSizeGuard.compactJson(error);
     }
   }
 

@@ -1,7 +1,7 @@
 ---
 name: neqsim-production-system-modeling
 description: "Build NeqSim models from natural language in Python or Java: reservoir, production/injection wells, SURF templates/manifolds/PLEMs, multiphase flowlines and risers, facilities, utilities and downstream processing. USE WHEN: building reservoir-to-products models, coupled deliverability/capacity and equivalent language implementations. Compose core/community specialists and optional enterprise overlays."
-last_verified: "2026-12-04"
+last_verified: "2026-12-08"
 ---
 
 # Natural-language production-system modeling
@@ -154,6 +154,17 @@ model selection changes.
   (optionally `setHoldupCorrection(PAYNE)`) from choke-outlet or riser-base pressure. Report
   the uncalibrated error, the calibrated error and the validation-day error.
 - A profiled Beggs and Brill pipe may carry the `TUBING` edge role in `FieldNetworkTopology`.
+
+### Tuning a GAP-style well and flowline network to plant data
+
+For wells commingling in a shared flowline with measured choke drops, use `FlowlineWellGroup` with `WellstreamRecombiner`
+(see `docs/process/equipment/networks.md`). Step order that worked on Njord A 2026 data: mask wells that are shut in
+(`Well.setActive(false)`), recombine each well at its measured GOR, water cut and lift gas, apply measured choke drops,
+reset the reservoir pressure with `InflowPerformance.calibrateReservoirPressure(pwf, rate)`, then tune tubing and flowline
+friction multipliers to the measured pressures and use `Well.setReferenceRate` for wells on a non-monotonic lift curve.
+Calibration parameters fitted to single data points are exactly determined, so check them on a hold-out window.
+Verified 2026-12-08: the Java class reproduced a Python reference model to 0.0 % in rate for 14 wells on 11 flowlines;
+that is a port check, not a validation against GAP.
 
 ## 6. Deliver and improve
 

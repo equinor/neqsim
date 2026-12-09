@@ -85,25 +85,13 @@ have met. The critical point is interpolated between accepted envelope points
 and does not change their temperature, pressure, compositions or properties.
 
 Branch getters refer to the physical dew and bubble curves regardless of
-which side starts the trace. This corrects older bubble-first calls whose
-branch names were reversed. Remove manual getter-swapping workarounds.
+which side starts the trace. Remove any manual getter-swapping workaround.
 
-The issue #3739 regression covers the 90/7/3 mol% methane/ethane/propane gas,
-both starting directions, and mixtures with 1 mol% n-heptane or toluene and
-0.5, 1, or 5 mol% cumene. Dry gas and n-heptane cases check finite physical ranges, branch identity
-against separate saturation calculations, fugacity closure and material
-balance. The aromatic cases still reach the configured pressure bound: their
-regressions require explicit failure with unavailable extrema, not a claim of
-a complete aromatic phase envelope. Resolving their remaining branch topology
-and stability is outside this numerical repair. These are numerical consistency checks, not experimental validation
-of the UMR-PRU parameters.
-
-The same explicit limit behavior applies to the SRK 95/5 mol% methane/n-decane
-and 5/85/10 mol% hydrogen/methane/ethane regression cases. They reach the
-default 1,000 bara bound without completing the trace; the returned diagnostic
-segments do not establish global extrema or stable phase topology. For a
-dew temperature at one pressure, use `dewPointTemperatureFlash()` directly;
-completion of an entire envelope is not required for that calculation.
+Some aromatic UMR-PRU feeds and SRK mixtures with a large volatility contrast
+can reach the default 1,000 bara pressure limit before the trace closes.
+Treat the partial segments as diagnostic data. A numerically closed trace
+alone does not validate model parameters against experiments. For a dew
+temperature at one pressure, use `dewPointTemperatureFlash()` directly.
 
 ### Data Structure
 

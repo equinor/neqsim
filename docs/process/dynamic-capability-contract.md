@@ -590,7 +590,7 @@ event-editable configuration together with analyser-specific bindings and config
 one process system and coordinated multi-area process models, and restart evidence serializes both the participant and
 its closed snapshot. Concrete descendants and online-signal operation remain fail-closed.
 
-This tranche is limited to local instruments whose production measured-value path actually calls
+Transaction coverage applies to local instruments whose measured-value path calls
 `applySignalModifiers(...)`. `VolumeFlowTransmitter` is covered separately by the opt-in physical-scan contract below;
 its legacy direct-read path intentionally remains raw for compatibility. The total/oil/water level-transmitter families
 still return raw values without advancing inherited signal state, so they are intentionally not presented as
@@ -633,7 +633,8 @@ all inherited measurement/alarm state, and every detector field that an event or
 can change. Gas snapshots preserve detector type, concentration, species, location, LEL,
 configured response time, opt-in physical-scan enablement, intrinsic response, held output/unit and
 physical-step provenance. Fire snapshots preserve the fire latch, signal level, threshold,
-configured delay and location.
+configured delay, opt-in physical-scan enablement, consecutive confirmation duration, held
+output/unit and physical-step provenance.
 
 A `ProcessSystem` transaction already snapshots its `EventScheduler` pending/fired membership.
 Combining that bookkeeping snapshot with registered detector participants closes the in-memory
@@ -645,12 +646,18 @@ fail-closed subclass/online modes, foreign-snapshot rejection and Java-serializa
 Only registered, in-memory detector state is covered. Arbitrary event callbacks may mutate other
 objects or external systems and remain outside the transaction unless those objects participate
 independently. When explicitly enabled, a concrete local `GasDetector` integrates its configured
-T90 as an exact first-order response once per physical-step UUID, then applies the inherited signal
-chain and shares one held sample with controllers, history and alarm evaluation. The supplied
-concentration remains a local external/synthetic exposure input. Legacy direct reads are immediate
-and unchanged; the fire-detector detection delay remains configuration metadata. This gate does
-not qualify detector placement, fire/gas dispersion, cross-sensitivity, poisoning, voting,
-reliability, alarm/trip integrity, ESD action, external I/O, safety integrity, certification,
+T90 as an exact first-order response once per physical-step UUID. An enabled concrete
+`FireDetector` instead executes a deterministic confirmation state machine: unique UUIDs
+accumulate consecutive above-threshold physical duration, a below-threshold interval before
+confirmation resets it, and reaching `detectionDelay` latches the binary state until explicit
+reset. Both detectors then apply the inherited signal chain once and share one held sample with
+controllers, history and alarm evaluation. Disabled direct reads retain legacy immediate
+behaviour.
+
+The supplied gas concentration and normalized fire signal remain local external or synthetic
+exposure inputs. This gate does not qualify fire growth, radiation/smoke/heat transport, detector
+placement or coverage, gas dispersion, cross-sensitivity, poisoning, obscuration, vendor response,
+voting, reliability, alarm/trip integrity, ESD action, external I/O, SIL/SRS, certification,
 virtual commissioning or OTS use.
 
 ## Local manual push-button transaction coverage
@@ -713,12 +720,11 @@ is deterministic, and commit retains accepted edits. Restart evidence serializes
 together with its closed snapshot. Concrete descendants, online-signal operation, null snapshots
 and snapshots belonging to another participant fail closed.
 
-This tranche covers transaction mechanics for state already mutated by production read paths. It
+The contract covers transaction mechanics for state mutated when readings are taken. It
 does not newly qualify aqueous reaction chemistry, soft-sensor estimate accuracy, FIV correlations
 or pipe physics, sampling, external I/O, alarm/trip integrity, safety action, virtual commissioning
 or OTS use. `VirtualFlowMeter` remains outside this gate because its wall-clock result timestamps
-need a separate deterministic time/provenance design. `SevereSlugAnalyser` remains owned by the
-multiphase physics scope in issue #2907.
+need a separate deterministic time/provenance design. `SevereSlugAnalyser` is outside this gate.
 
 ## Local model-predictive-controller transaction coverage
 

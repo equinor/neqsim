@@ -123,6 +123,18 @@ when `uv.lock` is stale.
 
 ## Plugin installer
 
+To refresh an already-installed toolkit from a NeqSim plugin, run
+`neqsim doctor --update`. Older toolkit installations that do not yet support
+this option need a one-time manual installation from the plugin's `toolkit/`
+directory. The command uses the Python interpreter running it
+and reinstalls only `neqsim-dev-setup` without changing dependencies. If the
+plugin cannot be selected unambiguously, use
+`neqsim doctor --update --plugin-root PATH` with the core plugin directory
+(the directory containing `plugin.json` and `toolkit/`). The update always
+reinstalls, including when versions match; use the indicated Python interpreter
+to run `python -m pip check` and check dependencies. Run `neqsim doctor` again
+after the update.
+
 `build_agent_plugin.py` generates a configured `install_skill_packages.py`
 entry point and bundles `plugin_installer.py` alongside it in each plugin.
 Maintain the shared installer logic in `devtools/plugin_installer.py`, not in
@@ -151,6 +163,16 @@ for backward-compatible features, and major for breaking changes. Before
 publishing, build and test the package from the updated project metadata; the
 generated `devtools/neqsim_dev_setup.egg-info/` files are local build artifacts
 and should not be committed.
+
+Before refreshing the core plugin from NeqSim, compare its vendored toolkit
+with the devtools files that will be shipped. If those files have changed
+without a corresponding package-version change, prepare a devtools package
+release using the policy above, update `pyproject.toml` and `uv.lock`, and
+merge and push it to the default branch before generating the plugin update.
+If the shipped toolkit is unchanged or already has a new version, do not bump
+it again. The toolkit package version is separate from the plugin's
+`plugin.json` version and its content-change version gate. Publication of a
+package release requires its own authorization.
 
 The `install.sh` and `install.ps1` scripts remain available for users who need
 to install the CLI into an existing Python environment. For repository
@@ -489,6 +511,11 @@ neqsim new-skill NAME    # scaffold a new AI skill
 neqsim skill CMD         # manage community/private skills (list/search/install/export/doctor)
 neqsim agent CMD         # manage community/private agents (list/search/install/export/doctor/validate/schema)
 ```
+
+`neqsim doctor` also checks whether `uv` is available. It is optional: a missing
+or unusable `uv` produces a warning, not a failed health check. When available,
+`uv venv <path>` can create an isolated Python environment for the CLI and skill
+packages; doctor does not create an environment or install packages.
 
 Flow-assurance report and solver tests are in `devtools/tests/flow_assurance/`.
 
