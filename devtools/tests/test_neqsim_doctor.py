@@ -95,6 +95,34 @@ def test_java_nonzero_exit_is_a_health_failure(monkeypatch):
     assert not installed["passed"]
 
 
+def test_discovered_jdk_without_path_or_java_home_is_a_warning(monkeypatch, capsys):
+    """A discovered JDK is not a hard Java failure just because the shell lacks config."""
+    monkeypatch.setattr(doctor, "_results", [])
+    monkeypatch.setattr(doctor, "TOOLKIT_MODE", True)
+    monkeypatch.setattr(doctor.shutil, "which", lambda name: None)
+    monkeypatch.setattr(doctor, "_java_home_is_valid", lambda: (False, ""))
+    monkeypatch.setattr(
+        doctor,
+        "_discovered_java_hint",
+        lambda: "Use `neqsim java --set-user-home` to configure the discovered JDK.",
+    )
+    monkeypatch.setattr(
+        java_locator,
+        "find_jdk_installs",
+        lambda min_major=21: [SimpleNamespace(major=21, home="/jdk-21")],
+    )
+    monkeypatch.delenv("JAVA_HOME", raising=False)
+
+    doctor.check_java()
+
+    installed = next(
+        result for result in doctor._results if result["name"] == "Java installed"
+    )
+    assert installed["passed"]
+    assert installed["message"].startswith("WARN:")
+    assert "[??] Java installed:" in capsys.readouterr().out
+
+
 def test_java_21_runtime_without_standalone_jdk_does_not_pass_mcp_check(monkeypatch):
     """A Java 21 JRE on PATH is not enough to satisfy the MCP JDK requirement."""
     monkeypatch.setattr(doctor, "_results", [])
