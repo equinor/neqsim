@@ -1345,9 +1345,6 @@ public final class NativeEngineeringDiagramRenderer {
    * @param value actual source identity
    */
   private void annotateSvgGroup(Page page, int firstCommand, String attribute, String value) {
-    if (!professionalPidLayout) {
-      return;
-    }
     for (int index = firstCommand; index < page.commands.size(); index++) {
       Command command = page.commands.get(index);
       command.svgGroupAttribute = attribute;

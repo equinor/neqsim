@@ -39,6 +39,21 @@ import org.junit.jupiter.api.Test;
 
 class NativeEngineeringDiagramRendererTest {
   @Test
+  void exposesNativeBfdStructureForDeterministicLayoutReview() {
+    EngineeringDiagramDocumentSet documents = EngineeringDiagramDocumentSet.fromGraph(fixedPortRoutingGraph(),
+        "BFD-NATIVE-STRUCTURE", "Native BFD structure", ContentProfile.BFD);
+    NativeEngineeringDiagramRenderer.Result result = new NativeEngineeringDiagramRenderer(documents,
+        NativeEngineeringDiagramRenderer.RoutingMode.FIXED_PORT_ORTHOGONAL).render();
+    String svg = result.getSvgBySheetId().values().iterator().next();
+
+    assertTrue(svg.contains("<title>Native BFD structure"));
+    assertTrue(svg.contains("<g data-tag="));
+    assertTrue(svg.contains("<g data-stream=\"connection:parallel-1\""));
+    assertTrue(svg.contains("data-semantic-id=\"equipment:a\""));
+    assertTrue(svg.contains("data-semantic-id=\"connection:parallel-1\""));
+  }
+
+  @Test
   void fixedPortPdfKeepsTheDeclaredPaperFontSize() {
     EngineeringDiagramDocumentSet documents = EngineeringDiagramDocumentSet.fromGraph(fixedPortRoutingGraph(),
         "PFD-FONT-SCALE", "Paper font size", ContentProfile.PFD);
