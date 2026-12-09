@@ -4459,8 +4459,9 @@ public class FlowRateOptimizer implements Serializable {
           ProcessOperatingPoint pt = operatingPoints[i][j];
           sb.append(String.format(Locale.ROOT, "%.2f,%.2f,", inletPressures[i], outletPressures[j]));
           if (pt != null) {
-            sb.append(String.format(Locale.ROOT, "%.2f,%.2f,%.4f,%s\n", pt.getFlowRate(), pt.getTotalPower(),
+            sb.append(String.format(Locale.ROOT, "%.2f,%.2f,%.4f,%s", pt.getFlowRate(), pt.getTotalPower(),
                 pt.getMaxUtilization(), pt.isFeasible() ? "true" : "false"));
+            sb.append('\n');
           } else {
             sb.append(",,,,false\n");
           }
