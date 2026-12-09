@@ -1030,9 +1030,10 @@ assessment and physical validation, rather than changing expected test results a
 
 The repeated `LIQVISC` tuple formerly assigned to unrelated components has been removed
 from both `COMP.csv` and `COMP_EXT.csv` pending component-specific provenance or fitting.
-For aqueous brine, the default aqueous-property family uses the Laliberté correlation for
-recognized salts, including a stoichiometrically balanced `Na+`/`Cl-` pair. This does not
-qualify isolated ions or other dissociated electrolyte mixtures.
+For aqueous brine, the default aqueous-property family selects the Laliberté correlation
+only for NaCl, including a stoichiometrically balanced `Na+`/`Cl-` pair. Other active
+solutes retain the general liquid-mixture calculation. This does not qualify isolated
+ions, other salt correlations, or other dissociated electrolyte mixtures.
 
 ## Data Integrity Gates
 
