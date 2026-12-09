@@ -1463,6 +1463,9 @@ $$\boldsymbol{\beta}^{(n+1)} = \boldsymbol{\beta}^{(n)} - \mathbf{H}^{-1} \nabla
 
 $$x_i^{(k)} = \frac{z_i}{E_i \phi_i^{(k)}}$$
 
+For a freely available derivation in terms of fixed equilibrium ratios, see Heringer et al. [11],
+§2.2, equations (16)–(18), and Okuno et al. [12], equations (8)–(9) and Appendix B.
+
 **NeqSim Implementation:**
 
 The `solveBeta()` method uses pre-allocated **EJML** matrices (`DMatrixRMaj`) for efficient Newton steps on the Q-function. The Hessian includes a small diagonal regularization ($10^{-3}$) for numerical stability:
@@ -1508,6 +1511,18 @@ public double solveBeta() {
     return err;
 }
 ```
+
+#### Final refinement near a cubic phase boundary
+
+After root selection on both the ordinary and multiphase paths, `TPflash` can reuse `solveBeta()`
+to refine an already-balanced, dry two-phase split for standard PR or SRK with classic mixing.
+The screen requires a minor phase fraction of at most 0.02 and a maximum interphase log-fugacity
+residual above `1e-12` and below `1e-8`. Up to 20 beta solves update the phase fractions and
+compositions together while that residual improves. The candidate must close component balances
+within `1e-10`, reach the `1e-12` fugacity target, retain both phase labels and nearby
+pressure-closing cubic roots, and have no Gibbs energy increase beyond floating-point roundoff.
+The original state is retained if any check fails. This is a final phase-split update; it does
+not rerun the stability search.
 
 ### 3.3 Phase Addition and Removal
 
@@ -2503,13 +2518,12 @@ Huldra are outside this tranche.
 The phase-boundary qualification covers two synthetic numerical cases. A classic-mixing
 `SystemSrkEos` feed of methane, ethane, propane, and n-butane at
 253.46685189059752 K and 77.53775411226596 bara must retain an incipient vapour
-fraction of `3.50882832337307e-5` through the supplementary stability trial. A
+fraction of `3.508682096277057e-5` within `1e-10` of the independent high-precision
+SRK solution through the supplementary stability trial and final split refinement. A
 classic-mixing `SystemUMRPRUMCEos` feed of methane, ethane, n-pentane, and nC16
-at 293.15 K must retain a stable single phase at 90.03461693 and 90.5 bara.
+at 293.15 K must retain a stable single phase at 90.92861701 and 91.394 bara.
 The ordinary and multiphase paths must agree while the sub-residual TPD guard
-retains the reference single phase. The 89.5 bara trial is outside this qualified
-envelope because its Windows endpoint does not satisfy the closure gates. Both
-feeds are synthetic and provide numerical
+retains the reference single phase. Both feeds are synthetic and provide numerical
 regression evidence rather than experimental validation of phase boundaries or
 model parameters.
 
@@ -2775,6 +2789,17 @@ equipment and makes no wall-clock performance claim.
 10. **Sagara, H., Arai, Y., & Saito, S.** (1972). "Vapor-Liquid Equilibria of Binary and Ternary Systems Containing
     Hydrogen and Light Hydrocarbons." *Journal of Chemical Engineering of Japan*, 5(4), 339-348.
     [doi:10.1252/jcej.5.339](https://doi.org/10.1252/jcej.5.339)
+
+### Phase-Fraction Q-Function
+
+11. **Heringer, J., Wapperom, M., Secuianu, C., Voskov, D., & Nichita, D. V.** (2026).
+    "New initialization procedures from phase stability testing in three-phase flash calculations for CO₂-hydrocarbon
+    mixtures." *Fluid Phase Equilibria*, 604, 114653. [DOI](https://doi.org/10.1016/j.fluid.2025.114653).
+    [Open-access PDF](https://hal.science/hal-05422454/file/FPE_multiph-stab-init.pdf).
+
+12. **Okuno, R., Johns, R. T., & Sepehrnoori, K.** (2010). "A New Algorithm for Rachford-Rice for Multiphase
+    Compositional Simulation." *SPE Journal*, 15(2), 313–325. [DOI](https://doi.org/10.2118/117752-PA).
+    [Author-hosted PDF](https://ryosukeokuno.com/wp-content/uploads/2024/10/002_SPE-117752-PA-Multiphase-Rachford-Rice.pdf).
 
 ---
 
