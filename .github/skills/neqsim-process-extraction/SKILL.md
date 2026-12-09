@@ -1,7 +1,7 @@
 ---
 name: neqsim-process-extraction
 description: "Extracts process simulation data from unstructured sources (text, tables, PFDs, data sheets, STID/E3D line lists) and converts it to NeqSim JSON builder format or PipingRouteBuilder route models. USE WHEN: a user provides a process description, PFD, operating data, line-list table, or design document and wants a running NeqSim simulation. Covers equipment mapping, stream wiring, route hydraulics, unit conversion, composition normalization, and confidence scoring."
-last_verified: "2026-11-26"
+last_verified: "2026-12-09"
 ---
 
 # NeqSim Process Extraction Skill
@@ -385,7 +385,10 @@ Reference guide: `docs/process/piping_route_builder.md`.
 
 ## 5. Component Name Mapping
 
-Map common aliases to NeqSim database names. The NeqSim name is case-sensitive.
+Prefer canonical NeqSim database names when exporting extracted compositions.
+The JSON builder and MCP validation also accept the explicit, case-insensitive
+aliases in `ComponentNameResolver`; use `searchComponents` to confirm the
+canonical identity instead of guessing from a spelling suggestion.
 
 ### Hydrocarbon Components
 
@@ -2116,23 +2119,25 @@ identified these pitfalls with fixes:
 
 ### Component Name Mapping (CRITICAL)
 
-NeqSim uses specific component names in its database. Verbose names from documents
-must be mapped to NeqSim names **before** generating JSON. The `fromJson()` builder
-does NOT do automatic alias resolution.
+Prefer canonical database names in generated JSON. The `fromJson()` builder and
+MCP preflight validation share the engine's explicit alias resolution; a known
+alias identifies the same molecule, while an unknown or ambiguous name fails.
 
-| Document Name | NeqSim Name | Common Mistake |
-|--------------|-------------|----------------|
-| carbon dioxide | `CO2` | `"carbon dioxide"` fails |
-| hydrogen sulfide, hydrogen sulphide | `H2S` | `"hydrogen sulfide"` fails |
-| water, H2O | `water` | OK |
-| iso-butane, isobutane | `i-butane` | `"iso-butane"` may fail |
-| iso-pentane, isopentane | `i-pentane` | `"iso-pentane"` may fail |
-| monoethylene glycol | `MEG` | `"monoethylene glycol"` fails |
-| triethylene glycol | `TEG` | `"triethylene glycol"` fails |
-| methyl diethanolamine | `MDEA` | Verbose form fails |
+| Accepted alias | Canonical NeqSim name |
+|----------------|----------------------|
+| carbon dioxide | `CO2` |
+| hydrogen sulfide, hydrogen sulphide | `H2S` |
+| H2O | `water` |
+| isobutane | `i-butane` |
+| isopentane | `i-pentane` |
+| nC7 | `n-heptane` |
+| n-decane | `nC10` |
+| monoethylene glycol | `MEG` |
+| triethylene glycol | `TEG` |
 
-**Rule:** Always map verbose component names to the short NeqSim database names
-listed in Section 5 before generating the JSON.
+Use `searchComponents` or `ComponentQuery.getInfo` to confirm the canonical
+identity. Keep an unknown document name as an unresolved data gap; do not
+silently accept a fuzzy suggestion or discard cis/trans stereochemistry.
 
 ### CPA Mixing Rule Name (CRITICAL)
 
