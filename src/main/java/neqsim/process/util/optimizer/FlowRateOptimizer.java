@@ -4,6 +4,7 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
@@ -4082,7 +4083,7 @@ public class FlowRateOptimizer implements Serializable {
           if (Double.isNaN(pout[i][j])) {
             sb.append("null");
           } else {
-            sb.append(String.format("%.2f", pout[i][j]));
+            sb.append(String.format(Locale.ROOT, "%.2f", pout[i][j]));
           }
           if (j < pout[i].length - 1) {
             sb.append(", ");
@@ -4105,7 +4106,7 @@ public class FlowRateOptimizer implements Serializable {
           if (Double.isNaN(power[i][j])) {
             sb.append("null");
           } else {
-            sb.append(String.format("%.2f", power[i][j]));
+            sb.append(String.format(Locale.ROOT, "%.2f", power[i][j]));
           }
           if (j < power[i].length - 1) {
             sb.append(", ");
@@ -4456,10 +4457,10 @@ public class FlowRateOptimizer implements Serializable {
       for (int i = 0; i < inletPressures.length; i++) {
         for (int j = 0; j < outletPressures.length; j++) {
           ProcessOperatingPoint pt = operatingPoints[i][j];
-          sb.append(String.format("%.2f,%.2f,", inletPressures[i], outletPressures[j]));
+          sb.append(String.format(Locale.ROOT, "%.2f,%.2f,", inletPressures[i], outletPressures[j]));
           if (pt != null) {
-            sb.append(String.format("%.2f,%.2f,%.4f,%s\n", pt.getFlowRate(), pt.getTotalPower(), pt.getMaxUtilization(),
-                pt.isFeasible() ? "true" : "false"));
+            sb.append(String.format(Locale.ROOT, "%.2f,%.2f,%.4f,%s\n", pt.getFlowRate(), pt.getTotalPower(),
+                pt.getMaxUtilization(), pt.isFeasible() ? "true" : "false"));
           } else {
             sb.append(",,,,false\n");
           }
@@ -4521,7 +4522,7 @@ public class FlowRateOptimizer implements Serializable {
           if (Double.isNaN(flows[i][j])) {
             sb.append("null");
           } else {
-            sb.append(String.format("%.1f", flows[i][j]));
+            sb.append(String.format(Locale.ROOT, "%.1f", flows[i][j]));
           }
           if (j < flows[i].length - 1) {
             sb.append(", ");
@@ -4544,7 +4545,7 @@ public class FlowRateOptimizer implements Serializable {
           if (Double.isNaN(power[i][j])) {
             sb.append("null");
           } else {
-            sb.append(String.format("%.2f", power[i][j]));
+            sb.append(String.format(Locale.ROOT, "%.2f", power[i][j]));
           }
           if (j < power[i].length - 1) {
             sb.append(", ");
@@ -4567,7 +4568,7 @@ public class FlowRateOptimizer implements Serializable {
           if (Double.isNaN(util[i][j])) {
             sb.append("null");
           } else {
-            sb.append(String.format("%.3f", util[i][j]));
+            sb.append(String.format(Locale.ROOT, "%.3f", util[i][j]));
           }
           if (j < util[i].length - 1) {
             sb.append(", ");
