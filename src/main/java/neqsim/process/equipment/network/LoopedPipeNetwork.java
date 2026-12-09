@@ -7019,11 +7019,6 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
    * @return dh/dQ in Pa/(kg/s)
    */
   private double calculateHeadLossDerivative(NetworkPipe pipe, SystemInterface fluid) {
-    double flowKgs = Math.abs(pipe.getFlowRate());
-    if (flowKgs < 1e-10) {
-      flowKgs = 1e-10;
-    }
-
     if ((pipe.getElementType() == NetworkElementType.PIPE
         || pipe.getElementType() == NetworkElementType.MULTIPHASE_PIPE)
         && getEffectiveHydraulicModelType(pipe.getName()) == PipeModelType.TWO_FLUID) {
