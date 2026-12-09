@@ -251,6 +251,31 @@ class ProcessOverviewDocumentationContractTest(unittest.TestCase):
             with self.subTest(claim=claim):
                 self.assertIn(claim, self.equipment_overview)
 
+    def test_recent_equipment_sizing_guides_are_indexed(self):
+        routes = (
+            (
+                "mechanical_design/equipment-sizing-coverage",
+                "process/mechanical_design/equipment-sizing-coverage.md",
+            ),
+            (
+                "mechanical_design/process_duty_sizing",
+                "process/mechanical_design/process_duty_sizing.md",
+            ),
+            (
+                "reactor_mechanical_sizing",
+                "process/reactor_mechanical_sizing.md",
+            ),
+        )
+
+        for process_route, reference_route in routes:
+            with self.subTest(process_route=process_route):
+                self.assertEqual(self.overview.count(f"]({process_route})"), 1)
+                self.assertEqual(
+                    self.reference_manual_index.count(f"]({reference_route})"),
+                    1,
+                )
+
+
     def test_valve_capacity_reserve_guide_matches_api_and_executable_evidence(self):
         self.assertIn("](valve_capacity_reserve)", self.overview)
         self.assertIn(
