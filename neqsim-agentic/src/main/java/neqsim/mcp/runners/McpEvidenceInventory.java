@@ -41,7 +41,7 @@ public final class McpEvidenceInventory {
         "Evidence discovery does not certify a calculation or replace qualified engineering review");
     inventory.addProperty("complete", false);
     inventory.addProperty("completionReason",
-        "Published surfaces, merged foundations, per-tool trust coverage, four-scale fixtures, bounded baseline harness, and current-tree campaign matrices are inventoried, but confirmed trust gaps, run-specific numeric closure gaps, later-phase acceptance evidence, and merged-master completion audit remain incomplete");
+        "Inventory covers published surfaces, foundations, tool trust, four-scale fixtures, bounded baseline harness and current-tree matrices. Trust, run-specific numeric closure, later-phase acceptance and merged-master audit remain incomplete");
     return inventory;
   }
 
@@ -55,9 +55,9 @@ public final class McpEvidenceInventory {
     tests.addProperty("focusedApiProtocolScenarioCount", FOCUSED_API_PROTOCOL_SCENARIO_COUNT);
     tests.addProperty("focusedApiProtocolHarness", "neqsim-mcp-server/tests/protocol/test_inspect_api_protocol.py");
     tests.addProperty("sourceCountContract",
-        "CapabilitiesRunnerTest, the packaged MCP protocol suite, and focused API protocol qualification freeze these source inventories");
+        "CapabilitiesRunnerTest, packaged MCP and focused API protocol tests freeze these inventories");
     tests.addProperty("executionBoundary",
-        "Inventory presence is not an execution result; use exact-head CI and recorded test output as pass evidence");
+        "Inventory is not execution evidence; use exact-head CI and recorded test results");
     return tests;
   }
 
@@ -101,7 +101,7 @@ public final class McpEvidenceInventory {
             "neqsim-agentic/src/main/java/neqsim/mcp/runners/IndustrialProfile.java",
             "neqsim-mcp-server/src/main/java/neqsim/mcp/server/McpIdentityResolver.java"},
         new String[] {"neqsim-agentic/src/test/java/neqsim/mcp/runners/McpSecurityEnforcementTest.java"},
-        "Security remains disabled by default for local desktop use; governed deployments must supply transport identity and configured admin policy"));
+        "Local desktop security defaults off; governed deployments require transport identity and configured admin policy"));
     entries.add(foundation(2875, "7dac75744ebf25cfbe2b4ccd763bb30c3d14cbdf",
         "Tenant-scoped model handles, solved-model reuse, response-size protection, execution bounds, and complete tool-catalog coverage",
         new String[] {"neqsim-agentic/src/main/java/neqsim/mcp/runners/ModelRegistry.java",
@@ -111,7 +111,7 @@ public final class McpEvidenceInventory {
         new String[] {"neqsim-agentic/src/test/java/neqsim/mcp/runners/ModelRegistryTest.java",
             "neqsim-agentic/src/test/java/neqsim/mcp/runners/ResponseSizeGuardTest.java",
             "neqsim-agentic/src/test/java/neqsim/mcp/runners/McpToolSurfaceContractTest.java"},
-        "Bounded execution and selective retrieval do not by themselves establish scientific accuracy for every published tool"));
+        "Bounded execution and selective retrieval do not establish scientific accuracy for all tools"));
     entries.add(foundation(3152, "bd07729f105efb48b14c641697e0f99fe9af6898",
         "Runtime capability discovery/execution, canonical replayable ProcessSystem/ProcessModel definitions, design/capacity evidence, and typed two-fluid pipeline results",
         new String[] {"neqsim-agentic/src/main/java/neqsim/mcp/runners/GeneralCapabilityRunner.java",
@@ -120,11 +120,11 @@ public final class McpEvidenceInventory {
             "src/main/java/neqsim/process/util/monitor/TwoFluidPipeResponse.java"},
         new String[] {"neqsim-agentic/src/test/java/neqsim/mcp/runners/CapabilitiesRunnerTest.java",
             "neqsim-agentic/src/test/java/neqsim/mcp/runners/ProcessRunnerTest.java"},
-        "Generic execution remains narrower than discovery; stateful calculations stay behind curated runners and domain validation remains authoritative"));
+        "Execution is narrower than discovery; stateful calculations use curated runners; domain validation remains authoritative"));
 
     foundations.add("entries", entries);
     foundations.addProperty("remainingPhase0Boundary",
-        "Close defensible trust and numeric balance/report gaps, merge and re-audit the campaign matrices, and preserve explicit later-phase evidence gaps");
+        "Close trust and numeric balance/report gaps, merge and re-audit matrices; retain later-phase gaps");
     return foundations;
   }
 
@@ -210,11 +210,11 @@ public final class McpEvidenceInventory {
 
     JsonObject coverageDefinitions = new JsonObject();
     coverageDefinitions.addProperty("EXPLICIT_TRUST",
-        "Tool-specific BenchmarkTrust metadata exists; use its declared maturity, validation cases, accuracy bounds, and limitations");
+        "Tool-specific BenchmarkTrust: use declared maturity, validation cases, accuracy bounds and limitations");
     coverageDefinitions.addProperty("CONTRACT_TESTED",
-        "Bounded MCP software-contract behavior has direct source, contract-test, and real-protocol evidence; no engineering accuracy benchmark is implied");
+        "Bounded MCP contracts have source, contract-test and protocol evidence; not engineering accuracy benchmarks");
     coverageDefinitions.addProperty("CONFIRMED_GAP",
-        "No tool-specific BenchmarkTrust entry or bounded software-contract evidence closes the gap; generic fallback maturity must not be interpreted as benchmark validation");
+        "No tool-specific BenchmarkTrust or bounded contract evidence; generic maturity is not benchmark validation");
 
     JsonObject promotionCandidates = buildContractPromotionCandidates();
     JsonObject limitations = new JsonObject();
@@ -246,7 +246,7 @@ public final class McpEvidenceInventory {
     limitations.addProperty("gapBoundary",
         "All 71 tools have coverage records; 50 are CONTRACT_TESTED and 1 remains CONFIRMED_GAP.");
     limitations.addProperty("resultBoundary",
-        "Per-result provenance, convergence, warnings, assumptions, units, and limitations remain authoritative for an executed case");
+        "Executed-case provenance, convergence, warnings, assumptions, units and limitations remain authoritative");
     return limitations;
   }
 
@@ -274,28 +274,28 @@ public final class McpEvidenceInventory {
           "neqsim-agentic/src/test/java/neqsim/mcp/runners/McpToolSurfaceContractTest.java",
           "neqsim-agentic/src/test/java/neqsim/mcp/runners/ResponseSizeGuardTest.java",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py"};
-      evidenceBoundary = "Capability discovery, published-surface reconciliation, response guarding, and real-protocol retrieval are contract-tested; this is not scientific validation of advertised calculations";
+      evidenceBoundary = "Capability discovery, published-surface reconciliation, response guarding, and real-protocol retrieval tested; this is not scientific validation of advertised calculations";
       break;
     case "getSchema":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_SCHEMA_CATALOG";
       evidenceSources = new String[] {"neqsim-agentic/src/main/java/neqsim/mcp/catalog/SchemaCatalog.java",
           "neqsim-agentic/src/test/java/neqsim/mcp/runners/CapabilitiesRunnerTest.java",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py"};
-      evidenceBoundary = "All 142 canonical input/output schema resources resolve through source, catalog reconciliation, and the packaged MCP protocol; schema availability does not validate the calculations described by those schemas";
+      evidenceBoundary = "All 142 canonical input/output schema resources resolve through source/catalog reconciliation and packaged MCP; schema availability does not validate the calculations described by those schemas";
       break;
     case "getExample":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_EXAMPLE_CATALOG";
       evidenceSources = new String[] {"neqsim-agentic/src/main/java/neqsim/mcp/catalog/ExampleCatalog.java",
           "neqsim-agentic/src/test/java/neqsim/mcp/runners/CapabilitiesRunnerTest.java",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py"};
-      evidenceBoundary = "All 114 catalog examples resolve through source, catalog reconciliation, and the packaged MCP protocol; example availability does not establish scientific accuracy or fitness for a facility decision";
+      evidenceBoundary = "All 114 catalog examples resolve through source/catalog reconciliation and packaged MCP; example availability does not establish scientific accuracy or fitness for a facility decision";
       break;
     case "getBenchmarkTrust":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_TRUST_CATALOG";
       evidenceSources = new String[] {"neqsim-agentic/src/main/java/neqsim/mcp/runners/BenchmarkTrust.java",
           "neqsim-agentic/src/test/java/neqsim/mcp/runners/McpEvidenceInventoryFoundationTests.java",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py"};
-      evidenceBoundary = "Trust-catalog all-tool and single-tool retrieval plus runtime inventory reconciliation are contract-tested; retrieval fidelity does not validate the scientific claims inside any trust page";
+      evidenceBoundary = "Trust-catalog all-tool and single-tool retrieval plus runtime inventory reconciliation tested; retrieval fidelity does not validate the scientific claims inside any trust page";
       break;
     case "checkToolAccess":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_ACCESS_POLICY";
@@ -303,7 +303,7 @@ public final class McpEvidenceInventory {
           "neqsim-agentic/src/test/java/neqsim/mcp/runners/IndustrialProfileTest.java",
           "neqsim-agentic/src/test/java/neqsim/mcp/runners/McpSecurityEnforcementTest.java",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py"};
-      evidenceBoundary = "The profile-tier access matrix, fail-closed security enforcement, and real-protocol access response are contract-tested; this does not grant external authorization or plant authority";
+      evidenceBoundary = "The profile-tier access matrix, fail-closed security enforcement, and real-protocol access response tested; this does not grant external authorization or plant authority";
       break;
     case "manageIndustrialProfile":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_GOVERNANCE_POLICY";
@@ -312,14 +312,14 @@ public final class McpEvidenceInventory {
           "neqsim-agentic/src/test/java/neqsim/mcp/runners/McpPrincipalScopingTest.java",
           "neqsim-agentic/src/test/java/neqsim/mcp/runners/McpSecurityEnforcementTest.java",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py"};
-      evidenceBoundary = "Profile discovery, classification, admin-gated mode changes, and principal-scoped one-shot approvals are contract-tested; deployments still require external identity, policy configuration, and accountable review";
+      evidenceBoundary = "Profile discovery, classification, admin-gated mode changes, and principal-scoped one-shot approvals tested; deployments still require external identity, policy configuration, and accountable review";
       break;
     case "searchComponents":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_COMPONENT_CATALOG_LOOKUP";
       evidenceSources = new String[] {"neqsim-agentic/src/main/java/neqsim/mcp/runners/ComponentQuery.java",
           "neqsim-agentic/src/test/java/neqsim/mcp/runners/ComponentQueryTest.java",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py"};
-      evidenceBoundary = "Component-name lookup, substring search, empty-query enumeration, typo handling, and no-match behavior are directly tested, including real-protocol retrieval; catalog lookup does not validate thermodynamic calculations or component-property models";
+      evidenceBoundary = "Component-name lookup, substring search, empty-query enumeration, typo handling, and no-match behavior tested, including real-protocol retrieval; catalog lookup does not validate thermodynamic calculations or component-property models";
       break;
     case "queryDataCatalog":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_DATA_CATALOG_DISCOVERY";
@@ -334,7 +334,7 @@ public final class McpEvidenceInventory {
           "neqsim-agentic/src/test/java/neqsim/mcp/runners/McpEvidenceInventoryFoundationTests.java",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/PROGRESS_RETRIEVAL_CONTRACT.md"};
-      evidenceBoundary = "Active-operation discovery, point retrieval, milestone visibility, completion state, missing-operation errors, and real-protocol listActive retrieval are directly tested; this evidence does not validate the underlying calculation, cancellation, durability, deployment isolation, or plant authority";
+      evidenceBoundary = "Active-operation discovery, point retrieval, milestone visibility, completion state, missing-operation errors, and real-protocol listActive retrieval are directly tested; this evidence does not validate underlying calculation, cancellation, durability, deployment isolation or plant authority";
       break;
     case "inspectApi":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_RUNTIME_API_INSPECTION";
@@ -343,7 +343,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/src/main/java/neqsim/mcp/server/NeqSimTools.java",
           "neqsim-mcp-server/tests/protocol/test_inspect_api_protocol.py",
           "neqsim-mcp-server/docs/evidence/API_INSPECTION_CONTRACT.md"};
-      evidenceBoundary = "Version-matched reflection is restricted to neqsim.* classes, common NeqSim process aliases, and EquipmentFactory aliases; source-level and packaged-MCP tests prove representative resolution, member filtering, source pointers, and fail-closed non-NeqSim rejection without executing the inspected method or validating engineering calculations";
+      evidenceBoundary = "Version-matched reflection is restricted to neqsim.* classes, common NeqSim process aliases, and EquipmentFactory aliases; source-level and packaged-MCP tests prove representative resolution/member filtering/source pointers, and fail-closed non-NeqSim rejection without executing the inspected method or validating engineering calculations";
       break;
     case "manageValidationProfile":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_VALIDATION_PROFILE_GOVERNANCE";
@@ -353,7 +353,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/src/main/java/neqsim/mcp/server/NeqSimTools.java",
           "neqsim-mcp-server/tests/protocol/test_validation_profile_protocol.py",
           "neqsim-mcp-server/docs/evidence/VALIDATION_PROFILE_CONTRACT.md"};
-      evidenceBoundary = "Built-in discovery, structural validation metadata preservation, isolated custom-profile lifecycle and recovery, equipment-standard retrieval, fail-closed mutation errors, and packaged-MCP transport are contract-tested; this does not validate standards currency, legal applicability or licensing, validator scientific correctness, deployment isolation or durability, external authorization, or plant authority";
+      evidenceBoundary = "Built-in discovery, structural validation metadata retention, isolated custom-profile lifecycle and recovery, equipment-standard retrieval, fail-closed mutation errors, and packaged MCP tested; does not validate standards currency, legal applicability or licensing, validator scientific correctness, deployment isolation or durability, external authorization, or plant authority";
       break;
     case "manageModel":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_MODEL_REGISTRY_LIFECYCLE";
@@ -362,7 +362,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/tests/protocol/test_model_registry_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/MODEL_REGISTRY_CONTRACT.md"};
-      evidenceBoundary = "Content-addressed registration, caller-scoped get/list/inspect, canonical process and automation handle routing, stable revisioning, fail-closed invalid or unknown requests, deletion/invalidation, source-level tenant/principal isolation, and packaged-MCP transport are contract-tested; this does not establish persistence across server restarts, distributed cache coherence, external identity or authorization correctness, numerical model accuracy, convergence, mass or energy closure, facility fidelity, plant authority, control permission, design certification, or accountable engineering approval";
+      evidenceBoundary = "Content-addressed registration, caller-scoped get/list/inspect, canonical process and automation handle routing, stable revisioning, fail-closed invalid or unknown requests, deletion/invalidation, source-level tenant/principal isolation, and packaged MCP tested; does not establish persistence across server restarts, distributed cache coherence, external identity/authorization correctness, numerical model accuracy, convergence, mass or energy closure, facility fidelity, plant authority, control permission, design certification or accountable engineering approval";
       break;
     case "manageSession":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_SESSION_LIFECYCLE";
@@ -382,7 +382,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/tests/protocol/test_security_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/SECURITY_MANAGEMENT_CONTRACT.md"};
-      evidenceBoundary = "Default-disabled compatibility, bootstrap reachability, transport-bound principal enforcement, administrator gating, process-local audit/rate-limit/status views, fail-closed errors, and packaged transport are contract-tested; this does not establish transport security, external IAM, vault or durable/distributed security, penetration resistance, certification, plant authority, or engineering approval";
+      evidenceBoundary = "Default-disabled compatibility, bootstrap reachability, transport-bound principal enforcement, administrator gating, process-local audit/rate-limit/status views, fail-closed errors, and packaged transport tested; does not establish transport security, external IAM, vault or durable/distributed security, penetration resistance, certification, plant authority, or engineering approval";
       break;
     case "manageState":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_LOCAL_STATE_PERSISTENCE_LIFECYCLE";
@@ -399,7 +399,7 @@ public final class McpEvidenceInventory {
           "neqsim-agentic/src/test/java/neqsim/mcp/runners/ValidatorTest.java",
           "neqsim-mcp-server/tests/protocol/test_validate_input_protocol.py",
           "neqsim-mcp-server/docs/evidence/VALIDATE_INPUT_CONTRACT.md"};
-      evidenceBoundary = "Contract-tested: syntax/structure, unit/range and component/equipment checks, model-handle routing, issue severity/remediation, fail-closed inputs and packaged transport; this does not execute a model or establish physical fidelity, convergence, conservation, plant authority or engineering approval.";
+      evidenceBoundary = "Contract-tested: syntax/structure, unit/range and component/equipment checks, model-handle routing, issue severity/remediation, fail-closed inputs and packaged transport; does not execute a model or establish physical fidelity, convergence, conservation, plant authority or engineering approval.";
       break;
     case "validateResults":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_RESULT_VALIDATION_ADVISORY";
@@ -415,7 +415,7 @@ public final class McpEvidenceInventory {
           "neqsim-agentic/src/test/java/neqsim/mcp/runners/ReportRunnerTest.java",
           "neqsim-mcp-server/tests/protocol/test_reporting_protocol.py",
           "neqsim-mcp-server/docs/evidence/REPORTING_CONTRACT.md"};
-      evidenceBoundary = "Contract-tested: requested metadata, transient Markdown, bounded numeric tables, optional chart-ready arrays, optional embedded advisory validation, shallow counts, fail-closed malformed input, standard response guarding and packaged transport; this does not execute a simulation, validate physical fidelity, convergence or conservation, establish report completeness, create or approve a persisted artifact, grant plant authority, or replace accountable engineering approval.";
+      evidenceBoundary = "Contract-tested: requested metadata, transient Markdown, bounded numeric tables, optional chart-ready arrays, optional embedded advisory validation, shallow counts, fail-closed malformed input, standard response guarding and packaged transport; does not execute a simulation, validate physical fidelity, convergence or conservation, establish report completeness, create or approve a persisted artifact, grant plant authority, or replace accountable engineering approval.";
       break;
     case "bridgeTaskWorkflow":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_TASK_WORKFLOW_HANDOFF";
@@ -423,7 +423,7 @@ public final class McpEvidenceInventory {
           "neqsim-agentic/src/test/java/neqsim/mcp/runners/ReportRunnerTest.java",
           "neqsim-mcp-server/tests/protocol/test_reporting_protocol.py",
           "neqsim-mcp-server/docs/evidence/REPORTING_CONTRACT.md"};
-      evidenceBoundary = "Contract-tested: results.json schema, supported-runner key-result mapping, status-derived validation, approach, conclusion, provenance and placeholder handoff, fail-closed invalid input and packaged transport; this does not execute or recompute a simulation, independently validate units, results or conservation, prove workflow completeness, persist an artifact, grant plant authority, or replace accountable engineering approval.";
+      evidenceBoundary = "Contract-tested: results.json schema, supported-runner key-result mapping, status-derived validation, approach, conclusion, provenance and placeholder handoff, fail-closed invalid input and packaged transport; does not execute or recompute a simulation, independently validate units, results or conservation, prove workflow completeness, persist an artifact, grant plant authority, or replace accountable engineering approval.";
       break;
     case "getAdjustableParameters":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_AUTOMATION_PARAMETER_DISCOVERY";
@@ -432,7 +432,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/tests/protocol/test_adjustable_parameters_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/ADJUSTABLE_PARAMETERS_CONTRACT.md"};
-      evidenceBoundary = "Canonical adjustable-parameter metadata, units and optional bounds, direct-definition/model-handle equivalence, deterministic discovery, fail-closed inputs, and packaged transport are contract-tested; feasibility, model fidelity, convergence, mass or energy conservation, optimization quality, plant authority, certification, and engineering approval remain unqualified";
+      evidenceBoundary = "Canonical adjustable-parameter metadata, units and optional bounds, direct-definition/model-handle equivalence, deterministic discovery, fail-closed inputs, and packaged transport tested; feasibility, model fidelity, convergence, mass or energy conservation, optimization quality, plant authority, certification, and engineering approval remain unqualified";
       break;
     case "listSimulationUnits":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_AUTOMATION_UNIT_DISCOVERY";
@@ -441,7 +441,7 @@ public final class McpEvidenceInventory {
           "neqsim-agentic/src/test/java/neqsim/mcp/runners/AutomationReadContractTest.java",
           "neqsim-mcp-server/tests/protocol/test_automation_read_protocol.py",
           "neqsim-mcp-server/docs/evidence/AUTOMATION_READ_CONTRACT.md"};
-      evidenceBoundary = "Canonical solved-ProcessSystem unit discovery, unit identity/type metadata, fail-closed input handling, standard response envelopes, and packaged-MCP transport are contract-tested; this does not establish facility topology completeness, numerical process accuracy, or plant authority";
+      evidenceBoundary = "Canonical solved-ProcessSystem unit discovery, unit identity/type metadata, fail-closed input handling, standard envelopes, and packaged MCP tested; does not establish facility topology completeness, numerical process accuracy, or plant authority";
       break;
     case "listUnitVariables":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_AUTOMATION_VARIABLE_DISCOVERY";
@@ -450,7 +450,7 @@ public final class McpEvidenceInventory {
           "neqsim-agentic/src/test/java/neqsim/mcp/runners/AutomationReadContractTest.java",
           "neqsim-mcp-server/tests/protocol/test_automation_read_protocol.py",
           "neqsim-mcp-server/docs/evidence/AUTOMATION_READ_CONTRACT.md"};
-      evidenceBoundary = "Canonical unit-variable registry discovery, addresses, types, units, writeability/applicability metadata, fail-closed input handling, and packaged-MCP transport are contract-tested; this does not validate the engineering correctness of exposed variables or facility completeness";
+      evidenceBoundary = "Canonical unit-variable registry discovery, addresses, types, units, writeability/applicability metadata, fail-closed input handling, and packaged MCP tested; does not validate the engineering correctness of exposed variables or facility completeness";
       break;
     case "getSimulationVariable":
       benchmarkApplicability = "NOT_APPLICABLE_SOFTWARE_CONTRACT_AUTOMATION_VARIABLE_READ";
@@ -459,7 +459,7 @@ public final class McpEvidenceInventory {
           "neqsim-agentic/src/test/java/neqsim/mcp/runners/AutomationReadContractTest.java",
           "neqsim-mcp-server/tests/protocol/test_automation_read_protocol.py",
           "neqsim-mcp-server/docs/evidence/AUTOMATION_READ_CONTRACT.md"};
-      evidenceBoundary = "Addressed read routing, requested-unit handling, provenance/validation/quality-gate envelope preservation, fail-closed invalid inputs, and packaged-MCP transport are contract-tested; the returned numerical value, model fidelity, convergence adequacy, and engineering applicability are not benchmark-validated by this classification";
+      evidenceBoundary = "Addressed read routing, requested-unit handling, provenance/validation/quality-gate envelope preservation, fail-closed invalid inputs, and packaged MCP tested; the returned numerical value, model fidelity, convergence adequacy, and engineering applicability are not benchmark-validated by this classification";
       break;
     case "setSimulationVariable":
       benchmarkApplicability = "NOT_APPLICABLE_SOFTWARE_CONTRACT_AUTOMATION_VARIABLE_MUTATION";
@@ -470,7 +470,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/tests/protocol/test_simulation_variable_write_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/SIMULATION_VARIABLE_WRITE_CONTRACT.md"};
-      evidenceBoundary = "Typed INPUT-address mutation, requested-unit handling, rerun/report sequencing, inline/model-handle equivalence, exact OUTPUT-only and physical-bound rejection, fail-closed missing inputs, fuzzy recovery, and packaged transport are contract-tested; this does not establish numerical accuracy, convergence, conservation, persistence, optimization quality, plant or control authority, certification, or engineering approval";
+      evidenceBoundary = "Typed INPUT-address mutation, requested-unit handling, rerun/report sequencing, inline/model-handle equivalence, exact OUTPUT-only and physical-bound rejection, fail-closed missing inputs, fuzzy recovery, and packaged transport tested; does not establish numerical accuracy/convergence/conservation, persistence, optimization quality, plant or control authority, certification or engineering approval";
       break;
     case "saveSimulationState":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_CANONICAL_PROCESS_STATE_SNAPSHOT";
@@ -481,7 +481,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/tests/protocol/test_simulation_state_snapshot_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/SIMULATION_STATE_SNAPSHOT_CONTRACT.md"};
-      evidenceBoundary = "Canonical solved-ProcessSystem snapshot serialization, requested name/version, bounded equipment/stream structure, inline/model-handle equivalence, fail-closed inputs, standard envelope evidence, and packaged transport are contract-tested; this does not establish complete process-state capture, replay or restoration, persistence, numerical accuracy, convergence, conservation, isolation or security, plant or control authority, certification, or engineering approval";
+      evidenceBoundary = "Canonical solved-ProcessSystem snapshot serialization, requested name/version, bounded equipment/stream structure, inline/model-handle equivalence, fail-closed inputs, standard envelope evidence, and packaged transport tested; does not establish complete process-state capture, replay or restoration, persistence, numerical accuracy/convergence/conservation, isolation or security, plant or control authority, certification or engineering approval";
       break;
     case "compareSimulationStates":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_PROCESS_STATE_SNAPSHOT_COMPARISON";
@@ -492,7 +492,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/tests/protocol/test_simulation_state_snapshot_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/SIMULATION_STATE_SNAPSHOT_CONTRACT.md"};
-      evidenceBoundary = "Identical-snapshot and explicit metadata-version comparison, fail-closed missing inputs, standard envelope evidence, and packaged transport are contract-tested; this does not establish complete stream-value, equipment-parameter or topology-difference detection, replay or restoration, persistence, numerical accuracy, convergence, conservation, causal diagnosis, plant or control authority, certification, or engineering approval";
+      evidenceBoundary = "Identical-snapshot and explicit metadata-version comparison, fail-closed missing inputs, standard envelope evidence, and packaged transport tested; does not establish complete stream-value/equipment-parameter/topology-difference detection, replay or restoration, persistence, numerical accuracy/convergence/conservation, causal diagnosis, plant or control authority, certification or engineering approval";
       break;
     case "generateVisualization":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_VISUALIZATION_GENERATION";
@@ -502,7 +502,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/tests/protocol/test_visualization_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/VISUALIZATION_CONTRACT.md"};
-      evidenceBoundary = "Documented visualization aliases, canonical response types, stable SVG, Mermaid and HTML media fields, XML and HTML escaping, fail-closed malformed and structurally invalid inputs, standard response evidence, and packaged transport are contract-tested; this does not establish browser fidelity, markup sandbox security, accessibility, complete topology, numerical or thermodynamic accuracy, convergence, conservation, plant or control authority, certification, or engineering approval";
+      evidenceBoundary = "Documented visualization aliases, canonical response types, stable SVG, Mermaid and HTML media fields, XML/HTML escaping, fail-closed malformed/structurally invalid inputs, response evidence and packaged transport tested; does not establish browser fidelity, markup sandbox security, accessibility, complete topology, numerical or thermodynamic accuracy, convergence, conservation, plant or control authority, certification or engineering approval";
       break;
     case "runPlugin":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_PROCESS_LOCAL_PLUGIN_EXECUTION";
@@ -512,7 +512,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/tests/protocol/test_plugin_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/PLUGIN_EXECUTION_CONTRACT.md"};
-      evidenceBoundary = "Process-local registration, listing, metadata, exact invocation input/output, same-name replacement, cleanup, absent/empty/unknown-action/malformed-input failure handling, plugin-exception normalization, normal MCP access enforcement, standard response evidence, and packaged transport are contract-tested; this does not establish plugin provenance, installation, signing, bytecode isolation, sandboxing, resource or tenant isolation, persistence, external IAM, transport security, plugin input/output schema enforcement, scientific accuracy, model validity, convergence, conservation, plant or control authority, certification, or accountable engineering approval";
+      evidenceBoundary = "Process-local registration, listing, metadata, exact invocation input/output, same-name replacement, cleanup, absent/empty/unknown-action/malformed-input errors, plugin-exception normalization, MCP access enforcement, response evidence and packaged transport tested; does not establish plugin provenance, installation, signing, bytecode isolation, sandboxing, resource/tenant isolation, persistence, external IAM, transport security, plugin input/output schema enforcement, scientific accuracy, model validity, convergence, conservation, plant or control authority, certification or accountable engineering approval";
       break;
     case "runCapability":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_BOUNDED_RUNTIME_CAPABILITY_EXECUTION";
@@ -522,7 +522,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/tests/protocol/test_capability_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/RUNTIME_CAPABILITY_CONTRACT.md"};
-      evidenceBoundary = "Runtime-classpath discovery, deterministic and clamped search, source and execution-route metadata, exact bounded public-static invocation, primitive/enum/string/array conversion, fixed request/argument/result/time limits, normal MCP access enforcement, standard response evidence, packaged transport, and fail-closed invalid or unsafe requests are contract-tested; this does not establish arbitrary-classloader completeness, semantic search completeness, scientific validity, uncertainty, units or operating ranges, purity, thread safety, cooperative interruption, an operating-system or process sandbox, resource quotas, tenant isolation, external IAM or transport security, arbitrary stateful execution, plant or control authority, certification, or accountable engineering approval";
+      evidenceBoundary = "Runtime-classpath discovery, deterministic and clamped search, source/execution-route metadata, exact bounded public-static invocation, primitive/enum/string/array conversion, fixed request/argument/result/time limits, MCP access enforcement, response evidence, packaged transport and fail-closed invalid/unsafe requests tested; does not establish arbitrary-classloader/semantic search completeness, scientific validity, uncertainty, units or operating ranges, purity, thread safety, cooperative interruption, an operating-system or process sandbox, resource quotas, tenant isolation, external IAM/transport security, arbitrary stateful execution, plant or control authority, certification or accountable engineering approval";
       break;
     case "streamSimulation":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_BOUNDED_STREAMING_SIMULATION";
@@ -533,7 +533,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/tests/protocol/test_streaming_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/STREAMING_SIMULATION_CONTRACT.md"};
-      evidenceBoundary = "Bounded sweep, dynamic and Monte Carlo admission, fail-closed composition, variable, unit, range, distribution, timing, process and cursor validation, paginated polling, atomic active-work accounting, principal-scoped opaque identifiers, terminal-state and slot-release behavior, canonical runner delegation, normal MCP access enforcement, standard response evidence, and packaged transport are contract-tested; this does not establish EOS or process-model numerical accuracy, convergence for arbitrary inputs, statistical or uncertainty validity, completeness of sampled distributions, real-time deadlines, durability, recovery after restart, multi-instance coordination, distributed execution, external queues, hard process isolation, cooperative interruption of every numerical kernel, external IAM or transport security, tenant isolation beyond the request context, plant or control authority, standards compliance, certification, or accountable engineering approval";
+      evidenceBoundary = "Bounded sweep, dynamic and Monte Carlo admission, fail-closed composition, variable, unit, range, distribution, timing, process and cursor validation, paginated polling, atomic active-work accounting, principal-scoped opaque identifiers, terminal-state and slot-release behavior, canonical runner delegation, MCP access enforcement, response evidence and packaged transport tested; does not establish EOS or process-model numerical accuracy, arbitrary-input convergence, statistical or uncertainty validity, sampled-distribution completeness, real-time deadlines, durability/restart recovery/multi-instance coordination/distributed execution, external queues, hard process isolation, cooperative interruption of every numerical kernel, external IAM/transport security, tenant isolation beyond the request context, plant or control authority, standards compliance, certification, or accountable engineering approval";
       break;
     case "solveTask":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_BOUNDED_TASK_ORCHESTRATION";
@@ -543,7 +543,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/tests/protocol/test_solve_task_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/TASK_SOLVER_CONTRACT.md"};
-      evidenceBoundary = "Non-blank task enforcement, nine deterministic keyword-routed fixed plans, fail-closed unsupported descriptions, canonical shared-fluid preservation and native runner input projection, explicit plan and completion accounting, required-step stop behavior, underlying runner diagnostic preservation, normal MCP access enforcement, standard response evidence, and packaged transport are contract-tested; this does not establish general natural-language understanding, open-ended planning, arbitrary runner, tool, plugin, code, shell, class or network execution, semantic result chaining, numerical fidelity, convergence, conservation, uncertainty, optimization quality, facility completeness, persistence, distributed execution, external IAM or transport security, tenant isolation, plant or control authority, certification, or accountable engineering approval";
+      evidenceBoundary = "Non-blank task enforcement, nine deterministic keyword-routed fixed plans, fail-closed unsupported descriptions, canonical shared-fluid preservation/native runner input projection, explicit plan/completion accounting, required-step stop behavior, underlying runner diagnostic retention, MCP access enforcement, response evidence and packaged transport tested; does not establish general natural-language understanding, open-ended planning, arbitrary runner, tool, plugin, code, shell, class or network execution, semantic result chaining, numerical fidelity/convergence/conservation, uncertainty, optimization quality, facility completeness, persistence/distributed execution, external IAM/transport security, tenant isolation, plant or control authority, certification or accountable engineering approval";
       break;
     case "composeWorkflow":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_COMPOSED_WORKFLOW_ORCHESTRATION";
@@ -553,7 +553,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/tests/protocol/test_compose_workflow_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/COMPOSE_WORKFLOW_CONTRACT.md"};
-      evidenceBoundary = "Caller-authored ordered steps, curated runner dispatch, additive shared-fluid normalization, step-specific override precedence, per-step result, timing and success accounting, stop-on-first-failure behavior, structured missing, malformed and unknown-runner errors, normal MCP access enforcement, standard response evidence, and packaged transport are contract-tested; this does not establish natural-language planning, arbitrary code, tool or network execution, semantic compatibility or unit conversion between steps, transactionality, rollback, persistence, distributed execution, resource or tenant isolation, numerical fidelity, convergence, conservation, uncertainty, optimization quality, facility completeness, external IAM or transport security, plant or control authority, certification, or accountable engineering approval";
+      evidenceBoundary = "Caller-authored ordered steps, curated runner dispatch, additive shared-fluid normalization, step-specific override precedence, per-step result/timing/success accounting, stop-on-first-failure behavior, structured missing/malformed/unknown-runner errors, MCP access enforcement, response evidence and packaged transport tested; does not establish natural-language planning, arbitrary code, tool or network execution, semantic compatibility or inter-step unit conversion, transactionality, rollback, persistence/distributed execution, resource/tenant isolation, numerical fidelity/convergence/conservation, uncertainty, optimization quality, facility completeness, external IAM/transport security, plant or control authority, certification or accountable engineering approval";
       break;
     case "composeMultiServerWorkflow":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_BOUNDED_MULTI_SERVER_COMPOSITION_METADATA";
@@ -563,7 +563,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/tests/protocol/test_composition_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/MULTI_SERVER_COMPOSITION_CONTRACT.md"};
-      evidenceBoundary = "Contract-tested bounded composition metadata and controls; this does not establish external server connection, execution, IAM, scientific validity, control authority, certification, or accountable engineering approval";
+      evidenceBoundary = "Contract-tested bounded composition metadata and controls; does not establish external server connection, execution, IAM, scientific validity, control authority, certification, or accountable engineering approval";
       break;
     case "runRiskMatrix":
       benchmarkApplicability = "NOT_APPLICABLE_BOUNDED_GENERIC_RISK_SCREENING_SOFTWARE_CONTRACT";
@@ -574,7 +574,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/tests/protocol/test_risk_matrix_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/RISK_MATRIX_SCREENING_CONTRACT.md"};
-      evidenceBoundary = "Bounded request, event and text validation, mutually exclusive caller input modes, canonical NeqSim category and score mapping, deterministic defaults and ordering, stable fail-closed errors, explicit input-basis and screening metadata, normal MCP access enforcement, standard response evidence, and packaged transport are contract-tested; this does not identify hazards, infer frequency or consequence, validate scenarios, safeguards or risk acceptance, establish ISO 31000, NORSOK Z-013 or other standards conformance, authorize plant action, certify design, or replace project-specific criteria and accountable qualified safety-engineering review";
+      evidenceBoundary = "Bounded request, event and text validation, mutually exclusive caller input modes, canonical NeqSim category and score mapping, deterministic defaults/order, stable fail-closed errors, explicit input-basis and screening metadata, MCP access enforcement, response evidence and packaged transport tested; does not identify hazards, infer frequency or consequence, validate scenarios, safeguards or risk acceptance, establish ISO 31000, NORSOK Z-013 or other standards conformance, authorize plant action, certify design, or replace project-specific criteria and accountable qualified safety-engineering review";
       break;
     case "runLOPA":
       benchmarkApplicability = "NOT_APPLICABLE_BOUNDED_LOPA_SCREENING_SOFTWARE_CONTRACT";
@@ -585,7 +585,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/tests/protocol/test_lopa_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/LOPA_SCREENING_CONTRACT.md"};
-      evidenceBoundary = "Bounded request, scenario, layer and text validation, caller-supplied initiating-event and independent-protection-layer inputs, canonical NeqSim PFD multiplication and target comparison, deterministic defaults and ordering, stable fail-closed errors, explicit screening and advisory metadata, normal MCP access enforcement, standard response evidence, and packaged transport are contract-tested; this does not identify hazards, establish scenario completeness, verify IPL independence or effectiveness, select or verify SIL, decide tolerability or risk acceptance, establish standards compliance, authorize plant action, certify design, or replace qualified process-safety review and accountable approval";
+      evidenceBoundary = "Bounded request, scenario, layer and text validation, caller-supplied initiating-event and independent-protection-layer inputs, canonical NeqSim PFD multiplication and target comparison, deterministic defaults/order, stable fail-closed errors, explicit screening/advisory metadata, MCP access enforcement, response evidence and packaged transport tested; does not identify hazards, establish scenario completeness, verify IPL independence or effectiveness, select or verify SIL, decide tolerability or risk acceptance, establish standards compliance, authorize plant action, certify design, or replace qualified process-safety review and accountable approval";
       break;
     case "runSIL":
       benchmarkApplicability = "NOT_APPLICABLE_BOUNDED_SIF_PFD_SCREENING_SOFTWARE_CONTRACT";
@@ -597,7 +597,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/tests/protocol/test_sil_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/SIL_SCREENING_CONTRACT.md"};
-      evidenceBoundary = "Bounded request, component collection, text, architecture, claimed SIL, proof-test interval, PFD and failure-rate admission, canonical NeqSim SIF calculation and indicative SIL-band presentation, deterministic defaults and component ordering, stable fail-closed errors, explicit caller-input, screening and independent-assessment metadata, normal MCP access enforcement, standard response evidence, and packaged transport are contract-tested; this does not establish SRS completeness, validate reliability or lifecycle inputs, verify independence, common cause, architecture suitability, diagnostic coverage, proof-test effectiveness or systematic capability, select or approve SIL, demonstrate IEC 61508/61511, NORSOK, regulatory or project conformance, certify design, authorize plant action, or replace independent functional-safety assessment, qualified engineering judgment and accountable approval";
+      evidenceBoundary = "Bounded request, component collection, text, architecture, claimed SIL, proof-test interval, PFD and failure-rate admission, canonical NeqSim SIF calculation and indicative SIL-band presentation, deterministic defaults and component ordering, stable fail-closed errors, explicit input/screening/independent-assessment metadata, MCP access enforcement, response evidence and packaged transport tested; does not establish SRS completeness, validate reliability or lifecycle inputs, verify independence, common cause, architecture suitability, diagnostic coverage, proof-test effectiveness or systematic capability, select or approve SIL, demonstrate IEC 61508/61511, NORSOK, regulatory or project conformance, certify design, authorize plant action, or replace independent functional-safety assessment, qualified engineering judgment and accountable approval";
       break;
     case "runBarrierRegister":
       benchmarkApplicability = "NOT_APPLICABLE_BOUNDED_BARRIER_REGISTER_SCREENING_SOFTWARE_CONTRACT";
@@ -612,7 +612,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/tests/protocol/test_barrier_register_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/BARRIER_REGISTER_SCREENING_CONTRACT.md"};
-      evidenceBoundary = "Bounded UTF-8 request, collection, object, text and nesting admission, fail-closed malformed and non-finite input handling, deterministic caller order and summary accounting, canonical NeqSim barrier model construction, traceable direct or performance-standard evidence, impaired, unqualified and untraceable barrier exclusion from quantitative handoffs, explicit screening and standards-conformance metadata, normal MCP access enforcement, standard response evidence, and packaged transport are contract-tested; this does not identify hazards, validate document extraction, scenario completeness, PFD, effectiveness, availability, independence, common-cause failure, proof testing or lifecycle evidence, select or verify SIL, decide tolerability or risk acceptance, demonstrate NORSOK S-001, IEC 61511, ISO 31000 or regulatory compliance, authorize plant action, certify design, or replace qualified process-safety review and accountable approval";
+      evidenceBoundary = "Bounded UTF-8 request, collection, object, text and nesting admission, fail-closed malformed and non-finite input handling, deterministic caller order and summary accounting, canonical NeqSim barrier model construction, traceable direct or performance-standard evidence, impaired, unqualified and untraceable barrier exclusion from quantitative handoffs, explicit screening and standards-conformance metadata, MCP access enforcement, response evidence and packaged transport tested; does not identify hazards, validate document extraction, scenario completeness, PFD, effectiveness, availability, independence, common-cause failure, proof testing or lifecycle evidence, select or verify SIL, decide tolerability or risk acceptance, demonstrate NORSOK S-001, IEC 61511, ISO 31000 or regulatory compliance, authorize plant action, certify design, or replace qualified process-safety review and accountable approval";
       break;
     case "runRelief":
       benchmarkApplicability = "NOT_APPLICABLE_BOUNDED_PRESSURE_RELIEF_SIZING_SCREENING_SOFTWARE_CONTRACT";
@@ -622,7 +622,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/src/main/java/neqsim/mcp/server/NeqSimTools.java",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/RELIEF_SIZING_CONTRACT.md"};
-      evidenceBoundary = "Bounded 16,384-byte UTF-8 request admission, stable fail-closed malformed, non-finite, non-positive and out-of-range input handling, gas, liquid, two-phase and fire-heat-input routing through canonical NeqSim ReliefValveSizing calculations, backpressure validation, finite positive and conservative selected-area evidence, explicit screening-only and standards-conformance metadata, normal MCP access enforcement, standard response evidence, and packaged transport are contract-tested; this does not establish relief-scenario completeness, applicable standard edition, relieving-rate or property validity, allowable accumulation, coefficient applicability, inlet/outlet piping acceptability, disposal-system capacity, reaction loads, installation suitability, certification, plant authorization, or replace qualified pressure-relief/process-safety review and accountable approval";
+      evidenceBoundary = "Bounded 16,384-byte UTF-8 request admission, stable fail-closed malformed/non-finite/non-positive/out-of-range input checks, gas/liquid/two-phase/fire-heat-input routing through canonical NeqSim ReliefValveSizing calculations, backpressure validation, finite positive and conservative selected-area evidence, explicit screening-only and standards-conformance metadata, MCP access enforcement, response evidence and packaged transport tested; does not establish relief-scenario completeness, applicable standard edition, relieving-rate or property validity, allowable accumulation, coefficient applicability, inlet/outlet piping acceptability, disposal-system capacity, reaction loads, installation suitability, certification, plant authorization, or replace qualified pressure-relief/process-safety review and accountable approval";
       break;
     case "runOperationalStudy":
       benchmarkApplicability = "NOT_APPLICABLE_BOUNDED_OPERATIONAL_STUDY_ORCHESTRATION_SOFTWARE_CONTRACT";
@@ -632,7 +632,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/tests/protocol/test_operational_study_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/OPERATIONAL_STUDY_CONTRACT.md"};
-      evidenceBoundary = "Bounded UTF-8 request admission, stable fail-closed invalid and unknown-action handling, eight-action discovery, deterministic controller-response screening, ordered local valve and steady-state actions through canonical JsonProcessBuilder and ProcessSystem models, invariant screening-only and no-plant-write metadata, normal MCP access enforcement, standard response evidence, and packaged transport are contract-tested; this does not establish causality, validate source extraction, tags, P&IDs, instrumentation, controller tuning or stability, process fidelity, thermodynamic accuracy, convergence, conservation, equipment condition, operating envelopes, trips, mitigations, safe limits, or standards conformance, authorize plant or control action, certify design, or replace qualified operations, control, process-safety, process-engineering, maintainer, and accountable review";
+      evidenceBoundary = "Bounded UTF-8 request admission, stable fail-closed invalid and unknown-action handling, eight-action discovery, deterministic controller-response screening, ordered local valve/steady-state actions through canonical JsonProcessBuilder and ProcessSystem models, invariant screening-only and no-plant-write metadata, MCP access enforcement, response evidence and packaged transport tested; does not establish causality, validate source extraction, tags, P&IDs, instrumentation, controller tuning or stability, process fidelity, thermodynamic accuracy, convergence, conservation, equipment condition, operating envelopes, trips, mitigations, safe limits, or standards conformance, authorize plant or control action, certify design, or replace qualified operations, control, process-safety, process-engineering, maintainer, and accountable review";
       break;
     case "compareProcesses":
       benchmarkApplicability = "NOT_APPLICABLE_BOUNDED_CANONICAL_PROCESS_COMPARISON_SOFTWARE_CONTRACT";
@@ -643,7 +643,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/tests/protocol/test_process_comparison_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/PROCESS_COMPARISON_CONTRACT.md"};
-      evidenceBoundary = "Bounded UTF-8 request, case collection and case-name admission, deterministic request order, canonical ProcessRunner delegation, explicit complete and per-case success/failure accounting, partial-result visibility, normal MCP access enforcement, synchronized schema/example discovery, standard response evidence, and packaged transport are contract-tested; this does not establish case comparability, unit or basis consistency between cases, numerical or thermodynamic accuracy, convergence for arbitrary inputs, conservation, uncertainty, optimization quality, facility fidelity, persistence, parallel execution, plant or control authority, certification, or accountable engineering approval";
+      evidenceBoundary = "Bounded UTF-8 request, case collection and case-name admission, deterministic request order, canonical ProcessRunner delegation, explicit complete/per-case success/failure accounting, partial-result visibility, MCP access enforcement, synchronized schema/example discovery, response evidence and packaged transport tested; does not establish case comparability, inter-case unit/basis consistency, numerical or thermodynamic accuracy, arbitrary-input convergence, conservation, uncertainty, optimization quality, facility fidelity, persistence, parallel execution, plant or control authority, certification or accountable engineering approval";
       break;
     case "runProcessLoop":
       benchmarkApplicability = "NOT_APPLICABLE_BOUNDED_CANONICAL_PROCESS_LOOP_ORCHESTRATION_SOFTWARE_CONTRACT";
@@ -654,7 +654,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/tests/protocol/test_process_loop_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/PROCESS_LOOP_CONTRACT.md"};
-      evidenceBoundary = "Canonical ProcessSystem construction and sequential ProcessAutomation.evaluate delegation, deterministic trial ordering and accounting, per-trial rejected-setpoint isolation, readback routing, fail-closed blank or malformed inputs, normal MCP access enforcement, standard response evidence, and packaged transport are contract-tested; this does not establish global or local optimization, feasible-space completeness, numerical or thermodynamic accuracy, convergence for arbitrary inputs, conservation, uncertainty, controller stability, equipment or facility fidelity, safe operating limits, persistence, parallel execution, plant or control authority, certification, or accountable engineering approval";
+      evidenceBoundary = "Canonical ProcessSystem construction and sequential ProcessAutomation.evaluate delegation, deterministic trial order/accounting, per-trial rejected-setpoint isolation, readback routing, fail-closed blank/malformed inputs, MCP access enforcement, response evidence and packaged transport tested; does not establish global or local optimization, feasible-space completeness, numerical or thermodynamic accuracy, arbitrary-input convergence, conservation, uncertainty, controller stability, equipment or facility fidelity, safe operating limits, persistence, parallel execution, plant or control authority, certification or accountable engineering approval";
       break;
     case "designUtilities":
       benchmarkApplicability = "NOT_APPLICABLE_CANONICAL_UTILITY_DESIGN_SCREENING_SOFTWARE_CONTRACT";
@@ -664,7 +664,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/tests/protocol/test_utility_design_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/UTILITY_DESIGN_SCREENING_CONTRACT.md"};
-      evidenceBoundary = "Deterministic dispatch to the canonical NeqSim Boiler, Deaerator, RefrigerationCycle, NitrogenSystem, and SteamNetwork screening models, five utility-type result envelopes, fail-closed blank, malformed and unsupported-type inputs, normal MCP access enforcement, standard response evidence, and packaged transport are contract-tested; this does not establish design-basis completeness, property or correlation accuracy, equipment sizing adequacy, utility availability or reliability, network optimization, emissions or cost forecast accuracy, mechanical design, safe operating limits, standards or regulatory compliance, plant or control authority, certification, or accountable engineering approval";
+      evidenceBoundary = "Deterministic dispatch to the canonical NeqSim Boiler, Deaerator, RefrigerationCycle, NitrogenSystem, and SteamNetwork screening models, five utility-type result envelopes, fail-closed blank/malformed/unsupported-type inputs, MCP access enforcement, response evidence and packaged transport tested; does not establish design-basis completeness, property or correlation accuracy, equipment sizing adequacy, utility availability or reliability, network optimization, emissions or cost forecast accuracy, mechanical design, safe operating limits, standards or regulatory compliance, plant or control authority, certification or accountable engineering approval";
       break;
     case "runNorsokS001Clause10Review":
       benchmarkApplicability = "NOT_APPLICABLE_BOUNDED_NORSOK_S001_CLAUSE10_REVIEW_SOFTWARE_CONTRACT";
@@ -677,7 +677,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/tests/protocol/test_norsok_s001_clause10_review_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/NORSOK_S001_CLAUSE10_REVIEW_CONTRACT.md"};
-      evidenceBoundary = "Catalog-example execution, deterministic NORSOK S-001 Clause 10 process-safety-system review reports, caller-supplied normalized C&E, SRS, PSV, STID/P&ID, instrument and tagreader evidence handling, optional embedding through existing safety-system-performance, operational-study and dynamic runners, report standards and provenance, fail-closed invalid input handling, normal MCP access enforcement, standard response evidence, and packaged transport are contract-tested; this does not establish direct STID, tagreader, C&E, SRS or PSV connectivity, source-document or tag fidelity, hazard or scenario completeness, SIL, PFD, SIF, proof-test or lifecycle validity, PSV or relief adequacy, controller, transient or dynamic validity, independence or common-cause claims, standards applicability or conformance, safe operating limits, plant or control authority, certification, or accountable engineering or process-safety approval";
+      evidenceBoundary = "Catalog-example execution, deterministic NORSOK S-001 Clause 10 process-safety-system review reports, caller-normalized C&E, SRS, PSV, STID/P&ID, instrument and tagreader evidence handling, optional embedding through existing safety-system-performance, operational-study and dynamic runners, report standards and provenance, fail-closed invalid inputs, MCP access enforcement, response evidence and packaged transport tested; does not establish direct STID, tagreader, C&E, SRS or PSV connectivity, source-document/tag fidelity, hazard/scenario completeness, SIL, PFD, SIF, proof-test or lifecycle validity, PSV or relief adequacy, controller/transient/dynamic validity, independence or common-cause claims, standards applicability or conformance, safe operating limits, plant or control authority, certification, or accountable engineering or process-safety approval";
       break;
     case "runOpenDrainReview":
       benchmarkApplicability = "NOT_APPLICABLE_BOUNDED_OPEN_DRAIN_REVIEW_SOFTWARE_CONTRACT";
@@ -688,7 +688,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/tests/protocol/test_open_drain_review_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/OPEN_DRAIN_REVIEW_CONTRACT.md"};
-      evidenceBoundary = "Catalog-example execution, deterministic NORSOK S-001 Clause 9 open-drain review reports, caller-supplied normalized STID/P&ID and optional tagreader evidence handling, report standards and provenance, fail-closed invalid input handling, normal MCP access enforcement, standard response evidence, and packaged transport are contract-tested; this does not establish direct STID or tagreader connectivity, source-document or tag fidelity, area or drain-system completeness, drainage, fire-water or leak-rate design-basis accuracy, segregation, backflow, seal, vent or utility adequacy, hydraulic or CFD performance, NORSOK S-001, NORSOK P-002 or ISO 13702 applicability or conformance, safe operating limits, plant or control authority, certification, or accountable process-safety approval";
+      evidenceBoundary = "Catalog-example execution, deterministic NORSOK S-001 Clause 9 open-drain review reports, caller-normalized STID/P&ID and optional tagreader evidence, report standards and provenance, fail-closed invalid inputs, MCP access enforcement, response evidence and packaged transport tested; does not establish direct STID or tagreader connectivity, source-document/tag fidelity, area or drain-system completeness, drainage, fire-water or leak-rate design-basis accuracy, segregation, backflow, seal, vent or utility adequacy, hydraulic or CFD performance, NORSOK S-001, NORSOK P-002 or ISO 13702 applicability or conformance, safe operating limits, plant or control authority, certification, or accountable process-safety approval";
       break;
     case "runSafetySystemPerformance":
       benchmarkApplicability = "NOT_APPLICABLE_BOUNDED_SAFETY_SYSTEM_PERFORMANCE_SOFTWARE_CONTRACT";
@@ -701,7 +701,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/tests/protocol/test_safety_system_performance_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/SAFETY_SYSTEM_PERFORMANCE_CONTRACT.md"};
-      evidenceBoundary = "Catalog-example execution, deterministic active and passive safety-system performance summaries, assessment reporting, standards and STID-extraction template presence, fail-closed invalid input handling, normal MCP access enforcement, standard response evidence, and packaged transport are contract-tested; this does not establish source-document or tag extraction fidelity, hazard or demand completeness, barrier or safeguard adequacy, SIL or PFD validity, independence, common-cause, proof-test or lifecycle evidence, process or facility fidelity, standards applicability or conformance, safe operating limits, plant or control authority, certification, or accountable functional-safety and process-safety approval";
+      evidenceBoundary = "Catalog-example execution, deterministic active/passive safety-system performance summaries, assessment reporting, standards and STID-extraction template presence, fail-closed invalid inputs, MCP access enforcement, response evidence and packaged transport tested; does not establish source-document/tag extraction fidelity, hazard/demand completeness, barrier/safeguard adequacy, SIL/PFD validity, independence, common-cause, proof-test/lifecycle evidence, process/facility fidelity, standards applicability or conformance, safe operating limits, plant or control authority, certification, or accountable functional-safety and process-safety approval";
       break;
     case "runHazopScenario":
       benchmarkApplicability = "NOT_APPLICABLE_SIMULATION_BACKED_HAZOP_SCENARIO_SOFTWARE_CONTRACT";
@@ -712,7 +712,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/tests/protocol/test_hazop_scenario_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/HAZOP_SCENARIO_CONTRACT.md"};
-      evidenceBoundary = "Canonical ProcessSystem build and execution, deterministic node and deviation filtering, caller-supplied temperature limits and per-unit overrides, computed-value, design-limit, verdict, standard-reference and limit-basis response fields, no-match visibility, fail-closed empty, malformed and failed-process inputs, normal MCP access enforcement, standard response evidence, and packaged transport are contract-tested; this does not establish hazard-identification or scenario completeness, source-document fidelity, process-model, thermodynamic or numerical accuracy, suitability of caller limits, governing-standard applicability or conformance, safe operating limits, plant or control authority, certification, or accountable HAZOP and process-safety approval";
+      evidenceBoundary = "Canonical ProcessSystem build and execution, deterministic node/deviation filtering, caller-supplied temperature limits and per-unit overrides, computed-value, design-limit, verdict, standard-reference/limit-basis response fields, no-match visibility, fail-closed empty/malformed/failed-process inputs, MCP access enforcement, response evidence and packaged transport tested; does not establish hazard-identification or scenario completeness, source-document fidelity, process-model/thermodynamic/numerical accuracy, suitability of caller limits, governing-standard applicability or conformance, safe operating limits, plant or control authority, certification, or accountable HAZOP and process-safety approval";
       break;
     case "runFlareNetwork":
       benchmarkApplicability = "NOT_APPLICABLE_BOUNDED_CANONICAL_FLARE_RADIATION_SCREENING_SOFTWARE_CONTRACT";
@@ -723,7 +723,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/FLARE_RADIATION_SCREENING_CONTRACT.md",
           "src/main/java/neqsim/process/equipment/flare/Flare.java"};
-      evidenceBoundary = "Bounded caller-supplied flare heat duty and distance admission, canonical NeqSim Flare delegation, deterministic radiation profiles and reference-threshold contours, stable failure codes, normal MCP access enforcement, advisory metadata, and packaged transport are contract-tested; this does not establish source-term or design-basis completeness, dispersion, weather, terrain, shielding, multi-flare interaction, mechanical design, safe siting or operating limits, standards or regulatory compliance, plant or control authority, certification, or accountable engineering approval";
+      evidenceBoundary = "Bounded caller-supplied flare heat duty and distance admission, canonical NeqSim Flare delegation, deterministic radiation profiles and reference-threshold contours, stable failure codes, MCP access enforcement, advisory metadata and packaged transport tested; does not establish source-term or design-basis completeness, dispersion, weather, terrain, shielding, multi-flare interaction, mechanical design, safe siting or operating limits, standards or regulatory compliance, plant or control authority, certification or accountable engineering approval";
       break;
     case "runChemistry":
       benchmarkApplicability = "NOT_APPLICABLE_CANONICAL_CHEMISTRY_DISPATCH_AND_TRANSPORT_SOFTWARE_CONTRACT";
@@ -734,7 +734,7 @@ public final class McpEvidenceInventory {
           "neqsim-mcp-server/tests/protocol/test_chemistry_protocol.py",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py",
           "neqsim-mcp-server/docs/evidence/CHEMISTRY_SCREENING_CONTRACT.md"};
-      evidenceBoundary = "Canonical ChemistryRunner dispatch for electrolyteScale, multiMineralScale, mechanisticCorrosion, langmuirInhibitor, packedBedScavenger, electrolyteScaleEquilibrium, electrolyteMultiScaleEquilibrium, and pitzerQualification, structured success and failure envelopes, normal MCP access enforcement, standard response evidence, and packaged transport are contract-tested; this does not establish composition or design-basis suitability, thermodynamic, electrolyte, scale, corrosion, adsorption, reaction, transport, or kinetic accuracy, parameter or dataset applicability, convergence for arbitrary inputs, uncertainty, safe operating limits, standards or regulatory compliance, plant or control authority, certification, or accountable engineering approval";
+      evidenceBoundary = "Canonical ChemistryRunner dispatch for electrolyteScale, multiMineralScale, mechanisticCorrosion, langmuirInhibitor, packedBedScavenger, electrolyteScaleEquilibrium, electrolyteMultiScaleEquilibrium, and pitzerQualification, structured success and failure envelopes, MCP access enforcement, response evidence and packaged transport tested; does not establish composition or design-basis suitability, thermodynamic/electrolyte/scale/corrosion/adsorption/reaction/transport/kinetic accuracy, parameter/dataset applicability, arbitrary-input convergence, uncertainty, safe operating limits, standards or regulatory compliance, plant or control authority, certification or accountable engineering approval";
       break;
     case "diagnoseAutomation":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_AUTOMATION_DIAGNOSTIC_ADVISORY";
@@ -743,7 +743,7 @@ public final class McpEvidenceInventory {
           "neqsim-agentic/src/test/java/neqsim/mcp/runners/AutomationReadContractTest.java",
           "neqsim-mcp-server/tests/protocol/test_automation_read_protocol.py",
           "neqsim-mcp-server/docs/evidence/AUTOMATION_READ_CONTRACT.md"};
-      evidenceBoundary = "Structured UNIT_NOT_FOUND advisory classification, suggestions/remediation shape, process-local learning-report inclusion, fail-closed invalid inputs, and packaged-MCP transport are contract-tested; suggestions are not causal diagnosis, plant measurements, control instructions, or accountable engineering approval";
+      evidenceBoundary = "Structured UNIT_NOT_FOUND advisory classification, suggestions/remediation shape, process-local learning-report inclusion, fail-closed invalid inputs, and packaged MCP tested; suggestions are not causal diagnosis, plant measurements, control instructions, or accountable engineering approval";
       break;
     case "getAutomationLearningReport":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_AUTOMATION_LEARNING_REPORT";
@@ -752,7 +752,7 @@ public final class McpEvidenceInventory {
           "neqsim-agentic/src/test/java/neqsim/mcp/runners/AutomationReadContractTest.java",
           "neqsim-mcp-server/tests/protocol/test_automation_read_protocol.py",
           "neqsim-mcp-server/docs/evidence/AUTOMATION_READ_CONTRACT.md"};
-      evidenceBoundary = "Fresh-process zero-history learning-report structure, error-category/correction/recommendation containers, fail-closed input handling, and packaged-MCP transport are contract-tested; persistence across processes/restarts/tenants and learning quality are not established";
+      evidenceBoundary = "Fresh-process zero-history learning-report structure, error-category/correction/recommendation containers, fail-closed input handling, and packaged MCP tested; persistence across processes/restarts/tenants and learning quality are not established";
       break;
     default:
       return false;
