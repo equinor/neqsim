@@ -106,6 +106,30 @@ class CodeHealthTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "same analyzer version"):
                     health.require_module_pmd_reports([mcp, core], self.root)
 
+    def test_moved_agentic_source_paths_and_churn(self):
+        relative = "neqsim-agentic/src/main/java/neqsim/util/agentic/Example.java"
+        moved = self.root / relative
+        moved.parent.mkdir(parents=True)
+        moved.write_text("package neqsim.util.agentic; class Example {}")
+        self.assertEqual(
+            relative,
+            health.report_path("neqsim/util/agentic/Example.java", self.root),
+        )
+        self.assertEqual(
+            health.identity(health.finding("spotbugs", "RULE", relative, "example")),
+            health.identity(
+                health.finding(
+                    "spotbugs", "RULE", "src/main/java/neqsim/util/agentic/Example.java", "example"
+                )
+            ),
+        )
+        with patch.object(health.subprocess, "run") as run:
+            run.return_value.returncode = 0
+            run.return_value.stdout = relative + "\n"
+            result = health.churn(self.root, {relative}, 5)
+            self.assertIn("neqsim-agentic/src/main/java", run.call_args.args[0])
+        self.assertEqual({relative: 1}, result["changes"])
+
     def test_empty_checkout_cannot_pass(self):
         with tempfile.TemporaryDirectory() as empty:
             with self.assertRaises(ValueError):
