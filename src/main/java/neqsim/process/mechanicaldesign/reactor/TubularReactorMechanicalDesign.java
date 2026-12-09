@@ -24,13 +24,25 @@ public class TubularReactorMechanicalDesign extends MechanicalDesign implements 
    * Connects the design to the tube geometry used in the process calculation.
    *
    * @param unit equipment implementing the process tube geometry
+   * @throws IllegalArgumentException if the equipment does not provide parallel tube geometry
    */
   public TubularReactorMechanicalDesign(ProcessEquipmentInterface unit) {
-    super(unit);
+    super(requireTubeGeometry(unit));
+    setVolumeTotal(0.0);
+  }
+
+  /**
+   * Validates the equipment before the superclass constructor initializes design data.
+   *
+   * @param unit candidate process equipment
+   * @return validated process equipment
+   * @throws IllegalArgumentException if the equipment does not provide parallel tube geometry
+   */
+  private static ProcessEquipmentInterface requireTubeGeometry(ProcessEquipmentInterface unit) {
     if (!(unit instanceof ReactorTubeGeometry)) {
       throw new IllegalArgumentException("Parallel reactor tube geometry is required");
     }
-    setVolumeTotal(0.0);
+    return unit;
   }
 
   /**
