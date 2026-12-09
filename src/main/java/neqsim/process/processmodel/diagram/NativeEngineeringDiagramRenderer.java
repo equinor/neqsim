@@ -508,6 +508,10 @@ public final class NativeEngineeringDiagramRenderer {
     Page page = new Page(sheet.getId(), format.getWidthMillimetres(), format.getHeightMillimetres());
     page.svgSourceGroups = professionalPidLayout || drawing.getContentProfile() == ContentProfile.BFD
         || drawing.getContentProfile() == ContentProfile.PFD;
+    page.terminalFlowArrows = professionalPidLayout || drawing.getContentProfile() == ContentProfile.BFD
+        || drawing.getContentProfile() == ContentProfile.PFD;
+    boolean automaticFlowDiagramLayout = !professionalPidLayout && sheet.getPinnedPositions().isEmpty()
+        && (drawing.getContentProfile() == ContentProfile.BFD || drawing.getContentProfile() == ContentProfile.PFD);
     double contentRight = page.width - CONTENT_LEFT;
     double contentBottom = page.height - TITLE_BLOCK_HEIGHT - 7.0;
     page.commands
@@ -520,7 +524,8 @@ public final class NativeEngineeringDiagramRenderer {
 
     addOverviewRegions(page, drawing, sheet, objects, contentBottom, diagnostics);
 
-    Map<String, Point> positions = layoutPositions(sheet, objects, contentRight, contentBottom, diagnostics);
+    Map<String, Point> positions = layoutPositions(sheet, objects, contentRight, contentBottom,
+        automaticFlowDiagramLayout, diagnostics);
     addDrawingQualityDiagnostics(sheet, objects, positions, page.width, contentBottom, diagnostics);
     Map<String, OffPageConnector> connectors = new TreeMap<String, OffPageConnector>();
     for (OffPageConnector connector : sheet.getOffPageConnectors()) {
@@ -820,7 +825,7 @@ public final class NativeEngineeringDiagramRenderer {
   }
 
   private Map<String, Point> layoutPositions(Sheet sheet, Map<String, SemanticObject> objects, double contentRight,
-      double contentBottom, List<Diagnostic> diagnostics) {
+      double contentBottom, boolean automaticFlowDiagramLayout, List<Diagnostic> diagnostics) {
     Map<String, Point> result = new TreeMap<String, Point>();
     for (PinnedPosition pinned : sheet.getPinnedPositions()) {
       result.put(pinned.getSemanticObjectId(), new Point(pinned.getX(), pinned.getY()));
@@ -837,18 +842,32 @@ public final class NativeEngineeringDiagramRenderer {
         automatic.add(id);
       }
     }
-    if (professionalPidLayout) {
+    if (professionalPidLayout || automaticFlowDiagramLayout) {
       automatic = topologyOrderedObjects(automatic, sheet, objects);
     } else {
       Collections.sort(automatic);
     }
     double horizontalSpacing = professionalPidLayout ? 110.0 : 62.0;
     int columns = Math.max(1, (int) Math.floor((contentRight - CONTENT_LEFT) / horizontalSpacing));
+    columns = Math.min(columns, Math.max(1, automatic.size()));
+    int rows = automatic.isEmpty() ? 0 : (automatic.size() + columns - 1) / columns;
+    double firstRowY = automaticFlowDiagramLayout
+        ? (CONTENT_TOP + OBJECT_HEIGHT / 2.0 + contentBottom - OBJECT_HEIGHT / 2.0 - (rows - 1) * 34.0) / 2.0
+        : CONTENT_TOP + (professionalPidLayout ? 38.0 : 18.0);
     for (int index = 0; index < automatic.size(); index++) {
       int column = index % columns;
       int row = index / columns;
-      double x = CONTENT_LEFT + (professionalPidLayout ? 42.0 : 24.0) + column * horizontalSpacing;
-      double y = CONTENT_TOP + (professionalPidLayout ? 38.0 : 18.0) + row * 34.0;
+      int rowStart = row * columns;
+      int rowSize = Math.min(columns, automatic.size() - rowStart);
+      double x;
+      if (automaticFlowDiagramLayout) {
+        double rowWidth = (rowSize - 1) * horizontalSpacing;
+        double rowLeft = (CONTENT_LEFT + contentRight - rowWidth) / 2.0;
+        x = rowLeft + column * horizontalSpacing;
+      } else {
+        x = CONTENT_LEFT + (professionalPidLayout ? 42.0 : 24.0) + column * horizontalSpacing;
+      }
+      double y = firstRowY + row * 34.0;
       if (y > contentBottom - OBJECT_HEIGHT) {
         diagnostics.add(diagnostic(Severity.WARNING, "DIAGRAM_RENDER_AUTO_LAYOUT_OVERFLOW",
             "Automatic grid placement exceeds the drawable area; manual sheet assignment or pinned layout is needed",
@@ -1221,7 +1240,7 @@ public final class NativeEngineeringDiagramRenderer {
     int firstCommand = page.commands.size();
     page.commands.add(Command.polyline(points, color, 0.8, dash, connection.getId(), protectedGeometry));
     if (routingMode == RoutingMode.FIXED_PORT_ORTHOGONAL) {
-      addFlowArrow(page, points, color, connection.getId(), professionalPidLayout);
+      addFlowArrow(page, points, color, connection.getId(), page.terminalFlowArrows);
     }
     String label = routeLabel;
     if (label == null || label.trim().isEmpty()) {
@@ -2263,11 +2282,9 @@ public final class NativeEngineeringDiagramRenderer {
   }
 
   private static double primaryTextSize(SemanticObject object) {
-    if ("MATERIAL_BLOCK".equals(object.getProperties().get("projectionKind"))) {
-      return 4.2;
-    }
-    double standardSize = 2.8;
-    if (object.getKind() != EngineeringNode.Kind.LINE) {
+    boolean materialBlock = "MATERIAL_BLOCK".equals(object.getProperties().get("projectionKind"));
+    double standardSize = materialBlock ? 4.2 : 2.8;
+    if (!materialBlock && object.getKind() != EngineeringNode.Kind.LINE) {
       return standardSize;
     }
     String label = displayLabel(object);
@@ -2276,7 +2293,7 @@ public final class NativeEngineeringDiagramRenderer {
     if (estimatedWidth <= availableWidth) {
       return standardSize;
     }
-    return Math.max(2.2, standardSize * (availableWidth - 1.0) / estimatedWidth);
+    return Math.max(materialBlock ? 2.4 : 2.2, standardSize * (availableWidth - 1.0) / estimatedWidth);
   }
 
   private static boolean insideAll(List<Waypoint> waypoints, double width, double contentBottom) {
@@ -2352,6 +2369,7 @@ public final class NativeEngineeringDiagramRenderer {
     final List<Command> commands = new ArrayList<Command>();
     final List<RouteView> routes = new ArrayList<RouteView>();
     boolean svgSourceGroups;
+    boolean terminalFlowArrows;
 
     Page(String sheetId, double width, double height) {
       this.sheetId = sheetId;

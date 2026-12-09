@@ -1,8 +1,10 @@
 package neqsim.process.equipment.network;
 
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -141,8 +143,14 @@ public final class WellNetworkJsonSolver {
       }
     }
     boolean anyNodeFluid = false;
+    Set<String> nodeNames = new HashSet<>();
     for (JsonElement element : definition.getAsJsonArray("nodes")) {
-      anyNodeFluid |= addNode(network, element.getAsJsonObject(), namedFluids);
+      JsonObject node = element.getAsJsonObject();
+      String nodeName = text(node, "name", "node");
+      if (!nodeNames.add(nodeName)) {
+        throw new IllegalArgumentException("Duplicate node name '" + nodeName + "'");
+      }
+      anyNodeFluid |= addNode(network, node, namedFluids);
     }
     for (JsonElement element : definition.getAsJsonArray("elements")) {
       addElement(network, element.getAsJsonObject());
@@ -243,9 +251,6 @@ public final class WellNetworkJsonSolver {
     String type = text(element, "type", where).toLowerCase(Locale.ROOT);
     String from = text(element, "from", where);
     String to = text(element, "to", where);
-    if (network.getNode(from) == null || network.getNode(to) == null) {
-      throw new IllegalArgumentException(where + " connects '" + from + "' to '" + to + "', but a node is undefined");
-    }
     NetworkPipe created;
     if ("wellipr".equals(type)) {
       if (element.has("productivityIndex_kg_s_bar2")) {

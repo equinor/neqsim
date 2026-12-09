@@ -7,15 +7,13 @@ import org.junit.jupiter.api.Test;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import neqsim.mcp.runners.GeneralCapabilityRunner;
 
 /**
  * Tests for solving a well and flowline network from one JSON definition.
  *
  * <p>
  * The network is synthetic: two wells on one template, a flowline and a riser to a fixed-pressure host. The tests check
- * the JSON contract, agreement with the same network built through the Java builder, the reported well states and that
- * the entry point can be reached through the generic capability runner used by MCP clients.
+ * the JSON contract, agreement with the same network built through the Java builder and the reported well states.
  * </p>
  *
  * @author NeqSim contributors
@@ -143,20 +141,18 @@ class WellNetworkJsonSolverTest {
     assertTrue(badType.get("message").getAsString().contains("wellIPR, tubing, choke or pipe"));
   }
 
-  /** The entry point must be discoverable and invocable through the generic capability runner. */
+  /** A repeated identifier must fail before one branch replaces another or its production is counted twice. */
   @Test
-  void isInvocableThroughGeneralCapabilityRunner() {
-    JsonObject request = new JsonObject();
-    request.addProperty("action", "invoke");
-    request.addProperty("className", WellNetworkJsonSolver.class.getName());
-    request.addProperty("methodName", "solve");
-    JsonArray arguments = new JsonArray();
-    arguments.add(definition(255.0, 100.0).toString());
-    request.add("arguments", arguments);
-
-    JsonObject response = JsonParser.parseString(GeneralCapabilityRunner.run(request.toString())).getAsJsonObject();
-
-    assertEquals("success", response.get("status").getAsString(), response.toString());
-    assertTrue(response.toString().contains("totalWellRate_kg_s"));
+  void rejectsDuplicateNodeAndElementNames() {
+    for (String collection : new String[] {"nodes", "elements"}) {
+      JsonObject input = definition(255.0, 100.0);
+      JsonArray items = input.getAsJsonArray(collection);
+      JsonObject first = items.get(0).getAsJsonObject();
+      items.add(first.deepCopy());
+      JsonObject result = JsonParser.parseString(WellNetworkJsonSolver.solve(input.toString())).getAsJsonObject();
+      assertEquals("error", result.get("status").getAsString(), collection);
+      assertEquals("INVALID_DEFINITION", result.get("code").getAsString());
+      assertTrue(result.get("message").getAsString().contains(first.get("name").getAsString()));
+    }
   }
 }

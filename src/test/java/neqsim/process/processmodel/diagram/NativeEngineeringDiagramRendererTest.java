@@ -59,6 +59,36 @@ class NativeEngineeringDiagramRendererTest {
     }
   }
 
+  /**
+   * Keeps unpinned native BFD material flow readable, centred and directed at the receiving block.
+   */
+  @Test
+  void laysOutAutomaticBfdInTopologyOrderWithTerminalArrowAndFittedLabels() {
+    EngineeringDiagramDocumentSet documents = EngineeringDiagramDocumentSet.fromGraph(automaticBfdGraph(),
+        "BFD-AUTOMATIC-LAYOUT", "Automatic field BFD", ContentProfile.BFD);
+    NativeEngineeringDiagramRenderer.Result first = new NativeEngineeringDiagramRenderer(documents,
+        NativeEngineeringDiagramRenderer.RoutingMode.FIXED_PORT_ORTHOGONAL).render();
+    NativeEngineeringDiagramRenderer.Result second = new NativeEngineeringDiagramRenderer(documents,
+        NativeEngineeringDiagramRenderer.RoutingMode.FIXED_PORT_ORTHOGONAL).render();
+    String svg = first.getSvgBySheetId().values().iterator().next();
+
+    double sourceX = textCoordinateForSemanticId(svg, "equipment:z-production", "x");
+    double targetX = textCoordinateForSemanticId(svg, "equipment:a-host", "x");
+    double sourceY = textCoordinateForSemanticId(svg, "equipment:z-production", "y");
+    double targetY = textCoordinateForSemanticId(svg, "equipment:a-host", "y");
+    assertTrue(sourceX < targetX, "material flow must read left to right despite reverse lexical IDs");
+    assertEquals(210.0, (sourceX + targetX) / 2.0, 0.0001, "automatic row must be horizontally centred");
+    assertEquals(sourceY, targetY, 0.0001, "two-block material flow must remain on one row");
+    assertTrue(textSizeForSemanticId(svg, "equipment:z-production") < 4.2,
+        "long material-block label must fit without changing the box identity");
+    String[] route = pointsForSemanticId(svg, "connection:production-riser").split(" ");
+    String[] arrow = pointsForElementSemanticId(svg, "polygon", "flow-arrow:connection:production-riser").split(" ");
+    assertEquals(route[route.length - 1], arrow[0], "terminal arrow tip must be at the receiving block inlet");
+    assertFalse(hasDiagnostic(first, "DIAGRAM_RENDER_LABEL_OVERFLOW"));
+    assertEquals(first.getSvgBySheetId(), second.getSvgBySheetId());
+    assertArrayEquals(first.getPdf(), second.getPdf());
+  }
+
   @Test
   void fixedPortPdfKeepsTheDeclaredPaperFontSize() {
     EngineeringDiagramDocumentSet documents = EngineeringDiagramDocumentSet.fromGraph(fixedPortRoutingGraph(),
@@ -679,6 +709,25 @@ class NativeEngineeringDiagramRendererTest {
     return graph;
   }
 
+  /**
+   * Builds two material blocks whose lexical identifiers oppose their physical flow direction.
+   *
+   * @return unpinned canonical BFD graph
+   */
+  private static EngineeringGraph automaticBfdGraph() {
+    EngineeringGraph graph = new EngineeringGraph("AUTOMATIC-BFD-LAYOUT", "A");
+    graph.addNode(
+        new EngineeringNode("equipment:z-production", EngineeringNode.Kind.EQUIPMENT, "PROD", "Production gathering")
+            .putProperty("equipmentName", "Production gathering").putProperty("projectionKind", "MATERIAL_BLOCK"));
+    graph.addNode(new EngineeringNode("equipment:a-host", EngineeringNode.Kind.EQUIPMENT, "HOST", "Host reception")
+        .putProperty("equipmentName", "Host reception").putProperty("projectionKind", "MATERIAL_BLOCK"));
+    graph.addNode(endpointNode("nozzle:production-out", "equipment:z-production", "OUTLET"));
+    graph.addNode(endpointNode("nozzle:host-in", "equipment:a-host", "INLET"));
+    graph.addNode(connectionNode("connection:production-riser", "nozzle:production-out", "nozzle:host-in",
+        "Production gathering", "Host reception", false));
+    return graph;
+  }
+
   private static EngineeringNode endpointNode(String id, String ownerId, String direction) {
     return new EngineeringNode(id, EngineeringNode.Kind.NOZZLE, id, id).putProperty("ownerNodeId", ownerId)
         .putProperty("direction", direction).putProperty("connectionType", "MATERIAL");
@@ -696,6 +745,27 @@ class NativeEngineeringDiagramRendererTest {
     String identity = "data-semantic-id=\"" + semanticId + "\"";
     int identityIndex = svg.indexOf(identity);
     int elementStart = svg.lastIndexOf("<polyline", identityIndex);
+    int pointsStart = svg.indexOf("points=\"", elementStart) + "points=\"".length();
+    int pointsEnd = svg.indexOf('"', pointsStart);
+    assertTrue(identityIndex >= 0);
+    assertTrue(elementStart >= 0);
+    assertTrue(pointsStart >= "points=\"".length());
+    assertTrue(pointsEnd > pointsStart);
+    return svg.substring(pointsStart, pointsEnd);
+  }
+
+  /**
+   * Reads the SVG point list from one element carrying an exact semantic identity.
+   *
+   * @param svg rendered SVG
+   * @param element SVG element name
+   * @param semanticId exact semantic identity
+   * @return serialized point list
+   */
+  private static String pointsForElementSemanticId(String svg, String element, String semanticId) {
+    String identity = "data-semantic-id=\"" + semanticId + "\"";
+    int identityIndex = svg.indexOf(identity);
+    int elementStart = svg.lastIndexOf("<" + element, identityIndex);
     int pointsStart = svg.indexOf("points=\"", elementStart) + "points=\"".length();
     int pointsEnd = svg.indexOf('"', pointsStart);
     assertTrue(identityIndex >= 0);
@@ -733,6 +803,32 @@ class NativeEngineeringDiagramRendererTest {
     assertTrue(valueEnd > valueStart);
     String value = svg.substring(valueStart, valueEnd);
     return parseCoordinate(value, coordinate + " for " + semanticId);
+  }
+
+  /**
+   * Reads the font size from the first SVG text element carrying an exact semantic identity.
+   *
+   * @param svg rendered SVG
+   * @param semanticId exact semantic identity
+   * @return font size in drawing millimetres
+   */
+  private static double textSizeForSemanticId(String svg, String semanticId) {
+    String identity = "data-semantic-id=\"" + semanticId + "\"";
+    int elementStart = svg.indexOf("<text");
+    while (elementStart >= 0) {
+      int elementEnd = svg.indexOf('>', elementStart);
+      if (elementEnd > elementStart && svg.substring(elementStart, elementEnd).contains(identity)) {
+        break;
+      }
+      elementStart = svg.indexOf("<text", elementEnd);
+    }
+    assertTrue(elementStart >= 0);
+    String attribute = "font-size=\"";
+    int valueStart = svg.indexOf(attribute, elementStart) + attribute.length();
+    int valueEnd = svg.indexOf('"', valueStart);
+    assertTrue(valueStart >= attribute.length());
+    assertTrue(valueEnd > valueStart);
+    return parseCoordinate(svg.substring(valueStart, valueEnd), "font size for " + semanticId);
   }
 
   private static boolean pointLiesOnHorizontalSegment(String points, double x, double y) {

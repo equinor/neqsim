@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 
@@ -116,6 +118,28 @@ class WellNetworkSolverRobustnessTest {
     assertTrue(network.getPipe("W1_tubing").getHeadLoss() > 100.0e5, "tubing loss is static-head dominated");
   }
 
+  /** The first Newton step must keep the converged well-to-host solution on the requested correlations. */
+  @Test
+  void retainsBeggsBrillOperatingPointWithHagedornBrownTubing() {
+    LoopedPipeNetwork network = network(255.0);
+    network.getPipe("W1_tubing").setTubingModel(LoopedPipeNetwork.TubingModel.HAGEDORN_BROWN);
+    network.getPipe("W2_tubing").setTubingModel(LoopedPipeNetwork.TubingModel.HAGEDORN_BROWN);
+    network.getPipe("flowline").setHydraulicModelType(LoopedPipeNetwork.PipeModelType.BEGGS_BRILL);
+    network.getPipe("riser").setHydraulicModelType(LoopedPipeNetwork.PipeModelType.BEGGS_BRILL);
+
+    network.run();
+
+    assertTrue(network.isConverged());
+    assertEquals("TUBING_HAGEDORN_BROWN", network.getPipe("W1_tubing").getTubingModelStatus());
+    assertEquals("TUBING_HAGEDORN_BROWN", network.getPipe("W2_tubing").getTubingModelStatus());
+    assertEquals("BEGGS_BRILL", network.getPipe("flowline").getHydraulicModelStatus());
+    assertEquals("BEGGS_BRILL", network.getPipe("riser").getHydraulicModelStatus());
+    // Independent replay with the pre-change solver at the same 10 Pa residual tolerance.
+    assertEquals(28.76377, network.getPipe("W1_ipr").getFlowRate(), 0.001);
+    assertEquals(18.48618, network.getPipe("W2_ipr").getFlowRate(), 0.001);
+    assertEquals(0.0, network.getMassBalanceError(), 1.0e-9);
+  }
+
   /** A well below the lift limit must reach a converged cross-flow state instead of stalling at zero rate. */
   @Test
   void wellBelowLiftLimitConvergesWithReverseInflow() {
@@ -157,9 +181,14 @@ class WellNetworkSolverRobustnessTest {
         "the remaining well gains rate when the other well is shut in");
   }
 
-  /** A Beggs-Brill edge downstream of a junction must start from the mixed junction temperature. */
-  @Test
-  void beggsBrillEdgeAfterJunctionKeepsUpstreamTemperatureInCoupledRun() {
+  /**
+   * A Beggs-Brill edge must start from the mixed junction temperature in both flow directions.
+   *
+   * @param reversed whether the second edge is defined from the sink toward the junction
+   */
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void beggsBrillEdgeAfterJunctionKeepsUpstreamTemperatureInCoupledRun(boolean reversed) {
     LoopedPipeNetwork network = new LoopedPipeNetwork("two pipes in series");
     SystemInterface hotFluid = oil();
     hotFluid.setTemperature(343.15);
@@ -172,7 +201,8 @@ class WellNetworkSolverRobustnessTest {
     network.addJunctionNode("junction");
     network.addFixedPressureSinkNode("outlet", 70.0);
     LoopedPipeNetwork.NetworkPipe first = network.addPipe("inlet", "junction", "first", 2000.0, 0.2032);
-    LoopedPipeNetwork.NetworkPipe second = network.addPipe("junction", "outlet", "second", 2000.0, 0.2032);
+    LoopedPipeNetwork.NetworkPipe second = network.addPipe(reversed ? "outlet" : "junction",
+        reversed ? "junction" : "outlet", "second", 2000.0, 0.2032);
     first.setHydraulicModelType(LoopedPipeNetwork.PipeModelType.BEGGS_BRILL);
     second.setHydraulicModelType(LoopedPipeNetwork.PipeModelType.BEGGS_BRILL);
     network.setNodeFluid("inlet", hotFluid.clone());
@@ -187,6 +217,9 @@ class WellNetworkSolverRobustnessTest {
     double junctionTemperature = network.getNodeFluid("junction").getTemperature();
     assertTrue(junctionTemperature > 333.15 && junctionTemperature <= 343.15 + 1.0e-6,
         "junction temperature " + junctionTemperature + " K");
+    assertTrue(reversed ? second.getFlowRate() < 0.0 : second.getFlowRate() > 0.0);
+    assertEquals(junctionTemperature, second.getBBModel().getInletStream().getTemperature("K"), 0.001,
+        "the physical inlet to the second pipe must match the mixed junction");
     // Without heat transfer the second pipe can only cool by expansion. It previously restarted from 15 C.
     assertTrue(second.getOutletTemperature() > 328.15, "second pipe outlet " + second.getOutletTemperature() + " K");
     assertTrue(second.getOutletTemperature() <= junctionTemperature + 1.0e-6);

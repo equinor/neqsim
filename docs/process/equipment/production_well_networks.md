@@ -582,6 +582,11 @@ Set the tolerance to what the element models can resolve. The default is $10^{-6
 level out near 10–100 Pa, so use `setTolerance(100.0)` with Beggs-Brill pipes or lift correlations and check
 `isConverged()` after every run. `run()` logs a failed convergence; it does not throw.
 
+Newton relaxation uses the pressure and continuity residuals of the current iterate, including the
+initial guess. In the two-well regression at 260/255 bara reservoir pressure and 30 bara host pressure,
+Hagedorn–Brown tubing and Beggs–Brill lines retain the reference rates of 28.764 and 18.486 kg/s
+at a 10 Pa tolerance. Check the reported correlation status as well as convergence.
+
 ### Temperature from reservoir to host
 
 By default the network is isothermal: multiphase elements use each node's own temperature, 15 °C unless set, and
@@ -596,11 +601,15 @@ reservoirFluid.setTemperature(353.15);
 network.setNodeFluid("W1_res", reservoirFluid);   // one per source node
 ```
 
-The node mixing pass starts from the fluids assigned to the source nodes. Read solved node temperatures from
-`getNodeFluid(name).getTemperature()`; `NetworkNode.getTemperature()` keeps the input value. The coupled solve is
-much slower than the isothermal one.
+The node mixing pass starts from the fluids assigned to the source nodes. A Beggs–Brill pipe uses the mixed
+fluid temperature at its hydraulic inlet, including when flow reverses through an edge. Read that temperature
+from `getNodeFluid(name).getTemperature()`. The node accessor `NetworkNode.getTemperature()` returns the configured
+input temperature. The coupled solve is much slower than the isothermal one.
 
 ### JSON entry point
+
+Node names must be unique within `nodes`, and element names within `elements`. A duplicate returns
+`INVALID_DEFINITION` before solving.
 
 `WellNetworkJsonSolver.solve(String)` builds and solves a network from one JSON definition and returns JSON. It
 uses the builder methods on this page and Newton-Raphson. An MCP client can call it through the generic capability

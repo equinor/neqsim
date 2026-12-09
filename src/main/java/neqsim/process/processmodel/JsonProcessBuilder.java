@@ -2946,7 +2946,7 @@ public class JsonProcessBuilder {
           }
           java.lang.reflect.Method method = target.getClass().getMethod(setterName, double[].class);
           method.invoke(target, new Object[] {values});
-        } else if (arr.size() >= 2) {
+        } else if (arr.size() == 2 && arr.get(1).isJsonPrimitive() && arr.get(1).getAsJsonPrimitive().isString()) {
           // Unit-bearing array format: [value, "unit"] — e.g., [50000, "kg/hr"]
           double numValue = arr.get(0).getAsDouble();
           String unit = arr.get(1).getAsString();
@@ -2958,6 +2958,8 @@ public class JsonProcessBuilder {
             return;
           }
           method.invoke(target, numValue, unit);
+        } else {
+          throw new IllegalArgumentException("Expected a numeric array or [value, unit]");
         }
       } else if (value.isJsonPrimitive()) {
         if (value.getAsJsonPrimitive().isNumber()) {
@@ -2977,6 +2979,8 @@ public class JsonProcessBuilder {
           java.lang.reflect.Method method = target.getClass().getMethod(setterName, String.class);
           method.invoke(target, value.getAsString());
         }
+      } else {
+        throw new IllegalArgumentException("Expected a scalar, a numeric array or [value, unit]");
       }
     } catch (NoSuchMethodException e) {
       warnings.add("Property '" + propName + "' not found on " + targetName + " (tried " + setterName + ")");

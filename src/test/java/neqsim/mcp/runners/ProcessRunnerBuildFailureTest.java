@@ -92,6 +92,40 @@ class ProcessRunnerBuildFailureTest {
         + "'inlet':'feed','properties':{'length':[6000.0,'bar'],'diameter':0.2032}}")));
   }
 
+  /** Malformed geometry must fail before default dimensions can produce a plausible result. */
+  @Test
+  void rejectsMalformedGeometryValues() {
+    for (String value : new String[] {"[]", "['m']", "[6000.0,'m',10.0]", "{}", "null"}) {
+      JsonObject response = run(FLUID, "{'type':'PipeBeggsAndBrills','name':'FL','inlet':'feed',"
+          + "'properties':{'length':" + value + ",'diameter':0.2032}}");
+      assertEquals("PROPERTY_NOT_APPLIED", firstErrorCode(response), value);
+    }
+  }
+
+  /** A bad unit property has the same diagnostic in a single system, a named area and the typed Java API. */
+  @Test
+  void rejectsIncompleteAreasAndTypedResults() {
+    String invalid = ("{" + FLUID + ",'process':[" + FEED + ",{'type':'Separator','name':'sep','inlet':'feed',"
+        + "'properties':{'unknownProperty':1}}]}").replace((char) 39, '"');
+    String areas = "{\"areas\":{\"separation\":" + invalid + "}}";
+    for (String input : new String[] {invalid, areas}) {
+      assertEquals("PROPERTY_NOT_APPLIED",
+          firstErrorCode(JsonParser.parseString(ProcessRunner.run(input)).getAsJsonObject()));
+      assertEquals("PROPERTY_NOT_APPLIED", ProcessRunner.runTyped(input).getErrors().get(0).getCode());
+    }
+  }
+
+  /** A declared cross-area link must connect before a typed multi-area model is accepted. */
+  @Test
+  void rejectsUnwiredAreaLink() {
+    String single = ("{" + FLUID + ",'process':[" + FEED + "]}").replace((char) 39, '"');
+    String input = "{\"areas\":{\"A\":" + single + ",\"B\":" + single
+        + "},\"interAreaLinks\":[{\"sourceArea\":\"A\",\"source\":\"feed\",\"targetArea\":\"B\",\"targetUnit\":\"missing\"}]}";
+    assertEquals("INLET_NOT_WIRED", ProcessRunner.runTyped(input).getErrors().get(0).getCode());
+    assertEquals("error",
+        JsonParser.parseString(ProcessRunner.run(input)).getAsJsonObject().get("status").getAsString());
+  }
+
   /** Fluid temperature and pressure accept units, and a fluid error is reported as the cause. */
   @Test
   void fluidStateAcceptsUnitsAndFluidErrorsAreReportedFirst() {
