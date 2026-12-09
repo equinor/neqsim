@@ -24,6 +24,7 @@ import subprocess
 import sys
 import sysconfig
 import time
+import tomllib
 from datetime import datetime
 from importlib.metadata import entry_points
 from pathlib import Path
@@ -163,6 +164,74 @@ def _plugin_snapshot_manifests():
                         }
                     )
     return manifests
+
+
+def update_plugin_toolkit(plugin_root=None):
+    """Reinstall the bundled toolkit into the Python running this command."""
+    root = plugin_root or os.environ.get("PLUGIN_ROOT")
+    if not root:
+        roots = {
+            Path(item["manifest"]).parent.resolve()
+            for item in _plugin_snapshot_manifests()
+            if item["name"] == "neqsim"
+            and (Path(item["manifest"]).parent / "toolkit" / "pyproject.toml").is_file()
+        }
+        if len(roots) != 1:
+            print(
+                "Cannot select a NeqSim plugin toolkit: found "
+                f"{len(roots)} candidates. Specify --plugin-root PATH."
+            )
+            for candidate in sorted(roots):
+                print(f"  {candidate}")
+            return 1
+        root = roots.pop()
+    root = Path(root).expanduser().resolve()
+    toolkit = root / "toolkit"
+    try:
+        manifest = json.loads((root / "plugin.json").read_text(encoding="utf-8"))
+        project = tomllib.loads(
+            (toolkit / "pyproject.toml").read_text(encoding="utf-8")
+        )
+    except (OSError, UnicodeError, ValueError) as error:
+        print(f"Cannot read plugin toolkit at {root}: {error}")
+        return 1
+    if (
+        not isinstance(manifest, dict)
+        or manifest.get("name") != "neqsim"
+        or not isinstance(project.get("project"), dict)
+        or project["project"].get("name") != "neqsim-dev-setup"
+    ):
+        print(f"Not a NeqSim plugin with a neqsim-dev-setup toolkit: {root}")
+        return 1
+
+    print(f"Plugin: {root}\nTarget Python: {sys.executable}", flush=True)
+    try:
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "pip",
+                "install",
+                "--no-deps",
+                "--force-reinstall",
+                str(toolkit),
+            ],
+            timeout=300,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f"Toolkit installation failed: {error}")
+        return 1
+    if result.returncode:
+        print(
+            f"Toolkit installation failed (pip exit {result.returncode}); "
+            "resolve the pip error above and retry."
+        )
+        return 1
+    print(
+        "Toolkit refreshed. Dependencies were not changed; "
+        "run pip check using the target Python shown above."
+    )
+    return 0
 
 
 def _marketplace_plugin_versions():
@@ -1669,11 +1738,21 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     parser = argparse.ArgumentParser(description="Check your NeqSim environment.")
     parser.add_argument("--verbose", action="store_true")
+    parser.add_argument(
+        "--update", action="store_true", help="reinstall the plugin toolkit"
+    )
+    parser.add_argument(
+        "--plugin-root", metavar="PATH", help="select the NeqSim plugin root"
+    )
     parser.add_argument("--skip-jar", action="store_true")
     parser.add_argument("--fix", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--host", choices=MCP_HOSTS, default="auto")
     parser.add_argument("--mcp-config", metavar="FILE", help="Active host configuration to inspect")
     args = parser.parse_args(argv)
+    if args.plugin_root and not args.update:
+        parser.error("--plugin-root requires --update")
+    if args.update:
+        return update_plugin_toolkit(args.plugin_root)
     _results.clear()
     print("=" * 60)
     print("  NeqSim Doctor - Environment Diagnostic")
