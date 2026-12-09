@@ -25,7 +25,8 @@ import neqsim.thermo.component.ComponentInterface;
  *
  * <p>
  * Supported salts (coefficients ν1–ν6): NaCl, KCl, KCOOH (potassium formate), NaBr, CaCl2, KBr. If a salt is not
- * recognized, NaCl coefficients are used, as suggested in the supplementary info to the paper.
+ * recognized, NaCl coefficients are used, as suggested in the supplementary info to the paper. Automatic aqueous
+ * property selection is restricted to NaCl; the other correlations require explicit selection.
  *
  * <p>
  * References: - G. Laliberté, Ind. Eng. Chem. Res., 2007, 46, 8865–8872 (+ erratum).
@@ -35,6 +36,7 @@ import neqsim.thermo.component.ComponentInterface;
 public class Water extends Viscosity {
   private static final long serialVersionUID = 1000;
   static Logger logger = LogManager.getLogger(Water.class);
+  private final boolean automaticNaClOnly;
 
   // ν1..ν6 for each supported salt (erratum values), order: {v1,v2,v3,v4,v5,v6}
   private static final Map<String, double[]> LALIBERTE_COEFFS = new HashMap<>();
@@ -63,7 +65,18 @@ public class Water extends Viscosity {
    * @param liquidPhase a {@link neqsim.physicalproperties.system.PhysicalProperties} object
    */
   public Water(PhysicalProperties liquidPhase) {
+    this(liquidPhase, false);
+  }
+
+  /**
+   * Construct a salt-water calculator with an optional restriction for automatic aqueous-property selection.
+   *
+   * @param liquidPhase physical properties of the liquid phase
+   * @param automaticNaClOnly restrict automatic selection to sodium chloride and water
+   */
+  public Water(PhysicalProperties liquidPhase, boolean automaticNaClOnly) {
     super(liquidPhase);
+    this.automaticNaClOnly = automaticNaClOnly;
   }
 
   /** {@inheritDoc} */
@@ -112,6 +125,9 @@ public class Water extends Viscosity {
         continue;
       }
       String key = canonicalSaltKey(component.getComponentName());
+      if (automaticNaClOnly && !"NACL".equals(key) && !"SODIUMCHLORIDE".equals(key)) {
+        return false;
+      }
       if ((component.getIonicCharge() != 0.0 || component.isIsIon()) && !"NACL".equals(key)) {
         return false;
       }
@@ -274,6 +290,10 @@ public class Water extends Viscosity {
     }
 
     // 4) Return in Pa·s
-    return etaMix_mPaS / 1.0e3;
+    double viscosity = etaMix_mPaS / 1.0e3;
+    if (automaticNaClOnly && (!Double.isFinite(viscosity) || viscosity <= 0.0)) {
+      return super.calcViscosity();
+    }
+    return viscosity;
   }
 }
