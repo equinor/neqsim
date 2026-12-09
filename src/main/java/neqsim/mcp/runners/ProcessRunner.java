@@ -222,13 +222,20 @@ public class ProcessRunner {
   private static String runProcessSystem(String normalizedJson, long startTime, boolean preValidationPassed,
       JsonArray validationIssues, JsonObject request) {
     SimulationResult result = ProcessSystem.fromJsonAndRun(normalizedJson);
-    String unresolved = firstUnresolvedInletWarning(result);
+    // Builder errors such as a fluid that could not be created are the cause. Report them, not the wiring that
+    // failed as a consequence.
+    String unresolved = result.isError() ? null : firstUnresolvedInletWarning(result);
     if (unresolved != null) {
       // The builder runs the disconnected flowsheet and only warns; for the tool that is a failed run.
       return errorJson("UNRESOLVED_INLET", "Process ran with disconnected equipment: " + unresolved,
           "Every 'inlet'/'inlets' entry must name a unit in the 'process' array (feeds are units of type "
               + "'Stream') or a 'unitName.port' alias such as gasOut, liquidOut, out, splitStream_0. "
               + "Call validateInput first; it lists the unresolved references and the defined unit names.");
+    }
+    String[] blocking = result.isError() ? null : firstBlockingBuildWarning(result);
+    if (blocking != null) {
+      // A unit that was not created, not wired or not configured gives numbers for a different flowsheet.
+      return errorJson(blocking[0], blocking[1], blocking[2]);
     }
     for (String warning : result.getWarnings()) {
       if (!result.isError() && warning.startsWith("process.run() threw")) {
@@ -1761,6 +1768,46 @@ public class ProcessRunner {
     for (String warning : result.getWarnings()) {
       if (warning != null && warning.startsWith("Unresolved inlet")) {
         return warning;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Finds the first builder warning that means the flowsheet that ran is not the flowsheet that was requested.
+   *
+   * <p>
+   * The builder downgrades unit-creation, wiring and property problems to warnings so a partial flowsheet can still
+   * be inspected. For the tool these are failed runs: an unknown equipment type is dropped, an unwired unit never
+   * receives its feed, and a property that was not applied leaves a default such as zero pipe length.
+   * </p>
+   *
+   * @param result simulation result whose warnings are inspected
+   * @return error code, message and remediation, or null when no such warning is present
+   */
+  private static String[] firstBlockingBuildWarning(SimulationResult result) {
+    if (result == null || result.getWarnings() == null) {
+      return null;
+    }
+    for (String warning : result.getWarnings()) {
+      if (warning == null) {
+        continue;
+      }
+      if (warning.startsWith("[UNIT_ERROR]")) {
+        return new String[] {"UNIT_NOT_CREATED", warning,
+            "Use an equipment type from getSchema(run_process, input). A pressure-balanced network of wells, "
+                + "chokes and flowlines is not a process unit; solve it with runCapability action 'invoke' on "
+                + "neqsim.process.equipment.network.WellNetworkJsonSolver.solve."};
+      }
+      if (warning.startsWith("Cannot set inlet stream on") || warning.startsWith("Error wiring inlet")) {
+        return new String[] {"INLET_NOT_WIRED", warning,
+            "This equipment type does not take a process inlet stream from the JSON builder. Use a factory-backed "
+                + "type from getSchema(run_process, input)."};
+      }
+      if (warning.startsWith("Property '") || warning.startsWith("Error setting '")) {
+        return new String[] {"PROPERTY_NOT_APPLIED", warning,
+            "Check the property name with inspectApi and give the value in the form the setter accepts: a plain "
+                + "number, or [value, unit] where the equipment has a unit-aware setter."};
       }
     }
     return null;

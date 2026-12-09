@@ -852,6 +852,34 @@ public class JsonProcessBuilder {
   }
 
   /**
+   * Read a fluid temperature given as a plain number in kelvin or as {@code [value, "unit"]}.
+   *
+   * @param value JSON number in K, or a two-element array of value and unit such as {@code [60.0, "C"]}
+   * @return temperature in K
+   */
+  private static double fluidTemperatureK(JsonElement value) {
+    if (value.isJsonArray() && value.getAsJsonArray().size() == 2) {
+      JsonArray pair = value.getAsJsonArray();
+      return neqsim.util.unit.TemperatureUnit.convert(pair.get(0).getAsDouble(), pair.get(1).getAsString(), "K");
+    }
+    return value.getAsDouble();
+  }
+
+  /**
+   * Read a fluid pressure given as a plain number in bara or as {@code [value, "unit"]}.
+   *
+   * @param value JSON number in bara, or a two-element array of value and unit such as {@code [82.0, "barg"]}
+   * @return pressure in bara
+   */
+  private static double fluidPressureBara(JsonElement value) {
+    if (value.isJsonArray() && value.getAsJsonArray().size() == 2) {
+      JsonArray pair = value.getAsJsonArray();
+      return neqsim.util.unit.PressureUnit.convert(pair.get(0).getAsDouble(), pair.get(1).getAsString(), "bara");
+    }
+    return value.getAsDouble();
+  }
+
+  /**
    * Builds a fluid (SystemInterface) from a JSON definition.
    *
    * <p>
@@ -865,8 +893,8 @@ public class JsonProcessBuilder {
    */
   private SystemInterface buildFluid(JsonObject fluidDef) {
     try {
-      double temperature = fluidDef.has("temperature") ? fluidDef.get("temperature").getAsDouble() : 288.15;
-      double pressure = fluidDef.has("pressure") ? fluidDef.get("pressure").getAsDouble() : 1.01325;
+      double temperature = fluidDef.has("temperature") ? fluidTemperatureK(fluidDef.get("temperature")) : 288.15;
+      double pressure = fluidDef.has("pressure") ? fluidPressureBara(fluidDef.get("pressure")) : 1.01325;
 
       String model = fluidDef.has("model") ? fluidDef.get("model").getAsString().toUpperCase() : "SRK";
 
@@ -2823,6 +2851,88 @@ public class JsonProcessBuilder {
     applyPropertyObject(equipment, equipment.getName(), propName, value);
   }
 
+  /**
+   * Apply a {@code [value, "unit"]} property to a target whose setter only takes a plain number.
+   *
+   * <p>
+   * Pipe geometry setters take metres. A length unit is converted to metres for those setters, so the unit-bearing
+   * form described by the process schema also works for pipe length, diameter, elevation, roughness and wall
+   * thickness. For every other plain-number setter the base unit is not known here, so the value is not applied and a
+   * warning names the reason. A silently ignored pipe length would give a zero pressure drop.
+   * </p>
+   *
+   * @param target object receiving the property
+   * @param targetName name used in warnings
+   * @param propName property name from the JSON definition
+   * @param setterName derived setter name
+   * @param value numeric value in the given unit
+   * @param unit unit text from the JSON definition
+   * @throws Exception if the plain-number setter itself fails
+   */
+  private void applyUnitValueWithoutUnitSetter(Object target, String targetName, String propName, String setterName,
+      double value, String unit) throws Exception {
+    java.lang.reflect.Method plainSetter;
+    try {
+      plainSetter = target.getClass().getMethod(setterName, double.class);
+    } catch (NoSuchMethodException noSetter) {
+      warnings.add("Property '" + propName + "' not found on " + targetName + " (tried " + setterName + ")");
+      return;
+    }
+    double metresPerUnit = metresPerLengthUnit(unit);
+    if (target instanceof neqsim.process.equipment.pipeline.Pipeline && isPipeGeometrySetter(setterName)
+        && !Double.isNaN(metresPerUnit)) {
+      plainSetter.invoke(target, value * metresPerUnit);
+      return;
+    }
+    warnings.add("Property '" + propName + "' on " + targetName + " was not applied: " + setterName
+        + " takes a plain number and has no unit-aware form for '" + unit + "'. Give the number in the unit the "
+        + "setter documents.");
+  }
+
+  /**
+   * Check whether a setter is one of the pipe geometry setters that take metres.
+   *
+   * @param setterName setter name
+   * @return true for length, diameter, elevation, roughness and wall-thickness setters
+   */
+  private static boolean isPipeGeometrySetter(String setterName) {
+    return "setLength".equals(setterName) || "setDiameter".equals(setterName) || "setElevation".equals(setterName)
+        || "setInletElevation".equals(setterName) || "setOutletElevation".equals(setterName)
+        || "setPipeWallRoughness".equals(setterName) || "setWallThickness".equals(setterName);
+  }
+
+  /**
+   * Get the conversion factor from a length unit to metres.
+   *
+   * @param unit unit text, for example m, km, mm, cm, inch or ft
+   * @return metres per unit, or NaN if the text is not a supported length unit
+   */
+  private static double metresPerLengthUnit(String unit) {
+    String key = unit == null ? "" : unit.trim().toLowerCase(java.util.Locale.ROOT);
+    if ("m".equals(key) || "meter".equals(key) || "metre".equals(key)) {
+      return 1.0;
+    } else if ("km".equals(key)) {
+      return 1000.0;
+    } else if ("cm".equals(key)) {
+      return 0.01;
+    } else if ("mm".equals(key)) {
+      return 0.001;
+    } else if ("in".equals(key) || "inch".equals(key) || "inches".equals(key)) {
+      return 0.0254;
+    } else if ("ft".equals(key) || "feet".equals(key)) {
+      return 0.3048;
+    }
+    return Double.NaN;
+  }
+
+  /**
+   * Applies a single property to a target object by reflection.
+   *
+   * @param target object receiving the property
+   * @param targetName name used in warnings
+   * @param propName property name from the JSON definition
+   * @param value property value
+   */
   private void applyPropertyObject(Object target, String targetName, String propName, JsonElement value) {
     String setterName = "set" + Character.toUpperCase(propName.charAt(0)) + propName.substring(1);
 
@@ -2840,7 +2950,13 @@ public class JsonProcessBuilder {
           // Unit-bearing array format: [value, "unit"] — e.g., [50000, "kg/hr"]
           double numValue = arr.get(0).getAsDouble();
           String unit = arr.get(1).getAsString();
-          java.lang.reflect.Method method = target.getClass().getMethod(setterName, double.class, String.class);
+          java.lang.reflect.Method method;
+          try {
+            method = target.getClass().getMethod(setterName, double.class, String.class);
+          } catch (NoSuchMethodException noUnitSetter) {
+            applyUnitValueWithoutUnitSetter(target, targetName, propName, setterName, numValue, unit);
+            return;
+          }
           method.invoke(target, numValue, unit);
         }
       } else if (value.isJsonPrimitive()) {
