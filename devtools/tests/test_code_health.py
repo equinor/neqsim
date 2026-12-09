@@ -245,11 +245,32 @@ class CodeHealthTests(unittest.TestCase):
             isinstance(trigger, dict)
             and ("paths" in trigger or "paths-ignore" in trigger)
         )
+        jobs = workflow["jobs"]
+        self.assertEqual({"source", "static", "legacy-consumer"}, set(jobs))
+        self.assertEqual("Code health source contracts", jobs["source"]["name"])
+        self.assertEqual("Code health static analysis", jobs["static"]["name"])
+        self.assertNotIn("if", jobs["source"])
+        self.assertNotIn("if", jobs["static"])
+
+        # The one-time migration receipt supplements the two unconditional
+        # required checks. It must execute on the affected PR or exact branch.
+        consumer = jobs["legacy-consumer"]
+        self.assertEqual("Code health pre-module compiled consumer", consumer["name"])
         self.assertEqual(
-            {"Code health source contracts", "Code health static analysis"},
-            {job["name"] for job in workflow["jobs"].values()},
+            "(github.event_name == 'pull_request' && "
+            "github.event.pull_request.number == 5520) || "
+            "(github.event_name == 'push' && "
+            "github.ref_name == 'agents/multi-pom-extraction-architecture-setup')",
+            consumer["if"],
         )
-        self.assertTrue(all("if" not in job for job in workflow["jobs"].values()))
+        commands = "\n".join(step.get("run", "") for step in consumer["steps"])
+        self.assertEqual(1, commands.count("javac --release 8 "))
+        self.assertIn("javac --release 8 -cp base.jar -d client", commands)
+        self.assertIn("java -cp client:base.jar LegacyConsumer base.jar", commands)
+        self.assertIn(
+            "java -cp client:candidate.jar LegacyConsumer candidate.jar", commands
+        )
+        self.assertEqual(2, commands.count("sha256sum -c client.sha256"))
 
     def test_static_workflow_prepares_archive_after_clean_compile(self):
         import yaml
