@@ -351,6 +351,9 @@ required specs (enthalpy for PH, etc.), composition sum, equipment types, duplic
 ### 4. `searchComponents` — Component Database Search
 
 Searches the NeqSim component database by substring match (case-insensitive).
+An exact alias supported by the thermodynamic engine also returns its canonical
+database name, for example `n-decane` returns `nC10`. Existing substring matches
+are retained, and each database name appears once.
 
 **Parameters:**
 
@@ -614,8 +617,8 @@ The LLM calls `searchComponents` with `query: "butane"`:
 > | `i-butane` | Isobutane (C4H10) |
 >
 > Use `n-butane` for normal butane and `i-butane` for isobutane in your
-> compositions. Note: `nC4` or `isobutane` won't work — the exact names above
-> are what NeqSim expects.
+> compositions. The engine also accepts the exact aliases `nC4` and `isobutane`;
+> MCP validation resolves these to the same database components.
 
 ---
 
@@ -826,11 +829,15 @@ STDIO transport uses stdin/stdout for JSON-RPC. All logs go to stderr.
 
 ### "Unknown component" Errors
 
-NeqSim uses specific component names. Use `searchComponents` to find them:
-- `n-heptane` (not `nC7`)
-- `i-butane` (not `isobutane`)
-- `CO2` (not `carbon dioxide`)
-- `H2S` (not `hydrogen sulfide`)
+MCP validation accepts database names and the explicit aliases supported by
+`ComponentNameResolver`, including `nC7` for `n-heptane`, `isobutane` for
+`i-butane`, `carbon dioxide` for `CO2`, `hydrogen sulfide` for `H2S`, and
+`n-decane` for `nC10`. Matching is case-insensitive. Use `searchComponents` to
+discover canonical database names.
+
+Unknown names and ambiguous stereoisomer names remain errors. A spelling
+suggestion is advisory and is never substituted automatically. Do not replace a
+rejected name with a suggested component unless it is the intended molecule.
 
 ### LLM Doesn't See the Tools
 
