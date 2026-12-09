@@ -66,12 +66,14 @@ class ProcessRunnerBuildFailureTest {
   void pipeGeometryAcceptsValueUnitPairs() {
     double plain = pipeOutletPressure(run(FLUID, "{'type':'PipeBeggsAndBrills','name':'FL','inlet':'feed',"
         + "'properties':{'length':6000.0,'diameter':0.2032,'elevation':5.0,'pipeWallRoughness':4.6e-5}}"));
-    double metres = pipeOutletPressure(run(FLUID, "{'type':'PipeBeggsAndBrills','name':'FL','inlet':'feed',"
-        + "'properties':{'length':[6000.0,'m'],'diameter':[0.2032,'m'],'elevation':[5.0,'m'],"
-        + "'pipeWallRoughness':[4.6e-5,'m']}}"));
-    double mixedUnits = pipeOutletPressure(run(FLUID, "{'type':'PipeBeggsAndBrills','name':'FL','inlet':'feed',"
-        + "'properties':{'length':[6.0,'km'],'diameter':[8.0,'inch'],'elevation':[500.0,'cm'],"
-        + "'pipeWallRoughness':[0.046,'mm']}}"));
+    double metres = pipeOutletPressure(run(FLUID,
+        "{'type':'PipeBeggsAndBrills','name':'FL','inlet':'feed',"
+            + "'properties':{'length':[6000.0,'m'],'diameter':[0.2032,'m'],'elevation':[5.0,'m'],"
+            + "'pipeWallRoughness':[4.6e-5,'m']}}"));
+    double mixedUnits = pipeOutletPressure(run(FLUID,
+        "{'type':'PipeBeggsAndBrills','name':'FL','inlet':'feed',"
+            + "'properties':{'length':[6.0,'km'],'diameter':[8.0,'inch'],'elevation':[500.0,'cm'],"
+            + "'pipeWallRoughness':[0.046,'mm']}}"));
 
     assertTrue(plain < 82.0 - 1.0, "the pipe must have a pressure drop, outlet " + plain + " bara");
     assertEquals(plain, metres, 1.0e-9);

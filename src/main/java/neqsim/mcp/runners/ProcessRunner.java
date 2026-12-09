@@ -1777,9 +1777,9 @@ public class ProcessRunner {
    * Finds the first builder warning that means the flowsheet that ran is not the flowsheet that was requested.
    *
    * <p>
-   * The builder downgrades unit-creation, wiring and property problems to warnings so a partial flowsheet can still
-   * be inspected. For the tool these are failed runs: an unknown equipment type is dropped, an unwired unit never
-   * receives its feed, and a property that was not applied leaves a default such as zero pipe length.
+   * The builder downgrades unit-creation, wiring and property problems to warnings so a partial flowsheet can still be
+   * inspected. For the tool these are failed runs: an unknown equipment type is dropped, an unwired unit never receives
+   * its feed, and a property that was not applied leaves a default such as zero pipe length.
    * </p>
    *
    * @param result simulation result whose warnings are inspected
