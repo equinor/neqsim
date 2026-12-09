@@ -590,7 +590,7 @@ event-editable configuration together with analyser-specific bindings and config
 one process system and coordinated multi-area process models, and restart evidence serializes both the participant and
 its closed snapshot. Concrete descendants and online-signal operation remain fail-closed.
 
-This tranche is limited to local instruments whose production measured-value path actually calls
+Transaction coverage applies to local instruments whose measured-value path calls
 `applySignalModifiers(...)`. `VolumeFlowTransmitter` is covered separately by the opt-in physical-scan contract below;
 its legacy direct-read path intentionally remains raw for compatibility. The total/oil/water level-transmitter families
 still return raw values without advancing inherited signal state, so they are intentionally not presented as
@@ -720,12 +720,11 @@ is deterministic, and commit retains accepted edits. Restart evidence serializes
 together with its closed snapshot. Concrete descendants, online-signal operation, null snapshots
 and snapshots belonging to another participant fail closed.
 
-This tranche covers transaction mechanics for state already mutated by production read paths. It
+The contract covers transaction mechanics for state mutated when readings are taken. It
 does not newly qualify aqueous reaction chemistry, soft-sensor estimate accuracy, FIV correlations
 or pipe physics, sampling, external I/O, alarm/trip integrity, safety action, virtual commissioning
 or OTS use. `VirtualFlowMeter` remains outside this gate because its wall-clock result timestamps
-need a separate deterministic time/provenance design. `SevereSlugAnalyser` remains owned by the
-multiphase physics scope in issue #2907.
+need a separate deterministic time/provenance design. `SevereSlugAnalyser` is outside this gate.
 
 ## Local model-predictive-controller transaction coverage
 

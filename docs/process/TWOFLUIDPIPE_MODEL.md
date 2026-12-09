@@ -3085,17 +3085,9 @@ These failures retain the same nonlinear and independent tolerances and discard 
 progress. Fixing the terrain integral does not qualify the transient transition dynamics. The
 180/600 s sequence and experimental slug statistics remain blocked.
 
-An exact-head replay on master `3c1c5dda4` and the interior-reconstruction candidate keeps this
-gate failed, but does not hide the nearby-point effect. At 16/0.1 the failure time is effectively
-unchanged (1.101171875 versus 1.1 s). At 16/0.05 it moves from 1.15625 to 1.5080078125 s, and at
-24/0.05 from 0.57265625 to 0.5884765625 s. All six runs fail line search at the unchanged
-`1e-9` nonlinear tolerance, so none is a passing five-second or physical qualification result.
-
-The preceding `477964b5` component-publication, component-transaction,
-bubble-domain and face-terrain update passed **365 tests in 53 classes**: 362 affected
-fast tests plus three existing slow component/phase/thermal/reference tests. The maintained
-30/60-cell three-phase steady convergence gate is included. The nine explicit five-second riser
-qualification cases are separate failing evidence and are not included in that passing count.
+Interior hydrostatic reconstruction alone does not qualify the five-second flowing riser.
+Qualification of that transient is separate from the steady convergence checks and requires
+completion of the full interval at the stated nonlinear and conservation tolerances.
 
 ```bash
 ./mvnw -q -Dtest=TwoFluidCellFaceTerrainTest,TwoFluidCellFaceTengesdalPreparationTest test

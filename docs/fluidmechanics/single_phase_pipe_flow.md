@@ -555,10 +555,8 @@ The active coupled refinement regression advances the same physical pulse and re
 6 nodes/120 s, 12 nodes/60 s, and 24 nodes/30 s. At common 120 s sample times, it requires the
 mean absolute outlet-composition difference between the two finer solutions to be smaller than
 the difference between the two coarser solutions while every resolution retains the same EOS,
-boundedness, and conservation gates. Exact-head Java 21 CI executes all three resolutions and
-the independent 30-minute pulse repeatability test together. The comparison is a Cauchy-
-convergence check and does not define an exact analytical solution for the coupled compressible
-case.
+boundedness, and conservation gates. This comparison tests convergence between refinements;
+it does not define an exact analytical solution for the coupled compressible case.
 
 Zero or reversed face flow still fails explicitly because an external upwind composition is not
 yet defined. `OnePhasePipeLine` also performs an independent multiphase TP flash on cloned schedule
