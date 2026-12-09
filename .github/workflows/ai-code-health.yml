@@ -196,3 +196,125 @@ jobs:
             target/code-health-input/manifest.json
             ${{ runner.temp }}/legacy-abi/
           if-no-files-found: warn
+
+  legacy-consumer:
+    name: Code health pre-module compiled consumer
+    # Migration-specific qualification; keep the ordinary static gate on all branches.
+    if: >-
+      (github.event_name == 'pull_request' && github.event.pull_request.number == 5520) ||
+      (github.event_name == 'push' && github.ref_name == 'agents/multi-pom-extraction-architecture-setup')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17.0.21+9'
+          cache: maven
+      - name: Build candidate compatibility artifact without publishing
+        run: |
+          set -euo pipefail
+          test -f pom-core.xml
+          ./mvnw -B -ntp -Dmaven.test.skip=true -Djacoco.skip=true -Dmaven.javadoc.skip=true \
+            -Drevision=0.0.0-abi-candidate clean package
+          mkdir -p "$RUNNER_TEMP/legacy-consumer"
+          cp target/neqsim-0.0.0-abi-candidate.jar "$RUNNER_TEMP/legacy-consumer/candidate.jar"
+          git rev-parse HEAD > "$RUNNER_TEMP/legacy-consumer/candidate-commit.txt"
+      - name: Check out frozen pre-module source
+        uses: actions/checkout@v7
+        with:
+          ref: 3c1de8a55f960ed91bd9b2867b4e33266f2f0c93
+          path: legacy-abi-base
+          persist-credentials: false
+      - name: Build frozen pre-module artifact without publishing
+        working-directory: legacy-abi-base
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 3c1de8a55f960ed91bd9b2867b4e33266f2f0c93
+          test ! -f pom-core.xml
+          ./mvnw -B -ntp -Dmaven.test.skip=true -Djacoco.skip=true -Dmaven.javadoc.skip=true \
+            -Drevision=0.0.0-abi-base clean package
+          cp target/neqsim-0.0.0-abi-base.jar "$RUNNER_TEMP/legacy-consumer/base.jar"
+          git rev-parse HEAD > "$RUNNER_TEMP/legacy-consumer/base-commit.txt"
+      - name: Compile once against old JAR and execute identical bytecode with both engines
+        working-directory: ${{ runner.temp }}/legacy-consumer
+        run: |
+          set -euo pipefail
+          unset CLASSPATH
+          cat > LegacyConsumer.java <<'JAVA'
+          import java.nio.file.Path;
+          import java.nio.file.Paths;
+          import neqsim.process.equipment.stream.Stream;
+          import neqsim.process.ml.StateVector;
+          import neqsim.standards.oilquality.CrudeDesalterCalculator;
+          import neqsim.thermo.system.SystemSrkEos;
+
+          /** An external client compiled against the frozen pre-module API. */
+          public class LegacyConsumer {
+            /** Verify that no old engine classes leaked into the candidate runtime. */
+            private static void requireOrigin(Class<?> type, Path expected) throws Exception {
+              Path actual = Paths.get(type.getProtectionDomain().getCodeSource().getLocation().toURI()).toRealPath();
+              if (!actual.equals(expected)) {
+                throw new AssertionError(type.getName() + " loaded from " + actual + ", expected " + expected);
+              }
+            }
+
+            /** Create and initialize a physical input stream for the original stream-based descriptor. */
+            private static Stream stream(String name, String component, double rate) {
+              SystemSrkEos fluid = new SystemSrkEos(298.15, 5.0);
+              fluid.addComponent(component, 1.0);
+              fluid.setMixingRule("classic");
+              Stream stream = new Stream(name, fluid);
+              stream.setFlowRate(rate, "kg/hr");
+              stream.run();
+              return stream;
+            }
+
+            /** Exercise old class, constructor, return-type and method descriptors without recompiling. */
+            public static void main(String[] args) throws Exception {
+              Path expected = Paths.get(args[0]).toRealPath();
+              requireOrigin(StateVector.class, expected);
+              requireOrigin(CrudeDesalterCalculator.class, expected);
+              requireOrigin(SystemSrkEos.class, expected);
+              StateVector state = new StateVector().add("pressure", 5.0, "bara");
+              if (state.size() != 1 || state.getValue("pressure") != 5.0) {
+                throw new AssertionError("Legacy StateVector behavior changed");
+              }
+
+              Stream crude = stream("crude", "nC10", 100000.0);
+              Stream wash = stream("wash", "water", 6000.0);
+              CrudeDesalterCalculator calc = new CrudeDesalterCalculator();
+              calc.fromStreams(crude, wash, 50.0);
+              calc.setStageConfiguration(1, 0.9, 0.003);
+              calc.calcPerformance();
+              double salt = calc.getOutletSaltContent();
+              double fraction = calc.getEffectiveWashFraction();
+              if (!(salt > 0.0 && salt < 50.0 && fraction > 0.0 && Double.isFinite(fraction))) {
+                throw new AssertionError("Legacy desalter result is not physical: " + salt + ", " + fraction);
+              }
+            }
+          }
+          JAVA
+          mkdir client
+          javac --release 8 -cp base.jar -d client LegacyConsumer.java
+          sha256sum client/LegacyConsumer.class > client.sha256
+          java -cp client:base.jar LegacyConsumer base.jar
+          sha256sum -c client.sha256
+          java -cp client:candidate.jar LegacyConsumer candidate.jar
+          sha256sum -c client.sha256
+          sha256sum base.jar candidate.jar > engines.sha256
+      - name: Retain compiled-consumer evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: legacy-compiled-consumer
+          path: |
+            ${{ runner.temp }}/legacy-consumer/*-commit.txt
+            ${{ runner.temp }}/legacy-consumer/LegacyConsumer.java
+            ${{ runner.temp }}/legacy-consumer/client/LegacyConsumer.class
+            ${{ runner.temp }}/legacy-consumer/client.sha256
+            ${{ runner.temp }}/legacy-consumer/engines.sha256
+          if-no-files-found: warn
