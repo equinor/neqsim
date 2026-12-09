@@ -128,7 +128,9 @@ public class Water extends Viscosity {
       if (automaticNaClOnly && !"NACL".equals(key) && !"SODIUMCHLORIDE".equals(key)) {
         return false;
       }
-      if ((component.getIonicCharge() != 0.0 || component.isIsIon()) && !"NACL".equals(key)) {
+      // Neutral formula salts (e.g. CaCl2) are also classified as "ion" in the component database.
+      // Keep their explicitly selected correlations, but reject unrecognized or unsupported charged species.
+      if (!"NACL".equals(key) && (component.getIonicCharge() != 0.0 || (key == null && component.isIsIon()))) {
         return false;
       }
       if (key != null) {
