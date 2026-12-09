@@ -196,9 +196,18 @@ jobs:
         run: |
           uv run --project devtools --locked --group test python -m pytest -q \
             devtools/tests/test_process_overview.py \
-            devtools/tests/test_pid_quality_review.py \
-            devtools/tests/test_pfd_diagram_language.py \
-            devtools/tests/test_pfd_layout_check.py
+            devtools/tests/diagrams/test_pid_quality_review.py \
+            devtools/tests/diagrams/test_pfd_diagram_language.py \
+            devtools/tests/diagrams/test_pfd_layout_check.py
+
+      - name: Verify DEXPI validation and renderer contracts
+        env:
+          MPLBACKEND: Agg
+        run: >-
+          uv run --project devtools --locked --group test python -m pytest -q
+          devtools/tests/diagrams/test_dexpi_conformance_check.py
+          devtools/tests/diagrams/test_validate_dexpi_interoperability.py
+          devtools/tests/diagrams/test_render_engineering_pid.py
 
       - name: Run all relocated process-report tests
         run: uv run --project devtools --locked --group test python -m pytest -q -rs devtools/tests/process_report
@@ -311,7 +320,7 @@ jobs:
             devtools/tests/task_workflow/test_generate_sources_md.py
 
       - name: Verify P&ID quality evidence guards on the minimum supported Python
-        run: uv run --project devtools --locked --group test python -m pytest -q devtools/tests/test_pid_quality_review.py
+        run: uv run --project devtools --locked --group test python -m pytest -q devtools/tests/diagrams/test_pid_quality_review.py
 
       - name: Verify HV benchmark receipt guards on the minimum supported Python
         run: uv run --project devtools --locked --group test python -m pytest -q devtools/tests/test_benchmark_huron_vidal_columns.py

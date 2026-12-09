@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from textwrap import dedent
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 MODULE_PATH = ROOT / "examples" / "neqsim" / "render_engineering_pid.py"
 SPEC = importlib.util.spec_from_file_location("render_engineering_pid", MODULE_PATH)
 MODULE = importlib.util.module_from_spec(SPEC)

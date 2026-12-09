@@ -606,6 +606,9 @@ temperature (15 °C by default) and not from the mixed junction temperature. Unt
 
 ### JSON entry point
 
+Node names must be unique within `nodes`, and element names within `elements`. A duplicate returns
+`INVALID_DEFINITION` before solving.
+
 `WellNetworkJsonSolver.solve(String)` builds and solves a network from one JSON definition and returns JSON. It
 uses the builder methods on this page and Newton-Raphson. An MCP client can call it through the generic capability
 tool: `runCapability` with `action: "invoke"`, `className:

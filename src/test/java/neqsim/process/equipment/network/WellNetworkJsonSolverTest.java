@@ -143,6 +143,21 @@ class WellNetworkJsonSolverTest {
     assertTrue(badType.get("message").getAsString().contains("wellIPR, tubing, choke or pipe"));
   }
 
+  /** A repeated identifier must fail before one branch replaces another or its production is counted twice. */
+  @Test
+  void rejectsDuplicateNodeAndElementNames() {
+    for (String collection : new String[] {"nodes", "elements"}) {
+      JsonObject input = definition(255.0, 100.0);
+      JsonArray items = input.getAsJsonArray(collection);
+      JsonObject first = items.get(0).getAsJsonObject();
+      items.add(first.deepCopy());
+      JsonObject result = JsonParser.parseString(WellNetworkJsonSolver.solve(input.toString())).getAsJsonObject();
+      assertEquals("error", result.get("status").getAsString(), collection);
+      assertEquals("INVALID_DEFINITION", result.get("code").getAsString());
+      assertTrue(result.get("message").getAsString().contains(first.get("name").getAsString()));
+    }
+  }
+
   /** The entry point must be discoverable and invocable through the generic capability runner. */
   @Test
   void isInvocableThroughGeneralCapabilityRunner() {

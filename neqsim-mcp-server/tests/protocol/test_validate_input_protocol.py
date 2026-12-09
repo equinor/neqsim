@@ -259,11 +259,31 @@ def test_process_component_spelling(client):
         "fluid": {"model": "SRK", "components": {"n-decane": 1}},
         "process": [{"type": "Stream", "name": "feed", "properties": {"flowRate": [100, "kg/hr"]}}],
     }
-    rejected = assert_validation(client.validate(process))
-    require(issue_by_code(rejected, "UNKNOWN_COMPONENT"), "missing component diagnostic", rejected)
+    alias = assert_validation(client.validate(process))
+    require(alias["valid"] and not alias["issues"], "engine alias rejected", alias)
     process["fluid"]["components"] = {"nC10": 1}
-    accepted = assert_validation(client.validate(process))
-    require(accepted["valid"] and not accepted["issues"], "database name rejected", accepted)
+    canonical = assert_validation(client.validate(process))
+    require(
+        canonical["valid"] and not canonical["issues"], "database name rejected", canonical
+    )
+    require(
+        alias["valid"] == canonical["valid"] and alias["issues"] == canonical["issues"],
+        "alias and canonical component validation differ",
+        {"alias": alias, "canonical": canonical},
+    )
+
+    for name in ("n-dekane", "1,2-dimethylcyclohexane"):
+        process["fluid"]["components"] = {name: 1}
+        rejected = assert_validation(client.validate(process))
+        issue = issue_by_code(rejected, "UNKNOWN_COMPONENT")
+        require(
+            rejected["valid"] is False
+            and issue is not None
+            and issue.get("severity") == "error"
+            and bool(issue.get("remediation")),
+            "unknown or ambiguous component accepted or missing diagnostic",
+            {"name": name, "result": rejected},
+        )
 
 
 def test_warning_does_not_invalidate(client):
