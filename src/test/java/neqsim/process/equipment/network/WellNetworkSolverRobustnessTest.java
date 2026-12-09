@@ -179,6 +179,28 @@ class WellNetworkSolverRobustnessTest {
         "the remaining well gains rate when the other well is shut in");
   }
 
+  /** A closed gas choke cannot determine trapped pressure from a Newton starting value. */
+  @Test
+  void closedScreeningChokeRejectsAnUnreferencedPocket() {
+    for (double initialPressureBar : new double[] {3.0, 7.0}) {
+      SystemInterface gas = new SystemSrkEos(288.15, 60.0);
+      gas.addComponent("methane", 1.0);
+      gas.setMixingRule("classic");
+      LoopedPipeNetwork network = new LoopedPipeNetwork("isolated gas pocket");
+      network.setFluidTemplate(gas);
+      network.setSolverType(LoopedPipeNetwork.SolverType.NEWTON_RAPHSON);
+      network.addSourceNode("source", 60.0, 0.0);
+      network.addFixedPressureSinkNode("host", 50.0, 0.0);
+      network.addJunctionNode("pocket");
+      network.getNode("pocket").setPressure(initialPressureBar * 1.0e5);
+      network.addWellIPR("source", "host", "producing well", PI_ONE_KG_PER_S_PER_BAR, false);
+      network.addChoke("source", "pocket", "isolation", 30.0, 0.0);
+
+      IllegalStateException error = assertThrows(IllegalStateException.class, network::run);
+      assertTrue(error.getMessage().contains("Undetermined pressure at node 'pocket' beside closed choke 'isolation'"));
+    }
+  }
+
   /** Hardy Cross and sequential solvers must reject well elements and pressure boundaries. */
   @Test
   void legacySolversRejectWellElementsAndPressureBoundaries() {
