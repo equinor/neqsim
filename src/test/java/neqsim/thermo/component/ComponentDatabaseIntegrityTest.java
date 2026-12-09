@@ -607,8 +607,8 @@ public class ComponentDatabaseIntegrityTest {
             }
           }
           if (hasDuplicatedLiquidViscosityTuple(row)) {
-            Assertions.fail(
-                "Unqualified shared liquid-viscosity tuple remains in " + resource + " on " + text(row, "NAME"));
+            Assertions
+                .fail("Unqualified shared liquid-viscosity tuple remains in " + resource + " on " + text(row, "NAME"));
           }
         }
       }
