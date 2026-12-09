@@ -18,14 +18,14 @@ public class Hydrocyclone extends Separator {
   private static final long serialVersionUID = 1000;
 
   /** Whether the current housing selection was obtained through the sizing API. */
-  private boolean linersAutoSized;
+  private volatile boolean linersAutoSized;
 
   /** Pressure-drop ratio used to estimate overflow pressure. */
   double PDR = 1.4;
   /** Configured reject ratio. */
   double rejectRatio = 0.9;
   /** Underflow pressure in bara. */
-  double underflowPressure = 1.0;
+  volatile double underflowPressure = 1.0;
   /** Calculated overflow pressure in bara. */
   double overflowPressure = 1.0;
   /** Separation efficiency. */

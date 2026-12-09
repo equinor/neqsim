@@ -33,10 +33,10 @@ public class Orifice extends TwoPortEquipment {
   private Double diameter;
   private Double diameter_outer;
   private Double C;
-  private double orificeDiameter;
-  private double pressureUpstream;
-  private double pressureDownstream;
-  private double dischargeCoefficient;
+  private volatile double orificeDiameter;
+  private volatile double pressureUpstream;
+  private volatile double pressureDownstream;
+  private volatile double dischargeCoefficient;
 
   /**
    * Constructor for Orifice.

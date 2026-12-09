@@ -71,10 +71,10 @@ public class Dryer extends ProcessEquipmentBaseClass {
   private double heatingTemperature = 273.15 + 150.0;
 
   /** Overall heat transfer coefficient in W/(m2*K). */
-  private double overallHeatTransferCoefficient = 200.0;
+  private volatile double overallHeatTransferCoefficient = 200.0;
 
   /** Heat transfer area in m2. */
-  private double heatTransferArea = 0.0;
+  private volatile double heatTransferArea = 0.0;
 
   /** Thermal efficiency (fraction of heat input used for evaporation). */
   private double thermalEfficiency = 0.85;

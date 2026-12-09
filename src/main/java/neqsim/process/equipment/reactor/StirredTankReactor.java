@@ -78,10 +78,10 @@ public class StirredTankReactor extends TwoPortEquipment {
   private double vesselVolume = 10.0;
 
   /** Whether the vessel capacity was explicitly supplied by the process designer. */
-  private boolean vesselVolumeSpecified;
+  private volatile boolean vesselVolumeSpecified;
 
   /** Whether the residence-time target was explicitly supplied. */
-  private boolean residenceTimeSpecified;
+  private volatile boolean residenceTimeSpecified;
 
   /** Residence time in hours. */
   private double residenceTime = 1.0;
