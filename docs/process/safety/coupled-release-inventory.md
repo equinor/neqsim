@@ -643,6 +643,10 @@ RealGasPipeDecompression.WallThermalBoundary insulatedWall =
         .withCylindricalInsulation(0.003, 0.04);
 ```
 
+With insulation enabled, the public live radiation coefficient and heat-flux profiles use the
+insulation outer-surface area basis. The conservative steel-wall energy ledger applies the
+cylindrical outer-to-steel area ratio internally; callers must not apply that ratio a second time.
+
 On the steel outer-area basis, the exact cylindrical insulation conductance is
 
 $$G_{ins}=\frac{k_{ins}}{r_w\ln(r_{ins}/r_w)}$$

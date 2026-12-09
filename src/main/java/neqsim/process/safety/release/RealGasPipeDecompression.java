@@ -1460,7 +1460,11 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
   }
 
   /**
-   * Returns current local secant-linearized radiation coefficients on the pipe outer-area basis.
+   * Returns current local secant-linearized radiation coefficients on the emitting-surface area basis.
+   *
+   * <p>
+   * The emitting surface is the steel outer wall for an uninsulated boundary and the insulation outer surface when
+   * cylindrical insulation is enabled.
    *
    * @return defensive coefficient profile in W/(m2 K), or an empty array when radiation is disabled
    */
@@ -1477,7 +1481,12 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
   }
 
   /**
-   * Returns current signed diffuse-gray heat fluxes into the outer wall.
+   * Returns current signed diffuse-gray heat fluxes into the emitting surface.
+   *
+   * <p>
+   * The emitting surface is the steel outer wall for an uninsulated boundary and the insulation outer surface when
+   * cylindrical insulation is enabled. The conservative wall-energy transaction applies the corresponding cylindrical
+   * area ratio separately.
    *
    * @return defensive heat-flux profile in W/m2, or an empty array when radiation is disabled; cooling is negative
    */
