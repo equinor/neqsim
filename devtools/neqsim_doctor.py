@@ -521,12 +521,21 @@ def check_java():
             fix_hint=f"Add {java_home}{os.sep}bin to PATH (user-scope, no admin)",
         )
     else:
-        _check(
-            "Java installed",
-            False,
-            "No java on PATH and JAVA_HOME is not set/valid",
-            fix_hint=_java_missing_hint(),
-        )
+        discovered_hint = _discovered_java_hint()
+        if discovered_hint:
+            _warn(
+                "Java installed",
+                "No java on PATH or valid JAVA_HOME; a standalone JDK was found. "
+                "Configure PATH or JAVA_HOME before using mvnw.",
+                fix_hint=discovered_hint,
+            )
+        else:
+            _check(
+                "Java installed",
+                False,
+                "No java on PATH and JAVA_HOME is not set/valid",
+                fix_hint=_portable_jdk_hint(),
+            )
 
     # JAVA_HOME status (mvnw prefers it; a stale value silently breaks builds).
     if os.environ.get("JAVA_HOME", "").strip():
