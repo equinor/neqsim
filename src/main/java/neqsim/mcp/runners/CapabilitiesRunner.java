@@ -922,6 +922,10 @@ public class CapabilitiesRunner {
     commonProperties.add("Splitter", toJsonArray(Arrays.asList("splitFactors")));
     commonProperties.add("ComponentSplitter", toJsonArray(Arrays.asList("splitFactors")));
     commonProperties.add("HeatExchanger", toJsonArray(Arrays.asList("UAvalue", "guessOutTemperature")));
+    commonProperties.add("MultiStreamHeatExchanger", toJsonArray(Arrays.asList("temperatureApproach", "UAvalue")));
+    for (String type : Arrays.asList("MultiStreamHeatExchanger2", "LNGHeatExchanger")) {
+      commonProperties.add(type, toJsonArray(Arrays.asList("temperatureApproach", "UAvalue", "streamSpecs")));
+    }
     commonProperties.add("DistillationColumn",
         toJsonArray(Arrays.asList("numberOfTrays", "hasReboiler", "hasCondenser")));
     commonProperties.add("Adjuster", toJsonArray(Arrays.asList("adjustedEquipment", "adjustedVariable",

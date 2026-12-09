@@ -23,6 +23,9 @@ import neqsim.process.equipment.expander.Expander;
 import neqsim.process.equipment.filter.Filter;
 import neqsim.process.equipment.heatexchanger.Cooler;
 import neqsim.process.equipment.heatexchanger.HeatExchanger;
+import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchanger;
+import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchanger2;
+import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchangerInterface;
 import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.manifold.Manifold;
 import neqsim.process.equipment.mixer.Mixer;
@@ -40,6 +43,7 @@ import neqsim.process.equipment.util.AccelerationMethod;
 import neqsim.process.equipment.util.Adjuster;
 import neqsim.process.equipment.util.Calculator;
 import neqsim.process.equipment.util.Recycle;
+import neqsim.process.equipment.util.StreamTransition;
 import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.thermo.component.ComponentEos;
 import neqsim.thermo.component.ComponentInterface;
@@ -158,9 +162,6 @@ public class JsonProcessExporter {
     for (Map.Entry<String, com.google.gson.JsonElement> entry : boundaryFluids.entrySet()) {
       namedFluids.add(entry.getKey(), entry.getValue());
     }
-    if (namedFluids.size() > 0) {
-      root.add("fluids", namedFluids);
-    }
 
     // Process section — ordered array of units
     JsonArray processArray = new JsonArray();
@@ -173,8 +174,26 @@ public class JsonProcessExporter {
     for (ProcessEquipmentInterface unit : units) {
       JsonObject unitJson = exportUnit(unit);
       if (unitJson != null) {
+        if (unit instanceof StreamTransition) {
+          StreamTransition transition = (StreamTransition) unit;
+          String ref = sanitizeFluidReference(unit.getName()) + "_target";
+          while (namedFluids.has(ref)) {
+            ref += "_";
+          }
+          namedFluids.add(ref, exportFluid(transition.getOutletStream().getFluid()));
+          unitJson.addProperty("fluidRef", ref);
+          if (!transition.isRequireAllComponents()) {
+            if (!unitJson.has("properties")) {
+              unitJson.add("properties", new JsonObject());
+            }
+            unitJson.getAsJsonObject("properties").addProperty("requireAllComponents", false);
+          }
+        }
         processArray.add(unitJson);
       }
+    }
+    if (namedFluids.size() > 0) {
+      root.add("fluids", namedFluids);
     }
     root.add("process", processArray);
 
@@ -519,6 +538,11 @@ public class JsonProcessExporter {
           }
         }
       }
+    } else if (unit instanceof MultiStreamHeatExchangerInterface) {
+      List<StreamInterface> sides = unit.getOutletStreams();
+      for (int i = 0; i < sides.size(); i++) {
+        streamRefMap.put(sides.get(i), name + ".hx" + i);
+      }
     } else if (unit instanceof HeatExchanger) {
       HeatExchanger hx = (HeatExchanger) unit;
       try {
@@ -847,8 +871,8 @@ public class JsonProcessExporter {
       exportMixerInlets(json, (Mixer) unit);
     } else if (unit instanceof Manifold) {
       exportManifoldInlets(json, (Manifold) unit);
-    } else if (unit instanceof HeatExchanger) {
-      exportHeatExchangerInlets(json, (HeatExchanger) unit);
+    } else if (unit instanceof HeatExchanger || unit instanceof MultiStreamHeatExchangerInterface) {
+      exportHeatExchangerInlets(json, unit);
     } else {
       // Single-inlet equipment — resolve inlet stream reference. Columns and recycles accept several inlets
       // (feeds, tear streams) that the builder attaches one by one, so all of them are exported.
@@ -933,6 +957,9 @@ public class JsonProcessExporter {
     }
     if (unit instanceof Cooler) {
       return "Cooler";
+    }
+    if (unit instanceof MultiStreamHeatExchangerInterface) {
+      return unit.getClass().getSimpleName();
     }
     if (unit instanceof HeatExchanger) {
       return "HeatExchanger";
@@ -1067,7 +1094,7 @@ public class JsonProcessExporter {
    * @param json the unit JSON object
    * @param hx the heat exchanger
    */
-  private void exportHeatExchangerInlets(JsonObject json, HeatExchanger hx) {
+  private void exportHeatExchangerInlets(JsonObject json, ProcessEquipmentInterface hx) {
     List<StreamInterface> inlets = hx.getInletStreams();
     if (inlets != null && !inlets.isEmpty()) {
       JsonArray inletsArr = new JsonArray();
@@ -1153,6 +1180,29 @@ public class JsonProcessExporter {
       }
       if (separator.getSeparatorLength() > 0.0) {
         props.addProperty("separatorLength", separator.getSeparatorLength());
+      }
+    } else if (unit instanceof MultiStreamHeatExchanger2) {
+      MultiStreamHeatExchanger2 hx = (MultiStreamHeatExchanger2) unit;
+      props.addProperty("temperatureApproach", hx.getSpecifiedTemperatureApproach());
+      if (hx.getSpecifiedUA() != null) {
+        props.addProperty("UAvalue", hx.getSpecifiedUA());
+      }
+      JsonArray specs = new JsonArray();
+      for (int i = 0; i < hx.getInletStreams().size(); i++) {
+        JsonObject spec = new JsonObject();
+        spec.addProperty("role", hx.getStreamType(i));
+        Double target = hx.getSpecifiedOutletTemperatureC(i);
+        if (target != null) {
+          spec.addProperty("outletTemperatureC", target);
+        }
+        specs.add(spec);
+      }
+      props.add("streamSpecs", specs);
+    } else if (unit instanceof MultiStreamHeatExchanger) {
+      MultiStreamHeatExchanger hx = (MultiStreamHeatExchanger) unit;
+      props.addProperty("temperatureApproach", hx.getTemperatureApproach());
+      if (hx.hasSpecifiedUA()) {
+        props.addProperty("UAvalue", hx.getUAvalue());
       }
     } else if (unit instanceof HeatExchanger) {
       HeatExchanger hx = (HeatExchanger) unit;

@@ -101,6 +101,14 @@ public final class ProcessJsonValidator {
       validRefs.add(name + ".outlet1");
       validRefs.add(name + ".hx0");
       validRefs.add(name + ".hx1");
+      if (("MultiStreamHeatExchanger".equalsIgnoreCase(type) || "MultiStreamHeatExchanger2".equalsIgnoreCase(type)
+          || "LNGHeatExchanger".equalsIgnoreCase(type)) && unit.has("inlets") && unit.get("inlets").isJsonArray()) {
+        for (int side = 2; side < unit.getAsJsonArray("inlets").size(); side++) {
+          validRefs.add(name + ".hx" + side);
+          validRefs.add(name + ".outlet" + side);
+        }
+      }
+
       validRefs.add(name + ".gas");
       validRefs.add(name + ".gasOut");
       validRefs.add(name + ".liquidOut");
