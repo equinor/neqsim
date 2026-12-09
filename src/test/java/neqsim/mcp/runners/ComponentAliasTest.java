@@ -54,6 +54,27 @@ class ComponentAliasTest {
   }
 
   /**
+   * Preserves legacy comma-separated catalog names while returning the actual database identity.
+   *
+   * @param catalogName name used by the component catalog
+   * @param canonical name stored in the thermodynamic database
+   */
+  @ParameterizedTest
+  @CsvSource(value = {"1,2-DM-cyC5;1.2-DM-cyC5", "1,3-dDM-cyC5;1.3-dDM-cyC5", "2,3-DM-C6;2.3-DM-C6",
+      "2,2-DM-C7;2.2-DM-C7", "2,6-DM-C7;2.6-DM-C7", "1,1,3-TM-cy-C6;1.1.3-TM-cy-C6",
+      "1,2,3-TMcyC6;1.2.3-TMcyC6", "1,2,3-TM-Benzene;1.2.3-TM-Benzene",
+      "3-M-4,4-DE-heptane;3-M-4.4-DE-heptane", "1,2,4-TMcyC6;1.2.4-TMcyC6"}, delimiter = ';')
+  void legacyCatalogLocantsResolveToDatabaseName(String catalogName, String canonical) {
+    assertTrue(ComponentQuery.getAllNames().contains(catalogName));
+    supportedAliasesPreserveComponentIdentity(catalogName, canonical);
+    assertTrue(ComponentQuery.isValid(canonical));
+    assertEquals(canonical, ComponentQuery.closestMatch(canonical));
+    JsonObject info = JsonParser.parseString(ComponentQuery.getInfo(canonical)).getAsJsonObject();
+    assertEquals("success", info.get("status").getAsString(), info.toString());
+    assertEquals(canonical, info.getAsJsonObject("component").get("name").getAsString());
+  }
+
+  /**
    * Keeps spelling suggestions and ambiguous stereoisomers outside accepted component identity.
    *
    * @param name unsupported component input
