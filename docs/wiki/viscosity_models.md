@@ -147,9 +147,12 @@ fraction. It does not interpret isolated or unbalanced ions as salt, nor does
 this qualify other dissociated electrolyte mixtures. Those require
 component- and mixture-specific transport data; the repeated legacy
 `LIQVISC` tuple in the component database is not a measured ion property.
-The default and `WATER` aqueous physical-property families use this salt-aware
-calculator for recognized salts and retain the general liquid-mixture
-calculation for unsupported compositions.
+The default and `WATER` aqueous physical-property families automatically select
+this correlation only for water with NaCl (including a balanced ion pair).
+Inactive component slots do not affect selection. Any other active solute or a
+nonfinite/nonpositive correlation result selects the general liquid-mixture
+calculation. Other listed salt correlations remain available through explicit
+`Salt Water` selection; this change does not qualify their validity ranges.
 
 ### 14. Polynomial Liquid Viscosity
 General liquid viscosity calculation using the Grunberg-Nissan mixing rule with pure-component correlations.
