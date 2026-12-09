@@ -421,8 +421,8 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
             .append(", gasPressureGradientCoefficient=").append(gasPressureGradientCoefficient)
             .append(", gasPressureGradientReconstruction=").append(gasPressureGradientCoefficient * gasPressureStencil);
         double[][] pressureComponents = transport.getGasFacePressureComponents();
-        if (cell < pressureComponents.length && pressureComponents[cell - 1].length >= 4
-            && pressureComponents[cell].length >= 4) {
+        if (cell < pressureComponents.length && pressureComponents[cell - 1].length >= 8
+            && pressureComponents[cell].length >= 8) {
           details.append(", gasBasePressureLeftFace=").append(pressureComponents[cell - 1][0])
               .append(", gasBasePressureRightFace=").append(pressureComponents[cell][0])
               .append(", gasBasePressureStencil=").append(pressureComponents[cell][0] - pressureComponents[cell - 1][0])
@@ -433,7 +433,15 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
               .append(", gasPressureInterpolationVelocityLeftFace=").append(pressureComponents[cell - 1][2])
               .append(", gasPressureInterpolationVelocityRightFace=").append(pressureComponents[cell][2])
               .append(", gasPressureGradientDefectLeftFace=").append(pressureComponents[cell - 1][3])
-              .append(", gasPressureGradientDefectRightFace=").append(pressureComponents[cell][3]);
+              .append(", gasPressureGradientDefectRightFace=").append(pressureComponents[cell][3])
+              .append(", gasBasePressureLeftFaceLeftHoldup=").append(pressureComponents[cell - 1][4])
+              .append(", gasBasePressureLeftFaceRightHoldup=").append(pressureComponents[cell - 1][5])
+              .append(", gasBasePressureLeftFaceLeftCellPressure=").append(pressureComponents[cell - 1][6])
+              .append(", gasBasePressureLeftFaceRightCellPressure=").append(pressureComponents[cell - 1][7])
+              .append(", gasBasePressureRightFaceLeftHoldup=").append(pressureComponents[cell][4])
+              .append(", gasBasePressureRightFaceRightHoldup=").append(pressureComponents[cell][5])
+              .append(", gasBasePressureRightFaceLeftCellPressure=").append(pressureComponents[cell][6])
+              .append(", gasBasePressureRightFaceRightCellPressure=").append(pressureComponents[cell][7]);
         }
       }
     }

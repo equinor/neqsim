@@ -620,6 +620,14 @@ class TwoFluidUnsplitModelAdapterTest {
     assertTrue(detail.contains("gasPressureInterpolationVelocityRightFace="));
     assertTrue(detail.contains("gasPressureGradientDefectLeftFace="));
     assertTrue(detail.contains("gasPressureGradientDefectRightFace="));
+    assertTrue(detail.contains("gasBasePressureLeftFaceLeftHoldup="));
+    assertTrue(detail.contains("gasBasePressureLeftFaceRightHoldup="));
+    assertTrue(detail.contains("gasBasePressureLeftFaceLeftCellPressure="));
+    assertTrue(detail.contains("gasBasePressureLeftFaceRightCellPressure="));
+    assertTrue(detail.contains("gasBasePressureRightFaceLeftHoldup="));
+    assertTrue(detail.contains("gasBasePressureRightFaceRightHoldup="));
+    assertTrue(detail.contains("gasBasePressureRightFaceLeftCellPressure="));
+    assertTrue(detail.contains("gasBasePressureRightFaceRightCellPressure="));
     assertSame(published, equations.getLastMassBalanceRate());
     assertMatrixEquals(publishedFaces, equations.getLastPhaseMassFaceFluxes());
     assertEquals(4.8e6, equations.getOutletBoundaryPressure(), 0.0);

@@ -554,10 +554,10 @@ public class TwoFluidConservationEquations implements Serializable {
   private double[] hydrostaticFacePressureCorrection = new double[0];
 
   /**
-   * Gas-face pressure construction diagnostics: base pressure, hydrostatic correction, interpolation velocity and
-   * pressure-gradient defect.
+   * Gas-face pressure construction diagnostics: base pressure, hydrostatic correction, interpolation velocity,
+   * pressure-gradient defect, left/right gas holdup and left/right cell pressure.
    */
-  private double[][] gasFacePressureComponents = new double[0][4];
+  private double[][] gasFacePressureComponents = new double[0][8];
 
   /** Signed circular-stratified pressure force at each internal face, indexed by gas/oil/water. */
   private double[][] interfaceStratifiedPressureForce = EMPTY_PHASE_FORCE_MATRIX;
@@ -2284,10 +2284,11 @@ public class TwoFluidConservationEquations implements Serializable {
      *
      * <p>
      * Columns are base interface pressure before hydrostatic correction in Pa, hydrostatic correction in Pa,
-     * pressure-interpolation velocity in m/s and pressure-gradient defect in Pa/m.
+     * pressure-interpolation velocity in m/s, pressure-gradient defect in Pa/m, left/right gas holdup and left/right
+     * cell pressure in Pa.
      * </p>
      *
-     * @return defensive matrix with shape [cellCount - 1][4]
+     * @return defensive matrix with shape [cellCount - 1][8]
      */
     public double[][] getGasFacePressureComponents() {
       return copyMatrixArray(gasFacePressureComponents);
@@ -3505,7 +3506,7 @@ public class TwoFluidConservationEquations implements Serializable {
     if (hydrostaticFacePressureCorrection.length != nInterfaces) {
       hydrostaticFacePressureCorrection = new double[nInterfaces];
     }
-    gasFacePressureComponents = new double[nInterfaces][4];
+    gasFacePressureComponents = new double[nInterfaces][8];
     interfaceStratifiedPressureForce = stratifiedHydrostaticPressureMomentsEnabled ? new double[nInterfaces][3]
         : EMPTY_PHASE_FORCE_MATRIX;
 
@@ -3547,6 +3548,10 @@ public class TwoFluidConservationEquations implements Serializable {
       gasFacePressureComponents[i][1] = pressureCorrection;
       gasFacePressureComponents[i][2] = interpolationVelocity;
       gasFacePressureComponents[i][3] = gradientDefect;
+      gasFacePressureComponents[i][4] = gasL.holdup;
+      gasFacePressureComponents[i][5] = gasR.holdup;
+      gasFacePressureComponents[i][6] = gasL.pressure;
+      gasFacePressureComponents[i][7] = gasR.pressure;
       applyHydrostaticFaceCorrection(gasFlux, gasL, gasR, A, pressureCorrection);
       fluxes[i][IDX_GAS_MASS] = gasFlux.massFlux;
       fluxes[i][IDX_GAS_MOMENTUM] = gasFlux.momentumFlux;

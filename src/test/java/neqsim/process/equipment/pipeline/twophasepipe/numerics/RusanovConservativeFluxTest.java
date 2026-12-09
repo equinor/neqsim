@@ -96,6 +96,10 @@ class RusanovConservativeFluxTest {
     assertEquals(expectedReverse, reverse.reverseMassFlux, 0.0);
     assertEquals(-expectedReverse * right.enthalpy, reverse.energyFlux - contact.energyFlux, 0.0);
     assertEquals(-correction * right.holdup, reverse.holdupFlux - contact.holdupFlux, 0.0);
+    assertEquals(contact.interfaceHoldup, forward.interfaceHoldup, 0.0);
+    assertEquals(contact.interfaceHoldup, reverse.interfaceHoldup, 0.0);
+    assertEquals(contact.interfacePressure, forward.interfacePressure, 0.0);
+    assertEquals(contact.interfacePressure, reverse.interfacePressure, 0.0);
     assertThrows(IllegalArgumentException.class,
         () -> calculator.calcRusanovFlux(left, right, area, false, correction));
   }
