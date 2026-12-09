@@ -135,3 +135,43 @@ Before either candidate becomes a general table entry:
 
 There is no new timing, allocation, independent hydrate, ice/brine or broad-range
 qualification in this staged screen. A low calibration error is not admission.
+
+
+## Native staged-fit consistency matrix
+
+`HuronVidalStagedWaterGlycolTest` consumes `native-projection.csv`. Its eight
+rows are the independent cubic-HV predictions already retained in
+`reference-projection.json`, not the older reference engine's output column.
+The test uses ordinary `SystemPrEos` and mixing rule4. Four baseline cases load
+shared database tuples without setters; four candidate cases install complete
+local test coefficients only. Neither case adds a bundled `_PR` entry.
+
+For each row, both component orders cover380K/0.7bara,390K/0.8bara and restoration
+to380K/0.7bara. Each state asserts the five existing
+`ThermodynamicModelTest` identities at the unchanged default1e-10 accuracy and
+`checkNumerically()` at the established HV finite-difference accuracy1e-6.
+Serialization bytes must remain unchanged by the numerical checker. Independent
+initial log-fugacities are compared within1e-10; repeat and independently
+constructed fresh states within1e-12. These tolerances apply to the stated
+numerical observables, not experimental errors.
+
+Run the new matrix with:
+
+```sh
+./mvnw -Dtest=HuronVidalStagedWaterGlycolTest test
+```
+
+These are forced gas/liquid phase roots. They do not establish global phase
+stability, complete-flash inventory/fugacity closure, throughput, experimental
+accuracy or fresh no-setter loading of a future candidate table entry. The
+existing MEG/methanol gas/oil/water qualification remains complementary.
+
+The r82 pure-pressure diagnostic adds a specific TEG adoption restriction:
+ordinary PR with current769.5K/33.13bara/1.2874 pure inputs underpredicts the
+NIST/Stull correlation by65.8–95.4% over387–550K. This is correlation disagreement,
+not experimental AARD. Both the reference's primary measurements and independent
+binary partition still need admission. A binary interaction fit cannot repair
+the pure-glycol limit. Preserve ordinary PR defaults and the staged tuples while
+qualifying any explicit pure-profile/alpha alternative separately. Full equations,
+eight pressure values and high-precision refinement are retained in the
+[r82 receipt](https://github.com/equinor/neqsim/issues/4576#issuecomment-7496709953).

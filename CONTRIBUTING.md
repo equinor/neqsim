@@ -180,39 +180,43 @@ for the quick contribution guide, and [community-skills.yaml](community-skills.y
 
 This project uses Google Java style formatting rules.
 
-### Visual Studio Code:
+### Visual Studio Code
 
-Install extensions [Language Support for Java(TM) by Red Hat](https://marketplace.visualstudio.com/items?itemName=redhat.java) and [Checkstyle for Java
-](https://marketplace.visualstudio.com/items?itemName=shengchen.vscode-checkstyle) and add the following to settings.json.
- ```
-  "java.configuration.updateBuildConfiguration": "interactive",
-  "[java]": {
-    "editor.defaultFormatter": "redhat.java",
-    "editor.formatOnSave": true,
-    "editor.tabSize": 2,
-    "editor.insertSpaces": true,
-    "editor.detectIndentation": false
+The checked-in `.vscode/settings.json` already configures the Red Hat Java and Checkstyle
+extensions for this repository. Its Java section deliberately disables format-on-save because the
+extension's bundled Eclipse formatter can produce output that differs from the Eclipse 4.35 engine
+pinned by Spotless. Organize-imports on save remains enabled.
+
+The relevant settings are:
+
+```jsonc
+"java.configuration.updateBuildConfiguration": "automatic",
+"[java]": {
+  "editor.codeActionsOnSave": {
+    "source.organizeImports": "explicit"
   },
-  "java.format.settings.url": "https://raw.githubusercontent.com/google/styleguide/gh-pages/eclipse-java-google-style.xml",
-  "java.saveActions.organizeImports": true,
-  "java.checkstyle.version": "14.4.0",
-  "java.checkstyle.configuration": "${workspaceFolder}/.config/checkstyle_neqsim.xml",
-  "java.debug.settings.hotCodeReplace": "never",
-  "[xml]": {
-    "editor.tabSize": 4,
-    "editor.insertSpaces": false
-  },
-  "[json]": {
-    "editor.tabSize": 4,
-    "editor.insertSpaces": true
-  }
+  "editor.defaultFormatter": "redhat.java",
+  "editor.formatOnSave": false,
+  "editor.tabSize": 2,
+  "editor.insertSpaces": true,
+  "editor.detectIndentation": false
+},
+"java.format.settings.url": "${workspaceFolder}/.config/neqsim_formatter.xml",
+"java.format.settings.profile": "neqsim_formatter",
+"java.checkstyle.version": "14.5.0",
+"java.checkstyle.configuration": "${workspaceFolder}/.config/checkstyle_neqsim.xml"
 ```
 
-Note: workspace/project specific settings are located in folder .vscode.
+Use `./mvnw spotless:apply` (Windows: `mvnw.cmd spotless:apply`) as the formatting
+authority, then run `spotless:check` before pushing. Do not re-enable Java format-on-save as a
+substitute for the repository formatter.
 
-### Eclipse:
+### Eclipse
 
-Follow the instructions in http://www.practicesofmastery.com/post/eclipse-google-java-style-guide/
+Import the repository as an existing Maven project. For editor assistance, import
+`.config/neqsim_formatter.xml` under **Window → Preferences → Java → Code Style → Formatter**.
+The IDE profile is a convenience only: Spotless pins the formatter engine and remains the
+authoritative formatter, so run `spotless:apply` and `spotless:check` before pushing.
 
 ## Static analysis
 

@@ -23,6 +23,38 @@ public class StreamTransitionTest {
   private SystemInterface inletSystem;
   private SystemInterface outletSystem;
 
+  /** Rewiring retains the receiving EOS and a missing flowing component leaves the outlet untouched. */
+  @Test
+  void strictRewireAndRepeat() {
+    SystemInterface target = new SystemSrkCPAstatoil(298.15, 5.0);
+    target.addComponent("TEG", 0.0);
+    target.addComponent("water", 0.0);
+    target.addComponent("ethane", 0.0);
+    target.addComponent("methane", 1.0);
+    target.setMixingRule(10);
+    Stream out = new Stream("cpa", target);
+    StreamTransition boundary = new StreamTransition("switch");
+    boundary.setOutletStream(out);
+    boundary.setInletStream(inletStream);
+    for (int i = 0; i < 2; i++) {
+      boundary.run();
+      assertEquals(inletStream.getTemperature(), out.getTemperature(), 1e-9);
+      assertEquals(inletStream.getPressure(), out.getPressure(), 1e-9);
+      assertEquals(target.getModelName(), out.getFluid().getModelName());
+      for (String name : new String[] {"methane", "ethane", "water"}) {
+        assertEquals(inletStream.getFluid().getComponent(name).getNumberOfmoles(),
+            out.getFluid().getComponent(name).getNumberOfmoles(), 1e-9);
+      }
+      assertEquals(0.0, out.getFluid().getComponent("TEG").getNumberOfmoles(), 1e-12);
+    }
+    SystemInterface last = out.getFluid();
+    SystemInterface changed = inletStream.getFluid().clone();
+    changed.addComponent("propane", 1e-9);
+    boundary.setInletStream(new Stream("new feed", changed));
+    org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> boundary.run());
+    org.junit.jupiter.api.Assertions.assertSame(last, out.getFluid());
+  }
+
   @BeforeEach
   void setUp() {
     // Create inlet system with methane, ethane and water using SRK EOS model
