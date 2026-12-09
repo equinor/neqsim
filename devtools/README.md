@@ -211,6 +211,14 @@ neqsim --show-report-template
 neqsim documents "C-12345"      # search the root and every subfolder
 ```
 
+When the active NeqSim plugin bundle differs from the installed toolkit,
+`neqsim doctor --verbose` compares their versions and content fingerprints for
+the Python interpreter running the command. Refresh that interpreter from the
+plugin bundle with `neqsim doctor --update`. If several plugin snapshots are
+installed, select the intended one with
+`neqsim doctor --update --plugin-root PATH`. The refresh reinstalls only
+`neqsim-dev-setup` and does not install or upgrade its dependencies.
+
 The shared base folder defaults to `<user-home>/neqsim-agentic-ai`; its
 `tasks/` child holds dated task folders and its `docs/` child is the recursive
 source-document library. This default is derived and not saved. Setting a base
