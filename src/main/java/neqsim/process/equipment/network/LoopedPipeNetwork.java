@@ -10918,6 +10918,14 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       // --- Step 3: Adaptive relaxation ---
       // Use under-relaxation when residuals are large (early iterations) to prevent
       // overshooting, especially for mixed element networks (IPR + choke + pipe).
+      // Limit this Newton step using its own residual, including the first step of a fresh solve.
+      maxResidual = 0.0;
+      for (int i = 0; i < np; i++) {
+        maxResidual = Math.max(maxResidual, Math.abs(f1[i]));
+      }
+      for (int j = 0; j < nn; j++) {
+        maxResidual = Math.max(maxResidual, Math.abs(f2[j]) * 1e5);
+      }
       double stepRelax = relaxationFactor;
       if (iterationCount <= 5 && maxResidual > 1e6) {
         stepRelax = Math.min(relaxationFactor, 0.3);
@@ -10963,14 +10971,6 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       }
 
       // --- Step 5: Check convergence ---
-      maxResidual = 0.0;
-      for (int i = 0; i < np; i++) {
-        maxResidual = Math.max(maxResidual, Math.abs(f1[i]));
-      }
-      for (int j = 0; j < nn; j++) {
-        maxResidual = Math.max(maxResidual, Math.abs(f2[j]) * 1e5);
-      }
-
       if (!projectedFlow && maxResidual < tolerance) {
         if (!checkValves.isEmpty()) {
           requirePressureReferencesForClosedChecks(pipeList, checkValves);

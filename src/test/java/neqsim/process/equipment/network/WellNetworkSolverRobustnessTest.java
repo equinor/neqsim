@@ -116,6 +116,28 @@ class WellNetworkSolverRobustnessTest {
     assertTrue(network.getPipe("W1_tubing").getHeadLoss() > 100.0e5, "tubing loss is static-head dominated");
   }
 
+  /** The first Newton step must keep the converged well-to-host solution on the requested correlations. */
+  @Test
+  void retainsBeggsBrillOperatingPointWithHagedornBrownTubing() {
+    LoopedPipeNetwork network = network(255.0);
+    network.getPipe("W1_tubing").setTubingModel(LoopedPipeNetwork.TubingModel.HAGEDORN_BROWN);
+    network.getPipe("W2_tubing").setTubingModel(LoopedPipeNetwork.TubingModel.HAGEDORN_BROWN);
+    network.getPipe("flowline").setHydraulicModelType(LoopedPipeNetwork.PipeModelType.BEGGS_BRILL);
+    network.getPipe("riser").setHydraulicModelType(LoopedPipeNetwork.PipeModelType.BEGGS_BRILL);
+
+    network.run();
+
+    assertTrue(network.isConverged());
+    assertEquals("TUBING_HAGEDORN_BROWN", network.getPipe("W1_tubing").getTubingModelStatus());
+    assertEquals("TUBING_HAGEDORN_BROWN", network.getPipe("W2_tubing").getTubingModelStatus());
+    assertEquals("BEGGS_BRILL", network.getPipe("flowline").getHydraulicModelStatus());
+    assertEquals("BEGGS_BRILL", network.getPipe("riser").getHydraulicModelStatus());
+    // Independent replay with the pre-change solver at the same 10 Pa residual tolerance.
+    assertEquals(28.76377, network.getPipe("W1_ipr").getFlowRate(), 0.001);
+    assertEquals(18.48618, network.getPipe("W2_ipr").getFlowRate(), 0.001);
+    assertEquals(0.0, network.getMassBalanceError(), 1.0e-9);
+  }
+
   /** A well below the lift limit must reach a converged cross-flow state instead of stalling at zero rate. */
   @Test
   void wellBelowLiftLimitConvergesWithReverseInflow() {
