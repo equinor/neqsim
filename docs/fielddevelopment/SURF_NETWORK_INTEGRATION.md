@@ -672,6 +672,13 @@ furniture instead of returning `NO_STRUCTURE` or a false `MISSING_TITLE` warning
 drawing-review evidence only; it does not change field topology, hydraulic selection, DEXPI
 semantics or accountable approval status.
 
+For unpinned native BFD/PFD sheets, the renderer orders blocks from the directed material topology,
+centres the automatic grid inside the drawable area, fits long material-block labels without
+changing their canonical identity and terminates the flow arrow at the receiving block. Reviewed
+pinned positions and protected routes remain authoritative and are not moved by this policy. A
+software layout-check pass and visual inspection establish deterministic presentation evidence;
+they do not replace discipline approval or independent DEXPI-tool qualification.
+
 ### Powered injection and field-scale acceptance
 
 `FieldNetworkTopology` now creates typed choke, fixed-outlet-pressure pump,
