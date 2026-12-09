@@ -733,7 +733,8 @@ public final class SchemaCatalog {
 
     Map<String, Object> components = new LinkedHashMap<String, Object>();
     components.put("type", "object");
-    components.put("description", "Component-to-mole-fraction map");
+    components.put("description",
+        "Finite nonnegative relative mole amounts with positive total; the tool reports normalized mole fractions");
     Map<String, Object> addPropsE = new LinkedHashMap<String, Object>();
     addPropsE.put("type", "number");
     addPropsE.put("minimum", 0);
@@ -764,6 +765,16 @@ public final class SchemaCatalog {
     addStandardOutputProperties(properties);
     properties.put("status", enumProp("Result status", Arrays.asList("success", "error")));
 
+    Map<String, Object> data = objectProp("Canonical result payload with the effective feed");
+    Map<String, Object> feed = objectProp("Normalized overall composition used for tracing");
+    Map<String, Object> feedProps = new LinkedHashMap<String, Object>();
+    feedProps.put("basis", enumProp("Composition basis", Collections.singletonList("mole_fraction")));
+    Map<String, Object> fractions = objectProp("Mole fraction by component name");
+    fractions.put("additionalProperties", Collections.singletonMap("type", "number"));
+    feedProps.put("components", fractions);
+    feed.put("properties", feedProps);
+    data.put("properties", Collections.singletonMap("feed", feed));
+    properties.put("data", data);
     Map<String, Object> envelope = new LinkedHashMap<String, Object>();
     envelope.put("type", "array");
     envelope.put("description", "Array of {temperature_K, pressure_bara, type} points along the phase boundary");

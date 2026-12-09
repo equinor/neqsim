@@ -395,7 +395,7 @@ public class SimulationResult {
    * @param process completed canonical process system
    * @return deterministic mass-balance evidence ordered by unit name
    */
-  private static JsonObject buildMassBalanceEvidence(ProcessSystem process) {
+  public static JsonObject buildMassBalanceEvidence(ProcessSystem process) {
     Map<String, ProcessSystem.MassBalanceResult> checked = process.checkMassBalance();
     Map<String, ProcessSystem.MassBalanceResult> failed = process.getFailedMassBalance();
     Map<String, ProcessSystem.MassBalanceResult> ordered = new TreeMap<String, ProcessSystem.MassBalanceResult>(

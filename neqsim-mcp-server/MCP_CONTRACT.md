@@ -55,6 +55,19 @@ benchmark trust metadata.
 | `getProgress` | ADVISORY | v1.1 | Check progress of long-running simulations |
 | `manageModel` | EXECUTION | v1.8 | Register a process model once and address it by `modelId` |
 
+### Feed composition and validation verdicts
+
+`getPhaseEnvelope` accepts finite, nonnegative relative mole amounts with a finite positive total.
+A successful response includes `data.feed.components` with the normalized overall fractions and
+`data.feed.basis = "mole_fraction"`. Invalid amounts return `INVALID_COMPOSITION` before tracing.
+
+For `validateInput`, `status` records completion of the validation request. The engineering verdict
+is available in `valid`, `data.valid` and `validation.valid`. The quality gate is `failed` for
+rejected input, `warning` for accepted input with warnings, and `passed` for clean input.
+
+`runProcess` includes per-unit mass-balance evidence in `report.massBalanceEvidence`. A failed
+configured unit threshold fails the quality gate even when the process run completes.
+
 ## Stable Platform
 
 Automation and process-inspection tools. Advisory automation tools are also part

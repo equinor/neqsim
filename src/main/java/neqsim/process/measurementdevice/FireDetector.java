@@ -55,15 +55,32 @@ import neqsim.util.ExcludeFromJacocoGeneratedReport;
  * fire latch, signal/configuration and inherited alarm/measurement state. Subclasses and online-signal bindings remain
  * fail-closed.
  *
+ * <p>
+ * Physical-step sampling is additive and disabled by default. When enabled, each unique physical-step identifier
+ * advances consecutive above-threshold confirmation time once. The detector latches when that time reaches the declared
+ * detection delay and remains latched until {@link #reset()}. The latched binary state then passes through inherited
+ * fault, noise, filter and discrete-delay processing. The signal level is an external or synthetic local input; this
+ * class does not calculate fire growth, transport or detector coverage.
+ *
  * @author ESOL
  * @version $Id: $Id
  */
 public class FireDetector extends MeasurementDeviceBaseClass
-    implements TransientStateParticipant<FireDetector.FireDetectorState> {
+    implements TransientMeasurementDevice, TransientStateParticipant<FireDetector.FireDetectorState> {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
   /** Persistent identity used only for transient transaction provenance. */
   private String transientStateParticipantId = UUID.randomUUID().toString();
+  /** Whether process transient execution samples this detector once per physical step. */
+  private boolean transientSamplingEnabled = false;
+  /** Physical-step identity associated with the held sample. */
+  private UUID lastTransientSampleIdentifier;
+  /** Held conditioned detector output in {@link #transientSampleUnit}. */
+  private double transientSampleValue = Double.NaN;
+  /** Unit associated with the held detector output. */
+  private String transientSampleUnit = "";
+  /** Consecutive above-threshold physical duration accumulated before latching, in seconds. */
+  private double transientConfirmationElapsed = 0.0;
 
   /** Indicates if fire is currently detected. */
   private boolean fireDetected = false;
@@ -111,8 +128,10 @@ public class FireDetector extends MeasurementDeviceBaseClass
    * </p>
    */
   public void detectFire() {
-    this.fireDetected = true;
     this.signalLevel = 1.0;
+    if (!transientSamplingEnabled) {
+      this.fireDetected = true;
+    }
   }
 
   /**
@@ -126,7 +145,9 @@ public class FireDetector extends MeasurementDeviceBaseClass
    */
   public void setSignalLevel(double level) {
     this.signalLevel = Math.max(0.0, Math.min(1.0, level));
-    this.fireDetected = (this.signalLevel >= this.detectionThreshold);
+    if (!transientSamplingEnabled) {
+      this.fireDetected = (this.signalLevel >= this.detectionThreshold);
+    }
   }
 
   /**
@@ -139,6 +160,7 @@ public class FireDetector extends MeasurementDeviceBaseClass
   public void reset() {
     this.fireDetected = false;
     this.signalLevel = 0.0;
+    clearTransientSample();
   }
 
   /**
@@ -193,6 +215,118 @@ public class FireDetector extends MeasurementDeviceBaseClass
    */
   public double getDetectionDelay() {
     return detectionDelay;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void setTransientSamplingEnabled(boolean enabled) {
+    if (enabled != transientSamplingEnabled) {
+      clearTransientSample();
+      if (enabled) {
+        fireDetected = false;
+      } else {
+        fireDetected = Double.isFinite(signalLevel) && signalLevel >= detectionThreshold;
+      }
+    }
+    transientSamplingEnabled = enabled;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public boolean isTransientSamplingEnabled() {
+    return transientSamplingEnabled;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void sampleTransient(double dt, UUID physicalStepIdentifier) {
+    if (!transientSamplingEnabled) {
+      return;
+    }
+    if (physicalStepIdentifier == null) {
+      throw new IllegalArgumentException("Fire-detector physical-step identifier must not be null");
+    }
+    if (!Double.isFinite(dt) || dt <= 0.0) {
+      throw new IllegalArgumentException("Fire-detector sample interval must be finite and positive: " + dt);
+    }
+    if (physicalStepIdentifier.equals(lastTransientSampleIdentifier)) {
+      return;
+    }
+    validateTransientConfiguration();
+
+    boolean nextFireDetected = fireDetected;
+    double nextConfirmationElapsed = transientConfirmationElapsed;
+    if (!nextFireDetected) {
+      if (signalLevel >= detectionThreshold) {
+        nextConfirmationElapsed += dt;
+        nextFireDetected = nextConfirmationElapsed >= detectionDelay;
+      } else {
+        nextConfirmationElapsed = 0.0;
+      }
+    }
+    double nextSample = applySignalModifiers(nextFireDetected ? 1.0 : 0.0, dt);
+
+    fireDetected = nextFireDetected;
+    transientConfirmationElapsed = nextConfirmationElapsed;
+    transientSampleValue = nextSample;
+    transientSampleUnit = "binary";
+    lastTransientSampleIdentifier = physicalStepIdentifier;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public boolean hasTransientSample(UUID physicalStepIdentifier) {
+    return physicalStepIdentifier != null && physicalStepIdentifier.equals(lastTransientSampleIdentifier);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double getTransientSample(String requestedUnit) {
+    if (lastTransientSampleIdentifier == null || !Double.isFinite(transientSampleValue)) {
+      throw new IllegalStateException("Fire detector has no held physical-step sample");
+    }
+    if (requestedUnit == null || requestedUnit.trim().isEmpty() || "binary".equalsIgnoreCase(requestedUnit.trim())) {
+      return transientSampleValue;
+    }
+    throw new IllegalArgumentException(
+        "Fire detector " + getName() + " does not support held-sample unit '" + requestedUnit + "'");
+  }
+
+  /**
+   * Returns consecutive above-threshold physical duration accumulated before confirmation.
+   *
+   * @return confirmation duration in seconds
+   */
+  public double getTransientConfirmationElapsed() {
+    return transientConfirmationElapsed;
+  }
+
+  /**
+   * Validates the opt-in physical-scan configuration before publishing a new sample.
+   */
+  private void validateTransientConfiguration() {
+    if (!Double.isFinite(signalLevel) || signalLevel < 0.0 || signalLevel > 1.0) {
+      throw new IllegalStateException("Fire-detector input signal must be finite and within [0, 1]");
+    }
+    if (!Double.isFinite(detectionThreshold) || detectionThreshold < 0.0 || detectionThreshold > 1.0) {
+      throw new IllegalStateException("Fire-detector threshold must be finite and within [0, 1]");
+    }
+    if (!Double.isFinite(detectionDelay) || detectionDelay < 0.0) {
+      throw new IllegalStateException("Fire-detector confirmation delay must be finite and non-negative");
+    }
+    if (getUnit() == null || !"binary".equalsIgnoreCase(getUnit().trim())) {
+      throw new IllegalStateException("Fire-detector configured unit must be 'binary'");
+    }
+  }
+
+  /**
+   * Clears confirmation and held physical-scan state.
+   */
+  private void clearTransientSample() {
+    lastTransientSampleIdentifier = null;
+    transientSampleValue = Double.NaN;
+    transientSampleUnit = "";
+    transientConfirmationElapsed = 0.0;
   }
 
   /**
@@ -306,7 +440,8 @@ public class FireDetector extends MeasurementDeviceBaseClass
   @Override
   public FireDetectorState captureTransientState() {
     return new FireDetectorState(getTransientStateIdentity(), fireDetected, detectionThreshold, detectionDelay,
-        signalLevel, location, captureMeasurementDeviceTransientState());
+        signalLevel, location, transientSamplingEnabled, lastTransientSampleIdentifier, transientSampleValue,
+        transientSampleUnit, transientConfirmationElapsed, captureMeasurementDeviceTransientState());
   }
 
   /** {@inheritDoc} */
@@ -324,6 +459,11 @@ public class FireDetector extends MeasurementDeviceBaseClass
     detectionDelay = snapshot.detectionDelay;
     signalLevel = snapshot.signalLevel;
     location = snapshot.location;
+    transientSamplingEnabled = snapshot.transientSamplingEnabled;
+    lastTransientSampleIdentifier = snapshot.lastTransientSampleIdentifier;
+    transientSampleValue = snapshot.transientSampleValue;
+    transientSampleUnit = snapshot.transientSampleUnit;
+    transientConfirmationElapsed = snapshot.transientConfirmationElapsed;
     restoreMeasurementDeviceTransientState(snapshot.measurementState);
   }
 
@@ -336,16 +476,28 @@ public class FireDetector extends MeasurementDeviceBaseClass
     private final double detectionDelay;
     private final double signalLevel;
     private final String location;
+    private final boolean transientSamplingEnabled;
+    private final UUID lastTransientSampleIdentifier;
+    private final double transientSampleValue;
+    private final String transientSampleUnit;
+    private final double transientConfirmationElapsed;
     private final MeasurementDeviceTransientState measurementState;
 
     private FireDetectorState(String stateIdentity, boolean fireDetected, double detectionThreshold,
-        double detectionDelay, double signalLevel, String location, MeasurementDeviceTransientState measurementState) {
+        double detectionDelay, double signalLevel, String location, boolean transientSamplingEnabled,
+        UUID lastTransientSampleIdentifier, double transientSampleValue, String transientSampleUnit,
+        double transientConfirmationElapsed, MeasurementDeviceTransientState measurementState) {
       this.stateIdentity = stateIdentity;
       this.fireDetected = fireDetected;
       this.detectionThreshold = detectionThreshold;
       this.detectionDelay = detectionDelay;
       this.signalLevel = signalLevel;
       this.location = location;
+      this.transientSamplingEnabled = transientSamplingEnabled;
+      this.lastTransientSampleIdentifier = lastTransientSampleIdentifier;
+      this.transientSampleValue = transientSampleValue;
+      this.transientSampleUnit = transientSampleUnit;
+      this.transientConfirmationElapsed = transientConfirmationElapsed;
       this.measurementState = measurementState;
     }
   }

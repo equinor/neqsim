@@ -6,6 +6,7 @@ import java.util.Map;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import neqsim.mcp.model.ApiEnvelope;
@@ -264,7 +265,7 @@ public class ProcessRunner {
         simObj.add("autoSizing", autoSizing);
         if (autoSizing.get("sizedCount").getAsInt() > 0) {
           process.run();
-          simObj.add("report", parseJsonOrString(process.getReport_json()));
+          refreshProcessReport(simObj, process);
         }
       }
       JsonObject antiSurgeSystems = applyAntiSurgeSystems(process, normalizedJson, null);
@@ -272,7 +273,7 @@ public class ProcessRunner {
         simObj.add("antiSurgeSystems", antiSurgeSystems);
         if (antiSurgeSystems.get("generatedScreeningMapCount").getAsInt() > 0) {
           process.run();
-          simObj.add("report", parseJsonOrString(process.getReport_json()));
+          refreshProcessReport(simObj, process);
         }
       }
       attachProcessDesignData(simObj, process);
@@ -286,15 +287,52 @@ public class ProcessRunner {
     simObj.add("provenance", GSON.toJsonTree(provenance));
     addProcessDefinition(simObj, responseProcessJson);
     ensureProcessDataBlock(simObj);
-    ApiEnvelope.applyStandardFields(simObj, "runProcess", provenance,
-        buildProcessValidationBlock(preValidationPassed, validationIssues),
-        ApiEnvelope.qualityGate(result.isError() ? "failed" : "passed",
-            result.isError() ? "Process simulation returned errors" : "Process simulation completed", true));
+    applyProcessValidation(simObj, provenance, preValidationPassed, validationIssues, result.isError());
     FullProcessReport.attachIfRequested(request, simObj,
         FullProcessReport.wantsEquipment(request) && result.isSuccess() && result.getProcessSystem() != null
             ? new EquipmentList(result.getProcessSystem())
             : null);
     return GSON.toJson(simObj);
+  }
+
+  /**
+   * Reports execution and the configured unit mass-balance checks in the public response.
+   *
+   * @param simObj response containing the unit report
+   * @param provenance simulation provenance
+   * @param preValidationPassed whether preflight passed
+   * @param validationIssues preflight issues
+   * @param simulationFailed whether execution failed
+   */
+  static void applyProcessValidation(JsonObject simObj, ResultProvenance provenance, boolean preValidationPassed,
+      JsonArray validationIssues, boolean simulationFailed) {
+    JsonObject validation = buildProcessValidationBlock(preValidationPassed, validationIssues);
+    JsonObject report = simObj.has("report") && simObj.get("report").isJsonObject() ? simObj.getAsJsonObject("report")
+        : null;
+    boolean balanceFailed = report != null && report.has("massBalanceEvidence")
+        && report.getAsJsonObject("massBalanceEvidence").get("failedUnitCount").getAsInt() > 0;
+    String summary = simulationFailed ? "Process simulation returned errors" : "Process simulation completed";
+    if (balanceFailed) {
+      summary = "One or more units failed the configured mass-balance threshold";
+      validation = ApiEnvelope.validationStatus(false, "massBalance", summary);
+      validation.add("issues", validationIssues != null ? validationIssues : new JsonArray());
+    }
+    ApiEnvelope.applyStandardFields(simObj, "runProcess", provenance, validation,
+        ApiEnvelope.qualityGate(simulationFailed || balanceFailed ? "failed" : "passed", summary, true));
+  }
+
+  /**
+   * Refreshes the physical report and its mass-balance evidence after a design rerun.
+   *
+   * @param response simulation result
+   * @param process rerun process
+   */
+  private static void refreshProcessReport(JsonObject response, ProcessSystem process) {
+    JsonElement report = parseJsonOrString(process.getReport_json());
+    if (report.isJsonObject()) {
+      report.getAsJsonObject().add("massBalanceEvidence", SimulationResult.buildMassBalanceEvidence(process));
+    }
+    response.add("report", report);
   }
 
   /**
