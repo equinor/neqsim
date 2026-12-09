@@ -630,6 +630,37 @@ spectral/selective surface, geometry-derived or directional view-factor field, s
 load, fire exposure or temperature-dependent emissivity is predicted. Algebra, conservation and refinement evidence do
 not constitute independent thermal qualification.
 
+For a prescribed external film, the same two-node wall can add a massless cylindrical insulation
+resistance. Radiation, when enabled, acts on the insulation surface:
+
+```java
+RealGasPipeDecompression.WallThermalBoundary insulatedWall =
+    RealGasPipeDecompression.WallThermalBoundary
+        .cylindricalTwoNodeWall(
+            0.005, 0.001, 7850.0, 500.0, 45.0,
+            80.0, 10.0, 330.0, 300.0)
+        .withDiffuseGrayRadiation(0.8, 0.35, 315.0)
+        .withCylindricalInsulation(0.003, 0.04);
+```
+
+On the steel outer-area basis, the exact cylindrical insulation conductance is
+
+$$G_{ins}=\frac{k_{ins}}{r_w\ln(r_{ins}/r_w)}$$
+
+and the massless surface temperature $T_s$ is the unique root of
+
+$$G_{ins}(T_s-T_w)=\frac{r_{ins}}{r_w}\left[h_o(T_e-T_s)+\varepsilon F\sigma(T_{sur}^4-T_s^4)\right].$$
+
+The solver brackets $T_s$ between the steel-wall, ambient and radiation-surroundings temperatures,
+then commits the conduction flux to the existing wall/environment energy transaction. Frames retain
+thickness, conductivity, outer diameter and area, conductance, and live surface-temperature range.
+`getCylindricalInsulationSurfaceTemperatureProfileK()` exposes a defensive profile. The API fails
+closed for a non-two-node wall, duplicate insulation, nonpositive inputs, and predictive outer-film
+factories because their correlation diameter would have to be rebuilt for the insulated surface.
+The layer has no heat capacity, contact resistance, moisture, aging, temperature-dependent
+conductivity or jacket model. It is a constant-property sensitivity and conservation boundary, not
+an insulation design or fire qualification.
+
 Adiabatic and massless fixed-boundary modes allocate no wall-temperature nodes. Their post-step
 heat-rate reporting stays on the gas-boundary path and does not read capacitive wall state.
 
@@ -642,10 +673,12 @@ bounded films from explicit properties;
 other paths retain
 prescribed coefficients. The two-node wall can add exact diffuse-gray exchange to large isothermal
 surroundings with explicit emissivity, a bounded scalar view factor, independent surroundings
-temperature, live coefficient/flux provenance and
-the same conservative refinement ledger. No boundary predicts material properties, external
+temperature, live coefficient/flux provenance and the same conservative refinement ledger. A
+separate prescribed-film adapter adds exact massless cylindrical insulation resistance. No boundary
+predicts material properties, external
 temperature, opposing-flow or orientation-general mixed convection, participating-media or spectral radiation,
-insulation, fire, soil/seawater transfer, higher-order radial conduction,
+insulation heat capacity/aging/moisture, predictive insulated-surface convection, fire, soil/seawater transfer,
+higher-order radial conduction,
 vessel nozzle loss, internal vessel waves, phase separation, wall elasticity, a second rupture end,
 non-equilibrium multiphase transport, solids, or qualification. The vessel and every pipe cell must
 remain one equilibrium gas phase; otherwise the whole caller step fails closed.
@@ -767,6 +800,7 @@ flow physics and experimental qualification remain separate work in
 The numerical limit of the selected release model still applies. No facility qualification
 or independent safety/domain review is implied.
 \n### Receiving-pressure event provenance\n\n`inventoryPressureEquilibrationEvent` records whether the last successful transient call landed on the no-flow boundary. `inventoryReleaseDurationS` is the physical discharge duration within that caller timestep. Event trials use the same EOS, component removal and enthalpy balance as ordinary substeps; failed event location commits no state.\n
+
 
 
 

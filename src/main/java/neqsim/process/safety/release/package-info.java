@@ -77,10 +77,12 @@
  * factory predicts the outer film from caller-supplied fixed ambient properties and normal velocity using the bounded
  * Churchill--Bernstein circular-cylinder forced-crossflow correlation, the Churchill--Chu horizontal-cylinder
  * natural-convection correlation coupled to live outer-wall temperature, or their positive Churchill--Usagi cube sum
- * for assisting/transverse mixed convection. The conservative two-node wall can add diffuse-gray exchange with view
- * factor one to large isothermal surroundings at the same ambient temperature. These boundaries exclude opposing-flow
- * or orientation-general mixed convection, participating-media or spectral radiation, shielding, solar load,
- * insulation, fire, soil/seawater transfer, property variation, entrance effects, roughness, higher-order radial
+ * for assisting/transverse mixed convection. The conservative two-node wall can add diffuse-gray exchange with a
+ * caller-declared scalar view factor and independent isothermal surroundings. For prescribed outer films, it can also
+ * add a massless constant-property cylindrical insulation resistance with a solved outer-surface temperature. These
+ * boundaries exclude opposing-flow or orientation-general mixed convection, participating-media or spectral radiation,
+ * shielding, solar load, insulation heat capacity, moisture, aging and jacketing, predictive insulated-surface
+ * convection, fire, soil/seawater transfer, property variation, entrance effects, roughness, higher-order radial
  * convergence, pipe elasticity and solid-bearing transport. The two-sided topology composes two adiabatic EOS-backed
  * branches around an interior rupture plane, preserves the opposing jets as separate frames and can impose one
  * prescribed delayed linear effective-area ramp; it does not predict fracture/opening, pipe-wall motion or pressure
