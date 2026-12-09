@@ -20,7 +20,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * @author NeqSim
  * @version 1.0
  */
-public class WellstreamRecombiner implements Serializable {
+public final class WellstreamRecombiner implements Serializable {
   private static final long serialVersionUID = 1000L;
 
   /** Standard temperature in K. */
@@ -77,12 +77,21 @@ public class WellstreamRecombiner implements Serializable {
     }
 
     /**
-     * Get the recombined wellstream.
+     * Get a copy of the recombined wellstream.
      *
-     * @return the fluid; clone it before changing conditions
+     * @return a clone of the fluid, so changes to it do not affect this result
      */
     public SystemInterface getFluid() {
-      return fluid;
+      return fluid.clone();
+    }
+
+    /**
+     * Get the number of components of the wellstream.
+     *
+     * @return number of components
+     */
+    public int getNumberOfComponents() {
+      return fluid.getNumberOfComponents();
     }
 
     /**

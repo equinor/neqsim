@@ -287,7 +287,8 @@ double rate = result.getWellResult("A").getRate();
 Calibration controls: `Well.setActive(false)` masks a shut-in well; `setTreeChokePressureDrop` and
 `setTopsideChokePressureDrop` apply a measured choke drop; `setTubingMultipliers` and the flowline multipliers tune the
 friction and holdup of the Beggs and Brill pipes (`PipeBeggsAndBrills.calibrateFrictionMultiplier` fits a friction multiplier to a
-measured outlet pressure); `InflowPerformance.calibrateReservoirPressure(pwf, rate)` resets the reservoir pressure from a
+measured outlet pressure); `Well.calibrateReservoirPressure(pwf, rate)` (backed by
+`InflowPerformance.calibrateReservoirPressure`) resets the reservoir pressure from a
 downhole gauge and a measured rate; `Well.setReferenceRate` picks the lift-curve intersection nearest a measured rate when the
 curve is non-monotonic. A flowline whose wells only just fail to reach the discharge pressure is solved at the best attainable
 point and flagged by `Result.isMarginal()`.

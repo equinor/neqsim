@@ -138,6 +138,23 @@ class FlowlineWellGroupTest {
   }
 
   @Test
+  void wellReservoirPressureCalibrationChangesTheRateButNotTheCallerInflow() {
+    FlowlineWellGroup g = group();
+    InflowPerformance callerInflow = InflowPerformance.linear(30.0, 240.0);
+    FlowlineWellGroup.Well c = g.addWell("C", recombiner.recombine(150.0, 0.1), callerInflow);
+    c.setTubing(2300.0, 2000.0, 0.1, 3.0e-5);
+    c.setActive(false);
+    FlowlineWellGroup.Well a = g.getWell("A");
+    double base = g.solve(DISCHARGE).getWellResult("A").getRate();
+    double pr = a.calibrateReservoirPressure(150.0, 40.0 * 130.0);
+    assertEquals(280.0, pr, 1.0e-6);
+    assertEquals(280.0, a.getReservoirPressure(), 1.0e-6);
+    assertTrue(g.solve(DISCHARGE).getWellResult("A").getRate() > base);
+    c.setReservoirPressure(250.0);
+    assertEquals(240.0, callerInflow.getReservoirPressure(), 0.0);
+  }
+
+  @Test
   void invalidSetupIsRejected() {
     FlowlineWellGroup g = new FlowlineWellGroup("empty");
     assertThrows(IllegalStateException.class, () -> g.solve(DISCHARGE));

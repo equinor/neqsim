@@ -352,6 +352,7 @@ public class FlowlineWellGroup implements Serializable {
     private static final long serialVersionUID = 1000L;
     private final String wellName;
     private final WellstreamRecombiner.Wellstream stream;
+    private final SystemInterface fluid;
     private final InflowPerformance inflow;
     private boolean active = true;
     private PipeSegment tubing = new PipeSegment(3450.0, 3000.0, 0.1, 3.0e-5);
@@ -371,12 +372,14 @@ public class FlowlineWellGroup implements Serializable {
      *
      * @param wellName well name
      * @param stream recombined wellstream of the well
-     * @param inflow inflow relationship on a stock-tank liquid basis
+     * @param inflow inflow relationship on a stock-tank liquid basis; the well keeps its own copy
      */
     Well(String wellName, WellstreamRecombiner.Wellstream stream, InflowPerformance inflow) {
       this.wellName = wellName;
       this.stream = stream;
-      this.inflow = inflow;
+      this.fluid = stream.getFluid();
+      this.inflow = new InflowPerformance(inflow.getModel(), inflow.getProductivityIndex(),
+          inflow.getReservoirPressure(), inflow.getBubblePointPressure());
     }
 
     /**
@@ -389,12 +392,35 @@ public class FlowlineWellGroup implements Serializable {
     }
 
     /**
-     * Get the inflow relationship, which can be re-calibrated between solves.
+     * Get the reservoir pressure of the well's inflow relationship.
      *
-     * @return the inflow object
+     * @return reservoir pressure in bara
      */
-    public InflowPerformance getInflow() {
-      return inflow;
+    public double getReservoirPressure() {
+      return inflow.getReservoirPressure();
+    }
+
+    /**
+     * Set the reservoir pressure of the well's inflow relationship.
+     *
+     * @param reservoirPressure reservoir pressure in bara, greater than zero
+     * @throws IllegalArgumentException if the pressure is not positive
+     */
+    public void setReservoirPressure(double reservoirPressure) {
+      inflow.setReservoirPressure(reservoirPressure);
+    }
+
+    /**
+     * Reset the reservoir pressure so the inflow reproduces a measured flowing point, for example a downhole gauge
+     * reading and the measured rate.
+     *
+     * @param bottomHolePressure measured bottom-hole flowing pressure in bara, greater than zero
+     * @param liquidRate measured stock-tank liquid rate in Sm3/day
+     * @return the new reservoir pressure in bara
+     * @throws IllegalArgumentException if the flowing pressure is not positive or the rate cannot be delivered
+     */
+    public double calibrateReservoirPressure(double bottomHolePressure, double liquidRate) {
+      return inflow.calibrateReservoirPressure(bottomHolePressure, liquidRate);
     }
 
     /**
@@ -547,8 +573,7 @@ public class FlowlineWellGroup implements Serializable {
         throw new IllegalArgumentException("duplicate well name " + wellName);
       }
     }
-    if (!wells.isEmpty()
-        && wells.get(0).stream.getFluid().getNumberOfComponents() != stream.getFluid().getNumberOfComponents()) {
+    if (!wells.isEmpty() && wells.get(0).fluid.getNumberOfComponents() != stream.getNumberOfComponents()) {
       throw new IllegalArgumentException("all wells of a group must use the same component list");
     }
     Well w = new Well(wellName, stream, inflow);
@@ -660,7 +685,7 @@ public class FlowlineWellGroup implements Serializable {
         int side = 0;
         for (int it = 0; it < 12 && Math.abs(best.balance) >= 0.1; it++) {
           double denom = hi.balance - lo.balance;
-          double p2 = denom != 0.0 ? hi.pressure - hi.balance * (hi.pressure - lo.pressure) / denom
+          double p2 = Math.abs(denom) > 1.0e-12 ? hi.pressure - hi.balance * (hi.pressure - lo.pressure) / denom
               : 0.5 * (lo.pressure + hi.pressure);
           p2 = Math.min(Math.max(p2, lo.pressure + 1.0e-3), hi.pressure - 1.0e-3);
           Evaluation e = evaluate(active, p2, dischargePressureBara);
@@ -822,19 +847,19 @@ public class FlowlineWellGroup implements Serializable {
    * @return flowline outlet pressure in bara, NaN when the march fails
    */
   private double runFlowline(List<Well> on, List<Double> rates, double inletPressure) {
-    int n = on.get(0).stream.getFluid().getNumberOfComponents();
+    int n = on.get(0).fluid.getNumberOfComponents();
     double[] moles = new double[n];
     double total = 0.0;
     for (int i = 0; i < on.size(); i++) {
       Well w = on.get(i);
       double mol = w.stream.molarFlowRate(rates.get(i));
-      SystemInterface f = w.stream.getFluid();
+      SystemInterface f = w.fluid;
       for (int j = 0; j < n; j++) {
         moles[j] += mol * f.getComponent(j).getz();
       }
       total += mol;
     }
-    SystemInterface mix = on.get(0).stream.getFluid().clone();
+    SystemInterface mix = on.get(0).fluid.clone();
     mix.setMolarComposition(moles);
     mix.init(0);
     double p = inletPressure;
@@ -864,7 +889,7 @@ public class FlowlineWellGroup implements Serializable {
       return out;
     }
     double mol = w.stream.molarFlowRate(rate);
-    double whp = runPipe(w.stream.getFluid(), mol, w.tubingTemperature, pwf, w.tubing, w.tubingFrictionMultiplier,
+    double whp = runPipe(w.fluid, mol, w.tubingTemperature, pwf, w.tubing, w.tubingFrictionMultiplier,
         w.tubingHoldupMultiplier, w.tubingIncrements);
     out[1] = whp;
     if (Double.isNaN(whp)) {
@@ -877,7 +902,7 @@ public class FlowlineWellGroup implements Serializable {
         p = Double.NaN;
         break;
       }
-      p = runPipe(w.stream.getFluid(), mol, w.jumperTemperature, p, s, 1.0, 1.0, 4);
+      p = runPipe(w.fluid, mol, w.jumperTemperature, p, s, 1.0, 1.0, 4);
     }
     out[3] = Double.isNaN(p) ? Double.NaN : p;
     return out;
@@ -1026,7 +1051,7 @@ public class FlowlineWellGroup implements Serializable {
     int side = 0;
     for (int i = 0; i < maxIterations; i++) {
       double span = Math.abs(b - a);
-      mid = yb != ya ? b - yb * (b - a) / (yb - ya) : 0.5 * (a + b);
+      mid = Math.abs(yb - ya) > 1.0e-12 ? b - yb * (b - a) / (yb - ya) : 0.5 * (a + b);
       mid = Math.min(Math.max(mid, Math.min(a, b) + 1.0e-6 * span), Math.max(a, b) - 1.0e-6 * span);
       double fm = margin(w, mid, target);
       if (Math.abs(fm) < 0.05) {
