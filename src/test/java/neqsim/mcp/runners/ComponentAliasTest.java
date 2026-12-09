@@ -61,9 +61,9 @@ class ComponentAliasTest {
    */
   @ParameterizedTest
   @CsvSource(value = {"1,2-DM-cyC5;1.2-DM-cyC5", "1,3-dDM-cyC5;1.3-dDM-cyC5", "2,3-DM-C6;2.3-DM-C6",
-      "2,2-DM-C7;2.2-DM-C7", "2,6-DM-C7;2.6-DM-C7", "1,1,3-TM-cy-C6;1.1.3-TM-cy-C6",
-      "1,2,3-TMcyC6;1.2.3-TMcyC6", "1,2,3-TM-Benzene;1.2.3-TM-Benzene",
-      "3-M-4,4-DE-heptane;3-M-4.4-DE-heptane", "1,2,4-TMcyC6;1.2.4-TMcyC6"}, delimiter = ';')
+      "2,2-DM-C7;2.2-DM-C7", "2,6-DM-C7;2.6-DM-C7", "1,1,3-TM-cy-C6;1.1.3-TM-cy-C6", "1,2,3-TMcyC6;1.2.3-TMcyC6",
+      "1,2,3-TM-Benzene;1.2.3-TM-Benzene", "3-M-4,4-DE-heptane;3-M-4.4-DE-heptane",
+      "1,2,4-TMcyC6;1.2.4-TMcyC6"}, delimiter = ';')
   void legacyCatalogLocantsResolveToDatabaseName(String catalogName, String canonical) {
     assertTrue(ComponentQuery.getAllNames().contains(catalogName));
     supportedAliasesPreserveComponentIdentity(catalogName, canonical);
