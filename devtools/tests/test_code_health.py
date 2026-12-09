@@ -91,13 +91,20 @@ class CodeHealthTests(unittest.TestCase):
         mcp = self.root / "neqsim-agentic/target/pmd.xml"
         for report in (core, mcp):
             report.parent.mkdir(parents=True)
-            report.write_text("<pmd/>", encoding="utf-8")
+            report.write_text('<pmd version="7.17.0"/>', encoding="utf-8")
         for paths in ([core], [core, core], [mcp, mcp], [core, mcp, mcp]):
             with self.subTest(paths=paths), self.assertRaises(ValueError):
                 health.require_module_pmd_reports(paths, self.root)
         health.require_module_pmd_reports([core, mcp], self.root)
         self.assertEqual([], health.read_analyzer(core, "pmd", self.root))
         self.assertEqual([], health.read_analyzer(mcp, "pmd", self.root))
+        for invalid_report in ('<pmd version="7.16.0"/>', "<pmd/>"):
+            with self.subTest(report=invalid_report):
+                mcp.write_text(invalid_report, encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "same analyzer version"):
+                    health.require_module_pmd_reports([core, mcp], self.root)
+                with self.assertRaisesRegex(ValueError, "same analyzer version"):
+                    health.require_module_pmd_reports([mcp, core], self.root)
 
     def test_empty_checkout_cannot_pass(self):
         with tempfile.TemporaryDirectory() as empty:
