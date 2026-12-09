@@ -608,7 +608,9 @@ public class UnitCostEstimateBaseClass implements java.io.Serializable {
   /** {@inheritDoc} */
   @Override
   public int hashCode() {
-    return Objects.hash(costPerWeightUnit, mechanicalEquipment, equipmentType);
+    // The owning mechanical design holds this estimate, so it is compared by identity. A value hash of the owner
+    // would hash this estimate again and never terminate.
+    return Objects.hash(costPerWeightUnit, System.identityHashCode(mechanicalEquipment), equipmentType);
   }
 
   /**
@@ -643,7 +645,7 @@ public class UnitCostEstimateBaseClass implements java.io.Serializable {
     }
     UnitCostEstimateBaseClass other = (UnitCostEstimateBaseClass) obj;
     return Double.doubleToLongBits(costPerWeightUnit) == Double.doubleToLongBits(other.costPerWeightUnit)
-        && Objects.equals(mechanicalEquipment, other.mechanicalEquipment)
+        && mechanicalEquipment == other.mechanicalEquipment
         && Objects.equals(equipmentType, other.equipmentType);
   }
 }
