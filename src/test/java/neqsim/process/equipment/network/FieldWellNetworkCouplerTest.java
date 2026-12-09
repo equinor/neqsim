@@ -440,7 +440,14 @@ class FieldWellNetworkCouplerTest {
     assertEquals(0.0, result.getWellResults().get(0).getTargetRateKgS(), 0.0);
   }
 
-  /** Report a physically shut-in WellSystem without injecting a negative production rate. */
+  /**
+   * Report a physically shut-in WellSystem without injecting a negative production rate.
+   *
+   * <p>
+   * A shut-in well leaves a zero-flow branch whose pressures follow from the static head to the fixed host boundary.
+   * That state is a valid converged operating point. The shut-in condition is carried by the well status.
+   * </p>
+   */
   @Test
   void reportsShutInProductionWell() {
     FieldNetworkTopology topology = productionTopology();
@@ -453,10 +460,18 @@ class FieldWellNetworkCouplerTest {
     coupler.bindProductionWell("producer", well);
     CouplingResult result = coupler.run();
 
-    assertFalse(result.isConverged(), "A zero-flow pressure-indeterminate branch must not claim coupled convergence");
+    LoopedPipeNetwork network = topology.getHydraulicNetwork();
+    assertTrue(result.isConverged(), result.getMessage());
     assertEquals(WellStatus.SHUT_IN, result.getWellResults().get(0).getStatus());
     assertEquals(0.0, result.getWellResults().get(0).getTargetRateKgS(), 0.0);
-    assertEquals(0.0, topology.getHydraulicNetwork().getPipe("branch").getFlowRate(), 1.0e-10);
+    assertEquals(0.0, network.getPipe("branch").getFlowRate(), 1.0e-10);
+    assertEquals(0.0, network.getPipe("riser").getFlowRate(), 1.0e-10);
+    assertEquals(0.0, result.getMassBalanceResidualKgS(), 1.0e-10);
+    assertEquals(45.0, network.getNodePressure("host"), 1.0e-12);
+    double staticHeadBar = network.getNodePressure("producer") - network.getNodePressure("host");
+    assertTrue(staticHeadBar > 0.5 && staticHeadBar < 5.0,
+        "The shut-in wellhead 250 m below the host carries the static gas head, got " + staticHeadBar + " bar");
+    assertEquals(network.getNodePressure("manifold"), network.getNodePressure("producer"), 1.0e-6);
   }
 
   /** Preserve live-well node semantics on replay while requiring runtime equipment rebinding. */
