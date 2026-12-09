@@ -6,6 +6,7 @@ import java.util.Map;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.physicalproperties.system.PhysicalProperties;
+import neqsim.thermo.component.ComponentInterface;
 
 /**
  * Salt-water viscosity using Laliberté (2007) with erratum coefficients.
@@ -89,7 +90,7 @@ public class Water extends Viscosity {
       return false;
     }
 
-    if ((indexOfComponent("Na+") >= 0 || indexOfComponent("Cl-") >= 0) && !hasBalancedNaClIonPair()) {
+    if (!hasBalancedNaClIonPair()) {
       return false;
     }
 
@@ -106,7 +107,14 @@ public class Water extends Viscosity {
       if (i == waterIndex) {
         continue;
       }
-      String key = canonicalSaltKey(liquidPhase.getPhase().getComponent(i).getComponentName());
+      ComponentInterface component = liquidPhase.getPhase().getComponent(i);
+      if (component.getx() <= 0.0) {
+        continue;
+      }
+      String key = canonicalSaltKey(component.getComponentName());
+      if ((component.getIonicCharge() != 0.0 || component.isIsIon()) && !"NACL".equals(key)) {
+        return false;
+      }
       if (key != null) {
         covered += liquidPhase.getPhase().getWtFrac(i);
       }
@@ -147,21 +155,17 @@ public class Water extends Viscosity {
   }
 
   /**
-   * Check that the aqueous phase contains sodium and chloride in a 1:1 molar ratio.
+   * Check that active sodium and chloride fractions in the current aqueous phase are stoichiometric.
    *
-   * @return true if both ions are present in stoichiometric amounts
+   * @return true if neither ion is active or both ions are present in stoichiometric amounts
    */
   private boolean hasBalancedNaClIonPair() {
     int sodiumIndex = indexOfComponent("Na+");
     int chlorideIndex = indexOfComponent("Cl-");
-    if (sodiumIndex < 0 || chlorideIndex < 0) {
-      return false;
-    }
-
-    double sodiumMoles = liquidPhase.getPhase().getComponent(sodiumIndex).getNumberOfMolesInPhase();
-    double chlorideMoles = liquidPhase.getPhase().getComponent(chlorideIndex).getNumberOfMolesInPhase();
-    double scale = Math.max(sodiumMoles, chlorideMoles);
-    return scale > 0.0 && Math.abs(sodiumMoles - chlorideMoles) <= 1.0e-8 * scale;
+    double sodiumFraction = sodiumIndex < 0 ? 0.0 : liquidPhase.getPhase().getComponent(sodiumIndex).getx();
+    double chlorideFraction = chlorideIndex < 0 ? 0.0 : liquidPhase.getPhase().getComponent(chlorideIndex).getx();
+    double scale = Math.max(sodiumFraction, chlorideFraction);
+    return scale == 0.0 || (scale > 0.0 && Math.abs(sodiumFraction - chlorideFraction) <= 1.0e-8 * scale);
   }
 
   /**
