@@ -163,9 +163,10 @@ tension, read `neqsim-api-patterns` reference `references/physical-properties.md
 linked tested property guides. Verify named phases, model applicability and units first;
 do not assume a viscosity model also changes the EOS or that phase 1 is always oil.
 
-For aqueous viscosity, the default and `WATER` property families apply the Laliberté
-correlation to recognized salts, including a balanced 1:1 `Na+`/`Cl-` pair. Unsupported
-compositions retain the general liquid-mixture calculation. Other dissociated electrolyte
+For aqueous viscosity, the default and `WATER` property families automatically apply the
+Laliberté correlation only to NaCl, including a balanced 1:1 `Na+`/`Cl-` pair. Other active
+solutes retain the general liquid-mixture calculation. Explicit salt-water selection retains
+the legacy recognized-salt options, without qualifying their ranges. Other dissociated electrolyte
 mixtures are not qualified by that route; repeated `LIQVISC` parameters in the component
 database are not measured ion transport data.
 
