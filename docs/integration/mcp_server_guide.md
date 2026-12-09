@@ -33,7 +33,7 @@ neqsim-mcp-server/                         # Separate Maven project (Java 21+)
 ├── pom.xml                                 # Quarkus 3.33.1 + MCP Server 1.12.0
 ├── tests/protocol/test_mcp_server.py                      # Comprehensive integration test suite
 └── src/main/java/neqsim/mcp/server/
-  ├── NeqSimTools.java                    # 63 @Tool MCP tools
+  ├── NeqSimTools.java                    # 71 @Tool MCP tools
     ├── NeqSimResources.java                # 7 @Resource + 6 @ResourceTemplate
     └── NeqSimPrompts.java                  # 9 @Prompt guided workflows
 
@@ -186,10 +186,24 @@ npx @modelcontextprotocol/inspector java -jar target/neqsim-mcp-server-1.0.0-SNA
 
 ## MCP Tools Reference
 
-The server exposes 63 tools via the Model Context Protocol. The tools are organized by
+The server exposes 71 tools via the Model Context Protocol. The tools are organized by
 governance tier in the server README; this guide highlights the common entry points and
 discovery surface most agents use first. Use `getCapabilities`, `getExample`, and
 `getSchema` to discover the full tool set.
+
+**Structured arguments.** Send a JSON object for a composition or process definition.
+Send arrays of objects for `runBatch.cases` and `runProcessLoop.trials`, and an array of
+address strings for `runProcessLoop.readbacks`. Each argument also accepts its original
+JSON-encoded string. Existing model handles and supported file paths still use strings.
+The `tools/list` input schema gives the accepted forms for each parameter.
+
+**Client hints.** The `initialize` response describes the discovery, validation and
+calculation workflow. Each tool publishes a title and behavior hints. For example,
+`runFlash` is read-only, `manageModel` can replace a saved model, and
+`streamSimulation` can cancel a running job. `runPlugin` delegates to installed code.
+`runProcess` and `validateInput` can read a process definition from a file.
+Clients choose how to use these hints. Deployment profiles and server-side access
+checks still apply to each call.
 
 ### 1. `runFlash` — Thermodynamic Flash Calculation
 
@@ -200,7 +214,7 @@ thermal conductivities, heat capacities, compressibility factors, and compositio
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `components` | JSON string | Yes | Component-to-mole-fraction map |
+| `components` | JSON object (or the same object encoded as a string) | Yes | Component-to-mole-fraction map |
 | `temperature` | number | Yes | Temperature value |
 | `temperatureUnit` | string | Yes | `C`, `K`, or `F` |
 | `pressure` | number | Yes | Pressure value |
@@ -220,7 +234,7 @@ thermal conductivities, heat capacities, compressibility factors, and compositio
   "params": {
     "name": "runFlash",
     "arguments": {
-      "components": "{\"methane\": 0.85, \"ethane\": 0.10, \"propane\": 0.05}",
+      "components": {"methane": 0.85, "ethane": 0.10, "propane": 0.05},
       "temperature": 25.0,
       "temperatureUnit": "C",
       "pressure": 50.0,

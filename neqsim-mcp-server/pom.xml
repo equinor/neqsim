@@ -12,7 +12,7 @@
 
     <properties>
         <quarkus.version>3.37.0</quarkus.version>
-        <mcp-server.version>1.13.0</mcp-server.version>
+        <mcp-server.version>1.13.2</mcp-server.version>
         <!-- Keep in sync with ../pom.xml <revision> property until a parent/module build is used. -->
         <revision>3.30.0</revision>
         <neqsim.version>${revision}</neqsim.version>
