@@ -141,6 +141,33 @@ class WellNetworkJsonSolverTest {
     assertTrue(badType.get("message").getAsString().contains("wellIPR, tubing, choke or pipe"));
   }
 
+  /** Invalid numerical inputs fail before a solve and produce a standard JSON diagnostic. */
+  @Test
+  void rejectsNonFiniteInputsAndInvalidCounts() {
+    for (String settings : new String[] {"{\"tolerance_Pa\":1e309}", "{\"tolerance_Pa\":0}", "{\"maxIterations\":0.9}",
+        "{\"maxIterations\":2147483648}"}) {
+      JsonObject input = definition(255.0, 100.0);
+      JsonObject invalidSettings = JsonParser.parseString(settings).getAsJsonObject();
+      input.add("settings", invalidSettings);
+      JsonObject response = JsonParser.parseString(WellNetworkJsonSolver.solve(input.toString())).getAsJsonObject();
+      assertEquals("INVALID_DEFINITION", response.get("code").getAsString());
+      assertTrue(response.get("message").getAsString().contains(invalidSettings.keySet().iterator().next()));
+    }
+
+    JsonObject input = definition(255.0, 100.0);
+    input.getAsJsonArray("nodes").get(0).getAsJsonObject().add("pressure_bara", JsonParser.parseString("1e309"));
+    JsonObject response = JsonParser.parseString(WellNetworkJsonSolver.solve(input.toString())).getAsJsonObject();
+    assertEquals("INVALID_DEFINITION", response.get("code").getAsString());
+    assertTrue(response.get("message").getAsString().contains("pressure_bara"));
+
+    input = definition(255.0, 100.0);
+    JsonArray elements = input.getAsJsonArray("elements");
+    elements.get(elements.size() - 1).getAsJsonObject().addProperty("segments", 1.5);
+    response = JsonParser.parseString(WellNetworkJsonSolver.solve(input.toString())).getAsJsonObject();
+    assertEquals("INVALID_DEFINITION", response.get("code").getAsString());
+    assertTrue(response.get("message").getAsString().contains("segments"));
+  }
+
   /** A repeated identifier must fail before one branch replaces another or its production is counted twice. */
   @Test
   void rejectsDuplicateNodeAndElementNames() {

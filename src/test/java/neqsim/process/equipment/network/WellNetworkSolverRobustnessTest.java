@@ -225,6 +225,58 @@ class WellNetworkSolverRobustnessTest {
     assertTrue(second.getOutletTemperature() <= junctionTemperature + 1.0e-6);
   }
 
+  /** A closed gas choke cannot determine trapped pressure from a Newton starting value. */
+  @Test
+  void closedScreeningChokeRejectsAnUnreferencedPocket() {
+    for (double initialPressureBar : new double[] {3.0, 7.0}) {
+      SystemInterface gas = new SystemSrkEos(288.15, 60.0);
+      gas.addComponent("methane", 1.0);
+      gas.setMixingRule("classic");
+      LoopedPipeNetwork network = new LoopedPipeNetwork("isolated gas pocket");
+      network.setFluidTemplate(gas);
+      network.setSolverType(LoopedPipeNetwork.SolverType.NEWTON_RAPHSON);
+      network.addSourceNode("source", 60.0, 0.0);
+      network.addFixedPressureSinkNode("host", 50.0, 0.0);
+      network.addJunctionNode("pocket");
+      network.getNode("pocket").setPressure(initialPressureBar * 1.0e5);
+      network.addWellIPR("source", "host", "producing well", PI_ONE_KG_PER_S_PER_BAR, false);
+      network.addChoke("source", "pocket", "isolation", 30.0, 0.0);
+
+      IllegalStateException error = assertThrows(IllegalStateException.class, network::run);
+      assertTrue(error.getMessage().contains("Undetermined pressure at node 'pocket' beside closed choke 'isolation'"));
+    }
+  }
+
+  /**
+   * A flat elevation profile must use the same configured inlet as a uniform pipe in either orientation.
+   *
+   * @param reversed whether the pipe is defined in the opposite direction to the flow
+   */
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void flatBeggsBrillProfileUsesConfiguredPhysicalInlet(boolean reversed) {
+    SystemInterface gas = new SystemSrkEos(288.15, 60.0);
+    gas.addComponent("methane", 1.0);
+    gas.setMixingRule("classic");
+    LoopedPipeNetwork network = new LoopedPipeNetwork("profiled gas pipe");
+    network.setFluidTemplate(gas);
+    network.setSolverType(LoopedPipeNetwork.SolverType.NEWTON_RAPHSON);
+    network.addSourceNode("inlet", 60.0, 0.0);
+    network.getNode("inlet").setTemperature(343.15);
+    network.addFixedPressureSinkNode("host", 59.5, 0.0);
+    LoopedPipeNetwork.NetworkPipe pipe = network.addPipe(reversed ? "host" : "inlet", reversed ? "inlet" : "host",
+        "pipe", 2000.0, 0.2);
+    pipe.setHydraulicModelType(LoopedPipeNetwork.PipeModelType.BEGGS_BRILL);
+    pipe.setElevationProfile(new double[] {0.0, 1000.0, 2000.0}, new double[] {0.0, 0.0, 0.0});
+
+    network.run();
+
+    assertTrue(network.isConverged());
+    assertEquals("BEGGS_BRILL", pipe.getHydraulicModelStatus());
+    assertTrue(reversed ? pipe.getFlowRate() < 0.0 : pipe.getFlowRate() > 0.0);
+    assertEquals(343.15, pipe.getInletFluid().getTemperature(), 1.0e-6);
+  }
+
   /** Hardy Cross and sequential solvers must reject well elements and pressure boundaries. */
   @Test
   void legacySolversRejectWellElementsAndPressureBoundaries() {

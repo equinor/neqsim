@@ -26,6 +26,8 @@ Java. Only drop to code when MCP genuinely cannot do the job. Concretely:
 1. **Curated tool exists** (`runFlash`, `runProcess`, `runPVT`, `getPhaseEnvelope`,
    `sizeEquipment`, `calculateStandard`, `runFlowAssurance`, `runBatch`, ...) →
    use it directly. Confirm field names with `getSchema`/`validateInput` first.
+   Pass structured arguments (`components`, `processJson`, `...Json`) as JSON
+   objects. Pass batch cases, optimization trials and readbacks as arrays. Encoded JSON strings also work.
 2. **No curated tool, but it might still be reachable** → use `runCapability`
    (`search` → `inspectApi` → invoke) before writing any code.
 3. **`runCapability` reports `inspect-only`, or the task needs loops/plotting/
