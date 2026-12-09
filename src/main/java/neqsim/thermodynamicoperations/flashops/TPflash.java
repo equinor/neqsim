@@ -3,8 +3,12 @@ package neqsim.thermodynamicoperations.flashops;
 import static neqsim.thermo.ThermodynamicModelSettings.phaseFractionMinimumLimit;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import neqsim.thermo.mixingrule.EosMixingRuleType;
+import neqsim.thermo.phase.PhaseEos;
 import neqsim.thermo.phase.PhaseGERG2008Eos;
 import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.PhasePrEos;
+import neqsim.thermo.phase.PhaseSrkEos;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.EosGeFlashModel;
 import neqsim.thermo.system.HybridEosGeFlashModel;
@@ -128,13 +132,17 @@ public class TPflash extends Flash {
   private static final double PHASE_ROOT_EQUILIBRIUM_TOLERANCE = 1.0e-8;
   /** Target log-fugacity residual for polishing a qualified neutral two-phase endpoint. */
   private static final double NEUTRAL_TWO_PHASE_POLISH_FUGACITY_TOLERANCE = 1.0e-12;
+  /** Upper minor-phase fraction for refining an already-equilibrated dry cubic split near phase appearance. */
+  private static final double CUBIC_BOUNDARY_POLISH_BETA_LIMIT = 0.02;
+  /** Maximum relative Z change allowed for a local polish on the selected cubic roots. */
+  private static final double CUBIC_BOUNDARY_POLISH_RELATIVE_Z_LIMIT = 1.0e-6;
   /** Maximum absolute Z or composition change for recognizing an unchanged stable one-phase state. */
   private static final double UNCHANGED_SINGLE_PHASE_STATE_TOLERANCE = 1.0e-11;
   /** Maximum final SSI updates retained for legacy neutral endpoint repair. */
   private static final int MAX_FINAL_EQUILIBRIUM_REFINEMENT_ITERATIONS = 8;
   /** Largest residual eligible for legacy bounded final SSI refinement. */
   private static final double MAX_FINAL_EQUILIBRIUM_REFINEMENT_RESIDUAL = 1.0e-5;
-  /** Maximum multiphase beta updates used to repair an invalid neutral two-phase endpoint. */
+  /** Maximum beta updates used for an invalid neutral endpoint or a tightly converged boundary split. */
   private static final int MAX_FINAL_BETA_REFINEMENT_ITERATIONS = 20;
   /** Maximum beta updates used for final near-critical rich-gas polishing. */
   private static final int MAX_NEAR_CRITICAL_BETA_REFINEMENT_ITERATIONS = 5;
@@ -736,6 +744,7 @@ public class TPflash extends Flash {
         }
       }
       repairInvalidMultiphaseHydrocarbonEndpoint();
+      polishCubicBoundarySplit();
       synchronizeEquilibratedAqueousPhaseAmounts();
       relabelGergDenseSinglePhase();
       if (system instanceof SystemGERG2008Eos && system.doMultiPhaseCheck() && system.getNumberOfPhases() > 1) {
@@ -3359,6 +3368,98 @@ public class TPflash extends Flash {
       restoreTwoPhaseIterationState(referenceState);
       logger.debug("Final near-critical neutral endpoint polishing failed: {}", ex.getMessage());
     }
+  }
+
+  /**
+   * Refines a closed, dry PR or SRK split near phase appearance after ordinary and multiphase root cleanup.
+   *
+   * <p>
+   * A small log-fugacity residual can still leave an appreciable error relative to the amount of an incipient phase.
+   * Reuse the phase-fraction update on a candidate with the same phase mapping and root requests. See
+   * <a href="https://hal.science/hal-05422454/file/FPE_multiph-stab-init.pdf">Heringer et al. (2026), Section 2.2</a>
+   * and
+   * <a href="https://ryosukeokuno.com/wp-content/uploads/2024/10/002_SPE-117752-PA-Multiphase-Rachford-Rice.pdf">Okuno
+   * et al. (2010), Equations (8)-(9) and Appendix B</a> for the phase-fraction formulation.
+   */
+  private void polishCubicBoundarySplit() {
+    if (system.getNumberOfPhases() != 2
+        || Math.min(system.getBeta(0), system.getBeta(1)) > CUBIC_BOUNDARY_POLISH_BETA_LIMIT
+        || system.getMixingRule() != EosMixingRuleType.CLASSIC
+        || !isNeutralTwoPhaseAmountSynchronizationEligible(system) || system.isForcePhaseTypes()
+        || system.getHydrateCheck() || system.hasComponent("water")) {
+      return;
+    }
+
+    PhaseInterface first = system.getPhase(0);
+    PhaseInterface second = system.getPhase(1);
+    Class<?> phaseClass = first.getClass();
+    if (phaseClass != second.getClass() || (phaseClass != PhasePrEos.class && phaseClass != PhaseSrkEos.class)
+        || first.isConstantPhaseVolume() || second.isConstantPhaseVolume()
+        || first.getPressure() != second.getPressure() || first.getTemperature() != second.getTemperature()) {
+      return;
+    }
+
+    double residual = maximumLogFugacityResidual(first, second);
+    if (residual <= NEUTRAL_TWO_PHASE_POLISH_FUGACITY_TOLERANCE || residual >= PHASE_ROOT_EQUILIBRIUM_TOLERANCE
+        || maximumComponentMaterialBalanceResidual(system) > NEUTRAL_TWO_PHASE_AMOUNT_BALANCE_TOLERANCE
+        || !isBalancedEquilibriumCandidate(system)) {
+      return;
+    }
+
+    double originalGibbs = system.getGibbsEnergy();
+    if (!Double.isFinite(originalGibbs)) {
+      return;
+    }
+    SystemInterface candidate;
+    try {
+      candidate = system.clone();
+      TPmultiflash endpointSolver = new TPmultiflash(candidate, false);
+      endpointSolver.setDoubleArrays();
+      double previousResidual = residual;
+      for (int step = 0; step < MAX_FINAL_BETA_REFINEMENT_ITERATIONS; step++) {
+        endpointSolver.solveBeta();
+        double candidateResidual = maximumLogFugacityResidual(candidate.getPhase(0), candidate.getPhase(1));
+        if (!(candidateResidual < previousResidual)) {
+          return;
+        }
+        previousResidual = candidateResidual;
+        if (candidateResidual <= NEUTRAL_TWO_PHASE_POLISH_FUGACITY_TOLERANCE) {
+          break;
+        }
+      }
+      if (previousResidual > NEUTRAL_TWO_PHASE_POLISH_FUGACITY_TOLERANCE || !isBalancedEquilibriumCandidate(candidate)
+          || !isQualifiedNeutralTwoPhaseAmountState(candidate)) {
+        return;
+      }
+      double gibbsScale = Math.max(Math.abs(originalGibbs),
+          PhaseEos.R * system.getTemperature() * system.getTotalNumberOfMoles());
+      if (candidate.getGibbsEnergy() > originalGibbs + 64.0 * Math.ulp(gibbsScale)
+          || !isSameCubicBranch(first, (PhaseEos) candidate.getPhase(0))
+          || !isSameCubicBranch(second, (PhaseEos) candidate.getPhase(1))) {
+        return;
+      }
+    } catch (RuntimeException ex) {
+      logger.debug("Final cubic phase-split refinement failed: {}", ex.getMessage());
+      return;
+    }
+
+    for (int phase = 0; phase < 2; phase++) {
+      system.setPhase(candidate.getPhase(phase), system.getPhaseIndex(phase));
+      system.setBeta(phase, candidate.getBeta(phase));
+    }
+  }
+
+  /**
+   * Checks that a refined phase still has the same label and a nearby physical cubic root.
+   *
+   * @param original phase before refining the split
+   * @param refined phase after refining the split
+   * @return whether the refinement retained the root within its local Z and EOS pressure bounds
+   */
+  private static boolean isSameCubicBranch(PhaseInterface original, PhaseEos refined) {
+    return original.getType() == refined.getType()
+        && Math.abs(refined.getZ() - original.getZ()) <= CUBIC_BOUNDARY_POLISH_RELATIVE_Z_LIMIT * original.getZ()
+        && Math.abs(refined.calcPressure() - original.getPressure()) <= 1.0e-8 * Math.max(1.0, original.getPressure());
   }
 
   /**

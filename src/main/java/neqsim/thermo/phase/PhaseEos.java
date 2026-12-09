@@ -6,6 +6,7 @@
 
 package neqsim.thermo.phase;
 
+import java.util.Arrays;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.ThermodynamicModelSettings;
@@ -26,6 +27,10 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
   private static final long serialVersionUID = 1000;
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(PhaseEos.class);
+  /** Double-precision round-off used in the discriminant error estimates of Wolters [5]. */
+  private static final double ROOT_ROUND_OFF = Math.ulp(1.0);
+  /** Magnitude ratio for refining the smaller roots, from Wolters [5], Section V. */
+  private static final double ROOT_REFINEMENT_RATIO = 0.345;
 
   private double loc_A;
   private double loc_AT;
@@ -379,64 +384,292 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
   }
 
   /**
-   * Solve z^3 + c2*z^2 + c1*z + c0 = 0 using Cardano's largest root and stable quadratic deflation.
+   * Solves a monic cubic, accounting for round-off near repeated roots and when undoing the cubic shift.
+   *
+   * <p>
+   * Uses the formulas in [1] and the multiplicity and small-root corrections in [5]. A discriminant indistinguishable
+   * from zero at the precision of the coefficients can represent a repeated root. Small roots are recovered from the
+   * original coefficients using the product identity or backward deflation by a dominant real root.
+   *
+   * <p>
+   * References:
+   *
+   * <ul>
+   * <li>[1] D. J. Wolters, <a href="https://quarticequations.com/Cubic.pdf">Practical Algorithm for Solving the Cubic
+   * Equation</a>, July 15, 2026.</li>
+   * <li>[2] W. H. Press et al., <a href="https://numerical.recipes/book.html"><em>Numerical Recipes: The Art of
+   * Scientific Computing</em></a>, 3rd ed., Cambridge University Press, 2007, Sections 5.6 and 9.5.</li>
+   * <li>[3] J. F. Blinn, <a href="https://doi.org/10.1109/MCG.2007.60">How to Solve a Cubic Equation, Part 5: Back to
+   * Numerics</a>, <em>IEEE Computer Graphics and Applications</em>, vol. 27, no. 3, pp. 78-89, 2007.</li>
+   * <li>[4] R. W. D. Nickalls, <a href="https://www.nickalls.org/dick/papers/maths/descartes2006.pdf">Viete, Descartes
+   * and the cubic equation</a>, <em>The Mathematical Gazette</em>, vol. 90, no. 518, pp. 203-208, 2006.</li>
+   * <li>[5] D. J. Wolters, <a href="https://quarticequations.com/Round_Off%20Error.pdf#page=21">Round-Off Error
+   * Mitigation in Solving Cubic and Quartic Equations</a>, July 15, 2026, Sections III-V.</li>
+   * </ul>
    *
    * @param c2 coefficient for z^2
    * @param c1 coefficient for z
    * @param c0 constant term
-   * @return array containing real roots (non-real roots returned as NaN)
+   * @return three roots in descending real value, with NaN entries for non-real roots or non-finite input
    */
-  private double[] solveCubic(double c2, double c1, double c0) {
-    double a = 1.0;
-    double b = c2;
-    double c = c1;
-    double d = c0;
-
-    // Convert to depressed cubic t^3 + pt + q = 0
-    double p = (3.0 * a * c - b * b) / (3.0 * a * a);
-    double q = (2.0 * b * b * b - 9.0 * a * b * c + 27.0 * a * a * d) / (27.0 * a * a * a);
-    double disc = q * q / 4.0 + p * p * p / 27.0;
-    double[] roots = new double[3];
-
-    if (disc >= 0) {
-      double sqrtDisc = Math.sqrt(disc);
-      double u = Math.cbrt(-q / 2.0 + sqrtDisc);
-      double v = Math.cbrt(-q / 2.0 - sqrtDisc);
-      roots[0] = u + v - b / (3.0 * a);
-      roots[1] = Double.NaN;
-      roots[2] = Double.NaN;
-    } else {
-      double r = Math.sqrt(-p * p * p / 27.0);
-      double acosArg = -q / (2.0 * r);
-      // Clamp to [-1, 1] to guard against floating-point overshoot near disc=0
-      acosArg = Math.max(-1.0, Math.min(1.0, acosArg));
-      double phi = Math.acos(acosArg);
-      double m = 2.0 * Math.cbrt(r);
-      roots[0] = m * Math.cos(phi / 3.0) - b / (3.0 * a);
-      // For phi in [0, pi], cos(phi/3) gives the largest root; recover the other two by deflation below.
-      roots[1] = Double.NaN;
-      roots[2] = Double.NaN;
+  static double[] solveCubic(double c2, double c1, double c0) {
+    double[] roots = {Double.NaN, Double.NaN, Double.NaN};
+    if (!Double.isFinite(c2) || !Double.isFinite(c1) || !Double.isFinite(c0)) {
+      return roots;
+    }
+    if (c0 == 0.0) {
+      // Wolters [5], Figure 9, Special Case 1: factor out the exact zero root.
+      roots[0] = 0.0;
+      if (solveQuadratic(c2, c1, Math.abs(c2) * ROOT_ROUND_OFF, Math.abs(c1) * ROOT_ROUND_OFF, roots)) {
+        sortRealRoots(roots);
+      }
+      return roots;
     }
 
-    // At low pressure, subtracting b/(3a) from the trigonometric roots loses the small liquid roots.
-    // Deflate by the well-scaled largest root, deriving the quadratic coefficient from c1 rather than c2+z.
-    double largest = roots[0];
-    if (Double.isFinite(largest) && largest != 0.0) {
-      double product = -c0 / largest;
-      double linear = (product - c1) / largest;
-      double quadraticDiscriminant = linear * linear - 4.0 * product;
-      roots[0] = largest;
-      roots[1] = Double.NaN;
-      roots[2] = Double.NaN;
-      if (quadraticDiscriminant >= 0.0) {
-        double quadraticRoot = -0.5 * (linear + Math.copySign(Math.sqrt(quadraticDiscriminant), linear));
-        if (quadraticRoot != 0.0) {
-          roots[1] = quadraticRoot;
-          roots[2] = product / quadraticRoot;
-        }
+    // The discriminant contains sixth powers of the root scale. Leave headroom for those powers even after
+    // cancellation, by substituting z = x * 2^scale for extreme inputs. Refine using the original coefficients.
+    int rootExponent = Math.max(Math.getExponent(c2),
+        Math.max(Math.floorDiv(Math.getExponent(c1), 2), Math.floorDiv(Math.getExponent(c0), 3)));
+    int scale = Math.abs(rootExponent) > 128 ? rootExponent : 0;
+    double a2 = c2;
+    double a1 = c1;
+    double a0 = c0;
+    if (scale != 0) {
+      a2 = Math.scalb(c2, -scale);
+      a1 = Math.scalb(c1, -2 * scale);
+      a0 = Math.scalb(c0, -3 * scale);
+    }
+
+    // Wolters [1], Equations (2), (4), and (5): t = x + a2/3, with t^3 + 3*q*t - 2*r = 0.
+    double shift = a2 / 3.0;
+    double a2SquaredOverNine = a2 * a2 / 9.0;
+    double q = a1 / 3.0 - a2SquaredOverNine;
+    // Keep the established evaluation order for the depressed constant in near-incipient flashes.
+    double r = -0.5 * (2.0 * a2 * a2 * a2 / 27.0 - a2 * a1 / 3.0 + a0);
+    // Wolters [5], Figure 9: propagate coefficient round-off to q, r, and the discriminant.
+    double qError = ROOT_ROUND_OFF * (Math.abs(a1 / 3.0) + 2.0 * a2SquaredOverNine);
+    double rError = ROOT_ROUND_OFF
+        * (Math.abs(a1 / 6.0 - a2SquaredOverNine) * Math.abs(a2) + Math.abs(a2 * a1) / 6.0 + Math.abs(a0) / 2.0);
+    if (Math.abs(q) < qError) {
+      q = 0.0;
+    }
+    if (Math.abs(r) < rError) {
+      r = 0.0;
+    }
+    double discriminant = r * r + q * q * q;
+    // A double but nontriple root requires q < 0. The r == 0 case is factored explicitly below.
+    if (q < 0.0 && Math.abs(discriminant) <= 2.0 * Math.abs(r) * rError + 3.0 * q * q * qError) {
+      discriminant = 0.0;
+    }
+    if (discriminant > 0.0) {
+      roots[0] = solveSingleRealRoot(q, r, discriminant, shift, scale, c0);
+      return roots;
+    }
+    calculateThreeRealRoots(q, r, discriminant, shift, roots);
+    if (scale != 0) {
+      for (int i = 0; i < roots.length; i++) {
+        roots[i] = Math.scalb(roots[i], scale);
       }
     }
+    refineRealCubicRoots(c2, c1, c0, discriminant < 0.0, roots);
     return roots;
+  }
+
+  /**
+   * Calculates the three real roots of the scaled cubic, in descending order.
+   *
+   * @param q one third of the linear coefficient of the depressed cubic
+   * @param r minus half the constant term of the depressed cubic
+   * @param discriminant nonpositive discriminant of the depressed cubic
+   * @param shift translation used to depress the cubic
+   * @param roots output array for the three real roots
+   */
+  private static void calculateThreeRealRoots(double q, double r, double discriminant, double shift, double[] roots) {
+    if (r == 0.0) {
+      // Wolters [5], Figure 9, Special Cases 2 and 4 (symmetric roots, including the triple root).
+      double offset = Math.sqrt(-3.0 * q);
+      roots[0] = offset - shift;
+      roots[1] = -shift;
+      roots[2] = -offset - shift;
+      return;
+    }
+    double turningPoint = Math.sqrt(-q);
+    if (discriminant == 0.0) {
+      // Wolters [5], Equations (23)-(24): evaluate the repeated root directly.
+      roots[0] = (r > 0.0 ? 2.0 * turningPoint : turningPoint) - shift;
+      roots[1] = Math.copySign(turningPoint, -r) - shift;
+      roots[2] = (r > 0.0 ? -turningPoint : -2.0 * turningPoint) - shift;
+      return;
+    }
+    // Viete's cosine solution: Wolters [1], Equations (21), (23)-(26), with the clamp in [5], Figure 9.
+    // Nickalls [4], Equation (2), gives the equivalent sine form.
+    double acosArg = r / (-q * turningPoint);
+    double phi = Math.acos(Math.max(-1.0, Math.min(1.0, acosArg))) / 3.0;
+    double magnitude = 2.0 * turningPoint;
+    roots[0] = magnitude * Math.cos(phi) - shift;
+    roots[1] = magnitude * Math.cos(phi - 2.0 * Math.PI / 3.0) - shift;
+    roots[2] = magnitude * Math.cos(phi + 2.0 * Math.PI / 3.0) - shift;
+  }
+
+  /**
+   * Calculates the single real root using Wolters [1], Equations (12)-(13) and (16)-(19), and the product check in
+   * Wolters [5], Section V. The resolved positive discriminant guarantees that the other roots are complex.
+   *
+   * @param q one third of the linear coefficient of the depressed cubic
+   * @param r minus half the constant term of the depressed cubic
+   * @param discriminant positive discriminant of the depressed cubic
+   * @param shift translation used to depress the cubic
+   * @param scale exponent of the power-of-two substitution
+   * @param c0 original constant coefficient
+   * @return real root of the original polynomial
+   */
+  private static double solveSingleRealRoot(double q, double r, double discriminant, double shift, int scale,
+      double c0) {
+    // Choose the larger cube-root term and recover its partner from uv = -q (Numerical Recipes [2], Section 5.6).
+    double u = Math.copySign(Math.cbrt(Math.abs(r) + Math.sqrt(discriminant)), r);
+    double v = -q / u;
+    // La Porte's formula via Blinn [3] avoids cancellation in u + v when q > 0.
+    double t = q <= 0.0 ? u + v : 2.0 * r / (u * u + v * v + q);
+    double realRoot = t - shift;
+    double conjugateReal = -0.5 * t - shift;
+    double conjugateImaginary = (Math.sqrt(3.0) / 2.0) * (u - v);
+    double conjugateMagnitude = Math.sqrt(conjugateReal * conjugateReal + conjugateImaginary * conjugateImaginary);
+    if (Math.abs(realRoot) < ROOT_REFINEMENT_RATIO * conjugateMagnitude) {
+      // If the complex pair dominates, use its product to recover the small real root (Wolters [5], Eq. (54)).
+      double magnitude = scale == 0 ? conjugateMagnitude : Math.scalb(conjugateMagnitude, scale);
+      return (-c0 / magnitude) / magnitude;
+    }
+    return scale == 0 ? realRoot : Math.scalb(realRoot, scale);
+  }
+
+  /**
+   * Refines small real roots using the magnitude tests in Wolters [5], Section V. The initial roots are in descending
+   * value, so one of the endpoints has the greatest magnitude. The deflated quadratic can resolve a real or complex
+   * pair when the cubic discriminant was within round-off (common at low EOS pressures).
+   *
+   * @param c2 original quadratic coefficient
+   * @param c1 original linear coefficient
+   * @param c0 original constant coefficient
+   * @param distinct whether the cubic discriminant resolved three distinct real roots
+   * @param roots three real root estimates to refine in place
+   */
+  private static void refineRealCubicRoots(double c2, double c1, double c0, boolean distinct, double[] roots) {
+    int dominant = Math.abs(roots[0]) >= Math.abs(roots[2]) ? 0 : 2;
+    int otherEndpoint = 2 - dominant;
+    int next = Math.abs(roots[1]) >= Math.abs(roots[otherEndpoint]) ? 1 : otherEndpoint;
+    int smallest = next == 1 ? otherEndpoint : 1;
+    double pivot = roots[dominant];
+    double refinementLimit = ROOT_REFINEMENT_RATIO * Math.abs(pivot);
+    if (Math.abs(roots[smallest]) >= refinementLimit) {
+      return;
+    }
+    double product = -c0 / pivot;
+    if (Math.abs(roots[next]) >= refinementLimit) {
+      roots[smallest] = product / roots[next]; // Wolters [5], Eq. (54).
+    } else if (deflateSmallCubicRoots(c2, c1, c0, pivot, product, roots)) {
+      roots[0] = pivot;
+    } else if (!distinct) {
+      roots[0] = pivot;
+      roots[1] = Double.NaN;
+      roots[2] = Double.NaN;
+      return;
+    }
+    sortRealRoots(roots);
+  }
+
+  /**
+   * Applies backward deflation (Press et al. [2], Section 9.5; Wolters [5], Equations (56)-(61)). For a standalone
+   * cubic, the deflated linear coefficient can be zero when the small roots have opposite signs.
+   *
+   * @param c2 original quadratic coefficient
+   * @param c1 original linear coefficient
+   * @param c0 original nonzero constant coefficient
+   * @param pivot dominant real root
+   * @param product product of the other two roots, computed as {@code -c0/pivot}
+   * @param roots cubic root array; the two quadratic roots, if real, replace its last two elements
+   * @return whether two real roots were stored
+   */
+  private static boolean deflateSmallCubicRoots(double c2, double c1, double c0, double pivot, double product,
+      double[] roots) {
+    double linear = (product - c1) / pivot;
+    double pivotRelativeError = ROOT_ROUND_OFF * Math.max(1.0, Math.abs(c2 / pivot));
+    double productRelativeError = ROOT_ROUND_OFF + pivotRelativeError;
+    if (Math.abs(product) < Double.MIN_NORMAL) {
+      // A subnormal product can lose significant bits. Its square root can still set the scale of the small roots.
+      double rootScale = Math.sqrt(Math.abs(c0)) / Math.sqrt(Math.abs(pivot));
+      double scaledLinear = linear / rootScale;
+      double scaledProduct = Math.copySign(1.0, -c0) * Math.copySign(1.0, pivot);
+      if (!solveQuadratic(scaledLinear, scaledProduct, Math.abs(scaledLinear) * productRelativeError,
+          productRelativeError, roots)) {
+        return false;
+      }
+      roots[1] *= rootScale;
+      roots[2] *= rootScale;
+      return true;
+    }
+    double productOverPivot = product / pivot;
+    double linearError = ROOT_ROUND_OFF * (Math.abs(c1 / pivot) + Math.abs(productOverPivot))
+        + Math.abs(linear + productOverPivot) * pivotRelativeError;
+    return solveQuadratic(linear, product, linearError, Math.abs(product) * productRelativeError, roots);
+  }
+
+  /**
+   * Solves a monic quadratic with the cancellation-resistant formula in Numerical Recipes [2], Equations (5.6.4)-
+   * (5.6.5), and the discriminant guard in Wolters [5], Figure 8.
+   *
+   * @param linear linear coefficient
+   * @param constant constant coefficient
+   * @param linearError absolute round-off estimate for the linear coefficient
+   * @param constantError absolute round-off estimate for the constant coefficient
+   * @param roots cubic root array; the two quadratic roots, if real, replace its last two elements
+   * @return whether two real roots were stored
+   */
+  private static boolean solveQuadratic(double linear, double constant, double linearError, double constantError,
+      double[] roots) {
+    if (!Double.isFinite(linear) || !Double.isFinite(constant)) {
+      return false;
+    }
+    if (constant == 0.0) {
+      roots[1] = linear == 0.0 ? 0.0 : -linear;
+      roots[2] = 0.0;
+      return true;
+    }
+
+    int rootExponent = Math.max(Math.getExponent(linear), Math.floorDiv(Math.getExponent(constant), 2));
+    int scale = Math.abs(rootExponent) > 450 ? rootExponent : 0;
+    double halfLinear = 0.5 * linear;
+    if (scale != 0) {
+      halfLinear = 0.5 * Math.scalb(linear, -scale);
+      linearError = Math.scalb(linearError, -scale);
+      constantError = Math.scalb(constantError, -2 * scale);
+    }
+    double scaledConstant = scale == 0 ? constant : Math.scalb(constant, -2 * scale);
+    double discriminant = halfLinear * halfLinear - scaledConstant;
+    if (Math.abs(discriminant) <= Math.abs(halfLinear) * linearError + constantError) {
+      double repeated = -halfLinear;
+      roots[1] = scale == 0 ? repeated : Math.scalb(repeated, scale);
+      roots[2] = roots[1];
+      return true;
+    }
+    if (discriminant < 0.0) {
+      return false;
+    }
+    double largerMagnitude = -halfLinear - Math.copySign(Math.sqrt(discriminant), halfLinear);
+    roots[1] = scale == 0 ? largerMagnitude : Math.scalb(largerMagnitude, scale);
+    roots[2] = constant / roots[1];
+    return true;
+  }
+
+  /**
+   * Orders the three real roots from greatest to least by value.
+   *
+   * @param roots real roots to sort in place
+   */
+  private static void sortRealRoots(double[] roots) {
+    Arrays.sort(roots);
+    double least = roots[0];
+    roots[0] = roots[2];
+    roots[2] = least;
   }
 
   /** {@inheritDoc} */

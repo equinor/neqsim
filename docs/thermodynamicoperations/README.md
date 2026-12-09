@@ -338,6 +338,7 @@ example previously shown on this page.
 
 ## Related documentation
 
+- [TP-flash algorithm and final cubic phase-split refinement](TPflash_algorithm#final-refinement-near-a-cubic-phase-boundary)
 - [Dilute-water recovery benchmark](dilute_water_recovery_benchmark)
 - [Thermodynamics overview](../thermo/README)
 - [Reading fluid properties](../thermo/reading_fluid_properties)
