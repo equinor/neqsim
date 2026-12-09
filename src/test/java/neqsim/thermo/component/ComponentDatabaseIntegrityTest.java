@@ -577,14 +577,69 @@ public class ComponentDatabaseIntegrityTest {
   public void duplicatedLiquidViscosityTupleIsNotUsed() throws IOException {
     String[] resources = {DATABASE_RESOURCE, "data/COMP_EXT.csv"};
     for (String resource : resources) {
-      for (Map<String, String> row : readDatabase(resource)) {
-        if ("3".equals(text(row, "LIQVISCMODEL")) && "-39.35".equals(text(row, "LIQVISC1"))
-            && "4826.0".equals(text(row, "LIQVISC2")) && "0.1091".equals(text(row, "LIQVISC3"))
-            && Math.abs(numeric(row, "LIQVISC4") + 0.000113) < 1.0e-12) {
-          Assertions
-              .fail("Unqualified shared liquid-viscosity tuple remains in " + resource + " on " + text(row, "NAME"));
+      InputStream stream = ComponentDatabaseIntegrityTest.class.getClassLoader().getResourceAsStream(resource);
+      if (stream == null) {
+        throw new IOException("resource not found on the classpath: " + resource);
+      }
+      try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+        String firstLine = reader.readLine();
+        Assertions.assertNotNull(firstLine, resource + " is empty");
+        if (!firstLine.isEmpty() && firstLine.charAt(0) == '\uFEFF') {
+          firstLine = firstLine.substring(1);
+        }
+        List<String> header = splitCsvLine(firstLine);
+        List<String> columns = Arrays.asList("NAME", "LIQVISCMODEL", "LIQVISC1", "LIQVISC2", "LIQVISC3", "LIQVISC4");
+        int[] indices = new int[columns.size()];
+        for (int c = 0; c < columns.size(); c++) {
+          indices[c] = header.indexOf(columns.get(c));
+          Assertions.assertTrue(indices[c] >= 0, resource + " is missing column " + columns.get(c));
+        }
+        String line;
+        while ((line = reader.readLine()) != null) {
+          if (line.trim().isEmpty()) {
+            continue;
+          }
+          List<String> values = splitCsvLine(line);
+          Map<String, String> row = new HashMap<String, String>();
+          for (int c = 0; c < columns.size(); c++) {
+            if (indices[c] < values.size()) {
+              row.put(columns.get(c), values.get(indices[c]));
+            }
+          }
+          if (hasDuplicatedLiquidViscosityTuple(row)) {
+            Assertions.fail(
+                "Unqualified shared liquid-viscosity tuple remains in " + resource + " on " + text(row, "NAME"));
+          }
         }
       }
     }
+  }
+
+  /**
+   * Identify the legacy tuple independently of CSV numeric formatting.
+   *
+   * @param row database row
+   * @return true if the row contains the duplicated viscosity tuple
+   */
+  private static boolean hasDuplicatedLiquidViscosityTuple(Map<String, String> row) {
+    return numeric(row, "LIQVISCMODEL") == 3.0 && numeric(row, "LIQVISC1") == -39.35
+        && numeric(row, "LIQVISC2") == 4826.0 && numeric(row, "LIQVISC3") == 0.1091
+        && Math.abs(numeric(row, "LIQVISC4") + 0.000113) < 1.0e-12;
+  }
+
+  /** Equivalent decimal and scientific notation must not bypass the tuple guard. */
+  @Test
+  public void duplicatedLiquidViscosityTupleIgnoresNumericFormatting() {
+    Map<String, String> row = new HashMap<String, String>();
+    row.put("LIQVISCMODEL", "3.0");
+    row.put("LIQVISC1", "-39.350");
+    row.put("LIQVISC2", "4826");
+    row.put("LIQVISC3", "1.091e-1");
+    row.put("LIQVISC4", "-1.13e-4");
+    Assertions.assertTrue(hasDuplicatedLiquidViscosityTuple(row));
+    row.put("LIQVISC2", "4827");
+    Assertions.assertFalse(hasDuplicatedLiquidViscosityTuple(row));
+    row.remove("LIQVISC2");
+    Assertions.assertFalse(hasDuplicatedLiquidViscosityTuple(row));
   }
 }
