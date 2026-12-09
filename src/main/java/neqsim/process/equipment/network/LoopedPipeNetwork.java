@@ -7081,8 +7081,8 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
    * The pressure loss of these elements is the sum of a static head and a flow-dependent part. The former secant
    * estimate 2h/Q is only exact for a pure friction element. For a well tubing or riser the static head dominates, so
    * that estimate was one to two orders of magnitude too large and became unbounded at zero flow. Newton steps were
-   * then much too short, and an element could not pass through zero flow. The finite difference removes the static
-   * head from the slope. The perturbation moves away from zero flow, and the element state is evaluated again at the
+   * then much too short, and an element could not pass through zero flow. The finite difference removes the static head
+   * from the slope. The perturbation moves away from zero flow, and the element state is evaluated again at the
    * original flow so reported profiles and statuses belong to the accepted trial.
    * </p>
    *

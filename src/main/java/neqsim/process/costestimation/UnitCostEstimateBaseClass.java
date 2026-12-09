@@ -645,7 +645,6 @@ public class UnitCostEstimateBaseClass implements java.io.Serializable {
     }
     UnitCostEstimateBaseClass other = (UnitCostEstimateBaseClass) obj;
     return Double.doubleToLongBits(costPerWeightUnit) == Double.doubleToLongBits(other.costPerWeightUnit)
-        && mechanicalEquipment == other.mechanicalEquipment
-        && Objects.equals(equipmentType, other.equipmentType);
+        && mechanicalEquipment == other.mechanicalEquipment && Objects.equals(equipmentType, other.equipmentType);
   }
 }

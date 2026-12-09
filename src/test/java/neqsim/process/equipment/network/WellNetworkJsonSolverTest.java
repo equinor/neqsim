@@ -14,8 +14,8 @@ import neqsim.mcp.runners.GeneralCapabilityRunner;
  *
  * <p>
  * The network is synthetic: two wells on one template, a flowline and a riser to a fixed-pressure host. The tests check
- * the JSON contract, agreement with the same network built through the Java builder, the reported well states and
- * that the entry point can be reached through the generic capability runner used by MCP clients.
+ * the JSON contract, agreement with the same network built through the Java builder, the reported well states and that
+ * the entry point can be reached through the generic capability runner used by MCP clients.
  * </p>
  *
  * @author NeqSim contributors
@@ -36,16 +36,15 @@ class WellNetworkJsonSolverTest {
         + "{'name':'W1_res','type':'source','pressure_bara':260.0,'elevation_m':-2850.0},"
         + "{'name':'W1_bh','type':'junction','elevation_m':-2850.0},"
         + "{'name':'W1_wh','type':'junction','elevation_m':-350.0},"
-        + "{'name':'W2_res','type':'source','pressure_bara':" + secondReservoirPressureBara
-        + ",'elevation_m':-2850.0}," + "{'name':'W2_bh','type':'junction','elevation_m':-2850.0},"
+        + "{'name':'W2_res','type':'source','pressure_bara':" + secondReservoirPressureBara + ",'elevation_m':-2850.0},"
+        + "{'name':'W2_bh','type':'junction','elevation_m':-2850.0},"
         + "{'name':'W2_wh','type':'junction','elevation_m':-350.0},"
         + "{'name':'template','type':'junction','elevation_m':-350.0},"
         + "{'name':'riser base','type':'junction','elevation_m':-345.0},"
         + "{'name':'host','type':'sink','pressure_bara':30.0,'elevation_m':25.0}],'elements':["
         + "{'name':'W1_ipr','type':'wellIPR','from':'W1_res','to':'W1_bh','productivityIndex_kg_s_bar':1.2},"
         + "{'name':'W1_tubing','type':'tubing','from':'W1_bh','to':'W1_wh','length_m':2800.0,'diameter_m':0.124,"
-        + "'inclination_deg':63.0},"
-        + "{'name':'W1_choke','type':'choke','from':'W1_wh','to':'template','kv':120.0},"
+        + "'inclination_deg':63.0}," + "{'name':'W1_choke','type':'choke','from':'W1_wh','to':'template','kv':120.0},"
         + "{'name':'W2_ipr','type':'wellIPR','from':'W2_res','to':'W2_bh','productivityIndex_kg_s_bar':0.6},"
         + "{'name':'W2_tubing','type':'tubing','from':'W2_bh','to':'W2_wh','length_m':2800.0,'diameter_m':0.124,"
         + "'inclination_deg':63.0},"
@@ -93,8 +92,8 @@ class WellNetworkJsonSolverTest {
     assertEquals(8, elements.size());
     assertEquals(9, nodes.size());
     for (String name : reference.getPipeNames()) {
-      assertEquals(reference.getPipe(name).getFlowRate(), named(elements, name).get("flow_kg_s").getAsDouble(),
-          1.0e-9, name);
+      assertEquals(reference.getPipe(name).getFlowRate(), named(elements, name).get("flow_kg_s").getAsDouble(), 1.0e-9,
+          name);
     }
     double firstRate = named(elements, "W1_ipr").get("flow_kg_s").getAsDouble();
     double secondRate = named(elements, "W2_ipr").get("flow_kg_s").getAsDouble();
@@ -108,8 +107,8 @@ class WellNetworkJsonSolverTest {
   /** Cross-flow and a shut-in well must be reported as such, not as a failed calculation. */
   @Test
   void reportsCrossFlowAndShutInWells() {
-    JsonObject crossFlow = JsonParser
-        .parseString(WellNetworkJsonSolver.solve(definition(190.0, 100.0).toString())).getAsJsonObject();
+    JsonObject crossFlow = JsonParser.parseString(WellNetworkJsonSolver.solve(definition(190.0, 100.0).toString()))
+        .getAsJsonObject();
     assertEquals("success", crossFlow.get("status").getAsString(), crossFlow.toString());
     JsonObject weakWell = named(crossFlow.getAsJsonArray("elements"), "W2_ipr");
     assertEquals("CROSS_FLOW", weakWell.get("status").getAsString());

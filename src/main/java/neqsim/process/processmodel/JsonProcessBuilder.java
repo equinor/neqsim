@@ -2855,10 +2855,10 @@ public class JsonProcessBuilder {
    * Apply a {@code [value, "unit"]} property to a target whose setter only takes a plain number.
    *
    * <p>
-   * Pipe geometry setters take metres. A length unit is converted to metres for those setters, so the unit-bearing
-   * form described by the process schema also works for pipe length, diameter, elevation, roughness and wall
-   * thickness. For every other plain-number setter the base unit is not known here, so the value is not applied and a
-   * warning names the reason. A silently ignored pipe length would give a zero pressure drop.
+   * Pipe geometry setters take metres. A length unit is converted to metres for those setters, so the unit-bearing form
+   * described by the process schema also works for pipe length, diameter, elevation, roughness and wall thickness. For
+   * every other plain-number setter the base unit is not known here, so the value is not applied and a warning names
+   * the reason. A silently ignored pipe length would give a zero pressure drop.
    * </p>
    *
    * @param target object receiving the property

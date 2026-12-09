@@ -73,7 +73,8 @@ public final class WellNetworkJsonSolver {
   private static final double KELVIN_OFFSET = 273.15;
 
   /** Utility class; do not instantiate. */
-  private WellNetworkJsonSolver() {}
+  private WellNetworkJsonSolver() {
+  }
 
   /**
    * Build and solve a well and flowline network from a JSON definition.
@@ -86,7 +87,7 @@ public final class WellNetworkJsonSolver {
    * </p>
    *
    * @param definitionJson network definition with {@code fluid}, {@code nodes} and {@code elements}; optional
-   *        {@code fluids} and {@code settings}
+   * {@code fluids} and {@code settings}
    * @return JSON text with status, convergence evidence, node states, element results and warnings
    */
   public static String solve(String definitionJson) {
@@ -303,7 +304,7 @@ public final class WellNetworkJsonSolver {
    * Create a fluid from its JSON definition.
    *
    * @param fluid definition with {@code components}; optional {@code model} (SRK, PR or CPA), {@code temperature_C},
-   *        {@code pressure_bara} and {@code multiPhaseCheck}
+   * {@code pressure_bara} and {@code multiPhaseCheck}
    * @return initialized fluid with the classic mixing rule, or mixing rule 10 for CPA
    * @throws IllegalArgumentException if the model is unsupported or no component is given
    */
@@ -412,8 +413,8 @@ public final class WellNetworkJsonSolver {
         element.addProperty("status", pipe.getTubingModelStatus());
         if (String.valueOf(pipe.getTubingModelStatus()).contains("FALLBACK")
             || String.valueOf(pipe.getTubingModelStatus()).contains("REVERSE_FLOW_SIMPLIFIED")) {
-          warnings.add("Tubing '" + name + "' did not use its selected lift correlation: "
-              + pipe.getTubingModelStatus());
+          warnings
+              .add("Tubing '" + name + "' did not use its selected lift correlation: " + pipe.getTubingModelStatus());
         }
       } else if (type == NetworkElementType.CHOKE) {
         element.addProperty("status", pipe.getChokeModelStatus());
@@ -422,8 +423,8 @@ public final class WellNetworkJsonSolver {
         element.addProperty("velocity_m_s", pipe.getVelocity());
         element.addProperty("outletTemperature_C", pipe.getOutletTemperature() - KELVIN_OFFSET);
         if (String.valueOf(pipe.getHydraulicModelStatus()).contains("FALLBACK")) {
-          warnings.add("Pipe '" + name + "' fell back from its selected hydraulic model: "
-              + pipe.getHydraulicModelStatus());
+          warnings.add(
+              "Pipe '" + name + "' fell back from its selected hydraulic model: " + pipe.getHydraulicModelStatus());
         }
       }
       elements.add(element);
