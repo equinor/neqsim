@@ -53,7 +53,7 @@ conventions:
   heat_transfer: "U-values referenced to the inner pipe surface; internal film neglected"
 sources:
   - {id: DEMO-DB-001, title: "Synthetic design basis embedded in basis.yaml, route.yaml and cases.yaml", document: "FA-DEMO-INPUTS", revision: "A",
-     location: "devtools/fa_examples/offshore_tieback/*.yaml", input_class: synthetic, provenance: "authored for this demonstration; physically plausible values, not from a real field", status: "synthetic"}
+     location: "devtools/examples/fa_examples/offshore_tieback/*.yaml", input_class: synthetic, provenance: "authored for this demonstration; physically plausible values, not from a real field", status: "synthetic"}
   - {id: DEMO-FLUID-001, title: "Synthetic lean gas-condensate composition", document: "FA-DEMO-INPUTS", revision: "A", location: "basis.yaml fluids.WELLSTREAM-1",
      input_class: synthetic, provenance: "authored; no PVT report exists", status: "synthetic"}
 fluids:

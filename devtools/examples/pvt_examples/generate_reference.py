@@ -14,7 +14,8 @@ from pathlib import Path
 import yaml
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent))
+ROOT = HERE.parents[2]
+sys.path.insert(0, str(ROOT / "devtools"))
 
 import pvt_study
 from pvt_data import identity, quantity, validate_study
@@ -62,7 +63,7 @@ def generate_case(case="oil"):
     parameter.BIP_METHANE_C7PLUS.applyToFluid(truth, reference_bip)
     reference_capture = pvt_study._capture(adapter, truth)
     revision = subprocess.check_output(
-        ["git", "-C", str(HERE.parent.parent), "rev-parse", "HEAD"], text=True
+        ["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True
     ).strip()
     generated = []
     definitions = {
@@ -153,7 +154,7 @@ def generate_case(case="oil"):
         )
     provenance = {
         "kind": "synthetic_reference",
-        "reference_generator": "pvt_examples/generate_reference.py",
+        "reference_generator": "examples/pvt_examples/generate_reference.py",
         "engine_source_revision": revision,
         "engine_and_workflow_identity": pvt_study.code_identity(),
         "reference_eos": "PR, classic mixing rule 2, declared LBC transport",

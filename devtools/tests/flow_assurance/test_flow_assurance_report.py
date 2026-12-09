@@ -30,7 +30,7 @@ from fa_units import (  # noqa: E402
     UnitError,
 )
 
-DEMO = os.path.join(HERE, "fa_examples", "offshore_tieback")
+DEMO = os.path.join(HERE, "examples", "fa_examples", "offshore_tieback")
 
 
 def _load(name):
@@ -696,7 +696,7 @@ def test_e2e_strict_mode_exits_nonzero_on_validation_failure(tmp_path):
 
 
 # --- second geometry: single path, no junction, no PLEM, route along one axis -------------------------
-SINGLE = os.path.join(HERE, "fa_examples", "single_flowline")
+SINGLE = os.path.join(HERE, "examples", "fa_examples", "single_flowline")
 
 
 @pytest.fixture(scope="module")

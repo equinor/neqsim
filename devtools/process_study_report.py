@@ -423,14 +423,18 @@ def main(argv=None):
             merge_into_results(args.results, json.load(fh))
         return 0
     if args.cmd == "demo":
-        import psr_demo
+        from examples import psr_demo
 
         model = psr_demo.build_demo_model()
         data = psr_extract.extract_process(
             model, "A", "Demo case", model_name="synthetic demo flowsheet"
         )
         src = psr_basis.templates_dir()
-        basis = psr_basis.load_structured(os.path.join(src, "basis_demo.yaml"))
+        basis = psr_basis.load_structured(
+            os.path.join(
+                os.path.dirname(__file__), "examples", "psr_examples", "basis_demo.yaml"
+            )
+        )
         standards = psr_basis.load_structured(
             os.path.join(src, "standards_register_template.yaml")
         )["standards"]

@@ -2,7 +2,7 @@
 name: neqsim-flow-assurance-study-report
 version: "1.0.0"
 description: "Produces a validated flow-assurance study report (Word/PDF) and ten A3 pipeline drawing sheets from a route, basis and cases: hydrate margin, cooldown, hydraulics, MEG balance, threat matrix, mitigations, hand-offs, fail-closed validation. USE WHEN: a flow-assurance report, tie-back/pipeline drawings or hydrate/cooldown screening documentation is requested. Calculation patterns: neqsim-flow-assurance."
-last_verified: "2026-10-25"
+last_verified: "2026-12-09"
 requires:
   python_packages: [python-docx, matplotlib, pymupdf, pyyaml, jpype1]
 ---
@@ -44,8 +44,8 @@ the Java `neqsim` package on the selected classpath, including when called from 
 | `standards_register.yaml` | standard, status, assessment status | public metadata only; text not read means not assessed |
 
 An unfilled template (`unavailable - TO BE CONFIRMED` where a number is required) is rejected with
-exit 2. Templates: `devtools/fa_templates/`; synthetic examples: `devtools/fa_examples/offshore_tieback/` (two sources, junction, PLEM)
-and `devtools/fa_examples/single_flowline/` (one source, one path).
+exit 2. Templates: `devtools/fa_templates/`; synthetic examples: `devtools/examples/fa_examples/offshore_tieback/` (two sources, junction, PLEM)
+and `devtools/examples/fa_examples/single_flowline/` (one source, one path).
 
 ## What is calculated and what is not
 

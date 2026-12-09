@@ -8,6 +8,6 @@
 - A rigid line is defined by `od_mm` and `wall_mm`; its hydraulic inside diameter is OD - 2 x wall. A flexible line needs `id_mm` and a supplier U-value.
 - `standards_register.yaml` lists public publisher metadata only. Replace it with the project's controlled editions in the task or
   enterprise layer; never copy licensed text or company data into a public repository.
-- The synthetic example `devtools/surf_examples/four_well_tieback/study.yaml` shows every field.
+- The synthetic example `devtools/examples/surf_examples/four_well_tieback/study.yaml` shows every field.
 
 Run: `neqsim surf-study study.yaml --out report --strict`. Stages: `--stage build-model | run | report`.

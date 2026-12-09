@@ -80,7 +80,12 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         if args.cmd == "example":
-            src = Path(__file__).parent / "examples" / EXAMPLES[args.name]
+            src = (
+                Path(__file__).resolve().parent.parent
+                / "examples"
+                / "pvt_proxy"
+                / EXAMPLES[args.name]
+            )
             shutil.copyfile(src, args.out)
             print("wrote %s" % args.out)
             return 0

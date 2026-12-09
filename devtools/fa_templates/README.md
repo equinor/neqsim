@@ -11,4 +11,4 @@
 
 Rules: never invent route coordinates, design conditions, material properties, inspection evidence or approval identities. A value that
 cannot be sourced stays `unavailable - TO BE CONFIRMED` and gets a `data_gaps` entry. A route that still contains the marker in a number
-is rejected with exit code 2 and a message naming the field. The synthetic reference example is `devtools/fa_examples/offshore_tieback/`.
+is rejected with exit code 2 and a message naming the field. The synthetic reference example is `devtools/examples/fa_examples/offshore_tieback/`.

@@ -76,7 +76,7 @@ physical validation claim.
 
 ## Reproduce the synthetic example
 
-The [synthetic input](../../devtools/pvt_examples/separator_mass_audit.json)
+The [synthetic input](../../devtools/examples/pvt_examples/separator_mass_audit.json)
 contains a feed, an intermediate separator and a final stock tank. The
 documented repository test reads this exact file, verifies the input
 identity and checks both balances for every transition and the complete train.
@@ -87,7 +87,7 @@ from pathlib import Path
 
 from pvt_separator_mass import audit_separator_mass
 
-path = Path("devtools/pvt_examples/separator_mass_audit.json")
+path = Path("devtools/examples/pvt_examples/separator_mass_audit.json")
 report = audit_separator_mass(json.loads(path.read_text(encoding="utf-8")))
 print(report["whole_train"])
 ```

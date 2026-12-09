@@ -98,7 +98,7 @@ def test_relative_links_and_index_entries_resolve():
 def test_documented_examples_are_real_validated_inputs(name):
     import pvt_study
 
-    path = DEVTOOLS / "pvt_examples" / (name + ".yaml")
+    path = DEVTOOLS / "examples" / "pvt_examples" / (name + ".yaml")
     assert path.is_file()
     study = pvt_study.load_study(path)
     pvt_study.validate_study(study)

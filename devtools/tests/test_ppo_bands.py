@@ -1,6 +1,6 @@
 """Tests for the phase-band layout of the process overview (TR2329 SR-15794, ISO 10628:1997 5.3.3).
 
-Synthetic two-train gas plant from :mod:`ppo_examples`; no JVM is needed.
+Synthetic two-train gas plant from :mod:`examples.ppo_examples`; no JVM is needed.
 """
 
 import copy
@@ -11,7 +11,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import ppo_examples
+from examples import ppo_examples
 import ppo_graph
 import ppo_layout
 import ppo_render

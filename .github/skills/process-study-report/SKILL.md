@@ -2,7 +2,7 @@
 name: process-study-report
 version: "1.1.0"
 description: "Produces a complete, validated engineering process-study report (Word + PDF) from a solved NeqSim ProcessModel or ProcessSystem: engineering basis, all-stream/all-case tables, balances, BFD and A3 PFD sheets (SVG/PDF), standards register (ISO 10628, NORSOK P-002) and a fail-closed validation report. USE WHEN: a task asks for a process study report, design basis, heat and material balance, stream tables, PFD/BFD drawings or a reviewable model documentation package from NeqSim."
-last_verified: "2026-10-21"
+last_verified: "2026-12-09"
 requires:
   python_packages: [python-docx, matplotlib, pymupdf, openpyxl, pyyaml, jpype1]
 ---
@@ -14,7 +14,7 @@ composition tables for every operating case, material/component/energy balances,
 diagram (BFD), A3 PFD sheets with stream numbers, a standards register, appendices and a
 machine-readable validation report. The toolkit lives in `devtools/` (flat modules, no extra
 environment): `psr_extract`, `psr_balances`, `psr_basis`, `psr_diagrams`, `psr_report`,
-`psr_validate`, `process_study_report` (CLI and `run_pipeline`), `psr_demo` (synthetic fixture).
+`psr_validate`, `process_study_report` (CLI and `run_pipeline`), `examples.psr_demo` (synthetic fixture).
 
 ## Quick start (one step)
 

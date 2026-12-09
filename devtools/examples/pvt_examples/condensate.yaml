@@ -301,7 +301,7 @@ data_gaps:
   start; broader near-critical optimizer trials can fail conservation guards
 synthetic_reference:
   kind: synthetic_reference
-  reference_generator: pvt_examples/generate_reference.py
+  reference_generator: examples/pvt_examples/generate_reference.py
   engine_source_revision: e79a7f1fb5bc45ce841d1737cc6b68a1439e6277
   engine_and_workflow_identity: 1c1ff83996d42e6a76cba4c88ab99ee919f2feb568cae34b86e8f69791f12dd9
   reference_eos: PR, classic mixing rule 2, declared LBC transport

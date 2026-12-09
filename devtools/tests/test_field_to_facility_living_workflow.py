@@ -20,7 +20,7 @@ import jpype
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "devtools"))
 
-from field_to_facility_living_example import (
+from examples.field_to_facility_living_example import (
     create_task,
     promote_cycle,
     release_own_completed_cycle_lease,

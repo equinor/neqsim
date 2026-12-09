@@ -1,6 +1,6 @@
 """Tests for ``neqsim process-report`` (source detection, cases, draft basis, --init, --strict, end-to-end runs).
 
-JVM-heavy tests use the synthetic fixtures of ``psr_demo`` and ``psr_examples`` only and skip when ``jneqsim`` is missing.
+JVM-heavy tests use the synthetic fixtures of ``examples.psr_demo`` and ``examples.psr_examples`` only and skip when ``jneqsim`` is missing.
 """
 
 import copy
@@ -20,14 +20,14 @@ import psr_basis
 import psr_draft
 import psr_validate
 
-EXAMPLES = os.path.join(HERE, "psr_examples")
+EXAMPLES = os.path.join(HERE, "examples", "psr_examples")
 GAS_MODEL = os.path.join(EXAMPLES, "gas_plant_model.py")
 GAS_CASES = os.path.join(EXAMPLES, "cases.yaml")
 OIL_JSON = os.path.join(EXAMPLES, "oil_stabilisation.json")
 OIL_CASES = os.path.join(EXAMPLES, "oil_stabilisation_cases.yaml")
 
 TINY_MODEL = '''"""Tiny model file used by the tests."""
-from psr_demo import build_demo_model
+from examples.psr_demo import build_demo_model
 
 
 def build(case=None):
@@ -238,7 +238,10 @@ def test_packaging_registers_modules_and_templates():
         os.path.dirname(HERE), ".github", "skills", "process-study-report", "templates"
     )
     for name in os.listdir(skill):
-        mirrored = os.path.join(HERE, "psr_templates", name)
+        if name == "basis_demo.yaml":
+            mirrored = os.path.join(HERE, "examples", "psr_examples", name)
+        else:
+            mirrored = os.path.join(HERE, "psr_templates", name)
         assert os.path.exists(mirrored), name
         assert open(mirrored, "rb").read().replace(b"\r\n", b"\n") == open(
             os.path.join(skill, name), "rb"
@@ -284,7 +287,7 @@ def test_read_task_context(tmp_path):
 @pytest.fixture(scope="module")
 def demo_data():
     _need_jvm()
-    import psr_demo
+    from examples import psr_demo
     import psr_extract
 
     first = psr_extract.extract_process(
@@ -718,11 +721,11 @@ def test_override_errors_are_explained(tmp_path):
 
 def test_module_level_model_and_serialized_process(tmp_path):
     _need_jvm()
-    from psr_demo import build_demo_model
+    from examples.psr_demo import build_demo_model
 
     module = tmp_path / "module_model.py"
     module.write_text(
-        "from psr_demo import build_demo_model\nmodel = build_demo_model()\n"
+        "from examples.psr_demo import build_demo_model\nmodel = build_demo_model()\n"
     )
     data = process_report.extract_cases(
         "python", str(module), process_report.default_cases(), 15.0, 1.01325, "m"

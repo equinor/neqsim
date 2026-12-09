@@ -4,6 +4,9 @@ This directory is the Python project for NeqSim development scripts, CLI tools,
 and Jupyter helpers. Use `uv` to resolve its dependencies and run its commands
 from the repository root.
 
+Runnable examples and synthetic test inputs are grouped under
+[`examples/`](examples/README.md); see its README for the contents.
+
 ## Repeated steady-state process calculations
 
 `process_workflow` provides three opt-in Python helpers. None modifies NeqSim
