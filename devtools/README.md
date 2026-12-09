@@ -123,6 +123,18 @@ when `uv.lock` is stale.
 
 ## Plugin installer
 
+To refresh an already-installed toolkit from a NeqSim plugin, run
+`neqsim doctor --update`. Older toolkit installations that do not yet support
+this option need a one-time manual installation from the plugin's `toolkit/`
+directory. The command uses the Python interpreter running it
+and reinstalls only `neqsim-dev-setup` without changing dependencies. If the
+plugin cannot be selected unambiguously, use
+`neqsim doctor --update --plugin-root PATH` with the core plugin directory
+(the directory containing `plugin.json` and `toolkit/`). The update always
+reinstalls, including when versions match; use the indicated Python interpreter
+to run `python -m pip check` and check dependencies. Run `neqsim doctor` again
+after the update.
+
 `build_agent_plugin.py` generates a configured `install_skill_packages.py`
 entry point and bundles `plugin_installer.py` alongside it in each plugin.
 Maintain the shared installer logic in `devtools/plugin_installer.py`, not in
@@ -210,14 +222,6 @@ neqsim --show-report-template
 # 7. Search source documents in the default or selected base folder
 neqsim documents "C-12345"      # search the root and every subfolder
 ```
-
-When the active NeqSim plugin bundle differs from the installed toolkit,
-`neqsim doctor --verbose` compares their versions and content fingerprints for
-the Python interpreter running the command. Refresh that interpreter from the
-plugin bundle with `neqsim doctor --update`. If several plugin snapshots are
-installed, select the intended one with
-`neqsim doctor --update --plugin-root PATH`. The refresh reinstalls only
-`neqsim-dev-setup` and does not install or upgrade its dependencies.
 
 The shared base folder defaults to `<user-home>/neqsim-agentic-ai`; its
 `tasks/` child holds dated task folders and its `docs/` child is the recursive

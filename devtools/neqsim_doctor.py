@@ -7,16 +7,14 @@ agentic workflows. Reports issues with actionable fix suggestions.
 Usage:
     neqsim doctor          # run all checks
     neqsim doctor --fix    # attempt auto-fixes where possible
-    neqsim doctor --update # refresh the installed toolkit from the NeqSim plugin
     neqsim doctor --skip-jar  # check a CLI installation before the Java build
-    neqsim doctor --verbose  # include setup details and toolkit synchronization status
+    neqsim doctor --verbose  # include setup settings and runtime details
 
 Inspired by OpenClaw's `openclaw doctor` pattern.
 """
 
 import argparse
 import glob
-import hashlib
 import json
 import os
 import re
@@ -28,9 +26,8 @@ import sysconfig
 import time
 import tomllib
 from datetime import datetime
-from importlib import metadata as importlib_metadata
 from importlib.metadata import entry_points
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 try:
     import quiet_subprocess
@@ -118,6 +115,10 @@ def _verbose_value(value):
 
 def _plugin_snapshot_manifests():
     """Find installed NeqSim plugin manifests and their installation roots."""
+    import json
+
+    from pathlib import Path
+
     import discovery_registry
 
     override = os.environ.get("NEQSIM_AGENT_PLUGINS_HOME")
@@ -165,346 +166,72 @@ def _plugin_snapshot_manifests():
     return manifests
 
 
-def _toolkit_source(plugin_root):
-    """Return the version and installable file map for a plugin's bundled toolkit."""
-    toolkit = Path(plugin_root) / "toolkit"
-    pyproject = toolkit / "pyproject.toml"
-    try:
-        config = tomllib.loads(pyproject.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
-        return None, None, f"cannot read bundled toolkit metadata: {error}"
-
-    project = config.get("project")
-    tool = config.get("tool", {})
-    setuptools = tool.get("setuptools", {}) if isinstance(tool, dict) else {}
-    if not isinstance(setuptools, dict):
-        return None, None, "bundled toolkit has invalid setuptools configuration"
-    if not isinstance(project, dict) or project.get("name") != "neqsim-dev-setup":
-        return None, None, "bundle is not a neqsim-dev-setup project"
-    version = project.get("version")
-    if not isinstance(version, str) or not version:
-        return None, None, "bundled toolkit has no fixed project version"
-
-    files = {}
-    modules = setuptools.get("py-modules", [])
-    packages = setuptools.get("packages", [])
-    if not isinstance(modules, list) or not all(
-        isinstance(module, str) and module.isidentifier() for module in modules
-    ):
-        return None, None, "bundled toolkit has an invalid setuptools py-modules list"
-    if not isinstance(packages, list) or not all(
-        isinstance(package, str)
-        and all(part.isidentifier() for part in package.split("."))
-        for package in packages
-    ):
-        return None, None, "bundled toolkit has an invalid setuptools packages list"
-
-    for module in modules:
-        path = toolkit / (module + ".py")
-        if not path.is_file():
-            return None, None, f"bundled toolkit module is missing: {path}"
-        files[path.relative_to(toolkit).as_posix()] = path
-
-    for package in packages:
-        package_root = toolkit.joinpath(*package.split("."))
-        if not package_root.is_dir():
-            return None, None, f"bundled toolkit package is missing: {package_root}"
-        for path in sorted(package_root.rglob("*")):
-            relative = path.relative_to(toolkit)
-            if (
-                path.is_file()
-                and "__pycache__" not in relative.parts
-                and path.suffix != ".pyc"
-            ):
-                files[relative.as_posix()] = path
-
-    return version, files, None
-
-
-def _installed_toolkit():
-    """Return the installed toolkit version and files from its distribution record."""
-    try:
-        distribution = importlib_metadata.distribution("neqsim-dev-setup")
-    except importlib_metadata.PackageNotFoundError:
-        return None, None, "neqsim-dev-setup is not installed for this interpreter"
-    except (OSError, ValueError) as error:
-        return None, None, f"cannot inspect installed toolkit metadata: {error}"
-
-    recorded_files = distribution.files
-    if not recorded_files:
-        return distribution.version, None, "installed toolkit has no file manifest"
-
-    files = {}
-    for record in recorded_files:
-        relative = PurePosixPath(str(record).replace("\\", "/"))
-        if (
-            relative.is_absolute()
-            or ".." in relative.parts
-            or any(part.endswith((".dist-info", ".data")) for part in relative.parts)
-        ):
-            continue
-        path = Path(distribution.locate_file(record))
-        if path.is_file():
-            files[relative.as_posix()] = path
-        else:
-            return (
-                distribution.version,
-                None,
-                f"installed toolkit file is missing: {path}",
+def update_plugin_toolkit(plugin_root=None):
+    """Reinstall the bundled toolkit into the Python running this command."""
+    root = plugin_root or os.environ.get("PLUGIN_ROOT")
+    if not root:
+        roots = {
+            Path(item["manifest"]).parent.resolve()
+            for item in _plugin_snapshot_manifests()
+            if item["name"] == "neqsim"
+            and (Path(item["manifest"]).parent / "toolkit" / "pyproject.toml").is_file()
+        }
+        if len(roots) != 1:
+            print(
+                "Cannot select a NeqSim plugin toolkit: found "
+                f"{len(roots)} candidates. Specify --plugin-root PATH."
             )
-    return distribution.version, files, None
-
-
-def _file_fingerprint(files):
-    """Hash a sorted map of relative file names and file contents."""
-    digest = hashlib.sha256()
-    for relative, path in sorted(files.items()):
-        digest.update(relative.encode("utf-8"))
-        digest.update(b"\0")
-        try:
-            with path.open("rb") as handle:
-                for chunk in iter(lambda: handle.read(65536), b""):
-                    digest.update(chunk)
-        except OSError as error:
-            return None, f"cannot read toolkit file {path}: {error}"
-        digest.update(b"\0")
-    return digest.hexdigest(), None
-
-
-def _toolkit_comparison(plugin_root):
-    """Compare one plugin's toolkit bundle with the active Python installation."""
-    source_version, source_files, error = _toolkit_source(plugin_root)
-    if error:
-        return {"error": error}
-    source_hash, error = _file_fingerprint(source_files)
-    if error:
-        return {"error": error, "source_version": source_version}
-
-    installed_version, installed_files, error = _installed_toolkit()
-    if error:
-        return {
-            "source_version": source_version,
-            "source_hash": source_hash,
-            "installed_version": installed_version,
-            "installed_error": error,
-            "in_sync": False,
-        }
-    installed_hash, error = _file_fingerprint(installed_files)
-    if error:
-        return {
-            "source_version": source_version,
-            "source_hash": source_hash,
-            "installed_version": installed_version,
-            "installed_error": error,
-            "in_sync": False,
-        }
-    return {
-        "source_version": source_version,
-        "installed_version": installed_version,
-        "source_hash": source_hash,
-        "installed_hash": installed_hash,
-        "in_sync": source_version == installed_version
-        and source_hash == installed_hash,
-    }
-
-
-def _plugin_toolkit_root(plugin_root):
-    """Validate a NeqSim plugin root and return it, or a diagnostic error."""
-    root = Path(plugin_root).expanduser().resolve()
+            for candidate in sorted(roots):
+                print(f"  {candidate}")
+            return 1
+        root = roots.pop()
+    root = Path(root).expanduser().resolve()
+    toolkit = root / "toolkit"
     try:
         manifest = json.loads((root / "plugin.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError, UnicodeDecodeError) as error:
-        return None, f"cannot read plugin manifest at {root}: {error}"
-    if not isinstance(manifest, dict) or manifest.get("name") != "neqsim":
-        return None, f"{root} is not the NeqSim core plugin"
-    toolkit = root / "toolkit"
-    if not (toolkit / "pyproject.toml").is_file():
-        return None, f"NeqSim plugin at {root} has no bundled toolkit"
-    return root, None
-
-
-def _resolve_plugin_toolkit(plugin_root=None):
-    """Resolve an explicit, active, or uniquely installed NeqSim plugin bundle."""
-    if plugin_root:
-        return _plugin_toolkit_root(plugin_root)
-
-    active_root = os.environ.get("PLUGIN_ROOT")
-    if active_root:
-        return _plugin_toolkit_root(active_root)
-
-    candidates = []
-    for plugin in _plugin_snapshot_manifests():
-        if plugin["name"] != "neqsim":
-            continue
-        root, error = _plugin_toolkit_root(Path(plugin["manifest"]).parent)
-        if not error and root not in candidates:
-            candidates.append(root)
-    if not candidates:
-        return None, (
-            "no NeqSim plugin bundle with a toolkit was found; pass "
-            "--plugin-root PATH to select its root"
+        project = tomllib.loads(
+            (toolkit / "pyproject.toml").read_text(encoding="utf-8")
         )
-    if len(candidates) > 1:
-        locations = ", ".join(str(path) for path in candidates)
-        return None, (
-            "multiple NeqSim plugin bundles are installed; select the intended "
-            f"snapshot with --plugin-root PATH: {locations}"
-        )
-    return candidates[0], None
+    except (OSError, UnicodeError, ValueError) as error:
+        print(f"Cannot read plugin toolkit at {root}: {error}")
+        return 1
+    if (
+        not isinstance(manifest, dict)
+        or manifest.get("name") != "neqsim"
+        or not isinstance(project.get("project"), dict)
+        or project["project"].get("name") != "neqsim-dev-setup"
+    ):
+        print(f"Not a NeqSim plugin with a neqsim-dev-setup toolkit: {root}")
+        return 1
 
-
-def _toolkit_dependency_issues():
-    """Return unmet requirements reported specifically for the toolkit."""
-    command = [sys.executable, "-m", "pip", "check"]
-    try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=30)
-    except subprocess.TimeoutExpired:
-        return [f"pip check timed out for {sys.executable}"]
-    except OSError as error:
-        return [f"could not check toolkit dependencies with {sys.executable}: {error}"]
-    if result.returncode == 0:
-        return []
-    output = (result.stdout or "") + "\n" + (result.stderr or "")
-    return [
-        line.strip()
-        for line in output.splitlines()
-        if line.strip().lower().startswith("neqsim-dev-setup ")
-    ]
-
-
-def update_plugin_toolkit(plugin_root=None):
-    """Refresh the current Python's toolkit from one selected plugin bundle."""
-    root, error = _resolve_plugin_toolkit(plugin_root)
-    if error:
-        _check(
-            "Plugin toolkit synchronization",
-            False,
-            error,
-            fix_hint="Run `neqsim doctor --update --plugin-root PATH` with the intended plugin root.",
-        )
-        return
-
-    comparison = _toolkit_comparison(root)
-    if "error" in comparison:
-        _check(
-            "Plugin toolkit synchronization",
-            False,
-            comparison["error"],
-            fix_hint="Check the plugin bundle and the active Python installation, then retry.",
-        )
-        return
-    if comparison["in_sync"]:
-        dependency_issues = _toolkit_dependency_issues()
-        if dependency_issues:
-            _check(
-                "Plugin toolkit synchronization",
-                False,
-                "toolkit contents are synchronized, but dependencies are not: "
-                + "; ".join(dependency_issues),
-                fix_hint=(
-                    f"Install or repair the listed requirements with `{sys.executable} "
-                    "-m pip install <requirement>`; toolkit refresh does not change dependencies."
-                ),
-            )
-            return
-        _check(
-            "Plugin toolkit synchronization",
-            True,
-            "already synchronized for {} (fingerprint {})".format(
-                sys.executable, comparison["source_hash"][:12]
-            ),
-        )
-        return
-
-    toolkit = root / "toolkit"
-    command = [
-        sys.executable,
-        "-m",
-        "pip",
-        "install",
-        "--no-deps",
-        "--force-reinstall",
-        str(toolkit),
-    ]
+    print(f"Plugin: {root}\nTarget Python: {sys.executable}", flush=True)
     try:
         result = subprocess.run(
-            command,
-            capture_output=True,
-            text=True,
+            [
+                sys.executable,
+                "-m",
+                "pip",
+                "install",
+                "--no-deps",
+                "--force-reinstall",
+                str(toolkit),
+            ],
             timeout=300,
         )
-    except subprocess.TimeoutExpired:
-        _check(
-            "Plugin toolkit synchronization",
-            False,
-            f"pip install timed out for {sys.executable}",
-            fix_hint=f"Retry with `{sys.executable} -m pip install --no-deps --force-reinstall {toolkit}`.",
-        )
-        return
-    except OSError as error:
-        _check(
-            "Plugin toolkit synchronization",
-            False,
-            f"could not run pip with {sys.executable}: {error}",
-            fix_hint=f"Verify pip is available for {sys.executable}, then retry `neqsim doctor --update`.",
-        )
-        return
-
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f"Toolkit installation failed: {error}")
+        return 1
     if result.returncode:
-        detail = (result.stderr or result.stdout).strip()
-        if not detail:
-            detail = f"pip exited with status {result.returncode}"
-        _check(
-            "Plugin toolkit synchronization",
-            False,
-            f"pip could not install the bundled toolkit: {detail}",
-            fix_hint=f"Resolve the pip error for {sys.executable}, then retry `neqsim doctor --update`.",
+        print(
+            f"Toolkit installation failed (pip exit {result.returncode}); "
+            "resolve the pip error above and retry."
         )
-        return
-
-    updated = _toolkit_comparison(root)
-    if (
-        "error" in updated
-        or updated.get("installed_error")
-        or not updated.get("in_sync")
-    ):
-        detail = updated.get("error") or updated.get("installed_error") or (
-            "installed toolkit fingerprint still differs from the selected bundle"
-        )
-        _check(
-            "Plugin toolkit synchronization",
-            False,
-            f"pip completed but toolkit verification failed: {detail}",
-            fix_hint=f"Inspect pip output and the installation for {sys.executable}, then retry.",
-        )
-        return
-
-    dependency_issues = _toolkit_dependency_issues()
-    if dependency_issues:
-        _check(
-            "Plugin toolkit synchronization",
-            False,
-            "toolkit refreshed and verified, but dependencies are not satisfied: "
-            + "; ".join(dependency_issues),
-            fix_hint=(
-                f"Install or repair the listed requirements with `{sys.executable} "
-                "-m pip install <requirement>`; toolkit refresh does not change dependencies."
-            ),
-        )
-        return
-
-    _check(
-        "Plugin toolkit synchronization",
-        True,
-        "refreshed from plugin v{} (toolkit {}) for {} (fingerprint {})".format(
-            json.loads((root / "plugin.json").read_text(encoding="utf-8")).get(
-                "version", "unknown"
-            ),
-            updated["source_version"],
-            sys.executable,
-            updated["source_hash"][:12],
-        ),
+        return 1
+    print(
+        "Toolkit refreshed. Dependencies were not changed; "
+        "run pip check using the target Python shown above."
     )
+    return 0
 
 
 def _marketplace_plugin_versions():
@@ -614,49 +341,6 @@ def check_plugin_snapshots():
                 version=installed_version or "(version unavailable)",
                 status=status,
                 manifest=plugin["manifest"],
-            )
-        )
-
-    toolkit_plugins = [
-        plugin
-        for plugin in installed
-        if plugin["name"] == "neqsim"
-        and (
-            Path(plugin["manifest"]).parent / "toolkit" / "pyproject.toml"
-        ).is_file()
-    ]
-    print(f"  Toolkit target interpreter: {sys.executable}")
-    if not toolkit_plugins:
-        print("  No installed NeqSim toolkit bundle detected.")
-    for plugin in toolkit_plugins:
-        root = Path(plugin["manifest"]).parent
-        comparison = _toolkit_comparison(root)
-        if "error" in comparison:
-            print(
-                f"  Toolkit bundle {root}: comparison unavailable "
-                f"({comparison['error']})"
-            )
-            continue
-        if comparison.get("installed_error"):
-            print(
-                f"  Toolkit bundle {root} (toolkit {comparison['source_version']}): "
-                f"installed comparison unavailable ({comparison['installed_error']}); "
-                f"bundle fingerprint {comparison['source_hash']}"
-            )
-            continue
-        status = "in sync" if comparison["in_sync"] else "out of sync"
-        print(
-            "  Toolkit bundle {root} (plugin {plugin_version}, toolkit "
-            "{source_version}; installed toolkit {installed_version}): "
-            "{status}; bundle fingerprint {source_hash}, installed fingerprint "
-            "{installed_hash}".format(
-                root=root,
-                plugin_version=plugin["version"] or "(version unavailable)",
-                source_version=comparison["source_version"],
-                installed_version=comparison["installed_version"],
-                status=status,
-                source_hash=comparison["source_hash"],
-                installed_hash=comparison["installed_hash"],
             )
         )
 
@@ -2041,19 +1725,15 @@ def check_git():
 
 
 def main(argv=None):
-    """Run health checks and optional plugin toolkit refresh or diagnostics."""
+    """Run health checks, optionally skipping JAR checks or printing details."""
     argv = sys.argv[1:] if argv is None else argv
     parser = argparse.ArgumentParser(description="Check your NeqSim environment.")
     parser.add_argument("--verbose", action="store_true")
     parser.add_argument(
-        "--update",
-        action="store_true",
-        help="refresh the installed toolkit from the active NeqSim plugin",
+        "--update", action="store_true", help="reinstall the plugin toolkit"
     )
     parser.add_argument(
-        "--plugin-root",
-        metavar="PATH",
-        help="select the NeqSim plugin root when refreshing its toolkit",
+        "--plugin-root", metavar="PATH", help="select the NeqSim plugin root"
     )
     parser.add_argument("--skip-jar", action="store_true")
     parser.add_argument("--fix", action="store_true", help=argparse.SUPPRESS)
@@ -2062,6 +1742,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.plugin_root and not args.update:
         parser.error("--plugin-root requires --update")
+    if args.update:
+        return update_plugin_toolkit(args.plugin_root)
     _results.clear()
     print("=" * 60)
     print("  NeqSim Doctor - Environment Diagnostic")
@@ -2075,9 +1757,6 @@ def main(argv=None):
         )
     )
     print("=" * 60)
-
-    if args.update:
-        update_plugin_toolkit(args.plugin_root)
 
     if "--verbose" in argv:
         _print_verbose_diagnostics()
