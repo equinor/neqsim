@@ -33,7 +33,7 @@ public class WaterPhysicalProperties extends LiquidPhysicalProperties {
       int multicomponentDiffusionMethod) {
     super(phase, binaryDiffusionCoefficientMethod, multicomponentDiffusionMethod);
     conductivityCalc = new Conductivity(this);
-    viscosityCalc = new Water(this);
+    viscosityCalc = new Water(this, true);
     diffusivityCalc = new SiddiqiLucasMethod(this);
     densityCalc = new Density(this);
     if (phase instanceof neqsim.thermo.phase.PhaseWaterIAPWS) {
