@@ -114,6 +114,7 @@ class CpaAqueousViscosityTest {
     Water saltWater = new Water(properties);
     Viscosity general = new Viscosity(properties);
 
+    phase.setMoleFractions(new double[] {0.98, 0.01, 0.01});
     double balanced = saltWater.calcViscosity();
     assertEquals(0.0008981, balanced, 0.000005);
     phase.setMoleFractions(new double[] {0.97, 0.02, 0.01});
