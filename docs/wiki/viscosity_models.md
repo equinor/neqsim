@@ -139,7 +139,7 @@ Viscosity correlation for aqueous salt solutions using the Laliberté (2007) mod
     *   NaBr (sodium bromide)
     *   CaCl2 (calcium chloride)
     *   KBr (potassium bromide)
-*   **Reference**: G. Laliberté, Ind. Eng. Chem. Res., 2007, 46, 8865-8872.
+*   **Reference**: M. Laliberté, *J. Chem. Eng. Data* 52 (2007), 321–335. [Article](https://doi.org/10.1021/je0604075), [correction](https://doi.org/10.1021/je700232s).
 
 The supported NaCl route also recognizes `Na+` and `Cl-` as a 1:1 molar
 electrolyte pair and applies the NaCl correlation to their combined mass
@@ -154,11 +154,20 @@ nonfinite/nonpositive correlation result selects the general liquid-mixture
 calculation. Other listed salt correlations remain available through explicit
 `Salt Water` selection; this change does not qualify their validity ranges.
 
+Pressure enters this mixture rule through the pure-water term. At 25 °C and 6 mol NaCl
+per kg water, the implementation gives 1.747 mPa·s at 1 bar and 1.742 mPa·s at 350 bar.
+The corresponding values in Kestin et al. are 1.738 and 1.775 mPa·s. Applications that
+depend on the pressure response of concentrated brine require a pressure-qualified model.
+[Kestin, Khalifa and Correia, table 13](https://srd.nist.gov/JPCRD/jpcrd176.pdf).
+
 ### 14. Polynomial Liquid Viscosity
 General liquid viscosity calculation using the Grunberg-Nissan mixing rule with pure-component correlations.
 
 *   **Keyword**: `"polynom"`
 *   **Best for**: Liquid mixtures where component viscosity parameters are available in database.
+
+The component database guide lists fit temperature ranges, reference pressures and verification
+points for the [pure-liquid viscosity fits](../thermo/component_database_guide.md#pure-liquid-viscosity-fits).
 
 ## Usage in NeqSim
 

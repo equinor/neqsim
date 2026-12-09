@@ -344,7 +344,7 @@ the neutral-component synchronization.
 | `DIPOLEMOMENT` | Dipole moment | Debye | Polar corrections |
 | `VISCFACT` | Viscosity correction factor | - | Corresponding states |
 | `LIQVISCMODEL` | Liquid viscosity model type | - | Model selection (1-4) |
-| `LIQVISC1-4` | Liquid viscosity parameters | - | Andrade equation: $\ln(\eta) = A + B/T + C\ln(T) + DT$ |
+| `LIQVISC1-4` | Liquid viscosity parameters | - | Model 2 uses $A+B/T$ and model 3 uses $A+B/T+CT+DT^2$ for the natural log of viscosity in mPa·s, with $T$ in kelvin |
 | `LIQUIDCONDUCTIVITY1-3` | Liquid thermal conductivity | - | $k = A + BT + CT^2$ |
 | `PARACHOR` | Parachor | - | Surface tension: $\sigma^{1/4} = P[\rho_L - \rho_V]$ |
 | `PARACHOR_CPA` | Parachor for CPA model | - | CPA surface tension |
@@ -1034,6 +1034,59 @@ For aqueous brine, the default aqueous-property family selects the Laliberté co
 only for NaCl, including a stoichiometrically balanced `Na+`/`Cl-` pair. Other active
 solutes retain the general liquid-mixture calculation. This does not qualify isolated
 ions, other salt correlations, or other dissociated electrolyte mixtures.
+
+### Pure-liquid viscosity fits
+
+The general liquid viscosity method reads the following fits from `COMP.csv`. Selecting
+the extended database also loads these standard values for matching neutral component
+names. The source CSV for the extended database can therefore differ from the active table.
+
+| Component | Model | Fitted T (K) | Fit basis | Maximum deviation at verification points |
+|---|---|---|---|---:|
+| acetone | 2 | 273.15–323.15 | Saturated liquid, VDI PPDS9 | 0.88% |
+| ethanol, ethanolPVTsim | 3 | 220–340 | 1 bar, Sotiriadou et al. | 1.40% |
+| 1-propanol | 3 | 273.15–363.15 | Saturated liquid, VDI PPDS9 | 0.15% |
+| i-propanol | 2 | 293.15–333.15 | 1 bar, Moreau et al. | 0.03% |
+| ammonia | 3 | 200–360 | Saturated liquid, Monogenidou et al. | 0.94% |
+| H2O2 | 2 | 273.15–293.15 | Anhydrous liquid, atmospheric pressure | 1.42% |
+
+The deviations summarize the selected checks below. They are not uncertainty estimates
+over the entire range. The database also uses the existing methanol coefficients for
+`methanolPVTsim` (same CAS 67-56-1). It gives 0.5443 mPa·s at 298.15 K and atmospheric
+pressure, compared with 0.549 mPa·s measured in [Table 1](https://doi.org/10.1007/s10765-011-1100-1).
+The pure-liquid fits do not establish mixture interaction parameters or the accuracy
+of pressure extrapolation. For example, the ammonia fit gives about 0.129 mPa·s at
+300 K and 100 bar, compared with 0.13288 mPa·s in the reference.
+
+To reproduce the coefficients, regress the natural log of the reference viscosity
+in mPa·s divided by NeqSim's pressure factor, `(1 + getViscosityPressureCorrection(i)) / 2`,
+at each reference temperature and absolute pressure. Use equal weights. Model 2 fits
+the intercept and inverse-temperature term. For model 3 include the linear temperature
+term, and include the quadratic term only for ammonia.
+
+- For acetone and 1-propanol, evaluate saturated-liquid PPDS9 at 5 K intervals across
+  the indicated range, including both ends. Evaluate pressure at the same temperatures
+  with Perry's table 2-8 vapor-pressure correlation. Verification used atmospheric
+  acetone at 298.15 K and 1-propanol at 293.15, 298.15 and 308.15 K at 98 kPa.
+  [VDI Heat Atlas, 2nd ed.](https://doi.org/10.1007/978-3-540-77877-6),
+  [coefficient tables](https://github.com/CalebBell/chemicals/tree/master/chemicals),
+  [acetone measurements](https://doi.org/10.1021/je050010l),
+  [1-propanol measurements](https://doi.org/10.1021/acs.jced.5c00274).
+- For ethanol, use the 0.1 MPa column of table 7 at 220, 260, 300 and 340 K. Check
+  the unused 240, 280 and 320 K entries and the separate measurements at 288.15 and
+  298.15 K. [Reference correlation](https://doi.org/10.1007/s10765-022-03149-z),
+  [experimental checks](https://doi.org/10.1021/je050010l).
+- For i-propanol, use the three 0.1 MPa measurements in table 8 and check against
+  the separate 298.15 K measurement of 2.089 mPa·s.
+  [Moreau et al.](https://uvadoc.uva.es/handle/10324/49803),
+  [experimental check](https://doi.org/10.1016/j.molliq.2005.09.003).
+- For ammonia, use the liquid column and saturation pressures in table 6 at 200, 240,
+  280, 320 and 360 K. The four intervening temperatures are withheld points from the
+  same reference correlation. [Monogenidou et al.](https://doi.org/10.1063/1.5036724).
+- For H2O2, use the 100 wt% endpoints of Phibbs and Giguère at 0 and 20 °C, with
+  the book's 0.3% water-calibration adjustment. Check against the four Maass and
+  Hatcher measurements at 0.04, 11.90, 12.20 and 19.60 °C. Use 1.01325 bar for
+  the atmospheric pressure correction. [Schumb et al., chapter 5, table 11 and accompanying text](https://hydrogen-peroxide.us/chemical-properties/MIT-Schumb_etal-hydrogen_Peroxide_ch5_n_ch6-1954.pdf).
 
 ## Data Integrity Gates
 

@@ -29,7 +29,7 @@ import neqsim.thermo.component.ComponentInterface;
  * property selection is restricted to NaCl; the other correlations require explicit selection.
  *
  * <p>
- * References: - G. Laliberté, Ind. Eng. Chem. Res., 2007, 46, 8865–8872 (+ erratum).
+ * M. Laliberté, J. Chem. Eng. Data 52 (2007), 321–335, doi:10.1021/je0604075. Correction: doi:10.1021/je700232s.
  *
  * @author Even Solbraa
  */
