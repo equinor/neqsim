@@ -1,6 +1,7 @@
 package neqsim.process.equipment.network;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
@@ -232,6 +233,36 @@ class LiquidPressureTapTest {
       assertEquals(net.getNodePressure("mix") - 0.5 * massFlux * massFlux / oil.getDensity("kg/m3") / 1e5,
           net.getNodeStaticPressure("mix", edge), 1e-7);
     }
+  }
+
+  /**
+   * Closing the only connection of a liquid pocket must not turn its initial pressure into a gauge reading.
+   *
+   * @param guessBara initial pressure of the pocket, not a pressure boundary
+   */
+  @ParameterizedTest
+  @ValueSource(doubles = {3.0, 7.0})
+  void closedValveRejectsAnUnreferencedLiquidPocket(double guessBara) {
+    LoopedPipeNetwork net = network();
+    net.addSourceNode("header", 12.0, 0.0);
+    net.addJunctionNode("pocket");
+    net.addChoke("pocket", "header", "check", 2000.0, 100.0).setCheckValve(true);
+    net.setNodePressure("pocket", guessBara);
+
+    IllegalStateException error = assertThrows(IllegalStateException.class, net::run);
+    assertTrue(error.getMessage().contains("Undetermined pressure"));
+    assertTrue(error.getMessage().contains("pocket"));
+    assertTrue(error.getMessage().contains("check"));
+    assertFalse(net.isConverged());
+    assertThrows(IllegalStateException.class, () -> net.getNodeStaticPressure("pocket", "check"));
+
+    // A separate feed anchors the pocket while the check valve remains closed.
+    net.addSourceNode("feed", 5.0, 0.0);
+    net.addPipe("feed", "pocket", "feed line", 10.0, 0.2, 4.5e-5);
+    net.run();
+    assertTrue(net.isConverged());
+    assertEquals(0.0, net.getPipeFlowRate("check"), 0.0);
+    assertEquals(5.0, net.getNodeStaticPressure("pocket", "check"), 1.0e-6);
   }
 
   /** A standalone valve follows its oriented hydraulic head and its configuration survives JSON. */
