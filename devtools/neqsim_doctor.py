@@ -725,6 +725,33 @@ def _check_shadowed_jdk(path_major, java_home_valid, java_home):
     )
 
 
+def check_uv():
+    """Report whether uv can be used to create Python virtual environments."""
+    print("\n--- Python environment tooling ---")
+    executable = shutil.which("uv")
+    if not executable:
+        _warn("uv", "Not found on PATH (optional)")
+        return
+    try:
+        result = subprocess.run(
+            [executable, "--version"], capture_output=True, text=True, timeout=5
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        _warn("uv", f"Found at {executable}, but could not run: {exc}")
+        return
+    if result.returncode != 0:
+        detail = result.stderr.strip() or f"exit code {result.returncode}"
+        _warn("uv", f"Found at {executable}, but --version failed: {detail}")
+        return
+    version = result.stdout.strip()
+    _check(
+        "uv",
+        True,
+        f"{version or 'Available'} ({executable}); can create CLI and skill "
+        "virtual environments with uv venv",
+    )
+
+
 def check_maven():
     """Check Maven wrapper is available."""
     print("\n--- Maven ---")
@@ -1788,6 +1815,7 @@ def main(argv=None):
         _print_verbose_diagnostics()
 
     java_major = check_java()
+    check_uv()
     if TOOLKIT_MODE:
         # Build tooling is irrelevant here; what matters is that the packaged
         # engine, the MCP launcher, the CLI and the task/document folders work.
