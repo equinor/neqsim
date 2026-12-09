@@ -6,6 +6,7 @@ import java.util.Map;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.physicalproperties.system.PhysicalProperties;
+import neqsim.thermo.component.ComponentInterface;
 
 /**
  * Salt-water viscosity using Laliberté (2007) with erratum coefficients.
@@ -24,16 +25,18 @@ import neqsim.physicalproperties.system.PhysicalProperties;
  *
  * <p>
  * Supported salts (coefficients ν1–ν6): NaCl, KCl, KCOOH (potassium formate), NaBr, CaCl2, KBr. If a salt is not
- * recognized, NaCl coefficients are used, as suggested in the supplementary info to the paper.
+ * recognized, NaCl coefficients are used, as suggested in the supplementary info to the paper. Automatic aqueous
+ * property selection is restricted to NaCl; the other correlations require explicit selection.
  *
  * <p>
- * References: - G. Laliberté, Ind. Eng. Chem. Res., 2007, 46, 8865–8872 (+ erratum).
+ * M. Laliberté, J. Chem. Eng. Data 52 (2007), 321–335, doi:10.1021/je0604075. Correction: doi:10.1021/je700232s.
  *
  * @author Even Solbraa
  */
 public class Water extends Viscosity {
   private static final long serialVersionUID = 1000;
   static Logger logger = LogManager.getLogger(Water.class);
+  private final boolean automaticNaClOnly;
 
   // ν1..ν6 for each supported salt (erratum values), order: {v1,v2,v3,v4,v5,v6}
   private static final Map<String, double[]> LALIBERTE_COEFFS = new HashMap<>();
@@ -62,7 +65,18 @@ public class Water extends Viscosity {
    * @param liquidPhase a {@link neqsim.physicalproperties.system.PhysicalProperties} object
    */
   public Water(PhysicalProperties liquidPhase) {
+    this(liquidPhase, false);
+  }
+
+  /**
+   * Construct a salt-water calculator with an optional restriction for automatic aqueous-property selection.
+   *
+   * @param liquidPhase physical properties of the liquid phase
+   * @param automaticNaClOnly restrict automatic selection to sodium chloride and water
+   */
+  public Water(PhysicalProperties liquidPhase, boolean automaticNaClOnly) {
     super(liquidPhase);
+    this.automaticNaClOnly = automaticNaClOnly;
   }
 
   /** {@inheritDoc} */
@@ -89,6 +103,10 @@ public class Water extends Viscosity {
       return false;
     }
 
+    if (!hasBalancedNaClIonPair()) {
+      return false;
+    }
+
     // require at least some non-water mass fraction
     double ww = liquidPhase.getPhase().getWtFrac(waterIndex);
     double ws = 1.0 - ww;
@@ -102,7 +120,19 @@ public class Water extends Viscosity {
       if (i == waterIndex) {
         continue;
       }
-      String key = canonicalSaltKey(liquidPhase.getPhase().getComponent(i).getComponentName());
+      ComponentInterface component = liquidPhase.getPhase().getComponent(i);
+      if (component.getx() <= 0.0) {
+        continue;
+      }
+      String key = canonicalSaltKey(component.getComponentName());
+      if (automaticNaClOnly && !"NACL".equals(key) && !"SODIUMCHLORIDE".equals(key)) {
+        return false;
+      }
+      // Neutral formula salts (e.g. CaCl2) are also classified as "ion" in the component database.
+      // Keep their explicitly selected correlations, but reject unrecognized or unsupported charged species.
+      if (!"NACL".equals(key) && (component.getIonicCharge() != 0.0 || (key == null && component.isIsIon()))) {
+        return false;
+      }
       if (key != null) {
         covered += liquidPhase.getPhase().getWtFrac(i);
       }
@@ -126,6 +156,37 @@ public class Water extends Viscosity {
   }
 
   /**
+   * Find a component by name, ignoring case.
+   *
+   * @param name component name
+   * @return component index, or -1 if it is absent
+   */
+  private int indexOfComponent(String name) {
+    int n = liquidPhase.getPhase().getNumberOfComponents();
+    for (int i = 0; i < n; i++) {
+      String componentName = liquidPhase.getPhase().getComponent(i).getComponentName();
+      if (componentName != null && componentName.trim().equalsIgnoreCase(name)) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  /**
+   * Check that active sodium and chloride fractions in the current aqueous phase are stoichiometric.
+   *
+   * @return true if neither ion is active or both ions are present in stoichiometric amounts
+   */
+  private boolean hasBalancedNaClIonPair() {
+    int sodiumIndex = indexOfComponent("Na+");
+    int chlorideIndex = indexOfComponent("Cl-");
+    double sodiumFraction = sodiumIndex < 0 ? 0.0 : liquidPhase.getPhase().getComponent(sodiumIndex).getx();
+    double chlorideFraction = chlorideIndex < 0 ? 0.0 : liquidPhase.getPhase().getComponent(chlorideIndex).getx();
+    double scale = Math.max(sodiumFraction, chlorideFraction);
+    return scale == 0.0 || (scale > 0.0 && Math.abs(sodiumFraction - chlorideFraction) <= 1.0e-8 * scale);
+  }
+
+  /**
    * Normalize component name to a Laliberté coefficient key, or null if unknown.
    *
    * @param name the component name to normalize
@@ -135,8 +196,12 @@ public class Water extends Viscosity {
     if (name == null) {
       return null;
     }
+    String componentName = name.trim().toUpperCase(Locale.ROOT);
+    if ("NA+".equals(componentName) || "CL-".equals(componentName)) {
+      return "NACL";
+    }
     // remove whitespace, hyphens, parentheses, dots; uppercase
-    String key = name.replaceAll("[\\s\\-()\\.]", "").toUpperCase(Locale.ROOT);
+    String key = componentName.replaceAll("[\\s\\-()\\.]", "");
     if (LALIBERTE_COEFFS.containsKey(key)) {
       return key;
     }
@@ -227,6 +292,10 @@ public class Water extends Viscosity {
     }
 
     // 4) Return in Pa·s
-    return etaMix_mPaS / 1.0e3;
+    double viscosity = etaMix_mPaS / 1.0e3;
+    if (automaticNaClOnly && (!Double.isFinite(viscosity) || viscosity <= 0.0)) {
+      return super.calcViscosity();
+    }
+    return viscosity;
   }
 }

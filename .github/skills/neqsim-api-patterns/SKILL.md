@@ -1,7 +1,7 @@
 ---
 name: neqsim-api-patterns
 description: "NeqSim Java/Python API patterns for fluids, flashes, process equipment and units. USE WHEN: selecting EOS/mixing-rule selection and property retrieval, including viscosity, thermal conductivity, binary/effective diffusion, gas-oil-water interfacial tension and black-oil PVT table conversion. Follow linked references for exact model selection, initialization and tested examples."
-last_verified: "2026-12-06"
+last_verified: "2026-12-09"
 ---
 
 # NeqSim API Patterns
@@ -138,6 +138,15 @@ use the classic mixing rule with it. Workflow: `neqsim-mercury-distribution-stud
 `m = 0.37464 + 1.54226ω − 0.26992ω²`. Standard `SystemPrEos1978` uses a modified
 cubic for ω > 0.49. Use PR-LK when matching commercial simulator models that use
 this EOS label.
+
+**Aqueous salt viscosity:** default `WaterPhysicalProperties` automatically
+selects the Laliberté correlation only for NaCl, including a balanced 1:1
+`Na+`/`Cl-` pair. Other active solutes use the general liquid-mixture
+calculation. Explicit `SaltWaterPhysicalProperties` retains the legacy
+recognized-salt options; their validity ranges are not qualified here. This does not
+qualify isolated ions or other dissociated electrolyte mixtures; do not treat
+the component database's repeated `LIQVISC` tuple as measured transport data.
+See [viscosity model scope](../../../docs/wiki/viscosity_models.md#13-salt-water-laliberté).
 
 ## Fluid Creation (Required Sequence)
 
