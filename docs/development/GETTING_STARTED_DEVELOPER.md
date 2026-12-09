@@ -336,29 +336,39 @@ including SKILL.md format, requirements checklist, and private/team skills.
 
 ## Step 4: Code Style and Validation
 
-### Automatic Formatting (VS Code)
+### Formatting (VS Code)
 
-If you followed the setup in [CONTRIBUTING.md](../../CONTRIBUTING.md), code formats automatically on save.
+The checked-in VS Code workspace deliberately disables Java format-on-save because the extension's
+formatter engine can diverge from the Eclipse 4.35 engine pinned by Spotless. Organize-imports on
+save remains enabled. Apply and verify the repository formatter from the repository root:
 
-**Manual format**:
-- Right-click in editor → **Format Document**
-- Or: `Shift+Alt+F` (Windows), `Shift+Option+F` (Mac)
+```bash
+./mvnw spotless:apply
+./mvnw spotless:check
+```
+
+On Windows, use `mvnw.cmd` instead. See
+[CONTRIBUTING.md](../../CONTRIBUTING.md#visual-studio-code) for the current workspace settings.
 
 ### Before Committing
 
 Run these checks locally:
 
 ```bash
-# 1. Compile
+# 1. Apply and verify the authoritative Java formatter
+./mvnw spotless:apply
+./mvnw spotless:check
+
+# 2. Compile
 ./mvnw compile
 
-# 2. Run tests
+# 3. Run tests
 ./mvnw test
 
-# 3. Static analysis
+# 4. Static analysis
 ./mvnw checkstyle:check spotbugs:check pmd:check
 
-# 4. If you modified docs, regenerate manual
+# 5. If you modified docs, regenerate manual
 cd docs
 python generate_manual.py
 ```
