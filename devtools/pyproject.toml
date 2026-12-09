@@ -97,6 +97,13 @@ py-modules = [
 ]
 packages = [
     "examples",
+    "examples.fa_examples",
+    "examples.fa_examples.offshore_tieback",
+    "examples.fa_examples.single_flowline",
+    "examples.layout_example_specs",
+    "examples.pvt_examples",
+    "examples.surf_examples",
+    "examples.surf_examples.four_well_tieback",
     "neqsim_runner",
     "neqsim_runner.bootstrap",
     "neqsim_continuous",
