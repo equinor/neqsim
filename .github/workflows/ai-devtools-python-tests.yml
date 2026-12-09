@@ -182,6 +182,13 @@ jobs:
             devtools/tests/unisim/test_unisim_outputs.py \
             devtools/tests/unisim/test_unisim_session.py
 
+      - name: Verify continuous inference and daily report contracts
+        # Synthetic inputs, temporary task folders and mocked agent launches only.
+        run: >-
+          uv run --project devtools --locked --group test python -m pytest -q -rs
+          devtools/tests/continuous/test_neqsim_continuous_inference.py
+          devtools/tests/continuous/test_daily_report.py
+
       - name: Verify flow-assurance report and engineering input contracts
         # Separate pytest process: the report suite has optional legacy JVM tests.
         # Retain explicit skip reasons; these are not source-engine qualification.
