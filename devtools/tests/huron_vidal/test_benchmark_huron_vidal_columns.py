@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 SPEC = importlib.util.spec_from_file_location(
-    "hv_columns", Path(__file__).resolve().parents[1] / "benchmark_huron_vidal_columns.py"
+    "hv_columns", Path(__file__).resolve().parents[2] / "benchmark_huron_vidal_columns.py"
 )
 BENCHMARK = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(BENCHMARK)

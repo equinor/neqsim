@@ -133,7 +133,7 @@ parity/refinement limits remain unchanged. Invalid solver endpoints/residuals al
 fail explicitly; JSON output rejects nonfinite numbers. Reports must be written
 outside this read-only fixture, and invalid inputs cannot overwrite a prior report.
 
-`devtools/tests/test_huron_vidal_meg_methane_replay.py` covers nonfinite values in every
+`devtools/tests/huron_vidal/test_huron_vidal_meg_methane_replay.py` covers nonfinite values in every
 column, malformed schemas/rows, changed/duplicate/reordered observations, invalid
 compiler bands, solver nonfinite output, CLI failure with/without Python assertions,
 read-only inputs and valid MC/Soave control reports. Successful normal/-O reports

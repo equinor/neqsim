@@ -139,7 +139,7 @@ class MegReceiptTest(unittest.TestCase):
             ROOT / name for name in ("source.xml", "manuscript.csv", "provenance.json")
         ]
         before = [p.read_bytes() for p in paths]
-        script = Path(__file__).resolve().parents[1] / "audit_huron_vidal_meg_receipts.py"
+        script = Path(__file__).resolve().parents[2] / "audit_huron_vidal_meg_receipts.py"
         result = subprocess.run(
             [sys.executable, "-O", str(script)],
             check=True,

@@ -157,7 +157,7 @@ class HuronVidalSummaryTest(unittest.TestCase):
         self.assertEqual(result["state_rows"], 16)
 
     def test_all_published_allocation_matrices_remain_supported(self):
-        root = Path(__file__).resolve().parents[2]
+        root = Path(__file__).resolve().parents[3]
         fixture = (
             root
             / "src/test/resources/neqsim/thermo/mixingrule/hv-allocation-performance"
@@ -187,7 +187,7 @@ class HuronVidalSummaryTest(unittest.TestCase):
                 )
 
     def test_original_published_default_matrix_remains_supported(self):
-        root = Path(__file__).resolve().parents[2]
+        root = Path(__file__).resolve().parents[3]
         fixture = (
             root / "src/test/resources/neqsim/thermo/mixingrule/hv-clone-performance"
         )

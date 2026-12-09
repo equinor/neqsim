@@ -167,8 +167,8 @@ jobs:
             devtools/tests/task_workflow/test_generate_sources_md.py \
             devtools/tests/task_workflow/test_evidence_sources.py \
             devtools/tests/test_collect_electrolyte_evidence.py \
-            devtools/tests/test_summarize_huron_vidal_clone.py \
-            devtools/tests/test_benchmark_huron_vidal_columns.py \
+            devtools/tests/huron_vidal/test_summarize_huron_vidal_clone.py \
+            devtools/tests/huron_vidal/test_benchmark_huron_vidal_columns.py \
             devtools/tests/task_workflow/test_task_corpus.py \
             devtools/tests/task_workflow/test_new_task.py \
             devtools/tests/task_workflow/test_file_neqsim_issue.py \
@@ -314,7 +314,7 @@ jobs:
         run: uv run --project devtools --locked --group test python -m pytest -q devtools/tests/test_pid_quality_review.py
 
       - name: Verify HV benchmark receipt guards on the minimum supported Python
-        run: uv run --project devtools --locked --group test python -m pytest -q devtools/tests/test_benchmark_huron_vidal_columns.py
+        run: uv run --project devtools --locked --group test python -m pytest -q devtools/tests/huron_vidal/test_benchmark_huron_vidal_columns.py
 
       - name: Verify process report regressions on the minimum supported Python
         run: uv run --project devtools --locked --group test python -m pytest -q devtools/tests/process_report/test_process_report_regressions.py

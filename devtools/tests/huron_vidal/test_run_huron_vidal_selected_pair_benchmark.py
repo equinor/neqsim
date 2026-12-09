@@ -161,7 +161,7 @@ class SelectedPairArchiveTest(unittest.TestCase):
         import zipfile
 
         root = (
-            Path(__file__).resolve().parents[2]
+            Path(__file__).resolve().parents[3]
             / "src/test/resources/neqsim/thermo/mixingrule/hv-selected-pair-performance"
         )
         with zipfile.ZipFile(root / "raw.zip") as archive:
@@ -184,7 +184,7 @@ class SelectedPairArchiveTest(unittest.TestCase):
     def test_retained_profiles_and_native_endpoints(self):
         """Recompute CPU counts from complete exports and verify every recording/log/native receipt hash."""
         root = (
-            Path(__file__).resolve().parents[2]
+            Path(__file__).resolve().parents[3]
             / "src/test/resources/neqsim/thermo/mixingrule/hv-selected-pair-performance"
         )
         meta = json.loads((root / "profiles.json").read_text(encoding="utf-8"))
@@ -306,7 +306,7 @@ class SelectedPairArchiveTest(unittest.TestCase):
             (data / "execution.json").write_text(json.dumps(manifest), encoding="utf-8")
             for name, content in files.items():
                 (data / name).write_bytes(content)
-            script = str(Path(__file__).resolve().parents[1] / "audit_huron_vidal_selected_pair.py")
+            script = str(Path(__file__).resolve().parents[2] / "audit_huron_vidal_selected_pair.py")
             archive = root / "raw.zip"
             first, second = root / "first.json", root / "second.json"
             subprocess.run(
