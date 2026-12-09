@@ -557,6 +557,100 @@ $$f_1 = h_{element}(Q_i) - (P_{from} - P_{to})$$
 The Schur complement reduces the $(np + nn) \times (np + nn)$ system to
 an $nn \times nn$ system for node heads, then back-substitutes for flows.
 
+### Element slope, dead wells and shut-in wells
+
+The diagonal $D$ holds the slope $dh/dQ$ of each element. For tubing, risers and other elements with a static
+head the slope is taken from a one-sided finite difference of the element pressure loss. The static head is then
+not part of the slope. The earlier secant estimate $2h/Q$ included the static head, which made the slope one to
+two orders of magnitude too large for a well tubing and unbounded at zero flow. Networks with wells then needed
+several hundred iterations, and an element could not pass through zero flow.
+
+Three consequences for a gathering network:
+
+- **A well below its lift limit converges with a negative inflow rate.** The inflow relations are symmetric, so a
+  reservoir pressure below the flowing bottomhole pressure gives cross-flow into that reservoir. Read a negative
+  rate on a `WELL_IPR` element as a well that cannot lift against the network back pressure.
+- **A fully closed choke shuts the well in.** `setChokeOpening(0.0)` removes the choke from the Newton system in
+  the same way as zero availability. The status is `CLOSED`, the well rate is zero, the bottomhole node sits at
+  reservoir pressure and the wellhead node at the shut-in wellhead pressure. The rest of the network converges.
+- **Hardy Cross and the sequential solver reject well networks.** They only distribute prescribed rates through
+  passive pipes. With a `WELL_IPR`, `TUBING` or `CHOKE` element, or with a fixed-pressure sink, `run()` throws an
+  `IllegalStateException` that names `SolverType.NEWTON_RAPHSON`. `HARDY_CROSS` is still the default solver type,
+  so select Newton-Raphson explicitly.
+
+Set the tolerance to what the element models can resolve. The default is $10^{-6}$ Pa. Multiphase correlations
+level out near 10–100 Pa, so use `setTolerance(100.0)` with Beggs-Brill pipes or lift correlations and check
+`isConverged()` after every run. `run()` logs a failed convergence; it does not throw.
+
+### Temperature from reservoir to host
+
+By default the network is isothermal: multiphase elements use each node's own temperature, 15 °C unless set, and
+a source temperature is not carried downstream. `setThermalHydraulicsEnabled(true)` alone adds heat transfer along
+the pipes but still starts every edge from its upstream node temperature. For a well-to-host temperature profile:
+
+```java
+network.setCompositionalHydraulicsEnabled(true);
+network.setThermalHydraulicsEnabled(true);
+SystemInterface reservoirFluid = fluid.clone();
+reservoirFluid.setTemperature(353.15);
+network.setNodeFluid("W1_res", reservoirFluid);   // one per source node
+```
+
+The node mixing pass starts from the fluids assigned to the source nodes. Read solved node temperatures from
+`getNodeFluid(name).getTemperature()`; `NetworkNode.getTemperature()` keeps the input value. The coupled solve is
+much slower than the isothermal one.
+
+Known limitation: a `BEGGS_BRILL` pipe whose upstream node is a junction starts from that junction's input
+temperature (15 °C by default) and not from the mixed junction temperature. Until that is corrected, use
+`DARCY_WEISBACH` pipes downstream of junctions for a temperature profile, or set the junction temperature.
+
+### JSON entry point
+
+`WellNetworkJsonSolver.solve(String)` builds and solves a network from one JSON definition and returns JSON. It
+uses the builder methods on this page and Newton-Raphson. An MCP client can call it through the generic capability
+tool: `runCapability` with `action: "invoke"`, `className:
+"neqsim.process.equipment.network.WellNetworkJsonSolver"`, `methodName: "solve"` and the definition as the single
+argument. That tool stops a calculation after 5 seconds and accepts a definition of up to 16 384 characters, so use
+the simplified tubing model and `DARCY_WEISBACH` pipes there and run correlation models from Java or Python.
+
+```json
+{
+  "fluid": {"model": "SRK", "temperature_C": 80.0, "pressure_bara": 250.0,
+            "components": {"methane": 0.45, "propane": 0.10, "n-heptane": 0.20, "nC10": 0.25}},
+  "settings": {"tolerance_Pa": 100.0, "maxIterations": 100, "thermal": false},
+  "nodes": [
+    {"name": "W1_res", "type": "source", "pressure_bara": 260.0, "temperature_C": 80.0, "elevation_m": -2850.0},
+    {"name": "W1_bh", "type": "junction", "elevation_m": -2850.0},
+    {"name": "W1_wh", "type": "junction", "elevation_m": -350.0},
+    {"name": "template", "type": "junction", "elevation_m": -350.0},
+    {"name": "host", "type": "sink", "pressure_bara": 30.0, "elevation_m": 25.0}],
+  "elements": [
+    {"name": "W1_ipr", "type": "wellIPR", "from": "W1_res", "to": "W1_bh", "productivityIndex_kg_s_bar": 1.2},
+    {"name": "W1_tubing", "type": "tubing", "from": "W1_bh", "to": "W1_wh", "length_m": 2800.0,
+     "diameter_m": 0.124, "inclination_deg": 63.0, "model": "HAGEDORN_BROWN"},
+    {"name": "W1_choke", "type": "choke", "from": "W1_wh", "to": "template", "kv": 120.0, "opening_percent": 100.0},
+    {"name": "flowline", "type": "pipe", "from": "template", "to": "host", "length_m": 8000.0,
+     "diameter_m": 0.2032, "hydraulicModel": "BEGGS_BRILL"}]
+}
+```
+
+| Field | Meaning |
+|-------|---------|
+| node `type` | `source` (fixed pressure), `junction`, or `sink` with `pressure_bara` (fixed pressure) or `rate_kg_hr` |
+| node `fluid` | name of an entry under top-level `fluids`; turns on composition mixing |
+| `wellIPR` | `productivityIndex_kg_s_bar` for liquid inflow, `productivityIndex_kg_s_bar2` for gas |
+| `tubing` `model` | `SIMPLIFIED`, `BEGGS_BRILL`, `HAGEDORN_BROWN`, `GRAY`, `MUKHERJEE_BRILL` |
+| `pipe` `hydraulicModel` | `BEGGS_BRILL` (default), `DARCY_WEISBACH`, `TWO_FLUID` |
+| pipe thermal fields | `heatTransferCoefficient_W_m2K`, `ambientTemperature_C`, `wallThickness_m` |
+| `settings.thermal` | carries source temperature downstream and applies pipe heat transfer |
+
+The result has `status` (`success`, `not_converged` or `error`), `iterations`, `maxResidual_Pa`,
+`massBalanceError`, a pressure and temperature per node, and rate, pressure drop and model status per element. A
+well reports `FLOWING`, `NO_FLOW` or `CROSS_FLOW`. A `not_converged` result holds the last iterate and is not an
+operating point. `toJson()` and `fromJson()` on `LoopedPipeNetwork` now also carry the inflow parameters and the
+tubing inclination, model and segment count, so a replayed well network gives the same solution. A VFP lift table
+is runtime data and must be bound again with `addTubingVfp`.
+
 ### Adaptive Relaxation
 
 The solver uses adaptive under-relaxation for stability:

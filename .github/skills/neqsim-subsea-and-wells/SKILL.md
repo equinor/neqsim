@@ -1,7 +1,7 @@
 ---
 name: neqsim-subsea-and-wells
 description: "Subsea systems, DNV-RP-F109 on-bottom stability, DNV-RP-F105 free span, DNV-RP-F101 corroded pipe, well design, SURF cost and tieback analysis with NeqSim. USE WHEN: designing subsea fields, screening pipeline/cable/umbilical stability or metal loss, sizing flowlines and umbilicals, estimating well cost, casing design, comparing tiebacks, or configuring trees, manifolds, boosters and risers."
-last_verified: "2026-12-04"
+last_verified: "2026-12-09"
 ---
 
 # NeqSim Subsea & Wells Skill
@@ -26,6 +26,15 @@ Keep mechanical/design equipment as geometry and cost owners; use the existing
 LoopedPipeNetwork for detailed steady hydraulics and TwoFluidPipeNetwork for its
 bounded storage-node transient scope. Architecture builders and PLEM/template
 labels alone do not establish pressure-flow or conservation qualification.
+
+For the pressure balance of wells through templates, flowlines and risers to a host, including dead and shut-in
+wells, the reservoir-to-host temperature profile and the JSON entry point `WellNetworkJsonSolver.solve`, see the
+"Well networks" section of that skill.
+
+`LineDesign.designCode(...)` selects a legacy screening code and accepts the constant or its written form
+(`"DNV-OS-F101"`, `"ASME B31.8"`). `"DNV-ST-F101"` is rejected with a message: attach the current limit states with
+`dnvStF101Input(...)`. A mechanical design, its cost estimate and its design standards can now be hashed and
+printed; `hashCode()` used to recurse without end.
 
 ## Subsea Development Architecture
 

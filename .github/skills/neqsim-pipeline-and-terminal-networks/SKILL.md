@@ -54,6 +54,34 @@ network back-pressure, then `new GasLiftPerformanceCurve(lift, oil)` for
 stand-alone `PipeHagedornBrown` within 0.5 bar; linear VFP table reproduced to 0.05 bar,
 2026-11-23). It is not benchmarked against GAP/PROSPER field cases.
 
+## Well networks: solver rules and the JSON entry point
+
+- Always `setSolverType(SolverType.NEWTON_RAPHSON)` for a network with `WELL_IPR`, `TUBING` or `CHOKE` elements or
+  a fixed-pressure sink. `HARDY_CROSS` is still the default and now throws an `IllegalStateException` for these;
+  before it returned a NaN flash or a "converged" result that broke mass balance.
+- Use `setTolerance(100.0)` with Beggs-Brill pipes or lift correlations. The default 1e-6 Pa cannot be reached by
+  those models. Check `isConverged()` after every run; `run()` only logs a failed convergence.
+- A negative rate on a `WELL_IPR` element is cross-flow into a reservoir that cannot lift against the back
+  pressure. It is a converged state, not a failure. Report it and shut the well in with `setChokeOpening(0.0)`:
+  the choke status becomes `CLOSED`, the well rate is zero and the rest of the network still converges.
+- Temperature from reservoir to host needs `setCompositionalHydraulicsEnabled(true)`,
+  `setThermalHydraulicsEnabled(true)` and `setNodeFluid(source, fluidAtReservoirTemperature)` on every source.
+  Thermal mode alone starts each edge from its upstream node's own temperature (15 C by default). Read solved
+  temperatures from `getNodeFluid(name)`. Expect the coupled solve to take minutes with correlation models. A
+  `BEGGS_BRILL` pipe fed from a junction still restarts from the junction input temperature (15 C); use
+  `DARCY_WEISBACH` pipes after junctions for a temperature profile until that is corrected.
+- Report the hydraulic model with every rate. On one 8 inch, 6 km wellstream line Beggs-Brill gave 46.5 bar and the
+  two-fluid model 26.2 bar; Darcy-Weisbach with the template density gave a 19 % higher field rate than Beggs-Brill.
+- `WellNetworkJsonSolver.solve(json)` builds and solves a network from one JSON definition (fluid, nodes,
+  elements with `wellIPR`, `tubing`, `choke`, `pipe`) and returns status, node pressures and temperatures, element
+  rates and well states (`FLOWING`, `NO_FLOW`, `CROSS_FLOW`). Through MCP call it with `runCapability`
+  `action: "invoke"`; that route has a 5 s limit, so keep to `SIMPLIFIED` tubing and `DARCY_WEISBACH` pipes there.
+  The schema is in `docs/process/equipment/production_well_networks.md`.
+- `toJson()`/`fromJson()` now keep inflow parameters and tubing inclination/model. A VFP table must be bound again.
+
+Evidence: `WellNetworkSolverRobustnessTest`, `WellNetworkJsonSolverTest` (synthetic two-well template, 2026-12-09).
+These are solver and contract checks, not field qualification.
+
 ## Well/SURF hydraulic fidelity
 
 For campaign #4228, extend the detailed `neqsim.process.equipment.network.LoopedPipeNetwork`
@@ -367,6 +395,7 @@ For transient gas, follow `TransientGasNetworkTest`: define nodes and pipe cells
 - The node helpers take bara, while `NetworkNode.setPressure` is an internal SI-Pa value. Pipe dimensions are m; network pipe rates are internally kg/s. Do not mix helper and internal-node units.
 - A fixed-pressure sink asks the solver to find deliverable flow. A rate sink has a prescribed demand. Do not specify both interpretations for one delivery point.
 - An IEC valve choke model requires `SolverType.NEWTON_RAPHSON`; the source throws an explicit `IllegalStateException` otherwise.
+- Well elements (`WELL_IPR`, `TUBING`, `CHOKE`) and fixed-pressure sinks also require `SolverType.NEWTON_RAPHSON`; the other solvers throw.
 - Transient gas/composition schedules use seconds and kg/s. Reverse flow and phase appearance are rejected in the prescribed-flow composition solver; the gas transient solver also rejects infeasible source pressure and edge capacity.
 - Quality profiles cannot calculate a measured property such as assay sulfur without supplying the measured attribute. Explicitly report `NOT_CALCULABLE` rather than treating it as a pass.
 - Oil terminal assays must use the same `commonSlateId` before blending; segregated tanks do not silently mix parcels to satisfy a cargo.
