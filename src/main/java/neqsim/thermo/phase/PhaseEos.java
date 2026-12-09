@@ -24,6 +24,8 @@ import neqsim.util.ExcludeFromJacocoGeneratedReport;
 public abstract class PhaseEos extends Phase implements PhaseEosInterface {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
+  /** Relative roundoff allowance for discriminant and residual checks in the cubic solver. */
+  private static final double CUBIC_ROUNDOFF = 8.0 * Math.ulp(1.0);
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(PhaseEos.class);
 
@@ -379,7 +381,20 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
   }
 
   /**
-   * Solve z^3 + c2*z^2 + c1*z + c0 = 0 using Cardano's largest root and stable quadratic deflation.
+   * Solves {@code z^3 + c2*z^2 + c1*z + c0 = 0} for real roots.
+   *
+   * <p>
+   * Computes the first root using Cardano's real cube-root formula or, when the square-root radicand is negative,
+   * Viète's trigonometric formula for the largest real root. A clearly positive radicand identifies a sole real root,
+   * which is checked against the unshifted polynomial before returning. See R. W. D. Nickalls,
+   * <a href="https://www.nickalls.org/dick/papers/maths/cubic1993.pdf">A new approach to solving the cubic: Cardan's
+   * solution revealed</a> (1993), sections 2.1, 2.2 and 2.4.
+   *
+   * <p>
+   * When additional real roots are possible, forms the remaining quadratic by backward deflation and recovers its real
+   * roots using the sign-selected quadratic formula and the root product. See W. Kahan,
+   * <a href="https://people.eecs.berkeley.edu/~wkahan/Math128/Cubic.pdf#page=6">To Solve a Real Cubic Equation</a>
+   * (1986), p. 6, sections 3 and 4 (procedure QDRTC).
    *
    * @param c2 coefficient for z^2
    * @param c1 coefficient for z
@@ -387,35 +402,33 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
    * @return array containing real roots (non-real roots returned as NaN)
    */
   private double[] solveCubic(double c2, double c1, double c0) {
-    double a = 1.0;
-    double b = c2;
-    double c = c1;
-    double d = c0;
+    // Convert to the depressed cubic t^3 + pt + q = 0.
+    double p = (3.0 * c1 - c2 * c2) / 3.0;
+    double q = (2.0 * c2 * c2 * c2 - 9.0 * c2 * c1 + 27.0 * c0) / 27.0;
+    double qSquaredTerm = q * q / 4.0;
+    double pCubedTerm = p * p * p / 27.0;
+    double disc = qSquaredTerm + pCubedTerm;
+    double[] roots = {Double.NaN, Double.NaN, Double.NaN};
 
-    // Convert to depressed cubic t^3 + pt + q = 0
-    double p = (3.0 * a * c - b * b) / (3.0 * a * a);
-    double q = (2.0 * b * b * b - 9.0 * a * b * c + 27.0 * a * a * d) / (27.0 * a * a * a);
-    double disc = q * q / 4.0 + p * p * p / 27.0;
-    double[] roots = new double[3];
-
-    if (disc >= 0) {
+    if (disc >= 0.0) {
       double sqrtDisc = Math.sqrt(disc);
       double u = Math.cbrt(-q / 2.0 + sqrtDisc);
       double v = Math.cbrt(-q / 2.0 - sqrtDisc);
-      roots[0] = u + v - b / (3.0 * a);
-      roots[1] = Double.NaN;
-      roots[2] = Double.NaN;
+      roots[0] = u + v - c2 / 3.0;
+      // A slightly positive radicand can be roundoff at a repeated root. Leave deflation available there.
+      if (disc > CUBIC_ROUNDOFF * Math.max(qSquaredTerm, Math.abs(pCubedTerm))) {
+        roots[0] = refineSingleCubicRoot(c2, c1, c0, roots[0]);
+        return roots;
+      }
     } else {
-      double r = Math.sqrt(-p * p * p / 27.0);
+      double r = Math.sqrt(-pCubedTerm);
       double acosArg = -q / (2.0 * r);
       // Clamp to [-1, 1] to guard against floating-point overshoot near disc=0
       acosArg = Math.max(-1.0, Math.min(1.0, acosArg));
       double phi = Math.acos(acosArg);
       double m = 2.0 * Math.cbrt(r);
-      roots[0] = m * Math.cos(phi / 3.0) - b / (3.0 * a);
+      roots[0] = m * Math.cos(phi / 3.0) - c2 / 3.0;
       // For phi in [0, pi], cos(phi/3) gives the largest root; recover the other two by deflation below.
-      roots[1] = Double.NaN;
-      roots[2] = Double.NaN;
     }
 
     // At low pressure, subtracting b/(3a) from the trigonometric roots loses the small liquid roots.
@@ -425,9 +438,6 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
       double product = -c0 / largest;
       double linear = (product - c1) / largest;
       double quadraticDiscriminant = linear * linear - 4.0 * product;
-      roots[0] = largest;
-      roots[1] = Double.NaN;
-      roots[2] = Double.NaN;
       if (quadraticDiscriminant >= 0.0) {
         double quadraticRoot = -0.5 * (linear + Math.copySign(Math.sqrt(quadraticDiscriminant), linear));
         if (quadraticRoot != 0.0) {
@@ -437,6 +447,50 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
       }
     }
     return roots;
+  }
+
+  /**
+   * Refines a sole real root without the cancellation introduced by shifting the cubic.
+   *
+   * @param c2 quadratic coefficient of the monic cubic
+   * @param c1 linear coefficient of the monic cubic
+   * @param c0 constant coefficient of the monic cubic
+   * @param root first estimate from Cardano's formula
+   * @return the linear approximation or the best root estimate found by Newton refinement
+   */
+  private static double refineSingleCubicRoot(double c2, double c1, double c0, double root) {
+    if (c0 == 0.0) {
+      return 0.0;
+    }
+
+    // Kahan, sections 8 and 9: use -c0/c1 when the higher-order terms are negligible.
+    double linearRoot = -c0 / c1;
+    double absLinearRoot = Math.abs(linearRoot);
+    double nonlinearRatio = (Math.abs(c2) + absLinearRoot) * absLinearRoot / Math.abs(c1);
+    if (nonlinearRatio <= CUBIC_ROUNDOFF) {
+      return linearRoot;
+    }
+
+    double residual = ((root + c2) * root + c1) * root + c0;
+    for (int i = 0; i < 8; i++) {
+      double absRoot = Math.abs(root);
+      double scale = ((absRoot + Math.abs(c2)) * absRoot + Math.abs(c1)) * absRoot + Math.abs(c0);
+      if (!Double.isFinite(scale) || Math.abs(residual) <= CUBIC_ROUNDOFF * scale) {
+        break;
+      }
+      double derivative = (3.0 * root + 2.0 * c2) * root + c1;
+      if (!Double.isFinite(derivative) || derivative == 0.0) {
+        break;
+      }
+      double next = root - residual / derivative;
+      double nextResidual = ((next + c2) * next + c1) * next + c0;
+      if (!(Math.abs(nextResidual) < Math.abs(residual))) {
+        break;
+      }
+      root = next;
+      residual = nextResidual;
+    }
+    return root;
   }
 
   /** {@inheritDoc} */
