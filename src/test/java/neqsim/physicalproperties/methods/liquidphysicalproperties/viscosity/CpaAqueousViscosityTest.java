@@ -150,4 +150,33 @@ class CpaAqueousViscosityTest {
     assertTrue(Double.isFinite(fallback) && fallback > 0.0);
     assertEquals(fallback, automatic.calcViscosity(), 1.0e-12);
   }
+
+  /** Unsupported ionic species must not enter the NaCl correlation even at trace concentration. */
+  @Test
+  void tracePotassiumBromideIonsUseGeneralMixtureFallback() {
+    SystemInterface brine = new SystemPrEos(300.0, 5.0);
+    brine.addComponent("water", 0.9799);
+    brine.addComponent("Na+", 0.01);
+    brine.addComponent("Cl-", 0.01);
+    brine.addComponent("K+", 0.00005);
+    brine.addComponent("Br-", 0.00005);
+    brine.setMixingRule(2);
+    new ThermodynamicOperations(brine).TPflash();
+    brine.initProperties();
+    PhaseInterface phase = brine.getPhase("aqueous");
+    PhysicalProperties properties = phase.getPhysicalProperties();
+    Water automatic = new Water(properties, true);
+    Water explicit = new Water(properties);
+    Viscosity general = new Viscosity(properties);
+
+    phase.setMoleFractions(new double[] {0.9799, 0.01, 0.01, 0.00005, 0.00005});
+    double fallback = general.calcViscosity();
+    assertTrue(Double.isFinite(fallback) && fallback > 0.0);
+    assertEquals(fallback, automatic.calcViscosity(), 1.0e-12);
+    assertEquals(fallback, explicit.calcViscosity(), 1.0e-12);
+
+    phase.setMoleFractions(new double[] {0.98, 0.01, 0.01, 0.0, 0.0});
+    assertEquals(0.0008981, automatic.calcViscosity(), 0.000005);
+    assertEquals(explicit.calcViscosity(), automatic.calcViscosity(), 1.0e-12);
+  }
 }
