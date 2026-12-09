@@ -210,8 +210,19 @@ public class ComponentDatabaseIntegrityTest {
    * @throws IOException if the database cannot be read
    */
   private static List<Map<String, String>> readDatabase() throws IOException {
-    List<String> lines = readLines(DATABASE_RESOURCE);
-    Assertions.assertFalse(lines.isEmpty(), DATABASE_RESOURCE + " is empty");
+    return readDatabase(DATABASE_RESOURCE);
+  }
+
+  /**
+   * Read a component database resource into one map per row.
+   *
+   * @param resource the classpath resource path
+   * @return the rows in file order, each keyed by column name
+   * @throws IOException if the database cannot be read
+   */
+  private static List<Map<String, String>> readDatabase(String resource) throws IOException {
+    List<String> lines = readLines(resource);
+    Assertions.assertFalse(lines.isEmpty(), resource + " is empty");
     List<String> header = splitCsvLine(lines.get(0));
     List<Map<String, String>> rows = new ArrayList<Map<String, String>>();
     for (int i = 1; i < lines.size(); i++) {
@@ -554,6 +565,26 @@ public class ComponentDatabaseIntegrityTest {
     if (!stale.isEmpty()) {
       Assertions.fail(describe(BASELINE_RESOURCE + " accepts inconsistencies that no longer exist", stale)
           + "\n\nRemove these lines from the baseline.");
+    }
+  }
+
+  /**
+   * Ensure the duplicated legacy viscosity tuple is not presented as component data.
+   *
+   * @throws IOException if the database cannot be read
+   */
+  @Test
+  public void duplicatedLiquidViscosityTupleIsNotUsed() throws IOException {
+    String[] resources = {DATABASE_RESOURCE, "data/COMP_EXT.csv"};
+    for (String resource : resources) {
+      for (Map<String, String> row : readDatabase(resource)) {
+        if ("3".equals(text(row, "LIQVISCMODEL")) && "-39.35".equals(text(row, "LIQVISC1"))
+            && "4826.0".equals(text(row, "LIQVISC2")) && "0.1091".equals(text(row, "LIQVISC3"))
+            && Math.abs(numeric(row, "LIQVISC4") + 0.000113) < 1.0e-12) {
+          Assertions
+              .fail("Unqualified shared liquid-viscosity tuple remains in " + resource + " on " + text(row, "NAME"));
+        }
+      }
     }
   }
 }

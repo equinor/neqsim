@@ -141,6 +141,16 @@ Viscosity correlation for aqueous salt solutions using the Laliberté (2007) mod
     *   KBr (potassium bromide)
 *   **Reference**: G. Laliberté, Ind. Eng. Chem. Res., 2007, 46, 8865-8872.
 
+The supported NaCl route also recognizes `Na+` and `Cl-` as a 1:1 molar
+electrolyte pair and applies the NaCl correlation to their combined mass
+fraction. It does not interpret isolated or unbalanced ions as salt, nor does
+this qualify other dissociated electrolyte mixtures. Those require
+component- and mixture-specific transport data; the repeated legacy
+`LIQVISC` tuple in the component database is not a measured ion property.
+The default and `WATER` aqueous physical-property families use this salt-aware
+calculator for recognized salts and retain the general liquid-mixture
+calculation for unsupported compositions.
+
 ### 14. Polynomial Liquid Viscosity
 General liquid viscosity calculation using the Grunberg-Nissan mixing rule with pure-component correlations.
 

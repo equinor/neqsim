@@ -89,6 +89,10 @@ public class Water extends Viscosity {
       return false;
     }
 
+    if ((indexOfComponent("Na+") >= 0 || indexOfComponent("Cl-") >= 0) && !hasBalancedNaClIonPair()) {
+      return false;
+    }
+
     // require at least some non-water mass fraction
     double ww = liquidPhase.getPhase().getWtFrac(waterIndex);
     double ws = 1.0 - ww;
@@ -126,6 +130,41 @@ public class Water extends Viscosity {
   }
 
   /**
+   * Find a component by name, ignoring case.
+   *
+   * @param name component name
+   * @return component index, or -1 if it is absent
+   */
+  private int indexOfComponent(String name) {
+    int n = liquidPhase.getPhase().getNumberOfComponents();
+    for (int i = 0; i < n; i++) {
+      String componentName = liquidPhase.getPhase().getComponent(i).getComponentName();
+      if (componentName != null && componentName.trim().equalsIgnoreCase(name)) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  /**
+   * Check that the aqueous phase contains sodium and chloride in a 1:1 molar ratio.
+   *
+   * @return true if both ions are present in stoichiometric amounts
+   */
+  private boolean hasBalancedNaClIonPair() {
+    int sodiumIndex = indexOfComponent("Na+");
+    int chlorideIndex = indexOfComponent("Cl-");
+    if (sodiumIndex < 0 || chlorideIndex < 0) {
+      return false;
+    }
+
+    double sodiumMoles = liquidPhase.getPhase().getComponent(sodiumIndex).getNumberOfMolesInPhase();
+    double chlorideMoles = liquidPhase.getPhase().getComponent(chlorideIndex).getNumberOfMolesInPhase();
+    double scale = Math.max(sodiumMoles, chlorideMoles);
+    return scale > 0.0 && Math.abs(sodiumMoles - chlorideMoles) <= 1.0e-8 * scale;
+  }
+
+  /**
    * Normalize component name to a Laliberté coefficient key, or null if unknown.
    *
    * @param name the component name to normalize
@@ -135,8 +174,12 @@ public class Water extends Viscosity {
     if (name == null) {
       return null;
     }
+    String componentName = name.trim().toUpperCase(Locale.ROOT);
+    if ("NA+".equals(componentName) || "CL-".equals(componentName)) {
+      return "NACL";
+    }
     // remove whitespace, hyphens, parentheses, dots; uppercase
-    String key = name.replaceAll("[\\s\\-()\\.]", "").toUpperCase(Locale.ROOT);
+    String key = componentName.replaceAll("[\\s\\-()\\.]", "");
     if (LALIBERTE_COEFFS.containsKey(key)) {
       return key;
     }

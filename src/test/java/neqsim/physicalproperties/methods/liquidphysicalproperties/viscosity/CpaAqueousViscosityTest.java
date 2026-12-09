@@ -3,6 +3,7 @@ package neqsim.physicalproperties.methods.liquidphysicalproperties.viscosity;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
@@ -79,5 +80,19 @@ class CpaAqueousViscosityTest {
   @Test
   void pureMethanolMatchesReference() {
     assertEquals(0.5867, aqueousViscosity(20.0, 5.0, "methanol", 1.0, 32.042), 0.5867 * 0.03);
+  }
+
+  /** Dissociated sodium chloride must use the Laliberté brine correlation, not per-ion placeholders. */
+  @Test
+  void sodiumChlorideIonBrineMatchesLaliberte() {
+    SystemInterface brine = new SystemPrEos(300.0, 5.0);
+    brine.addComponent("water", 0.98);
+    brine.addComponent("Na+", 0.01);
+    brine.addComponent("Cl-", 0.01);
+    brine.setMixingRule(2);
+    new ThermodynamicOperations(brine).TPflash();
+    brine.initProperties();
+
+    assertEquals(0.8981, brine.getPhase("aqueous").getViscosity("cP"), 0.005);
   }
 }

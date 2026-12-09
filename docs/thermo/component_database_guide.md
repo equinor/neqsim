@@ -1027,7 +1027,12 @@ transport correlations and flash initialization. The direct substitution in #412
 caused phase-count, chemical-closure, salt-saturation and hydrate-inventory regressions.
 Migration of these model parameters remains unqualified and must include model-specific
 assessment and physical validation, rather than changing expected test results alone.
-Issue #4091 therefore remains open for the model migration and viscosity-data concerns.
+
+The repeated `LIQVISC` tuple formerly assigned to unrelated components has been removed
+from both `COMP.csv` and `COMP_EXT.csv` pending component-specific provenance or fitting.
+For aqueous brine, the default aqueous-property family uses the Laliberté correlation for
+recognized salts, including a stoichiometrically balanced `Na+`/`Cl-` pair. This does not
+qualify isolated ions or other dissociated electrolyte mixtures.
 
 ## Data Integrity Gates
 

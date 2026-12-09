@@ -9,7 +9,7 @@ package neqsim.physicalproperties.system.liquidphysicalproperties;
 import neqsim.physicalproperties.methods.liquidphysicalproperties.conductivity.Conductivity;
 import neqsim.physicalproperties.methods.liquidphysicalproperties.density.Density;
 import neqsim.physicalproperties.methods.liquidphysicalproperties.diffusivity.SiddiqiLucasMethod;
-import neqsim.physicalproperties.methods.liquidphysicalproperties.viscosity.Viscosity;
+import neqsim.physicalproperties.methods.liquidphysicalproperties.viscosity.Water;
 import neqsim.thermo.phase.PhaseInterface;
 
 /**
@@ -33,7 +33,7 @@ public class WaterPhysicalProperties extends LiquidPhysicalProperties {
       int multicomponentDiffusionMethod) {
     super(phase, binaryDiffusionCoefficientMethod, multicomponentDiffusionMethod);
     conductivityCalc = new Conductivity(this);
-    viscosityCalc = new Viscosity(this);
+    viscosityCalc = new Water(this);
     diffusivityCalc = new SiddiqiLucasMethod(this);
     densityCalc = new Density(this);
     if (phase instanceof neqsim.thermo.phase.PhaseWaterIAPWS) {
