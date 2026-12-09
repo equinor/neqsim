@@ -119,7 +119,10 @@ class CodeHealthTests(unittest.TestCase):
             health.identity(health.finding("spotbugs", "RULE", relative, "example")),
             health.identity(
                 health.finding(
-                    "spotbugs", "RULE", "src/main/java/neqsim/util/agentic/Example.java", "example"
+                    "spotbugs",
+                    "RULE",
+                    "src/main/java/neqsim/util/agentic/Example.java",
+                    "example",
                 )
             ),
         )
