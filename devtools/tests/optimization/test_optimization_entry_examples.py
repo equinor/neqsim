@@ -25,7 +25,7 @@ class OptimizationEntryExamplesTest(unittest.TestCase):
 
     def test_all_overview_python_blocks_and_headroom(self):
         document = (
-            Path(__file__).resolve().parents[2]
+            Path(__file__).resolve().parents[3]
             / "docs/process/optimization/OPTIMIZATION_OVERVIEW.md"
         )
         blocks = re.findall(
