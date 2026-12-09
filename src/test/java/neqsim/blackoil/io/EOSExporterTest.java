@@ -1,5 +1,6 @@
 package neqsim.blackoil.io;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -146,6 +147,25 @@ class EOSExporterTest {
     assertTrue(result.contains("\n  150.0000  150.0000  1.420000"),
         "PVTO should hold the saturated record Rs 150 at the 150 bara bubble point:\n" + result);
     assertTrue(result.contains("\n       200.0000  "), "The bubble-point record should carry an undersaturated branch");
+  }
+
+  /**
+   * A nearly coincident point above the bubble point must not suppress the saturated record. Points on both sides
+   * must not create duplicate pressure rows at the exported precision.
+   */
+  @Test
+  void testUserGridSnapsCoincidentPointsToBubblePoint() {
+    EclipseEOSExporter.ExportConfig exact = new EclipseEOSExporter.ExportConfig().setIncludeHeader(false)
+        .setPressureGrid(new double[] {50.0, 100.0, 150.0, 200.0});
+    String expected = EclipseEOSExporter.toString(testPVTTable, 800.0, 1.2, 1000.0, exact);
+
+    double[][] grids = {{50.0, 100.0, 150.0000001, 200.0}, {50.0, 100.0, 149.9999999, 200.0},
+        {50.0, 100.0, 149.9999999, 150.0000001, 200.0}};
+    for (double[] grid : grids) {
+      EclipseEOSExporter.ExportConfig config = new EclipseEOSExporter.ExportConfig().setIncludeHeader(false)
+          .setPressureGrid(grid);
+      assertEquals(expected, EclipseEOSExporter.toString(testPVTTable, 800.0, 1.2, 1000.0, config));
+    }
   }
 
   @Test
