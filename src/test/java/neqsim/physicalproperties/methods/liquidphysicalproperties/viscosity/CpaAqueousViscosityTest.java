@@ -124,5 +124,30 @@ class CpaAqueousViscosityTest {
     phase.setMoleFractions(new double[] {0.98, 0.01, 0.01});
     assertEquals(balanced, saltWater.calcViscosity(), 1.0e-12);
   }
-}
 
+  /** Automatic NaCl routing ignores inactive slots but does not extrapolate to active unsupported solutes. */
+  @Test
+  void automaticNaClRoutingRejectsActiveUnsupportedSolute() {
+    SystemInterface brine = new SystemPrEos(300.0, 5.0);
+    brine.addComponent("water", 0.9799);
+    brine.addComponent("Na+", 0.01);
+    brine.addComponent("Cl-", 0.01);
+    brine.addComponent("methanol", 0.0001);
+    brine.setMixingRule(2);
+    new ThermodynamicOperations(brine).TPflash();
+    brine.initProperties();
+    PhaseInterface phase = brine.getPhase("aqueous");
+    PhysicalProperties properties = phase.getPhysicalProperties();
+    Water automatic = new Water(properties, true);
+    Water explicit = new Water(properties);
+    Viscosity general = new Viscosity(properties);
+
+    phase.setMoleFractions(new double[] {0.98, 0.01, 0.01, 0.0});
+    assertEquals(0.0008981, automatic.calcViscosity(), 0.000005);
+    assertEquals(explicit.calcViscosity(), automatic.calcViscosity(), 1.0e-12);
+    phase.setMoleFractions(new double[] {0.9799, 0.01, 0.01, 0.0001});
+    double fallback = general.calcViscosity();
+    assertTrue(Double.isFinite(fallback) && fallback > 0.0);
+    assertEquals(fallback, automatic.calcViscosity(), 1.0e-12);
+  }
+}
