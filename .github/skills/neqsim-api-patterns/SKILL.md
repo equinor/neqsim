@@ -139,10 +139,11 @@ use the classic mixing rule with it. Workflow: `neqsim-mercury-distribution-stud
 cubic for ω > 0.49. Use PR-LK when matching commercial simulator models that use
 this EOS label.
 
-**Aqueous salt viscosity:** the default `WaterPhysicalProperties` and explicit
-`SaltWaterPhysicalProperties` routes use the Laliberté correlation for
-recognized salts, including a balanced 1:1 `Na+`/`Cl-` pair. Unsupported
-compositions retain the general liquid-mixture calculation. This does not
+**Aqueous salt viscosity:** default `WaterPhysicalProperties` automatically
+selects the Laliberté correlation only for NaCl, including a balanced 1:1
+`Na+`/`Cl-` pair. Other active solutes use the general liquid-mixture
+calculation. Explicit `SaltWaterPhysicalProperties` retains the legacy
+recognized-salt options; their validity ranges are not qualified here. This does not
 qualify isolated ions or other dissociated electrolyte mixtures; do not treat
 the component database's repeated `LIQVISC` tuple as measured transport data.
 See [viscosity model scope](../../../docs/wiki/viscosity_models.md#13-salt-water-laliberté).
