@@ -84,6 +84,10 @@ class _Loader:
         }
         self.free_texts, self.free_rects = [], []
         self.flags = {"legend": False, "title": False, "footer": False}
+        self.flags["title"] = any(
+            _strip(child.tag) == "title" and "".join(child.itertext()).strip()
+            for child in list(root)
+        )
         self.counter = 0
         self.markers = []
 
