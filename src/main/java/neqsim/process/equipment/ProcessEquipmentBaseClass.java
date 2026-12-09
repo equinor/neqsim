@@ -6,6 +6,7 @@
 
 package neqsim.process.equipment;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.ObjectInputStream;
@@ -21,6 +22,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.process.SimulationBaseClass;
@@ -256,6 +258,22 @@ public abstract class ProcessEquipmentBaseClass extends SimulationBaseClass
     return Collections.unmodifiableCollection(controllerMap.values());
   }
 
+  /**
+   * Returns the live sizing model owned by this equipment. Reads and initializes the subclass's serialized design field
+   * under the same lock, including when a shallow copy inherited another unit's design. A detached calculation can use
+   * {@link MechanicalDesign#copyForSizing()}.
+   *
+   * @param <D> concrete equipment design
+   * @param current reads the equipment's existing design
+   * @param initialize creates and stores a design for this equipment
+   * @return the design that subsequent sizing and reporting calls configure and read
+   */
+  protected final synchronized <D extends MechanicalDesign> D getOrCreateMechanicalDesign(Supplier<D> current,
+      Supplier<D> initialize) {
+    D design = current.get();
+    return design != null && design.getProcessEquipment() == this ? design : initialize.get();
+  }
+
   /** {@inheritDoc} */
   @Override
   public MechanicalDesign getMechanicalDesign() {
@@ -270,6 +288,7 @@ public abstract class ProcessEquipmentBaseClass extends SimulationBaseClass
    * @param design a reference-based design constructed for this exact object
    * @throws IllegalArgumentException for another equipment item or an equipment-specific design override
    */
+  @SuppressFBWarnings(value = "EI_EXPOSE_REP2", justification = "The supplied design is bound to this unit and is configured and read by the caller across system design runs.")
   public void setVendorModuleDesign(VendorModuleMechanicalDesign design) {
     if (design == null || design.getProcessEquipment() != this) {
       throw new IllegalArgumentException("The package reference must belong to this equipment");

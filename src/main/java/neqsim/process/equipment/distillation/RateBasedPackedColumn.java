@@ -86,10 +86,8 @@ public class RateBasedPackedColumn extends ProcessEquipmentBaseClass {
   /** {@inheritDoc} */
   @Override
   public AbsorberMechanicalDesign getMechanicalDesign() {
-    if (packedMechanicalDesign == null) {
-      packedMechanicalDesign = new AbsorberMechanicalDesign(this);
-    }
-    return packedMechanicalDesign;
+    return getOrCreateMechanicalDesign(() -> packedMechanicalDesign,
+        () -> packedMechanicalDesign = new AbsorberMechanicalDesign(this));
   }
 
   /** Liquid inlet stream entering the top of the packed section. */

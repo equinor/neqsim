@@ -26,16 +26,14 @@ public class MembraneSeparator extends ProcessEquipmentBaseClass {
   /** {@inheritDoc} */
   @Override
   public void initMechanicalDesign() {
-    if (mechanicalDesign == null) {
-      mechanicalDesign = new MembraneMechanicalDesign(this);
-    }
+    getMechanicalDesign();
   }
 
   /** {@inheritDoc} */
   @Override
   public MembraneMechanicalDesign getMechanicalDesign() {
-    initMechanicalDesign();
-    return mechanicalDesign;
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new MembraneMechanicalDesign(this));
   }
 
   private static final Logger logger = LogManager.getLogger(MembraneSeparator.class);

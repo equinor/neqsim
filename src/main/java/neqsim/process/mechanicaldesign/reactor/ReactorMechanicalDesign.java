@@ -1,5 +1,6 @@
 package neqsim.process.mechanicaldesign.reactor;
 
+import neqsim.thermo.system.SystemInterface;
 import neqsim.process.costestimation.reactor.ReactorCostEstimate;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.TwoPortInterface;
@@ -182,10 +183,15 @@ public class ReactorMechanicalDesign extends MechanicalDesign {
         operatingPressure = Math.max(operatingPressure, tank.getReactorPressure());
       }
     }
+    SystemInterface feed = inletStream.getThermoSystem();
+    feed.initPhysicalProperties("density");
     double feedFlowM3s = inletStream.getFlowRate("m3/hr") / 3600.0;
-    double gasDensity = inletStream.getThermoSystem().getDensity("kg/m3");
-    double gasViscosity = standardGasHourlySpaceVelocity > 0.0 ? inletStream.getThermoSystem().getViscosity("kg/msec")
-        : 1.5e-5; // legacy screening basis for the original Gibbs reactor
+    double gasDensity = feed.getDensity("kg/m3");
+    double gasViscosity = 1.5e-5; // legacy screening basis for the original Gibbs reactor
+    if (standardGasHourlySpaceVelocity > 0.0) {
+      feed.initPhysicalProperties("viscosity");
+      gasViscosity = feed.getViscosity("kg/msec");
+    }
 
     // === Design Conditions ===
     designPressureBara = operatingPressure * designPressureMargin;

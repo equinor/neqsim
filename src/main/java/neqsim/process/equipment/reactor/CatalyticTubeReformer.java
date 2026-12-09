@@ -33,16 +33,14 @@ public class CatalyticTubeReformer extends TwoPortEquipment implements ReactorTu
   /** {@inheritDoc} */
   @Override
   public TubularReactorMechanicalDesign getMechanicalDesign() {
-    initMechanicalDesign();
-    return mechanicalDesign;
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new TubularReactorMechanicalDesign(this));
   }
 
   /** {@inheritDoc} */
   @Override
   public void initMechanicalDesign() {
-    if (mechanicalDesign == null) {
-      mechanicalDesign = new TubularReactorMechanicalDesign(this);
-    }
+    getMechanicalDesign();
   }
 
   /** Default reforming temperature in Kelvin. */

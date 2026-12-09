@@ -355,10 +355,8 @@ public class MultiEffectEvaporator extends ProcessEquipmentBaseClass {
   /** {@inheritDoc} */
   @Override
   public EvaporatorMechanicalDesign getMechanicalDesign() {
-    if (mechanicalDesign == null) {
-      mechanicalDesign = new EvaporatorMechanicalDesign(this);
-    }
-    return mechanicalDesign;
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new EvaporatorMechanicalDesign(this));
   }
 
   /** {@inheritDoc} */

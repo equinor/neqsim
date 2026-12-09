@@ -25,9 +25,7 @@ public class SimpleAdsorber extends ProcessEquipmentBaseClass {
   /** {@inheritDoc} */
   @Override
   public void initMechanicalDesign() {
-    if (mechanicalDesign == null) {
-      mechanicalDesign = new AdsorberMechanicalDesign(this);
-    }
+    getMechanicalDesign();
   }
 
   boolean setTemperature = false;
@@ -341,7 +339,7 @@ public class SimpleAdsorber extends ProcessEquipmentBaseClass {
   /** {@inheritDoc} */
   @Override
   public AdsorberMechanicalDesign getMechanicalDesign() {
-    initMechanicalDesign();
-    return mechanicalDesign;
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new AdsorberMechanicalDesign(this));
   }
 }

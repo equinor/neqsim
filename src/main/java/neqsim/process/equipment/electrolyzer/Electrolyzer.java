@@ -33,10 +33,8 @@ public class Electrolyzer extends ProcessEquipmentBaseClass {
   /** {@inheritDoc} */
   @Override
   public ElectrolyzerMechanicalDesign getMechanicalDesign() {
-    if (mechanicalDesign == null || mechanicalDesign.getProcessEquipment() != this) {
-      mechanicalDesign = new ElectrolyzerMechanicalDesign(this);
-    }
-    return mechanicalDesign;
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new ElectrolyzerMechanicalDesign(this));
   }
 
   /** {@inheritDoc} */

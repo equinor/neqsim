@@ -81,16 +81,14 @@ public class BiomassGasifier extends ProcessEquipmentBaseClass {
   /** {@inheritDoc} */
   @Override
   public SolidsReactorMechanicalDesign getMechanicalDesign() {
-    initMechanicalDesign();
-    return mechanicalDesign;
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new SolidsReactorMechanicalDesign(this));
   }
 
   /** {@inheritDoc} */
   @Override
   public void initMechanicalDesign() {
-    if (mechanicalDesign == null) {
-      mechanicalDesign = new SolidsReactorMechanicalDesign(this);
-    }
+    getMechanicalDesign();
   }
 
   /** Logger object for class. */

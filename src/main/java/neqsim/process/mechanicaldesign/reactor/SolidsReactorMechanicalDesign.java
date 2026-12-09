@@ -4,7 +4,7 @@ import java.util.Locale;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.reactor.BiomassGasifier;
 import neqsim.process.equipment.reactor.PyrolysisReactor;
-import neqsim.process.mechanicaldesign.MechanicalDesign;
+import neqsim.process.mechanicaldesign.EquipmentBoundMechanicalDesign;
 import neqsim.process.mechanicaldesign.PartialEquipmentDesign;
 
 /**
@@ -14,7 +14,7 @@ import neqsim.process.mechanicaldesign.PartialEquipmentDesign;
  * @author NeqSim contributors
  * @version 1.0
  */
-public class SolidsReactorMechanicalDesign extends MechanicalDesign implements PartialEquipmentDesign {
+public class SolidsReactorMechanicalDesign extends EquipmentBoundMechanicalDesign implements PartialEquipmentDesign {
   private static final long serialVersionUID = 1000L;
   private double spaceTimeH;
   private double effectiveBulkDensityKgM3;

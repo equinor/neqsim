@@ -272,10 +272,14 @@ public class Orifice extends TwoPortEquipment {
       throw new IllegalArgumentException(
           "Use a single-phase design flow with a downstream/upstream pressure ratio of 0.75 to 1");
     }
+    boolean gas = fluid.hasPhaseType("gas");
+    if (gas) {
+      fluid.init(2);
+    }
     fluid.initPhysicalProperties();
     double density = fluid.getDensity("kg/m3");
     double viscosity = fluid.getViscosity("kg/msec");
-    double exponent = fluid.hasPhaseType("gas") ? fluid.getPhase(0).getGamma() : Double.POSITIVE_INFINITY;
+    double exponent = gas ? fluid.getPhase(0).getGamma() : Double.POSITIVE_INFINITY;
     double massRate = getInletStream().getFlowRate("kg/sec");
     double reynolds = 4.0 * massRate / (Math.PI * pipeIdM * viscosity);
     // Conservatively check validity at the largest trial beta for all supported tapping arrangements.

@@ -175,10 +175,8 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
    * @return retained gas turbine package design
    */
   public PowerGenerationMechanicalDesign getTurbineMechanicalDesign() {
-    if (turbineDesign == null || turbineDesign.getProcessEquipment() != this) {
-      turbineDesign = new PowerGenerationMechanicalDesign(this);
-    }
-    return turbineDesign;
+    return getOrCreateMechanicalDesign(() -> turbineDesign,
+        () -> turbineDesign = new PowerGenerationMechanicalDesign(this));
   }
 
   /** {@inheritDoc} */
@@ -195,10 +193,8 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
    */
   @Override
   public CompressorMechanicalDesign getMechanicalDesign() {
-    if (compatibleDesign == null || compatibleDesign.getProcessEquipment() != this) {
-      compatibleDesign = new TurbinePackageAdapter(this);
-    }
-    return compatibleDesign;
+    return getOrCreateMechanicalDesign(() -> compatibleDesign,
+        () -> compatibleDesign = new TurbinePackageAdapter(this));
   }
 
   /**
@@ -210,7 +206,6 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
    */
   private static class TurbinePackageAdapter extends CompressorMechanicalDesign {
     private static final long serialVersionUID = 1000L;
-    private final GasTurbine turbine;
 
     /**
      * Links the legacy method to the turbine package.
@@ -219,21 +214,41 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
      */
     TurbinePackageAdapter(GasTurbine turbine) {
       super(turbine);
-      this.turbine = turbine;
       costEstimate = turbine.getTurbineMechanicalDesign().getCostEstimate();
+    }
+
+    /**
+     * Returns the turbine attached to the inherited design.
+     *
+     * @return owning gas turbine
+     */
+    private GasTurbine turbine() {
+      return (GasTurbine) getProcessEquipment();
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public boolean equals(Object other) {
+      return this == other;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public int hashCode() {
+      return System.identityHashCode(this);
     }
 
     /** {@inheritDoc} */
     @Override
     public void setMaxDesignPower(double powerKW) {
-      turbine.getTurbineMechanicalDesign().setMaxDesignPower(powerKW);
+      turbine().getTurbineMechanicalDesign().setMaxDesignPower(powerKW);
       super.setMaxDesignPower(powerKW);
     }
 
     /** {@inheritDoc} */
     @Override
     public void calcDesign() {
-      PowerGenerationMechanicalDesign design = turbine.getTurbineMechanicalDesign();
+      PowerGenerationMechanicalDesign design = turbine().getTurbineMechanicalDesign();
       design.calcDesign();
       super.setMaxDesignPower(design.getPower());
       setWeightTotal(design.getWeightTotal());
@@ -247,7 +262,7 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
     public void setDesign() {
       calcDesign();
       if (getPower() > 0.0) {
-        turbine.setRatedPower(getPower(), "kW");
+        turbine().setRatedPower(getPower(), "kW");
       }
     }
 
@@ -256,7 +271,7 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
     public CompressorMechanicalDesignResponse getResponse() {
       CompressorMechanicalDesignResponse response = new CompressorMechanicalDesignResponse();
       response.populateFromMechanicalDesign(this);
-      response.addSpecificParameter("turbineClass", turbine.getTurbineMechanicalDesign().getTurbineClass());
+      response.addSpecificParameter("turbineClass", turbine().getTurbineMechanicalDesign().getTurbineClass());
       response.addSpecificParameter("ratedShaftPower_kW", getPower());
       return response;
     }

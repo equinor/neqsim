@@ -1,5 +1,6 @@
 package neqsim.process.equipment.reactor.sulfurrecovery;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.heatexchanger.UtilityStreamSpecification;
 import neqsim.process.equipment.stream.StreamInterface;
@@ -48,6 +49,7 @@ public abstract class SulfurHeatRecoveryEquipment extends TwoPortEquipment {
    *
    * @return persistent user sizing basis
    */
+  @SuppressFBWarnings(value = "EI_EXPOSE_REP", justification = "Callers set the heating or cooling conditions directly on the utility specification used by the sizing model.")
   public UtilityStreamSpecification getUtilitySpecification() {
     if (utilitySpecification == null) {
       utilitySpecification = new UtilityStreamSpecification();
@@ -58,15 +60,13 @@ public abstract class SulfurHeatRecoveryEquipment extends TwoPortEquipment {
   /** {@inheritDoc} */
   @Override
   public HeatExchangerMechanicalDesign getMechanicalDesign() {
-    initMechanicalDesign();
-    return mechanicalDesign;
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new HeatExchangerMechanicalDesign(this));
   }
 
   /** {@inheritDoc} */
   @Override
   public void initMechanicalDesign() {
-    if (mechanicalDesign == null) {
-      mechanicalDesign = new HeatExchangerMechanicalDesign(this);
-    }
+    getMechanicalDesign();
   }
 }

@@ -33,16 +33,14 @@ public class FurnaceBurner extends ProcessEquipmentBaseClass {
   /** {@inheritDoc} */
   @Override
   public ReactionChamberMechanicalDesign getMechanicalDesign() {
-    initMechanicalDesign();
-    return mechanicalDesign;
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new ReactionChamberMechanicalDesign(this));
   }
 
   /** {@inheritDoc} */
   @Override
   public void initMechanicalDesign() {
-    if (mechanicalDesign == null) {
-      mechanicalDesign = new ReactionChamberMechanicalDesign(this);
-    }
+    getMechanicalDesign();
   }
 
   /** Burner design options controlling how the energy balance is handled. */

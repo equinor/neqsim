@@ -10,7 +10,7 @@ import neqsim.process.equipment.ProcessEquipmentInterface;
  * @author NeqSim Development Team
  * @version 1.0
  */
-public final class VendorModuleMechanicalDesign extends MechanicalDesign {
+public final class VendorModuleMechanicalDesign extends EquipmentBoundMechanicalDesign {
   private static final long serialVersionUID = 1L;
   private final String reference;
   private final String capacityUnit;

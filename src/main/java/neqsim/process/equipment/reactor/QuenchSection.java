@@ -32,16 +32,14 @@ public class QuenchSection extends TwoPortEquipment {
   /** {@inheritDoc} */
   @Override
   public QuenchMechanicalDesign getMechanicalDesign() {
-    initMechanicalDesign();
-    return mechanicalDesign;
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new QuenchMechanicalDesign(this));
   }
 
   /** {@inheritDoc} */
   @Override
   public void initMechanicalDesign() {
-    if (mechanicalDesign == null) {
-      mechanicalDesign = new QuenchMechanicalDesign(this);
-    }
+    getMechanicalDesign();
   }
 
   /** Target outlet temperature in Kelvin. */

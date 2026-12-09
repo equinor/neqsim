@@ -7,7 +7,7 @@ import neqsim.process.equipment.powergeneration.FuelCell;
 import neqsim.process.equipment.powergeneration.SolarPanel;
 import neqsim.process.equipment.powergeneration.WindFarm;
 import neqsim.process.equipment.powergeneration.WindTurbine;
-import neqsim.process.mechanicaldesign.MechanicalDesign;
+import neqsim.process.mechanicaldesign.EquipmentBoundMechanicalDesign;
 import neqsim.process.mechanicaldesign.MechanicalDesignResponse;
 
 /**
@@ -18,7 +18,7 @@ import neqsim.process.mechanicaldesign.MechanicalDesignResponse;
  * @author NeqSim contributors
  * @version 1.0
  */
-public class ElectricalSupplyMechanicalDesign extends MechanicalDesign {
+public class ElectricalSupplyMechanicalDesign extends EquipmentBoundMechanicalDesign {
   private static final long serialVersionUID = 1000L;
   private double requestedPowerKW;
   private double dischargeHours;

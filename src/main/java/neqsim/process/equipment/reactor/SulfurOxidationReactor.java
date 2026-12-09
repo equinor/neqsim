@@ -32,16 +32,14 @@ public class SulfurOxidationReactor extends TwoPortEquipment {
   /** {@inheritDoc} */
   @Override
   public ReactorMechanicalDesign getMechanicalDesign() {
-    initMechanicalDesign();
-    return mechanicalDesign;
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new ReactorMechanicalDesign(this));
   }
 
   /** {@inheritDoc} */
   @Override
   public void initMechanicalDesign() {
-    if (mechanicalDesign == null) {
-      mechanicalDesign = new ReactorMechanicalDesign(this);
-    }
+    getMechanicalDesign();
   }
 
   /** Molar mass of S8 in kg/mol. */

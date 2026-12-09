@@ -1,7 +1,8 @@
 package neqsim.process.mechanicaldesign.motor;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import neqsim.process.equipment.energy.ElectricMotor;
-import neqsim.process.mechanicaldesign.MechanicalDesign;
+import neqsim.process.mechanicaldesign.EquipmentBoundMechanicalDesign;
 
 /**
  * Connects the stand-alone motor, foundation and installation design to an energy-network drive motor.
@@ -9,7 +10,7 @@ import neqsim.process.mechanicaldesign.MechanicalDesign;
  * @author NeqSim contributors
  * @version 1.0
  */
-public class DriveMotorMechanicalDesign extends MechanicalDesign {
+public class DriveMotorMechanicalDesign extends EquipmentBoundMechanicalDesign {
   private static final long serialVersionUID = 1000L;
   private final MotorMechanicalDesign motorDesign = new MotorMechanicalDesign();
   private double specifiedPowerKW;
@@ -67,6 +68,7 @@ public class DriveMotorMechanicalDesign extends MechanicalDesign {
    *
    * @return motor design and calculated results
    */
+  @SuppressFBWarnings(value = "EI_EXPOSE_REP", justification = "Callers configure the motor and foundation model that calcDesign sizes and reads.")
   public MotorMechanicalDesign getMotorDesign() {
     return motorDesign;
   }

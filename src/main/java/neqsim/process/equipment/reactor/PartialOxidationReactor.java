@@ -1,5 +1,6 @@
 package neqsim.process.equipment.reactor;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -31,16 +32,14 @@ public class PartialOxidationReactor extends TwoPortEquipment {
   /** {@inheritDoc} */
   @Override
   public ReactionChamberMechanicalDesign getMechanicalDesign() {
-    initMechanicalDesign();
-    return mechanicalDesign;
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new ReactionChamberMechanicalDesign(this));
   }
 
   /** {@inheritDoc} */
   @Override
   public void initMechanicalDesign() {
-    if (mechanicalDesign == null) {
-      mechanicalDesign = new ReactionChamberMechanicalDesign(this);
-    }
+    getMechanicalDesign();
   }
 
   /** Target oxygen-to-carbon ratio. */
@@ -257,6 +256,7 @@ public class PartialOxidationReactor extends TwoPortEquipment {
    *
    * @return solved hot burner zone, or null before running
    */
+  @SuppressFBWarnings(value = "EI_EXPOSE_REP", justification = "The reported burner is the physical child equipment used by the chamber design and the latest process run.")
   public SyngasBurnerZone getBurnerZone() {
     return burnerZone;
   }

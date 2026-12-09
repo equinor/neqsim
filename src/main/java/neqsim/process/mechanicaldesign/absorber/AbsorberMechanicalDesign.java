@@ -1,5 +1,6 @@
 package neqsim.process.mechanicaldesign.absorber;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -306,6 +307,7 @@ public class AbsorberMechanicalDesign extends SeparatorMechanicalDesign {
    * @param packedHeightM required mass-transfer packing height in metres
    * @throws IllegalArgumentException if the internal basis is missing
    */
+  @SuppressFBWarnings(value = "EI_EXPOSE_REP2", justification = "The regenerator must rate the connected internal streams at their current solved loads on each design run.")
   public void configureRegeneratorLoads(StreamInterface vapor, StreamInterface liquid, double packedHeightM) {
     if (!(getProcessEquipment() instanceof SimpleAmineRegenerator) || vapor == null || liquid == null
         || !Double.isFinite(packedHeightM) || packedHeightM <= 0.0) {
@@ -434,11 +436,10 @@ public class AbsorberMechanicalDesign extends SeparatorMechanicalDesign {
    */
   private HydraulicSection fromStreams(String name, StreamInterface vapor, StreamInterface liquid,
       PackingSpecification packing) {
-    PhaseInterface gasPhase = phase(vapor, true, name);
-    PhaseInterface liqPhase = phase(liquid, false, name);
-    PackingHydraulicsCalculator rating = rating(packing, gasPhase.getFlowRate("kg/sec"), liqPhase.getFlowRate("kg/sec"),
-        gasPhase.getDensity("kg/m3"), liqPhase.getDensity("kg/m3"), gasPhase.getViscosity("Pas"),
-        liqPhase.getViscosity("Pas"));
+    PhaseLoad gas = phaseLoad(vapor, true, name);
+    PhaseLoad liquidLoad = phaseLoad(liquid, false, name);
+    PackingHydraulicsCalculator rating = rating(packing, gas.massRate, liquidLoad.massRate, gas.density,
+        liquidLoad.density, gas.viscosity, liquidLoad.viscosity);
     return new HydraulicSection(name, Math.max(vapor.getPressure("bara"), liquid.getPressure("bara")), rating);
   }
 
@@ -505,15 +506,15 @@ public class AbsorberMechanicalDesign extends SeparatorMechanicalDesign {
   }
 
   /**
-   * Finds one flowing gas or liquid phase and validates its hydraulic properties.
+   * Selects one flowing phase on a private fluid copy and reads its initialized hydraulic properties.
    *
    * @param stream solved outlet
    * @param gas true for vapour
    * @param stageName stage identifier for errors
-   * @return selected phase from a private copy
+   * @return mass rate, density and viscosity at the solved conditions
    * @throws IllegalStateException if a required flowing phase is missing or ambiguous
    */
-  private static PhaseInterface phase(StreamInterface stream, boolean gas, String stageName) {
+  private static PhaseLoad phaseLoad(StreamInterface stream, boolean gas, String stageName) {
     if (stream == null || stream.getFluid() == null) {
       throw new IllegalStateException("Missing solved outlet for packed tower at " + stageName);
     }
@@ -532,11 +533,30 @@ public class AbsorberMechanicalDesign extends SeparatorMechanicalDesign {
         result = candidate;
       }
     }
-    if (result == null || !Double.isFinite(result.getFlowRate("kg/sec")) || !Double.isFinite(result.getDensity("kg/m3"))
-        || !Double.isFinite(result.getViscosity("Pas")) || !(result.getViscosity("Pas") > 0.0)) {
+    if (result == null) {
       throw new IllegalStateException("A flowing " + (gas ? "gas" : "liquid") + " phase is required at " + stageName);
     }
-    return result;
+    return new PhaseLoad(result.getFlowRate("kg/sec"), result.getDensity("kg/m3"), result.getViscosity("Pas"));
+  }
+
+  /** Flow and transport properties read together from the initialized hydraulic design phase. */
+  private static final class PhaseLoad {
+    private final double massRate;
+    private final double density;
+    private final double viscosity;
+
+    /**
+     * Records the phase load for one packed-bed section.
+     *
+     * @param massRate phase flow in kg/s
+     * @param density phase density in kg/m3
+     * @param viscosity dynamic viscosity in Pa s
+     */
+    private PhaseLoad(double massRate, double density, double viscosity) {
+      this.massRate = massRate;
+      this.density = density;
+      this.viscosity = viscosity;
+    }
   }
 
   /** {@inheritDoc} */

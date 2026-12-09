@@ -43,16 +43,14 @@ public class FlareStack extends ProcessEquipmentBaseClass {
   /** {@inheritDoc} */
   @Override
   public void initMechanicalDesign() {
-    if (mechanicalDesign == null) {
-      mechanicalDesign = new FlareMechanicalDesign(this);
-    }
+    getMechanicalDesign();
   }
 
   /** {@inheritDoc} */
   @Override
   public FlareMechanicalDesign getMechanicalDesign() {
-    initMechanicalDesign();
-    return mechanicalDesign;
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new FlareMechanicalDesign(this));
   }
 
   // Connections

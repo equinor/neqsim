@@ -9,7 +9,7 @@ import neqsim.process.equipment.reactor.MultiBurnerFiredHeater;
 import neqsim.process.equipment.reactor.PartialOxidationReactor;
 import neqsim.process.equipment.reactor.SyngasBurnerZone;
 import neqsim.process.equipment.stream.StreamInterface;
-import neqsim.process.mechanicaldesign.MechanicalDesign;
+import neqsim.process.mechanicaldesign.EquipmentBoundMechanicalDesign;
 import neqsim.process.mechanicaldesign.PartialEquipmentDesign;
 
 /**
@@ -19,7 +19,7 @@ import neqsim.process.mechanicaldesign.PartialEquipmentDesign;
  * @author NeqSim contributors
  * @version 1.0
  */
-public class ReactionChamberMechanicalDesign extends MechanicalDesign implements PartialEquipmentDesign {
+public class ReactionChamberMechanicalDesign extends EquipmentBoundMechanicalDesign implements PartialEquipmentDesign {
   private static final long serialVersionUID = 1000L;
   private double hotGasResidenceTimeS;
   private double lengthToDiameter;

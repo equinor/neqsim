@@ -23,10 +23,8 @@ public class FuelCell extends TwoPortEquipment {
   /** {@inheritDoc} */
   @Override
   public ElectricalSupplyMechanicalDesign getMechanicalDesign() {
-    if (mechanicalDesign == null || mechanicalDesign.getProcessEquipment() != this) {
-      mechanicalDesign = new ElectricalSupplyMechanicalDesign(this);
-    }
-    return mechanicalDesign;
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new ElectricalSupplyMechanicalDesign(this));
   }
 
   /** {@inheritDoc} */

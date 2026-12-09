@@ -3,7 +3,7 @@ package neqsim.process.mechanicaldesign.separator;
 import neqsim.blackoil.BlackOilFlashResult;
 import neqsim.process.equipment.blackoil.BlackOilSeparator;
 import neqsim.process.fielddevelopment.evaluation.SeparatorSizingCalculator;
-import neqsim.process.mechanicaldesign.MechanicalDesign;
+import neqsim.process.mechanicaldesign.EquipmentBoundMechanicalDesign;
 import neqsim.process.mechanicaldesign.designstandards.PressureVesselDesignStandard;
 
 /**
@@ -14,7 +14,7 @@ import neqsim.process.mechanicaldesign.designstandards.PressureVesselDesignStand
  * @author Even Solbraa
  * @version 1.0
  */
-public class BlackOilSeparatorMechanicalDesign extends MechanicalDesign {
+public class BlackOilSeparatorMechanicalDesign extends EquipmentBoundMechanicalDesign {
   private static final long serialVersionUID = 1000L;
 
   private double periodSeconds;

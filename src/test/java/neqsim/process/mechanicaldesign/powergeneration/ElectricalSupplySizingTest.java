@@ -2,6 +2,8 @@ package neqsim.process.mechanicaldesign.powergeneration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
@@ -29,6 +31,31 @@ import neqsim.process.mechanicaldesign.motor.DriveMotorMechanicalDesign;
  * @version 1.0
  */
 class ElectricalSupplySizingTest {
+  /** Repeated access and serialized equipment copies retain the design basis on the correct owner. */
+  @Test
+  void liveDesignKeepsIdentityAndCopiedPanelOwnsItsDesign() {
+    SolarPanel panel = new SolarPanel("PV", 800.0, 1.0, 0.2);
+    ElectricalSupplyMechanicalDesign design = panel.getMechanicalDesign();
+    int hash = design.hashCode();
+    design.setMaxDesignPower(80.0);
+    panel.initMechanicalDesign();
+    assertSame(design, panel.getMechanicalDesign());
+    assertEquals(hash, design.hashCode());
+    assertNotEquals(design, new ElectricalSupplyMechanicalDesign(panel));
+
+    SolarPanel copy = (SolarPanel) panel.copy();
+    ElectricalSupplyMechanicalDesign copiedDesign = copy.getMechanicalDesign();
+    assertNotSame(design, copiedDesign);
+    assertSame(copy, copiedDesign.getProcessEquipment());
+    assertEquals(80.0, copiedDesign.getPower(), 0.0);
+    copiedDesign.setMaxDesignPower(120.0);
+    assertEquals(80.0, design.getPower(), 0.0);
+
+    design.setProcessEquipment(copy);
+    assertNotSame(design, panel.getMechanicalDesign());
+    assertSame(panel, panel.getMechanicalDesign().getProcessEquipment());
+  }
+
   /** Applied panel geometry reproduces the specified DC power at the design irradiance. */
   @Test
   void solarAreaReproducesOperatingPower() {

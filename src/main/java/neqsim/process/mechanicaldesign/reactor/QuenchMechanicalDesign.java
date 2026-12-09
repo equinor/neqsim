@@ -2,7 +2,7 @@ package neqsim.process.mechanicaldesign.reactor;
 
 import java.util.Locale;
 import neqsim.process.equipment.reactor.QuenchSection;
-import neqsim.process.mechanicaldesign.MechanicalDesign;
+import neqsim.process.mechanicaldesign.EquipmentBoundMechanicalDesign;
 import neqsim.process.mechanicaldesign.PartialEquipmentDesign;
 
 /**
@@ -11,7 +11,7 @@ import neqsim.process.mechanicaldesign.PartialEquipmentDesign;
  * @author NeqSim contributors
  * @version 1.0
  */
-public class QuenchMechanicalDesign extends MechanicalDesign implements PartialEquipmentDesign {
+public class QuenchMechanicalDesign extends EquipmentBoundMechanicalDesign implements PartialEquipmentDesign {
   private static final long serialVersionUID = 1000L;
   private double coolantEnthalpyRiseKJPerKg;
   private double coolantMassFlowKgS = Double.NaN;

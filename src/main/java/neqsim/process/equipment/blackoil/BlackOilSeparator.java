@@ -37,16 +37,14 @@ public class BlackOilSeparator extends ProcessEquipmentBaseClass {
   /** {@inheritDoc} */
   @Override
   public void initMechanicalDesign() {
-    if (mechanicalDesign == null) {
-      mechanicalDesign = new BlackOilSeparatorMechanicalDesign(this);
-    }
+    getMechanicalDesign();
   }
 
   /** {@inheritDoc} */
   @Override
   public BlackOilSeparatorMechanicalDesign getMechanicalDesign() {
-    initMechanicalDesign();
-    return mechanicalDesign;
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new BlackOilSeparatorMechanicalDesign(this));
   }
 
   private SystemBlackOil inlet;

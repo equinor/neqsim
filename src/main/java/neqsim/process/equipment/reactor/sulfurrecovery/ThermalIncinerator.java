@@ -16,16 +16,14 @@ public class ThermalIncinerator extends TwoPortEquipment {
   /** {@inheritDoc} */
   @Override
   public ReactionChamberMechanicalDesign getMechanicalDesign() {
-    initMechanicalDesign();
-    return mechanicalDesign;
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new ReactionChamberMechanicalDesign(this));
   }
 
   /** {@inheritDoc} */
   @Override
   public void initMechanicalDesign() {
-    if (mechanicalDesign == null) {
-      mechanicalDesign = new ReactionChamberMechanicalDesign(this);
-    }
+    getMechanicalDesign();
   }
 
   private double temperatureK = 1073.15;

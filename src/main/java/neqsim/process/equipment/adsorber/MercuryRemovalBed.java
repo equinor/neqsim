@@ -46,9 +46,7 @@ public class MercuryRemovalBed extends TwoPortEquipment {
   /** {@inheritDoc} */
   @Override
   public void initMechanicalDesign() {
-    if (mechanicalDesign == null) {
-      mechanicalDesign = new MercuryRemovalMechanicalDesign(this);
-    }
+    getMechanicalDesign();
   }
 
   /** Logger object for this class. */
@@ -674,8 +672,8 @@ public class MercuryRemovalBed extends TwoPortEquipment {
   /** {@inheritDoc} */
   @Override
   public MercuryRemovalMechanicalDesign getMechanicalDesign() {
-    initMechanicalDesign();
-    return mechanicalDesign;
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new MercuryRemovalMechanicalDesign(this));
   }
 
   // ======================================================================

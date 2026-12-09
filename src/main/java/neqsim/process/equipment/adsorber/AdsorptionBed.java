@@ -49,9 +49,7 @@ public class AdsorptionBed extends TwoPortEquipment {
   /** {@inheritDoc} */
   @Override
   public void initMechanicalDesign() {
-    if (mechanicalDesign == null) {
-      mechanicalDesign = new AdsorberMechanicalDesign(this);
-    }
+    getMechanicalDesign();
   }
 
   /** Logger object for this class. */
@@ -1259,8 +1257,8 @@ public class AdsorptionBed extends TwoPortEquipment {
   /** {@inheritDoc} */
   @Override
   public AdsorberMechanicalDesign getMechanicalDesign() {
-    initMechanicalDesign();
-    return mechanicalDesign;
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new AdsorberMechanicalDesign(this));
   }
 
 }

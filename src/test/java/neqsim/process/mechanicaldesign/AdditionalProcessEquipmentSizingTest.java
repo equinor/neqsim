@@ -160,6 +160,10 @@ class AdditionalProcessEquipmentSizingTest {
     steam.setReturnTemperature(420, "K");
     steam.setOverallHeatTransferCoefficient(600);
     unit.setUtilitySpecification(steam);
+    steam.setOverallHeatTransferCoefficient(900);
+    assertEquals(600.0, unit.getUtilitySpecification().getOverallHeatTransferCoefficient(), 0.0);
+    unit.getUtilitySpecification().setOverallHeatTransferCoefficient(750);
+    assertEquals(900.0, steam.getOverallHeatTransferCoefficient(), 0.0);
     unit.getMechanicalDesign().calcDesign();
     assertTrue(unit.getMechanicalDesign().getHeatTransferArea() > 0);
     assertEquals(50000.0,

@@ -28,10 +28,8 @@ public class ElectricMotor extends EnergyConverter {
   /** {@inheritDoc} */
   @Override
   public DriveMotorMechanicalDesign getMechanicalDesign() {
-    if (mechanicalDesign == null || mechanicalDesign.getProcessEquipment() != this) {
-      mechanicalDesign = new DriveMotorMechanicalDesign(this);
-    }
-    return mechanicalDesign;
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new DriveMotorMechanicalDesign(this));
   }
 
   /** {@inheritDoc} */

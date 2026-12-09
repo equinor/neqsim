@@ -72,10 +72,8 @@ public class SimpleAmineRegenerator extends ProcessEquipmentBaseClass {
   /** {@inheritDoc} */
   @Override
   public AbsorberMechanicalDesign getMechanicalDesign() {
-    if (packedMechanicalDesign == null) {
-      packedMechanicalDesign = new AbsorberMechanicalDesign(this);
-    }
-    return packedMechanicalDesign;
+    return getOrCreateMechanicalDesign(() -> packedMechanicalDesign,
+        () -> packedMechanicalDesign = new AbsorberMechanicalDesign(this));
   }
 
   /** Lean amine outlet stream (regenerated solvent returned to the absorber). */
