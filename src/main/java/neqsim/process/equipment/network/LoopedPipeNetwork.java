@@ -1,5 +1,6 @@
 package neqsim.process.equipment.network;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -10554,6 +10555,54 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
   }
 
   /**
+   * Reject a liquid pocket isolated from all absolute pressure references by a closed check valve.
+   *
+   * @param activePipeNames edges included in the Newton solve
+   * @param checkValves configured external check valves
+   * @throws IllegalStateException if either side of a closed check valve has no fixed-pressure reference
+   */
+  private void requirePressureReferencesForClosedChecks(List<String> activePipeNames, List<NetworkPipe> checkValves) {
+    if (checkValves.stream().noneMatch(valve -> valve.checkValveClosed)) {
+      return;
+    }
+
+    Map<String, List<String>> pressureConnections = new HashMap<>();
+    for (String name : activePipeNames) {
+      NetworkPipe edge = pipes.get(name);
+      boolean closedKv = edge.elementType == NetworkElementType.CHOKE && !edge.isChokeUseValveModel()
+          && edge.liquidKv() == 0.0;
+      if (!edge.checkValveClosed && !closedKv) {
+        pressureConnections.computeIfAbsent(edge.fromNode, key -> new ArrayList<>()).add(edge.toNode);
+        pressureConnections.computeIfAbsent(edge.toNode, key -> new ArrayList<>()).add(edge.fromNode);
+      }
+    }
+
+    Set<String> referenced = new HashSet<>();
+    ArrayDeque<String> queue = new ArrayDeque<>();
+    for (NetworkNode node : nodes.values()) {
+      if (node.isPressureFixed()) {
+        referenced.add(node.getName());
+        queue.add(node.getName());
+      }
+    }
+    while (!queue.isEmpty()) {
+      for (String neighbor : pressureConnections.getOrDefault(queue.remove(), Collections.emptyList())) {
+        if (referenced.add(neighbor)) {
+          queue.add(neighbor);
+        }
+      }
+    }
+
+    for (NetworkPipe valve : checkValves) {
+      if (valve.checkValveClosed && (!referenced.contains(valve.fromNode) || !referenced.contains(valve.toNode))) {
+        String nodeName = referenced.contains(valve.fromNode) ? valve.toNode : valve.fromNode;
+        throw new IllegalStateException("Undetermined pressure at node '" + nodeName + "' beside closed check valve '"
+            + valve.name + "': the isolated liquid section has no fixed-pressure reference");
+      }
+    }
+  }
+
+  /**
    * Run Newton-Raphson Global Gradient Algorithm (Todini-Pilati, 1988).
    *
    * <p>
@@ -10584,8 +10633,10 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     viscosityTemplate = fluid;
 
     Map<NetworkPipe, NetworkPipe> dischargeValves = new HashMap<>();
+    List<NetworkPipe> checkValves = new ArrayList<>();
     for (NetworkPipe edge : pipes.values()) {
       if (edge.checkValve) {
+        checkValves.add(edge);
         if (!isLiquidOnly(fluid)) {
           throw new IllegalStateException("Check valve '" + edge.name + "' requires a liquid-only fluid");
         }
@@ -10854,6 +10905,9 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       }
 
       if (!projectedFlow && maxResidual < tolerance) {
+        if (!checkValves.isEmpty()) {
+          requirePressureReferencesForClosedChecks(pipeList, checkValves);
+        }
         converged = true;
       }
 
