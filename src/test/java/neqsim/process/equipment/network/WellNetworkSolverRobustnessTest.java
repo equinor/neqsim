@@ -157,6 +157,41 @@ class WellNetworkSolverRobustnessTest {
         "the remaining well gains rate when the other well is shut in");
   }
 
+  /** A Beggs-Brill edge downstream of a junction must start from the mixed junction temperature. */
+  @Test
+  void beggsBrillEdgeAfterJunctionKeepsUpstreamTemperatureInCoupledRun() {
+    LoopedPipeNetwork network = new LoopedPipeNetwork("two pipes in series");
+    SystemInterface hotFluid = oil();
+    hotFluid.setTemperature(343.15);
+    network.setFluidTemplate(hotFluid);
+    network.setSolverType(LoopedPipeNetwork.SolverType.NEWTON_RAPHSON);
+    network.setTolerance(100.0);
+    network.setMaxIterations(60);
+    network.addSourceNode("inlet", 90.0, 0.0);
+    network.getNode("inlet").setTemperature(343.15);
+    network.addJunctionNode("junction");
+    network.addFixedPressureSinkNode("outlet", 70.0);
+    LoopedPipeNetwork.NetworkPipe first = network.addPipe("inlet", "junction", "first", 2000.0, 0.2032);
+    LoopedPipeNetwork.NetworkPipe second = network.addPipe("junction", "outlet", "second", 2000.0, 0.2032);
+    first.setHydraulicModelType(LoopedPipeNetwork.PipeModelType.BEGGS_BRILL);
+    second.setHydraulicModelType(LoopedPipeNetwork.PipeModelType.BEGGS_BRILL);
+    network.setNodeFluid("inlet", hotFluid.clone());
+    network.setCompositionalHydraulicsEnabled(true);
+    network.setThermalHydraulicsEnabled(true);
+
+    network.run();
+
+    assertTrue(network.isConverged(), "max residual " + network.getMaxResidual() + " Pa");
+    assertEquals(288.15, network.getNode("junction").getTemperature(), 1.0e-9,
+        "the junction input temperature stays at its default and must not be used as the edge inlet state");
+    double junctionTemperature = network.getNodeFluid("junction").getTemperature();
+    assertTrue(junctionTemperature > 333.15 && junctionTemperature <= 343.15 + 1.0e-6,
+        "junction temperature " + junctionTemperature + " K");
+    // Without heat transfer the second pipe can only cool by expansion. It previously restarted from 15 C.
+    assertTrue(second.getOutletTemperature() > 328.15, "second pipe outlet " + second.getOutletTemperature() + " K");
+    assertTrue(second.getOutletTemperature() <= junctionTemperature + 1.0e-6);
+  }
+
   /** Hardy Cross and sequential solvers must reject well elements and pressure boundaries. */
   @Test
   void legacySolversRejectWellElementsAndPressureBoundaries() {

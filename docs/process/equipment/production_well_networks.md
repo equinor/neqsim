@@ -600,10 +600,6 @@ The node mixing pass starts from the fluids assigned to the source nodes. Read s
 `getNodeFluid(name).getTemperature()`; `NetworkNode.getTemperature()` keeps the input value. The coupled solve is
 much slower than the isothermal one.
 
-Known limitation: a `BEGGS_BRILL` pipe whose upstream node is a junction starts from that junction's input
-temperature (15 °C by default) and not from the mixed junction temperature. Until that is corrected, use
-`DARCY_WEISBACH` pipes downstream of junctions for a temperature profile, or set the junction temperature.
-
 ### JSON entry point
 
 `WellNetworkJsonSolver.solve(String)` builds and solves a network from one JSON definition and returns JSON. It

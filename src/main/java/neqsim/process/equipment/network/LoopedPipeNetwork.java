@@ -6308,7 +6308,13 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       NetworkNode downstreamNode = nodes.get(downstreamNodeName);
       SystemInterface pipeFluid = fluid.clone();
       pipeFluid.setPressure(upstreamNode.getPressure() / 1.0e5, "bara");
-      pipeFluid.setTemperature(upstreamNode.getTemperature(), "K");
+      boolean mixedInletState = (compositionalHydraulicsEnabled || thermalHydraulicsEnabled)
+          && nodeFluidMap.containsKey(upstreamNodeName);
+      if (!mixedInletState) {
+        // A coupled calculation supplies the mixed upstream state. Its temperature must not be replaced by the node
+        // input temperature, which stays at its default for a junction.
+        pipeFluid.setTemperature(upstreamNode.getTemperature(), "K");
+      }
 
       PipeBeggsAndBrills bbPipe = pipe.getBBModel();
       Stream inletStream;
