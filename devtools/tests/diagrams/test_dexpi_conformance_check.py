@@ -4,7 +4,7 @@ import unittest
 import unittest.mock
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parents[1] / "dexpi_conformance_check.py"
+SCRIPT = Path(__file__).resolve().parents[2] / "dexpi_conformance_check.py"
 SPEC = importlib.util.spec_from_file_location("dexpi_conformance_check", SCRIPT)
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
