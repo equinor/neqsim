@@ -146,6 +146,11 @@ def assert_validation(result):
     require(data.get("status") == "success", "validation transport failed", result)
     require(isinstance(data.get("valid"), bool), "valid flag is absent", data)
     require(isinstance(data.get("issues"), list), "issues array is absent", data)
+    valid = data["valid"]
+    verdict = ("warning" if data["issues"] else "passed") if valid else "failed"
+    require(result["valid"] is valid and result["data"]["valid"] is valid, "legacy verdict differs", result)
+    require(result["validation"]["valid"] is valid, "standard validation differs", result)
+    require(result["qualityGate"]["verdict"] == verdict, "quality gate differs", result)
     for issue in data["issues"]:
         require(isinstance(issue, dict), "issue is not an object", issue)
         require(
@@ -249,6 +254,18 @@ def test_component_typo_has_remediation(client):
     require(bool(issue.get("remediation")), "component remediation is empty", issue)
 
 
+def test_process_component_spelling(client):
+    process = {
+        "fluid": {"model": "SRK", "components": {"n-decane": 1}},
+        "process": [{"type": "Stream", "name": "feed", "properties": {"flowRate": [100, "kg/hr"]}}],
+    }
+    rejected = assert_validation(client.validate(process))
+    require(issue_by_code(rejected, "UNKNOWN_COMPONENT"), "missing component diagnostic", rejected)
+    process["fluid"]["components"] = {"nC10": 1}
+    accepted = assert_validation(client.validate(process))
+    require(accepted["valid"] and not accepted["issues"], "database name rejected", accepted)
+
+
 def test_warning_does_not_invalidate(client):
     result = assert_validation(
         client.validate({"components": {"methane": 0.5, "ethane": 0.3}})
@@ -298,6 +315,7 @@ def main():
         ("flash with explicit units", test_flash_with_explicit_units),
         ("malformed input fails closed", test_malformed_input_fails_closed),
         ("component typo has remediation", test_component_typo_has_remediation),
+        ("process component spelling", test_process_component_spelling),
         ("warning does not invalidate", test_warning_does_not_invalidate),
         ("Phase 0 contract is promoted", test_phase0_contract_is_promoted),
     ]
@@ -314,6 +332,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except Exception as error:
+    except (AssertionError, OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
         print("FAIL:", error, file=sys.stderr)
         sys.exit(1)

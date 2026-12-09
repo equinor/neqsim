@@ -2775,6 +2775,15 @@ public class NeqSimTools {
       if (!result.has("status")) {
         result.addProperty("status", "success");
       }
+      if ("validateInput".equals(toolName) && result.has("valid")) {
+        boolean valid = result.get("valid").getAsBoolean();
+        boolean hasIssues = result.has("issues") && result.getAsJsonArray("issues").size() > 0;
+        String verdict = valid ? (hasIssues ? "warning" : "passed") : "failed";
+        String summary = valid ? (hasIssues ? "Input passed preflight with warnings" : "Input passed preflight")
+            : "Input rejected during preflight";
+        result.add("validation", ApiEnvelope.validationStatus(valid, "preflight", summary));
+        result.add("qualityGate", ApiEnvelope.qualityGate(verdict, summary, true));
+      }
       normalizeValidationField(result, context);
       ensureDataBlock(result);
       ApiEnvelope.applyStandardFields(result, toolName, null, null, null);

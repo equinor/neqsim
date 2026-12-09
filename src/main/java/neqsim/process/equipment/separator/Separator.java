@@ -223,11 +223,11 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   /** Separator inventory thermodynamic system. */
   SystemInterface thermoSystem;
   /** Gas-phase thermodynamic system. */
-  SystemInterface gasSystem;
+  volatile SystemInterface gasSystem;
   /** Water-phase thermodynamic system. */
   SystemInterface waterSystem;
   /** Liquid-phase thermodynamic system. */
-  SystemInterface liquidSystem;
+  volatile SystemInterface liquidSystem;
   /** Cloned separator thermodynamic system. */
   SystemInterface thermoSystemCloned;
   /** Most recently flashed thermodynamic system. */
@@ -245,7 +245,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   /** Pressure drop across the separator in bar. */
   private double pressureDrop = 0.0;
   /** Number of inlet streams. */
-  public int numberOfInputStreams = 0;
+  public volatile int numberOfInputStreams = 0;
   /** Mixer collecting the inlet streams. */
   Mixer inletStreamMixer = new Mixer("Separator Inlet Stream Mixer");
   /** Separator efficiency. */
@@ -653,7 +653,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   public Separator(String name, StreamInterface inletStream) {
     this(name);
     setInletStream(inletStream);
-    numberOfInputStreams++;
+    numberOfInputStreams = 1;
   }
 
   /** {@inheritDoc} */
@@ -702,12 +702,17 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   }
 
   /**
-   * setInletStream.
+   * Connects an inlet to the inlet mixer. Subsequent connections retain the existing product stream objects.
    *
    * @param inletStream a {@link neqsim.process.equipment.stream.StreamInterface} object
    */
-  public void setInletStream(StreamInterface inletStream) {
+  public synchronized void setInletStream(StreamInterface inletStream) {
     inletStreamMixer.addStream(inletStream);
+    numberOfInputStreams = inletStreamMixer.getNumberOfInputStreams();
+    invalidateRunCache();
+    if (gasOutStream != null && liquidOutStream != null) {
+      return;
+    }
     thermoSystem = inletStream.getThermoSystem().clone();
     if (thermoSystem.getTotalNumberOfMoles() == 0.0) {
       // Phase extraction initializes an empty phase and can manufacture a numerical
@@ -727,17 +732,36 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   }
 
   /**
+   * Reconnects the separate port fields used by older serialized scrubbers to the separator.
+   *
+   * @param inlet saved scrubber inlet
+   * @param gas saved gas product
+   * @param liquid saved liquid product
+   */
+  synchronized void restoreScrubberPorts(StreamInterface inlet, StreamInterface gas, StreamInterface liquid) {
+    if (inletStreamMixer.getNumberOfInputStreams() == 0 && inlet != null) {
+      inletStreamMixer.addStream(inlet);
+      numberOfInputStreams = 1;
+      gasOutStream = gas;
+      liquidOutStream = liquid;
+      invalidateRunCache();
+    }
+  }
+
+  /**
    * addStream.
    *
    * @param newStream a {@link neqsim.process.equipment.stream.StreamInterface} object
    */
-  public void addStream(StreamInterface newStream) {
+  public synchronized void addStream(StreamInterface newStream) {
     if (numberOfInputStreams == 0) {
       setInletStream(newStream);
+      numberOfInputStreams = 1;
     } else {
       inletStreamMixer.addStream(newStream);
+      numberOfInputStreams = inletStreamMixer.getNumberOfInputStreams();
+      invalidateRunCache();
     }
-    numberOfInputStreams++;
   }
 
   /**
@@ -3742,33 +3766,14 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   /** {@inheritDoc} */
   @Override
   public double getMassBalance(String unit) {
-    double flow = 0.0;
-    for (int i = 0; i < numberOfInputStreams; i++) {
-      if (inletStreamMixer.getStream(i).getFlowRate(unit) > 1e-10) {
-        inletStreamMixer.getStream(i).getFluid().init(3);
-        flow += inletStreamMixer.getStream(i).getFluid().getFlowRate(unit);
-      }
+    double residual = getHeldBackMercuryFlow(unit);
+    for (StreamInterface outlet : getOutletStreams()) {
+      residual += outlet.getFlowRate(unit);
     }
-
-    double liquidFlow = 0.0;
-    if (thermoSystem.hasPhaseType("aqueous") || thermoSystem.hasPhaseType("oil")) {
-      getLiquidOutStream().getThermoSystem().init(3);
-      liquidFlow = getLiquidOutStream().getThermoSystem().getFlowRate(unit);
-      if (liquidFlow < 1e-10) {
-        liquidFlow = 0.0;
-      }
+    for (StreamInterface inlet : getInletStreams()) {
+      residual -= inlet.getFlowRate(unit);
     }
-
-    double gasFlow = 0.0;
-    if (thermoSystem.hasPhaseType("gas")) {
-      getGasOutStream().getThermoSystem().init(3);
-      gasFlow = getGasOutStream().getThermoSystem().getFlowRate(unit);
-      if (gasFlow < 1e-10) {
-        gasFlow = 0.0;
-      }
-    }
-
-    return liquidFlow + gasFlow + getHeldBackMercuryFlow(unit) - flow;
+    return residual;
   }
 
   /**
