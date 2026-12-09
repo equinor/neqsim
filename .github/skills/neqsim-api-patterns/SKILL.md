@@ -1,7 +1,7 @@
 ---
 name: neqsim-api-patterns
 description: "NeqSim Java/Python API patterns for fluids, flashes, process equipment and units. USE WHEN: selecting EOS/mixing-rule selection and property retrieval, including viscosity, thermal conductivity, binary/effective diffusion, gas-oil-water interfacial tension and black-oil PVT table conversion. Follow linked references for exact model selection, initialization and tested examples."
-last_verified: "2026-11-24"
+last_verified: "2026-12-07"
 ---
 
 # NeqSim API Patterns
@@ -26,6 +26,8 @@ Java. Only drop to code when MCP genuinely cannot do the job. Concretely:
 1. **Curated tool exists** (`runFlash`, `runProcess`, `runPVT`, `getPhaseEnvelope`,
    `sizeEquipment`, `calculateStandard`, `runFlowAssurance`, `runBatch`, ...) →
    use it directly. Confirm field names with `getSchema`/`validateInput` first.
+   Pass structured arguments (`components`, `processJson`, `...Json`) as JSON
+   objects; a string holding the same JSON also works, but needs no extra escaping.
 2. **No curated tool, but it might still be reachable** → use `runCapability`
    (`search` → `inspectApi` → invoke) before writing any code.
 3. **`runCapability` reports `inspect-only`, or the task needs loops/plotting/

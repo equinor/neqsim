@@ -176,10 +176,27 @@ npx @modelcontextprotocol/inspector java -jar target/neqsim-mcp-server-1.0.0-SNA
 
 ## MCP Tools Reference
 
-The server exposes 63 tools via the Model Context Protocol. The tools are organized by
+The server exposes 71 tools via the Model Context Protocol. The tools are organized by
 governance tier in the server README; this guide highlights the common entry points and
 discovery surface most agents use first. Use `getCapabilities`, `getExample`, and
 `getSchema` to discover the full tool set.
+
+**Structured arguments.** Parameters documented as JSON (`components`, `processJson`,
+`inputJson`, `pvtJson` and the other `...Json` arguments) accept either a JSON object or array,
+or the same value encoded as a JSON string. Send the object directly; the server re-encodes it
+before the tool runs, so both forms give identical results. The advertised input schema types
+these parameters as `["object", "array", "string"]`, so schema-validating clients accept every
+form.
+
+**Client hints.** The `initialize` response carries server `instructions` that state the
+discovery, validation and run workflow once, so the model does not have to infer it from 71
+tool descriptions. Every tool also declares MCP annotations: a `title`, `openWorldHint: false`,
+and `readOnlyHint: true` for calculation and discovery tools, so clients can run them without a
+confirmation prompt. Tools that change server state (`manageModel`, `manageSession`,
+`manageState`, `manageSecurity`, `manageIndustrialProfile`, `manageValidationProfile`,
+`composeMultiServerWorkflow`, `runPlugin`, `streamSimulation`, `saveSimulationState`) are not
+read-only. The `manage*` tools and `composeMultiServerWorkflow` are marked
+`destructiveHint: true` because some of their actions replace, delete or revoke entries.
 
 ### 1. `runFlash` — Thermodynamic Flash Calculation
 
@@ -190,7 +207,7 @@ thermal conductivities, heat capacities, compressibility factors, and compositio
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `components` | JSON string | Yes | Component-to-mole-fraction map |
+| `components` | JSON object (or the same object encoded as a string) | Yes | Component-to-mole-fraction map |
 | `temperature` | number | Yes | Temperature value |
 | `temperatureUnit` | string | Yes | `C`, `K`, or `F` |
 | `pressure` | number | Yes | Pressure value |
@@ -210,7 +227,7 @@ thermal conductivities, heat capacities, compressibility factors, and compositio
   "params": {
     "name": "runFlash",
     "arguments": {
-      "components": "{\"methane\": 0.85, \"ethane\": 0.10, \"propane\": 0.05}",
+      "components": {"methane": 0.85, "ethane": 0.10, "propane": 0.05},
       "temperature": 25.0,
       "temperatureUnit": "C",
       "pressure": 50.0,
