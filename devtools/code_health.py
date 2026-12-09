@@ -182,7 +182,7 @@ def report_path(value: str, root: Path) -> str:
     normalized = path.as_posix()
     if ".." in path.parts:
         raise ValueError("Analyzer path escapes source root: " + value)
-    if normalized.startswith("neqsim/mcp/"):
+    if normalized.startswith("neqsim/"):
         candidate = "neqsim-agentic/src/main/java/" + normalized
         if (root / candidate).is_file():
             return candidate
@@ -357,6 +357,7 @@ def churn(root: Path, paths: set, limit: int) -> dict:
         "--name-only",
         "--",
         "src/main/java",
+        "neqsim-agentic/src/main/java",
         "devtools",
     ]
     result = subprocess.run(
