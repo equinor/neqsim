@@ -292,6 +292,7 @@ class ProcessOverviewDocumentationContractTest(unittest.TestCase):
             with self.subTest(evidence=evidence):
                 self.assertIn(evidence, self.valve_capacity_reserve_test)
 
+        normalized_guide = " ".join(self.valve_capacity_reserve.split())
         for limitation in (
             "non-choked, non-flashing liquid flow",
             "does not model flashing, cavitation, viscosity, or reducer effects",
@@ -299,7 +300,7 @@ class ProcessOverviewDocumentationContractTest(unittest.TestCase):
             "twoPhaseMassCapacityFactor",
         ):
             with self.subTest(limitation=limitation):
-                self.assertIn(limitation, self.valve_capacity_reserve)
+                self.assertIn(limitation, normalized_guide)
 
 
     def test_stale_fragments_and_pseudo_code_do_not_return(self):
