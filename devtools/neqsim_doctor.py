@@ -125,9 +125,9 @@ def _plugin_snapshot_manifests():
     manifests = []
     seen = set()
     for base in discovery_registry.plugin_bases():
-        if override and os.path.normcase(os.path.abspath(str(base))) == os.path.normcase(
-            os.path.abspath(override)
-        ):
+        if override and os.path.normcase(
+            os.path.abspath(str(base))
+        ) == os.path.normcase(os.path.abspath(override)):
             install_type = "custom plugin root (NEQSIM_AGENT_PLUGINS_HOME)"
         elif str(base).endswith(os.path.join(".copilot", "installed-plugins")):
             install_type = "Copilot CLI plugin snapshot"
@@ -257,9 +257,7 @@ def _marketplace_plugin_versions():
         detail = result.stderr.strip().splitlines()
         return (
             None,
-            detail[-1]
-            if detail
-            else f"gh api exited with status {result.returncode}",
+            detail[-1] if detail else f"gh api exited with status {result.returncode}",
         )
     try:
         encoded = "".join(result.stdout.split())
@@ -335,8 +333,7 @@ def check_plugin_snapshots():
             else:
                 status = "installed version is newer than Marketplace"
         print(
-            "    {install_type}: {version} - {status}\n"
-            "      {manifest}".format(
+            "    {install_type}: {version} - {status}\n      {manifest}".format(
                 install_type=plugin["install_type"],
                 version=installed_version or "(version unavailable)",
                 status=status,
@@ -378,8 +375,10 @@ def _print_verbose_diagnostics():
             value = settings.get(key)
             if key == "task_roots" and value is None:
                 continue
-            purpose = {"task_root": " (preferred new-task destination)",
-                       "task_roots": " (search roots; first is fallback destination)"}.get(key, "")
+            purpose = {
+                "task_root": " (preferred new-task destination)",
+                "task_roots": " (search roots; first is fallback destination)",
+            }.get(key, "")
             print(f"  saved {key}: {_verbose_value(value)}{purpose}")
         try:
             from configure_folders import folder_status
@@ -387,7 +386,10 @@ def _print_verbose_diagnostics():
             status = folder_status()
             for key, choice in status["current"].items():
                 print(f"  effective {key}: {choice['path']} ({choice['source']})")
-            print("  Existing task search/index roots: " + (", ".join(status["search_roots"]) or "(none)"))
+            print(
+                "  Existing task search/index roots: "
+                + (", ".join(status["search_roots"]) or "(none)")
+            )
         except (ValueError, OSError) as error:
             print(f"  Effective folders unavailable: {error}")
 
@@ -395,8 +397,7 @@ def _print_verbose_diagnostics():
         {profile.name for profile in entry_points(group="neqsim.setup_profiles")}
     )
     print(
-        "Installed setup profiles: "
-        + (", ".join(profiles) if profiles else "(none)")
+        "Installed setup profiles: " + (", ".join(profiles) if profiles else "(none)")
     )
     check_plugin_snapshots()
     print("NeqSim setup/plugin environment variables:")
@@ -433,7 +434,7 @@ def _portable_jdk_hint():
             "         2. Extract into a writable folder in your profile, e.g. {}\n"
             "         3. Review it with `neqsim java`. After you explicitly consent, "
             "save JAVA_HOME for your user with:\n"
-            "            neqsim java --set-user-home \"{}\"\n"
+            '            neqsim java --set-user-home "{}"\n'
             "            (This does not change PATH or machine-level settings.)\n"
             "         mvnw.cmd needs java on PATH or a valid JAVA_HOME to build."
         ).format(jdk_home, jdk_home)
@@ -446,7 +447,7 @@ def _portable_jdk_hint():
         "         2. Extract into a writable folder in your home directory, e.g. {}\n"
         "         3. Review it with `neqsim java`. After you explicitly consent, "
         "save JAVA_HOME for your user with:\n"
-        "            neqsim java --set-user-home \"{}\"\n"
+        '            neqsim java --set-user-home "{}"\n'
         "            (This does not change PATH or machine-level settings.)\n"
         "         ./mvnw needs java on PATH or a valid JAVA_HOME to build."
     ).format(jdk_home, jdk_home)
@@ -536,7 +537,10 @@ def _java_home_is_valid():
         from java_locator import inspect_jdk
     except ImportError:
         return False, java_home
-    return inspect_jdk(java_home, source="JAVA_HOME", min_major=8) is not None, java_home
+    return (
+        inspect_jdk(java_home, source="JAVA_HOME", min_major=8) is not None,
+        java_home,
+    )
 
 
 def check_java():
@@ -660,12 +664,16 @@ def check_java():
             f"Validated JDK {selected.major} at {selected.home}",
         )
     else:
-        mcp_hint = (
-            f"No working standalone JDK {MCP_MIN_JAVA}+ was found. "
-            + (_discovered_java_hint() or _portable_jdk_hint())
+        mcp_hint = f"No working standalone JDK {MCP_MIN_JAVA}+ was found. " + (
+            _discovered_java_hint() or _portable_jdk_hint()
         )
         if TOOLKIT_MODE:
-            _check(mcp_name, False, "No validated standalone JDK 21+ found", fix_hint=mcp_hint)
+            _check(
+                mcp_name,
+                False,
+                "No validated standalone JDK 21+ found",
+                fix_hint=mcp_hint,
+            )
         else:
             _warn(mcp_name, "No validated standalone JDK 21+ found", fix_hint=mcp_hint)
     return major
@@ -1626,7 +1634,9 @@ def check_task_root():
     try:
         import new_task
 
-        resolved, source = new_task.root_choice("task_root", new_task.read_task_defaults())
+        resolved, source = new_task.root_choice(
+            "task_root", new_task.read_task_defaults()
+        )
     except Exception as error:
         _check(
             "Task root",
@@ -1687,8 +1697,13 @@ def check_document_root():
     try:
         import new_task
 
-        root, source = new_task.root_choice("document_root", new_task.read_task_defaults())
-        if source in ("NEQSIM_DOCUMENT_ROOT", "saved document_root") and not os.path.isdir(root):
+        root, source = new_task.root_choice(
+            "document_root", new_task.read_task_defaults()
+        )
+        if source in (
+            "NEQSIM_DOCUMENT_ROOT",
+            "saved document_root",
+        ) and not os.path.isdir(root):
             raise ValueError(f"Document root folder not found: {root}")
     except Exception as error:
         _check(
@@ -1747,7 +1762,9 @@ def main(argv=None):
     parser.add_argument("--skip-jar", action="store_true")
     parser.add_argument("--fix", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--host", choices=MCP_HOSTS, default="auto")
-    parser.add_argument("--mcp-config", metavar="FILE", help="Active host configuration to inspect")
+    parser.add_argument(
+        "--mcp-config", metavar="FILE", help="Active host configuration to inspect"
+    )
     args = parser.parse_args(argv)
     if args.plugin_root and not args.update:
         parser.error("--plugin-root requires --update")
