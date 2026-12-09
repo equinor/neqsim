@@ -173,10 +173,10 @@ jobs:
             devtools/tests/task_workflow/test_new_task.py \
             devtools/tests/task_workflow/test_file_neqsim_issue.py \
             devtools/tests/task_workflow/test_task_publication_schedule.py \
-            devtools/tests/test_neqsim_continuous.py \
-            devtools/tests/test_neqsim_production.py \
+            devtools/tests/continuous/test_neqsim_continuous.py \
+            devtools/tests/continuous/test_neqsim_production.py \
             devtools/tests/test_map_driver_lifecycle_link.py \
-            devtools/tests/test_neqsim_living_tasks.py \
+            devtools/tests/continuous/test_neqsim_living_tasks.py \
             devtools/tests/test_solve_setup.py \
             devtools/tests/test_neqsim_doctor.py \
             devtools/tests/unisim/test_unisim_outputs.py \
