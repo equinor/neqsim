@@ -26,13 +26,22 @@ APPLY = "--apply" in sys.argv
 # component -> list of (column, expected current value, corrected value, why)
 FIXES = {
     "c-propane": [
-        ("CASnumber", "74-98-6", "75-19-4",
-         "74-98-6 is propane; the row's C3H6 / 42.081 / 124.65 C / 54.92 bara is cyclopropane"),
+        (
+            "CASnumber",
+            "74-98-6",
+            "75-19-4",
+            "74-98-6 is propane; the row's C3H6 / 42.081 / 124.65 C / 54.92 bara is cyclopropane",
+        ),
     ],
     "propylbenzene": [
         ("MOLARMASS", "106.168", "120.1916", "106.168 is ethylbenzene's molar mass"),
         ("PC", "36.09", "32.0000", "36.09 is byte identical to ethylbenzene's PC"),
-        ("ACSFACT", "0.304", "0.3440", "0.304 is byte identical to ethylbenzene's ACSFACT"),
+        (
+            "ACSFACT",
+            "0.304",
+            "0.3440",
+            "0.304 is byte identical to ethylbenzene's ACSFACT",
+        ),
         ("NORMBOIL", "58.05", "159.2000", "58.05 is the placeholder shared by 38 rows"),
     ],
     "3-M-C8": [
@@ -40,15 +49,30 @@ FIXES = {
         ("FORMULA", "C", "C9H20", "formula was a bare C"),
         ("TC", "365.23", "317.0000", "365.23 is byte identical to propylbenzene's TC"),
         ("PC", "36.09", "23.4000", "36.09 is byte identical to propylbenzene's PC"),
-        ("ACSFACT", "0.304", "0.4120", "0.304 is byte identical to propylbenzene's ACSFACT"),
+        (
+            "ACSFACT",
+            "0.304",
+            "0.4120",
+            "0.304 is byte identical to propylbenzene's ACSFACT",
+        ),
     ],
     "2-M-C8": [
-        ("MOLARMASS", "100.204", "128.2551", "100.204 is a C7 molar mass shared by 9 rows"),
+        (
+            "MOLARMASS",
+            "100.204",
+            "128.2551",
+            "100.204 is a C7 molar mass shared by 9 rows",
+        ),
         ("FORMULA", "C7H16", "C9H20", "C7H16 is heptane; 2-methyloctane is C9H20"),
         ("NORMBOIL", "58.05", "143.3000", "58.05 is the placeholder shared by 38 rows"),
     ],
     "ethylcyclohexane": [
-        ("MOLARMASS", "100.204", "112.2126", "100.204 is a C7 molar mass shared by 9 rows"),
+        (
+            "MOLARMASS",
+            "100.204",
+            "112.2126",
+            "100.204 is a C7 molar mass shared by 9 rows",
+        ),
         ("NORMBOIL", "58.05", "131.9000", "58.05 is the placeholder shared by 38 rows"),
     ],
 }
@@ -69,7 +93,9 @@ for index, line in enumerate(lines[1:], start=1):
         position = header.index(column)
         actual = fields[position].strip()
         if actual != expected:
-            print("     SKIP %-10s expected %s but found %s" % (column, expected, actual))
+            print(
+                "     SKIP %-10s expected %s but found %s" % (column, expected, actual)
+            )
             continue
         fields[position] = corrected
         changed += 1

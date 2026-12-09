@@ -5,9 +5,10 @@ import ast
 import re
 from pathlib import Path
 
-
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
-SOURCE_PATH = REPOSITORY_ROOT / "src/main/java/neqsim/mcp/runners/McpEvidenceInventory.java"
+SOURCE_PATH = (
+    REPOSITORY_ROOT / "src/main/java/neqsim/mcp/runners/McpEvidenceInventory.java"
+)
 PROTOCOL_PATH = REPOSITORY_ROOT / "neqsim-mcp-server/tests/protocol/test_mcp_server.py"
 SURFACE_PATH = REPOSITORY_ROOT / "neqsim-mcp-server/docs/SURFACE_INVENTORY.md"
 FOUNDATION_PATH = REPOSITORY_ROOT / "neqsim-mcp-server/docs/FOUNDATION_TRACEABILITY.md"
@@ -23,7 +24,9 @@ SUPPORT_HELPER_PATH = MCP_MODULE_ROOT / "tests/support/mcp_test_client.py"
 def require(text, expected, path):
     """Require one current-state phrase in a source or documentation file."""
     if expected not in text:
-        raise AssertionError(f"{path}: missing expected current-state text: {expected!r}")
+        raise AssertionError(
+            f"{path}: missing expected current-state text: {expected!r}"
+        )
 
 
 def require_groups(text, pattern, expected, path, label):
@@ -43,12 +46,15 @@ if root_level_tests:
         "MCP Python tests must live under tests/protocol or tests/documentation: "
         + ", ".join(str(path) for path in root_level_tests)
     )
-require(SUPPORT_HELPER_PATH.read_text(encoding="utf-8"), "def require(", SUPPORT_HELPER_PATH)
+require(
+    SUPPORT_HELPER_PATH.read_text(encoding="utf-8"), "def require(", SUPPORT_HELPER_PATH
+)
 
 source = SOURCE_PATH.read_text(encoding="utf-8")
 # Check Java source accounting before the expensive core/server build as well.
 java_test_class_count = sum(
-    1 for path in (REPOSITORY_ROOT / "src/test/java/neqsim/mcp").rglob("*Test.java")
+    1
+    for path in (REPOSITORY_ROOT / "src/test/java/neqsim/mcp").rglob("*Test.java")
     if path.is_file()
 )
 require(
@@ -98,7 +104,9 @@ expected_inventory = {
     "contractTestedToolCount": 50,
     "confirmedGapToolCount": 1,
 }
-for focused_path in [PROTOCOL_PATH] + sorted(PROTOCOL_PATH.parent.glob("test_*_protocol.py")):
+for focused_path in [PROTOCOL_PATH] + sorted(
+    PROTOCOL_PATH.parent.glob("test_*_protocol.py")
+):
     focused_tree = ast.parse(focused_path.read_text(encoding="utf-8"))
     for node in ast.walk(focused_tree):
         if not isinstance(node, ast.Compare) or len(node.ops) != 1:
@@ -161,7 +169,9 @@ require(
     "among its fifty bounded software contracts and requires 1 confirmed gap.",
     SURFACE_PATH,
 )
-require(surface, f"| MCP protocol scenarios | {protocol_scenario_count} |", SURFACE_PATH)
+require(
+    surface, f"| MCP protocol scenarios | {protocol_scenario_count} |", SURFACE_PATH
+)
 require(surface, f"{protocol_scenario_count} named scenarios", SURFACE_PATH)
 require(
     surface,
@@ -182,7 +192,22 @@ contract_line = next(
 if contract_line is None:
     raise AssertionError(f"{FOUNDATION_PATH}: missing current 50-contract summary")
 contract_tools = re.findall(r"`([A-Za-z][A-Za-z0-9]+)`", contract_line)
-if len(contract_tools) != 50 or "runSIL" not in contract_tools or "runBarrierRegister" not in contract_tools or "runRelief" not in contract_tools or "runOperationalStudy" not in contract_tools or "compareProcesses" not in contract_tools or "runProcessLoop" not in contract_tools or "designUtilities" not in contract_tools or "runChemistry" not in contract_tools or "runFlareNetwork" not in contract_tools or "runHazopScenario" not in contract_tools or "runSafetySystemPerformance" not in contract_tools or "runOpenDrainReview" not in contract_tools or "runNorsokS001Clause10Review" not in contract_tools:
+if (
+    len(contract_tools) != 50
+    or "runSIL" not in contract_tools
+    or "runBarrierRegister" not in contract_tools
+    or "runRelief" not in contract_tools
+    or "runOperationalStudy" not in contract_tools
+    or "compareProcesses" not in contract_tools
+    or "runProcessLoop" not in contract_tools
+    or "designUtilities" not in contract_tools
+    or "runChemistry" not in contract_tools
+    or "runFlareNetwork" not in contract_tools
+    or "runHazopScenario" not in contract_tools
+    or "runSafetySystemPerformance" not in contract_tools
+    or "runOpenDrainReview" not in contract_tools
+    or "runNorsokS001Clause10Review" not in contract_tools
+):
     raise AssertionError(
         f"{FOUNDATION_PATH}: expected 50 named contracts including runSIL, runBarrierRegister, runRelief, runOperationalStudy, compareProcesses, runProcessLoop, designUtilities, and runChemistry, runFlareNetwork, and runHazopScenario, "
         f"found {len(contract_tools)}"
@@ -201,8 +226,7 @@ require(
 plugin_contract = PLUGIN_PATH.read_text(encoding="utf-8")
 require(
     plugin_contract,
-    "Current inventory `1.50 / 20 explicit + 50 contract-tested + 1\n"
-    "confirmed gap`",
+    "Current inventory `1.50 / 20 explicit + 50 contract-tested + 1\n" "confirmed gap`",
     PLUGIN_PATH,
 )
 

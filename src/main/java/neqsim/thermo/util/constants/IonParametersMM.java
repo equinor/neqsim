@@ -30,6 +30,35 @@ import java.util.Map;
  * ΔU_iw(T) = u⁰_iw + uᵀ_iw × (T - 298.15)
  * </pre>
  *
+ * <h2>Refitted ion-water parameters of the short-range form</h2>
+ * <p>
+ * The thesis parameters belong to the Huron-Vidal/NRTL form of e-CPA. NeqSim's default form uses them in the
+ * short-range term {@code F = W / (nT T (1 - η))}, and with the thermodynamically consistent amount derivatives of that
+ * term they do not reproduce activity data. The parameters of Na+, K+, Ca2+ and Mg2+ were therefore refitted on
+ * 2026-11-29, with Cl- kept at its thesis value: u⁰ at 298.15 K and uᵀ at 323.15 K, each by least squares on the
+ * logarithm of the molality-scale mean ionic activity coefficient ({@code getMolalMeanIonicActivity}) and on the
+ * osmotic coefficient of the chloride at 0.1, 0.25, 0.5, 1, 1.5, 2 and 3 mol/kg. The reference is the PHREEQC
+ * pitzer.dat parameter set as implemented and qualified in {@code PitzerParameterDatasets}. Average absolute deviations
+ * at 298.15 K: NaCl 2.0 % in γ± and 1.2 % in φ, KCl 1.4 % and 0.8 %, CaCl2 7.1 % and 4.4 %, MgCl2 8.1 % and 4.7 %. All
+ * other ions keep their thesis or estimated values and have not been checked against data in this form.
+ * </p>
+ *
+ * <h2>Huron-Vidal form</h2>
+ * <p>
+ * {@link HuronVidalIonData} holds the parameters of the published form of e-CPA, in which the ion-water interaction is
+ * part of the SRK term. Those of Na+ and Cl- are the published salt-specific values for NaCl (Olsen et al. 2023, Table
+ * 8, scenario 1, Zuo-Furst permittivity) and are not refitted. Those of K+, Ca2+ and Mg2+ were fitted on 2026-11-29
+ * with Na+ and Cl- kept at the NaCl values: ion diameter and reference energy at 298.15 K and the temperature amplitude
+ * at 323.15 K (with the temperature parameter of NaCl), by least squares on the logarithm of the molality-scale mean
+ * ionic activity coefficients and on the osmotic coefficient. Each fit uses the chloride alone (0.1 to 3 mol/kg, 2
+ * mol/kg for Ca2+ and Mg2+) and six mixtures of it with NaCl, because a fit to the single salt alone gave up to 16 % in
+ * the activity coefficients of mixed NaCl-KCl at 3 mol/kg. The reference is the PHREEQC pitzer.dat catalogue in
+ * {@code PitzerParameterDatasets}. Average absolute deviations at 298.15 K, single salt and mixtures with NaCl: KCl 2.5
+ * % in γ± and 0.6 % in φ, 2.2 % and 1.9 %; CaCl2 3.1 % and 2.2 %, 1.6 % and 1.7 %; MgCl2 3.7 % and 2.4 %, 1.6 % and 1.9
+ * %. Density was not part of the fit for these three ions, because the repository holds no density reference for their
+ * salts; their diameters are effective values.
+ * </p>
+ *
  * <h2>Born Radius Correlations (Maribo-Mogensen Table 6.6)</h2>
  * <ul>
  * <li>Cations: R_Born = 0.5σ + 0.1 Å</li>
@@ -82,6 +111,9 @@ public final class IonParametersMM {
   /** Map of ion name to parameters (water as default solvent). */
   private static final Map<String, IonData> ION_DATA = new HashMap<String, IonData>();
 
+  /** Ion parameters of the Huron-Vidal form of e-CPA, by ion name. */
+  private static final Map<String, HuronVidalIonData> HURON_VIDAL_DATA = new HashMap<String, HuronVidalIonData>();
+
   /** Map of (ion + solvent) key to solvent-specific interaction parameters. */
   private static final Map<String, SolventInteractionData> SOLVENT_SPECIFIC_DATA = new HashMap<String, SolventInteractionData>();
 
@@ -91,10 +123,28 @@ public final class IonParametersMM {
     // Parameters: sigma [Å], u0_iw [K], uT_iw [K/K], ionic charge
     // ===========================================================================
 
+    // Huron-Vidal form of e-CPA, NaCl. Olsen et al. (2023), Table 8, scenario 1 with the Zuo-Furst
+    // (temperature-only) permittivity: salt-specific energy, the same for both ions; Born radii are half
+    // the Born diameters of their Table 3.
+    HURON_VIDAL_DATA.put("Na+", new HuronVidalIonData(1.909, 1.6655, -1245.9, 2668.7, 11523.2));
+    HURON_VIDAL_DATA.put("Cl-", new HuronVidalIonData(3.523, 1.8285, -1245.9, 2668.7, 11523.2));
+
+    // K+, Ca2+ and Mg2+: diameter and energy fitted 2026-11-29 at 298.15 K, temperature amplitude at 323.15 K, to the
+    // chloride and its mixtures with NaCl, with Na+ and Cl- kept at the values above; see the class comment. Born radii
+    // from Schlaikjer, Thomsen and
+    // Kontogeorgis, Fluid Phase Equilibria 470 (2018) 176-187, Table 4 (fitted to the enthalpy of hydration).
+    HURON_VIDAL_DATA.put("K+", new HuronVidalIonData(2.237, 2.04, 176.5, 2668.7, 7492.1));
+    HURON_VIDAL_DATA.put("Ca2+", new HuronVidalIonData(3.756, 1.73, -1478.0, 2668.7, -8675.1));
+    HURON_VIDAL_DATA.put("Ca++", new HuronVidalIonData(3.756, 1.73, -1478.0, 2668.7, -8675.1)); // NeqSim alias
+    HURON_VIDAL_DATA.put("Mg2+", new HuronVidalIonData(3.749, 1.46, -2154.9, 2668.7, -14650.4));
+    HURON_VIDAL_DATA.put("Mg++", new HuronVidalIonData(3.749, 1.46, -2154.9, 2668.7, -14650.4)); // NeqSim alias
+
     // Monovalent cations - Maribo-Mogensen Table 6.11
     ION_DATA.put("Li+", new IonData(1.800, -1070.0, -8.94, 1));
-    ION_DATA.put("Na+", new IonData(2.356, 241.5, -12.62, 1));
-    ION_DATA.put("K+", new IonData(2.798, 1247.0, -7.387, 1));
+    // Na+ and K+: u0 and uT refitted 2026-11-29 with Cl- fixed (thesis values 241.5/-12.62 and 1247.0/-7.387);
+    // see the class comment.
+    ION_DATA.put("Na+", new IonData(2.356, -163.5, -9.286, 1));
+    ION_DATA.put("K+", new IonData(2.798, -62.1, -8.514, 1));
     ION_DATA.put("Rb+", new IonData(3.036, 1622.0, -6.52, 1));
     ION_DATA.put("Cs+", new IonData(3.368, 2060.0, -4.58, 1));
     ION_DATA.put("H+", new IonData(2.000, -500.0, -10.0, 1)); // Estimated
@@ -114,10 +164,12 @@ public final class IonParametersMM {
     ION_DATA.put("CH3COO-", new IonData(4.000, -1100.0, 2.5, -1)); // Acetate
 
     // Divalent cations - Maribo-Mogensen Table 6.11
-    ION_DATA.put("Mg2+", new IonData(2.100, 2800.0, -40.0, 2));
-    ION_DATA.put("Mg++", new IonData(2.100, 2800.0, -40.0, 2)); // NeqSim alias
-    ION_DATA.put("Ca2+", new IonData(2.374, 3768.0, -33.13, 2));
-    ION_DATA.put("Ca++", new IonData(2.374, 3768.0, -33.13, 2)); // NeqSim alias
+    // Mg2+ and Ca2+: u0 and uT refitted 2026-11-29 with Cl- fixed (thesis values 2800.0/-40.0 and 3768.0/-33.13);
+    // see the class comment.
+    ION_DATA.put("Mg2+", new IonData(2.100, -3289.7, -14.378, 2));
+    ION_DATA.put("Mg++", new IonData(2.100, -3289.7, -14.378, 2)); // NeqSim alias
+    ION_DATA.put("Ca2+", new IonData(2.374, -2697.6, -17.185, 2));
+    ION_DATA.put("Ca++", new IonData(2.374, -2697.6, -17.185, 2)); // NeqSim alias
     ION_DATA.put("Sr2+", new IonData(2.680, 4200.0, -28.0, 2));
     ION_DATA.put("Sr++", new IonData(2.680, 4200.0, -28.0, 2)); // NeqSim alias
     ION_DATA.put("Ba2+", new IonData(2.920, 4800.0, -25.0, 2));
@@ -208,6 +260,107 @@ public final class IonParametersMM {
    */
   public static IonData getIonData(String ionName) {
     return ION_DATA.get(ionName);
+  }
+
+  /**
+   * Get the ion parameters of the Huron-Vidal form of e-CPA.
+   *
+   * @param ionName the name of the ion (e.g., "Na+", "Cl-")
+   * @return the parameters, or null if the ion has none
+   */
+  public static HuronVidalIonData getHuronVidalIonData(String ionName) {
+    return HURON_VIDAL_DATA.get(ionName);
+  }
+
+  /**
+   * Ion parameters of e-CPA with the ion-water interaction in the Huron-Vidal mixing rule of the SRK term.
+   *
+   * <p>
+   * The model form is that of Olsen, Kontogeorgis, Liang and von Solms, Fluid Phase Equilibria 548 (2021) 113167, and
+   * Olsen, Kontogeorgis, de Hemptinne, Liang and von Solms, Fluid Phase Equilibria 571 (2023) 113804: the ion has no
+   * SRK energy parameter, its co-volume is that of a sphere of the ion diameter, {@code b = N_A π σ³ / 6}, and the
+   * water-ion interaction energy of the mixing rule is
+   * </p>
+   *
+   * <pre>
+   * ΔU(T)/R = uRef + alpha [(1 - T/tAlpha)² - (1 - T_REF/tAlpha)²]
+   * </pre>
+   *
+   * @author Even Solbraa
+   * @version 1.0
+   */
+  public static class HuronVidalIonData implements java.io.Serializable {
+    /** Serialization version UID. */
+    private static final long serialVersionUID = 1000L;
+    /** Ion diameter of the Debye-Hückel term and of the co-volume [Å]. */
+    public final double sigma;
+    /** Radius of the Born cavity [Å]. */
+    public final double bornRadius;
+    /** Water-ion interaction energy over R at 298.15 K [K]. */
+    public final double uRef;
+    /** Temperature parameter of the interaction energy [K]. */
+    public final double tAlpha;
+    /** Amplitude of the temperature dependence of the interaction energy [K]. */
+    public final double alpha;
+
+    /**
+     * Constructor for HuronVidalIonData.
+     *
+     * @param sigma ion diameter in Ångströms
+     * @param bornRadius Born radius in Ångströms
+     * @param uRef water-ion interaction energy over R at 298.15 K in kelvin
+     * @param tAlpha temperature parameter in kelvin
+     * @param alpha amplitude of the temperature dependence in kelvin
+     */
+    public HuronVidalIonData(double sigma, double bornRadius, double uRef, double tAlpha, double alpha) {
+      this.sigma = sigma;
+      this.bornRadius = bornRadius;
+      this.uRef = uRef;
+      this.tAlpha = tAlpha;
+      this.alpha = alpha;
+    }
+
+    /**
+     * Calculate the co-volume of the ion, the volume of a sphere of the ion diameter per mole.
+     *
+     * @return co-volume in m3/mol
+     */
+    public double getCovolume() {
+      double diameter = sigma * 1.0e-10;
+      return neqsim.thermo.ThermodynamicConstantsInterface.avagadroNumber * Math.PI / 6.0 * diameter * diameter
+          * diameter;
+    }
+
+    /**
+     * Calculate the water-ion interaction energy over R.
+     *
+     * @param temperature temperature in kelvin
+     * @return interaction energy over R in kelvin
+     */
+    public double getInteractionEnergy(double temperature) {
+      double current = 1.0 - temperature / tAlpha;
+      double reference = 1.0 - T_REF / tAlpha;
+      return uRef + alpha * (current * current - reference * reference);
+    }
+
+    /**
+     * Calculate the temperature derivative of the water-ion interaction energy over R.
+     *
+     * @param temperature temperature in kelvin
+     * @return derivative in K/K
+     */
+    public double getInteractionEnergydT(double temperature) {
+      return -2.0 * alpha * (1.0 - temperature / tAlpha) / tAlpha;
+    }
+
+    /**
+     * Calculate the second temperature derivative of the water-ion interaction energy over R.
+     *
+     * @return second derivative in 1/K
+     */
+    public double getInteractionEnergydTdT() {
+      return 2.0 * alpha / (tAlpha * tAlpha);
+    }
   }
 
   /**

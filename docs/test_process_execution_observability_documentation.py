@@ -4,44 +4,98 @@ import re
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 RUN_STATUS_GUIDE = ROOT / "docs" / "process" / "processmodel" / "run_status.md"
 HOOKS_GUIDE = ROOT / "docs" / "process" / "simulation-hooks-and-events.md"
 PROCESS_SYSTEM = (
-    ROOT / "src" / "main" / "java" / "neqsim" / "process" / "processmodel"
+    ROOT
+    / "src"
+    / "main"
+    / "java"
+    / "neqsim"
+    / "process"
+    / "processmodel"
     / "ProcessSystem.java"
 )
 PROCESS_MODEL = (
-    ROOT / "src" / "main" / "java" / "neqsim" / "process" / "processmodel"
+    ROOT
+    / "src"
+    / "main"
+    / "java"
+    / "neqsim"
+    / "process"
+    / "processmodel"
     / "ProcessModel.java"
 )
 RUN_STATUS = (
-    ROOT / "src" / "main" / "java" / "neqsim" / "process" / "processmodel"
+    ROOT
+    / "src"
+    / "main"
+    / "java"
+    / "neqsim"
+    / "process"
+    / "processmodel"
     / "RunStatus.java"
 )
 UNIT_RUN_STATUS = (
-    ROOT / "src" / "main" / "java" / "neqsim" / "process" / "processmodel"
+    ROOT
+    / "src"
+    / "main"
+    / "java"
+    / "neqsim"
+    / "process"
+    / "processmodel"
     / "UnitRunStatus.java"
 )
 EVENT_BUS = (
-    ROOT / "src" / "main" / "java" / "neqsim" / "process" / "util" / "event"
+    ROOT
+    / "src"
+    / "main"
+    / "java"
+    / "neqsim"
+    / "process"
+    / "util"
+    / "event"
     / "ProcessEventBus.java"
 )
 RUN_STATUS_TEST = (
-    ROOT / "src" / "test" / "java" / "neqsim" / "process" / "processmodel"
+    ROOT
+    / "src"
+    / "test"
+    / "java"
+    / "neqsim"
+    / "process"
+    / "processmodel"
     / "RunStatusTest.java"
 )
 HOOKS_TEST = (
-    ROOT / "src" / "test" / "java" / "neqsim" / "process" / "processmodel"
+    ROOT
+    / "src"
+    / "test"
+    / "java"
+    / "neqsim"
+    / "process"
+    / "processmodel"
     / "SimulationHooksTest.java"
 )
 MODEL_HOOKS_TEST = (
-    ROOT / "src" / "test" / "java" / "neqsim" / "process" / "processmodel"
+    ROOT
+    / "src"
+    / "test"
+    / "java"
+    / "neqsim"
+    / "process"
+    / "processmodel"
     / "ProcessModelHooksTest.java"
 )
 RUN_BUDGET_TEST = (
-    ROOT / "src" / "test" / "java" / "neqsim" / "process" / "processmodel"
+    ROOT
+    / "src"
+    / "test"
+    / "java"
+    / "neqsim"
+    / "process"
+    / "processmodel"
     / "ProcessSystemRunBudgetTest.java"
 )
 
@@ -103,7 +157,9 @@ class ProcessExecutionObservabilityDocumentationContractTest(unittest.TestCase):
         """Keep the watchdog setup runnable and tied to its Java regression."""
 
         guide = read(RUN_STATUS_GUIDE)
-        watchdog = next(block for block in java_blocks(guide) if "RunDiagnostics diag" in block)
+        watchdog = next(
+            block for block in java_blocks(guide) if "RunDiagnostics diag" in block
+        )
         regression = read(RUN_BUDGET_TEST)
 
         assert "docSnippetWatchdogOnConvergingProcessLeavesStatusClean" in regression

@@ -1,4 +1,5 @@
 """Quick benchmark for B7 (Natural gas + Water + TEG) system only."""
+
 import json
 import os
 import sys
@@ -36,8 +37,12 @@ B7 = {
     "n_sites": 8,
     "phase_type": "VLE (gas + aqueous/TEG)",
     "components": {
-        "methane": 0.80, "ethane": 0.06, "propane": 0.03,
-        "n-butane": 0.01, "water": 0.05, "TEG": 0.05,
+        "methane": 0.80,
+        "ethane": 0.06,
+        "propane": 0.03,
+        "n-butane": 0.01,
+        "water": 0.05,
+        "TEG": 0.05,
     },
     "T_range": T_SUBSET,
     "P_range": P_SUBSET,
@@ -95,7 +100,9 @@ def main():
 
             for rep in range(N_REPS):
                 try:
-                    t, nph, dens, z = run_single_flash(SystemSrkCPAstatoil, T, P, comps, mpc)
+                    t, nph, dens, z = run_single_flash(
+                        SystemSrkCPAstatoil, T, P, comps, mpc
+                    )
                     std_times.append(t)
                     if rep == N_REPS - 1:
                         std_nph, std_dens, std_z = nph, dens, z
@@ -103,7 +110,9 @@ def main():
                     std_ok = False
                     break
                 try:
-                    t, nph, dens, z = run_single_flash(SystemSrkCPAstatoilFullyImplicit, T, P, comps, mpc)
+                    t, nph, dens, z = run_single_flash(
+                        SystemSrkCPAstatoilFullyImplicit, T, P, comps, mpc
+                    )
                     impl_times.append(t)
                     if rep == N_REPS - 1:
                         impl_nph, impl_dens, impl_z = nph, dens, z
@@ -115,15 +124,29 @@ def main():
                 std_median = float(np.median(std_times))
                 impl_median = float(np.median(impl_times))
                 ratio = impl_median / std_median if std_median > 0 else float("inf")
-                dens_err = abs(std_dens - impl_dens) / max(abs(std_dens), 1e-10) * 100 if std_dens != 0 else 0.0
-                results.append({
-                    "T_K": float(T), "P_bar": float(P),
-                    "std_time_ns": std_median, "impl_time_ns": impl_median,
-                    "ratio": ratio, "std_nph": std_nph, "impl_nph": impl_nph,
-                    "dens_err_pct": dens_err,
-                    "z_err_pct": abs(std_z - impl_z) / max(abs(std_z), 1e-10) * 100 if std_z != 0 else 0.0,
-                    "phase_match": std_nph == impl_nph,
-                })
+                dens_err = (
+                    abs(std_dens - impl_dens) / max(abs(std_dens), 1e-10) * 100
+                    if std_dens != 0
+                    else 0.0
+                )
+                results.append(
+                    {
+                        "T_K": float(T),
+                        "P_bar": float(P),
+                        "std_time_ns": std_median,
+                        "impl_time_ns": impl_median,
+                        "ratio": ratio,
+                        "std_nph": std_nph,
+                        "impl_nph": impl_nph,
+                        "dens_err_pct": dens_err,
+                        "z_err_pct": (
+                            abs(std_z - impl_z) / max(abs(std_z), 1e-10) * 100
+                            if std_z != 0
+                            else 0.0
+                        ),
+                        "phase_match": std_nph == impl_nph,
+                    }
+                )
 
     print(f"\n  Completed: {len(results)} valid points out of {n_points}")
 

@@ -18,8 +18,11 @@ import neqsim.process.logic.LogicAction;
  * @version 1.0
  */
 public class TripValveAction implements LogicAction, Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1L;
+  /** ESD valve commanded by this action. */
   private final ESDValve valve;
+  /** Whether the trip command has already been issued. */
   private boolean executed = false;
 
   /**

@@ -3,14 +3,15 @@ import unittest
 from pathlib import Path
 from urllib.parse import unquote
 
-
 DOCS_DIR = Path(__file__).resolve().parent
 REPOSITORY_ROOT = DOCS_DIR.parent
 PROCESS_OVERVIEW = DOCS_DIR / "process" / "README.md"
+VALVE_CAPACITY_RESERVE = DOCS_DIR / "process" / "valve_capacity_reserve.md"
+REFERENCE_MANUAL_INDEX = DOCS_DIR / "REFERENCE_MANUAL_INDEX.md"
 EQUIPMENT_OVERVIEW = DOCS_DIR / "process" / "equipment" / "README.md"
+EQUIPMENT_INDEX = DOCS_DIR / "process" / "equipment" / "index.md"
 PROCESS_SYSTEM = (
-    REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/processmodel/ProcessSystem.java"
+    REPOSITORY_ROOT / "src/main/java/neqsim/process/processmodel/ProcessSystem.java"
 )
 PROCESS_EQUIPMENT_INTERFACE = (
     REPOSITORY_ROOT
@@ -21,20 +22,24 @@ PROCESS_EQUIPMENT_BASE = (
     / "src/main/java/neqsim/process/equipment/ProcessEquipmentBaseClass.java"
 )
 TWO_PORT_INTERFACE = (
-    REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/equipment/TwoPortInterface.java"
+    REPOSITORY_ROOT / "src/main/java/neqsim/process/equipment/TwoPortInterface.java"
 )
 TWO_PORT_EQUIPMENT = (
-    REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/equipment/TwoPortEquipment.java"
+    REPOSITORY_ROOT / "src/main/java/neqsim/process/equipment/TwoPortEquipment.java"
 )
 SEPARATOR = (
-    REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/equipment/separator/Separator.java"
+    REPOSITORY_ROOT / "src/main/java/neqsim/process/equipment/separator/Separator.java"
 )
 SAFETY_VALVE = (
+    REPOSITORY_ROOT / "src/main/java/neqsim/process/equipment/valve/SafetyValve.java"
+)
+VALVE_CAPACITY_RESERVE_SOURCE = (
     REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/equipment/valve/SafetyValve.java"
+    / "src/main/java/neqsim/process/diagnostics/ValveCapacityReserveAssessment.java"
+)
+VALVE_CAPACITY_RESERVE_TEST = (
+    REPOSITORY_ROOT
+    / "src/test/java/neqsim/process/diagnostics/ValveCapacityReserveAssessmentTest.java"
 )
 
 
@@ -46,9 +51,7 @@ def heading_slugs(content):
         flags=re.DOTALL,
     )
     return {
-        re.sub(r"[^a-z0-9 -]", "", heading.lower())
-        .strip()
-        .replace(" ", "-")
+        re.sub(r"[^a-z0-9 -]", "", heading.lower()).strip().replace(" ", "-")
         for heading in re.findall(
             r"^#{1,6}\s+(.+)$",
             content_without_fences,
@@ -69,7 +72,7 @@ def resolve_internal_target(source_path, destination):
     elif not Path(target).suffix:
         candidates.extend(
             (
-                Path("{}.md".format(raw_target)),
+                Path(f"{raw_target}.md"),
                 raw_target / "README.md",
                 raw_target / "index.md",
             )
@@ -78,9 +81,7 @@ def resolve_internal_target(source_path, destination):
     for candidate in candidates:
         if candidate.is_file():
             return candidate.resolve(), fragment
-    raise AssertionError(
-        "Unresolved link from {}: {}".format(source_path, destination)
-    )
+    raise AssertionError(f"Unresolved link from {source_path}: {destination}")
 
 
 class ProcessOverviewDocumentationContractTest(unittest.TestCase):
@@ -88,27 +89,33 @@ class ProcessOverviewDocumentationContractTest(unittest.TestCase):
     def setUpClass(cls):
         cls.pages = {
             PROCESS_OVERVIEW: PROCESS_OVERVIEW.read_text(encoding="utf-8"),
-            EQUIPMENT_OVERVIEW: EQUIPMENT_OVERVIEW.read_text(
+            VALVE_CAPACITY_RESERVE: VALVE_CAPACITY_RESERVE.read_text(
                 encoding="utf-8"
             ),
+            EQUIPMENT_OVERVIEW: EQUIPMENT_OVERVIEW.read_text(encoding="utf-8"),
         }
         cls.overview = cls.pages[PROCESS_OVERVIEW]
+        cls.valve_capacity_reserve = cls.pages[VALVE_CAPACITY_RESERVE]
+        cls.reference_manual_index = REFERENCE_MANUAL_INDEX.read_text(
+            encoding="utf-8"
+        )
         cls.equipment_overview = cls.pages[EQUIPMENT_OVERVIEW]
+        cls.equipment_index = EQUIPMENT_INDEX.read_text(encoding="utf-8")
         cls.process_system = PROCESS_SYSTEM.read_text(encoding="utf-8")
-        cls.process_equipment_interface = (
-            PROCESS_EQUIPMENT_INTERFACE.read_text(encoding="utf-8")
-        )
-        cls.process_equipment_base = PROCESS_EQUIPMENT_BASE.read_text(
+        cls.process_equipment_interface = PROCESS_EQUIPMENT_INTERFACE.read_text(
             encoding="utf-8"
         )
-        cls.two_port_interface = TWO_PORT_INTERFACE.read_text(
-            encoding="utf-8"
-        )
-        cls.two_port_equipment = TWO_PORT_EQUIPMENT.read_text(
-            encoding="utf-8"
-        )
+        cls.process_equipment_base = PROCESS_EQUIPMENT_BASE.read_text(encoding="utf-8")
+        cls.two_port_interface = TWO_PORT_INTERFACE.read_text(encoding="utf-8")
+        cls.two_port_equipment = TWO_PORT_EQUIPMENT.read_text(encoding="utf-8")
         cls.separator = SEPARATOR.read_text(encoding="utf-8")
         cls.safety_valve = SAFETY_VALVE.read_text(encoding="utf-8")
+        cls.valve_capacity_reserve_source = VALVE_CAPACITY_RESERVE_SOURCE.read_text(
+            encoding="utf-8"
+        )
+        cls.valve_capacity_reserve_test = VALVE_CAPACITY_RESERVE_TEST.read_text(
+            encoding="utf-8"
+        )
 
     def test_structure_and_internal_links_are_source_safe(self):
         markdown_links = re.compile(r"(?<!!)\[[^\]]+\]\(([^)]+)\)")
@@ -130,9 +137,7 @@ class ProcessOverviewDocumentationContractTest(unittest.TestCase):
                 )
 
             for destination in markdown_links.findall(content):
-                if destination.startswith(
-                    ("http://", "https://", "mailto:")
-                ):
+                if destination.startswith(("http://", "https://", "mailto:")):
                     continue
 
                 _target, _, fragment = destination.partition("#")
@@ -149,10 +154,29 @@ class ProcessOverviewDocumentationContractTest(unittest.TestCase):
                         self.assertEqual(fragment, resolved_fragment)
                         self.assertIn(
                             resolved_fragment,
-                            heading_slugs(
-                                target_path.read_text(encoding="utf-8")
-                            ),
+                            heading_slugs(target_path.read_text(encoding="utf-8")),
                         )
+
+
+    def test_equipment_index_delegates_navigation_to_authoritative_readme(self):
+        index_body = re.sub(
+            r"\A---\n.*?\n---\n",
+            "",
+            self.equipment_index,
+            flags=re.DOTALL,
+        ).strip()
+        self.assertEqual(index_body, "{%- include_relative README.md -%}")
+
+        for route in (
+            "dry_gas_seal_vent_study",
+            "integrated_compression_power",
+            "reference_cooling_water",
+            "heat_exchanger_automation",
+            "flare_header_network",
+            "vfp_pipeline",
+        ):
+            with self.subTest(route=route):
+                self.assertIn(f"]({route})", self.equipment_overview)
 
     def test_process_system_claims_match_current_source(self):
         for signature in (
@@ -204,7 +228,7 @@ class ProcessOverviewDocumentationContractTest(unittest.TestCase):
         for signature in (
             "public StreamInterface getGasOutStream()",
             "public StreamInterface getLiquidOutStream()",
-            "public void addStream(StreamInterface newStream)",
+            "public synchronized void addStream(StreamInterface newStream)",
         ):
             with self.subTest(signature=signature):
                 self.assertIn(signature, self.separator)
@@ -227,6 +251,83 @@ class ProcessOverviewDocumentationContractTest(unittest.TestCase):
             with self.subTest(claim=claim):
                 self.assertIn(claim, self.equipment_overview)
 
+    def test_recent_equipment_sizing_guides_are_indexed(self):
+        routes = (
+            (
+                "mechanical_design/equipment-sizing-coverage",
+                "process/mechanical_design/equipment-sizing-coverage.md",
+            ),
+            (
+                "mechanical_design/process_duty_sizing",
+                "process/mechanical_design/process_duty_sizing.md",
+            ),
+            (
+                "reactor_mechanical_sizing",
+                "process/reactor_mechanical_sizing.md",
+            ),
+        )
+
+        for process_route, reference_route in routes:
+            with self.subTest(process_route=process_route):
+                self.assertEqual(self.overview.count(f"]({process_route})"), 1)
+                self.assertEqual(
+                    self.reference_manual_index.count(f"]({reference_route})"),
+                    1,
+                )
+
+
+    def test_valve_capacity_reserve_guide_matches_api_and_executable_evidence(self):
+        self.assertIn("](valve_capacity_reserve)", self.overview)
+        self.assertIn(
+            "](process/valve_capacity_reserve.md)",
+            self.reference_manual_index,
+        )
+
+        for signature in (
+            "public enum Characteristic",
+            "public enum Verdict",
+            "public static double impliedCv(",
+            "public static double characteristicCv(",
+            "public static double twoPhaseMassCapacityFactor(",
+            "public static Result assess(",
+            "public double getObservedReserveFactor()",
+            "public double getExpectedReserveFactor()",
+            "public Verdict getVerdict()",
+        ):
+            with self.subTest(signature=signature):
+                self.assertIn(signature, self.valve_capacity_reserve_source)
+
+        for documented_call in (
+            "ValveCapacityReserveAssessment.assess(",
+            "Characteristic.EQUAL_PERCENTAGE",
+            "assessment.getObservedReserveFactor()",
+            "assessment.getExpectedReserveFactor()",
+            "assessment.getFractionOfCvMax()",
+            "assessment.getVerdict()",
+            "Verdict.NO_RESERVE",
+        ):
+            with self.subTest(documented_call=documented_call):
+                self.assertIn(documented_call, self.valve_capacity_reserve)
+
+        for evidence in (
+            "void saturatedValveWithoutReserveIsFlagged()",
+            "ValveCapacityReserveAssessment.assess(17.2, 57.0, 4.82, 4.4, 2.5, 0.8, 5.39, 1.014,",
+            "assertEquals(Verdict.NO_RESERVE, r.getVerdict());",
+        ):
+            with self.subTest(evidence=evidence):
+                self.assertIn(evidence, self.valve_capacity_reserve_test)
+
+        normalized_guide = " ".join(self.valve_capacity_reserve.split())
+        for limitation in (
+            "non-choked, non-flashing liquid flow",
+            "does not model flashing, cavitation, viscosity, or reducer effects",
+            "screening result is not valve sizing or design certification",
+            "twoPhaseMassCapacityFactor",
+        ):
+            with self.subTest(limitation=limitation):
+                self.assertIn(limitation, normalized_guide)
+
+
     def test_stale_fragments_and_pseudo_code_do_not_return(self):
         combined = self.overview + self.equipment_overview
         for stale_pattern in (
@@ -238,16 +339,14 @@ class ProcessOverviewDocumentationContractTest(unittest.TestCase):
             "equipment.setParameter(value)",
             "System.out.println",
             "psv.setSetPressure(",
-            "new SafetyValve(\"PSV-100\", vessel)",
+            'new SafetyValve("PSV-100", vessel)',
             "All equipment follows similar pattern",
         ):
             with self.subTest(stale_pattern=stale_pattern):
                 self.assertNotIn(stale_pattern, combined)
 
         self.assertEqual(
-            self.overview.count(
-                "public final class ProcessSystemQuickStart"
-            ),
+            self.overview.count("public final class ProcessSystemQuickStart"),
             1,
         )
         self.assertIn(

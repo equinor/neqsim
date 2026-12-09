@@ -2,15 +2,28 @@
 
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "simulation" / "process_serialization.md"
 PROCESS_GUIDE = ROOT / "docs" / "process" / "processmodel" / "process_system.md"
 PROCESS_SOURCE = (
-    ROOT / "src" / "main" / "java" / "neqsim" / "process" / "processmodel" / "ProcessSystem.java"
+    ROOT
+    / "src"
+    / "main"
+    / "java"
+    / "neqsim"
+    / "process"
+    / "processmodel"
+    / "ProcessSystem.java"
 )
 XSTREAM_SOURCE = (
-    ROOT / "src" / "main" / "java" / "neqsim" / "util" / "serialization" / "NeqSimXtream.java"
+    ROOT
+    / "src"
+    / "main"
+    / "java"
+    / "neqsim"
+    / "util"
+    / "serialization"
+    / "NeqSimXtream.java"
 )
 PORTABILITY_TEST = (
     ROOT

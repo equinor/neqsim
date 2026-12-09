@@ -1,6 +1,5 @@
 from pathlib import Path
 
-
 DOC = Path(__file__).with_name("thermo") / "characterization" / "refinery_assay.md"
 SOURCE = (
     Path(__file__).parents[1]

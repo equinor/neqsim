@@ -16,6 +16,20 @@ See [Pitzer hydrate equilibrium](../thermo/pitzer_hydrate_equilibrium.md) for CO
 parameter requirements and temperature limits. Hydrate amount operations (`hydrateTPflash` and
 gas-hydrate TP flash) reject Pitzer systems because this coupling calculates onset only.
 
+For the GF and PVTsim hydrate models, call `hydrateFormationTemperature()` or
+`hydrateFormationPressure()` to select the stable water reference and hydrate structure.
+The water reference can be aqueous water, water vapor in gas, water in another fluid phase, or ice Ih.
+Read it and the selected lattice (sI, sII or sH) from `ops.getHydrateEquilibriumDiagnostics()`.
+The [automatic hydrate boundary guide](../benchmarks/automatic_hydrate_boundary.md) gives
+a runnable example, model limits and measured errors for methane, mixed gas, MEG and brine.
+For the finite amount of hydrate in a gas when ice is absent, use `gasHydrateTPflash()`.
+
+For binary methane and water **known to coexist with ice Ih**, the explicit
+[ice–hydrate–vapor queries](../benchmarks/methane_ice_hydrate.md) assume coexistence over
+240–272.85 K. They return a temperature in kelvin or an absolute pressure in bar and leave the feed unchanged.
+
+For methane with water and one fitted promoter the standard onset temperature and pressure calls can select sH. Read `getHydrateStructureName()` and `wasStructureHEvaluated()`. See the [sH example, parameters and accuracy](../thermo/structure_h_parameter_qualification.md).
+
 ## Table of Contents
 
 - [Overview](#overview)
@@ -145,7 +159,9 @@ fluid.prettyPrint();
 
 ### Gas-Hydrate TPflash
 
-Compatibility entry point for trace-water gas-hydrate equilibrium. It uses the same conservative solve as `hydrateTPflash()`; the residual-fluid flash determines whether an aqueous phase is stable.
+At fixed temperature and pressure, this operation calculates how much water and guest gas enter the hydrate and how much water remains in the gas. It assumes ice is absent. For an onset calculation, call `hydrateFormationTemperature()` or `hydrateFormationPressure()` and read `GAS_WATER` from the result when water vapor supplies the host-water chemical potential. The [trace-water example](../benchmarks/automatic_hydrate_boundary.md#gas-in-equilibrium-with-a-finite-hydrate-phase) follows one feed across its boundary.
+
+`gasHydrateTPflash()` is the compatibility entry point for trace-water gas-hydrate equilibrium. It uses the same conservative solve as `hydrateTPflash()`; the residual-fluid flash determines whether an aqueous phase is stable.
 
 **Method:** `ThermodynamicOperations.gasHydrateTPflash()`
 
@@ -204,8 +220,13 @@ not a complete phase-stability analysis or an extension of the model's validated
 ```java
 void hydrateFormationTemperature()
 void hydrateFormationTemperature(double initialGuess)
-void hydrateFormationTemperature(int structure)  // 0=ice, 1=sI, 2=sII
+void hydrateFormationTemperature(int structure)  // 0=water freezing point, 1=fixed sI, 2=fixed sII, 3=fixed sH
 ```
+
+For SRK-CPA and the standard PVTsim hydrate model, the integer overload holds the chosen lattice
+through the temperature iteration and its independent equilibrium check. The no-argument overload
+selects the lowest host-water fugacity among eligible lattices. See the [structure comparison and inhibitor
+benchmark](../thermo/hydrate_models.md#structure-selection) for measured temperature errors.
 
 **Example:**
 ```java
@@ -234,6 +255,39 @@ The original multiphase-check setting is restored even when evaluation fails.
 See [Electrolyte CPA component conservation](../thermo/ElectrolyteCPAModel#component-conservation-in-hydrate-temperature-calculations)
 for the mixed-brine regression scope.
 
+#### Read the hydrate boundary result
+
+For a configured water-containing fluid, set the pressure in bara to calculate onset temperature,
+or set the temperature in K to calculate onset pressure. Both methods update the fluid and return
+an immutable `HydrateEquilibriumDiagnostics` from
+`neqsim.thermodynamicoperations.flashops.saturationops`. They finish synchronously.
+
+```java
+fluid.setPressure(9.71);  // bara
+HydrateEquilibriumDiagnostics onset = ops.hydrateFormationTemperatureWithDiagnostics();
+double temperatureK = onset.getTemperature();
+HydrateEquilibriumDiagnostics.WaterReference reference = onset.getWaterReference();
+int structure = onset.getHydrateStructure(); // 1 = sI, 2 = sII, 3 = sH, 0 = unresolved
+
+fluid.setTemperature(temperatureK);
+HydrateEquilibriumDiagnostics inverse = ops.hydrateFormationPressureWithDiagnostics();
+double pressureBara = inverse.getPressure();
+```
+
+Existing synchronous calls to `hydrateFormationTemperature()` and `hydrateFormationPressure()`
+continue to update the fluid. Read `ops.getHydrateEquilibriumDiagnostics()` immediately afterward
+to obtain the same snapshot without repeating the solve. Save the snapshot before the next operation.
+
+| Diagnostic | How to interpret it |
+| --- | --- |
+| `isConverged()`, `getHydrateResidual()` | Check convergence and the dimensionless water-fugacity residual. A failed solve gives no usable boundary. |
+| `getWaterReference()` | `ICE_IH` for ice, `AQUEOUS_WATER` for an aqueous phase, `GAS_WATER` for water vapor, `FLUID_WATER` for another fluid or `UNRESOLVED` when unavailable. |
+| `getPhaseTypes()` | Material fluid phases at onset. The selected hydrate lattice is incipient. |
+| `getComponentBalanceResidual()`, `getChargeResidual()` | Maximum reconstructed component mole-fraction error and maximum absolute charge per mole of phase. |
+
+See the [methane, mixed-gas and inhibited examples](../benchmarks/automatic_hydrate_boundary.md)
+for expected results and the distinction between onset and finite hydrate amounts.
+
 #### CO2/brine phase-state diagnostics
 
 For water-rich, non-reactive `SystemElectrolyteCPAstatoil` fluids containing only
@@ -254,13 +308,9 @@ through the aqueous water fugacity. This path uses the existing EOS and hydrate
 parameters. Other gases, methanol-containing mixtures, prescribed phase types
 and solid-phase calculations use their existing fluid solver.
 
-The 44 bara regression uses 10 mol CO2, 1 kg water, 100 g NaCl and 50 g MEG.
-The NaCl and MEG dosages are percentages of the water mass. The numerical
-hydrate onset is approximately 2.71 °C. Using 10 wt% NaCl in water plus salt
-and 5 wt% MEG in water plus glycol instead gives 111.11 g NaCl and 52.63 g MEG
-per kilogram of water and approximately 1.90 °C. These calculated values
-describe incipient hydrate equilibrium and have no experimental calibration
-for this combined-inhibitor recipe.
+State the basis of each inhibitor concentration before converting to moles.
+For example, 10 wt% NaCl relative to water is 100 g per kilogram of water;
+10 wt% on a water-plus-salt basis is about 111.11 g per kilogram of water.
 
 Water-rich reactive `SystemElectrolyteCPAstatoil` fluids with CO2 and water as
 their only molecular components use `ReactiveCO2BrinePhaseEquilibrium` during
@@ -285,11 +335,6 @@ restored feed; the explicit-temperature overload reports the failure directly.
 Only qualified fluid states are committed. This bounded coupling is not a hard
 wall-clock deadline for the inner EOS or chemical solver.
 
-The regression for issue #3758 uses 10 mol CO2, 1 kg water, 3 wt% NaCl and
-2 wt% KCl on a water-plus-salts basis at 50 bara. Four insertion orders return
-approximately 280.6501 K (7.5001 °C) with reactions enabled. Without reactions,
-the same feed retains its previous value of 280.6780 K. These are numerical
-regression values, not experimental validation of a drilling-fluid formulation.
 Other molecular components, unsupported models and solid-phase calculations
 retain their existing solvers.
 
@@ -358,12 +403,11 @@ effects and actual hydrate amounts are outside this incipient-equilibrium test.
 
 ### Hydrate Formation Pressure
 
-Calculates the pressure at which hydrate first forms at given temperature.
+Calculates the pressure at which hydrate first forms at the specified temperature. For GF and PVTsim this uses the same stable water reference and lattice as the temperature solve. The input pressure seeds the bracket. Read the verified pressure in bara from `ops.getHydrateEquilibriumDiagnostics().getPressure()`.
 
 **Method:**
 ```java
 void hydrateFormationPressure()
-void hydrateFormationPressure(int structure)
 ```
 
 **Example:**
@@ -532,7 +576,8 @@ logger.info("Has aqueous: {}", hasAqueous);  // false
 | `hydrateFormationTemperature(double guess)` | With initial guess |
 | `hydrateFormationTemperature(int structure)` | For specific structure |
 | `hydrateFormationPressure()` | Calculate hydrate formation P |
-| `hydrateFormationPressure(int structure)` | For specific structure |
+| `hydrateFormationTemperatureWithDiagnostics()` / `hydrateFormationPressureWithDiagnostics()` | Calculate onset and return an immutable result in one call |
+| `getHydrateEquilibriumDiagnostics()` | Read the last hydrate boundary result from the current operation |
 | `hydrateInhibitorConcentration(String, double)` | Calculate inhibitor needed |
 | `hydrateInhibitorConcentrationSet(String, double)` | Set inhibitor and calculate |
 | `hydrateEquilibriumLine(double, double)` | Generate PT curve over a pressure range |
@@ -551,7 +596,7 @@ logger.info("Has aqueous: {}", hasAqueous);  // false
 |--------|-------------|
 | `isHydrateFormed()` | Check if hydrate formed |
 | `getHydrateFraction()` | Get hydrate beta value |
-| `getStableHydrateStructure()` | Get structure (1 or 2) |
+| `getStableHydrateStructure()` | Get selected lattice (1 = sI, 2 = sII, 3 = sH) |
 | `getCavityOccupancy(String, int, int)` | Get cavity occupancy |
 | `setGasHydrateOnlyMode(boolean)` | Enable gas-hydrate mode |
 | `isGasHydrateOnlyMode()` | Check if mode enabled |
@@ -661,10 +706,8 @@ fluid.setHydrateCheck(true);
 ### 3. Verify Mass Conservation
 
 The sum of phase fractions is necessary but does not prove component conservation. Check each component against its
-**original feed amount**, as well as phase normalization. `TPHydrateFlashBalanceTest` verifies both
-$\sum_p\beta_p x_{i,p}=z_i$ and absolute component moles, including the issue #3871 mixture at 278.15, 283.15 and
-288.15 K and 100 bara. It also checks host-water fugacity equality, cavity stoichiometry, feed scaling, component
-insertion order, repeated calls and heating/cooling across hydrate disappearance.
+**original feed amount**, as well as phase normalization. Verify both the mole-fraction closure
+$\sum_p\beta_p x_{i,p}=z_i$ and the absolute component inventories.
 
 
 ### 4. Check Phase Types
@@ -721,10 +764,8 @@ This is expected behavior. Use `gasHydrateTPflash()` for systems with trace wate
 ## Thermodynamic scope and validation
 
 The implementation uses NeqSim's existing hydrate parameterizations and the fluid model chosen by the caller. It
-selects one stable sI or sII structure at the current guest fugacities and solves its non-stoichiometric composition.
-Numerical conservation and convergence do not establish experimental accuracy for every fluid. This change does not
-fit Langmuir parameters, introduce structure H, calculate growth/deposition rates, or implement coexistence of two
-hydrate structures. Reactive amount flashes and a global all-solid Gibbs minimizer remain outside this solver's scope.
+selects one stable hydrate structure at the current guest fugacities and solves its non-stoichiometric composition.
+Numerical conservation and convergence do not establish experimental accuracy for every fluid. Growth, deposition and coexistence of two hydrate structures require separate models. Reactive amount flashes and a global all-solid Gibbs minimizer remain outside this solver's scope.
 Residual-fluid solid checks can be enabled through the existing overload; they are not a new validation of ice/wax
 competition. Property estimates on `PhaseHydrate` (such as density and caloric properties) have separate limitations.
 

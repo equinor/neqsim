@@ -1,10 +1,9 @@
 """Source and routing contracts for the combined CPA water-boundary workflow."""
 
-from pathlib import Path
 import json
 import re
 import unittest
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/thermodynamicoperations/cpa_water_phase_boundaries.md"
@@ -42,21 +41,36 @@ class CpaWaterPhaseBoundariesDocumentationTest(unittest.TestCase):
         """All three outcomes expose the diagnostics the agents are told to inspect."""
         source = (JAVA / "WaterPhaseBoundaryResult.java").read_text()
         for getter in (
-            "getLiquidWater", "getIce", "getHydrate", "getTemperatureC",
-            "getStatus", "isConverged", "getResidual", "getDiagnostic",
-            "getPhaseReference", "getWaterActivity", "getPressureBara",
-            "getModel", "getMixingRule", "getWaterMoleFraction", "getExplanation",
+            "getLiquidWater",
+            "getIce",
+            "getHydrate",
+            "getTemperatureC",
+            "getStatus",
+            "isConverged",
+            "getResidual",
+            "getDiagnostic",
+            "getPhaseReference",
+            "getWaterActivity",
+            "getPressureBara",
+            "getModel",
+            "getMixingRule",
+            "getWaterMoleFraction",
+            "getExplanation",
         ):
             self.assertRegex(source, rf"public\s+[^;{{\n]+\b{getter}\s*\(")
 
     def test_mcp_payload_matches_the_executed_runner_fixture(self):
         """The JSON example must use the exact input exercised by the runner regression."""
-        payload = json.loads(re.search(r"```json\s*(.*?)```", GUIDE.read_text(), re.S).group(1))
+        payload = json.loads(
+            re.search(r"```json\s*(.*?)```", GUIDE.read_text(), re.DOTALL).group(1)
+        )
         source = (
             ROOT / "src/test/java/neqsim/mcp/runners/FlowAssuranceRunnerTest.java"
         ).read_text()
         fixture = re.search(
-            r"private JsonObject waterBoundaryInput\(\)\s*\{(.*?)\n\s*\}", source, re.S
+            r"private JsonObject waterBoundaryInput\(\)\s*\{(.*?)\n\s*\}",
+            source,
+            re.DOTALL,
         ).group(1)
         literals = re.findall(r'"(?:[^"\\]|\\.)*"', fixture)
         expected = json.loads("".join(json.loads(value) for value in literals))

@@ -56,8 +56,12 @@ def _names(paths):
 def collect(root):
     workspace = root.parent
     core = _names((root / ".github" / "skills").glob("*/SKILL.md"))
-    community = _names((workspace / "neqsim-community-skills" / "skills").glob("*/*/SKILL.md"))
-    enterprise = _names((workspace / "neqsim-enterprise-skills" / "skills").glob("*/*/SKILL.md"))
+    community = _names(
+        (workspace / "neqsim-community-skills" / "skills").glob("*/*/SKILL.md")
+    )
+    enterprise = _names(
+        (workspace / "neqsim-enterprise-skills" / "skills").glob("*/*/SKILL.md")
+    )
     return core, community, enterprise
 
 
@@ -87,7 +91,9 @@ def main(argv=None):
     workspace = root.parent
     core, community, enterprise = collect(root)
     if not (core or community or enterprise):
-        print("ERROR: no skills found - are the skill repos checked out alongside core?")
+        print(
+            "ERROR: no skills found - are the skill repos checked out alongside core?"
+        )
         return 1
 
     community_index = build_index(
@@ -103,8 +109,14 @@ def main(argv=None):
     )
 
     targets = [
-        (workspace / "neqsim-community-agents" / "schemas" / "skills.index.json", community_index),
-        (workspace / "neqsim-enterprise-agents" / "schemas" / "skills.index.json", enterprise_index),
+        (
+            workspace / "neqsim-community-agents" / "schemas" / "skills.index.json",
+            community_index,
+        ),
+        (
+            workspace / "neqsim-enterprise-agents" / "schemas" / "skills.index.json",
+            enterprise_index,
+        ),
     ]
 
     stale = []
@@ -115,7 +127,7 @@ def main(argv=None):
                 stale.append(path)
             continue
         if not path.parent.parent.exists():
-            print("SKIP: {} (agent repo not checked out)".format(path))
+            print(f"SKIP: {path} (agent repo not checked out)")
             continue
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(payload, encoding="utf-8")
@@ -124,8 +136,10 @@ def main(argv=None):
     if args.check:
         if stale:
             for path in stale:
-                print("STALE: {}".format(path))
-            print("\nSkill index snapshots are out of date - run generate_skill_index.py.")
+                print(f"STALE: {path}")
+            print(
+                "\nSkill index snapshots are out of date - run generate_skill_index.py."
+            )
             return 1
         print("Skill index snapshots are current.")
     return 0

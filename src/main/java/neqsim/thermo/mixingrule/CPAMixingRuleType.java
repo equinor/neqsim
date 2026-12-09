@@ -12,7 +12,10 @@ import neqsim.util.exception.InvalidInputException;
  * @author ASMF
  */
 public enum CPAMixingRuleType implements MixingRuleTypeInterface {
-  CPA_RADOCH(1), PCSAFTA_RADOCH(3);
+  /** CPA association mixing rule using the Radoch combining rule. */
+  CPA_RADOCH(1),
+  /** PC-SAFT association mixing rule using the Radoch combining rule. */
+  PCSAFTA_RADOCH(3);
 
   /** Holder for old style integer pt. */
   private final int value;

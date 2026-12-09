@@ -1,6 +1,7 @@
 package neqsim.process.equipment.separator;
 
 import java.util.UUID;
+import neqsim.process.mechanicaldesign.watertreatment.HydrocycloneMechanicalDesign;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -16,12 +17,22 @@ public class Hydrocyclone extends Separator {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Whether the current housing selection was obtained through the sizing API. */
+  private volatile boolean linersAutoSized;
+
+  /** Pressure-drop ratio used to estimate overflow pressure. */
   double PDR = 1.4;
+  /** Configured reject ratio. */
   double rejectRatio = 0.9;
-  double underflowPressure = 1.0;
+  /** Underflow pressure in bara. */
+  volatile double underflowPressure = 1.0;
+  /** Calculated overflow pressure in bara. */
   double overflowPressure = 1.0;
+  /** Separation efficiency. */
   double separationEfficiency = 0.9;
+  /** Oil fraction transferred to the aqueous phase on a molar basis. */
   double oilInAqueous = 100e-6;
+  /** Water outlet stream. */
   StreamInterface waterOutStream = new Stream("waterOutStream", waterSystem);
 
   /**
@@ -51,6 +62,74 @@ public class Hydrocyclone extends Separator {
     thermoSystem = inletStream.getThermoSystem().clone();
     waterSystem = thermoSystem.phaseToSystem(thermoSystem.getPhases()[1]);
     waterOutStream = new Stream("waterOutStream", waterSystem);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  protected HydrocycloneMechanicalDesign createMechanicalDesign() {
+    return new HydrocycloneMechanicalDesign(this);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    if (!(super.getMechanicalDesign() instanceof HydrocycloneMechanicalDesign)) {
+      super.initMechanicalDesign();
+    }
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public HydrocycloneMechanicalDesign getMechanicalDesign() {
+    initMechanicalDesign();
+    return (HydrocycloneMechanicalDesign) super.getMechanicalDesign();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void sizeFromFlow(double safetyFactor) {
+    autoSize(safetyFactor);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void autoSize(double safetyFactor) {
+    HydrocycloneMechanicalDesign design = getMechanicalDesign();
+    design.setLinerFlowFactor(safetyFactor);
+    design.calcDesign();
+    design.setDesign();
+    linersAutoSized = true;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void autoSize(String company, String trDocument) {
+    getMechanicalDesign().setCompanySpecificDesignStandards(company);
+    autoSize();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public boolean isAutoSized() {
+    return linersAutoSized;
+  }
+
+  /**
+   * Gets the combined operating feed ahead of pressure letdown.
+   *
+   * @return upstream mixed feed from the solved hydrocyclone
+   */
+  public StreamInterface getCycloneFeed() {
+    return inletStreamMixer.getOutletStream();
+  }
+
+  /**
+   * Gets the water-side operating pressure from the last simulation.
+   *
+   * @return underflow pressure in bar absolute
+   */
+  public double getUnderflowPressureBara() {
+    return underflowPressure;
   }
 
   /**
@@ -89,7 +168,7 @@ public class Hydrocyclone extends Separator {
     thermoSystem.setMultiPhaseCheck(true);
     thermoSystem.setPressure(underflowPressure);
     ThermodynamicOperations thermoOps = new ThermodynamicOperations(thermoSystem);
-    thermoOps.TPflash();
+    thermoOps.TPflashForModel();
 
     thermoSystem.addPhaseFractionToPhase(oilInAqueous, "mole", "oil", "aqueous");
     // thermoOps.TPflash();

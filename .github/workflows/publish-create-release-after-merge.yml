@@ -30,10 +30,46 @@ jobs:
     outputs:
       version_8: ${{ steps.java-8-fix.outputs.version }}
       version: ${{ steps.java.outputs.version }}
+      release_requested: ${{ steps.release-gate.outputs.release_requested }}
 
     steps:
     - name: Check out neqsim java project
       uses: actions/checkout@v7
+    - name: Check whether core version changed
+      id: release-gate
+      env:
+        EVENT_NAME: ${{ github.event_name }}
+        BEFORE_SHA: ${{ github.event.before }}
+        AFTER_SHA: ${{ github.sha }}
+      run: |
+        if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+          echo "release_requested=true" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+
+        if ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+          git fetch --no-tags origin "$BEFORE_SHA"
+        fi
+        python3 - <<'PY'
+        import os
+        import subprocess
+        import xml.etree.ElementTree as ET
+
+        def revision(commit):
+            pom = subprocess.check_output(["git", "show", commit + ":pom.xml"])
+            root = ET.fromstring(pom)
+            namespace = {"m": "http://maven.apache.org/POM/4.0.0"}
+            value = root.findtext("m:properties/m:revision", namespaces=namespace)
+            if not value or not value.strip() or "$" in value:
+                raise ValueError("Missing or unresolved core revision in " + commit)
+            return value.strip()
+
+        before = revision(os.environ["BEFORE_SHA"])
+        after = revision(os.environ["AFTER_SHA"])
+        print("Core revision: {} -> {}".format(before, after))
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+            output.write("release_requested={}\n".format(str(before != after).lower()))
+        PY
     - name: Get version number for pomJava8.xml
       id: java-8
       uses: JActions/maven-version@v1.2.0
@@ -52,7 +88,7 @@ jobs:
     name: Build Neqsim ${{ needs.get_versions.outputs.version_8 }} for java 8
     needs: get_versions
 
-    if: ${{ needs.get_versions.outputs.version_8 == needs.get_versions.outputs.version }}
+    if: ${{ needs.get_versions.outputs.release_requested == 'true' && needs.get_versions.outputs.version_8 == needs.get_versions.outputs.version }}
     runs-on: ubuntu-latest
 
     steps:
@@ -77,7 +113,7 @@ jobs:
     name: Build Neqsim ${{ needs.get_versions.outputs.version }} for java 17
     needs: get_versions
 
-    if: ${{ needs.get_versions.outputs.version_8 == needs.get_versions.outputs.version }}
+    if: ${{ needs.get_versions.outputs.release_requested == 'true' && needs.get_versions.outputs.version_8 == needs.get_versions.outputs.version }}
     runs-on: ubuntu-latest
 
     steps:
@@ -102,7 +138,7 @@ jobs:
     name: Build MCP Server (Java 21)
     needs: get_versions
 
-    if: ${{ needs.get_versions.outputs.version_8 == needs.get_versions.outputs.version }}
+    if: ${{ needs.get_versions.outputs.release_requested == 'true' && needs.get_versions.outputs.version_8 == needs.get_versions.outputs.version }}
     runs-on: ubuntu-latest
 
     steps:

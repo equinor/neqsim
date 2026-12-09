@@ -192,10 +192,7 @@ public class SystemPitzer extends SystemEosGE {
    * @throws IllegalStateException when interaction coverage is incomplete or the complete dataset is not validated
    */
   public PitzerParameterQualification requireCompletePitzerDatasetQualification() {
-    PhasePitzer aqueousPhase = (PhasePitzer) phaseArray[1];
-    aqueousPhase.requireCompletePitzerParameterCoverage();
-    PitzerParameterQualification qualification = PitzerParameterDatasets
-        .getQualification(aqueousPhase.getParameterDatasetId());
+    PitzerParameterQualification qualification = qualificationWithCompleteInteractionCoverage();
     qualification.requireCompleteDatasetQualification();
     return qualification;
   }
@@ -218,12 +215,25 @@ public class SystemPitzer extends SystemEosGE {
     if (target == null) {
       throw new IllegalArgumentException("Pitzer validation target must not be null");
     }
-    PhasePitzer aqueousPhase = (PhasePitzer) phaseArray[1];
-    aqueousPhase.requireCompletePitzerParameterCoverage();
-    PitzerParameterQualification qualification = PitzerParameterDatasets
-        .getQualification(aqueousPhase.getParameterDatasetId());
+    PitzerParameterQualification qualification = qualificationWithCompleteInteractionCoverage();
     qualification.requireValidationFor(target);
     return qualification;
+  }
+
+  /**
+   * Checks the selected ion and neutral-solute rows before checking experimental qualification. A selection attempt may
+   * already have loaded the carrier salt rows before it reported missing mixed-solvent interactions.
+   *
+   * @return qualification record for the selected dataset
+   * @throws IllegalStateException when the active interaction set is incomplete
+   */
+  private PitzerParameterQualification qualificationWithCompleteInteractionCoverage() {
+    PhasePitzer aqueous = (PhasePitzer) phaseArray[1];
+    aqueous.requireCompletePitzerParameterCoverage();
+    if (aqueous.hasNeutralPitzerInteractions()) {
+      aqueous.requireCompleteNeutralPitzerParameterCoverage();
+    }
+    return PitzerParameterDatasets.getQualification(aqueous.getParameterDatasetId());
   }
 
   /** {@inheritDoc} */

@@ -13,7 +13,6 @@ Usage::
 import json
 import re
 from pathlib import Path
-from typing import Dict, List, Optional
 
 
 def _load_literature(paper_dir):
@@ -35,20 +34,28 @@ def _load_literature(paper_dir):
     if lit_map.exists():
         text = lit_map.read_text(encoding="utf-8", errors="replace")
         # Parse entries like "### Author (Year) — Title\n- Method: ...\n- Key finding: ..."
-        entry_pattern = re.compile(
-            r'###\s+(.+?)(?:\n(?:- .+\n?)+)', re.MULTILINE)
+        entry_pattern = re.compile(r"###\s+(.+?)(?:\n(?:- .+\n?)+)", re.MULTILINE)
         for match in entry_pattern.finditer(text):
             header = match.group(1).strip()
             body = match.group(0)
 
             entry = {"header": header, "source": "literature_map.md"}
             # Extract structured fields
-            for field in ["Method", "Key finding", "Limitation", "Dataset",
-                         "EOS", "Algorithm", "Systems", "Scope"]:
-                field_match = re.search(
-                    rf'-\s*{field}\s*:\s*(.+)', body, re.IGNORECASE)
+            for field in [
+                "Method",
+                "Key finding",
+                "Limitation",
+                "Dataset",
+                "EOS",
+                "Algorithm",
+                "Systems",
+                "Scope",
+            ]:
+                field_match = re.search(rf"-\s*{field}\s*:\s*(.+)", body, re.IGNORECASE)
                 if field_match:
-                    entry[field.lower().replace(" ", "_")] = field_match.group(1).strip()
+                    entry[field.lower().replace(" ", "_")] = field_match.group(
+                        1
+                    ).strip()
 
             entries.append(entry)
 
@@ -121,10 +128,7 @@ def generate_related_work_table(paper_dir, dimensions=None, include_this_work=Tr
         row = {"reference": entry.get("header", "Unknown")}
         for dim, dim_key in zip(dimensions, dim_keys):
             # Try multiple key variations
-            val = (entry.get(dim_key) or
-                   entry.get(dim.lower()) or
-                   entry.get(dim) or
-                   "—")
+            val = entry.get(dim_key) or entry.get(dim.lower()) or entry.get(dim) or "—"
             row[dim] = val
         rows.append(row)
 
@@ -137,8 +141,9 @@ def generate_related_work_table(paper_dir, dimensions=None, include_this_work=Tr
                 plan = json.load(f)
             tw_data = plan.get("this_work_comparison", {})
             for dim in dimensions:
-                this_work[dim] = tw_data.get(dim, tw_data.get(
-                    dim.lower().replace(" ", "_"), "—"))
+                this_work[dim] = tw_data.get(
+                    dim, tw_data.get(dim.lower().replace(" ", "_"), "—")
+                )
         else:
             for dim in dimensions:
                 this_work[dim] = "—"
@@ -191,9 +196,11 @@ def generate_related_work_table(paper_dir, dimensions=None, include_this_work=Tr
 
     # Save tables to files
     (paper_dir / "related_work_table.md").write_text(
-        "\n".join(md_lines), encoding="utf-8")
+        "\n".join(md_lines), encoding="utf-8"
+    )
     (paper_dir / "related_work_table.tex").write_text(
-        "\n".join(tex_lines), encoding="utf-8")
+        "\n".join(tex_lines), encoding="utf-8"
+    )
 
     return report
 
@@ -212,7 +219,9 @@ def print_related_work_report(report):
     print("=" * 60)
     print("RELATED WORK COMPARISON TABLE")
     print("=" * 60)
-    print(f"  Entries: {report['entry_count']}    Dimensions: {len(report['dimensions'])}")
+    print(
+        f"  Entries: {report['entry_count']}    Dimensions: {len(report['dimensions'])}"
+    )
     print(f"  Includes 'This work': {report['includes_this_work']}")
     print()
     print(report["markdown_table"])

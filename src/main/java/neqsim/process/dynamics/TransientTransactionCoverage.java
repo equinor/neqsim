@@ -18,10 +18,14 @@ import java.util.List;
  * @version 1.0
  */
 public final class TransientTransactionCoverage implements Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1000L;
 
+  /** Number of unique elements included in preflight. */
   private final int processElementCount;
+  /** Number of elements implementing the participant contract. */
   private final int participantCount;
+  /** Diagnostics preventing complete coverage. */
   private final List<String> blockingIssues;
 
   /**

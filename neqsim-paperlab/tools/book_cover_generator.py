@@ -28,10 +28,10 @@ Styles:
 import math
 import random
 from pathlib import Path
-from typing import List, Optional, Tuple
 
 try:
-    from PIL import Image, ImageDraw, ImageFont, ImageFilter
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont  # noqa: F401
+
     _HAS_PIL = True
 except ImportError:
     _HAS_PIL = False
@@ -39,7 +39,7 @@ except ImportError:
 
 # ── Defaults ──────────────────────────────────────────────────────────────
 
-_DEFAULT_WIDTH = 1600   # 6.3 in at 254 DPI (standard trade paperback)
+_DEFAULT_WIDTH = 1600  # 6.3 in at 254 DPI (standard trade paperback)
 _DEFAULT_HEIGHT = 2400  # 9.4 in at 254 DPI
 _DPI = 300
 _MARGIN = 120
@@ -87,6 +87,7 @@ _PALETTES = {
 
 # ── Font helpers ──────────────────────────────────────────────────────────
 
+
 def _load_font(family="serif", size=48, bold=False):
     """Load a font with fallbacks.
 
@@ -116,12 +117,13 @@ def _load_font(family="serif", size=48, bold=False):
     for fname in candidates:
         try:
             return ImageFont.truetype(fname, size)
-        except (IOError, OSError):
+        except OSError:
             continue
     return ImageFont.load_default()
 
 
 # ── Drawing primitives ────────────────────────────────────────────────────
+
 
 def _draw_gradient(draw, width, height, color_top, color_bottom):
     """Fill with a vertical linear gradient.
@@ -203,7 +205,9 @@ def _draw_circles_pattern(draw, width, height, color, count=8, seed=42):
         alpha = rng.randint(15, 40)
         draw.ellipse(
             [cx - radius, cy - radius, cx + radius, cy + radius],
-            fill=(*color, alpha), outline=None)
+            fill=(*color, alpha),
+            outline=None,
+        )
 
 
 def _draw_horizontal_rules(draw, width, y_positions, color, thickness=2):
@@ -250,8 +254,10 @@ def _word_wrap(text, font, max_width, draw):
 
 # ── Cover generators per style ────────────────────────────────────────────
 
-def _render_scientific(canvas, draw, pal, title, subtitle, authors,
-                       edition, publisher, width, height):
+
+def _render_scientific(
+    canvas, draw, pal, title, subtitle, authors, edition, publisher, width, height
+):
     """Render a scientific-style cover: gradient + mesh + clean type."""
     # Background gradient
     _draw_gradient(draw, width, height, pal["bg_top"], pal["bg_bottom"])
@@ -260,8 +266,7 @@ def _render_scientific(canvas, draw, pal, title, subtitle, authors,
     overlay = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     ov_draw = ImageDraw.Draw(overlay)
     _draw_mesh_pattern(ov_draw, width, height, pal["mesh"], density=14)
-    canvas.paste(Image.alpha_composite(
-        canvas.convert("RGBA"), overlay).convert("RGB"))
+    canvas.paste(Image.alpha_composite(canvas.convert("RGBA"), overlay).convert("RGB"))
     draw = ImageDraw.Draw(canvas)
 
     # Accent bar at top
@@ -281,8 +286,9 @@ def _render_scientific(canvas, draw, pal, title, subtitle, authors,
     # Accent line under title
     y += 20
     bar_w = 200
-    draw.rectangle([(width - bar_w) // 2, y, (width + bar_w) // 2, y + 4],
-                   fill=pal["accent"])
+    draw.rectangle(
+        [(width - bar_w) // 2, y, (width + bar_w) // 2, y + 4], fill=pal["accent"]
+    )
     y += 40
 
     # Subtitle
@@ -292,8 +298,7 @@ def _render_scientific(canvas, draw, pal, title, subtitle, authors,
         for line in sub_lines:
             bbox = draw.textbbox((0, 0), line, font=sub_font)
             lw = bbox[2] - bbox[0]
-            draw.text(((width - lw) // 2, y), line,
-                      fill=pal["subtitle"], font=sub_font)
+            draw.text(((width - lw) // 2, y), line, fill=pal["subtitle"], font=sub_font)
             y += bbox[3] - bbox[1] + 10
 
     # Authors (bottom third)
@@ -302,26 +307,31 @@ def _render_scientific(canvas, draw, pal, title, subtitle, authors,
     for author in authors:
         bbox = draw.textbbox((0, 0), author, font=author_font)
         lw = bbox[2] - bbox[0]
-        draw.text(((width - lw) // 2, auth_y), author,
-                  fill=pal["author"], font=author_font)
+        draw.text(
+            ((width - lw) // 2, auth_y), author, fill=pal["author"], font=author_font
+        )
         auth_y += 50
 
     # Edition / publisher at very bottom
     if edition or publisher:
         small_font = _load_font("sans", 22)
-        bottom_text = "  ·  ".join(
-            x for x in [edition, publisher] if x)
+        bottom_text = "  ·  ".join(x for x in [edition, publisher] if x)
         bbox = draw.textbbox((0, 0), bottom_text, font=small_font)
         lw = bbox[2] - bbox[0]
-        draw.text(((width - lw) // 2, height - _MARGIN + 10),
-                  bottom_text, fill=pal["subtitle"], font=small_font)
+        draw.text(
+            ((width - lw) // 2, height - _MARGIN + 10),
+            bottom_text,
+            fill=pal["subtitle"],
+            font=small_font,
+        )
 
     # Bottom accent bar
     draw.rectangle([0, height - 8, width, height], fill=pal["accent"])
 
 
-def _render_modern(canvas, draw, pal, title, subtitle, authors,
-                   edition, publisher, width, height):
+def _render_modern(
+    canvas, draw, pal, title, subtitle, authors, edition, publisher, width, height
+):
     """Render a modern-style cover: color blocks + bold sans-serif."""
     # Light background
     _draw_gradient(draw, width, height, pal["bg_top"], pal["bg_bottom"])
@@ -333,8 +343,7 @@ def _render_modern(canvas, draw, pal, title, subtitle, authors,
     # Circles overlay on block
     overlay = Image.new("RGBA", (width, block_h), (0, 0, 0, 0))
     ov_draw = ImageDraw.Draw(overlay)
-    _draw_circles_pattern(ov_draw, width, block_h,
-                          (255, 255, 255), count=6)
+    _draw_circles_pattern(ov_draw, width, block_h, (255, 255, 255), count=6)
     block_img = canvas.crop((0, 0, width, block_h)).convert("RGBA")
     blended = Image.alpha_composite(block_img, overlay).convert("RGB")
     canvas.paste(blended, (0, 0))
@@ -364,29 +373,38 @@ def _render_modern(canvas, draw, pal, title, subtitle, authors,
     author_font = _load_font("sans", 30)
     auth_y = height - _MARGIN - len(authors) * 48 - 60
     for author in authors:
-        draw.text((_MARGIN, auth_y), author,
-                  fill=pal["author"], font=author_font)
+        draw.text((_MARGIN, auth_y), author, fill=pal["author"], font=author_font)
         auth_y += 48
 
     # Edition / publisher
     if edition or publisher:
         small_font = _load_font("sans", 22)
         bottom_text = "  |  ".join(x for x in [edition, publisher] if x)
-        draw.text((_MARGIN, height - _MARGIN + 10),
-                  bottom_text, fill=pal["author"], font=small_font)
+        draw.text(
+            (_MARGIN, height - _MARGIN + 10),
+            bottom_text,
+            fill=pal["author"],
+            font=small_font,
+        )
 
 
-def _render_classic(canvas, draw, pal, title, subtitle, authors,
-                    edition, publisher, width, height):
+def _render_classic(
+    canvas, draw, pal, title, subtitle, authors, edition, publisher, width, height
+):
     """Render a classic-style cover: dark background, serif, gold accent."""
     _draw_gradient(draw, width, height, pal["bg_top"], pal["bg_bottom"])
 
     # Double rules
-    _draw_horizontal_rules(draw, width, [_MARGIN, _MARGIN + 6],
-                           pal["accent"], thickness=2)
-    _draw_horizontal_rules(draw, width,
-                           [height - _MARGIN, height - _MARGIN - 6],
-                           pal["accent"], thickness=2)
+    _draw_horizontal_rules(
+        draw, width, [_MARGIN, _MARGIN + 6], pal["accent"], thickness=2
+    )
+    _draw_horizontal_rules(
+        draw,
+        width,
+        [height - _MARGIN, height - _MARGIN - 6],
+        pal["accent"],
+        thickness=2,
+    )
 
     # Title
     title_font = _load_font("serif", 64, bold=True)
@@ -396,20 +414,23 @@ def _render_classic(canvas, draw, pal, title, subtitle, authors,
     for line in lines:
         bbox = draw.textbbox((0, 0), line, font=title_font)
         lw = bbox[2] - bbox[0]
-        draw.text(((width - lw) // 2, y), line,
-                  fill=pal["title"], font=title_font)
+        draw.text(((width - lw) // 2, y), line, fill=pal["title"], font=title_font)
         y += bbox[3] - bbox[1] + 16
 
     # Ornamental divider
     y += 30
     div_w = 300
-    draw.line([((width - div_w) // 2, y), ((width + div_w) // 2, y)],
-              fill=pal["accent"], width=2)
+    draw.line(
+        [((width - div_w) // 2, y), ((width + div_w) // 2, y)],
+        fill=pal["accent"],
+        width=2,
+    )
     # Small diamond in center
     cx, cy = width // 2, y
     ds = 8
-    draw.polygon([(cx, cy - ds), (cx + ds, cy),
-                  (cx, cy + ds), (cx - ds, cy)], fill=pal["accent"])
+    draw.polygon(
+        [(cx, cy - ds), (cx + ds, cy), (cx, cy + ds), (cx - ds, cy)], fill=pal["accent"]
+    )
     y += 40
 
     # Subtitle
@@ -419,8 +440,7 @@ def _render_classic(canvas, draw, pal, title, subtitle, authors,
         for line in sub_lines:
             bbox = draw.textbbox((0, 0), line, font=sub_font)
             lw = bbox[2] - bbox[0]
-            draw.text(((width - lw) // 2, y), line,
-                      fill=pal["subtitle"], font=sub_font)
+            draw.text(((width - lw) // 2, y), line, fill=pal["subtitle"], font=sub_font)
             y += bbox[3] - bbox[1] + 10
 
     # Authors
@@ -429,8 +449,9 @@ def _render_classic(canvas, draw, pal, title, subtitle, authors,
     for author in authors:
         bbox = draw.textbbox((0, 0), author, font=author_font)
         lw = bbox[2] - bbox[0]
-        draw.text(((width - lw) // 2, auth_y), author,
-                  fill=pal["author"], font=author_font)
+        draw.text(
+            ((width - lw) // 2, auth_y), author, fill=pal["author"], font=author_font
+        )
         auth_y += 50
 
     # Publisher
@@ -438,19 +459,25 @@ def _render_classic(canvas, draw, pal, title, subtitle, authors,
         small_font = _load_font("serif", 22)
         bbox = draw.textbbox((0, 0), publisher, font=small_font)
         lw = bbox[2] - bbox[0]
-        draw.text(((width - lw) // 2, height - _MARGIN - 40),
-                  publisher, fill=pal["accent"], font=small_font)
+        draw.text(
+            ((width - lw) // 2, height - _MARGIN - 40),
+            publisher,
+            fill=pal["accent"],
+            font=small_font,
+        )
 
 
-def _render_minimal(canvas, draw, pal, title, subtitle, authors,
-                    edition, publisher, width, height):
+def _render_minimal(
+    canvas, draw, pal, title, subtitle, authors, edition, publisher, width, height
+):
     """Render a minimal-style cover: light background, thin rules."""
     canvas.paste(pal["bg_top"], (0, 0, width, height))
     draw = ImageDraw.Draw(canvas)
 
     # Single top rule
-    draw.line([(_MARGIN, _MARGIN), (width - _MARGIN, _MARGIN)],
-              fill=pal["accent"], width=1)
+    draw.line(
+        [(_MARGIN, _MARGIN), (width - _MARGIN, _MARGIN)], fill=pal["accent"], width=1
+    )
 
     # Title — large, high on page
     title_font = _load_font("serif", 60, bold=True)
@@ -458,15 +485,13 @@ def _render_minimal(canvas, draw, pal, title, subtitle, authors,
     lines = _word_wrap(title, title_font, max_w, draw)
     y = _MARGIN + 80
     for line in lines:
-        draw.text((_MARGIN + 20, y), line,
-                  fill=pal["title"], font=title_font)
+        draw.text((_MARGIN + 20, y), line, fill=pal["title"], font=title_font)
         bbox = draw.textbbox((0, 0), line, font=title_font)
         y += bbox[3] - bbox[1] + 14
 
     y += 30
     # Thin rule
-    draw.line([(_MARGIN + 20, y), (_MARGIN + 220, y)],
-              fill=pal["accent"], width=1)
+    draw.line([(_MARGIN + 20, y), (_MARGIN + 220, y)], fill=pal["accent"], width=1)
     y += 30
 
     # Subtitle
@@ -474,8 +499,7 @@ def _render_minimal(canvas, draw, pal, title, subtitle, authors,
         sub_font = _load_font("serif", 28)
         sub_lines = _word_wrap(subtitle, sub_font, max_w, draw)
         for line in sub_lines:
-            draw.text((_MARGIN + 20, y), line,
-                      fill=pal["subtitle"], font=sub_font)
+            draw.text((_MARGIN + 20, y), line, fill=pal["subtitle"], font=sub_font)
             bbox = draw.textbbox((0, 0), line, font=sub_font)
             y += bbox[3] - bbox[1] + 8
 
@@ -483,22 +507,27 @@ def _render_minimal(canvas, draw, pal, title, subtitle, authors,
     author_font = _load_font("serif", 28)
     auth_y = height - _MARGIN - len(authors) * 45 - 60
     for author in authors:
-        draw.text((_MARGIN + 20, auth_y), author,
-                  fill=pal["author"], font=author_font)
+        draw.text((_MARGIN + 20, auth_y), author, fill=pal["author"], font=author_font)
         auth_y += 45
 
     # Bottom rule
-    draw.line([(_MARGIN, height - _MARGIN),
-               (width - _MARGIN, height - _MARGIN)],
-              fill=pal["accent"], width=1)
+    draw.line(
+        [(_MARGIN, height - _MARGIN), (width - _MARGIN, height - _MARGIN)],
+        fill=pal["accent"],
+        width=1,
+    )
 
     # Publisher right-aligned at bottom
     if publisher:
         small_font = _load_font("serif", 20)
         bbox = draw.textbbox((0, 0), publisher, font=small_font)
         lw = bbox[2] - bbox[0]
-        draw.text((width - _MARGIN - lw, height - _MARGIN + 15),
-                  publisher, fill=pal["author"], font=small_font)
+        draw.text(
+            (width - _MARGIN - lw, height - _MARGIN + 15),
+            publisher,
+            fill=pal["author"],
+            font=small_font,
+        )
 
 
 # ── Public API ────────────────────────────────────────────────────────────
@@ -511,10 +540,19 @@ _STYLE_RENDERERS = {
 }
 
 
-def generate_cover(title, subtitle="", authors=None, style="scientific",
-                   accent_color=None, edition="", publisher="",
-                   width=_DEFAULT_WIDTH, height=_DEFAULT_HEIGHT,
-                   output_path=None, seed=42):
+def generate_cover(
+    title,
+    subtitle="",
+    authors=None,
+    style="scientific",
+    accent_color=None,
+    edition="",
+    publisher="",
+    width=_DEFAULT_WIDTH,
+    height=_DEFAULT_HEIGHT,
+    output_path=None,
+    seed=42,
+):
     """Generate a professional book cover image.
 
     Args:
@@ -546,33 +584,37 @@ def generate_cover(title, subtitle="", authors=None, style="scientific",
     if style not in _PALETTES:
         raise ValueError(
             "Unknown style '{}'. Choose from: {}".format(
-                style, ", ".join(_PALETTES.keys())))
+                style, ", ".join(_PALETTES.keys())
+            )
+        )
 
     pal = dict(_PALETTES[style])
 
     # Override accent color
     if accent_color:
         hex_clean = accent_color.lstrip("#")
-        rgb = tuple(int(hex_clean[i:i+2], 16) for i in (0, 2, 4))
+        rgb = tuple(int(hex_clean[i : i + 2], 16) for i in (0, 2, 4))
         pal["accent"] = rgb
 
     canvas = Image.new("RGB", (width, height), (255, 255, 255))
     draw = ImageDraw.Draw(canvas)
 
     renderer = _STYLE_RENDERERS[style]
-    renderer(canvas, draw, pal, title, subtitle, authors,
-             edition, publisher, width, height)
+    renderer(
+        canvas, draw, pal, title, subtitle, authors, edition, publisher, width, height
+    )
 
     if output_path is None:
-        output_path = "cover_{}.png".format(style)
+        output_path = f"cover_{style}.png"
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(str(output_path), dpi=(_DPI, _DPI))
     return str(output_path)
 
 
-def generate_all_styles(title, subtitle="", authors=None, output_dir="covers",
-                        **kwargs):
+def generate_all_styles(
+    title, subtitle="", authors=None, output_dir="covers", **kwargs
+):
     """Generate covers in all four styles for comparison.
 
     Args:
@@ -590,16 +632,20 @@ def generate_all_styles(title, subtitle="", authors=None, output_dir="covers",
     results = {}
     for style in _PALETTES:
         path = generate_cover(
-            title=title, subtitle=subtitle, authors=authors,
+            title=title,
+            subtitle=subtitle,
+            authors=authors,
             style=style,
-            output_path=output_dir / "cover_{}.png".format(style),
-            **kwargs)
+            output_path=output_dir / f"cover_{style}.png",
+            **kwargs,
+        )
         results[style] = path
     return results
 
 
-def generate_cover_from_book_yaml(book_dir, style="scientific", output_dir=None,
-                                  **kwargs):
+def generate_cover_from_book_yaml(
+    book_dir, style="scientific", output_dir=None, **kwargs
+):
     """Generate a cover by reading metadata from book.yaml.
 
     Args:
@@ -616,7 +662,7 @@ def generate_cover_from_book_yaml(book_dir, style="scientific", output_dir=None,
     book_dir = Path(book_dir)
     yaml_path = book_dir / "book.yaml"
     if not yaml_path.exists():
-        raise FileNotFoundError("book.yaml not found in {}".format(book_dir))
+        raise FileNotFoundError(f"book.yaml not found in {book_dir}")
 
     with open(yaml_path, encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
@@ -631,7 +677,12 @@ def generate_cover_from_book_yaml(book_dir, style="scientific", output_dir=None,
         output_dir = book_dir / "submission"
 
     return generate_cover(
-        title=title, subtitle=subtitle, authors=authors,
-        style=style, edition=edition, publisher=publisher,
-        output_path=Path(output_dir) / "cover_{}.png".format(style),
-        **kwargs)
+        title=title,
+        subtitle=subtitle,
+        authors=authors,
+        style=style,
+        edition=edition,
+        publisher=publisher,
+        output_path=Path(output_dir) / f"cover_{style}.png",
+        **kwargs,
+    )

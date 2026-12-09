@@ -12,9 +12,16 @@ import os
 import re
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-from .plan import continuous_dir, file_sha256, load_baseline, load_plan, read_json, write_json
+from .plan import (
+    continuous_dir,
+    file_sha256,
+    load_baseline,
+    load_plan,
+    read_json,
+    write_json,
+)
 
 FINAL_REPORT_SCHEMA_VERSION = "1.0"
 _SUPPORTED_SCHEMA = (1, 0)
@@ -30,12 +37,12 @@ class FinalReportError(ValueError):
 
 def _iso_now(value=None):
     if value is None:
-        value = datetime.now(timezone.utc)
+        value = datetime.now(UTC)
     if isinstance(value, str):
         value = datetime.fromisoformat(value.replace("Z", "+00:00"))
     if value.tzinfo is None:
-        value = value.replace(tzinfo=timezone.utc)
-    return value.astimezone(timezone.utc).replace(microsecond=0).isoformat()
+        value = value.replace(tzinfo=UTC)
+    return value.astimezone(UTC).replace(microsecond=0).isoformat()
 
 
 def _schema_version(value):
@@ -44,18 +51,20 @@ def _schema_version(value):
         major, minor = text.split(".", 1)
         return int(major), int(minor)
     except (TypeError, ValueError):
-        raise FinalReportError("Invalid final-report schema_version '{}'".format(text))
+        raise FinalReportError(f"Invalid final-report schema_version '{text}'")
 
 
 def _validate_manifest(data, path):
     if not isinstance(data, dict):
-        raise FinalReportError("{} must contain a JSON object".format(path))
+        raise FinalReportError(f"{path} must contain a JSON object")
     version = _schema_version(data.get("schema_version"))
     if version[0] != _SUPPORTED_SCHEMA[0] or version > _SUPPORTED_SCHEMA:
         raise FinalReportError(
             "{} uses final-report schema {} but this runner supports up to {}. "
             "Upgrade NeqSim before reading or replacing the final report.".format(
-                path, data.get("schema_version"), FINAL_REPORT_SCHEMA_VERSION))
+                path, data.get("schema_version"), FINAL_REPORT_SCHEMA_VERSION
+            )
+        )
     return data
 
 
@@ -66,7 +75,9 @@ def _canonical_json_hash(path, ignored_keys=()):
         data = json.load(handle)
     if isinstance(data, dict):
         data = {key: value for key, value in data.items() if key not in ignored_keys}
-    payload = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    payload = json.dumps(
+        data, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
@@ -76,13 +87,19 @@ def _relative_files(task_dir, folder, suffixes=None):
     if not os.path.isdir(root):
         return rows
     for current, directories, filenames in os.walk(root):
-        directories[:] = sorted(name for name in directories if not name.startswith("."))
+        directories[:] = sorted(
+            name for name in directories if not name.startswith(".")
+        )
         for name in sorted(filenames):
             if suffixes and not name.lower().endswith(suffixes):
                 continue
             path = os.path.join(current, name)
-            rows.append({"path": os.path.relpath(path, task_dir).replace(os.sep, "/"),
-                         "sha256": file_sha256(path)})
+            rows.append(
+                {
+                    "path": os.path.relpath(path, task_dir).replace(os.sep, "/"),
+                    "sha256": file_sha256(path),
+                }
+            )
     return rows
 
 
@@ -100,9 +117,15 @@ def _source_descriptor(task_dir):
         "baseline": os.path.join(baseline_dir, "baseline.json"),
         "baseline_results": os.path.join(baseline_dir, "results_snapshot.json"),
         "evidence_inventory": os.path.join(cont, "evidence", "inventory.json"),
-        "sources": os.path.join(task_dir, "step1_scope_and_research", "references", "SOURCES.md"),
+        "sources": os.path.join(
+            task_dir, "step1_scope_and_research", "references", "SOURCES.md"
+        ),
         "collection_manifest": os.path.join(
-            task_dir, "step1_scope_and_research", "references", "collection_manifest.json"),
+            task_dir,
+            "step1_scope_and_research",
+            "references",
+            "collection_manifest.json",
+        ),
     }
     descriptor = {
         "results": {
@@ -110,7 +133,8 @@ def _source_descriptor(task_dir):
             # The canonical generator refreshes build-environment provenance.  That field
             # is not an engineering-result change and must not create a spurious FR revision.
             "content_sha256": _canonical_json_hash(
-                os.path.join(task_dir, "results.json"), ignored_keys=("environment",)),
+                os.path.join(task_dir, "results.json"), ignored_keys=("environment",)
+            ),
             "file_sha256": file_sha256(os.path.join(task_dir, "results.json")),
         },
         "files": {},
@@ -129,7 +153,9 @@ def _input_fingerprint(descriptor):
     # Raw results bytes include a refreshed environment stamp.  The canonical content
     # hash above represents the validated engineering result for staleness decisions.
     stable.get("results", {}).pop("file_sha256", None)
-    payload = json.dumps(stable, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    payload = json.dumps(
+        stable, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
@@ -152,11 +178,16 @@ def _output_status(task_dir, manifest):
         relative = str(item.get("path") or "")
         task_root = os.path.realpath(task_dir)
         path = os.path.realpath(os.path.join(task_root, relative))
-        contained = bool(relative and not os.path.isabs(relative)
-                         and os.path.commonpath((task_root, path)) == task_root)
+        contained = bool(
+            relative
+            and not os.path.isabs(relative)
+            and os.path.commonpath((task_root, path)) == task_root
+        )
         actual = file_sha256(path) if contained else None
         ok = bool(actual and actual == item.get("sha256"))
-        rows.append(dict(item, exists=contained and os.path.isfile(path), hash_matches=ok))
+        rows.append(
+            dict(item, exists=contained and os.path.isfile(path), hash_matches=ok)
+        )
         valid = valid and ok
     return rows, bool(rows) and valid
 
@@ -166,8 +197,13 @@ def status(task_dir):
     task_dir = os.path.abspath(str(task_dir))
     manifest = load_manifest(task_dir)
     if not manifest:
-        return {"available": False, "revision": None, "stale": None,
-                "outputs_valid": False, "outputs": []}
+        return {
+            "available": False,
+            "revision": None,
+            "stale": None,
+            "outputs_valid": False,
+            "outputs": [],
+        }
     descriptor = _source_descriptor(task_dir)
     fingerprint = _input_fingerprint(descriptor)
     outputs, outputs_valid = _output_status(task_dir, manifest)
@@ -180,7 +216,9 @@ def status(task_dir):
         "stale": fingerprint != manifest.get("input_fingerprint"),
         "outputs_valid": outputs_valid,
         "outputs": outputs,
-        "manifest": os.path.relpath(_manifest_path(task_dir), task_dir).replace(os.sep, "/"),
+        "manifest": os.path.relpath(_manifest_path(task_dir), task_dir).replace(
+            os.sep, "/"
+        ),
     }
 
 
@@ -189,27 +227,41 @@ def _preflight(task_dir, reviewer):
     from .evidence import analyze
 
     if not reviewer or not str(reviewer).strip():
-        raise FinalReportError("A named reviewer is required to generate a final report")
+        raise FinalReportError(
+            "A named reviewer is required to generate a final report"
+        )
     if find_incomplete_cycle(task_dir):
-        raise FinalReportError("Resume or complete the interrupted cycle before finalizing")
+        raise FinalReportError(
+            "Resume or complete the interrupted cycle before finalizing"
+        )
     impact = analyze(task_dir, load_plan(task_dir))
     if impact.get("changes"):
         raise FinalReportError(
             "Evidence changed after the accepted inventory. Run `neqsim task-update <task>` "
-            "and promote the validated result before finalizing.")
+            "and promote the validated result before finalizing."
+        )
     baseline = load_baseline(task_dir)
     meta = baseline.get("meta") or {}
     cycle_id = meta.get("source_cycle")
     if not cycle_id:
         raise FinalReportError(
             "The current baseline has not been promoted from a reviewed cycle. "
-            "Run `neqsim task-promote <task> <cycle> --reviewer NAME` first.")
-    cycle = read_json(os.path.join(continuous_dir(task_dir), "cycles", cycle_id, "cycle.json"), {}) or {}
+            "Run `neqsim task-promote <task> <cycle> --reviewer NAME` first."
+        )
+    cycle = (
+        read_json(
+            os.path.join(continuous_dir(task_dir), "cycles", cycle_id, "cycle.json"), {}
+        )
+        or {}
+    )
     if cycle.get("status") != "complete" or cycle.get("degraded"):
         raise FinalReportError(
-            "Baseline cycle {} is not a complete, non-degraded result".format(cycle_id))
+            f"Baseline cycle {cycle_id} is not a complete, non-degraded result"
+        )
     results_path = os.path.join(task_dir, "results.json")
-    snapshot_path = os.path.join(continuous_dir(task_dir), "baseline", "results_snapshot.json")
+    snapshot_path = os.path.join(
+        continuous_dir(task_dir), "baseline", "results_snapshot.json"
+    )
     if not os.path.isfile(results_path) or not os.path.isfile(snapshot_path):
         raise FinalReportError("The promoted results.json snapshot is missing")
     current_hash = _canonical_json_hash(results_path, ignored_keys=("environment",))
@@ -217,7 +269,8 @@ def _preflight(task_dir, reviewer):
     if current_hash != snapshot_hash:
         raise FinalReportError(
             "results.json differs from the promoted baseline snapshot. Validate and promote it "
-            "before generating a final report.")
+            "before generating a final report."
+        )
     return {"baseline": meta, "cycle": cycle, "evidence": impact}
 
 
@@ -232,14 +285,17 @@ def _next_revision(task_dir):
             match = _REVISION_PATTERN.match(os.path.splitext(name)[0])
             if match:
                 highest = max(highest, int(match.group(1)))
-    return "FR-{:03d}".format(highest + 1)
+    return f"FR-{highest + 1:03d}"
 
 
 def _study_title(task_dir):
     fallback = os.path.basename(task_dir).replace("_", " ")
     try:
         import yaml
-        with open(os.path.join(task_dir, "study_config.yaml"), "r", encoding="utf-8") as handle:
+
+        with open(
+            os.path.join(task_dir, "study_config.yaml"), "r", encoding="utf-8"
+        ) as handle:
             config = yaml.safe_load(handle) or {}
         title = (config.get("study") or {}).get("title")
         if title:
@@ -251,9 +307,21 @@ def _study_title(task_dir):
 
 
 def _default_runner(task_dir, output_dir, metadata_path, title, pdf):
-    cli = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "neqsim_cli.py")
-    command = [sys.executable, cli, "report", task_dir, "--output-dir", output_dir,
-               "--final-metadata", metadata_path, "--title", title]
+    cli = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "neqsim_cli.py"
+    )
+    command = [
+        sys.executable,
+        cli,
+        "report",
+        task_dir,
+        "--output-dir",
+        output_dir,
+        "--final-metadata",
+        metadata_path,
+        "--title",
+        title,
+    ]
     if pdf:
         command.append("--pdf")
     return subprocess.call(command)
@@ -272,56 +340,126 @@ def _live_summary(task_dir, figures_made):
     metric = objective.get("metric")
     lines = []
     if metric:
-        lines.append("**Aim.** {} `{}`{}. {}".format(
-            objective.get("direction", "maximize"), metric,
-            " to reach {}".format(_fmt(objective.get("target"))) if objective.get("target") is not None else "",
-            "Meaning of the objective: {}.".format(_kpi_meaning(plan, metric))
-            if _kpi_meaning(plan, metric) != "-" else ""))
+        lines.append(
+            "**Aim.** {} `{}`{}. {}".format(
+                objective.get("direction", "maximize"),
+                metric,
+                (
+                    " to reach {}".format(_fmt(objective.get("target")))
+                    if objective.get("target") is not None
+                    else ""
+                ),
+                (
+                    f"Meaning of the objective: {_kpi_meaning(plan, metric)}."
+                    if _kpi_meaning(plan, metric) != "-"
+                    else ""
+                ),
+            )
+        )
     else:
         lines.append("**Aim.** Monitor the KPIs below against the reviewed baseline.")
     triggered = sum(1 for c in cycles if c.get("triggers"))
     span = [c.get("now", "")[:10] for c in cycles if c.get("now")]
-    lines += ["", "**How the work went.** {} monitoring or solve cycle(s){}, of which {} raised a trigger; "
-              "{} solve round(s); {} reviewed baseline(s); {} improvement proposal(s) in the ledger.".format(
-                  len(cycles), " between {} and {}".format(min(span), max(span)) if span else "",
-                  triggered, len(history), len(baselines), len(data["ledger"]))]
+    lines += [
+        "",
+        "**How the work went.** {} monitoring or solve cycle(s){}, of which {} raised a trigger; "
+        "{} solve round(s); {} reviewed baseline(s); {} improvement proposal(s) in the ledger.".format(
+            len(cycles),
+            f" between {min(span)} and {max(span)}" if span else "",
+            triggered,
+            len(history),
+            len(baselines),
+            len(data["ledger"]),
+        ),
+    ]
     rows = []
     for name in sorted(first):
         a, b = first.get(name), latest.get(name)
         if isinstance(a, (int, float)) and isinstance(b, (int, float)):
-            rows.append((name, _kpi_meaning(plan, name), a, b, _reading(b, a, objective, name)))
+            rows.append(
+                (name, _kpi_meaning(plan, name), a, b, _reading(b, a, objective, name))
+            )
     if rows:
-        lines += ["", "**Result.** First reviewed baseline compared with the final one:", ""]
+        lines += [
+            "",
+            "**Result.** First reviewed baseline compared with the final one:",
+            "",
+        ]
         if all(r[1] == "-" for r in rows):
-            lines += _table(["KPI", "First baseline", "Final", "Change"], [(r[0], r[2], r[3], r[4]) for r in rows])
+            lines += _table(
+                ["KPI", "First baseline", "Final", "Change"],
+                [(r[0], r[2], r[3], r[4]) for r in rows],
+            )
         else:
-            lines += _table(["KPI", "Meaning", "First baseline", "Final", "Change"], rows)
+            lines += _table(
+                ["KPI", "Meaning", "First baseline", "Final", "Change"], rows
+            )
     sources, input_changes = figure_kit.input_summary(data)
     if sources or input_changes:
-        lines += ["", "**Inputs.** The task kept reading its inputs while it ran; the results rest on the data "
-                  "available at each cycle. {} data source(s) were read; {} input change(s) were detected "
-                  "(evidence files, brief or NeqSim version).".format(len(sources), len(input_changes))]
+        lines += [
+            "",
+            "**Inputs.** The task kept reading its inputs while it ran; the results rest on the data "
+            f"available at each cycle. {len(sources)} data source(s) were read; {len(input_changes)} input change(s) were detected "
+            "(evidence files, brief or NeqSim version).",
+        ]
         if sources:
-            lines += [""] + _table(["Source", "Adapter", "Cycles read", "Rows received", "Problem cycles",
-                                    "Newest data"], [(s["source"], s["adapter"], s["cycles"], s["rows"],
-                                                      s["problems"], s["newest_data"] or "-") for s in sources])
+            lines += [""] + _table(
+                [
+                    "Source",
+                    "Adapter",
+                    "Cycles read",
+                    "Rows received",
+                    "Problem cycles",
+                    "Newest data",
+                ],
+                [
+                    (
+                        s["source"],
+                        s["adapter"],
+                        s["cycles"],
+                        s["rows"],
+                        s["problems"],
+                        s["newest_data"] or "-",
+                    )
+                    for s in sources
+                ],
+            )
     flags = sorted({t for c in cycles for t in c.get("triggers", [])})
     if flags:
-        lines += ["", "**Flags raised during the work** (a trigger is a question, not a verdict):", ""]
-        lines += ["- {}".format(_trigger_text(t)) for t in flags[:12]]
-    runs = [read_json(os.path.join(data["cont"], "backtests", n, "backtest_report.json"))
-            for n in sorted(os.listdir(os.path.join(data["cont"], "backtests")))] \
-        if os.path.isdir(os.path.join(data["cont"], "backtests")) else []
+        lines += [
+            "",
+            "**Flags raised during the work** (a trigger is a question, not a verdict):",
+            "",
+        ]
+        lines += [f"- {_trigger_text(t)}" for t in flags[:12]]
+    runs = (
+        [
+            read_json(
+                os.path.join(data["cont"], "backtests", n, "backtest_report.json")
+            )
+            for n in sorted(os.listdir(os.path.join(data["cont"], "backtests")))
+        ]
+        if os.path.isdir(os.path.join(data["cont"], "backtests"))
+        else []
+    )
     runs = [r for r in runs if r]
     if runs:
         last = runs[-1]
-        lines += ["", "**How far the monitoring can be trusted.** The last backtest caught {} of {} known event(s) "
-                  "with {} false alarm(s) per month.".format(
-                      last.get("detected"), len(last.get("expected", [])), _fmt(last.get("false_alarms_per_month")))]
+        lines += [
+            "",
+            "**How far the monitoring can be trusted.** The last backtest caught {} of {} known event(s) "
+            "with {} false alarm(s) per month.".format(
+                last.get("detected"),
+                len(last.get("expected", [])),
+                _fmt(last.get("false_alarms_per_month")),
+            ),
+        ]
     if figures_made:
-        lines += ["", "**Figures.** {} figure(s) in the Results section show the workflow, how the objective improved "
-                  "round by round, how each KPI changed since the first baseline, and what the monitoring flagged."
-                  .format(len(figures_made))]
+        lines += [
+            "",
+            f"**Figures.** {len(figures_made)} figure(s) in the Results section show the workflow, how the objective improved "
+            "round by round, how each KPI changed since the first baseline, and what the monitoring flagged.",
+        ]
     return "\n".join(lines)
 
 
@@ -337,9 +475,12 @@ def finalize(task_dir, reviewer, note="", pdf=False, now=None, runner=None):
     before = _source_descriptor(task_dir)
     fingerprint = _input_fingerprint(before)
     current = load_manifest(task_dir)
-    if current and current.get("input_fingerprint") == fingerprint \
-            and current.get("reviewer") == str(reviewer).strip() \
-            and current.get("note", "") == str(note or ""):
+    if (
+        current
+        and current.get("input_fingerprint") == fingerprint
+        and current.get("reviewer") == str(reviewer).strip()
+        and current.get("note", "") == str(note or "")
+    ):
         _outputs, valid = _output_status(task_dir, current)
         if valid:
             return dict(current, reused=True)
@@ -353,9 +494,10 @@ def finalize(task_dir, reviewer, note="", pdf=False, now=None, runner=None):
     # The live-task figures belong to this revision only; the task's own figures/ folder and
     # its ordinary report stay exactly as the original study left them.
     from . import figures as figure_kit
+
     figures_dir = os.path.join(output_dir, FIGURES_SUBDIR)
     figures_made = figure_kit.build_all(task_dir, figures_dir, final_revision=revision)
-    pending_path = os.path.join(history_dir, ".{}.pending.json".format(revision))
+    pending_path = os.path.join(history_dir, f".{revision}.pending.json")
     source = {
         "baseline_id": gate["baseline"].get("id"),
         "source_cycle": gate["baseline"].get("source_cycle"),
@@ -383,7 +525,7 @@ def finalize(task_dir, reviewer, note="", pdf=False, now=None, runner=None):
         "figure_captions": dict(figures_made),
     }
     write_json(pending_path, pending)
-    title = "{} - Final Report".format(_study_title(task_dir))
+    title = f"{_study_title(task_dir)} - Final Report"
     report_runner = runner or _default_runner
     try:
         exit_code = report_runner(task_dir, output_dir, pending_path, title, pdf)
@@ -391,8 +533,9 @@ def finalize(task_dir, reviewer, note="", pdf=False, now=None, runner=None):
         if os.path.isfile(pending_path):
             os.remove(pending_path)
     if exit_code:
-        raise FinalReportError("Canonical Task Solver report generation failed with exit code {}"
-                               .format(exit_code))
+        raise FinalReportError(
+            f"Canonical Task Solver report generation failed with exit code {exit_code}"
+        )
 
     output_index = read_json(os.path.join(output_dir, ".report_outputs.json"), {}) or {}
     names = output_index.get("files") or []
@@ -401,14 +544,22 @@ def finalize(task_dir, reviewer, note="", pdf=False, now=None, runner=None):
     for name in names:
         path = os.path.join(output_dir, os.path.basename(name))
         if os.path.isfile(path):
-            outputs.append({"path": os.path.relpath(path, task_dir).replace(os.sep, "/"),
-                            "format": os.path.splitext(path)[1].lstrip(".").lower(),
-                            "sha256": file_sha256(path), "bytes": os.path.getsize(path)})
+            outputs.append(
+                {
+                    "path": os.path.relpath(path, task_dir).replace(os.sep, "/"),
+                    "format": os.path.splitext(path)[1].lstrip(".").lower(),
+                    "sha256": file_sha256(path),
+                    "bytes": os.path.getsize(path),
+                }
+            )
     formats = {"." + item["format"] for item in outputs}
     missing = [suffix for suffix in required if suffix not in formats]
     if missing:
-        raise FinalReportError("Canonical generator did not produce required final format(s): {}"
-                               .format(", ".join(missing)))
+        raise FinalReportError(
+            "Canonical generator did not produce required final format(s): {}".format(
+                ", ".join(missing)
+            )
+        )
 
     after = _source_descriptor(task_dir)
     manifest = {
@@ -421,8 +572,13 @@ def finalize(task_dir, reviewer, note="", pdf=False, now=None, runner=None):
         "source": source,
         "source_files": after,
         "input_fingerprint": _input_fingerprint(after),
-        "audit_trail": dict(audit, hashes={
-            key: file_sha256(os.path.join(task_dir, value)) for key, value in audit.items()}),
+        "audit_trail": dict(
+            audit,
+            hashes={
+                key: file_sha256(os.path.join(task_dir, value))
+                for key, value in audit.items()
+            },
+        ),
         "pipeline": {
             "kind": "canonical_task_solver_report",
             "generator": "devtools/task_template/step3_report/generate_report.py",
@@ -434,9 +590,15 @@ def finalize(task_dir, reviewer, note="", pdf=False, now=None, runner=None):
     write_json(os.path.join(output_dir, "FINAL_REPORT_MANIFEST.json"), manifest)
     write_json(_manifest_path(task_dir), manifest)
     from .living_report import update
+
     update(task_dir, event="final")
     return dict(manifest, reused=False)
 
 
-__all__ = ["FINAL_REPORT_SCHEMA_VERSION", "FinalReportError", "finalize", "load_manifest",
-           "status"]
+__all__ = [
+    "FINAL_REPORT_SCHEMA_VERSION",
+    "FinalReportError",
+    "finalize",
+    "load_manifest",
+    "status",
+]

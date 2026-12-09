@@ -44,9 +44,8 @@ First, we import the necessary Python libraries and set up the NeqSim Java bridg
 
 ```python
 # Import Python libraries
-import numpy as np
 import matplotlib.pyplot as plt
-from matplotlib.gridspec import GridSpec
+import numpy as np
 
 # Set up matplotlib for inline display
 %matplotlib inline
@@ -54,10 +53,10 @@ plt.rcParams['figure.figsize'] = [12, 6]
 plt.rcParams['font.size'] = 11
 
 # Import NeqSim via jneqsim gateway
-from neqsim import jneqsim
-
 # Get version safely
 import neqsim
+from neqsim import jneqsim
+
 try:
     version = neqsim.__version__
 except AttributeError:
@@ -255,7 +254,7 @@ inlet_P = inlet_stream.getPressure("bara")
 outlet_P = outlet.getPressure("bara")
 dP = inlet_P - outlet_P
 
-print(f"\nPressure Drop:")
+print("\nPressure Drop:")
 print(f"  Total ΔP:         {dP:.2f} bar")
 print(f"  ΔP per km:        {dP/10:.2f} bar/km")
 ```
@@ -414,7 +413,7 @@ Fr_m = v_m / np.sqrt(g * D) if D > 0 else 0
 # Zabaras slug frequency correlation
 f_slug = 0.0226 * (lambda_L**1.2) * (Fr_m**2.0) / D if D > 0 and lambda_L > 0 else 0
 
-print(f"\nCalculated Flow Parameters:")
+print("\nCalculated Flow Parameters:")
 print(f"  Superficial liquid velocity (v_SL): {v_SL:.3f} m/s")
 print(f"  Superficial gas velocity (v_SG):    {v_SG:.3f} m/s")
 print(f"  Mixture velocity (v_m):             {v_m:.3f} m/s")
@@ -765,8 +764,8 @@ try:
     pipe_subsea.setHeatTransferCoefficient(25.0)  # W/(m²·K)
     heat_transfer_enabled = True
     print("Heat transfer enabled:")
-    print(f"  Ambient temperature: 4°C (seabed)")
-    print(f"  Overall HTC: 25 W/(m²·K)")
+    print("  Ambient temperature: 4°C (seabed)")
+    print("  Overall HTC: 25 W/(m²·K)")
 except Exception as e:
     heat_transfer_enabled = False
     print(f"Heat transfer not available: {e}")
@@ -776,7 +775,7 @@ pipe_subsea.run()
 
 # Results
 outlet_subsea = pipe_subsea.getOutletStream()
-print(f"\nSubsea Pipeline Results (20 km):")
+print("\nSubsea Pipeline Results (20 km):")
 print(f"  Inlet temperature:   {80.0:.1f}°C")
 print(f"  Outlet temperature:  {outlet_subsea.getTemperature('C'):.1f}°C")
 print(f"  Temperature drop:    {80.0 - outlet_subsea.getTemperature('C'):.1f}°C")

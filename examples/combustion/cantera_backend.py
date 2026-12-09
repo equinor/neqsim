@@ -11,9 +11,7 @@ import json
 import math
 
 import cantera as ct
-
 from combustion_diagnostics import projection_diagnostics
-
 
 DEFAULT_COMPONENT_TO_SPECIES = {
     "methane": "CH4",
@@ -106,7 +104,9 @@ class CanteraBackend:
             raise ValueError("Maximum steps must be positive")
         probe = ct.Solution(self.mechanism)
         if probe.thermo_model != "ideal-gas":
-            raise ValueError("This adapter requires ideal-gas mechanism thermochemistry")
+            raise ValueError(
+                "This adapter requires ideal-gas mechanism thermochemistry"
+            )
         if component_to_species is None and "C4H10" in probe.species_names:
             self.mapping["n-butane"] = "C4H10"
         self.mapping = {
@@ -122,7 +122,9 @@ class CanteraBackend:
             "reactions": [dict(reaction.input_data) for reaction in probe.reactions()],
         }
         canonical = json.dumps(resolved, sort_keys=True, separators=(",", ":"))
-        self.mechanism_fingerprint = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        self.mechanism_fingerprint = hashlib.sha256(
+            canonical.encode("utf-8")
+        ).hexdigest()
 
     def as_java_backend(self):
         """Return a JPype interface proxy; the JVM must already be running."""
@@ -157,7 +159,9 @@ class CanteraBackend:
             if flow == 0.0:
                 continue
             if component not in self.mapping:
-                raise ValueError(f"No mechanism mapping for inlet component {component}")
+                raise ValueError(
+                    f"No mechanism mapping for inlet component {component}"
+                )
             inlet_flows[self.mapping[component]] = flow
         if not inlet_flows:
             raise ValueError("Positive inlet molar flow is required")
@@ -191,12 +195,8 @@ class CanteraBackend:
         reactor.volume = 1.0
         if model == "PERFECTLY_STIRRED":
             controlled_mass_flow = reactor.mass / residence
-            ct.MassFlowController(
-                upstream, reactor, mdot=controlled_mass_flow
-            )
-            ct.MassFlowController(
-                reactor, downstream, mdot=controlled_mass_flow
-            )
+            ct.MassFlowController(upstream, reactor, mdot=controlled_mass_flow)
+            ct.MassFlowController(reactor, downstream, mdot=controlled_mass_flow)
         ambient_gas = ct.Solution(self.mechanism)
         ambient_gas.TPX = surroundings, pressure, inlet_flows
         ambient = ct.Reservoir(ambient_gas, clone=True)
@@ -221,10 +221,17 @@ class CanteraBackend:
             network.advance(residence)
         phase = reactor.phase
         if min(phase.Y) < -1.0e-12:
-            raise ValueError("Detailed solver returned a significantly negative species mass fraction")
+            raise ValueError(
+                "Detailed solver returned a significantly negative species mass fraction"
+            )
         clipped_fraction = float(sum(-value for value in phase.Y if value < 0.0))
         species_flows = {
-            species: float(inlet_mass_flow * max(0.0, phase.Y[index]) * 1000.0 / phase.molecular_weights[index])
+            species: float(
+                inlet_mass_flow
+                * max(0.0, phase.Y[index])
+                * 1000.0
+                / phase.molecular_weights[index]
+            )
             for index, species in enumerate(phase.species_names)
         }
         molecular_masses = {
@@ -253,12 +260,19 @@ class CanteraBackend:
         outlet_enthalpy = float(phase.enthalpy_mass)
         if model == "PERFECTLY_STIRRED":
             heat_transfer = (
-                heat_coefficient * residence * (phase.T - surroundings) * inlet_mass_flow
+                heat_coefficient
+                * residence
+                * (phase.T - surroundings)
+                * inlet_mass_flow
             )
-            energy_residual = inlet_mass_flow * (outlet_enthalpy - inlet_enthalpy) + heat_transfer
+            energy_residual = (
+                inlet_mass_flow * (outlet_enthalpy - inlet_enthalpy) + heat_transfer
+            )
         else:
             heat_transfer = inlet_mass_flow * reactor.wall_heat_j_per_kg
-            energy_residual = inlet_mass_flow * (outlet_enthalpy - inlet_enthalpy) + heat_transfer
+            energy_residual = (
+                inlet_mass_flow * (outlet_enthalpy - inlet_enthalpy) + heat_transfer
+            )
         energy_scale = max(
             abs(inlet_mass_flow * inlet_enthalpy),
             abs(inlet_mass_flow * outlet_enthalpy),
@@ -269,7 +283,9 @@ class CanteraBackend:
         co_flow = species_flows.get("CO", 0.0)
         co_ppmv = co_flow / dry_moles * 1.0e6
         oxygen_dry_percent = species_flows.get("O2", 0.0) / dry_moles * 100.0
-        hydrocarbons_fraction = hydrocarbon_carbon / carbon_inlet if carbon_inlet else 0.0
+        hydrocarbons_fraction = (
+            hydrocarbon_carbon / carbon_inlet if carbon_inlet else 0.0
+        )
         result = {
             "schemaVersion": 1,
             "converged": True,
@@ -297,9 +313,12 @@ class CanteraBackend:
             / (ct.gas_constant / 1000.0 * 273.15),
             "oxygenDryVolPercent": oxygen_dry_percent,
             "hydrocarbonCarbonFraction": hydrocarbons_fraction,
-            "carbonToCO2Fraction": species_flows.get("CO2", 0.0) / carbon_inlet
-            if carbon_inlet else 0.0,
-            "branchDiagnostic": "FUEL_SLIP" if hydrocarbons_fraction > 0.01 else "MOSTLY_CONVERTED",
+            "carbonToCO2Fraction": (
+                species_flows.get("CO2", 0.0) / carbon_inlet if carbon_inlet else 0.0
+            ),
+            "branchDiagnostic": (
+                "FUEL_SLIP" if hydrocarbons_fraction > 0.01 else "MOSTLY_CONVERTED"
+            ),
             "negativeSpeciesMassFractionClipped": clipped_fraction,
             "provenance": {
                 "solver": "Cantera",
@@ -311,9 +330,11 @@ class CanteraBackend:
                 "mechanismQualification": "Caller-selected; no plant or propane-validation claim",
             },
         }
-        result.update(projection_diagnostics(
-            inlet_flows, species_flows, molecular_masses, atom_counts, self.mapping
-        ))
+        result.update(
+            projection_diagnostics(
+                inlet_flows, species_flows, molecular_masses, atom_counts, self.mapping
+            )
+        )
         return json.dumps(result, allow_nan=False)
 
 

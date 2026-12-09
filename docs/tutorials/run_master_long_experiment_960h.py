@@ -36,40 +36,80 @@ def run_960h_experiment(output_dir=None):
         diameter_cm=6.5,
         volume_ml=300.0,
         mass_flow_g_h=50.0,
-        material='carbon_steel'
+        material="carbon_steel",
     )
 
-    exp.set_initial_vessel_charge(gas_name='N2', pressure_bar=1.0, temp_C=25.0)
+    exp.set_initial_vessel_charge(gas_name="N2", pressure_bar=1.0, temp_C=25.0)
 
     # Phase 0: 0 to 50 h (50h)
-    exp.add_phase(50.0, {'H2O': 0, 'H2S': 0, 'SO2': 0, 'NO2': 0, 'O2': 0}, "Phase 0: Pressurization (0-50h)")
+    exp.add_phase(
+        50.0,
+        {"H2O": 0, "H2S": 0, "SO2": 0, "NO2": 0, "O2": 0},
+        "Phase 0: Pressurization (0-50h)",
+    )
 
     # Phase 1: 50 to 101 h (51h)
-    exp.add_phase(51.0, {'H2O': 47, 'H2S': 0, 'SO2': 20, 'NO2': 5.0, 'O2': 0}, "Phase 1: H2O 47, SO2 20, NO2 5 (50-101h)")
+    exp.add_phase(
+        51.0,
+        {"H2O": 47, "H2S": 0, "SO2": 20, "NO2": 5.0, "O2": 0},
+        "Phase 1: H2O 47, SO2 20, NO2 5 (50-101h)",
+    )
 
     # Phase 2: 101 to 215 h (114h)
-    exp.add_phase(114.0, {'H2O': 47, 'H2S': 0, 'SO2': 20, 'NO2': 8.5, 'O2': 0}, "Phase 2: H2O 47, SO2 20, NO2 8.5 (101-215h)")
+    exp.add_phase(
+        114.0,
+        {"H2O": 47, "H2S": 0, "SO2": 20, "NO2": 8.5, "O2": 0},
+        "Phase 2: H2O 47, SO2 20, NO2 8.5 (101-215h)",
+    )
 
     # Phase 3: 215 to 409 h (194h)
-    exp.add_phase(194.0, {'H2O': 47, 'H2S': 20, 'SO2': 20, 'NO2': 8.5, 'O2': 20}, "Phase 3: H2O 47, H2S 20, SO2 20, NO2 8.5, O2 20 (215-409h)")
+    exp.add_phase(
+        194.0,
+        {"H2O": 47, "H2S": 20, "SO2": 20, "NO2": 8.5, "O2": 20},
+        "Phase 3: H2O 47, H2S 20, SO2 20, NO2 8.5, O2 20 (215-409h)",
+    )
 
     # Phase 4: 409 to 447 h (38h)
-    exp.add_phase(38.0, {'H2O': 47, 'H2S': 20, 'SO2': 20, 'NO2': 16.0, 'O2': 20}, "Phase 4: H2O 47, H2S 20, SO2 20, NO2 16, O2 20 (409-447h)")
+    exp.add_phase(
+        38.0,
+        {"H2O": 47, "H2S": 20, "SO2": 20, "NO2": 16.0, "O2": 20},
+        "Phase 4: H2O 47, H2S 20, SO2 20, NO2 16, O2 20 (409-447h)",
+    )
 
     # Phase 5: 447 to 575 h (128h)
-    exp.add_phase(128.0, {'H2O': 47, 'H2S': 20, 'SO2': 20, 'NO2': 16.0, 'O2': 40}, "Phase 5: H2O 47, H2S 20, SO2 20, NO2 16, O2 40 (447-575h)")
+    exp.add_phase(
+        128.0,
+        {"H2O": 47, "H2S": 20, "SO2": 20, "NO2": 16.0, "O2": 40},
+        "Phase 5: H2O 47, H2S 20, SO2 20, NO2 16, O2 40 (447-575h)",
+    )
 
     # Phase 6: 575 to 676 h (101h)
-    exp.add_phase(101.0, {'H2O': 47, 'H2S': 20, 'SO2': 20, 'NO2': 16.0, 'O2': 20}, "Phase 6: H2O 47, H2S 20, SO2 20, NO2 16, O2 20 (575-676h)")
+    exp.add_phase(
+        101.0,
+        {"H2O": 47, "H2S": 20, "SO2": 20, "NO2": 16.0, "O2": 20},
+        "Phase 6: H2O 47, H2S 20, SO2 20, NO2 16, O2 20 (575-676h)",
+    )
 
     # Phase 7: 676 to 773 h (97h)
-    exp.add_phase(97.0, {'H2O': 47, 'H2S': 20, 'SO2': 20, 'NO2': 8.5, 'O2': 20}, "Phase 7: H2O 47, H2S 20, SO2 20, NO2 8.5, O2 20 (676-773h)")
+    exp.add_phase(
+        97.0,
+        {"H2O": 47, "H2S": 20, "SO2": 20, "NO2": 8.5, "O2": 20},
+        "Phase 7: H2O 47, H2S 20, SO2 20, NO2 8.5, O2 20 (676-773h)",
+    )
 
     # Phase 8: 773 to 863 h (90h)
-    exp.add_phase(90.0, {'H2O': 47, 'H2S': 20, 'SO2': 20, 'NO2': 0.0, 'O2': 20}, "Phase 8: H2O 47, H2S 20, SO2 20, NO2 0, O2 20 (773-863h)")
+    exp.add_phase(
+        90.0,
+        {"H2O": 47, "H2S": 20, "SO2": 20, "NO2": 0.0, "O2": 20},
+        "Phase 8: H2O 47, H2S 20, SO2 20, NO2 0, O2 20 (773-863h)",
+    )
 
     # Phase 9: 863 to 960 h (97h)
-    exp.add_phase(97.0, {'H2O': 47, 'H2S': 0, 'SO2': 20, 'NO2': 0.0, 'O2': 20}, "Phase 9: H2O 47, H2S 0, SO2 20, NO2 0, O2 20 (863-960h)")
+    exp.add_phase(
+        97.0,
+        {"H2O": 47, "H2S": 0, "SO2": 20, "NO2": 0.0, "O2": 20},
+        "Phase 9: H2O 47, H2S 0, SO2 20, NO2 0, O2 20 (863-960h)",
+    )
 
     # Run the full experiment
     exp.run_experiment()
@@ -83,12 +123,27 @@ def run_960h_experiment(output_dir=None):
     print(f"1-hour step resolution table (961 rows) saved to: {csv_path}")
 
     # Key Phase Checkpoint Table
-    checkpoints = [0.0, 50.0, 101.0, 215.0, 409.0, 447.0, 575.0, 676.0, 773.0, 863.0, 960.0]
-    df_checkpoints = df_1hr[df_1hr['Time (h)'].isin(checkpoints)]
+    checkpoints = [
+        0.0,
+        50.0,
+        101.0,
+        215.0,
+        409.0,
+        447.0,
+        575.0,
+        676.0,
+        773.0,
+        863.0,
+        960.0,
+    ]
+    df_checkpoints = df_1hr[df_1hr["Time (h)"].isin(checkpoints)]
 
     # Save the plot in the configured output directory.
     save_fig_path = output_path / "co2_impurity_dynamics_960hr.png"
-    exp.plot_results(save_path=save_fig_path, title="960-Hour Multi-Phase CSTR CO2 Impurity Kinetics (98 bar, +26 °C)")
+    exp.plot_results(
+        save_path=save_fig_path,
+        title="960-Hour Multi-Phase CSTR CO2 Impurity Kinetics (98 bar, +26 °C)",
+    )
 
     print("=" * 120)
     print("960-HOUR MULTI-PHASE CSTR EXPERIMENT REPORT (98 BAR, +26 °C)")
@@ -101,6 +156,7 @@ def run_960h_experiment(output_dir=None):
     print(df_checkpoints.to_string(index=False))
 
     return df_checkpoints, df_1hr
+
 
 if __name__ == "__main__":
     run_960h_experiment()

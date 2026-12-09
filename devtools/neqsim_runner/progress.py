@@ -49,8 +49,7 @@ Usage from an agent::
 """
 
 import json
-import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 
@@ -97,7 +96,7 @@ class TaskProgress:
             try:
                 with open(self.progress_file, "r", encoding="utf-8") as f:
                     return json.load(f)
-            except (json.JSONDecodeError, IOError):
+            except (OSError, json.JSONDecodeError):
                 pass
         return self._new_progress()
 
@@ -232,10 +231,14 @@ class TaskProgress:
             lines.append("")
             lines.append("RECENT ERRORS (fix or skip):")
             for err in errors[-3:]:
-                lines.append(f"  [{err.get('timestamp', '?')}] {err.get('message', '?')}")
+                lines.append(
+                    f"  [{err.get('timestamp', '?')}] {err.get('message', '?')}"
+                )
 
         lines.append("")
-        lines.append(f">>> NEXT ACTION: {d.get('next_action', 'Check the task folder')}")
+        lines.append(
+            f">>> NEXT ACTION: {d.get('next_action', 'Check the task folder')}"
+        )
         lines.append("=========================")
 
         return "\n".join(lines)
@@ -260,12 +263,14 @@ class TaskProgress:
         if name not in self._data["completed_milestones"]:
             self._data["completed_milestones"].append(name)
 
-        self._data["milestone_log"].append({
-            "name": name,
-            "timestamp": _now(),
-            "summary": summary,
-            "outputs": outputs or [],
-        })
+        self._data["milestone_log"].append(
+            {
+                "name": name,
+                "timestamp": _now(),
+                "summary": summary,
+                "outputs": outputs or [],
+            }
+        )
 
         if decisions:
             self._data["decisions"].update(decisions)
@@ -320,11 +325,13 @@ class TaskProgress:
         recoverable : bool
             Whether this can be worked around.
         """
-        self._data["error_log"].append({
-            "timestamp": _now(),
-            "message": message,
-            "recoverable": recoverable,
-        })
+        self._data["error_log"].append(
+            {
+                "timestamp": _now(),
+                "message": message,
+                "recoverable": recoverable,
+            }
+        )
         # Keep only last 10 errors
         self._data["error_log"] = self._data["error_log"][-10:]
         self._save()
@@ -341,4 +348,4 @@ class TaskProgress:
 
 def _now():
     """ISO timestamp."""
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()

@@ -7,19 +7,19 @@ evidence only: it does not validate process numerical accuracy, convergence
 quality, facility completeness, persistence across server restarts, external
 authorization, or plant authority.
 """
+
 import copy
 import json
 import subprocess
 import sys
 import time
-
 from pathlib import Path
 
 TESTS_ROOT = Path(__file__).resolve().parents[1]
 if str(TESTS_ROOT) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT))
 
-from support.mcp_test_client import require  # noqa: E402
+from support.mcp_test_client import require
 
 JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
 
@@ -70,7 +70,9 @@ class McpClient:
             }
         )
         response = self.receive()
-        require("result" in response, "MCP initialize did not return a result", response)
+        require(
+            "result" in response, "MCP initialize did not return a result", response
+        )
         self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         time.sleep(0.2)
 
@@ -90,14 +92,10 @@ class McpClient:
         try:
             return json.loads(text)
         except json.JSONDecodeError as error:
-            raise AssertionError(
-                f"MCP tool returned non-JSON content: {error}: {text}"
-            )
+            raise AssertionError(f"MCP tool returned non-JSON content: {error}: {text}")
 
     def manage_model(self, request):
-        return self.call_tool(
-            "manageModel", {"modelJson": json.dumps(request)}
-        )
+        return self.call_tool("manageModel", {"modelJson": json.dumps(request)})
 
     def close(self):
         if self.proc is None:
@@ -141,7 +139,9 @@ def simple_process(client):
     )
     if isinstance(example, dict) and isinstance(example.get("data"), dict):
         example = example["data"]
-    require(isinstance(example, dict), "simple-separation example is not an object", example)
+    require(
+        isinstance(example, dict), "simple-separation example is not an object", example
+    )
     require("process" in example, "simple-separation example omitted process", example)
     return example
 
@@ -166,7 +166,9 @@ def register(client, process_definition):
     require(data.get("revision") == 1, "initial model revision drifted", result)
     require(data.get("name") == "phase0-model-registry", "model name drifted", result)
     require(data.get("version") == "1.0.0", "model version drifted", result)
-    require(bool(data.get("usage")), "registration omitted handle-usage guidance", result)
+    require(
+        bool(data.get("usage")), "registration omitted handle-usage guidance", result
+    )
     return model_id
 
 
@@ -188,7 +190,11 @@ def test_registration_is_idempotent(client, process_definition):
         "identical content did not retain the same handle",
         repeated,
     )
-    require(repeated.get("revision") == 1, "idempotent registration changed revision", repeated)
+    require(
+        repeated.get("revision") == 1,
+        "idempotent registration changed revision",
+        repeated,
+    )
     return model_id
 
 
@@ -205,15 +211,23 @@ def test_get_list_and_inspect(client, model_id):
     models = listed.get("models", [])
     require(isinstance(models, list), "model list is not an array", listed)
     require(
-        any(item.get("modelId") == model_id for item in models if isinstance(item, dict)),
+        any(
+            item.get("modelId") == model_id for item in models if isinstance(item, dict)
+        ),
         "registered model is absent from caller-visible list",
         listed,
     )
-    require(listed.get("count") == len(models), "model count does not match list", listed)
+    require(
+        listed.get("count") == len(models), "model count does not match list", listed
+    )
 
     inspected = payload(client.manage_model({"action": "inspect", "modelId": model_id}))
-    require(inspected.get("status") == "success", "manageModel inspect failed", inspected)
-    require(inspected.get("modelId") == model_id, "inspect lost model identity", inspected)
+    require(
+        inspected.get("status") == "success", "manageModel inspect failed", inspected
+    )
+    require(
+        inspected.get("modelId") == model_id, "inspect lost model identity", inspected
+    )
     equipment = inspected.get("equipment", [])
     require(
         isinstance(equipment, list) and len(equipment) >= 2,
@@ -229,7 +243,11 @@ def test_get_list_and_inspect(client, model_id):
 
 def test_handle_drives_canonical_process_and_read_routes(client, model_id):
     process_result = payload(client.call_tool("runProcess", {"processJson": model_id}))
-    require(process_result.get("status") == "success", "runProcess(handle) failed", process_result)
+    require(
+        process_result.get("status") == "success",
+        "runProcess(handle) failed",
+        process_result,
+    )
     require(
         isinstance(process_result.get("provenance"), dict),
         "runProcess(handle) omitted provenance",
@@ -250,7 +268,11 @@ def test_handle_drives_canonical_process_and_read_routes(client, model_id):
         units_result,
     )
     units = units_result.get("units", [])
-    require(isinstance(units, list) and units, "handle-backed unit inventory is empty", units_result)
+    require(
+        isinstance(units, list) and units,
+        "handle-backed unit inventory is empty",
+        units_result,
+    )
 
 
 def test_revision_is_stable_and_visible(client, model_id, process_definition):
@@ -270,11 +292,17 @@ def test_revision_is_stable_and_visible(client, model_id, process_definition):
     require(result.get("status") == "success", "manageModel revise failed", result)
     require(result.get("modelId") == model_id, "revision changed stable handle", result)
     require(result.get("revision") == 2, "revision counter did not increment", result)
-    require(result.get("version") == "1.0.1", "revision version was not retained", result)
+    require(
+        result.get("version") == "1.0.1", "revision version was not retained", result
+    )
 
     fetched = payload(client.manage_model({"action": "get", "modelId": model_id}))
     require(fetched.get("revision") == 2, "get did not expose revised version", fetched)
-    require(fetched.get("definition") == revised, "revised definition was not retained exactly", fetched)
+    require(
+        fetched.get("definition") == revised,
+        "revised definition was not retained exactly",
+        fetched,
+    )
 
 
 def error_code(response):
@@ -290,7 +318,10 @@ def error_code(response):
 
 def test_invalid_requests_fail_closed(client):
     invalid_definition = client.manage_model(
-        {"action": "register", "processJson": {"fluid": {"components": {"methane": 1.0}}}}
+        {
+            "action": "register",
+            "processJson": {"fluid": {"components": {"methane": 1.0}}},
+        }
     )
     require(
         payload(invalid_definition).get("status") == "error",
@@ -342,7 +373,9 @@ def test_delete_invalidates_handle(client, model_id):
         "deleted model remained retrievable",
         missing,
     )
-    require(error_code(missing) == "UNKNOWN_MODEL", "deleted handle error drifted", missing)
+    require(
+        error_code(missing) == "UNKNOWN_MODEL", "deleted handle error drifted", missing
+    )
 
     process_result = payload(client.call_tool("runProcess", {"processJson": model_id}))
     require(
@@ -355,8 +388,16 @@ def test_delete_invalidates_handle(client, model_id):
 def test_phase0_classification_is_promoted_atomically(client):
     result = payload(client.call_tool("getCapabilities", {}))
     inventory = result.get("phase0EvidenceInventory")
-    require(isinstance(inventory, dict), "capabilities omitted Phase 0 evidence inventory", result)
-    require(inventory.get("inventoryVersion") == "1.50", "unexpected evidence inventory version", result)
+    require(
+        isinstance(inventory, dict),
+        "capabilities omitted Phase 0 evidence inventory",
+        result,
+    )
+    require(
+        inventory.get("inventoryVersion") == "1.50",
+        "unexpected evidence inventory version",
+        result,
+    )
     limitations = inventory.get("knownLimitations", {})
     require(
         limitations.get("contractTestedToolCount") == 50
@@ -382,13 +423,37 @@ def test_phase0_classification_is_promoted_atomically(client):
         record,
     )
     evidence = json.dumps(record.get("contractEvidenceSources", []))
-    require(record.get("contractEvidenceCount") == 5, "manageModel evidence count drifted", record)
-    require("ModelRegistryTest.java" in evidence, "manageModel omits Java regression evidence", record)
-    require("tests/protocol/test_model_registry_protocol.py" in evidence, "manageModel omits focused protocol evidence", record)
-    require("tests/protocol/test_mcp_server.py" in evidence, "manageModel omits primary protocol accounting", record)
+    require(
+        record.get("contractEvidenceCount") == 5,
+        "manageModel evidence count drifted",
+        record,
+    )
+    require(
+        "ModelRegistryTest.java" in evidence,
+        "manageModel omits Java regression evidence",
+        record,
+    )
+    require(
+        "tests/protocol/test_model_registry_protocol.py" in evidence,
+        "manageModel omits focused protocol evidence",
+        record,
+    )
+    require(
+        "tests/protocol/test_mcp_server.py" in evidence,
+        "manageModel omits primary protocol accounting",
+        record,
+    )
     boundary = record.get("evidenceBoundary", "")
-    require("server restarts" in boundary, "manageModel persistence limitation was lost", record)
-    require("numerical model accuracy" in boundary, "manageModel numerical limitation was lost", record)
+    require(
+        "server restarts" in boundary,
+        "manageModel persistence limitation was lost",
+        record,
+    )
+    require(
+        "numerical model accuracy" in boundary,
+        "manageModel numerical limitation was lost",
+        record,
+    )
 
 
 def main():

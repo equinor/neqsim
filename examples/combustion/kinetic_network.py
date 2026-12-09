@@ -8,11 +8,11 @@ exchange parameters are caller inputs. No chemical mechanism is redistributed.
 import math
 
 import cantera as ct
-
 from combustion_diagnostics import (
-    combustion_branch, conservation_diagnostics, projection_diagnostics,
+    combustion_branch,
+    conservation_diagnostics,
+    projection_diagnostics,
 )
-
 
 STEFAN_BOLTZMANN = 5.670374419e-8
 
@@ -37,7 +37,8 @@ class ZoneHeatTransfer:
         """Return tube absorption and shell loss [W], with signed heat exchange."""
         tube = self.tube_area * (
             self.tube_h * (temperature - self.oil_temperature)
-            + self.tube_emissivity * STEFAN_BOLTZMANN
+            + self.tube_emissivity
+            * STEFAN_BOLTZMANN
             * (temperature**4 - self.oil_temperature**4)
         )
         low = min(temperature, self.ambient_temperature)
@@ -45,10 +46,10 @@ class ZoneHeatTransfer:
         # Monotonic algebraic inner-wall balance; no refractory thermal storage.
         for iteration in range(32):
             wall = (low + high) / 2.0
-            gas_to_wall = (
-                self.refractory_h * (temperature - wall)
-                + self.refractory_emissivity * STEFAN_BOLTZMANN
-                * (temperature**4 - wall**4)
+            gas_to_wall = self.refractory_h * (
+                temperature - wall
+            ) + self.refractory_emissivity * STEFAN_BOLTZMANN * (
+                temperature**4 - wall**4
             )
             wall_to_ambient = self.refractory_conductance * (
                 wall - self.ambient_temperature
@@ -57,8 +58,10 @@ class ZoneHeatTransfer:
                 low = wall
             else:
                 high = wall
-        shell = self.refractory_area * self.refractory_conductance * (
-            (low + high) / 2.0 - self.ambient_temperature
+        shell = (
+            self.refractory_area
+            * self.refractory_conductance
+            * ((low + high) / 2.0 - self.ambient_temperature)
         )
         return tube, shell
 
@@ -147,7 +150,9 @@ def _species_flows(gas, mass_flow):
     if any(not math.isfinite(value) or value < -1.0e-12 for value in gas.Y):
         raise ValueError("Zone solver returned invalid species mass fractions")
     return {
-        species: float(mass_flow * max(0.0, gas.Y[index]) * 1000.0 / gas.molecular_weights[index])
+        species: float(
+            mass_flow * max(0.0, gas.Y[index]) * 1000.0 / gas.molecular_weights[index]
+        )
         for index, species in enumerate(gas.species_names)
     }
 
@@ -155,15 +160,27 @@ def _species_flows(gas, mass_flow):
 def _zone_conservation(inlet_flows, gas, mass_flow, masses, atoms, label):
     """Check the outlet convention while retaining signed raw solver evidence."""
     result = conservation_diagnostics(
-        inlet_flows, _species_flows(gas, mass_flow), masses, atoms, label,
+        inlet_flows,
+        _species_flows(gas, mass_flow),
+        masses,
+        atoms,
+        label,
     )
-    result["negativeSpeciesMassFractionClipped"] = float(sum(-y for y in gas.Y if y < 0.0))
+    result["negativeSpeciesMassFractionClipped"] = float(
+        sum(-y for y in gas.Y if y < 0.0)
+    )
     result["rawElementBalanceResidualsMolAtomsPerSecond"] = {
-        element: float(sum(
-            mass_flow * gas.Y[index] * 1000.0 / gas.molecular_weights[index]
-            * atoms[species].get(element, 0.0)
-            for index, species in enumerate(gas.species_names)
-        ) - balance["inletMolAtomsPerSecond"])
+        element: float(
+            sum(
+                mass_flow
+                * gas.Y[index]
+                * 1000.0
+                / gas.molecular_weights[index]
+                * atoms[species].get(element, 0.0)
+                for index, species in enumerate(gas.species_names)
+            )
+            - balance["inletMolAtomsPerSecond"]
+        )
         for element, balance in result["elementBalances"].items()
     }
     return result
@@ -189,18 +206,22 @@ def _chemical_power(gas, mass_flow, backend):
     reference_enthalpy = reference.enthalpy_mass
     atom_moles_per_kg = {
         element: sum(
-            reference.Y[index] / reference.molecular_weights[index]
+            reference.Y[index]
+            / reference.molecular_weights[index]
             * reference.n_atoms(index, element)
             for index in range(reference.n_species)
         )
         for element in reference.element_names
     }
     unsupported = {
-        element for element, amount in atom_moles_per_kg.items()
+        element
+        for element, amount in atom_moles_per_kg.items()
         if amount > 1.0e-20 and element not in {"C", "H", "O", "N", "Ar"}
     }
     if unsupported:
-        raise ValueError(f"Complete-product energy accounting does not support elements {unsupported}")
+        raise ValueError(
+            f"Complete-product energy accounting does not support elements {unsupported}"
+        )
     carbon = atom_moles_per_kg.get("C", 0.0)
     hydrogen = atom_moles_per_kg.get("H", 0.0)
     oxygen = atom_moles_per_kg.get("O", 0.0)
@@ -212,7 +233,9 @@ def _chemical_power(gas, mass_flow, backend):
     }
     if "AR" in reference.species_names:
         complete["AR"] = atom_moles_per_kg.get("Ar", 0.0)
-    standard_enthalpies = reference.standard_enthalpies_RT * ct.gas_constant * reference.T
+    standard_enthalpies = (
+        reference.standard_enthalpies_RT * ct.gas_constant * reference.T
+    )
     complete_enthalpy = sum(
         amount * standard_enthalpies[reference.species_index(species)]
         for species, amount in complete.items()
@@ -234,7 +257,8 @@ def solve_fired_heater(request, backend):
     atoms = {
         species: {
             element: float(fuel.n_atoms(species, element))
-            for element in fuel.element_names if fuel.n_atoms(species, element) > 0.0
+            for element in fuel.element_names
+            if fuel.n_atoms(species, element) > 0.0
         }
         for species in fuel.species_names
     }
@@ -264,25 +288,43 @@ def solve_fired_heater(request, backend):
         local_air_mass = air_mass * burner["airCaptureFraction"]
         local_fuel_mass = fuel_mass * fuel_fraction
         local_mass = local_fuel_mass + local_air_mass
-        mixture = (
-            _quantity(fuel, local_fuel_mass, backend)
-            + _quantity(air, local_air_mass, backend)
+        mixture = _quantity(fuel, local_fuel_mass, backend) + _quantity(
+            air, local_air_mass, backend
         )
         local_inlet_flows = {}
         _add_flows(local_inlet_flows, fuel_flows, fuel_fraction)
         _add_flows(local_inlet_flows, air_flows, burner["airCaptureFraction"])
-        zone_diagnostics.append(_zone_conservation(
-            local_inlet_flows, mixture, local_mass, masses, atoms,
-            f"burner {burner['id']} inlet mixing",
-        ))
+        zone_diagnostics.append(
+            _zone_conservation(
+                local_inlet_flows,
+                mixture,
+                local_mass,
+                masses,
+                atoms,
+                f"burner {burner['id']} inlet mixing",
+            )
+        )
         key = (fuel_fraction, burner["airCaptureFraction"], burner["volumeM3"])
         heat = ZoneHeatTransfer(
             request,
-            request["tubeAreaM2"] * request["primaryHeatingAreaFraction"] * fuel_fraction,
-            request["refractoryAreaM2"] * request["primaryHeatingAreaFraction"] * fuel_fraction,
+            request["tubeAreaM2"]
+            * request["primaryHeatingAreaFraction"]
+            * fuel_fraction,
+            request["refractoryAreaM2"]
+            * request["primaryHeatingAreaFraction"]
+            * fuel_fraction,
         )
         if key in cache:
-            temperature, composition, oil, shell, residual, residence, mass_residual, exit_mass = cache[key]
+            (
+                temperature,
+                composition,
+                oil,
+                shell,
+                residual,
+                residence,
+                mass_residual,
+                exit_mass,
+            ) = cache[key]
             product = _gas(backend)
             product.TPY = temperature, pressure, composition
         else:
@@ -299,7 +341,9 @@ def solve_fired_heater(request, backend):
             )
             sink = ct.Reservoir(initial, clone=True)
             ct.Wall(
-                reactor, sink, A=1.0,
+                reactor,
+                sink,
+                A=1.0,
                 Q=lambda time: sum(heat.rates(reactor.T)),
             )
             network = ct.ReactorNet([reactor])
@@ -309,9 +353,12 @@ def solve_fired_heater(request, backend):
             product = _gas(backend)
             product.TPY = reactor.T, reactor.phase.P, reactor.phase.Y
             oil, shell = heat.rates(reactor.T)
-            residual = local_mass * inlet.enthalpy_mass - exit_flow.mass_flow_rate * (
-                product.enthalpy_mass
-            ) - oil - shell
+            residual = (
+                local_mass * inlet.enthalpy_mass
+                - exit_flow.mass_flow_rate * (product.enthalpy_mass)
+                - oil
+                - shell
+            )
             mass_residual = exit_flow.mass_flow_rate / local_mass - 1.0
             exit_mass = exit_flow.mass_flow_rate
             if abs(mass_residual) > 1.0e-7:
@@ -321,31 +368,49 @@ def solve_fired_heater(request, backend):
             energy_scale = max(
                 abs(local_mass * inlet.enthalpy_mass),
                 abs(local_mass * product.enthalpy_mass),
-                abs(oil) + abs(shell), local_mass * 1.0e6,
+                abs(oil) + abs(shell),
+                local_mass * 1.0e6,
             )
             if abs(residual) > 1.0e-6 * energy_scale:
                 raise ValueError("Burner PSR energy balance exceeds tolerance")
             residence = reactor.mass / local_mass
             cache[key] = (
-                product.T, product.Y.copy(), oil, shell, residual, residence, mass_residual, exit_mass
+                product.T,
+                product.Y.copy(),
+                oil,
+                shell,
+                residual,
+                residence,
+                mass_residual,
+                exit_mass,
             )
-        zone_diagnostics.append(_zone_conservation(
-            local_inlet_flows, product, exit_mass, masses, atoms,
-            f"burner {burner['id']} PSR",
-        ))
+        zone_diagnostics.append(
+            _zone_conservation(
+                local_inlet_flows,
+                product,
+                exit_mass,
+                masses,
+                atoms,
+                f"burner {burner['id']} PSR",
+            )
+        )
         _add_flows(mixer_inlet_flows, _species_flows(product, local_mass))
         oil_heat += oil
         shell_heat += shell
         primary_residual += residual
         parcel = _quantity(product, local_mass, backend)
         hot_products = parcel if hot_products is None else hot_products + parcel
-        burner_diagnostics.append({
-            "id": burner["id"], "temperatureK": float(product.T),
-            "residenceTimeSeconds": float(residence), "fuelMassFlowKgPerSecond": local_fuel_mass,
-            "capturedAirMassFlowKgPerSecond": local_air_mass,
-            "energyResidualW": float(residual),
-            "massBalanceRelativeResidual": float(mass_residual),
-        })
+        burner_diagnostics.append(
+            {
+                "id": burner["id"],
+                "temperatureK": float(product.T),
+                "residenceTimeSeconds": float(residence),
+                "fuelMassFlowKgPerSecond": local_fuel_mass,
+                "capturedAirMassFlowKgPerSecond": local_air_mass,
+                "energyResidualW": float(residual),
+                "massBalanceRelativeResidual": float(mass_residual),
+            }
+        )
     bypass = air_mass * max(0.0, 1.0 - captured_fraction)
     if bypass > 0.0:
         hot_products += _quantity(air, bypass, backend)
@@ -353,9 +418,16 @@ def solve_fired_heater(request, backend):
     mixed = _gas(backend)
     mixed.TPY = hot_products.T, pressure, hot_products.Y
     mixed_flows = _species_flows(mixed, total_mass)
-    zone_diagnostics.append(_zone_conservation(
-        mixer_inlet_flows, mixed, total_mass, masses, atoms, "common mixer including bypass air",
-    ))
+    zone_diagnostics.append(
+        _zone_conservation(
+            mixer_inlet_flows,
+            mixed,
+            total_mass,
+            masses,
+            atoms,
+            "common mixer including bypass air",
+        )
+    )
     mixed_enthalpy = mixed.enthalpy_mass
     common_volume = request["commonReactiveVolumeM3"]
     common_heat = ZoneHeatTransfer(
@@ -364,8 +436,12 @@ def solve_fired_heater(request, backend):
         request["refractoryAreaM2"] * (1.0 - request["primaryHeatingAreaFraction"]),
     )
     post = HeatIntegratingParcel(
-        mixed, clone=True, volume=1.0 / mixed.density, mass_flow=total_mass,
-        heat_transfer=common_heat, zone_volume=common_volume,
+        mixed,
+        clone=True,
+        volume=1.0 / mixed.density,
+        mass_flow=total_mass,
+        heat_transfer=common_heat,
+        zone_volume=common_volume,
     )
     network = ct.ReactorNet([post])
     network.rtol = backend.relative_tolerance
@@ -376,32 +452,57 @@ def solve_fired_heater(request, backend):
         network.advance(network.time + step)
     volume_residual = post.swept_volume / common_volume - 1.0
     if abs(volume_residual) > 1.0e-6:
-        raise ValueError("Post-flame integration exceeded the specified reactive volume")
+        raise ValueError(
+            "Post-flame integration exceeded the specified reactive volume"
+        )
     outlet = post.phase
-    zone_diagnostics.append(_zone_conservation(
-        mixed_flows, outlet, total_mass, masses, atoms, "post-flame PFR",
-    ))
+    zone_diagnostics.append(
+        _zone_conservation(
+            mixed_flows,
+            outlet,
+            total_mass,
+            masses,
+            atoms,
+            "post-flame PFR",
+        )
+    )
     oil_heat += total_mass * post.oil_heat_j_per_kg
     shell_heat += total_mass * post.shell_heat_j_per_kg
     post_residual = total_mass * (
-        outlet.enthalpy_mass - mixed_enthalpy
-        + post.oil_heat_j_per_kg + post.shell_heat_j_per_kg
+        outlet.enthalpy_mass
+        - mixed_enthalpy
+        + post.oil_heat_j_per_kg
+        + post.shell_heat_j_per_kg
     )
-    energy_residual = total_mass * outlet.enthalpy_mass - inlet_enthalpy_rate + oil_heat + shell_heat
+    energy_residual = (
+        total_mass * outlet.enthalpy_mass - inlet_enthalpy_rate + oil_heat + shell_heat
+    )
     chemical_input, fuel_reference_h = _chemical_power(fuel, fuel_mass, backend)
     air_chemical, air_reference_h = _chemical_power(air, air_mass, backend)
     residual_chemical, outlet_reference_h = _chemical_power(outlet, total_mass, backend)
-    inlet_sensible = inlet_enthalpy_rate - fuel_mass * fuel_reference_h - air_mass * air_reference_h
+    inlet_sensible = (
+        inlet_enthalpy_rate - fuel_mass * fuel_reference_h - air_mass * air_reference_h
+    )
     stack_sensible = total_mass * (outlet.enthalpy_mass - outlet_reference_h)
-    full_residual = chemical_input + air_chemical + inlet_sensible - (
-        oil_heat + shell_heat + stack_sensible + residual_chemical
+    full_residual = (
+        chemical_input
+        + air_chemical
+        + inlet_sensible
+        - (oil_heat + shell_heat + stack_sensible + residual_chemical)
     )
     scale = max(abs(chemical_input), abs(inlet_enthalpy_rate), 1.0)
     if min(outlet.Y) < -1.0e-12:
-        raise ValueError("Detailed solver returned a significantly negative species mass fraction")
+        raise ValueError(
+            "Detailed solver returned a significantly negative species mass fraction"
+        )
     clipped_fraction = float(sum(-value for value in outlet.Y if value < 0.0))
     species_flows = {
-        species: float(total_mass * max(0.0, outlet.Y[index]) * 1000.0 / outlet.molecular_weights[index])
+        species: float(
+            total_mass
+            * max(0.0, outlet.Y[index])
+            * 1000.0
+            / outlet.molecular_weights[index]
+        )
         for index, species in enumerate(outlet.species_names)
     }
     carbon_in = sum(
@@ -428,57 +529,88 @@ def solve_fired_heater(request, backend):
     carbon_molecular_mass = outlet.atomic_weights[outlet.element_index("C")] / 1000.0
     organic_factor = normal_molar_density * carbon_molecular_mass * 1.0e6 / dry_moles
     result = {
-        "schemaVersion": 1, "converged": True,
+        "schemaVersion": 1,
+        "converged": True,
         "reactorModel": "MULTI_BURNER_FIRED_HEATER",
-        "temperatureK": float(outlet.T), "pressurePa": float(outlet.P),
-        "speciesMolarFlows": species_flows, "speciesMolecularMassesKgPerMol": masses,
-        "speciesAtomCounts": atoms, "componentToSpecies": backend.mapping,
+        "temperatureK": float(outlet.T),
+        "pressurePa": float(outlet.P),
+        "speciesMolarFlows": species_flows,
+        "speciesMolecularMassesKgPerMol": masses,
+        "speciesAtomCounts": atoms,
+        "componentToSpecies": backend.mapping,
         "heatTransferToSurroundingsW": float(oil_heat + shell_heat),
         "mechanismInletEnthalpyJPerKg": inlet_enthalpy_rate / total_mass,
         "mechanismOutletEnthalpyJPerKg": float(outlet.enthalpy_mass),
         "energyReference": "Cantera NASA formation enthalpy; complete gaseous products at 298.15 K",
         "energyBalanceRelativeResidual": float(energy_residual / scale),
         "fullEnergyBalanceRelativeResidual": float(full_residual / scale),
-        "primaryEnergyResidualW": float(primary_residual), "postFlameEnergyResidualW": float(post_residual),
-        "usefulHeatToOilW": float(oil_heat), "shellHeatLossW": float(shell_heat),
-        "stackSensibleHeatW": float(stack_sensible), "residualChemicalPowerW": float(residual_chemical),
-        "fuelChemicalPowerW": float(chemical_input), "inletSensibleHeatW": float(inlet_sensible),
+        "primaryEnergyResidualW": float(primary_residual),
+        "postFlameEnergyResidualW": float(post_residual),
+        "usefulHeatToOilW": float(oil_heat),
+        "shellHeatLossW": float(shell_heat),
+        "stackSensibleHeatW": float(stack_sensible),
+        "residualChemicalPowerW": float(residual_chemical),
+        "fuelChemicalPowerW": float(chemical_input),
+        "inletSensibleHeatW": float(inlet_sensible),
         "airChemicalPowerW": float(air_chemical),
         "stackSensibleReferenceTemperatureK": 298.15,
-        "postFlameResidenceTimeSeconds": float(network.time), "postFlameVolumeM3": float(post.swept_volume),
+        "postFlameResidenceTimeSeconds": float(network.time),
+        "postFlameVolumeM3": float(post.swept_volume),
         "specifiedPostFlameVolumeM3": common_volume,
         "postFlameVolumeRelativeResidual": float(volume_residual),
         "burnerDiagnostics": burner_diagnostics,
         "zoneConservationDiagnostics": zone_diagnostics,
         "coMassRateKgPerHour": species_flows.get("CO", 0.0) * masses["CO"] * 3600.0,
-        "coPpmvDry": co_dry_ppm, "coMgPerNormalM3DryAt273_15K101325Pa": co_normal,
+        "coPpmvDry": co_dry_ppm,
+        "coMgPerNormalM3DryAt273_15K101325Pa": co_normal,
         "oxygenDryVolPercent": oxygen_percent,
         "referenceOxygenVolPercent": 3.0,
         "referenceOxygenCorrectionValid": reference_valid,
-        "coMgPerNormalM3DryAtReferenceOxygen": co_normal * (20.9 - 3.0) / (20.9 - oxygen_percent)
-        if reference_valid else None,
-        "hydrocarbonCarbonFraction": hydrocarbon_carbon / carbon_in if carbon_in else 0.0,
-        "carbonToCO2Fraction": species_flows.get("CO2", 0.0) / carbon_in if carbon_in else 0.0,
+        "coMgPerNormalM3DryAtReferenceOxygen": (
+            co_normal * (20.9 - 3.0) / (20.9 - oxygen_percent)
+            if reference_valid
+            else None
+        ),
+        "hydrocarbonCarbonFraction": (
+            hydrocarbon_carbon / carbon_in if carbon_in else 0.0
+        ),
+        "carbonToCO2Fraction": (
+            species_flows.get("CO2", 0.0) / carbon_in if carbon_in else 0.0
+        ),
         "branchDiagnostic": combustion_branch(
-            oil_heat, chemical_input + air_chemical, residual_chemical,
-            carbon_in, organic_carbon, species_flows.get("CO2", 0.0)
+            oil_heat,
+            chemical_input + air_chemical,
+            residual_chemical,
+            carbon_in,
+            organic_carbon,
+            species_flows.get("CO2", 0.0),
         ),
         "organicCarbonFraction": organic_carbon / carbon_in if carbon_in else 0.0,
         "negativeSpeciesMassFractionClipped": clipped_fraction,
-        "methaneMgPerNormalM3Dry": methane_carbon * masses.get("CH4", 0.0)
-        * normal_molar_density * 1.0e6 / dry_moles,
+        "methaneMgPerNormalM3Dry": methane_carbon
+        * masses.get("CH4", 0.0)
+        * normal_molar_density
+        * 1.0e6
+        / dry_moles,
         "organicCarbonMgCPerNormalM3Dry": organic_carbon * organic_factor,
-        "nonMethaneOrganicCarbonMgCPerNormalM3Dry": max(0.0, organic_carbon - methane_carbon)
+        "nonMethaneOrganicCarbonMgCPerNormalM3Dry": max(
+            0.0, organic_carbon - methane_carbon
+        )
         * organic_factor,
         "organicCarbonDiagnosticBasis": "Exact gas-phase C/H-containing mechanism species, including oxygenates; carbon-mass surrogate, not calibrated FID response",
         "pollutantAvailability": {
-            species: "IN_MECHANISM" if species in outlet.species_names else "NOT_COMPUTED"
+            species: (
+                "IN_MECHANISM" if species in outlet.species_names else "NOT_COMPUTED"
+            )
             for species in ("CO", "CH4", "NO", "NO2", "N2O", "SO2", "SO3", "HCl")
         },
         "provenance": {
-            "solver": "Cantera", "solverVersion": ct.__version__, "mechanism": backend.mechanism,
+            "solver": "Cantera",
+            "solverVersion": ct.__version__,
+            "mechanism": backend.mechanism,
             "resolvedMechanismSha256": backend.mechanism_fingerprint,
-            "speciesCount": outlet.n_species, "reactionCount": outlet.n_reactions,
+            "speciesCount": outlet.n_species,
+            "reactionCount": outlet.n_reactions,
             "mechanismQualification": "Caller-selected; reduced-zone model, no industrial emissions guarantee",
         },
     }
@@ -486,7 +618,9 @@ def solve_fired_heater(request, backend):
     combined_flows = dict(fuel_flows)
     for species, flow in air_flows.items():
         combined_flows[species] = combined_flows.get(species, 0.0) + flow
-    result.update(projection_diagnostics(
-        combined_flows, species_flows, masses, atoms, backend.mapping
-    ))
+    result.update(
+        projection_diagnostics(
+            combined_flows, species_flows, masses, atoms, backend.mapping
+        )
+    )
     return result

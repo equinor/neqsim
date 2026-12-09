@@ -902,6 +902,7 @@ plt.show()
 
 ## Related Documentation
 
+- [Preliminary reactor mechanical sizing](../reactor_mechanical_sizing.md) covers tube geometry, reaction volume and metal takeoff.
 - [Reactor Models Overview](reactors.md) — All NeqSim reactor types
 - [Gibbs Reactor](../../wiki/gibbs_reactor.md) — Chemical equilibrium reactor
 - [Bio-Processing Reactors](../bioprocessing.md) — Fermenter and enzyme reactor models

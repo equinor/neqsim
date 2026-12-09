@@ -9,16 +9,15 @@ controller or safety adequacy, model fidelity, plant authority, or approval.
 
 import json
 import subprocess
-import time
-
 import sys
+import time
 from pathlib import Path
 
 TESTS_ROOT = Path(__file__).resolve().parents[1]
 if str(TESTS_ROOT) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT))
 
-from support.mcp_test_client import require  # noqa: E402
+from support.mcp_test_client import require
 
 JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
 
@@ -135,8 +134,12 @@ class McpClient:
 
 def assert_success(response):
     result = payload(response)
-    require(result.get("status") == "success", "operational-study request failed", response)
-    require(result.get("tool") == "runOperationalStudy", "tool identity drifted", response)
+    require(
+        result.get("status") == "success", "operational-study request failed", response
+    )
+    require(
+        result.get("tool") == "runOperationalStudy", "tool identity drifted", response
+    )
     require(
         result.get("validation", {}).get("valid") is True,
         "standard validation evidence drifted",
@@ -165,7 +168,11 @@ def assert_error(response, expected_code):
         code = errors[0].get("code")
     require(code == expected_code, "operational-study error code drifted", result)
     require(result.get("screeningOnly") is True, "error boundary missing", result)
-    require(result.get("plantWritePerformed") is False, "error write boundary missing", result)
+    require(
+        result.get("plantWritePerformed") is False,
+        "error write boundary missing",
+        result,
+    )
 
 
 def process_definition():
@@ -196,7 +203,11 @@ def process_definition():
 
 def test_discovery_boundary(client):
     tool = next(
-        (item for item in client.list_tools() if item.get("name") == "runOperationalStudy"),
+        (
+            item
+            for item in client.list_tools()
+            if item.get("name") == "runOperationalStudy"
+        ),
         None,
     )
     require(tool is not None, "runOperationalStudy missing from tools/list")
@@ -252,7 +263,11 @@ def test_controller_screen_is_deterministic(client):
     for result in (first, second):
         for key in ("validation", "qualityGate", "provenance"):
             result.pop(key, None)
-    require(first == second, "controller screen is not deterministic", {"first": first, "second": second})
+    require(
+        first == second,
+        "controller screen is not deterministic",
+        {"first": first, "second": second},
+    )
 
 
 def test_canonical_local_scenario(client):

@@ -1,9 +1,8 @@
 """Protect curated thermo landing-page and reference-manual navigation."""
 
-from pathlib import Path
 import re
 import unittest
-
+from pathlib import Path
 
 DOCS = Path(__file__).resolve().parent
 THERMO = DOCS / "thermo"
@@ -40,9 +39,7 @@ class ThermoLandingPageNavigationTest(unittest.TestCase):
 
     def test_required_guides_are_linked(self):
         linked_stems = {
-            Path(target).stem
-            for target in self.targets
-            if "://" not in target
+            Path(target).stem for target in self.targets if "://" not in target
         }
         for guide in REQUIRED_GUIDES:
             with self.subTest(guide=guide):

@@ -24,6 +24,8 @@ import neqsim.process.equipment.compressor.SafeSplineStoneWallCurve;
 import neqsim.process.equipment.compressor.SafeSplineSurgeCurve;
 import neqsim.process.equipment.distillation.DistillationColumn;
 import neqsim.process.equipment.heatexchanger.HeatExchanger;
+import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchanger2;
+import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchangerInterface;
 import neqsim.process.equipment.manifold.Manifold;
 import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.separator.Separator;
@@ -35,6 +37,7 @@ import neqsim.process.equipment.util.AccelerationMethod;
 import neqsim.process.equipment.util.Adjuster;
 import neqsim.process.equipment.util.Calculator;
 import neqsim.process.equipment.util.Recycle;
+import neqsim.process.equipment.util.StreamTransition;
 import neqsim.process.equipment.util.SetPoint;
 import neqsim.thermo.component.ComponentEos;
 import neqsim.thermo.component.ComponentInterface;
@@ -80,6 +83,7 @@ public class JsonProcessBuilder {
   private static final int MAX_AUTORUN_PASSES = 15;
 
   /** Registry of named fluids created during build. */
+  private final List<StreamTransition> transitions = new ArrayList<>();
   private final Map<String, SystemInterface> namedFluids = new LinkedHashMap<>();
 
   /** Registry of named equipment created during build. */
@@ -98,6 +102,12 @@ public class JsonProcessBuilder {
    * correct stage (UniSim feed stage) instead of the column's default middle tray.
    */
   private final Map<String, Integer> columnFeedTrays = new LinkedHashMap<>();
+  /** Feed tray per inlet (in inlet order) for columns exported with several feeds. */
+  private final Map<String, List<Integer>> columnFeedTrayLists = new LinkedHashMap<>();
+  /** Number of feeds already wired per column. */
+  private final Map<String, Integer> columnFeedCounters = new LinkedHashMap<>();
+  /** The process that is currently being built. */
+  private ProcessSystem buildingProcess;
 
   /** Errors accumulated during build. */
   private final List<SimulationResult.ErrorDetail> errors = new ArrayList<>();
@@ -156,10 +166,12 @@ public class JsonProcessBuilder {
   public SimulationResult buildFromJsonObject(JsonObject root, SystemInterface preBuiltFluid) {
     errors.clear();
     warnings.clear();
+    transitions.clear();
     namedFluids.clear();
     namedEquipment.clear();
 
     ProcessSystem process = new ProcessSystem("json-process");
+    buildingProcess = process;
 
     // Step 1: Build fluid(s)
     SystemInterface defaultFluid = null;
@@ -436,6 +448,16 @@ public class JsonProcessBuilder {
         } catch (Exception e) {
           warnings.add("process.run() threw: " + e.getMessage() + " — partial results may still be available");
         }
+      }
+      for (StreamTransition transition : transitions) {
+        String problem = transition.getMappingError();
+        if (problem != null) {
+          errors.add(new SimulationResult.ErrorDetail("INVALID_TRANSITION_MAPPING", problem, transition.getName(),
+              "Include every flowing inlet component in the receiving fluid"));
+        }
+      }
+      if (!errors.isEmpty()) {
+        return SimulationResult.failure(process, errors, warnings);
       }
       // Report generation can also fail if some units have corrupted state
       String report = null;
@@ -1171,11 +1193,29 @@ public class JsonProcessBuilder {
     String type = unitDef.get("type").getAsString();
     String name = unitDef.has("name") ? unitDef.get("name").getAsString() : type + "_" + (index + 1);
 
+    if ("Stream".equalsIgnoreCase(type) && unitDef.has("outletOf")) {
+      // The stream is an outlet of another unit; it is attached once that unit exists (see wireOutletAlias).
+      return;
+    }
+
     try {
       ProcessEquipmentInterface equipment;
 
       if ("Stream".equalsIgnoreCase(type)) {
         equipment = createStream(name, unitDef, defaultFluid);
+      } else if ("StreamTransition".equalsIgnoreCase(type)) {
+        String ref = unitDef.has("fluidRef") ? unitDef.get("fluidRef").getAsString() : "";
+        SystemInterface destination = namedFluids.get(ref);
+        if (destination == null) {
+          errors.add(new SimulationResult.ErrorDetail("UNKNOWN_TRANSITION_FLUID",
+              "No destination fluid '" + ref + "' for transition '" + name + "'", name,
+              "Define the receiving model in fluids and reference it with fluidRef"));
+          return;
+        }
+        StreamTransition transition = new StreamTransition(name);
+        transition.setOutletStream(new Stream(name + " out", destination.clone()));
+        transitions.add(transition);
+        equipment = transition;
       } else if ("DistillationColumn".equalsIgnoreCase(type) || "Column".equalsIgnoreCase(type)) {
         equipment = createDistillationColumn(name, unitDef);
       } else {
@@ -1282,6 +1322,23 @@ public class JsonProcessBuilder {
     if (props.has("feedTray")) {
       columnFeedTrays.put(name, props.get("feedTray").getAsInt());
     }
+    if (props.has("feedTrays") && props.get("feedTrays").isJsonArray()) {
+      List<Integer> feedTrays = new ArrayList<>();
+      for (JsonElement tray : props.getAsJsonArray("feedTrays")) {
+        feedTrays.add(tray.getAsInt());
+      }
+      columnFeedTrayLists.put(name, feedTrays);
+    }
+    try {
+      if (hasCondenser && props.has("condenserTemperature")) {
+        column.getCondenser().setOutletTemperature(props.getAsJsonArray("condenserTemperature").get(0).getAsDouble());
+      }
+      if (hasReboiler && props.has("reboilerTemperature")) {
+        column.getReboiler().setOutletTemperature(props.getAsJsonArray("reboilerTemperature").get(0).getAsDouble());
+      }
+    } catch (RuntimeException ex) {
+      warnings.add("Could not set condenser or reboiler temperature on column " + name + ": " + ex.getMessage());
+    }
     if (props.has("topPressure")) {
       column.setTopPressure(props.get("topPressure").getAsDouble());
     }
@@ -1386,7 +1443,25 @@ public class JsonProcessBuilder {
    * @return true if the unit has inlet references that need to be resolved
    */
   private boolean needsWiring(JsonObject unitDef) {
-    return unitDef.has("inlet") || unitDef.has("inlets");
+    return unitDef.has("inlet") || unitDef.has("inlets") || unitDef.has("outletOf");
+  }
+
+  /**
+   * Attaches a stream that is an outlet of another unit to the process under its own name.
+   *
+   * @param name the name the stream unit shall have
+   * @param unitDef the JSON definition holding the {@code outletOf} reference
+   * @return true if the outlet was resolved and added; false if it cannot be resolved yet
+   */
+  private boolean wireOutletAlias(String name, JsonObject unitDef) {
+    StreamInterface stream = resolveStreamReference(unitDef.get("outletOf").getAsString());
+    if (stream == null || buildingProcess == null) {
+      return false;
+    }
+    stream.setName(name);
+    buildingProcess.add(stream);
+    namedEquipment.put(name, stream);
+    return true;
   }
 
   /**
@@ -1421,6 +1496,9 @@ public class JsonProcessBuilder {
    * @return true if the unit was wired (fully, or partially when {@code allowPartial} is true)
    */
   private boolean tryWireUnit(String name, JsonObject unitDef, boolean allowPartial) {
+    if (unitDef.has("outletOf") && "Stream".equalsIgnoreCase(unitDef.get("type").getAsString())) {
+      return wireOutletAlias(name, unitDef);
+    }
     ProcessEquipmentInterface equipment = namedEquipment.get(name);
     if (equipment == null) {
       return false;
@@ -1467,9 +1545,26 @@ public class JsonProcessBuilder {
         } else {
           return false; // Retry on next iteration (forward/recycle reference)
         }
-      } else if (equipment instanceof HeatExchanger && resolved.size() == 2) {
-        ((HeatExchanger) equipment).setFeedStream(0, resolved.get(0));
-        ((HeatExchanger) equipment).setFeedStream(1, resolved.get(1));
+      } else if (equipment instanceof HeatExchanger || equipment instanceof MultiStreamHeatExchangerInterface) {
+        if (!allResolved) {
+          if (allowPartial) {
+            errors.add(new SimulationResult.ErrorDetail("UNRESOLVED_EXCHANGER_SIDE",
+                "Missing inlet on exchanger '" + name + "'", name, "Resolve all side inlet references"));
+          }
+          return false;
+        }
+        if (resolved.size() < 2 || (equipment instanceof HeatExchanger && resolved.size() != 2)) {
+          errors.add(new SimulationResult.ErrorDetail("INVALID_EXCHANGER_INLETS",
+              "Invalid number of sides for exchanger '" + name + "': " + resolved.size(), name,
+              "Use two ordered inlets for HeatExchanger and at least two for a multistream unit"));
+          return true;
+        }
+        if (equipment instanceof HeatExchanger) {
+          ((HeatExchanger) equipment).setFeedStream(0, resolved.get(0));
+          ((HeatExchanger) equipment).setFeedStream(1, resolved.get(1));
+        } else {
+          wireMultiStreamExchanger((MultiStreamHeatExchangerInterface) equipment, resolved, unitDef);
+        }
       } else if (allResolved) {
         for (StreamInterface stream : resolved) {
           wireInletStream(equipment, stream);
@@ -1486,6 +1581,13 @@ public class JsonProcessBuilder {
     }
 
     // Apply all properties AFTER wiring (outlet stream now exists)
+    if (equipment instanceof Recycle && unitDef.has("outlet")) {
+      StreamInterface tearStream = resolveStreamReference(unitDef.get("outlet").getAsString());
+      if (tearStream == null) {
+        return false;
+      }
+      ((Recycle) equipment).setOutletStream(tearStream);
+    }
     if (unitDef.has("properties")) {
       JsonObject props = unitDef.getAsJsonObject("properties");
       // Handle split factors specially (Splitter needs inlet stream first)
@@ -1516,6 +1618,23 @@ public class JsonProcessBuilder {
         } else {
           ((ComponentSplitter) equipment).setSplitFactors(splitFact);
         }
+      }
+      if (equipment instanceof ComponentSplitter && props.has("componentSplitFactors")
+          && props.get("componentSplitFactors").isJsonObject()
+          && ((ComponentSplitter) equipment).getInletStream() != null) {
+        // Factors keyed by component name take precedence: the component order of a rebuilt fluid can differ.
+        ComponentSplitter componentSplitter = (ComponentSplitter) equipment;
+        JsonObject byName = props.getAsJsonObject("componentSplitFactors");
+        SystemInterface inletFluid = componentSplitter.getInletStream().getFluid();
+        double[] byNameFactors = new double[inletFluid.getNumberOfComponents()];
+        java.util.Arrays.fill(byNameFactors, 1.0);
+        for (int k = 0; k < byNameFactors.length; k++) {
+          String componentName = inletFluid.getComponent(k).getComponentName();
+          if (byName.has(componentName)) {
+            byNameFactors[k] = byName.get(componentName).getAsDouble();
+          }
+        }
+        componentSplitter.setSplitFactors(byNameFactors);
       }
       if (equipment instanceof Manifold && props.has("splitFactors")) {
         JsonArray factors = props.getAsJsonArray("splitFactors");
@@ -1790,6 +1909,45 @@ public class JsonProcessBuilder {
   }
 
   /**
+   * Connects all sides in one pass after resolving every inlet.
+   *
+   * @param exchanger multistream exchanger
+   * @param feeds ordered inlet streams
+   * @param unitDef equipment definition with optional explicit stream roles and outlet specifications
+   */
+  private void wireMultiStreamExchanger(MultiStreamHeatExchangerInterface exchanger, List<StreamInterface> feeds,
+      JsonObject unitDef) {
+    JsonObject props = unitDef.getAsJsonObject("properties");
+    if (props == null || !props.has("streamSpecs")) {
+      for (StreamInterface feed : feeds) {
+        exchanger.addInStream(feed);
+      }
+      return;
+    }
+    if (!(exchanger instanceof MultiStreamHeatExchanger2) || !props.get("streamSpecs").isJsonArray()
+        || props.getAsJsonArray("streamSpecs").size() != feeds.size()) {
+      errors.add(
+          new SimulationResult.ErrorDetail("INVALID_EXCHANGER_SPECS", "Invalid streamSpecs for " + exchanger.getName(),
+              exchanger.getName(), "Provide one spec per MultiStreamHeatExchanger2 inlet"));
+      return;
+    }
+    JsonArray specs = props.getAsJsonArray("streamSpecs");
+    for (int i = 0; i < feeds.size(); i++) {
+      JsonObject spec = specs.get(i).isJsonObject() ? specs.get(i).getAsJsonObject() : new JsonObject();
+      String role = spec.has("role") && spec.get("role").isJsonPrimitive() ? spec.get("role").getAsString() : "";
+      JsonElement temp = spec.get("outletTemperatureC");
+      if (!("hot".equals(role) || "cold".equals(role)) || (temp != null && !(temp.isJsonPrimitive()
+          && temp.getAsJsonPrimitive().isNumber() && Double.isFinite(temp.getAsDouble())))) {
+        errors.add(new SimulationResult.ErrorDetail("INVALID_EXCHANGER_SPECS", "Invalid streamSpecs entry at side " + i,
+            exchanger.getName(), "Specify role hot or cold and an optional numeric outletTemperatureC"));
+        return;
+      }
+      ((MultiStreamHeatExchanger2) exchanger).addInStreamMSHE(feeds.get(i), role,
+          temp == null ? null : temp.getAsDouble());
+    }
+  }
+
+  /**
    * Resolves a stream reference string to an actual StreamInterface.
    *
    * <p>
@@ -1865,28 +2023,21 @@ public class JsonProcessBuilder {
             // fall through to default outlet
           }
         }
-        // Handle indexed HeatExchanger ports: "hx0", "hx1", etc.
-        if (port.startsWith("hx") && port.length() > 2) {
+        // A side index must resolve on that exchanger. Never fall back to another outlet.
+        if ((unit instanceof HeatExchanger || unit instanceof MultiStreamHeatExchangerInterface)
+            && (port.startsWith("hx") || (port.startsWith("outlet") && port.length() > 6))) {
+          String suffix = port.substring(port.startsWith("hx") ? 2 : 6);
           try {
-            int idx = Integer.parseInt(port.substring(2));
-            if (unit instanceof HeatExchanger) {
-              return ((HeatExchanger) unit).getOutStream(idx);
-            }
-          } catch (NumberFormatException nfe) {
-            // fall through to default outlet
+            int side = Integer.parseInt(suffix);
+            return unit instanceof HeatExchanger ? ((HeatExchanger) unit).getOutStream(side)
+                : ((MultiStreamHeatExchangerInterface) unit).getOutStream(side);
+          } catch (IndexOutOfBoundsException | NumberFormatException invalidSide) {
+            return null;
           }
         }
-        // Handle indexed HeatExchanger ports emitted by JsonProcessExporter:
-        // "outlet1", "outlet2", etc. Plain "outlet" remains the first outlet.
-        if (port.startsWith("outlet") && port.length() > 6) {
-          try {
-            int idx = Integer.parseInt(port.substring(6));
-            if (unit instanceof HeatExchanger) {
-              return ((HeatExchanger) unit).getOutStream(idx);
-            }
-          } catch (NumberFormatException nfe) {
-            // fall through to default outlet
-          }
+        if (unit instanceof MultiStreamHeatExchangerInterface) {
+          List<StreamInterface> sides = unit.getOutletStreams();
+          return sides.isEmpty() ? null : sides.get(0);
         }
         // Handle HeatExchanger which uses getOutStream(int) instead of
         // getOutletStream()
@@ -1933,6 +2084,14 @@ public class JsonProcessBuilder {
     // column places it on its default middle tray.
     if (equipment instanceof DistillationColumn) {
       DistillationColumn column = (DistillationColumn) equipment;
+      List<Integer> feedTrays = columnFeedTrayLists.get(column.getName());
+      if (feedTrays != null) {
+        int feedIndex = columnFeedCounters.merge(column.getName(), 1, Integer::sum) - 1;
+        if (feedIndex < feedTrays.size()) {
+          column.addFeedStream(stream, feedTrays.get(feedIndex));
+          return;
+        }
+      }
       Integer feedTray = columnFeedTrays.get(column.getName());
       if (feedTray != null) {
         column.addFeedStream(stream, feedTray);
@@ -1983,7 +2142,10 @@ public class JsonProcessBuilder {
             // at construction (nested condenser/reboiler setters), not by generic
             // reflection.
             "numberOfTrays", "hasReboiler", "hasCondenser", "feedTray", "refluxRatio", "condenserDuty", "reboilerDuty",
-            "topPressure", "bottomPressure"));
+            "topPressure", "bottomPressure",
+            // Beggs and Brill pipe heat transfer settings are applied by applyBeggsAndBrillsHeatTransfer
+            "insulation", "formationTemperature", "heatTransferMode", "componentSplitFactors", "feedTrays",
+            "condenserTemperature", "reboilerTemperature", "streamSpecs"));
     if (equipment instanceof Recycle) {
       applyRecycleProperties((Recycle) equipment, properties);
     }
@@ -2022,6 +2184,37 @@ public class JsonProcessBuilder {
       }
       JsonElement value = entry.getValue();
       applyProperty(equipment, propName, value);
+    }
+    if (equipment instanceof neqsim.process.equipment.pipeline.PipeBeggsAndBrills) {
+      applyBeggsAndBrillsHeatTransfer((neqsim.process.equipment.pipeline.PipeBeggsAndBrills) equipment, properties);
+    }
+  }
+
+  /**
+   * Applies the multi-argument heat transfer settings of a Beggs and Brill pipe; the mode is applied last so that it is
+   * not overridden by the individual setters.
+   *
+   * @param pipe the pipe to configure
+   * @param props the pipe property definitions
+   */
+  private void applyBeggsAndBrillsHeatTransfer(neqsim.process.equipment.pipeline.PipeBeggsAndBrills pipe,
+      JsonObject props) {
+    try {
+      if (props.has("insulation") && props.get("insulation").isJsonObject()) {
+        JsonObject insulation = props.getAsJsonObject("insulation");
+        pipe.setInsulation(insulation.get("thickness").getAsDouble(), insulation.get("conductivity").getAsDouble());
+      }
+      if (props.has("formationTemperature") && props.get("formationTemperature").isJsonObject()) {
+        JsonObject formation = props.getAsJsonObject("formationTemperature");
+        pipe.setFormationTemperatureGradient(formation.get("inletTemperature").getAsDouble(),
+            formation.get("gradient").getAsDouble(), "K");
+      }
+      if (props.has("heatTransferMode")) {
+        pipe.setHeatTransferMode(neqsim.process.equipment.pipeline.PipeBeggsAndBrills.HeatTransferMode
+            .valueOf(props.get("heatTransferMode").getAsString()));
+      }
+    } catch (RuntimeException exception) {
+      warnings.add("Error applying heat transfer settings on " + pipe.getName() + ": " + exception.getMessage());
     }
   }
 

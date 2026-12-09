@@ -17,8 +17,10 @@ import neqsim.thermo.util.solid.SolidHelmholtzEquation;
  * @version 1.0
  */
 public class SystemSolidHelmholtzEos extends SystemEos {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
+  /** Canonical name of the single supported solid component. */
   private final String solidComponentName;
 
   /**

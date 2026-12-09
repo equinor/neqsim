@@ -66,6 +66,7 @@ This documentation is organized into the following sections:
 | [production-allocation.md](production-allocation) | **Production allocation** — back-allocate metered production to wells/sources via a linear recovery-factor proxy network (handles recycle/reflux) |
 | [k-value-fast-simulation.md](k-value-fast-simulation) | **Cached K-value fast simulation** — run one rigorous base-case process, freeze separator K-values and fallback splits, then execute fast source-rate scenarios without repeated EOS flashes |
 | [screening_calculators.md](screening_calculators) | **Screening and sizing calculators** — flare radiation (API 521), line sizing/erosion LOF (API RP 14E), flow-induced vibration (AVIFF), pump NPSH, control-valve sizing/noise (IEC 60534), thermowell strength (ASME PTC 19.3), pipeline overpressure protection, orifice metering (GPSA), and crude desalting; with optional process-object bridges |
+| [valve_capacity_reserve.md](valve_capacity_reserve) | **Control-valve capacity reserve** — diagnose a saturated liquid control valve from normal and full-command operating points, compare observed and inherent-characteristic reserve, and state the screening limits |
 
 ### Process Design Guide
 
@@ -158,6 +159,9 @@ This documentation is organized into the following sections:
 
 | Document | Description |
 |----------|-------------|
+| [mechanical_design/equipment-sizing-coverage.md](mechanical_design/equipment-sizing-coverage) | **Equipment sizing coverage — implemented sizing routes, separate methods, and scope boundaries** |
+| [mechanical_design/process_duty_sizing.md](mechanical_design/process_duty_sizing) | **Process-duty sizing for separation and thermal equipment — required inputs, units, and validation limits** |
+| [reactor_mechanical_sizing.md](reactor_mechanical_sizing) | **Mechanical sizing for reactors — capacity bases, geometry, mechanical scope, and validation** |
 | [EQUIPMENT_DESIGN_PARAMETERS.md](EQUIPMENT_DESIGN_PARAMETERS) | **Equipment design parameters, autoSize vs MechanicalDesign guide** |
 | [mechanical_design_standards.md](mechanical_design_standards) | Design standards (NORSOK, ASME, API, DNV, etc.) |
 | [process_design_standards_program.md](process_design_standards_program) | Standards priorities, evidence gates, requirement coverage, and change control |
@@ -177,6 +181,7 @@ This documentation is organized into the following sections:
 
 | Document | Description |
 |----------|-------------|
+| [equipment_list_cost_estimation.md](equipment_list_cost_estimation) | **Equipment list for cost estimation: Excel/HTML/CSV/JSON with design, size, weight and cost data** |
 | [COST_ESTIMATION_FRAMEWORK.md](COST_ESTIMATION_FRAMEWORK) | **Comprehensive capital and operating cost estimation, including scope-safe result reconciliation** |
 | [COST_ESTIMATION_API_REFERENCE.md](COST_ESTIMATION_API_REFERENCE) | **Detailed API reference for cost estimation classes and CostEstimateResult output maps** |
 

@@ -1,7 +1,8 @@
 from pathlib import Path
 
-
-DOC = Path("docs/thermo/characterization/refinery_hydrotreating_sulfur_nitrogen_screening_economics_receipt.md")
+DOC = Path(
+    "docs/thermo/characterization/refinery_hydrotreating_sulfur_nitrogen_screening_economics_receipt.md"
+)
 INDEX = Path("docs/thermo/characterization/README.md")
 
 

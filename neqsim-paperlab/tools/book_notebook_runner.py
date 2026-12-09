@@ -64,6 +64,7 @@ PROJECT_ROOT = _find_project_root()
 # Maven compile helper
 # ---------------------------------------------------------------------------
 
+
 def compile_neqsim(project_root=None, quiet=True):
     """Run ``mvnw compile`` so classes are up to date.
 
@@ -77,7 +78,11 @@ def compile_neqsim(project_root=None, quiet=True):
 
     print(f"Compiling NeqSim ({root})... ", end="", flush=True)
     result = subprocess.run(
-        cmd, cwd=str(root), capture_output=True, text=True, timeout=180,
+        cmd,
+        cwd=str(root),
+        capture_output=True,
+        text=True,
+        timeout=180,
     )
     if result.returncode == 0:
         print("OK")
@@ -91,6 +96,7 @@ def compile_neqsim(project_root=None, quiet=True):
 # ---------------------------------------------------------------------------
 # Notebook execution via nbconvert subprocess
 # ---------------------------------------------------------------------------
+
 
 def _build_notebook_runner_script():
     """Return a Python script string that executes a notebook in-process.
@@ -106,7 +112,7 @@ def _build_notebook_runner_script():
     3. Writes the executed notebook back to disk
     4. Reports errors as JSON to stdout
     """
-    return r'''
+    return r"""
 import json, os, sys, traceback
 from pathlib import Path
 
@@ -172,7 +178,7 @@ result = {
 }
 
 print("NOTEBOOK_RESULT:" + json.dumps(result))
-'''
+"""
 
 
 def run_notebook(notebook_path, project_root=None, timeout=600):
@@ -197,7 +203,8 @@ def run_notebook(notebook_path, project_root=None, timeout=600):
     runner_path.write_text(runner_script, encoding="utf-8")
 
     cmd = [
-        sys.executable, str(runner_path),
+        sys.executable,
+        str(runner_path),
         str(nb_path),
         str(timeout),
     ]
@@ -207,7 +214,11 @@ def run_notebook(notebook_path, project_root=None, timeout=600):
     devtools_str = str(DEVTOOLS_DIR)
     existing_pypath = env.get("PYTHONPATH", "")
     if devtools_str not in existing_pypath:
-        env["PYTHONPATH"] = devtools_str + os.pathsep + existing_pypath if existing_pypath else devtools_str
+        env["PYTHONPATH"] = (
+            devtools_str + os.pathsep + existing_pypath
+            if existing_pypath
+            else devtools_str
+        )
     env["NEQSIM_PROJECT_ROOT"] = str(root)
 
     start = time.perf_counter()
@@ -234,7 +245,7 @@ def run_notebook(notebook_path, project_root=None, timeout=600):
     for line in proc.stdout.splitlines():
         if line.startswith("NOTEBOOK_RESULT:"):
             try:
-                result = json.loads(line[len("NOTEBOOK_RESULT:"):])
+                result = json.loads(line[len("NOTEBOOK_RESULT:") :])
             except json.JSONDecodeError:
                 pass
 
@@ -256,6 +267,7 @@ def run_notebook(notebook_path, project_root=None, timeout=600):
 # ---------------------------------------------------------------------------
 # Book-level notebook discovery and execution
 # ---------------------------------------------------------------------------
+
 
 def discover_notebooks(book_dir, chapter_filter=None):
     """Find all .ipynb notebooks in a book's chapter directories.
@@ -285,9 +297,15 @@ def discover_notebooks(book_dir, chapter_filter=None):
     return notebooks
 
 
-def run_book_notebooks(book_dir, chapter_filter=None, compile_first=True,
-                       timeout=600, project_root=None, stop_on_error=False,
-                       sync_script_notebooks=False):
+def run_book_notebooks(
+    book_dir,
+    chapter_filter=None,
+    compile_first=True,
+    timeout=600,
+    project_root=None,
+    stop_on_error=False,
+    sync_script_notebooks=False,
+):
     """Execute all notebooks in a book project.
 
     Parameters
@@ -321,8 +339,11 @@ def run_book_notebooks(book_dir, chapter_filter=None, compile_first=True,
     if sync_script_notebooks:
         try:
             from verify_book_code_blocks import write_chapter_notebooks_from_code_blocks
+
             written = write_chapter_notebooks_from_code_blocks(
-                book_dir, chapter=chapter_filter, force=True,
+                book_dir,
+                chapter=chapter_filter,
+                force=True,
             )
             if written:
                 print(f"Generated/updated {len(written)} chapter script notebook(s).")
@@ -356,11 +377,15 @@ def run_book_notebooks(book_dir, chapter_filter=None, compile_first=True,
                 tag = "FAIL"
             else:
                 tag = "WARN"
-            print(f"{tag} ({len(errors)} error(s), {n_exec}/{n_total} cells, "
-                  f"{result.get('elapsed_s', 0):.0f}s)")
+            print(
+                f"{tag} ({len(errors)} error(s), {n_exec}/{n_total} cells, "
+                f"{result.get('elapsed_s', 0):.0f}s)"
+            )
             for err in errors:
-                print(f"    Cell {err.get('cell', '?')}: {err.get('ename', '?')}: "
-                      f"{err.get('evalue', '')[:100]}")
+                print(
+                    f"    Cell {err.get('cell', '?')}: {err.get('ename', '?')}: "
+                    f"{err.get('evalue', '')[:100]}"
+                )
             if error_msg:
                 print(f"    {error_msg}")
             if stop_on_error:
@@ -378,14 +403,16 @@ def run_book_notebooks(book_dir, chapter_filter=None, compile_first=True,
     warned = sum(1 for r in results if r.get("errors") and not r.get("error"))
     failed = sum(1 for r in results if r.get("error"))
     print(f"\n{'=' * 60}")
-    print(f"Results: {passed} passed, {warned} warned, {failed} failed, {len(results)} total")
+    print(
+        f"Results: {passed} passed, {warned} warned, {failed} failed, {len(results)} total"
+    )
     if warned > 0:
-        print(f"\nNotebooks with cell errors (still ran to completion):")
+        print("\nNotebooks with cell errors (still ran to completion):")
         for r in results:
             if r.get("errors") and not r.get("error"):
                 print(f"  - {r.get('chapter', '?')}/{Path(r['notebook']).name}")
     if failed > 0:
-        print(f"\nFailed notebooks:")
+        print("\nFailed notebooks:")
         for r in results:
             if r.get("error"):
                 print(f"  - {r.get('chapter', '?')}/{Path(r['notebook']).name}")
@@ -396,6 +423,7 @@ def run_book_notebooks(book_dir, chapter_filter=None, compile_first=True,
 # ---------------------------------------------------------------------------
 # Figure injection — update chapter.md with notebook-generated figures
 # ---------------------------------------------------------------------------
+
 
 def collect_generated_figures(book_dir, chapter_filter=None):
     """Scan chapter figures/ directories for generated PNGs.
@@ -415,7 +443,8 @@ def collect_generated_figures(book_dir, chapter_filter=None):
         if not fig_dir.exists():
             continue
         figs = sorted(
-            f.name for f in fig_dir.glob("*.png")
+            f.name
+            for f in fig_dir.glob("*.png")
             if not re.search(r"_cell\d+_output\d+\.png$", f.name)
         )
         if figs:
@@ -502,10 +531,20 @@ def update_all_chapters_with_figures(book_dir, chapter_filter=None):
 # Full build pipeline
 # ---------------------------------------------------------------------------
 
-def build_book(book_dir, output_format="html", compile_first=True,
-               run_notebooks=True, update_chapters=True, check_quality=True,
-               project_root=None, timeout=600, stop_on_error=False,
-               sync_script_notebooks=True, include_notebook_results=True):
+
+def build_book(
+    book_dir,
+    output_format="html",
+    compile_first=True,
+    run_notebooks=True,
+    update_chapters=True,
+    check_quality=True,
+    project_root=None,
+    timeout=600,
+    stop_on_error=False,
+    sync_script_notebooks=True,
+    include_notebook_results=True,
+):
     """Full book build pipeline: compile -> run notebooks -> update chapters -> render.
 
     Parameters
@@ -556,7 +595,7 @@ def build_book(book_dir, output_format="html", compile_first=True,
             summary["steps"]["compile"] = "OK"
         except RuntimeError as e:
             summary["steps"]["compile"] = f"FAILED: {e}"
-            print(f"  Compile failed — aborting.\n")
+            print("  Compile failed — aborting.\n")
             return summary
     else:
         summary["steps"]["compile"] = "skipped"
@@ -566,11 +605,16 @@ def build_book(book_dir, output_format="html", compile_first=True,
     if run_notebooks:
         print("\nStep 2: Run notebooks")
         nb_results = run_book_notebooks(
-            book_dir, compile_first=False,  # already compiled
-            timeout=timeout, project_root=root, stop_on_error=stop_on_error,
+            book_dir,
+            compile_first=False,  # already compiled
+            timeout=timeout,
+            project_root=root,
+            stop_on_error=stop_on_error,
             sync_script_notebooks=sync_script_notebooks,
         )
-        passed = sum(1 for r in nb_results if not r.get("errors") and not r.get("error"))
+        passed = sum(
+            1 for r in nb_results if not r.get("errors") and not r.get("error")
+        )
         warned = sum(1 for r in nb_results if r.get("errors") and not r.get("error"))
         failed = sum(1 for r in nb_results if r.get("error"))
         summary["steps"]["notebooks"] = {
@@ -594,7 +638,10 @@ def build_book(book_dir, output_format="html", compile_first=True,
         summary["steps"]["figure_injection"] = injected or "no new figures"
         if include_notebook_results:
             try:
-                from verify_book_code_blocks import inject_notebook_outputs_into_chapters
+                from verify_book_code_blocks import (
+                    inject_notebook_outputs_into_chapters,
+                )
+
                 result_injected = inject_notebook_outputs_into_chapters(book_dir)
                 summary["steps"]["notebook_result_injection"] = (
                     result_injected or "no notebook outputs"
@@ -614,13 +661,15 @@ def build_book(book_dir, output_format="html", compile_first=True,
         print("\nStep 4: Quality checks")
         try:
             sys.path.insert(0, str(_THIS_DIR))
-            from book_checker import run_checks, format_issues
+            from book_checker import run_checks
+
             issues = run_checks(str(book_dir))
             errors = sum(1 for i in issues if i["severity"] == "error")
             warnings = sum(1 for i in issues if i["severity"] == "warning")
             print(f"  {errors} error(s), {warnings} warning(s)")
             summary["steps"]["quality"] = {
-                "errors": errors, "warnings": warnings,
+                "errors": errors,
+                "warnings": warnings,
             }
         except Exception as e:
             print(f"  Quality check failed: {e}")
@@ -629,7 +678,9 @@ def build_book(book_dir, output_format="html", compile_first=True,
         summary["steps"]["quality"] = "skipped"
 
     # Step 5: Render
-    formats = [output_format] if output_format != "all" else ["html", "docx", "pdf", "odf"]
+    formats = (
+        [output_format] if output_format != "all" else ["html", "docx", "pdf", "odf"]
+    )
     print(f"\nStep 5: Render ({', '.join(formats)})")
     render_results = {}
 
@@ -638,18 +689,22 @@ def build_book(book_dir, output_format="html", compile_first=True,
             sys.path.insert(0, str(_THIS_DIR))
             if fmt == "html":
                 from book_render_html import render_book_html
+
                 out = render_book_html(str(book_dir))
                 render_results["html"] = str(out) if out else "FAILED"
             elif fmt == "docx":
                 from book_render_word import render_book_word
+
                 out = render_book_word(str(book_dir))
                 render_results["docx"] = str(out) if out else "FAILED"
             elif fmt == "pdf":
                 from book_render_pdf import render_book_pdf
+
                 out = render_book_pdf(str(book_dir))
                 render_results["pdf"] = str(out) if out else "FAILED"
             elif fmt == "odf":
                 from book_render_odf import render_book_odf
+
                 out = render_book_odf(str(book_dir))
                 render_results["odf"] = str(out) if out else "FAILED"
             print(f"  {fmt}: OK")
@@ -666,9 +721,9 @@ def build_book(book_dir, output_format="html", compile_first=True,
     nb_info = summary["steps"].get("notebooks", {})
     if isinstance(nb_info, dict):
         parts = [f"{nb_info.get('passed', 0)} passed"]
-        if nb_info.get('warned', 0):
+        if nb_info.get("warned", 0):
             parts.append(f"{nb_info['warned']} warned")
-        if nb_info.get('failed', 0):
+        if nb_info.get("failed", 0):
             parts.append(f"{nb_info['failed']} failed")
         print(f"  Notebooks: {', '.join(parts)} / {nb_info.get('total', 0)} total")
     for fmt, path in render_results.items():
@@ -682,6 +737,7 @@ def build_book(book_dir, output_format="html", compile_first=True,
 # CLI
 # ---------------------------------------------------------------------------
 
+
 def main():
     """CLI entry point."""
     import argparse
@@ -691,31 +747,61 @@ def main():
     )
     parser.add_argument("book_dir", help="Book project directory")
     parser.add_argument("--chapter", help="Run only this chapter's notebooks")
-    parser.add_argument("--compile", action="store_true", default=True,
-                        help="Compile NeqSim first (default: True)")
-    parser.add_argument("--no-compile", dest="compile", action="store_false",
-                        help="Skip compilation")
-    parser.add_argument("--timeout", type=int, default=600,
-                        help="Per-notebook timeout in seconds (default: 600)")
-    parser.add_argument("--stop-on-error", action="store_true",
-                        help="Stop on first notebook error")
-    parser.add_argument("--update-chapters", action="store_true",
-                        help="Inject generated figures into chapter.md files")
-    parser.add_argument("--sync-script-notebooks", action="store_true",
-                        help="Generate/update per-chapter notebooks from chapter code blocks")
-    parser.add_argument("--no-script-notebooks", dest="sync_script_notebooks",
-                        action="store_false", default=True,
-                        help="For --build, skip generated code-block notebooks")
-    parser.add_argument("--no-notebook-results", dest="include_notebook_results",
-                        action="store_false", default=True,
-                        help="For --build/update, do not inject captured notebook outputs")
-    parser.add_argument("--build", action="store_true",
-                        help="Full build pipeline: compile, run, inject, check, render")
-    parser.add_argument("--format", dest="out_format", default="html",
-                        choices=["html", "docx", "pdf", "odf", "all"],
-                        help="Render format for --build (default: html)")
-    parser.add_argument("--json", action="store_true",
-                        help="Output results as JSON")
+    parser.add_argument(
+        "--compile",
+        action="store_true",
+        default=True,
+        help="Compile NeqSim first (default: True)",
+    )
+    parser.add_argument(
+        "--no-compile", dest="compile", action="store_false", help="Skip compilation"
+    )
+    parser.add_argument(
+        "--timeout",
+        type=int,
+        default=600,
+        help="Per-notebook timeout in seconds (default: 600)",
+    )
+    parser.add_argument(
+        "--stop-on-error", action="store_true", help="Stop on first notebook error"
+    )
+    parser.add_argument(
+        "--update-chapters",
+        action="store_true",
+        help="Inject generated figures into chapter.md files",
+    )
+    parser.add_argument(
+        "--sync-script-notebooks",
+        action="store_true",
+        help="Generate/update per-chapter notebooks from chapter code blocks",
+    )
+    parser.add_argument(
+        "--no-script-notebooks",
+        dest="sync_script_notebooks",
+        action="store_false",
+        default=True,
+        help="For --build, skip generated code-block notebooks",
+    )
+    parser.add_argument(
+        "--no-notebook-results",
+        dest="include_notebook_results",
+        action="store_false",
+        default=True,
+        help="For --build/update, do not inject captured notebook outputs",
+    )
+    parser.add_argument(
+        "--build",
+        action="store_true",
+        help="Full build pipeline: compile, run, inject, check, render",
+    )
+    parser.add_argument(
+        "--format",
+        dest="out_format",
+        default="html",
+        choices=["html", "docx", "pdf", "odf", "all"],
+        help="Render format for --build (default: html)",
+    )
+    parser.add_argument("--json", action="store_true", help="Output results as JSON")
 
     args = parser.parse_args()
 
@@ -747,8 +833,13 @@ def main():
             )
             update_all_chapters_with_figures(args.book_dir, args.chapter)
             if args.include_notebook_results:
-                from verify_book_code_blocks import inject_notebook_outputs_into_chapters
-                inject_notebook_outputs_into_chapters(args.book_dir, chapter=args.chapter)
+                from verify_book_code_blocks import (
+                    inject_notebook_outputs_into_chapters,
+                )
+
+                inject_notebook_outputs_into_chapters(
+                    args.book_dir, chapter=args.chapter
+                )
         else:
             results = run_book_notebooks(
                 args.book_dir,

@@ -63,7 +63,10 @@ def main():
     print("Dataset:", aqueous.getParameterDatasetId())
     print("Parameter coverage: complete")
     print("Qualification:", fluid.getPitzerParameterQualification().getLevel())
-    print("Phases:", [str(fluid.getPhase(i).getType()) for i in range(fluid.getNumberOfPhases())])
+    print(
+        "Phases:",
+        [str(fluid.getPhase(i).getType()) for i in range(fluid.getNumberOfPhases())],
+    )
     print(f"pH (unscaled molality convention): {aqueous.getPitzerPH():.6f}")
     print("Pseudo components: name, molecular weight (g/mol), total amount (mol)")
     heavy_mass = 0.0
@@ -79,7 +82,9 @@ def main():
                 * fluid.getPhase(phase).getComponent(index).getMolarMass()
                 for phase in range(fluid.getNumberOfPhases())
             )
-            print(f"  {component.getComponentName()}: {1000 * component.getMolarMass():.6f}, {amount:.9f}")
+            print(
+                f"  {component.getComponentName()}: {1000 * component.getMolarMass():.6f}, {amount:.9f}"
+            )
     print(f"Total pseudo-component mass: {heavy_mass:.9f} kg")
     for name in ("Ca++", "SO4--", "HSO4-", "HS-", "HCO3-"):
         component = aqueous.getComponent(name)

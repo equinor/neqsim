@@ -1,6 +1,8 @@
 """Plot equilibrium SRK inputs and the explicit volume convention, not an elapsed pool result."""
+
 import csv
 from pathlib import Path
+
 import matplotlib.pyplot as plt
 
 ROOT = Path(__file__).resolve().parent
@@ -10,11 +12,19 @@ fig, axes = plt.subplots(1, 2, figsize=(11, 5))
 colors = ["#0072B2", "#D55E00", "#009E73"]
 for temperature, color in zip([260.0, 277.15, 290.0], colors):
     for phase, style in [("gas", "-"), ("oil", "--")]:
-        selected = [row for row in rows if float(row["T_K"]) == temperature and row["phase"] == phase
-                    and float(row["fraction_scale"]) == 1 and float(row["uL_m_s"]) == 0
-                    and float(row["alphaL"]) > 0]
+        selected = [
+            row
+            for row in rows
+            if float(row["T_K"]) == temperature
+            and row["phase"] == phase
+            and float(row["fraction_scale"]) == 1
+            and float(row["uL_m_s"]) == 0
+            and float(row["alphaL"]) > 0
+        ]
         pressure = [float(row["pL_bara"]) for row in selected]
-        correction = [float(row["eMechanicalL_J_kg"]) - float(row["eL_J_kg"]) for row in selected]
+        correction = [
+            float(row["eMechanicalL_J_kg"]) - float(row["eL_J_kg"]) for row in selected
+        ]
         heavy = [float(row["xL_n-heptane"]) for row in selected]
         label = f"{temperature:g} K, {phase}"
         axes[0].plot(pressure, correction, style, marker="o", color=color, label=label)

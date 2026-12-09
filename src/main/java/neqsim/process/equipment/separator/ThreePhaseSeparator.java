@@ -261,6 +261,9 @@ public class ThreePhaseSeparator extends Separator {
   @Override
   public void setInletStream(StreamInterface inletStream) {
     super.setInletStream(inletStream);
+    if (waterOutStream != null) {
+      return;
+    }
 
     thermoSystem = inletStream.getThermoSystem().clone();
     waterSystem = thermoSystem.phaseToSystem(thermoSystem.getPhases()[1]);
@@ -513,7 +516,7 @@ public class ThreePhaseSeparator extends Separator {
       // Perform HP flash (enthalpy-pressure flash) with heat input
       thermoOps.PHflash(newEnthalpy, 0); // Second parameter is typically 0
     } else {
-      thermoOps.TPflash();
+      thermoOps.TPflashForModel();
     }
 
     if (useTempMultiPhaseCheck) {
@@ -582,7 +585,8 @@ public class ThreePhaseSeparator extends Separator {
     } else {
       finalizePhaseOutlet(gasOutStream, id);
     }
-    if (thermoSystem2.hasPhaseType("oil") && thermoSystem2.getNumberOfComponents() > 1) {
+    if (thermoSystem2.hasPhaseType("oil") && thermoSystem2.getNumberOfComponents() > 1
+        && (gasInOil != 0.0 || aqueousInOil != 0.0)) {
       liquidOutStream.run(id);
     } else {
       finalizePhaseOutlet(liquidOutStream, id);
@@ -638,7 +642,7 @@ public class ThreePhaseSeparator extends Separator {
       }
       ThermodynamicOperations ops = new ThermodynamicOperations(thermoSystem);
       if (thermoSystem.getNumberOfComponents() > 1) {
-        ops.TPflash();
+        ops.TPflashForModel();
       } else {
         thermoSystem.setBeta(getFeedStream().getFluid().getBeta());
       }
@@ -1197,49 +1201,6 @@ public class ThreePhaseSeparator extends Separator {
     }
 
     return entrop;
-  }
-
-  /** {@inheritDoc} */
-  @Override
-  public double getMassBalance(String unit) {
-    double inletFlow = 0.0;
-    for (int i = 0; i < numberOfInputStreams; i++) {
-      if (inletStreamMixer.getStream(i).getFlowRate(unit) > 1e-10) {
-        inletStreamMixer.getStream(i).getFluid().init(3);
-        inletFlow += inletStreamMixer.getStream(i).getFluid().getFlowRate(unit);
-      }
-    }
-
-    // Only initialize and get flow rates for phases that actually exist
-    double waterFlow = 0.0;
-    double oilFlow = 0.0;
-    double gasFlow = 0.0;
-
-    if (thermoSystem.hasPhaseType("aqueous")) {
-      getWaterOutStream().getThermoSystem().init(3);
-      waterFlow = getWaterOutStream().getThermoSystem().getFlowRate(unit);
-      if (waterFlow < 1e-10) {
-        waterFlow = 0.0;
-      }
-    }
-
-    if (thermoSystem.hasPhaseType("oil")) {
-      getOilOutStream().getThermoSystem().init(3);
-      oilFlow = getOilOutStream().getThermoSystem().getFlowRate(unit);
-      if (oilFlow < 1e-10) {
-        oilFlow = 0.0;
-      }
-    }
-
-    if (thermoSystem.hasPhaseType("gas")) {
-      getGasOutStream().getThermoSystem().init(3);
-      gasFlow = getGasOutStream().getThermoSystem().getFlowRate(unit);
-      if (gasFlow < 1e-10) {
-        gasFlow = 0.0;
-      }
-    }
-
-    return waterFlow + oilFlow + gasFlow + getHeldBackMercuryFlow(unit) - inletFlow;
   }
 
   /** {@inheritDoc} */

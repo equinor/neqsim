@@ -122,6 +122,12 @@ public class ComponentBWRS extends ComponentSrk {
     ComponentBWRS clonedComponent = null;
     try {
       clonedComponent = (ComponentBWRS) super.clone();
+      clonedComponent.BP = BP.clone();
+      clonedComponent.BE = BE.clone();
+      clonedComponent.BPdT = BPdT.clone();
+      clonedComponent.BEdT = BEdT.clone();
+      clonedComponent.BPdTdT = BPdTdT.clone();
+      clonedComponent.BEdTdT = BEdTdT.clone();
     } catch (Exception ex) {
       logger.error("Cloning failed.", ex);
     }

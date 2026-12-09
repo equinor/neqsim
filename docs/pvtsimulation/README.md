@@ -139,8 +139,10 @@ Javadocs before building an automated regression workflow.
 
 ## Related documentation
 
+- [Process-scale troubleshooting](process_scale_troubleshooting) — route station evidence through a solved process and bracket the first supersaturated wet location.
 - [PVT laboratory-test guide](pvt_lab_tests)
 - [Phase-envelope guide](phase_envelope_guide)
+- [Gas pseudopressure and pseudocritical-property screening](gas_pseudopressure_pseudocritical) — SI units, Standing/Sutton/Piper correlations, Wichert-Aziz correction, and screening boundaries.
 - [PVT and fluid characterization](../thermo/pvt_fluid_characterization)
 - [Eclipse E300 fluid import](eclipse_e300_fluid_import)
 - [NeqSim JSON fluid format](json_fluid_format)
@@ -148,3 +150,32 @@ Javadocs before building an automated regression workflow.
 - [Reservoir material balance, generalized Rs/Rv history estimates and tuned PVT](reservoir_material_balance)
 - [Relative-permeability tables](relative_permeability)
 - [Flow-assurance screening](flowassurance/README)
+
+## Reservoir and laboratory handoffs
+
+Use these guides when the study moves from fluid characterization into
+laboratory reconciliation, depletion history, uncertainty, or simulator-ready
+PVT generation.
+
+- [Reservoir-fluid method qualification](pedersen_method_qualification)
+- [PVT and fluid-characterization study report](pvt_fluid_study_report)
+- [Laboratory differential liberation mass audit](dle_mass_audit)
+- [Laboratory separator-train mass audit](separator_mass_audit)
+- [Reservoir history source intake](reservoir_history_intake)
+- [PVT forward-proxy surface process for PVT-table generation](pvt_forward_proxy)
+- [Reservoir material balance, compositional history replay and original/tuned PVT handoff](reservoir_material_balance)
+- [Finite-aquifer replay and discrete Bayesian uncertainty](reservoir_aquifer_uncertainty)
+- [Native CCE/CVD/DLE handoff, checked upper-dew reference, gas-only CVD continuation and bounded PVT conversion](depletion_pvt_generation)
+- [Phase-selective reservoir production and separator outputs](reservoir_phase_production)
+- [Laboratory gas-density consistency before EOS handoff](laboratory_gas_density_consistency)
+- [Laboratory CVD component accounting and published NS-1 benchmark](laboratory_cvd_material_balance)
+
+Closed-mass wet CCE handoff and its synthetic gas/aqueous and three-phase
+qualification are described in the [depletion PVT guide](depletion_pvt_generation).
+Native [wet differential liberation](depletion_pvt_generation#native-wet-differential-liberation)
+removes gas while retaining oil/aqueous inventories, with independent synthetic references.
+Dry [phase-changing explicit-cell experiments](depletion_pvt_generation#dry-phase-changing-fixed-cell-experiment)
+preserve absent oil, selected protocol metadata, and independently qualified binary paths.
+Wet-gas [gas/aqueous fixed-cell transitions](depletion_pvt_generation#wet-gas-fixed-cell-aqueous-transitions)
+retain explicit reference provenance, gas-carried water, and actual separator inventories without
+an oil phase.

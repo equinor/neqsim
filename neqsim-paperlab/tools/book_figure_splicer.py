@@ -41,13 +41,23 @@ import sys
 from pathlib import Path
 
 STOP = {
-    "the", "a", "and", "or", "for", "of", "to", "in", "on",
-    "fig", "figure", "ch", "s", "ex",
+    "the",
+    "a",
+    "and",
+    "or",
+    "for",
+    "of",
+    "to",
+    "in",
+    "on",
+    "fig",
+    "figure",
+    "ch",
+    "s",
+    "ex",
 }
 
-FIGURE_BLOCK_RE = re.compile(
-    r"\n## Figures\b.*?(?=\n## |\Z)", re.DOTALL
-)
+FIGURE_BLOCK_RE = re.compile(r"\n## Figures\b.*?(?=\n## |\Z)", re.DOTALL)
 INLINE_FIG_RE = re.compile(r"!\[[^\]]*\]\(figures/([^)]+)\)")
 HEADING_RE = re.compile(r"^(#{2,3})\s+(.+)$", re.MULTILINE)
 
@@ -69,13 +79,15 @@ def parse_sections(text: str):
     sections = []
     for i, m in enumerate(matches):
         end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
-        sections.append({
-            "level": len(m.group(1)),
-            "title": m.group(2).strip(),
-            "start": m.start(),
-            "body_start": m.end(),
-            "end": end,
-        })
+        sections.append(
+            {
+                "level": len(m.group(1)),
+                "title": m.group(2).strip(),
+                "start": m.start(),
+                "body_start": m.end(),
+                "end": end,
+            }
+        )
     return sections
 
 
@@ -85,13 +97,21 @@ def score_section(section: dict, kws: set, text: str) -> int:
         return 0
     title = section["title"].lower()
     # don't anchor into Figures, Exercises, Summary, etc.
-    skip = {"figures", "exercises", "summary", "learning objectives",
-            "self-test questions", "key terms", "further reading",
-            "chapter summary", "theoretical foundations and literature",
-            "worked examples and computer experiments"}
+    skip = {
+        "figures",
+        "exercises",
+        "summary",
+        "learning objectives",
+        "self-test questions",
+        "key terms",
+        "further reading",
+        "chapter summary",
+        "theoretical foundations and literature",
+        "worked examples and computer experiments",
+    }
     if any(s in title for s in skip):
         return -1
-    body = text[section["body_start"]:section["end"]].lower()
+    body = text[section["body_start"] : section["end"]].lower()
     title_words = set(re.findall(r"\b[a-z]+\b", title))
     body_words = set(re.findall(r"\b[a-z]+\b", body))
     score = 0
@@ -124,17 +144,33 @@ def caption_from_filename(fname: str, fig_num: str) -> str:
     # title-case but preserve common abbreviations
     words = []
     for w in text.split():
-        if w.upper() in {"IPR", "VLP", "PVT", "GOR", "API", "BHP", "MEG",
-                         "TEG", "NPV", "IRR", "CO2", "H2S", "LNG", "FPSO",
-                         "NCS", "NORSOK"}:
+        if w.upper() in {
+            "IPR",
+            "VLP",
+            "PVT",
+            "GOR",
+            "API",
+            "BHP",
+            "MEG",
+            "TEG",
+            "NPV",
+            "IRR",
+            "CO2",
+            "H2S",
+            "LNG",
+            "FPSO",
+            "NCS",
+            "NORSOK",
+        }:
             words.append(w.upper())
         else:
             words.append(w.capitalize())
     return " ".join(words)
 
 
-def render_figure_block(fname: str, fig_num: str, caption: str,
-                        vision_data: dict | None = None) -> str:
+def render_figure_block(
+    fname: str, fig_num: str, caption: str, vision_data: dict | None = None
+) -> str:
     """Build the markdown block to splice into a section."""
     lines = [
         "",
@@ -156,15 +192,15 @@ def render_figure_block(fname: str, fig_num: str, caption: str,
         lines.append("")
     else:
         lines.append(
-            "<!-- TODO: figure_discussion via "
-            "`paperflow.py generate-context` -->"
+            "<!-- TODO: figure_discussion via " "`paperflow.py generate-context` -->"
         )
         lines.append("")
     return "\n".join(lines)
 
 
-def splice_chapter(ch_dir: Path, dry_run: bool = False,
-                   use_vision: bool = False) -> dict:
+def splice_chapter(
+    ch_dir: Path, dry_run: bool = False, use_vision: bool = False
+) -> dict:
     """Anchor figures into chapter sections. Returns a placement report."""
     md = ch_dir / "chapter.md"
     fig_dir = ch_dir / "figures"
@@ -182,6 +218,7 @@ def splice_chapter(ch_dir: Path, dry_run: bool = False,
         try:
             sys.path.insert(0, str(Path(__file__).parent))
             from result_evaluator import generate_figure_context  # type: ignore
+
             ctxs = generate_figure_context(str(ch_dir))
             for c in ctxs:
                 vision_lookup[c.figure_name] = {
@@ -213,40 +250,56 @@ def splice_chapter(ch_dir: Path, dry_run: bool = False,
     for i, fname in enumerate(figures, 1):
         fig_num = f"{ch_num}.{i}" if ch_num else str(i)
         if fname in inline_refs:
-            placements.append({
-                "figure": fname, "fig_num": fig_num,
-                "section": "(already inline — skipped)",
-                "score": None,
-            })
+            placements.append(
+                {
+                    "figure": fname,
+                    "fig_num": fig_num,
+                    "section": "(already inline — skipped)",
+                    "score": None,
+                }
+            )
             continue
         target, kws = best_section_for(fname, sections, text)
         vd = vision_lookup.get(fname)
         caption = (vd or {}).get("caption") or caption_from_filename(fname, fig_num)
         if target is None:
-            placements.append({
-                "figure": fname, "fig_num": fig_num,
-                "section": "(no match — left in orphan block)",
-                "score": 0, "keywords": sorted(kws),
-            })
+            placements.append(
+                {
+                    "figure": fname,
+                    "fig_num": fig_num,
+                    "section": "(no match — left in orphan block)",
+                    "score": 0,
+                    "keywords": sorted(kws),
+                }
+            )
             continue
         block = render_figure_block(fname, fig_num, caption, vd)
         # insert at the end of the matched section (just before next heading)
         insert_pos = target["end"]
         # avoid splitting blank-line paragraphs
-        while insert_pos > 0 and text[insert_pos - 1] == "\n" and \
-                text[insert_pos - 2:insert_pos] == "\n\n":
+        while (
+            insert_pos > 0
+            and text[insert_pos - 1] == "\n"
+            and text[insert_pos - 2 : insert_pos] == "\n\n"
+        ):
             insert_pos -= 1
         insertions.append((insert_pos, block + "\n"))
-        placements.append({
-            "figure": fname, "fig_num": fig_num,
-            "section": target["title"],
-            "score": score_section(target, kws, text),
-            "keywords": sorted(kws),
-        })
+        placements.append(
+            {
+                "figure": fname,
+                "fig_num": fig_num,
+                "section": target["title"],
+                "score": score_section(target, kws, text),
+                "keywords": sorted(kws),
+            }
+        )
 
     if dry_run:
-        return {"chapter": ch_dir.name, "placements": placements,
-                "would_remove_orphan": bool(fig_block_match)}
+        return {
+            "chapter": ch_dir.name,
+            "placements": placements,
+            "would_remove_orphan": bool(fig_block_match),
+        }
 
     # apply insertions in reverse position order (so earlier offsets stay valid)
     new_text = text
@@ -264,19 +317,26 @@ def splice_chapter(ch_dir: Path, dry_run: bool = False,
             shutil.copy2(md, backup)
         md.write_text(new_text, encoding="utf-8")
 
-    return {"chapter": ch_dir.name, "placements": placements,
-            "removed_orphan": bool(fig_block_match),
-            "wrote": new_text != text}
+    return {
+        "chapter": ch_dir.name,
+        "placements": placements,
+        "removed_orphan": bool(fig_block_match),
+        "wrote": new_text != text,
+    }
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("chapter_dir", nargs="?",
-                    help="Path to a chapters/chNN_*/ directory.")
+    ap.add_argument(
+        "chapter_dir", nargs="?", help="Path to a chapters/chNN_*/ directory."
+    )
     ap.add_argument("--book", help="Path to a book root (process every chapter).")
     ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--vision", action="store_true",
-                    help="Use vision LLM via generate-context for full discussion.")
+    ap.add_argument(
+        "--vision",
+        action="store_true",
+        help="Use vision LLM via generate-context for full discussion.",
+    )
     args = ap.parse_args()
 
     if not args.chapter_dir and not args.book:
@@ -298,8 +358,10 @@ def main():
                 line += f"  (score={p['score']})"
             print(line)
         if "wrote" in report:
-            print(f"  wrote: {report['wrote']}, "
-                  f"orphan-removed: {report.get('removed_orphan')}")
+            print(
+                f"  wrote: {report['wrote']}, "
+                f"orphan-removed: {report.get('removed_orphan')}"
+            )
 
 
 if __name__ == "__main__":

@@ -232,6 +232,53 @@ When a new well, tie-in or higher-pressure source is added to a receiving separa
 
 Load `neqsim-hp-lp-interface-overpressure` (section 2c). Open the relief chapter with (1) a **scenario register** (one row per scenario: failed-open / IVO of the riser EV or PV with and without choke collapse, choke collapse alone, blocked outlet per separator/header, gas blow-by, PSV failure, fire, hydrate plug, cold JT) giving study status (calculated / simple estimate / qualitative), valve states, limiting mechanism (stored inventory, source deliverability, valve Cv at actual dP, PSV capacity), relief rate and governing yes/no; (2) an **installed-Cv input table** (subsea and topside chokes intact and collapsed, riser EV, PV and its maximum opening, crossover valves, PSV orifice and set pressure, stroke times, volumes) with source (document, revision, page, or ASSUMED) and quality grade; (3) a **Cv sensitivity for failed-open AND blocked outlet** (script, executed notebook, figure, table) that states what the relief rate depends on (installed choke Cv, actual dP, stored inventory) and what it does not; and (4) a "what the report can and cannot be used for" statement. Keys: `scenario_register`, `valve_cv_inputs`, `cv_sensitivity` (the validator warns when missing).
 
+### Maximum PSV rate into the flare (AIV, Mach, back pressure) and the control-valve Cg
+
+When asked for the largest rate a PSV group may send to the flare, follow
+`neqsim-relief-flare-network` Pattern 7b:
+
+1. Find the flare model first. Search for a flare-solver model file (`*.usf`) as well as `*.usc`. If
+   one is available, run it per the community skill `neqsim-unisim-flare-automation`. If there is
+   none, build the header system in NeqSim with
+   `neqsim.process.equipment.flare.network.FlareHeaderNetwork` from the line list and isometrics
+   (`neqsim-relief-flare-network` Pattern 7): it gives back pressure, Mach number and rho v2 in
+   every pipe and the Mach number at the tip exit, finds the flow direction of the loop pipes,
+   searches the maximum common PSV rate with `findMaximumSourceFlow`, and feeds
+   `Tr1951AivNetwork.fromFlareNetwork` for AIV. Do not build an ad-hoc parametric hydraulic model.
+   Give the pipes as drawn and let the network find the flow direction; do not copy directions
+   from another solver. When both exist, use the NeqSim network as the independent check and
+   report the differences (one study, 2026-12-01: maximum rate within 0.4 %, pipe pressures within
+   0.1 %).
+2. Before running, ask for (or record as an assumption) the TR1951 +5 dB PSV credit decision, the
+   relieving-pressure definition, which PSVs relieve simultaneously and the control-valve datasheet
+   (xT, C1, upstream temperature, downstream line).
+   Without another basis, propose the common one in `neqsim-relief-flare-network` Pattern 7b
+   (total back pressure 12 barg; Mach 0.7 tail pipes, 0.8 headers upstream of the knock-out drum,
+   1.0 drum to tip and tip exit; rho v2 200 000), have it confirmed, and also report the rate at a
+   stricter standard header limit (often 0.6). Size the feeding valve with the downstream line loss
+   and over a range of upstream pressures, and screen bottlenecks before recommending a bigger valve.
+3. Solve the scenario at three or more PSV rates stepped down from the file rate. Feed the PSV outlet
+   back pressure, Mach utilisation and back-pressure utilisation to `PsvFlareRateLimit`, with every
+   control valve of the scenario as a fixed source on its route. Report all three limits, the
+   governing one and the limiting pipe.
+4. Check that the TR1951 equation (a) level matches the solver's source sound power level.
+5. Size the valve with `getCg(c1)` or `ControlValveSizing.c1FromXt`, never `getCg()` (Cv x 1360).
+   Report Cv, Kv and Cg with the C1 used.
+6. When the basis gives several criteria (back pressure, Mach per pipe class, flare-tip Mach,
+   rho v2 in all pipes, AIV), accept only the highest converged trial at which all of them pass
+   together, with the PSV split kept equal. Bracket the limit with a converged first-failed trial
+   (community `evaluate_run` / `select_trials`; Java `addUtilisationLimit` + `accepted_factor`) and
+   record the work-process tables: trial record, utilisation per criterion, PSV inlet table, Cg
+   inputs and final summary.
+7. Get the PSV inlet isometrics and the control-valve P&ID, datasheet and sizing calculation from
+   STID (`enterprise-stid-reader-agent`) before Part 2/3. Calculate the PSV inlet backward from the
+   flange, compressible, per path. Take P2 at the valve outlet flange after confirming where the valve
+   sits on the P&ID (Pattern 7b work process).
+8. If the user supplies the TR1951 AIV spreadsheet, use its limits (columns X and Z) for every trial,
+   with only the PSV flow and outlet pressures changed. Cross-check with
+   `Tr1951AivNetwork`, which reproduces the sheet, and report rows without a duration or
+   design-improvement credit.
+
 ### Fire Case Relief
 
 ```java

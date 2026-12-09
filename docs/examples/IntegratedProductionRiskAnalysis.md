@@ -45,11 +45,13 @@ Well C (High WC)  ──┘                    └── Oil/Water Export
 
 ```python
 # Import NeqSim
-from neqsim import jneqsim
-import numpy as np
-import matplotlib.pyplot as plt
-from matplotlib.patches import Rectangle, FancyBboxPatch
 import warnings
+
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib.patches import FancyBboxPatch
+from neqsim import jneqsim
+
 warnings.filterwarnings('ignore')
 
 # Thermo systems
@@ -332,15 +334,15 @@ perf = analyze_system_performance(process, equipment)
 
 print("System Performance Summary:")
 print("=" * 50)
-print(f"\nSeparator:")
+print("\nSeparator:")
 print(f"  Gas rate: {perf['gas_rate_kg_hr']:.0f} kg/hr")
 print(f"  Oil rate: {perf['oil_rate_kg_hr']:.0f} kg/hr")
 print(f"  Operating: {perf['sep_pressure_bara']:.1f} bara, {perf['sep_temperature_C']:.1f}°C")
-print(f"\nCompressor:")
+print("\nCompressor:")
 print(f"  Power: {perf['compressor_power_kW']:.0f} kW")
 print(f"  Compression ratio: {perf['compression_ratio']:.2f}")
 print(f"  Outlet temp: {perf['compressor_outlet_T_C']:.1f}°C")
-print(f"\nCooler:")
+print("\nCooler:")
 print(f"  Duty: {perf['cooler_duty_kW']:.0f} kW")
 print(f"  Export gas temp: {perf['export_gas_T_C']:.1f}°C")
 ```
@@ -405,7 +407,7 @@ print("=" * 60)
 
 # Get risk assessments
 assessments = []
-for equip_name in reliability_data.keys():
+for equip_name in reliability_data:
     try:
         assessment = risk_matrix.getRiskAssessment(equip_name)
         if assessment is not None:
@@ -587,7 +589,7 @@ print("=" * 60)
 print(f"\nProduction Availability: {mc_result.getAvailability():.2f}%")
 print(f"Mean Downtime: {mc_result.getMeanDowntimeHours():.1f} hours/year")
 print(f"Mean Failure Count: {mc_result.getMeanFailureCount():.1f} per year")
-print(f"\nProduction Forecast (kg/year):")
+print("\nProduction Forecast (kg/year):")
 print(f"  P10 (Pessimistic): {mc_result.getP10Production():,.0f}")
 print(f"  P50 (Expected):    {mc_result.getP50Production():,.0f}")
 print(f"  P90 (Optimistic):  {mc_result.getP90Production():,.0f}")
@@ -886,7 +888,7 @@ def generate_operational_recommendations(scenarios, assessments, mc_result):
             'priority': 'MEDIUM',
             'recommendation': f"Risk-optimized: {' + '.join(best_risk_adj['wells'])} "
                              f"({best_risk_adj['availability']:.1f}% availability)",
-            'benefit': f"Lower downtime, more stable production"
+            'benefit': "Lower downtime, more stable production"
         })
     
     # 3. Equipment-specific recommendations
@@ -1094,10 +1096,9 @@ We'll simulate:
 4. **Production totals** accumulating over time
 
 ```python
-import time
-from datetime import datetime, timedelta
-from IPython.display import display, clear_output
 import random
+from datetime import datetime, timedelta
+
 
 class RealTimeDataSimulator:
     """
@@ -1561,13 +1562,13 @@ def analyze_realtime_risk(history, alarm_history, original_assessments):
     print("REAL-TIME RISK ANALYSIS")
     print("=" * 70)
     print(f"\nMonitoring Period: {total_minutes} minutes ({total_hours:.1f} hours)")
-    print(f"\n📊 PRODUCTION METRICS:")
+    print("\n📊 PRODUCTION METRICS:")
     print(f"   Design Rate:     {design_rate:,.0f} kg/hr")
     print(f"   Actual Avg Rate: {actual_avg_rate:,.0f} kg/hr ({actual_avg_rate/design_rate*100:.1f}%)")
     print(f"   Availability:    {actual_availability:.1f}%")
     print(f"   Downtime:        {downtime_minutes} minutes")
     
-    print(f"\n⚠️ EQUIPMENT TRIPS (Observed vs Predicted):")
+    print("\n⚠️ EQUIPMENT TRIPS (Observed vs Predicted):")
     for eq, data in reliability_data.items():
         observed = trip_counts.get(eq, 0)
         # Scale predicted rate to observation period
@@ -1577,7 +1578,7 @@ def analyze_realtime_risk(history, alarm_history, original_assessments):
         status = "✅" if observed <= max(1, predicted * 2) else "⚠️"
         print(f"   {status} {eq:20} Observed: {observed:2}  Predicted: {predicted:.2f}")
     
-    print(f"\n💰 PRODUCTION LOSS ANALYSIS:")
+    print("\n💰 PRODUCTION LOSS ANALYSIS:")
     expected_production = design_rate * total_hours  # kg
     actual_production = history[-1]['production']['cumulative_kg']
     loss = expected_production - actual_production
@@ -1679,7 +1680,7 @@ class OPCUADataSource:
         # In production:
         # node = self.client.get_node(f"ns={self.namespace};s={tag_name}")
         # return node.get_value()
-        return None
+        return
     
     def read_tags(self, tag_names):
         """Read multiple tags efficiently."""
@@ -1708,7 +1709,7 @@ class PIDataSource:
         # with PI.PIServer(server=self.server_name) as server:
         #     point = server.search(tag_name)[0]
         #     return point.current_value
-        return None
+        return
     
     def get_historical_data(self, tag_name, start_time, end_time, interval='1m'):
         """Get historical data for trending."""
@@ -1742,7 +1743,6 @@ class KafkaStreamSource:
         #                          bootstrap_servers=self.bootstrap_servers)
         # for message in consumer:
         #     callback(message.value)
-        pass
 
 
 class RESTAPIDataSource:
@@ -1769,7 +1769,6 @@ class RESTAPIDataSource:
     
     def subscribe_webhooks(self, callback_url, events):
         """Subscribe to real-time event notifications."""
-        pass
 
 
 # Example integration pattern

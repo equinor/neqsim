@@ -153,6 +153,13 @@ public class GERG2008NH3 extends GERG2008 {
   public GERG2008NH3() {
   }
 
+  /** {@inheritDoc} */
+  @Override
+  boolean hasDepartureFunction(int lower, int higher) {
+    // The ammonia pairs carry their departure functions outside the tables of the base model.
+    return higher == NH3_IDX || super.hasDepartureFunction(lower, higher);
+  }
+
   /**
    * Setup GERG-2008-NH3 equation of state with ammonia as the 22nd component.
    *

@@ -18,6 +18,33 @@ actions supply the P&ID objects and automation registers. A calculated margin is
 physical transmitter. Documentary machinery-protection requirements remain unresolved requirements
 until actual hardware, native behavior and accountable engineering evidence are supplied.
 
+When embedding the train in a larger flowsheet, its scrubber drains are limited to the available
+liquid moles over the step. A dry vessel supplies zero liquid even if the level controller still
+requests opening. Embedded runs can disable per-step compressor snapshots through the process's
+measurement history setting. Live controls, safety logic and the latest physical boundary remain
+available. Scenario qualification enables history on its isolated case copy for trajectory metrics.
+The [well-to-export example](../../simulation/dynamic_simulation_guide.md#well-to-export-control-and-shutdown)
+connects multiple packages to one production separator and checks local versus plant-wide trips.
+
+At each compressor flow solve, the train can use the previous flow and local slope to predict the
+current operating point. Each trial runs the compressor and discharge check valve against the current
+receiver pressure. A failed prediction triggers a search across the declared map, with bisection
+available near valve closure. Forward flow must close the native valve capacity within
+$10^{-8}$ kg/s. A no-forward-flow sample reports zero mass flow, zero `rootIterations` and a null
+`compressorFlowClosureResidualKgS`. For forward flow, `rootIterations` counts iterations of the
+search that found the accepted point.
+
+The synthetic train scans the inlet flow transmitter before advancing the hydraulics. The
+measurements report the indication held at that scan, including on a step that subsequently seats
+the discharge check valve. If the
+preceding solve found zero forward flow, the active anti-surge controller freezes its integral
+and requests the configured emergency recycle opening (100% by default). Valve travel, actuator
+availability and shutdown ownership still determine actual position. The hydraulic solve can
+reopen the check valve during that step. The step's `surgeReferenceAtSample` retains its UUID
+and `unavailableReason` of `NO_FORWARD_FLOW`. The raw end-of-step map margin can reappear while
+`validatedMargin` remains null. Protection credit resumes on a fresh in-domain scan with an
+in-domain forward-flow endpoint. The first such scan starts a new margin-rate history.
+
 ## Agent invocation
 
 Build the current source and its runtime classpath, then invoke the main class. The example assumes

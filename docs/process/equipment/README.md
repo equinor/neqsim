@@ -7,9 +7,10 @@ Use this index to choose an equipment-specific guide. For an executable, end-to-
 start with the [process-package quick start](../README); it is compiled and run by the
 documentation regression suite.
 
-The [complete source-backed equipment catalog](equipment_catalog) lists all 234 concrete
-`ProcessEquipmentInterface` implementations on the current source tree. Its generated inventory
-is checked in CI, so a newly added equipment class cannot remain absent from this documentation.
+The [complete source-backed equipment catalog](equipment_catalog) derives the current concrete
+`ProcessEquipmentInterface` implementations and source-package totals from the Java inheritance
+tree. Its generated inventory is checked in CI, so a newly added equipment class cannot remain
+absent from this documentation. Treat that generated page as the single source of inventory totals.
 
 ## Equipment Categories
 
@@ -44,6 +45,8 @@ is checked in CI, so a newly added equipment class cannot remain absent from thi
 | Equipment | File | Description |
 |-----------|------|-------------|
 | Heat Exchangers | [heat_exchangers.md](heat_exchangers) | Heaters, coolers, condensers, reboilers |
+| Reference Cooling Water | [reference_cooling_water.md](reference_cooling_water) | IAPWS water and fixed-salinity seawater utilities, balances, properties, and system sizing |
+| Heat Exchanger Automation | [heat_exchanger_automation.md](heat_exchanger_automation) | Instrumentation, native P&ID/DEXPI export, conservative dynamics, and source-bound PID tuning |
 | Multi-Stream Heat Exchangers | [multistream_heat_exchanger.md](multistream_heat_exchanger) | Composite curves, pinch constraints, and multi-stream matching |
 | LNG Heat Exchanger | [LNGHeatExchanger.md](LNGHeatExchanger) | Brazed-aluminium exchanger model for cryogenic service |
 | Heat Integration | [heat_integration.md](heat_integration) | Heat streams and pinch analysis |
@@ -55,6 +58,7 @@ is checked in CI, so a newly added equipment class cannot remain absent from thi
 |-----------|------|-------------|
 | Compressors | [compressors.md](compressors) | Gas compression, mechanical losses, seal gas |
 | Seal Support-System Monitoring | [dry_gas_seal_monitoring.md](dry_gas_seal_monitoring) | Timed advisory supply/vent/buffer/separation monitoring |
+| Compressor Seal Vent Studies | [dry_gas_seal_vent_study.md](dry_gas_seal_vent_study) | Failure-case cavity pressure, vent sizing, and process-gas routing to flare, atmosphere, and bearings |
 | Dry Gas Seal Engineering Review | [dry_gas_seal_engineering_review.md](dry_gas_seal_engineering_review) | Primary literature, standards boundaries, source audit, troubleshooting and validation priorities |
 | Compressor Thermal Model | [Compressor thermal model and catalog](../../compressor_thermal_model) | Metal-node temperatures, catalog templates, steady and transient screening, and deposition inputs |
 | Compression Train Assessment | [compression_train_assessment.md](compression_train_assessment) | Off-design acoustic coordinates, map queries and constrained net-export energy comparison |
@@ -62,6 +66,7 @@ is checked in CI, so a newly added equipment class cannot remain absent from thi
 | Labyrinth Seal Leakage | [labyrinth_seal_leakage.md](labyrinth_seal_leakage) | Stodola, Egli, Vermes, Kearton and tooth-by-tooth Neumann leakage through straight-through labyrinths, any NeqSim fluid |
 | Compressor Curves | [compressor_curves.md](compressor_curves) | Performance maps, correction, interpolation, and envelopes |
 | Compressor Shaft | [compressor_shaft.md](compressor_shaft) | Multiple compressor bodies on a common-speed shaft |
+| Integrated Compression and Power | [integrated_compression_power.md](integrated_compression_power) | Match compressor duty to direct turbine, motor/VFD, or turbine-generator-motor supply |
 | Compressor Anti-Surge Control | [compressor_antisurge_control.md](compressor_antisurge_control) | Dynamic anti-surge recycle, speed/load control, and coordinated pressure-speed-recycle control philosophy |
 | Pumps | [pumps.md](pumps) | Liquid pumping |
 | Expanders | [expanders.md](expanders) | Power recovery, turboexpanders |
@@ -94,6 +99,7 @@ is checked in CI, so a newly added equipment class cannot remain absent from thi
 | Equipment | File | Description |
 |-----------|------|-------------|
 | Flares | [flares.md](flares) | Flare systems and combustion |
+| Flare Header Network | [flare_header_network.md](flare_header_network) | Relief-header back pressure, Mach number, and rho v2 in steady and transient process models |
 | Vessel Depressurization | [vessel_depressurization.md](vessel_depressurization) | Blowdown, filling, fire exposure, and transient vessel inventory |
 
 ### Well/Reservoir
@@ -123,6 +129,7 @@ is checked in CI, so a newly added equipment class cannot remain absent from thi
 |-----------|------|-------------|
 | Pipelines | [pipelines.md](pipelines) | Pipe flow, pressure drop |
 | Pipeline Simulation | [pipeline_simulation.md](pipeline_simulation) | Model selection, configuration, and execution |
+| VFPPROD Table-Driven Pipeline | [vfp_pipeline.md](vfp_pipeline) | Interpolation, inversion, and explicit surface-volume definitions |
 | Multiphase Correlations | [multiphase_flow_correlations.md](multiphase_flow_correlations) | Pressure-drop, holdup, and flow-regime correlations |
 | **Risers** | [pipelines.md#risers](pipelines#risers) | **SCR, TTR, Flexible, Lazy-Wave risers** |
 | Networks | [networks.md](networks) | Pipeline network modeling |
@@ -151,6 +158,7 @@ is checked in CI, so a newly added equipment class cannot remain absent from thi
 | Power Equipment | [power_generation.md](power_generation) | Gas turbines, fuel cells, renewables |
 | Battery Storage | [battery_storage.md](battery_storage) | Energy storage systems |
 | Energy Conversion | [energy_conversion.md](energy_conversion) | Motors, generators, converters, thermal utilities, and energy-network solvers |
+| Refrigeration Systems | [refrigeration.md](refrigeration) | Multi-level vapour-compression refrigeration with economizers, inter-cooling, cascades and process-cooler integration |
 
 ### Utility Equipment
 
@@ -176,7 +184,7 @@ is checked in CI, so a newly added equipment class cannot remain absent from thi
 
 | Catalog | Coverage | Description |
 | --- | --- | --- |
-| [Complete equipment catalog](equipment_catalog) | 234 concrete classes in 33 source packages | Generated from the Java inheritance tree and checked against source in CI |
+| [Complete equipment catalog](equipment_catalog) | Current source-derived inventory | Generated from the Java inheritance tree and checked against source in CI |
 
 
 ## API Ownership

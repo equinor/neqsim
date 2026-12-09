@@ -119,7 +119,29 @@ public class ControlValveSizing implements ControlValveSizingInterface, Serializ
     result.put("Kv", Kv);
     result.put("Cv", Kv_to_Cv(Kv));
     result.put("Cg", Kv_to_Cv(Kv) * 1360);
+    result.put("C1_from_xT", c1FromXt(xT));
+    result.put("Cg_vendor", Kv_to_Cv(Kv) * c1FromXt(xT));
     return result;
+  }
+
+  /**
+   * Valve recovery coefficient C1 = Cg/Cv estimated from the pressure differential ratio factor xT.
+   *
+   * <p>
+   * Equating the choked flow of the Fisher universal gas equation, Q = Cg P1 sqrt(520/(G T)), with the choked flow of
+   * the ISA-75.01 US-unit equation, Q = 1360 Cv P1 (2/3) sqrt(xT/(G T)), gives C1 = 1360 (2/3) / sqrt(520) sqrt(xT) =
+   * 39.76 sqrt(xT). Use the vendor C1 when it is available.
+   * </p>
+   *
+   * @param xT pressure differential ratio factor at choked flow (0 to 1)
+   * @return C1, dimensionless
+   * @throws IllegalArgumentException if xT is not in (0, 1]
+   */
+  public static double c1FromXt(double xT) {
+    if (xT <= 0.0 || xT > 1.0) {
+      throw new IllegalArgumentException("xT must be in (0, 1]");
+    }
+    return 1360.0 * 2.0 / 3.0 / Math.sqrt(520.0) * Math.sqrt(xT);
   }
 
   /**

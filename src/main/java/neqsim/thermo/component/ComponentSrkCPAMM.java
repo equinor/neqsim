@@ -13,30 +13,24 @@ import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.util.constants.IonParametersMM;
 
 /**
- * Component class for the Maribo-Mogensen electrolyte CPA (e-CPA) model.
+ * Component of the electrolyte CPA model CPA-MM.
  *
  * <p>
- * This class extends ComponentSrkCPA to add support for:
+ * Adds to {@link ComponentSrkCPAs} the composition derivatives of the Debye-Hückel, Born and short-range terms, and the
+ * ion parameters of {@link neqsim.thermo.util.constants.IonParametersMM}.
  * </p>
- * <ul>
- * <li>Temperature-dependent ion-solvent interaction parameters</li>
- * <li>Born radius calculations using empirical correlations</li>
- * <li>Ion-specific parameters from the Maribo-Mogensen thesis</li>
- * <li>Complete thermodynamic derivatives for electrolyte contributions</li>
- * </ul>
  *
  * <p>
- * The ion-solvent interaction energy follows:
+ * In the short-range form the ion-water energy is linear in temperature, {@code u(T) = u0 + uT (T - 298.15 K)}, and
+ * every ion has the SRK parameters of its database critical properties. In the Huron-Vidal form
+ * ({@link #setHuronVidalIonSolventModel(boolean)}) an ion has no SRK energy parameter and its co-volume follows from
+ * the ion diameter.
  * </p>
- *
- * <pre>
- * ΔU_iw(T) = u⁰_iw + uᵀ_iw × (T - 298.15)
- * </pre>
  *
  * @author Even Solbraa
  * @version $Id: $Id
  */
-public class ComponentSrkCPAMM extends ComponentSrkCPA {
+public class ComponentSrkCPAMM extends ComponentSrkCPAs {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
@@ -63,6 +57,9 @@ public class ComponentSrkCPAMM extends ComponentSrkCPA {
 
   /** Flag indicating if this component has MM ion parameters. */
   private boolean hasMMParameters = false;
+
+  /** Ion parameters of the Huron-Vidal form of e-CPA; null while the short-range form is used. */
+  private IonParametersMM.HuronVidalIonData huronVidalData = null;
 
   /**
    * Constructor for ComponentSrkCPAMM.
@@ -102,11 +99,11 @@ public class ComponentSrkCPAMM extends ComponentSrkCPA {
       this.bornRadius = ionData.getBornRadius();
       this.hasMMParameters = true;
 
-      // Ions do not participate in hydrogen-bond association; disable CPA for ions.
-      // The CPA association equilibrium should only involve self-associating molecules
-      // (water, alcohols). Without this, adding ions reduces the water mole fraction,
-      // which changes water's association equilibrium and creates an unphysical penalty
-      // of ~-1.5 in ln(gamma_pm) at 1 molal.
+      // Ions hold no association sites and keep their own (non-CPA) attraction and co-volume
+      // parameters, which is what cpaon = 0 selects. The amount derivatives of the association
+      // term are still included for ions (see dFdN): the term depends on their co-volume through
+      // the radial distribution function. Its contribution of about -1.5 to ln(phi) of an ion is
+      // nearly independent of molality and cancels against the infinite-dilution reference.
       this.cpaon = 0;
 
       // Override Lennard-Jones diameter if we have better data
@@ -134,6 +131,78 @@ public class ComponentSrkCPAMM extends ComponentSrkCPA {
         }
       }
     }
+  }
+
+  /**
+   * Selects the parameters of this component for the ion-water interaction model of the phase.
+   *
+   * <p>
+   * With the Huron-Vidal form an ion takes the diameter, co-volume and Born radius of
+   * {@link IonParametersMM.HuronVidalIonData} and has no SRK energy parameter. With the short-range form the parameters
+   * of {@link IonParametersMM.IonData} are restored. Neutral components are not changed.
+   * </p>
+   *
+   * @param huronVidal true for the Huron-Vidal form, false for the short-range form
+   * @throws IllegalStateException if the Huron-Vidal form is requested for an ion without parameters
+   */
+  public void setHuronVidalIonSolventModel(boolean huronVidal) {
+    if (getIonicCharge() == 0) {
+      huronVidalData = null;
+      return;
+    }
+    if (!huronVidal) {
+      huronVidalData = null;
+      initMMParameters(getComponentName());
+      return;
+    }
+    IonParametersMM.HuronVidalIonData data = IonParametersMM.getHuronVidalIonData(getComponentName());
+    if (data == null) {
+      throw new IllegalStateException(
+          "No Huron-Vidal e-CPA parameters for ion " + getComponentName() + "; use the short-range ion-solvent model");
+    }
+    huronVidalData = data;
+    setLennardJonesMolecularDiameter(data.sigma);
+    bornRadius = data.bornRadius;
+  }
+
+  /**
+   * Get the ion parameters of the Huron-Vidal form.
+   *
+   * @return the parameters, or null if the short-range form is used or the component is neutral
+   */
+  public IonParametersMM.HuronVidalIonData getHuronVidalData() {
+    return huronVidalData;
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * An ion of the Huron-Vidal form has no SRK energy parameter; its attraction to water comes from the mixing rule. A
+   * value that is negligible but not zero keeps the square roots and ratios of the classic mixing rule defined.
+   * </p>
+   */
+  @Override
+  public double calca() {
+    if (huronVidalData != null) {
+      return 1.0e-35;
+    }
+    return super.calca();
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * An ion of the Huron-Vidal form has the co-volume of a sphere of its diameter.
+   * </p>
+   */
+  @Override
+  public double calcb() {
+    if (huronVidalData != null) {
+      return huronVidalData.getCovolume() * 1.0e5;
+    }
+    return super.calcb();
   }
 
   /**
@@ -604,11 +673,35 @@ public class ComponentSrkCPAMM extends ComponentSrkCPA {
   }
 
   /**
-   * Short-range ion-solvent contribution to dF/dN_i using the Furst FSR2 framework.
+   * Amount derivative of the packing fraction, {@code dη/dn_i = N_A π σ_i³ / (6 V)}.
+   *
+   * @param mmPhase the MM phase
+   * @return packing-fraction derivative [1/mol], zero for a phase without volume
+   */
+  private double packingFractionDerivative(PhaseElectrolyteCPAMM mmPhase) {
+    double volume = mmPhase.getMolarVolume() * 1e-5 * mmPhase.getNumberOfMolesInPhase();
+    if (volume < 1e-30) {
+      return 0.0;
+    }
+    double sigma = getLennardJonesMolecularDiameter() * 1e-10;
+    return N_A * Math.PI / 6.0 * sigma * sigma * sigma / volume;
+  }
+
+  /**
+   * Short-range ion-solvent contribution to dF/dN_i.
+   *
+   * <p>
+   * With F_SR = W / (nT T (1 - η)), W = Σ Σ n_i n_j w_ij, nT = Σ n_k and η = Σ n_k κ_k / V:
+   * </p>
    *
    * <pre>
-   * dFSR2/dn_i = FSR2eps * epsi + FSR2W * Wi
+   * dF_SR/dn_i = W_i / (nT T (1 - η)) - F_SR / nT + F_SR η_i / (1 - η)
    * </pre>
+   *
+   * <p>
+   * The packing fraction sums all components, water included, and is about 0.29 in an aqueous liquid. Its derivative
+   * η_i is therefore not negligible: without the last term the water activity of a 1 mol/kg NaCl solution is 1.075.
+   * </p>
    *
    * @param phase the phase
    * @param numberOfComponents number of components
@@ -621,9 +714,6 @@ public class ComponentSrkCPAMM extends ComponentSrkCPA {
     if (mmPhase == null || !mmPhase.isShortRangeOn()) {
       return 0.0;
     }
-    // MM formula: F_SR = W / (nT * T * (1-η))
-    // dF_SR/dn_i = Wi / (nT * T * (1-η)) - F_SR / nT
-    // ≈ Wi / (nT * T) - F_SR / nT (η correction negligible for dilute)
     double nT = mmPhase.getNumberOfMolesInPhase();
     if (nT < 1e-30) {
       return 0.0;
@@ -631,15 +721,15 @@ public class ComponentSrkCPAMM extends ComponentSrkCPA {
     double Wi = mmPhase.calcMMWi(getComponentNumber());
     double fSR = mmPhase.FShortRange();
     double oneMinusEps = Math.max(1.0 - mmPhase.getPackingFraction(), 0.01);
-    return Wi / (nT * temperature * oneMinusEps) - fSR / nT;
+    return Wi / (nT * temperature * oneMinusEps) - fSR / nT + fSR * packingFractionDerivative(mmPhase) / oneMinusEps;
   }
 
   /**
    * Temperature derivative of MM short-range contribution to dF/dN_i.
    *
-   * <p>
-   * d²F_SR/(dn_i dT) = WiT/(nT*T*(1-η)) - Wi/(nT*T²*(1-η)) - dFSRdT/nT
-   * </p>
+   * <pre>
+   * d²F_SR/(dn_i dT) = (W_iT - W_i / T) / (nT T (1 - η)) - F_T / nT + F_T η_i / (1 - η)
+   * </pre>
    *
    * @param phase the phase
    * @param numberOfComponents number of components
@@ -660,32 +750,58 @@ public class ComponentSrkCPAMM extends ComponentSrkCPA {
     double WiT = mmPhase.calcMMWiT(getComponentNumber());
     double oneMinusEps = Math.max(1.0 - mmPhase.getPackingFraction(), 0.01);
     double denom = nT * temperature * oneMinusEps;
-    return (WiT - Wi / temperature) / denom - mmPhase.dFShortRangedT() / nT;
+    double fT = mmPhase.dFShortRangedT();
+    return (WiT - Wi / temperature) / denom - fT / nT + fT * packingFractionDerivative(mmPhase) / oneMinusEps;
   }
 
   /**
-   * Volume derivative of MM short-range contribution to dF/dN_i. Approximately zero for dilute electrolyte solutions
-   * where the packing fraction η is small.
+   * Volume derivative of MM short-range contribution to dF/dN_i.
+   *
+   * <pre>
+   * d²F_SR/(dn_i dV) = W_i η_V / (nT T (1 - η)²) - F_V / nT + F_V η_i / (1 - η) - F_SR η_i / (V (1 - η)²)
+   * </pre>
+   *
+   * <p>
+   * with η_V = -η / V and F_V = F_SR η_V / (1 - η).
+   * </p>
    *
    * @param phase the phase
    * @param numberOfComponents number of components
    * @param temperature temperature in K
    * @param pressure pressure in bar
-   * @return d²F_SR/(dn_i dV) contribution
+   * @return d²F_SR/(dn_i dV) contribution in NeqSim's {@code 1e-5 m3} volume coordinate
    */
   public double dFShortRangedNdV(PhaseInterface phase, int numberOfComponents, double temperature, double pressure) {
     PhaseElectrolyteCPAMM mmPhase = getMMPhase(phase);
     if (mmPhase == null || !mmPhase.isShortRangeOn()) {
+      return 0.0;
     }
-    // For dilute solutions, η << 1 and the V-dependence is negligible
-    return 0.0;
+    double nT = mmPhase.getNumberOfMolesInPhase();
+    double volume = mmPhase.getMolarVolume() * 1e-5 * nT;
+    if (nT < 1e-30 || volume < 1e-30) {
+      return 0.0;
+    }
+    double Wi = mmPhase.calcMMWi(getComponentNumber());
+    double fSR = mmPhase.FShortRange();
+    double oneMinusEps = Math.max(1.0 - mmPhase.getPackingFraction(), 0.01);
+    double etaV = mmPhase.getPackingFractiondV();
+    double etaI = packingFractionDerivative(mmPhase);
+    double fV = fSR * etaV / oneMinusEps;
+    double value = Wi * etaV / (nT * temperature * oneMinusEps * oneMinusEps) - fV / nT + fV * etaI / oneMinusEps
+        - fSR * etaI / (volume * oneMinusEps * oneMinusEps);
+    return value * 1e-5;
   }
 
   /**
    * Composition derivative of MM short-range contribution to dF/dN_i.
    *
+   * <pre>
+   * d²F_SR/(dn_i dn_j) = 2 w_ij / D - W_i / (D nT) + W_i η_j / (D (1 - η)) - F_j / nT + F_SR / nT²
+   *                      + F_j η_i / (1 - η) + F_SR η_i η_j / (1 - η)²
+   * </pre>
+   *
    * <p>
-   * d²F_SR/(dn_i dn_j) = 2*wij[i][j]/(nT*T*(1-η)) - (Wi + Wj)/(nT²*T*(1-η)) + 2*F_SR/nT²
+   * with D = nT T (1 - η) and F_j = dF_SR/dn_j.
    * </p>
    *
    * @param j index of second component
@@ -706,13 +822,16 @@ public class ComponentSrkCPAMM extends ComponentSrkCPA {
       return 0.0;
     }
     double Wi = mmPhase.calcMMWi(getComponentNumber());
-    double Wj = mmPhase.calcMMWi(j);
     double wijIJ = mmPhase.getWij(getComponentNumber(), j);
     double fSR = mmPhase.FShortRange();
     double oneMinusEps = Math.max(1.0 - mmPhase.getPackingFraction(), 0.01);
-    double nT2 = nT * nT;
     double denom = nT * temperature * oneMinusEps;
-    return 2.0 * wijIJ / denom - (Wi + Wj) / (nT2 * temperature * oneMinusEps) + 2.0 * fSR / nT2;
+    double etaI = packingFractionDerivative(mmPhase);
+    ComponentSrkCPAMM other = (ComponentSrkCPAMM) mmPhase.getComponent(j);
+    double etaJ = other.packingFractionDerivative(mmPhase);
+    double fJ = other.dFShortRangedN(phase, numberOfComponents, temperature, pressure);
+    return 2.0 * wijIJ / denom - Wi / (denom * nT) + Wi * etaJ / (denom * oneMinusEps) - fJ / nT + fSR / (nT * nT)
+        + fJ * etaI / oneMinusEps + fSR * etaI * etaJ / (oneMinusEps * oneMinusEps);
   }
 
   // ==================== Override dFdN Methods ====================
@@ -721,6 +840,13 @@ public class ComponentSrkCPAMM extends ComponentSrkCPA {
   @Override
   public double dFdN(PhaseInterface phase, int numberOfComponents, double temperature, double pressure) {
     double dFdN = super.dFdN(phase, numberOfComponents, temperature, pressure);
+
+    // The parent class multiplies the CPA term by cpaon, which is zero for ions. An ion holds no
+    // association sites, but its co-volume enters the radial distribution function, so the
+    // association Helmholtz energy depends on its amount.
+    if (cpaon == 0 && ((PhaseCPAInterface) phase).getTotalNumberOfAccociationSites() > 0) {
+      dFdN += dFCPAdN(phase, numberOfComponents, temperature, pressure);
+    }
 
     // Add electrolyte contributions
     dFdN += dFDebyeHuckeldN(phase, numberOfComponents, temperature, pressure);
@@ -735,11 +861,6 @@ public class ComponentSrkCPAMM extends ComponentSrkCPA {
   public double dFdNdT(PhaseInterface phase, int numberOfComponents, double temperature, double pressure) {
     double dFdNdT = super.dFdNdT(phase, numberOfComponents, temperature, pressure);
 
-    // For ions (cpaon=0), the parent class still adds CPA to dFdNdT — remove it
-    if (cpaon == 0 && ((PhaseCPAInterface) phase).getTotalNumberOfAccociationSites() > 0) {
-      dFdNdT -= dFCPAdNdT(phase, numberOfComponents, temperature, pressure);
-    }
-
     // Add electrolyte contributions
     dFdNdT += dFDebyeHuckeldNdT(phase, numberOfComponents, temperature, pressure);
     dFdNdT += dFBorndNdT(phase, numberOfComponents, temperature, pressure);
@@ -753,11 +874,6 @@ public class ComponentSrkCPAMM extends ComponentSrkCPA {
   public double dFdNdV(PhaseInterface phase, int numberOfComponents, double temperature, double pressure) {
     double dFdNdV = super.dFdNdV(phase, numberOfComponents, temperature, pressure);
 
-    // For ions (cpaon=0), the parent class still adds CPA to dFdNdV — remove it
-    if (cpaon == 0 && ((PhaseCPAInterface) phase).getTotalNumberOfAccociationSites() > 0) {
-      dFdNdV -= dFCPAdNdV(phase, numberOfComponents, temperature, pressure);
-    }
-
     // Add electrolyte contributions
     dFdNdV += dFDebyeHuckeldNdV(phase, numberOfComponents, temperature, pressure);
     dFdNdV += dFBorndNdV(phase, numberOfComponents, temperature, pressure);
@@ -770,11 +886,6 @@ public class ComponentSrkCPAMM extends ComponentSrkCPA {
   @Override
   public double dFdNdN(int j, PhaseInterface phase, int numberOfComponents, double temperature, double pressure) {
     double dFdNdN = super.dFdNdN(j, phase, numberOfComponents, temperature, pressure);
-
-    // For ions (cpaon=0), the parent class still adds CPA to dFdNdN — remove it
-    if (cpaon == 0 && ((PhaseCPAInterface) phase).getTotalNumberOfAccociationSites() > 0) {
-      dFdNdN -= dFCPAdNdN(j, phase, numberOfComponents, temperature, pressure);
-    }
 
     // Add electrolyte contributions
     dFdNdN += dFDebyeHuckeldNdN(j, phase, numberOfComponents, temperature, pressure);

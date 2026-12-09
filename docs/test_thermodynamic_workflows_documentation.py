@@ -1,8 +1,7 @@
 """Regression contracts for the source-verified thermodynamic workflow guide."""
 
-from pathlib import Path
 import unittest
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "thermo" / "thermodynamic_workflows.md"

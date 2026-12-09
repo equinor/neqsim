@@ -2,6 +2,10 @@ package neqsim.process.mechanicaldesign.flare;
 
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.flare.Flare;
+import neqsim.process.equipment.flare.FlareStack;
+import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.thermo.system.SystemInterface;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.process.mechanicaldesign.MechanicalDesign;
 
 /**
@@ -41,7 +45,10 @@ public class FlareMechanicalDesign extends MechanicalDesign {
   /** Radiant fraction of total heat release. */
   private double radiantFraction = 0.20;
 
-  /** Maximum Mach number at flare tip (API 521 recommendation). */
+  /** Assumed discharge pressure for the tip hydraulic screen in bar absolute. */
+  private double tipPressureBara = 1.01325;
+
+  /** Maximum Mach number used for the flare tip hydraulic screen. */
   private double maxTipMachNumber = 0.5;
 
   /** Maximum header velocity in m/s (API 521). */
@@ -97,27 +104,40 @@ public class FlareMechanicalDesign extends MechanicalDesign {
   public void calcDesign() {
     super.calcDesign();
 
-    Flare flare = (Flare) getProcessEquipment();
-    if (flare.getInletStream() == null || flare.getInletStream().getThermoSystem() == null) {
-      return;
+    ProcessEquipmentInterface equipment = getProcessEquipment();
+    StreamInterface inlet;
+    double heatReleaseMW;
+    if (equipment instanceof FlareStack) {
+      FlareStack stack = (FlareStack) equipment;
+      inlet = stack.getReliefInlet();
+      // Use complete-combustion duty for the sizing screen even when the emissions scenario is oxygen limited.
+      heatReleaseMW = inlet == null || stack.getCalculationIdentifier() == null ? 0.0
+          : Flare.calculateAvailableHeatDuty(inlet) / 1.0e6;
+    } else {
+      Flare flare = (Flare) equipment;
+      inlet = flare.getInletStream();
+      heatReleaseMW = flare.getHeatDuty("MW");
     }
-
-    double massFlowKgS = flare.getInletStream().getFlowRate("kg/sec");
-    double gasDensity = flare.getInletStream().getThermoSystem().getDensity("kg/m3");
-    double molecularWeight = flare.getInletStream().getThermoSystem().getMolarMass("kg/mol") * 1000;
-    double temperature = flare.getInletStream().getTemperature("K");
-
-    // Lower calorific value
-    double lcvJKg = flare.getLCV();
-
-    // Total heat release
-    designHeatReleaseMW = (massFlowKgS * lcvJKg) / 1.0e6;
-
-    // === Flare Tip Sizing (API 521 Section 5.4) ===
-    // Sonic velocity approximation: c = sqrt(gamma * R * T / M)
-    double gamma = 1.25; // typical HC gas
-    double R = 8314.0; // J/(kmol*K)
-    double sonicVelocity = Math.sqrt(gamma * R * temperature / molecularWeight);
+    if (inlet == null || !Double.isFinite(heatReleaseMW) || heatReleaseMW <= 0.0) {
+      throw new IllegalStateException("Run the flare with a combustible relief stream before sizing");
+    }
+    double massFlowKgS = inlet.getFlowRate("kg/sec");
+    double headerDensity = inlet.getThermoSystem().getDensity("kg/m3");
+    // Isothermal discharge screen. Evaluate tip velocity at tip, not relief-header pressure.
+    SystemInterface tipGas = inlet.getThermoSystem().clone();
+    tipGas.setPressure(tipPressureBara, "bara");
+    new ThermodynamicOperations(tipGas).TPflash();
+    if (tipGas.getNumberOfPhases() != 1 || !tipGas.hasPhaseType("gas")) {
+      throw new IllegalStateException("Flare tip screen requires single-phase gas at the selected tip conditions");
+    }
+    tipGas.init(3);
+    tipGas.initPhysicalProperties();
+    double gasDensity = tipGas.getDensity("kg/m3");
+    double sonicVelocity = tipGas.getPhase("gas").getSoundSpeed();
+    if (!(massFlowKgS > 0.0 && headerDensity > 0.0 && gasDensity > 0.0 && sonicVelocity > 0.0)) {
+      throw new IllegalStateException("Flare sizing requires positive mass flow, gas densities and speed of sound");
+    }
+    designHeatReleaseMW = heatReleaseMW;
     double maxTipVelocity = maxTipMachNumber * sonicVelocity;
 
     // Required tip area: A = mdot / (rho * v)
@@ -152,7 +172,7 @@ public class FlareMechanicalDesign extends MechanicalDesign {
     stackHeight = Math.max(stackHeight, 10.0); // minimum 10m
 
     // === Flare Header Sizing ===
-    double volumeFlowM3s = massFlowKgS / Math.max(gasDensity, 0.01);
+    double volumeFlowM3s = massFlowKgS / headerDensity;
     double requiredHeaderArea = volumeFlowM3s / maxHeaderVelocity;
     headerDiameter = Math.sqrt(4.0 * requiredHeaderArea / Math.PI);
     headerDiameter = Math.max(headerDiameter, 0.1);
@@ -175,6 +195,7 @@ public class FlareMechanicalDesign extends MechanicalDesign {
 
     // === Pilot Gas and Steam ===
     pilotGasConsumption = 2.0 * (tipDiameter / 0.3); // ~2 Sm3/hr per 300mm tip
+    smokeSuppressingSteamRate = 0.0;
     if (designHeatReleaseMW > 5.0) {
       // Steam for smokeless operation (Lbs steam per Lbs HC)
       smokeSuppressingSteamRate = massFlowKgS * 0.4 * 3600.0; // ~0.4 kg steam/kg HC
@@ -183,9 +204,21 @@ public class FlareMechanicalDesign extends MechanicalDesign {
     // === Set base class fields ===
     innerDiameter = tipDiameter;
     outerDiameter = tipDiameter + 2.0 * stackWallThickness / 1000.0;
-    wallThickness = stackWallThickness;
+    wallThickness = stackWallThickness / 1000.0;
     tantanLength = stackHeight;
     setWeightTotal(stackWeight);
+  }
+
+  /**
+   * Selects the absolute pressure used for the isothermal tip gas density and speed of sound.
+   *
+   * @param pressureBara tip discharge pressure in bar absolute
+   */
+  public void setTipPressureBara(double pressureBara) {
+    if (!Double.isFinite(pressureBara) || pressureBara <= 0.0) {
+      throw new IllegalArgumentException("Tip pressure must be finite and positive in bara");
+    }
+    tipPressureBara = pressureBara;
   }
 
   /**
@@ -275,6 +308,9 @@ public class FlareMechanicalDesign extends MechanicalDesign {
    * @param maxRadiation kW/m2 (API 521 Table 5 default 6.31)
    */
   public void setMaxRadiationAtGrade(double maxRadiation) {
+    if (!Double.isFinite(maxRadiation) || maxRadiation <= 0.0) {
+      throw new IllegalArgumentException("Positive finite radiation limit required in kW/m2");
+    }
     this.maxRadiationAtGrade = maxRadiation;
   }
 
@@ -284,6 +320,9 @@ public class FlareMechanicalDesign extends MechanicalDesign {
    * @param fraction radiant fraction (0-1)
    */
   public void setRadiantFraction(double fraction) {
+    if (!(fraction > 0.0 && fraction <= 1.0)) {
+      throw new IllegalArgumentException("Radiant fraction must be in (0,1]");
+    }
     this.radiantFraction = fraction;
   }
 
@@ -293,6 +332,9 @@ public class FlareMechanicalDesign extends MechanicalDesign {
    * @param mach Mach number (default 0.5 per API 521)
    */
   public void setMaxTipMachNumber(double mach) {
+    if (!(mach > 0.0 && mach <= 1.0)) {
+      throw new IllegalArgumentException("Maximum tip Mach number must be in (0,1]");
+    }
     this.maxTipMachNumber = mach;
   }
 

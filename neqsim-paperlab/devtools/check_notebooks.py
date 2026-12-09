@@ -6,7 +6,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-
 BOOK_ROOT = Path(
     "c:/Users/ESOL/Documents/GitHub/neqsim/neqsim-paperlab/books/"
     "tpg4230_field_development_and_operations_2026"
@@ -33,11 +32,23 @@ def main() -> int:
             continue
         data = json.loads(path.read_text(encoding="utf-8"))
         code_cells = [c for c in data.get("cells", []) if c.get("cell_type") == "code"]
-        markdown_cells = [c for c in data.get("cells", []) if c.get("cell_type") == "markdown"]
-        empty_code = [c for c in code_cells if not "".join(c.get("source") or []).strip()]
-        figure_saves = sum("savefig" in "".join(c.get("source") or []) for c in code_cells)
-        discussions = sum("**Discussion" in "".join(c.get("source") or []) for c in markdown_cells)
-        status = "OK" if not empty_code and figure_saves >= 2 and discussions >= figure_saves else "WARN"
+        markdown_cells = [
+            c for c in data.get("cells", []) if c.get("cell_type") == "markdown"
+        ]
+        empty_code = [
+            c for c in code_cells if not "".join(c.get("source") or []).strip()
+        ]
+        figure_saves = sum(
+            "savefig" in "".join(c.get("source") or []) for c in code_cells
+        )
+        discussions = sum(
+            "**Discussion" in "".join(c.get("source") or []) for c in markdown_cells
+        )
+        status = (
+            "OK"
+            if not empty_code and figure_saves >= 2 and discussions >= figure_saves
+            else "WARN"
+        )
         if status != "OK":
             failures += 1
         print(

@@ -5,11 +5,15 @@ import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
- * PropertyGenerator class.
+ * Generates legacy property series for pressure-temperature points.
  *
  * @author asmund
  * @version $Id: $Id
+ * @deprecated use {@link SystemInterface#getProperties()} after a flash, or
+ * {@link ThermodynamicOperations#propertyFlash(java.util.List, java.util.List, int, java.util.List, java.util.List)}
+ * for a series of points.
  */
+@Deprecated
 public class PropertyGenerator {
   double[] temperatures, pressures;
   SystemInterface fluid = null;
@@ -29,10 +33,15 @@ public class PropertyGenerator {
   }
 
   /**
-   * calculate.
+   * Calculates properties using the legacy property names and units.
+   *
+   * @deprecated use {@link SystemInterface#getProperties()} after a flash, or
+   * {@link ThermodynamicOperations#propertyFlash(java.util.List, java.util.List, int, java.util.List, java.util.List)}
+   * for a series of points. The resulting names, units and schema differ from the legacy output.
    *
    * @return a {@link java.util.HashMap} object
    */
+  @Deprecated
   public HashMap<String, double[]> calculate() {
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
     int length = temperatures.length;

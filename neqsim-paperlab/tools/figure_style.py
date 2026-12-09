@@ -15,21 +15,30 @@ Usage::
 """
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 try:
     import scienceplots  # noqa: F401 — registers styles on import
+
     _HAS_SCIENCEPLOTS = True
 except ImportError:
     _HAS_SCIENCEPLOTS = False
 
 from pathlib import Path
 
-
 # ── Color Palettes ────────────────────────────────────────────────────────
-PALETTE = ["#2171b5", "#e6550d", "#31a354", "#756bb1", "#e7298a", "#66a61e",
-           "#a6761d", "#666666"]
+PALETTE = [
+    "#2171b5",
+    "#e6550d",
+    "#31a354",
+    "#756bb1",
+    "#e7298a",
+    "#66a61e",
+    "#a6761d",
+    "#666666",
+]
 BLUE, ORANGE, GREEN, PURPLE, PINK, LIME = PALETTE[:6]
 GREY = "#636363"
 
@@ -44,10 +53,10 @@ FIG_SQUARE = (3.5, 3.5)
 
 # ── Journal Style Presets ─────────────────────────────────────────────────
 _JOURNAL_STYLES = {
-    "elsevier": ["science", "no-latex"],           # FPE, CACE, CES
+    "elsevier": ["science", "no-latex"],  # FPE, CACE, CES
     "ieee": ["science", "ieee", "no-latex"],
     "nature": ["science", "nature", "no-latex"],
-    "acs": ["science", "no-latex"],                # IECR, ACS journals
+    "acs": ["science", "no-latex"],  # IECR, ACS journals
     "default": ["science", "no-latex"],
 }
 

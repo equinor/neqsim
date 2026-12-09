@@ -186,6 +186,50 @@ class WaterDewPointConvergenceTest {
   }
 
   /**
+   * Checks a CPA gas holding CO2 from pipeline to dense-phase pressure.
+   *
+   * <p>
+   * CO2 carries two solvation sites in CPA and sits at a mole fraction of 1e-30 in the pure-water reference phase. The
+   * water phase must stay on its liquid volume root for every trial temperature, otherwise the fugacity residual jumps
+   * and the bracket never closes. With partial pivoting on the unscaled association Hessian this failed from 80 bara.
+   * </p>
+   *
+   * @throws Exception if the dew-point operation fails
+   */
+  @Test
+  void cpaGasWithCo2ConvergesAtHighPressure() throws Exception {
+    double previousTemperature = Double.NaN;
+    for (double pressure : new double[] {20.0, 50.0, 70.0, 80.0, 90.0, 100.0, 120.0, 150.0, 200.0}) {
+      SystemInterface gas = new SystemSrkCPAstatoil(273.15, pressure);
+      gas.addComponent("nitrogen", 1.0);
+      gas.addComponent("CO2", 2.0);
+      gas.addComponent("methane", 85.0);
+      gas.addComponent("ethane", 6.0);
+      gas.addComponent("propane", 3.0);
+      gas.addComponent("i-butane", 0.6);
+      gas.addComponent("n-butane", 0.9);
+      gas.addComponent("i-pentane", 0.3);
+      gas.addComponent("n-pentane", 0.3);
+      gas.addComponent("n-hexane", 0.9);
+      gas.addComponent("water", 100.0 * 50.0e-6);
+      gas.setMixingRule(10);
+      new ThermodynamicOperations(gas).waterDewPointTemperatureFlash();
+
+      String state = " at " + pressure + " bara";
+      double relativeResidual = gas.getPhase(0).getComponent("water").getz()
+          * gas.getPhase(0).getComponent("water").getFugacityCoefficient()
+          / gas.getPhase(1).getComponent("water").getFugacityCoefficient() - 1.0;
+      assertEquals(0.0, relativeResidual, 1.0e-7, "Water fugacity equilibrium" + state);
+      assertTrue(gas.getPhase(1).getZ() < 0.2, "Condensed water must be on the liquid volume root" + state);
+      assertTrue(gas.getTemperature("C") > -30.0 && gas.getTemperature("C") < 0.0, "Dew point range" + state);
+      if (!Double.isNaN(previousTemperature)) {
+        assertTrue(Math.abs(gas.getTemperature() - previousTemperature) < 10.0, "Dew point continuity" + state);
+      }
+      previousTemperature = gas.getTemperature();
+    }
+  }
+
+  /**
    * Creates a normalized synthetic methane/water gas.
    *
    * @param pressure absolute pressure in bar

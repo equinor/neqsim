@@ -81,13 +81,13 @@ if not (PROJECT_ROOT / "target/classes/neqsim/thermo/system/SystemSrkEos.class")
 
 os.environ["NEQSIM_PROJECT_ROOT"] = str(PROJECT_ROOT)
 sys.path.insert(0, str(PROJECT_ROOT / "devtools"))
-from neqsim_dev_setup import neqsim_init, neqsim_classes
+from neqsim_dev_setup import neqsim_classes, neqsim_init
+
 ns = neqsim_classes(neqsim_init(project_root=PROJECT_ROOT,
                               recompile=False, verbose=False))
 NEQSIM_MODE = "workspace target/classes"
-from neqsim import jneqsim
-import numpy as np
 import matplotlib.pyplot as plt
+import numpy as np
 
 FIGURES_DIR = Path("figures")
 FIGURES_DIR.mkdir(exist_ok=True)
@@ -113,8 +113,6 @@ NeqSim source: workspace target/classes
 # Imports for jpype functional interfaces and plotting
 import jpype
 from jpype import JImplements, JOverride
-import numpy as np
-import matplotlib.pyplot as plt
 
 # Java optimizer classes
 OilGasProcess = ns.JClass("neqsim.process.examples.OilGasProcessSimulationOptimization")

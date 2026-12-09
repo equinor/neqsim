@@ -7,6 +7,9 @@ NeqSim can export deterministic simulator-style process flow diagrams (PFDs) as 
 when Graphviz is installed, SVG or PDF. These exports help inspect simulation topology; they are not
 qualified engineering drawings and do not claim ISO 10628 conformance.
 
+For an editable draw.io drawing with ISO 10628-style symbols, phase bands, stream tables and title blocks, use
+[`DrawioPfdExporter`](drawio_pfd_export).
+
 For controlled multi-sheet drawing proposals, first create an `EngineeringDiagramDocumentSet` with
 `ProcessDiagramDocumentSetAdapter`, then use `NativeEngineeringDiagramRenderer`. The native renderer
 does not require Graphviz and emits deterministic vector SVG sheets plus one multi-page PDF from the

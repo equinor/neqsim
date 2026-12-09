@@ -52,7 +52,7 @@ def _ensure_jvm():
     if jpype.isJVMStarted():
         return
 
-    from neqsim_dev_setup import neqsim_init, neqsim_classes
+    from neqsim_dev_setup import neqsim_classes, neqsim_init
 
     ns = neqsim_init(project_root=PROJECT_ROOT, recompile=False, verbose=True)
     ns = neqsim_classes(ns)
@@ -95,4 +95,5 @@ def recompile_and_reload():
     For standalone scripts, just recompile externally and re-run.
     """
     from neqsim_dev_setup import neqsim_compile
+
     neqsim_compile(project_root=PROJECT_ROOT, restart_kernel=True)

@@ -22,7 +22,7 @@ import chemicals
 _REPORT = io.StringIO()
 
 
-def print(*args, **kwargs):  # noqa: A001 - deliberate: capture the report as UTF-8
+def print(*args, **kwargs):
     """Write a report line to the in-memory buffer instead of the console.
 
     The Windows console codec mangles the non-ASCII component names, so the
@@ -30,6 +30,7 @@ def print(*args, **kwargs):  # noqa: A001 - deliberate: capture the report as UT
     """
     kwargs["file"] = _REPORT
     builtins.print(*args, **kwargs)
+
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 DATABASE = ROOT / "src" / "main" / "resources" / "data" / "COMP.csv"
@@ -149,10 +150,16 @@ for subject in sorted(findings.get("formula_mass_mismatch", [])):
         )
     elif not mass_ok and not formula_ok:
         buckets["BOTH wrong - wrong substance?"].append(
-            (subject, "%s/%.3f vs %s/%.3f" % (row["FORMULA"], declared, ref_formula, ref_mw), ref_name[:34])
+            (
+                subject,
+                "%s/%.3f vs %s/%.3f" % (row["FORMULA"], declared, ref_formula, ref_mw),
+                ref_name[:34],
+            )
         )
     else:
-        buckets["reference agrees - check tolerance"].append((subject, row["FORMULA"], ref_name[:34]))
+        buckets["reference agrees - check tolerance"].append(
+            (subject, row["FORMULA"], ref_name[:34])
+        )
 
 for bucket in sorted(buckets):
     print("\n%s  (%d)" % (bucket, len(buckets[bucket])))

@@ -1,9 +1,10 @@
 """Blocked V-101 outlet, live HIPPS voting, two series actuators and ESD backup."""
+
 import csv
 import json
 import math
 
-from steady import E, J, P, ROOT, build
+from steady import ROOT, E, J, P, build
 
 
 def simulate(case, dt, steady_feed, steady_return):
@@ -22,11 +23,20 @@ def simulate(case, dt, steady_feed, steady_return):
     vessel.setCalculateSteadyState(False)
     vessel.initializeTransientCalculation()
 
-    logic = P.logic.hipps.HIPPSLogic("HIPPS-101", P.logic.sis.VotingLogic.TWO_OUT_OF_THREE)
+    logic = P.logic.hipps.HIPPSLogic(
+        "HIPPS-101", P.logic.sis.VotingLogic.TWO_OUT_OF_THREE
+    )
     detector = P.logic.sis.Detector
     for suffix in "ABC":
-        logic.addPressureSensor(detector("PT-101" + suffix, detector.DetectorType.PRESSURE,
-                                         detector.AlarmLevel.HIGH_HIGH, 29.0, "bara"))
+        logic.addPressureSensor(
+            detector(
+                "PT-101" + suffix,
+                detector.DetectorType.PRESSURE,
+                detector.AlarmLevel.HIGH_HIGH,
+                29.0,
+                "bara",
+            )
+        )
     valves = [E.valve.HIPPSValve("XV-101" + suffix) for suffix in "AB"]
     for valve in valves:
         valve.setCalculateSteadyState(False)
@@ -64,14 +74,28 @@ def simulate(case, dt, steady_feed, steady_return):
             first_seat = t
         # Equal full-open resistances in series, each with Cv proportional to
         # stem travel. This reduced hydraulic boundary is normalized to the steady feed.
-        relative_cv = math.sqrt(2 / sum(1 / x**2 for x in opening)) if min(opening) > 0 else 0
+        relative_cv = (
+            math.sqrt(2 / sum(1 / x**2 for x in opening)) if min(opening) > 0 else 0
+        )
         esd_opening = esdv.getPercentValveOpening() / 100
         flow = max(cutoff, base_rate * relative_cv * esd_opening)
-        rows.append([t, p, *readings, int(logic.isTripped()), *opening,
-                     *(v.getTargetPercentValveOpening() / 100 for v in valves), esd_opening, flow])
+        rows.append(
+            [
+                t,
+                p,
+                *readings,
+                int(logic.isTripped()),
+                *opening,
+                *(v.getTargetPercentValveOpening() / 100 for v in valves),
+                esd_opening,
+                flow,
+            ]
+        )
         if i == round(45.0 / dt):
             break
-        vessel.setGasOutletFlowFraction(0.0 if case != "single_high" and t >= 1 else 1.0)
+        vessel.setGasOutletFlowFraction(
+            0.0 if case != "single_high" and t >= 1 else 1.0
+        )
         feed.setFlowRate(flow, "kg/sec")
         mixer.run()
         scope = "stabilization-hipps-" + case + "-" + str(dt)
@@ -87,18 +111,40 @@ def simulate(case, dt, steady_feed, steady_return):
 
     with (ROOT / f"hipps-{case}-{dt}.csv").open("w", newline="") as handle:
         writer = csv.writer(handle)
-        writer.writerow(["t_s", "protected_bara", "PT_A_bara", "PT_B_bara", "PT_C_bara",
-                         "hipps_trip", "XV_A_fraction", "XV_B_fraction", "XV_A_command", "XV_B_command",
-                         "ESD_fraction", "feed_kg_s"])
+        writer.writerow(
+            [
+                "t_s",
+                "protected_bara",
+                "PT_A_bara",
+                "PT_B_bara",
+                "PT_C_bara",
+                "hipps_trip",
+                "XV_A_fraction",
+                "XV_B_fraction",
+                "XV_A_command",
+                "XV_B_command",
+                "ESD_fraction",
+                "feed_kg_s",
+            ]
+        )
         writer.writerows(rows)
-    return {"dt_s": dt, "trip_s": first_trip, "first_seat_s": first_seat, "escalation_s": escalation,
-            "peak_bara": max(row[1] for row in rows), "final_feed_kg_s": rows[-1][-1]}
+    return {
+        "dt_s": dt,
+        "trip_s": first_trip,
+        "first_seat_s": first_seat,
+        "escalation_s": escalation,
+        "peak_bara": max(row[1] for row in rows),
+        "final_feed_kg_s": rows[-1][-1],
+    }
 
 
 if __name__ == "__main__":
     _, units, _, _, _ = build()
     boundaries = (units["CHV-100"].getOutletStream(), units["RD-203"].getOutletStream())
-    results = {case: simulate(case, 0.5, *boundaries) for case in ("healthy", "single_high", "first_stuck", "both_stuck")}
+    results = {
+        case: simulate(case, 0.5, *boundaries)
+        for case in ("healthy", "single_high", "first_stuck", "both_stuck")
+    }
     results["healthy_refined"] = simulate("healthy", 0.25, *boundaries)
     for case in ("healthy", "healthy_refined", "first_stuck"):
         run = results[case]
@@ -107,8 +153,15 @@ if __name__ == "__main__":
         assert run["final_feed_kg_s"] <= 1e-9
     assert results["single_high"]["trip_s"] is None
     stuck = results["both_stuck"]
-    assert stuck["first_seat_s"] is None and stuck["escalation_s"] == stuck["trip_s"] + 5
-    assert stuck["final_feed_kg_s"] <= 1e-9 and stuck["peak_bara"] > results["healthy"]["peak_bara"]
-    assert abs(results["healthy"]["trip_s"] - results["healthy_refined"]["trip_s"]) <= 0.5
+    assert (
+        stuck["first_seat_s"] is None and stuck["escalation_s"] == stuck["trip_s"] + 5
+    )
+    assert (
+        stuck["final_feed_kg_s"] <= 1e-9
+        and stuck["peak_bara"] > results["healthy"]["peak_bara"]
+    )
+    assert (
+        abs(results["healthy"]["trip_s"] - results["healthy_refined"]["trip_s"]) <= 0.5
+    )
     (ROOT / "hipps.json").write_text(json.dumps(results, indent=2, allow_nan=False))
     print(json.dumps(results, indent=2))

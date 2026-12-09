@@ -37,12 +37,9 @@ def test_python_example_is_standalone_and_orders_definitions() -> None:
     """Require the fluid, feed, and valve to be defined before use."""
     source = python_example()
 
-    fluid = 'fluid = jneqsim.thermo.system.SystemSrkEos(298.15, 100.0)'
+    fluid = "fluid = jneqsim.thermo.system.SystemSrkEos(298.15, 100.0)"
     feed = 'feed = jneqsim.process.equipment.stream.Stream("feed", fluid)'
-    valve = (
-        'valve = jneqsim.process.equipment.valve.ThrottlingValve('
-        '"CV-100", feed)'
-    )
+    valve = "valve = jneqsim.process.equipment.valve.ThrottlingValve(" '"CV-100", feed)'
     result = "result = valve.analyseChokeCollapse()"
 
     assert source.index(fluid) < source.index(feed)

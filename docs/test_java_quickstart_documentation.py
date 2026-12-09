@@ -1,15 +1,16 @@
 """Contracts for the Java quickstart guide."""
 
-from pathlib import Path
 import re
 import unittest
+from pathlib import Path
 from urllib.parse import unquote
-
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/quickstart/java-quickstart.md"
 POM = ROOT / "pom.xml"
-JAVA_TEST = ROOT / "src/test/java/neqsim/documentation/JavaQuickstartDocumentationTest.java"
+JAVA_TEST = (
+    ROOT / "src/test/java/neqsim/documentation/JavaQuickstartDocumentationTest.java"
+)
 TWO_PORT = ROOT / "src/main/java/neqsim/process/equipment/TwoPortInterface.java"
 STREAM = ROOT / "src/main/java/neqsim/process/equipment/stream/StreamInterface.java"
 SYSTEM = ROOT / "src/main/java/neqsim/thermo/system/SystemInterface.java"
@@ -22,7 +23,7 @@ def resolve_internal_target(source, destination):
     if not Path(target).suffix:
         candidates.extend(
             (
-                Path("{}.md".format(raw_target)),
+                Path(f"{raw_target}.md"),
                 raw_target / "README.md",
                 raw_target / "index.md",
             )
@@ -30,7 +31,7 @@ def resolve_internal_target(source, destination):
     for candidate in candidates:
         if candidate.is_file():
             return candidate.resolve(), fragment
-    raise AssertionError("Unresolved guide link: {}".format(destination))
+    raise AssertionError(f"Unresolved guide link: {destination}")
 
 
 class JavaQuickstartDocumentationContractTest(unittest.TestCase):
@@ -62,9 +63,9 @@ class JavaQuickstartDocumentationContractTest(unittest.TestCase):
         self.assertIsNotNone(revision)
         version = revision.group(1)
 
-        self.assertIn("<version>{}</version>".format(version), self.guide)
+        self.assertIn(f"<version>{version}</version>", self.guide)
         self.assertIn(
-            "com.equinor.neqsim:neqsim:{}".format(version),
+            f"com.equinor.neqsim:neqsim:{version}",
             self.guide,
         )
         self.assertNotIn("<version>3.0.0</version>", self.guide)
@@ -77,7 +78,9 @@ class JavaQuickstartDocumentationContractTest(unittest.TestCase):
 
     def test_java_examples_use_repository_logging_contract(self):
         fence = "\x60\x60\x60"
-        java_blocks = re.findall(fence + r"java\n(.*?)" + fence, self.guide, flags=re.DOTALL)
+        java_blocks = re.findall(
+            fence + r"java\n(.*?)" + fence, self.guide, flags=re.DOTALL
+        )
         self.assertEqual(2, len(java_blocks))
         for block in java_blocks:
             self.assertIn("import org.apache.logging.log4j.LogManager;", block)

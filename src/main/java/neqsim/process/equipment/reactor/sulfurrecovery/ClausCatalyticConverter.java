@@ -1,6 +1,7 @@
 package neqsim.process.equipment.reactor.sulfurrecovery;
 
 import java.util.UUID;
+import neqsim.process.mechanicaldesign.reactor.ReactorMechanicalDesign;
 import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermo.system.SystemInterface;
@@ -18,6 +19,21 @@ import neqsim.thermo.system.SystemInterface;
 public class ClausCatalyticConverter extends TwoPortEquipment {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
+  /** Mechanical design basis and latest result. */
+  private ReactorMechanicalDesign mechanicalDesign;
+
+  /** {@inheritDoc} */
+  @Override
+  public ReactorMechanicalDesign getMechanicalDesign() {
+    return getOrCreateMechanicalDesign(() -> mechanicalDesign,
+        () -> mechanicalDesign = new ReactorMechanicalDesign(this));
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void initMechanicalDesign() {
+    getMechanicalDesign();
+  }
 
   /** Supported catalyst formulations. */
   public enum CatalystType {

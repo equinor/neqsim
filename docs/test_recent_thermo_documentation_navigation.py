@@ -26,7 +26,7 @@ class TestRecentThermoDocumentationNavigation(unittest.TestCase):
         text = THERMO_INDEX.read_text(encoding="utf-8")
 
         for label, relative_target in EXPECTED_LINKS.items():
-            marker = "[{}]({})".format(label, relative_target)
+            marker = f"[{label}]({relative_target})"
             self.assertEqual(text.count(marker), 1, marker)
             target = (THERMO_INDEX.parent / relative_target).resolve()
             self.assertTrue(target.is_file(), str(target))

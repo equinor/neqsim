@@ -39,14 +39,18 @@ def main() -> None:
         decomposable.append(name)
 
     entries = [
-        line for line in BASELINE.read_text(encoding="utf-8").splitlines()
+        line
+        for line in BASELINE.read_text(encoding="utf-8").splitlines()
         if line.strip() and not line.startswith(CATEGORY + "\t")
     ]
     other = len(entries)
 
     missing = 0
     for filename, table in TABLES:
-        present = {row["Name"].strip() for row in csv.DictReader(DATA.joinpath(filename).open(encoding="utf-8"))}
+        present = {
+            row["Name"].strip()
+            for row in csv.DictReader(DATA.joinpath(filename).open(encoding="utf-8"))
+        }
         for name in decomposable:
             if name not in present:
                 entries.append(f"{CATEGORY}\t{table}/{name}")

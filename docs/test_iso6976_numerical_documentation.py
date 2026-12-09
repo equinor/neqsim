@@ -22,7 +22,9 @@ class Iso6976NumericalDocumentationTest(unittest.TestCase):
         with (ROOT / "src/main/resources/data/ISO6976constants.csv").open(
             encoding="utf-8", newline=""
         ) as stream:
-            cls.constants = {row["ComponentName"]: row for row in csv.DictReader(stream)}
+            cls.constants = {
+                row["ComponentName"]: row for row in csv.DictReader(stream)
+            }
 
     def rows(self):
         pattern = (
@@ -55,8 +57,9 @@ class Iso6976NumericalDocumentationTest(unittest.TestCase):
         factor = sum(row[1] * row[5] for row in rows) / total
         z = 1.0 - factor**2
         molar_density = 101325.0 / (8.314510 * 288.15 * z)
-        air_constants = (ROOT / "src/main/java/neqsim/thermo/"
-                         "ThermodynamicConstantsInterface.java").read_text(encoding="utf-8")
+        air_constants = (
+            ROOT / "src/main/java/neqsim/thermo/" "ThermodynamicConstantsInterface.java"
+        ).read_text(encoding="utf-8")
         self.assertRegex(air_constants, r"double molarMassAir = 28\.96546;")
         self.assertIn("28.96546", self.example)
         density_ratio = mass / 28.96546 * 0.99958 / z
@@ -91,11 +94,22 @@ class Iso6976NumericalDocumentationTest(unittest.TestCase):
             "not independent laboratory validation",
         ):
             self.assertIn(required, self.example)
-        for stale in ("38959", "50107", "17.478", "870.93", "match the NeqSim test suite"):
+        for stale in (
+            "38959",
+            "50107",
+            "17.478",
+            "870.93",
+            "match the NeqSim test suite",
+        ):
             self.assertNotIn(stale, self.example)
-        java = (ROOT / "src/test/java/neqsim/standards/gasquality/"
-                "Iso6976NumericalDocumentationTest.java").read_text(encoding="utf-8")
-        for method in ("normalizedFourComponentWorkedExample", "amountScaleDoesNotChangeQuality"):
+        java = (
+            ROOT / "src/test/java/neqsim/standards/gasquality/"
+            "Iso6976NumericalDocumentationTest.java"
+        ).read_text(encoding="utf-8")
+        for method in (
+            "normalizedFourComponentWorkedExample",
+            "amountScaleDoesNotChangeQuality",
+        ):
             self.assertIn(method, java)
 
     def test_reference_boundaries_are_visible_at_both_entry_points(self):
@@ -103,9 +117,12 @@ class Iso6976NumericalDocumentationTest(unittest.TestCase):
         for text in (self.doc, landing):
             for phrase in ("0.999601", "15.55", "real relative density", "Wobbe"):
                 self.assertIn(phrase, text)
-            for stale in ("2016-edition limitation", "Known implementation limitation",
-                          "implementation defect; see warning below",
-                          "invalid current implementation"):
+            for stale in (
+                "2016-edition limitation",
+                "Known implementation limitation",
+                "implementation defect; see warning below",
+                "invalid current implementation",
+            ):
                 self.assertNotIn(stale, text)
         self.assertIn("three volume-temperature tables", self.doc)
         self.assertIn("four volume-temperature tables", self.doc)
@@ -119,7 +136,9 @@ class Iso6976NumericalDocumentationTest(unittest.TestCase):
         for equation in segments[1::2]:
             self.assertEqual(equation.strip(), equation)
             self.assertTrue(equation)
-        for target in re.findall(r"\[[^\]]+\]\(([^)#]+\.md)(?:#[^)]+)?\)", self.example):
+        for target in re.findall(
+            r"\[[^\]]+\]\(([^)#]+\.md)(?:#[^)]+)?\)", self.example
+        ):
             self.assertTrue((GUIDE.parent / target).resolve().is_file(), target)
 
 

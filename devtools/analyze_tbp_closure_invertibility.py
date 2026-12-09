@@ -21,7 +21,14 @@ import csv
 import math
 from pathlib import Path
 
-COMP_CSV = Path(__file__).resolve().parents[1] / "src" / "main" / "resources" / "data" / "COMP.csv"
+COMP_CSV = (
+    Path(__file__).resolve().parents[1]
+    / "src"
+    / "main"
+    / "resources"
+    / "data"
+    / "COMP.csv"
+)
 PLACEHOLDER_NORMBOIL_C = 58.05
 
 # Representative members of each hydrocarbon family present in COMP.csv.
@@ -40,8 +47,22 @@ PNA_FAMILIES = {
         "nC15",
         "nC16",
     ],
-    "naphthene": ["c-hexane", "c-C5", "c-pentane", "M-cyclopentane", "M-cyclohexane", "E-cy-C5"],
-    "aromatic": ["benzene", "toluene", "m-Xylene", "o-Xylene", "p-Xylene", "ethylbenzene"],
+    "naphthene": [
+        "c-hexane",
+        "c-C5",
+        "c-pentane",
+        "M-cyclopentane",
+        "M-cyclohexane",
+        "E-cy-C5",
+    ],
+    "aromatic": [
+        "benzene",
+        "toluene",
+        "m-Xylene",
+        "o-Xylene",
+        "p-Xylene",
+        "ethylbenzene",
+    ],
 }
 
 
@@ -126,7 +147,9 @@ def report_pna_watson_k() -> None:
                 continue
             watson_k = (1.8 * (tb_c + 273.15)) ** (1.0 / 3.0) / sg
             # An SG far from the family norm means the row itself is suspect.
-            print(f"  {name:<16} Tb={tb_c + 273.15:7.1f} K  SG={sg:.3f}  Kw={watson_k:6.3f}")
+            print(
+                f"  {name:<16} Tb={tb_c + 273.15:7.1f} K  SG={sg:.3f}  Kw={watson_k:6.3f}"
+            )
             values.append((name, watson_k, sg))
         family_values[family] = values
 
@@ -136,7 +159,11 @@ def report_pna_watson_k() -> None:
         ks = sorted(v for _, v, _ in values)
         if not ks:
             continue
-        median = ks[len(ks) // 2] if len(ks) % 2 else 0.5 * (ks[len(ks) // 2 - 1] + ks[len(ks) // 2])
+        median = (
+            ks[len(ks) // 2]
+            if len(ks) % 2
+            else 0.5 * (ks[len(ks) // 2 - 1] + ks[len(ks) // 2])
+        )
         print(f"{family:<12}{len(ks):>4}{ks[0]:>9.3f}{median:>9.3f}{ks[-1]:>9.3f}")
 
     print("\nOutliers worth a second look (Kw more than 0.6 from the family median):")
@@ -145,10 +172,16 @@ def report_pna_watson_k() -> None:
         ks = sorted(v for _, v, _ in values)
         if not ks:
             continue
-        median = ks[len(ks) // 2] if len(ks) % 2 else 0.5 * (ks[len(ks) // 2 - 1] + ks[len(ks) // 2])
+        median = (
+            ks[len(ks) // 2]
+            if len(ks) % 2
+            else 0.5 * (ks[len(ks) // 2 - 1] + ks[len(ks) // 2])
+        )
         for name, watson_k, sg in values:
             if abs(watson_k - median) > 0.6:
-                print(f"  {family:<11}{name:<16} Kw={watson_k:6.3f} vs median {median:6.3f}  (SG={sg:.3f})")
+                print(
+                    f"  {family:<11}{name:<16} Kw={watson_k:6.3f} vs median {median:6.3f}  (SG={sg:.3f})"
+                )
                 flagged = True
     if not flagged:
         print("  none")

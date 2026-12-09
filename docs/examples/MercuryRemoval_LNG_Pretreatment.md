@@ -57,8 +57,8 @@ import platform
 
 import matplotlib.pyplot as plt
 import numpy as np
-from neqsim import jneqsim
 from jpype import JClass
+from neqsim import jneqsim
 
 SystemSrkEos = jneqsim.thermo.system.SystemSrkEos
 Stream = jneqsim.process.equipment.stream.Stream
@@ -660,7 +660,7 @@ print(f"Outer diameter:      {mech_design.getOuterDiameter():.4f} m")
 print(f"Wall thickness:      {mech_design.getWallThickness():.1f} mm")
 print(f"Tan-tan length:      {mech_design.tantanLength:.2f} m")
 print(f"Material grade:      {mech_design.getMaterialGrade()}")
-print(f"\n--- Weight Breakdown ---")
+print("\n--- Weight Breakdown ---")
 print(f"Vessel shell:        {mech_design.getWeigthVesselShell():.0f} kg")
 print(f"Internals:           {mech_design.getInternalsWeight():.0f} kg")
 print(f"Sorbent charge:      {mech_design.getSorbentChargeWeight():.0f} kg")
@@ -669,7 +669,7 @@ print(f"Piping:              {mech_design.getWeightPiping():.0f} kg")
 print(f"Structural steel:    {mech_design.getWeightStructualSteel():.0f} kg")
 print(f"Electrical/instr:    {mech_design.getWeightElectroInstrument():.0f} kg")
 print(f"TOTAL skid weight:   {mech_design.getWeightTotal():.0f} kg")
-print(f"\n--- Module Footprint ---")
+print("\n--- Module Footprint ---")
 print(f"Width:  {mech_design.getModuleWidth():.1f} m")
 print(f"Length: {mech_design.getModuleLength():.1f} m")
 print(f"Height: {mech_design.getModuleHeight():.1f} m")

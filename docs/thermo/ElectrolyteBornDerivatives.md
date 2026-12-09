@@ -130,18 +130,15 @@ or non-finite derivative still fails.
 Analytical identities, finite differences and experimental validation answer
 different questions; none replaces the other two.
 
-### Neutral-component dielectric data remains unqualified
+### Liquid reference data and remaining gas limitations
 
-At the audited master snapshot `d28b180969e248837e68b5e982374db69e11a376`,
-the nitrogen, n-butane and n-hexane rows in `COMP.csv` and `COMP_EXT.csv` give
-relative permittivity about $826674.56$ at 298.15 K under
-`Component.getDielectricConstant(T)`. The same malformed polynomial occurs in
-14 rows of each table. These inputs affect all four currently failing salting-out
-fixtures, although identifying the defect does not prove that a data correction
-alone will resolve every prediction. The coefficients resemble incorrectly scaled
-water coefficients; simply repairing their exponents would supply a water curve,
-not species-valid gas or alkane data. Correcting derivatives does not qualify
-these inputs or the resulting salting-out predictions.
+The original audit at `d28b180969e248837e68b5e982374db69e11a376` found that
+nitrogen, n-butane and n-hexane all returned about 826,675 at 298.15 K. Both
+component tables now give 1.8799 for liquid n-hexane at 298.15 K and 1 atm.
+The n-pentane, i-pentane, acetone and propanol rows also have species-specific
+liquid correlations. Nitrogen and n-butane still carry the malformed
+coefficients. Pressure-dependent gas properties and matched-fugacity salting
+predictions remain open. [Liquid reference data and ranges](component_database_guide.md#static-relative-permittivity-of-pure-liquids)
 
 Harvey and Lemmon's primary correlation calculates gas-component permittivity
 from temperature and density and supplies a mixture-polarization treatment

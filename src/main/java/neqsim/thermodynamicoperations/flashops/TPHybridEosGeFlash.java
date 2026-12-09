@@ -32,6 +32,9 @@ public class TPHybridEosGeFlash extends TPmultiflash {
   /** Fugacity-objective residual used to terminate the fixed-topology solve. */
   private static final double HYBRID_SOLVER_TOLERANCE = 1.0e-10;
 
+  /** Largest mole-fraction and relative molar-volume difference between two EOS phases treated as one phase. */
+  private static final double HYBRID_DUPLICATE_PHASE_TOLERANCE = 1.0e-9;
+
   /** Maximum aqueous-chemistry / phase-equilibrium outer iterations. */
   private static final int MAXIMUM_REACTIVE_ITERATIONS = 100;
 
@@ -170,6 +173,13 @@ public class TPHybridEosGeFlash extends TPmultiflash {
       residual = solveBeta();
       hybridModel.restoreHybridEosGeActivePhaseTypes();
       system.init(1);
+      if (hybridModel.mergeDuplicateHybridEosGePhases(HYBRID_DUPLICATE_PHASE_TOLERANCE)) {
+        // Gas and oil hold the same EOS root, so they are one phase. The split between two identical phases is
+        // undetermined: the beta Hessian is singular along their exchange and the residual does not settle.
+        system.init(1);
+        residual = Double.POSITIVE_INFINITY;
+        continue;
+      }
       if (Double.isFinite(residual) && residual <= HYBRID_SOLVER_TOLERANCE && iteration >= 4) {
         break;
       }

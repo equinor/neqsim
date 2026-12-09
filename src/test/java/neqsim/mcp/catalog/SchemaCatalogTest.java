@@ -71,6 +71,9 @@ class SchemaCatalogTest {
     JsonObject unitProps = props.getAsJsonObject("process").getAsJsonObject("items").getAsJsonObject("properties");
     assertTrue(unitProps.has("inlet"));
     assertTrue(unitProps.has("inlets"));
+    assertEquals(
+        new com.google.gson.Gson().toJsonTree(neqsim.process.equipment.EquipmentFactory.getSupportedEquipmentTypes()),
+        unitProps.getAsJsonObject("type").get("enum"));
     assertTrue(unitProps.has("fluidRef"));
     assertTrue(root.getAsJsonArray("x-streamReferencePorts").toString().contains("splitStream_0"));
   }

@@ -1,10 +1,9 @@
 """Contracts for the integrated flow-assurance overview."""
 
-from pathlib import Path
 import re
 import unittest
+from pathlib import Path
 from urllib.parse import unquote
-
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/pvtsimulation/flow_assurance_overview.md"
@@ -32,7 +31,7 @@ def resolve_internal_target(source, destination):
     if not Path(target).suffix:
         candidates.extend(
             (
-                Path("{}.md".format(raw_target)),
+                Path(f"{raw_target}.md"),
                 raw_target / "README.md",
                 raw_target / "index.md",
             )
@@ -40,7 +39,7 @@ def resolve_internal_target(source, destination):
     for candidate in candidates:
         if candidate.is_file():
             return candidate.resolve(), fragment
-    raise AssertionError("Unresolved guide link: {}".format(destination))
+    raise AssertionError(f"Unresolved guide link: {destination}")
 
 
 class FlowAssuranceOverviewDocumentationContractTest(unittest.TestCase):
@@ -85,7 +84,7 @@ class FlowAssuranceOverviewDocumentationContractTest(unittest.TestCase):
             "import org.apache.logging.log4j.Logger;",
             "private static final Logger logger =",
             "LogManager.getLogger(FlowAssuranceScreen.class)",
-            'logger.info(',
+            "logger.info(",
         ):
             self.assertIn(token, self.guide)
 

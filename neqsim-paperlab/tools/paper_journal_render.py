@@ -12,12 +12,12 @@ Usage::
 The user keeps writing in Markdown; only the final tex/PDF is journal-
 specific.
 """
+
 from __future__ import annotations
 
 import shutil
 import subprocess
 from pathlib import Path
-
 
 PRESETS: dict[str, dict] = {
     "ieee": {
@@ -83,7 +83,9 @@ $endif$
 """
 
 
-def render_paper_journal(paper_dir, journal: str = "ieee", out: Path | None = None) -> Path:
+def render_paper_journal(
+    paper_dir, journal: str = "ieee", out: Path | None = None
+) -> Path:
     journal = journal.lower()
     if journal not in PRESETS:
         raise ValueError(f"Unknown journal '{journal}'. Choose: {sorted(PRESETS)}")

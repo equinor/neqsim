@@ -14,10 +14,10 @@ testable in plain Python.
 
 from __future__ import annotations
 
-from typing import Callable, Dict, Mapping
+from collections.abc import Callable, Mapping
 
 # Friendly model name -> fully qualified NeqSim system class.
-EOS_MODELS: Dict[str, str] = {
+EOS_MODELS: dict[str, str] = {
     "srk": "neqsim.thermo.system.SystemSrkEos",
     "pr": "neqsim.thermo.system.SystemPrEos",
     "peng-robinson": "neqsim.thermo.system.SystemPrEos",
@@ -30,7 +30,7 @@ EOS_MODELS: Dict[str, str] = {
 
 # A few ready-made compositions (mole fractions) for the most common teaching
 # cases.  Values are normalised automatically when the fluid is built.
-PRESET_FLUIDS: Dict[str, Dict[str, float]] = {
+PRESET_FLUIDS: dict[str, dict[str, float]] = {
     "natural_gas": {
         "nitrogen": 0.01,
         "CO2": 0.02,
@@ -168,7 +168,7 @@ def make_preset(
     )
 
 
-def list_presets() -> Dict[str, Dict[str, float]]:
+def list_presets() -> dict[str, dict[str, float]]:
     """Return a copy of the available preset fluid compositions.
 
     Returns

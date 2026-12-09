@@ -131,6 +131,8 @@ public class WellFlow extends TwoPortEquipment {
   static Logger logger = LogManager.getLogger(ThrottlingValve.class);
   SystemInterface thermoSystem;
   private double wellProductionIndex = 0;
+  /** Last physical interval charged to the well clock; algebraic passes may repeat its identifier. */
+  private UUID lastTransientInterval;
   double pressureOut = 1.0;
   String pressureUnit = "bara";
   boolean useWellProductionIndex = false;
@@ -187,6 +189,8 @@ public class WellFlow extends TwoPortEquipment {
   private InflowPerformance inflowPerformance = null;
   /** Stock-tank liquid rate for the liquid inflow model, Sm3/day. */
   private double liquidRateSm3PerDay = 0.0;
+  /** Produced-stream mass per stock-tank liquid volume, kg/Sm3, or NaN when not configured. */
+  private volatile double producedMassPerStockTankVolumeKgPerSm3 = Double.NaN;
   // Vogel parameters
   double vogelQmax = 0.0;
   double vogelRefPres = 0.0;
@@ -217,6 +221,9 @@ public class WellFlow extends TwoPortEquipment {
    */
   private void readObject(ObjectInputStream input) throws IOException, ClassNotFoundException {
     input.defaultReadObject();
+    if (!Double.isFinite(producedMassPerStockTankVolumeKgPerSm3) || producedMassPerStockTankVolumeKgPerSm3 <= 0.0) {
+      producedMassPerStockTankVolumeKgPerSm3 = Double.NaN;
+    }
     if (isMultiLayer && (layers == null || layers.isEmpty())) {
       throw new InvalidObjectException(
           "Layered WellFlow has no persisted zones. Rebuild from the original model inputs; "
@@ -478,6 +485,7 @@ public class WellFlow extends TwoPortEquipment {
     layers.add(layer);
     isMultiLayer = true;
     flowMode = FlowMode.INJECTION;
+    refreshWellCapacityConstraints();
   }
 
   /**
@@ -523,6 +531,7 @@ public class WellFlow extends TwoPortEquipment {
     liquidMassInjection = true;
     isMultiLayer = true;
     flowMode = FlowMode.INJECTION;
+    refreshWellCapacityConstraints();
   }
 
   /**
@@ -570,6 +579,7 @@ public class WellFlow extends TwoPortEquipment {
     liquidMassInjection = true;
     isMultiLayer = true;
     flowMode = FlowMode.INJECTION;
+    refreshWellCapacityConstraints();
   }
 
   /**
@@ -617,6 +627,7 @@ public class WellFlow extends TwoPortEquipment {
    */
   public void setFlowMode(FlowMode mode) {
     this.flowMode = mode;
+    refreshWellCapacityConstraints();
   }
 
   /**
@@ -891,6 +902,9 @@ public class WellFlow extends TwoPortEquipment {
         outStream.setPressure(inflowPerformance.bottomHolePressure(liquidRateSm3PerDay), "bara");
       } else {
         liquidRateSm3PerDay = inflowPerformance.rate(thermoSystem.getPressure("bara"));
+        if (hasProducedMassPerStockTankVolume()) {
+          outStream.setFlowRate(liquidRateSm3PerDay * producedMassPerStockTankVolumeKgPerSm3 / 86400.0, "kg/sec");
+        }
       }
       break;
     case PRODUCTION_INDEX:
@@ -1080,16 +1094,22 @@ public class WellFlow extends TwoPortEquipment {
     if (liquidMassInjection && !getCalculateSteadyState()) {
       throw new UnsupportedOperationException("Liquid mass injectivity supports steady/quasi-steady evaluation only");
     }
-    if (getCalculateSteadyState()) {
+    if (getCalculateSteadyState() || isMultiLayer || inflowModel != InflowPerformanceModel.PRODUCTION_INDEX
+        || useWellProductionIndex && !calcpressure || thermoSystem == null) {
+      // Re-evaluate the configured algebraic inflow relationship and rate/pressure specification.
       run(id);
-      increaseTime(dt);
-      return;
+    } else {
+      // Preserve the calibrated PI boundary: downstream equipment may supply the flowing pressure.
+      double flow = wellProductionIndex
+          * (Math.pow(getInletStream().getPressure("bara"), 2.0) - Math.pow(thermoSystem.getPressure("bara"), 2.0));
+      outStream.setFlowRate(flow, "MSm3/day");
+      outStream.run(id);
     }
-    double flow = wellProductionIndex
-        * (Math.pow(getInletStream().getPressure("bara"), 2.0) - Math.pow(thermoSystem.getPressure("bara"), 2.0));
-
-    outStream.setFlowRate(flow, "MSm3/day");
-    outStream.run();
+    if (dt > 0.0 && (id == null || !id.equals(lastTransientInterval))) {
+      increaseTime(dt);
+      lastTransientInterval = id;
+    }
+    setCalculationIdentifier(id);
   }
 
   /**
@@ -1201,13 +1221,14 @@ public class WellFlow extends TwoPortEquipment {
   }
 
   /**
-   * Enables the subsurface capacity constraints (drawdown and minimum BHP) for this well.
+   * Enables the applicable subsurface capacity constraints for this well.
    *
    * <p>
-   * The constraints are disabled by default so existing behaviour is unchanged. Call this method (typically together
-   * with {@link #setMaxDrawdown(double, String)} and/or {@link #setMinBottomHolePressure(double, String)}) to make the
-   * well a first-class participant in {@code findBottleneck()} and capacity-utilization analysis, mirroring the
-   * constraint support already available on separators, compressors, pipes and valves.
+   * The constraints are disabled by default so existing behaviour is unchanged. Production wells publish drawdown and
+   * minimum-BHP constraints. Injection wells publish one maximum-BHP constraint for every zone with a configured
+   * fracture pressure. Configure source, confidence, validity and any conservative operating override on the returned
+   * {@link #getCapacityConstraints()} entry after enabling the constraints. This makes the same live well physics a
+   * first-class participant in {@code findBottleneck()} and capacity-utilization analysis.
    * </p>
    *
    * @return this well for method chaining
@@ -1221,7 +1242,7 @@ public class WellFlow extends TwoPortEquipment {
   /**
    * Indicates whether the subsurface capacity constraints are enabled for this well.
    *
-   * @return true if the drawdown and minimum-BHP constraints participate in capacity analysis
+   * @return true if the applicable production or injection constraints participate in capacity analysis
    */
   public boolean isWellConstraintsEnabled() {
     return wellConstraintsEnabled;
@@ -1245,14 +1266,15 @@ public class WellFlow extends TwoPortEquipment {
   }
 
   /**
-   * Adds the drawdown and minimum-BHP capacity constraints using live stream suppliers.
+   * Adds production drawdown/minimum-BHP and injection fracture-BHP constraints using live suppliers.
    */
   private void addWellCapacityConstraints() {
     // Reservoir drawdown constraint (Pr - Pwf). Maximum-type: utilization = drawdown / maxDrawdown.
     addCapacityConstraint(new CapacityConstraint("well drawdown", "bar", ConstraintType.SOFT)
         .setDesignValue(maxDrawdownBar).setWarningThreshold(0.9).setDataSource("equipment")
         .setDescription("Reservoir drawdown Pr - Pwf (sand/coning deliverability limit)")
-        .setEnabled(wellConstraintsEnabled).setValueSupplier(new java.util.function.DoubleSupplier() {
+        .setEnabled(wellConstraintsEnabled && flowMode == FlowMode.PRODUCTION)
+        .setValueSupplier(new java.util.function.DoubleSupplier() {
           @Override
           public double getAsDouble() {
             return getDrawdown();
@@ -1263,13 +1285,29 @@ public class WellFlow extends TwoPortEquipment {
     addCapacityConstraint(new CapacityConstraint("min BHP", "bara", ConstraintType.SOFT)
         .setMinValue(minBottomHolePressureBara).setWarningThreshold(1.1).setDataSource("equipment")
         .setDescription("Minimum flowing bottom-hole pressure (liquid loading / bubble point limit)")
-        .setEnabled(wellConstraintsEnabled && minBottomHolePressureBara > 0.0)
+        .setEnabled(wellConstraintsEnabled && flowMode == FlowMode.PRODUCTION && minBottomHolePressureBara > 0.0)
         .setValueSupplier(new java.util.function.DoubleSupplier() {
           @Override
           public double getAsDouble() {
             return getBottomHolePressure();
           }
         }));
+
+    for (final ReservoirLayer layer : layers) {
+      if (!(layer.fracturePressure > 0.0)) {
+        continue;
+      }
+      addCapacityConstraint(new CapacityConstraint("fracture BHP/" + layer.name, "bara", ConstraintType.HARD)
+          .setDesignValue(layer.fracturePressure).setMaxValue(layer.fracturePressure).setWarningThreshold(0.9)
+          .setDataSource("equipment").setDescription("Maximum injection BHP before the configured zone fracture limit")
+          .setEnabled(wellConstraintsEnabled && flowMode == FlowMode.INJECTION)
+          .setValueSupplier(new java.util.function.DoubleSupplier() {
+            @Override
+            public double getAsDouble() {
+              return getBottomHolePressure();
+            }
+          }));
+    }
   }
 
   /**
@@ -1367,8 +1405,12 @@ public class WellFlow extends TwoPortEquipment {
    * The other inflow models on this class all work in squared pressures and MSm3/day, which suits a gas well and
    * misrepresents an oil well. This one takes the rate as a stock-tank liquid volume in Sm3/day and the drawdown in
    * bar. Supply the rate with {@link #setLiquidRate(double)}; the well then solves for the bottom-hole flowing
-   * pressure. The stream flow rate is not modified, because the inflow relationship determines the pressure and not the
-   * composition.
+   * pressure. In that pressure-from-rate mode the stream flow is not modified, because the inflow relationship
+   * determines pressure rather than composition. In reverse pressure-to-rate mode, configure
+   * {@link #setProducedMassPerStockTankVolume(double)} when a downstream mass-flow consumer such as
+   * {@code FieldWellNetworkCoupler} must receive the calculated liquid rate. The conversion is explicit because a
+   * stock-tank oil volume alone does not determine the mass of the complete produced wellstream; the factor must come
+   * from the applicable separator/PVT/recombination basis.
    * </p>
    *
    * @param inflowPerformance the liquid inflow relationship, must not be null
@@ -1394,6 +1436,15 @@ public class WellFlow extends TwoPortEquipment {
   }
 
   /**
+   * Check whether the active single-layer well calculation uses stock-tank liquid inflow.
+   *
+   * @return true when the selected calculation uses the liquid inflow relationship
+   */
+  public boolean usesLiquidInflowPerformance() {
+    return !isMultiLayer && inflowModel == InflowPerformanceModel.LIQUID_INFLOW;
+  }
+
+  /**
    * Set the stock-tank liquid rate used by the liquid inflow model.
    *
    * @param liquidRateSm3PerDay stock-tank liquid rate in Sm3/day, zero or greater
@@ -1414,6 +1465,44 @@ public class WellFlow extends TwoPortEquipment {
    */
   public double getLiquidRate() {
     return liquidRateSm3PerDay;
+  }
+
+  /**
+   * Set the complete produced-stream mass represented by one stock-tank liquid volume.
+   *
+   * <p>
+   * This factor maps the stock-tank rate returned by {@link InflowPerformance} to the mass-rate boundary required by a
+   * hydraulic network. It may include the mass of associated gas and water when that is how the supplied PVT/separator
+   * basis was defined. NeqSim deliberately does not infer the factor from the reservoir stream because doing so would
+   * silently invent a stock-tank separation path.
+   * </p>
+   *
+   * @param massPerStockTankVolumeKgPerSm3 produced-stream mass per stock-tank liquid volume in kg/Sm3
+   * @throws IllegalArgumentException when the factor is not positive and finite
+   */
+  public void setProducedMassPerStockTankVolume(double massPerStockTankVolumeKgPerSm3) {
+    if (!Double.isFinite(massPerStockTankVolumeKgPerSm3) || massPerStockTankVolumeKgPerSm3 <= 0.0) {
+      throw new IllegalArgumentException("Produced mass per stock-tank volume must be positive and finite");
+    }
+    this.producedMassPerStockTankVolumeKgPerSm3 = massPerStockTankVolumeKgPerSm3;
+  }
+
+  /**
+   * Get the explicit stock-tank-liquid to produced-stream mass conversion.
+   *
+   * @return produced-stream mass in kg/Sm3, or NaN when not configured
+   */
+  public double getProducedMassPerStockTankVolume() {
+    return producedMassPerStockTankVolumeKgPerSm3;
+  }
+
+  /**
+   * Check whether the liquid inflow rate has an explicit mass-flow basis.
+   *
+   * @return true when a positive finite conversion has been configured
+   */
+  public boolean hasProducedMassPerStockTankVolume() {
+    return Double.isFinite(producedMassPerStockTankVolumeKgPerSm3) && producedMassPerStockTankVolumeKgPerSm3 > 0.0;
   }
 
   /**

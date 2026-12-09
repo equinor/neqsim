@@ -1,8 +1,7 @@
 """Executable documentation contract for S8 reconciliation-checkpoint manifests."""
 
-from pathlib import Path
 import unittest
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = (

@@ -8,6 +8,7 @@ keywords: "thermodynamics, EOS, equation of state, SRK, Peng-Robinson, CPA, flas
 
 - [Component database and parameter provenance](./component_database_guide.md)
 - [Pure-water Henry database](./henry_water_database.md)
+- [Electrolyte CPA-MM: brine with gas, oil, MEG and hydrate](./electrolyte_cpa_mm.md)
 - [CO2–KCl interaction provenance](./co2_kcl_interaction_provenance.md)
 - [Structure-H experimental data and parameter qualification](./structure_h_parameter_qualification.md)
 - [Petroleum and refinery characterization](./characterization/README.md)

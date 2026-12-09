@@ -19,8 +19,9 @@ exposed over the [Model Context Protocol](../integration/mcp_getting_started.md)
 | Mineral scale | `scale.ScalePredictionCalculator` | Oddo–Tomson SI | NACE TM0374 |
 | Mineral scale (rigorous) | `scale.ElectrolyteScaleCalculator` | Davies activity-coeff SI for CaCO3, BaSO4, CaSO4, SrSO4 | NACE TM0374, NORSOK M-001 |
 | High-salinity scale | `flowassurance.PitzerScaleActivityModel` | Published binary Pitzer parameters + coupled solids | Pitzer (1973), USGS PHREEQC |
+| [Reactive mixed-brine scale](concentrated_brine_speciation.md) | `flowassurance.MultiMineralScaleEquilibrium` | Fixed-pH aqueous speciation and calcite, gypsum and anhydrite equilibrium using electrolyte CPA-MM or full Pitzer | USGS PHREEQC, measured water-pair benchmarks |
 | Chemical/scale RCA | `scale.ProductionChemicalScaleScenario` | Carbonate alkalinity + H2S capacity + before/after SI | Literature stoichiometry |
-| Pipeline deposition | `scale.ScaleDepositionAccumulator` | Per-segment SI × velocity × time | NACE SP0775 |
+| Pipeline deposition | `scale.ScaleDepositionAccumulator` | Calcite risk or material-balanced sulfate transport | NACE SP0775 |
 | Closed-loop deposition | `scale.ClosedLoopDepositionSolver` | Iterates effective diameter against deposition | NACE SP0775 |
 | CO2 corrosion | `corrosion.CorrosionCalculator` | NORSOK M-506 base | NORSOK M-506 |
 | CO2 corrosion (mechanistic) | `corrosion.MechanisticCorrosionModel` | NORSOK + Nesic Sherwood mass-transfer + Langmuir inhibitor | NORSOK M-506, NACE SP0775 |
@@ -28,6 +29,7 @@ exposed over the [Model Context Protocol](../integration/mcp_getting_started.md)
 | H2S scavenging | `scavenger.PackedBedScavengerReactor` | 1D plug-flow with capacity tracking | NACE TM0169 |
 | Acid gas chemistry | `acid.AcidGasCalculator` | Equilibrium-based H2S/CO2 partitioning | NACE MR0175 / ISO 15156 |
 | Hydrate / wax / asphaltene | `hydrate.*`, `wax.*`, `asphaltene.*` | NeqSim thermo + flash | API RP 87 |
+| [Flocculant response](flocculant_response.md) | `flocculation.FlocculantResponseModel` | Bridging flocculation, shear break-up and settling, fitted to bottle tests with held-out validation; no built-in product parameters | ASTM D2035 (jar test practice) |
 | Root cause | `rca.RootCauseAnalyser` | Bayesian update across threats | — |
 
 ## Coupled workflows

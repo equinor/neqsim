@@ -31,10 +31,10 @@ import subprocess
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Dict, List, Optional
 
 try:
     import requests
+
     _HAS_REQUESTS = True
 except ImportError:
     _HAS_REQUESTS = False
@@ -67,22 +67,28 @@ _DOMAIN_MAP = {
 # ── Journal suggestions by domain ────────────────────────────────────
 _JOURNAL_MAP = {
     "Thermodynamic Models": [
-        "fluid_phase_equilibria", "computers_chem_eng", "iecr",
+        "fluid_phase_equilibria",
+        "computers_chem_eng",
+        "iecr",
     ],
     "Distillation & Absorption": [
-        "chem_eng_sci", "computers_chem_eng",
+        "chem_eng_sci",
+        "computers_chem_eng",
     ],
     "Multiphase Pipeline Flow": [
-        "computers_chem_eng", "chem_eng_sci",
+        "computers_chem_eng",
+        "chem_eng_sci",
     ],
     "Compression & Expansion": [
         "computers_chem_eng",
     ],
     "Heat Transfer": [
-        "computers_chem_eng", "chem_eng_sci",
+        "computers_chem_eng",
+        "chem_eng_sci",
     ],
     "Separation": [
-        "chem_eng_sci", "computers_chem_eng",
+        "chem_eng_sci",
+        "computers_chem_eng",
     ],
     "Subsea Systems": [
         "computers_chem_eng",
@@ -94,7 +100,8 @@ _JOURNAL_MAP = {
         "fluid_phase_equilibria",
     ],
     "Chemical Reaction Equilibria": [
-        "computers_chem_eng", "aiche",
+        "computers_chem_eng",
+        "aiche",
     ],
     "Industry Standards": [
         "computers_chem_eng",
@@ -106,17 +113,41 @@ _JOURNAL_MAP = {
 
 # ── Paper-type heuristic keywords ────────────────────────────────────
 _METHOD_KEYWORDS = [
-    "solver", "algorithm", "convergence", "jacobian", "newton",
-    "numerical", "scheme", "discretization", "adaptive", "iteration",
-    "minimization", "optimization", "decomposition",
+    "solver",
+    "algorithm",
+    "convergence",
+    "jacobian",
+    "newton",
+    "numerical",
+    "scheme",
+    "discretization",
+    "adaptive",
+    "iteration",
+    "minimization",
+    "optimization",
+    "decomposition",
 ]
 _COMPARATIVE_KEYWORDS = [
-    "benchmark", "comparison", "evaluate", "versus", "accuracy",
-    "validation", "reference", "deviation",
+    "benchmark",
+    "comparison",
+    "evaluate",
+    "versus",
+    "accuracy",
+    "validation",
+    "reference",
+    "deviation",
 ]
 _APPLICATION_KEYWORDS = [
-    "design", "cost", "feasibility", "report", "pipeline", "well",
-    "subsea", "field", "production", "facility",
+    "design",
+    "cost",
+    "feasibility",
+    "report",
+    "pipeline",
+    "well",
+    "subsea",
+    "field",
+    "production",
+    "facility",
 ]
 
 
@@ -152,16 +183,22 @@ def _parse_git_log(repo_root, since_days=180):
     """
     since_date = (datetime.now() - timedelta(days=since_days)).strftime("%Y-%m-%d")
     cmd = [
-        "git", "log",
-        "--since", since_date,
+        "git",
+        "log",
+        "--since",
+        since_date,
         "--pretty=format:%H|%an|%aI|%s",
         "--numstat",
         "--diff-filter=AMR",
-        "--", "src/main/java/neqsim/",
+        "--",
+        "src/main/java/neqsim/",
     ]
     try:
         result = subprocess.run(
-            cmd, capture_output=True, text=True, cwd=str(repo_root),
+            cmd,
+            capture_output=True,
+            text=True,
+            cwd=str(repo_root),
             timeout=30,
         )
         if result.returncode != 0:
@@ -249,9 +286,9 @@ def _extract_class_summary(filepath):
     except OSError:
         return None, 0
 
-    class_match = re.search(r'public\s+(?:abstract\s+)?class\s+(\w+)', text)
+    class_match = re.search(r"public\s+(?:abstract\s+)?class\s+(\w+)", text)
     class_name = class_match.group(1) if class_match else Path(filepath).stem
-    method_count = len(re.findall(r'public\s+\w+[\s<]', text))
+    method_count = len(re.findall(r"public\s+\w+[\s<]", text))
     return class_name, method_count
 
 
@@ -260,6 +297,7 @@ def _search_literature(query, limit=5):
     if not _HAS_REQUESTS:
         return []
     import time as _time
+
     params = {
         "query": query[:200],
         "limit": limit,
@@ -278,8 +316,9 @@ def _search_literature(query, limit=5):
         return []
 
 
-def _compute_novelty_score(class_name, domain, line_count, has_test,
-                           recent_commits, literature_hits):
+def _compute_novelty_score(
+    class_name, domain, line_count, has_test, recent_commits, literature_hits
+):
     """Score an opportunity 0–100 based on multiple signals."""
     score = 0.0
 
@@ -313,8 +352,10 @@ def _compute_novelty_score(class_name, domain, line_count, has_test,
 
     # Domain bonus (some domains are inherently more publishable)
     high_impact_domains = {
-        "Chemical Reaction Equilibria", "Multiphase Pipeline Flow",
-        "Thermodynamic Models", "PVT & Reservoir Fluids",
+        "Chemical Reaction Equilibria",
+        "Multiphase Pipeline Flow",
+        "Thermodynamic Models",
+        "PVT & Reservoir Fluids",
     }
     if domain in high_impact_domains:
         score += 10
@@ -375,8 +416,7 @@ def _infer_code_improvement(cls_info, paper_type):
 # ── Main scanner ─────────────────────────────────────────────────────
 
 
-def scan_opportunities(repo_root, since_days=180, top_n=15,
-                       check_literature=False):
+def scan_opportunities(repo_root, since_days=180, top_n=15, check_literature=False):
     """Scan the NeqSim repo for scientific paper opportunities.
 
     Parameters
@@ -402,10 +442,15 @@ def scan_opportunities(repo_root, since_days=180, top_n=15,
     commits = _parse_git_log(repo_root, since_days=since_days)
 
     # Aggregate: file → commit count, total insertions, commit messages
-    file_stats = defaultdict(lambda: {
-        "commits": 0, "insertions": 0, "messages": [], "authors": set(),
-        "dates": [],
-    })
+    file_stats = defaultdict(
+        lambda: {
+            "commits": 0,
+            "insertions": 0,
+            "messages": [],
+            "authors": set(),
+            "dates": [],
+        }
+    )
     for commit in commits:
         for f in commit["files"]:
             file_stats[f]["commits"] += 1
@@ -429,10 +474,16 @@ def scan_opportunities(repo_root, since_days=180, top_n=15,
             continue
 
         line_count = _count_class_lines(filepath)
-        stats = file_stats.get(rel_path, {
-            "commits": 0, "insertions": 0, "messages": [], "authors": set(),
-            "dates": [],
-        })
+        stats = file_stats.get(
+            rel_path,
+            {
+                "commits": 0,
+                "insertions": 0,
+                "messages": [],
+                "authors": set(),
+                "dates": [],
+            },
+        )
 
         has_test = class_name in tested_classes
 
@@ -446,7 +497,9 @@ def scan_opportunities(repo_root, since_days=180, top_n=15,
             "recent_commits": stats["commits"],
             "recent_insertions": stats["insertions"],
             "commit_messages": stats["messages"][:5],
-            "authors": list(stats["authors"]) if isinstance(stats["authors"], set) else [],
+            "authors": (
+                list(stats["authors"]) if isinstance(stats["authors"], set) else []
+            ),
             "last_changed": max(stats["dates"]) if stats["dates"] else None,
         }
         domain_clusters[domain].append(info)
@@ -470,6 +523,7 @@ def scan_opportunities(repo_root, since_days=180, top_n=15,
     literature_cache = {}
     if check_literature and _HAS_REQUESTS:
         import time as _time
+
         # Pick top candidates by commit activity for literature check
         top_for_lit = sorted(
             candidates,
@@ -490,16 +544,23 @@ def scan_opportunities(repo_root, since_days=180, top_n=15,
             lit_hits = 3  # Assume moderate when not checked
 
         score = _compute_novelty_score(
-            cls["class_name"], cls["domain"], cls["line_count"],
-            cls["has_test"], cls["recent_commits"], lit_hits,
+            cls["class_name"],
+            cls["domain"],
+            cls["line_count"],
+            cls["has_test"],
+            cls["recent_commits"],
+            lit_hits,
         )
 
         paper_type = _classify_paper_type(
-            cls["class_name"], cls["commit_messages"],
+            cls["class_name"],
+            cls["commit_messages"],
         )
 
         effort = _estimate_effort(
-            cls["line_count"], cls["has_test"], cls["recent_commits"],
+            cls["line_count"],
+            cls["has_test"],
+            cls["recent_commits"],
         )
 
         journals = _JOURNAL_MAP.get(cls["domain"], ["computers_chem_eng"])
@@ -514,8 +575,12 @@ def scan_opportunities(repo_root, since_days=180, top_n=15,
             "domain": cls["domain"],
             "paper_type": paper_type,
             "score": round(score),
-            "readiness": "ready" if cls["has_test"] and cls["recent_commits"] >= 2 else (
-                "needs_validation" if not cls["has_test"] else "needs_development"
+            "readiness": (
+                "ready"
+                if cls["has_test"] and cls["recent_commits"] >= 2
+                else (
+                    "needs_validation" if not cls["has_test"] else "needs_development"
+                )
             ),
             "effort": effort,
             "effort_weeks": _effort_weeks(effort),
@@ -563,9 +628,7 @@ def scan_opportunities(repo_root, since_days=180, top_n=15,
             "by_domain": dict(domain_counts.most_common()),
             "by_paper_type": dict(type_counts.most_common()),
             "top_score": opportunities[0]["score"] if opportunities else 0,
-            "ready_count": sum(
-                1 for o in opportunities if o["readiness"] == "ready"
-            ),
+            "ready_count": sum(1 for o in opportunities if o["readiness"] == "ready"),
         },
         "opportunities": opportunities,
     }
@@ -576,7 +639,7 @@ def scan_opportunities(repo_root, since_days=180, top_n=15,
 def _generate_title(class_name, domain, paper_type):
     """Generate a working paper title from class metadata."""
     # Convert CamelCase to words
-    words = re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', class_name)
+    words = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", class_name)
 
     templates = {
         "method": f"A Novel {words} Approach for {domain}",
@@ -602,8 +665,10 @@ def print_scan_report(report, verbose=False):
     print(f"  Tested classes:   {meta['tested_classes']}")
     print(f"  Literature check: {'Yes' if meta['literature_checked'] else 'No'}")
     print()
-    print(f"  Found {summary['total_opportunities']} opportunities "
-          f"({summary['ready_count']} ready to write)")
+    print(
+        f"  Found {summary['total_opportunities']} opportunities "
+        f"({summary['ready_count']} ready to write)"
+    )
     print()
 
     if not opps:
@@ -637,7 +702,9 @@ def print_scan_report(report, verbose=False):
             ev = opp["evidence"]
             print(f"  Lines:    {ev['line_count']}, Methods: {ev['method_count']}")
             print(f"  Tested:   {'Yes' if ev['has_test'] else 'No'}")
-            print(f"  Commits:  {ev['recent_commits']} (+{ev['recent_insertions']} lines)")
+            print(
+                f"  Commits:  {ev['recent_commits']} (+{ev['recent_insertions']} lines)"
+            )
             if opp.get("neqsim_improvement"):
                 print(f"  NeqSim:   {'; '.join(opp['neqsim_improvement'][:3])}")
             if opp.get("commit_highlights"):
@@ -671,10 +738,14 @@ def generate_markdown_report(report):
     lines.append(f"**Classes scanned:** {meta['total_classes_scanned']}  ")
     lines.append(f"**With recent changes:** {meta['classes_with_recent_changes']}  ")
     lines.append(f"**Test coverage:** {meta['tested_classes']} tested classes  ")
-    lines.append(f"**Literature check:** {'Yes' if meta['literature_checked'] else 'No'}")
+    lines.append(
+        f"**Literature check:** {'Yes' if meta['literature_checked'] else 'No'}"
+    )
     lines.append("")
-    lines.append(f"> Found **{summary['total_opportunities']}** paper opportunities "
-                 f"({summary['ready_count']} ready to write).")
+    lines.append(
+        f"> Found **{summary['total_opportunities']}** paper opportunities "
+        f"({summary['ready_count']} ready to write)."
+    )
     lines.append("")
 
     if not opps:
@@ -708,13 +779,19 @@ def generate_markdown_report(report):
         lines.append(f"- **Novelty score:** {opp['score']}/100")
         lines.append(f"- **Readiness:** {opp['readiness']}")
         lines.append(f"- **Effort:** {opp['effort']} (~{opp['effort_weeks']} weeks)")
-        lines.append(f"- **Suggested journals:** {', '.join(opp['suggested_journals'])}")
+        lines.append(
+            f"- **Suggested journals:** {', '.join(opp['suggested_journals'])}"
+        )
         ev = opp["evidence"]
-        lines.append(f"- **Size:** {ev['line_count']} lines, "
-                     f"{ev['method_count']} public methods")
+        lines.append(
+            f"- **Size:** {ev['line_count']} lines, "
+            f"{ev['method_count']} public methods"
+        )
         lines.append(f"- **Tested:** {'Yes' if ev['has_test'] else 'No'}")
-        lines.append(f"- **Recent commits:** {ev['recent_commits']} "
-                     f"(+{ev['recent_insertions']} lines)")
+        lines.append(
+            f"- **Recent commits:** {ev['recent_commits']} "
+            f"(+{ev['recent_insertions']} lines)"
+        )
 
         if opp.get("neqsim_improvement"):
             lines.append("")

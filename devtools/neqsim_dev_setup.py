@@ -13,15 +13,20 @@ Usage in any notebook::
 Re-running the init cell after editing Java code will compile, restart
 the kernel, and load fresh classes automatically.
 """
-import jpype
-from pathlib import Path
-import subprocess
+
+import hashlib
 import os
+import subprocess
 import sys
 import types
+import zipfile
+from pathlib import Path
+
+import jpype
 
 try:
     import quiet_subprocess
+
     quiet_subprocess.install()
 except ImportError:
     pass
@@ -89,6 +94,7 @@ def _find_packaged_jars():
             return sorted(p.glob("*.jar"))
     try:
         import importlib.util
+
         spec = importlib.util.find_spec("neqsim")
     except (ImportError, ValueError):
         spec = None
@@ -102,6 +108,231 @@ def _find_packaged_jars():
 
 def _is_source_checkout(root):
     return root is not None and (Path(root) / "pom.xml").exists()
+
+
+# Representative class used to find where the running JVM loaded NeqSim from.
+PROBE_CLASS = "neqsim.thermo.system.SystemSrkEos"
+_PROBE_ENTRY = PROBE_CLASS.replace(".", "/") + ".class"
+# JPype supports one JVM per Python process. Only its starter can witness the JAR at startup.
+_startup_jar = None
+
+
+class NeqSimSourceMismatchError(RuntimeError):
+    """The running JVM cannot be verified against the requested NeqSim source."""
+
+
+def _same_path(first, second):
+    try:
+        return Path(first).samefile(second)
+    except FileNotFoundError:
+        return False
+
+
+def loaded_neqsim_source(probe_class=PROBE_CLASS):
+    """Return the code source (JAR file or class directory) the running JVM loaded NeqSim from.
+
+    Classes added through JPype's dynamic class loader (as the pip ``neqsim``
+    wheel does) have no code-source location; the ``.class`` resource URL is
+    then used instead.
+
+    :param probe_class: fully qualified NeqSim class to inspect.
+    :returns: resolved :class:`pathlib.Path` of the code source, or None when it
+        cannot be determined.
+    """
+    try:
+        java_class = jpype.JClass(probe_class).class_
+    except TypeError as exc:
+        raise NeqSimSourceMismatchError(
+            f"The running JVM cannot load {probe_class}. Check the NeqSim classpath, "
+            "then restart Python and call neqsim_init() before starting another JVM."
+        ) from exc
+    paths = jpype.JClass("java.nio.file.Paths")
+    domain = java_class.getProtectionDomain()
+    source = domain.getCodeSource() if domain is not None else None
+    location = source.getLocation() if source is not None else None
+    if location is not None and location.getProtocol() == "file":
+        return Path(str(paths.get(location.toURI()))).resolve()
+
+    entry = probe_class.replace(".", "/") + ".class"
+    resource = java_class.getResource("/" + entry)
+    if resource is None:
+        return None
+    if resource.getProtocol() == "jar":
+        jar = resource.openConnection().getJarFileURL()
+        if jar.getProtocol() == "file":
+            return Path(str(paths.get(jar.toURI()))).resolve()
+    if resource.getProtocol() == "file":
+        url = str(resource.toString())
+        if url.endswith("/" + entry):
+            root = jpype.JClass("java.net.URI")(url[: -len(entry)])
+            return Path(str(paths.get(root))).resolve()
+    return None
+
+
+def source_sha256(path):
+    """Return the SHA-256 of a JAR code source, or None for a class directory."""
+    path = Path(path)
+    if not path.is_file():
+        return None
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _requested_neqsim_jar(entries):
+    """Return the single classpath JAR that provides NeqSim classes.
+
+    Several NeqSim JARs on one classpath make the executed version depend on
+    classpath order, so that is rejected instead of silently picking one.
+    """
+    providers = []
+    for entry in entries:
+        path = Path(entry)
+        if path.suffix.lower() != ".jar" or not path.is_file():
+            continue
+        if any(_same_path(path, provider) for provider in providers):
+            continue
+        try:
+            with zipfile.ZipFile(path) as archive:
+                archive.getinfo(_PROBE_ENTRY)
+        except (KeyError, zipfile.BadZipFile):
+            continue
+        providers.append(path.resolve())
+    if len(providers) > 1:
+        raise NeqSimSourceMismatchError(
+            "more than one NeqSim JAR on the classpath; the executed version would depend "
+            "on classpath order. Keep exactly one:\n  "
+            + "\n  ".join(str(p) for p in providers)
+        )
+    if not providers:
+        raise NeqSimSourceMismatchError(
+            "none of the requested JARs contains NeqSim classes (%s):\n  %s"
+            % (PROBE_CLASS, "\n  ".join(str(e) for e in entries))
+        )
+    return providers[0]
+
+
+def verify_loaded_source(requested, probe_class=PROBE_CLASS):
+    """Fail fast when the running JVM loaded NeqSim from another location than requested.
+
+    :param requested: JAR file or class directory the caller asked to run.
+    :param probe_class: fully qualified NeqSim class to inspect.
+    :returns: the loaded code source (equal to ``requested``).
+    :raises NeqSimSourceMismatchError: when the two locations differ.
+    """
+    loaded = loaded_neqsim_source(probe_class)
+    if loaded is None:
+        raise NeqSimSourceMismatchError(
+            f"Cannot determine the source of {probe_class} (requested: {requested}). "
+            "The class loader must expose a local code source or a file or JAR resource URL."
+        )
+    if not _same_path(loaded, requested):
+        raise NeqSimSourceMismatchError(
+            f"the running JVM loaded {probe_class} from a different location than requested; "
+            "results could not be attributed to the requested version.\n"
+            f"  requested: {Path(requested).resolve()}\n"
+            f"  loaded:    {loaded}\n"
+            "A JVM cannot unload classes: restart Python (or the notebook kernel) and "
+            "start NeqSim through neqsim_init() before any `import neqsim`."
+        )
+    return loaded
+
+
+def _attach_source(ns, requested, reused=False):
+    """Verify the loaded NeqSim code source and record it on ``ns`` for run provenance.
+
+    When an already running JVM is reused, also fail if the loaded code source
+    was rebuilt after the JVM started, because the JVM still executes the old classes.
+    A JAR this module started is checked by its startup digest; class directories and
+    JARs started by another library are checked by modification time.
+    """
+    loaded = verify_loaded_source(requested)
+    ns.REQUESTED_SOURCE = Path(requested).resolve()
+    ns.LOADED_SOURCE = loaded
+    ns.LOADED_SHA256 = None
+    if _startup_jar is not None:
+        jar, digest = _startup_jar
+        if not _same_path(jar, loaded) or source_sha256(loaded) != digest:
+            raise NeqSimSourceMismatchError(
+                f"The NeqSim JAR at {loaded} changed since JVM startup. "
+                "Restart Python to use the current JAR."
+            )
+        ns.LOADED_SHA256 = digest
+    elif reused:
+        verify_classes_unchanged(loaded)
+    return ns
+
+
+class NeqSimStaleClassesError(RuntimeError):
+    """The loaded NeqSim code source changed on disk after the running JVM started."""
+
+
+def _long_path(path):
+    # Generated NeqSim class names exceed MAX_PATH on Windows without the extended prefix.
+    text = str(Path(path).resolve())
+    if os.name == "nt" and not text.startswith("\\\\?\\"):
+        text = "\\\\?\\UNC\\" + text[2:] if text.startswith("\\\\") else "\\\\?\\" + text
+    return text
+
+
+def _short_path(text):
+    if text.startswith("\\\\?\\UNC\\"):
+        return "\\\\" + text[8:]
+    if text.startswith("\\\\?\\"):
+        return text[4:]
+    return text
+
+
+def _class_entries(top):
+    with os.scandir(top) as entries:
+        for entry in entries:
+            if entry.is_dir(follow_symlinks=False):
+                yield from _class_entries(entry.path)
+            elif entry.name.endswith(".class"):
+                yield entry
+
+
+def changed_since_jvm_start(source):
+    """Return the first artifact of ``source`` modified after the running JVM started, or None.
+
+    :param source: loaded JAR file or class directory.
+    :returns: :class:`pathlib.Path` of a changed artifact, or None when nothing changed.
+    """
+    started = (
+        jpype.JClass("java.lang.management.ManagementFactory")
+        .getRuntimeMXBean()
+        .getStartTime()
+        / 1000.0
+    )
+    location = _long_path(source)
+    if os.path.isdir(location):
+        for entry in _class_entries(location):
+            if entry.stat().st_mtime > started + 0.001:
+                return Path(_short_path(entry.path))
+        return None
+    if os.path.isfile(location) and os.stat(location).st_mtime > started + 0.001:
+        return Path(source)
+    return None
+
+
+def verify_classes_unchanged(source):
+    """Fail fast when the loaded NeqSim code source was rebuilt under the running JVM.
+
+    :param source: loaded JAR file or class directory.
+    :raises NeqSimStaleClassesError: when an artifact is newer than the JVM.
+    """
+    changed = changed_since_jvm_start(source)
+    if changed is not None:
+        raise NeqSimStaleClassesError(
+            "NeqSim was rebuilt after this JVM started; the JVM still runs the old "
+            "classes, so results would not match the code on disk.\n"
+            f"  loaded source: {Path(source)}\n"
+            f"  changed:       {changed}\n"
+            "Restart Python (or the notebook kernel), or call "
+            "neqsim_init(recompile=True) in a notebook."
+        )
 
 
 def find_task_dir(start=None):
@@ -223,8 +454,13 @@ def _build_dependency_classpath(root):
     return [entry for entry in text.split(os.pathsep) if entry]
 
 
-def neqsim_init(project_root=None, extra_classpath=None, recompile=False, verbose=True,
-                convert_strings=True):
+def neqsim_init(
+    project_root=None,
+    extra_classpath=None,
+    recompile=False,
+    verbose=True,
+    convert_strings=True,
+):
     """
     Start the JVM with the NeqSim project classpath.
 
@@ -256,10 +492,18 @@ def neqsim_init(project_root=None, extra_classpath=None, recompile=False, verbos
     Returns
     -------
     ns : namespace object
-        Object with PROJECT_ROOT and JClass shortcut.
+        PROJECT_ROOT, JClass, REQUESTED_SOURCE and LOADED_SOURCE, plus LOADED_SHA256
+        for a JAR verified against this module's startup digest (otherwise None).
         Pass to ``neqsim_classes(ns)`` to add class imports.
+
+    Raises
+    ------
+    NeqSimSourceMismatchError
+        If the requested source is ambiguous, unavailable to the JVM, differs from
+        the loaded source, or its JAR no longer matches the startup digest.
     """
-    root = Path(project_root) if project_root else _PROJECT_ROOT
+    # Absolute: Maven is launched with cwd=root, so a relative root would be resolved twice.
+    root = Path(project_root).resolve() if project_root else _PROJECT_ROOT
 
     # The pip wheel checks this before auto-starting its own JVM on import.
     os.environ["NEQSIM_JVM_AUTOSTART"] = "0"
@@ -274,8 +518,10 @@ def neqsim_init(project_root=None, extra_classpath=None, recompile=False, verbos
                 "`pip install neqsim` (or set NEQSIM_JAR) to run against the released JAR."
             )
         if recompile:
-            raise RuntimeError("recompile=True needs a source checkout (pom.xml); running from "
-                               "a packaged JAR instead.")
+            raise RuntimeError(
+                "recompile=True needs a source checkout (pom.xml); running from "
+                "a packaged JAR instead."
+            )
         return _init_from_jars(jars, extra_classpath, verbose, convert_strings)
 
     if verbose:
@@ -287,20 +533,24 @@ def neqsim_init(project_root=None, extra_classpath=None, recompile=False, verbos
     if jpype.isJVMStarted():
         if recompile:
             # Must restart to reload freshly compiled classes
-            print("JVM already running — compiling before kernel restart... ",
-                  end="", flush=True)
+            print(
+                "JVM already running — compiling before kernel restart... ",
+                end="",
+                flush=True,
+            )
             _run_compile(root)
             import IPython
+
             IPython.Application.instance().kernel.do_shutdown(restart=True)
             return None  # won't reach here (kernel restarts)
         else:
-            # Reuse current JVM — no restart needed
+            # Reuse current JVM — no restart needed, but only if it runs this checkout.
             if verbose:
                 print("JVM already running — reusing existing JVM")
             ns = types.SimpleNamespace()
             ns.PROJECT_ROOT = root
             ns.JClass = jpype.JClass
-            return ns
+            return _attach_source(ns, root / "target" / "classes", reused=True)
 
     classes_dir = root / "target" / "classes"
     resources_dir = root / "src" / "main" / "resources"
@@ -313,7 +563,8 @@ def neqsim_init(project_root=None, extra_classpath=None, recompile=False, verbos
     # Exclude original-*, -sources, -javadoc JARs.
     all_jars = sorted(root.glob("target/neqsim-*.jar"))
     shaded_jars = [
-        j for j in all_jars
+        j
+        for j in all_jars
         if not j.name.startswith("original-")
         and "-sources" not in j.name
         and "-javadoc" not in j.name
@@ -344,6 +595,7 @@ def neqsim_init(project_root=None, extra_classpath=None, recompile=False, verbos
     ns = types.SimpleNamespace()
     ns.PROJECT_ROOT = root
     ns.JClass = jpype.JClass
+    _attach_source(ns, classes_dir)
 
     if verbose:
         print("Ready — call neqsim_classes(ns) to import classes")
@@ -355,8 +607,11 @@ def _jvm_args():
     """JVM flags that depend on the installed Java version."""
     args = []
     import re
+
     try:
-        ver = subprocess.check_output(["java", "-version"], stderr=subprocess.STDOUT, text=True)
+        ver = subprocess.check_output(
+            ["java", "-version"], stderr=subprocess.STDOUT, text=True
+        )
         m = re.search(r'"(\d+)', ver)
         # Java 22+ warns on JPype's native access unless enabled explicitly.
         if m and int(m.group(1)) >= 22:
@@ -389,33 +644,48 @@ def _ensure_jvm_available(verbose=True):
             "No Java runtime found. NeqSim needs a JDK (21+ recommended).\n"
             "  - If Java is installed, run: python devtools/java_locator.py\n"
             "  - Otherwise unpack a Temurin JDK into your user profile (no admin "
-            "required) and set JAVA_HOME to it.")
+            "required) and set JAVA_HOME to it."
+        )
     if verbose and not os.environ.get("_NEQSIM_JAVA_HOME_REPORTED"):
-        print("Java home: {h}".format(h=java_home))
+        print(f"Java home: {java_home}")
         os.environ["_NEQSIM_JAVA_HOME_REPORTED"] = "1"
     return java_home
 
 
 def _init_from_jars(jars, extra_classpath, verbose, convert_strings):
     """Start the JVM on packaged NeqSim JAR(s); same ``ns`` contract as a checkout."""
+    global _startup_jar
     classpath = [str(j) for j in jars] + list(extra_classpath or [])
+    requested = _requested_neqsim_jar(classpath)
     if verbose:
-        print("NeqSim source checkout not found - running from packaged JAR (plugin mode).")
+        print(
+            "NeqSim source checkout not found - running from packaged JAR (plugin mode)."
+        )
         print("Classpath:")
         for i, cp in enumerate(classpath, 1):
             print(f"  {i}. {cp}")
-    if jpype.isJVMStarted():
+    reused = jpype.isJVMStarted()
+    if reused:
         if verbose:
             print("JVM already running — reusing existing JVM")
     else:
         _ensure_jvm_available(verbose)
-        jpype.startJVM(*_jvm_args(), classpath=classpath, convertStrings=convert_strings)
+        digest = source_sha256(requested)
+        if digest is None:
+            raise NeqSimSourceMismatchError(
+                f"Requested NeqSim JAR disappeared: {requested}"
+            )
+        jpype.startJVM(
+            *_jvm_args(), classpath=classpath, convertStrings=convert_strings
+        )
+        _startup_jar = (requested, digest)
         if verbose:
             print(f"\nJVM started: {jpype.getDefaultJVMPath()}")
     ns = types.SimpleNamespace()
     ns.PROJECT_ROOT = None
     ns.JAR_MODE = True
     ns.JClass = jpype.JClass
+    _attach_source(ns, requested, reused=reused)
     if verbose:
         print("Ready — call neqsim_classes(ns) to import classes")
     return ns
@@ -468,15 +738,11 @@ def neqsim_classes(ns):
     ns.Compressor = JClass("neqsim.process.equipment.compressor.Compressor")
     ns.Cooler = JClass("neqsim.process.equipment.heatexchanger.Cooler")
     ns.Heater = JClass("neqsim.process.equipment.heatexchanger.Heater")
-    ns.HeatExchanger = JClass(
-        "neqsim.process.equipment.heatexchanger.HeatExchanger"
-    )
+    ns.HeatExchanger = JClass("neqsim.process.equipment.heatexchanger.HeatExchanger")
     ns.Mixer = JClass("neqsim.process.equipment.mixer.Mixer")
     ns.Splitter = JClass("neqsim.process.equipment.splitter.Splitter")
-    ns.ThrottlingValve = JClass(
-        "neqsim.process.equipment.valve.ThrottlingValve")
-    ns.AdiabaticPipe = JClass(
-        "neqsim.process.equipment.pipeline.AdiabaticPipe")
+    ns.ThrottlingValve = JClass("neqsim.process.equipment.valve.ThrottlingValve")
+    ns.AdiabaticPipe = JClass("neqsim.process.equipment.pipeline.AdiabaticPipe")
     ns.PipeBeggsAndBrills = JClass(
         "neqsim.process.equipment.pipeline.PipeBeggsAndBrills"
     )
@@ -501,9 +767,7 @@ def neqsim_classes(ns):
     )
     ns.Pump = JClass("neqsim.process.equipment.pump.Pump")
     ns.Manifold = JClass("neqsim.process.equipment.manifold.Manifold")
-    ns.StreamSaturatorUtil = JClass(
-        "neqsim.process.equipment.util.StreamSaturatorUtil"
-    )
+    ns.StreamSaturatorUtil = JClass("neqsim.process.equipment.util.StreamSaturatorUtil")
     ns.Recycle = JClass("neqsim.process.equipment.util.Recycle")
     ns.Adjuster = JClass("neqsim.process.equipment.util.Adjuster")
     ns.SetPoint = JClass("neqsim.process.equipment.util.SetPoint")
@@ -512,33 +776,23 @@ def neqsim_classes(ns):
     ns.DistillationColumn = JClass(
         "neqsim.process.equipment.distillation.DistillationColumn"
     )
-    ns.SimpleAbsorber = JClass(
-        "neqsim.process.equipment.absorber.SimpleAbsorber"
-    )
-    ns.ComponentSplitter = JClass(
-        "neqsim.process.equipment.splitter.ComponentSplitter"
-    )
+    ns.SimpleAbsorber = JClass("neqsim.process.equipment.absorber.SimpleAbsorber")
+    ns.ComponentSplitter = JClass("neqsim.process.equipment.splitter.ComponentSplitter")
     ns.GibbsReactor = JClass("neqsim.process.equipment.reactor.GibbsReactor")
-    ns.PlugFlowReactor = JClass(
-        "neqsim.process.equipment.reactor.PlugFlowReactor"
-    )
+    ns.PlugFlowReactor = JClass("neqsim.process.equipment.reactor.PlugFlowReactor")
     ns.StirredTankReactor = JClass(
         "neqsim.process.equipment.reactor.StirredTankReactor"
     )
 
     # Bioprocessing / bioenergy
-    ns.AnaerobicDigester = JClass(
-        "neqsim.process.equipment.reactor.AnaerobicDigester"
-    )
+    ns.AnaerobicDigester = JClass("neqsim.process.equipment.reactor.AnaerobicDigester")
     ns.FermentationReactor = JClass(
         "neqsim.process.equipment.reactor.FermentationReactor"
     )
     ns.BiomassCharacterization = JClass(
         "neqsim.thermo.characterization.BiomassCharacterization"
     )
-    ns.BiogasUpgrader = JClass(
-        "neqsim.process.equipment.splitter.BiogasUpgrader"
-    )
+    ns.BiogasUpgrader = JClass("neqsim.process.equipment.splitter.BiogasUpgrader")
     ns.SustainabilityMetrics = JClass(
         "neqsim.process.util.fielddevelopment.SustainabilityMetrics"
     )
@@ -554,9 +808,11 @@ def neqsim_classes(ns):
 
     ns.MISSING_CLASSES = _missing
     if _missing:
-        print(f"NeqSim classes imported; {len(_missing)} not in this NeqSim build "
-              f"(e.g. {_missing[0].rsplit('.', 1)[-1]}) - use a newer JAR or a source checkout "
-              "if you need them; see ns.MISSING_CLASSES")
+        print(
+            f"NeqSim classes imported; {len(_missing)} not in this NeqSim build "
+            f"(e.g. {_missing[0].rsplit('.', 1)[-1]}) - use a newer JAR or a source checkout "
+            "if you need them; see ns.MISSING_CLASSES"
+        )
     else:
         print("All NeqSim classes imported OK")
     return ns
@@ -578,4 +834,5 @@ def neqsim_compile(project_root=None, restart_kernel=True):
     if restart_kernel:
         print("Restarting kernel to pick up changes...")
         import IPython
+
         IPython.Application.instance().kernel.do_shutdown(restart=True)

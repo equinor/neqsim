@@ -46,11 +46,15 @@ Where:
 
 ## 2. Alternative Solution Approaches
 
-| Approach | Description | Pros | Cons | Recommended? |
-|----------|-------------|------|------|--------------|
-| A | | | | |
-| B | | | | |
-| C | | | | |
+For multi-fidelity studies, number the questions in the brief. For each, choose the least expensive model that resolves the requested observable. A steady profile can locate a phase boundary. Predicting when liquid arrives also requires a qualified transient model.
+
+| Question / observable | Candidate model and limitation | Estimated run cost | Acceptance check | Selected model or fallback |
+|---|---|---|---|---|
+| | | | | |
+
+Before a costly run, check one base case against the supplied basis. For a pipeline, reconcile standard and actual flow, pressure basis, diameter and implied velocity. Trace the EOS, composition and heavy-end representation to the fluid construction code. Record a target as a comparison unless the brief explicitly requests calibration.
+
+Time a representative operation. Estimate total runtime from cases, steps, cells and operations per cell when applicable. Record the time-step or convergence constraint, a time budget and the condition for switching to the fallback.
 
 ### Justification for Chosen Approach
 
@@ -101,6 +105,10 @@ Where:
 | Risk | Type | Likelihood | Mitigation / Fallback |
 |------|------|------------|----------------------|
 | | Numerical / Physical / Data | High/Med/Low | |
+
+### Observed failures during execution
+
+For a failed study path, append the symptom, diagnostic evidence (log or result path), likely cause, and the next discriminating check. At the third failure with the same signature, revisit the formulation, remaining cost and affected questions before another run. Continue independent calculations that still answer the brief.
 
 ## 6. Engineering Insight Questions
 

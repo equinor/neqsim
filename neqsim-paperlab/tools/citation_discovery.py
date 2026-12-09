@@ -16,14 +16,14 @@ Usage::
         print(f"  {s['title']} ({s['year']}) — cited {s['citation_count']} times")
 """
 
-import re
 import json
+import re
 import time
 from pathlib import Path
-from typing import Dict, List, Optional
 
 try:
     import requests
+
     _HAS_REQUESTS = True
 except ImportError:
     _HAS_REQUESTS = False
@@ -64,19 +64,19 @@ def _extract_search_terms(paper_dir):
 
         # Extract abstract
         abstract_match = re.search(
-            r'## Abstract\s*\n(.*?)(?=\n## |\n---)',
-            text, re.DOTALL | re.IGNORECASE)
+            r"## Abstract\s*\n(.*?)(?=\n## |\n---)", text, re.DOTALL | re.IGNORECASE
+        )
         if abstract_match:
             abstract = abstract_match.group(1).strip()
             # Remove TODO placeholders
-            abstract = re.sub(r'TODO.*', '', abstract).strip()
+            abstract = re.sub(r"TODO.*", "", abstract).strip()
             if len(abstract) > 50:
                 queries.append(abstract[:300])
 
         # Extract keywords
         kw_match = re.search(
-            r'## Keywords\s*\n(.*?)(?=\n## |\n---)',
-            text, re.DOTALL | re.IGNORECASE)
+            r"## Keywords\s*\n(.*?)(?=\n## |\n---)", text, re.DOTALL | re.IGNORECASE
+        )
         if kw_match:
             kw_text = kw_match.group(1).strip()
             if "TODO" not in kw_text and len(kw_text) > 5:
@@ -91,7 +91,7 @@ def _get_existing_refs(paper_dir):
     existing = set()
     if bib_file.exists():
         bib_text = bib_file.read_text(encoding="utf-8")
-        for match in re.finditer(r'title\s*=\s*\{(.+?)\}', bib_text, re.DOTALL):
+        for match in re.finditer(r"title\s*=\s*\{(.+?)\}", bib_text, re.DOTALL):
             title = match.group(1).replace("{", "").replace("}", "").strip().lower()
             existing.add(title)
     return existing
@@ -146,7 +146,8 @@ def _search_crossref(query, limit=10):
 
     try:
         resp = requests.get(
-            _CROSSREF_SEARCH_URL, params=params, headers=headers, timeout=15)
+            _CROSSREF_SEARCH_URL, params=params, headers=headers, timeout=15
+        )
         if resp.status_code != 200:
             return []
 
@@ -158,8 +159,7 @@ def _search_crossref(query, limit=10):
             title = title_parts[0] if title_parts else ""
             authors_raw = item.get("author", [])
             if len(authors_raw) > 2:
-                author_str = (
-                    f"{authors_raw[0].get('family', '?')}, {authors_raw[0].get('given', '')} et al.")
+                author_str = f"{authors_raw[0].get('family', '?')}, {authors_raw[0].get('given', '')} et al."
             elif len(authors_raw) == 2:
                 a1 = f"{authors_raw[0].get('family', '?')}, {authors_raw[0].get('given', '')}"
                 a2 = f"{authors_raw[1].get('family', '?')}, {authors_raw[1].get('given', '')}"
@@ -172,15 +172,17 @@ def _search_crossref(query, limit=10):
             pub_date = item.get("published-print", {}).get("date-parts", [[None]])
             year = pub_date[0][0] if pub_date and pub_date[0] else None
 
-            results.append({
-                "title": title,
-                "authors": author_str,
-                "year": year,
-                "citation_count": item.get("is-referenced-by-count", 0),
-                "doi": item.get("DOI", ""),
-                "url": item.get("URL", ""),
-                "relevance_source": "crossref",
-            })
+            results.append(
+                {
+                    "title": title,
+                    "authors": author_str,
+                    "year": year,
+                    "citation_count": item.get("is-referenced-by-count", 0),
+                    "doi": item.get("DOI", ""),
+                    "url": item.get("URL", ""),
+                    "relevance_source": "crossref",
+                }
+            )
         return results
     except (requests.RequestException, json.JSONDecodeError, KeyError):
         return []
@@ -262,7 +264,9 @@ def suggest_citations(paper_dir, max_suggestions=15, min_citations=None):
         if len(authors) > 2:
             author_str = f"{authors[0].get('name', '?')} et al."
         elif len(authors) == 2:
-            author_str = f"{authors[0].get('name', '?')} and {authors[1].get('name', '?')}"
+            author_str = (
+                f"{authors[0].get('name', '?')} and {authors[1].get('name', '?')}"
+            )
         elif authors:
             author_str = authors[0].get("name", "?")
         else:
@@ -272,15 +276,17 @@ def suggest_citations(paper_dir, max_suggestions=15, min_citations=None):
         ext_ids = paper.get("externalIds", {}) or {}
         doi = ext_ids.get("DOI", "")
 
-        suggestions.append({
-            "title": title,
-            "authors": author_str,
-            "year": year,
-            "citation_count": citation_count,
-            "doi": doi,
-            "url": paper.get("url", ""),
-            "relevance_source": "semantic_scholar",
-        })
+        suggestions.append(
+            {
+                "title": title,
+                "authors": author_str,
+                "year": year,
+                "citation_count": citation_count,
+                "doi": doi,
+                "url": paper.get("url", ""),
+                "relevance_source": "semantic_scholar",
+            }
+        )
         seen_titles.add(title.lower())
 
     # Merge Crossref results (deduplicate against S2 and existing refs)
@@ -344,8 +350,10 @@ def print_suggestions(report):
     print(f"  Queries: {len(report.get('queries_used', []))}")
     print(f"  Candidates found: {report.get('total_candidates', 0)}")
     print(f"  Already in refs.bib: {report.get('existing_refs', 0)}")
-    print(f"  Suggestions (≥{report.get('filtered_by_citations', _MIN_CITATIONS)} citations): "
-          f"{len(suggestions)}")
+    print(
+        f"  Suggestions (≥{report.get('filtered_by_citations', _MIN_CITATIONS)} citations): "
+        f"{len(suggestions)}"
+    )
     print()
 
     if not suggestions:
@@ -353,9 +361,11 @@ def print_suggestions(report):
         return
 
     for i, s in enumerate(suggestions, 1):
-        doi_str = f"  DOI: {s['doi']}" if s.get('doi') else ""
+        doi_str = f"  DOI: {s['doi']}" if s.get("doi") else ""
         print(f"  {i:2d}. {s['title']}")
-        print(f"      {s['authors']} ({s['year']}) — {s['citation_count']:,} citations{doi_str}")
+        print(
+            f"      {s['authors']} ({s['year']}) — {s['citation_count']:,} citations{doi_str}"
+        )
         print()
 
     # Print BibTeX block

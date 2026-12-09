@@ -19,7 +19,6 @@ import os
 import subprocess
 import sys
 
-
 # Mapping of import name -> pip requirement spec. The import name is what we
 # probe with importlib; the spec is what we hand to pip when it is missing.
 _RENDER_DEPS = [
@@ -58,15 +57,15 @@ def _pip_install(specs):
         True if pip exited successfully, else False.
     """
     cmd = [sys.executable, "-m", "pip", "install", "--quiet"] + list(specs)
-    print("[paperlab] Installing rendering dependencies: {}".format(
-        ", ".join(specs)))
+    print("[paperlab] Installing rendering dependencies: {}".format(", ".join(specs)))
     try:
         subprocess.check_call(cmd)
         return True
     except Exception as exc:  # pragma: no cover - network/permission failures
-        print("[paperlab] Automatic install failed: {}".format(exc))
-        print("[paperlab] Install manually with: pip install {}".format(
-            " ".join(specs)))
+        print(f"[paperlab] Automatic install failed: {exc}")
+        print(
+            "[paperlab] Install manually with: pip install {}".format(" ".join(specs))
+        )
         return False
 
 
@@ -93,10 +92,15 @@ def ensure_render_deps(deps=None):
     missing_specs = [spec for _name, spec in missing]
 
     if not _auto_install_enabled():
-        print("[paperlab] Missing rendering dependencies: {}".format(
-            ", ".join(missing_specs)))
-        print("[paperlab] Auto-install disabled (PAPERLAB_AUTO_INSTALL=0). "
-              "Install with: pip install {}".format(" ".join(missing_specs)))
+        print(
+            "[paperlab] Missing rendering dependencies: {}".format(
+                ", ".join(missing_specs)
+            )
+        )
+        print(
+            "[paperlab] Auto-install disabled (PAPERLAB_AUTO_INSTALL=0). "
+            "Install with: pip install {}".format(" ".join(missing_specs))
+        )
         return False
 
     if not _pip_install(missing_specs):
@@ -107,7 +111,6 @@ def ensure_render_deps(deps=None):
     importlib.invalidate_caches()
     still_missing = [name for name, _spec in missing if not _is_installed(name)]
     if still_missing:
-        print("[paperlab] Still unable to import: {}".format(
-            ", ".join(still_missing)))
+        print("[paperlab] Still unable to import: {}".format(", ".join(still_missing)))
         return False
     return True

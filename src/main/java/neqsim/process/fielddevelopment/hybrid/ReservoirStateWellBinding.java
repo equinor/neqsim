@@ -20,10 +20,15 @@ import neqsim.thermo.system.SystemInterface;
  * @version 1.0
  */
 public final class ReservoirStateWellBinding {
+  /** Simulator-derived reservoir state. */
   private final ReservoirStateModel state;
+  /** Existing production well to update. */
   private final WellSystem well;
+  /** Optional adapter for updating the wellstream composition. */
   private final MolarFeedAdapter feedAdapter;
+  /** Most recently applied reservoir pressure in bara. */
   private double lastAppliedPressureBara = Double.NaN;
+  /** Most recently applied productivity index in Sm3/day/bar. */
   private double lastAppliedProductivityIndex = Double.NaN;
 
   /**

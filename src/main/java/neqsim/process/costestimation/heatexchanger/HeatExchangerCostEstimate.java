@@ -31,6 +31,9 @@ public class HeatExchangerCostEstimate extends UnitCostEstimateBaseClass {
   /** Heat exchanger type. */
   private String exchangerType = "shell-tube";
 
+  /** True when the exchanger type was set explicitly; otherwise the type selected by the design is costed. */
+  private boolean exchangerTypeSet = false;
+
   /** Number of shell passes. */
   private int shellPasses = 1;
 
@@ -57,6 +60,7 @@ public class HeatExchangerCostEstimate extends UnitCostEstimateBaseClass {
    */
   public void setExchangerType(String type) {
     this.exchangerType = type;
+    this.exchangerTypeSet = true;
   }
 
   /**
@@ -100,13 +104,30 @@ public class HeatExchangerCostEstimate extends UnitCostEstimateBaseClass {
       return mechanicalEquipment.getWeightTotal() * 8.0; // Fallback
     }
 
-    // Calculate cost based on type
+    // Calculate cost based on type: the explicit type, else the type selected by the mechanical design
+    String type = exchangerType;
+    if (!exchangerTypeSet && hxMecDesign.getSelectedType() != null) {
+      switch (hxMecDesign.getSelectedType()) {
+      case PLATE_AND_FRAME:
+        type = "plate";
+        break;
+      case AIR_COOLER:
+        type = "air-cooler";
+        break;
+      case DOUBLE_PIPE:
+        type = "double-pipe";
+        break;
+      default:
+        type = "shell-tube";
+        break;
+      }
+    }
     double baseCost;
-    if ("plate".equalsIgnoreCase(exchangerType)) {
+    if ("plate".equalsIgnoreCase(type)) {
       baseCost = getCostCalculator().calcPlateHeatExchangerCost(area);
-    } else if ("air-cooler".equalsIgnoreCase(exchangerType) || "aircooler".equalsIgnoreCase(exchangerType)) {
+    } else if ("air-cooler".equalsIgnoreCase(type) || "aircooler".equalsIgnoreCase(type)) {
       baseCost = getCostCalculator().calcAirCoolerCost(area);
-    } else if ("double-pipe".equalsIgnoreCase(exchangerType)) {
+    } else if ("double-pipe".equalsIgnoreCase(type)) {
       // Double pipe is typically cheaper than shell-tube
       baseCost = getCostCalculator().calcShellTubeHeatExchangerCost(area) * 0.6;
     } else {

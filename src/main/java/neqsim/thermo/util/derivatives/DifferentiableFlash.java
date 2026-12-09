@@ -120,6 +120,69 @@ public class DifferentiableFlash implements Serializable {
    */
   private FlashGradients flashGradients(SystemInterface work) {
     int nc = work.getNumberOfComponents();
+    double[] k = new double[nc];
+    DMatrixRMaj solution = phaseSplitDerivatives(work, k, true);
+    double beta = work.getPhase(vaporIndex(work)).getBeta();
+    String[] names = new String[nc];
+    double[] kt = new double[nc];
+    double[] kp = new double[nc];
+    double[][] kz = new double[nc][nc];
+    double[] bz = new double[nc];
+    for (int i = 0; i < nc; i++) {
+      names[i] = work.getComponent(i).getComponentName();
+      kt[i] = k[i] * solution.get(i, 0);
+      kp[i] = k[i] * solution.get(i, 1);
+      bz[i] = solution.get(nc, i + 2);
+      for (int j = 0; j < nc; j++) {
+        kz[i][j] = k[i] * solution.get(i, j + 2);
+        requireFinite(kz[i][j]);
+      }
+      requireFinite(kt[i]);
+      requireFinite(kp[i]);
+    }
+    return new FlashGradients(k, beta, kt, kp, kz, solution.get(nc, 0), solution.get(nc, 1), bz, names);
+  }
+
+  /**
+   * Differentiate each component's vapor moles at fixed feed inventory. Only temperature and pressure columns are
+   * needed, so an inactive feed component has exactly zero transfer on both columns.
+   *
+   * @return component rows with mol/K and mol/bar columns, or null for an unsupported or singular equilibrium
+   */
+  public double[][] computeVaporMoleTemperaturePressureDerivatives() {
+    try {
+      SystemInterface work = snapshot();
+      work.init(3);
+      int nc = work.getNumberOfComponents();
+      double[] k = new double[nc];
+      DMatrixRMaj slopes = phaseSplitDerivatives(work, k, false);
+      double beta = work.getPhase(vaporIndex(work)).getBeta();
+      double[][] transfer = new double[nc][2];
+      for (int i = 0; i < nc; i++) {
+        // n_i(vapor) = n z_i beta K_i / (1 + beta (K_i - 1)); the linear solve returns d(log K_i).
+        double denom = 1.0 + beta * (k[i] - 1.0);
+        double factor = work.getTotalNumberOfMoles() * work.getComponent(i).getz() * k[i] / (denom * denom);
+        for (int column = 0; column < 2; column++) {
+          transfer[i][column] = factor * (slopes.get(nc, column) + beta * (1.0 - beta) * slopes.get(i, column));
+          requireFinite(transfer[i][column]);
+        }
+      }
+      return transfer;
+    } catch (RuntimeException ex) {
+      return null;
+    }
+  }
+
+  /**
+   * Solve the log-K and vapor-fraction linearization for temperature, pressure and optional feed perturbations.
+   *
+   * @param work initialized equilibrium snapshot
+   * @param k output equilibrium ratios in original component order
+   * @param includeFeed include normalized feed columns when composition gradients are requested
+   * @return log-K and beta sensitivities with T and P first
+   */
+  private DMatrixRMaj phaseSplitDerivatives(SystemInterface work, double[] k, boolean includeFeed) {
+    int nc = work.getNumberOfComponents();
     if (work.getNumberOfPhases() != 2) {
       throw new IllegalArgumentException("Flash gradients require exactly two vapor-liquid phases");
     }
@@ -137,19 +200,22 @@ public class DifferentiableFlash implements Serializable {
     double nl = work.getPhase(liquid).getNumberOfMolesInPhase();
     double nv = work.getPhase(vapor).getNumberOfMolesInPhase();
     double[] z = work.getMolarComposition();
-    double[] k = new double[nc];
     double[] denom = new double[nc];
-    String[] names = new String[nc];
     double rr = 0.0;
     for (int i = 0; i < nc; i++) {
       double x = work.getPhase(liquid).getComponent(i).getx();
       double y = work.getPhase(vapor).getComponent(i).getx();
+      if (!includeFeed && z[i] == 0.0 && x == 0.0 && y == 0.0) {
+        // At fixed inventory an absent component transfers no moles. Its log K is immaterial.
+        k[i] = 1.0;
+        denom[i] = 1.0;
+        continue;
+      }
       if (!(x > 0.0 && y > 0.0 && z[i] > 0.0)) {
         throw new IllegalArgumentException("Two-phase sensitivities require positive active component fractions");
       }
       k[i] = y / x;
       denom[i] = 1.0 + beta * (k[i] - 1.0);
-      names[i] = work.getComponent(i).getComponentName();
       double residual = Math.log(k[i]) - jl.getLnPhi(i) + jv.getLnPhi(i);
       if (!Double.isFinite(residual) || Math.abs(residual) > 1.0e-7) {
         throw new IllegalArgumentException("Flash gradients require converged interphase fugacities");
@@ -157,51 +223,48 @@ public class DifferentiableFlash implements Serializable {
       rr += z[i] * (k[i] - 1.0) / denom[i];
     }
     DMatrixRMaj a = new DMatrixRMaj(nc + 1, nc + 1);
-    DMatrixRMaj rhs = new DMatrixRMaj(nc + 1, nc + 2);
+    DMatrixRMaj rhs = new DMatrixRMaj(nc + 1, includeFeed ? nc + 2 : 2);
+    double[] feed = includeFeed ? new double[nc] : null;
     for (int i = 0; i < nc; i++) {
+      if (z[i] == 0.0) {
+        a.set(i, i, 1.0);
+        continue;
+      }
       double betaColumn = 0.0;
-      double[] feed = new double[nc];
       double meanFeed = 0.0;
       for (int j = 0; j < nc; j++) {
+        if (z[j] == 0.0) {
+          continue;
+        }
         double dxdk = -z[j] * beta * k[j] / (denom[j] * denom[j]);
         double dydk = k[j] * (z[j] / denom[j] + dxdk);
         a.set(i, j, (i == j ? 1.0 : 0.0) - nl * jl.getDlnPhidn(i, j) * dxdk + nv * jv.getDlnPhidn(i, j) * dydk);
         double dxdb = -z[j] * (k[j] - 1.0) / (denom[j] * denom[j]);
         betaColumn += -nl * jl.getDlnPhidn(i, j) * dxdb + nv * jv.getDlnPhidn(i, j) * k[j] * dxdb;
-        feed[j] = (-nl * jl.getDlnPhidn(i, j) + nv * jv.getDlnPhidn(i, j) * k[j]) / denom[j];
-        meanFeed += z[j] * feed[j];
+        if (includeFeed) {
+          feed[j] = (-nl * jl.getDlnPhidn(i, j) + nv * jv.getDlnPhidn(i, j) * k[j]) / denom[j];
+          meanFeed += z[j] * feed[j];
+        }
       }
       a.set(i, nc, betaColumn);
       rhs.set(i, 0, jl.getDlnPhidT(i) - jv.getDlnPhidT(i));
       rhs.set(i, 1, jl.getDlnPhidP(i) - jv.getDlnPhidP(i));
-      for (int j = 0; j < nc; j++) {
-        rhs.set(i, j + 2, meanFeed - feed[j]);
+      if (includeFeed) {
+        for (int j = 0; j < nc; j++) {
+          rhs.set(i, j + 2, meanFeed - feed[j]);
+        }
       }
     }
     double rrBeta = 0.0;
     for (int j = 0; j < nc; j++) {
       a.set(nc, j, z[j] * k[j] / (denom[j] * denom[j]));
       rrBeta -= z[j] * Math.pow((k[j] - 1.0) / denom[j], 2.0);
-      rhs.set(nc, j + 2, rr - (k[j] - 1.0) / denom[j]);
+      if (includeFeed) {
+        rhs.set(nc, j + 2, rr - (k[j] - 1.0) / denom[j]);
+      }
     }
     a.set(nc, nc, rrBeta);
-    DMatrixRMaj solution = solve(a, rhs);
-    double[] kt = new double[nc];
-    double[] kp = new double[nc];
-    double[][] kz = new double[nc][nc];
-    double[] bz = new double[nc];
-    for (int i = 0; i < nc; i++) {
-      kt[i] = k[i] * solution.get(i, 0);
-      kp[i] = k[i] * solution.get(i, 1);
-      bz[i] = solution.get(nc, i + 2);
-      for (int j = 0; j < nc; j++) {
-        kz[i][j] = k[i] * solution.get(i, j + 2);
-        requireFinite(kz[i][j]);
-      }
-      requireFinite(kt[i]);
-      requireFinite(kp[i]);
-    }
-    return new FlashGradients(k, beta, kt, kp, kz, solution.get(nc, 0), solution.get(nc, 1), bz, names);
+    return solve(a, rhs);
   }
 
   /**

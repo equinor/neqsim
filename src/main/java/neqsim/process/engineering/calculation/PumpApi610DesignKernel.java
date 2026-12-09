@@ -10,14 +10,24 @@ import neqsim.process.mechanicaldesign.pump.PumpApi610DesignCalculator;
 /** Pure engineering-workflow adapter for the legacy API 610 screening calculator. */
 public final class PumpApi610DesignKernel
     implements EquipmentDesignKernel<PumpApi610DesignKernel.Input, PumpApi610DesignAssessment> {
+  /** Serialization version. */
   private static final long serialVersionUID = 1000L;
+  /** Edition implemented by this screening kernel. */
   private static final String IMPLEMENTED_EDITION = "13th Ed";
+
+  /** Creates an API 610 pump screening kernel. */
+  public PumpApi610DesignKernel() {
+  }
 
   /** Immutable, defensively copied kernel input. */
   public static final class Input implements Serializable {
+    /** Serialization version. */
     private static final long serialVersionUID = 1000L;
+    /** Selected standard edition. */
     private final StandardEdition edition;
+    /** Equipment class name used for applicability. */
     private final String equipmentType;
+    /** Copied calculator configuration. */
     private final PumpApi610DesignCalculator configuration;
 
     /**
@@ -42,17 +52,29 @@ public final class PumpApi610DesignKernel
       this.configuration = configuration.copyConfiguration();
     }
 
-    /** @return explicit API 610 edition */
+    /**
+     * Gets the standard edition.
+     *
+     * @return explicit API 610 edition
+     */
     public StandardEdition getEdition() {
       return edition;
     }
 
-    /** @return simple equipment class name */
+    /**
+     * Gets the equipment type.
+     *
+     * @return simple equipment class name
+     */
     public String getEquipmentType() {
       return equipmentType;
     }
 
-    /** @return independent copy of the legacy calculator configuration */
+    /**
+     * Gets an independent calculator configuration.
+     *
+     * @return independent copy of the legacy calculator configuration
+     */
     public PumpApi610DesignCalculator getConfiguration() {
       return configuration.copyConfiguration();
     }

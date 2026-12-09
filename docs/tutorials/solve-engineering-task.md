@@ -34,7 +34,8 @@ The workflow combines them:
 | Interprets risks in engineering language | Enforces mass and energy balances |
 | Gracefully handles incomplete information | Manages edge conditions without hallucination |
 
-The LLM writes the code. NeqSim runs the physics. You get validated results.
+The LLM structures and interprets the work. NeqSim executes deterministic engineering models.
+You still validate the selected model, inputs, numerical behavior, and results against the task criteria.
 
 ---
 
@@ -67,9 +68,11 @@ mvnw.cmd install        # Windows
 # Install the task-solving CLI and its report/notebook dependencies
 ./install.ps1                         # Windows (macOS/Linux: ./install.sh)
 
-# Optional: put solved tasks outside the clone (default: <repo>/task_solve)
-neqsim --set-task-root "D:/Engineering Tasks"   # or: cwd, to follow the terminal folder
+# Optional: choose a shared task/document base (default: <user-home>/neqsim-agentic-ai)
+neqsim --set-base-folder "PATH"                 # creates tasks/ and docs/
+neqsim --show-base-folder
 neqsim --show-task-root
+neqsim --show-document-root
 
 # Optional: build every Word report from your organisation's template
 neqsim --set-report-template "C:/Users/you/Documents/company report template.docx"
@@ -128,10 +131,12 @@ creation so you can add input files before notebooks are created:
 neqsim new-task "compressor seal condensation study" --type G --scale comprehensive --intake-pause always
 ```
 
-The folder is created under the task root — the saved default from
-`neqsim --set-task-root`, or `<repo>/task_solve` if none is set. `neqsim --show-task-root`
-prints the folder in use, and `--task-root "PATH"` overrides it for a single task.
-The `@solve-task` agent resolves the same setting, so both paths land in one place.
+The folder is created under the task root — by default
+`<user-home>/neqsim-agentic-ai/tasks`, or the saved base's `tasks/` child. The default is
+derived and not saved; `neqsim --set-base-folder "PATH"` saves an explicit
+selection and creates `tasks/` and `docs/`. `neqsim --show-task-root` prints the
+folder in use, and `--task-root "PATH"` overrides it for a single task. The
+`@solve-task` agent resolves the same setting, so both paths land in one place.
 The Word report the task later generates follows `neqsim --set-report-template`
 the same way.
 
@@ -152,7 +157,7 @@ task_solve/
     ├── step2_analysis/
     │   └── notes.md                       # Validation log
     └── step3_report/
-        └── generate_report.py             # Produces Word + HTML reports
+        └── generate_report.py             # Launcher for the canonical report generator
 ```
 
 Document input is possible at this point. Add PDFs, Word files, Excel stream
@@ -177,7 +182,7 @@ missing, failed, or timed-out planned notebook jobs.
 | **F** — Design | Mechanical/structural design | Pipeline wall thickness, vessel sizing |
 | **G** — Workflow | Multi-discipline study | Field development, design basis |
 
-> **Tip:** The script auto-creates `task_solve/` on first run. Run
+> **Tip:** The script creates a dated task folder under the resolved task root. Run
 > `neqsim new-task --list` to see existing tasks.
 
 ---
@@ -285,23 +290,14 @@ Create a notebook in `step2_analysis/`. Every notebook starts with this
 setup cell:
 
 ```python
-# Dual-boot: works with local dev build OR pip-installed neqsim
-import importlib, subprocess, sys
+# Load the classes from the NeqSim source checkout used for this task.
+# Change this path to the repository clone that you built during setup.
+from pathlib import Path
+from neqsim_dev_setup import neqsim_classes, neqsim_init
 
-try:
-    from neqsim_dev_setup import neqsim_init, neqsim_classes
-    ns = neqsim_init(recompile=False)
-    ns = neqsim_classes(ns)
-    NEQSIM_MODE = "devtools"
-    print("NeqSim loaded via devtools (local dev mode)")
-except ImportError:
-    try:
-        import neqsim
-    except ImportError:
-        subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "neqsim"])
-    from neqsim import jneqsim
-    NEQSIM_MODE = "pip"
-    print("NeqSim loaded via pip package")
+project_root = Path.home() / "src" / "neqsim"
+ns = neqsim_init(project_root=project_root, recompile=False)
+ns = neqsim_classes(ns)
 ```
 
 #### Build the Simulation
@@ -309,10 +305,8 @@ except ImportError:
 Import NeqSim classes and build your simulation:
 
 ```python
-from neqsim import jneqsim
-
-# Create fluid
-fluid = jneqsim.thermo.system.SystemSrkEos(273.15 + 15.0, 100.0)
+# Create a fluid with classes loaded by the setup cell.
+fluid = ns.SystemSrkEos(273.15 + 15.0, 100.0)
 fluid.addComponent("methane", 0.85)
 fluid.addComponent("ethane", 0.07)
 fluid.addComponent("propane", 0.03)
@@ -321,7 +315,7 @@ fluid.setMixingRule("classic")
 fluid.setMultiPhaseCheck(True)
 
 # Run flash
-ops = jneqsim.thermodynamicoperations.ThermodynamicOperations(fluid)
+ops = ns.ThermodynamicOperations(fluid)
 ops.TPflash()
 fluid.init(3)
 
@@ -333,17 +327,13 @@ print(f"Phases: {fluid.getNumberOfPhases()}")
 For process simulations:
 
 ```python
-ProcessSystem = jneqsim.process.processmodel.ProcessSystem
-Stream = jneqsim.process.equipment.stream.Stream
-Separator = jneqsim.process.equipment.separator.Separator
-
-# Build flowsheet
-process = ProcessSystem()
-feed = Stream("feed", fluid)
+# Build the flowsheet with the same checkout-backed namespace.
+process = ns.ProcessSystem()
+feed = ns.Stream("feed", fluid)
 feed.setFlowRate(50000.0, "kg/hr")
 process.add(feed)
 
-sep = Separator("HP Sep", feed)
+sep = ns.Separator("HP Sep", feed)
 process.add(sep)
 
 process.run()
@@ -525,12 +515,12 @@ gh pr create --title "Add hydrate formation analysis" --body "From task-solving 
 ## Further Reading
 
 - [Introduction to Agentic Engineering](../integration/ai_agentic_programming_intro) — What agentic programming is and how NeqSim uses it
-- [Agents and Skills Reference](../integration/ai_agents_reference) — Complete catalog of all 16 agents and 14 skills
+- [Agents and Skills Reference](../integration/ai_agents_reference) — Current catalog of available agents and skills
 - [Agentic Workflow Examples](../integration/ai_workflow_examples) — Step-by-step walkthroughs from simple to complex
 - [Code Patterns](../development/CODE_PATTERNS) — Copy-paste code starters for common tasks
 - Local task log (`docs/development/TASK_LOG.md`; ignored by Git) — Search past solved tasks before starting
 
-> **Safety:** Never commit `task_solve/` contents directly — copy the
+> **Safety:** Never commit generated task-folder contents directly — copy the
 > reusable files to their proper locations first.
 
 ---
@@ -578,10 +568,9 @@ generator.
 ### Fluid Creation
 
 ```python
-from neqsim import jneqsim
-
+# Continue with the checkout-backed namespace from the setup cell.
 # Natural gas (temperature in Kelvin, pressure in bara)
-fluid = jneqsim.thermo.system.SystemSrkEos(273.15 + 25.0, 60.0)
+fluid = ns.SystemSrkEos(273.15 + 25.0, 60.0)
 fluid.addComponent("methane", 0.85)
 fluid.addComponent("ethane", 0.10)
 fluid.addComponent("propane", 0.05)
@@ -591,21 +580,16 @@ fluid.setMixingRule("classic")       # NEVER skip this
 ### Process Simulation
 
 ```python
-ProcessSystem = jneqsim.process.processmodel.ProcessSystem
-Stream = jneqsim.process.equipment.stream.Stream
-Separator = jneqsim.process.equipment.separator.Separator
-Compressor = jneqsim.process.equipment.compressor.Compressor
+process = ns.ProcessSystem()
 
-process = ProcessSystem()
-
-feed = Stream("feed", fluid)
+feed = ns.Stream("feed", fluid)
 feed.setFlowRate(100000.0, "kg/hr")
 process.add(feed)
 
-sep = Separator("HP Sep", feed)
+sep = ns.Separator("HP Sep", feed)
 process.add(sep)
 
-comp = Compressor("Comp", sep.getGasOutStream())
+comp = ns.Compressor("Comp", sep.getGasOutStream())
 comp.setOutletPressure(120.0, "bara")
 process.add(comp)
 
@@ -615,7 +599,7 @@ process.run()
 ### Flash Calculation
 
 ```python
-ops = jneqsim.thermodynamicoperations.ThermodynamicOperations(fluid)
+ops = ns.ThermodynamicOperations(fluid)
 ops.TPflash()         # Temperature-Pressure flash
 fluid.init(3)         # Initialize all properties
 
@@ -668,7 +652,7 @@ heater.getDuty()                     # Watts
 | `ModuleNotFoundError: neqsim` | Not installed | Run `.\install.ps1` (or `uv sync --project devtools`) |
 | JVM won't start | Java not found | Install JDK 17+ and set `JAVA_HOME` |
 | Flash doesn't converge | Wrong EOS or bad composition | Check mole fractions sum to 1.0, try different EOS |
-| Report generator fails | Missing python-docx | Run `pip install python-docx matplotlib` |
+| Report generator fails | Toolkit dependency or configuration problem | Run `neqsim doctor --verbose`; if a report dependency is missing, rerun the repository installer |
 | Word file permission error | File open in Word | Close the .docx file and rerun |
 | Numbers look wrong | Temperature in Kelvin | NeqSim uses Kelvin internally — subtract 273.15 for °C |
 | `RuntimeError: JVM cannot be restarted` | JVM already stopped | Restart the Jupyter kernel |
@@ -686,4 +670,4 @@ heater.getDuty()                     # Watts
 | Python quickstart | [Python Quickstart](../quickstart/python-quickstart) | Minimal Python setup |
 | TEG tutorial | [TEG Dehydration](teg_dehydration_tutorial) | Complete process simulation walkthrough |
 | GOSP tutorial | [Gas-Oil Separation Plant](gosp_tutorial) | Multi-stage separation example |
-| Reference manual | [REFERENCE_MANUAL_INDEX.md](../REFERENCE_MANUAL_INDEX) | 360+ documentation pages indexed |
+| Reference manual | [REFERENCE_MANUAL_INDEX.md](../REFERENCE_MANUAL_INDEX) | Curated documentation pages and capability routes |

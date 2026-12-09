@@ -34,7 +34,6 @@ Requires the ``chemicals`` package (MIT) for the reference lookup.
 
 import argparse
 import csv
-import io
 import os
 import re
 import sys
@@ -99,11 +98,28 @@ NAME_ALIASES = {
 }
 
 ATOMIC_MASS = {
-    "C": 12.011, "H": 1.008, "N": 14.007, "O": 15.999, "S": 32.06,
-    "He": 4.0026, "Ne": 20.180, "Ar": 39.948, "Kr": 83.798, "Xe": 131.29,
-    "F": 18.998, "Cl": 35.45, "Br": 79.904, "I": 126.90,
-    "Na": 22.990, "K": 39.098, "Mg": 24.305, "Ca": 40.078,
-    "Ba": 137.33, "Sr": 87.62, "Li": 6.94, "Fe": 55.845,
+    "C": 12.011,
+    "H": 1.008,
+    "N": 14.007,
+    "O": 15.999,
+    "S": 32.06,
+    "He": 4.0026,
+    "Ne": 20.180,
+    "Ar": 39.948,
+    "Kr": 83.798,
+    "Xe": 131.29,
+    "F": 18.998,
+    "Cl": 35.45,
+    "Br": 79.904,
+    "I": 126.90,
+    "Na": 22.990,
+    "K": 39.098,
+    "Mg": 24.305,
+    "Ca": 40.078,
+    "Ba": 137.33,
+    "Sr": 87.62,
+    "Li": 6.94,
+    "Fe": 55.845,
 }
 
 FORMULA_TOKEN = re.compile(r"([A-Z][a-z]?)(\d*)")
@@ -203,10 +219,17 @@ def repair(rows, search_chemical):
         existing = (row.get("FORMULA") or "").strip()
         existing_mass = formula_mass(existing)
         wrong = existing_mass is None or (
-            molar_mass and abs(existing_mass - molar_mass) / molar_mass > FORMULA_MASS_TOLERANCE)
+            molar_mass
+            and abs(existing_mass - molar_mass) / molar_mass > FORMULA_MASS_TOLERANCE
+        )
         reference_mass = formula_mass(hit.formula or "")
-        good = reference_mass is not None and molar_mass and (
-            abs(reference_mass - molar_mass) / molar_mass <= FORMULA_MASS_TOLERANCE)
+        good = (
+            reference_mass is not None
+            and molar_mass
+            and (
+                abs(reference_mass - molar_mass) / molar_mass <= FORMULA_MASS_TOLERANCE
+            )
+        )
         if wrong and good and existing != hit.formula:
             changes.append("FORMULA %s -> %s" % (existing or "(blank)", hit.formula))
             row["FORMULA"] = hit.formula
@@ -241,7 +264,7 @@ def main(argv=None):
         return 2
 
     path = os.path.abspath(args.database)
-    with io.open(path, encoding="utf-8-sig", newline="") as handle:
+    with open(path, encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle)
         fieldnames = reader.fieldnames
         rows = list(reader)
@@ -264,7 +287,7 @@ def main(argv=None):
         print("\nreport only; pass --apply to write %s" % path)
         return 0
 
-    with io.open(path, "w", encoding="utf-8", newline="") as handle:
+    with open(path, "w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=fieldnames, lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)

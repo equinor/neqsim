@@ -10,6 +10,11 @@ updates:
     open-pull-requests-limit: 5
     allow:
       - dependency-type: "direct"
+    # The Java 8 Central publishing profile uses the 3.9.16-qualified wrapper.
+    # Review 3.10.2 in a release-bundle qualification before accepting it again.
+    ignore:
+      - dependency-name: "org.apache.maven:apache-maven"
+        versions: ["3.10.2"]
     reviewers:
       - "equinor/security-team"
     # Labels help routing and automation

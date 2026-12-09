@@ -48,8 +48,11 @@ def install():
     original = subprocess.Popen.__init__
 
     def quiet_init(self, *args, **kwargs):
-        if len(args) <= _CREATIONFLAGS_POSITION and not kwargs.get("creationflags") \
-                and kwargs.get("startupinfo") is None:
+        if (
+            len(args) <= _CREATIONFLAGS_POSITION
+            and not kwargs.get("creationflags")
+            and kwargs.get("startupinfo") is None
+        ):
             kwargs["creationflags"] = CREATE_NO_WINDOW
         original(self, *args, **kwargs)
 

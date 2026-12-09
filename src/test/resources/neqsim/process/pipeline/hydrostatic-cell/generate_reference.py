@@ -13,7 +13,6 @@ import numpy as np
 from scipy.integrate import quad
 from scipy.optimize import brentq
 
-
 ROOT = Path(__file__).resolve().parent
 LENGTH = 5000.0
 DIAMETER = 1.0148
@@ -28,8 +27,8 @@ def terrain(position):
     fraction = np.asarray(position) / LENGTH
     elevation = (
         -300.0
-        - 55.0 * np.sin(math.pi * fraction)**2
-        - 12.0 * np.sin(3.0 * math.pi * fraction)**2
+        - 55.0 * np.sin(math.pi * fraction) ** 2
+        - 12.0 * np.sin(3.0 * math.pi * fraction) ** 2
     )
     return np.where(fraction <= 0.75, elevation, -333.5)
 
@@ -82,19 +81,21 @@ def reconstruct(cells):
         a, b = start[index], end[index]
         depth_start = min(DIAMETER, max(0.0, a))
         depth_end = min(DIAMETER, max(0.0, b))
-        rows.append({
-            "cells": cells,
-            "index": index,
-            "holdup": average(a, b, 0) / FULL_AREA,
-            "diameter": DIAMETER,
-            "length": cell_length,
-            "angle": float(angles[index]),
-            "start_depth": depth_start,
-            "end_depth": depth_end,
-            "interface_area": average(a, b, 1) * cell_length / cosines[index],
-            "wall_area": average(a, b, 2) * cell_length,
-            "minimum_gas_area": metric(DIAMETER - max(depth_start, depth_end), 0),
-        })
+        rows.append(
+            {
+                "cells": cells,
+                "index": index,
+                "holdup": average(a, b, 0) / FULL_AREA,
+                "diameter": DIAMETER,
+                "length": cell_length,
+                "angle": float(angles[index]),
+                "start_depth": depth_start,
+                "end_depth": depth_end,
+                "interface_area": average(a, b, 1) * cell_length / cosines[index],
+                "wall_area": average(a, b, 2) * cell_length,
+                "minimum_gas_area": metric(DIAMETER - max(depth_start, depth_end), 0),
+            }
+        )
     return rows
 
 

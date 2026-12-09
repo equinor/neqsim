@@ -52,7 +52,9 @@ public enum ReliefCause {
   /** Any other / user-defined cause. */
   OTHER("Other", "User defined");
 
+  /** Human-readable cause label. */
   private final String label;
+  /** Standard reference associated with the cause. */
   private final String standardReference;
 
   /**

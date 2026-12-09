@@ -33,10 +33,14 @@ import neqsim.process.logic.LogicAction;
  * @version 1.0
  */
 public class EnergizeESDValveAction implements LogicAction, Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1L;
 
+  /** ESD valve commanded by this action. */
   private final ESDValve valve;
+  /** Target opening as a percentage. */
   private final double targetOpening;
+  /** Whether the energize and opening commands have been issued. */
   private boolean executed = false;
 
   /**

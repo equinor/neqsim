@@ -92,7 +92,8 @@ midpoint lanes.
 | Check, review or fix a process flow diagram (PFD, BFD, P&ID sketch, flow/network diagram): overlapping boxes, labels on lines, crossings, missing arrowheads, flow direction, missing tags/stream numbers, `neqsim pfd-check` - **mandatory before any flow diagram is used in a report** | `@pfd-layout-review` | Called by `@process-study-report`, `@flow-assurance-study-report`, `@surf-design-study`, `@utilities-design-report`, `@plant-layout-study` and enterprise notebook reports before figures are issued; loads `neqsim-pfd-layout-review` |
 | "Can NeqSim do X?", capability check, gap analysis, implementation plan | `@capability-scout` | — |
 | Complex multi-discipline task needing pre-assessment | `@capability-scout` | then specialist agents |
-| Engineering deliverables, PFD, alarm schedule, spare parts, thermal utilities, noise assessment, study class A/B deliverables | `@engineering-deliverables` | `@process-model` for process system, `@field-development` for full study |
+| Engineering deliverables, PFD, alarm schedule, spare parts, thermal utilities, noise assessment, NeqSim StudyClass A/B/C document sets | `@engineering-deliverables` | `@process-model` for process system, `@field-development` for full study |
+| Company study of an estimate class: "C-study", "class B feasibility study", "concept study / FEED study for <facility>", what each discipline must deliver (Equinor WR1244/WR1245, ex TR1244/TR1245, GL0430), earlier studies to build on | `facilities-study-agent` (energy-project-agents) | Builds the per-discipline register and the predecessor-study basis, then routes the disciplines back to `@process-study-report`, `@safety-depressuring`, `@flow-assurance-study-report`, `@surf-design-study`, `@mechanical-design`, `@engineering-deliverables`. Equinor class letters are the reverse of NeqSim `StudyClass` |
 | Independently quality-control a generated P&ID against its source, drawings and controlled ISO/IEC/ISA standards; `neqsim pid-review` | `@pid-quality-review` | Integrates `@pfd-layout-review` and `@standards-review`; unresolved design data or controlled references remain HOLD |
 | Validate a DEXPI XML file: is it 2.0.1 / 2.0.0, Plant or Process, does it load and pass independent rules; `neqsim dexpi-check` | `@dexpi-validation` | NeqSim schema/profile check plus pyDEXPI; `PASS_NEQSIM_ONLY` when pyDEXPI is missing; hands exporter defects to `@engineering-deliverables` |
 | Reactor, reaction, equilibrium, kinetic, CSTR, PFR, catalyst | `@reaction-engineering` | `@thermo-fluid` for reaction chemistry |
@@ -114,8 +115,8 @@ Hand off to `@process-model` afterwards if simulation is needed.
 
 ### Step 2 — Is the deliverable a **formal report** (executive summary,
 risk register, uncertainty analysis, references, traceability to results.json)?
-→ **`@solve-task`** — runs the full 3-step `task_solve/YYYY-MM-DD_slug/`
-workflow with benchmark validation and the consistency checker. Use this for
+→ **`@solve-task`** — runs the full 3-step workflow in a task folder under the
+resolved task root, with benchmark validation and the consistency checker. Use this for
 FEED memos, design basis, regulatory submissions, audited deliverables.
 Loads `neqsim-professional-reporting` skill.
 
@@ -163,6 +164,10 @@ Some requests need multiple agents in sequence. Detect these patterns:
 ### Pattern 1c: Process + Engineering Deliverables
 **Trigger:** "deliverables", "study class A", "study class B", "PFD", "alarm schedule", "spare parts", "thermal utilities", "noise assessment" combined with process description
 **Pipeline:** `@process-model` (build and run process) then `@engineering-deliverables` (generate deliverables package with `EngineeringDeliverablesPackage` and `StudyClass`)
+
+### Pattern 1d: Company class study (A/B/C/D, e.g. a C-study)
+**Trigger:** "C-study", "class C study", "class B feasibility study", "concept study", "FEED study", "what must each discipline deliver", "TR1244"/"WR1244" with a facility or project
+**Pipeline:** `facilities-study-agent` (energy-project-agents) builds the WR1244/WR1245 register, finds or produces the earlier-class studies, and dispatches each discipline. The disciplines go to `@process-study-report` / `@utilities-design-report`, `@safety-depressuring`, `@flow-assurance-study-report`, `@surf-design-study`, `@mechanical-design` and `@engineering-deliverables`. Then `report-review-agent`. Do not map a company C-study onto NeqSim `StudyClass.CLASS_C` (PFD only).
 
 ### Pattern 2: Process + Flow Assurance
 **Trigger:** "pipeline" + "hydrate" or "wax" or "corrosion"
@@ -282,7 +287,7 @@ system-model composition.
 > ```
 >
 > It covers every way agents reach a machine — this checkout, sibling
-> `neqsim-*-agents` clones, `~/.neqsim/agents` (`neqsim agent install`) and
+> `neqsim-*-agents` clones, `$HOME/.neqsim/agents` (`neqsim agent install`) and
 > installed plugin packages — so an agent is ranked whether it was cloned,
 > CLI-installed or installed from the marketplace. `--agents-root <dir>` adds a
 > non-standard location.

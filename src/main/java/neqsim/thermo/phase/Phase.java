@@ -713,24 +713,29 @@ public abstract class Phase implements PhaseInterface {
   /** {@inheritDoc} */
   @Override
   public double getMolarVolume(String unit) {
-    double conversionFactor = 1.0;
+    double factor = molarVolumeConversionFactor(unit);
+    return getMolarMass() / getDensity("kg/m3") * factor;
+  }
+
+  /**
+   * Determines the conversion from cubic metres per mole to a requested phase-property unit.
+   *
+   * @param unit molar volume unit
+   * @return multiplier from cubic metres per mole
+   */
+  protected static double molarVolumeConversionFactor(String unit) {
     switch (unit) {
     case "m3/mol":
-      conversionFactor = 1.0;
-      break;
+      return 1.0;
     case "cm3/mol":
-      conversionFactor = 1e6;
-      break;
+      return 1e6;
     case "litre/mol":
-      conversionFactor = 1000.0;
-      break;
+      return 1000.0;
     case "ft3/lbmole":
-      conversionFactor = 16018.463373960138;
-      break;
+      return 16018.463373960138;
     default:
       throw new RuntimeException("unit not supported " + unit);
     }
-    return getMolarMass() / getDensity("kg/m3") * conversionFactor;
   }
 
   /** {@inheritDoc} */

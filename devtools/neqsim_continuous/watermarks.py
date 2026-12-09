@@ -13,7 +13,7 @@ def parse_time(value):
     return datetime.fromisoformat(text)
 
 
-class Watermarks(object):
+class Watermarks:
     """Watermarks stored as JSON at ``path`` (``continuous/watermarks.json``)."""
 
     def __init__(self, path):
@@ -51,4 +51,5 @@ class Watermarks(object):
         with open(temporary, "w", encoding="utf-8") as f:
             json.dump(self._data, f, indent=2, sort_keys=True)
         from .plan import replace_file
+
         replace_file(temporary, self.path)

@@ -2,7 +2,6 @@
 
 from pathlib import Path
 
-
 DOC = Path(__file__).parent / "thermo" / "characterization" / "refinery_assay.md"
 
 

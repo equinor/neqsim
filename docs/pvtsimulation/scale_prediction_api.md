@@ -3,15 +3,20 @@ title: "Scale Prediction API Reference"
 description: "Complete API reference for NeqSim mineral scale prediction classes. Covers ScalePredictionCalculator (empirical), CheckScalePotential (EOS-based), solid solution models, water compatibility, flowline profiles, and mass calculators."
 ---
 
-NeqSim provides three complementary approaches for mineral scale prediction:
+NeqSim provides the following approaches for mineral scale prediction.
 
 1. **Rigorous EOS-based** (`CheckScalePotential`) — Uses Electrolyte CPA or Pitzer activity coefficients from a full thermodynamic flash. Best accuracy, requires complete fluid definition.
 2. **High-salinity standalone** (`PitzerScaleActivityModel` + `MultiMineralScaleEquilibrium`) — Uses published binary
    Pitzer parameters and coupled shared-ion precipitation for NaCl-dominated brines.
 3. **Empirical standalone** (`ScalePredictionCalculator`) — Uses Davies equation with ion pairing corrections. Fast
    dilute-brine screening, needs only water analysis data.
+4. **Reactive brine equilibrium** (`MultiMineralScaleEquilibrium.setReactiveBrineModel`) — Recalculates dissolved
+   species as calcite, gypsum and anhydrite compete. Both electrolyte CPA-MM and full Pitzer support this fixed-pH
+   route. The inputs include solvent kg per initial litre, analytical chloride and total dissolved inorganic carbon.
+   `getReactiveBrineResult()` exposes free species, charge residual and model limitations.
+   [Concentrated-brine speciation and benchmark results](../chemistry/concentrated_brine_speciation.md)
 
-Both approaches share improved Ksp correlations, pressure corrections, and T-dependent parameters.
+The model-specific sections below identify the solubility correlations, pressure corrections and temperature dependence.
 
 ---
 
@@ -151,7 +156,7 @@ print(f"BaSO4 SI = {calc.getBaSO4SaturationIndex():.3f}")
 |-------|--------|---------|
 | CaCO3 (calcite) | Plummer & Busenberg (1982) | $\log_{10} K_{sp} = -171.9065 - 0.077993T + 2839.319/T + 71.595\log_{10} T$ |
 | BaSO4 (barite) | Monnin (1999) | $\log_{10} K_{sp} = 136.035 - 7680.41/T - 48.595\log_{10} T$ |
-| SrSO4 (celestite) | Monnin (1999) | $\log_{10} K_{sp} = 155.889 - 7862.38/T - 56.625\log_{10} T$ |
+| SrSO4 (celestite) | Reardon & Armstrong (1987), 10–90 °C | $-\log_{10} K_{sp} = -35.3106 + 0.00422837T + 318312/T^2 + 14.99586\log_{10} T$ |
 | CaSO4 (anhydrite) | Blount & Dickson (1973) | $\log_{10} K_{sp} = 85.685 - 4279.82/T - 30.219\log_{10} T$ |
 | FeCO3 (siderite) | Greenberg & Tomson (1992) | $\log_{10} K_{sp} = -59.3498 - 0.041377T + 2.1963/T + 24.5724\log_{10} T + 2.518 \times 10^{-5} T^2$ |
 
@@ -334,6 +339,8 @@ interaction required by the active aqueous topology is present; this complete Ca
 needs no manual dataset-selection call. Missing mixed interactions still fail closed rather than
 becoming zero. `useLegacyPitzerParameters()` is an explicit compatibility opt-out that must be
 called before the first property evaluation.
+
+For reactive calcite, bicarbonate can buffer free carbonate during the precipitation calculation. Each formula unit sourced through this pathway consumes one dissolved calcium ion and two bicarbonate ions, returning one dissolved CO₂ and one water before reflashing. The material ledger checks dissolved inorganic carbon and calcium across the residual fluid and solid. A bracketed Brent solve reuses the known endpoint saturation ratios, and trial extents require only the thermodynamic state. The accepted fluid state also initializes physical properties. Nonreactive calcite uses its original free-ion inventory.
 
 The operation uses the selected aqueous activity model without transferring Pitzer parameters into
 the mineral-reaction database. Every trial extent is evaluated on a fresh clone; the accepted
@@ -816,6 +823,93 @@ It does not prove elemental/charge closure for the predictor's aqueous speciatio
 precipitation, select a globally stable phase topology, or validate Ksp and activity parameters against independent
 precipitation data. Full electrolyte EOS/GE calculations must continue to apply their model-specific activity,
 speciation and balance gates.
+
+---
+
+## Gypsum and anhydrite in chloride/sulfate brines
+
+Call `setSulfateBrineModel(model, solventKgPerL, chlorideMolPerL)` on
+`MultiMineralScaleEquilibrium`. Choose `ScaleBrineActivities.Model.PITZER` or
+`ELECTROLYTE_CPA`. Enter analytical sodium, calcium, barium, strontium and sulfate through
+the usual predictor setters in mg/L. Supply the measured chloride and solvent mass on the
+same initial-litre basis. Set bicarbonate, magnesium, iron and CO2 partial pressure to zero.
+The calculation uses the explicit ions and requires charge balance. TDS supplies no ions.
+The original Davies, B-dot and binary-Pitzer modes retain their existing minerals and keys.
+
+`CaSO4` identifies anhydrite and `CaSO4.2H2O` identifies gypsum. Both report feed and final
+SI, formula-unit moles, and mass including any water in the solid. Positive initial SI is
+possible for both phases. The equilibrated solid assemblage shares a single sulfate balance
+with barite and celestite. The calculation recomputes molal ion coefficients and liquid water
+activity as solids form or dissolve. Gypsum saturation includes the factor $a_w^2$.
+`getWaterActivity()` and `getResidualSolventKgPerL()` expose the final liquid state.
+Aqueous concentrations and solid amounts stay on the initial-litre basis. Divide the reported
+dissolved mol/L by the residual kg solvent/L for mol/kg water. Neither electrolyte route adds
+a separate neutral aqueous calcium sulfate pair. The current evidence measures total dissolved
+calcium sulfate and cannot determine individual free-ion activities.
+
+Use `setInitialCalciumSulfateSolids(gypsumMolPerL, anhydriteMolPerL)` for a seeded batch.
+The initial solvent mass excludes seed crystal water. Solid amounts include what remains of the
+seed. One mole of gypsum binds 0.03603056 kg of water. To reverse a temperature path, use the
+previous dissolved amounts, solvent mass and solids as the new feed. Solvent-starved pastes in
+which a trial hydrate inventory would consume all the water exceed this liquid-brine model.
+
+### Solubility and solid-identity evidence
+
+The gypsum dissolution constant uses the NeqSim COMPSALT `CaSO4_G` correlation. In sulfate
+brine mode the paired anhydrite constant follows from the independently measured solid hydration
+calorimetry, with $K_A/K_G=\exp(\Delta G^\circ_{dehyd}/RT)$ at one atmosphere. This gives a
+pure-water crossing of 41.5 °C, within the assessed 42 ± 1 °C range. The legacy COMPSALT
+anhydrite correlation predicts a substantially higher crossing. For pressure extrapolation
+the paired calculation retains the COMPSALT constant reaction-volume difference. Available
+measurements do not establish high-pressure phase selection.
+[Voigt and Freyer (2023), Eq. 21](https://doi.org/10.3389/fnuen.2023.1208582)
+
+The table gives measured equilibrium solubility in mmol/kg water for four isotherms. The test
+uses an initial 1 kg solvent, the measured solution composition and 0.01 mol of excess solid,
+with no fitted parameter. The solvent correction on equilibration is below 0.1%.
+[Power, Fabuss and Satterfield (1966), Tables I and II](https://doi.org/10.1021/je60029a005)
+
+| Temperature (°C) | Stable solid | 0 molal NaCl | 0.25 molal NaCl | 1 molal NaCl |
+|---:|---|---:|---:|---:|
+| 25 | Gypsum | 15.4 | 28.8 | 45.1 |
+| 35 | Gypsum | 15.6 | 29.2 | 45.6 |
+| 65 | Anhydrite | 10.3 | 20.8 | 33.7 |
+| 85 | Anhydrite | 7.2 | 15.3 | 26.1 |
+
+| Model | Mean absolute relative solubility error | Maximum absolute relative error |
+|---|---:|---:|
+| Full Pitzer | 2.68% | 4.68% |
+| Electrolyte CPA-MM, short-range | 23.43% | 33.81% |
+
+Both models select the observed stable phase across these points. The EOS underpredicts
+dissolved calcium sulfate at every measured point. `getCalciumSulfateEvidence()` classifies
+only the 12 measured temperature/salinity combinations at near-atmospheric pressure, with
+equimolar calcium and sulfate, NaCl background and solid present. Mixed-metal brines,
+intermediate temperatures and salinities, and pressures outside 1.01325 ± 0.02 bara are
+outside that comparison. The original assessors also found finite uncertainty in the
+salinity-dependent phase boundary. No deposition rate follows from this bulk equilibrium.
+
+For a separate inter-model check the regression reproduces the conserved material inventory
+of USGS Example 2 (1 kg water, 1 mol gypsum and 1 mol anhydrite). The reference was run with
+IPhreeqc 3.7.3 and the matching `phreeqc.dat`, Git blob
+`9e69a1875801b8fe41c363030e9139bbb635a35c`. All three runs predict gypsum at 25 °C and
+anhydrite at 75 °C. The results use the **final** water mass for molality.
+[USGS Example 2](https://water.usgs.gov/water-resources/software/PHREEQC/documentation/phreeqc3-html/phreeqc3-64.htm)
+[Versioned reference database](https://github.com/phreeqc-dev/phreeqc3/blob/v3.7.3/database/phreeqc.dat)
+
+| Temperature | Calculation | Dissolved Ca and sulfate (mmol/kg each) | Stable solid (mol) |
+|---:|---|---:|---:|
+| 25 °C | IPhreeqc | 15.046 | 1.98549 |
+| 25 °C | NeqSim Pitzer | 15.705 | 1.98485 |
+| 25 °C | NeqSim electrolyte CPA | 11.813 | 1.98861 |
+| 75 °C | IPhreeqc | 9.882 | 1.98976 |
+| 75 °C | NeqSim Pitzer | 8.498 | 1.99120 |
+| 75 °C | NeqSim electrolyte CPA | 5.934 | 1.99385 |
+
+The pinned IPhreeqc database switches between 54 and 55 °C. The older PHREEQC 2 manual
+reports a crossing near 58 °C and 15.64 mmol/kg at 25 °C. These differences reflect the
+selected thermodynamic data and distinguish implementation comparison from experimental
+accuracy. [PHREEQC 2, Example 2](https://wwwbrr.cr.usgs.gov/projects/GWC_coupled/phreeqc/html/final-71.html)
 
 ---
 

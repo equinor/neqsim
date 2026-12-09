@@ -66,13 +66,13 @@ def find_neqsim_project_root():
 PROJECT_ROOT = find_neqsim_project_root()
 sys.path.insert(0, str(PROJECT_ROOT / "devtools"))
 
-from neqsim_dev_setup import neqsim_init, neqsim_classes
+from neqsim_dev_setup import neqsim_classes, neqsim_init
 
 ns = neqsim_init(project_root=PROJECT_ROOT, recompile=False, verbose=True)
 ns = neqsim_classes(ns)
 
-import numpy as np
 import matplotlib.pyplot as plt
+import numpy as np
 
 print("NeqSim ready — reservoir-to-market chain will be built from process equipment.")
 ```
@@ -1033,7 +1033,7 @@ drawdown = well1.getDrawdown()
 well_bhp = well1.getBottomHolePressure()
 
 print("=== Part 3 — plant-wide bottleneck (subsurface + topside) ===")
-print(f"Field rate                : 5.20 MSm3/day (2.6 + 2.6)")
+print("Field rate                : 5.20 MSm3/day (2.6 + 2.6)")
 print(f"Well-1 drawdown           : {drawdown:6.2f} bar  (limit {WELL_MAX_DRAWDOWN_BAR:.1f} bar)")
 print(f"Well-1 flowing BHP        : {well_bhp:6.1f} bara (floor {WELL_MIN_BHP_BARA:.1f} bara)")
 print()
@@ -1631,13 +1631,13 @@ for rank, rec in enumerate(ranked, 1):
     cand = rec.getCandidate()
     payback = rec.getPaybackYears()
     pb = f"{payback:.1f} yr" if payback >= 0 else "  -  "
-    print(f"{rank:>4} {str(cand.getName()):<22} {cand.getCapexNok()/1e6:9.0f}M "
+    print(f"{rank:>4} {cand.getName()!s:<22} {cand.getCapexNok()/1e6:9.0f}M "
           f"{rec.getPvBenefitsNok()/1e6:12.0f}M {rec.getNpvNok()/1e6:12.0f}M "
           f"{rec.getBenefitCostRatio():5.2f} {pb:>8} "
           f"{'yes' if rec.isAttractive() else 'no':>10}")
 
 best = ranked[0]
-print(f"\nTop-ranked upgrade : {str(best.getCandidate().getName())} "
+print(f"\nTop-ranked upgrade : {best.getCandidate().getName()!s} "
       f"-> NPV {best.getNpvNok()/1e6:,.0f} MNOK "
       f"(B/C {best.getBenefitCostRatio():.2f})")
 ```

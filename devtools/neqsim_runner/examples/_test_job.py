@@ -1,4 +1,5 @@
 """Minimal test job that doesn't require NeqSim — tests the runner machinery."""
+
 import json
 import os
 import time

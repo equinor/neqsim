@@ -23,9 +23,12 @@ import java.util.stream.Collectors;
  * @version 1.0
  */
 public class ConstraintManager implements Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1000L;
 
+  /** Constraints keyed by name in insertion order. */
   private final Map<String, Constraint> constraints;
+  /** Listeners notified when constraints are violated. */
   private final transient List<ConstraintViolationListener> listeners;
 
   /**

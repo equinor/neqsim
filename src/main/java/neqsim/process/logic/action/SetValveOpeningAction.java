@@ -18,9 +18,13 @@ import neqsim.process.logic.LogicAction;
  * @version 1.0
  */
 public class SetValveOpeningAction implements LogicAction, Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1L;
+  /** Valve configured by the action. */
   private final ThrottlingValve valve;
+  /** Target opening in percent. */
   private final double targetOpening;
+  /** Whether the command has already been issued. */
   private boolean executed = false;
 
   /**

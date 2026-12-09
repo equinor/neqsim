@@ -10,8 +10,14 @@ import neqsim.process.mechanicaldesign.designstandards.StandardType;
 /** Pure API 12J gas-section and liquid-residence-time screening adapter. */
 public final class Api12JSeparatorDesignKernel
     implements EquipmentDesignKernel<Api12JSeparatorDesignKernel.Input, Api12JSeparatorAssessment> {
+  /** Serialization version. */
   private static final long serialVersionUID = 1000L;
+  /** Edition implemented by this screening kernel. */
   private static final String IMPLEMENTED_EDITION = "8th Ed";
+
+  /** Creates an API 12J separator screening kernel. */
+  public Api12JSeparatorDesignKernel() {
+  }
 
   /** Unit used to supply the gravity cut diameter. */
   public enum DiameterUnit {
@@ -31,14 +37,23 @@ public final class Api12JSeparatorDesignKernel
 
   /** Immutable, unit-aware screening input. */
   public static final class Input implements Serializable {
+    /** Serialization version. */
     private static final long serialVersionUID = 1000L;
+    /** Selected standard edition. */
     private final StandardEdition edition;
+    /** Separator class name used for applicability. */
     private final String equipmentType;
+    /** Gravity-section cut diameter in metres. */
     private final double gravityCutDiameterM;
+    /** Operating Souders-Brown K-factor in m/s. */
     private final double kFactorMPerS;
+    /** Whether a mist eliminator is installed. */
     private final boolean mistEliminatorPresent;
+    /** Liquid residence time in seconds. */
     private final double liquidResidenceTimeS;
+    /** Vessel orientation. */
     private final Orientation orientation;
+    /** Whether the separator handles three phases. */
     private final boolean threePhase;
 
     /**
@@ -76,42 +91,74 @@ public final class Api12JSeparatorDesignKernel
       this.threePhase = threePhase;
     }
 
-    /** @return explicit edition */
+    /**
+     * Gets the standard edition.
+     *
+     * @return explicit edition
+     */
     public StandardEdition getEdition() {
       return edition;
     }
 
-    /** @return simple separator equipment class name */
+    /**
+     * Gets the equipment type.
+     *
+     * @return simple separator equipment class name
+     */
     public String getEquipmentType() {
       return equipmentType;
     }
 
-    /** @return gravity cut diameter in metres */
+    /**
+     * Gets the gravity cut diameter.
+     *
+     * @return gravity cut diameter in metres
+     */
     public double getGravityCutDiameterM() {
       return gravityCutDiameterM;
     }
 
-    /** @return operating K-factor in m/s */
+    /**
+     * Gets the operating K-factor.
+     *
+     * @return operating K-factor in m/s
+     */
     public double getKFactorMPerS() {
       return kFactorMPerS;
     }
 
-    /** @return whether a mist eliminator is present */
+    /**
+     * Checks whether a mist eliminator is present.
+     *
+     * @return whether a mist eliminator is present
+     */
     public boolean hasMistEliminator() {
       return mistEliminatorPresent;
     }
 
-    /** @return liquid residence time in seconds */
+    /**
+     * Gets the liquid residence time.
+     *
+     * @return liquid residence time in seconds
+     */
     public double getLiquidResidenceTimeS() {
       return liquidResidenceTimeS;
     }
 
-    /** @return separator orientation */
+    /**
+     * Gets the separator orientation.
+     *
+     * @return separator orientation
+     */
     public Orientation getOrientation() {
       return orientation;
     }
 
-    /** @return whether the service is three-phase */
+    /**
+     * Checks whether the service is three-phase.
+     *
+     * @return whether the service is three-phase
+     */
     public boolean isThreePhase() {
       return threePhase;
     }
@@ -224,6 +271,12 @@ public final class Api12JSeparatorDesignKernel
     return result.build();
   }
 
+  /**
+   * Checks that a value is finite and positive.
+   *
+   * @param value value to check
+   * @return true if finite and positive
+   */
   private static boolean positive(double value) {
     return Double.isFinite(value) && value > 0.0;
   }

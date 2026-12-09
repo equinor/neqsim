@@ -7,18 +7,18 @@ software-contract and transport evidence only: it does not establish numerical
 accuracy, convergence quality, persistence across server restart, multi-process
 coherence, live-plant authority, or engineering approval.
 """
+
 import json
 import subprocess
 import sys
 import time
-
 from pathlib import Path
 
 TESTS_ROOT = Path(__file__).resolve().parents[1]
 if str(TESTS_ROOT) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT))
 
-from support.mcp_test_client import require  # noqa: E402
+from support.mcp_test_client import require
 
 JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
 
@@ -61,12 +61,17 @@ class McpClient:
                 "params": {
                     "protocolVersion": "2025-11-25",
                     "capabilities": {},
-                    "clientInfo": {"name": "neqsim-session-contract-test", "version": "1.0"},
+                    "clientInfo": {
+                        "name": "neqsim-session-contract-test",
+                        "version": "1.0",
+                    },
                 },
             }
         )
         response = self.receive()
-        require("result" in response, "MCP initialize did not return a result", response)
+        require(
+            "result" in response, "MCP initialize did not return a result", response
+        )
         self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         time.sleep(0.2)
 
@@ -86,9 +91,7 @@ class McpClient:
         try:
             return json.loads(text)
         except json.JSONDecodeError as error:
-            raise AssertionError(
-                f"MCP tool returned non-JSON content: {error}: {text}"
-            )
+            raise AssertionError(f"MCP tool returned non-JSON content: {error}: {text}")
 
     def manage_session(self, request):
         return self.call_tool("manageSession", {"sessionJson": json.dumps(request)})
@@ -148,7 +151,9 @@ def simple_process(client):
     )
     if isinstance(example, dict) and isinstance(example.get("data"), dict):
         example = example["data"]
-    require(isinstance(example, dict), "simple-separation example is not an object", example)
+    require(
+        isinstance(example, dict), "simple-separation example is not an object", example
+    )
     require("process" in example, "simple-separation example omitted process", example)
     return example
 
@@ -157,8 +162,14 @@ def test_current_phase0_boundary(client):
     """Freeze the atomic promoted accounting without overstating maturity."""
     result = payload(client.call_tool("getCapabilities", {}))
     inventory = result.get("phase0EvidenceInventory")
-    require(isinstance(inventory, dict), "capabilities omitted Phase 0 inventory", result)
-    require(inventory.get("inventoryVersion") == "1.50", "unexpected inventory version", inventory)
+    require(
+        isinstance(inventory, dict), "capabilities omitted Phase 0 inventory", result
+    )
+    require(
+        inventory.get("inventoryVersion") == "1.50",
+        "unexpected inventory version",
+        inventory,
+    )
     limitations = inventory.get("knownLimitations", {})
     require(
         limitations.get("contractTestedToolCount") == 50
@@ -202,10 +213,15 @@ def test_create_from_canonical_process(client):
         "session create omitted stable session identifier",
         result,
     )
-    require(result.get("name") == "phase0-session-contract", "session name drifted", result)
-    require(result.get("ownerId") == "anonymous", "STDIO owner boundary drifted", result)
     require(
-        isinstance(result.get("equipmentCount"), int) and result.get("equipmentCount") > 0,
+        result.get("name") == "phase0-session-contract", "session name drifted", result
+    )
+    require(
+        result.get("ownerId") == "anonymous", "STDIO owner boundary drifted", result
+    )
+    require(
+        isinstance(result.get("equipmentCount"), int)
+        and result.get("equipmentCount") > 0,
         "canonical process did not populate session equipment",
         result,
     )
@@ -218,7 +234,11 @@ def test_list_and_state(client, session_id):
     sessions = listed.get("sessions", [])
     require(isinstance(sessions, list), "session list is not an array", listed)
     require(
-        any(item.get("sessionId") == session_id for item in sessions if isinstance(item, dict)),
+        any(
+            item.get("sessionId") == session_id
+            for item in sessions
+            if isinstance(item, dict)
+        ),
         "created session is absent from caller-visible list",
         listed,
     )
@@ -229,9 +249,14 @@ def test_list_and_state(client, session_id):
     require(state.get("status") == "success", "manageSession getState failed", state)
     require(state.get("sessionId") == session_id, "session state lost identity", state)
     require(state.get("ownerId") == "anonymous", "session state lost owner", state)
-    require(state.get("hasRun") is True, "process-backed session did not retain solved state", state)
     require(
-        isinstance(state.get("equipmentCount"), int) and state.get("equipmentCount") > 0,
+        state.get("hasRun") is True,
+        "process-backed session did not retain solved state",
+        state,
+    )
+    require(
+        isinstance(state.get("equipmentCount"), int)
+        and state.get("equipmentCount") > 0,
         "session state lost canonical equipment",
         state,
     )
@@ -239,8 +264,12 @@ def test_list_and_state(client, session_id):
 
 def test_invalid_action_fails_closed(client):
     invalid = payload(client.manage_session({"action": "not-a-session-action"}))
-    require(invalid.get("status") == "error", "unknown session action was accepted", invalid)
-    require(error_code(invalid) == "UNKNOWN_ACTION", "unknown-action code drifted", invalid)
+    require(
+        invalid.get("status") == "error", "unknown session action was accepted", invalid
+    )
+    require(
+        error_code(invalid) == "UNKNOWN_ACTION", "unknown-action code drifted", invalid
+    )
 
 
 def test_close_invalidates_session(client, session_id):
@@ -252,8 +281,12 @@ def test_close_invalidates_session(client, session_id):
     stale = payload(
         client.manage_session({"action": "getState", "sessionId": session_id})
     )
-    require(stale.get("status") == "error", "closed session remained retrievable", stale)
-    require(error_code(stale) == "SESSION_NOT_FOUND", "closed-session code drifted", stale)
+    require(
+        stale.get("status") == "error", "closed session remained retrievable", stale
+    )
+    require(
+        error_code(stale) == "SESSION_NOT_FOUND", "closed-session code drifted", stale
+    )
 
 
 def main():

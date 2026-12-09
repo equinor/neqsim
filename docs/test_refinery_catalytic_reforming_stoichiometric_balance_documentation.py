@@ -1,11 +1,13 @@
-from pathlib import Path
 import re
 import unittest
+from pathlib import Path
 from urllib.parse import urlsplit
 
-
-DOC = Path(__file__).parent / "thermo" / "characterization" / (
-    "refinery_catalytic_reforming_stoichiometric_balance.md"
+DOC = (
+    Path(__file__).parent
+    / "thermo"
+    / "characterization"
+    / ("refinery_catalytic_reforming_stoichiometric_balance.md")
 )
 
 

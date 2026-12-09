@@ -272,6 +272,7 @@ public final class CompressorAutomationStudy {
           .triggerTimeSeconds(definition.eventSeconds).eventExactTiming(true)
           .configureCase("CompressorAutomationStudy.configure.v1." + definition.profile, process -> {
             Train train = fromProcess(process);
+            train.process.setMeasurementHistoryRecordingEnabled(true);
             train.applyFaultOverrides(definition);
           })
           .initiatingEvent("CompressorAutomationStudy.event.v1." + definition.profile,
@@ -292,10 +293,10 @@ public final class CompressorAutomationStudy {
       if (controlCase) {
         builder.addCriterion(
             applyAcceptance(acceptance.get("SURGE_MARGIN"), definition, DynamicScenarioCriterion.builder("SURGE_MARGIN",
-                "Actual in-envelope map margin", "fraction", "CompressorAutomationStudy.map-margin.v1", process -> {
+                "Actual in-envelope map margin", "fraction", "CompressorAutomationStudy.map-margin.v2", process -> {
                   Train train = fromProcess(process);
-                  return train.physicalMarginQualified() ? train.compressor.getValidatedDistanceToSurge() : -1.0;
-                })));
+                  return train.physicalMarginQualified() ? train.compressor.getDistanceToSurge() : Double.NaN;
+                }).allowUnavailableSamples()));
         builder.addCriterion(applyAcceptance(acceptance.get("NO_UNWANTED_TRIP"), definition,
             DynamicScenarioCriterion.builder("NO_UNWANTED_TRIP", "No control-case shutdown", "boolean",
                 "CompressorAutomationStudy.no-trip.v1",
@@ -1188,6 +1189,11 @@ public final class CompressorAutomationStudy {
    */
   public static final class Train implements Serializable {
     private static final long serialVersionUID = 1L;
+    private static final double FLOW_CLOSURE_TOLERANCE_KG_S = 1.0e-8;
+    private static final int MAX_SECANT_ITERATIONS = 10;
+    private static final int MAX_NEWTON_ITERATIONS = 24;
+    private static final int MAX_BRACKET_ITERATIONS = MAX_NEWTON_ITERATIONS + 48;
+
     private final Design design;
     private final TrainProcess process;
     private final Stream feed;
@@ -1214,6 +1220,7 @@ public final class CompressorAutomationStudy {
     private final double referenceHeadKjPerKg;
     private double compressorFlowResidualKgPerSecond;
     private double lastCompressorMassFlow;
+    private double lastFlowResidualSlope;
     private int lastRootIterations;
     private boolean forwardCompressorFlow;
     private boolean dynamicsInitialized;
@@ -1735,61 +1742,128 @@ public final class CompressorAutomationStudy {
       double density = gas.getDensity("kg/m3");
       double low = referenceFlowM3PerHour * ratio * 0.01 / 3600.0 * density;
       double high = referenceFlowM3PerHour * ratio * 1.42 / 3600.0 * density;
-      double target = dischargeScrubber.getPressure();
-      if (compressor.getSpeed() < 100.0) {
+      if (compressor.getSpeed() < 100.0
+          || (!tryPreviousCompressorFlow(low, high, id) && !solveBracketedCompressorFlow(low, high, id))) {
         publishNoForwardFlow(id);
         return;
-      }
-      double lowResidual = compressorDemandResidual(low, id);
-      double highResidual = compressorDemandResidual(high, id);
-      if (lowResidual < 0.0) {
-        publishNoForwardFlow(id);
-        return;
-      }
-      if (highResidual > 0.0) {
-        throw new IllegalStateException("Compressor flow lies above the declared synthetic map domain");
-      }
-      boolean converged = false;
-      double trial = Math.max(low, Math.min(high, lastCompressorMassFlow));
-      if (!(trial > low && trial < high)) {
-        trial = (low + high) * 0.5;
-      }
-      for (int iteration = 0; iteration < 24; iteration++) {
-        double residual = compressorDemandResidual(trial, id);
-        lastRootIterations = iteration + 1;
-        lastCompressorMassFlow = trial;
-        compressorFlowResidualKgPerSecond = residual;
-        if (Math.abs(residual) <= 1.0e-8) {
-          converged = true;
-          break;
-        }
-        if (residual > 0.0) {
-          low = trial;
-          lowResidual = residual;
-        } else {
-          high = trial;
-          highResidual = residual;
-        }
-        double increment = Math.max(1.0e-7, Math.abs(trial) * 1.0e-5);
-        double nearby = Math.min(high, trial + increment);
-        if (Double.compare(nearby, trial) == 0) {
-          nearby = Math.max(low, trial - increment);
-        }
-        double slope = (compressorDemandResidual(nearby, id) - residual) / (nearby - trial);
-        double next = trial - residual / slope;
-        if (!Double.isFinite(next) || next <= low || next >= high) {
-          next = (low + high) * 0.5;
-        }
-        trial = next;
-      }
-      if (!converged) {
-        throw new IllegalStateException("Native compressor/NRV root failed at t=" + process.getTime() + " s: residual="
-            + compressorFlowResidualKgPerSecond + " kg/s, receiver=" + target + " bara, speed=" + compressor.getSpeed()
-            + " rpm");
       }
       forwardCompressorFlow = true;
       dischargeCheckValve.runTransient(0.0, id);
       aftercooler.run(id);
+    }
+
+    /**
+     * Brackets the flow on the full synthetic map after startup or a failed local prediction. Bisection retains the
+     * native mass-closure requirement if Newton steps stop making progress near the valve seat.
+     *
+     * @param low minimum map flow in kg/s
+     * @param high maximum map flow in kg/s
+     * @param id physical-step identifier
+     * @return false when the compressor cannot sustain the minimum forward map flow
+     */
+    private boolean solveBracketedCompressorFlow(double low, double high, UUID id) {
+      // Keep the native endpoint evaluation order: a seated valve retains the compressor's last
+      // diagnostic power, separately from the zero work applied to the fluid.
+      double lowResidual = compressorDemandResidual(low, id);
+      double highResidual = compressorDemandResidual(high, id);
+      if (lowResidual < 0.0) {
+        return false;
+      }
+      if (highResidual > 0.0) {
+        throw new IllegalStateException("Compressor flow lies above the declared synthetic map domain");
+      }
+      double trial = lastCompressorMassFlow;
+      if (!(trial > low && trial < high)) {
+        trial = (low + high) * 0.5;
+      }
+      double residual = Double.NaN;
+      double slope = Double.NaN;
+      for (int iteration = 1; iteration <= MAX_BRACKET_ITERATIONS; iteration++) {
+        residual = compressorDemandResidual(trial, id);
+        if (Math.abs(residual) <= FLOW_CLOSURE_TOLERANCE_KG_S) {
+          recordCompressorFlow(trial, residual, slope, iteration);
+          return true;
+        }
+        if (residual > 0.0) {
+          low = trial;
+        } else {
+          high = trial;
+        }
+        double next = Double.NaN;
+        if (iteration <= MAX_NEWTON_ITERATIONS) {
+          double increment = Math.max(1.0e-7, Math.abs(trial) * 1.0e-5);
+          double nearby = residual > 0.0 ? Math.min(high, trial + increment) : Math.max(low, trial - increment);
+          if (Double.compare(nearby, trial) != 0) {
+            slope = (compressorDemandResidual(nearby, id) - residual) / (nearby - trial);
+            next = trial - residual / slope;
+          }
+        }
+        if (!(next > low && next < high)) {
+          next = (low + high) * 0.5;
+        }
+        if (Double.compare(next, trial) == 0 || !Double.isFinite(residual)) {
+          break;
+        }
+        trial = next;
+      }
+      throw new IllegalStateException("Native compressor/NRV root failed at t=" + process.getTime() + " s: residual="
+          + residual + " kg/s, receiver=" + dischargeScrubber.getPressure() + " bara, speed=" + compressor.getSpeed()
+          + " rpm");
+    }
+
+    /**
+     * Tries the previous local flow slope on the current map and receiver state. Each trial uses the connected
+     * equipment. A failed prediction falls back to the full bracket before any inventory advances.
+     *
+     * @param low minimum map flow in kg/s
+     * @param high maximum map flow in kg/s
+     * @param id physical-step identifier
+     * @return true if the current native capacity closes at the published trial
+     */
+    private boolean tryPreviousCompressorFlow(double low, double high, UUID id) {
+      double trial = lastCompressorMassFlow;
+      double slope = lastFlowResidualSlope;
+      if (!(trial > low && trial < high && slope < 0.0 && Double.isFinite(slope))) {
+        return false;
+      }
+      double previousTrial = trial;
+      double previousResidual = Double.POSITIVE_INFINITY;
+      for (int iteration = 1; iteration <= MAX_SECANT_ITERATIONS; iteration++) {
+        double residual = compressorDemandResidual(trial, id);
+        if (!dischargeCheckValve.isOpen() || !(Math.abs(residual) < Math.abs(previousResidual))) {
+          return false;
+        }
+        if (iteration > 1) {
+          slope = (residual - previousResidual) / (trial - previousTrial);
+        }
+        if (Math.abs(residual) <= FLOW_CLOSURE_TOLERANCE_KG_S) {
+          recordCompressorFlow(trial, residual, slope, iteration);
+          return true;
+        }
+        double next = trial - residual / slope;
+        if (!(next > low && next < high) || Double.compare(next, trial) == 0) {
+          return false;
+        }
+        previousTrial = trial;
+        previousResidual = residual;
+        trial = next;
+      }
+      return false;
+    }
+
+    /**
+     * Records the current native operating point and a slope hint for the next solve.
+     *
+     * @param flow accepted mass flow in kg/s
+     * @param residual valve capacity minus mass flow in kg/s
+     * @param slope local residual derivative with respect to mass flow
+     * @param iterations iterations in the successful search
+     */
+    private void recordCompressorFlow(double flow, double residual, double slope, int iterations) {
+      lastCompressorMassFlow = flow;
+      compressorFlowResidualKgPerSecond = residual;
+      lastFlowResidualSlope = slope;
+      lastRootIterations = iterations;
     }
 
     /**
@@ -1815,6 +1889,8 @@ public final class CompressorAutomationStudy {
      */
     private void publishNoForwardFlow(UUID id) {
       forwardCompressorFlow = false;
+      lastRootIterations = 0;
+      lastFlowResidualSlope = 0.0;
       lastCompressorMassFlow = 0.0;
       compressorFlowResidualKgPerSecond = Double.NaN;
       scaleMolar(compressor.getInletStream(), 0.0);
@@ -1822,6 +1898,34 @@ public final class CompressorAutomationStudy {
       dischargeCheckValve.setOutletPressure(dischargeScrubber.getPressure(), "bara");
       dischargeCheckValve.runTransient(0.0, id);
       aftercooler.run(id);
+    }
+
+    /**
+     * Limits the pressure-driven drain to the beginning-of-step liquid inventory. A dry vessel can retain a liquid-port
+     * composition for restart. That intensive state cannot supply a liquid withdrawal.
+     *
+     * @param vessel finite source inventory
+     * @param drain level-controlled outlet
+     * @param dt physical step in seconds
+     * @param id physical-step identifier
+     */
+    private void advanceDrain(Separator vessel, ThrottlingValve drain, double dt, UUID id) {
+      SystemInterface inventory = vessel.getThermoSystem();
+      double liquidMoles = 0.0;
+      if (inventory.hasPhaseType("oil")) {
+        liquidMoles += inventory.getPhase("oil").getNumberOfMolesInPhase();
+      }
+      if (inventory.hasPhaseType("aqueous")) {
+        liquidMoles += inventory.getPhase("aqueous").getNumberOfMolesInPhase();
+      }
+      StreamInterface port = vessel.getLiquidOutStream();
+      if (liquidMoles > 0.0 && port.getMolarRate() == 0.0) {
+        port.setThermoSystemFromPhase(inventory, "liquid");
+      }
+      drain.runTransient(dt, id);
+      double acceptedMolesPerSecond = Math.min(drain.getOutletStream().getMolarRate(), liquidMoles / dt);
+      port.getFluid().setTotalNumberOfMoles(acceptedMolesPerSecond);
+      drain.getOutletStream().getFluid().setTotalNumberOfMoles(acceptedMolesPerSecond);
     }
 
     /**
@@ -1844,8 +1948,9 @@ public final class CompressorAutomationStudy {
         process.getEventScheduler().fireDueEvents(process.getTime());
       }
       for (MeasurementDeviceInterface measurement : process.getMeasurementDevices()) {
-        if (measurement instanceof TransientMeasurementDevice
-            && (!(measurement instanceof CompressorSurgeMarginMeasurement) || forwardCompressorFlow)) {
+        if (measurement instanceof CompressorSurgeMarginMeasurement) {
+          ((CompressorSurgeMarginMeasurement) measurement).sampleTransient(dt, id, forwardCompressorFlow);
+        } else if (measurement instanceof TransientMeasurementDevice) {
           ((TransientMeasurementDevice) measurement).sampleTransient(dt, id);
         }
       }
@@ -1862,14 +1967,8 @@ public final class CompressorAutomationStudy {
       inletValve.runTransient(dt, id);
       antiSurgeValve.runTransient(dt, id);
       exportValve.runTransient(dt, id);
-      suctionDrain.runTransient(dt, id);
-      dischargeDrain.runTransient(dt, id);
-      // Vessel material integration consumes its own source terminals. Publish the actual
-      // downstream drain withdrawals there, including exact zero for a gas-only vessel.
-      suctionScrubber.getLiquidOutStream().getFluid()
-          .setTotalNumberOfMoles(suctionDrain.getOutletStream().getFluid().getTotalNumberOfMoles());
-      dischargeScrubber.getLiquidOutStream().getFluid()
-          .setTotalNumberOfMoles(dischargeDrain.getOutletStream().getFluid().getTotalNumberOfMoles());
+      advanceDrain(suctionScrubber, suctionDrain, dt, id);
+      advanceDrain(dischargeScrubber, dischargeDrain, dt, id);
       dischargeTee.getInletStream().getFluid().initProperties();
       for (int i = 0; i < 2; i++) {
         StreamInterface branch = dischargeTee.getSplitStream(i);
@@ -1918,7 +2017,9 @@ public final class CompressorAutomationStudy {
       solveCompressor(id);
       lastStepId = id;
       process.setCalculationIdentifier(id);
-      samples.add(Collections.unmodifiableMap(snapshot()));
+      if (process.isMeasurementHistoryRecordingEnabled()) {
+        samples.add(Collections.unmodifiableMap(snapshot()));
+      }
     }
 
     /**
@@ -2091,7 +2192,8 @@ public final class CompressorAutomationStudy {
      * @return true only inside both declared synthetic domains with positive forward flow
      */
     private boolean physicalMarginQualified() {
-      if (!forwardCompressorFlow || compressor.isChartExtrapolated()
+      if (!forwardCompressorFlow || !surgeMeasurement.hasTransientSample(lastStepId)
+          || !surgeMeasurement.isLastReferenceWithinMap() || compressor.isChartExtrapolated()
           || !compressor.getCompressorChart().getSurgeCurve().isActive()) {
         return false;
       }
@@ -2138,10 +2240,17 @@ public final class CompressorAutomationStudy {
       result.put("compressorNativePowerW", compressor.getPower());
       result.put("compressorFlowClosureResidualKgS",
           Double.isFinite(compressorFlowResidualKgPerSecond) ? compressorFlowResidualKgPerSecond : null);
-      result.put("rawMargin", forwardCompressorFlow ? compressor.getDistanceToSurge() : null);
-      result.put("validatedMargin", physicalMarginQualified() ? compressor.getValidatedDistanceToSurge() : null);
-      result.put("marginValidityReason", physicalMarginQualified() ? "INSIDE_DECLARED_SYNTHETIC_DOMAINS"
-          : "NO_FORWARD_FLOW_OR_OUTSIDE_DECLARED_MAP_DOMAIN");
+      Double rawMargin = forwardCompressorFlow ? compressor.getDistanceToSurge() : null;
+      result.put("rawMargin", rawMargin);
+      boolean qualified = physicalMarginQualified();
+      result.put("validatedMargin", qualified ? rawMargin : null);
+      String marginReason = qualified ? "INSIDE_DECLARED_SYNTHETIC_DOMAINS"
+          : "NO_FORWARD_FLOW_OR_OUTSIDE_DECLARED_MAP_DOMAIN";
+      if (forwardCompressorFlow && !surgeMeasurement.hasTransientSample(lastStepId)) {
+        marginReason = surgeMeasurement.hasNoForwardFlowScan(lastStepId) ? "NO_FORWARD_FLOW_AT_CONTROL_SCAN"
+            : "NO_CURRENT_MARGIN_SAMPLE";
+      }
+      result.put("marginValidityReason", marginReason);
       result.put("chartExtrapolated", forwardCompressorFlow ? compressor.isChartExtrapolated() : null);
       result.put("inletValveOpeningPercent", inletValve.getPercentValveOpening());
       result.put("exportValveOpeningPercent", exportValve.getPercentValveOpening());
@@ -2166,12 +2275,12 @@ public final class CompressorAutomationStudy {
       result.put("surgeReferenceAtSample", surgeMeasurement.getLastReferenceEvidence());
       Map<String, Object> measurements = new LinkedHashMap<String, Object>();
       for (MeasurementDeviceInterface measurement : process.getMeasurementDevices()) {
-        if (measurement instanceof CompressorSurgeMarginMeasurement && !forwardCompressorFlow) {
-          measurements.put(measurement.getName(), null);
-        } else if (measurement instanceof TransientMeasurementDevice && lastStepId != null
+        if (measurement instanceof TransientMeasurementDevice && lastStepId != null
             && ((TransientMeasurementDevice) measurement).hasTransientSample(lastStepId)) {
           measurements.put(measurement.getName(),
               ((TransientMeasurementDevice) measurement).getTransientSample(measurement.getUnit()));
+        } else if (measurement instanceof CompressorSurgeMarginMeasurement) {
+          measurements.put(measurement.getName(), null);
         } else {
           measurements.put(measurement.getName(), measurement.getMeasuredValue());
         }

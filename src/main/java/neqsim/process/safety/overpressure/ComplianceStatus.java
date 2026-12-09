@@ -16,6 +16,7 @@ public enum ComplianceStatus {
   /** The requirement needs engineering review or additional evidence to close. */
   NEEDS_REVIEW("Needs review");
 
+  /** Human-readable status label. */
   private final String label;
 
   /**

@@ -5,7 +5,6 @@ import re
 import unittest
 from pathlib import Path
 
-
 DOCS = Path(__file__).resolve().parent
 NOTEBOOK = DOCS / "examples" / "MercuryRemoval_LNG_Pretreatment.ipynb"
 GUIDE = DOCS / "examples" / "MercuryRemoval_LNG_Pretreatment.md"
@@ -147,7 +146,9 @@ class MercuryRemovalNotebookDocumentationTest(unittest.TestCase):
         prose_only = re.sub(r"```.*?```", "", body, flags=re.DOTALL)
         self.assertNotRegex(prose_only, r"(?m)^# ")
         self.assertEqual(1, self.guide.count("## Purpose and engineering boundary"))
-        self.assertIn("PASS: normal-basis mercury conversion is reproducible", self.guide)
+        self.assertIn(
+            "PASS: normal-basis mercury conversion is reproducible", self.guide
+        )
 
 
 if __name__ == "__main__":

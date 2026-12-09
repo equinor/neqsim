@@ -5,8 +5,19 @@ import json
 import os
 import time
 
-DEFAULT_STAGES = ["sense", "evidence", "refresh", "kpis", "drift", "goal", "diff", "ledger", "digest",
-                  "notify", "agent"]
+DEFAULT_STAGES = [
+    "sense",
+    "evidence",
+    "refresh",
+    "kpis",
+    "drift",
+    "goal",
+    "diff",
+    "ledger",
+    "digest",
+    "notify",
+    "agent",
+]
 PLAN_FILE = "cycle_plan.yaml"
 GOAL_FILE = "goal.yaml"
 
@@ -29,8 +40,9 @@ def _read_yaml(path):
             return yaml.safe_load(f) or {}
         except yaml.YAMLError as error:
             raise ValueError(
-                "Cannot parse {}: {}. Hint: quote any value that contains a colon, e.g. "
-                "confirmed_by: \"Name, 2026-01-01: approved\"".format(path, error)) from error
+                f"Cannot parse {path}: {error}. Hint: quote any value that contains a colon, e.g. "
+                'confirmed_by: "Name, 2026-01-01: approved"'
+            ) from error
 
 
 def _read_json(path, default=None):
@@ -45,8 +57,20 @@ def load_plan(task_dir):
     plan = _read_yaml(os.path.join(continuous_dir(task_dir), PLAN_FILE))
     plan.setdefault("schema_version", "1.0")
     plan.setdefault("stages", list(DEFAULT_STAGES))
-    for key in ("sources", "kpis", "scripts", "triggers", "notify", "agent", "solve", "evidence",
-                "backtest", "drift", "report", "production"):
+    for key in (
+        "sources",
+        "kpis",
+        "scripts",
+        "triggers",
+        "notify",
+        "agent",
+        "solve",
+        "evidence",
+        "backtest",
+        "drift",
+        "report",
+        "production",
+    ):
         plan.setdefault(key, {})
     plan.setdefault("gates", [])
     if not isinstance(plan["stages"], list):
@@ -60,8 +84,10 @@ def load_goal(task_dir):
 
 def load_baseline(task_dir):
     base = os.path.join(continuous_dir(task_dir), "baseline")
-    return {"meta": _read_json(os.path.join(base, "baseline.json"), {}),
-            "kpis": _read_json(os.path.join(base, "kpis.json"), {})}
+    return {
+        "meta": _read_json(os.path.join(base, "baseline.json"), {}),
+        "kpis": _read_json(os.path.join(base, "kpis.json"), {}),
+    }
 
 
 def file_sha256(path):

@@ -6,18 +6,18 @@ implemented engineering-rule software contract only. It does not execute a
 simulation, generate independent physical evidence, certify conservation, or
 grant facility, plant-control, design, or engineering-approval authority.
 """
+
 import json
 import subprocess
 import sys
 import time
-
 from pathlib import Path
 
 TESTS_ROOT = Path(__file__).resolve().parents[1]
 if str(TESTS_ROOT) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT))
 
-from support.mcp_test_client import require  # noqa: E402
+from support.mcp_test_client import require
 
 JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
 
@@ -68,7 +68,9 @@ class McpClient:
             }
         )
         response = self.receive()
-        require("result" in response, "MCP initialize did not return a result", response)
+        require(
+            "result" in response, "MCP initialize did not return a result", response
+        )
         self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         time.sleep(0.2)
 
@@ -88,9 +90,7 @@ class McpClient:
         try:
             return json.loads(text)
         except json.JSONDecodeError as error:
-            raise AssertionError(
-                f"MCP tool returned non-JSON content: {error}: {text}"
-            )
+            raise AssertionError(f"MCP tool returned non-JSON content: {error}: {text}")
 
     def validate(self, results, context="general"):
         value = results if isinstance(results, str) else json.dumps(results)
@@ -153,12 +153,16 @@ def assert_report(response, context):
     """Verify the stable advisory response shape."""
     result = payload(response)
     require(result.get("status") == "success", "validation transport failed", response)
-    require(result.get("validationContext") == context, "context was not preserved", result)
+    require(
+        result.get("validationContext") == context, "context was not preserved", result
+    )
     require(isinstance(result.get("passed"), bool), "passed flag is absent", result)
     for field in ("totalFindings", "errors", "infos"):
         require(type(result.get(field)) is int, field + " count is absent", result)
     require(isinstance(result.get("verdict"), str), "verdict is absent", result)
-    require(isinstance(result.get("findings"), list), "findings array is absent", result)
+    require(
+        isinstance(result.get("findings"), list), "findings array is absent", result
+    )
     for finding in result["findings"]:
         require(
             {"code", "severity", "message", "remediation"}.issubset(finding),
@@ -180,8 +184,7 @@ def assert_report(response, context):
     if type(envelope_warnings) is int:
         require(envelope_warnings == warning_count, "warning count drifted", result)
     require(
-        result["totalFindings"]
-        == result["errors"] + warning_count + result["infos"],
+        result["totalFindings"] == result["errors"] + warning_count + result["infos"],
         "finding counts do not close",
         result,
     )
@@ -204,12 +207,16 @@ def test_clean_result_passes(client):
     )
     require(result.get("passed") is True, "clean result was rejected", result)
     require(result.get("totalFindings") == 0, "clean result produced findings", result)
-    require(result.get("verdict", "").startswith("PASS"), "pass verdict drifted", result)
+    require(
+        result.get("verdict", "").startswith("PASS"), "pass verdict drifted", result
+    )
 
 
 def test_warning_remains_non_blocking(client):
     result = assert_report(
-        client.validate({"converged": True, "polytropicEfficiency": 0.40}, "compressor"),
+        client.validate(
+            {"converged": True, "polytropicEfficiency": 0.40}, "compressor"
+        ),
         "compressor",
     )
     require(result.get("passed") is True, "warning blocked the result", result)
@@ -218,7 +225,11 @@ def test_warning_remains_non_blocking(client):
         "warning counts drifted",
         result,
     )
-    require("LOW_EFFICIENCY" in finding_codes(result), "efficiency warning is absent", result)
+    require(
+        "LOW_EFFICIENCY" in finding_codes(result),
+        "efficiency warning is absent",
+        result,
+    )
     require(
         result.get("verdict", "").startswith("PASS_WITH_WARNINGS"),
         "warning verdict drifted",
@@ -253,7 +264,11 @@ def test_nested_fields_are_discovered(client):
     }
     first = assert_report(client.validate(request, "process"), "process")
     second = assert_report(client.validate(request, "process"), "process")
-    require(first == second, "nested validation is not deterministic", {"first": first, "second": second})
+    require(
+        first == second,
+        "nested validation is not deterministic",
+        {"first": first, "second": second},
+    )
     require(
         {"HIGH_DISCHARGE_TEMP", "HIGH_COMPRESSION_RATIO"}.issubset(
             finding_codes(first)
@@ -273,10 +288,16 @@ def test_malformed_json_fails_closed(client):
 def test_phase0_inventory_promotes_contract_atomically(client):
     result = payload(client.call_tool("getCapabilities", {}))
     inventory = result.get("phase0EvidenceInventory")
-    require(isinstance(inventory, dict), "capabilities omitted Phase 0 inventory", result)
+    require(
+        isinstance(inventory, dict), "capabilities omitted Phase 0 inventory", result
+    )
     limitations = inventory.get("knownLimitations", {})
     record = limitations.get("coverageRecords", {}).get("validateResults", {})
-    require(inventory.get("inventoryVersion") == "1.50", "inventory version drifted", inventory)
+    require(
+        inventory.get("inventoryVersion") == "1.50",
+        "inventory version drifted",
+        inventory,
+    )
     require(
         limitations.get("contractTestedToolCount") == 50
         and limitations.get("confirmedGapToolCount") == 1
@@ -299,7 +320,10 @@ def main():
         ("blocking findings fail", test_blocking_findings_fail),
         ("nested fields are discovered", test_nested_fields_are_discovered),
         ("malformed JSON fails closed", test_malformed_json_fails_closed),
-        ("Phase 0 inventory promotes contract atomically", test_phase0_inventory_promotes_contract_atomically),
+        (
+            "Phase 0 inventory promotes contract atomically",
+            test_phase0_inventory_promotes_contract_atomically,
+        ),
     ]
     try:
         client.start()

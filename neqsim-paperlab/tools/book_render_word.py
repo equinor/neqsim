@@ -20,24 +20,34 @@ from pathlib import Path
 
 try:
     from docx import Document
-    from docx.shared import Inches, Pt, RGBColor, Cm, Emu, Twips
-    from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_LINE_SPACING
-    from docx.enum.section import WD_ORIENT
+    from docx.enum.section import WD_ORIENT  # noqa: F401
     from docx.enum.table import WD_TABLE_ALIGNMENT
-    from docx.oxml.ns import qn, nsdecls
-    from docx.oxml import parse_xml, OxmlElement
+    from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_LINE_SPACING
+    from docx.oxml import OxmlElement, parse_xml
+    from docx.oxml.ns import nsdecls, qn  # noqa: F401
+    from docx.shared import Cm, Emu, Inches, Pt, RGBColor, Twips  # noqa: F401
+
     HAS_DOCX = True
 except ImportError:
     HAS_DOCX = False
 
 import book_builder
-from citation_utils import (parse_bibtex, collect_all_cited_keys_from_chapters,
-                            resolve_citations_numbered_plain, build_key_to_num,
-                            format_bib_entry_plain)
+from citation_utils import (
+    build_key_to_num,
+    collect_all_cited_keys_from_chapters,
+    format_bib_entry_plain,
+    parse_bibtex,
+    resolve_citations_numbered_plain,
+)
 
 try:
-    from math_utils import (latex_to_omml, latex_to_unicode,
-                            omml_available, omml_unavailable_reason)
+    from math_utils import (
+        latex_to_omml,
+        latex_to_unicode,
+        omml_available,
+        omml_unavailable_reason,
+    )
+
     HAS_MATH = True
 except ImportError:
     HAS_MATH = False
@@ -52,6 +62,7 @@ _EQ_STATS = {"total": 0, "fallback": 0}
 # Equation counter
 # ---------------------------------------------------------------------------
 
+
 class EquationCounter:
     """Track display equation numbering per chapter."""
 
@@ -65,12 +76,13 @@ class EquationCounter:
 
     def next(self):
         self.eq_num += 1
-        return "({}.{})".format(self.chapter, self.eq_num)
+        return f"({self.chapter}.{self.eq_num})"
 
 
 # ---------------------------------------------------------------------------
 # Document setup helpers
 # ---------------------------------------------------------------------------
+
 
 def _setup_document_styles(doc, cfg):
     """Configure document-wide styles for a scientific book."""
@@ -201,6 +213,7 @@ def _add_page_number_footer(doc):
 # TOC, page breaks
 # ---------------------------------------------------------------------------
 
+
 def _add_toc_field(doc):
     """Insert a TOC field code that auto-updates when opened in Word."""
     para = doc.add_paragraph()
@@ -253,6 +266,7 @@ def _strip_html_comments(text):
 # ---------------------------------------------------------------------------
 # OMML equation insertion
 # ---------------------------------------------------------------------------
+
 
 def _insert_display_equation(doc, latex_str, eq_label=None):
     """Insert a display equation as a centered OMML math paragraph.
@@ -334,6 +348,7 @@ def _insert_inline_math(paragraph, latex_str):
 # Figure and table formatting
 # ---------------------------------------------------------------------------
 
+
 def _insert_figure(doc, img_path, caption, chapter_num=None, fig_counter=None):
     """Insert a figure with scientific-style caption.
 
@@ -359,7 +374,7 @@ def _insert_figure(doc, img_path, caption, chapter_num=None, fig_counter=None):
         p = doc.add_paragraph()
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
         p.paragraph_format.first_line_indent = Cm(0)
-        run = p.add_run("[Figure: {}]".format(img_path.name))
+        run = p.add_run(f"[Figure: {img_path.name}]")
         run.italic = True
 
     if caption:
@@ -373,8 +388,7 @@ def _insert_figure(doc, img_path, caption, chapter_num=None, fig_counter=None):
             if fig_counter and chapter_num:
                 fig_num = fig_counter[0]
                 fig_counter[0] += 1
-                run_label = cap_para.add_run(
-                    "Figure {}.{}: ".format(chapter_num, fig_num))
+                run_label = cap_para.add_run(f"Figure {chapter_num}.{fig_num}: ")
                 run_label.bold = True
                 run_label.font.size = Pt(9)
                 run_label.font.name = "Times New Roman"
@@ -440,10 +454,12 @@ def _render_table_to_doc(doc, table_lines):
             _apply_cell_padding(cell)
             para = cell.paragraphs[0]
             # Right-align numeric-looking cells, left-align text
-            is_numeric = bool(re.match(
-                r'^[\-+]?[\d.,]+[%]?$', cell_text.replace(' ', '')))
-            para.alignment = (WD_ALIGN_PARAGRAPH.RIGHT if is_numeric
-                              else WD_ALIGN_PARAGRAPH.LEFT)
+            is_numeric = bool(
+                re.match(r"^[\-+]?[\d.,]+[%]?$", cell_text.replace(" ", ""))
+            )
+            para.alignment = (
+                WD_ALIGN_PARAGRAPH.RIGHT if is_numeric else WD_ALIGN_PARAGRAPH.LEFT
+            )
             para.paragraph_format.space_before = Pt(2)
             para.paragraph_format.space_after = Pt(2)
             para.paragraph_format.first_line_indent = Cm(0)
@@ -460,9 +476,8 @@ def _apply_cell_padding(cell):
     tc = cell._element
     tcPr = tc.get_or_add_tcPr()
     mar = OxmlElement("w:tcMar")
-    for side, val in (("top", "40"), ("bottom", "40"),
-                      ("start", "80"), ("end", "80")):
-        el = OxmlElement("w:{0}".format(side))
+    for side, val in (("top", "40"), ("bottom", "40"), ("start", "80"), ("end", "80")):
+        el = OxmlElement(f"w:{side}")
         el.set(qn("w:w"), val)
         el.set(qn("w:type"), "dxa")
         mar.append(el)
@@ -525,7 +540,7 @@ def _apply_booktabs_style(table):
 
 def _set_border(borders_element, side, size, val="single"):
     """Set a table cell border."""
-    el = OxmlElement("w:{0}".format(side))
+    el = OxmlElement(f"w:{side}")
     el.set(qn("w:val"), val)
     el.set(qn("w:sz"), size)
     el.set(qn("w:space"), "0")
@@ -536,6 +551,7 @@ def _set_border(borders_element, side, size, val="single"):
 # ---------------------------------------------------------------------------
 # Numbered list numbering helper
 # ---------------------------------------------------------------------------
+
 
 def _create_fresh_numbered_list(doc):
     """Create a new abstract numbering definition so each ordered list restarts at 1.
@@ -551,16 +567,14 @@ def _create_fresh_numbered_list(doc):
     max_abstract = -1
     for an in numbering_el.findall(qn("w:abstractNum")):
         aid = int(an.get(qn("w:abstractNumId")))
-        if aid > max_abstract:
-            max_abstract = aid
+        max_abstract = max(max_abstract, aid)
     new_abstract_id = max_abstract + 1
 
     # Find highest existing numId
     max_num = 0
     for n in numbering_el.findall(qn("w:num")):
         nid = int(n.get(qn("w:numId")))
-        if nid > max_num:
-            max_num = nid
+        max_num = max(max_num, nid)
     new_num_id = max_num + 1
 
     # Create abstract numbering: simple decimal, start at 1
@@ -631,8 +645,10 @@ def _apply_numbered_list_to_para(paragraph, num_id):
 # Markdown -> Word conversion (with equation support)
 # ---------------------------------------------------------------------------
 
-def _render_md_to_doc(doc, md_text, chapter_num=None, figures_dir=None,
-                      eq_counter=None, fig_counter=None):
+
+def _render_md_to_doc(
+    doc, md_text, chapter_num=None, figures_dir=None, eq_counter=None, fig_counter=None
+):
     """Parse markdown and render to Word with scientific formatting.
 
     Handles: headings, paragraphs, bold/italic/code, code blocks,
@@ -740,19 +756,18 @@ def _render_md_to_doc(doc, md_text, chapter_num=None, figures_dir=None,
             if figures_dir:
                 full_path = Path(figures_dir) / Path(img_path_str).name
                 if full_path.exists():
-                    _insert_figure(doc, full_path, caption,
-                                   chapter_num, fig_counter)
+                    _insert_figure(doc, full_path, caption, chapter_num, fig_counter)
                 else:
                     p = doc.add_paragraph()
                     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
                     p.paragraph_format.first_line_indent = Cm(0)
-                    run = p.add_run("[Figure: {}]".format(img_path_str))
+                    run = p.add_run(f"[Figure: {img_path_str}]")
                     run.italic = True
             else:
                 p = doc.add_paragraph()
                 p.alignment = WD_ALIGN_PARAGRAPH.CENTER
                 p.paragraph_format.first_line_indent = Cm(0)
-                run = p.add_run("[Figure: {}]".format(img_path_str))
+                run = p.add_run(f"[Figure: {img_path_str}]")
                 run.italic = True
             i += 1
             continue
@@ -803,8 +818,11 @@ def _render_md_to_doc(doc, md_text, chapter_num=None, figures_dir=None,
         # Table
         if "|" in stripped and stripped.startswith("|"):
             table_lines = []
-            while (i < len(lines) and "|" in lines[i].strip()
-                   and lines[i].strip().startswith("|")):
+            while (
+                i < len(lines)
+                and "|" in lines[i].strip()
+                and lines[i].strip().startswith("|")
+            ):
                 table_lines.append(lines[i].strip())
                 i += 1
             _render_table_to_doc(doc, table_lines)
@@ -815,15 +833,18 @@ def _render_md_to_doc(doc, md_text, chapter_num=None, figures_dir=None,
         i += 1
         while i < len(lines):
             next_line = lines[i].strip()
-            if (not next_line or next_line.startswith("#")
-                    or next_line.startswith("```")
-                    or re.match(r"^!\[", next_line)
-                    or next_line.startswith("- ")
-                    or next_line.startswith("* ")
-                    or re.match(r"^\d+\.\s", next_line)
-                    or next_line.startswith("$$")
-                    or next_line.startswith("> ")
-                    or ("|" in next_line and next_line.startswith("|"))):
+            if (
+                not next_line
+                or next_line.startswith("#")
+                or next_line.startswith("```")
+                or re.match(r"^!\[", next_line)
+                or next_line.startswith("- ")
+                or next_line.startswith("* ")
+                or re.match(r"^\d+\.\s", next_line)
+                or next_line.startswith("$$")
+                or next_line.startswith("> ")
+                or ("|" in next_line and next_line.startswith("|"))
+            ):
                 break
             para_lines.append(next_line)
             i += 1
@@ -888,9 +909,13 @@ def _add_code_block(doc, code_text, language=""):
 
     # Cell padding (top, bottom, left, right)
     mar = OxmlElement("w:tcMar")
-    for side, val in (("top", "100"), ("bottom", "100"),
-                      ("start", "180"), ("end", "180")):
-        el = OxmlElement("w:{0}".format(side))
+    for side, val in (
+        ("top", "100"),
+        ("bottom", "100"),
+        ("start", "180"),
+        ("end", "180"),
+    ):
+        el = OxmlElement(f"w:{side}")
         el.set(qn("w:w"), val)
         el.set(qn("w:type"), "dxa")
         mar.append(el)
@@ -899,7 +924,7 @@ def _add_code_block(doc, code_text, language=""):
     # Cell borders — visible gray
     tcBorders = OxmlElement("w:tcBorders")
     for side in ("top", "bottom", "start", "end"):
-        b = OxmlElement("w:{0}".format(side))
+        b = OxmlElement(f"w:{side}")
         b.set(qn("w:val"), "single")
         b.set(qn("w:sz"), "6")
         b.set(qn("w:space"), "0")
@@ -958,13 +983,13 @@ def _split_inline_math(text):
 
         # Skip $$ (display math)
         if idx + 1 < len(text) and text[idx + 1] == "$":
-            result.append((text[pos:idx + 2], False))
+            result.append((text[pos : idx + 2], False))
             pos = idx + 2
             continue
 
         # Skip escaped \$
         if idx > 0 and text[idx - 1] == "\\":
-            result.append((text[pos:idx + 1], False))
+            result.append((text[pos : idx + 1], False))
             pos = idx + 1
             continue
 
@@ -976,11 +1001,11 @@ def _split_inline_math(text):
             result.append((text[idx:], False))
             break
 
-        math_content = text[idx + 1:close]
+        math_content = text[idx + 1 : close]
         if len(math_content) < 200 and "\n" not in math_content:
             result.append((math_content, True))
         else:
-            result.append((text[idx:close + 1], False))
+            result.append((text[idx : close + 1], False))
         pos = close + 1
 
     return result
@@ -1015,6 +1040,7 @@ def _add_rich_text(paragraph, text):
 # Public API
 # ---------------------------------------------------------------------------
 
+
 def render_book_word(book_dir, chapter_filter=None):
     """Render the book to a Word document with scientific formatting.
 
@@ -1031,8 +1057,10 @@ def render_book_word(book_dir, chapter_filter=None):
         Path to the generated .docx file, or None on failure.
     """
     if not HAS_DOCX:
-        print("[book_render_word] Error: python-docx not installed. "
-              "Run: pip install python-docx")
+        print(
+            "[book_render_word] Error: python-docx not installed. "
+            "Run: pip install python-docx"
+        )
         return None
 
     # Reset equation telemetry for this render and warn loudly if native
@@ -1041,11 +1069,12 @@ def render_book_word(book_dir, chapter_filter=None):
     _EQ_STATS["fallback"] = 0
     if HAS_MATH and not omml_available():
         print("=" * 70)
-        print("[book_render_word] WARNING: native equation rendering "
-              "unavailable.")
-        print("  Reason: {}".format(omml_unavailable_reason()))
-        print("  Equations will fall back to plain Cambria Math text and may "
-              "look poor.")
+        print("[book_render_word] WARNING: native equation rendering " "unavailable.")
+        print(f"  Reason: {omml_unavailable_reason()}")
+        print(
+            "  Equations will fall back to plain Cambria Math text and may "
+            "look poor."
+        )
         print("=" * 70)
 
     book_dir = Path(book_dir)
@@ -1092,7 +1121,9 @@ def render_book_word(book_dir, chapter_filter=None):
 
         # Molecular association emblem (Unicode: molecule-like symbol cluster)
         cover = cfg.get("cover", {})
-        emblem_type = cover.get("emblem", "network") if isinstance(cover, dict) else "network"
+        emblem_type = (
+            cover.get("emblem", "network") if isinstance(cover, dict) else "network"
+        )
         if emblem_type == "molecular":
             p_emblem = doc.add_paragraph()
             p_emblem.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -1100,8 +1131,8 @@ def render_book_word(book_dir, chapter_filter=None):
             p_emblem.paragraph_format.space_after = Pt(6)
             # Molecular association motif using chemistry symbols
             emblem_run = p_emblem.add_run(
-                "\u25CB\u2013\u2013\u2013\u25CF\u00b7\u00b7\u00b7"
-                "\u25CB\u2013\u2013\u2013\u25CF"
+                "\u25cb\u2013\u2013\u2013\u25cf\u00b7\u00b7\u00b7"
+                "\u25cb\u2013\u2013\u2013\u25cf"
             )
             emblem_run.font.size = Pt(16)
             emblem_run.font.color.rgb = RGBColor(0x0D, 0x3B, 0x66)
@@ -1279,7 +1310,10 @@ def render_book_word(book_dir, chapter_filter=None):
                 _render_md_to_doc(
                     doc,
                     text,
-                    figures_dir=frontmatter_figures if frontmatter_figures.exists() else None)
+                    figures_dir=(
+                        frontmatter_figures if frontmatter_figures.exists() else None
+                    ),
+                )
                 _add_page_break(doc)
 
     # Chapters
@@ -1312,8 +1346,8 @@ def render_book_word(book_dir, chapter_filter=None):
 
         if not ch_md.exists():
             doc.add_heading(
-                "Chapter {}: {}".format(ch_num, ch.get("title", "Untitled")),
-                level=1)
+                "Chapter {}: {}".format(ch_num, ch.get("title", "Untitled")), level=1
+            )
             p = doc.add_paragraph()
             run = p.add_run("Content not yet written.")
             run.italic = True
@@ -1322,24 +1356,30 @@ def render_book_word(book_dir, chapter_filter=None):
         text = ch_md.read_text(encoding="utf-8")
         text = _strip_html_comments(text)
         # Strip "Chapter N:" prefix — we prepend a clean number below
-        text = re.sub(r'^#\s+Chapter\s+\d+\s*:\s*', '# ', text, flags=re.MULTILINE)
+        text = re.sub(r"^#\s+Chapter\s+\d+\s*:\s*", "# ", text, flags=re.MULTILINE)
         # Keep existing sub-section numbers (1.1, 1.2, etc.) for consistent numbering
         # Prepend chapter number to top-level heading
-        text = re.sub(r'^#\s+(.+)', rf'# {ch_num} \1', text, count=1, flags=re.MULTILINE)
+        text = re.sub(
+            r"^#\s+(.+)", rf"# {ch_num} \1", text, count=1, flags=re.MULTILINE
+        )
 
         # Resolve citations: \cite{key} -> [N]
         if key_to_num:
             text = resolve_citations_numbered_plain(text, key_to_num)
         # Strip empty "## References" placeholder (bibliography at end)
-        text = re.sub(r'##\s+References\s*\n?(?:\s*\n)*', '', text)
+        text = re.sub(r"##\s+References\s*\n?(?:\s*\n)*", "", text)
         # Optionally drop end-of-chapter sections (e.g. Exercises) per book.yaml
         text = book_builder.strip_excluded_sections(text, cfg)
 
         figures_dir = ch_dir / "figures"
         _render_md_to_doc(
-            doc, text, chapter_num=ch_num,
+            doc,
+            text,
+            chapter_num=ch_num,
             figures_dir=figures_dir if figures_dir.exists() else None,
-            eq_counter=eq_counter, fig_counter=fig_counter)
+            eq_counter=eq_counter,
+            fig_counter=fig_counter,
+        )
 
     # Bibliography section
     if all_cited_keys and bib_entries:
@@ -1351,13 +1391,13 @@ def render_book_word(book_dir, chapter_filter=None):
             if fields:
                 entry_text = format_bib_entry_plain(fields)
             else:
-                entry_text = "[{}] -- not in refs.bib".format(key)
+                entry_text = f"[{key}] -- not in refs.bib"
             p = doc.add_paragraph()
             p.paragraph_format.left_indent = Cm(1.0)
             p.paragraph_format.first_line_indent = Cm(-1.0)
             p.paragraph_format.space_after = Pt(2)
             p.paragraph_format.line_spacing_rule = WD_LINE_SPACING.SINGLE
-            run = p.add_run("[{}]  {}".format(num, entry_text))
+            run = p.add_run(f"[{num}]  {entry_text}")
             run.font.size = Pt(9)
             run.font.name = "Times New Roman"
 
@@ -1384,24 +1424,27 @@ def render_book_word(book_dir, chapter_filter=None):
         doc.save(str(out_path))
     except PermissionError:
         from datetime import datetime
+
         ts = datetime.now().strftime("%H%M%S")
         out_path = submission_dir / f"book_{ts}.docx"
         doc.save(str(out_path))
-        print("  NOTE: book.docx was locked, saved as {}".format(
-            out_path.name))
+        print(f"  NOTE: book.docx was locked, saved as {out_path.name}")
 
     size_kb = out_path.stat().st_size / 1024
-    print("[book_render_word] Word document generated: {}  ({:.0f} KB)".format(
-        out_path, size_kb))
+    print(f"[book_render_word] Word document generated: {out_path}  ({size_kb:.0f} KB)")
 
     # Equation rendering summary — make any degradation impossible to miss.
     total = _EQ_STATS["total"]
     fallback = _EQ_STATS["fallback"]
     rendered = total - fallback
     if total:
-        print("[book_render_word] Equations: {} native (OMML), {} fell back "
-              "to text.".format(rendered, fallback))
+        print(
+            f"[book_render_word] Equations: {rendered} native (OMML), {fallback} fell back "
+            "to text."
+        )
         if fallback:
-            print("[book_render_word] WARNING: {} equation(s) degraded to "
-                  "plain text. {}".format(fallback, omml_unavailable_reason()))
+            print(
+                f"[book_render_word] WARNING: {fallback} equation(s) degraded to "
+                f"plain text. {omml_unavailable_reason()}"
+            )
     return out_path

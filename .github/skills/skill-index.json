@@ -1,6 +1,21 @@
 {
+ "plant-wide scale troubleshooting": ["neqsim-process-scale"],
+ "first supersaturated station": ["neqsim-process-scale"],
+ "calcite after separator letdown": ["neqsim-process-scale"],
+ "draw.io process flow diagram": ["neqsim-drawio-pfd"],
+ "diagrams.net pfd from process model": ["neqsim-drawio-pfd"],
+ "pfd drawing quality self-check": ["neqsim-drawio-pfd"],
+ "generate drawio file": ["neqsim-drawio-pfd"],
+ "dexpi p&id to draw.io pfd": ["neqsim-drawio-pfd", "neqsim-dexpi-conformance-validation"],
+ "iso 10628 symbols black and white pfd": ["neqsim-drawio-pfd", "neqsim-pfd-layout-review"],
+ "process model multi sheet pfd off-page connectors": ["neqsim-drawio-pfd"],
  "p&id safety studies": ["neqsim-pid-process-operations", "neqsim-process-safety"],
  "safeguard sizing from simulation": ["neqsim-pid-process-operations", "neqsim-process-safety"],
+ "sand management": ["neqsim-sand-management", "neqsim-flow-assurance"],
+ "sand erosion": ["neqsim-sand-management", "neqsim-flow-assurance"],
+ "dnv rp o501": ["neqsim-sand-management"],
+ "acoustic sand detector": ["neqsim-sand-management"],
+ "sand transport": ["neqsim-sand-management"],
  "choke valve": ["neqsim-choke-valve-practice", "neqsim-subsea-and-wells"],
  "choke cv": ["neqsim-choke-valve-practice"],
  "choke sizing": ["neqsim-choke-valve-practice", "neqsim-subsea-and-wells"],
@@ -1414,6 +1429,8 @@
  "equipment cost": [
   "neqsim-equipment-cost-estimation"
  ],
+ "equipment list for cost estimation": ["neqsim-equipment-cost-estimation"],
+ "equipment list xlsx from process model": ["neqsim-equipment-cost-estimation"],
  "cost estimation": [
   "neqsim-equipment-cost-estimation"
  ],
@@ -2809,5 +2826,19 @@
   "neqsim-cooling-water",
   "neqsim-process-modeling",
   "neqsim-utility-design"
- ]
+ ],
+ "dexpi conformance validation": ["neqsim-dexpi-conformance-validation"],
+ "dexpi 2.0.1 schema check": ["neqsim-dexpi-conformance-validation"],
+ "forward separator train": ["neqsim-forward-separator-train"],
+ "gor and bo for an e300 fluid": ["neqsim-forward-separator-train"],
+ "hp lp interface overpressure": ["neqsim-hp-lp-interface-overpressure"],
+ "packed line ivo choke collapse": ["neqsim-hp-lp-interface-overpressure"],
+ "jurisdiction regulatory basis": ["neqsim-jurisdiction-regulatory-basis"],
+ "country regulations for an asset": ["neqsim-jurisdiction-regulatory-basis"],
+ "reservoir h2s estimate": ["neqsim-reservoir-h2s-estimation", "neqsim-reservoir-h2s-mineral-buffer"],
+ "pyrite buffer h2s": ["neqsim-reservoir-h2s-mineral-buffer"],
+ "reservoir mercury estimate": ["neqsim-reservoir-mercury-estimation"],
+ "standard equipment sizes": ["neqsim-standard-equipment-sizes"],
+ "subsea equipment placement": ["neqsim-subsea-equipment-placement"],
+ "tank gas freeing emissions": ["neqsim-tank-gas-freeing-emissions"]
 }

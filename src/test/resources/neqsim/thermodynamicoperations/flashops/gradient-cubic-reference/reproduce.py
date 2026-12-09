@@ -50,8 +50,7 @@ def compute(precision, model):
         pair_attraction = [
             [
                 [
-                    (row[first] * row[second]).sqrt()
-                    * (1 - interaction[first][second])
+                    (row[first] * row[second]).sqrt() * (1 - interaction[first][second])
                     for second in range(components)
                 ]
                 for first in range(components)
@@ -104,15 +103,20 @@ def compute(precision, model):
             logarithms = []
             for index in range(components):
                 relative_b = covolume[index] / mixed_b
-                partial_a = 2 * sum(
-                    composition[other] * pair_attraction[step][index][other]
-                    for other in range(components)
-                ) / mixed_a - relative_b
+                partial_a = (
+                    2
+                    * sum(
+                        composition[other] * pair_attraction[step][index][other]
+                        for other in range(components)
+                    )
+                    / mixed_a
+                    - relative_b
+                )
                 if model == "PR":
                     root_two = Decimal(2).sqrt()
-                    ratio = (
-                        compressibility + (1 + root_two) * reduced_b
-                    ) / (compressibility + (1 - root_two) * reduced_b)
+                    ratio = (compressibility + (1 + root_two) * reduced_b) / (
+                        compressibility + (1 - root_two) * reduced_b
+                    )
                     attractive_term = (
                         reduced_a / (2 * root_two * reduced_b) * partial_a * ratio.ln()
                     )
@@ -138,7 +142,10 @@ def compute(precision, model):
             previous_temperature = temperature + temperature_step * (step - 1)
             target = [
                 previous[index]
-                + mass[index] * gravity * height_step / (gas_constant * previous_temperature)
+                + mass[index]
+                * gravity
+                * height_step
+                / (gas_constant * previous_temperature)
                 for index in range(components)
             ]
             state = composition + [pressure]
@@ -164,9 +171,9 @@ def compute(precision, model):
                     upper = residual(plus)
                     lower = residual(minus)
                     for row in range(size):
-                        jacobian[row][column] = (
-                            upper[row] - lower[row]
-                        ) / (2 * difference_step)
+                        jacobian[row][column] = (upper[row] - lower[row]) / (
+                            2 * difference_step
+                        )
                 correction = solve_linear(jacobian, values)
                 state = [value - update for value, update in zip(state, correction)]
             else:

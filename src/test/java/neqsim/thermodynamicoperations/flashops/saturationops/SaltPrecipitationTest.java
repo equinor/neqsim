@@ -19,6 +19,47 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
 /** Scientific and process-composability tests for activity-consistent salt precipitation. */
 class SaltPrecipitationTest extends neqsim.NeqSimTest {
 
+  /** Exercises a reactive LP brine where bicarbonate replenishes free carbonate during precipitation. */
+  @Test
+  void reactiveCalcitePrecipitationClosesCarbonAndCalciumBeyondFreeCarbonate() {
+    SystemPitzer system = new SystemPitzer(298.15, 5.0);
+    system.addComponent("methane", 1.56019340503);
+    system.addComponent("ethane", 0.83198000280);
+    system.addComponent("propane", 0.71821852953);
+    system.addComponent("i-butane", 0.63423783601);
+    system.addComponent("CO2", 0.11165524730787);
+    system.addComponent("n-decane", 9.58561292668);
+    system.addComponent("water", 0.47576407997);
+    system.addComponent("Na+", 0.00420708346927);
+    system.addComponent("Cl-", 0.00420708346927);
+    system.addComponent("Ca++", 4.57010458275595e-5);
+    // Seed carbonate-family carbon and alkalinity as bicarbonate; the flash computes the distribution.
+    system.addComponent("HCO3-", 2.0 * 4.57010458275595e-5);
+    system.chemicalReactionInit();
+    system.createDatabase(true);
+    system.setMixingRule("classic");
+    system.setMultiPhaseCheck(true);
+
+    ThermodynamicOperations operations = new ThermodynamicOperations(system);
+    operations.TPflash();
+    double carbonate = system.getComponent("CO3--").getNumberOfmoles();
+    double calcium = system.getComponent("Ca++").getNumberOfmoles();
+    double carbon = system.getComponent("CO2").getNumberOfmoles() + system.getComponent("HCO3-").getNumberOfmoles()
+        + carbonate;
+
+    SaltPrecipitationResult result = operations.precipitateScale("CaCO3");
+
+    assertEquals(1.61, result.getInitialSaturationRatio(), 0.02);
+    assertTrue(result.getPrecipitatedMoles() > 10.0 * carbonate);
+    assertEquals(6.69e-6, result.getPrecipitatedMoles(), 1.0e-7);
+    assertEquals(1.0, result.getFinalSaturationRatio(), 1.0e-6);
+    assertEquals(calcium, system.getComponent("Ca++").getNumberOfmoles() + result.getPrecipitatedMoles(), 1.0e-10);
+    assertEquals(carbon, system.getComponent("CO2").getNumberOfmoles() + system.getComponent("HCO3-").getNumberOfmoles()
+        + system.getComponent("CO3--").getNumberOfmoles() + result.getPrecipitatedMoles(), 1.0e-10);
+    assertTrue(result.getMaximumIonBalanceResidualMoles() <= 1.0e-10);
+    assertAqueousChargeAndPhaseState(system);
+  }
+
   @Test
   void supersaturatedAnhydritePrecipitatesToComplementarityAndClosesMaterialLedger() throws Exception {
     SystemPitzer system = createCalciumSulphateBrine(false, 2.0e-1);

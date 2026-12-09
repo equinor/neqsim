@@ -18,6 +18,15 @@ import java.io.Serializable;
  * local phase sound speeds, and the pressure equation uses the mobility {@code A * sum(alpha_k / rho_k)}. A fixed
  * outlet pressure is represented by a Dirichlet pressure correction; the inlet and non-fixed outlet use zero correction
  * gradient.
+ *
+ * <p>
+ * Cells hold both pressure and momentum, so the mean of two cell momenta does not feel the pressure difference across
+ * their common face. The momentum interpolation adds the mass flow that the compact face gradient drives beyond the
+ * mean of the two cell gradients. Without a retained face flow that addition is {@code -dt * alpha * A * defect} in
+ * every step: it is proportional to the step, so the coupling between neighbouring cells weakens as the step is reduced
+ * and results do not converge. With a retained face flow (the {@code correct} overload that takes one) the addition is
+ * integrated in time, {@code D_new = R * (D_old - dt * alpha * A * defect)} with the friction relaxation {@code R} of
+ * the cell the flow leaves, and approaches {@code -(mass / resistance) * alpha * A * defect} whatever the step.
  */
 public final class CoupledPressureMomentumSolver implements Serializable {
   /** Gas pressure-density response used during a coupled correction. */
@@ -47,6 +56,8 @@ public final class CoupledPressureMomentumSolver implements Serializable {
    */
   private int maximumIterations = 24;
   private double relativeVolumeTolerance = 1.0e-7;
+  /** Largest gas, oil and water mass in kg the outlet volume closure may draw in, or null for no limit. */
+  private double[] outletInflowBudgetKg;
   private double pressureRelaxation = 0.7;
   private double maximumRelativePressureCorrection = 0.25;
   private double minimumPressure = DEFAULT_MIN_PRESSURE;
@@ -72,11 +83,13 @@ public final class CoupledPressureMomentumSolver implements Serializable {
     private final boolean pressureCorrectionLimited;
     private final double minimumMassFluxCorrectionScale;
     private final java.util.List<PressureLimitEvent> pressureLimitEvents;
+    private final double[][] retainedFaceMassFlow;
 
     private Result(double[][] state, double[] pressure, double[] gasDensity, double[] oilDensity, double[] waterDensity,
         double[] gasSoundSpeed, double[] outletBoundaryMassCorrectionKg, double[][] phaseMassCorrectionsKg,
         int iterations, double maximumRelativeVolumeResidual, boolean converged, boolean pressureCorrectionLimited,
-        double minimumMassFluxCorrectionScale, java.util.List<PressureLimitEvent> pressureLimitEvents) {
+        double minimumMassFluxCorrectionScale, java.util.List<PressureLimitEvent> pressureLimitEvents,
+        double[][] retainedFaceMassFlow) {
       this.state = state;
       this.pressure = pressure;
       this.gasDensity = gasDensity;
@@ -91,6 +104,17 @@ public final class CoupledPressureMomentumSolver implements Serializable {
       this.pressureCorrectionLimited = pressureCorrectionLimited;
       this.minimumMassFluxCorrectionScale = minimumMassFluxCorrectionScale;
       this.pressureLimitEvents = java.util.Collections.unmodifiableList(new java.util.ArrayList<>(pressureLimitEvents));
+      this.retainedFaceMassFlow = retainedFaceMassFlow;
+    }
+
+    /**
+     * Get the momentum-interpolation mass flow each face holds after this correction.
+     *
+     * @return kg/s indexed by face, then gas/oil/water, positive toward increasing cell index; null when the correction
+     * ran without a retained face flow
+     */
+    public double[][] getRetainedFaceMassFlow() {
+      return retainedFaceMassFlow == null ? null : copyMatrixArray(retainedFaceMassFlow);
     }
 
     /** @return corrected conservative state */
@@ -289,9 +313,53 @@ public final class CoupledPressureMomentumSolver implements Serializable {
       double[] lengths, double[] gasDensity, double[] oilDensity, double[] waterDensity, double[] gasSoundSpeed,
       double[] oilSoundSpeed, double[] waterSoundSpeed, double outletPressure, boolean outletPressureFixed,
       boolean[] outletPhaseOpen) {
+    return correct(provisionalState, timeStep, pressure, areas, lengths, gasDensity, oilDensity, waterDensity,
+        gasSoundSpeed, oilSoundSpeed, waterSoundSpeed, outletPressure, outletPressureFixed, outletPhaseOpen, null,
+        null);
+  }
+
+  /**
+   * Correct pressure and phase momentum with a momentum interpolation that is integrated in time.
+   *
+   * <p>
+   * The caller keeps {@link Result#getRetainedFaceMassFlow()} of every accepted step and passes it to the next one. In
+   * this step the faces carry {@code R * (D_old - dt * alpha * A * defect(p_old))} in addition to the implicit response
+   * to the pressure correction, and they keep {@code R * (D_old - dt * alpha * A * defect(p_new))}, limited like the
+   * transfer itself where a donor cell ran out of a phase. {@code defect} is the compact face pressure gradient less
+   * the mean of the two cell gradients, and {@code alpha} is the phase fraction of the cell the defect drives the flow
+   * out of. Passing no retained flow gives the correction that is proportional to the step. The retained flow is used
+   * only with the momentum interpolation enabled ({@link #setCheckerboardCorrectionEnabled(boolean)}).
+   * </p>
+   *
+   * @param provisionalState conservative variables in kg/m and kg/s
+   * @param timeStep accepted substep in s
+   * @param pressure cell pressure in Pa
+   * @param areas cell cross-sectional area in m2
+   * @param lengths cell axial length in m
+   * @param gasDensity gas density in kg/m3
+   * @param oilDensity oil density in kg/m3
+   * @param waterDensity water density in kg/m3
+   * @param gasSoundSpeed gas sound speed in m/s
+   * @param oilSoundSpeed oil sound speed in m/s
+   * @param waterSoundSpeed water sound speed in m/s
+   * @param outletPressure fixed outlet pressure in Pa
+   * @param outletPressureFixed true for a Dirichlet outlet pressure
+   * @param outletPhaseOpen gas, oil and water flags for external pressure-face mass transfer
+   * @param retainedFaceMassFlow momentum-interpolation flow kept from the previous accepted step in kg/s, indexed by
+   * face then gas/oil/water, or null for the correction proportional to the step
+   * @param cellRelaxation friction relaxation over this step of a flow that leaves each cell, indexed by cell,
+   * receiving phase and driving phase, or null for no friction; a face uses the cell its relaxed flow leaves
+   * @return corrected state, pressure, density, retained face flow and convergence diagnostics
+   * @throws IllegalArgumentException if the retained flow does not match the faces or the relaxation the cells
+   */
+  public Result correct(double[][] provisionalState, double timeStep, double[] pressure, double[] areas,
+      double[] lengths, double[] gasDensity, double[] oilDensity, double[] waterDensity, double[] gasSoundSpeed,
+      double[] oilSoundSpeed, double[] waterSoundSpeed, double outletPressure, boolean outletPressureFixed,
+      boolean[] outletPhaseOpen, double[][] retainedFaceMassFlow, double[][][] cellRelaxation) {
     validateInputs(provisionalState, timeStep, pressure, areas, lengths, gasDensity, oilDensity, waterDensity,
         gasSoundSpeed, oilSoundSpeed, waterSoundSpeed);
     validateOutletPhaseOpen(outletPhaseOpen, outletPressureFixed);
+    validateRetainedFaceMassFlow(retainedFaceMassFlow, cellRelaxation, provisionalState.length);
 
     int cellCount = provisionalState.length;
     double[][] correctedState = copyMatrixArray(provisionalState);
@@ -318,14 +386,31 @@ public final class CoupledPressureMomentumSolver implements Serializable {
     double[] outletBoundaryMassCorrectionKg = new double[PHASE_COUNT];
     double[][] phaseMassCorrectionsKg = new double[cellCount + 1][PHASE_COUNT];
     double[][] initialPhaseAreas = calculatePhaseAreas(provisionalState, densities);
-    double[] interpolationDefect = checkerboardCorrectionEnabled ? interpolationDefect(pressure, lengths)
+    double[] pressureDefect = checkerboardCorrectionEnabled ? interpolationDefect(pressure, lengths)
         : new double[cellCount + 1];
+    // A retained face flow replaces the defect term that is proportional to the step.
+    boolean retainedInterpolation = checkerboardCorrectionEnabled && retainedFaceMassFlow != null;
+    double[] interpolationDefect = retainedInterpolation ? new double[cellCount + 1] : pressureDefect;
+    double[][] retainedFlow = retainedInterpolation
+        ? relaxedInterpolationFlow(retainedFaceMassFlow, cellRelaxation, pressureDefect, timeStep, initialPhaseAreas,
+            areas)
+        : null;
     double[] totalPressureCorrection = new double[cellCount];
     double interpolationFraction = 1.0;
     for (double gradient : interpolationDefect) {
       if (gradient != 0.0) {
         interpolationFraction = 0.0;
         break;
+      }
+    }
+    if (retainedInterpolation) {
+      for (int phase = 0; phase < PHASE_COUNT && interpolationFraction == 1.0; phase++) {
+        for (double flow : retainedFlow[phase]) {
+          if (flow != 0.0) {
+            interpolationFraction = 0.0;
+            break;
+          }
+        }
       }
     }
     boolean converged = false;
@@ -373,7 +458,7 @@ public final class CoupledPressureMomentumSolver implements Serializable {
         for (int face = 1; face < cellCount; face++) {
           double direction = totalGradient[face];
           if (direction == 0.0) {
-            direction = interpolationDefect[face];
+            direction = pressureDefect[face];
           }
           faceDonors[face - 1] = direction <= 0.0 ? face - 1 : face;
         }
@@ -408,6 +493,21 @@ public final class CoupledPressureMomentumSolver implements Serializable {
           rightCoefficient = timeStep * timeStep * mobility / (lengths[cell] * faceDistance);
           rightHandSide[cell] += timeStep * timeStep * mobility * (1.0 - interpolationFraction)
               * interpolationDefect[cell + 1] / lengths[cell];
+        }
+
+        if (retainedInterpolation) {
+          // Volume the part of the retained face flow not yet introduced will bring into this cell.
+          double outstanding = timeStep * (1.0 - interpolationFraction) / lengths[cell];
+          for (int phase = 0; phase < PHASE_COUNT; phase++) {
+            double density = Math.max(densities[phase][cell], MIN_DENSITY);
+            if (cell > 0) {
+              rightHandSide[cell] += outstanding * activeFaceScale[phase][cell] * retainedFlow[phase][cell] / density;
+            }
+            if (cell < cellCount - 1) {
+              rightHandSide[cell] -= outstanding * activeFaceScale[phase][cell + 1] * retainedFlow[phase][cell + 1]
+                  / density;
+            }
+          }
         }
 
         lower[cell] = -leftCoefficient;
@@ -506,7 +606,7 @@ public final class CoupledPressureMomentumSolver implements Serializable {
       if (!checkerboardCorrectionEnabled) {
         MassFluxCorrectionResult massFluxCorrection = applyMassFluxCorrection(correctedState, timeStep,
             faceGradients(pressureCorrection, lengths), phaseAreas, areas, lengths, densities, outletPressureFixed,
-            outletPhaseOpen, phaseMassCorrectionsKg);
+            outletPhaseOpen, phaseMassCorrectionsKg, remainingInflowBudget(outletBoundaryMassCorrectionKg), null, 0.0);
         for (int phase = 0; phase < PHASE_COUNT; phase++) {
           outletBoundaryMassCorrectionKg[phase] += massFluxCorrection.outletBoundaryMassCorrectionKg[phase];
         }
@@ -548,7 +648,8 @@ public final class CoupledPressureMomentumSolver implements Serializable {
         phaseMassCorrectionsKg = new double[cellCount + 1][PHASE_COUNT];
         MassFluxCorrectionResult massFluxCorrection = applyMassFluxCorrection(correctedState, timeStep,
             combinedFaceGradients(totalPressureCorrection, lengths, interpolationDefect, interpolationFraction),
-            initialPhaseAreas, areas, lengths, densities, outletPressureFixed, outletPhaseOpen, phaseMassCorrectionsKg);
+            initialPhaseAreas, areas, lengths, densities, outletPressureFixed, outletPhaseOpen, phaseMassCorrectionsKg,
+            outletInflowBudgetKg, retainedFlow, interpolationFraction);
         outletBoundaryMassCorrectionKg = massFluxCorrection.outletBoundaryMassCorrectionKg;
         minimumMassFluxCorrectionScale = Math.min(minimumMassFluxCorrectionScale, massFluxCorrection.minimumScale);
         activeFaceScale = massFluxCorrection.faceScale;
@@ -562,7 +663,8 @@ public final class CoupledPressureMomentumSolver implements Serializable {
         double[][] completeTransfers = new double[cellCount + 1][PHASE_COUNT];
         MassFluxCorrectionResult completeCorrection = applyMassFluxCorrection(completeState, timeStep,
             combinedFaceGradients(totalPressureCorrection, lengths, interpolationDefect, 1.0), initialPhaseAreas, areas,
-            lengths, densities, outletPressureFixed, outletPhaseOpen, completeTransfers);
+            lengths, densities, outletPressureFixed, outletPhaseOpen, completeTransfers, outletInflowBudgetKg,
+            retainedFlow, 1.0);
         double completeResidual = calculateMaximumRelativeVolumeResidual(completeState, areas, densities);
         if (completeResidual <= relativeVolumeTolerance) {
           applyMomentumCorrection(completeState, timeStep, totalPressureCorrection,
@@ -580,9 +682,141 @@ public final class CoupledPressureMomentumSolver implements Serializable {
 
     converged = maximumResidual <= relativeVolumeTolerance && interpolationFraction == 1.0
         && outletPressureConverged(correctedPressure, outletPressure, outletPressureFixed);
+    double[][] newRetainedFaceMassFlow = null;
+    if (retainedInterpolation) {
+      // The faces keep the flow of the corrected pressure, cut where the transfer itself was cut for positivity.
+      double[][] newFlow = relaxedInterpolationFlow(retainedFaceMassFlow, cellRelaxation,
+          interpolationDefect(correctedPressure, lengths), timeStep, initialPhaseAreas, areas);
+      newRetainedFaceMassFlow = new double[cellCount + 1][PHASE_COUNT];
+      for (int face = 1; face < cellCount; face++) {
+        for (int phase = 0; phase < PHASE_COUNT; phase++) {
+          newRetainedFaceMassFlow[face][phase] = activeFaceScale[phase][face] * newFlow[phase][face];
+        }
+      }
+    }
     return new Result(correctedState, correctedPressure, densities[GAS_MASS], densities[OIL_MASS],
         densities[WATER_MASS], soundSpeeds[GAS_MASS], outletBoundaryMassCorrectionKg, phaseMassCorrectionsKg,
-        iterations, maximumResidual, converged, correctionLimited, minimumMassFluxCorrectionScale, pressureLimitEvents);
+        iterations, maximumResidual, converged, correctionLimited, minimumMassFluxCorrectionScale, pressureLimitEvents,
+        newRetainedFaceMassFlow);
+  }
+
+  /**
+   * Momentum-interpolation mass flow of each face after the pressure defect and friction of one step.
+   *
+   * <p>
+   * The flow of a phase is relaxed with the friction of the cell it leaves, like the phase fraction of a
+   * pressure-driven transfer, so that it scales with what that cell holds. Where the two neighbouring cells give
+   * opposite directions the phase keeps no flow.
+   * </p>
+   *
+   * @param retainedFaceMassFlow flow kept from the previous step in kg/s, indexed by face then phase
+   * @param cellRelaxation friction relaxation indexed by cell, receiving phase and driving phase, or null
+   * @param defect compact face pressure gradient less the mean of the two cell gradients in Pa/m, by face
+   * @param timeStep step in s
+   * @param phaseAreas phase areas by phase and cell in m2
+   * @param areas cell areas in m2
+   * @return flow in kg/s indexed by phase then face; the two boundary faces hold zero
+   */
+  private static double[][] relaxedInterpolationFlow(double[][] retainedFaceMassFlow, double[][][] cellRelaxation,
+      double[] defect, double timeStep, double[][] phaseAreas, double[] areas) {
+    int cellCount = areas.length;
+    double[][] flow = new double[PHASE_COUNT][cellCount + 1];
+    double[] driven = new double[PHASE_COUNT];
+    for (int face = 1; face < cellCount; face++) {
+      int donor = defect[face] <= 0.0 ? face - 1 : face;
+      double faceArea = 0.5 * (areas[face - 1] + areas[face]);
+      for (int phase = 0; phase < PHASE_COUNT; phase++) {
+        double faceAlpha = Math.max(0.0, Math.min(1.0, phaseAreas[phase][donor] / areas[donor]));
+        driven[phase] = retainedFaceMassFlow[face][phase] - timeStep * faceAlpha * faceArea * defect[face];
+      }
+      for (int phase = 0; phase < PHASE_COUNT; phase++) {
+        if (cellRelaxation == null) {
+          flow[phase][face] = driven[phase];
+          continue;
+        }
+        double fromLeft = 0.0;
+        double fromRight = 0.0;
+        for (int source = 0; source < PHASE_COUNT; source++) {
+          fromLeft += cellRelaxation[face - 1][phase][source] * driven[source];
+          fromRight += cellRelaxation[face][phase][source] * driven[source];
+        }
+        if (fromLeft >= 0.0 && fromRight >= 0.0) {
+          flow[phase][face] = fromLeft;
+        } else if (fromLeft <= 0.0 && fromRight <= 0.0) {
+          flow[phase][face] = fromRight;
+        }
+      }
+    }
+    return flow;
+  }
+
+  /**
+   * Check the shape and values of a retained face flow and the friction relaxation of the cells.
+   *
+   * @param retainedFaceMassFlow flow indexed by face then phase, or null
+   * @param cellRelaxation relaxation indexed by cell, receiving phase and driving phase, or null
+   * @param cellCount number of cells
+   * @throws IllegalArgumentException for a wrong shape or a nonfinite value
+   */
+  private static void validateRetainedFaceMassFlow(double[][] retainedFaceMassFlow, double[][][] cellRelaxation,
+      int cellCount) {
+    if (retainedFaceMassFlow == null) {
+      if (cellRelaxation != null) {
+        throw new IllegalArgumentException("A friction relaxation requires a retained face mass flow");
+      }
+      return;
+    }
+    if (retainedFaceMassFlow.length != cellCount + 1) {
+      throw new IllegalArgumentException("Retained face mass flow must cover every face");
+    }
+    for (int face = 0; face <= cellCount; face++) {
+      if (retainedFaceMassFlow[face] == null || retainedFaceMassFlow[face].length != PHASE_COUNT) {
+        throw new IllegalArgumentException("Retained face mass flow must hold gas, oil and water at every face");
+      }
+      for (int phase = 0; phase < PHASE_COUNT; phase++) {
+        if (!Double.isFinite(retainedFaceMassFlow[face][phase])) {
+          throw new IllegalArgumentException("Retained face mass flow must be finite");
+        }
+      }
+    }
+    if (cellRelaxation == null) {
+      return;
+    }
+    if (cellRelaxation.length != cellCount) {
+      throw new IllegalArgumentException("Friction relaxation must cover every cell");
+    }
+    for (int cell = 0; cell < cellCount; cell++) {
+      if (cellRelaxation[cell] == null || cellRelaxation[cell].length != PHASE_COUNT) {
+        throw new IllegalArgumentException("Friction relaxation must be a three by three matrix in every cell");
+      }
+      for (int phase = 0; phase < PHASE_COUNT; phase++) {
+        if (cellRelaxation[cell][phase] == null || cellRelaxation[cell][phase].length != PHASE_COUNT) {
+          throw new IllegalArgumentException("Friction relaxation must be a three by three matrix in every cell");
+        }
+        for (double value : cellRelaxation[cell][phase]) {
+          if (!Double.isFinite(value)) {
+            throw new IllegalArgumentException("Friction relaxation must be finite");
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * Inflow budget left after the outlet transfer already made by earlier pressure iterations of this correction.
+   *
+   * @param outletCorrectionKg signed mass in kg added to the outlet transfer so far; negative is inflow
+   * @return remaining budget per phase in kg, or null when no limit is set
+   */
+  private double[] remainingInflowBudget(double[] outletCorrectionKg) {
+    if (outletInflowBudgetKg == null) {
+      return null;
+    }
+    double[] remaining = new double[PHASE_COUNT];
+    for (int phase = 0; phase < PHASE_COUNT; phase++) {
+      remaining[phase] = Math.max(0.0, outletInflowBudgetKg[phase] + outletCorrectionKg[phase]);
+    }
+    return remaining;
   }
 
   /**
@@ -725,9 +959,59 @@ public final class CoupledPressureMomentumSolver implements Serializable {
         lengths, densities, outletPressureFixed, outletPhaseOpen, null).outletBoundaryMassCorrectionKg;
   }
 
+  /**
+   * Apply one conservative mass-flux correction with a limit on the mass drawn in through the fixed-pressure outlet.
+   *
+   * @param state conservative state, modified in place
+   * @param timeStep correction time step in s
+   * @param pressureCorrection cell pressure corrections in Pa
+   * @param phaseAreas phase areas by phase and cell in m2
+   * @param areas cell areas in m2
+   * @param lengths cell lengths in m
+   * @param densities phase densities by phase and cell in kg/m3
+   * @param outletPressureFixed true for a Dirichlet outlet pressure
+   * @param outletPhaseOpen gas, oil and water flags for external pressure-face mass transfer
+   * @param inflowBudgetKg largest gas, oil and water mass in kg the outlet closure may draw in, or null for no limit
+   * @return signed gas, oil and water mass in kg added to the outlet transfer; negative is inflow
+   */
+  static double[] applyConservativeMassFluxCorrection(double[][] state, double timeStep, double[] pressureCorrection,
+      double[][] phaseAreas, double[] areas, double[] lengths, double[][] densities, boolean outletPressureFixed,
+      boolean[] outletPhaseOpen, double[] inflowBudgetKg) {
+    validateOutletPhaseOpen(outletPhaseOpen, outletPressureFixed);
+    return applyMassFluxCorrection(state, timeStep, faceGradients(pressureCorrection, lengths), phaseAreas, areas,
+        lengths, densities, outletPressureFixed, outletPhaseOpen, null, inflowBudgetKg, null,
+        0.0).outletBoundaryMassCorrectionKg;
+  }
+
   private static MassFluxCorrectionResult applyMassFluxCorrection(double[][] state, double timeStep,
       double[] facePressureGradient, double[][] phaseAreas, double[] areas, double[] lengths, double[][] densities,
       boolean outletPressureFixed, boolean[] outletPhaseOpen, double[][] phaseMassCorrectionsKg) {
+    return applyMassFluxCorrection(state, timeStep, facePressureGradient, phaseAreas, areas, lengths, densities,
+        outletPressureFixed, outletPhaseOpen, phaseMassCorrectionsKg, null, null, 0.0);
+  }
+
+  /**
+   * Apply one conservative phase mass transfer across the internal faces and the outlet volume closure.
+   *
+   * @param state conservative state, modified in place
+   * @param timeStep correction time step in s
+   * @param facePressureGradient pressure gradient that drives the transfer at each face in Pa/m
+   * @param phaseAreas phase areas by phase and cell in m2
+   * @param areas cell areas in m2
+   * @param lengths cell lengths in m
+   * @param densities phase densities by phase and cell in kg/m3
+   * @param outletPressureFixed true for a Dirichlet outlet pressure
+   * @param outletPhaseOpen gas, oil and water flags for external pressure-face mass transfer
+   * @param phaseMassCorrectionsKg accumulator of the transfers in kg by face then phase, or null
+   * @param inflowBudgetKg largest gas, oil and water mass in kg the outlet closure may draw in, or null for no limit
+   * @param retainedFlow additional face mass flow in kg/s by phase then face, or null
+   * @param retainedFraction fraction of the additional face mass flow to apply
+   * @return outlet transfer, smallest positivity scale and the scale of every face
+   */
+  private static MassFluxCorrectionResult applyMassFluxCorrection(double[][] state, double timeStep,
+      double[] facePressureGradient, double[][] phaseAreas, double[] areas, double[] lengths, double[][] densities,
+      boolean outletPressureFixed, boolean[] outletPhaseOpen, double[][] phaseMassCorrectionsKg,
+      double[] inflowBudgetKg, double[][] retainedFlow, double retainedFraction) {
     int cellCount = state.length;
     double[][] previousState = copyMatrixArray(state);
     double[][] faceMassFlowCorrection = new double[PHASE_COUNT][cellCount + 1];
@@ -743,6 +1027,9 @@ public final class CoupledPressureMomentumSolver implements Serializable {
       for (int phase = 0; phase < PHASE_COUNT; phase++) {
         double faceAlpha = Math.max(0.0, Math.min(1.0, phaseAreas[phase][donor] / areas[donor]));
         faceMassFlowCorrection[phase][face] = -timeStep * faceAlpha * faceArea * pressureGradient;
+        if (retainedFlow != null) {
+          faceMassFlowCorrection[phase][face] += retainedFraction * retainedFlow[phase][face];
+        }
       }
     }
 
@@ -788,6 +1075,9 @@ public final class CoupledPressureMomentumSolver implements Serializable {
         throw new IllegalStateException("Fixed-pressure outlet has no finite open phase volume");
       }
       double volumeScale = targetOpenArea / openArea;
+      double[] cappedGain = new double[PHASE_COUNT];
+      double[] phaseScale = outletPhaseScales(state[outlet], densities, outlet, lengths[outlet], outletPhaseOpen,
+          targetOpenArea, volumeScale, inflowBudgetKg, cappedGain);
       for (int phase = 0; phase < PHASE_COUNT; phase++) {
         if (!outletPhaseOpen[phase]) {
           continue;
@@ -795,10 +1085,15 @@ public final class CoupledPressureMomentumSolver implements Serializable {
         double previousMass = state[outlet][phase];
         // Multiplicative projection preserves positivity even for a large volume
         // residual. A negative predictor is left for the caller's step rejection.
-        double projectedMass = previousMass > 0.0 ? previousMass * volumeScale : previousMass;
-        double massPerLengthCorrection = projectedMass - previousMass;
+        // A phase at its inflow budget gains that mass exactly: a scale of one plus a small number would round it.
+        double projectedMass = !(previousMass > 0.0) ? previousMass
+            : Double.isNaN(cappedGain[phase]) ? previousMass * phaseScale[phase] : previousMass + cappedGain[phase];
+        // Report the budgeted gain itself: the difference of two nearly equal masses loses its last digits and
+        // could exceed the budget by rounding.
+        double massPerLengthCorrection = previousMass > 0.0 && !Double.isNaN(cappedGain[phase]) ? cappedGain[phase]
+            : projectedMass - previousMass;
         state[outlet][phase] = projectedMass;
-        state[outlet][phase + GAS_MOMENTUM] *= volumeScale;
+        state[outlet][phase + GAS_MOMENTUM] *= previousMass > 0.0 ? projectedMass / previousMass : phaseScale[phase];
         outletBoundaryMassCorrectionKg[phase] -= massPerLengthCorrection * lengths[outlet];
         if (phaseMassCorrectionsKg != null) {
           phaseMassCorrectionsKg[cellCount][phase] -= massPerLengthCorrection * lengths[outlet];
@@ -806,6 +1101,80 @@ public final class CoupledPressureMomentumSolver implements Serializable {
       }
     }
     return new MassFluxCorrectionResult(outletBoundaryMassCorrectionKg, minimumScale, faceScale);
+  }
+
+  /**
+   * Scale of each open phase in the fixed-pressure outlet cell.
+   *
+   * @param cellState conservative state of the outlet cell
+   * @param densities phase densities by phase and cell in kg/m3
+   * @param outlet outlet cell index
+   * @param length outlet cell length in m
+   * @param outletPhaseOpen gas, oil and water flags for external transfer
+   * @param targetOpenArea area in m2 the open phases have to fill
+   * @param uniformScale the scale that fills it when every open phase takes the same factor
+   * @param inflowBudgetKg largest mass in kg each phase may gain, or null for no limit
+   * @param cappedGain output: mass per length in kg/m gained by a phase held at its budget, NaN for the other phases
+   * @return scale per phase; the uniform scale when no limit applies or no phase can close the volume
+   */
+  private static double[] outletPhaseScales(double[] cellState, double[][] densities, int outlet, double length,
+      boolean[] outletPhaseOpen, double targetOpenArea, double uniformScale, double[] inflowBudgetKg,
+      double[] cappedGain) {
+    double[] scale = new double[PHASE_COUNT];
+    java.util.Arrays.fill(scale, uniformScale);
+    java.util.Arrays.fill(cappedGain, Double.NaN);
+    double[] gain = new double[PHASE_COUNT];
+    if (inflowBudgetKg == null || !(uniformScale > 1.0)) {
+      return scale;
+    }
+    boolean[] capped = new boolean[PHASE_COUNT];
+    double[] cappedScale = new double[PHASE_COUNT];
+    for (int pass = 0; pass <= PHASE_COUNT; pass++) {
+      double freeArea = 0.0;
+      double cappedArea = 0.0;
+      for (int phase = 0; phase < PHASE_COUNT; phase++) {
+        double mass = Math.max(cellState[phase], 0.0);
+        if (!outletPhaseOpen[phase] || !(mass > 0.0)) {
+          continue;
+        }
+        double phaseArea = mass / Math.max(densities[phase][outlet], MIN_DENSITY);
+        if (capped[phase]) {
+          cappedArea += phaseArea * cappedScale[phase];
+        } else {
+          freeArea += phaseArea;
+        }
+      }
+      if (!(freeArea > 0.0)) {
+        // Every phase is at its budget: keep the uniform closure so the caller sees the net inflow.
+        return scale;
+      }
+      double freeScale = (targetOpenArea - cappedArea) / freeArea;
+      boolean changed = false;
+      for (int phase = 0; phase < PHASE_COUNT; phase++) {
+        double mass = Math.max(cellState[phase], 0.0);
+        if (!outletPhaseOpen[phase] || capped[phase] || !(mass > 0.0)) {
+          continue;
+        }
+        double budget = Math.max(0.0, inflowBudgetKg[phase]) * (1.0 - 1.0e-9);
+        if (mass * (freeScale - 1.0) * length > budget) {
+          capped[phase] = true;
+          gain[phase] = budget / length;
+          cappedScale[phase] = (mass + gain[phase]) / mass;
+          changed = true;
+        }
+      }
+      if (!changed) {
+        double[] limited = new double[PHASE_COUNT];
+        for (int phase = 0; phase < PHASE_COUNT; phase++) {
+          limited[phase] = capped[phase] ? cappedScale[phase] : freeScale;
+          if (capped[phase]) {
+            cappedGain[phase] = gain[phase];
+          }
+        }
+        return limited;
+      }
+    }
+    return scale;
   }
 
   private static void validateOutletPhaseOpen(boolean[] outletPhaseOpen, boolean outletPressureFixed) {
@@ -1107,6 +1476,26 @@ public final class CoupledPressureMomentumSolver implements Serializable {
   /** @return maximum accepted relative cell-volume and fixed-outlet pressure residual */
   public double getRelativeVolumeTolerance() {
     return relativeVolumeTolerance;
+  }
+
+  /**
+   * Limit the mass that the fixed-pressure outlet volume closure may draw in through the outlet.
+   *
+   * <p>
+   * The closure scales the phases of the outlet cell to fill its volume. A scale above one is inflow through the
+   * outlet. Without an external donor a phase can at most give back what the predictor took out in the same step: a
+   * liquid film that hardly moves has no such outflow, and scaling it up would create liquid at the boundary. With a
+   * budget, each phase is scaled up by no more than its budget and the remaining volume is closed by the phases that
+   * still have one. If no phase has budget left, the uniform scale is kept and the caller sees the net inflow.
+   * </p>
+   *
+   * @param budgetKg nonnegative gas, oil and water mass in kg that may enter in one correction, or null for no limit
+   */
+  public void setOutletInflowBudgetKg(double[] budgetKg) {
+    if (budgetKg != null && budgetKg.length != PHASE_COUNT) {
+      throw new IllegalArgumentException("Outlet inflow budget must provide gas, oil and water masses");
+    }
+    outletInflowBudgetKg = budgetKg == null ? null : budgetKg.clone();
   }
 
   /** @param tolerance maximum accepted relative cell-volume and fixed-outlet pressure residual */

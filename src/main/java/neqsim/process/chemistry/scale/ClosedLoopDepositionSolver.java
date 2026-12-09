@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import neqsim.process.equipment.pipeline.PipeBeggsAndBrills;
 
 /**
@@ -55,11 +56,13 @@ public class ClosedLoopDepositionSolver implements Serializable {
   private double finalEffectiveDiameterM = 0.0;
 
   /**
-   * Constructs a solver bound to the given pipe and accumulator.
+   * Constructs a solver bound to the given pipe and accumulator. Each iteration evaluates the supplied accumulator so
+   * that its caller can read the deposition results after the solve.
    *
    * @param pipe the host Beggs-and-Brills pipe
    * @param accumulator the scale deposition accumulator (already configured with brine chemistry)
    */
+  @SuppressFBWarnings(value = "EI_EXPOSE_REP2", justification = "The solver advances the caller's live pipe and accumulator together; their identity is part of the coupling.")
   public ClosedLoopDepositionSolver(PipeBeggsAndBrills pipe, ScaleDepositionAccumulator accumulator) {
     this.pipe = pipe;
     this.accumulator = accumulator;

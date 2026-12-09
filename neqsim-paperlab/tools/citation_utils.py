@@ -27,10 +27,12 @@ def parse_bibtex(bib_path):
         return {}
     bib_text = bib_path.read_text(encoding="utf-8")
     entries = {}
-    for block in re.finditer(r'@\w+\{(\w+),\s*(.*?)\n\}', bib_text, flags=re.DOTALL):
+    for block in re.finditer(r"@\w+\{(\w+),\s*(.*?)\n\}", bib_text, flags=re.DOTALL):
         key = block.group(1)
         fields = {}
-        for fld in re.finditer(r'(\w+)\s*=\s*\{(.*?)\}', block.group(2), flags=re.DOTALL):
+        for fld in re.finditer(
+            r"(\w+)\s*=\s*\{(.*?)\}", block.group(2), flags=re.DOTALL
+        ):
             fields[fld.group(1).lower()] = fld.group(2).strip()
         entries[key] = fields
     return entries
@@ -39,15 +41,36 @@ def parse_bibtex(bib_path):
 def clean_bibtex_latex(text):
     """Strip LaTeX markup from BibTeX field values to produce plain Unicode."""
     _accent_map = {
-        '`': '\u0300', "'": '\u0301', '^': '\u0302', '"': '\u0308',
-        '~': '\u0303', '=': '\u0304', '.': '\u0307', 'u': '\u0306',
-        'v': '\u030C', 'H': '\u030B', 'c': '\u0327', 'd': '\u0323',
-        'b': '\u0332', 'r': '\u030A', 'k': '\u0328',
+        "`": "\u0300",
+        "'": "\u0301",
+        "^": "\u0302",
+        '"': "\u0308",
+        "~": "\u0303",
+        "=": "\u0304",
+        ".": "\u0307",
+        "u": "\u0306",
+        "v": "\u030c",
+        "H": "\u030b",
+        "c": "\u0327",
+        "d": "\u0323",
+        "b": "\u0332",
+        "r": "\u030a",
+        "k": "\u0328",
     }
     _special_map = {
-        'o': '\u00f8', 'O': '\u00d8', 'l': '\u0142', 'L': '\u0141',
-        'aa': '\u00e5', 'AA': '\u00c5', 'ae': '\u00e6', 'AE': '\u00c6',
-        'oe': '\u0153', 'OE': '\u0152', 'ss': '\u00df', 'i': '\u0131', 'j': '\u0237',
+        "o": "\u00f8",
+        "O": "\u00d8",
+        "l": "\u0142",
+        "L": "\u0141",
+        "aa": "\u00e5",
+        "AA": "\u00c5",
+        "ae": "\u00e6",
+        "AE": "\u00c6",
+        "oe": "\u0153",
+        "OE": "\u0152",
+        "ss": "\u00df",
+        "i": "\u0131",
+        "j": "\u0237",
     }
 
     def _repl_accent(m):
@@ -55,17 +78,18 @@ def clean_bibtex_latex(text):
         char = m.group(2)
         if cmd in _accent_map:
             import unicodedata
-            return unicodedata.normalize('NFC', char + _accent_map[cmd])
+
+            return unicodedata.normalize("NFC", char + _accent_map[cmd])
         return char
 
     text = re.sub(r'\\([`\'^"~=.ubvHcdrk])\{(\w)\}', _repl_accent, text)
     text = re.sub(r'\{\\([`\'^"~=.ubvHcdrk])(\w)\}', _repl_accent, text)
     for ltx, uni in _special_map.items():
-        text = text.replace('{\\' + ltx + '}', uni)
-        text = text.replace('\\' + ltx + '{}', uni)
-        text = text.replace('\\' + ltx + ' ', uni + ' ')
-    text = re.sub(r'\{([^{}]*)\}', r'\1', text)
-    text = re.sub(r'\\([&%#_])', r'\1', text)
+        text = text.replace("{\\" + ltx + "}", uni)
+        text = text.replace("\\" + ltx + "{}", uni)
+        text = text.replace("\\" + ltx + " ", uni + " ")
+    text = re.sub(r"\{([^{}]*)\}", r"\1", text)
+    text = re.sub(r"\\([&%#_])", r"\1", text)
     return text
 
 
@@ -157,13 +181,14 @@ def format_bib_entry_authoryear(fields):
 # Citation resolution — numbered style
 # ---------------------------------------------------------------------------
 
+
 def collect_cited_keys(text):
     """Extract all citation keys from \\cite{key1, key2} in order of appearance.
 
     Returns a list of unique keys in order of first appearance.
     """
     keys_in_order = []
-    for m in re.finditer(r'\\cite\{([^}]+)\}', text):
+    for m in re.finditer(r"\\cite\{([^}]+)\}", text):
         for key in m.group(1).split(","):
             key = key.strip()
             if key and key not in keys_in_order:
@@ -204,14 +229,18 @@ def resolve_citations_numbered_html(body, bib_entries, keys_in_order=None):
                 nums.append(f'<span class="cite-unknown">{k}</span>')
         return "[" + ", ".join(nums) + "]"
 
-    body = re.sub(r'\\cite\{([^}]+)\}', replace_cite, body)
+    body = re.sub(r"\\cite\{([^}]+)\}", replace_cite, body)
 
     # Build reference list HTML
     ref_html = '\n<h2 id="references">References</h2>\n<ol class="references">\n'
     for key in keys_in_order:
         n = key_to_num[key]
         fields = bib_entries.get(key, {})
-        entry = format_bib_entry_numbered(fields) if fields else f"[{key}] -- not in refs.bib"
+        entry = (
+            format_bib_entry_numbered(fields)
+            if fields
+            else f"[{key}] -- not in refs.bib"
+        )
         ref_html += f'  <li id="ref-{n}" value="{n}">{entry}</li>\n'
     ref_html += "</ol>\n"
 
@@ -233,6 +262,7 @@ def resolve_citations_numbered_plain(text, key_to_num):
     str
         Text with citations replaced by [N].
     """
+
     def _repl(m):
         keys = [k.strip() for k in m.group(1).split(",")]
         nums = []
@@ -241,8 +271,13 @@ def resolve_citations_numbered_plain(text, key_to_num):
                 nums.append(str(key_to_num[k]))
             else:
                 nums.append(f"?{k}")
-        return "[" + ", ".join(sorted(nums, key=lambda x: int(x) if x.isdigit() else 999)) + "]"
-    return re.sub(r'\\cite\{([^}]+)\}', _repl, text)
+        return (
+            "["
+            + ", ".join(sorted(nums, key=lambda x: int(x) if x.isdigit() else 999))
+            + "]"
+        )
+
+    return re.sub(r"\\cite\{([^}]+)\}", _repl, text)
 
 
 def build_key_to_num(keys_in_order):
@@ -292,6 +327,7 @@ def collect_all_cited_keys_from_chapters(book_dir, cfg):
 # Auto-injection: convert author-year prose references to \cite{key}
 # ---------------------------------------------------------------------------
 
+
 def _build_authoryear_patterns(bib_entries):
     """Build regex patterns to match author-year prose references.
 
@@ -331,7 +367,9 @@ def _build_authoryear_patterns(bib_entries):
         if len(last_names) == 1:
             name_part = re.escape(last_names[0])
         elif len(last_names) == 2:
-            name_part = re.escape(last_names[0]) + r"\s+and\s+" + re.escape(last_names[1])
+            name_part = (
+                re.escape(last_names[0]) + r"\s+and\s+" + re.escape(last_names[1])
+            )
         else:
             name_part = re.escape(last_names[0]) + r"\s+et\s+al\."
 
@@ -386,9 +424,11 @@ def inject_citations(text, bib_entries):
     count = 0
 
     for pattern, key in patterns:
+
         def _make_replacer(cite_key):
             def _replacer(m):
                 return "\\cite{" + cite_key + "}"
+
             return _replacer
 
         new_text = pattern.sub(_make_replacer(key), text)

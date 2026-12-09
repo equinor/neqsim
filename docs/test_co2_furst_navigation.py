@@ -4,7 +4,6 @@ import re
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
 GUIDE = DOCS / "thermo" / "co2_divalent_furst_ablation.md"
@@ -32,7 +31,9 @@ class Co2FurstNavigationTest(unittest.TestCase):
             with self.subTest(source=source, route=route):
                 text = source.read_text(encoding="utf-8")
                 self.assertEqual(text.count(f"]({route})"), 1)
-                self.assertEqual(resolve_markdown_target(source, route), GUIDE.resolve())
+                self.assertEqual(
+                    resolve_markdown_target(source, route), GUIDE.resolve()
+                )
                 self.assertTrue(GUIDE.is_file())
 
     def test_guide_preserves_front_matter_without_duplicate_h1(self) -> None:

@@ -168,9 +168,13 @@ The agent creates a task folder, researches the topic, builds a simulation, vali
 neqsim new-task "Your task description" --type B --intake-pause always
 ```
 
-Both paths create the task folder under the task root: the default saved with
-`neqsim --set-task-root "PATH"` (`cwd` follows the terminal folder), or
-`<repo>/task_solve` when nothing is set. Check it with `neqsim --show-task-root`.
+Both paths create the task folder under the resolved task root. By default the
+shared base is `<user-home>/neqsim-agentic-ai`, with tasks in its `tasks/` child and
+source documents in `docs/`; this derived default is not saved. Select a base
+with `neqsim --set-base-folder "PATH"` or set an independent task-root override
+with `neqsim --set-task-root "PATH"` (`cwd` follows the terminal folder).
+Check locations with `neqsim --show-base-folder` and
+`neqsim --show-task-root`.
 
 The intake pause creates the folder first, then lets you edit
 `study_config.yaml`, add details to `user_input.md`, or place document inputs
@@ -332,29 +336,39 @@ including SKILL.md format, requirements checklist, and private/team skills.
 
 ## Step 4: Code Style and Validation
 
-### Automatic Formatting (VS Code)
+### Formatting (VS Code)
 
-If you followed the setup in [CONTRIBUTING.md](../../CONTRIBUTING.md), code formats automatically on save.
+The checked-in VS Code workspace deliberately disables Java format-on-save because the extension's
+formatter engine can diverge from the Eclipse 4.35 engine pinned by Spotless. Organize-imports on
+save remains enabled. Apply and verify the repository formatter from the repository root:
 
-**Manual format**:
-- Right-click in editor → **Format Document**
-- Or: `Shift+Alt+F` (Windows), `Shift+Option+F` (Mac)
+```bash
+./mvnw spotless:apply
+./mvnw spotless:check
+```
+
+On Windows, use `mvnw.cmd` instead. See
+[CONTRIBUTING.md](../../CONTRIBUTING.md#visual-studio-code) for the current workspace settings.
 
 ### Before Committing
 
 Run these checks locally:
 
 ```bash
-# 1. Compile
+# 1. Apply and verify the authoritative Java formatter
+./mvnw spotless:apply
+./mvnw spotless:check
+
+# 2. Compile
 ./mvnw compile
 
-# 2. Run tests
+# 3. Run tests
 ./mvnw test
 
-# 3. Static analysis
+# 4. Static analysis
 ./mvnw checkstyle:check spotbugs:check pmd:check
 
-# 4. If you modified docs, regenerate manual
+# 5. If you modified docs, regenerate manual
 cd docs
 python generate_manual.py
 ```

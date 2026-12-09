@@ -2,7 +2,6 @@ import re
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 LEARNING_PATH = ROOT / "docs" / "tutorials" / "learning-paths.md"
 EXAMPLES_INDEX = ROOT / "docs" / "examples" / "index.md"
@@ -25,7 +24,7 @@ class LearningPathsDocumentationTest(unittest.TestCase):
             "developer-path": "## Developer path",
         }
         for anchor, heading in expected.items():
-            self.assertIn(f"](#" + anchor + ")", self.page)
+            self.assertIn("](#" + anchor + ")", self.page)
             self.assertIn(heading, self.page)
 
     def test_internal_links_are_source_safe_and_resolve(self):

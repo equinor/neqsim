@@ -1,10 +1,9 @@
 """Contracts for PVT, flow-assurance, and standards documentation."""
 
-from pathlib import Path
 import re
 import unittest
+from pathlib import Path
 from urllib.parse import unquote, urlsplit
-
 
 DOCS = Path(__file__).resolve().parent
 SCOPE_PAGES = (
@@ -49,6 +48,7 @@ SCOPE_PAGES = (
 )
 
 PVT_LANDING_PAGE = DOCS / "pvtsimulation/README.md"
+PVT_INDEX_PAGE = DOCS / "pvtsimulation/index.md"
 STANDARDS_LANDING_PAGE = DOCS / "standards/README.md"
 PVT_SEPARATOR_TEST = (
     DOCS.parent
@@ -60,19 +60,16 @@ E300_READER = (
     / "src/main/java/neqsim/thermo/util/readwrite/EclipseFluidReadWrite.java"
 )
 E300_READER_TEST = (
-    DOCS.parent
-    / "src/test/java/neqsim/thermo/util/readwrite/"
+    DOCS.parent / "src/test/java/neqsim/thermo/util/readwrite/"
     "EclipseFluidReadWriteTest.java"
 )
 EROSION_GUIDE = DOCS / "pvtsimulation/flowassurance/erosion_prediction.md"
 EROSION_SOURCE = (
-    DOCS.parent
-    / "src/main/java/neqsim/pvtsimulation/flowassurance/"
+    DOCS.parent / "src/main/java/neqsim/pvtsimulation/flowassurance/"
     "ErosionPredictionCalculator.java"
 )
 EROSION_TEST = (
-    DOCS.parent
-    / "src/test/java/neqsim/pvtsimulation/flowassurance/"
+    DOCS.parent / "src/test/java/neqsim/pvtsimulation/flowassurance/"
     "ErosionPredictionCalculatorTest.java"
 )
 
@@ -99,7 +96,9 @@ def metadata_value(metadata, name):
 
 def parse_front_matter(source):
     """Return title, description, and body from one Markdown page."""
-    match = re.match(r"\A---\n(?P<metadata>.*?)\n---\n(?P<body>.*)\Z", source, re.DOTALL)
+    match = re.match(
+        r"\A---\n(?P<metadata>.*?)\n---\n(?P<body>.*)\Z", source, re.DOTALL
+    )
     if match is None:
         raise AssertionError("Missing Jekyll front matter")
     metadata = match.group("metadata")
@@ -193,8 +192,8 @@ class PvtFlowAssuranceStandardsDocumentationContractTest(unittest.TestCase):
         self.assertIn("PvtSimulationDocumentationTest", section)
 
         workflow_markers = (
-            'new SystemSrkEos(373.15, 300.0)',
-            'setReservoirConditions(300.0, 100.0)',
+            "new SystemSrkEos(373.15, 300.0)",
+            "setReservoirConditions(300.0, 100.0)",
             'addSeparatorStage(50.0, 40.0, "HP separator")',
             'addSeparatorStage(10.0, 30.0, "LP separator")',
             "addStockTankStage()",
@@ -204,7 +203,7 @@ class PvtFlowAssuranceStandardsDocumentationContractTest(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, section)
                 # The exact-source gate embeds these markers in Java string literals.
-                self.assertIn(marker.replace('"', r'\"'), java_test)
+                self.assertIn(marker.replace('"', r"\""), java_test)
 
         regression_markers = (
             "assertEquals(3, stages.size())",
@@ -218,6 +217,30 @@ class PvtFlowAssuranceStandardsDocumentationContractTest(unittest.TestCase):
         for marker in regression_markers:
             with self.subTest(regression_marker=marker):
                 self.assertIn(marker, java_test)
+
+    def test_pvt_landing_page_owns_reservoir_navigation(self):
+        landing = PVT_LANDING_PAGE.read_text(encoding="utf-8")
+        index = PVT_INDEX_PAGE.read_text(encoding="utf-8")
+        _title, _description, index_body = parse_front_matter(index)
+
+        self.assertEqual("{% include_relative README.md %}", index_body.strip())
+        expected_targets = (
+            "pedersen_method_qualification",
+            "pvt_fluid_study_report",
+            "dle_mass_audit",
+            "separator_mass_audit",
+            "reservoir_history_intake",
+            "pvt_forward_proxy",
+            "reservoir_material_balance",
+            "reservoir_aquifer_uncertainty",
+            "depletion_pvt_generation",
+            "reservoir_phase_production",
+            "laboratory_gas_density_consistency",
+            "laboratory_cvd_material_balance",
+        )
+        for target in expected_targets:
+            with self.subTest(target=target):
+                self.assertIn(f"]({target})", landing)
 
     def test_e300_component_name_resolution_matches_implementation(self):
         guide = E300_IMPORT_PAGE.read_text(encoding="utf-8")

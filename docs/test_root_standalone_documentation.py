@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
@@ -87,26 +88,35 @@ def test_root_standalone_pages_render_one_title_from_front_matter() -> None:
         assert not description_text.endswith("..."), f"{page}: truncated description"
 
         visible = _visible_markdown(content[match.end() :])
-        assert re.search(r"(?m)^#\s+", visible) is None, (
-            f"{page}: Jekyll front-matter title must not be repeated as an H1"
-        )
+        assert (
+            re.search(r"(?m)^#\s+", visible) is None
+        ), f"{page}: Jekyll front-matter title must not be repeated as an H1"
 
 
 def test_root_standalone_page_links_use_published_urls_and_resolve() -> None:
+    config = yaml.safe_load((DOCS / "_config.yml").read_text(encoding="utf-8"))
+    assert (
+        "jekyll-relative-links" in config["plugins"]
+        and config["relative_links"]["enabled"]
+    )
     for page in PAGES:
         content = page.read_text(encoding="utf-8")
+        html_targets = HTML_LINK.findall(_visible_markdown(content))
         for target in _targets(content):
             parsed = urlsplit(target.strip().strip("<>"))
             if parsed.scheme or parsed.netloc or target.startswith("#"):
                 continue
-            assert not unquote(parsed.path).endswith(".md"), (
-                f"{page}: published internal link retains .md: {target}"
-            )
+            # Jekyll rewrites relative Markdown links to their published permalinks.
+            # Literal HTML hrefs must already use a published URL.
+            if target in html_targets:
+                assert not unquote(parsed.path).endswith(
+                    ".md"
+                ), f"{page}: published HTML link retains .md: {target}"
             candidates = _target_candidates(page, target)
             if candidates:
-                assert any(candidate.exists() for candidate in candidates), (
-                    f"{page}: unresolved internal target {target}"
-                )
+                assert any(
+                    candidate.exists() for candidate in candidates
+                ), f"{page}: unresolved internal target {target}"
 
 
 def test_compressor_thermal_guide_is_discoverable_from_curated_indexes() -> None:

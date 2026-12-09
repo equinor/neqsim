@@ -11,15 +11,15 @@ separate file.
 
 Run: ``python devtools/generate_agent_skill_map.py``
 """
+
 from __future__ import annotations
 
 import sys
 from pathlib import Path
-from typing import Dict, List
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import agent_frontmatter as af  # noqa: E402
+import agent_frontmatter as af
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 AGENTS_DIR = REPO_ROOT / ".github" / "agents"
@@ -28,19 +28,19 @@ OUTPUT_PATH = REPO_ROOT / "docs" / "development" / "AGENT_SKILL_MAP.md"
 KNOWN_SKILLS = {p.name for p in SKILLS_DIR.iterdir() if p.is_dir()}
 
 
-def extract_loaded_skills(text: str) -> List[str]:
+def extract_loaded_skills(text: str) -> list[str]:
     """Return the skills an agent declares (frontmatter first, then body)."""
     return af.extract_required_skills(text)
 
 
-def parse_agent(path: Path) -> Dict[str, object]:
+def parse_agent(path: Path) -> dict[str, object]:
     info = af.read_agent(path)
     return {"file": path.name, "name": info["name"], "skills": info["required_skills"]}
 
 
 def main() -> int:
-    rows: List[Dict[str, object]] = []
-    unknown: List[str] = []
+    rows: list[dict[str, object]] = []
+    unknown: list[str] = []
     for agent in sorted(AGENTS_DIR.glob("*.agent.md")):
         info = parse_agent(agent)
         for s in info["skills"]:  # type: ignore[union-attr]
@@ -48,7 +48,7 @@ def main() -> int:
                 unknown.append(f"{agent.name}: references unknown skill '{s}'")
         rows.append(info)
 
-    lines: List[str] = [
+    lines: list[str] = [
         "---",
         "title: Agent to Skill Map",
         "description: Auto-generated map of which skills each NeqSim agent loads at "
@@ -68,7 +68,9 @@ def main() -> int:
     ]
     for info in rows:
         skills = info["skills"]  # type: ignore[assignment]
-        skill_cell = ", ".join(f"`{s}`" for s in skills) if skills else "_(none declared)_"
+        skill_cell = (
+            ", ".join(f"`{s}`" for s in skills) if skills else "_(none declared)_"
+        )
         lines.append(f"| `{info['file']}` | {info['name']} | {skill_cell} |")
     lines.append("")
     if unknown:

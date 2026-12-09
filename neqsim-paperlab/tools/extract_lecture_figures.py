@@ -15,6 +15,7 @@ caption text near the image when available).
 
 Designed to be re-runnable: clean the output folder first, then call.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -23,13 +24,11 @@ import json
 import os
 import re
 import shutil
-import sys
 import zipfile
 from pathlib import Path
 
 import fitz  # pymupdf
 from PIL import Image
-
 
 # ---------------------------------------------------------------------------
 # Lecture folder ↔ chapter mapping.
@@ -39,59 +38,80 @@ from PIL import Image
 LECTURE_TO_CHAPTERS = {
     "09-01-2026 Intro": ["ch01_introduction", "ch02_oil_gas_value_chain"],
     "13-01-2026 - Field development": [
-        "ch01_introduction", "ch11_field_development_building_blocks"],
+        "ch01_introduction",
+        "ch11_field_development_building_blocks",
+    ],
     "16-01-2026 - Flow Performance in Production Systems": [
-        "ch04_flow_performance_production_systems"],
+        "ch04_flow_performance_production_systems"
+    ],
     "20-01.2026 - Facilities in the value chain": [
-        "ch05_facilities_value_chain", "ch17_cost_estimation_scheduling"],
+        "ch05_facilities_value_chain",
+        "ch17_cost_estimation_scheduling",
+    ],
     "23-01-2026 - Introduction to Oil and Gas Processing": [
-        "ch06_intro_oil_gas_processing"],
+        "ch06_intro_oil_gas_processing"
+    ],
     "30-01-2026 - Field development case": [
         "ch11_field_development_building_blocks",
-        "ch25_case_studies_generic_remote_field"],
+        "ch25_case_studies_generic_remote_field",
+    ],
     "03-02-2026 - Oil and Water Processing and Separator Design": [
-        "ch07_oil_water_separator_design"],
+        "ch07_oil_water_separator_design"
+    ],
     "10-02-2026 - Flow Assurance and Gas Processing": [
-        "ch08_flow_assurance_gas_processing"],
-    "13-02-2026 - Dry Gas Production Systems": [
-        "ch09_dry_gas_production_systems"],
+        "ch08_flow_assurance_gas_processing"
+    ],
+    "13-02-2026 - Dry Gas Production Systems": ["ch09_dry_gas_production_systems"],
     "17-02-2026 - Field development": [
-        "ch11_field_development_building_blocks", "ch18_economic_analysis_npv"],
+        "ch11_field_development_building_blocks",
+        "ch18_economic_analysis_npv",
+    ],
     "20-02-2026 - Regulation of the Norwegian Continental Shelf": [
-        "ch21_regulation_ncs"],
+        "ch21_regulation_ncs"
+    ],
     "27-02-2026 - Oil and Gas Quality, Oil Refining, Oil and Gas Prices": [
-        "ch22_oil_gas_quality_refining"],
+        "ch22_oil_gas_quality_refining"
+    ],
     "03-03-2026 - Computational tools for field development": [
-        "ch24_computational_tools_neqsim", "ch10_acid_gas_removal_dehydration"],
+        "ch24_computational_tools_neqsim",
+        "ch10_acid_gas_removal_dehydration",
+    ],
     "06-03-2006 - Field Development and Cost Estimation": [
-        "ch25_case_studies_generic_remote_field", "ch17_cost_estimation_scheduling"],
+        "ch25_case_studies_generic_remote_field",
+        "ch17_cost_estimation_scheduling",
+    ],
     "10-03-2026 - Offshore Structures": ["ch12_offshore_structures"],
-    "13-03-2026 - Production scheduling": [
-        "ch19_production_scheduling_gas_field"],
+    "13-03-2026 - Production scheduling": ["ch19_production_scheduling_gas_field"],
     "17-03-2026 - Reservoir Technology in Field Development": [
-        "ch15_reservoir_technology"],
+        "ch15_reservoir_technology"
+    ],
     "20-03-2026 - CO2 in field developemnt and operations": [
-        "ch23_co2_field_development"],
+        "ch23_co2_field_development"
+    ],
     "24-03-2026 - Field development Case study": [
         "ch25_case_studies_generic_remote_field",
-        "ch10_acid_gas_removal_dehydration"],
+        "ch10_acid_gas_removal_dehydration",
+    ],
     "14-04-2026 - Production Optimisation": ["ch20_production_optimisation"],
     "17-04-2026 - Review of subject in field development": [
-        "ch26_review_exam_preparation"],
+        "ch26_review_exam_preparation"
+    ],
 }
 
 # Files inside the topics/ helper folder.
 TOPICS_TO_CHAPTERS = {
     "Approaches to calculate production profiles_Stanko.pdf": [
-        "ch15_reservoir_technology", "ch20_production_optimisation"],
+        "ch15_reservoir_technology",
+        "ch20_production_optimisation",
+    ],
 }
 
 # Filtering thresholds.
-MIN_W = 360        # px — drop small icons / glyphs
-MIN_H = 260        # px
+MIN_W = 360  # px — drop small icons / glyphs
+MIN_H = 260  # px
 MIN_BYTES = 25_000  # smaller is almost certainly a logo / sticker
-MAX_BYTES = 6_000_000   # safety cap
-MAX_FIGS_PER_LECTURE = 8   # keep inline injection digestible
+MAX_BYTES = 6_000_000  # safety cap
+MAX_FIGS_PER_LECTURE = 8  # keep inline injection digestible
 
 # Aspect ratios outside this band are likely banners / dividers.
 MIN_AR = 0.55
@@ -99,8 +119,8 @@ MAX_AR = 2.6
 
 # Pixel-statistics thresholds — flag near-uniform images (mostly white logos,
 # solid backgrounds, single-colour shapes).
-MIN_STDDEV = 28.0     # grayscale std-dev; logos / flat shapes sit well below
-MAX_WHITE_FRACTION = 0.85   # >85 % near-white pixels → likely logo on white
+MIN_STDDEV = 28.0  # grayscale std-dev; logos / flat shapes sit well below
+MAX_WHITE_FRACTION = 0.85  # >85 % near-white pixels → likely logo on white
 
 
 def _slugify(text: str) -> str:
@@ -124,15 +144,16 @@ def _image_metrics(data: bytes):
                 return None
             mean = sum(pixels) / n
             var = sum((p - mean) ** 2 for p in pixels) / n
-            stddev = var ** 0.5
+            stddev = var**0.5
             white = sum(1 for p in pixels if p > 240) / n
             return w, h, fmt, stddev, white
     except Exception:
         return None
 
 
-def _accept(width: int, height: int, nbytes: int,
-            stddev: float, white_fraction: float) -> bool:
+def _accept(
+    width: int, height: int, nbytes: int, stddev: float, white_fraction: float
+) -> bool:
     if nbytes < MIN_BYTES or nbytes > MAX_BYTES:
         return False
     if width < MIN_W or height < MIN_H:
@@ -141,9 +162,9 @@ def _accept(width: int, height: int, nbytes: int,
     if ar < MIN_AR or ar > MAX_AR:
         return False
     if stddev < MIN_STDDEV:
-        return False     # near-uniform: logo / flat colour
+        return False  # near-uniform: logo / flat colour
     if white_fraction > MAX_WHITE_FRACTION:
-        return False     # mostly white background = logo / icon
+        return False  # mostly white background = logo / icon
     return True
 
 
@@ -169,7 +190,7 @@ def _summarise_text(text: str, max_chars: int = 600) -> tuple[str, str]:
     body = " \u2022 ".join(body_lines)
     body = re.sub(r"\s+", " ", body)
     if len(body) > max_chars:
-        body = body[: max_chars].rsplit(" ", 1)[0] + "\u2026"
+        body = body[:max_chars].rsplit(" ", 1)[0] + "\u2026"
     # Truncate excessively long titles too.
     if len(title) > 140:
         title = title[:140].rsplit(" ", 1)[0] + "\u2026"
@@ -250,8 +271,7 @@ def extract_pptx(pptx_path: Path):
         slide_text_re = re.compile(r"<a:t[^>]*>([^<]*)</a:t>", re.IGNORECASE)
         media_to_slides: dict[str, list[tuple[int, str]]] = {}
         slide_names = sorted(
-            n for n in zf.namelist()
-            if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)
+            n for n in zf.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)
         )
         for slide_name in slide_names:
             try:
@@ -265,10 +285,7 @@ def extract_pptx(pptx_path: Path):
             texts = slide_text_re.findall(slide_xml)
             slide_text = "\n".join(t.strip() for t in texts if t.strip())
             # Find rels file for this slide.
-            rels_name = (
-                slide_name.replace("ppt/slides/", "ppt/slides/_rels/")
-                + ".rels"
-            )
+            rels_name = slide_name.replace("ppt/slides/", "ppt/slides/_rels/") + ".rels"
             if rels_name not in zf.namelist():
                 continue
             try:
@@ -288,15 +305,12 @@ def extract_pptx(pptx_path: Path):
         media = [n for n in zf.namelist() if n.startswith("ppt/media/")]
         # Logos repeat across slides; if the same media is referenced on ≥3
         # slides it's almost certainly a header/footer/cover logo.
-        logo_media = {
-            m for m, refs in media_to_slides.items() if len(refs) >= 3
-        }
+        logo_media = {m for m, refs in media_to_slides.items() if len(refs) >= 3}
         for name in media:
             if name in logo_media:
                 continue
             ext = Path(name).suffix.lower().lstrip(".")
-            if ext not in ("png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff",
-                           "webp"):
+            if ext not in ("png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "webp"):
                 continue
             try:
                 data = zf.read(name)
@@ -346,7 +360,7 @@ def main(lectures_dir: Path, book_dir: Path) -> None:
         shutil.rmtree(out_root)
     out_root.mkdir(parents=True, exist_ok=True)
 
-    seen_global: dict[str, dict] = {}   # hash -> manifest entry
+    seen_global: dict[str, dict] = {}  # hash -> manifest entry
     per_chapter: dict[str, list[dict]] = {}
     # Track which source decks each hash appeared in. After the full sweep we
     # delete entries whose hash appeared in 2+ decks (cross-deck logos).
@@ -394,8 +408,9 @@ def main(lectures_dir: Path, book_dir: Path) -> None:
                     continue
                 lect_count += 1
                 kept_here = 0
-                stream = (extract_pdf(f) if f.suffix.lower() == ".pdf"
-                          else extract_pptx(f))
+                stream = (
+                    extract_pdf(f) if f.suffix.lower() == ".pdf" else extract_pptx(f)
+                )
                 for data, meta in stream:
                     if kept_here >= MAX_FIGS_PER_LECTURE:
                         break
@@ -424,8 +439,7 @@ def main(lectures_dir: Path, book_dir: Path) -> None:
         for stem, f in by_stem.items():
             lect_count += 1
             kept_here = 0
-            stream = (extract_pdf(f) if f.suffix.lower() == ".pdf"
-                      else extract_pptx(f))
+            stream = extract_pdf(f) if f.suffix.lower() == ".pdf" else extract_pptx(f)
             for data, meta in stream:
                 if kept_here >= MAX_FIGS_PER_LECTURE:
                     break
@@ -457,8 +471,7 @@ def main(lectures_dir: Path, book_dir: Path) -> None:
         "lectures_processed": lect_count,
         "figures_extracted": len(seen_global),
         "by_chapter": {
-            slug: [e["file"] for e in entries]
-            for slug, entries in per_chapter.items()
+            slug: [e["file"] for e in entries] for slug, entries in per_chapter.items()
         },
         "entries": list(seen_global.values()),
     }
@@ -473,6 +486,9 @@ def main(lectures_dir: Path, book_dir: Path) -> None:
 
 if __name__ == "__main__":
     lectures = Path(os.environ.get("TPG4230_LECTURES_DIR", "lectures"))
-    book = Path(__file__).resolve().parents[1] / "books" / (
-        "tpg4230_field_development_and_operations_2026")
+    book = (
+        Path(__file__).resolve().parents[1]
+        / "books"
+        / ("tpg4230_field_development_and_operations_2026")
+    )
     main(lectures, book)

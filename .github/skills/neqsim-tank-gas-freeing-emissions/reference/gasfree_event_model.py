@@ -9,9 +9,9 @@ Phases (all with the same species vector: O2, CO2, N2, H2O + hydrocarbon compone
 
 The HC fraction and composition at the start of the purge are therefore results of the model, not inputs.
 """
-import numpy as np
 
 import gasfree_model as G
+import numpy as np
 
 SPECIES, HC, IDX, MW = G.SPECIES, G.HC, G.IDX, G.MW
 HC_IDX, NMVOC_IDX, C3P_IDX = G.HC_IDX, G.NMVOC_IDX, G.C3P_IDX
@@ -20,9 +20,26 @@ R = G.R_BAR
 NM3 = G.NM3_PER_KMOL
 
 DEF = dict(
-    V_gross=16262.0, level0=0.90, t_off=11.0, T_c=27.0, t_stand=24.0, T_g=15.0, t_purge=24.0,
-    P=1.06, Q_nm3h=8000.0, o2_ig=0.03, T_ig_out=10.0, n_stages=1, pw=1.0, basis="base",
-    f_sat0=0.7, kA_s=10000.0, V_heel=20.0, kA_h=1000.0, rho_heel=810.0, mw_heel=177.0,
+    V_gross=16262.0,
+    level0=0.90,
+    t_off=11.0,
+    T_c=27.0,
+    t_stand=24.0,
+    T_g=15.0,
+    t_purge=24.0,
+    P=1.06,
+    Q_nm3h=8000.0,
+    o2_ig=0.03,
+    T_ig_out=10.0,
+    n_stages=1,
+    pw=1.0,
+    basis="base",
+    f_sat0=0.7,
+    kA_s=10000.0,
+    V_heel=20.0,
+    kA_h=1000.0,
+    rho_heel=810.0,
+    mw_heel=177.0,
 )
 
 
@@ -35,7 +52,11 @@ def ig_vector(p):
     o2 = p["o2_ig"]
     co2 = 0.14 * (20.9 - 100 * o2) / (20.9 - 3.0)
     y = np.zeros(len(SPECIES))
-    y[IDX["O2"]], y[IDX["CO2"]], y[IDX["N2"]] = o2 * (1 - h), co2 * (1 - h), (1 - o2 - co2) * (1 - h)
+    y[IDX["O2"]], y[IDX["CO2"]], y[IDX["N2"]] = (
+        o2 * (1 - h),
+        co2 * (1 - h),
+        (1 - o2 - co2) * (1 - h),
+    )
     y[IDX["H2O"]] = h
     return y
 
@@ -74,7 +95,9 @@ def simulate_event(**kw):
         N = n.sum()
         y = n / N
         pp = y[HC_IDX] * P
-        e = p["kA_s"] / (R * Tc_K) * (ps_c * x0 - pp)  # kmol/h; crude is an infinite reservoir
+        e = (
+            p["kA_s"] / (R * Tc_K) * (ps_c * x0 - pp)
+        )  # kmol/h; crude is an infinite reservoir
         e = np.maximum(e, -n[HC_IDX] / dt * 0.5)
         E = float(e.sum() * dt)
         f_ig = max(dN - E, 0.0)
@@ -151,11 +174,29 @@ def simulate_event(**kw):
     rec_y = np.array(rec_y)
     final_gas = stages.sum(axis=0)
     return dict(
-        params=p, tau_h=tau, N_gas_kmol=N_gas, y_sat_c=y_sat_c, y_u0=y_u0, hc_end_offload=hc_end_off, hc_start_purge=hc_start,
-        hc_comp_start=hc_comp_start, t=np.array(rec_t), y=rec_y, cum_kmol=cum, cum_rec=np.array(cum_rec), final_gas_kmol=final_gas,
-        heel_left_kmol=float(m.sum()), heel_kmol0=float(heel_kmol),
-        n_init=n_init, ig_off=ig_added, evap_off=evap_off, evap_stand=evap_stand, ig_purge=ig_purge, evap_purge=evap_purge,
-        heel_m0=heel_kmol * x0, heel_m_end=m,
+        params=p,
+        tau_h=tau,
+        N_gas_kmol=N_gas,
+        y_sat_c=y_sat_c,
+        y_u0=y_u0,
+        hc_end_offload=hc_end_off,
+        hc_start_purge=hc_start,
+        hc_comp_start=hc_comp_start,
+        t=np.array(rec_t),
+        y=rec_y,
+        cum_kmol=cum,
+        cum_rec=np.array(cum_rec),
+        final_gas_kmol=final_gas,
+        heel_left_kmol=float(m.sum()),
+        heel_kmol0=float(heel_kmol),
+        n_init=n_init,
+        ig_off=ig_added,
+        evap_off=evap_off,
+        evap_stand=evap_stand,
+        ig_purge=ig_purge,
+        evap_purge=evap_purge,
+        heel_m0=heel_kmol * x0,
+        heel_m_end=m,
     )
 
 
@@ -166,24 +207,41 @@ def summarize_event(r):
     y = r["y"]
     out = dict(
         vent_kmol=float(tot),
-        CH4_mol_pct=100 * float(cum[I_C1] / tot), ethane_mol_pct=100 * float(cum[I_C2] / tot),
-        nmVOC_mol_pct=100 * float(cum[NMVOC_IDX].sum() / tot), nmVOC_C3plus_mol_pct=100 * float(cum[C3P_IDX].sum() / tot),
-        HC_mol_pct=100 * float(cum[HC_IDX].sum() / tot), O2_mol_pct=100 * float(cum[IDX["O2"]] / tot),
-        CO2_mol_pct=100 * float(cum[IDX["CO2"]] / tot), N2_mol_pct=100 * float(cum[IDX["N2"]] / tot),
+        CH4_mol_pct=100 * float(cum[I_C1] / tot),
+        ethane_mol_pct=100 * float(cum[I_C2] / tot),
+        nmVOC_mol_pct=100 * float(cum[NMVOC_IDX].sum() / tot),
+        nmVOC_C3plus_mol_pct=100 * float(cum[C3P_IDX].sum() / tot),
+        HC_mol_pct=100 * float(cum[HC_IDX].sum() / tot),
+        O2_mol_pct=100 * float(cum[IDX["O2"]] / tot),
+        CO2_mol_pct=100 * float(cum[IDX["CO2"]] / tot),
+        N2_mol_pct=100 * float(cum[IDX["N2"]] / tot),
         H2O_mol_pct=100 * float(cum[IDX["H2O"]] / tot),
-        CH4_kg=float(cum[I_C1] * MW[I_C1]), ethane_kg=float(cum[I_C2] * MW[I_C2]),
-        nmVOC_kg=float((cum[NMVOC_IDX] * MW[NMVOC_IDX]).sum()), nmVOC_C3plus_kg=float((cum[C3P_IDX] * MW[C3P_IDX]).sum()),
-        peak_CH4_mol_pct=100 * float(y[:, I_C1].max()), peak_nmVOC_mol_pct=100 * float(y[:, NMVOC_IDX].sum(axis=1).max()),
+        CH4_kg=float(cum[I_C1] * MW[I_C1]),
+        ethane_kg=float(cum[I_C2] * MW[I_C2]),
+        nmVOC_kg=float((cum[NMVOC_IDX] * MW[NMVOC_IDX]).sum()),
+        nmVOC_C3plus_kg=float((cum[C3P_IDX] * MW[C3P_IDX]).sum()),
+        peak_CH4_mol_pct=100 * float(y[:, I_C1].max()),
+        peak_nmVOC_mol_pct=100 * float(y[:, NMVOC_IDX].sum(axis=1).max()),
         peak_HC_mol_pct=100 * float(y[:, HC_IDX].sum(axis=1).max()),
-        hc_start_purge_pct=100 * r["hc_start_purge"], hc_end_offload_pct=100 * r["hc_end_offload"],
-        y_sat_c_pct=100 * r["y_sat_c"], tau_h=r["tau_h"],
+        hc_start_purge_pct=100 * r["hc_start_purge"],
+        hc_end_offload_pct=100 * r["hc_end_offload"],
+        y_sat_c_pct=100 * r["y_sat_c"],
+        tau_h=r["tau_h"],
         residual_gas_HC_kg=float((r["final_gas_kmol"][HC_IDX] * MW[HC_IDX]).sum()),
         residual_gas_CH4_kg=float(r["final_gas_kmol"][I_C1] * MW[I_C1]),
-        residual_gas_nmVOC_kg=float((r["final_gas_kmol"][NMVOC_IDX] * MW[NMVOC_IDX]).sum()),
-        residual_gas_HC_mol_pct=100 * float(r["final_gas_kmol"][HC_IDX].sum() / r["final_gas_kmol"].sum()),
-        heel_left_pct=100 * r["heel_left_kmol"] / r["heel_kmol0"] if r["heel_kmol0"] > 0 else 0.0,
-        IG_tank_volumes=float(r["params"]["Q_nm3h"] * r["params"]["t_purge"] / NM3 / r["N_gas_kmol"]),
-        first3h_CH4_mol_pct=None, first3h_nmVOC_mol_pct=None,
+        residual_gas_nmVOC_kg=float(
+            (r["final_gas_kmol"][NMVOC_IDX] * MW[NMVOC_IDX]).sum()
+        ),
+        residual_gas_HC_mol_pct=100
+        * float(r["final_gas_kmol"][HC_IDX].sum() / r["final_gas_kmol"].sum()),
+        heel_left_pct=(
+            100 * r["heel_left_kmol"] / r["heel_kmol0"] if r["heel_kmol0"] > 0 else 0.0
+        ),
+        IG_tank_volumes=float(
+            r["params"]["Q_nm3h"] * r["params"]["t_purge"] / NM3 / r["N_gas_kmol"]
+        ),
+        first3h_CH4_mol_pct=None,
+        first3h_nmVOC_mol_pct=None,
     )
     # first 3 h flow-weighted composition
     ci = r["cum_rec"]

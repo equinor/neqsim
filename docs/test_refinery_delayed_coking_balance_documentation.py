@@ -2,7 +2,6 @@ import re
 import unittest
 from pathlib import Path
 
-
 DOC_PATH = (
     Path(__file__).parent
     / "thermo"
@@ -18,7 +17,9 @@ class RefineryDelayedCokingBalanceDocumentationTest(unittest.TestCase):
 
     def test_front_matter_and_java_example_are_present(self):
         self.assertTrue(self.text.startswith("---\n"))
-        self.assertIn("title: Delayed-coking yield and utility screening balances", self.text)
+        self.assertIn(
+            "title: Delayed-coking yield and utility screening balances", self.text
+        )
         self.assertIn("```java", self.text)
         self.assertIn("RefineryDelayedCokingYieldBalance.calculate", self.text)
         self.assertIn("RefineryDelayedCokingUtilityBalance.calculate", self.text)

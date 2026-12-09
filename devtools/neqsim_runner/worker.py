@@ -14,14 +14,13 @@ at the path in NEQSIM_CHECKPOINT_PATH.
 
 import json
 import os
+import signal
 import subprocess
 import sys
-import signal
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
-from neqsim_runner.models import Job, JobStatus
-
+from neqsim_runner.models import JobStatus
 
 # ── Bootstrap script loading ──
 # Bootstrap scripts live in bootstrap/ as real .py files (lintable, testable).
@@ -58,7 +57,9 @@ def _detect_project_root(seed_path=None):
             if path in seen:
                 continue
             seen.add(path)
-            if (path / "pom.xml").exists() and (path / "devtools" / "neqsim_dev_setup.py").exists():
+            if (path / "pom.xml").exists() and (
+                path / "devtools" / "neqsim_dev_setup.py"
+            ).exists():
                 return path
     return None
 
@@ -79,7 +80,11 @@ class WorkerProcess:
 
     def __init__(self, job, project_root=None, output_base=None):
         self.job = job
-        self.output_base = Path(output_base) if output_base else Path("task_solve") / "runner_output"
+        if not output_base:
+            from neqsim_runner.paths import default_output_base
+
+            output_base = default_output_base()
+        self.output_base = Path(output_base)
         self.process = None
         self._bootstrap_file = None
         self._log_stdout = None
@@ -107,7 +112,7 @@ class WorkerProcess:
             "output_dir": str(job_dir / "output"),
             "checkpoint_path": str(job_dir / "checkpoint.json"),
             "timeout": self.job.timeout_seconds,
-            "require_devtools": True,
+            "require_devtools": bool(self.project_root),
         }
         if self.project_root:
             spec["project_root"] = self.project_root
@@ -178,7 +183,7 @@ class WorkerProcess:
 
         self.job.pid = self.process.pid
         self.job.status = JobStatus.RUNNING
-        self.job.started_at = datetime.now(timezone.utc).isoformat()
+        self.job.started_at = datetime.now(UTC).isoformat()
 
         return self.process
 
@@ -206,12 +211,12 @@ class WorkerProcess:
             self._kill()
             self.job.status = JobStatus.TIMED_OUT
             self.job.error_message = f"Timed out after {effective_timeout}s"
-            self.job.finished_at = datetime.now(timezone.utc).isoformat()
+            self.job.finished_at = datetime.now(UTC).isoformat()
             return -1
         finally:
             self._close_logs()
 
-        self.job.finished_at = datetime.now(timezone.utc).isoformat()
+        self.job.finished_at = datetime.now(UTC).isoformat()
 
         if exit_code == 0:
             self.job.status = JobStatus.SUCCESS
@@ -226,7 +231,7 @@ class WorkerProcess:
                         status_data = json.load(f)
                     if "error" in status_data:
                         self.job.error_message = status_data["error"]
-                except (json.JSONDecodeError, IOError):
+                except (OSError, json.JSONDecodeError):
                     pass
 
         return exit_code
@@ -277,7 +282,7 @@ class WorkerProcess:
                 try:
                     with open(f) as fh:
                         result[f.name] = json.load(fh)
-                except (json.JSONDecodeError, IOError):
+                except (OSError, json.JSONDecodeError):
                     result[f.name] = f"<unreadable: {f}>"
         return result
 

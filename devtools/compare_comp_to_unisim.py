@@ -259,7 +259,10 @@ def main(argv=None):
 
     comp_index, comp_dropped = index_by_unique_cas(comp_rows, "CASnumber")
     lib_index, lib_dropped = index_by_unique_cas(lib_rows, "cas")
-    print("ambiguous CAS dropped: %d in COMP.csv, %d in UniSim" % (comp_dropped, lib_dropped))
+    print(
+        "ambiguous CAS dropped: %d in COMP.csv, %d in UniSim"
+        % (comp_dropped, lib_dropped)
+    )
 
     shared = sorted(set(comp_index) & set(lib_index))
     print("unambiguously matched: %d components" % len(shared))
@@ -282,7 +285,11 @@ def main(argv=None):
     for cas in shared:
         c = parse_float(comp_index[cas].get("MOLARMASS"))
         u = parse_float(lib_index[cas].get("molar_mass_g_per_mol"))
-        if c is not None and u and abs(c - mass_factor * u) <= ANCHOR_TOLERANCE * mass_factor * u:
+        if (
+            c is not None
+            and u
+            and abs(c - mass_factor * u) <= ANCHOR_TOLERANCE * mass_factor * u
+        ):
             anchors.append(cas)
     print("  anchor rows (molar mass agrees): %d" % len(anchors))
 

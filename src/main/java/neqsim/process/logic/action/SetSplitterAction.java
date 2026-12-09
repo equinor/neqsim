@@ -18,9 +18,13 @@ import neqsim.process.logic.LogicAction;
  * @version 1.0
  */
 public class SetSplitterAction implements LogicAction, Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1L;
+  /** Splitter configured by the action. */
   private final Splitter splitter;
+  /** Copied target split factors. */
   private final double[] splitFactors;
+  /** Whether the command has already been issued. */
   private boolean executed = false;
 
   /**

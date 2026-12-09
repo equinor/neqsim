@@ -21,27 +21,49 @@ public final class EquipmentDesignKernelRegistry {
 
   /** Immutable registry lookup that never represents missing support as an empty success. */
   public static final class Lookup {
+    /** Requested standard. */
     private final StandardType standardType;
+    /** Kernel implementation status. */
     private final Status status;
+    /** Registered kernel, or null when none is available. */
     private final EquipmentDesignKernel<?, ?> kernel;
 
+    /**
+     * Creates a registry lookup result.
+     *
+     * @param standardType requested standard
+     * @param status implementation status
+     * @param kernel registered kernel, or null when unavailable
+     */
     private Lookup(StandardType standardType, Status status, EquipmentDesignKernel<?, ?> kernel) {
       this.standardType = standardType;
       this.status = status;
       this.kernel = kernel;
     }
 
-    /** @return requested standard */
+    /**
+     * Gets the requested standard.
+     *
+     * @return requested standard
+     */
     public StandardType getStandardType() {
       return standardType;
     }
 
-    /** @return explicit implementation status */
+    /**
+     * Gets the implementation status.
+     *
+     * @return explicit implementation status
+     */
     public Status getStatus() {
       return status;
     }
 
-    /** @return whether an executable kernel is registered */
+    /**
+     * Checks whether a kernel is registered.
+     *
+     * @return whether an executable kernel is registered
+     */
     public boolean isImplemented() {
       return status == Status.IMPLEMENTED;
     }
@@ -59,12 +81,20 @@ public final class EquipmentDesignKernelRegistry {
       return kernel;
     }
 
-    /** @return implementation class name, or {@code None} when not implemented */
+    /**
+     * Gets the implementation class name.
+     *
+     * @return implementation class name, or {@code None} when not implemented
+     */
     public String getImplementationClassName() {
       return kernel == null ? "None" : kernel.getClass().getSimpleName();
     }
 
-    /** @return registered maturity, or {@link StandardSupportLevel#CATALOGUED} when absent */
+    /**
+     * Gets the registered kernel maturity.
+     *
+     * @return registered maturity, or {@link StandardSupportLevel#CATALOGUED} when absent
+     */
     public StandardSupportLevel getMaturity() {
       return kernel == null ? StandardSupportLevel.CATALOGUED : kernel.maturity();
     }
@@ -80,6 +110,7 @@ public final class EquipmentDesignKernelRegistry {
     }
   }
 
+  /** Registered kernels indexed by standard. */
   private static final Map<StandardType, EquipmentDesignKernel<?, ?>> KERNELS;
 
   static {
@@ -104,6 +135,7 @@ public final class EquipmentDesignKernelRegistry {
     KERNELS = Collections.unmodifiableMap(kernels);
   }
 
+  /** Prevents instantiation of the registry. */
   private EquipmentDesignKernelRegistry() {
     // Utility class.
   }
@@ -131,6 +163,12 @@ public final class EquipmentDesignKernelRegistry {
     return Collections.unmodifiableSet(EnumSet.copyOf(KERNELS.keySet()));
   }
 
+  /**
+   * Registers a kernel under its standard.
+   *
+   * @param kernels mutable registry under construction
+   * @param kernel kernel to register
+   */
   private static void register(Map<StandardType, EquipmentDesignKernel<?, ?>> kernels,
       EquipmentDesignKernel<?, ?> kernel) {
     EquipmentDesignKernel<?, ?> previous = kernels.put(kernel.standard(), kernel);

@@ -14,12 +14,19 @@ import java.io.Serializable;
  * @version 1.0
  */
 public final class TransientErrorStateVariable implements Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1000L;
+  /** Stable state-owner identity. */
   private final String ownerIdentity;
+  /** Stable variable identity within the owner. */
   private final String variableIdentity;
+  /** Unit of the value and absolute tolerance. */
   private final String unit;
+  /** Numerical state value. */
   private final double value;
+  /** Absolute error tolerance in the declared unit. */
   private final double absoluteTolerance;
+  /** Dimensionless relative error tolerance. */
   private final double relativeTolerance;
 
   /**

@@ -10,9 +10,9 @@ and enterprise catalogs.
 from __future__ import annotations
 
 import argparse
+import sys
 from collections import Counter
 from pathlib import Path
-import sys
 
 try:
     import yaml
@@ -27,8 +27,16 @@ DEFAULT_WORKSPACE_ROOT = REPO_ROOT.parent
 CATALOGS = {
     "community_agents": ("neqsim-community-agents", "community-agents.yaml", "agents"),
     "community_skills": ("neqsim-community-skills", "community-skills.yaml", "skills"),
-    "enterprise_agents": ("neqsim-enterprise-agents", "enterprise-agents.yaml", "agents"),
-    "enterprise_skills": ("neqsim-enterprise-skills", "enterprise-skills.yaml", "skills"),
+    "enterprise_agents": (
+        "neqsim-enterprise-agents",
+        "enterprise-agents.yaml",
+        "agents",
+    ),
+    "enterprise_skills": (
+        "neqsim-enterprise-skills",
+        "enterprise-skills.yaml",
+        "skills",
+    ),
 }
 
 
@@ -97,7 +105,9 @@ def check_catalogs(workspace_root: Path) -> int:
             if not relative_path:
                 errors.append(f"{label}: {name} missing path")
             elif not (repo_dir / relative_path).exists():
-                errors.append(f"{label}: {name} points to missing path: {relative_path}")
+                errors.append(
+                    f"{label}: {name} points to missing path: {relative_path}"
+                )
 
             if kind == "skills":
                 skill_names.add(name)
@@ -108,16 +118,20 @@ def check_catalogs(workspace_root: Path) -> int:
 
     for label, agent_name, skill_name in required_skills:
         if skill_name not in skill_names:
-            errors.append(
-                f"{label}: {agent_name} requires missing skill: {skill_name}"
-            )
+            errors.append(f"{label}: {agent_name} requires missing skill: {skill_name}")
 
     duplicate_names = sorted(
-        name for name, count in Counter(name for _, name in agent_names).items() if count > 1
+        name
+        for name, count in Counter(name for _, name in agent_names).items()
+        if count > 1
     )
     for name in duplicate_names:
-        scopes = sorted(label for label, agent_name in agent_names if agent_name == name)
-        errors.append(f"agent name is duplicated across catalogs: {name} ({', '.join(scopes)})")
+        scopes = sorted(
+            label for label, agent_name in agent_names if agent_name == name
+        )
+        errors.append(
+            f"agent name is duplicated across catalogs: {name} ({', '.join(scopes)})"
+        )
 
     print("Catalog counts:")
     for label in sorted(counts):

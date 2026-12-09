@@ -7,7 +7,7 @@ values count, so relaxing an assumption never registers as progress.
 """
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 STOP_STATES = ("goal_met", "infeasible", "blocked", "budget_exhausted", "converged")
 CONFIDENCE_RANK = {"low": 0, "medium": 1, "high": 2}
@@ -19,15 +19,19 @@ class StopDecision:
 
     state: str
     reason: str
-    details: Dict[str, Any] = field(default_factory=dict)
+    details: dict[str, Any] = field(default_factory=dict)
 
     @property
     def stop(self):
         return self.state in STOP_STATES
 
     def to_dict(self):
-        return {"state": self.state, "stop": self.stop, "reason": self.reason,
-                "details": self.details}
+        return {
+            "state": self.state,
+            "stop": self.stop,
+            "reason": self.reason,
+            "details": self.details,
+        }
 
 
 def _sign(goal):
@@ -48,7 +52,9 @@ def _net_ei(candidate, default_cost):
     return p * gain - cost
 
 
-def evaluate(goal, history, candidates=None, blockers=None, usage=None, upper_bound=None):
+def evaluate(
+    goal, history, candidates=None, blockers=None, usage=None, upper_bound=None
+):
     """Decide whether a solve loop stops.
 
     Parameters
@@ -80,13 +86,19 @@ def evaluate(goal, history, candidates=None, blockers=None, usage=None, upper_bo
     if latest is not None and target is not None:
         confident = CONFIDENCE_RANK.get(latest.get("confidence", "low"), 0) >= required
         if sign * (float(latest["value"]) - float(target)) >= 0 and confident:
-            return StopDecision("goal_met", "validated objective reaches the target",
-                                {"value": latest["value"], "target": target})
+            return StopDecision(
+                "goal_met",
+                "validated objective reaches the target",
+                {"value": latest["value"], "target": target},
+            )
 
     if upper_bound is not None and target is not None:
         if sign * (float(upper_bound) - float(target)) < 0:
-            return StopDecision("infeasible", "the reachable bound is short of the target",
-                                {"upper_bound": upper_bound, "target": target})
+            return StopDecision(
+                "infeasible",
+                "the reachable bound is short of the target",
+                {"upper_bound": upper_bound, "target": target},
+            )
 
     budget = stop.get("budget", {})
     usage = usage or {}
@@ -95,27 +107,44 @@ def evaluate(goal, history, candidates=None, blockers=None, usage=None, upper_bo
         used = usage.get(key, 0)
         # A zero budget means "none allowed", which is only exhausted once something was actually used.
         if limit is not None and used > 0 and used >= limit:
-            return StopDecision("budget_exhausted", "{} budget used".format(key),
-                                {key: used, "limit": limit})
+            return StopDecision(
+                "budget_exhausted",
+                f"{key} budget used",
+                {key: used, "limit": limit},
+            )
 
     cost = float(stop.get("expected_improvement_cost", 0.0))
     actionable = [c for c in (candidates or []) if not c.get("needs_person")]
     if blockers and candidates is not None and not actionable:
-        return StopDecision("blocked", "the next useful action needs a person",
-                            {"blockers": list(blockers)})
+        return StopDecision(
+            "blocked",
+            "the next useful action needs a person",
+            {"blockers": list(blockers)},
+        )
 
     converged = stop.get("converged", {})
     window = int(converged.get("window", 3))
     if len(valid) > window and candidates is not None:
         values = [float(h["value"]) for h in valid]
-        gains = [sign * (values[i] - values[i - 1]) for i in range(len(values) - window, len(values))]
-        tolerance = max(float(converged.get("absolute", 0.0)),
-                        float(converged.get("relative", 0.02)) * abs(values[-1]))
+        gains = [
+            sign * (values[i] - values[i - 1])
+            for i in range(len(values) - window, len(values))
+        ]
+        tolerance = max(
+            float(converged.get("absolute", 0.0)),
+            float(converged.get("relative", 0.02)) * abs(values[-1]),
+        )
         best = max([_net_ei(c, cost) for c in actionable], default=0.0)
         if max(gains) < tolerance and best <= 0.0:
-            return StopDecision("converged", "recent gains and best expected gain are marginal",
-                                {"recent_gains": gains, "tolerance": tolerance,
-                                 "best_net_expected_improvement": best})
+            return StopDecision(
+                "converged",
+                "recent gains and best expected gain are marginal",
+                {
+                    "recent_gains": gains,
+                    "tolerance": tolerance,
+                    "best_net_expected_improvement": best,
+                },
+            )
 
     decision = StopDecision("solving", "continue")
     if actionable:
@@ -142,7 +171,7 @@ def should_reopen(goal, current_value=None, promoted_value=None, events=None):
     return reasons
 
 
-def next_best(candidates: Optional[List[Dict[str, Any]]], cost: float = 0.0):
+def next_best(candidates: list[dict[str, Any]] | None, cost: float = 0.0):
     """Return the actionable candidate with the highest net expected improvement."""
     actionable = [c for c in (candidates or []) if not c.get("needs_person")]
     if not actionable:

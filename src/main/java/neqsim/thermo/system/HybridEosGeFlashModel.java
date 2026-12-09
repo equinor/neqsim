@@ -99,6 +99,21 @@ public interface HybridEosGeFlashModel extends EosGeFlashModel {
   }
 
   /**
+   * Merge the EOS gas and oil roles when both hold the same phase.
+   *
+   * <p>
+   * A feed with a component below its critical temperature keeps the oil role active even where no hydrocarbon liquid
+   * exists. The oil object then converges to the gas root, and the split between two identical phases is undetermined.
+   * </p>
+   *
+   * @param tolerance largest mole-fraction difference and relative molar-volume difference of identical phases
+   * @return {@code true} when two identical EOS phases were merged into one active role
+   */
+  default boolean mergeDuplicateHybridEosGePhases(double tolerance) {
+    return false;
+  }
+
+  /**
    * Validate and finalise a hybrid multiphase result.
    *
    * @param phaseFractionMinimumLimit minimum active phase fraction used by the solver

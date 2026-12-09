@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
+import neqsim.thermo.mixingrule.EosMixingRuleType;
+import neqsim.thermo.mixingrule.EosMixingRulesInterface;
 import neqsim.thermo.phase.PhaseEosInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
@@ -79,6 +81,29 @@ class StreamCricondenMutationTest extends neqsim.NeqSimTest {
         if (system.getPhase(phase) != null) {
           assertEquals(5, system.getPhase(phase).getComponent(2).getAttractiveTerm().getNumberOfParameters());
           system.getPhase(phase).getComponent(2).getAttractiveTerm().setParameters(4, 5.0);
+        }
+      }
+    });
+  }
+
+  /** A temperature coefficient of one limit of a composition-dependent pair is part of the EOS input. */
+  @Test
+  void changingLimitTemperatureCoefficientInvalidatesEnvelope() {
+    SystemInterface fluid = createFluid();
+    for (int phase = 0; phase < fluid.getMaxNumberOfPhases(); phase++) {
+      if (fluid.getPhase(phase) instanceof PhaseEosInterface) {
+        EosMixingRulesInterface rule = ((PhaseEosInterface) fluid.getPhase(phase)).getEosMixingRule();
+        rule.setBinaryInteractionParameterij(0, 2, 0.02);
+        rule.setBinaryInteractionParameterji(0, 2, 0.05);
+        fluid.getPhase(phase).resetMixingRule(EosMixingRuleType.CLASSIC_TX_CPA);
+      }
+    }
+    assertEquals("classic-CPA_Tx", ((PhaseEosInterface) fluid.getPhase(0)).getEosMixingRule().getName());
+    assertMutationRecalculates(fluid, system -> {
+      for (int phase = 0; phase < system.getMaxNumberOfPhases(); phase++) {
+        if (system.getPhase(phase) instanceof PhaseEosInterface) {
+          ((PhaseEosInterface) system.getPhase(phase)).getEosMixingRule().setBinaryInteractionParameterijT1(0, 2,
+              2.0e-4);
         }
       }
     });

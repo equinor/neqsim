@@ -186,11 +186,12 @@ public class NeqSimTools {
       + "unit.port aliases such as gasOut, liquidOut, out, and splitStream_0; forward references "
       + "support recycle topology. Also accepts ProcessModel JSON with top-level areas, "
       + "interAreaLinks, and convergence settings. Before constructing unfamiliar JSON, call "
-      + "getCapabilities, getSchema(run_process,input), and getExample; then validateInput, run, "
-      + "repair any diagnostics, and verify convergence plus mass/energy balance evidence.",
+      + "getCapabilities, getSchema(run_process,input), and getExample. Set includeFullReport=true for an offline process report and includeEquipmentList=true for a professional mechanical and cost register in Excel, HTML and JSON. Then validateInput, run, "
+      + "repair any diagnostics, and verify convergence plus mass/energy balance evidence. "
+      + "Set includeDrawio=true in the process definition for strictly checked editable process sheets.",
       inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run process", readOnlyHint = true,
-          destructiveHint = false, idempotentHint = true, openWorldHint = false))
+          destructiveHint = false, idempotentHint = true, openWorldHint = true))
   public String runProcess(
       @ToolArg(description = "Complete process definition as JSON string, OR a modelId returned by "
           + "manageModel(action='register') to reuse a registered model without resending it, "
@@ -229,7 +230,7 @@ public class NeqSimTools {
       + "be checked for convergence, warnings, and mass/energy balance closure.",
       inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Validate input", readOnlyHint = true,
-          destructiveHint = false, idempotentHint = true, openWorldHint = false))
+          destructiveHint = false, idempotentHint = true, openWorldHint = true))
   public String validateInput(
       @ToolArg(description = "JSON string to validate: a flash input, a process definition, or "
           + "{\"tool\": <toolName>, \"input\": <toolInput>} for schema-based validation of any tool.") String inputJson) {
@@ -252,11 +253,9 @@ public class NeqSimTools {
    * @param query search term for component lookup
    * @return JSON string with matching components
    */
-  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Search the NeqSim thermodynamic component database by name. "
       + "Returns matching component names for use in flash calculations and process simulations. "
       + "Supports partial matching (e.g. 'meth' finds 'methane', 'methanol').",
-      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Search components", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String searchComponents(
@@ -283,7 +282,6 @@ public class NeqSimTools {
    * @param name the example name
    * @return JSON example string
    */
-  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Get an example JSON template for NeqSim tools. "
       + "Categories: flash (tp-simple-gas, tp-two-phase, dew-point-t, "
       + "bubble-point-p, cpa-with-water), process (simple-separation, "
@@ -293,7 +291,6 @@ public class NeqSimTools {
       + "phase-envelope (natural-gas), safety (barrier-register, hazop-study), "
       + "and tool examples keyed by schema-backed tool name. Use getCapabilities "
       + "or neqsim://example-catalog to discover available examples.",
-      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Get example", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String getExample(
@@ -326,7 +323,6 @@ public class NeqSimTools {
    * @param schemaType input or output
    * @return JSON schema string
    */
-  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Get the JSON schema for a NeqSim tool's input or output format. Tool names are snake_case "
       + "(runRelief -> run_relief). For run_process, the input schema is the authoritative discoverable grammar for "
       + "ProcessSystem and ProcessModel JSON, including equipment types, inlet/inlets wiring, "
@@ -338,7 +334,6 @@ public class NeqSimTools {
       + "run_materials_review, run_root_cause_analysis, run_parametric_study, compare_processes, ...) has an "
       + "input schema whose field names and units mirror the runner exactly; pass the same JSON to validateInput "
       + "as {tool, input} to check it before running. Types: input, output.",
-      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Get schema", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String getSchema(
@@ -477,8 +472,8 @@ public class NeqSimTools {
       + "Only INPUT-type variables can be modified (use listUnitVariables to check). "
       + "Example: change compressor outlet pressure and see effect on power.",
       inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
-      annotations = @Tool.Annotations(title = "Set simulation variable", readOnlyHint = true,
-          destructiveHint = false, idempotentHint = true, openWorldHint = false))
+      annotations = @Tool.Annotations(title = "Set simulation variable", readOnlyHint = false,
+          destructiveHint = false, idempotentHint = false, openWorldHint = false))
   public String setSimulationVariable(
       @ToolArg(description = "Complete process definition as JSON string, OR a modelId returned by manageModel(action=''register'') to reuse a registered model without resending it.") String processJson,
       @ToolArg(description = "Dot-notation address of the INPUT variable to modify, "
@@ -654,8 +649,8 @@ public class NeqSimTools {
       + "only, does not write to plant systems, does not establish causality or controller/safety "
       + "adequacy, and requires qualified engineering review.",
       inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
-      annotations = @Tool.Annotations(title = "Run operational study", readOnlyHint = true,
-          destructiveHint = false, idempotentHint = true, openWorldHint = false))
+      annotations = @Tool.Annotations(title = "Run operational study", readOnlyHint = false,
+          destructiveHint = false, idempotentHint = false, openWorldHint = false))
   public String runOperationalStudy(
       @ToolArg(description = "JSON with 'action'. For validateTagMap/applyFieldData/runScenario: "
           + "include 'processJson' plus optional 'tagBindings' and 'fieldData'. Scenario actions "
@@ -815,7 +810,6 @@ public class NeqSimTools {
       + "model and provenance metadata included in every response, schema-backed "
       + "tool descriptors, setup templates, process JSON contracts, validation "
       + "coverage, and response-contract coverage.",
-      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Get capabilities", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String getCapabilities() {
@@ -1623,8 +1617,8 @@ public class NeqSimTools {
       + "independent engineering review. Not available in STUDY_TEAM, DIGITAL_TWIN, "
       + "or ENTERPRISE modes.",
       inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
-      annotations = @Tool.Annotations(title = "Solve task", readOnlyHint = true,
-          destructiveHint = false, idempotentHint = true, openWorldHint = false))
+      annotations = @Tool.Annotations(title = "Solve task", readOnlyHint = false,
+          destructiveHint = false, idempotentHint = false, openWorldHint = true))
   public String solveTask(
       @ToolArg(description = "JSON with: required non-blank 'task' (keyword-based description), "
           + "'fluid' (canonical model and composition), 'parameters' (runner-specific values), "
@@ -1656,8 +1650,8 @@ public class NeqSimTools {
       + "results from each step flow to the next. Example: Reservoir → Process → "
       + "Pipeline → Economics for a full field development evaluation.",
       inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
-      annotations = @Tool.Annotations(title = "Compose workflow", readOnlyHint = true,
-          destructiveHint = false, idempotentHint = true, openWorldHint = false))
+      annotations = @Tool.Annotations(title = "Compose workflow", readOnlyHint = false,
+          destructiveHint = false, idempotentHint = false, openWorldHint = true))
   public String composeWorkflow(
       @ToolArg(description = "JSON with: 'workflow' (name), 'fluid' (shared fluid), "
           + "'steps' array of {runner, name, input} objects. Runners: flash, process, "
@@ -1845,7 +1839,7 @@ public class NeqSimTools {
       + "Use action 'list' to discover available plugins, or 'run' to execute one.",
       inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run plugin", readOnlyHint = false,
-          destructiveHint = false, idempotentHint = false, openWorldHint = false))
+          destructiveHint = true, idempotentHint = false, openWorldHint = true))
   public String runPlugin(
       @ToolArg(description = "JSON with: 'action' ('list' or 'run'). For 'run': "
           + "'pluginName' (registered plugin name), 'input' (plugin-specific JSON). "
@@ -1938,7 +1932,7 @@ public class NeqSimTools {
       + "startDynamicStreaming, startMonteCarlo, pollResults, cancelOperation, listOperations.",
       inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Stream simulation", readOnlyHint = false,
-          destructiveHint = false, idempotentHint = false, openWorldHint = false))
+          destructiveHint = true, idempotentHint = false, openWorldHint = false))
   public String streamSimulation(
       @ToolArg(description = "JSON with action. Sweep: components, sweepVariable "
           + "(temperature|pressure), from, to, points and documented units. Dynamic: processJson, "
@@ -2090,7 +2084,7 @@ public class NeqSimTools {
       + "Actions: save, load, list, delete, compare, export, setStorageDir, getInfo.",
       inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Manage state", readOnlyHint = false,
-          destructiveHint = true, idempotentHint = false, openWorldHint = false))
+          destructiveHint = true, idempotentHint = false, openWorldHint = true))
   public String manageState(
       @ToolArg(description = "JSON with: 'action' (save|load|list|delete|compare|export|"
           + "setStorageDir|getInfo). " + "For save: 'sessionId', 'name', 'version', 'description'. "
@@ -2192,14 +2186,12 @@ public class NeqSimTools {
    * @param memberFilter optional method-name filter
    * @return JSON with runtime-derived constructors, methods, and knowledge pointers
    */
-  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Inspect the exact public Java API available in the running NeqSim artifact. "
       + "Accepts a fully qualified neqsim.* class, common classes such as ProcessSystem or "
       + "ProcessModel, and JSON equipment aliases such as Mixer, Recycle, or Compressor. "
       + "Returns constructors, public methods, declaring classes, source paths, and documentation "
       + "entry points. Use this to verify code/API assumptions; use getSchema and getExample for "
       + "the process JSON grammar.",
-      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Inspect API", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String inspectApi(
@@ -2895,13 +2887,11 @@ public class NeqSimTools {
    * @param toolName the tool name to check
    * @return JSON with access decision
    */
-  @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Check if a tool is allowed in the current industrial deployment mode "
       + "and whether it requires human approval before execution. "
       + "Use this in governed deployments (DIGITAL_TWIN, ENTERPRISE) to verify "
       + "access before calling a tool. Returns: allowed, requiresApproval, category, "
       + "and active deployment mode.",
-      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Check tool access", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String checkToolAccess(@ToolArg(description = "Tool name to check, e.g. 'runProcess', "
@@ -3059,11 +3049,23 @@ public class NeqSimTools {
       if (!result.has("status")) {
         result.addProperty("status", "success");
       }
+      if ("validateInput".equals(toolName) && result.has("valid")) {
+        boolean valid = result.get("valid").getAsBoolean();
+        boolean hasIssues = result.has("issues") && result.getAsJsonArray("issues").size() > 0;
+        String verdict = valid ? (hasIssues ? "warning" : "passed") : "failed";
+        String summary = valid ? (hasIssues ? "Input passed preflight with warnings" : "Input passed preflight")
+            : "Input rejected during preflight";
+        result.add("validation", ApiEnvelope.validationStatus(valid, "preflight", summary));
+        result.add("qualityGate", ApiEnvelope.qualityGate(verdict, summary, true));
+      }
       normalizeValidationField(result, context);
       ensureDataBlock(result);
       ApiEnvelope.applyStandardFields(result, toolName, null, null, null);
       ensureWarningsArray(result);
-      neqsim.mcp.runners.ResponseSizeGuard.enforce(result, toolName);
+      if (neqsim.mcp.runners.ResponseSizeGuard.enforce(result, toolName) || result.has("fullReport")
+          || result.has("drawio")) {
+        return neqsim.mcp.runners.ResponseSizeGuard.compactJson(result);
+      }
       return GSON_PRETTY.toJson(result);
     } catch (Exception e) {
       JsonObject error = new JsonObject();

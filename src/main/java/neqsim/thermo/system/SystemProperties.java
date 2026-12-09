@@ -26,8 +26,10 @@ public class SystemProperties {
     return p.names;
   }
 
+  /** Names and units of the reported system and phase properties. */
   private String[] names;
 
+  /** Reported values aligned with the property names. */
   private Double[] values;
 
   /**

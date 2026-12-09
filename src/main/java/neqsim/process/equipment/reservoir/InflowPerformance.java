@@ -479,6 +479,76 @@ public class InflowPerformance implements Serializable {
   }
 
   /**
+   * Reservoir pressure that reproduces a measured flowing point with the current productivity index and model.
+   *
+   * <p>
+   * Typical use is to reset the reservoir pressure of a well from a downhole gauge and a measured rate before checking
+   * a network model. The relationship is solved by bisection; this object is not changed.
+   * </p>
+   *
+   * @param bottomHolePressure measured bottom-hole flowing pressure in bara, greater than zero
+   * @param liquidRate measured stock-tank liquid rate in Sm3/day at that pressure; zero or less returns the flowing
+   * pressure itself
+   * @return reservoir pressure in bara, never below the flowing pressure
+   * @throws IllegalArgumentException if the flowing pressure is not positive or no pressure up to 1000 times the
+   * flowing pressure delivers the rate
+   */
+  public double reservoirPressureFor(double bottomHolePressure, double liquidRate) {
+    if (bottomHolePressure <= 0.0) {
+      throw new IllegalArgumentException("bottom-hole pressure must be greater than zero, got " + bottomHolePressure);
+    }
+    if (liquidRate <= 0.0) {
+      return bottomHolePressure;
+    }
+    double lo = bottomHolePressure;
+    double hi = bottomHolePressure + liquidRate / productivityIndex + 1.0;
+    double limit = 1000.0 * bottomHolePressure;
+    while (rateAtReservoirPressure(hi, bottomHolePressure) < liquidRate) {
+      hi *= 2.0;
+      if (hi > limit) {
+        throw new IllegalArgumentException("no reservoir pressure up to " + limit + " bara delivers " + liquidRate
+            + " Sm3/day at " + bottomHolePressure + " bara");
+      }
+    }
+    for (int i = 0; i < 100 && hi - lo > 1.0e-9 * hi; i++) {
+      double mid = 0.5 * (lo + hi);
+      if (rateAtReservoirPressure(mid, bottomHolePressure) < liquidRate) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    return 0.5 * (lo + hi);
+  }
+
+  /**
+   * Set the reservoir pressure so that the inflow reproduces a measured flowing point.
+   *
+   * @param bottomHolePressure measured bottom-hole flowing pressure in bara, greater than zero
+   * @param liquidRate measured stock-tank liquid rate in Sm3/day
+   * @return the new reservoir pressure in bara
+   * @throws IllegalArgumentException if the flowing pressure is not positive or the rate cannot be delivered
+   * @see #reservoirPressureFor(double, double)
+   */
+  public double calibrateReservoirPressure(double bottomHolePressure, double liquidRate) {
+    double pr = reservoirPressureFor(bottomHolePressure, liquidRate);
+    setReservoirPressure(pr);
+    return pr;
+  }
+
+  /**
+   * Rate of a copy of this relationship at another reservoir pressure.
+   *
+   * @param trialReservoirPressure reservoir pressure in bara, greater than zero
+   * @param bottomHolePressure flowing pressure in bara
+   * @return stock-tank liquid rate in Sm3/day
+   */
+  private double rateAtReservoirPressure(double trialReservoirPressure, double bottomHolePressure) {
+    return new InflowPerformance(model, productivityIndex, trialReservoirPressure, bubblePointPressure)
+        .rate(bottomHolePressure);
+  }
+
+  /**
    * Get the bubble point pressure.
    *
    * @return bubble point pressure in bara

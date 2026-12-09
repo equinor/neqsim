@@ -20,7 +20,7 @@ from pathlib import Path
 devtools = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(devtools))
 
-from neqsim_runner import submit_job, run_supervisor
+from neqsim_runner import run_supervisor, submit_job
 
 
 def main():
@@ -48,8 +48,9 @@ def main():
 
     # ── Collect results ──
     print("\n=== Results ===")
-    from neqsim_runner import job_status
     import json
+
+    from neqsim_runner import job_status
 
     for jid in job_ids:
         job = job_status(jid)

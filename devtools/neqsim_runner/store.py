@@ -8,9 +8,9 @@ resume without losing track of in-flight or queued work.
 import sqlite3
 import threading
 from contextlib import contextmanager
+from datetime import UTC
 
 from neqsim_runner.models import Job, JobStatus
-
 
 _CREATE_TABLE = """
 CREATE TABLE IF NOT EXISTS jobs (
@@ -75,9 +75,7 @@ class JobStore:
     def _conn(self):
         """Get a thread-local database connection."""
         if not hasattr(self._local, "conn") or self._local.conn is None:
-            self._local.conn = sqlite3.connect(
-                self.db_path, timeout=30.0
-            )
+            self._local.conn = sqlite3.connect(self.db_path, timeout=30.0)
             self._local.conn.row_factory = sqlite3.Row
             self._local.conn.execute("PRAGMA journal_mode=WAL;")
         yield self._local.conn
@@ -113,13 +111,10 @@ class JobStore:
                 if isinstance(status, JobStatus):
                     status = status.value
                 rows = conn.execute(
-                    "SELECT * FROM jobs WHERE status = ? ORDER BY created_at",
-                    (status,)
+                    "SELECT * FROM jobs WHERE status = ? ORDER BY created_at", (status,)
                 ).fetchall()
             else:
-                rows = conn.execute(
-                    "SELECT * FROM jobs ORDER BY created_at"
-                ).fetchall()
+                rows = conn.execute("SELECT * FROM jobs ORDER BY created_at").fetchall()
         return [Job.from_dict(dict(r)) for r in rows]
 
     def get_pending_jobs(self):
@@ -135,15 +130,15 @@ class JobStore:
         """Get currently running jobs."""
         with self._conn() as conn:
             rows = conn.execute(
-                "SELECT * FROM jobs WHERE status = 'running' "
-                "ORDER BY started_at"
+                "SELECT * FROM jobs WHERE status = 'running' " "ORDER BY started_at"
             ).fetchall()
         return [Job.from_dict(dict(r)) for r in rows]
 
     def log_event(self, job_id, event, message=None):
         """Append an event to the job log."""
-        from datetime import datetime, timezone
-        ts = datetime.now(timezone.utc).isoformat()
+        from datetime import datetime
+
+        ts = datetime.now(UTC).isoformat()
         with self._conn() as conn:
             conn.execute(
                 "INSERT INTO job_log (job_id, timestamp, event, message) "
@@ -155,8 +150,7 @@ class JobStore:
         """Get all log entries for a job."""
         with self._conn() as conn:
             rows = conn.execute(
-                "SELECT * FROM job_log WHERE job_id = ? ORDER BY id",
-                (job_id,)
+                "SELECT * FROM job_log WHERE job_id = ? ORDER BY id", (job_id,)
             ).fetchall()
         return [dict(r) for r in rows]
 
@@ -179,6 +173,7 @@ class JobStore:
             # Check if the worker process is actually alive
             if job.pid:
                 import os
+
                 try:
                     os.kill(job.pid, 0)  # signal 0 = check existence
                     continue  # process still alive, skip
@@ -187,11 +182,19 @@ class JobStore:
             if job.is_retryable():
                 job.status = JobStatus.RETRYING
                 self.save_job(job)
-                self.log_event(job.job_id, "stale_reset",
-                               f"Reset stale running job to retrying (attempt {job.attempt})")
+                self.log_event(
+                    job.job_id,
+                    "stale_reset",
+                    f"Reset stale running job to retrying (attempt {job.attempt})",
+                )
             else:
                 job.status = JobStatus.FAILED
-                job.error_message = "Supervisor restart: job was running but worker process is gone"
+                job.error_message = (
+                    "Supervisor restart: job was running but worker process is gone"
+                )
                 self.save_job(job)
-                self.log_event(job.job_id, "stale_failed",
-                               "Job failed: worker process gone after supervisor restart")
+                self.log_event(
+                    job.job_id,
+                    "stale_failed",
+                    "Job failed: worker process gone after supervisor restart",
+                )

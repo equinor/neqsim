@@ -15,6 +15,7 @@ The report is plain markdown with three sections per file:
 Useful for journal R&R responses ("Reviewer 2 requested ...; addressed in
 Section 3.2 — see diff below").
 """
+
 from __future__ import annotations
 
 import difflib
@@ -49,7 +50,9 @@ def _git_ls(repo: Path, ref: str, sub: str) -> list[str]:
         )
         if out.returncode != 0:
             return []
-        return [ln.strip() for ln in out.stdout.splitlines() if ln.strip().endswith(".md")]
+        return [
+            ln.strip() for ln in out.stdout.splitlines() if ln.strip().endswith(".md")
+        ]
     except Exception:
         return []
 
@@ -138,7 +141,11 @@ def write_diff_report(book_dir, ref_old: str, ref_new: str, out_path=None) -> Pa
     rep = revision_diff(book_dir, ref_old, ref_new)
     md = render_diff_report(rep, ref_old, ref_new)
     book_dir = Path(book_dir)
-    out = Path(out_path) if out_path else book_dir / "revisions" / f"{ref_old}_to_{ref_new}.md"
+    out = (
+        Path(out_path)
+        if out_path
+        else book_dir / "revisions" / f"{ref_old}_to_{ref_new}.md"
+    )
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(md, encoding="utf-8")
     print(f"[revision_diff] wrote {out}  ({len(rep)} changed file(s))")

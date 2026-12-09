@@ -6,9 +6,8 @@ This script combines all markdown documentation files into a single
 beautifully formatted HTML document with proper equation rendering.
 """
 
-import os
-import re
 from pathlib import Path
+
 import markdown2
 
 # Configuration
@@ -396,7 +395,7 @@ CSS_STYLE = """
 def read_markdown_file(filepath):
     """Read a markdown file and return its content."""
     try:
-        with open(filepath, 'r', encoding='utf-8') as f:
+        with open(filepath, "r", encoding="utf-8") as f:
             return f.read()
     except FileNotFoundError:
         print(f"Warning: File not found: {filepath}")
@@ -435,10 +434,10 @@ def create_toc(sections):
     toc_html = '<div class="toc"><h2>Table of Contents</h2><ul>'
 
     for i, (title, _) in enumerate(sections, 1):
-        anchor = title.lower().replace(' ', '-').replace('&', 'and')
+        anchor = title.lower().replace(" ", "-").replace("&", "and")
         toc_html += f'<li><strong>{i}.</strong> <a href="#{anchor}">{title}</a></li>'
 
-    toc_html += '</ul></div>'
+    toc_html += "</ul></div>"
     return toc_html
 
 
@@ -447,13 +446,13 @@ def markdown_to_html(md_content):
     return markdown2.markdown(
         md_content,
         extras=[
-            'fenced-code-blocks',
-            'tables',
-            'header-ids',
-            'toc',
-            'code-friendly',
-            'cuddled-lists'
-        ]
+            "fenced-code-blocks",
+            "tables",
+            "header-ids",
+            "toc",
+            "code-friendly",
+            "cuddled-lists",
+        ],
     )
 
 
@@ -462,37 +461,37 @@ def generate_manual(sections, title, subtitle, version, output_file):
 
     # Start building HTML
     html_parts = [
-        '<!DOCTYPE html>',
+        "<!DOCTYPE html>",
         '<html lang="en">',
-        '<head>',
+        "<head>",
         '<meta charset="UTF-8">',
-        f'<title>{title}</title>',
+        f"<title>{title}</title>",
         CSS_STYLE,
         MATHJAX_CONFIG,
-        '</head>',
-        '<body>',
+        "</head>",
+        "<body>",
         create_cover_page(title, subtitle, version),
-        create_toc(sections)
+        create_toc(sections),
     ]
 
     # Add each section
     for section_title, content in sections:
-        anchor = section_title.lower().replace(' ', '-').replace('&', 'and')
+        anchor = section_title.lower().replace(" ", "-").replace("&", "and")
         html_parts.append(f'<div class="section-divider" id="{anchor}">')
         html_parts.append(f'<div class="chapter-header"><h1>{section_title}</h1></div>')
         html_parts.append(markdown_to_html(content))
-        html_parts.append('</div>')
+        html_parts.append("</div>")
 
     # Add GitHub Pages link handler script before closing body
     html_parts.append(GITHUB_PAGES_SCRIPT)
-    html_parts.extend(['</body>', '</html>'])
+    html_parts.extend(["</body>", "</html>"])
 
     # Write output
     output_path = OUTPUT_DIR / output_file
     OUTPUT_DIR.mkdir(exist_ok=True)
 
-    with open(output_path, 'w', encoding='utf-8') as f:
-        f.write('\n'.join(html_parts))
+    with open(output_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(html_parts))
 
     print(f"Generated: {output_path}")
     return output_path
@@ -549,7 +548,10 @@ FULL_MANUAL_STRUCTURE = {
             ("TBP Fractions", "wiki/tbp_fraction_models.md"),
             ("PVT Characterization", "thermo/pvt_fluid_characterization.md"),
             ("Characterization Package", "thermo/characterization/README.md"),
-            ("Combining Methods", "thermo/characterization/fluid_characterization_combining.md"),
+            (
+                "Combining Methods",
+                "thermo/characterization/fluid_characterization_combining.md",
+            ),
             ("Char Mathematics", "pvtsimulation/fluid_characterization_mathematics.md"),
         ],
         "Chapter 9: Physical Properties": [
@@ -558,7 +560,10 @@ FULL_MANUAL_STRUCTURE = {
             ("Viscosity Models", "wiki/viscosity_models.md"),
             ("Viscosity Detailed", "physical_properties/viscosity_models.md"),
             ("Density Models", "physical_properties/density_models.md"),
-            ("Thermal Conductivity", "physical_properties/thermal_conductivity_models.md"),
+            (
+                "Thermal Conductivity",
+                "physical_properties/thermal_conductivity_models.md",
+            ),
             ("Diffusivity", "physical_properties/diffusivity_models.md"),
             ("Interfacial Props", "physical_properties/interfacial_properties.md"),
             ("Scale Potential", "physical_properties/scale_potential.md"),
@@ -570,7 +575,10 @@ FULL_MANUAL_STRUCTURE = {
             ("Hydrate Models", "thermo/hydrate_models.md"),
             ("Hydrate Flash", "thermodynamicoperations/hydrate_flash_operations.md"),
             ("Wax Characterization", "thermo/characterization/wax_characterization.md"),
-            ("Asphaltene Characterization", "thermo/characterization/asphaltene_characterization.md"),
+            (
+                "Asphaltene Characterization",
+                "thermo/characterization/asphaltene_characterization.md",
+            ),
         ],
     },
     "Part III: Process Simulation": {
@@ -588,7 +596,10 @@ FULL_MANUAL_STRUCTURE = {
             ("ProcessModule", "process/processmodel/process_module.md"),
             ("Graph Simulation", "process/processmodel/graph_simulation.md"),
             ("Diagram Export", "process/processmodel/diagram_export.md"),
-            ("DEXPI Architecture", "process/processmodel/DIAGRAM_ARCHITECTURE_DEXPI_SYNERGY.md"),
+            (
+                "DEXPI Architecture",
+                "process/processmodel/DIAGRAM_ARCHITECTURE_DEXPI_SYNERGY.md",
+            ),
         ],
         "Chapter 13: Streams & Mixers": [
             ("Streams", "process/equipment/streams.md"),
@@ -618,7 +629,10 @@ FULL_MANUAL_STRUCTURE = {
         ],
         "Chapter 16: Heat Transfer Equipment": [
             ("Heat Exchangers", "process/equipment/heat_exchangers.md"),
-            ("Thermal-Hydraulic Design", "process/mechanical_design/thermal_hydraulic_design.md"),
+            (
+                "Thermal-Hydraulic Design",
+                "process/mechanical_design/thermal_hydraulic_design.md",
+            ),
             ("Air Cooler", "wiki/air_cooler.md"),
             ("Water Cooler", "wiki/water_cooler.md"),
             ("Steam Heater", "wiki/steam_heater.md"),
@@ -639,6 +653,7 @@ FULL_MANUAL_STRUCTURE = {
             ("Electrolyzers", "process/equipment/electrolyzers.md"),
             ("CO2 Electrolyzer", "pvtsimulation/CO2ElectrolyzerExample.md"),
             ("Flares", "process/equipment/flares.md"),
+            ("Flare Header Network", "process/equipment/flare_header_network.md"),
             ("Adsorbers", "process/equipment/adsorbers.md"),
             ("Power Generation", "process/equipment/power_generation.md"),
             ("Diff. Pressure", "process/equipment/differential_pressure.md"),
@@ -660,7 +675,10 @@ FULL_MANUAL_STRUCTURE = {
             ("Multiphase Choke Flow", "process/MultiphaseChokeFlow.md"),
             ("Networks", "process/equipment/networks.md"),
             ("Looped Network Solver", "process/PIPELINE_NETWORK_SOLVER_ENHANCEMENT.md"),
-            ("Pipe Fittings Equivalent Length", "process/PIPE_FITTINGS_EQUIVALENT_LENGTH.md"),
+            (
+                "Pipe Fittings Equivalent Length",
+                "process/PIPE_FITTINGS_EQUIVALENT_LENGTH.md",
+            ),
             ("Reservoirs", "process/equipment/reservoirs.md"),
             ("Subsea Systems", "process/equipment/subsea_systems.md"),
             ("Subsea Equipment", "process/equipment/subsea_equipment.md"),
@@ -683,8 +701,14 @@ FULL_MANUAL_STRUCTURE = {
             ("Mechanical Design", "process/mechanical_design.md"),
             ("Equipment Design Parameters", "process/EQUIPMENT_DESIGN_PARAMETERS.md"),
             ("Design Standards", "process/mechanical_design_standards.md"),
-            ("Standards Implementation Program", "process/process_design_standards_program.md"),
-            ("Typed Standards Migration", "process/standard_design_kernel_migration.md"),
+            (
+                "Standards Implementation Program",
+                "process/process_design_standards_program.md",
+            ),
+            (
+                "Typed Standards Migration",
+                "process/standard_design_kernel_migration.md",
+            ),
             ("Design Database", "process/mechanical_design_database.md"),
             ("Pipeline Mechanical Design", "process/pipeline_mechanical_design.md"),
             ("Topside Piping Design", "process/topside_piping_design.md"),
@@ -695,7 +719,10 @@ FULL_MANUAL_STRUCTURE = {
             ("Cost Estimation Framework", "process/COST_ESTIMATION_FRAMEWORK.md"),
             ("Cost Estimation API", "process/COST_ESTIMATION_API_REFERENCE.md"),
             ("TORG Integration", "process/torg_integration.md"),
-            ("Field Development Orchestration", "process/field_development_orchestration.md"),
+            (
+                "Field Development Orchestration",
+                "process/field_development_orchestration.md",
+            ),
             ("Design Framework", "process/DESIGN_FRAMEWORK.md"),
             ("Templates Guide", "process/design/templates_guide.md"),
         ],
@@ -724,8 +751,14 @@ FULL_MANUAL_STRUCTURE = {
             ("Interphase", "fluidmechanics/InterphaseHeatMassTransfer.md"),
             ("Mass Transfer", "fluidmechanics/mass_transfer.md"),
             ("Mass Transfer API", "fluidmechanics/MassTransferAPI.md"),
-            ("Evaporation & Dissolution Tutorial", "fluidmechanics/EvaporationDissolutionTutorial.md"),
-            ("Model Improvements", "fluidmechanics/MASS_TRANSFER_MODEL_IMPROVEMENTS.md"),
+            (
+                "Evaporation & Dissolution Tutorial",
+                "fluidmechanics/EvaporationDissolutionTutorial.md",
+            ),
+            (
+                "Model Improvements",
+                "fluidmechanics/MASS_TRANSFER_MODEL_IMPROVEMENTS.md",
+            ),
         ],
         "Chapter 27: Two-Phase & Multiphase Flow": [
             ("Two-Phase Model", "fluidmechanics/TwoPhasePipeFlowModel.md"),
@@ -733,7 +766,10 @@ FULL_MANUAL_STRUCTURE = {
             ("Pipeline Recipes", "cookbook/pipeline-recipes.md"),
             ("Multiphase Transient", "wiki/multiphase_transient_model.md"),
             ("Transient Pipe Wiki", "wiki/transient_multiphase_pipe.md"),
-            ("Development Plan", "fluidmechanics/TwoPhasePipeFlowSystem_Development_Plan.md"),
+            (
+                "Development Plan",
+                "fluidmechanics/TwoPhasePipeFlowSystem_Development_Plan.md",
+            ),
         ],
         "Chapter 28: Transient Pipeline Simulation": [
             ("Transient Simulation", "wiki/pipeline_transient_simulation.md"),
@@ -817,11 +853,26 @@ FULL_MANUAL_STRUCTURE = {
         ],
         "Chapter 39: Flow Assurance": [
             ("Flow Assurance", "pvtsimulation/flowassurance/README.md"),
-            ("Asphaltene Modeling", "pvtsimulation/flowassurance/asphaltene_modeling.md"),
-            ("Asphaltene CPA", "pvtsimulation/flowassurance/asphaltene_cpa_calculations.md"),
-            ("De Boer Screening", "pvtsimulation/flowassurance/asphaltene_deboer_screening.md"),
-            ("Method Comparison", "pvtsimulation/flowassurance/asphaltene_method_comparison.md"),
-            ("Parameter Fitting", "pvtsimulation/flowassurance/asphaltene_parameter_fitting.md"),
+            (
+                "Asphaltene Modeling",
+                "pvtsimulation/flowassurance/asphaltene_modeling.md",
+            ),
+            (
+                "Asphaltene CPA",
+                "pvtsimulation/flowassurance/asphaltene_cpa_calculations.md",
+            ),
+            (
+                "De Boer Screening",
+                "pvtsimulation/flowassurance/asphaltene_deboer_screening.md",
+            ),
+            (
+                "Method Comparison",
+                "pvtsimulation/flowassurance/asphaltene_method_comparison.md",
+            ),
+            (
+                "Parameter Fitting",
+                "pvtsimulation/flowassurance/asphaltene_parameter_fitting.md",
+            ),
             ("Validation", "pvtsimulation/flowassurance/asphaltene_validation.md"),
         ],
         "Chapter 40: Gas Quality": [
@@ -843,16 +894,43 @@ FULL_MANUAL_STRUCTURE = {
     "Part VIII: Advanced Topics": {
         "Chapter 42: Process Optimization": [
             ("Optimization Overview", "process/optimization/README.md"),
-            ("Optimization & Constraints Guide", "process/optimization/OPTIMIZATION_AND_CONSTRAINTS.md"),
-            ("Optimization Start Guide", "process/optimization/OPTIMIZATION_OVERVIEW.md"),
-            ("Capacity Constraint Framework", "process/CAPACITY_CONSTRAINT_FRAMEWORK.md"),
-            ("Optimizer Plugin Architecture", "process/optimization/OPTIMIZER_PLUGIN_ARCHITECTURE.md"),
-            ("Flow Rate Optimization", "process/optimization/flow-rate-optimization.md"),
-            ("Multi-Objective Optimization", "process/optimization/multi-objective-optimization.md"),
-            ("Compressor Optimization Guide", "process/optimization/COMPRESSOR_OPTIMIZATION_GUIDE.md"),
+            (
+                "Optimization & Constraints Guide",
+                "process/optimization/OPTIMIZATION_AND_CONSTRAINTS.md",
+            ),
+            (
+                "Optimization Start Guide",
+                "process/optimization/OPTIMIZATION_OVERVIEW.md",
+            ),
+            (
+                "Capacity Constraint Framework",
+                "process/CAPACITY_CONSTRAINT_FRAMEWORK.md",
+            ),
+            (
+                "Optimizer Plugin Architecture",
+                "process/optimization/OPTIMIZER_PLUGIN_ARCHITECTURE.md",
+            ),
+            (
+                "Flow Rate Optimization",
+                "process/optimization/flow-rate-optimization.md",
+            ),
+            (
+                "Multi-Objective Optimization",
+                "process/optimization/multi-objective-optimization.md",
+            ),
+            (
+                "Compressor Optimization Guide",
+                "process/optimization/COMPRESSOR_OPTIMIZATION_GUIDE.md",
+            ),
             ("Practical Examples", "process/optimization/PRACTICAL_EXAMPLES.md"),
-            ("Production Optimization Guide", "examples/PRODUCTION_OPTIMIZATION_GUIDE.md"),
-            ("Equipment Utilization via Mechanical Design", "process/equipment_utilization_via_mechanical_design.md"),
+            (
+                "Production Optimization Guide",
+                "examples/PRODUCTION_OPTIMIZATION_GUIDE.md",
+            ),
+            (
+                "Equipment Utilization via Mechanical Design",
+                "process/equipment_utilization_via_mechanical_design.md",
+            ),
             ("Batch Studies", "process/optimization/batch-studies.md"),
             ("Bottleneck Analysis", "wiki/bottleneck_analysis.md"),
         ],
@@ -861,8 +939,14 @@ FULL_MANUAL_STRUCTURE = {
             ("Digital Field Twin", "fielddevelopment/DIGITAL_FIELD_TWIN.md"),
             ("Mathematical Reference", "fielddevelopment/MATHEMATICAL_REFERENCE.md"),
             ("API Guide", "fielddevelopment/API_GUIDE.md"),
-            ("Integrated Framework", "fielddevelopment/INTEGRATED_FIELD_DEVELOPMENT_FRAMEWORK.md"),
-            ("Integrated Production Modelling", "fielddevelopment/INTEGRATED_PRODUCTION_MODELLING.md"),
+            (
+                "Integrated Framework",
+                "fielddevelopment/INTEGRATED_FIELD_DEVELOPMENT_FRAMEWORK.md",
+            ),
+            (
+                "Integrated Production Modelling",
+                "fielddevelopment/INTEGRATED_PRODUCTION_MODELLING.md",
+            ),
             ("Strategy", "fielddevelopment/FIELD_DEVELOPMENT_STRATEGY.md"),
             ("Late-Life Operations", "fielddevelopment/LATE_LIFE_OPERATIONS.md"),
             ("Field Planning", "wiki/field_development_planning.md"),
@@ -881,7 +965,10 @@ FULL_MANUAL_STRUCTURE = {
             ("Real-Time Integration", "integration/REAL_TIME_INTEGRATION_GUIDE.md"),
             ("MPC Integration", "integration/mpc_integration.md"),
             ("Industrial MPC", "integration/neqsim_industrial_mpc_integration.md"),
-            ("External Optimizer Integration", "integration/EXTERNAL_OPTIMIZER_INTEGRATION.md"),
+            (
+                "External Optimizer Integration",
+                "integration/EXTERNAL_OPTIMIZER_INTEGRATION.md",
+            ),
             ("DEXPI Reader", "integration/dexpi-reader.md"),
             ("QRA Integration", "integration/QRA_INTEGRATION_GUIDE.md"),
         ],
@@ -1001,13 +1088,13 @@ def main():
         title="NeqSim Reference Manual",
         subtitle="AI Agents for Engineering Task Solving in Industry",
         version="3.4.0",
-        output_file="neqsim_reference_manual.html"
+        output_file="neqsim_reference_manual.html",
     )
 
     print(f"\n{'='*60}")
-    print(f"SUCCESS! Full reference manual generated.")
+    print("SUCCESS! Full reference manual generated.")
     print(f"Output: {output_file}")
-    print(f"\nOpen in browser to view. Use Ctrl+P to print/save as PDF.")
+    print("\nOpen in browser to view. Use Ctrl+P to print/save as PDF.")
     print("=" * 60)
 
 

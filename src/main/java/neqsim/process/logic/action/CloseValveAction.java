@@ -18,8 +18,11 @@ import neqsim.process.logic.LogicAction;
  * @version 1.0
  */
 public class CloseValveAction implements LogicAction, Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1L;
+  /** Valve commanded by this action. */
   private final ThrottlingValve valve;
+  /** Whether the close command has already been issued. */
   private boolean executed = false;
 
   /**

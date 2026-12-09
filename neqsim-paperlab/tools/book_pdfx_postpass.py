@@ -10,6 +10,7 @@ Ghostscript must be on PATH (`gswin64c.exe` on Windows, `gs` elsewhere).
 If Ghostscript is missing the original PDF is left untouched and a
 warning is printed — never an error.
 """
+
 from __future__ import annotations
 
 import shutil
@@ -56,23 +57,35 @@ def apply_pdfx_postpass(pdf_path, profile: dict) -> Path:
 
     color_strategy = "CMYK" if color == "CMYK" else "sRGB"
     cmd = [
-        gs, "-dBATCH", "-dNOPAUSE", "-dQUIET", "-dSAFER",
+        gs,
+        "-dBATCH",
+        "-dNOPAUSE",
+        "-dQUIET",
+        "-dSAFER",
         "-sDEVICE=pdfwrite",
         f"-dCompatibilityLevel={compat}",
         f"-sColorConversionStrategy={color_strategy}",
-        "-dProcessColorModel=/DeviceCMYK" if color_strategy == "CMYK" else "-dProcessColorModel=/DeviceRGB",
+        (
+            "-dProcessColorModel=/DeviceCMYK"
+            if color_strategy == "CMYK"
+            else "-dProcessColorModel=/DeviceRGB"
+        ),
         *device_args,
         f"-sOutputFile={out}",
         str(pdf_path),
     ]
     result = subprocess.run(cmd, capture_output=True, text=True)
     if result.returncode != 0:
-        print(f"[pdfx] Ghostscript failed (exit {result.returncode}): {result.stderr.strip()[:400]}")
+        print(
+            f"[pdfx] Ghostscript failed (exit {result.returncode}): {result.stderr.strip()[:400]}"
+        )
         return pdf_path
 
     # Replace original with the standards-compliant version
     backup = pdf_path.with_suffix(".pre-pdfx.pdf")
     pdf_path.replace(backup)
     out.replace(pdf_path)
-    print(f"[pdfx] {standard} ({color_strategy}) applied → {pdf_path.name}  (original kept as {backup.name})")
+    print(
+        f"[pdfx] {standard} ({color_strategy}) applied → {pdf_path.name}  (original kept as {backup.name})"
+    )
     return pdf_path

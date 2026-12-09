@@ -12,6 +12,7 @@ Usage:
 Dependencies (optional):
     pip install watchdog       # event-driven file watching (falls back to polling)
 """
+
 from __future__ import annotations
 
 import http.server
@@ -28,9 +29,11 @@ from urllib.parse import urlparse
 # Renderer wrapper
 # ---------------------------------------------------------------------------
 
+
 def _render_html(book_dir: Path) -> Path | None:
     sys.path.insert(0, str(Path(__file__).parent))
     from book_render_html import render_book_html  # type: ignore
+
     try:
         out = render_book_html(str(book_dir))
         return Path(out) if out else None
@@ -73,7 +76,9 @@ class ChangeNotifier:
             self.version += 1
 
 
-def _watch_loop(book_dir: Path, notifier: ChangeNotifier, interval: float = 0.6) -> None:
+def _watch_loop(
+    book_dir: Path, notifier: ChangeNotifier, interval: float = 0.6
+) -> None:
     last = _scan_mtimes(book_dir)
     while True:
         time.sleep(interval)
@@ -112,7 +117,7 @@ def _make_handler(book_dir: Path, notifier: ChangeNotifier):
         def log_message(self, fmt, *args):  # silence default access log
             pass
 
-        def do_GET(self):  # noqa: N802 (stdlib API)
+        def do_GET(self):
             path = urlparse(self.path).path
             if path == "/__reload":
                 self.send_response(200)
@@ -155,7 +160,10 @@ def _make_handler(book_dir: Path, notifier: ChangeNotifier):
 # Public entry point
 # ---------------------------------------------------------------------------
 
-def serve(book_dir: str | os.PathLike, port: int = 8765, open_browser: bool = True) -> None:
+
+def serve(
+    book_dir: str | os.PathLike, port: int = 8765, open_browser: bool = True
+) -> None:
     book_dir = Path(book_dir).resolve()
     if not book_dir.exists():
         raise FileNotFoundError(f"Book directory not found: {book_dir}")

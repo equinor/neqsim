@@ -4,22 +4,41 @@ import re
 import unittest
 from pathlib import Path
 
-
 REPO_ROOT = Path(__file__).resolve().parents[1]
 TUTORIAL = REPO_ROOT / "docs" / "tutorials" / "gosp_tutorial.md"
 TUTORIAL_INDEX = REPO_ROOT / "docs" / "tutorials" / "index.md"
 REFERENCE_INDEX = REPO_ROOT / "docs" / "REFERENCE_MANUAL_INDEX.md"
 SYSTEM_INTERFACE = (
-    REPO_ROOT / "src" / "main" / "java" / "neqsim" / "thermo" / "system"
+    REPO_ROOT
+    / "src"
+    / "main"
+    / "java"
+    / "neqsim"
+    / "thermo"
+    / "system"
     / "SystemInterface.java"
 )
 STREAM_INTERFACE = (
-    REPO_ROOT / "src" / "main" / "java" / "neqsim" / "process" / "equipment"
-    / "stream" / "StreamInterface.java"
+    REPO_ROOT
+    / "src"
+    / "main"
+    / "java"
+    / "neqsim"
+    / "process"
+    / "equipment"
+    / "stream"
+    / "StreamInterface.java"
 )
 JAVA_TEST = (
-    REPO_ROOT / "src" / "test" / "java" / "neqsim" / "process" / "equipment"
-    / "separator" / "GospTutorialDocumentationTest.java"
+    REPO_ROOT
+    / "src"
+    / "test"
+    / "java"
+    / "neqsim"
+    / "process"
+    / "equipment"
+    / "separator"
+    / "GospTutorialDocumentationTest.java"
 )
 
 

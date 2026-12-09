@@ -10,11 +10,11 @@ This script produces the data and figures for:
  with Cubic Equations of State"
 """
 
-import sys
-import os
 import json
-import time
 import pathlib
+import sys
+import time
+
 import numpy as np
 
 # ── NeqSim bootstrap via devtools (uses compiled classes from source) ──
@@ -23,7 +23,8 @@ SCRIPT_DIR_BOOT = pathlib.Path(__file__).resolve().parent
 PROJECT_ROOT = SCRIPT_DIR_BOOT.parent.parent.parent.parent  # neqsim repo root
 sys.path.insert(0, str(PROJECT_ROOT / "devtools"))
 
-from neqsim_dev_setup import neqsim_init, neqsim_classes
+from neqsim_dev_setup import neqsim_init
+
 ns = neqsim_init(project_root=PROJECT_ROOT, recompile=False, verbose=True)
 
 import jpype
@@ -50,6 +51,7 @@ TABLES_DIR.mkdir(parents=True, exist_ok=True)
 # 1. TEST SYSTEM DEFINITIONS
 # ═══════════════════════════════════════════════════════════════════
 
+
 def create_system_S1():
     """S1: CH4 combustion (4 components), 298 K, 100 bar, SRK."""
     sys = SystemSrkEos(298.15, 100.0)
@@ -59,6 +61,7 @@ def create_system_S1():
     sys.addComponent("water", 0.0)
     sys.setMixingRule(2)
     return sys, "S1: CH4 combustion (4-comp)"
+
 
 def create_system_S2():
     """S2: CH4 combustion + CO (5 components), 298 K, 100 bar, SRK."""
@@ -71,6 +74,7 @@ def create_system_S2():
     sys.setMixingRule(2)
     return sys, "S2: CH4 + CO (5-comp)"
 
+
 def create_system_S3():
     """S3: H2/O2 reaction (3 components), 298 K, 1 bar, SRK."""
     sys = SystemSrkEos(298.15, 1.0)
@@ -80,6 +84,7 @@ def create_system_S3():
     sys.setMixingRule(2)
     return sys, "S3: H2/O2 (3-comp)"
 
+
 def create_system_S4():
     """S4: NH3 synthesis (3 components), 450 K, 300 bar, SRK."""
     sys = SystemSrkEos(298.15, 1.0)
@@ -88,6 +93,7 @@ def create_system_S4():
     sys.addComponent("ammonia", 0.0)
     sys.setMixingRule(2)
     return sys, "S4: NH3 synthesis"
+
 
 def create_system_S5():
     """S5: Claus sulfur formation (6 components), 373 K, 10 bar, CPA."""
@@ -106,8 +112,16 @@ def create_system_S5():
 # 2. ALGORITHM VARIANT RUNNER
 # ═══════════════════════════════════════════════════════════════════
 
-def run_variant(system_factory, variant_name, energy_mode, max_iter=10000,
-                tol=1e-3, damping=0.01, n_timing=5):
+
+def run_variant(
+    system_factory,
+    variant_name,
+    energy_mode,
+    max_iter=10000,
+    tol=1e-3,
+    damping=0.01,
+    n_timing=5,
+):
     """
     Run a single algorithm variant on a test system.
     Returns dict with all metrics and diagnostic histories.
@@ -215,6 +229,7 @@ def run_variant(system_factory, variant_name, energy_mode, max_iter=10000,
 # 3. RUN ALL BENCHMARKS
 # ═══════════════════════════════════════════════════════════════════
 
+
 def run_all_benchmarks():
     """Run all algorithm variants on all test systems."""
 
@@ -239,18 +254,28 @@ def run_all_benchmarks():
         for variant in variants:
             print(f"  Running {variant}...", end=" ", flush=True)
             try:
-                r = run_variant(sys_factory, variant, e_mode,
-                                max_iter=max_it, tol=tol, damping=damp,
-                                n_timing=5)
+                r = run_variant(
+                    sys_factory,
+                    variant,
+                    e_mode,
+                    max_iter=max_it,
+                    tol=tol,
+                    damping=damp,
+                    n_timing=5,
+                )
                 status = "CONVERGED" if r["converged"] else "FAILED"
                 print(f"{status} ({r['iterations']} it, {r['timing_ms_mean']:.1f} ms)")
                 all_results.append(r)
             except Exception as e:
                 print(f"ERROR: {e}")
-                all_results.append({
-                    "system": sys_name, "variant": variant,
-                    "converged": False, "error": str(e)
-                })
+                all_results.append(
+                    {
+                        "system": sys_name,
+                        "variant": variant,
+                        "converged": False,
+                        "error": str(e),
+                    }
+                )
 
     return all_results
 
@@ -259,25 +284,29 @@ def run_all_benchmarks():
 # 4. FIGURE GENERATION
 # ═══════════════════════════════════════════════════════════════════
 
+
 def generate_figures(all_results):
     """Generate publication-quality figures from benchmark results."""
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from matplotlib.ticker import MaxNLocator
 
-    plt.rcParams.update({
-        "font.size": 11,
-        "font.family": "serif",
-        "axes.labelsize": 12,
-        "axes.titlesize": 13,
-        "legend.fontsize": 9,
-        "xtick.labelsize": 10,
-        "ytick.labelsize": 10,
-        "figure.dpi": 150,
-        "savefig.dpi": 300,
-        "savefig.bbox": "tight",
-    })
+    plt.rcParams.update(
+        {
+            "font.size": 11,
+            "font.family": "serif",
+            "axes.labelsize": 12,
+            "axes.titlesize": 13,
+            "legend.fontsize": 9,
+            "xtick.labelsize": 10,
+            "ytick.labelsize": 10,
+            "figure.dpi": 150,
+            "savefig.dpi": 300,
+            "savefig.bbox": "tight",
+        }
+    )
 
     colors = {
         "baseline": "#1f77b4",
@@ -304,8 +333,14 @@ def generate_figures(all_results):
         gh = r.get("gibbs_history", [])
         if gh and len(gh) > 2:
             iters = list(range(len(gh)))
-            ax1.plot(iters, gh, color=colors[var], label=labels[var],
-                     linewidth=1.5, alpha=0.9)
+            ax1.plot(
+                iters,
+                gh,
+                color=colors[var],
+                label=labels[var],
+                linewidth=1.5,
+                alpha=0.9,
+            )
 
     ax1.set_xlabel("Iteration")
     ax1.set_ylabel("Total Gibbs Energy (kJ)")
@@ -328,8 +363,14 @@ def generate_figures(all_results):
         gh = r.get("gibbs_history", [])
         if gh and len(gh) > 2:
             iters = list(range(len(gh)))
-            ax2.plot(iters, gh, color=colors[var], label=labels[var],
-                     linewidth=1.5, alpha=0.9)
+            ax2.plot(
+                iters,
+                gh,
+                color=colors[var],
+                label=labels[var],
+                linewidth=1.5,
+                alpha=0.9,
+            )
 
     ax2.set_xlabel("Iteration")
     ax2.set_ylabel("Total Gibbs Energy (kJ)")
@@ -352,11 +393,22 @@ def generate_figures(all_results):
         ch = r.get("condition_history", [])
         if ch and len(ch) > 2:
             iters = list(range(len(ch)))
-            ax3.semilogy(iters, ch, color=colors[var], label=labels[var],
-                         linewidth=1.5, alpha=0.9)
+            ax3.semilogy(
+                iters,
+                ch,
+                color=colors[var],
+                label=labels[var],
+                linewidth=1.5,
+                alpha=0.9,
+            )
 
-    ax3.axhline(y=1e10, color="gray", linestyle="--", linewidth=1.0,
-                label=r"$\kappa_{\max} = 10^{10}$ (reg. threshold)")
+    ax3.axhline(
+        y=1e10,
+        color="gray",
+        linestyle="--",
+        linewidth=1.0,
+        label=r"$\kappa_{\max} = 10^{10}$ (reg. threshold)",
+    )
     ax3.set_xlabel("Iteration")
     ax3.set_ylabel(r"Condition Number $\kappa(J)$")
     ax3.set_title("S2: CH$_4$ + CO — KKT Jacobian Condition Number")
@@ -377,8 +429,14 @@ def generate_figures(all_results):
         sh = r.get("step_history", [])
         if sh and len(sh) > 2:
             iters = list(range(len(sh)))
-            ax4.plot(iters, sh, color=colors[var], label=labels[var],
-                     linewidth=1.2, alpha=0.8)
+            ax4.plot(
+                iters,
+                sh,
+                color=colors[var],
+                label=labels[var],
+                linewidth=1.2,
+                alpha=0.8,
+            )
 
     ax4.set_xlabel("Iteration")
     ax4.set_ylabel(r"Step Size $\alpha$")
@@ -403,8 +461,14 @@ def generate_figures(all_results):
             iters = list(range(len(eh)))
             # Filter out zeros for log scale
             eh_safe = [max(v, 1e-20) for v in eh]
-            ax5.semilogy(iters, eh_safe, color=colors[var], label=labels[var],
-                         linewidth=1.5, alpha=0.9)
+            ax5.semilogy(
+                iters,
+                eh_safe,
+                color=colors[var],
+                label=labels[var],
+                linewidth=1.5,
+                alpha=0.9,
+            )
 
     ax5.set_xlabel("Iteration")
     ax5.set_ylabel(r"Element Balance Error $\|An - b\|_2$")
@@ -429,14 +493,23 @@ def generate_figures(all_results):
     for i, var in enumerate(variant_names):
         iter_counts = []
         for sid in system_ids:
-            match = [r for r in all_results
-                     if sid in r.get("system", "") and r["variant"] == var]
+            match = [
+                r
+                for r in all_results
+                if sid in r.get("system", "") and r["variant"] == var
+            ]
             if match and match[0].get("converged"):
                 iter_counts.append(match[0].get("iterations", 0))
             else:
                 iter_counts.append(0)
-        ax6.bar(x + i * bar_width, iter_counts, bar_width,
-                color=colors[var], label=labels[var], edgecolor="white")
+        ax6.bar(
+            x + i * bar_width,
+            iter_counts,
+            bar_width,
+            color=colors[var],
+            label=labels[var],
+            edgecolor="white",
+        )
 
     ax6.set_xlabel("Test System")
     ax6.set_ylabel("Iterations to Convergence")
@@ -458,17 +531,27 @@ def generate_figures(all_results):
         times = []
         errors = []
         for sid in system_ids:
-            match = [r for r in all_results
-                     if sid in r.get("system", "") and r["variant"] == var]
+            match = [
+                r
+                for r in all_results
+                if sid in r.get("system", "") and r["variant"] == var
+            ]
             if match:
                 times.append(match[0].get("timing_ms_mean", 0))
                 errors.append(match[0].get("timing_ms_std", 0))
             else:
                 times.append(0)
                 errors.append(0)
-        ax7.bar(x + i * bar_width, times, bar_width, yerr=errors,
-                color=colors[var], label=labels[var], edgecolor="white",
-                capsize=2)
+        ax7.bar(
+            x + i * bar_width,
+            times,
+            bar_width,
+            yerr=errors,
+            color=colors[var],
+            label=labels[var],
+            edgecolor="white",
+            capsize=2,
+        )
 
     ax7.set_xlabel("Test System")
     ax7.set_ylabel("CPU Time (ms)")
@@ -499,19 +582,30 @@ def generate_figures(all_results):
     if cond_data:
         positions = list(range(len(cond_data)))
         bp = ax8.boxplot(
-            [np.log10(cond_data[v]) if cond_data.get(v) else [0]
-             for v in variant_names if v in cond_data],
+            [
+                np.log10(cond_data[v]) if cond_data.get(v) else [0]
+                for v in variant_names
+                if v in cond_data
+            ],
             labels=[labels[v] for v in variant_names if v in cond_data],
-            patch_artist=True, widths=0.6
+            patch_artist=True,
+            widths=0.6,
         )
-        for patch, var in zip(bp["boxes"], [v for v in variant_names if v in cond_data]):
+        for patch, var in zip(
+            bp["boxes"], [v for v in variant_names if v in cond_data]
+        ):
             patch.set_facecolor(colors[var])
             patch.set_alpha(0.6)
 
     ax8.set_ylabel(r"$\log_{10}(\kappa(J))$")
     ax8.set_title("Distribution of Jacobian Condition Numbers (All Systems)")
-    ax8.axhline(y=10, color="gray", linestyle="--", linewidth=1.0,
-                label=r"$\kappa = 10^{10}$ threshold")
+    ax8.axhline(
+        y=10,
+        color="gray",
+        linestyle="--",
+        linewidth=1.0,
+        label=r"$\kappa = 10^{10}$ threshold",
+    )
     ax8.legend()
     ax8.grid(True, alpha=0.3)
     plt.xticks(rotation=15, ha="right")
@@ -532,8 +626,14 @@ def generate_figures(all_results):
                 var = r["variant"]
                 gh = r.get("gibbs_history", [])
                 if gh and len(gh) > 2:
-                    ax.plot(range(len(gh)), gh, color=colors[var],
-                            label=labels[var], linewidth=1.2, alpha=0.85)
+                    ax.plot(
+                        range(len(gh)),
+                        gh,
+                        color=colors[var],
+                        label=labels[var],
+                        linewidth=1.2,
+                        alpha=0.85,
+                    )
         ax.set_title(sid, fontsize=11)
         ax.set_xlabel("Iteration", fontsize=9)
         ax.set_ylabel("G (kJ)", fontsize=9)
@@ -544,8 +644,14 @@ def generate_figures(all_results):
     axes_flat[5].set_visible(False)
     # Add shared legend
     handles, lbls = axes_flat[0].get_legend_handles_labels()
-    fig9.legend(handles, lbls, loc="lower right", ncol=2, fontsize=9,
-                bbox_to_anchor=(0.95, 0.08))
+    fig9.legend(
+        handles,
+        lbls,
+        loc="lower right",
+        ncol=2,
+        fontsize=9,
+        bbox_to_anchor=(0.95, 0.08),
+    )
     fig9.suptitle("Gibbs Energy Convergence — All Test Systems", fontsize=14, y=1.01)
     fig9.tight_layout()
     fig9.savefig(str(FIGURES_DIR / "fig9_gibbs_all_systems.png"))
@@ -569,17 +675,34 @@ def generate_figures(all_results):
         speedups = []
         valid_sids = []
         for sid in system_ids:
-            match = [r for r in all_results
-                     if sid in r.get("system", "") and r["variant"] == var]
-            if match and match[0].get("converged") and sid in baseline_iters and baseline_iters[sid] > 0:
+            match = [
+                r
+                for r in all_results
+                if sid in r.get("system", "") and r["variant"] == var
+            ]
+            if (
+                match
+                and match[0].get("converged")
+                and sid in baseline_iters
+                and baseline_iters[sid] > 0
+            ):
                 sp = baseline_iters[sid] / match[0]["iterations"]
                 speedups.append(sp)
                 valid_sids.append(sid)
         if speedups:
-            ax10.plot(valid_sids, speedups, "o-", color=colors[var],
-                      label=labels[var], linewidth=1.5, markersize=8)
+            ax10.plot(
+                valid_sids,
+                speedups,
+                "o-",
+                color=colors[var],
+                label=labels[var],
+                linewidth=1.5,
+                markersize=8,
+            )
 
-    ax10.axhline(y=1.0, color="gray", linestyle="--", linewidth=1.0, label="Baseline (1.0x)")
+    ax10.axhline(
+        y=1.0, color="gray", linestyle="--", linewidth=1.0, label="Baseline (1.0x)"
+    )
     ax10.set_xlabel("Test System")
     ax10.set_ylabel("Speedup vs. Baseline (iterations)")
     ax10.set_title("Iteration Speedup Relative to Fixed Damping Baseline")
@@ -599,6 +722,7 @@ def generate_figures(all_results):
 # 5. TABLE GENERATION
 # ═══════════════════════════════════════════════════════════════════
 
+
 def generate_convergence_table(all_results):
     """Generate Table 2: Convergence results (markdown + CSV)."""
     system_ids = ["S1", "S2", "S3", "S4", "S5"]
@@ -608,8 +732,11 @@ def generate_convergence_table(all_results):
     for sid in system_ids:
         row = {"system": sid}
         for var in variant_names:
-            match = [r for r in all_results
-                     if sid in r.get("system", "") and r["variant"] == var]
+            match = [
+                r
+                for r in all_results
+                if sid in r.get("system", "") and r["variant"] == var
+            ]
             if match:
                 r = match[0]
                 if r.get("converged"):
@@ -622,6 +749,7 @@ def generate_convergence_table(all_results):
 
     # Write CSV
     import csv
+
     csv_path = TABLES_DIR / "convergence_table.csv"
     with open(str(csv_path), "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=["system"] + variant_names)
@@ -640,16 +768,22 @@ def generate_timing_table(all_results):
     for sid in system_ids:
         row = {"system": sid}
         for var in variant_names:
-            match = [r for r in all_results
-                     if sid in r.get("system", "") and r["variant"] == var]
+            match = [
+                r
+                for r in all_results
+                if sid in r.get("system", "") and r["variant"] == var
+            ]
             if match:
                 r = match[0]
-                row[var] = f"{r.get('timing_ms_mean', 0):.1f} ± {r.get('timing_ms_std', 0):.1f}"
+                row[var] = (
+                    f"{r.get('timing_ms_mean', 0):.1f} ± {r.get('timing_ms_std', 0):.1f}"
+                )
             else:
                 row[var] = "—"
         rows.append(row)
 
     import csv
+
     csv_path = TABLES_DIR / "timing_table.csv"
     with open(str(csv_path), "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=["system"] + variant_names)
@@ -665,8 +799,9 @@ def generate_composition_table(all_results):
 
     rows = []
     for sid in system_ids:
-        converged_results = [r for r in all_results
-                             if sid in r.get("system", "") and r.get("converged")]
+        converged_results = [
+            r for r in all_results if sid in r.get("system", "") and r.get("converged")
+        ]
         if len(converged_results) >= 2:
             # Compare all converged variants to baseline
             baseline = [r for r in converged_results if r["variant"] == "baseline"]
@@ -679,17 +814,26 @@ def generate_composition_table(all_results):
                         for species, z_base in base_comp.items():
                             z_var = comp.get(species, 0)
                             max_diff = max(max_diff, abs(z_base - z_var))
-                        rows.append({
-                            "system": sid,
-                            "variant": r["variant"],
-                            "max_composition_diff": f"{max_diff:.2e}",
-                            "outlet_T_diff_C": abs(baseline[0].get("outlet_T_C", 0) - r.get("outlet_T_C", 0)),
-                        })
+                        rows.append(
+                            {
+                                "system": sid,
+                                "variant": r["variant"],
+                                "max_composition_diff": f"{max_diff:.2e}",
+                                "outlet_T_diff_C": abs(
+                                    baseline[0].get("outlet_T_C", 0)
+                                    - r.get("outlet_T_C", 0)
+                                ),
+                            }
+                        )
 
     import csv
+
     csv_path = TABLES_DIR / "composition_agreement.csv"
     with open(str(csv_path), "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=["system", "variant", "max_composition_diff", "outlet_T_diff_C"])
+        w = csv.DictWriter(
+            f,
+            fieldnames=["system", "variant", "max_composition_diff", "outlet_T_diff_C"],
+        )
         w.writeheader()
         w.writerows(rows)
 
@@ -736,24 +880,30 @@ if __name__ == "__main__":
 
     print("\n--- Convergence Table ---")
     for row in conv_table:
-        print(f"  {row['system']:5s} | BL: {row['baseline']:15s} | AD: {row['adaptive']:15s} | "
-              f"AR: {row['armijo']:15s} | RG: {row['regularized']:15s} | CB: {row['combined']:15s}")
+        print(
+            f"  {row['system']:5s} | BL: {row['baseline']:15s} | AD: {row['adaptive']:15s} | "
+            f"AR: {row['armijo']:15s} | RG: {row['regularized']:15s} | CB: {row['combined']:15s}"
+        )
 
     print("\n--- Timing Table ---")
     for row in timing_table:
-        print(f"  {row['system']:5s} | BL: {row['baseline']:15s} | AD: {row['adaptive']:15s} | "
-              f"AR: {row['armijo']:15s} | RG: {row['regularized']:15s} | CB: {row['combined']:15s}")
+        print(
+            f"  {row['system']:5s} | BL: {row['baseline']:15s} | AD: {row['adaptive']:15s} | "
+            f"AR: {row['armijo']:15s} | RG: {row['regularized']:15s} | CB: {row['combined']:15s}"
+        )
 
     print("\n--- Composition Agreement (vs Baseline) ---")
     for row in comp_table:
-        print(f"  {row['system']:5s} {row['variant']:15s} max_diff={row['max_composition_diff']}")
+        print(
+            f"  {row['system']:5s} {row['variant']:15s} max_diff={row['max_composition_diff']}"
+        )
 
     # Overall statistics
     n_total = len(all_results)
     n_converged = sum(1 for r in all_results if r.get("converged"))
     print(f"\nOverall: {n_converged}/{n_total} runs converged")
 
-    print(f"\nAll results saved to:")
+    print("\nAll results saved to:")
     print(f"  Results: {RESULTS_DIR}")
     print(f"  Figures: {FIGURES_DIR}")
     print(f"  Tables:  {TABLES_DIR}")

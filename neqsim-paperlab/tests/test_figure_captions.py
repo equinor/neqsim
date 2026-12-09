@@ -16,6 +16,7 @@ collapse the pair into a single ``![Real descriptive caption.](path.png)``.
 
 Run: python -m pytest tests/test_figure_captions.py -v
 """
+
 import sys
 from pathlib import Path
 
@@ -25,7 +26,7 @@ import pytest
 PAPERLAB_ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(PAPERLAB_ROOT / "tools"))
 
-from paper_renderer import normalize_figure_captions, markdown_to_latex
+from paper_renderer import markdown_to_latex, normalize_figure_captions
 
 
 class TestNormalizeFigureCaptions:
@@ -134,6 +135,6 @@ class TestAllRenderersShareTheHelper:
         assert hasattr(renderer, "normalize_figure_captions"), (
             module_name + " must expose normalize_figure_captions"
         )
-        assert (
-            renderer.normalize_figure_captions is normalize_figure_captions
-        ), module_name + " must use the shared helper, not a local copy"
+        assert renderer.normalize_figure_captions is normalize_figure_captions, (
+            module_name + " must use the shared helper, not a local copy"
+        )

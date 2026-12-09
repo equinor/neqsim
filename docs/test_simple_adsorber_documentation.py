@@ -4,7 +4,6 @@ import re
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "process" / "equipment" / "adsorbers.md"
 EQUIPMENT_INDEX = ROOT / "docs" / "process" / "equipment" / "README.md"
@@ -98,7 +97,8 @@ class SimpleAdsorberDocumentationContractTest(unittest.TestCase):
             "this.inStream[1] = inStream1;",
             "outStream[0] = inStream1.clone();",
             "outStream[1] = inStream1.clone();",
-            "return new AdsorberMechanicalDesign(this);",
+            "new AdsorberMechanicalDesign(this)",
+            "public AdsorberMechanicalDesign getMechanicalDesign()",
         )
         for contract in source_contracts:
             with self.subTest(contract=contract):

@@ -150,8 +150,8 @@ points. Refit them when the scrubber or cooler temperatures change materially.
 
 ## Acceptance tests
 
-`devtools/test_pvt_proxy.py` (hermetic) and
-`devtools/test_pvt_proxy_integration.py` (NeqSim) cover:
+`devtools/tests/pvt/test_pvt_proxy.py` (hermetic) and
+`devtools/tests/pvt/test_pvt_proxy_integration.py` (NeqSim) cover:
 
 1. recovery of known conditions when reference and proxy are the same forward process;
 2. a reference with liquid recycle and a proxy without;

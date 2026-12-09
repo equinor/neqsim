@@ -14,18 +14,19 @@ Usage:
     python devtools/sync_agent_relationships.py --check         # CI: exit 1 if stale
     python devtools/sync_agent_relationships.py --repo PATH ... # explicit agent repos
 """
+
 from __future__ import annotations
 
 import argparse
 import sys
+from collections.abc import Iterator, Sequence
 from pathlib import Path
-from typing import Iterator, List, Sequence, Tuple
 
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import agent_frontmatter as af  # noqa: E402
+import agent_frontmatter as af
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_REPOS = [
@@ -35,14 +36,14 @@ DEFAULT_REPOS = [
 KEYS = ("context_skills", "coordinated_agents")
 
 
-def _as_list(value) -> List[str]:
+def _as_list(value) -> list[str]:
     """Normalise a YAML scalar or list into a list of strings."""
     if isinstance(value, str):
         return [value] if value else []
     return [str(v) for v in (value or [])]
 
 
-def planned_updates(repo: Path) -> Iterator[Tuple[Path, str, str, List[str]]]:
+def planned_updates(repo: Path) -> Iterator[tuple[Path, str, str, list[str]]]:
     """Yield ``(agent_md, text, key, values)`` for every stale frontmatter key."""
     for agent_dir in sorted((repo / "agents").iterdir()):
         agent_md = agent_dir / "AGENT.md"
@@ -62,21 +63,27 @@ def main(argv: Sequence[str] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", nargs="*", type=Path, default=DEFAULT_REPOS)
     parser.add_argument("--apply", action="store_true")
-    parser.add_argument("--check", action="store_true", help="exit 1 when any agent is stale")
+    parser.add_argument(
+        "--check", action="store_true", help="exit 1 when any agent is stale"
+    )
     args = parser.parse_args(argv)
 
     stale = 0
     for repo in args.repo:
         if not (repo / "agents").is_dir():
-            print("skip {} (no agents/ folder)".format(repo))
+            print(f"skip {repo} (no agents/ folder)")
             continue
         pending = {}
         for agent_md, text, key, values in planned_updates(repo):
             stale += 1
             pending.setdefault(agent_md, (text, []))[1].append((key, values))
         for agent_md, (text, updates) in pending.items():
-            print("{}: {}".format(agent_md.parent.name,
-                                  "; ".join("{} ({})".format(k, len(v)) for k, v in updates)))
+            print(
+                "{}: {}".format(
+                    agent_md.parent.name,
+                    "; ".join(f"{k} ({len(v)})" for k, v in updates),
+                )
+            )
             if args.apply:
                 for key, values in updates:
                     text = af.set_frontmatter_list(text, key, values)
@@ -85,10 +92,13 @@ def main(argv: Sequence[str] = None) -> int:
         print("AGENT.md frontmatter already matches agent.yaml")
         return 0
     if args.check:
-        print("{} stale key(s); run devtools/sync_agent_relationships.py --apply".format(stale))
+        print(f"{stale} stale key(s); run devtools/sync_agent_relationships.py --apply")
         return 1
-    print("updated {} key(s)".format(stale) if args.apply
-          else "dry run - re-run with --apply ({} key(s))".format(stale))
+    print(
+        f"updated {stale} key(s)"
+        if args.apply
+        else f"dry run - re-run with --apply ({stale} key(s))"
+    )
     return 0
 
 

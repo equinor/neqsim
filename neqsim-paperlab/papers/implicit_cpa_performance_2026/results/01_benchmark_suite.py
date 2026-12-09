@@ -57,11 +57,11 @@ for d in [FIGURES_DIR, TABLES_DIR, RESULTS_DIR]:
 # -------------------------------------------------------------------
 # Configuration
 # -------------------------------------------------------------------
-N_REPS = 3           # repetitions per (T,P) point for timing
-N_WARMUP = 2         # JIT warmup repetitions (not timed)
-T_RANGE_K = np.linspace(273.15 + 5, 273.15 + 200, 10)     # 5C to 200C
-P_RANGE_BAR = np.linspace(1.0, 500.0, 10)                   # 1 to 500 bar
-T_SUBSET = np.linspace(273.15 + 10, 273.15 + 150, 6)       # for heavy cases
+N_REPS = 3  # repetitions per (T,P) point for timing
+N_WARMUP = 2  # JIT warmup repetitions (not timed)
+T_RANGE_K = np.linspace(273.15 + 5, 273.15 + 200, 10)  # 5C to 200C
+P_RANGE_BAR = np.linspace(1.0, 500.0, 10)  # 1 to 500 bar
+T_SUBSET = np.linspace(273.15 + 10, 273.15 + 150, 6)  # for heavy cases
 P_SUBSET = np.linspace(1.0, 300.0, 6)
 
 # -------------------------------------------------------------------
@@ -117,8 +117,11 @@ FLUID_SYSTEMS = {
         "n_sites": 4,
         "phase_type": "VLE (gas + aqueous)",
         "components": {
-            "methane": 0.85, "ethane": 0.06, "propane": 0.03,
-            "n-butane": 0.01, "water": 0.05,
+            "methane": 0.85,
+            "ethane": 0.06,
+            "propane": 0.03,
+            "n-butane": 0.01,
+            "water": 0.05,
         },
         "T_range": T_SUBSET,
         "P_range": P_SUBSET,
@@ -130,8 +133,12 @@ FLUID_SYSTEMS = {
         "n_sites": 8,
         "phase_type": "VLE/LLE (gas + aqueous + MEG)",
         "components": {
-            "methane": 0.80, "ethane": 0.06, "propane": 0.03,
-            "n-butane": 0.01, "water": 0.08, "MEG": 0.02,
+            "methane": 0.80,
+            "ethane": 0.06,
+            "propane": 0.03,
+            "n-butane": 0.01,
+            "water": 0.08,
+            "MEG": 0.02,
         },
         "T_range": T_SUBSET,
         "P_range": P_SUBSET,
@@ -143,9 +150,13 @@ FLUID_SYSTEMS = {
         "n_sites": 4,
         "phase_type": "VLE (gas + condensate + aqueous)",
         "components": {
-            "methane": 0.70, "ethane": 0.07, "propane": 0.05,
-            "n-butane": 0.03, "n-pentane": 0.02,
-            "n-hexane": 0.01, "n-heptane": 0.005,
+            "methane": 0.70,
+            "ethane": 0.07,
+            "propane": 0.05,
+            "n-butane": 0.03,
+            "n-pentane": 0.02,
+            "n-hexane": 0.01,
+            "n-heptane": 0.005,
             "water": 0.065,
         },
         "T_range": T_SUBSET,
@@ -158,10 +169,16 @@ FLUID_SYSTEMS = {
         "n_sites": 8,
         "phase_type": "VLLE (gas + oil + aqueous)",
         "components": {
-            "methane": 0.40, "ethane": 0.05, "propane": 0.04,
-            "n-butane": 0.03, "n-pentane": 0.03, "n-hexane": 0.04,
-            "n-heptane": 0.08, "n-octane": 0.05,
-            "water": 0.25, "MEG": 0.03,
+            "methane": 0.40,
+            "ethane": 0.05,
+            "propane": 0.04,
+            "n-butane": 0.03,
+            "n-pentane": 0.03,
+            "n-hexane": 0.04,
+            "n-heptane": 0.08,
+            "n-octane": 0.05,
+            "water": 0.25,
+            "MEG": 0.03,
         },
         "T_range": T_SUBSET,
         "P_range": P_SUBSET,
@@ -193,8 +210,12 @@ FLUID_SYSTEMS = {
         "n_sites": 8,
         "phase_type": "VLE (gas + aqueous/TEG)",
         "components": {
-            "methane": 0.80, "ethane": 0.06, "propane": 0.03,
-            "n-butane": 0.01, "water": 0.05, "TEG": 0.05,
+            "methane": 0.80,
+            "ethane": 0.06,
+            "propane": 0.03,
+            "n-butane": 0.01,
+            "water": 0.05,
+            "TEG": 0.05,
         },
         "T_range": T_SUBSET,
         "P_range": P_SUBSET,
@@ -307,18 +328,20 @@ def benchmark_system(fluid_id, fluid_config):
                     else 0.0
                 )
 
-                results.append({
-                    "T_K": float(T),
-                    "P_bar": float(P),
-                    "std_time_ns": std_median,
-                    "impl_time_ns": impl_median,
-                    "ratio": ratio,
-                    "std_nph": std_nph,
-                    "impl_nph": impl_nph,
-                    "dens_err_pct": dens_err,
-                    "z_err_pct": z_err,
-                    "phase_match": std_nph == impl_nph,
-                })
+                results.append(
+                    {
+                        "T_K": float(T),
+                        "P_bar": float(P),
+                        "std_time_ns": std_median,
+                        "impl_time_ns": impl_median,
+                        "ratio": ratio,
+                        "std_nph": std_nph,
+                        "impl_nph": impl_nph,
+                        "dens_err_pct": dens_err,
+                        "z_err_pct": z_err,
+                        "phase_match": std_nph == impl_nph,
+                    }
+                )
 
     print(f"\n  Completed: {len(results)} valid points out of {n_points}")
     return results
@@ -362,9 +385,11 @@ def main():
                 "n_components": len(fluid_config["components"]),
                 **summary,
             }
-            print(f"  Summary: ratio={summary.get('ratio_median', 'N/A'):.3f}, "
-                  f"speedup={summary.get('speedup_median', 'N/A'):.2f}x, "
-                  f"max_dens_err={summary.get('max_dens_err_pct', 'N/A'):.6f}%")
+            print(
+                f"  Summary: ratio={summary.get('ratio_median', 'N/A'):.3f}, "
+                f"speedup={summary.get('speedup_median', 'N/A'):.2f}x, "
+                f"max_dens_err={summary.get('max_dens_err_pct', 'N/A'):.6f}%"
+            )
         except Exception as e:
             print(f"  ERROR in {fluid_id}: {e}")
             all_summaries[fluid_id] = {"label": fluid_config["label"], "error": str(e)}
@@ -380,16 +405,20 @@ def main():
     print("\n" + "=" * 90)
     print("  SUMMARY: Fully Implicit CPA vs Standard Nested")
     print("=" * 90)
-    print(f"{'System':<45} {'Nc':>3} {'ns':>3} {'Ratio':>7} {'Speedup':>8} "
-          f"{'MaxErr%':>8} {'PhMatch':>8}")
+    print(
+        f"{'System':<45} {'Nc':>3} {'ns':>3} {'Ratio':>7} {'Speedup':>8} "
+        f"{'MaxErr%':>8} {'PhMatch':>8}"
+    )
     print("-" * 90)
     for fid, s in all_summaries.items():
         if "error" in s:
             print(f"{s['label']:<45} {'ERROR':>40}")
         else:
-            print(f"{s['label']:<45} {s['n_components']:>3} {s['n_sites']:>3} "
-                  f"{s.get('ratio_median', 0):>7.3f} {s.get('speedup_median', 0):>7.2f}x "
-                  f"{s.get('max_dens_err_pct', 0):>8.5f} {s.get('phase_match_pct', 0):>7.1f}%")
+            print(
+                f"{s['label']:<45} {s['n_components']:>3} {s['n_sites']:>3} "
+                f"{s.get('ratio_median', 0):>7.3f} {s.get('speedup_median', 0):>7.2f}x "
+                f"{s.get('max_dens_err_pct', 0):>8.5f} {s.get('phase_match_pct', 0):>7.1f}%"
+            )
     print("=" * 90)
 
     print(f"\nResults saved to {RESULTS_DIR}")

@@ -62,6 +62,18 @@ public class ScaleKspLiteratureBenchmarkTest {
     assertLogKsp(at25C().getKspCelestite(), -6.63, "celestite");
   }
 
+  /** Regression at four temperatures against the published experimental-data correlation (10 to 90 C). */
+  @Test
+  void celestiteFollowsReardonArmstrongTemperatureTrend() {
+    ScalePredictionCalculator calculator = at25C();
+    double[] temperatureC = {10.0, 25.0, 60.0, 90.0};
+    double[] referenceLogK = {-6.62703, -6.63719, -6.79520, -7.02931};
+    for (int i = 0; i < temperatureC.length; i++) {
+      calculator.setTemperatureCelsius(temperatureC[i]);
+      assertEquals(referenceLogK[i], Math.log10(calculator.getKspCelestite()), 0.00001);
+    }
+  }
+
   @Test
   @DisplayName("Anhydrite Ksp(25C) matches Blount & Dickson (1973)")
   void testAnhydriteKsp() {

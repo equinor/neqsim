@@ -38,9 +38,15 @@ pH = float(aqueous.getPitzerPH())
 
 print("Dataset:", aqueous.getParameterDatasetId())
 print("Parameter coverage: complete")
-print("Reviewed source-zero definitions:", len(aqueous.getReactiveCarbonateSourceZeroDefinitions()))
+print(
+    "Reviewed source-zero definitions:",
+    len(aqueous.getReactiveCarbonateSourceZeroDefinitions()),
+)
 print("Qualification:", fluid.getPitzerParameterQualification().getLevel())
-print("Phases:", [str(fluid.getPhase(i).getType()) for i in range(fluid.getNumberOfPhases())])
+print(
+    "Phases:",
+    [str(fluid.getPhase(i).getType()) for i in range(fluid.getNumberOfPhases())],
+)
 print(f"pH (unscaled molality convention): {pH:.6f}")
 
 print("Aqueous activities (1 mol/kg standard state):")

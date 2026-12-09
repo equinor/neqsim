@@ -16,7 +16,6 @@ import difflib
 import re
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
 
 
 def _clean_for_diff(text):
@@ -32,12 +31,12 @@ def _section_summary(old_lines, new_lines):
     new_sections = set()
 
     for line in old_lines:
-        m = re.match(r'^(#{1,3})\s+(.+)$', line)
+        m = re.match(r"^(#{1,3})\s+(.+)$", line)
         if m:
             old_sections.add(m.group(2).strip())
 
     for line in new_lines:
-        m = re.match(r'^(#{1,3})\s+(.+)$', line)
+        m = re.match(r"^(#{1,3})\s+(.+)$", line)
         if m:
             new_sections.add(m.group(2).strip())
 
@@ -57,9 +56,9 @@ def _count_changes(diff_lines):
     additions = 0
     deletions = 0
     for line in diff_lines:
-        if line.startswith('+') and not line.startswith('+++'):
+        if line.startswith("+") and not line.startswith("+++"):
             additions += 1
-        elif line.startswith('-') and not line.startswith('---'):
+        elif line.startswith("-") and not line.startswith("---"):
             deletions += 1
     return additions, deletions
 
@@ -100,8 +99,10 @@ def generate_diff(paper_dir, revision=None, old_file=None, new_file=None):
         # Auto-detect latest revision
         rev_dirs = sorted(paper_dir.glob("revision_*"))
         if not rev_dirs:
-            return {"error": "No revision directories found. Run 'revise' first, "
-                           "or specify --old and --new explicitly."}
+            return {
+                "error": "No revision directories found. Run 'revise' first, "
+                "or specify --old and --new explicitly."
+            }
         latest = rev_dirs[-1]
         revision = int(latest.name.split("_")[1])
         baseline_num = revision - 1
@@ -120,12 +121,15 @@ def generate_diff(paper_dir, revision=None, old_file=None, new_file=None):
     new_lines = _clean_for_diff(new_text)
 
     # Generate unified diff
-    diff = list(difflib.unified_diff(
-        old_lines, new_lines,
-        fromfile=old_path.name,
-        tofile=new_path.name,
-        lineterm="",
-    ))
+    diff = list(
+        difflib.unified_diff(
+            old_lines,
+            new_lines,
+            fromfile=old_path.name,
+            tofile=new_path.name,
+            lineterm="",
+        )
+    )
     additions, deletions = _count_changes(diff)
 
     # Section-level summary
@@ -138,7 +142,8 @@ def generate_diff(paper_dir, revision=None, old_file=None, new_file=None):
     # Generate side-by-side HTML diff
     html_diff = difflib.HtmlDiff(wrapcolumn=80)
     html_table = html_diff.make_table(
-        old_lines, new_lines,
+        old_lines,
+        new_lines,
         fromdesc=old_path.name,
         todesc=new_path.name,
         context=True,
@@ -147,9 +152,12 @@ def generate_diff(paper_dir, revision=None, old_file=None, new_file=None):
 
     # Build full HTML page
     html = _build_html_report(
-        old_path.name, new_path.name,
-        additions, deletions,
-        old_words, new_words,
+        old_path.name,
+        new_path.name,
+        additions,
+        deletions,
+        old_words,
+        new_words,
         section_changes,
         html_table,
     )
@@ -177,20 +185,32 @@ def generate_diff(paper_dir, revision=None, old_file=None, new_file=None):
     }
 
 
-def _build_html_report(old_name, new_name, additions, deletions,
-                       old_words, new_words, section_changes, diff_table):
+def _build_html_report(
+    old_name,
+    new_name,
+    additions,
+    deletions,
+    old_words,
+    new_words,
+    section_changes,
+    diff_table,
+):
     """Build a styled HTML diff report."""
     delta = new_words - old_words
     delta_str = f"+{delta}" if delta >= 0 else str(delta)
 
     sections_html = ""
     if section_changes["added_sections"]:
-        items = "".join(f"<li style='color:#2e7d32'>+ {s}</li>"
-                       for s in section_changes["added_sections"])
+        items = "".join(
+            f"<li style='color:#2e7d32'>+ {s}</li>"
+            for s in section_changes["added_sections"]
+        )
         sections_html += f"<h3>Added Sections</h3><ul>{items}</ul>"
     if section_changes["removed_sections"]:
-        items = "".join(f"<li style='color:#c62828'>- {s}</li>"
-                       for s in section_changes["removed_sections"])
+        items = "".join(
+            f"<li style='color:#c62828'>- {s}</li>"
+            for s in section_changes["removed_sections"]
+        )
         sections_html += f"<h3>Removed Sections</h3><ul>{items}</ul>"
 
     return f"""<!DOCTYPE html>
@@ -267,16 +287,16 @@ def print_diff_summary(report):
     print(f"  New: {Path(report['new_file']).name}")
     print(f"  Lines added:   +{report['additions']}")
     print(f"  Lines removed: -{report['deletions']}")
-    delta = report['word_delta']
+    delta = report["word_delta"]
     delta_str = f"+{delta}" if delta >= 0 else str(delta)
     print(f"  Words: {report['old_words']:,} → {report['new_words']:,} ({delta_str})")
 
     if report.get("sections_added"):
-        print(f"\n  New sections:")
+        print("\n  New sections:")
         for s in report["sections_added"]:
             print(f"    + {s}")
     if report.get("sections_removed"):
-        print(f"\n  Removed sections:")
+        print("\n  Removed sections:")
         for s in report["sections_removed"]:
             print(f"    - {s}")
 

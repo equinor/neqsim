@@ -31,7 +31,9 @@ def main():
         Participant = JClass("neqsim.process.util.optimizer.PlantConstraintParticipant")
         Scope = JClass("neqsim.process.util.optimizer.PlantConstraintScope")
         Sample = JClass("neqsim.process.util.optimizer.PlantConstraintSample")
-        SharedEvidence = JClass("neqsim.process.util.optimizer.PlantSharedResourceEvidence")
+        SharedEvidence = JClass(
+            "neqsim.process.util.optimizer.PlantSharedResourceEvidence"
+        )
         Snapshot = JClass("neqsim.process.util.optimizer.PlantUtilizationSnapshot")
 
         fluid = Fluid(298.15, 50.0)
@@ -66,57 +68,104 @@ def main():
             constraint = entry.getValue()
             constraint.setEnabled(name == "power")
             constraint.setDataSource("synthetic installed rating")
-            definition = (Definition.builder(name, Scope.equipment("Plant", "Compression", "K-1"))
-                          .unit(constraint.getUnit()).basis("normalized installed capacity")
-                          .provenance("synthetic installed rating").severity(constraint.getSeverity())
-                          .limitDirection(Definition.LimitDirection.MINIMUM if constraint.isMinimumConstraint()
-                                          else Definition.LimitDirection.MAXIMUM)
-                          .enabled(constraint.isEnabled()).build())
+            definition = (
+                Definition.builder(name, Scope.equipment("Plant", "Compression", "K-1"))
+                .unit(constraint.getUnit())
+                .basis("normalized installed capacity")
+                .provenance("synthetic installed rating")
+                .severity(constraint.getSeverity())
+                .limitDirection(
+                    Definition.LimitDirection.MINIMUM
+                    if constraint.isMinimumConstraint()
+                    else Definition.LimitDirection.MAXIMUM
+                )
+                .enabled(constraint.isEnabled())
+                .build()
+            )
             registry.register(definition)
             if name == "power":
                 power_definition = definition
                 power_constraint = constraint
-        coverage = (Coverage.builder("Plant").expectConstraint("Compression", "K-1", "power")
-                    .equipment("Compression", compressor).registry(registry).build())
+        coverage = (
+            Coverage.builder("Plant")
+            .expectConstraint("Compression", "K-1", "power")
+            .equipment("Compression", compressor)
+            .registry(registry)
+            .build()
+        )
         assert coverage.isComplete(), str(coverage.getDiagnostics())
         document = json.loads(str(coverage.toJson()))
-        power_row = next(row for row in document["rows"] if row["constraintName"] == "power")
+        power_row = next(
+            row for row in document["rows"] if row["constraintName"] == "power"
+        )
         assert power_row["unit"] == "%"
         assert power_row["applicableLimit"] == 100.0
-        assert abs(power_row["currentValue"] - compressor.getPower("kW") / 1000.0 * 100.0) < 1.0e-9
+        assert (
+            abs(power_row["currentValue"] - compressor.getPower("kW") / 1000.0 * 100.0)
+            < 1.0e-9
+        )
         calculation_id = "jpype-qualified-calculation"
         value = power_row["currentValue"]
         utilization = power_constraint.getUtilization(value)
-        sample = (Sample.builder(power_definition.getQualifiedId(), calculation_id)
-                  .values(value, 100.0).normalized(utilization, utilization - 1.0)
-                  .physical(100.0 - value, max(0.0, value - 100.0))
-                  .unit("%").basis("normalized installed capacity")
-                  .provenance("synthetic completed compressor calculation").build())
-        snapshot = (Snapshot.builder(registry, calculation_id).expectedCoverage(coverage)
-                    .convergenceComplete(True).sample(sample).build())
+        sample = (
+            Sample.builder(power_definition.getQualifiedId(), calculation_id)
+            .values(value, 100.0)
+            .normalized(utilization, utilization - 1.0)
+            .physical(100.0 - value, max(0.0, value - 100.0))
+            .unit("%")
+            .basis("normalized installed capacity")
+            .provenance("synthetic completed compressor calculation")
+            .build()
+        )
+        snapshot = (
+            Snapshot.builder(registry, calculation_id)
+            .expectedCoverage(coverage)
+            .convergenceComplete(True)
+            .sample(sample)
+            .build()
+        )
         assert snapshot.isFeasible(), str(snapshot.getCoverageDiagnostics())
-        assert abs(snapshot.getBottleneck().getNormalizedUtilization() - utilization) < 1.0e-12
+        assert (
+            abs(snapshot.getBottleneck().getNormalizedUtilization() - utilization)
+            < 1.0e-12
+        )
 
-        missing = (Coverage.builder("Plant").expectConstraint("Compression", "missing", "power")
-                   .registry(registry).build())
+        missing = (
+            Coverage.builder("Plant")
+            .expectConstraint("Compression", "missing", "power")
+            .registry(registry)
+            .build()
+        )
         assert not missing.isComplete()
         missing_json = json.loads(str(missing.toJson()))
         assert all(row["currentValue"] is None for row in missing_json["rows"])
-        assert not (Snapshot.builder(registry, calculation_id).expectedCoverage(missing)
-                    .convergenceComplete(True).sample(sample).build()).isFeasible()
+        assert not (
+            Snapshot.builder(registry, calculation_id)
+            .expectedCoverage(missing)
+            .convergenceComplete(True)
+            .sample(sample)
+            .build()
+        ).isFeasible()
         shaft_power_kw = model.getPower("kW")
-        shared_definition = (Definition.builder(
-            "total-shaft-power",
-            Scope.sharedResource("Plant", "compression shaft power"),
-        ).aggregationPolicy(Definition.AggregationPolicy.SHARED_BUDGET)
-         .limitDirection(Definition.LimitDirection.MAXIMUM)
-         .unit("kW").basis("compressor and pump shaft power")
-         .provenance("synthetic shared power budget")
-         .participant(Participant.direct(
-             "Compression",
-             "kW",
-             "compressor and pump shaft power",
-         )).build())
+        shared_definition = (
+            Definition.builder(
+                "total-shaft-power",
+                Scope.sharedResource("Plant", "compression shaft power"),
+            )
+            .aggregationPolicy(Definition.AggregationPolicy.SHARED_BUDGET)
+            .limitDirection(Definition.LimitDirection.MAXIMUM)
+            .unit("kW")
+            .basis("compressor and pump shaft power")
+            .provenance("synthetic shared power budget")
+            .participant(
+                Participant.direct(
+                    "Compression",
+                    "kW",
+                    "compressor and pump shaft power",
+                )
+            )
+            .build()
+        )
         shared_evidence = SharedEvidence.fromProcessModelShaftPower(
             shared_definition,
             calculation_id,
@@ -133,19 +182,31 @@ def main():
         assert abs(shared_document["aggregateValue"] - shaft_power_kw) < 1.0e-9
         shared_registry = Registry()
         shared_registry.register(shared_definition)
-        shared_snapshot = (Snapshot.builder(shared_registry, calculation_id)
-                           .convergenceComplete(True)
-                           .sample(shared_evidence.toPlantConstraintSample()).build())
+        shared_snapshot = (
+            Snapshot.builder(shared_registry, calculation_id)
+            .convergenceComplete(True)
+            .sample(shared_evidence.toPlantConstraintSample())
+            .build()
+        )
         assert shared_snapshot.isFeasible()
-        print(json.dumps({"status": "PASS", "jpype": jpype.__version__,
-                          "java": str(JClass("java.lang.System").getProperty("java.version")),
-                          "shaftPowerKW": compressor.getPower("kW"),
-                          "powerUtilization": utilization, "coverageRows": len(document["rows"]),
-                          "snapshotSchema": str(snapshot.getSchemaVersion()),
-                          "missingEvidenceRejected": True,
-                          "sharedPowerSchema": str(shared_evidence.getSchemaVersion()),
-                          "sharedPowerParticipantCount": len(shared_document["participants"]),
-                          "sharedPowerUtilization": shared_evidence.getNormalizedUtilization()}, indent=2))
+        print(
+            json.dumps(
+                {
+                    "status": "PASS",
+                    "jpype": jpype.__version__,
+                    "java": str(JClass("java.lang.System").getProperty("java.version")),
+                    "shaftPowerKW": compressor.getPower("kW"),
+                    "powerUtilization": utilization,
+                    "coverageRows": len(document["rows"]),
+                    "snapshotSchema": str(snapshot.getSchemaVersion()),
+                    "missingEvidenceRejected": True,
+                    "sharedPowerSchema": str(shared_evidence.getSchemaVersion()),
+                    "sharedPowerParticipantCount": len(shared_document["participants"]),
+                    "sharedPowerUtilization": shared_evidence.getNormalizedUtilization(),
+                },
+                indent=2,
+            )
+        )
     finally:
         jpype.shutdownJVM()
 

@@ -29,6 +29,8 @@ public class PowerGenerationMechanicalDesign extends MechanicalDesign {
   /** Turbine class: "AERODERIVATIVE", "INDUSTRIAL", "MICRO". */
   private String turbineClass = "AERODERIVATIVE";
 
+  private double specifiedShaftPowerKW;
+
   /** Rated power output in MW. */
   private double ratedPowerMW = 0.0;
 
@@ -105,36 +107,62 @@ public class PowerGenerationMechanicalDesign extends MechanicalDesign {
 
   /** {@inheritDoc} */
   @Override
+  public void setMaxDesignPower(double powerKW) {
+    if (!Double.isFinite(powerKW) || powerKW < 0.0) {
+      throw new IllegalArgumentException("Turbine design shaft power must be nonnegative and finite in kW");
+    }
+    specifiedShaftPowerKW = powerKW;
+    super.setMaxDesignPower(powerKW);
+  }
+
+  /** {@inheritDoc} */
+  @Override
   public void calcDesign() {
     super.calcDesign();
 
     ProcessEquipmentInterface equipment = getProcessEquipment();
 
+    ratedPowerMW = 0.0;
+    thermalEfficiency = 0.0;
+    heatRateKJkWh = 0.0;
+    fuelConsumptionKgHr = Double.NaN;
+    exhaustMassFlowKgS = Double.NaN;
+    exhaustTemperatureC = Double.NaN;
+    co2EmissionTonnesHr = Double.NaN;
+    whruDutyMW = 0.0;
+    whruWeightKg = 0.0;
+    totalSystemWeightTonnes = 0.0;
+    turbinePackageWeightTonnes = 0.0;
+    setWeightTotal(0.0);
+    super.setMaxDesignPower(0.0);
+    moduleHeight = 0.0;
+    moduleWidth = 0.0;
+    moduleLength = 0.0;
     // Get inlet stream via TwoPortInterface
     StreamInterface inletStream = null;
     if (equipment instanceof TwoPortInterface) {
       inletStream = ((TwoPortInterface) equipment).getInletStream();
     }
-    if (inletStream == null || inletStream.getThermoSystem() == null) {
-      return;
-    }
-
-    // Get fuel characteristics
-    double fuelFlowKgS = inletStream.getFlowRate("kg/sec");
-    double fuelLHVJKg = 0.0;
-
-    // Approximate LHV from methane content
-    try {
-      double methaneFrac = inletStream.getThermoSystem().getComponent("methane").getz();
-      fuelLHVJKg = methaneFrac * 50.0e6 + (1.0 - methaneFrac) * 45.0e6; // weighted average
-    } catch (Exception e) {
-      fuelLHVJKg = 48.0e6; // default natural gas LHV
+    boolean hasFuel = inletStream != null && inletStream.getThermoSystem() != null;
+    double fuelFlowKgS = 0.0;
+    double fuelLHVJKg = Double.NaN;
+    if (hasFuel) {
+      fuelFlowKgS = inletStream.getFlowRate("kg/sec");
+      // Retain the existing natural-gas LHV approximation when a fuel stream is present.
+      try {
+        double methaneFrac = inletStream.getThermoSystem().getComponent("methane").getz();
+        fuelLHVJKg = methaneFrac * 50.0e6 + (1.0 - methaneFrac) * 45.0e6;
+      } catch (RuntimeException absentMethane) {
+        fuelLHVJKg = 48.0e6;
+      }
     }
 
     // === Get Power from Equipment ===
-    if (equipment instanceof GasTurbine) {
+    if (specifiedShaftPowerKW > 0.0) {
+      ratedPowerMW = specifiedShaftPowerKW / 1000.0;
+    } else if (equipment instanceof GasTurbine) {
       GasTurbine gt = (GasTurbine) equipment;
-      ratedPowerMW = gt.getPower() / 1.0e6;
+      ratedPowerMW = (gt.getRatedPower() > 0.0 ? gt.getRatedPower() : gt.getPower()) / 1.0e6;
     }
 
     // If power not available, estimate from fuel flow
@@ -143,7 +171,9 @@ public class PowerGenerationMechanicalDesign extends MechanicalDesign {
       thermalEfficiency = selectEfficiency();
       ratedPowerMW = fuelFlowKgS * fuelLHVJKg * thermalEfficiency / 1.0e6;
     }
-    ratedPowerMW = Math.max(ratedPowerMW, 0.01);
+    if (!Double.isFinite(ratedPowerMW) || ratedPowerMW <= 0.0) {
+      return;
+    }
 
     // === Classify Turbine ===
     if (ratedPowerMW < 5.0) {
@@ -179,6 +209,9 @@ public class PowerGenerationMechanicalDesign extends MechanicalDesign {
     co2EmissionTonnesHr = fuelConsumptionKgHr * 2.75 / 1000.0;
 
     // === WHRU Sizing ===
+    if (includeWHRU && !hasFuel) {
+      throw new IllegalStateException("A fuel stream is required for waste heat recovery sizing");
+    }
     if (includeWHRU) {
       double cpExhaust = 1100.0; // J/(kg*K) exhaust gas
       double deltaT = exhaustTemperatureC - whruOutletTemperatureC;
@@ -212,7 +245,7 @@ public class PowerGenerationMechanicalDesign extends MechanicalDesign {
     moduleWidth = packageWidth;
     moduleHeight = 4.0;
     setWeightTotal(totalSystemWeightTonnes * 1000.0);
-    setMaxDesignPower(ratedPowerMW * 1000.0); // kW
+    super.setMaxDesignPower(ratedPowerMW * 1000.0); // kW
   }
 
   /**

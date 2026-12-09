@@ -110,14 +110,25 @@ pre-commit run --all-files
 > hooks work on Windows, macOS, and Linux. They are **not** run by pre-commit.ci, which has no JVM —
 > formatting is checked by the `Pre-commit checks` GitHub Action instead.
 
+The `uv` hooks use [a shared launcher](.github/hooks/run_uv.sh) because GUI Git clients
+may not inherit your terminal's PATH. It checks PATH first, then the user's
+`.local/bin` and `.cargo/bin` (including Windows `uv.exe`), and standard Homebrew
+locations on macOS. It does not install tools or load shell startup files. For
+other installation locations, add the directory to the PATH inherited by your
+Git client and restart that client. Existing hooks need no reinstallation.
+
 ## Pull Request Process
 
 1. Ensure any install or build dependencies are removed before the end of the layer when doing a
    build.
 2. Update the README.md with details of changes to the interface, this includes new environment
    variables, exposed ports, useful file locations and container parameters.
-3. Increase the version numbers in any examples files and the README.md to the new version that this
-   Pull Request would represent. The versioning scheme we use is [SemVer](http://semver.org/).
+3. For a proposed NeqSim core release, use [SemVer](https://semver.org/) and the
+   [version-bump decision guidance](.github/skills/neqsim-version-bump-decision/SKILL.md).
+   Consider all changes since the relevant published release: compatible fixes can warrant a
+   patch; backward-compatible additions warrant a minor. Breaking or unverified compatibility
+   requires manual review. Update release-facing examples and the README when preparing a release,
+   not merely because a routine PR was opened.
 4. You may merge the Pull Request in once you have the sign-off of two other developers, or if you
    do not have permission to do that, you may request the second reviewer to merge it for you.
 
@@ -169,39 +180,43 @@ for the quick contribution guide, and [community-skills.yaml](community-skills.y
 
 This project uses Google Java style formatting rules.
 
-### Visual Studio Code:
+### Visual Studio Code
 
-Install extensions [Language Support for Java(TM) by Red Hat](https://marketplace.visualstudio.com/items?itemName=redhat.java) and [Checkstyle for Java
-](https://marketplace.visualstudio.com/items?itemName=shengchen.vscode-checkstyle) and add the following to settings.json.
- ```
-  "java.configuration.updateBuildConfiguration": "interactive",
-  "[java]": {
-    "editor.defaultFormatter": "redhat.java",
-    "editor.formatOnSave": true,
-    "editor.tabSize": 2,
-    "editor.insertSpaces": true,
-    "editor.detectIndentation": false
+The checked-in `.vscode/settings.json` already configures the Red Hat Java and Checkstyle
+extensions for this repository. Its Java section deliberately disables format-on-save because the
+extension's bundled Eclipse formatter can produce output that differs from the Eclipse 4.35 engine
+pinned by Spotless. Organize-imports on save remains enabled.
+
+The relevant settings are:
+
+```jsonc
+"java.configuration.updateBuildConfiguration": "automatic",
+"[java]": {
+  "editor.codeActionsOnSave": {
+    "source.organizeImports": "explicit"
   },
-  "java.format.settings.url": "https://raw.githubusercontent.com/google/styleguide/gh-pages/eclipse-java-google-style.xml",
-  "java.saveActions.organizeImports": true,
-  "java.checkstyle.version": "14.4.0",
-  "java.checkstyle.configuration": "${workspaceFolder}/.config/checkstyle_neqsim.xml",
-  "java.debug.settings.hotCodeReplace": "never",
-  "[xml]": {
-    "editor.tabSize": 4,
-    "editor.insertSpaces": false
-  },
-  "[json]": {
-    "editor.tabSize": 4,
-    "editor.insertSpaces": true
-  }
+  "editor.defaultFormatter": "redhat.java",
+  "editor.formatOnSave": false,
+  "editor.tabSize": 2,
+  "editor.insertSpaces": true,
+  "editor.detectIndentation": false
+},
+"java.format.settings.url": "${workspaceFolder}/.config/neqsim_formatter.xml",
+"java.format.settings.profile": "neqsim_formatter",
+"java.checkstyle.version": "14.5.0",
+"java.checkstyle.configuration": "${workspaceFolder}/.config/checkstyle_neqsim.xml"
 ```
 
-Note: workspace/project specific settings are located in folder .vscode.
+Use `./mvnw spotless:apply` (Windows: `mvnw.cmd spotless:apply`) as the formatting
+authority, then run `spotless:check` before pushing. Do not re-enable Java format-on-save as a
+substitute for the repository formatter.
 
-### Eclipse:
+### Eclipse
 
-Follow the instructions in http://www.practicesofmastery.com/post/eclipse-google-java-style-guide/
+Import the repository as an existing Maven project. For editor assistance, import
+`.config/neqsim_formatter.xml` under **Window → Preferences → Java → Code Style → Formatter**.
+The IDE profile is a convenience only: Spotless pins the formatter engine and remains the
+authoritative formatter, so run `spotless:apply` and `spotless:check` before pushing.
 
 ## Static analysis
 
@@ -217,15 +232,15 @@ These checks are configured not to fail the build by default, but contributions 
 
 Most contributions will need to add production code, automated tests, and possibly supporting resources. The high-level layout is:
 
-* **Production code:** place Java sources under `src/main/java` following the existing package hierarchy (for example, `com.equinor.neqsim.thermo` or `com.equinor.neqsim.processsimulation`). Each directory boundary should map cleanly to a cohesive module (e.g., `thermo`, `physicalproperties`, `processsimulation`).
+* **Production code:** place Java sources under `src/main/java` following the existing package hierarchy (for example, `neqsim.thermo` or `neqsim.process`). Each directory boundary should map cleanly to a cohesive module (e.g., `thermo`, `physicalproperties`, `process`).
 * **Automated tests:** place JUnit tests under `src/test/java`, mirroring the package of the code under test. Keep small test fixtures in `src/test/resources` alongside the relevant package path when possible.
 * **Shared resources:** non-test resources that ship with the library belong in `src/main/resources`. Larger sample data or notebooks should go to `data/`, `examples/`, or `notebooks/` depending on audience and usage.
 
 ### Package naming and boundaries
 
-* Use the `com.equinor.neqsim` root, followed by the functional area. For example: `com.equinor.neqsim.thermo` for thermodynamics routines, `com.equinor.neqsim.processsimulation` for unit operations and flowsheets, and `com.equinor.neqsim.physicalproperties` for transport properties.
-* Avoid creating deep or overlapping packages when an existing boundary fits. Prefer adding to an established module (`thermo`, `physicalproperties`, `processsimulation`, `chemicalreactions`, `parameterfitting`) instead of inventing a parallel hierarchy.
-* Keep utilities that are reused across modules in clearly named subpackages such as `com.equinor.neqsim.util.*` so that domain packages remain focused.
+* Use the `neqsim` root, followed by the functional area. For example: `neqsim.thermo` for thermodynamics routines, `neqsim.process` for unit operations and flowsheets, and `neqsim.physicalproperties` for transport properties.
+* Use `neqsim.chemicalreactions` for reaction equilibrium and kinetics and `neqsim.statistics.parameterfitting` for parameter estimation. Extend the closest existing package when adding related functionality.
+* Keep utilities that are reused across modules in clearly named subpackages such as `neqsim.util.*` so that domain packages remain focused.
 * Examples, demos, and notebooks should stay out of the production package tree. Use `examples/` for runnable samples and `notebooks/` for exploratory work.
 
-For a concise overview of where to place new files, see [docs/contributing-structure.md](docs/contributing-structure.md).
+For a concise overview of where to place new files, see [docs/development/contributing-structure.md](docs/development/contributing-structure.md).

@@ -12,10 +12,15 @@ public class AttractiveTermPrGassem2001 extends AttractiveTermPr {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** First coefficient in the Gassem alpha correlation. */
   protected double A = 2.0;
+  /** Second coefficient in the Gassem alpha correlation. */
   protected double B = 0.836;
+  /** Third coefficient in the Gassem alpha correlation. */
   protected double C = 0.134;
+  /** Fourth coefficient in the Gassem alpha correlation. */
   protected double D = 0.508;
+  /** Fifth coefficient in the Gassem alpha correlation. */
   protected double E = -0.0467;
 
   /**

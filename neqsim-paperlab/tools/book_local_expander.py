@@ -15,13 +15,13 @@ CLI:
     python -m book_local_expander BOOK_DIR [--chapter ch01_introduction ...]
     python -m book_local_expander BOOK_DIR --strip      # remove all blocks
 """
+
 from __future__ import annotations
 
 import argparse
 import json
 import re
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
 
 try:
     import yaml
@@ -39,17 +39,14 @@ FENCE_RE = re.compile(r"```python\n(.*?)\n```", re.DOTALL)
 HEADING_RE = re.compile(r"^(##+)\s+(.+)$", re.MULTILINE)
 FRONTMATTER_RE = re.compile(r"^---\n(.*?)\n---\n", re.DOTALL)
 BOLD_RE = re.compile(r"\*\*([^*\n]{2,40})\*\*")
-BIB_ENTRY_RE = re.compile(
-    r"@\w+\{(?P<key>[^,]+),(?P<body>.*?)\n\}", re.DOTALL
-)
-BIB_FIELD_RE = re.compile(
-    r'(\w+)\s*=\s*[\{"](.+?)["\}]\s*[,\n]', re.DOTALL
-)
+BIB_ENTRY_RE = re.compile(r"@\w+\{(?P<key>[^,]+),(?P<body>.*?)\n\}", re.DOTALL)
+BIB_FIELD_RE = re.compile(r'(\w+)\s*=\s*[\{"](.+?)["\}]\s*[,\n]', re.DOTALL)
 
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
 
 def strip_block(text: str) -> str:
     """Remove an existing local-expander block (idempotent prep)."""
@@ -60,21 +57,21 @@ def strip_block(text: str) -> str:
     return pattern.sub("", text).rstrip() + "\n"
 
 
-def split_frontmatter(text: str) -> Tuple[str, str]:
+def split_frontmatter(text: str) -> tuple[str, str]:
     """Return (frontmatter_block, body)."""
     m = FRONTMATTER_RE.match(text)
     if not m:
         return "", text
-    return text[: m.end()], text[m.end():]
+    return text[: m.end()], text[m.end() :]
 
 
-def parse_sections(body: str) -> List[Tuple[int, str, int, int]]:
+def parse_sections(body: str) -> list[tuple[int, str, int, int]]:
     """Find H2 sections.
 
     Returns list of (level, heading_text, start_offset, end_offset).
     """
     matches = list(HEADING_RE.finditer(body))
-    sections: List[Tuple[int, str, int, int]] = []
+    sections: list[tuple[int, str, int, int]] = []
     for i, m in enumerate(matches):
         level = len(m.group(1))
         if level != 2:
@@ -83,7 +80,7 @@ def parse_sections(body: str) -> List[Tuple[int, str, int, int]]:
         start = m.end()
         # find next H2 to bound the section
         end = len(body)
-        for n in matches[i + 1:]:
+        for n in matches[i + 1 :]:
             if len(n.group(1)) == 2:
                 end = n.start()
                 break
@@ -126,9 +123,9 @@ def harvest_section_opening(body: str, start: int, end: int) -> str:
     return ""
 
 
-def harvest_key_terms(body: str, max_terms: int = 20) -> List[str]:
+def harvest_key_terms(body: str, max_terms: int = 20) -> list[str]:
     """Extract bold-emphasized phrases that look like key terms."""
-    seen: Dict[str, int] = {}
+    seen: dict[str, int] = {}
     for m in BOLD_RE.finditer(body):
         term = m.group(1).strip()
         # Skip headings-as-bold or numeric-only
@@ -139,12 +136,12 @@ def harvest_key_terms(body: str, max_terms: int = 20) -> List[str]:
         key = term.lower()
         seen[key] = seen.get(key, 0) + 1
     # Rank by frequency, keep first occurrence casing
-    casings: Dict[str, str] = {}
+    casings: dict[str, str] = {}
     for m in BOLD_RE.finditer(body):
         term = m.group(1).strip()
         casings.setdefault(term.lower(), term)
     ranked = sorted(seen.items(), key=lambda kv: -kv[1])
-    out: List[str] = []
+    out: list[str] = []
     for key, _ in ranked:
         out.append(casings[key])
         if len(out) >= max_terms:
@@ -152,11 +149,11 @@ def harvest_key_terms(body: str, max_terms: int = 20) -> List[str]:
     return out
 
 
-def parse_bibtex(bib_path: Path) -> Dict[str, Dict[str, str]]:
+def parse_bibtex(bib_path: Path) -> dict[str, dict[str, str]]:
     if not bib_path.exists():
         return {}
     text = bib_path.read_text(encoding="utf-8", errors="replace")
-    out: Dict[str, Dict[str, str]] = {}
+    out: dict[str, dict[str, str]] = {}
     for m in BIB_ENTRY_RE.finditer(text):
         key = m.group("key").strip()
         body = m.group("body")
@@ -165,8 +162,8 @@ def parse_bibtex(bib_path: Path) -> Dict[str, Dict[str, str]]:
     return out
 
 
-def find_cited_keys(body: str) -> List[str]:
-    keys: List[str] = []
+def find_cited_keys(body: str) -> list[str]:
+    keys: list[str] = []
     for m in re.finditer(r"\\cite[ptn]?\{([^}]+)\}", body):
         for k in m.group(1).split(","):
             k = k.strip()
@@ -179,10 +176,11 @@ def find_cited_keys(body: str) -> List[str]:
 # Block builders
 # ---------------------------------------------------------------------------
 
+
 def build_theory(
     ch_dir_name: str,
-    theory_pack: Dict,
-    bib: Optional[Dict[str, Dict[str, str]]] = None,
+    theory_pack: dict,
+    bib: dict[str, dict[str, str]] | None = None,
 ) -> str:
     """Build a 'Theoretical foundations and literature' block.
 
@@ -245,7 +243,12 @@ def build_theory(
         for k in cites:
             entry = bib.get(k, {})
             title = entry.get("title", "").replace("{", "").replace("}", "").strip()
-            author = entry.get("author", "").replace("{", "").replace("}", "").replace(" and ", "; ")
+            author = (
+                entry.get("author", "")
+                .replace("{", "")
+                .replace("}", "")
+                .replace(" and ", "; ")
+            )
             year = entry.get("year", "").strip()
             if title:
                 first_author = author.split(";")[0].strip() if author else ""
@@ -266,7 +269,7 @@ _BOILERPLATE_RE = re.compile(
 )
 
 
-def _summarise_notebook(data: dict) -> Tuple[str, List[str], List[str]]:
+def _summarise_notebook(data: dict) -> tuple[str, list[str], list[str]]:
     """Return (title, descriptions, output_figures) for a notebook.
 
     - title: text of the first H1 markdown heading, or empty.
@@ -277,8 +280,8 @@ def _summarise_notebook(data: dict) -> Tuple[str, List[str], List[str]]:
       code cells (detected via string literals).
     """
     title = ""
-    descriptions: List[str] = []
-    figures: List[str] = []
+    descriptions: list[str] = []
+    figures: list[str] = []
     for cell in data.get("cells", []):
         ctype = cell.get("cell_type")
         src = "".join(cell.get("source", []))
@@ -290,13 +293,11 @@ def _summarise_notebook(data: dict) -> Tuple[str, List[str], List[str]]:
             for fm in re.finditer(r"^##\s+(.+?)\s*$", src, re.MULTILINE):
                 desc = fm.group(1).strip().rstrip(".")
                 # Strip leading "Figure — " or "Figure - " labels
-                desc = re.sub(r"^Figure\s*[—\-–]\s*", "", desc, flags=re.I)
+                desc = re.sub(r"^Figure\s*[—\-–]\s*", "", desc, flags=re.IGNORECASE)
                 if desc and not _BOILERPLATE_RE.search(desc):
                     descriptions.append(desc)
         elif ctype == "code":
-            for m in re.finditer(
-                r"""['"]([\w./\-]+\.(?:png|svg|pdf))['"]""", src
-            ):
+            for m in re.finditer(r"""['"]([\w./\-]+\.(?:png|svg|pdf))['"]""", src):
                 fname = Path(m.group(1)).name
                 if fname not in figures:
                     figures.append(fname)
@@ -341,13 +342,9 @@ def build_worked_examples(ch_dir: Path) -> str:
         if descriptions:
             topic = descriptions[0]
             topic_lc = topic[0].lower() + topic[1:] if topic else ""
-            lines.append(
-                f"<p>Computes {topic_lc}.</p>"
-            )
+            lines.append(f"<p>Computes {topic_lc}.</p>")
             if len(descriptions) > 1:
-                rest = "; ".join(
-                    (d[0].lower() + d[1:]) for d in descriptions[1:]
-                )
+                rest = "; ".join((d[0].lower() + d[1:]) for d in descriptions[1:])
                 lines.append(f"<p>Additional outputs: {rest}.</p>")
         else:
             lines.append(
@@ -363,15 +360,13 @@ def build_worked_examples(ch_dir: Path) -> str:
             f"<code>chapters/{ch_dir.name}/{rel}</code> "
             f"(full listing in Appendix A)"
         )
-        lines.append(
-            '<p class="we-meta">' + " &middot; ".join(meta_bits) + "</p>"
-        )
+        lines.append('<p class="we-meta">' + " &middot; ".join(meta_bits) + "</p>")
         lines.append("</div>")
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 
 
-def build_self_test(headings: List[str]) -> str:
+def build_self_test(headings: list[str]) -> str:
     if not headings:
         return ""
     lines = ["## Self-test questions", ""]
@@ -398,7 +393,7 @@ def build_self_test(headings: List[str]) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def build_glossary(terms: List[str]) -> str:
+def build_glossary(terms: list[str]) -> str:
     if not terms:
         return ""
     lines = ["## Key terms", ""]
@@ -416,13 +411,11 @@ def build_glossary(terms: List[str]) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def build_summary(section_titles: List[str], openings: List[str]) -> str:
+def build_summary(section_titles: list[str], openings: list[str]) -> str:
     if not section_titles:
         return ""
     lines = ["## Chapter summary", ""]
-    lines.append(
-        "The chapter developed the following ideas in sequence:"
-    )
+    lines.append("The chapter developed the following ideas in sequence:")
     lines.append("")
     for h, op in zip(section_titles, openings):
         clean_h = re.sub(r"^\d+(\.\d+)*\s+", "", h).strip()
@@ -442,7 +435,9 @@ def build_summary(section_titles: List[str], openings: List[str]) -> str:
 
 
 def build_further_reading(
-    body: str, bib: Dict[str, Dict[str, str]], chapter_index: List[Tuple[int, str, str]],
+    body: str,
+    bib: dict[str, dict[str, str]],
+    chapter_index: list[tuple[int, str, str]],
     ch_number: int,
 ) -> str:
     cited = find_cited_keys(body)
@@ -457,7 +452,12 @@ def build_further_reading(
         for key in cited:
             entry = bib.get(key, {})
             title = entry.get("title", "").replace("{", "").replace("}", "")
-            author = entry.get("author", "").replace("{", "").replace("}", "").replace(" and ", "; ")
+            author = (
+                entry.get("author", "")
+                .replace("{", "")
+                .replace("}", "")
+                .replace(" and ", "; ")
+            )
             year = entry.get("year", "")
             if title:
                 authors = author.split(";")[0].strip() if author else ""
@@ -472,7 +472,8 @@ def build_further_reading(
         lines.append("")
         # Suggest neighbouring chapters
         neighbours = [
-            (n, t, d) for (n, t, d) in chapter_index
+            (n, t, d)
+            for (n, t, d) in chapter_index
             if abs(n - ch_number) <= 2 and n != ch_number
         ]
         for n, t, d in neighbours:
@@ -485,7 +486,8 @@ def build_further_reading(
 # Driver
 # ---------------------------------------------------------------------------
 
-def load_chapter_index(book_dir: Path) -> List[Tuple[int, str, str]]:
+
+def load_chapter_index(book_dir: Path) -> list[tuple[int, str, str]]:
     """Return [(number, title, dir_name)] from book.yaml."""
     if yaml is None:
         return []
@@ -493,7 +495,7 @@ def load_chapter_index(book_dir: Path) -> List[Tuple[int, str, str]]:
     if not cfg_path.exists():
         return []
     cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
-    out: List[Tuple[int, str, str]] = []
+    out: list[tuple[int, str, str]] = []
     n = 0
     for part in cfg.get("parts", []) or []:
         for ch in part.get("chapters", []) or []:
@@ -506,7 +508,7 @@ def load_chapter_index(book_dir: Path) -> List[Tuple[int, str, str]]:
     return out
 
 
-def load_chapter_theory(book_dir: Path) -> Dict[str, Dict]:
+def load_chapter_theory(book_dir: Path) -> dict[str, dict]:
     """Load chapter_theory.yaml mapping chapter_dir → theory pack."""
     if yaml is None:
         return {}
@@ -519,12 +521,12 @@ def load_chapter_theory(book_dir: Path) -> Dict[str, Dict]:
 
 def expand_chapter(
     ch_dir: Path,
-    bib: Dict[str, Dict[str, str]],
-    chapter_index: List[Tuple[int, str, str]],
+    bib: dict[str, dict[str, str]],
+    chapter_index: list[tuple[int, str, str]],
     ch_number: int,
-    theory_packs: Optional[Dict[str, Dict]] = None,
+    theory_packs: dict[str, dict] | None = None,
     strip_only: bool = False,
-) -> Tuple[bool, int]:
+) -> tuple[bool, int]:
     md_path = ch_dir / "chapter.md"
     if not md_path.exists():
         return False, 0
@@ -539,7 +541,7 @@ def expand_chapter(
     section_headings = [h for _, h, _, _ in sections]
     section_openings = [harvest_section_opening(body, s, e) for _, _, s, e in sections]
 
-    blocks: List[str] = []
+    blocks: list[str] = []
     pack = (theory_packs or {}).get(ch_dir.name)
     th = build_theory(ch_dir.name, pack or {}, bib)
     if th:
@@ -572,7 +574,7 @@ def expand_chapter(
 
 def expand_book(
     book_dir: Path,
-    chapters: Optional[List[str]] = None,
+    chapters: list[str] | None = None,
     strip_only: bool = False,
 ) -> None:
     chapters_root = book_dir / "chapters"
@@ -590,8 +592,12 @@ def expand_book(
             continue
         ch_number = name_to_num.get(ch.name, 0)
         ok, added = expand_chapter(
-            ch, bib, chapter_index, ch_number,
-            theory_packs=theory_packs, strip_only=strip_only,
+            ch,
+            bib,
+            chapter_index,
+            ch_number,
+            theory_packs=theory_packs,
+            strip_only=strip_only,
         )
         if ok:
             touched += 1
@@ -612,7 +618,7 @@ def expand_book(
 
 def build_notebooks_appendix(
     book_dir: Path,
-    chapter_index: List[Tuple[int, str, str]],
+    chapter_index: list[tuple[int, str, str]],
 ) -> int:
     """Write backmatter/notebooks_appendix.md listing every chapter notebook.
 
@@ -624,7 +630,7 @@ def build_notebooks_appendix(
     backmatter.mkdir(exist_ok=True)
     out_path = backmatter / "notebooks_appendix.md"
 
-    lines: List[str] = []
+    lines: list[str] = []
     lines.append("# Appendix A — Computational notebooks")
     lines.append("")
     lines.append(
@@ -666,9 +672,7 @@ def build_notebooks_appendix(
             for sep in (" — ", " -- ", " - "):
                 if sep in short_title:
                     short_title = short_title.split(sep)[-1].strip()
-            short_title = re.sub(
-                r"^\d+(\.\d+)*\s+", "", short_title
-            ).strip()
+            short_title = re.sub(r"^\d+(\.\d+)*\s+", "", short_title).strip()
             rel = nb.relative_to(book_dir).as_posix()
             lines.append(f"**{short_title}**")
             lines.append("")
@@ -687,17 +691,19 @@ def build_notebooks_appendix(
     return total
 
 
-
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("book_dir", type=Path)
     ap.add_argument(
-        "--chapter", action="append", default=None,
-        help="Limit to one chapter directory (repeatable)."
+        "--chapter",
+        action="append",
+        default=None,
+        help="Limit to one chapter directory (repeatable).",
     )
     ap.add_argument(
-        "--strip", action="store_true",
-        help="Remove existing local-expander blocks instead of adding them."
+        "--strip",
+        action="store_true",
+        help="Remove existing local-expander blocks instead of adding them.",
     )
     args = ap.parse_args(argv)
     expand_book(args.book_dir, chapters=args.chapter, strip_only=args.strip)

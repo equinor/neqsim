@@ -9,6 +9,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
+import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.thermodynamicoperations.flashops.saturationops.FreezingPointResult;
 
@@ -31,6 +32,27 @@ class ComponentSolidWaterPressureTest {
   void triplePointRetainsLiquidFugacityReference() {
     PhaseInterface phase = pureWaterSolid();
     assertEquals(0.0, logSolidOverLiquid(phase, TRIPLE_TEMPERATURE, TRIPLE_PRESSURE_BARA), 1.0e-13);
+  }
+
+  /**
+   * At low pressure the ice/liquid fugacity ratio approaches the saturation vapour-pressure ratio. Murphy and Koop
+   * (2005), doi:10.1256/qj.04.94, equations 7 and 10, give 259.9 and 286.5 Pa at 263.15 K.
+   */
+  @Test
+  void iceToLiquidFugacityRatioMatchesVapourPressureRatio() {
+    double temperature = 263.15;
+    double pressure = 1.01325;
+    double expectedRatio = 259.9 / 286.5;
+    assertEquals(expectedRatio, Math.exp(logSolidOverLiquid(pureWaterSolid(), temperature, pressure)), 0.002);
+
+    SystemInterface fluid = new SystemSrkEos(temperature, pressure);
+    fluid.addComponent("methane", 1.0);
+    fluid.addComponent("water", 1.0);
+    fluid.setHydrateCheck(true);
+    ComponentHydratePVTsim host = (ComponentHydratePVTsim) fluid.getPhase(4).getComponent("water");
+    double ice = host.iceWaterFugacity(temperature, pressure);
+    double liquid = host.liquidWaterCoefficient(temperature, pressure) * pressure;
+    assertEquals(expectedRatio, ice / liquid, 0.002);
   }
 
   /**

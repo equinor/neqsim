@@ -169,6 +169,7 @@ def create_fluid(temperature_K, pressure_bara):
     # Flash the fluid
     ops = ThermodynamicOperations(fluid)
     ops.TPflash()
+    fluid.initPhysicalProperties("density")
     
     return fluid
 
@@ -192,7 +193,7 @@ print("\nFluid ready for VFP calculations!")
 ```
 Test fluid created with 11 components
 Number of phases: 2
-Density: 0.0 kg/m3
+Density: 103.0 kg/m3
 Gas volume fraction: 0.855
 
 Fluid ready for VFP calculations!
@@ -365,6 +366,7 @@ Let's plot VFP curves showing how BHP varies with rate at different GOR values.
 ```python
 import matplotlib.pyplot as plt
 import numpy as np
+
 
 # Extended simplified VFP model that includes GOR and water cut effects
 def calculate_vfp_extended(rate_m3h, bhp_bara, gor=150, wc=0.0, tubing_depth_m=2000, tubing_id_m=0.10):

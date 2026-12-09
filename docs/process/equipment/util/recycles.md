@@ -186,6 +186,11 @@ The composition convergence residual compares overall mole fractions **before**
 acceleration. This prevents a damped or clipped step from reporting a false
 converged state. A changed component list resets the acceleration history.
 
+Temperature and pressure residuals sum the relative changes for phases active
+in both iterations, matched by phase type rather than array position. When a
+phase appears or disappears, an active recycle needs another iteration even
+if those residuals are within tolerance.
+
 `getCompositionWegsteinQFactors()` returns one factor per component.
 `getWegsteinQFactors()` preserves the `3 + n` layout, with three reserved zeros
 for the unaccelerated T/P/flow entries followed by the composition factors.

@@ -21,6 +21,58 @@ import neqsim.mcp.catalog.ExampleCatalog;
  */
 class ProcessRunnerTest {
 
+  /**
+   * Exercises the same validation and execution paths as the MCP tools, including a JSON export round trip.
+   */
+  @Test
+  void recycleOutletIsAStreamReference() {
+    String json = "{\"fluid\":{\"model\":\"SRK\",\"components\":{\"methane\":1}},\"process\":["
+        + "{\"type\":\"Stream\",\"name\":\"feed\"},{\"type\":\"Stream\",\"name\":\"tear\"},"
+        + "{\"type\":\"Recycle\",\"name\":\"return\",\"inlet\":\"feed\",\"outlet\":\"tear\"}]}";
+    assertTrue(JsonParser.parseString(Validator.validate(json)).getAsJsonObject().get("valid").getAsBoolean());
+  }
+
+  /** Checks the native SRK-to-CPA route and a missing destination component. */
+  @Test
+  void conservativeModelTransition() {
+    String src = "{\"model\":\"SRK\",\"components\":{\"methane\":0.999,\"water\":0.001},"
+        + "\"pressure\":50,\"temperature\":308.15,\"mixingRule\":\"classic\"}";
+    String target = "{\"model\":\"CPA\",\"mixingRule\":\"CLASSIC_TX_CPA\","
+        + "\"components\":{\"TEG\":0,\"water\":0,\"methane\":1}}";
+    String json = "{\"fluid\":" + src + ",\"fluids\":{\"glycol\":" + target + "},\"process\":["
+        + "{\"type\":\"Stream\",\"name\":\"Wet\",\"properties\":{\"flowRate\":[1000,\"kg/hr\"]}},"
+        + "{\"type\":\"StreamTransition\",\"name\":\"Switch\",\"fluidRef\":\"glycol\",\"inlet\":\"Wet\"},"
+        + "{\"type\":\"Stream\",\"name\":\"Product\",\"inlet\":\"Switch.out\"}]}";
+    JsonObject validation = JsonParser.parseString(Validator.validate(json)).getAsJsonObject();
+    assertTrue(validation.get("valid").getAsBoolean(), validation.toString());
+    assertFalse(validation.toString().contains("UNKNOWN_EQUIPMENT_TYPE"));
+    JsonObject response = JsonParser.parseString(ProcessRunner.run(json)).getAsJsonObject();
+    assertEquals("success", response.get("status").getAsString(), response.toString());
+    JsonObject handoff = response.getAsJsonObject("report").getAsJsonObject("Switch");
+    assertTrue(handoff.get("outletModel").getAsString().contains("CPA"));
+    assertEquals(0.0, handoff.get("massFlowDifferenceKgPerHour").getAsDouble(), 1e-7);
+    neqsim.process.processmodel.SimulationResult built = neqsim.process.processmodel.ProcessSystem.fromJsonAndRun(json);
+    String replay = new neqsim.process.processmodel.JsonProcessExporter().toJson(built.getProcessSystem(), false);
+    JsonObject replayResult = JsonParser.parseString(ProcessRunner.run(replay)).getAsJsonObject();
+    assertEquals("success", replayResult.get("status").getAsString(), replayResult.toString());
+    assertTrue(replayResult.getAsJsonObject("report").getAsJsonObject("Switch").get("outletModel").getAsString()
+        .contains("CPA"));
+    String missing = json.replace("\"water\":0,\"methane\":1", "\"methane\":1");
+    JsonObject preflight = JsonParser.parseString(Validator.validate(missing)).getAsJsonObject();
+    assertFalse(preflight.get("valid").getAsBoolean(), preflight.toString());
+    assertTrue(preflight.get("issues").toString().contains("INVALID_TRANSITION_MAPPING"));
+    assertTrue(preflight.get("issues").toString().contains("water"));
+    String unsupported = json.replace("\"TEG\":0", "\"not_a_component\":0");
+    assertTrue(Validator.validate(unsupported).contains("UNKNOWN_COMPONENT"));
+    String dry = missing.replace("\"water\":0.001", "\"water\":0.0");
+    assertTrue(JsonParser.parseString(Validator.validate(dry)).getAsJsonObject().get("valid").getAsBoolean());
+    JsonObject bad = JsonParser.parseString(ProcessRunner.run(missing)).getAsJsonObject();
+    assertEquals("error", bad.get("status").getAsString());
+    assertTrue(bad.getAsJsonObject("validation").get("issues").toString().contains("water"));
+    String unknown = json.replace("\"fluidRef\":\"glycol\"", "\"fluidRef\":\"unknown\"");
+    assertFalse(JsonParser.parseString(Validator.validate(unknown)).getAsJsonObject().get("valid").getAsBoolean());
+  }
+
   @Test
   void testRun_simpleProcess() {
     String json = "{" + "\"fluid\": {" + "  \"model\": \"SRK\"," + "  \"temperature\": 298.15,"
@@ -566,5 +618,44 @@ class ProcessRunnerTest {
       }
     }
     throw new AssertionError("Process unit not found: " + name);
+  }
+
+  @Test
+  void imposedOutletImbalanceFailsProcessGate() {
+    String definition = "{\"fluid\":{\"model\":\"SRK\",\"components\":{\"methane\":0.7,\"n-heptane\":0.3}},"
+        + "\"process\":[{\"type\":\"Stream\",\"name\":\"Feed\",\"properties\":{\"flowRate\":[10000,\"kg/hr\"]}},"
+        + "{\"type\":\"Separator\",\"name\":\"Sep\",\"inlet\":\"Feed\"}]}";
+    neqsim.process.processmodel.SimulationResult simulation = neqsim.process.processmodel.ProcessSystem
+        .fromJsonAndRun(definition);
+    neqsim.process.equipment.separator.Separator sep = (neqsim.process.equipment.separator.Separator) simulation
+        .getProcessSystem().getUnit("Sep");
+    sep.getGasOutStream().setFlowRate(sep.getGasOutStream().getFlowRate("kg/hr") + 1000, "kg/hr");
+    JsonObject result = JsonParser.parseString(simulation.toJson()).getAsJsonObject();
+    JsonObject evidence = result.getAsJsonObject("report").getAsJsonObject("massBalanceEvidence");
+    assertTrue(
+        evidence.getAsJsonObject("units").getAsJsonObject("Sep").get("failedConfiguredThreshold").getAsBoolean());
+    ProcessRunner.applyProcessValidation(result, null, true, new JsonArray(), false);
+    assertFalse(result.getAsJsonObject("validation").get("valid").getAsBoolean());
+    assertEquals("failed", result.getAsJsonObject("qualityGate").get("verdict").getAsString());
+  }
+
+  @Test
+  void separatorMassEvidenceUsesEveryPhysicalFeed() {
+    for (String type : new String[] {"Separator", "ThreePhaseSeparator"}) {
+      for (String inlets : new String[] {"\"inlet\":\"Feed\"", "\"inlets\":[\"Feed\",\"Second\"]"}) {
+        String json = "{\"fluid\":{\"model\":\"SRK\",\"temperature\":300,\"pressure\":30,"
+            + "\"mixingRule\":\"classic\",\"components\":{\"methane\":0.7,\"n-heptane\":0.3}},"
+            + "\"process\":[{\"type\":\"Stream\",\"name\":\"Feed\",\"properties\":{\"flowRate\":[10000,\"kg/hr\"]}},"
+            + "{\"type\":\"Stream\",\"name\":\"Second\",\"properties\":{\"flowRate\":[2500,\"kg/hr\"]}},"
+            + "{\"type\":\"" + type + "\",\"name\":\"Sep\"," + inlets + "}]}";
+        JsonObject response = JsonParser.parseString(ProcessRunner.run(json)).getAsJsonObject();
+        JsonObject evidence = response.getAsJsonObject("report").getAsJsonObject("massBalanceEvidence");
+        JsonObject sep = evidence.getAsJsonObject("units").getAsJsonObject("Sep");
+        assertTrue(sep.get("evaluated").getAsBoolean(), evidence.toString());
+        assertEquals(0.0, sep.get("absoluteError").getAsDouble(), 1e-7);
+        assertFalse(sep.get("failedConfiguredThreshold").getAsBoolean());
+        assertEquals("passed", response.getAsJsonObject("qualityGate").get("verdict").getAsString());
+      }
+    }
   }
 }

@@ -1,29 +1,16 @@
 package neqsim.mcp.server;
 
-import java.lang.reflect.Type;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import io.quarkiverse.mcp.server.GlobalInputSchemaGenerator;
 import io.quarkiverse.mcp.server.InputSchemaGenerator;
 import io.quarkiverse.mcp.server.ToolManager;
+import io.vertx.core.json.JsonArray;
+import io.vertx.core.json.JsonObject;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 
 /**
- * Generates tool input schemas that advertise the structured form of JSON-text parameters.
- *
- * <p>
- * Parameters that carry JSON, such as {@code components}, {@code processJson} or {@code cases},
- * are declared as Java {@code String}. The framework's default generator therefore advertises
- * them as {@code "type": "string"}, and a client that validates arguments against the schema
- * rejects the object or array form before {@link JsonArgumentGuardrail} can convert it. This
- * generator advertises those parameters as an object, an array or a string, and maps every other
- * parameter from its Java type as the default generator does.
- * </p>
+ * Adds the native JSON form of documented JSON-text arguments to the framework's input schema.
  *
  * @author NeqSim
  * @version 1.0
@@ -31,76 +18,51 @@ import jakarta.enterprise.context.ApplicationScoped;
 @ApplicationScoped
 public class JsonTextInputSchemaGenerator implements InputSchemaGenerator<Map<String, Object>> {
 
-  /** String parameters without a {@code Json} suffix that still carry JSON text. */
-  static final Set<String> JSON_TEXT_NAMES = Collections
-      .unmodifiableSet(new HashSet<String>(Arrays.asList("components", "cases", "trials",
-          "readbacks")));
+  @Inject
+  GlobalInputSchemaGenerator frameworkSchemas;
 
   /**
-   * Builds the input schema for one tool.
+   * Widens JSON-text properties while preserving framework-generated metadata and scalar schemas.
    *
-   * @param tool the tool whose arguments are described
-   * @return a JSON-schema object as nested maps and lists
+   * @param tool tool metadata
+   * @return the transport schema for the tool
    */
   @Override
   public Map<String, Object> generate(ToolManager.ToolInfo tool) {
-    Map<String, Object> properties = new LinkedHashMap<String, Object>();
-    List<String> required = new ArrayList<String>();
+    JsonObject schema = new JsonObject(frameworkSchemas.generate(tool).asJson());
+    JsonObject properties = schema.getJsonObject("properties");
     for (ToolManager.ToolArgument argument : tool.arguments()) {
-      Map<String, Object> property = propertySchema(argument.name(), argument.type());
-      if (argument.description() != null && !argument.description().isEmpty()) {
-        property.put("description", argument.description());
-      }
-      properties.put(argument.name(), property);
-      if (argument.required()) {
-        required.add(argument.name());
+      String shape = structuredType(argument);
+      if (shape != null) {
+        JsonObject property = properties.getJsonObject(argument.name());
+        property.put("type", new JsonArray().add(shape).add("string"));
+        if ("array".equals(shape)) {
+          String itemType = "readbacks".equals(argument.name()) ? "string" : "object";
+          property.put("items", new JsonObject().put("type", itemType));
+        }
       }
     }
-    Map<String, Object> schema = new LinkedHashMap<String, Object>();
-    schema.put("type", "object");
-    schema.put("properties", properties);
-    if (!required.isEmpty()) {
-      schema.put("required", required);
-    }
-    return schema;
+    return schema.getMap();
   }
 
   /**
-   * Checks whether a string parameter carries JSON text.
+   * Identifies a JSON-text argument and the native shape accepted by its runner.
    *
-   * @param name the parameter name
-   * @return true for {@code ...Json}, {@code ...Json1}, {@code ...Json2} and the named exceptions
+   * @param argument declared tool parameter
+   * @return the JSON Schema type, or null for ordinary parameters
    */
-  static boolean isJsonText(String name) {
-    return name.matches(".*Json\\d*") || JSON_TEXT_NAMES.contains(name);
-  }
-
-  /**
-   * Maps one parameter to its schema.
-   *
-   * @param name the parameter name
-   * @param type the declared Java type
-   * @return a mutable schema map for the parameter
-   */
-  static Map<String, Object> propertySchema(String name, Type type) {
-    Map<String, Object> property = new LinkedHashMap<String, Object>();
-    if (String.class.equals(type)) {
-      if (isJsonText(name)) {
-        property.put("type", Arrays.asList("object", "array", "string"));
-      } else {
-        property.put("type", "string");
-      }
-    } else if (double.class.equals(type) || Double.class.equals(type)
-        || float.class.equals(type) || Float.class.equals(type)) {
-      property.put("type", "number");
-    } else if (int.class.equals(type) || Integer.class.equals(type) || long.class.equals(type)
-        || Long.class.equals(type)) {
-      property.put("type", "integer");
-    } else if (boolean.class.equals(type) || Boolean.class.equals(type)) {
-      property.put("type", "boolean");
-    } else {
-      property.put("type", "string");
+  static String structuredType(ToolManager.ToolArgument argument) {
+    if (!String.class.equals(argument.type())) {
+      return null;
     }
-    return property;
+    String name = argument.name();
+    if ("cases".equals(name) || "trials".equals(name) || "readbacks".equals(name)) {
+      return "array";
+    }
+    if ("components".equals(name) || name.endsWith("Json") || "stateJson1".equals(name)
+        || "stateJson2".equals(name)) {
+      return "object";
+    }
+    return null;
   }
 }

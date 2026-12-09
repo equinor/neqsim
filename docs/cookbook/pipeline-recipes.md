@@ -25,31 +25,65 @@ against suitable data before using their results for an engineering decision.
 
 ## Simple Pressure Drop
 
-### Adiabatic Pipe (Single Phase or Simple Multiphase)
+### Adiabatic Pipe (Single-Phase Gas)
 
+<!-- pipeline-recipes-example: adiabatic-pressure-drop -->
 ```python
+import math
+
 from neqsim import jneqsim
 
+SystemSrkEos = jneqsim.thermo.system.SystemSrkEos
+Stream = jneqsim.process.equipment.stream.Stream
+ProcessSystem = jneqsim.process.processmodel.ProcessSystem
 AdiabaticPipe = jneqsim.process.equipment.pipeline.AdiabaticPipe
 
-# Assume inlet_stream exists
-pipe = AdiabaticPipe("Pipeline", inlet_stream)
-pipe.setLength(10000)          # 10 km
-pipe.setDiameter(0.3)          # 300 mm ID
-pipe.setPipeWallRoughness(5e-5) # m (smooth steel)
+gas = SystemSrkEos(278.15, 100.0)  # K, bara
+gas.addComponent("methane", 95.0)
+gas.addComponent("ethane", 5.0)
+gas.setMixingRule("classic")
 
+inlet = Stream("Pipeline inlet", gas)
+inlet.setPressure(100.0, "bara")
+inlet.setTemperature(25.0, "C")
+inlet.setFlowRate(10.0, "MSm3/day")
+
+pipe = AdiabaticPipe("Pipeline", inlet)
+pipe.setLength(50000.0)           # m
+pipe.setDiameter(0.5)             # inner diameter, m
+pipe.setPipeWallRoughness(1.0e-5) # absolute roughness, m
+
+process = ProcessSystem()
+process.add(inlet)
 process.add(pipe)
 process.run()
 
-# Results
-inlet_P = inlet_stream.getPressure()
-outlet_P = pipe.getOutletStream().getPressure()
-dp = inlet_P - outlet_P
+inlet_pressure = inlet.getPressure("bara")
+outlet_pressure = pipe.getOutletStream().getPressure("bara")
+pressure_drop = pipe.getPressureDrop()  # bar
+inlet_mass_flow = inlet.getFlowRate("kg/hr")
+outlet_mass_flow = pipe.getOutletStream().getFlowRate("kg/hr")
 
-print(f"Inlet P: {inlet_P:.2f} bara")
-print(f"Outlet P: {outlet_P:.2f} bara")
-print(f"Pressure drop: {dp:.2f} bar")
-print(f"ΔP/L: {dp / 10:.3f} bar/km")
+assert math.isfinite(inlet_pressure)
+assert math.isfinite(outlet_pressure)
+assert math.isfinite(pressure_drop)
+assert 50.0 < outlet_pressure < inlet_pressure
+assert pressure_drop > 0.0
+assert abs(outlet_mass_flow - inlet_mass_flow) <= inlet_mass_flow * 1.0e-4
+
+print(f"Inlet pressure: {inlet_pressure:.2f} bara")
+print(f"Outlet pressure: {outlet_pressure:.2f} bara")
+print(f"Pressure drop: {pressure_drop:.2f} bar")
+```
+
+The literal Python source above is syntax-checked by the
+[pipeline cookbook contract](../test_pipeline_transient_recipes_documentation.py),
+and the same case is executed by the
+[Java regression](../../src/test/java/neqsim/process/equipment/pipeline/PipelineTransientRecipesDocumentationTest.java).
+Run only that executable example with:
+
+```bash
+./mvnw -B -ntp -Dtest=PipelineTransientRecipesDocumentationTest#documentedAdiabaticPressureDropRecipeRuns test
 ```
 
 ### Set Elevation Change
@@ -204,7 +238,7 @@ holdups = pipe.getLiquidHoldupProfile()
 | Countercurrent flow | Two-fluid |
 | Long transient simulations | Drift-flux (faster) |
 
-> **Further Reading**: See [Multiphase Transient Model](../wiki/multiphase_transient_model) for detailed drift-flux equations and numerical methods.
+> **Further Reading**: See [Multiphase Transient Model](../wiki/multiphase_transient_model.md) for detailed drift-flux equations and numerical methods.
 
 ---
 
@@ -490,7 +524,7 @@ have not been assessed on that exact line. Always check `isSteadyStateConverged(
 line. A separate, reproducible 3 km uphill gas/oil/water case now converges with all three phases
 present and each phase mass flux checked against independent local equilibrium flashes; this does
 not replace qualification of the historical export line.
-See [Known limitations](../wiki/two_fluid_model#known-limitations).
+See [Known limitations](../wiki/two_fluid_model.md#known-limitations).
 
 **Always check the steady-state outcome** — `run()` does not throw when the solve fails:
 
@@ -511,7 +545,7 @@ result includes the mandatory final flash, holdup/oil-water resweep, and mass-fl
 final section state; an iteration-, wall-clock-, or pressure-floor-limited profile remains
 explicitly non-converged.
 
-> **Further Reading**: See [TwoFluidPipe Tutorial](../examples/TwoFluidPipe_Tutorial) for comprehensive examples including slug visualization and transient analysis.
+> **Further Reading**: See [TwoFluidPipe Tutorial](../examples/TwoFluidPipe_Tutorial.md) for comprehensive examples including slug visualization and transient analysis.
 
 ---
 
@@ -1388,13 +1422,13 @@ print(f"Total flow: {export.getOutletStream().getFlowRate('kg/hr'):.0f} kg/hr")
 
 ## See Also
 
-- **[Pipeline Documentation](../process/equipment/pipelines)** - Detailed pipeline guide
-- **[Multiphase Transient Model](../wiki/multiphase_transient_model)** - Drift-flux equations and numerics
-- **[Beggs and Brill](../wiki/beggs_and_brill_correlation)** - Correlation details
-- **[Two-Fluid Model](../wiki/two_fluid_model)** - Advanced two-fluid equations
-- **[TwoFluidPipe Tutorial](../examples/TwoFluidPipe_Tutorial)** - Complete tutorial with slug tracking
-- **[Pipeline Network Example](../examples/LoopedPipelineNetworkExample)** - Complex network modeling
-- **[Dynamic Simulation Guide](../simulation/dynamic_simulation_guide)** - Transient simulation concepts
+- **[Pipeline Documentation](../process/equipment/pipelines.md)** - Detailed pipeline guide
+- **[Multiphase Transient Model](../wiki/multiphase_transient_model.md)** - Drift-flux equations and numerics
+- **[Beggs and Brill](../wiki/beggs_and_brill_correlation.md)** - Correlation details
+- **[Two-Fluid Model](../wiki/two_fluid_model.md)** - Advanced two-fluid equations
+- **[TwoFluidPipe Tutorial](../examples/TwoFluidPipe_Tutorial.md)** - Complete tutorial with slug tracking
+- **[Pipeline Network Example](../examples/LoopedPipelineNetworkExample.md)** - Complex network modeling
+- **[Dynamic Simulation Guide](../simulation/dynamic_simulation_guide.md)** - Transient simulation concepts
 - **[JavaDoc API](https://equinor.github.io/neqsim/javadoc/index.html)** - Complete reference
 
 
@@ -1407,7 +1441,7 @@ steady initialization consistent with its transient wall and interphase forces. 
 slug holdup and pressure loss; retain the default configuration when reproducing historical
 correlation-based results. Check convergence, completed physical time, mass conservation,
 outlet backflow and pressure-correction diagnostics. See the
-[model contract and qualification evidence](../process/TWOFLUIDPIPE_MODEL#opt-in-shared-slug-force-balance).
+[model contract and qualification evidence](../process/TWOFLUIDPIPE_MODEL.md#opt-in-shared-slug-force-balance).
 
 
 During enabled transient slug tracking, `TwoFluidPipe` observes terrain-zone liquid volume
@@ -1416,7 +1450,7 @@ from conserved oil/water mass and phase densities using
 No additional option is required. Repeated observations do not add holdup or damp velocity,
 and terrain-marker emission leaves measured inventory unchanged. The legacy `TransientPipe`
 empirical path is preserved. See the
-[observation contract](../process/TWOFLUIDPIPE_MODEL#conservative-terrain-accumulation-observation).
+[observation contract](../process/TWOFLUIDPIPE_MODEL.md#conservative-terrain-accumulation-observation).
 
 For the public 600 s Tengesdal Test 3 comparison, pressure is sampled at the upstream inlet
 (`getPressureProfile()[0]`), not the physical riser base. Preserve that sample and the original

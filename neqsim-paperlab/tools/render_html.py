@@ -7,11 +7,12 @@ tpflash_algorithms_2026 paper.
 Usage:
     python render_html.py <paper_dir>
 """
+
 import sys
 from pathlib import Path
 
 # Re-export main entry point from the generic renderer
-from render_html_generic import render_paper_html as render_html  # noqa: F401
+from render_html_generic import render_paper_html as render_html
 
 
 def main():

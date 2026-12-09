@@ -14,6 +14,7 @@ Usage:
     python devtools/sync_agent_required_skills.py --apply
     python devtools/sync_agent_required_skills.py --check    # CI: exit 1 if stale
 """
+
 from __future__ import annotations
 
 import argparse
@@ -22,7 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import agent_frontmatter as af  # noqa: E402
+import agent_frontmatter as af
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 AGENTS_DIR = REPO_ROOT / ".github" / "agents"
@@ -44,26 +45,36 @@ def planned_updates():
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true")
-    parser.add_argument("--check", action="store_true", help="exit 1 when any agent is stale")
+    parser.add_argument(
+        "--check", action="store_true", help="exit 1 when any agent is stale"
+    )
     args = parser.parse_args(argv)
 
     stale = 0
     for agent_md, text, skills in planned_updates():
         stale += 1
-        print("{}: required_skills -> {}".format(agent_md.name, ", ".join(skills) or "(none)"))
+        print(
+            "{}: required_skills -> {}".format(
+                agent_md.name, ", ".join(skills) or "(none)"
+            )
+        )
         if args.apply:
-            agent_md.write_text(af.set_frontmatter_list(text, "required_skills", skills),
-                                encoding="utf-8")
+            agent_md.write_text(
+                af.set_frontmatter_list(text, "required_skills", skills),
+                encoding="utf-8",
+            )
     if stale == 0:
         print("all agents already carry required_skills frontmatter")
         return 0
     if args.check:
-        print("{} agent(s) stale; run devtools/sync_agent_required_skills.py --apply".format(stale))
+        print(
+            f"{stale} agent(s) stale; run devtools/sync_agent_required_skills.py --apply"
+        )
         return 1
     if not args.apply:
-        print("dry run - re-run with --apply ({} agents)".format(stale))
+        print(f"dry run - re-run with --apply ({stale} agents)")
     else:
-        print("updated {} agents".format(stale))
+        print(f"updated {stale} agents")
     return 0
 
 

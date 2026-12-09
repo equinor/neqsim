@@ -3,11 +3,15 @@ package neqsim.thermodynamicoperations.flashops;
 import static neqsim.thermo.ThermodynamicModelSettings.phaseFractionMinimumLimit;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import neqsim.thermo.phase.PhaseGERG2008Eos;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.EosGeFlashModel;
 import neqsim.thermo.system.HybridEosGeFlashModel;
+import neqsim.thermo.system.ReactiveMegFlash;
+import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.util.gerg.NeqSimGERG2008;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.exception.IsNaNException;
 import neqsim.util.exception.TooManyIterationsException;
@@ -686,6 +690,10 @@ public class TPflash extends Flash {
    */
   @Override
   public void run() {
+    if (ReactiveMegFlash.appliesTo(system)) {
+      ReactiveMegFlash.solve(system, candidate -> new TPflash(candidate, solidCheck).run());
+      return;
+    }
     if (system instanceof neqsim.thermo.system.SystemWaterIF97) {
       if (system.getNumberOfComponents() != 1
           || !"water".equals(system.getPhase(0).getComponent(0).getComponentName())) {
@@ -729,12 +737,50 @@ public class TPflash extends Flash {
       }
       repairInvalidMultiphaseHydrocarbonEndpoint();
       synchronizeEquilibratedAqueousPhaseAmounts();
+      relabelGergDenseSinglePhase();
+      if (system instanceof SystemGERG2008Eos && system.doMultiPhaseCheck() && system.getNumberOfPhases() > 1) {
+        relabelGergMultiphaseRoots();
+      }
       validateTraceWaterAqueousRepair();
       validateCharacterizedFluidPhaseInventories();
     } finally {
       multiphaseEndpointRescueSeed = null;
       if (disableWarmStart) {
         neqsim.thermo.ThermodynamicModelSettings.setUseWarmStartKValues(prevWarmStart);
+      }
+    }
+  }
+
+  /**
+   * Retains the liquid label when a single-phase GERG flash found the dense root through its vapor trial.
+   */
+  private void relabelGergDenseSinglePhase() {
+    if (system.getNumberOfPhases() != 1 || system.isForcePhaseTypes()
+        || !(system.getPhase(0) instanceof PhaseGERG2008Eos)) {
+      return;
+    }
+    PhaseGERG2008Eos phase = (PhaseGERG2008Eos) system.getPhase(0);
+    if (phase.getType() == PhaseType.GAS
+        && new NeqSimGERG2008(phase, phase.getGergModelType()).isSubcriticalDenseGasRoot()) {
+      system.setPhaseType(0, PhaseType.LIQUID);
+      system.init(1, 0);
+    }
+  }
+
+  /** Aligns subcritical GERG fluid labels with their solved density roots after phase discovery. */
+  private void relabelGergMultiphaseRoots() {
+    if (system.isForcePhaseTypes() || !system.allowPhaseShift()) {
+      return;
+    }
+    for (int index = 0; index < system.getNumberOfPhases(); index++) {
+      if (!(system.getPhase(index) instanceof PhaseGERG2008Eos)) {
+        continue;
+      }
+      PhaseGERG2008Eos phase = (PhaseGERG2008Eos) system.getPhase(index);
+      PhaseType confirmed = new NeqSimGERG2008(phase, phase.getGergModelType()).getConfirmedFluidRootType();
+      if (confirmed != phase.getType()) {
+        system.setPhaseType(index, confirmed);
+        system.init(1, index);
       }
     }
   }
@@ -855,15 +901,17 @@ public class TPflash extends Flash {
     }
 
     SystemInterface candidate = system.clone();
+    String directRejection = "not attempted";
+    String coldRejection = "not attempted";
     MULTIPHASE_RESCUE_ACTIVE.set(Boolean.TRUE);
     try {
+      // The removed slot may still contain the incipient composition. TPmultiflash's
+      // stability trials compare against both stored phase compositions, even for a
+      // one-phase feed. Reset both slots so a real new phase is not mistaken for
+      // a duplicate of the inactive slot. Also reset the physical slot mapping.
+      resetNeutralCandidateToFeed(candidate);
       candidate.setNumberOfPhases(1);
       candidate.setBeta(0, 1.0);
-      for (int componentIndex = 0; componentIndex < candidate.getPhase(0).getNumberOfComponents(); componentIndex++) {
-        candidate.getPhase(0).getComponent(componentIndex)
-            .setx(candidate.getPhase(0).getComponent(componentIndex).getz());
-      }
-      candidate.getPhase(0).normalize();
       double homogeneousGibbs = Double.POSITIVE_INFINITY;
       PhaseType homogeneousRoot = null;
       for (PhaseType root : CUBIC_ROOT_PHASE_TYPES) {
@@ -881,15 +929,28 @@ public class TPflash extends Flash {
       // Start with the conserved homogeneous state: no duplicate ordinary flash is needed
       // when the multiphase stability/beta solver already finds the qualified split.
       try {
-        candidate.setPhaseType(0, PhaseType.GAS);
+        if (homogeneousRoot == null) {
+          throw new IllegalStateException("No finite homogeneous Gibbs reference");
+        }
+        candidate.setPhaseType(0, homogeneousRoot);
+        candidate.setPhaseType(1, homogeneousRoot == PhaseType.GAS ? PhaseType.LIQUID : PhaseType.GAS);
         candidate.init(1, 0);
         new TPmultiflash(candidate, false).run();
         candidate.orderByDensity();
         candidate.init(1);
+        // The stability solve may stop just outside the two-phase fugacity gate.
+        // Preserve its active set and use the bounded material-balanced SSI refinement.
+        if (candidate.getNumberOfPhases() == 2 && maximumLogFugacityResidual(candidate.getPhase(0),
+            candidate.getPhase(1)) >= PHASE_ROOT_EQUILIBRIUM_TOLERANCE) {
+          new TPflash(candidate, false).refineInvalidNeutralGasLiquidTwoPhaseEndpointLegacy();
+        }
         if (acceptConservativeHydrocarbonRecovery(candidate, homogeneousGibbs)) {
           return;
         }
+        directRejection = describeHydrocarbonRecoveryCandidate(candidate, homogeneousGibbs);
+        logger.debug("Direct hydrocarbon endpoint rejected: {}", directRejection);
       } catch (Exception ex) {
+        directRejection = "solver exception: " + ex;
         logger.debug("Direct hydrocarbon endpoint stability recovery failed: {}", ex.getMessage());
       }
 
@@ -897,11 +958,18 @@ public class TPflash extends Flash {
       resetNeutralCandidateToFeed(candidate);
       candidate.setMultiPhaseCheck(true);
       candidate.setEnhancedMultiPhaseCheck(false);
-      TPflash recoveryFlash = new TPflash(candidate, false);
-      recoveryFlash.run();
-      candidate.init(1);
-      if (acceptConservativeHydrocarbonRecovery(candidate, homogeneousGibbs)) {
-        return;
+      try {
+        TPflash recoveryFlash = new TPflash(candidate, false);
+        recoveryFlash.run();
+        candidate.init(1);
+        if (acceptConservativeHydrocarbonRecovery(candidate, homogeneousGibbs)) {
+          return;
+        }
+        coldRejection = describeHydrocarbonRecoveryCandidate(candidate, homogeneousGibbs);
+        logger.debug("Cold hydrocarbon endpoint rejected: {}", coldRejection);
+      } catch (Exception ex) {
+        coldRejection = "solver exception: " + ex;
+        throw ex;
       }
 
       if (conservativeHomogeneousRecoveryAllowed && homogeneousRoot != null) {
@@ -921,12 +989,53 @@ public class TPflash extends Flash {
       }
     } catch (Exception ex) {
       throw new IllegalStateException("TPflash could not recover a conservative hydrocarbon endpoint; component "
-          + "balance residual=" + materialResidual, ex);
+          + "balance residual=" + materialResidual + "; direct={" + directRejection + "}; cold={" + coldRejection + "}",
+          ex);
     } finally {
       MULTIPHASE_RESCUE_ACTIVE.set(Boolean.FALSE);
     }
-    throw new IllegalStateException(
-        "TPflash rejected a nonconservative hydrocarbon endpoint; component balance " + "residual=" + materialResidual);
+    throw new IllegalStateException("TPflash rejected a nonconservative hydrocarbon endpoint; component balance "
+        + "residual=" + materialResidual + "; direct={" + directRejection + "}; cold={" + coldRejection + "}");
+  }
+
+  /**
+   * Describes a rejected recovery endpoint without reinitializing it or affecting ordinary successful flashes.
+   *
+   * @param candidate rejected endpoint
+   * @param homogeneousGibbs Gibbs energy of the conserved homogeneous minimum
+   * @return numerical diagnostics for the failed recovery gate
+   */
+  private String describeHydrocarbonRecoveryCandidate(SystemInterface candidate, double homogeneousGibbs) {
+    StringBuilder description = new StringBuilder();
+    int phaseCount = candidate.getNumberOfPhases();
+    description.append("T=").append(candidate.getTemperature()).append(", P=").append(candidate.getPressure())
+        .append(", phases=").append(phaseCount);
+    for (int phase = 0; phase < phaseCount; phase++) {
+      PhaseInterface fluidPhase = candidate.getPhase(phase);
+      description.append(", phase[").append(phase).append("]=").append(fluidPhase.getType()).append(", beta=")
+          .append(candidate.getBeta(phase)).append(", x=[");
+      double compositionSum = 0.0;
+      for (int component = 0; component < fluidPhase.getNumberOfComponents(); component++) {
+        double x = fluidPhase.getComponent(component).getx();
+        compositionSum += x;
+        if (component > 0) {
+          description.append(", ");
+        }
+        description.append(x);
+      }
+      description.append("], sumX=").append(compositionSum);
+    }
+    description.append(", materialResidual=").append(maximumComponentMaterialBalanceResidual(candidate));
+    if (phaseCount == 2) {
+      description.append(", logFugacityResidual=")
+          .append(maximumLogFugacityResidual(candidate.getPhase(0), candidate.getPhase(1)));
+    }
+    description.append(", homogeneousGibbs=").append(homogeneousGibbs).append(", deltaGibbs=")
+        .append(candidate.getGibbsEnergy() - homogeneousGibbs).append(", neutral=")
+        .append(isNeutralFluidCandidate(candidate)).append(", balanced=")
+        .append(isBalancedEquilibriumCandidate(candidate)).append(", distinctMultiphase=")
+        .append(hasAcceptableMultiphaseCandidate(candidate));
+    return description.toString();
   }
 
   /**
@@ -966,9 +1075,14 @@ public class TPflash extends Flash {
    */
   private boolean acceptConservativeHydrocarbonRecovery(SystemInterface candidate, double homogeneousGibbs) {
     double gibbsTolerance = Math.max(1.0e-6, Math.abs(homogeneousGibbs) * 1.0e-8);
+    // The live endpoint is non-conservative, so its Gibbs energy is not a valid
+    // reference. For a recovered split compare with the conserved homogeneous
+    // minimum and require a strict decrease, but do not apply the larger
+    // material-improvement margin used when replacing an already valid state.
+    // Feasibility, equilibrium, distinct-phase and inventory gates remain below.
     boolean acceptableGibbs = Double.isFinite(homogeneousGibbs) && Double.isFinite(candidate.getGibbsEnergy())
         && (candidate.getNumberOfPhases() == 1 ? candidate.getGibbsEnergy() <= homogeneousGibbs + gibbsTolerance
-            : isLowerGibbsMultiphaseCandidate(candidate, homogeneousGibbs));
+            : hasAcceptableMultiphaseCandidate(candidate) && candidate.getGibbsEnergy() < homogeneousGibbs);
     if (!isNeutralFluidCandidate(candidate) || !isBalancedEquilibriumCandidate(candidate)
         || maximumComponentMaterialBalanceResidual(candidate) > COLLAPSED_HYDROCARBON_MATERIAL_BALANCE_TOLERANCE
         || !acceptableGibbs) {
@@ -1353,6 +1467,10 @@ public class TPflash extends Flash {
     // Reduced acceleration interval for faster convergence
     int accelerateInterval = 5;
     int newtonLimit = 12;
+    // The two-phase Newton step treats all components as volatile. For e-CPA hydrate trials
+    // with brine, retain the ionic K-value constraint until the multiphase refinement.
+    boolean ionicHydrateTrial = system.getHydrateCheck() && system.doMultiPhaseCheck()
+        && system instanceof neqsim.thermo.system.SystemElectrolyteCPAstatoil && system.hasIons();
     int timeFromLastGibbsFail = 0;
     int iterationLimit = gammaPhiModel == null ? maxNumberOfIterations
         : Math.max(maxNumberOfIterations, DIRECT_GAMMA_PHI_MAXIMUM_ITERATIONS);
@@ -1383,7 +1501,7 @@ public class TPflash extends Flash {
 
         // A direct gamma-phi model owns its K-value update, damping and vapour reference. The
         // generic cubic-EOS Newton solver does not implement that contract and must not replace it.
-        if (iterations < activeNewtonLimit || gammaPhiModel != null || system.isChemicalSystem()
+        if (iterations < activeNewtonLimit || ionicHydrateTrial || gammaPhiModel != null || system.isChemicalSystem()
             || !system.isImplementedCompositionDeriativesofFugacity()) {
           if (timeFromLastGibbsFail > 6 && (iterations % activeAccelerateInterval) == 0
               && !(system.isChemicalSystem() || system.doSolidPhaseCheck()) && gammaPhiModel == null) {
@@ -5263,7 +5381,7 @@ public class TPflash extends Flash {
     }
     if (system.doMultiPhaseCheck() && system.hasPhaseType(PhaseType.OIL)
         && (system.getNumberOfPhases() == 1 || (system.getNumberOfPhases() == 2 && system.hasPhaseType(PhaseType.GAS)))
-        && system.hasComponent("water") && system.getComponent("water").getz() > 1.0e-6) {
+        && TPmultiflash.hasMaterialWaterInventoryForAqueousRecovery(system)) {
       new TPmultiflash(system, false).rescueMetastableOilMissingAqueous();
     }
   }

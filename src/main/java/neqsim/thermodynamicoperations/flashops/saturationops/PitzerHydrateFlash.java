@@ -113,6 +113,7 @@ public class PitzerHydrateFlash extends ConstantDutyTemperatureFlash {
   @Override
   public void run() {
     refinementEvaluations = 0;
+    diagnostics = null;
     converged = false;
     residual = Double.NaN;
     waterActivity = Double.NaN;
@@ -151,7 +152,11 @@ public class PitzerHydrateFlash extends ConstantDutyTemperatureFlash {
       throw new IllegalStateException("No Pitzer hydrate equilibrium bracket in "
           + (solvePressure ? minimumPressure + "-" + maximumPressure + " bara"
               : Math.max(minimumTemperature, minimumHenryTemperature()) + "-" + maximumTemperature + " K")
-          + "; last log fugacity residual=" + residual);
+          + "; last log fugacity residual=" + residual
+          + (!solvePressure && minimumHenryTemperature() > minimumTemperature
+              ? ". The lower bound is the Henry-reference limit of the dissolved gases; a hydrate temperature below"
+                  + " it cannot be calculated with this model."
+              : ""));
     } finally {
       system.setMultiPhaseCheck(originalMultiPhaseCheck);
       if (!converged) {
@@ -256,8 +261,23 @@ public class PitzerHydrateFlash extends ConstantDutyTemperatureFlash {
    */
   private boolean accept(double value) {
     converged = Math.abs(value) <= RESIDUAL_TOLERANCE;
+    if (converged) {
+      diagnostics = new HydrateEquilibriumDiagnostics(system, true, -Math.expm1(value), Double.NaN);
+    }
     return converged;
   }
+
+  /**
+   * Returns the latest verified boundary for the supported Pitzer liquid-water domain.
+   *
+   * @return immutable result or null if no successful boundary is available
+   */
+  public HydrateEquilibriumDiagnostics getDiagnostics() {
+    return diagnostics;
+  }
+
+  /** Latest verified equilibrium. */
+  private HydrateEquilibriumDiagnostics diagnostics;
 
   /**
    * Flashes fluid phases and updates incipient hydrate fugacities at a trial state.

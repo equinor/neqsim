@@ -1,11 +1,13 @@
 """Reject incomplete or corrupted engineering/performance receipts, also under Python -O."""
+
 import csv
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 import qualify
 
@@ -44,6 +46,24 @@ def corruptions(valid):
 class EnergyReceiptTest(unittest.TestCase):
     """Bind every published static budget and timing sample to independently checked work."""
 
+    def test_budget_rejects_modified_series_source(self):
+        """Do not evaluate an independent series whose pinned source has changed."""
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            energy = root / "gravity-energy"
+            coupling = root / "coupling"
+            energy.mkdir()
+            coupling.mkdir()
+            source = (ROOT.parent / "coupling" / "qualify_holdup.py").read_bytes()
+            (coupling / "qualify_holdup.py").write_bytes(source + b"\n# modified\n")
+            with (
+                patch.object(qualify, "ROOT", energy),
+                self.assertRaisesRegex(
+                    ValueError, "Independent series source identity changed"
+                ),
+            ):
+                qualify.budget_reference()
+
     def evaluate(self, name, rows, evaluator):
         """Write a candidate CSV and exercise the actual evidence reader."""
         with tempfile.TemporaryDirectory() as temporary:
@@ -69,26 +89,38 @@ class EnergyReceiptTest(unittest.TestCase):
                 rows[-1][column] = str(float(rows[-1][column]) + 1.0)
                 bad.append(rows)
             for index, rows in enumerate(bad):
-                with self.subTest(receipt=name, corruption=index):
-                    with self.assertRaises((ValueError, TypeError)):
-                        self.evaluate(name, rows, evaluator)
+                with self.subTest(receipt=name, corruption=index), self.assertRaises(
+                    (ValueError, TypeError)
+                ):
+                    self.evaluate(name, rows, evaluator)
 
     def test_timing_receipt_work_and_checksum(self):
         """Validate work/checksum by a roundoff bound, without a speed acceptance threshold."""
         native = qualify.read_numeric_csv(ROOT / "native.csv", qualify.FIELDS, 162)
-        evaluator = lambda path: qualify.audit_timing(path, native)
+
+        def evaluator(path):
+            return qualify.audit_timing(path, native)
+
         valid = read_rows("timing.csv")
         self.assertEqual(7, len(self.evaluate("timing.csv", valid, evaluator)))
         bad = corruptions(valid)
-        for column, replacement in [(0, "7"), (1, "199999"), (1, "200000.5"),
-                                    (2, "0"), (2, "-1"), (3, "0"), (3, "1")]:
+        for column, replacement in [
+            (0, "7"),
+            (1, "199999"),
+            (1, "200000.5"),
+            (2, "0"),
+            (2, "-1"),
+            (3, "0"),
+            (3, "1"),
+        ]:
             rows = [row[:] for row in valid]
             rows[-1][column] = replacement
             bad.append(rows)
         for index, rows in enumerate(bad):
-            with self.subTest(corruption=index):
-                with self.assertRaises((ValueError, TypeError)):
-                    self.evaluate("timing.csv", rows, evaluator)
+            with self.subTest(corruption=index), self.assertRaises(
+                (ValueError, TypeError)
+            ):
+                self.evaluate("timing.csv", rows, evaluator)
         # Runtime is observational: changing a positive finite timing never alters qualification.
         slow = [row[:] for row in valid]
         slow[1][2] = "1e12"
@@ -98,8 +130,16 @@ class EnergyReceiptTest(unittest.TestCase):
         """Compile real probes and require the CLI to reject each corrupted result artifact."""
         mutations = [
             ("round < 7", "round < 1", "receipt schema: timing.csv"),
-            ('initial + ","', 'Double.NaN + ","', "Nonfinite receipt: two-cell-budget.csv"),
-            ("(initial - redistributed)", "(initial - redistributed + 1)", "reference gate failed"),
+            (
+                'initial + ","',
+                'Double.NaN + ","',
+                "Nonfinite receipt: two-cell-budget.csv",
+            ),
+            (
+                "(initial - redistributed)",
+                "(initial - redistributed + 1)",
+                "reference gate failed",
+            ),
             ('d + "," + gas', '(d + 1) + "," + gas', "Reordered native identity"),
         ]
         probe = (ROOT / "GravityEnergyProbe.java").read_text()
@@ -108,7 +148,9 @@ class EnergyReceiptTest(unittest.TestCase):
         target.mkdir(exist_ok=True)
         for old, new, diagnostic in mutations:
             self.assertEqual(1, probe.count(old))
-            with self.subTest(mutation=old), tempfile.TemporaryDirectory(dir=target) as temporary:
+            with self.subTest(mutation=old), tempfile.TemporaryDirectory(
+                dir=target
+            ) as temporary:
                 folder = Path(temporary)
                 energy = folder / "gravity-energy"
                 coupling = folder / "coupling"
@@ -122,8 +164,17 @@ class EnergyReceiptTest(unittest.TestCase):
                 (energy / "GravityEnergyProbe.java").write_text(probe.replace(old, new))
                 (output / "summary.json").write_text('{"scope":"stale success"}\n')
                 result = subprocess.run(
-                    [sys.executable, *flags, str(energy / "qualify.py"), "--output-dir", str(output)],
-                    capture_output=True, text=True)
+                    [
+                        sys.executable,
+                        *flags,
+                        str(energy / "qualify.py"),
+                        "--output-dir",
+                        str(output),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
                 self.assertNotEqual(0, result.returncode, result.stdout)
                 self.assertIn(diagnostic, result.stderr)
                 self.assertFalse((output / "summary.json").exists())

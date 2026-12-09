@@ -13,7 +13,6 @@ import math
 from pathlib import Path
 from urllib.parse import urlparse
 
-
 CATALOG_SCHEMA_VERSION = 1
 DATA_AVAILABILITY = {"conditions-only", "quantitative"}
 MECHANISM_ROLES = {"software-demonstration", "qualification-candidate"}
@@ -30,11 +29,15 @@ def _require(condition, message):
 
 
 def _positive(value, label):
-    _require(isinstance(value, (int, float)) and value > 0.0, f"{label} must be positive")
+    _require(
+        isinstance(value, (int, float)) and value > 0.0, f"{label} must be positive"
+    )
 
 
 def _nonnegative(value, label):
-    _require(isinstance(value, (int, float)) and value >= 0.0, f"{label} must be nonnegative")
+    _require(
+        isinstance(value, (int, float)) and value >= 0.0, f"{label} must be nonnegative"
+    )
 
 
 def _hex_digest(value, length, label):
@@ -93,7 +96,9 @@ def _validate_scalar_or_range(value, label):
 
 def _validate_conditions(conditions, benchmark_id):
     _require(isinstance(conditions, dict), f"{benchmark_id} conditions are required")
-    _validate_scalar_or_range(conditions.get("pressurePa"), f"{benchmark_id} pressurePa")
+    _validate_scalar_or_range(
+        conditions.get("pressurePa"), f"{benchmark_id} pressurePa"
+    )
     temperature = conditions.get("temperatureK", {})
     _positive(temperature.get("minimum"), f"{benchmark_id} minimum temperature")
     _positive(temperature.get("maximum"), f"{benchmark_id} maximum temperature")
@@ -123,9 +128,14 @@ def _validate_quantitative_benchmark(benchmark, benchmark_id, uncertainty):
     observations = benchmark.get("observations", [])
     data_source = benchmark.get("dataSource")
     _require(observations, f"{benchmark_id} quantitative record needs observations")
-    _require(isinstance(data_source, dict), f"{benchmark_id} quantitative data source is required")
+    _require(
+        isinstance(data_source, dict),
+        f"{benchmark_id} quantitative data source is required",
+    )
     _https_url(data_source.get("url"), f"{benchmark_id} quantitative data URL")
-    _require(data_source.get("licenseSpdxId"), f"{benchmark_id} data license is required")
+    _require(
+        data_source.get("licenseSpdxId"), f"{benchmark_id} data license is required"
+    )
     _require(
         data_source.get("redistributionVerified") is True,
         f"{benchmark_id} data rights are unverified",
@@ -136,14 +146,22 @@ def _validate_quantitative_benchmark(benchmark, benchmark_id, uncertainty):
         _hex_digest(archive_fingerprint, 64, f"{benchmark_id} archive SHA-256")
     _require(data_source.get("attribution"), f"{benchmark_id} attribution is required")
     if data_source.get("modified") is True:
-        _require(data_source.get("modification"), f"{benchmark_id} modification notice is required")
+        _require(
+            data_source.get("modification"),
+            f"{benchmark_id} modification notice is required",
+        )
 
-    _require(uncertainty.get("available") is True, f"{benchmark_id} uncertainty is required")
+    _require(
+        uncertainty.get("available") is True, f"{benchmark_id} uncertainty is required"
+    )
     _require(
         uncertainty.get("sourceType") in UNCERTAINTY_SOURCE_TYPES,
         f"{benchmark_id} uncertainty source type is invalid",
     )
-    _require(benchmark.get("measurementBasis"), f"{benchmark_id} measurement basis is required")
+    _require(
+        benchmark.get("measurementBasis"),
+        f"{benchmark_id} measurement basis is required",
+    )
     units = benchmark.get("quantityUnits", {})
     _require(units, f"{benchmark_id} quantity units are required")
     conditions = benchmark["conditions"]
@@ -178,7 +196,9 @@ def _validate_quantitative_benchmark(benchmark, benchmark_id, uncertainty):
             f"{benchmark_id} observation {index} temperature is outside declared range",
         )
         equivalence_ratio = observation.get("equivalenceRatio")
-        _positive(equivalence_ratio, f"{benchmark_id} observation {index} equivalence ratio")
+        _positive(
+            equivalence_ratio, f"{benchmark_id} observation {index} equivalence ratio"
+        )
         _require(
             equivalence_ratio in equivalence_ratios,
             f"{benchmark_id} observation {index} equivalence ratio is undeclared",
@@ -194,7 +214,10 @@ def _validate_quantitative_benchmark(benchmark, benchmark_id, uncertainty):
         values = observation.get("values", {})
         uncertainties = observation.get("uncertainties", {})
         _require(values, f"{benchmark_id} observation {index} values are required")
-        _require(uncertainties, f"{benchmark_id} observation {index} uncertainties are required")
+        _require(
+            uncertainties,
+            f"{benchmark_id} observation {index} uncertainties are required",
+        )
         _require(
             set(values) == set(uncertainties),
             f"{benchmark_id} observation {index} uncertainty coverage is incomplete",
@@ -243,15 +266,28 @@ def _validate_benchmark(benchmark):
     )
     _validate_source(benchmark.get("primarySource"), benchmark_id)
     _validate_conditions(benchmark.get("conditions"), benchmark_id)
-    _require(benchmark.get("measuredQuantities"), f"{benchmark_id} measured quantities are required")
+    _require(
+        benchmark.get("measuredQuantities"),
+        f"{benchmark_id} measured quantities are required",
+    )
     availability = benchmark.get("dataAvailability")
-    _require(availability in DATA_AVAILABILITY, f"{benchmark_id} dataAvailability is invalid")
+    _require(
+        availability in DATA_AVAILABILITY, f"{benchmark_id} dataAvailability is invalid"
+    )
     uncertainty = benchmark.get("uncertainty", {})
-    _require("reported" in uncertainty, f"{benchmark_id} uncertainty status is required")
+    _require(
+        "reported" in uncertainty, f"{benchmark_id} uncertainty status is required"
+    )
 
     if availability == "conditions-only":
-        _require(not benchmark.get("observations"), f"{benchmark_id} conditions-only record cannot contain observations")
-        _require(not benchmark.get("dataSource"), f"{benchmark_id} conditions-only record cannot contain a data source")
+        _require(
+            not benchmark.get("observations"),
+            f"{benchmark_id} conditions-only record cannot contain observations",
+        )
+        _require(
+            not benchmark.get("dataSource"),
+            f"{benchmark_id} conditions-only record cannot contain a data source",
+        )
         _require(benchmark.get("limitation"), f"{benchmark_id} limitation is required")
         return
     _validate_quantitative_benchmark(benchmark, benchmark_id, uncertainty)
@@ -260,10 +296,15 @@ def _validate_benchmark(benchmark):
 def _validate_mechanism(mechanism):
     mechanism_id = mechanism.get("id", "<missing-id>")
     _require(mechanism.get("id"), "mechanism id is required")
-    _require(mechanism.get("role") in MECHANISM_ROLES, f"{mechanism_id} role is invalid")
+    _require(
+        mechanism.get("role") in MECHANISM_ROLES, f"{mechanism_id} role is invalid"
+    )
     _require(mechanism.get("sourceUrl"), f"{mechanism_id} source URL is required")
     license_record = mechanism.get("license", {})
-    _require("redistributionVerified" in license_record, f"{mechanism_id} license status is required")
+    _require(
+        "redistributionVerified" in license_record,
+        f"{mechanism_id} license status is required",
+    )
     fingerprint = mechanism.get("expectedSha256")
     if fingerprint is not None:
         _hex_digest(fingerprint, 64, f"{mechanism_id} expected SHA-256")
@@ -279,21 +320,34 @@ def _validate_mechanism(mechanism):
     if mechanism.get("role") == "qualification-candidate":
         _https_url(mechanism["sourceUrl"], f"{mechanism_id} qualification source")
         _require(fingerprint, f"{mechanism_id} qualification fingerprint is required")
-        _require(license_record.get("redistributionVerified") is True, f"{mechanism_id} qualification redistribution rights are unverified")
-        _require(license_record.get("spdxId"), f"{mechanism_id} qualification SPDX license is required")
+        _require(
+            license_record.get("redistributionVerified") is True,
+            f"{mechanism_id} qualification redistribution rights are unverified",
+        )
+        _require(
+            license_record.get("spdxId"),
+            f"{mechanism_id} qualification SPDX license is required",
+        )
 
 
 def validate_catalog(catalog):
     """Validate catalog structure and return it unchanged on success."""
-    _require(catalog.get("schemaVersion") == CATALOG_SCHEMA_VERSION, "unsupported catalog schema")
+    _require(
+        catalog.get("schemaVersion") == CATALOG_SCHEMA_VERSION,
+        "unsupported catalog schema",
+    )
     benchmarks = catalog.get("benchmarks", [])
     mechanisms = catalog.get("mechanisms", [])
     _require(benchmarks, "at least one benchmark is required")
     _require(mechanisms, "at least one mechanism is required")
     benchmark_ids = [item.get("id") for item in benchmarks]
     mechanism_ids = [item.get("id") for item in mechanisms]
-    _require(len(set(benchmark_ids)) == len(benchmark_ids), "benchmark ids must be unique")
-    _require(len(set(mechanism_ids)) == len(mechanism_ids), "mechanism ids must be unique")
+    _require(
+        len(set(benchmark_ids)) == len(benchmark_ids), "benchmark ids must be unique"
+    )
+    _require(
+        len(set(mechanism_ids)) == len(mechanism_ids), "mechanism ids must be unique"
+    )
     for benchmark in benchmarks:
         _validate_benchmark(benchmark)
     for mechanism in mechanisms:
@@ -315,17 +369,29 @@ def verify_mechanism(mechanism, path, for_qualification=False):
     actual = mechanism_sha256(path)
     _require(actual == expected, f"{mechanism_id} mechanism fingerprint mismatch")
     if for_qualification:
-        _require(mechanism["role"] == "qualification-candidate", f"{mechanism_id} is only a software demonstration")
+        _require(
+            mechanism["role"] == "qualification-candidate",
+            f"{mechanism_id} is only a software demonstration",
+        )
         license_record = mechanism["license"]
-        _require(license_record.get("redistributionVerified") is True, f"{mechanism_id} redistribution rights are unverified")
-        _require(license_record.get("spdxId"), f"{mechanism_id} SPDX license is required")
+        _require(
+            license_record.get("redistributionVerified") is True,
+            f"{mechanism_id} redistribution rights are unverified",
+        )
+        _require(
+            license_record.get("spdxId"), f"{mechanism_id} SPDX license is required"
+        )
     return actual
 
 
 def qualification_readiness(catalog):
     """Return explicit input-evidence gaps; do not claim heater qualification."""
     validate_catalog(catalog)
-    quantitative = [benchmark["id"] for benchmark in catalog["benchmarks"] if benchmark["dataAvailability"] == "quantitative"]
+    quantitative = [
+        benchmark["id"]
+        for benchmark in catalog["benchmarks"]
+        if benchmark["dataAvailability"] == "quantitative"
+    ]
     mechanisms = [
         mechanism["id"]
         for mechanism in catalog["mechanisms"]

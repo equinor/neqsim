@@ -68,6 +68,18 @@ public class SystemCSPsrkEos extends SystemSrkEos {
 
   /** {@inheritDoc} */
   @Override
+  public void initAnalytic(int type) {
+    if (type == 0 && getMaxNumberOfPhases() == 1) {
+      // Only the configured phase has a composition from which to map a methane reference.
+      setNumberOfPhases(1);
+      initAnalytic(0, 0);
+      return;
+    }
+    super.initAnalytic(type);
+  }
+
+  /** {@inheritDoc} */
+  @Override
   public SystemCSPsrkEos clone() {
     SystemCSPsrkEos clonedSystem = null;
     try {

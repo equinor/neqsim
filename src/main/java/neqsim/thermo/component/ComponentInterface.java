@@ -1276,6 +1276,27 @@ public interface ComponentInterface extends ThermodynamicConstantsInterface, Clo
   public boolean hasAntoineVaporPressureCorrelation();
 
   /**
+   * Identify the equation selected by the component's current data. External implementations may supply their own
+   * equation without using a database record.
+   *
+   * @return correlation form, independently of whether it applies to a particular state
+   */
+  default AntoineForm getAntoineForm() {
+    return AntoineForm.COMPONENT_DEFINED;
+  }
+
+  /**
+   * Evaluate liquid-vapor pressure with an explicit domain, missing-data or numerical-failure status. The existing
+   * scalar accessor continues to follow its legacy dispatch and NaN contract.
+   *
+   * @param temperature temperature in kelvin
+   * @return the pressure in bara when available, with status and equation metadata
+   */
+  default SaturationPressureResult getSaturationPressureResult(double temperature) {
+    return SaturationPressureResult.evaluate(this, temperature);
+  }
+
+  /**
    * Evaluate the liquid-vapor pressure correlation in bar absolute.
    *
    * <p>

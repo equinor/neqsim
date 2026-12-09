@@ -28,9 +28,13 @@ import java.util.List;
  * @version 1.0
  */
 public final class ScenarioReservoirState extends AbstractReservoirState {
+  /** Serialization version. */
   private static final long serialVersionUID = 1000L;
+  /** Cumulative quantity used to distinguish scenarios. */
   private final CumulativeQuantity secondaryQuantity;
+  /** Reservoir simulator scenarios available for blending. */
   private final List<ReservoirStateProxy> scenarios = new ArrayList<ReservoirStateProxy>();
+  /** Relative tolerance outside the scenario envelope. */
   private double validityTolerance = 0.02;
 
   /**

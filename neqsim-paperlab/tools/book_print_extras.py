@@ -14,6 +14,7 @@ Recognised keys in ``profile.print_specs``:
                                # semantics, which our preamble already
                                # ensures.
 """
+
 from __future__ import annotations
 
 
@@ -32,14 +33,11 @@ def build_print_extras_typst(profile) -> str:
 
     if bleed_mm > 0:
         parts.append(f"// Add {bleed_mm:g} mm bleed on every edge")
-        parts.append(
-            f"#set page(bleed: {bleed_mm:g}mm)"
-        )
+        parts.append(f"#set page(bleed: {bleed_mm:g}mm)")
 
     if crop_marks:
         # Draw corner crop marks at the trim edges using Typst's place primitives.
-        parts.append(
-            r"""
+        parts.append(r"""
 // Crop / registration marks (corner, 5 mm long, 0.25 pt)
 #set page(background: context {
   let mlen = 5mm
@@ -53,15 +51,12 @@ def build_print_extras_typst(profile) -> str:
   place(bottom + right, dx: 0pt, dy: 0pt, line(length: -mlen, stroke: mw))
   place(bottom + right, dx: 0pt, dy: 0pt, line(angle: -90deg, length: mlen, stroke: mw))
 })
-"""
-        )
+""")
 
     if pdf_ua:
         # Typst 0.14 emits structure tags automatically; this just records
         # the intent in the document metadata so downstream validators
         # (veraPDF / pdfua-preflight) can confirm.
-        parts.append(
-            r'#set document(keywords: ("PDF/UA-1", "accessible", "tagged"))'
-        )
+        parts.append(r'#set document(keywords: ("PDF/UA-1", "accessible", "tagged"))')
 
     return "\n".join(parts) + "\n"

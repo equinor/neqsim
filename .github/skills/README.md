@@ -3,8 +3,10 @@
 Skills are reusable knowledge packages that agents load automatically when relevant.
 Each skill folder contains a `SKILL.md` file with verified patterns, rules, and domain knowledge.
 
+In descriptive paths, `<user-home>` means the current user's home directory.
+
 This folder is the **core NeqSim workspace discovery layer**. Core NeqSim skills live here directly.
-Installed community/private skills are canonical under `~/.neqsim/skills/` and should not be
+Installed community/private skills are canonical under `<user-home>/.neqsim/skills/` and should not be
 committed here. For VS Code, `neqsim skill export <name> --target vscode` defaults to the user's private
 prompts skills folder; use `--vscode-scope workspace` only when a maintainer intentionally wants a
 generated workspace copy. PaperLab keeps its full canonical library under `neqsim-paperlab/skills/`;
@@ -69,8 +71,8 @@ valid YAML front-matter and that every entry in `skill-index.json` points to
 a skill that exists.
 
 For tool-neutral coding agents, use `neqsim skill export <name> --target generic`
-and point the tool at `~/.neqsim/export/generic/manifest.json` or the generated
-`~/.neqsim/export/generic/skills/` folders.
+and point the tool at `<user-home>/.neqsim/export/generic/manifest.json` or the generated
+`<user-home>/.neqsim/export/generic/skills/` folders.
 
 ---
 
@@ -82,6 +84,7 @@ and point the tool at `~/.neqsim/export/generic/manifest.json` or the generated
 | `neqsim-api-patterns`                              | Core NeqSim API patterns — EOS selection, fluid creation, flash, property access, equipment setup                                             | All agents                                  |
 | `neqsim-capability-map`                            | Structured inventory of NeqSim capabilities by engineering discipline, gap identification                                                     | capability.scout, solve.task                |
 | `neqsim-ccs-hydrogen`                              | CO2 capture/transport/storage and hydrogen systems — phase behavior, impurity management, injection wells                                     | ccs.hydrogen                                |
+| `neqsim-sand-management`                           | DNV-RP-O501 sand erosion models, tolerable sand rate, erosion probe and acoustic sand detector quantification, sand transport screening       | sand-management, flow.assurance, solve.task |
 | `neqsim-choke-valve-practice`                      | Choke Cv/orifice/Cd conversion, operating-range, clean-up, sand and collapse-capacity screening, bean-up, Cv condition monitoring             | choke-valve, process.model, solve.task      |
 | `neqsim-controllability-operability`               | Operability — operating envelope mapping, turndown, control-valve sizing (ISA-75), startup/shutdown sequencing, recycle stability             | control.system, process.model, solve.task   |
 | `neqsim-distillation-design`                       | Distillation column design — solver selection, feed tray rules, convergence, internals sizing                                                 | process.model, solve.task                   |
@@ -106,7 +109,9 @@ and point the tool at `~/.neqsim/export/generic/manifest.json` or the generated
 | `neqsim-plant-layout-study`                        | Physical plant-layout workflow — onshore/offshore basis, process import, checked alternatives and report                                      | plant-layout-study                          |
 | `neqsim-plant-layout-geometry`                     | Explicit equipment/envelope geometry, orthogonal placement, 3D clash and access-reservation screening                                         | plant-layout-study, plant-layout-review     |
 | `neqsim-plant-layout-delivery`                     | Plot/deck drawings, coordinate/check schedules, optional CAD exchange and source-traceable report verification                                | plant-layout-study, plant-layout-review     |
+| `neqsim-process-scale` | Mineral scale through a solved flowsheet, hotspot screening and deposit troubleshooting | process-scale |
 | `neqsim-pfd-layout-review`                         | Mandatory deterministic layout gate for every PFD/BFD/P&ID sketch/flow diagram (`neqsim pfd-check`, `PfdDiagram` builder), visual sign-off     | pfd-layout-review, process-study-report, flow-assurance-study-report, surf-design-study, utilities-design-report |
+| `neqsim-drawio-pfd`                                | Editable black-and-white draw.io PFD from a ProcessSystem/ProcessModel (`DrawioPfdExporter`): ISO 10628-style symbols for all unit operations, phase bands, multi-sheet split with off-page connectors, stream tables, title block | drawio-pfd |
 | `professional-process-overview`                    | One-sheet A3 process flow diagram (colour + mono, ISO 5457/7200/10628-2 conventions, embedded fonts) and 16:9 slide from a NeqSim model (`neqsim process-overview`), detail sheets, structured graph, validation | process-study-report, solve.task, pfd-layout-review |
 | `neqsim-pid-process-operations`                    | P&ID-to-NeqSim operations — symbol interpretation, process graph extraction, tagreader mapping, valve-action steady/dynamic studies           | technical.reader, extract.process, plant.data, process.model, control.system, solve.task |
 | `neqsim-model-calibration-and-data-reconciliation` | Digital twin calibration and data reconciliation — bounded parameter tuning, steady-state windowing, residual diagnostics, validation metrics | plant.data, solve.task                      |
@@ -249,7 +254,7 @@ neqsim skill private-init
 neqsim agent private-init
 ```
 
-Then edit `%USERPROFILE%\.neqsim\private-skills.yaml` and add the private skill
+Then edit `<user-home>/.neqsim/private-skills.yaml` and add the private skill
 repository under the generated `repositories:` section:
 
 | Field | Value |
@@ -262,7 +267,7 @@ repository under the generated `repositories:` section:
 | `tags` | `[enterprise, private]` |
 | `name_prefix` | Optional, for example `enterprise-`, to avoid public/private name clashes |
 
-Edit `%USERPROFILE%\.neqsim\private-agents.yaml` the same way for private agent
+Edit `<user-home>/.neqsim/private-agents.yaml` the same way for private agent
 repositories:
 
 | Field | Value |
@@ -297,7 +302,7 @@ neqsim agent validate <agent-name>
 ```
 
 Installed private skills are copied to
-`%USERPROFILE%\.neqsim\skills\<skill-name>\SKILL.md`. VS Code Copilot does not
+`<user-home>/.neqsim/skills/<skill-name>/SKILL.md`. VS Code Copilot does not
 automatically discover that canonical folder, so export a generated copy to the
 VS Code user prompts skills folder when you want VS Code to discover it:
 
@@ -306,7 +311,7 @@ neqsim skill export <skill-name> --target vscode
 neqsim skill doctor
 ```
 
-Private agents install to `%USERPROFILE%\.neqsim\agents\<agent-name>\`. Export
+Private agents install to `<user-home>/.neqsim/agents/<agent-name>/`. Export
 them to the VS Code user prompts folder or the generic manifest layout for the AI
 tool you use:
 

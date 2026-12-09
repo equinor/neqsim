@@ -61,11 +61,13 @@ class NetworkHydraulicFidelityTest {
     LoopedPipeNetwork network = network(false);
     NetworkPipe edge = network.getPipe("riser");
     assertEquals(PipeModelType.DARCY_WEISBACH, network.getEffectiveHydraulicModelType("riser"));
+    assertFalse(edge.isTwoFluidEquilibriumMassTransferEnabled());
     network.setPipeModelType(PipeModelType.BEGGS_BRILL);
     assertEquals(PipeModelType.BEGGS_BRILL, network.getEffectiveHydraulicModelType("riser"));
     edge.setHydraulicModelType(PipeModelType.TWO_FLUID);
     edge.setAmbientTemperature(280.0);
     edge.setOverallHeatTransferCoeff(8.0);
+    edge.setTwoFluidEquilibriumMassTransferEnabled(true);
     network.setPipeModelType(PipeModelType.DARCY_WEISBACH);
     LoopedPipeNetwork restored = LoopedPipeNetwork.fromJson(network.toJson());
     assertEquals(PipeModelType.TWO_FLUID, restored.getEffectiveHydraulicModelType("riser"));
@@ -75,6 +77,7 @@ class NetworkHydraulicFidelityTest {
     assertEquals(4, restored.getPipe("riser").getMultiphaseSegments());
     assertEquals(280.0, restored.getPipe("riser").getAmbientTemperature());
     assertEquals(8.0, restored.getPipe("riser").getOverallHeatTransferCoeff());
+    assertTrue(restored.getPipe("riser").isTwoFluidEquilibriumMassTransferEnabled());
     assertEquals(LoopedPipeNetwork.NetworkElementType.PIPE, edge.getElementType());
     edge.setHydraulicModelType(null);
     assertEquals(PipeModelType.DARCY_WEISBACH, network.getEffectiveHydraulicModelType("riser"));

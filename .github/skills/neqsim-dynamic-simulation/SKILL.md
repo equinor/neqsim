@@ -1,12 +1,18 @@
 ---
 name: neqsim-dynamic-simulation
 description: "Dynamic simulation guidance for NeqSim. USE WHEN: running transient simulations, modeling startup/shutdown, tuning PID controllers, analyzing pressure/level dynamics, performing blowdown/depressurization, or setting up measurement devices and control loops. Covers runTransient, DynamicProcessHelper, controller tuning, and dynamic equipment configuration."
-last_verified: "2026-11-25"
+last_verified: "2026-11-30"
 ---
 
 # Dynamic Simulation Guidance
 
 Guide for transient/dynamic process simulation in NeqSim.
+
+For a synthetic producing field with parallel gas trains, oil export, anti-surge, process control and
+shutdown, use `WellToExportDynamics(wellCount, trainCount)` and advance the assembled plant with
+`runTransient(dt)`. Use the live area and train accessors for disturbances and observations.
+The [qualification case](../../../docs/simulation/dynamic_simulation_guide.md#well-to-export-control-and-shutdown)
+covers 12 wells and two packages with quasi-steady gathering and fixed disposal pressure.
 
 For the canonical synthetic wellhead-choke, two-fluid riser and three-phase
 inlet-separator control replay, call `runPipeline` with analysis
@@ -16,7 +22,27 @@ live separator-pressure feedback is not yet qualified by the `#5036` evidence.
 For an explicitly selected unsplit `TwoFluidPipe` route, the accepted mass report exposes
 `getRejectedAttempts()` and `getModelEvaluations()`. A non-negative value is available for unsplit
 execution; -1 means the selected transient route does not publish that diagnostic. Do not infer
-nonlinear quality only from elapsed time or an enforced flux sign. The sustained Tengesdal gate uses
+nonlinear quality only from elapsed time or an enforced flux sign. For tracked-force
+rejections, compare the logged actual attempted step, residual row, termination reason and
+accepted step range before altering the nonlinear operator. These records are written at
+`DEBUG` on the `neqsim.process.equipment.pipeline.twophasepipe.numerics.TwoFluidUnsplitIntegrator`
+logger; enable that one logger (the restart qualification workflow does) instead of raising
+the root level. Compare accepted step ranges even for zero-rejection runs. Positive trace
+velocities on detached probes follow the trial momentum with existing bounds; endpoint
+recovery remains uncapped. For tracked subcell proportional mixture wall laws, preserve the
+native mixture velocity in the coupled wall source; a zero individual phase velocity is not
+zero mixture wall force. Sustained qualification remains required. The Euclidean residual
+merit fallback was rejected on 30 November 2026: the 180 s and 600 s matrices still failed,
+with unchanged final gas inventories. These repairs do not waive zero rejections or the 15%
+gas-inventory gate. A 30 November 2026 replay of the 16-cell cases (180 s) found the endpoint
+liquid-filled with no tracked slug left, and riser gas mass equal to the admitted gas flow
+divided by the 100 m/s legacy trial gas-velocity guard; stored riser slip was 1.9 times larger
+with the halved step. That inventory is set by the split friction owner and the guard, so do
+not expect another Newton globalization candidate to close the gate. Keeping friction in the
+Newton residual removes the step dependence on the pressure-interpolated route without tracking
+(0.4% for a halved step and 10.9% for the refined mesh at 180 s, 30 November 2026). The same
+ownership on the tracked fixture stalls or ends on different riser regimes; the model guide
+tabulates the variants. The sustained Tengesdal gate uses
 complete cycles from the final 300 s and runs `16 cells / 0.1 s`, `16 / 0.05 s` and `24 / 0.05 s`.
 All current realizations reach 600 s but publish zero complete pressure and liquid-production cycles;
 the 24-cell case also records two rejected attempts. Experimental amplitude, inlet-pressure period,
@@ -25,9 +51,10 @@ phase lock and amplitude/period refinement are unresolved. The route now accepts
 advances the tracker only after the nonlinear and conservation gates accept the substep. Rejected
 attempts leave marker age and position unchanged. Accepted tracked cells may now opt into the
 reconstructed body/film friction source; ordinary friction remains owned by untracked cells, and
-the accepted ledger records the passive momentum impulse. The 0.1 s 16/24-cell startup matrix checks
-rollback, mass closure and time-step refinement. Tracking-enabled five-second publication and
-settled-cycle gates remain open, so this does not promote the experimental gate.
+the accepted ledger records the passive momentum impulse. The default 0.1 s 16/24-cell startup matrix
+checks rollback, mass closure and time-step refinement. Run the opt-in tracking-enabled five-second
+16/0.1, 16/0.05 and 24/0.05 matrix as the next hosted numerical gate before any 180/600 s or
+settled-cycle claim. Completion and an enforced sign alone do not promote the experimental gate.
 
 ## Extend the existing unit operation
 
@@ -640,6 +667,74 @@ before selecting a steady or transient configuration. It is the canonical
 distinction between implemented, numerically verified, experimentally qualified,
 failed, and unsupported behavior.
 
+A phase that has relaxed to less than one molecule in a cell is merged, with its momentum, into the
+dominant phase after each accepted conservative-energy substep, so a revaporised liquid ends at
+exactly zero instead of decaying to a subnormal mass that stops the run about 740 relaxation times
+later. Expect `getFinalMassKg(Phase.OIL) == 0.0` and `SINGLE_PHASE_GAS` once the liquid is gone; do
+not add a holdup floor or shorten the run to avoid the old "Endpoint primitive values must be
+finite" stop. In annular flow a film thinner than the wall roughness no longer shields the wall
+(gas wall shear on the exposed fraction `1 - delta / roughness`, full dry-wall shear below 1e-10 m).
+The conservative-energy transient no longer depends on the internal step beyond a first-order time
+error (corrected 2026-11-30: friction at the end-of-step velocity, momentum interpolation carried from
+step to step). Measured on a 500 km, 10-cell rich-gas blowdown at CFL 0.3, 0.15, 0.075 and 0.0375: liquid
+in the line changed 6.8, 3.0 and 1.4 % per halving before and less than 0.01 % after. Results made before
+that date (the 707 km case: 5 to 12 % per halving) must be rerun, not rescaled. A repeat at half the CFL
+number is still the check to report for a new line, and it is still required for the other transient
+routes, which were not changed; the reporting interval passed to `runTransient` is not the step that
+matters.
+Check the gas velocity profile after a fast refill: values near 200 m/s in trace-liquid cells mean
+the friction limits are missing from the build.
+
+For non-equilibrium condensation and evaporation without a user-supplied rate, set
+`pipe.setFilmInterphaseTransfer(new FilmInterphaseTransfer())` after
+`prepareConservativeEnergyTransientFromSteadyState()`. Each wet cell is solved with the
+Krishna-Standart film model of `neqsim.fluidmechanics` at its own holdup and phase speeds; the
+default law starts every component at its Maxwell-Stefan film flux and approaches local equilibrium
+exponentially, so it is stable on pipeline steps. Three routes are kept apart: a phase that is
+unstable on its own splits in its bulk (gas below its dew point sheds fog, oil above its bubble
+point flashes; `setBulkPhaseSplit`, 30 s split time), two stable phases exchange through the film,
+and phases that are miscible at first contact mix with the radial turbulent mixing time
+(`CellMode.MISCIBLE`, `setMiscibleMixingTime`). So a blowdown condenses close to equilibrium, while
+evaporation during repressurisation is interface-limited: expect liquid to outlast the equilibrium
+prediction in a refill. Do not switch the bulk split off except to show its effect. Run every case twice through the same
+closure, with `setEquilibriumMode(true)` (relaxation to local equilibrium, no film solve) and without,
+and report the difference as the non-equilibrium effect. The liquid can be oil, an aqueous phase
+(water and glycol carry-over; use CPA with `setMultiPhaseCheck(true)`), or both: each liquid gets its
+own film with the gas, they share the interface by volume, and `getAqueousModes()`,
+`getAqueousCharacteristicTimesSeconds()` and `getLiquidLiquidRatesKgPerMetreSecond()` report the
+aqueous side. A small aqueous phase beside condensate exchanges slowly; glycol absorbs water through
+the interface without fog. For glycol carried from a TEG contactor into a dense-phase export line,
+build the inlet fluid from the contactor equilibrium plus the entrained liquid (pattern in
+`TwoFluidPipeTegCarryOverTest`): at 200 bara and 50 C it is one phase, the liquid that drops out along
+the line is 94 to 98 wt% TEG, and in steady flow equilibrium mode gave the same inventory as
+non-equilibrium mode at a third of the run time (707 km line, 2026-11-29). Hydrates and ice are not modelled. Read
+`docs/process/non-equilibrium-two-phase-pipe-flow.md` first. Interfacial area is the largest
+uncertainty: run the case twice, with `setDropletField(false)` (default, film interface only) and
+`setDropletField(true)` (entrained droplets, close to equilibrium wherever the gas moves), and
+report both as bounds. A liquid layer is by default spread up the wall by the gas
+(`InterfaceWidthModel.GAS_DRIVEN_SPREADING`, the Grolman-Fortuin wetted-wall term, extrapolated from
+15-51 mm pipes at ambient pressure) and liquid landing above the layer is a draining wall film
+(`setDrainingWallFilm`, `setRetainedWallFilmThickness`); `getWettedWallFractions()` and
+`getWallFilmKgPerMetre()` report them. For a lower bound of the layer interface use
+`setInterfaceWidthModel(InterfaceWidthModel.FLAT_INTERFACE)` with `setDrainingWallFilm(false)`. On
+a 707 km, 1 m rich-gas line (blowdown, 12 h hold, restart; 2026-11-29) the two together changed
+the liquid at the end of the hold from 1,716 to 1,696 t at CFL 0.15 and from 1,778 to 1,806 t at
+CFL 0.075 (equilibrium 1,324 and 1,440 t): less than the time-step scatter of the solver, so do not
+expect them to close the gap to equilibrium. Call `setUpdateInterval(300.0)` on long lines (a film solve costs 10–100 ms per cell)
+and read `getLastFilmInterphaseTransferResult()`: `getSlowestTimeConstantsSeconds()`,
+`getCharacteristicTimesSeconds()`, `getModes()`, `getFogRatesKgPerMetreSecond()`,
+`getFlashingRatesKgPerMetreSecond()`, `getMiscibleMixingTimesSeconds()`, `getCounterEquilibrium()`,
+`getFilmFailureCount()`. Liquid in a `MISCIBLE` cell is a rich dense layer, not a second phase:
+report it apart from immiscible liquid. Do not select
+`TransferLaw.FILM_FLUX` on pipeline time steps: it is explicit and turned whole cells into oil at
+the onset of condensation in a 50 km test. `TWO_RESISTANCE_RELAXATION` overstates the rates of butane
+to heptane by a factor of 2 to 8 against the film flux. Report the interface assumptions with the result (`setWallCondensation`, regime-specific
+film nodes via `setRegimeSpecificFilm`, interfacial-friction analogy with natural convection on
+the gas side, 30 s fallback where no film exists) and run `setInterfaceAreaFactor` as a
+sensitivity. The fallback, not a film rate, removes the last liquid once the local pressure passes
+the phase envelope, so quote that liquid-free time as a lower estimate. It requires dry gas/oil of hydrocarbons and
+inert gases and excludes `HydrocarbonPoolTransfer` and `NonEquilibriumFilmTransfer`.
+
 When `TwoFluidPipe.setIncludeMassTransfer(true)` is enabled, flash-driven transfer is phase
 resolved. In conservative-energy Euler mode on a dry gas/oil grid, use conserved component
 inventory differences from the local flashed targets, rather than assigning all new oil its final
@@ -995,6 +1090,10 @@ Minimum result keys: `max_pressure_bara`, `max_level_m`, `min_temperature_C`,
 `peak_flare_flow_kg_s`, `time_to_alarm_s`, and `time_to_new_steady_state_s`.
 
 ## Depressurization / Blowdown
+
+For long gas or gas-condensate export lines (hours to days, retrograde condensation, restart delivery
+policy) use `CompositionalLinePackPipe.runTransient(dt, id)` with `DewPointGuardedOutletController`; see
+`neqsim-flow-assurance` section 4 and [the docs](../../../docs/process/compositional-linepack-pipe.md).
 
 ```java
 // For vessel depressurization, use the safety/depressuring agent

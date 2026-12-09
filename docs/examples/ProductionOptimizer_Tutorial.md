@@ -115,13 +115,14 @@ if not (PROJECT_ROOT / "target/classes/neqsim/thermo/system/SystemSrkEos.class")
 
 os.environ["NEQSIM_PROJECT_ROOT"] = str(PROJECT_ROOT)
 sys.path.insert(0, str(PROJECT_ROOT / "devtools"))
-from neqsim_dev_setup import neqsim_init, neqsim_classes
+from neqsim_dev_setup import neqsim_classes, neqsim_init
+
 ns = neqsim_classes(neqsim_init(project_root=PROJECT_ROOT,
                               recompile=False, verbose=False))
 NEQSIM_MODE = "workspace target/classes"
-from neqsim import jneqsim
-import numpy as np
 import matplotlib.pyplot as plt
+import numpy as np
+from neqsim import jneqsim
 
 FIGURES_DIR = Path("figures")
 FIGURES_DIR.mkdir(exist_ok=True)
@@ -133,8 +134,8 @@ def save_figure(filename):
 print(f"NeqSim source: {NEQSIM_MODE}")
 
 
-from jpype import JImplements, JOverride, JArray, JDouble
 import jpype
+from jpype import JImplements, JOverride
 
 # Import Java classes
 ProductionOptimizer = jneqsim.process.util.optimizer.ProductionOptimizer
@@ -1141,7 +1142,7 @@ print("-" * 60)
 for i in range(results.size()):
     scenario_result = results.get(i)
     scenario_result_value = scenario_result.getResult()
-    print(f"{str(scenario_result.getName()):<20} {scenario_result_value.getOptimalRate():<25.0f} {scenario_result_value.isFeasible()}")
+    print(f"{scenario_result.getName()!s:<20} {scenario_result_value.getOptimalRate():<25.0f} {scenario_result_value.isFeasible()}")
 assert all(r.getResult().isFeasible() for r in results)
 plt.figure(figsize=(8, 4))
 plt.bar([str(r.getName()) for r in results], [r.getResult().getOptimalRate() for r in results])

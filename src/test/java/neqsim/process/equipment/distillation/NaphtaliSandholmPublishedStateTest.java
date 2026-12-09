@@ -223,6 +223,27 @@ class NaphtaliSandholmPublishedStateTest extends neqsim.NeqSimTest {
   }
 
   @Test
+  void specifiedInteriorHeatAppearsInPublishedEnergyBalance() {
+    DistillationColumn column = createColumn(DistillationColumn.SolverType.NAPHTALI_SANDHOLM, 1, 1);
+    double heatW = 10000.0;
+    column.getTray(1).setHeatInput(heatW);
+    column.run();
+
+    StreamInterface feed = column.getFeedStreams(1).get(0);
+    double inlet = enthalpy(feed) + enthalpy(column.getTray(0).getGasOutStream())
+        + enthalpy(column.getTray(2).getLiquidOutStream());
+    double outlet = enthalpy(column.getTray(1).getGasOutStream()) + enthalpy(column.getTray(1).getLiquidOutStream());
+    assertEquals(heatW, outlet - inlet, ENERGY_TOLERANCE_W, column.getConvergenceDiagnostics());
+    assertEquals(enthalpy(feed) + heatW + column.getReboiler().getDuty() + column.getCondenser().getDuty(),
+        enthalpy(column.getGasOutStream()) + enthalpy(column.getLiquidOutStream()), ENERGY_TOLERANCE_W);
+    assertTrue(column.solved(), column.getConvergenceDiagnostics());
+    assertEquals(DistillationColumn.SolverType.NAPHTALI_SANDHOLM, column.getLastSolverTypeUsed());
+    assertEquals(DistillationColumn.SolveStatus.RIGOROUS_CONVERGED, column.getLastSolveStatus());
+    assertTrue(column.getEnergyBalanceError() < 1.0e-7, column.getConvergenceDiagnostics());
+    assertTrue(column.getLastMeshEnergyResidualNorm() < 1.0e-7, column.getConvergenceDiagnostics());
+  }
+
+  @Test
   void coldSolvePublishesBalancedDutiesAndInlets() {
     DistillationColumn column = createColumn(DistillationColumn.SolverType.NAPHTALI_SANDHOLM);
     column.run();

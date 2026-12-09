@@ -222,6 +222,7 @@ print("Exported to separator_model.m")
 
 # Load and display JSON
 import json
+
 with open("separator_model.json") as f:
     model_data = json.load(f)
     
@@ -234,7 +235,11 @@ print(json.dumps(model_data, indent=2))
 For highly nonlinear processes, use full NeqSim simulation for prediction.
 
 ```python
-from neqsim.process.mpc import NonlinearPredictor, ManipulatedVariable, ControlledVariable
+from neqsim.process.mpc import (
+    ControlledVariable,
+    ManipulatedVariable,
+    NonlinearPredictor,
+)
 
 # Create nonlinear predictor
 predictor = NonlinearPredictor(process, 60.0, 20)  # 60s sample, 20 steps
@@ -264,7 +269,6 @@ plt.show()
 
 ```python
 # Compare linear vs nonlinear predictions
-from neqsim.process.mpc import ProcessLinearizer, LinearizationResult
 
 # Get linear prediction (from state-space model)
 x = np.array([cv.readValue()])  # Current state
@@ -301,7 +305,6 @@ print(f"Mean Squared Error: {mse:.6f}")
 Export models and configurations for integration with industrial MPC platforms.
 
 ```python
-from neqsim.process.mpc import IndustrialMPCExporter, ControllerDataExchange
 
 # Create industrial exporter
 exporter = mpc.createIndustrialExporter()
@@ -322,6 +325,7 @@ print("Exported comprehensive configuration")
 
 # Display the step response file
 import pandas as pd
+
 df = pd.read_csv("step_responses.csv")
 print("\nStep Response Coefficients (first 10 rows):")
 print(df.head(10))
@@ -392,7 +396,6 @@ print(json.dumps(config, indent=2))
 For complex nonlinear systems like wells or reactors.
 
 ```python
-from neqsim.process.mpc import SubrModlExporter, StateVariable
 
 # Create MPC with state variables for a hypothetical well model
 # (Using our separator as a stand-in for demonstration)

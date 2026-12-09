@@ -1,8 +1,7 @@
 """Executable documentation contract for S8 batch-reconciliation checkpoints."""
 
-from pathlib import Path
 import unittest
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = (
@@ -35,7 +34,9 @@ TEST = (
 )
 
 
-class S8StreamApplicationBatchReconciliationCheckpointDocumentationTest(unittest.TestCase):
+class S8StreamApplicationBatchReconciliationCheckpointDocumentationTest(
+    unittest.TestCase
+):
     @classmethod
     def setUpClass(cls):
         cls.guide = " ".join(GUIDE.read_text(encoding="utf-8").split())

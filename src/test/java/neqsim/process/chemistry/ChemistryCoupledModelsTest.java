@@ -53,6 +53,7 @@ class ChemistryCoupledModelsTest {
         .setToleranceM(1e-3);
     solver.solve();
 
+    assertTrue(acc.isEvaluated(), "the supplied accumulator must hold the results of the solve");
     assertTrue(solver.getIterationsTaken() >= 1);
     // diameter history must be monotonically non-increasing
     for (int i = 1; i < solver.getDiameterHistoryM().size(); i++) {

@@ -15,11 +15,16 @@ import java.util.Map;
  * @version 1.0
  */
 public class ActionVector implements Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1000L;
 
+  /** Action values keyed by name in definition order. */
   private final Map<String, Double> values;
+  /** Lower bounds keyed by action name. */
   private final Map<String, Double> lowerBounds;
+  /** Upper bounds keyed by action name. */
   private final Map<String, Double> upperBounds;
+  /** Units keyed by action name. */
   private final Map<String, String> units;
 
   /**

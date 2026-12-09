@@ -33,7 +33,7 @@ neqsim-mcp-server/                         # Separate Maven project (Java 21+)
 ├── pom.xml                                 # Quarkus 3.33.1 + MCP Server 1.12.0
 ├── tests/protocol/test_mcp_server.py                      # Comprehensive integration test suite
 └── src/main/java/neqsim/mcp/server/
-  ├── NeqSimTools.java                    # 63 @Tool MCP tools
+  ├── NeqSimTools.java                    # 71 @Tool MCP tools
     ├── NeqSimResources.java                # 7 @Resource + 6 @ResourceTemplate
     └── NeqSimPrompts.java                  # 9 @Prompt guided workflows
 
@@ -49,6 +49,16 @@ runner layer in neqsim core. This means:
 - **Stability** — Runners, schemas, examples, capability descriptors, and response contracts are covered by focused JUnit tests in the neqsim project
 - **Portability** — Runners can be reused with any MCP framework, REST API, or CLI
 - **Separation** — The server can be extracted to a standalone repository
+
+### Build and release version contract
+
+The MCP server remains a separate Maven project and executable artifact, but its
+NeqSim core dependency must match the root `pom.xml` revision. The MCP POM's
+`revision` is a development fallback and must stay aligned with that revision;
+CI builds the core first and passes its resolved version to the MCP package.
+The packaged-artifact contract test checks both the POM fallback and the core
+version embedded in the built runner JAR's Maven metadata. The MCP server's own
+artifact version remains independent.
 
 ---
 
@@ -76,7 +86,7 @@ From the **parent neqsim directory**:
 .\mvnw.cmd install -DskipTests "-Dmaven.javadoc.skip=true"
 ```
 
-This installs `com.equinor.neqsim:neqsim:3.12.0` to your local `~/.m2/repository`.
+This installs `com.equinor.neqsim:neqsim:3.12.0` to Maven's local repository.
 
 ### Step 2: Build the MCP Server
 
@@ -138,7 +148,7 @@ legacy HTTP/SSE endpoint at `http://localhost:8080/mcp/sse` for older clients.
 
 Edit the config file:
 - **Windows:** `%APPDATA%\Claude\claude_desktop_config.json`
-- **macOS:** `~/Library/Application Support/Claude/claude_desktop_config.json`
+- **macOS:** `$HOME/Library/Application Support/Claude/claude_desktop_config.json`
 
 ```json
 {
@@ -181,22 +191,19 @@ governance tier in the server README; this guide highlights the common entry poi
 discovery surface most agents use first. Use `getCapabilities`, `getExample`, and
 `getSchema` to discover the full tool set.
 
-**Structured arguments.** Parameters documented as JSON (`components`, `processJson`,
-`inputJson`, `pvtJson` and the other `...Json` arguments) accept either a JSON object or array,
-or the same value encoded as a JSON string. Send the object directly; the server re-encodes it
-before the tool runs, so both forms give identical results. The advertised input schema types
-these parameters as `["object", "array", "string"]`, so schema-validating clients accept every
-form.
+**Structured arguments.** Send a JSON object for a composition or process definition.
+Send arrays of objects for `runBatch.cases` and `runProcessLoop.trials`, and an array of
+address strings for `runProcessLoop.readbacks`. Each argument also accepts its original
+JSON-encoded string. Existing model handles and supported file paths still use strings.
+The `tools/list` input schema gives the accepted forms for each parameter.
 
-**Client hints.** The `initialize` response carries server `instructions` that state the
-discovery, validation and run workflow once, so the model does not have to infer it from 71
-tool descriptions. Every tool also declares MCP annotations: a `title`, `openWorldHint: false`,
-and `readOnlyHint: true` for calculation and discovery tools, so clients can run them without a
-confirmation prompt. Tools that change server state (`manageModel`, `manageSession`,
-`manageState`, `manageSecurity`, `manageIndustrialProfile`, `manageValidationProfile`,
-`composeMultiServerWorkflow`, `runPlugin`, `streamSimulation`, `saveSimulationState`) are not
-read-only. The `manage*` tools and `composeMultiServerWorkflow` are marked
-`destructiveHint: true` because some of their actions replace, delete or revoke entries.
+**Client hints.** The `initialize` response describes the discovery, validation and
+calculation workflow. Each tool publishes a title and behavior hints. For example,
+`runFlash` is read-only, `manageModel` can replace a saved model, and
+`streamSimulation` can cancel a running job. `runPlugin` delegates to installed code.
+`runProcess` and `validateInput` can read a process definition from a file.
+Clients choose how to use these hints. Deployment profiles and server-side access
+checks still apply to each call.
 
 ### 1. `runFlash` — Thermodynamic Flash Calculation
 

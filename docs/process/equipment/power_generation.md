@@ -207,6 +207,30 @@ System.out.println("Power output: " + turbine.getPower("MW") + " MW");
 
 The `HRSG` (Heat Recovery Steam Generator) class models counter-current heat exchange between hot gas turbine exhaust and a water/steam loop. It calculates the heat transferred and the steam production rate for given steam conditions.
 
+### Pinch-point model (single pressure level)
+
+Steam, saturated-liquid and feedwater enthalpies are taken from IAPWS-IF97
+(`neqsim.thermo.util.steam.Iapws_if97`). The flue-gas side uses the inlet stream's
+equation of state. Steam production is limited by the evaporator pinch:
+
+1. Hot section (superheater + evaporator): the gas can only be cooled to
+   $T_{sat}(p_{steam}) + \Delta T_{pinch}$, so
+   $Q_{hot} = \varepsilon \, [H_{gas}(T_{in}) - H_{gas}(T_{sat} + \Delta T_{pinch})]$ and
+   $\dot m_s = Q_{hot} / (h_{steam} - h_{f,sat})$.
+2. Economiser: $Q_{eco} = \dot m_s (h_{f,sat} - h_{fw})$. The gas outlet temperature
+   follows from a PH flash.
+3. If the gas would leave below $T_{fw} + \Delta T_{approach}$, the total duty is limited to
+   cooling the gas to that temperature, and $\dot m_s = Q / (h_{steam} - h_{fw})$
+   (`getPinchLimited()` is then `false`).
+4. A steam temperature setpoint above $T_{gas,in} - \Delta T_{approach}$ is capped, with a warning.
+   No steam is produced when $T_{gas,in} \le T_{sat} + \Delta T_{pinch}$.
+   Supercritical steam pressures have no evaporator, so only the stack limit applies.
+
+> **Behaviour change:** before this model the gas was cooled straight to
+> feedwater temperature plus approach and steam enthalpies came from rough correlations.
+> That overstated recovered heat and steam flow. For 90 kg/s of 505 °C exhaust producing 25 bara,
+> 400 °C steam from 50 °C feedwater with a 12 K pinch, the steam flow drops from 11.8 kg/s to 10.1 kg/s (duty 37.0 MW to 30.6 MW, stack 134 °C to 200 °C).
+
 ### Class Hierarchy
 
 ```
@@ -234,6 +258,7 @@ HRSG hrsg = new HRSG("HRSG-1", gasTurbineExhaust);
 | `steamTemperature` | `setSteamTemperature(t)` / `setSteamTemperature(t, "C")` | 400 C | K |
 | `feedWaterTemperature` | `setFeedWaterTemperature(t)` / `setFeedWaterTemperature(t, "C")` | 60 C | K |
 | `approachTemperature` | `setApproachTemperature(dT)` | 15.0 | K |
+| `pinchTemperature` | `setPinchTemperature(dT)` | 10.0 | K |
 | `effectiveness` | `setEffectiveness(e)` | 0.85 | 0-1 |
 
 ### Results
@@ -243,6 +268,9 @@ HRSG hrsg = new HRSG("HRSG-1", gasTurbineExhaust);
 | `getHeatTransferred()` / `getHeatTransferred("MW")` | Heat to steam | W / MW |
 | `getSteamFlowRate()` / `getSteamFlowRate("kg/hr")` | Steam production | kg/s / kg/hr |
 | `getGasOutletTemperature()` | Gas stack temperature | K |
+| `getSteamSaturationTemperature()` | IF97 saturation temperature at steam pressure | K |
+| `getPinchLimited()` | `true` when the evaporator pinch limits steam production | - |
+| `getEffectiveSteamTemperature()` | Steam temperature used after capping | K |
 
 ### Example Usage
 
@@ -250,12 +278,18 @@ HRSG hrsg = new HRSG("HRSG-1", gasTurbineExhaust);
 HRSG hrsg = new HRSG("HRSG-1", turbine.getOutletStream());
 hrsg.setSteamPressure(40.0);
 hrsg.setSteamTemperature(400.0, "C");
+hrsg.setFeedWaterTemperature(50.0, "C");
 hrsg.setApproachTemperature(15.0);
+hrsg.setPinchTemperature(10.0);
 hrsg.run();
 
-System.out.println("Heat recovered: " + hrsg.getHeatTransferred("MW") + " MW");
-System.out.println("Steam production: " + hrsg.getSteamFlowRate("kg/hr") + " kg/hr");
+double heatMW = hrsg.getHeatTransferred("MW");
+double steamKgHr = hrsg.getSteamFlowRate("kg/hr");
+double tSatK = hrsg.getSteamSaturationTemperature();
+boolean pinchLimited = hrsg.getPinchLimited();
 ```
+
+The pinch, energy-balance and no-steam cases are verified in `HRSGTest`.
 
 ---
 
@@ -1025,3 +1059,40 @@ print(gt.getSizingReport())
 - [Sustainability](../sustainability/) - Emissions tracking
 - [Gas Turbine 20-Year Right-Sizing and Retrofit Notebook](https://nbviewer.org/github/equinor/neqsim/blob/master/examples/notebooks/gas_turbine_rightsizing_20yr.ipynb) - End-to-end late-life study using `GasTurbineUnit`, `TurbineDispatchOptimizer`, `LateLifeRetrofitStudy`, and reservoir-driven demand
 - [Gas Turbine & Compressor Driver Coupling Notebook](https://nbviewer.org/github/equinor/neqsim/blob/master/examples/notebooks/gas_turbine_compressor_driver.ipynb) - Focused intro to `GasTurbine`, `GasTurbineUnit`, and `GasTurbineDriver` with ambient derating
+
+## Preliminary power-equipment sizing
+
+`getMechanicalDesign().calcDesign()` calculates the following equipment sizes. Call
+`setMaxDesignPower(kW)` on the same design object to specify a target. Without a
+target, a positive operating duty or installed rating supplies the basis. For
+solar, turbine, wind farm and battery models, `setDesign()` also applies the
+calculated area, unit count or storage capacity to the process unit. The unit
+keeps the design basis across calls. Functional dimensions and their units are
+in `getMechanicalDesign().toJson()`.
+
+| Equipment | Inputs | Result and applicability |
+| --- | --- | --- |
+| SolarPanel | Design irradiance in W/m² and DC conversion efficiency | Active area = DC power / (irradiance × efficiency). At 800 W/m² and 20%, 80 kW needs 500 m². Array spacing and access need a site layout. |
+| WindTurbine | Wind speed in m/s, air density in kg/m³ and power coefficient | Swept area = power / (½ × density × wind speed³ × coefficient), rotor diameter = √(4 × area / π). The model checks the ideal rotor limit on the coefficient. Blade, tower and foundation loads need a separate structural design. |
+| WindFarm | Target installed capacity and rated power per turbine | Minimum whole turbine count, rounded up. This nameplate criterion precedes wake, availability and wind-resource calculations. |
+| BatteryStorage | Delivered discharge power, discharge efficiency, duration and usable state-of-charge window | Required installed energy in Wh = bus power in W × hours / (discharge efficiency × usable fraction). A 500 W load for 2 h at 80% discharge efficiency and a 50% usable window needs 2,500 Wh. Set the window and duration with `setDischargeService(hours, fraction)`. Charging duty, degradation and reserve require separate case assumptions. |
+| FuelCell and CO2Electrolyzer | Loaded cell voltage in V and current density from a matched vendor operating point in A/m² | Total active electrode area in m² = stack DC power / (cell voltage × current density). Call `setElectrodeCurrentDensity` on the design. For a fuel cell also supply `setFuelCellVoltage`. The CO₂ unit uses the cell voltage on the process equipment. |
+| GasTurbine | Rated shaft power, otherwise operating power or fuel flow | The normal mechanical design method returns gas turbine package dimensions and weight. Its retained turbine-specific view is available through `getTurbineMechanicalDesign()`; a fuel stream is required to include waste heat recovery. |
+| GasTurbineUnit with vendor specification | Required shaft power in W, site ambient temperature in K and standby count | `selectInstalledUnitCount` counts identical machines based on available shaft power at site temperature and pressure, with degradation, installation pressure losses and exhaust temperature limits. Check minimum stable operating load separately for actual duty and dispatch. |
+| EnergyConverter and its generator, inverter, transformer, gearbox and prime-mover subclasses | Peak useful power in W, output design factor, offered input real-power ratings in W | `selectInputPowerRatingW` finds the smallest qualifying rating using the unit’s inverse efficiency model and idle loss. For a transformer’s apparent-power rating, use `sizeForLoad(peakSecondaryW, powerFactor, primaryVoltageV)`. That method returns the existing transformer component design with standard kVA selection, losses, preliminary mass and cost. |
+| ElectricMotor | Design shaft power in kW or attached drive nameplate, otherwise calculated operating shaft power | The unit's mechanical design returns the established motor calculation, including envelope, motor dry mass and foundation load. Installation parameters are available through `getMotorDesign()`. |
+| SubseaPowerCable | Candidate conductor sections in mm², design current margin and permitted voltage drop in percent | `selectConductorArea` evaluates the installed cable type and selects the smallest passing section. Selection leaves operating model and calculation results intact. The route, seabed thermal resistance, AC charging and independent vendor cable rating need project verification. |
+
+For the hydrogen fuel cell, the solved DC power equals electrical efficiency
+times the LHV input of the hydrogen actually consumed. Oxygen supply limits
+that reaction to two moles of hydrogen per mole of oxygen. The hydrogen LHV
+is 241.826 kJ/mol at 298.15 K on the water-vapour basis.
+[NIST Chemistry WebBook, gas-phase water thermochemistry](https://webbook.nist.gov/cgi/cbook.cgi?ID=C7732185&Mask=1).
+
+The active-area and storage-capacity methods require vendor package dimensions,
+mass and price for an installed equipment estimate. `OffshoreEnergySystem`
+dispatches the physical component units as a system. Its installed design and
+cost scope belongs with the component equipment.
+
+The wind calculation uses the wind-power relationship described in the
+[US Department of Energy Small Wind Guidebook](https://www.energy.gov/cmei/systems/windexchange/small-wind-guidebook).

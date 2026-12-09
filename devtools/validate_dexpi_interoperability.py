@@ -7,12 +7,11 @@ import argparse
 import csv
 import hashlib
 import json
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
-
+from pathlib import Path
 
 DEXPI_VIEWER_REPOSITORY = "https://github.com/ToniaPedersen/DEXPIViewer"
 DEXPI_VIEWER_COMMIT = "18a17b1e38ba15a1a6ba49dd8265ddcff7c766ad"
@@ -44,7 +43,9 @@ def parse_dexpi_viewer_csv(path: Path) -> list[dict]:
         }
         missing = sorted(required.difference(reader.fieldnames or []))
         if missing:
-            raise ValueError(f"DEXPIViewer CSV is missing columns: {', '.join(missing)}")
+            raise ValueError(
+                f"DEXPIViewer CSV is missing columns: {', '.join(missing)}"
+            )
         for row in reader:
             finding = {
                 "objectId": row["Object ID"],
@@ -86,7 +87,9 @@ def _checkout_head(repository: Path) -> str:
     except OSError as exc:
         raise ValueError("git is required to verify the DEXPIViewer checkout") from exc
     if result.returncode != 0:
-        raise ValueError("DEXPIViewer directory must be a Git checkout with a readable HEAD")
+        raise ValueError(
+            "DEXPIViewer directory must be a Git checkout with a readable HEAD"
+        )
     return result.stdout.strip().lower()
 
 
@@ -131,9 +134,8 @@ def run_dexpi_viewer(native: Path, repository: Path, expected_commit: str) -> di
             raise ValueError("DEXPIViewer did not produce its documented CSV report")
         findings = parse_dexpi_viewer_csv(csv_path)
         counts = {
-            severity.lower() + "s": sum(
-                1 for finding in findings if finding["severity"] == severity
-            )
+            severity.lower()
+            + "s": sum(1 for finding in findings if finding["severity"] == severity)
             for severity in ("Error", "Warning", "Info")
         }
         if completed.returncode == 0 and counts["errors"] != 0:
@@ -241,12 +243,25 @@ def validate_package(
 
     if commercial_result is not None:
         evidence = json.loads(commercial_result.read_text(encoding="utf-8"))
-        required = {"tool", "version", "importStatus", "roundTripStatus", "evidenceReference"}
+        required = {
+            "tool",
+            "version",
+            "importStatus",
+            "roundTripStatus",
+            "evidenceReference",
+        }
         missing = sorted(required.difference(evidence))
         if missing:
-            raise ValueError(f"Commercial CAE evidence is missing: {', '.join(missing)}")
-        if evidence["importStatus"] != "PASSED" or evidence["roundTripStatus"] != "PASSED":
-            raise ValueError("Commercial CAE import and round-trip statuses must both be PASSED")
+            raise ValueError(
+                f"Commercial CAE evidence is missing: {', '.join(missing)}"
+            )
+        if (
+            evidence["importStatus"] != "PASSED"
+            or evidence["roundTripStatus"] != "PASSED"
+        ):
+            raise ValueError(
+                "Commercial CAE import and round-trip statuses must both be PASSED"
+            )
         report["commercialCae"] = evidence
     return report
 
@@ -267,7 +282,9 @@ def main() -> int:
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     try:
-        if (args.require_dexpi_viewer or args.require_dexpi_viewer_clean) and not args.dexpi_viewer:
+        if (
+            args.require_dexpi_viewer or args.require_dexpi_viewer_clean
+        ) and not args.dexpi_viewer:
             raise ValueError("DEXPIViewer is required; provide --dexpi-viewer")
         if args.require_dexpi_viewer_baseline and not args.dexpi_viewer_baseline:
             raise ValueError(
@@ -287,13 +304,20 @@ def main() -> int:
         if args.require_dexpi_viewer_clean:
             counts = viewer.get("issueCounts", {})
             if counts.get("errors") != 0 or counts.get("warnings") != 0:
-                raise ValueError("DEXPIViewer clean validation requires zero errors and warnings")
+                raise ValueError(
+                    "DEXPIViewer clean validation requires zero errors and warnings"
+                )
         if args.require_dexpi_viewer_baseline:
             if viewer.get("baseline", {}).get("status") != "MATCHED":
-                raise ValueError("DEXPIViewer findings changed from the reviewed baseline")
+                raise ValueError(
+                    "DEXPIViewer findings changed from the reviewed baseline"
+                )
         if args.require_pydexpi and report["pyDexpi"]["status"] != "IMPORT_PASSED":
             raise ValueError("pyDEXPI is required but is not installed")
-        if args.require_commercial_cae and report["commercialCae"].get("status") != "PASSED":
+        if (
+            args.require_commercial_cae
+            and report["commercialCae"].get("status") != "PASSED"
+        ):
             if report["commercialCae"].get("roundTripStatus") != "PASSED":
                 raise ValueError("Passing commercial CAE evidence is required")
         rendered = json.dumps(report, indent=2) + "\n"

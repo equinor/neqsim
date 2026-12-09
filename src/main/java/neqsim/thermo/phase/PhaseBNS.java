@@ -12,16 +12,26 @@ import neqsim.thermo.mixingrule.MixingRuleTypeInterface;
  * @version 1.0
  */
 public class PhaseBNS extends PhasePrEos {
+  /** Serialization version UID. */
   private static final long serialVersionUID = 1L;
+  /** Component index used for the hydrocarbon pseudocomponent. */
   private static final int HYDROCARBON_INDEX = 4;
+  /** Component index used for helium, when present. */
   private static final int HELIUM_INDEX = 5;
 
+  /** Critical temperatures for BNS components. */
   private final double[] tcs;
+  /** Critical pressures for BNS components. */
   private final double[] pcs;
+  /** Molar masses for BNS components. */
   private final double[] mws;
+  /** Acentric factors for BNS components. */
   private final double[] acfs;
+  /** Peng-Robinson attraction coefficients for BNS components. */
   private final double[] omegaA;
+  /** Peng-Robinson covolume coefficients for BNS components. */
   private final double[] omegaB;
+  /** Volume-translation coefficients for BNS components. */
   private final double[] vshift;
 
   /**

@@ -26,6 +26,10 @@ public class RK4Integrator implements IntegratorStrategy {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000L;
 
+  /** Creates a classical fourth-order Runge-Kutta integrator. */
+  public RK4Integrator() {
+  }
+
   /** {@inheritDoc} */
   @Override
   public String getName() {

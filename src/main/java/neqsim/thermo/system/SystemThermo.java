@@ -118,14 +118,18 @@ public abstract class SystemThermo implements SystemInterface {
   static Logger logger = LogManager.getLogger(SystemThermo.class);
 
   // Class variables
+  /** Capacity of the internal phase arrays. */
   private static final int MAX_PHASES = 6;
 
   protected int a;
+  /** Whether phase shifts are permitted. */
   protected boolean allowPhaseShift = true;
+  /** Selected attractive-term model number. */
   protected int attractiveTermNumber = 0;
 
   /** Fraction of moles_in_phase / moles_in_system. Cached. */
   protected double[] beta = new double[MAX_PHASES];
+  /** CAPE-OPEN 1.0 property names. */
   protected String[] CapeOpenProperties10 = {"molecularWeight", "speedOfSound", "jouleThomsonCoefficient", "energy",
       "energy.Dtemperature", "gibbsFreeEnergy", "helmholtzFreeEnergy", "fugacityCoefficient", "logFugacityCoefficient",
       "logFugacityCoefficient.Dtemperature", "logFugacityCoefficient.Dpressure", "logFugacityCoefficient.Dmoles",
@@ -134,6 +138,7 @@ public abstract class SystemThermo implements SystemInterface {
       "density.Dpressure", "density.Dmoles", "volume", "volume.Dpressure", "volume.Dtemperature",
       "molecularWeight.Dtemperature", "molecularWeight.Dpressure", "molecularWeight.Dmoles", "compressibilityFactor"};
   // protected ArrayList<String> resultArray1 = new ArrayList<String>();
+  /** CAPE-OPEN 1.1 property names. */
   protected String[] CapeOpenProperties11 = {"molecularWeight", "speedOfSound", "jouleThomsonCoefficient",
       "internalEnergy", "internalEnergy.Dtemperature", "gibbsEnergy", "helmholtzEnergy", "fugacityCoefficient",
       "logFugacityCoefficient", "logFugacityCoefficient.Dtemperature", "logFugacityCoefficient.Dpressure",
@@ -143,11 +148,17 @@ public abstract class SystemThermo implements SystemInterface {
       "volume.Dtemperature", "molecularWeight.Dtemperature", "molecularWeight.Dpressure", "molecularWeight.Dmoles",
       "compressibilityFactor"};
 
+  /** Characterization of petroleum fractions. */
   public neqsim.thermo.characterization.Characterise characterization = null;
+  /** Whether phase stability should be checked. */
   protected boolean checkStability = true;
+  /** Operations for chemical reactions in this system. */
   protected ChemicalReactionOperations chemicalReactionOperations = null;
+  /** Whether chemical reactions are enabled. */
   protected boolean chemicalSystem = false;
+  /** Whether reaction state needs rebuilding after a component change. */
   private boolean chemicalReactionStateStale = false;
+  /** Names of components in the system. */
   private ArrayList<String> componentNames = new ArrayList<String>();
 
   // TODO: componentNameTag is not working yet, a kind of alias-postfix for
@@ -155,6 +166,7 @@ public abstract class SystemThermo implements SystemInterface {
   // system that will be passed on to other systems. used to find originator of
   // specific components
   // or
+  /** Reserved component name tag; currently not functional. */
   public String componentNameTag = "";
 
   /** Critical pressure in bara. */
@@ -162,36 +174,53 @@ public abstract class SystemThermo implements SystemInterface {
   /** Critical temperature in Kelvin. */
   protected double criticalTemperature = 0;
   // Object metadata
+  /** Descriptive fluid information. */
   protected String fluidInfo = "No Information Available";
 
+  /** Fluid name. */
   protected String fluidName = "DefaultName";
+  /** Whether phase types are forced. */
   private boolean forcePhaseTypes = false;
+  /** Whether hydrate formation is checked. */
   protected boolean hydrateCheck = false;
 
+  /** Whether composition derivatives of fugacity are implemented. */
   private boolean implementedCompositionDeriativesofFugacity = true;
+  /** Whether pressure derivatives of fugacity are implemented. */
   private boolean implementedPressureDeriativesofFugacity = true;
 
+  /** Whether temperature derivatives of fugacity are implemented. */
   private boolean implementedTemperatureDeriativesofFugacity = true;
+  /** Interphase property calculations. */
   protected InterphasePropertiesInterface interfaceProp = null;
 
   // Initialization
+  /** Whether the system has been initialized. */
   boolean isInitialized = false;
 
   /** Maximum allowed number of phases. */
   public int maxNumberOfPhases = 2;
 
+  /** Selected mixing-rule type. */
   private MixingRuleTypeInterface mixingRuleType;
+  /** Name of the thermodynamic model. */
   protected String modelName = "Default";
 
+  /** Whether additional fluid phases are checked. */
   protected boolean multiPhaseCheck = false;
+  /** Whether the enhanced multiphase check is enabled. */
   protected boolean enhancedMultiPhaseCheck = false;
+  /** Whether wax phases are checked. */
   private boolean multiphaseWaxCheck = false;
+  /** Name of the wax characterization model. */
   private String waxModelTypeName = "Pedersen";
 
   // todo: replace numberOfComponents with length of componentNames.
+  /** Number of components in the system. */
   protected int numberOfComponents = 0;
   /** Number of phases in use/existing. */
   protected int numberOfPhases = 2;
+  /** Whether numerical derivatives are requested. */
   protected boolean numericDerivatives = false;
 
   /**
@@ -205,16 +234,24 @@ public abstract class SystemThermo implements SystemInterface {
    */
   protected int[] phaseIndex;
   // PhaseType of phases belonging to system.
+  /** Phase types associated with the system. */
   protected PhaseType[] phaseType = new PhaseType[MAX_PHASES];
 
+  /** Tabulated calculation results. */
   protected String[][] resultTable = null;
+  /** Whether solid phase formation is checked. */
   protected boolean solidPhaseCheck = false;
+  /** Standard associated with this system. */
   protected neqsim.standards.StandardInterface standard = null;
+  /** Total amount of substance in mol. */
   private double totalNumberOfMoles = 0;
   /** Opt-in formation-enthalpy reference, preserved by cloning and Java serialization. */
   private boolean useIdealGasEnthalpyOfFormation;
+  /** Whether temperature and volume are used as independent variables. */
   private boolean useTVasIndependentVariables = false;
+  /** Wax characterization associated with this system. */
   protected neqsim.thermo.characterization.WaxCharacterise waxCharacterisation = null;
+  /** Oil assay characterization associated with this system. */
   protected transient OilAssayCharacterisation oilAssayCharacterisation = null;
 
   /**
@@ -375,7 +412,7 @@ public abstract class SystemThermo implements SystemInterface {
         String msg = "is negative input for component: " + componentName;
         throw new RuntimeException(new neqsim.util.exception.InvalidInputException(this, "addComponent", "moles", msg));
       }
-      validateNewFormationEnthalpyComponent(componentName);
+      validateNewDatabaseComponent(componentName);
       // System.out.println("adding " + componentName);
       componentNames.add(componentName);
       for (int i = 0; i < getMaxNumberOfPhases(); i++) {
@@ -462,7 +499,7 @@ public abstract class SystemThermo implements SystemInterface {
       throw new RuntimeException(new neqsim.util.exception.InvalidInputException(this, "addComponent", "moles", msg));
     }
 
-    validateNewFormationEnthalpyComponent(componentName);
+    validateNewDatabaseComponent(componentName);
     componentNames.add(componentName);
     double k = 1.0;
     setTotalNumberOfMolesRaw(getTotalNumberOfMoles() + moles);
@@ -2790,11 +2827,11 @@ public abstract class SystemThermo implements SystemInterface {
   }
 
   /**
-   * Preflight new database components before mutating a system using formation enthalpy.
+   * Validates a new database component before adding its name or amount to the system.
    *
    * @param name canonical component name
    */
-  private void validateNewFormationEnthalpyComponent(String name) {
+  protected void validateNewDatabaseComponent(String name) {
     if (useIdealGasEnthalpyOfFormation) {
       new neqsim.thermo.component.ComponentSrk(name, 0.0, 0.0, 0).getHID(298.15, true);
     }
@@ -4785,9 +4822,19 @@ public abstract class SystemThermo implements SystemInterface {
 
     newSystem.init(0);
     newSystem.setNumberOfPhases(1);
-    newSystem.setPhaseType(0, sourcePhase.getType());
+    ((SystemThermo) newSystem).configureExtractedSinglePhase(getPhaseIndex(phaseNumber), sourcePhase.getType());
     newSystem.init(3);
     return newSystem;
+  }
+
+  /**
+   * Configures the active phase of an extracted system before its properties are initialized.
+   *
+   * @param sourceSlot creation-order slot of the phase in the original system
+   * @param sourceType phase type in the original system
+   */
+  protected void configureExtractedSinglePhase(int sourceSlot, PhaseType sourceType) {
+    setPhaseType(0, sourceType);
   }
 
   /** {@inheritDoc} */
@@ -6460,6 +6507,13 @@ public abstract class SystemThermo implements SystemInterface {
     setForceSinglePhase(PhaseType.byName(phasetype));
   }
 
+  /**
+   * Resolve a component name or alias to its index in the system.
+   *
+   * @param componentName component name or alias
+   * @return component number
+   * @throws RuntimeException if the component is not present
+   */
   private int getComponentIndex(String componentName) {
     componentName = ComponentInterface.getComponentNameFromAlias(componentName);
     if (!getPhase(0).hasComponent(componentName)) {

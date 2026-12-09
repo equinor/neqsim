@@ -13,13 +13,15 @@ records the source or stage as ``not_installed``.
 """
 
 from dataclasses import asdict, dataclass, field
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any
 
 KINDS = ("adapters", "stages", "notifiers")
 SOURCE_STATUSES = ("ok", "partial", "stale", "failed", "not_installed")
 STAGE_STATUSES = ("ok", "warn", "fail", "skipped", "not_installed")
 
-_REGISTRY = {kind: {} for kind in KINDS}  # type: Dict[str, Dict[str, Callable[..., Any]]]
+_REGISTRY = {
+    kind: {} for kind in KINDS
+}  # type: Dict[str, Dict[str, Callable[..., Any]]]
 
 
 @dataclass
@@ -28,16 +30,16 @@ class SourceResult:
 
     status: str
     rows: int = 0
-    watermark: Optional[str] = None
-    gaps: List[str] = field(default_factory=list)
+    watermark: str | None = None
+    gaps: list[str] = field(default_factory=list)
     interaction_required: bool = False
     message: str = ""
-    outputs: List[str] = field(default_factory=list)
-    records: List[Dict[str, Any]] = field(default_factory=list)
+    outputs: list[str] = field(default_factory=list)
+    records: list[dict[str, Any]] = field(default_factory=list)
 
     def __post_init__(self):
         if self.status not in SOURCE_STATUSES:
-            raise ValueError("Unknown source status '{}'".format(self.status))
+            raise ValueError(f"Unknown source status '{self.status}'")
 
     def to_dict(self):
         data = asdict(self)
@@ -51,14 +53,14 @@ class StageResult:
 
     name: str
     status: str
-    outputs: List[str] = field(default_factory=list)
-    kpis: Dict[str, float] = field(default_factory=dict)
-    triggers: List[str] = field(default_factory=list)
+    outputs: list[str] = field(default_factory=list)
+    kpis: dict[str, float] = field(default_factory=dict)
+    triggers: list[str] = field(default_factory=list)
     message: str = ""
 
     def __post_init__(self):
         if self.status not in STAGE_STATUSES:
-            raise ValueError("Unknown stage status '{}'".format(self.status))
+            raise ValueError(f"Unknown stage status '{self.status}'")
 
     def to_dict(self):
         return asdict(self)
@@ -66,7 +68,9 @@ class StageResult:
 
 def _check_kind(kind):
     if kind not in KINDS:
-        raise ValueError("Unknown plugin kind '{}'. Valid: {}".format(kind, ", ".join(KINDS)))
+        raise ValueError(
+            "Unknown plugin kind '{}'. Valid: {}".format(kind, ", ".join(KINDS))
+        )
 
 
 def register(kind, name, factory):
@@ -100,6 +104,7 @@ def resolve(kind, name):
         module_name, _, attribute = str(name).partition(":")
         try:
             import importlib
+
             return getattr(importlib.import_module(module_name), attribute)
         except (ImportError, AttributeError):
             return None

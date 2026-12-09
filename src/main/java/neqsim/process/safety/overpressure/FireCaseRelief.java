@@ -27,16 +27,30 @@ import neqsim.thermo.system.SystemInterface;
  * @version 1.0
  */
 public final class FireCaseRelief {
+  /** Scenario name. */
   private String name = "Pool fire";
+  /** Supplied fire-exposed wetted area in square metres. */
   private double wettedAreaM2 = Double.NaN;
+  /** Vessel shell diameter in metres. */
   private double vesselDiameterM = Double.NaN;
+  /** Wetted shell height in metres. */
   private double wettedHeightM = Double.NaN;
+  /** Whether adequate drainage is credited. */
   private boolean hasDrainage;
+  /** Whether prompt firefighting is credited. */
   private boolean hasFireFighting;
+  /** Latent heat of vaporization in J/kg. */
   private double latentHeatJPerKg = Double.NaN;
+  /** Relieving pressure in bara. */
   private double reliefPressureBara = Double.NaN;
+  /** Relieving temperature in kelvin. */
   private double reliefTemperatureK = Double.NaN;
+  /** Fluid used to evaluate relieving properties, when supplied. */
   private SystemInterface fluid = null;
+
+  /** Creates an external fire relief calculator. */
+  public FireCaseRelief() {
+  }
 
   /**
    * Sets the scenario name.

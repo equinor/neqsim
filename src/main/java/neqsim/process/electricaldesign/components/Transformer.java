@@ -80,10 +80,12 @@ public class Transformer implements java.io.Serializable {
     }
 
     // Cooling type
-    if (ratedPowerKVA > 5000) {
-      coolingType = "ONAF";
-    } else if (ratedPowerKVA > 10000) {
+    if (ratedPowerKVA > 10000) {
       coolingType = "OFAF";
+    } else if (ratedPowerKVA > 5000) {
+      coolingType = "ONAF";
+    } else {
+      coolingType = "ONAN";
     }
 
     // Tap changer
@@ -91,6 +93,10 @@ public class Transformer implements java.io.Serializable {
       tapChangerType = "On-load";
       tapPositions = 17;
       tapRangePercent = 10.0;
+    } else {
+      tapChangerType = "Off-load";
+      tapPositions = 5;
+      tapRangePercent = 5.0;
     }
 
     // Weight and cost estimates

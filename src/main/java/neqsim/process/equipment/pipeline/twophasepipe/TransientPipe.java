@@ -421,8 +421,8 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
     if (fluid.hasPhaseType("oil") || fluid.hasPhaseType("aqueous")) {
       // Three-phase handling: use volume-weighted average of liquid properties
       if (fluid.hasPhaseType("oil") && fluid.hasPhaseType("aqueous")) {
-        double V_oil = fluid.getPhase("oil").getVolume();
-        double V_aq = fluid.getPhase("aqueous").getVolume();
+        double V_oil = fluid.getPhase("oil").getCorrectedVolume();
+        double V_aq = fluid.getPhase("aqueous").getCorrectedVolume();
         double V_total = V_oil + V_aq;
 
         double w_oil = V_oil / V_total;
@@ -434,7 +434,9 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
             + w_aq * fluid.getPhase("aqueous").getViscosity("kg/msec");
         H_L = w_oil * (fluid.getPhase("oil").getEnthalpy("J/mol") / fluid.getPhase("oil").getMolarMass() * 1000)
             + w_aq * (fluid.getPhase("aqueous").getEnthalpy("J/mol") / fluid.getPhase("aqueous").getMolarMass() * 1000);
-        c_L = w_oil * fluid.getPhase("oil").getSoundSpeed() + w_aq * fluid.getPhase("aqueous").getSoundSpeed();
+        c_L = ThermodynamicCoupling.homogeneousSoundSpeed(w_aq, fluid.getPhase("oil").getDensity("kg/m3"),
+            fluid.getPhase("oil").getSoundSpeed(), fluid.getPhase("aqueous").getDensity("kg/m3"),
+            fluid.getPhase("aqueous").getSoundSpeed());
       } else {
         // Two-phase: use the single liquid phase
         String liqPhase = fluid.hasPhaseType("oil") ? "oil" : "aqueous";
@@ -788,17 +790,21 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
 
       if (fluid.hasPhaseType("gas")) {
         inletSection.setGasDensity(fluid.getPhase("gas").getDensity("kg/m3"));
+        inletSection.setGasSoundSpeed(fluid.getPhase("gas").getSoundSpeed());
         inletSection.setGasViscosity(fluid.getPhase("gas").getViscosity("kg/msec"));
       }
 
       if (fluid.hasPhaseType("oil") || fluid.hasPhaseType("aqueous")) {
         if (fluid.hasPhaseType("oil") && fluid.hasPhaseType("aqueous")) {
-          double V_oil = fluid.getPhase("oil").getVolume();
-          double V_aq = fluid.getPhase("aqueous").getVolume();
+          double V_oil = fluid.getPhase("oil").getCorrectedVolume();
+          double V_aq = fluid.getPhase("aqueous").getCorrectedVolume();
           double V_total = V_oil + V_aq;
           double w_oil = V_oil / V_total;
           double w_aq = V_aq / V_total;
 
+          inletSection.setLiquidSoundSpeed(ThermodynamicCoupling.homogeneousSoundSpeed(w_aq,
+              fluid.getPhase("oil").getDensity("kg/m3"), fluid.getPhase("oil").getSoundSpeed(),
+              fluid.getPhase("aqueous").getDensity("kg/m3"), fluid.getPhase("aqueous").getSoundSpeed()));
           inletSection.setLiquidDensity(
               w_oil * fluid.getPhase("oil").getDensity("kg/m3") + w_aq * fluid.getPhase("aqueous").getDensity("kg/m3"));
           inletSection.setLiquidViscosity(w_oil * fluid.getPhase("oil").getViscosity("kg/msec")
@@ -806,6 +812,7 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
         } else {
           String liqPhase = fluid.hasPhaseType("oil") ? "oil" : "aqueous";
           inletSection.setLiquidDensity(fluid.getPhase(liqPhase).getDensity("kg/m3"));
+          inletSection.setLiquidSoundSpeed(fluid.getPhase(liqPhase).getSoundSpeed());
           inletSection.setLiquidViscosity(fluid.getPhase(liqPhase).getViscosity("kg/msec"));
         }
       }
@@ -1874,8 +1881,8 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
         if (fluid.hasPhaseType("oil") || fluid.hasPhaseType("aqueous")) {
           // Three-phase handling: use volume-weighted average of liquid properties
           if (fluid.hasPhaseType("oil") && fluid.hasPhaseType("aqueous")) {
-            double V_oil = fluid.getPhase("oil").getVolume();
-            double V_aq = fluid.getPhase("aqueous").getVolume();
+            double V_oil = fluid.getPhase("oil").getCorrectedVolume();
+            double V_aq = fluid.getPhase("aqueous").getCorrectedVolume();
             double V_total = V_oil + V_aq;
 
             double w_oil = V_oil / V_total;
@@ -1889,8 +1896,9 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
                 w_oil * (fluid.getPhase("oil").getEnthalpy("J/mol") / fluid.getPhase("oil").getMolarMass() * 1000)
                     + w_aq * (fluid.getPhase("aqueous").getEnthalpy("J/mol") / fluid.getPhase("aqueous").getMolarMass()
                         * 1000));
-            section.setLiquidSoundSpeed(
-                w_oil * fluid.getPhase("oil").getSoundSpeed() + w_aq * fluid.getPhase("aqueous").getSoundSpeed());
+            section.setLiquidSoundSpeed(ThermodynamicCoupling.homogeneousSoundSpeed(w_aq,
+                fluid.getPhase("oil").getDensity("kg/m3"), fluid.getPhase("oil").getSoundSpeed(),
+                fluid.getPhase("aqueous").getDensity("kg/m3"), fluid.getPhase("aqueous").getSoundSpeed()));
           } else {
             // Two-phase: use the single liquid phase
             String liqPhase = fluid.hasPhaseType("oil") ? "oil" : "aqueous";

@@ -8,6 +8,7 @@ Usage::
     render_book_jats(book_dir)
     render_book_docbook(book_dir)
 """
+
 from __future__ import annotations
 
 import shutil
@@ -40,7 +41,7 @@ def _concat_md(book_dir: Path) -> tuple[Path, str]:
             for item in v:
                 fd.write(f"  - {item}\n")
         elif v:
-            fd.write(f"{k}: \"{v}\"\n")
+            fd.write(f'{k}: "{v}"\n')
     fd.write("---\n\n")
     fd.write("\n".join(md_concat))
     fd.close()

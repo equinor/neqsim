@@ -24,7 +24,6 @@ def test_economics_case_delta_receipt_contract_is_documented():
         assert phrase in text
 
     assert (
-        "refinery_hydrotreating_sulfur_nitrogen_economics_case_delta_receipt"
-        in index
+        "refinery_hydrotreating_sulfur_nitrogen_economics_case_delta_receipt" in index
     )
     assert "fixed-screening-price economics case-delta receipts" in index

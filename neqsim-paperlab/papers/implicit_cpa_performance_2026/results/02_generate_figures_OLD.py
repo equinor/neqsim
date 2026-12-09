@@ -9,6 +9,7 @@ import json
 import pathlib
 import numpy as np
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.ticker import AutoMinorLocator
@@ -23,17 +24,19 @@ TABLES_DIR = PAPER_DIR / "tables"
 TABLES_DIR.mkdir(exist_ok=True)
 
 # Style
-plt.rcParams.update({
-    "font.family": "serif",
-    "font.size": 11,
-    "axes.labelsize": 12,
-    "axes.titlesize": 13,
-    "legend.fontsize": 10,
-    "xtick.labelsize": 10,
-    "ytick.labelsize": 10,
-    "figure.dpi": 150,
-    "savefig.dpi": 300,
-})
+plt.rcParams.update(
+    {
+        "font.family": "serif",
+        "font.size": 11,
+        "axes.labelsize": 12,
+        "axes.titlesize": 13,
+        "legend.fontsize": 10,
+        "xtick.labelsize": 10,
+        "ytick.labelsize": 10,
+        "figure.dpi": 150,
+        "savefig.dpi": 300,
+    }
+)
 
 # Load data
 with open(str(RESULTS_DIR / "benchmark_raw.json")) as f:
@@ -73,16 +76,32 @@ def fig1_speedup_bar_chart():
 
     # Legend
     from matplotlib.patches import Patch
+
     legend_elements = [
-        Patch(facecolor=paper_color, edgecolor="black", label="Paper systems (Igben et al.)"),
-        Patch(facecolor=industrial_color, edgecolor="black", label="Extended industrial systems"),
+        Patch(
+            facecolor=paper_color,
+            edgecolor="black",
+            label="Paper systems (Igben et al.)",
+        ),
+        Patch(
+            facecolor=industrial_color,
+            edgecolor="black",
+            label="Extended industrial systems",
+        ),
     ]
     ax.legend(handles=legend_elements, loc="upper left")
 
     # Annotate bars
     for bar, sp in zip(bars, speedups):
-        ax.text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 0.15,
-                f"{sp:.1f}x", ha="center", va="bottom", fontsize=9, fontweight="bold")
+        ax.text(
+            bar.get_x() + bar.get_width() / 2,
+            bar.get_height() + 0.15,
+            f"{sp:.1f}x",
+            ha="center",
+            va="bottom",
+            fontsize=9,
+            fontweight="bold",
+        )
 
     plt.tight_layout()
     fig.savefig(str(FIGURES_DIR / "fig1_speedup_bar.png"))
@@ -109,14 +128,22 @@ def fig2_speedup_heatmap_pure_water():
 
     T_C = [t - 273.15 for t in T_vals]
     fig, ax = plt.subplots(figsize=(8, 6))
-    im = ax.pcolormesh(T_C, P_vals, ratio_grid, cmap="RdYlGn_r",
-                       vmin=0.0, vmax=1.5, shading="auto")
+    im = ax.pcolormesh(
+        T_C, P_vals, ratio_grid, cmap="RdYlGn_r", vmin=0.0, vmax=1.5, shading="auto"
+    )
     ax.set_xlabel("Temperature (°C)")
     ax.set_ylabel("Pressure (bar)")
     ax.set_title("Pure Water: Implicit/Standard Time Ratio\n(< 1.0 = implicit faster)")
     cbar = plt.colorbar(im, ax=ax, label="Time ratio (implicit / standard)")
-    ax.contour(T_C, P_vals, ratio_grid, levels=[1.0], colors="black",
-               linewidths=1.5, linestyles="--")
+    ax.contour(
+        T_C,
+        P_vals,
+        ratio_grid,
+        levels=[1.0],
+        colors="black",
+        linewidths=1.5,
+        linestyles="--",
+    )
 
     plt.tight_layout()
     fig.savefig(str(FIGURES_DIR / "fig2_heatmap_water.png"))
@@ -143,14 +170,22 @@ def fig3_speedup_heatmap_oil_gas_water_meg():
 
     T_C = [t - 273.15 for t in T_vals]
     fig, ax = plt.subplots(figsize=(8, 6))
-    im = ax.pcolormesh(T_C, P_vals, ratio_grid, cmap="RdYlGn_r",
-                       vmin=0.0, vmax=1.5, shading="auto")
+    im = ax.pcolormesh(
+        T_C, P_vals, ratio_grid, cmap="RdYlGn_r", vmin=0.0, vmax=1.5, shading="auto"
+    )
     ax.set_xlabel("Temperature (°C)")
     ax.set_ylabel("Pressure (bar)")
     ax.set_title("Oil+Gas+Water+MEG (10 comp): Implicit/Standard Time Ratio")
     plt.colorbar(im, ax=ax, label="Time ratio (implicit / standard)")
-    ax.contour(T_C, P_vals, ratio_grid, levels=[1.0], colors="black",
-               linewidths=1.5, linestyles="--")
+    ax.contour(
+        T_C,
+        P_vals,
+        ratio_grid,
+        levels=[1.0],
+        colors="black",
+        linewidths=1.5,
+        linestyles="--",
+    )
 
     plt.tight_layout()
     fig.savefig(str(FIGURES_DIR / "fig3_heatmap_oil_gas.png"))
@@ -173,16 +208,30 @@ def fig4_speedup_vs_association_sites():
         labels.append(s["label"])
 
     fig, ax = plt.subplots(figsize=(8, 5))
-    scatter = ax.scatter(sites, speedups, s=120, c=speedups, cmap="viridis",
-                        edgecolors="black", linewidth=0.5, zorder=3)
+    scatter = ax.scatter(
+        sites,
+        speedups,
+        s=120,
+        c=speedups,
+        cmap="viridis",
+        edgecolors="black",
+        linewidth=0.5,
+        zorder=3,
+    )
     plt.colorbar(scatter, ax=ax, label="Speedup factor")
 
     for x, y, lab in zip(sites, speedups, labels):
         short = lab.split("(")[0].strip()
         if len(short) > 20:
             short = short[:18] + "..."
-        ax.annotate(short, (x, y), textcoords="offset points",
-                   xytext=(5, 8), fontsize=8, alpha=0.8)
+        ax.annotate(
+            short,
+            (x, y),
+            textcoords="offset points",
+            xytext=(5, 8),
+            fontsize=8,
+            alpha=0.8,
+        )
 
     ax.set_xlabel("Number of association sites ($n_s$)")
     ax.set_ylabel("Speedup factor")
@@ -223,8 +272,14 @@ def fig5_ratio_distribution():
         colors.append(paper_color if s["category"] == "paper" else industrial_color)
         pos += 1
 
-    bp = ax.boxplot(all_ratios, positions=positions, widths=0.6,
-                    patch_artist=True, showfliers=True, flierprops={"markersize": 3})
+    bp = ax.boxplot(
+        all_ratios,
+        positions=positions,
+        widths=0.6,
+        patch_artist=True,
+        showfliers=True,
+        flierprops={"markersize": 3},
+    )
 
     for patch, color in zip(bp["boxes"], colors):
         patch.set_facecolor(color)
@@ -265,13 +320,27 @@ def fig6_speedup_vs_ncomponents():
     for nc, sp, lab, cat in zip(ncomp, speedups, labels, cats):
         color = "#2196F3" if cat == "paper" else "#FF9800"
         marker = "o" if cat == "paper" else "s"
-        ax.scatter(nc, sp, s=100, c=color, marker=marker,
-                  edgecolors="black", linewidth=0.5, zorder=3)
+        ax.scatter(
+            nc,
+            sp,
+            s=100,
+            c=color,
+            marker=marker,
+            edgecolors="black",
+            linewidth=0.5,
+            zorder=3,
+        )
         short = lab.split("(")[0].strip()
         if len(short) > 18:
             short = short[:16] + "..."
-        ax.annotate(short, (nc, sp), textcoords="offset points",
-                   xytext=(5, 8), fontsize=8, alpha=0.8)
+        ax.annotate(
+            short,
+            (nc, sp),
+            textcoords="offset points",
+            xytext=(5, 8),
+            fontsize=8,
+            alpha=0.8,
+        )
 
     ax.set_xlabel("Number of components")
     ax.set_ylabel("Speedup factor")
@@ -281,11 +350,26 @@ def fig6_speedup_vs_ncomponents():
 
     from matplotlib.patches import Patch
     from matplotlib.lines import Line2D
+
     legend_elements = [
-        Line2D([0], [0], marker='o', color='w', markerfacecolor='#2196F3',
-               markersize=10, label='Paper systems'),
-        Line2D([0], [0], marker='s', color='w', markerfacecolor='#FF9800',
-               markersize=10, label='Industrial systems'),
+        Line2D(
+            [0],
+            [0],
+            marker="o",
+            color="w",
+            markerfacecolor="#2196F3",
+            markersize=10,
+            label="Paper systems",
+        ),
+        Line2D(
+            [0],
+            [0],
+            marker="s",
+            color="w",
+            markerfacecolor="#FF9800",
+            markersize=10,
+            label="Industrial systems",
+        ),
     ]
     ax.legend(handles=legend_elements, loc="upper right")
 
@@ -301,7 +385,9 @@ def generate_latex_table():
     lines = []
     lines.append(r"\begin{table}[htbp]")
     lines.append(r"\centering")
-    lines.append(r"\caption{Benchmark results: fully implicit vs.\ standard nested CPA solver.}")
+    lines.append(
+        r"\caption{Benchmark results: fully implicit vs.\ standard nested CPA solver.}"
+    )
     lines.append(r"\label{tab:benchmark}")
     lines.append(r"\begin{tabular}{llccccr}")
     lines.append(r"\toprule")
@@ -321,8 +407,10 @@ def generate_latex_table():
         ratio = s.get("ratio_median", 0)
         speedup = s.get("speedup_median", 0)
         match = s.get("phase_match_pct", 0)
-        lines.append(f"{label} & {nc} & {ns} & {pt} & {ratio:.3f} & "
-                     f"{speedup:.1f}$\\times$ & {match:.0f}\\% \\\\")
+        lines.append(
+            f"{label} & {nc} & {ns} & {pt} & {ratio:.3f} & "
+            f"{speedup:.1f}$\\times$ & {match:.0f}\\% \\\\"
+        )
 
     lines.append(r"\bottomrule")
     lines.append(r"\end{tabular}")

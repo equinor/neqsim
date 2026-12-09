@@ -251,6 +251,21 @@ public abstract class SystemEosGE extends SystemEos implements HybridEosGeFlashM
 
   /** {@inheritDoc} */
   @Override
+  protected void configureExtractedSinglePhase(int sourceSlot, PhaseType sourceType) {
+    if (!hybridEosGeTopologyConfigured || sourceSlot != eosOilPhaseSlot) {
+      super.configureExtractedSinglePhase(sourceSlot, sourceType);
+      return;
+    }
+    // Restore the EOS oil role after the generic extraction reset the creation-order mapping.
+    int[] activeSlots = new int[] {eosOilPhaseSlot};
+    setPhaseIndex(0, eosOilPhaseSlot);
+    completeInactiveHybridPhaseMapping(activeSlots, 1);
+    setBeta(0, 1.0);
+    restoreHybridEosGeActivePhaseTypes();
+  }
+
+  /** {@inheritDoc} */
+  @Override
   public void prepareHybridEosGeFlash() {
     if (!hybridEosGeTopologyConfigured) {
       throw new IllegalStateException("Hybrid EOS-GE phase roles have not been configured.");
@@ -450,7 +465,7 @@ public abstract class SystemEosGE extends SystemEos implements HybridEosGeFlashM
   }
 
   /**
-   * Check whether the feed contains a component with a Wilson estimate favouring an EOS gas root.
+   * Check whether the feed contains a component supporting an EOS gas or supercritical CO2-rich root.
    *
    * @return {@code true} when a gas-forming feed component is present
    */
@@ -468,7 +483,10 @@ public abstract class SystemEosGE extends SystemEos implements HybridEosGeFlashM
       }
       double wilsonK = criticalPressure / getPressure()
           * Math.exp(5.373 * (1.0 + component.getAcentricFactor()) * (1.0 - criticalTemperature / getTemperature()));
-      if (Double.isFinite(wilsonK) && wilsonK > 1.0) {
+      // Above its critical temperature CO2 has no separate pure liquid root. A Wilson K below one
+      // must not exclude its dense EOS phase from equilibrium with the GE aqueous role.
+      if ((Double.isFinite(wilsonK) && wilsonK > 1.0)
+          || ("CO2".equals(component.getComponentName()) && getTemperature() >= criticalTemperature)) {
         return true;
       }
     }
@@ -669,6 +687,56 @@ public abstract class SystemEosGE extends SystemEos implements HybridEosGeFlashM
       phaseType[creationOrderSlot] = roleType;
       restoreHybridPhaseObject(creationOrderSlot, roleType);
     }
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public boolean mergeDuplicateHybridEosGePhases(double tolerance) {
+    if (!hybridEosGeTopologyConfigured) {
+      return false;
+    }
+    int gasPhaseNumber = -1;
+    int oilPhaseNumber = -1;
+    for (int phaseNumber = 0; phaseNumber < getNumberOfPhases(); phaseNumber++) {
+      if (getPhaseIndex(phaseNumber) == eosGasPhaseSlot) {
+        gasPhaseNumber = phaseNumber;
+      } else if (getPhaseIndex(phaseNumber) == eosOilPhaseSlot) {
+        oilPhaseNumber = phaseNumber;
+      }
+    }
+    if (gasPhaseNumber < 0 || oilPhaseNumber < 0) {
+      return false;
+    }
+
+    PhaseInterface gas = getPhase(gasPhaseNumber);
+    PhaseInterface oil = getPhase(oilPhaseNumber);
+    double gasVolume = gas.getMolarVolume();
+    if (!(Math.abs(gasVolume - oil.getMolarVolume()) <= tolerance * Math.abs(gasVolume))) {
+      return false;
+    }
+    for (int componentIndex = 0; componentIndex < gas.getNumberOfComponents(); componentIndex++) {
+      if (!(Math.abs(gas.getComponent(componentIndex).getx() - oil.getComponent(componentIndex).getx()) <= tolerance)) {
+        return false;
+      }
+    }
+
+    int keptPhaseNumber = getBeta(oilPhaseNumber) > getBeta(gasPhaseNumber) ? oilPhaseNumber : gasPhaseNumber;
+    int droppedSlot = keptPhaseNumber == gasPhaseNumber ? eosOilPhaseSlot : eosGasPhaseSlot;
+    setBeta(keptPhaseNumber, getBeta(gasPhaseNumber) + getBeta(oilPhaseNumber));
+    int[] survivingSlots = new int[3];
+    int survivorCount = 0;
+    for (int phaseNumber = 0; phaseNumber < getNumberOfPhases(); phaseNumber++) {
+      if (getPhaseIndex(phaseNumber) != droppedSlot) {
+        survivingSlots[survivorCount++] = getPhaseIndex(phaseNumber);
+      }
+    }
+    setNumberOfPhases(survivorCount);
+    for (int phaseNumber = 0; phaseNumber < survivorCount; phaseNumber++) {
+      setPhaseIndex(phaseNumber, survivingSlots[phaseNumber]);
+    }
+    completeInactiveHybridPhaseMapping(survivingSlots, survivorCount);
+    restoreHybridEosGeActivePhaseTypes();
+    return true;
   }
 
   /**

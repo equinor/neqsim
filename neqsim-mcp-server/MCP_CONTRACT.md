@@ -55,6 +55,19 @@ benchmark trust metadata.
 | `getProgress` | ADVISORY | v1.1 | Check progress of long-running simulations |
 | `manageModel` | EXECUTION | v1.8 | Register a process model once and address it by `modelId` |
 
+### Feed composition and validation verdicts
+
+`getPhaseEnvelope` accepts finite, nonnegative relative mole amounts with a finite positive total.
+A successful response includes `data.feed.components` with the normalized overall fractions and
+`data.feed.basis = "mole_fraction"`. Invalid amounts return `INVALID_COMPOSITION` before tracing.
+
+For `validateInput`, `status` records completion of the validation request. The engineering verdict
+is available in `valid`, `data.valid` and `validation.valid`. The quality gate is `failed` for
+rejected input, `warning` for accepted input with warnings, and `passed` for clean input.
+
+`runProcess` includes per-unit mass-balance evidence in `report.massBalanceEvidence`. A failed
+configured unit threshold fails the quality gate even when the process run completes.
+
 ## Stable Platform
 
 Automation and process-inspection tools. Advisory automation tools are also part
@@ -268,10 +281,10 @@ codes where a machine-readable code is available:
 
 - New tools may be added at any time.
 - New optional fields may be added to existing tool inputs and outputs.
-- Accepted input forms may be **widened** (as in v1.8, where every tool taking a
-  process definition also began accepting a `modelId`, and v1.9, where every
-  argument documented as JSON text also accepts a JSON object or array).
-  Previously valid input stays valid.
+- A documented JSON-text argument also accepts its native JSON shape. For example,
+  `components` accepts a composition object and `runBatch.cases` accepts an array
+  of case objects. The transport schema advertises these alongside the existing
+  string form. Process definition arguments continue to accept model handles where documented.
 - Warning messages (human-readable text) may be reworded.
 - Experimental tools may be promoted to stable or removed.
 - Default EOS model may change between major versions (currently SRK).
@@ -299,7 +312,6 @@ of the server version.
 | 1.6 | 1.6.0+ | Admin-gated profile changes, one-shot approvals, state sandboxing, SQL hardening |
 | 1.7 | 1.7.0+ | Bounded optimization decision space (`getAdjustableParameters`, `runProcessLoop`) |
 | 1.8 | 1.8.0+ | Model handles (`manageModel`), transport-resolved caller identity, principal-scoped state, bounded execution limits |
-| 1.9 | 1.9.0+ | Arguments documented as JSON text (`components`, `processJson`, `...Json`) also accept a JSON object or array, and their input schemas advertise `object`, `array` and `string`; tool annotations (title, read-only, destructive, idempotent, open-world hints) and server instructions |
 
 ---
 
@@ -379,7 +391,7 @@ requirements.
 
 ### State Storage Sandbox
 
-`manageState` stores files under `~/.neqsim/saved_simulations/` by default.
+`manageState` stores files under `<user-home>/.neqsim/saved_simulations/` by default.
 File names are validated, path traversal is rejected, and legacy `filePath`
 loads are allowed only when the target remains inside the configured storage
 directory. External storage directories require explicit opt-in with

@@ -18,8 +18,11 @@ import neqsim.process.logic.LogicAction;
  * @version 1.0
  */
 public class ActivateBlowdownAction implements LogicAction, Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1L;
+  /** Valve commanded by this action. */
   private final BlowdownValve valve;
+  /** Whether the activation command has already been issued. */
   private boolean executed = false;
 
   /**
@@ -60,6 +63,7 @@ public class ActivateBlowdownAction implements LogicAction, Serializable {
     return valve != null;
   }
 
+  /** {@inheritDoc} */
   @Override
   public void execute() {
     if (!executed) {
@@ -68,17 +72,20 @@ public class ActivateBlowdownAction implements LogicAction, Serializable {
     }
   }
 
+  /** {@inheritDoc} */
   @Override
   public String getDescription() {
     return "Activate blowdown valve " + valve.getName();
   }
 
+  /** {@inheritDoc} */
   @Override
   public boolean isComplete() {
     // Complete when valve is fully open (>90%)
     return executed && valve.isActivated() && valve.getPercentValveOpening() > 90.0;
   }
 
+  /** {@inheritDoc} */
   @Override
   public String getTargetName() {
     return valve.getName();

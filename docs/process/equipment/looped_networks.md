@@ -36,6 +36,12 @@ The `LoopedPipeNetwork` class extends basic pipeline network concepts to support
 
 ---
 
+For pressure-driven liquid networks with curve pumps, valve characteristics, pressure-dependent liquid properties, discharge check valves and static pressure tappings, see the [oil network hydraulics guide](../oil_network_operations.md#liquid-hydraulic-options).
+
+A liquid Newton solve rejects an absolute-pressure reading on either side of a
+closed external check valve if that section has no fixed-pressure reference.
+Check convergence before reading the solved pressure.
+
 ## LoopedPipeNetwork Class
 
 ### Class Hierarchy
@@ -574,6 +580,9 @@ double getResidual()
 // Node results
 List<String> getNodeNames()
 double getNodePressure(String nodeName)
+// Liquid static pressure in bara, using the incoming edge or a specified adjacent bore
+double getNodeStaticPressure(String nodeName)
+double getNodeStaticPressure(String nodeName, String edgeName)
 double getMinimumNodePressure()
 
 // Loop information

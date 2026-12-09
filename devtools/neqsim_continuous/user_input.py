@@ -58,19 +58,32 @@ def _save(task_dir, entries):
 
 
 def _next_id(entries):
-    numbers = [int(e["id"].split("-")[1]) for e in entries if str(e.get("id", "")).startswith("U-")
-               and str(e["id"]).split("-")[1].isdigit()]
-    return "U-{:03d}".format(max(numbers, default=0) + 1)
+    numbers = [
+        int(e["id"].split("-")[1])
+        for e in entries
+        if str(e.get("id", "")).startswith("U-")
+        and str(e["id"]).split("-")[1].isdigit()
+    ]
+    return f"U-{max(numbers, default=0) + 1:03d}"
 
 
 def add(task_dir, text, by="", effects=None, expires=None):
     """Append an entry and return it. ``effects`` is a list of effect mappings (see module doc)."""
     for effect in effects or []:
         if effect.get("kind") not in KINDS:
-            raise ValueError("Unknown effect kind '{}'. Valid: {}".format(effect.get("kind"), ", ".join(KINDS)))
+            raise ValueError(
+                "Unknown effect kind '{}'. Valid: {}".format(
+                    effect.get("kind"), ", ".join(KINDS)
+                )
+            )
     entries = load(task_dir)
-    entry = {"id": _next_id(entries), "date": date.today().isoformat(), "by": by or "", "status": "active",
-             "text": text}
+    entry = {
+        "id": _next_id(entries),
+        "date": date.today().isoformat(),
+        "by": by or "",
+        "status": "active",
+        "text": text,
+    }
     if expires:
         entry["expires"] = str(expires)
     if effects:
@@ -85,10 +98,14 @@ def resolve(task_dir, entry_id, by=""):
     entries = load(task_dir)
     for entry in entries:
         if entry.get("id") == entry_id:
-            entry["status"], entry["resolved_by"], entry["resolved_on"] = "resolved", by, date.today().isoformat()
+            entry["status"], entry["resolved_by"], entry["resolved_on"] = (
+                "resolved",
+                by,
+                date.today().isoformat(),
+            )
             _save(task_dir, entries)
             return entry
-    raise ValueError("Unknown entry '{}'".format(entry_id))
+    raise ValueError(f"Unknown entry '{entry_id}'")
 
 
 def _expired(entry, today):
@@ -102,7 +119,9 @@ def _expired(entry, today):
 
 
 def _fingerprint(entry):
-    return hashlib.sha256(json.dumps(entry, sort_keys=True, default=str).encode("utf-8")).hexdigest()[:16]
+    return hashlib.sha256(
+        json.dumps(entry, sort_keys=True, default=str).encode("utf-8")
+    ).hexdigest()[:16]
 
 
 def describe(entry):
@@ -111,18 +130,32 @@ def describe(entry):
     for fx in entry.get("effects") or []:
         kind = fx.get("kind")
         if kind == "lever_bound":
-            parts.append("{} bounds {}..{}".format(fx.get("lever"), fx.get("lo", "plan"), fx.get("hi", "plan")))
+            parts.append(
+                "{} bounds {}..{}".format(
+                    fx.get("lever"), fx.get("lo", "plan"), fx.get("hi", "plan")
+                )
+            )
         elif kind == "lever_freeze":
             parts.append("{} frozen".format(fx.get("lever")))
         elif kind == "constraint":
-            parts.append("{} {} {}".format(fx.get("name") or fx.get("kpi"), fx.get("op", ""), fx.get("limit", "")).strip())
+            parts.append(
+                "{} {} {}".format(
+                    fx.get("name") or fx.get("kpi"),
+                    fx.get("op", ""),
+                    fx.get("limit", ""),
+                ).strip()
+            )
         elif kind == "setting":
             parts.append("{} = {}".format(fx.get("key"), fx.get("value")))
         elif kind == "gate":
             parts.append("gate {}".format(fx.get("name")))
     text = " ".join(str(entry.get("text", "")).split())
-    return "{} ({}): {}{}".format(entry.get("id"), entry.get("by") or "unknown", text[:160],
-                                 " [{}]".format("; ".join(parts)) if parts else "")
+    return "{} ({}): {}{}".format(
+        entry.get("id"),
+        entry.get("by") or "unknown",
+        text[:160],
+        " [{}]".format("; ".join(parts)) if parts else "",
+    )
 
 
 def lever_limits(ctx, name, lo, hi):
@@ -156,16 +189,27 @@ def _apply(ctx, entry, warnings):
         elif kind == "constraint":
             rows = ctx.goal.setdefault("constraints", [])
             name = fx.get("name") or fx.get("kpi")
-            row = next((c for c in rows if isinstance(c, dict) and (c.get("name") or c.get("kpi")) == name), None)
+            row = next(
+                (
+                    c
+                    for c in rows
+                    if isinstance(c, dict) and (c.get("name") or c.get("kpi")) == name
+                ),
+                None,
+            )
             if row is None:
                 if not fx.get("kpi"):
-                    warnings.append("{}: constraint '{}' is new and needs a kpi".format(entry.get("id"), name))
+                    warnings.append(
+                        "{}: constraint '{}' is new and needs a kpi".format(
+                            entry.get("id"), name
+                        )
+                    )
                     continue
                 row = {"name": name}
                 rows.append(row)
             row.update({k: v for k, v in fx.items() if k != "kind"})
             row.setdefault("source", "user_input {}".format(entry.get("id")))
-            applied.append("constraint:{}".format(name))
+            applied.append(f"constraint:{name}")
         elif kind == "setting":
             if not fx.get("key"):
                 warnings.append("{}: setting without key".format(entry.get("id")))
@@ -173,14 +217,25 @@ def _apply(ctx, entry, warnings):
             _set_path(ctx.plan, str(fx["key"]), fx.get("value"))
             applied.append("setting:{}".format(fx["key"]))
         elif kind == "gate":
-            gate = next((g for g in ctx.plan.get("gates") or [] if g.get("name") == fx.get("name")), None)
+            gate = next(
+                (
+                    g
+                    for g in ctx.plan.get("gates") or []
+                    if g.get("name") == fx.get("name")
+                ),
+                None,
+            )
             if gate is None:
-                warnings.append("{}: no gate named '{}'".format(entry.get("id"), fx.get("name")))
+                warnings.append(
+                    "{}: no gate named '{}'".format(entry.get("id"), fx.get("name"))
+                )
                 continue
             gate.update({k: v for k, v in fx.items() if k in ("abs_max", "max", "min")})
             applied.append("gate:{}".format(fx["name"]))
         elif kind is not None:
-            warnings.append("{}: unknown effect kind '{}'".format(entry.get("id"), kind))
+            warnings.append(
+                "{}: unknown effect kind '{}'".format(entry.get("id"), kind)
+            )
     return applied
 
 
@@ -188,7 +243,9 @@ def restore_inputs(ctx):
     """Reapply this cycle's frozen restrictions without repeating input side effects."""
     report = read_json(os.path.join(ctx.cycle_dir, "user_input.json"))
     if not isinstance(report, dict) or not isinstance(report.get("active"), list):
-        raise ValueError("Completed input stage is missing its frozen active-input snapshot")
+        raise ValueError(
+            "Completed input stage is missing its frozen active-input snapshot"
+        )
     active = report["active"]
     if any(not isinstance(entry, dict) for entry in active):
         raise ValueError("Completed input stage contains malformed active inputs")
@@ -196,7 +253,10 @@ def restore_inputs(ctx):
     warnings = []
     for entry in active:
         _apply(ctx, entry, warnings)
-    ctx.sections.append("User input in force: " + ("; ".join(describe(e) for e in active) if active else "none"))
+    ctx.sections.append(
+        "User input in force: "
+        + ("; ".join(describe(e) for e in active) if active else "none")
+    )
     if warnings:
         ctx.sections.append("User input warnings: " + "; ".join(warnings))
 
@@ -212,11 +272,13 @@ def inputs(ctx, spec):
         key, status = str(entry.get("id")), entry.get("status", "active")
         if status == "active" and _expired(entry, today):
             status = "expired"
-        marker = "{}:{}".format(status, _fingerprint(entry))
+        marker = f"{status}:{_fingerprint(entry)}"
         if seen.get(key) != marker:
             if status == "active":
                 triggers.append("user_input:" + key)
-            elif status == "expired" and not str(seen.get(key, "")).startswith("expired"):
+            elif status == "expired" and not str(seen.get(key, "")).startswith(
+                "expired"
+            ):
                 triggers.append("user_input_expired:" + key)
             seen[key] = marker
         if status == "active":
@@ -224,14 +286,34 @@ def inputs(ctx, spec):
             applied[key] = _apply(ctx, entry, warnings)
     if not ctx.dry_run:
         write_json(seen_path, seen)
-    write_json(os.path.join(ctx.cycle_dir, "user_input.json"), {"active": active, "applied": applied, "warnings": warnings})
-    ctx.sections.append("User input in force: " + ("; ".join(describe(e) for e in active) if active else "none"))
+    write_json(
+        os.path.join(ctx.cycle_dir, "user_input.json"),
+        {"active": active, "applied": applied, "warnings": warnings},
+    )
+    ctx.sections.append(
+        "User input in force: "
+        + ("; ".join(describe(e) for e in active) if active else "none")
+    )
     if warnings:
         ctx.sections.append("User input warnings: " + "; ".join(warnings))
-    return StageResult("inputs", "warn" if warnings else "ok", outputs=["user_input.json"], triggers=triggers,
-                       message="{} active".format(len(active)))
+    return StageResult(
+        "inputs",
+        "warn" if warnings else "ok",
+        outputs=["user_input.json"],
+        triggers=triggers,
+        message=f"{len(active)} active",
+    )
 
 
 register("stages", "inputs", inputs)
 
-__all__ = ["add", "resolve", "load", "describe", "lever_limits", "inputs", "FILE", "KINDS"]
+__all__ = [
+    "FILE",
+    "KINDS",
+    "add",
+    "describe",
+    "inputs",
+    "lever_limits",
+    "load",
+    "resolve",
+]

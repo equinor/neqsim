@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.Collections;
+import java.util.Locale;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.BeforeEach;
@@ -969,5 +971,46 @@ public class FlowRateOptimizerTest {
     assertTrue(result.getFeasibilityPercentage() >= 0, "Feasibility should be calculated");
 
     logger.info(result.getSummary());
+  }
+
+  /**
+   * Machine-readable table exports must keep decimal points and matrix dimensions in every locale.
+   */
+  @Test
+  public void testTableExportsIndependentOfNumericLocale() {
+    FlowRateOptimizer.ProcessOperatingPoint point = new FlowRateOptimizer.ProcessOperatingPoint();
+    point.setFlowRate(1234.5);
+    point.setInletPressure(80.5);
+    point.setOutletPressure(100.25);
+    point.setTotalPower(42.75);
+    point.setMaxUtilization(0.625);
+    point.setFeasible(true);
+
+    FlowRateOptimizer.ProcessCapacityTable capacity = new FlowRateOptimizer.ProcessCapacityTable("capacity",
+        new double[] {80.5}, new double[] {100.25, 110.0}, Collections.<String>emptyList());
+    capacity.setOperatingPoint(0, 0, point);
+    FlowRateOptimizer.ProcessLiftCurveTable lift = new FlowRateOptimizer.ProcessLiftCurveTable("lift",
+        new double[] {1234.5}, new double[] {80.5, 90.0}, Collections.<String>emptyList());
+    lift.setOperatingPoint(0, 0, point);
+
+    Locale original = Locale.getDefault(Locale.Category.FORMAT);
+    try {
+      Locale.setDefault(Locale.Category.FORMAT, Locale.ROOT);
+      String capacityJson = capacity.toJson();
+      String liftJson = lift.toJson();
+      String capacityCsv = capacity.toCsv();
+      Locale.setDefault(Locale.Category.FORMAT, Locale.GERMANY);
+      assertEquals(capacityJson, capacity.toJson());
+      assertEquals(liftJson, lift.toJson());
+      assertEquals(capacityCsv, capacity.toCsv());
+      assertTrue(capacityJson.contains("[1234.5, null]"));
+      assertTrue(capacityJson.contains("[42.75, null]"));
+      assertTrue(capacityJson.contains("[0.625, null]"));
+      assertTrue(liftJson.contains("[100.25, null]"));
+      assertTrue(liftJson.contains("[42.75, null]"));
+      assertTrue(capacityCsv.contains("80.50,100.25,1234.50,42.75,0.6250,true"));
+    } finally {
+      Locale.setDefault(Locale.Category.FORMAT, original);
+    }
   }
 }

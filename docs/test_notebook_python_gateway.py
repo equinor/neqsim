@@ -1,10 +1,9 @@
 """Protect clean-run JPype aliases in generated example notebooks."""
 
 import json
-from pathlib import Path
 import re
 import unittest
-
+from pathlib import Path
 
 EXAMPLES = Path(__file__).resolve().parent / "examples"
 ALIASES = ("JClass", "JArray", "JDouble", "JInt", "JString")
@@ -14,9 +13,7 @@ def defined_aliases(source):
     """Return JPype aliases explicitly imported or assigned by one cell."""
     defined = set()
     for alias in ALIASES:
-        assignment = re.compile(
-            r"(?m)^\s*" + re.escape(alias) + r"\s*="
-        )
+        assignment = re.compile(r"(?m)^\s*" + re.escape(alias) + r"\s*=")
         imported = re.compile(
             r"(?m)^\s*from\s+jpype(?:\.types)?\s+import\s+[^#\n]*\b"
             + re.escape(alias)
@@ -55,11 +52,7 @@ class NotebookPythonGatewayContractTest(unittest.TestCase):
                     continue
                 source = "".join(cell.get("source", []))
                 local_definitions = defined_aliases(source)
-                unresolved = (
-                    bare_aliases_used(source)
-                    - defined
-                    - local_definitions
-                )
+                unresolved = bare_aliases_used(source) - defined - local_definitions
                 with self.subTest(
                     notebook=notebook_path.name,
                     cell=cell_index,
@@ -67,19 +60,16 @@ class NotebookPythonGatewayContractTest(unittest.TestCase):
                     self.assertFalse(
                         unresolved,
                         msg=(
-                            "Undefined JPype aliases: "
-                            + ", ".join(sorted(unresolved))
+                            "Undefined JPype aliases: " + ", ".join(sorted(unresolved))
                         ),
                     )
                 defined.update(local_definitions)
 
     def test_generated_pages_keep_repaired_gateway_calls(self):
-        graph_page = (
-            EXAMPLES / "GraphBasedProcessSimulation.md"
-        ).read_text(encoding="utf-8")
-        tvp_page = (EXAMPLES / "TVP_RVP_Study.md").read_text(
+        graph_page = (EXAMPLES / "GraphBasedProcessSimulation.md").read_text(
             encoding="utf-8"
         )
+        tvp_page = (EXAMPLES / "TVP_RVP_Study.md").read_text(encoding="utf-8")
 
         self.assertIn("import jpype", graph_page)
         self.assertIn(

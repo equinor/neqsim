@@ -6,18 +6,18 @@ classification and issue reporting only: no simulation is executed, and the
 contract does not establish convergence, conservation, numerical fidelity,
 facility authority, or engineering approval.
 """
+
 import json
 import subprocess
 import sys
 import time
-
 from pathlib import Path
 
 TESTS_ROOT = Path(__file__).resolve().parents[1]
 if str(TESTS_ROOT) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT))
 
-from support.mcp_test_client import require  # noqa: E402
+from support.mcp_test_client import require
 
 JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
 
@@ -68,7 +68,9 @@ class McpClient:
             }
         )
         response = self.receive()
-        require("result" in response, "MCP initialize did not return a result", response)
+        require(
+            "result" in response, "MCP initialize did not return a result", response
+        )
         self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         time.sleep(0.2)
 
@@ -88,9 +90,7 @@ class McpClient:
         try:
             return json.loads(text)
         except json.JSONDecodeError as error:
-            raise AssertionError(
-                f"MCP tool returned non-JSON content: {error}: {text}"
-            )
+            raise AssertionError(f"MCP tool returned non-JSON content: {error}: {text}")
 
     def manage_model(self, request):
         return self.call_tool("manageModel", {"modelJson": json.dumps(request)})
@@ -146,6 +146,11 @@ def assert_validation(result):
     require(data.get("status") == "success", "validation transport failed", result)
     require(isinstance(data.get("valid"), bool), "valid flag is absent", data)
     require(isinstance(data.get("issues"), list), "issues array is absent", data)
+    valid = data["valid"]
+    verdict = ("warning" if data["issues"] else "passed") if valid else "failed"
+    require(result["valid"] is valid and result["data"]["valid"] is valid, "legacy verdict differs", result)
+    require(result["validation"]["valid"] is valid, "standard validation differs", result)
+    require(result["qualityGate"]["verdict"] == verdict, "quality gate differs", result)
     for issue in data["issues"]:
         require(isinstance(issue, dict), "issue is not an object", issue)
         require(
@@ -168,7 +173,9 @@ def canonical_process(client):
     )
     if isinstance(example, dict) and isinstance(example.get("data"), dict):
         example = example["data"]
-    require(isinstance(example, dict), "simple-separation example is not an object", example)
+    require(
+        isinstance(example, dict), "simple-separation example is not an object", example
+    )
     require("process" in example, "simple-separation example omitted process", example)
     return example
 
@@ -188,9 +195,15 @@ def test_process_and_handle_equivalence(client):
             }
         )
     )
-    require(registered.get("status") == "success", "model registration failed", registered)
+    require(
+        registered.get("status") == "success", "model registration failed", registered
+    )
     model_id = registered.get("modelId")
-    require(isinstance(model_id, str) and model_id, "registration omitted modelId", registered)
+    require(
+        isinstance(model_id, str) and model_id,
+        "registration omitted modelId",
+        registered,
+    )
     try:
         handled = assert_validation(client.validate(model_id))
         require(
@@ -200,7 +213,9 @@ def test_process_and_handle_equivalence(client):
             {"direct": direct, "handled": handled},
         )
     finally:
-        deleted = payload(client.manage_model({"action": "delete", "modelId": model_id}))
+        deleted = payload(
+            client.manage_model({"action": "delete", "modelId": model_id})
+        )
         require(deleted.get("status") == "success", "model cleanup failed", deleted)
 
 
@@ -221,7 +236,11 @@ def test_malformed_input_fails_closed(client):
     result = assert_validation(client.validate("{bad json}"))
     issue = issue_by_code(result, "JSON_PARSE_ERROR")
     require(result.get("valid") is False, "malformed JSON was accepted", result)
-    require(issue is not None and issue.get("severity") == "error", "parse error drifted", result)
+    require(
+        issue is not None and issue.get("severity") == "error",
+        "parse error drifted",
+        result,
+    )
 
 
 def test_component_typo_has_remediation(client):
@@ -229,8 +248,22 @@ def test_component_typo_has_remediation(client):
     issue = issue_by_code(result, "UNKNOWN_COMPONENT")
     require(result.get("valid") is False, "unknown component was accepted", result)
     require(issue is not None, "unknown-component issue is absent", result)
-    require("methane" in issue.get("message", ""), "component suggestion drifted", issue)
+    require(
+        "methane" in issue.get("message", ""), "component suggestion drifted", issue
+    )
     require(bool(issue.get("remediation")), "component remediation is empty", issue)
+
+
+def test_process_component_spelling(client):
+    process = {
+        "fluid": {"model": "SRK", "components": {"n-decane": 1}},
+        "process": [{"type": "Stream", "name": "feed", "properties": {"flowRate": [100, "kg/hr"]}}],
+    }
+    rejected = assert_validation(client.validate(process))
+    require(issue_by_code(rejected, "UNKNOWN_COMPONENT"), "missing component diagnostic", rejected)
+    process["fluid"]["components"] = {"nC10": 1}
+    accepted = assert_validation(client.validate(process))
+    require(accepted["valid"] and not accepted["issues"], "database name rejected", accepted)
 
 
 def test_warning_does_not_invalidate(client):
@@ -238,15 +271,27 @@ def test_warning_does_not_invalidate(client):
         client.validate({"components": {"methane": 0.5, "ethane": 0.3}})
     )
     issue = issue_by_code(result, "COMPOSITION_SUM")
-    require(result.get("valid") is True, "warning incorrectly invalidated input", result)
-    require(issue is not None and issue.get("severity") == "warning", "warning drifted", result)
+    require(
+        result.get("valid") is True, "warning incorrectly invalidated input", result
+    )
+    require(
+        issue is not None and issue.get("severity") == "warning",
+        "warning drifted",
+        result,
+    )
 
 
 def test_phase0_contract_is_promoted(client):
     result = payload(client.call_tool("getCapabilities", {}))
     inventory = result.get("phase0EvidenceInventory")
-    require(isinstance(inventory, dict), "capabilities omitted Phase 0 inventory", result)
-    require(inventory.get("inventoryVersion") == "1.50", "inventory version drifted", inventory)
+    require(
+        isinstance(inventory, dict), "capabilities omitted Phase 0 inventory", result
+    )
+    require(
+        inventory.get("inventoryVersion") == "1.50",
+        "inventory version drifted",
+        inventory,
+    )
     limitations = inventory.get("knownLimitations", {})
     record = limitations.get("coverageRecords", {}).get("validateInput", {})
     require(
@@ -270,6 +315,7 @@ def main():
         ("flash with explicit units", test_flash_with_explicit_units),
         ("malformed input fails closed", test_malformed_input_fails_closed),
         ("component typo has remediation", test_component_typo_has_remediation),
+        ("process component spelling", test_process_component_spelling),
         ("warning does not invalidate", test_warning_does_not_invalidate),
         ("Phase 0 contract is promoted", test_phase0_contract_is_promoted),
     ]
@@ -286,6 +332,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except Exception as error:
+    except (AssertionError, OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
         print("FAIL:", error, file=sys.stderr)
         sys.exit(1)

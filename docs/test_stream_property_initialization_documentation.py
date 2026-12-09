@@ -3,7 +3,6 @@
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs/thermo/reading_fluid_properties.md"
 PROCESS = ROOT / "docs/process/processmodel/process_system.md"

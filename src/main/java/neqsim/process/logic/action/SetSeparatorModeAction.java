@@ -18,9 +18,13 @@ import neqsim.process.logic.LogicAction;
  * @version 1.0
  */
 public class SetSeparatorModeAction implements LogicAction, Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1L;
+  /** Separator configured by this action. */
   private final Separator separator;
+  /** Target steady-state mode. */
   private final boolean steadyState;
+  /** Whether the mode command has already been issued. */
   private boolean executed = false;
 
   /**

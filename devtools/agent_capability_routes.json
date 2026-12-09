@@ -557,6 +557,16 @@
       "docs": [
         "docs/engineering/system-control-diagrams.md"
       ]
+    },
+    {
+      "package": "neqsim.process.equipment.flare.network",
+      "title": "Flare header network hydraulics",
+      "keywords": "flare header network relief back pressure Mach rho v2 tail pipe sub-header knock-out drum flare tip tee PSV blowdown valve AIV",
+      "agent": "safety-depressuring",
+      "skill": "neqsim-relief-flare-network",
+      "docs": [
+        "docs/process/equipment/flare_header_network.md"
+      ]
     }
   ]
 }

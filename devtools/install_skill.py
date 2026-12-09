@@ -29,7 +29,6 @@ Git Credential Manager.
 """
 
 import argparse
-from datetime import datetime, timezone
 import fnmatch
 import hashlib
 import json
@@ -38,14 +37,15 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import textwrap
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import UTC, datetime
 from pathlib import Path
 
 try:
     import quiet_subprocess
+
     quiet_subprocess.install()
 except ImportError:
     pass
@@ -67,10 +67,27 @@ GITHUB_TIMEOUT_SECONDS = 20
 DEFAULT_SKILL_PATH_GLOB = "**/SKILL.md"
 
 TAG_PATTERNS = [
-    "thermodynamic", "process", "pvt", "flow assurance", "hydrate",
-    "pipeline", "compressor", "separator", "distillation", "heat exchanger",
-    "ccs", "hydrogen", "subsea", "well", "economics", "safety",
-    "electrolyte", "reaction", "power", "emissions", "corrosion",
+    "thermodynamic",
+    "process",
+    "pvt",
+    "flow assurance",
+    "hydrate",
+    "pipeline",
+    "compressor",
+    "separator",
+    "distillation",
+    "heat exchanger",
+    "ccs",
+    "hydrogen",
+    "subsea",
+    "well",
+    "economics",
+    "safety",
+    "electrolyte",
+    "reaction",
+    "power",
+    "emissions",
+    "corrosion",
 ]
 
 # ── Private catalog template ───────────────────────────────────────────
@@ -188,14 +205,14 @@ def load_catalog(private_only=False):
         if private_only:
             if not PRIVATE_CATALOG_FILE.exists():
                 print(f"  [!!] Private catalog not found: {PRIVATE_CATALOG_FILE}")
-                print(f"  Run: neqsim skill private-init")
+                print("  Run: neqsim skill private-init")
             else:
-                print(f"\n  Private catalog has no skills yet.")
+                print("\n  Private catalog has no skills yet.")
                 print(f"  Edit: {PRIVATE_CATALOG_FILE}")
-                print(f"  Uncomment and fill in the template entries.\n")
+                print("  Uncomment and fill in the template entries.\n")
             sys.exit(1)
         else:
-            print(f"  [!!] No catalogs found.")
+            print("  [!!] No catalogs found.")
             sys.exit(1)
 
     return skills
@@ -215,10 +232,10 @@ def _parse_catalog_text(text):
 
 def _add_catalog_entries(skills, data, source):
     """Add direct and discovered catalog entries to the skills list."""
-    for skill in (data.get("skills") or []):
+    for skill in data.get("skills") or []:
         _append_skill(skills, skill, source)
 
-    for repository in (data.get("repositories") or []):
+    for repository in data.get("repositories") or []:
         try:
             if isinstance(repository, dict) and repository.get("source") == "git":
                 discovered = _discover_git_repository_skills(repository)
@@ -228,7 +245,9 @@ def _add_catalog_entries(skills, data, source):
                 _append_skill(skills, skill, source)
         except Exception as exc:
             repo = repository.get("repo", "?") if isinstance(repository, dict) else "?"
-            print(f"  [!!] Could not discover skills from {repo}: {exc}", file=sys.stderr)
+            print(
+                f"  [!!] Could not discover skills from {repo}: {exc}", file=sys.stderr
+            )
 
 
 def _append_skill(skills, skill, source):
@@ -315,15 +334,17 @@ def _parse_yaml_block(tokens, index, indent):
 def _parse_yaml_sequence(tokens, index, indent):
     """Parse a block sequence of scalars or mappings."""
     items = []
-    while (index < len(tokens) and tokens[index][0] == indent
-           and _is_yaml_sequence_entry(tokens[index][1])):
+    while (
+        index < len(tokens)
+        and tokens[index][0] == indent
+        and _is_yaml_sequence_entry(tokens[index][1])
+    ):
         dash_indent, content = tokens[index]
         remainder = content[1:].strip()
         index += 1
         if not remainder:
             if index < len(tokens) and tokens[index][0] > dash_indent:
-                child, index = _parse_yaml_block(
-                    tokens, index, tokens[index][0])
+                child, index = _parse_yaml_block(tokens, index, tokens[index][0])
                 items.append(child)
             else:
                 items.append("")
@@ -362,8 +383,9 @@ def _parse_yaml_mapping(tokens, index, indent):
         if index < len(tokens):
             next_indent, next_content = tokens[index]
             # A block sequence may be indented under its key or flush with it.
-            if next_indent > indent or (next_indent == indent
-                                        and _is_yaml_sequence_entry(next_content)):
+            if next_indent > indent or (
+                next_indent == indent and _is_yaml_sequence_entry(next_content)
+            ):
                 child, index = _parse_yaml_block(tokens, index, next_indent)
                 mapping[key] = child
                 continue
@@ -378,7 +400,7 @@ def _strip_yaml_comment(value):
     quote = value[0]
     if quote in "\"'":
         end = value.find(quote, 1)
-        return value[:end + 1] if end != -1 else value
+        return value[: end + 1] if end != -1 else value
     marker = value.find(" #")
     return value[:marker].rstrip() if marker != -1 else value
 
@@ -399,9 +421,9 @@ def _normalize_auth_mode(auth):
 
 def _prefer_gh_auth(auth=None):
     """Return true when a GitHub request should prefer gh CLI authentication."""
-    return _normalize_auth_mode(auth) in set([
-        "gh", "github-cli", "sso", "browser-sso", "github-sso"
-    ])
+    return _normalize_auth_mode(auth) in set(
+        ["gh", "github-cli", "sso", "browser-sso", "github-sso"]
+    )
 
 
 def _github_token_present():
@@ -459,7 +481,9 @@ def _gh_api_request(endpoint, accept="application/vnd.github+json"):
 
 def _github_api_endpoint(repo, path="", query=""):
     """Build a GitHub API endpoint for use with gh api."""
-    encoded_repo = "/".join(urllib.parse.quote(part, safe="") for part in repo.split("/"))
+    encoded_repo = "/".join(
+        urllib.parse.quote(part, safe="") for part in repo.split("/")
+    )
     endpoint = f"repos/{encoded_repo}"
     if path:
         endpoint = f"{endpoint}/{path}"
@@ -473,7 +497,8 @@ def _github_contents_endpoint(repo, path, branch):
     encoded_path = urllib.parse.quote(path, safe="/")
     encoded_branch = urllib.parse.quote(branch, safe="")
     return _github_api_endpoint(
-        repo, f"contents/{encoded_path}", f"ref={encoded_branch}")
+        repo, f"contents/{encoded_path}", f"ref={encoded_branch}"
+    )
 
 
 def _fetch_github_contents_with_gh(repo, path, branch):
@@ -496,7 +521,9 @@ def _github_access_error(repo, operation, http_error, gh_error):
 
 def _get_default_github_branch(repo, auth=None):
     """Return the default branch for a GitHub repo, or None if unavailable."""
-    encoded_repo = "/".join(urllib.parse.quote(part, safe="") for part in repo.split("/"))
+    encoded_repo = "/".join(
+        urllib.parse.quote(part, safe="") for part in repo.split("/")
+    )
     url = f"https://api.github.com/repos/{encoded_repo}"
     if _prefer_gh_auth(auth):
         try:
@@ -553,7 +580,9 @@ def _fetch_github_bytes(repo, path, branch=None, auth=None):
             if not _prefer_gh_auth(auth):
                 try:
                     content = _fetch_github_contents_with_gh(repo, path, candidate)
-                    source = f"gh api {_github_contents_endpoint(repo, path, candidate)}"
+                    source = (
+                        f"gh api {_github_contents_endpoint(repo, path, candidate)}"
+                    )
                     return content, candidate, source
                 except Exception as gh_exc:
                     last_gh_error = gh_exc
@@ -573,39 +602,61 @@ def _list_github_tree_paths(repo, branch=None, auth=None):
     last_error = None
     last_gh_error = None
     for candidate in _branch_candidates(branch):
-        encoded_repo = "/".join(urllib.parse.quote(part, safe="") for part in repo.split("/"))
+        encoded_repo = "/".join(
+            urllib.parse.quote(part, safe="") for part in repo.split("/")
+        )
         encoded_branch = urllib.parse.quote(candidate, safe="")
         url = f"https://api.github.com/repos/{encoded_repo}/git/trees/{encoded_branch}?recursive=1"
         if _prefer_gh_auth(auth):
             try:
                 endpoint = _github_api_endpoint(
-                    repo, f"git/trees/{encoded_branch}", "recursive=1")
+                    repo, f"git/trees/{encoded_branch}", "recursive=1"
+                )
                 data = json.loads(_gh_api_request(endpoint).decode("utf-8"))
-                paths = [item.get("path", "") for item in data.get("tree", [])
-                         if item.get("type") == "blob" and item.get("path")]
+                paths = [
+                    item.get("path", "")
+                    for item in data.get("tree", [])
+                    if item.get("type") == "blob" and item.get("path")
+                ]
                 if data.get("truncated"):
-                    print(f"  [!!] GitHub tree for {repo}@{candidate} is truncated.", file=sys.stderr)
+                    print(
+                        f"  [!!] GitHub tree for {repo}@{candidate} is truncated.",
+                        file=sys.stderr,
+                    )
                 return candidate, paths
             except Exception as gh_exc:
                 last_gh_error = gh_exc
         try:
             data = json.loads(_github_request(url).decode("utf-8"))
-            paths = [item.get("path", "") for item in data.get("tree", [])
-                     if item.get("type") == "blob" and item.get("path")]
+            paths = [
+                item.get("path", "")
+                for item in data.get("tree", [])
+                if item.get("type") == "blob" and item.get("path")
+            ]
             if data.get("truncated"):
-                print(f"  [!!] GitHub tree for {repo}@{candidate} is truncated.", file=sys.stderr)
+                print(
+                    f"  [!!] GitHub tree for {repo}@{candidate} is truncated.",
+                    file=sys.stderr,
+                )
             return candidate, paths
         except urllib.error.HTTPError as exc:
             last_error = exc
             if not _prefer_gh_auth(auth):
                 try:
                     endpoint = _github_api_endpoint(
-                        repo, f"git/trees/{encoded_branch}", "recursive=1")
+                        repo, f"git/trees/{encoded_branch}", "recursive=1"
+                    )
                     data = json.loads(_gh_api_request(endpoint).decode("utf-8"))
-                    paths = [item.get("path", "") for item in data.get("tree", [])
-                             if item.get("type") == "blob" and item.get("path")]
+                    paths = [
+                        item.get("path", "")
+                        for item in data.get("tree", [])
+                        if item.get("type") == "blob" and item.get("path")
+                    ]
                     if data.get("truncated"):
-                        print(f"  [!!] GitHub tree for {repo}@{candidate} is truncated.", file=sys.stderr)
+                        print(
+                            f"  [!!] GitHub tree for {repo}@{candidate} is truncated.",
+                            file=sys.stderr,
+                        )
                     return candidate, paths
                 except Exception as gh_exc:
                     last_gh_error = gh_exc
@@ -640,7 +691,11 @@ def _normalize_discovered_skill(skill, repository, default_branch=None, content=
     """Normalize a skill discovered from a repository-level catalog or scan."""
     normalized = dict(skill)
     name_prefix = repository.get("name_prefix", "")
-    if name_prefix and normalized.get("name") and not str(normalized["name"]).startswith(name_prefix):
+    if (
+        name_prefix
+        and normalized.get("name")
+        and not str(normalized["name"]).startswith(name_prefix)
+    ):
         normalized["name"] = f"{name_prefix}{normalized['name']}"
     repo = normalized.get("repo") or repository.get("repo", "")
     path = normalized.get("path") or repository.get("default_path", "SKILL.md")
@@ -654,11 +709,15 @@ def _normalize_discovered_skill(skill, repository, default_branch=None, content=
     if default_branch and "branch" not in normalized:
         normalized["branch"] = default_branch
     if "author" not in normalized:
-        normalized["author"] = repository.get("author") or (repo.split("/", 1)[0] if repo else "private")
+        normalized["author"] = repository.get("author") or (
+            repo.split("/", 1)[0] if repo else "private"
+        )
     if "min_neqsim_version" not in normalized and repository.get("min_neqsim_version"):
         normalized["min_neqsim_version"] = repository.get("min_neqsim_version")
     inferred_tags = _infer_tags(content, path) if content else []
-    normalized["tags"] = _merge_tags(normalized.get("tags"), repository.get("tags"), inferred_tags)
+    normalized["tags"] = _merge_tags(
+        normalized.get("tags"), repository.get("tags"), inferred_tags
+    )
     normalized["_discovered_from"] = repository.get("repo", repo)
     return normalized
 
@@ -696,7 +755,7 @@ def _discover_skills_from_local_repository(repository, repo_root):
             continue
         data = _load_catalog_file(path)
         discovered = []
-        for skill in (data.get("skills") or []):
+        for skill in data.get("skills") or []:
             if not isinstance(skill, dict) or not skill.get("name"):
                 continue
             normalized = _normalize_discovered_skill(skill, repository)
@@ -707,7 +766,11 @@ def _discover_skills_from_local_repository(repository, repo_root):
         if discovered:
             return discovered
 
-    pattern = repository.get("skill_path_glob") or repository.get("path_glob") or DEFAULT_SKILL_PATH_GLOB
+    pattern = (
+        repository.get("skill_path_glob")
+        or repository.get("path_glob")
+        or DEFAULT_SKILL_PATH_GLOB
+    )
     discovered = []
     for path in sorted(repo_root.glob(pattern)):
         if not path.is_file() or path.name != "SKILL.md":
@@ -717,15 +780,23 @@ def _discover_skills_from_local_repository(repository, repo_root):
         name = metadata.get("name")
         if not name:
             folder_name = path.parent.name
-            name = folder_name if folder_name.startswith("neqsim-") else f"neqsim-{folder_name}"
+            name = (
+                folder_name
+                if folder_name.startswith("neqsim-")
+                else f"neqsim-{folder_name}"
+            )
         skill = {
             "name": name,
             "version": metadata.get("version", repository.get("version", "")),
-            "description": metadata.get("description", f"Local skill from {repo_root}/{path}"),
+            "description": metadata.get(
+                "description", f"Local skill from {repo_root}/{path}"
+            ),
             "path": str(path),
             "source": "local",
         }
-        discovered.append(_normalize_discovered_skill(skill, repository, content=content))
+        discovered.append(
+            _normalize_discovered_skill(skill, repository, content=content)
+        )
     return discovered
 
 
@@ -735,10 +806,12 @@ def _discover_skills_from_remote_catalog(repository, branch):
     catalog_path = repository.get("catalog_path", "community-skills.yaml")
     if not catalog_path:
         return []
-    text = _fetch_github_text(repo, catalog_path, branch=branch, auth=_github_entry_auth(repository))
+    text = _fetch_github_text(
+        repo, catalog_path, branch=branch, auth=_github_entry_auth(repository)
+    )
     data = _parse_catalog_text(text)
     discovered = []
-    for skill in (data.get("skills") or []):
+    for skill in data.get("skills") or []:
         if not isinstance(skill, dict) or not skill.get("name"):
             continue
         discovered.append(_normalize_discovered_skill(skill, repository, branch))
@@ -748,27 +821,43 @@ def _discover_skills_from_remote_catalog(repository, branch):
 def _discover_skills_by_scanning_repo(repository, branch):
     """Discover skills by scanning an online GitHub repo for SKILL.md files."""
     repo = repository.get("repo", "")
-    pattern = repository.get("skill_path_glob") or repository.get("path_glob") or DEFAULT_SKILL_PATH_GLOB
-    used_branch, paths = _list_github_tree_paths(repo, branch=branch, auth=_github_entry_auth(repository))
+    pattern = (
+        repository.get("skill_path_glob")
+        or repository.get("path_glob")
+        or DEFAULT_SKILL_PATH_GLOB
+    )
+    used_branch, paths = _list_github_tree_paths(
+        repo, branch=branch, auth=_github_entry_auth(repository)
+    )
     discovered = []
     for path in sorted(paths):
         if not fnmatch.fnmatch(path, pattern):
             continue
         if not path.endswith("SKILL.md"):
             continue
-        content = _fetch_github_text(repo, path, branch=used_branch, auth=_github_entry_auth(repository))
+        content = _fetch_github_text(
+            repo, path, branch=used_branch, auth=_github_entry_auth(repository)
+        )
         metadata = _extract_frontmatter(content)
         name = metadata.get("name")
         if not name:
             folder_name = Path(path).parent.name
-            name = folder_name if folder_name.startswith("neqsim-") else f"neqsim-{folder_name}"
+            name = (
+                folder_name
+                if folder_name.startswith("neqsim-")
+                else f"neqsim-{folder_name}"
+            )
         skill = {
             "name": name,
             "version": metadata.get("version", repository.get("version", "")),
-            "description": metadata.get("description", f"Community skill from {repo}/{path}"),
+            "description": metadata.get(
+                "description", f"Community skill from {repo}/{path}"
+            ),
             "path": path,
         }
-        discovered.append(_normalize_discovered_skill(skill, repository, used_branch, content))
+        discovered.append(
+            _normalize_discovered_skill(skill, repository, used_branch, content)
+        )
     return discovered
 
 
@@ -787,7 +876,8 @@ def _discover_github_repository_skills(repository):
         if local_skills:
             return local_skills
     branch = repository.get("branch") or _get_default_github_branch(
-        repo, auth=_github_entry_auth(repository))
+        repo, auth=_github_entry_auth(repository)
+    )
     try:
         catalog_skills = _discover_skills_from_remote_catalog(repository, branch)
         if catalog_skills:
@@ -820,21 +910,29 @@ def _clone_git_repository(entry, destination):
     cmd.extend([url, str(destination)])
     subprocess.check_output(cmd, stderr=subprocess.PIPE)
     try:
-        used_branch = subprocess.check_output(
-            ["git", "rev-parse", "--abbrev-ref", "HEAD"],
-            cwd=str(destination), stderr=subprocess.PIPE,
-        ).decode("utf-8", errors="replace").strip()
+        used_branch = (
+            subprocess.check_output(
+                ["git", "rev-parse", "--abbrev-ref", "HEAD"],
+                cwd=str(destination),
+                stderr=subprocess.PIPE,
+            )
+            .decode("utf-8", errors="replace")
+            .strip()
+        )
     except Exception:
         used_branch = branch or ""
     return used_branch
-
 
 
 def _discover_git_repository_skills(repository):
     """Discover skills from a git repository using git's credential broker."""
     if not isinstance(repository, dict) or repository.get("source") != "git":
         return []
-    pattern = repository.get("skill_path_glob") or repository.get("path_glob") or DEFAULT_SKILL_PATH_GLOB
+    pattern = (
+        repository.get("skill_path_glob")
+        or repository.get("path_glob")
+        or DEFAULT_SKILL_PATH_GLOB
+    )
     with tempfile.TemporaryDirectory() as tmp:
         repo_dir = Path(tmp) / "repo"
         used_branch = _clone_git_repository(repository, repo_dir)
@@ -844,10 +942,11 @@ def _discover_git_repository_skills(repository):
             if catalog_file.exists():
                 data = _parse_catalog_text(catalog_file.read_text(encoding="utf-8"))
                 discovered = []
-                for skill in (data.get("skills") or []):
+                for skill in data.get("skills") or []:
                     if isinstance(skill, dict) and skill.get("name"):
-                        discovered.append(_normalize_discovered_skill(
-                            skill, repository, used_branch))
+                        discovered.append(
+                            _normalize_discovered_skill(skill, repository, used_branch)
+                        )
                 if discovered:
                     return discovered
         discovered = []
@@ -860,15 +959,23 @@ def _discover_git_repository_skills(repository):
             name = metadata.get("name")
             if not name:
                 folder_name = file_path.parent.name
-                name = folder_name if folder_name.startswith("neqsim-") else f"neqsim-{folder_name}"
+                name = (
+                    folder_name
+                    if folder_name.startswith("neqsim-")
+                    else f"neqsim-{folder_name}"
+                )
             skill = {
                 "name": name,
                 "version": metadata.get("version", repository.get("version", "")),
                 "description": metadata.get(
-                    "description", f"Private skill from {_git_repository_url(repository)}/{rel_path}"),
+                    "description",
+                    f"Private skill from {_git_repository_url(repository)}/{rel_path}",
+                ),
                 "path": rel_path,
             }
-            discovered.append(_normalize_discovered_skill(skill, repository, used_branch, content))
+            discovered.append(
+                _normalize_discovered_skill(skill, repository, used_branch, content)
+            )
         return discovered
 
 
@@ -980,13 +1087,15 @@ def _vscode_user_dir():
     if stable.exists():
         return stable
     if insiders.exists():
-        print("  [??] VS Code stable User dir not found; using Insiders: "
-              "{p}".format(p=insiders))
-        print("       Set NEQSIM_VSCODE_FLAVOR=stable (or NEQSIM_VSCODE_SKILLS_DIR) "
-              "to override.")
+        print(
+            "  [??] VS Code stable User dir not found; using Insiders: " f"{insiders}"
+        )
+        print(
+            "       Set NEQSIM_VSCODE_FLAVOR=stable (or NEQSIM_VSCODE_SKILLS_DIR) "
+            "to override."
+        )
         return insiders
     return stable
-
 
 
 def resolve_vscode_skills_dir(explicit_dir=None, scope="user"):
@@ -1030,6 +1139,7 @@ def export_skill_to_vscode(name, source_dir, vscode_dir):
     @return the destination skill folder Path
     """
     import shutil
+
     dest = Path(vscode_dir) / name
     dest.mkdir(parents=True, exist_ok=True)
     for item in Path(source_dir).iterdir():
@@ -1155,7 +1265,9 @@ def _check_generic_manifest_fresh(kind, root_dir, installed_manifest, failures):
     manifest_path = Path(root_dir) / "manifest.json"
     payload = _read_json_file(manifest_path)
     if payload is None:
-        failures.append(f"Generic {kind} manifest is missing or unreadable: {manifest_path}")
+        failures.append(
+            f"Generic {kind} manifest is missing or unreadable: {manifest_path}"
+        )
         return
     exported = payload.get(kind, {})
     expected = {}
@@ -1165,7 +1277,8 @@ def _check_generic_manifest_fresh(kind, root_dir, installed_manifest, failures):
         if export_path and _path_is_under(export_path, checked_root):
             expected[name] = info
     exported = {
-        name: info for name, info in exported.items()
+        name: info
+        for name, info in exported.items()
         if isinstance(info, dict)
         and (not info.get("path") or _path_is_under(info.get("path", ""), checked_root))
     }
@@ -1174,7 +1287,9 @@ def _check_generic_manifest_fresh(kind, root_dir, installed_manifest, failures):
     if missing:
         failures.append(f"Generic {kind} manifest is missing: {', '.join(missing)}")
     if extra:
-        failures.append(f"Generic {kind} manifest has stale entries: {', '.join(extra)}")
+        failures.append(
+            f"Generic {kind} manifest has stale entries: {', '.join(extra)}"
+        )
 
 
 def _write_generic_manifest(kind, root_dir, manifest):
@@ -1189,7 +1304,9 @@ def _write_generic_manifest(kind, root_dir, manifest):
     root.mkdir(parents=True, exist_ok=True)
     exports = {}
     for name, info in sorted(manifest.items()):
-        generic_path = info.get("exports", {}).get("generic") or info.get("generic_path", "")
+        generic_path = info.get("exports", {}).get("generic") or info.get(
+            "generic_path", ""
+        )
         if generic_path:
             exports[name] = {
                 "path": generic_path,
@@ -1209,11 +1326,13 @@ def _write_generic_manifest(kind, root_dir, manifest):
             payload = json.loads(dest.read_text(encoding="utf-8"))
         except Exception:
             payload = {}
-    payload.update({
-        "schema_version": "1.0",
-        "target": "generic",
-        "exported_at": datetime.now(timezone.utc).isoformat(),
-    })
+    payload.update(
+        {
+            "schema_version": "1.0",
+            "target": "generic",
+            "exported_at": datetime.now(UTC).isoformat(),
+        }
+    )
     payload[kind] = exports
     dest.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     return dest
@@ -1229,7 +1348,8 @@ def _export_installed_skill_to_vscode(name, source_dir, args, manifest):
     @return None
     """
     vscode_dir = resolve_vscode_skills_dir(
-        getattr(args, "vscode_dir", None), getattr(args, "vscode_scope", "user"))
+        getattr(args, "vscode_dir", None), getattr(args, "vscode_scope", "user")
+    )
     if vscode_dir is None:
         print("  [!!] Could not locate a VS Code workspace for --vscode export.")
         print("       Use --vscode-scope user (default), run inside a workspace,")
@@ -1238,12 +1358,15 @@ def _export_installed_skill_to_vscode(name, source_dir, args, manifest):
     try:
         dest = export_skill_to_vscode(name, source_dir, vscode_dir)
     except Exception as exc:
-        print("  [!!] VS Code export failed: {exc}".format(exc=exc))
+        print(f"  [!!] VS Code export failed: {exc}")
         return False
     _record_export(manifest, name, "vscode", dest)
     save_manifest(manifest)
-    print("  [OK] Exported to VS Code skills ({scope}): {dest}".format(
-        scope=getattr(args, "vscode_scope", "user"), dest=dest))
+    print(
+        "  [OK] Exported to VS Code skills ({scope}): {dest}".format(
+            scope=getattr(args, "vscode_scope", "user"), dest=dest
+        )
+    )
     print("       Reload VS Code (Developer: Reload Window) to pick it up.")
     return True
 
@@ -1263,10 +1386,10 @@ def _export_installed_skill_to_generic(name, source_dir, args, manifest):
         _record_export(manifest, name, "generic", dest)
         _write_generic_manifest("skills", generic_skills_dir.parent, manifest)
     except Exception as exc:
-        print("  [!!] Generic export failed: {exc}".format(exc=exc))
+        print(f"  [!!] Generic export failed: {exc}")
         return False
     save_manifest(manifest)
-    print("  [OK] Exported to generic skills: {dest}".format(dest=dest))
+    print(f"  [OK] Exported to generic skills: {dest}")
     return True
 
 
@@ -1283,20 +1406,29 @@ def _export_installed_skill(name, source_dir, args, manifest):
     success = True
     for target in targets:
         if target == "vscode":
-            success = _export_installed_skill_to_vscode(name, source_dir, args, manifest) and success
+            success = (
+                _export_installed_skill_to_vscode(name, source_dir, args, manifest)
+                and success
+            )
         elif target == "generic":
-            success = _export_installed_skill_to_generic(name, source_dir, args, manifest) and success
+            success = (
+                _export_installed_skill_to_generic(name, source_dir, args, manifest)
+                and success
+            )
     return success
 
 
 # ── Commands ───────────────────────────────────────────────────────────
+
 
 def cmd_list(skills, args):
     """List all skills in the catalog."""
     manifest = load_manifest()
     private_only = getattr(args, "private", False)
     source_filter = "private" if private_only else None
-    filtered = [s for s in skills if not source_filter or s.get("_source") == source_filter]
+    filtered = [
+        s for s in skills if not source_filter or s.get("_source") == source_filter
+    ]
 
     label = "Private" if private_only else "All"
     print(f"\n  {label} Skill Catalog ({len(filtered)} skills)\n")
@@ -1305,7 +1437,11 @@ def cmd_list(skills, args):
     for s in filtered:
         name = s.get("name", "?")
         source = s.get("_source", "?")
-        tags = ", ".join(s.get("tags", [])) if isinstance(s.get("tags"), list) else str(s.get("tags", ""))
+        tags = (
+            ", ".join(s.get("tags", []))
+            if isinstance(s.get("tags"), list)
+            else str(s.get("tags", ""))
+        )
         installed = "yes" if name in manifest else ""
         print(f"  {name:<35} {source:<10} {tags:<20} {installed}")
     print()
@@ -1316,11 +1452,17 @@ def cmd_search(skills, args):
     query = args.query.lower()
     matches = []
     for s in skills:
-        searchable = " ".join([
-            s.get("name", ""),
-            s.get("description", ""),
-            " ".join(s.get("tags", [])) if isinstance(s.get("tags"), list) else str(s.get("tags", "")),
-        ]).lower()
+        searchable = " ".join(
+            [
+                s.get("name", ""),
+                s.get("description", ""),
+                (
+                    " ".join(s.get("tags", []))
+                    if isinstance(s.get("tags"), list)
+                    else str(s.get("tags", ""))
+                ),
+            ]
+        ).lower()
         if query in searchable:
             matches.append(s)
 
@@ -1376,6 +1518,7 @@ def _install_from_local(skill, dest_file):
     it, so the skill is runnable immediately without a separate manual step.
     """
     import shutil
+
     src_path = Path(skill["path"])
     if not src_path.exists():
         print(f"  [!!] Source file not found: {src_path}")
@@ -1392,8 +1535,9 @@ def _install_from_local(skill, dest_file):
 
 def _install_from_url(skill, dest_file):
     """Install a skill from a direct URL (internal Git, Azure DevOps, etc.)."""
-    import urllib.request
     import urllib.error
+    import urllib.request
+
     url = skill.get("url", "")
     if not url:
         print(f"  [!!] No URL specified for '{skill.get('name')}'.")
@@ -1429,7 +1573,9 @@ def _install_from_github(skill, dest_file):
     folder = str(Path(path).parent).replace("\\", "/")
     if folder and folder != ".":
         try:
-            used_branch, tree_paths = _list_github_tree_paths(repo, branch=branch, auth=auth)
+            used_branch, tree_paths = _list_github_tree_paths(
+                repo, branch=branch, auth=auth
+            )
         except Exception:
             tree_paths = []
             used_branch = branch
@@ -1439,16 +1585,20 @@ def _install_from_github(skill, dest_file):
             dest_dir = dest_file.parent
             for rel_path in package_files:
                 content, _branch, raw_url = _fetch_github_bytes(
-                    repo, rel_path, branch=used_branch, auth=auth)
+                    repo, rel_path, branch=used_branch, auth=auth
+                )
                 target = dest_dir / Path(rel_path).relative_to(folder)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(content)
             skill["branch"] = used_branch
-            print(f"  [OK] Downloaded package: https://github.com/{repo}/tree/{used_branch}/{folder}")
+            print(
+                f"  [OK] Downloaded package: https://github.com/{repo}/tree/{used_branch}/{folder}"
+            )
             return
 
     content, used_branch, raw_url = _fetch_github_bytes(
-        repo, path, branch=branch, auth=auth)
+        repo, path, branch=branch, auth=auth
+    )
     print(f"  Downloading: {raw_url}")
     dest_file.write_bytes(content)
     skill["branch"] = used_branch
@@ -1462,6 +1612,7 @@ def _install_from_git(skill, dest_file):
     skill is runnable immediately without a separate manual pip install.
     """
     import shutil
+
     path = skill.get("path", "SKILL.md")
     with tempfile.TemporaryDirectory() as tmp:
         repo_dir = Path(tmp) / "repo"
@@ -1473,7 +1624,9 @@ def _install_from_git(skill, dest_file):
         if (source_dir / "pyproject.toml").exists():
             dest_dir = dest_file.parent
             shutil.copytree(str(source_dir), str(dest_dir), dirs_exist_ok=True)
-            print(f"  [OK] Downloaded package via git: {_git_repository_url(skill)}:{path.rsplit('/', 1)[0]}")
+            print(
+                f"  [OK] Downloaded package via git: {_git_repository_url(skill)}:{path.rsplit('/', 1)[0]}"
+            )
         else:
             dest_file.write_bytes(source_file.read_bytes())
             print(f"  Downloading via git: {_git_repository_url(skill)}:{path}")
@@ -1494,9 +1647,14 @@ def _installed_neqsim_version():
     version = None
     try:
         probe = subprocess.run(
-            [sys.executable, "-c",
-             "import importlib.metadata as m; print(m.version('neqsim'))"],
-            capture_output=True, text=True, timeout=30,
+            [
+                sys.executable,
+                "-c",
+                "import importlib.metadata as m; print(m.version('neqsim'))",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
         )
         if probe.returncode == 0:
             version = probe.stdout.strip() or None
@@ -1540,11 +1698,15 @@ def _check_min_neqsim_version(skill, name):
         return True
     installed = _installed_neqsim_version()
     if not installed:
-        print(f"  [!!] '{name}' needs NeqSim >= {required}; no neqsim package detected.")
+        print(
+            f"  [!!] '{name}' needs NeqSim >= {required}; no neqsim package detected."
+        )
         print(f"  Install it with: {sys.executable} -m pip install neqsim")
         return False
     if _parse_version(installed) < _parse_version(required):
-        print(f"  [!!] '{name}' needs NeqSim >= {required}, but {installed} is installed.")
+        print(
+            f"  [!!] '{name}' needs NeqSim >= {required}, but {installed} is installed."
+        )
         print(f"  Upgrade with: {sys.executable} -m pip install --upgrade neqsim")
         return False
     return True
@@ -1572,7 +1734,7 @@ def _pip_install_skill_package(dest_dir, name):
         except subprocess.CalledProcessError:
             continue
     print(f"  [!!] Could not pip install '{name}' automatically.")
-    print(f"  Run manually: {sys.executable} -m pip install -e \"{dest_dir}[dev]\"")
+    print(f'  Run manually: {sys.executable} -m pip install -e "{dest_dir}[dev]"')
     return False
 
 
@@ -1592,7 +1754,12 @@ def _pip_disabled(args):
     """
     if getattr(args, "no_pip", False):
         return True
-    return os.environ.get("NEQSIM_SKILL_NO_PIP", "").strip().lower() not in ("", "0", "false", "no")
+    return os.environ.get("NEQSIM_SKILL_NO_PIP", "").strip().lower() not in (
+        "",
+        "0",
+        "false",
+        "no",
+    )
 
 
 def begin_package_install_batch():
@@ -1664,8 +1831,9 @@ def _pip_install_skill_packages(items):
     if not items:
         return []
     chunks = _chunk_package_items(items)
-    print("\n  Installing {count} skill Python package(s) in {passes} pip pass(es)...".format(
-        count=len(items), passes=len(chunks)))
+    print(
+        f"\n  Installing {len(items)} skill Python package(s) in {len(chunks)} pip pass(es)..."
+    )
     failed = []
     for chunk in chunks:
         if _pip_install_package_chunk(chunk):
@@ -1675,7 +1843,7 @@ def _pip_install_skill_packages(items):
             if not _pip_install_skill_package(dest_dir, name):
                 failed.append(name)
     if not failed:
-        print("  [OK] Installed {count} skill package(s).".format(count=len(items)))
+        print(f"  [OK] Installed {len(items)} skill package(s).")
     return failed
 
 
@@ -1735,6 +1903,7 @@ def _installed_distribution_names():
     names = set()
     try:
         import importlib.metadata as importlib_metadata
+
         for dist in importlib_metadata.distributions():
             raw = dist.metadata["Name"] if dist.metadata else None
             if raw:
@@ -1777,12 +1946,19 @@ def _handle_skill_package(name, dest_dir, args, previous_entry):
     if not already_installed and not previous_entry.get("package_sha256"):
         # Legacy manifest entry: fall back to probing the environment.
         dist_name = _pyproject_project_name(pyproject)
-        already_installed = bool(dist_name) and dist_name in _installed_distribution_names()
-    if already_installed and previous_entry.get("package_sha256", package_sha) == package_sha:
+        already_installed = (
+            bool(dist_name) and dist_name in _installed_distribution_names()
+        )
+    if (
+        already_installed
+        and previous_entry.get("package_sha256", package_sha) == package_sha
+    ):
         print(f"  [OK] '{name}' Python package unchanged; skipping pip install.")
         return package_sha, True, False
     if _pip_disabled(args):
-        print(f"  [--] Deferred pip install for '{name}' (run: neqsim skill sync-packages).")
+        print(
+            f"  [--] Deferred pip install for '{name}' (run: neqsim skill sync-packages)."
+        )
         return package_sha, False, True
     if _BATCH_PACKAGE_INSTALLS[0]:
         _PENDING_PACKAGE_INSTALLS.append((name, dest_dir))
@@ -1804,7 +1980,7 @@ def cmd_install(skills, args):
     skill = next((s for s in skills if s.get("name") == name), None)
     if not skill:
         print(f"\n  Skill '{name}' not found in catalog.")
-        print(f"  Run: neqsim skill list\n")
+        print("  Run: neqsim skill list\n")
         sys.exit(1)
 
     manifest = load_manifest()
@@ -1828,10 +2004,9 @@ def _install_all_skills(skills, args):
 
     total = len(unique)
     if total == 0:
-        print("\n  No skill(s) matched source '{source}'.\n".format(source=source_filter))
+        print(f"\n  No skill(s) matched source '{source_filter}'.\n")
         return
-    print("\n  Installing {total} {source} skill(s) from the catalog...\n".format(
-        total=total, source=source_filter))
+    print(f"\n  Installing {total} {source_filter} skill(s) from the catalog...\n")
     manifest = load_manifest()
     installed = []
     failed = []
@@ -1841,7 +2016,7 @@ def _install_all_skills(skills, args):
     try:
         for index, skill in enumerate(unique, start=1):
             name = skill.get("name", "")
-            print("  [{index}/{total}] {name}".format(index=index, total=total, name=name))
+            print(f"  [{index}/{total}] {name}")
             if _install_skill_record(skill, args, manifest):
                 installed.append(name)
             else:
@@ -1851,12 +2026,14 @@ def _install_all_skills(skills, args):
             flush_package_install_batch()
 
     print("\n  ==== Install summary ====")
-    print("  Installed/OK: {count}".format(count=len(installed)))
-    print("  Failed: {count}".format(count=len(failed)))
+    print(f"  Installed/OK: {len(installed)}")
+    print(f"  Failed: {len(failed)}")
     deferred = _count_deferred_packages()
     if deferred:
-        print("  Deferred Python packages: {count}".format(count=deferred))
-        print("  Run: neqsim skill sync-packages   (or 'neqsim skill ensure <name>' on first use)")
+        print(f"  Deferred Python packages: {deferred}")
+        print(
+            "  Run: neqsim skill sync-packages   (or 'neqsim skill ensure <name>' on first use)"
+        )
     if failed:
         print("  Failed skills: {names}".format(names=", ".join(failed)))
         sys.exit(1)
@@ -1874,7 +2051,7 @@ def _install_skill_record(skill, args, manifest):
     previous_entry = dict(manifest.get(name, {}))
     if name in manifest and not args.force:
         print(f"\n  Skill '{name}' already installed at {manifest[name]['path']}")
-        print(f"  Use --force to reinstall.")
+        print("  Use --force to reinstall.")
         if _requested_export_targets(args):
             source_dir = Path(manifest[name].get("path", "")).parent
             if not source_dir.exists():
@@ -1907,13 +2084,14 @@ def _install_skill_record(skill, args, manifest):
         if len(content) < 20 or "<html" in content.lower()[:200]:
             dest_file.unlink()
             dest_dir.rmdir()
-            print(f"  [!!] Downloaded content doesn't look like a SKILL.md file.")
+            print("  [!!] Downloaded content doesn't look like a SKILL.md file.")
             return False
 
         # Auto-install the skill's own Python package (if any) so it is usable
         # immediately, without a separate manual pip install step.
         package_sha, package_installed, package_pending = _handle_skill_package(
-            name, dest_dir, args, previous_entry)
+            name, dest_dir, args, previous_entry
+        )
 
         neqsim_version_ok = _check_min_neqsim_version(skill, name)
 
@@ -1932,7 +2110,7 @@ def _install_skill_record(skill, args, manifest):
             "author": skill.get("author", ""),
             "min_neqsim_version": skill.get("min_neqsim_version", ""),
             "neqsim_version_ok": neqsim_version_ok,
-            "installed_at": datetime.now(timezone.utc).isoformat(),
+            "installed_at": datetime.now(UTC).isoformat(),
             "content_sha256": _sha256_file(dest_file),
             "package_sha256": package_sha,
             "package_installed": package_installed,
@@ -1949,7 +2127,9 @@ def _install_skill_record(skill, args, manifest):
 
     except Exception as e:
         print(f"  [!!] Download failed: {e}")
-        print(f"  You can manually download from: https://github.com/{skill.get('repo', '')}\n")
+        print(
+            f"  You can manually download from: https://github.com/{skill.get('repo', '')}\n"
+        )
         return False
 
 
@@ -1959,7 +2139,7 @@ def cmd_installed(skills, args):
     if not manifest:
         print("\n  No community skills installed.")
         print(f"  Install dir: {INSTALL_DIR}")
-        print(f"  Run: neqsim skill list\n")
+        print("  Run: neqsim skill list\n")
         return
 
     print(f"\n  Installed Community Skills ({len(manifest)}):\n")
@@ -2054,8 +2234,8 @@ def cmd_sync_packages(skills, args):
     save_manifest(manifest)
 
     print("\n  ==== Package sync summary ====")
-    print("  Installed/OK: {count}".format(count=len(pending) - len(failed)))
-    print("  Failed: {count}".format(count=len(failed)))
+    print(f"  Installed/OK: {len(pending) - len(failed)}")
+    print(f"  Failed: {len(failed)}")
     if failed:
         print("  Failed skills: {names}\n".format(names=", ".join(failed)))
         sys.exit(1)
@@ -2102,8 +2282,14 @@ def get_enterprise_auth_status():
     git_ok = _command_available("git")
     return {
         "github_cli": {"available": gh_ok, "detail": gh_detail},
-        "git": {"available": git_ok, "detail": "available" if git_ok else "not installed"},
-        "github_token_env": {"available": _github_token_present(), "detail": "set" if _github_token_present() else "not set"},
+        "git": {
+            "available": git_ok,
+            "detail": "available" if git_ok else "not installed",
+        },
+        "github_token_env": {
+            "available": _github_token_present(),
+            "detail": "set" if _github_token_present() else "not set",
+        },
         "private_skill_token_env": {
             "available": bool(os.environ.get("PRIVATE_SKILL_TOKEN", "")),
             "detail": "set" if os.environ.get("PRIVATE_SKILL_TOKEN", "") else "not set",
@@ -2138,10 +2324,14 @@ def _report_package_health():
         unusable.append(name)
 
     print("\n  Skill Python packages:")
-    print(f"  [OK] Importable: {packaged - len(unusable)} of {packaged} packaged skill(s)")
+    print(
+        f"  [OK] Importable: {packaged - len(unusable)} of {packaged} packaged skill(s)"
+    )
     if unusable:
-        print(f"  [!!] Not importable ({len(unusable)}): {', '.join(unusable[:8])}"
-              + (" ..." if len(unusable) > 8 else ""))
+        print(
+            f"  [!!] Not importable ({len(unusable)}): {', '.join(unusable[:8])}"
+            + (" ..." if len(unusable) > 8 else "")
+        )
         print("       Fix all: neqsim skill sync-packages")
         print("       Fix one: neqsim skill ensure <name>")
     return len(unusable)
@@ -2159,7 +2349,9 @@ def cmd_doctor(skills, args):
     print("\n  NeqSim Enterprise Auth Doctor\n")
     print("  NeqSim does not request, inspect, or store credentials.")
     print("  Preferred GitHub Enterprise login: gh auth login --web")
-    print("  Preferred internal Git login: Git Credential Manager / your configured git SSO broker.\n")
+    print(
+        "  Preferred internal Git login: Git Credential Manager / your configured git SSO broker.\n"
+    )
     checks = [
         ("github_cli", "GitHub CLI / browser SSO available"),
         ("git", "git available for Git Credential Manager / SSO"),
@@ -2170,7 +2362,8 @@ def cmd_doctor(skills, args):
         marker = "OK" if item["available"] else "--"
         print(f"  [{marker}] {label:<48} {item['detail']}")
     private_skill_token = status.get(
-        "private_skill_token_env", {"available": False, "detail": "not set"})
+        "private_skill_token_env", {"available": False, "detail": "not set"}
+    )
     marker = "OK" if private_skill_token["available"] else "--"
     print("\n  Optional non-interactive fallback status:")
     print(f"  [{marker}] PRIVATE_SKILL_TOKEN set      {private_skill_token['detail']}")
@@ -2178,7 +2371,9 @@ def cmd_doctor(skills, args):
     print("    source: github  auth: github-cli (browser SSO)")
     print("    source: git     auth: git-credential-manager")
     print("    source: local   auth: none")
-    print("    source: url     optional PRIVATE_SKILL_TOKEN fallback for non-interactive endpoints\n")
+    print(
+        "    source: url     optional PRIVATE_SKILL_TOKEN fallback for non-interactive endpoints\n"
+    )
 
 
 def _check_export_target(target, args):
@@ -2198,12 +2393,16 @@ def _check_export_target(target, args):
         export_path = _manifest_export_path(info, target)
         if not export_path:
             if expected_skills is None:
-                warnings.append(f"Skill is installed but not exported to {target}: {name}")
+                warnings.append(
+                    f"Skill is installed but not exported to {target}: {name}"
+                )
             elif name in expected_skills:
                 failures.append(f"Expected skill is not exported to {target}: {name}")
             continue
         if expected_skills is not None and name not in expected_skills:
-            warnings.append(f"Skill is exported to {target} but not listed in profile: {name}")
+            warnings.append(
+                f"Skill is exported to {target} but not listed in profile: {name}"
+            )
         checked_skills.append(name)
         path = Path(export_path)
         if not path.exists():
@@ -2213,7 +2412,9 @@ def _check_export_target(target, args):
             failures.append(f"Skill export lacks SKILL.md: {name} -> {path}")
 
     if target == "generic":
-        generic_root = resolve_generic_skills_dir(getattr(args, "export_dir", None)).parent
+        generic_root = resolve_generic_skills_dir(
+            getattr(args, "export_dir", None)
+        ).parent
         _check_generic_manifest_fresh("skills", generic_root, manifest, failures)
 
     print(f"\n  NeqSim skill export doctor ({target})\n")
@@ -2221,7 +2422,9 @@ def _check_export_target(target, args):
     if checked_skills:
         print(f"  Skills: {', '.join(checked_skills)}")
     if profile:
-        print(f"  Export profile: {Path(getattr(args, 'profile', '') or EXPORT_PROFILE_FILE)}")
+        print(
+            f"  Export profile: {Path(getattr(args, 'profile', '') or EXPORT_PROFILE_FILE)}"
+        )
     for warning in warnings:
         print(f"  WARN: {warning}")
     for failure in failures:
@@ -2248,6 +2451,7 @@ def _delete_path(path, dry_run=False):
     if dry_run:
         return True
     import shutil
+
     if p.is_dir():
         shutil.rmtree(str(p), ignore_errors=True)
     else:
@@ -2306,8 +2510,10 @@ def _select_manifest_names(manifest, source="all"):
     if source in (None, "", "all"):
         return sorted(manifest)
     return sorted(
-        name for name, info in manifest.items()
-        if info.get("source", "community") == source)
+        name
+        for name, info in manifest.items()
+        if info.get("source", "community") == source
+    )
 
 
 def _confirm_removal(kind, names, args):
@@ -2321,8 +2527,10 @@ def _confirm_removal(kind, names, args):
     if getattr(args, "dry_run", False) or getattr(args, "yes", False):
         return True
     if not sys.stdin or not sys.stdin.isatty():
-        print(f"  [!!] Refusing to remove {len(names)} {kind} without --yes "
-              "in a non-interactive session.")
+        print(
+            f"  [!!] Refusing to remove {len(names)} {kind} without --yes "
+            "in a non-interactive session."
+        )
         return False
     answer = input(f"  Remove {len(names)} {kind}? [y/N] ").strip().lower()
     return answer in ("y", "yes")
@@ -2397,9 +2605,8 @@ def cmd_remove(skills, args):
 def cmd_publish(skills, args):
     """Publish a skill to the community catalog via a draft PR."""
     import subprocess
-    import urllib.request
     import urllib.error
-    import re
+    import urllib.request
 
     repo = args.repo  # e.g. "username/neqsim-my-skill"
     skill_path = args.path  # e.g. "SKILL.md"
@@ -2416,7 +2623,7 @@ def cmd_publish(skills, args):
     existing = [s for s in skills if s.get("name") == skill_name]
     if existing:
         print(f"\n  [!!] Skill '{skill_name}' already in catalog.")
-        print(f"  To update it, edit community-skills.yaml directly.\n")
+        print("  To update it, edit community-skills.yaml directly.\n")
         sys.exit(1)
 
     # Validate the SKILL.md exists on GitHub
@@ -2433,7 +2640,7 @@ def cmd_publish(skills, args):
 
     if not content or len(content) < 50:
         print(f"  [!!] Could not fetch {skill_path} from {repo}.")
-        print(f"  Make sure the file exists on the main or master branch.\n")
+        print("  Make sure the file exists on the main or master branch.\n")
         sys.exit(1)
 
     print(f"  [OK] Found SKILL.md ({len(content)} bytes)")
@@ -2459,10 +2666,27 @@ def cmd_publish(skills, args):
     # Extract tags from content keywords
     tags = []
     tag_patterns = [
-        "thermodynamic", "process", "pvt", "flow assurance", "hydrate",
-        "pipeline", "compressor", "separator", "distillation", "heat exchanger",
-        "ccs", "hydrogen", "subsea", "well", "economics", "safety",
-        "electrolyte", "reaction", "power", "emissions", "corrosion",
+        "thermodynamic",
+        "process",
+        "pvt",
+        "flow assurance",
+        "hydrate",
+        "pipeline",
+        "compressor",
+        "separator",
+        "distillation",
+        "heat exchanger",
+        "ccs",
+        "hydrogen",
+        "subsea",
+        "well",
+        "economics",
+        "safety",
+        "electrolyte",
+        "reaction",
+        "power",
+        "emissions",
+        "corrosion",
     ]
     content_lower = content.lower()
     for tag in tag_patterns:
@@ -2485,7 +2709,7 @@ def cmd_publish(skills, args):
     ]
     entry_text = "\n".join(entry_lines)
 
-    print(f"\n  Generated catalog entry:\n")
+    print("\n  Generated catalog entry:\n")
     for line in entry_lines:
         print(f"    {line}")
 
@@ -2503,7 +2727,7 @@ def cmd_publish(skills, args):
     catalog_text = CATALOG_FILE.read_text(encoding="utf-8")
     catalog_text = catalog_text.rstrip() + "\n\n" + entry_text + "\n"
     CATALOG_FILE.write_text(catalog_text, encoding="utf-8")
-    print(f"\n  [OK] Added entry to community-skills.yaml")
+    print("\n  [OK] Added entry to community-skills.yaml")
 
     # Try to create branch + PR via GitHub CLI
     try:
@@ -2513,27 +2737,43 @@ def cmd_publish(skills, args):
         has_gh = False
 
     if not has_gh:
-        print(f"\n  GitHub CLI (gh) not found — skipping PR creation.")
-        print(f"  To complete publishing, commit the change and open a PR manually:")
+        print("\n  GitHub CLI (gh) not found — skipping PR creation.")
+        print("  To complete publishing, commit the change and open a PR manually:")
         print(f"    git checkout -b community-skill/{skill_name}")
-        print(f"    git add community-skills.yaml")
+        print("    git add community-skills.yaml")
         print(f'    git commit -m "Add community skill: {skill_name}"')
         print(f"    git push -u origin community-skill/{skill_name}")
-        print(f"    gh pr create --draft --title \"Add community skill: {skill_name}\"\n")
+        print(f'    gh pr create --draft --title "Add community skill: {skill_name}"\n')
         return
 
     branch_name = f"community-skill/{skill_name}"
     print(f"  Creating branch: {branch_name}")
 
     try:
-        subprocess.run(["git", "checkout", "-b", branch_name],
-                       cwd=str(REPO_ROOT), capture_output=True, check=True)
-        subprocess.run(["git", "add", "community-skills.yaml"],
-                       cwd=str(REPO_ROOT), capture_output=True, check=True)
-        subprocess.run(["git", "commit", "-m", f"Add community skill: {skill_name}"],
-                       cwd=str(REPO_ROOT), capture_output=True, check=True)
-        subprocess.run(["git", "push", "-u", "origin", branch_name],
-                       cwd=str(REPO_ROOT), capture_output=True, check=True)
+        subprocess.run(
+            ["git", "checkout", "-b", branch_name],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            check=True,
+        )
+        subprocess.run(
+            ["git", "add", "community-skills.yaml"],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            check=True,
+        )
+        subprocess.run(
+            ["git", "commit", "-m", f"Add community skill: {skill_name}"],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            check=True,
+        )
+        subprocess.run(
+            ["git", "push", "-u", "origin", branch_name],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            check=True,
+        )
 
         pr_body = (
             f"## New Community Skill: `{skill_name}`\n\n"
@@ -2544,10 +2784,19 @@ def cmd_publish(skills, args):
             f"Auto-generated by `neqsim skill publish`.\n"
         )
         result = subprocess.run(
-            ["gh", "pr", "create", "--draft",
-             "--title", f"Add community skill: {skill_name}",
-             "--body", pr_body],
-            cwd=str(REPO_ROOT), capture_output=True, text=True,
+            [
+                "gh",
+                "pr",
+                "create",
+                "--draft",
+                "--title",
+                f"Add community skill: {skill_name}",
+                "--body",
+                pr_body,
+            ],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
         )
         if result.returncode == 0:
             pr_url = result.stdout.strip()
@@ -2558,7 +2807,7 @@ def cmd_publish(skills, args):
 
     except subprocess.CalledProcessError as e:
         print(f"  [!!] Git error: {e}")
-        print(f"  The catalog entry was saved. Create the branch/PR manually.")
+        print("  The catalog entry was saved. Create the branch/PR manually.")
 
 
 def ensure_private_catalog(catalog_file, template):
@@ -2573,7 +2822,9 @@ def ensure_private_catalog(catalog_file, template):
     from datetime import date
 
     catalog_file.parent.mkdir(parents=True, exist_ok=True)
-    catalog_file.write_text(template.format(today=date.today().isoformat()), encoding="utf-8")
+    catalog_file.write_text(
+        template.format(today=date.today().isoformat()), encoding="utf-8"
+    )
     return True
 
 
@@ -2595,20 +2846,20 @@ def _repo_entry_yaml(entry, key_order):
             items = []
             for item in value:
                 if isinstance(item, str):
-                    items.append('"{}"'.format(item))
+                    items.append(f'"{item}"')
                 else:
                     items.append(str(item))
             rendered = "[" + ", ".join(items) + "]"
         elif isinstance(value, bool):
             rendered = "true" if value else "false"
         elif isinstance(value, str):
-            rendered = '"{}"'.format(value)
+            rendered = f'"{value}"'
         else:
             rendered = str(value)
         if index == 0:
-            lines.append("  - {}: {}".format(key, rendered))
+            lines.append(f"  - {key}: {rendered}")
         else:
-            lines.append("    {}: {}".format(key, rendered))
+            lines.append(f"    {key}: {rendered}")
     return "\n".join(lines)
 
 
@@ -2685,19 +2936,23 @@ def run_provider_login(source, auth=None):
     if src == "github":
         gh = _shutil.which("gh")
         if not gh:
-            print("  [!!] GitHub CLI 'gh' not found. Install from https://cli.github.com/,")
+            print(
+                "  [!!] GitHub CLI 'gh' not found. Install from https://cli.github.com/,"
+            )
             print("       then run:  gh auth login --web")
             return False
         print("  Launching GitHub sign-in in your browser:  gh auth login --web")
         try:
             subprocess.run([gh, "auth", "login", "--web"], check=False)
         except OSError as exc:
-            print("  [!!] Could not launch gh: {}".format(exc))
+            print(f"  [!!] Could not launch gh: {exc}")
             return False
         return True
     if src == "git":
         print("  Internal Git uses your OS Git Credential Manager / SSO.")
-        print("  Sign-in happens in a browser on the first clone - no extra step needed.")
+        print(
+            "  Sign-in happens in a browser on the first clone - no extra step needed."
+        )
         print("  Verify access with:  git ls-remote <your-repo-url>")
         return False
     print("  No SSO step is needed for source '{}'.".format(source or "local"))
@@ -2719,7 +2974,8 @@ def _register_repo_from_args(args):
 
     source = getattr(args, "source", None) or ("github" if repo else "git")
     auth = getattr(args, "auth", None) or (
-        "github-cli" if source == "github" else "git-credential-manager")
+        "github-cli" if source == "github" else "git-credential-manager"
+    )
     entry = {}
     if repo:
         entry["repo"] = repo
@@ -2730,18 +2986,29 @@ def _register_repo_from_args(args):
         entry["auth"] = auth
     entry["branch"] = getattr(args, "branch", None) or "main"
     entry["catalog_path"] = getattr(args, "catalog_path", None) or ""
-    entry["skill_path_glob"] = getattr(args, "skill_path_glob", None) or "skills/**/SKILL.md"
+    entry["skill_path_glob"] = (
+        getattr(args, "skill_path_glob", None) or "skills/**/SKILL.md"
+    )
     prefix = getattr(args, "name_prefix", None)
     if prefix:
         entry["name_prefix"] = prefix
     entry["tags"] = ["enterprise", "private"]
-    order = ["repo", "url", "source", "auth", "branch", "catalog_path",
-             "skill_path_glob", "name_prefix", "tags"]
+    order = [
+        "repo",
+        "url",
+        "source",
+        "auth",
+        "branch",
+        "catalog_path",
+        "skill_path_glob",
+        "name_prefix",
+        "tags",
+    ]
     result = append_repository_entry(PRIVATE_CATALOG_FILE, entry, order)
     if result == "appended":
-        print("  [OK] Registered private repository: {}".format(repo or url))
+        print(f"  [OK] Registered private repository: {repo or url}")
     else:
-        print("  Repository already registered: {}".format(repo or url))
+        print(f"  Repository already registered: {repo or url}")
 
     if getattr(args, "login", False):
         print("\n  Setting up sign-in (SSO)...")
@@ -2752,7 +3019,7 @@ def _register_repo_from_args(args):
 def _print_private_catalog_footer():
     """Print the private catalog path and the verify/install hints."""
     print("\n  Private catalog file (edit to add or adjust entries):")
-    print("    {}".format(PRIVATE_CATALOG_FILE))
+    print(f"    {PRIVATE_CATALOG_FILE}")
     print("  Verify:  neqsim skill list --private")
     print("  Install: neqsim skill install <name> --target vscode\n")
 
@@ -2768,12 +3035,16 @@ def cmd_add_repo(skills, args):
     @return ``None``
     """
     if not (getattr(args, "repo", None) or getattr(args, "url", None)):
-        print("\n  [!!] Provide a repository to add: --repo OWNER/REPO or --url GIT_URL")
-        print("  Example: neqsim skill add-repo --repo my-org/neqsim-enterprise-skills --login\n")
+        print(
+            "\n  [!!] Provide a repository to add: --repo OWNER/REPO or --url GIT_URL"
+        )
+        print(
+            "  Example: neqsim skill add-repo --repo my-org/neqsim-enterprise-skills --login\n"
+        )
         sys.exit(1)
     created = ensure_private_catalog(PRIVATE_CATALOG_FILE, PRIVATE_CATALOG_TEMPLATE)
     if created:
-        print("\n  [OK] Created private catalog: {}".format(PRIVATE_CATALOG_FILE))
+        print(f"\n  [OK] Created private catalog: {PRIVATE_CATALOG_FILE}")
     _register_repo_from_args(args)
     _print_private_catalog_footer()
 
@@ -2791,16 +3062,16 @@ def cmd_private_init(skills, args):
     """
     created = ensure_private_catalog(PRIVATE_CATALOG_FILE, PRIVATE_CATALOG_TEMPLATE)
     if created:
-        print("\n  [OK] Created private catalog: {}".format(PRIVATE_CATALOG_FILE))
+        print(f"\n  [OK] Created private catalog: {PRIVATE_CATALOG_FILE}")
     else:
-        print("\n  Private catalog already exists: {}".format(PRIVATE_CATALOG_FILE))
+        print(f"\n  Private catalog already exists: {PRIVATE_CATALOG_FILE}")
 
     _register_repo_from_args(args)
     _print_private_catalog_footer()
 
 
-
 # ── Main ───────────────────────────────────────────────────────────────
+
 
 def _add_repo_options(parser, kind):
     """Add the shared private-repo registration options to an argparse parser.
@@ -2815,67 +3086,87 @@ def _add_repo_options(parser, kind):
     parser.add_argument("--repo", help="Private GitHub repo (owner/repo) to register")
     parser.add_argument("--url", help="Internal Git repo URL to register")
     parser.add_argument(
-        "--source", choices=["github", "git", "local"],
-        help="Repository source (default: github when --repo, git when --url)")
+        "--source",
+        choices=["github", "git", "local"],
+        help="Repository source (default: github when --repo, git when --url)",
+    )
     parser.add_argument(
-        "--auth", choices=["github-cli", "git-credential-manager"],
-        help="Auth broker (default matches the source)")
+        "--auth",
+        choices=["github-cli", "git-credential-manager"],
+        help="Auth broker (default matches the source)",
+    )
     parser.add_argument("--branch", default=None, help="Branch to use (default: main)")
     parser.add_argument(
-        "--catalog-path", dest="catalog_path", default=None,
-        help="Path to the catalog file in the repo, or empty to scan")
+        "--catalog-path",
+        dest="catalog_path",
+        default=None,
+        help="Path to the catalog file in the repo, or empty to scan",
+    )
     if kind == "agent":
         parser.add_argument(
-            "--agent-path-glob", dest="agent_path_glob", default=None,
-            help="Glob for agent discovery (default: agents/**/AGENT.md + *.agent.md)")
+            "--agent-path-glob",
+            dest="agent_path_glob",
+            default=None,
+            help="Glob for agent discovery (default: agents/**/AGENT.md + *.agent.md)",
+        )
     else:
         parser.add_argument(
-            "--skill-path-glob", dest="skill_path_glob", default=None,
-            help="Glob for SKILL.md discovery (default: skills/**/SKILL.md)")
+            "--skill-path-glob",
+            dest="skill_path_glob",
+            default=None,
+            help="Glob for SKILL.md discovery (default: skills/**/SKILL.md)",
+        )
     parser.add_argument(
-        "--name-prefix", dest="name_prefix", default=None,
-        help="Optional name prefix to avoid public/private clashes (e.g. enterprise-)")
+        "--name-prefix",
+        dest="name_prefix",
+        default=None,
+        help="Optional name prefix to avoid public/private clashes (e.g. enterprise-)",
+    )
     parser.add_argument(
-        "--login", action="store_true",
-        help="Launch browser SSO sign-in (gh auth login --web) after registering")
+        "--login",
+        action="store_true",
+        help="Launch browser SSO sign-in (gh auth login --web) after registering",
+    )
 
 
 def main():
-    examples = "\n".join([
-        "Examples:",
-        "  neqsim skill list",
-        "  neqsim skill list --private",
-        "  neqsim skill search \"flow assurance\"",
-        "  neqsim skill install neqsim-example-skill",
-        "  neqsim skill install neqsim-example-skill --target vscode",
-        "  neqsim skill install neqsim-example-skill --target generic",
-        "  neqsim skill install --all --target vscode",
-        "  neqsim skill install --all --source community --target vscode",
-        "  neqsim skill install --all --target vscode --no-pip   # skip Python package installs",
-        "  neqsim skill sync-packages                            # install the deferred packages",
-        "  neqsim skill ensure neqsim-example-skill              # install one package on first use",
-        "  neqsim skill export neqsim-example-skill --target vscode",
-        "  neqsim skill export neqsim-example-skill --target generic",
-        "  neqsim skill installed",
-        "  neqsim skill remove neqsim-example-skill",
-        "  neqsim skill publish user/neqsim-my-skill",
-        "  neqsim skill private-init",
-        "  neqsim skill doctor",
-        "  neqsim skill doctor --target vscode",
-        "  neqsim skill doctor --target generic",
-        "",
-        "Private skills:",
-        "  neqsim skill private-init    # create ~/.neqsim/private-skills.yaml",
-        "  neqsim skill private-init --repo my-org/neqsim-enterprise-skills --login  # register a repo + SSO",
-        "  neqsim skill add-repo --repo my-org/neqsim-enterprise-skills --login      # add a repo later",
-        "  # ...or edit the file by hand to add private skills, then:",
-        "  neqsim skill list --private   # verify entries",
-        "  neqsim skill install <name> --target vscode   # install and export privately for VS Code",
-        "",
-        "Preferred private GitHub access uses `gh auth login --web`.",
-        "Internal git sources use your normal Git Credential Manager / SSO login.",
-        "Token environment variables remain optional non-interactive fallbacks.",
-    ])
+    examples = "\n".join(
+        [
+            "Examples:",
+            "  neqsim skill list",
+            "  neqsim skill list --private",
+            '  neqsim skill search "flow assurance"',
+            "  neqsim skill install neqsim-example-skill",
+            "  neqsim skill install neqsim-example-skill --target vscode",
+            "  neqsim skill install neqsim-example-skill --target generic",
+            "  neqsim skill install --all --target vscode",
+            "  neqsim skill install --all --source community --target vscode",
+            "  neqsim skill install --all --target vscode --no-pip   # skip Python package installs",
+            "  neqsim skill sync-packages                            # install the deferred packages",
+            "  neqsim skill ensure neqsim-example-skill              # install one package on first use",
+            "  neqsim skill export neqsim-example-skill --target vscode",
+            "  neqsim skill export neqsim-example-skill --target generic",
+            "  neqsim skill installed",
+            "  neqsim skill remove neqsim-example-skill",
+            "  neqsim skill publish user/neqsim-my-skill",
+            "  neqsim skill private-init",
+            "  neqsim skill doctor",
+            "  neqsim skill doctor --target vscode",
+            "  neqsim skill doctor --target generic",
+            "",
+            "Private skills:",
+            "  neqsim skill private-init    # create ~/.neqsim/private-skills.yaml",
+            "  neqsim skill private-init --repo my-org/neqsim-enterprise-skills --login  # register a repo + SSO",
+            "  neqsim skill add-repo --repo my-org/neqsim-enterprise-skills --login      # add a repo later",
+            "  # ...or edit the file by hand to add private skills, then:",
+            "  neqsim skill list --private   # verify entries",
+            "  neqsim skill install <name> --target vscode   # install and export privately for VS Code",
+            "",
+            "Preferred private GitHub access uses `gh auth login --web`.",
+            "Internal git sources use your normal Git Credential Manager / SSO login.",
+            "Token environment variables remain optional non-interactive fallbacks.",
+        ]
+    )
     parser = argparse.ArgumentParser(
         description="Install community and private skills from NeqSim skill catalogs.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -2884,7 +3175,9 @@ def main():
     sub = parser.add_subparsers(dest="command")
 
     p_list = sub.add_parser("list", help="List all skills in the catalog")
-    p_list.add_argument("--private", action="store_true", help="List private catalog only")
+    p_list.add_argument(
+        "--private", action="store_true", help="List private catalog only"
+    )
 
     p_search = sub.add_parser("search", help="Search skills by keyword")
     p_search.add_argument("query", help="Search term")
@@ -2892,104 +3185,169 @@ def main():
     p_info = sub.add_parser("info", help="Show details for a skill")
     p_info.add_argument("name", help="Skill name")
 
-    p_install = sub.add_parser("install", help="Install a skill (or every skill with --all)")
+    p_install = sub.add_parser(
+        "install", help="Install a skill (or every skill with --all)"
+    )
     p_install.add_argument(
-        "name", nargs="?",
-        help="Skill name from catalog (omit when using --all)")
+        "name", nargs="?", help="Skill name from catalog (omit when using --all)"
+    )
     p_install.add_argument(
-        "--all", action="store_true", help="Install every skill in the catalog")
+        "--all", action="store_true", help="Install every skill in the catalog"
+    )
     p_install.add_argument(
-        "--source", choices=["all", "community", "private"], default="all",
-        help="When used with --all, install all sources, community only, or private/enterprise only")
+        "--source",
+        choices=["all", "community", "private"],
+        default="all",
+        help="When used with --all, install all sources, community only, or private/enterprise only",
+    )
     p_install.add_argument("--force", action="store_true", help="Reinstall if exists")
     p_install.add_argument(
-        "--vscode", action="store_true",
-        help="Also export the skill to the personal ~/.copilot/skills folder (VS Code + Copilot CLI)")
+        "--vscode",
+        action="store_true",
+        help="Also export the skill to the personal ~/.copilot/skills folder (VS Code + Copilot CLI)",
+    )
     p_install.add_argument(
-        "--target", action="append", choices=SUPPORTED_EXPORT_TARGETS,
-        help="Also export to a compatibility target (repeatable): vscode or generic")
+        "--target",
+        action="append",
+        choices=SUPPORTED_EXPORT_TARGETS,
+        help="Also export to a compatibility target (repeatable): vscode or generic",
+    )
     p_install.add_argument(
-        "--vscode-scope", choices=["user", "workspace"], default="user",
-        help="Skill export scope: personal ~/.copilot/skills (default) or explicit workspace .github/skills")
+        "--vscode-scope",
+        choices=["user", "workspace"],
+        default="user",
+        help="Skill export scope: personal ~/.copilot/skills (default) or explicit workspace .github/skills",
+    )
     p_install.add_argument(
-        "--vscode-dir", default=None,
-        help="Explicit VS Code skills directory for --vscode export")
+        "--vscode-dir",
+        default=None,
+        help="Explicit VS Code skills directory for --vscode export",
+    )
     p_install.add_argument(
-        "--export-dir", default=None,
-        help="Generic export root for --target generic (default: ~/.neqsim/export/generic)")
+        "--export-dir",
+        default=None,
+        help="Generic export root for --target generic (default: ~/.neqsim/export/generic)",
+    )
     p_install.add_argument(
-        "--no-pip", dest="no_pip", action="store_true",
+        "--no-pip",
+        dest="no_pip",
+        action="store_true",
         help="Defer skill Python package installs; run 'neqsim skill sync-packages' "
-             "or 'neqsim skill ensure <name>' before using a skill that imports its package")
+        "or 'neqsim skill ensure <name>' before using a skill that imports its package",
+    )
 
     sub.add_parser("installed", help="Show installed skills")
 
     p_sync = sub.add_parser(
         "sync-packages",
-        help="Pip install skill Python packages that are missing or were deferred by --no-pip")
+        help="Pip install skill Python packages that are missing or were deferred by --no-pip",
+    )
     p_sync.add_argument(
-        "--force", action="store_true",
-        help="Reinstall every packaged skill, not just the pending ones")
+        "--force",
+        action="store_true",
+        help="Reinstall every packaged skill, not just the pending ones",
+    )
 
     p_ensure = sub.add_parser(
         "ensure",
-        help="Install a skill's Python package on first use (no-op when already importable)")
+        help="Install a skill's Python package on first use (no-op when already importable)",
+    )
     p_ensure.add_argument("names", nargs="+", help="Installed skill name(s)")
 
-    p_export = sub.add_parser("export", help="Export an installed skill to an AI-tool target")
+    p_export = sub.add_parser(
+        "export", help="Export an installed skill to an AI-tool target"
+    )
     p_export.add_argument("name", help="Installed skill name")
     p_export.add_argument(
-        "--target", action="append", choices=SUPPORTED_EXPORT_TARGETS, required=True,
-        help="Export target (repeatable): vscode or generic")
+        "--target",
+        action="append",
+        choices=SUPPORTED_EXPORT_TARGETS,
+        required=True,
+        help="Export target (repeatable): vscode or generic",
+    )
     p_export.add_argument(
-        "--vscode-scope", choices=["user", "workspace"], default="user",
-        help="Skill export scope: user prompts skills folder (default) or explicit workspace .github/skills")
+        "--vscode-scope",
+        choices=["user", "workspace"],
+        default="user",
+        help="Skill export scope: user prompts skills folder (default) or explicit workspace .github/skills",
+    )
     p_export.add_argument(
-        "--vscode-dir", default=None,
-        help="Explicit VS Code skills directory for --target vscode")
+        "--vscode-dir",
+        default=None,
+        help="Explicit VS Code skills directory for --target vscode",
+    )
     p_export.add_argument(
-        "--export-dir", default=None,
-        help="Generic export root for --target generic (default: ~/.neqsim/export/generic)")
+        "--export-dir",
+        default=None,
+        help="Generic export root for --target generic (default: ~/.neqsim/export/generic)",
+    )
 
     p_remove = sub.add_parser(
-        "remove", help="Remove an installed skill (or every NeqSim-installed skill with --all)")
+        "remove",
+        help="Remove an installed skill (or every NeqSim-installed skill with --all)",
+    )
     p_remove.add_argument("name", nargs="?", default=None, help="Skill name to remove")
     p_remove.add_argument(
-        "--all", action="store_true",
+        "--all",
+        action="store_true",
         help="Remove every skill the NeqSim installer put in place, including its "
-             "VS Code (~/.copilot/skills) and generic exports; other files are untouched")
+        "VS Code (~/.copilot/skills) and generic exports; other files are untouched",
+    )
     p_remove.add_argument(
-        "--source", choices=REMOVE_SOURCES, default="all",
-        help="With --all: only core, community or private/enterprise skills")
-    p_remove.add_argument("-y", "--yes", action="store_true",
-                          help="Do not ask for confirmation with --all")
-    p_remove.add_argument("--dry-run", action="store_true",
-                          help="Show what would be removed without deleting anything")
+        "--source",
+        choices=REMOVE_SOURCES,
+        default="all",
+        help="With --all: only core, community or private/enterprise skills",
+    )
+    p_remove.add_argument(
+        "-y",
+        "--yes",
+        action="store_true",
+        help="Do not ask for confirmation with --all",
+    )
+    p_remove.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Show what would be removed without deleting anything",
+    )
 
     p_publish = sub.add_parser("publish", help="Publish your skill to the catalog")
     p_publish.add_argument("repo", help="GitHub repo (owner/repo) containing the skill")
-    p_publish.add_argument("--path", default="SKILL.md", help="Path to SKILL.md in the repo")
-    p_publish.add_argument("--yes", "-y", action="store_true", help="Skip confirmation prompt")
+    p_publish.add_argument(
+        "--path", default="SKILL.md", help="Path to SKILL.md in the repo"
+    )
+    p_publish.add_argument(
+        "--yes", "-y", action="store_true", help="Skip confirmation prompt"
+    )
 
     p_priv = sub.add_parser(
         "private-init",
-        help="Create/extend private catalog at ~/.neqsim/ (optionally register a repo + SSO)")
+        help="Create/extend private catalog at ~/.neqsim/ (optionally register a repo + SSO)",
+    )
     _add_repo_options(p_priv, "skill")
     p_addrepo = sub.add_parser(
         "add-repo",
-        help="Add a private skill repository to ~/.neqsim/private-skills.yaml (+ optional SSO)")
+        help="Add a private skill repository to ~/.neqsim/private-skills.yaml (+ optional SSO)",
+    )
     _add_repo_options(p_addrepo, "skill")
     p_doctor = sub.add_parser(
-        "doctor", help="Check enterprise auth broker readiness or export target health")
+        "doctor", help="Check enterprise auth broker readiness or export target health"
+    )
     p_doctor.add_argument(
-        "--target", choices=SUPPORTED_EXPORT_TARGETS,
-        help="Check installed skill exports for this target")
+        "--target",
+        choices=SUPPORTED_EXPORT_TARGETS,
+        help="Check installed skill exports for this target",
+    )
     p_doctor.add_argument(
-        "--export-dir", default=None,
-        help="Generic export root for --target generic (default: ~/.neqsim/export/generic)")
+        "--export-dir",
+        default=None,
+        help="Generic export root for --target generic (default: ~/.neqsim/export/generic)",
+    )
     p_doctor.add_argument(
-        "--profile", default=None,
-        help="Optional export profile JSON (default: ~/.neqsim/export/export-profile.json if present)")
+        "--profile",
+        default=None,
+        help="Optional export profile JSON (default: ~/.neqsim/export/export-profile.json if present)",
+    )
 
     args = parser.parse_args()
     if not args.command:

@@ -3,7 +3,6 @@ import unittest
 from pathlib import Path
 from urllib.parse import unquote
 
-
 DOCS_DIR = Path(__file__).resolve().parent
 REPOSITORY_ROOT = DOCS_DIR.parent
 SAFETY_DIR = DOCS_DIR / "safety"
@@ -38,9 +37,7 @@ TESTS = {
 
 def heading_slugs(content):
     return {
-        re.sub(r"[^a-z0-9 -]", "", heading.lower())
-        .strip()
-        .replace(" ", "-")
+        re.sub(r"[^a-z0-9 -]", "", heading.lower()).strip().replace(" ", "-")
         for heading in re.findall(
             r"^#{1,6}\s+(.+)$",
             content,
@@ -61,7 +58,7 @@ def resolve_internal_target(source_path, destination):
     elif not Path(target).suffix:
         candidates.extend(
             (
-                Path("{}.md".format(raw_target)),
+                Path(f"{raw_target}.md"),
                 raw_target / "README.md",
                 raw_target / "index.md",
             )
@@ -70,25 +67,20 @@ def resolve_internal_target(source_path, destination):
     for candidate in candidates:
         if candidate.is_file():
             return candidate.resolve(), fragment
-    raise AssertionError(
-        "Unresolved link from {}: {}".format(source_path, destination)
-    )
+    raise AssertionError(f"Unresolved link from {source_path}: {destination}")
 
 
 class HippsDocumentationContractTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.pages = {
-            name: path.read_text(encoding="utf-8")
-            for name, path in PAGES.items()
+            name: path.read_text(encoding="utf-8") for name, path in PAGES.items()
         }
         cls.sources = {
-            name: path.read_text(encoding="utf-8")
-            for name, path in SOURCES.items()
+            name: path.read_text(encoding="utf-8") for name, path in SOURCES.items()
         }
         cls.tests = {
-            name: path.read_text(encoding="utf-8")
-            for name, path in TESTS.items()
+            name: path.read_text(encoding="utf-8") for name, path in TESTS.items()
         }
         cls.all_pages = "\n".join(cls.pages.values())
 
@@ -125,9 +117,7 @@ class HippsDocumentationContractTest(unittest.TestCase):
                     if fragment:
                         self.assertIn(
                             fragment,
-                            heading_slugs(
-                                target_path.read_text(encoding="utf-8")
-                            ),
+                            heading_slugs(target_path.read_text(encoding="utf-8")),
                         )
 
     def test_current_api_signatures_are_source_backed(self):
@@ -146,10 +136,7 @@ class HippsDocumentationContractTest(unittest.TestCase):
             "HIPPSLogic": (
                 "public HIPPSLogic(String name, VotingLogic votingLogic)",
                 "public void addPressureSensor(Detector sensor)",
-                (
-                    "public void setIsolationValve("
-                    "ThrottlingValve valve)"
-                ),
+                ("public void setIsolationValve(" "ThrottlingValve valve)"),
                 "public void update(double... pressureValues)",
                 "public void execute(double timeStep)",
                 "public void setOverride(boolean override)",
@@ -185,9 +172,7 @@ class HippsDocumentationContractTest(unittest.TestCase):
 
         self.assertIn(
             "public final class ProcessSafetyOverviewQuickStart",
-            (
-                DOCS_DIR / "process" / "safety" / "README.md"
-            ).read_text(encoding="utf-8"),
+            (DOCS_DIR / "process" / "safety" / "README.md").read_text(encoding="utf-8"),
         )
 
     def test_model_selection_and_lifecycle_boundaries_are_explicit(self):

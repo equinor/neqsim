@@ -29,6 +29,7 @@ import com.google.gson.GsonBuilder;
  * @version 1.0
  */
 public class PipelinePressureProtectionCalculator implements Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1L;
 
   /** Logger for this class. */

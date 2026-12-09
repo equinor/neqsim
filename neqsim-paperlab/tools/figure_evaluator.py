@@ -22,28 +22,29 @@ Usage::
 """
 
 import base64
-import io
 import json
-import os
 import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 try:
     from PIL import Image, ImageStat
+
     _HAS_PIL = True
 except ImportError:
     _HAS_PIL = False
 
 try:
     import numpy as np
+
     _HAS_NUMPY = True
 except ImportError:
     _HAS_NUMPY = False
 
 try:
     import pytesseract
+
     _HAS_TESSERACT = True
 except ImportError:
     _HAS_TESSERACT = False
@@ -55,18 +56,21 @@ _HAS_ANTHROPIC = False
 
 try:
     import litellm
+
     _HAS_LITELLM = True
 except ImportError:
     pass
 
 try:
     import openai as _openai_mod
+
     _HAS_OPENAI = True
 except ImportError:
     pass
 
 try:
     import anthropic as _anthropic_mod
+
     _HAS_ANTHROPIC = True
 except ImportError:
     pass
@@ -76,6 +80,7 @@ except ImportError:
 _HAS_PYIQA = False
 try:
     import pyiqa
+
     _HAS_PYIQA = True
 except ImportError:
     pass
@@ -83,9 +88,11 @@ except ImportError:
 
 # ── Data classes ─────────────────────────────────────────────────────────
 
+
 @dataclass
 class TechnicalCheck:
     """Result of a single technical check on a figure."""
+
     check: str
     passed: bool
     value: Any = None
@@ -96,7 +103,8 @@ class TechnicalCheck:
 @dataclass
 class StructuralAnalysis:
     """Structural elements detected in a figure."""
-    detected_text: List[str] = field(default_factory=list)
+
+    detected_text: list[str] = field(default_factory=list)
     has_axis_labels: bool = False
     has_title: bool = False
     has_legend: bool = False
@@ -110,31 +118,33 @@ class StructuralAnalysis:
 @dataclass
 class LLMCritique:
     """LLM-generated figure critique."""
+
     provider: str = ""
     model: str = ""
-    clarity_score: int = 0          # 1-5
-    completeness_score: int = 0     # 1-5
+    clarity_score: int = 0  # 1-5
+    completeness_score: int = 0  # 1-5
     scientific_quality_score: int = 0  # 1-5
-    caption_alignment_score: int = 0   # 1-5 (0 if no caption)
-    accessibility_score: int = 0    # 1-5
-    overall_score: float = 0.0      # weighted average
-    strengths: List[str] = field(default_factory=list)
-    issues: List[str] = field(default_factory=list)
+    caption_alignment_score: int = 0  # 1-5 (0 if no caption)
+    accessibility_score: int = 0  # 1-5
+    overall_score: float = 0.0  # weighted average
+    strengths: list[str] = field(default_factory=list)
+    issues: list[str] = field(default_factory=list)
     suggested_caption: str = ""
-    suggested_improvements: List[str] = field(default_factory=list)
-    context_narrative: str = ""     # how figure connects to the paper
+    suggested_improvements: list[str] = field(default_factory=list)
+    context_narrative: str = ""  # how figure connects to the paper
     raw_response: str = ""
 
 
 @dataclass
 class FigureEvaluation:
     """Complete evaluation report for a single figure."""
+
     figure_path: str
     figure_name: str
     caption: str = ""
-    technical: List[TechnicalCheck] = field(default_factory=list)
-    structural: Optional[StructuralAnalysis] = None
-    llm_critique: Optional[LLMCritique] = None
+    technical: list[TechnicalCheck] = field(default_factory=list)
+    structural: StructuralAnalysis | None = None
+    llm_critique: LLMCritique | None = None
     overall_grade: str = "PENDING"  # A, B, C, D, F
     summary: str = ""
 
@@ -145,39 +155,54 @@ class FigureEvaluation:
 
 # ── Layer 1: Technical Validation ────────────────────────────────────────
 
-def _check_technical(fig_path: Path) -> List[TechnicalCheck]:
+
+def _check_technical(fig_path: Path) -> list[TechnicalCheck]:
     """Run technical checks on a figure file."""
     checks = []
     name = fig_path.name
 
     if not fig_path.exists():
-        checks.append(TechnicalCheck("file_exists", False,
-                                     message="File not found", severity="FAIL"))
+        checks.append(
+            TechnicalCheck(
+                "file_exists", False, message="File not found", severity="FAIL"
+            )
+        )
         return checks
 
     # File size
     size_mb = fig_path.stat().st_size / (1024 * 1024)
-    checks.append(TechnicalCheck(
-        "file_size", size_mb < 20,
-        value=round(size_mb, 2),
-        message=f"File size: {size_mb:.2f} MB",
-        severity="INFO" if size_mb < 20 else "WARNING"
-    ))
+    checks.append(
+        TechnicalCheck(
+            "file_size",
+            size_mb < 20,
+            value=round(size_mb, 2),
+            message=f"File size: {size_mb:.2f} MB",
+            severity="INFO" if size_mb < 20 else "WARNING",
+        )
+    )
 
     # Format
     ext = fig_path.suffix.lower().lstrip(".")
     good_formats = {"png", "tif", "tiff", "eps", "pdf", "svg"}
-    checks.append(TechnicalCheck(
-        "format", ext in good_formats,
-        value=ext,
-        message=f"Format: .{ext}",
-        severity="INFO" if ext in good_formats else "WARNING"
-    ))
+    checks.append(
+        TechnicalCheck(
+            "format",
+            ext in good_formats,
+            value=ext,
+            message=f"Format: .{ext}",
+            severity="INFO" if ext in good_formats else "WARNING",
+        )
+    )
 
     if not _HAS_PIL:
-        checks.append(TechnicalCheck("pillow", False,
-                                     message="Pillow not installed — skipping image checks",
-                                     severity="WARNING"))
+        checks.append(
+            TechnicalCheck(
+                "pillow",
+                False,
+                message="Pillow not installed — skipping image checks",
+                severity="WARNING",
+            )
+        )
         return checks
 
     if ext not in {"png", "jpg", "jpeg", "tif", "tiff", "bmp", "webp"}:
@@ -190,100 +215,130 @@ def _check_technical(fig_path: Path) -> List[TechnicalCheck]:
             # DPI
             dpi = img.info.get("dpi", (72, 72))
             x_dpi = dpi[0] if isinstance(dpi, (tuple, list)) else dpi
-            checks.append(TechnicalCheck(
-                "dpi", x_dpi >= 299,
-                value=int(round(x_dpi)),
-                message=f"DPI: {x_dpi:.0f} (need >=300)",
-                severity="INFO" if x_dpi >= 299 else "FAIL"
-            ))
+            checks.append(
+                TechnicalCheck(
+                    "dpi",
+                    x_dpi >= 299,
+                    value=int(round(x_dpi)),
+                    message=f"DPI: {x_dpi:.0f} (need >=300)",
+                    severity="INFO" if x_dpi >= 299 else "FAIL",
+                )
+            )
 
             # Resolution
-            checks.append(TechnicalCheck(
-                "resolution", width >= 500,
-                value=f"{width}x{height}",
-                message=f"Resolution: {width}×{height}px",
-                severity="INFO" if width >= 500 else "WARNING"
-            ))
+            checks.append(
+                TechnicalCheck(
+                    "resolution",
+                    width >= 500,
+                    value=f"{width}x{height}",
+                    message=f"Resolution: {width}×{height}px",
+                    severity="INFO" if width >= 500 else "WARNING",
+                )
+            )
 
             # Color mode
-            checks.append(TechnicalCheck(
-                "color_mode", img.mode != "RGBA",
-                value=img.mode,
-                message=f"Color mode: {img.mode}",
-                severity="INFO" if img.mode != "RGBA" else "WARNING"
-            ))
+            checks.append(
+                TechnicalCheck(
+                    "color_mode",
+                    img.mode != "RGBA",
+                    value=img.mode,
+                    message=f"Color mode: {img.mode}",
+                    severity="INFO" if img.mode != "RGBA" else "WARNING",
+                )
+            )
 
             # Aspect ratio (warn if extreme)
             ratio = max(width, height) / max(min(width, height), 1)
-            checks.append(TechnicalCheck(
-                "aspect_ratio", ratio < 4.0,
-                value=round(ratio, 2),
-                message=f"Aspect ratio: {ratio:.2f}:1",
-                severity="INFO" if ratio < 4.0 else "WARNING"
-            ))
+            checks.append(
+                TechnicalCheck(
+                    "aspect_ratio",
+                    ratio < 4.0,
+                    value=round(ratio, 2),
+                    message=f"Aspect ratio: {ratio:.2f}:1",
+                    severity="INFO" if ratio < 4.0 else "WARNING",
+                )
+            )
 
             # Contrast / brightness analysis
             if _HAS_NUMPY and img.mode in ("RGB", "L", "RGBA"):
                 arr = np.array(img.convert("L"), dtype=float)
                 mean_brightness = arr.mean()
                 std_brightness = arr.std()
-                checks.append(TechnicalCheck(
-                    "contrast", std_brightness > 20,
-                    value=round(std_brightness, 1),
-                    message=f"Contrast (std): {std_brightness:.1f} (need >20)",
-                    severity="INFO" if std_brightness > 20 else "WARNING"
-                ))
-                checks.append(TechnicalCheck(
-                    "brightness", 30 < mean_brightness < 240,
-                    value=round(mean_brightness, 1),
-                    message=f"Mean brightness: {mean_brightness:.1f}",
-                    severity="INFO" if 30 < mean_brightness < 240 else "WARNING"
-                ))
+                checks.append(
+                    TechnicalCheck(
+                        "contrast",
+                        std_brightness > 20,
+                        value=round(std_brightness, 1),
+                        message=f"Contrast (std): {std_brightness:.1f} (need >20)",
+                        severity="INFO" if std_brightness > 20 else "WARNING",
+                    )
+                )
+                checks.append(
+                    TechnicalCheck(
+                        "brightness",
+                        30 < mean_brightness < 240,
+                        value=round(mean_brightness, 1),
+                        message=f"Mean brightness: {mean_brightness:.1f}",
+                        severity="INFO" if 30 < mean_brightness < 240 else "WARNING",
+                    )
+                )
 
             # White-space ratio (excessive borders)
             if _HAS_NUMPY and img.mode in ("RGB", "RGBA"):
                 arr = np.array(img.convert("RGB"))
                 white_mask = (arr > 250).all(axis=2)
                 white_ratio = white_mask.sum() / white_mask.size
-                checks.append(TechnicalCheck(
-                    "whitespace", white_ratio < 0.5,
-                    value=round(white_ratio * 100, 1),
-                    message=f"White-space: {white_ratio*100:.1f}%",
-                    severity="INFO" if white_ratio < 0.5 else "WARNING"
-                ))
+                checks.append(
+                    TechnicalCheck(
+                        "whitespace",
+                        white_ratio < 0.5,
+                        value=round(white_ratio * 100, 1),
+                        message=f"White-space: {white_ratio*100:.1f}%",
+                        severity="INFO" if white_ratio < 0.5 else "WARNING",
+                    )
+                )
 
     except Exception as e:
-        checks.append(TechnicalCheck("image_read", False,
-                                     message=f"Could not read image: {e}",
-                                     severity="FAIL"))
+        checks.append(
+            TechnicalCheck(
+                "image_read",
+                False,
+                message=f"Could not read image: {e}",
+                severity="FAIL",
+            )
+        )
 
     return checks
 
 
 # ── Layer 1b: No-Reference Quality Score (pyiqa) ────────────────────────
 
-def _check_quality_score(fig_path: Path) -> Optional[TechnicalCheck]:
+
+def _check_quality_score(fig_path: Path) -> TechnicalCheck | None:
     """Compute a no-reference image quality score using pyiqa BRISQUE."""
     if not _HAS_PYIQA:
         return None
     try:
-        import torch
+
         metric = pyiqa.create_metric("brisque", device="cpu")
         score = float(metric(str(fig_path)).item())
         # BRISQUE: lower is better (0-100 typical, <30 good)
         passed = score < 50
         return TechnicalCheck(
-            "brisque_quality", passed,
+            "brisque_quality",
+            passed,
             value=round(score, 2),
             message=f"BRISQUE quality score: {score:.2f} (lower=better, <30=good)",
-            severity="INFO" if passed else "WARNING"
+            severity="INFO" if passed else "WARNING",
         )
     except Exception as e:
-        return TechnicalCheck("brisque_quality", False,
-                              message=f"BRISQUE failed: {e}", severity="INFO")
+        return TechnicalCheck(
+            "brisque_quality", False, message=f"BRISQUE failed: {e}", severity="INFO"
+        )
 
 
 # ── Layer 2: Structural Analysis (OCR + heuristics) ─────────────────────
+
 
 def _analyze_structure(fig_path: Path) -> StructuralAnalysis:
     """Detect structural elements in a figure using OCR and heuristics."""
@@ -304,10 +359,15 @@ def _analyze_structure(fig_path: Path) -> StructuralAnalysis:
     # OCR with Tesseract if available
     if _HAS_TESSERACT:
         try:
-            ocr_data = pytesseract.image_to_data(img, output_type=pytesseract.Output.DICT)
+            ocr_data = pytesseract.image_to_data(
+                img, output_type=pytesseract.Output.DICT
+            )
             texts = [t.strip() for t in ocr_data["text"] if t.strip()]
-            confs = [c for c, t in zip(ocr_data["conf"], ocr_data["text"])
-                     if t.strip() and c > 0]
+            confs = [
+                c
+                for c, t in zip(ocr_data["conf"], ocr_data["text"])
+                if t.strip() and c > 0
+            ]
             result.detected_text = texts
             result.ocr_confidence = sum(confs) / len(confs) if confs else 0.0
 
@@ -315,37 +375,72 @@ def _analyze_structure(fig_path: Path) -> StructuralAnalysis:
 
             # Detect axis labels (look for unit patterns)
             unit_patterns = [
-                r'\b(bar|mpa|kpa|psi)\b', r'\b(°?[ck]|kelvin|celsius)\b',
-                r'\b(kg|mol|g/l|mg)\b', r'\b(m/s|km/h|ft/s)\b',
-                r'\b(s|ms|min|hr|hours?)\b', r'\b(j|kj|mj|kw|mw)\b',
-                r'\b(mol%|wt%|vol%)\b', r'\b(m³|m3|l|ml)\b',
+                r"\b(bar|mpa|kpa|psi)\b",
+                r"\b(°?[ck]|kelvin|celsius)\b",
+                r"\b(kg|mol|g/l|mg)\b",
+                r"\b(m/s|km/h|ft/s)\b",
+                r"\b(s|ms|min|hr|hours?)\b",
+                r"\b(j|kj|mj|kw|mw)\b",
+                r"\b(mol%|wt%|vol%)\b",
+                r"\b(m³|m3|l|ml)\b",
             ]
             result.has_units = any(re.search(p, full_text) for p in unit_patterns)
 
             # Detect axis label patterns (words near edges)
-            label_words = ["temperature", "pressure", "time", "concentration",
-                           "flow", "rate", "density", "viscosity", "composition",
-                           "mole fraction", "mass", "volume", "enthalpy",
-                           "entropy", "speed", "velocity", "depth", "distance"]
+            label_words = [
+                "temperature",
+                "pressure",
+                "time",
+                "concentration",
+                "flow",
+                "rate",
+                "density",
+                "viscosity",
+                "composition",
+                "mole fraction",
+                "mass",
+                "volume",
+                "enthalpy",
+                "entropy",
+                "speed",
+                "velocity",
+                "depth",
+                "distance",
+            ]
             result.has_axis_labels = any(w in full_text for w in label_words)
 
             # Detect legend
-            result.has_legend = any(w in full_text for w in
-                                    ["legend", "experimental", "calculated",
-                                     "model", "simulation", "data", "reference",
-                                     "neqsim", "hysys", "aspen"])
+            result.has_legend = any(
+                w in full_text
+                for w in [
+                    "legend",
+                    "experimental",
+                    "calculated",
+                    "model",
+                    "simulation",
+                    "data",
+                    "reference",
+                    "neqsim",
+                    "hysys",
+                    "aspen",
+                ]
+            )
 
             # Detect title
-            result.has_title = any(w in full_text for w in
-                                   ["figure", "fig.", "fig "])
+            result.has_title = any(w in full_text for w in ["figure", "fig.", "fig "])
 
             # Detect grid (analyze pixel patterns — simple heuristic)
             result.has_grid = "grid" in full_text
 
-            result.element_count = sum([
-                result.has_axis_labels, result.has_units,
-                result.has_legend, result.has_title, result.has_grid
-            ])
+            result.element_count = sum(
+                [
+                    result.has_axis_labels,
+                    result.has_units,
+                    result.has_legend,
+                    result.has_title,
+                    result.has_grid,
+                ]
+            )
 
         except Exception:
             pass  # OCR not available or failed
@@ -411,16 +506,21 @@ def _get_mime_type(fig_path: Path) -> str:
     """Get MIME type for common image formats."""
     ext = fig_path.suffix.lower().lstrip(".")
     mime_map = {
-        "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
-        "gif": "image/gif", "webp": "image/webp", "tif": "image/tiff",
-        "tiff": "image/tiff", "bmp": "image/bmp",
+        "png": "image/png",
+        "jpg": "image/jpeg",
+        "jpeg": "image/jpeg",
+        "gif": "image/gif",
+        "webp": "image/webp",
+        "tif": "image/tiff",
+        "tiff": "image/tiff",
+        "bmp": "image/bmp",
     }
     return mime_map.get(ext, "image/png")
 
 
-def _call_llm_vision(fig_path: Path, prompt: str,
-                     provider: str = "openai",
-                     model: str = "gpt-4o") -> Optional[str]:
+def _call_llm_vision(
+    fig_path: Path, prompt: str, provider: str = "openai", model: str = "gpt-4o"
+) -> str | None:
     """Call an LLM vision API with a figure image.
 
     Supports: litellm (preferred), openai, anthropic.
@@ -445,29 +545,30 @@ def _call_llm_vision(fig_path: Path, prompt: str,
     mime = _get_mime_type(fig_path)
 
     # Build messages in OpenAI-compatible format
-    messages = [{
-        "role": "user",
-        "content": [
-            {"type": "text", "text": prompt},
-            {"type": "image_url", "image_url": {
-                "url": f"data:{mime};base64,{img_b64}"
-            }}
-        ]
-    }]
+    messages = [
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": prompt},
+                {
+                    "type": "image_url",
+                    "image_url": {"url": f"data:{mime};base64,{img_b64}"},
+                },
+            ],
+        }
+    ]
 
     try:
         if provider == "litellm" and _HAS_LITELLM:
             response = litellm.completion(
-                model=model, messages=messages,
-                max_tokens=2000, temperature=0.1
+                model=model, messages=messages, max_tokens=2000, temperature=0.1
             )
             return response.choices[0].message.content
 
         elif provider == "openai" and _HAS_OPENAI:
             client = _openai_mod.OpenAI()
             response = client.chat.completions.create(
-                model=model, messages=messages,
-                max_tokens=2000, temperature=0.1
+                model=model, messages=messages, max_tokens=2000, temperature=0.1
             )
             return response.choices[0].message.content
 
@@ -477,17 +578,22 @@ def _call_llm_vision(fig_path: Path, prompt: str,
             response = client.messages.create(
                 model=model,
                 max_tokens=2000,
-                messages=[{
-                    "role": "user",
-                    "content": [
-                        {"type": "image", "source": {
-                            "type": "base64",
-                            "media_type": mime,
-                            "data": img_b64
-                        }},
-                        {"type": "text", "text": prompt}
-                    ]
-                }]
+                messages=[
+                    {
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "image",
+                                "source": {
+                                    "type": "base64",
+                                    "media_type": mime,
+                                    "data": img_b64,
+                                },
+                            },
+                            {"type": "text", "text": prompt},
+                        ],
+                    }
+                ],
             )
             return response.content[0].text
 
@@ -498,19 +604,21 @@ def _call_llm_vision(fig_path: Path, prompt: str,
         return f"LLM_ERROR: {e}"
 
 
-def _critique_figure(fig_path: Path, caption: str = "",
-                     context: str = "",
-                     provider: str = "openai",
-                     model: str = "gpt-4o") -> LLMCritique:
+def _critique_figure(
+    fig_path: Path,
+    caption: str = "",
+    context: str = "",
+    provider: str = "openai",
+    model: str = "gpt-4o",
+) -> LLMCritique:
     """Get LLM critique of a scientific figure."""
     critique = LLMCritique(provider=provider, model=model)
 
-    caption_section = f"Caption: \"{caption}\"" if caption else "No caption was provided."
+    caption_section = f'Caption: "{caption}"' if caption else "No caption was provided."
     context_section = f"Context: {context}" if context else ""
 
     prompt = _FIGURE_EVALUATION_PROMPT.format(
-        caption_section=caption_section,
-        context_section=context_section
+        caption_section=caption_section, context_section=context_section
     )
 
     response = _call_llm_vision(fig_path, prompt, provider, model)
@@ -523,8 +631,8 @@ def _critique_figure(fig_path: Path, caption: str = "",
     # Parse JSON from response
     try:
         # Strip markdown fences if present
-        cleaned = re.sub(r'^```(?:json)?\s*', '', response.strip())
-        cleaned = re.sub(r'\s*```$', '', cleaned)
+        cleaned = re.sub(r"^```(?:json)?\s*", "", response.strip())
+        cleaned = re.sub(r"\s*```$", "", cleaned)
         data = json.loads(cleaned)
 
         critique.clarity_score = int(data.get("clarity_score", 0))
@@ -547,7 +655,7 @@ def _critique_figure(fig_path: Path, caption: str = "",
         ]
         if critique.caption_alignment_score > 0:
             scores.append(critique.caption_alignment_score)
-        weights = [0.25, 0.20, 0.30, 0.10, 0.15][:len(scores)]
+        weights = [0.25, 0.20, 0.30, 0.10, 0.15][: len(scores)]
         total_w = sum(weights)
         critique.overall_score = round(
             sum(s * w for s, w in zip(scores, weights)) / total_w, 2
@@ -561,9 +669,16 @@ def _critique_figure(fig_path: Path, caption: str = "",
 
 # ── Main Evaluation Functions ────────────────────────────────────────────
 
-def evaluate_figure(fig_path, caption="", context="",
-                    provider="openai", model="gpt-4o",
-                    skip_llm=False, skip_ocr=False) -> FigureEvaluation:
+
+def evaluate_figure(
+    fig_path,
+    caption="",
+    context="",
+    provider="openai",
+    model="gpt-4o",
+    skip_llm=False,
+    skip_ocr=False,
+) -> FigureEvaluation:
     """Evaluate a single figure through all layers.
 
     Parameters
@@ -590,9 +705,7 @@ def evaluate_figure(fig_path, caption="", context="",
     """
     fig_path = Path(fig_path)
     report = FigureEvaluation(
-        figure_path=str(fig_path),
-        figure_name=fig_path.name,
-        caption=caption
+        figure_path=str(fig_path), figure_name=fig_path.name, caption=caption
     )
 
     # Layer 1: Technical validation
@@ -691,8 +804,10 @@ def _generate_summary(report: FigureEvaluation) -> str:
 
 # ── Batch evaluation ─────────────────────────────────────────────────────
 
-def evaluate_all_figures(paper_dir, provider="openai", model="gpt-4o",
-                         skip_llm=False, skip_ocr=False) -> List[FigureEvaluation]:
+
+def evaluate_all_figures(
+    paper_dir, provider="openai", model="gpt-4o", skip_llm=False, skip_ocr=False
+) -> list[FigureEvaluation]:
     """Evaluate all figures in a paper or book chapter.
 
     Parameters
@@ -726,16 +841,19 @@ def evaluate_all_figures(paper_dir, provider="openai", model="gpt-4o",
     for fig_path in fig_files:
         caption = captions.get(fig_path.name, "")
         report = evaluate_figure(
-            fig_path, caption=caption,
-            provider=provider, model=model,
-            skip_llm=skip_llm, skip_ocr=skip_ocr
+            fig_path,
+            caption=caption,
+            provider=provider,
+            model=model,
+            skip_llm=skip_llm,
+            skip_ocr=skip_ocr,
         )
         reports.append(report)
 
     return reports
 
 
-def _load_captions(paper_dir: Path) -> Dict[str, str]:
+def _load_captions(paper_dir: Path) -> dict[str, str]:
     """Load figure captions from results.json or paper.md."""
     captions = {}
 
@@ -758,12 +876,12 @@ def _load_captions(paper_dir: Path) -> Dict[str, str]:
         try:
             text = paper_file.read_text(encoding="utf-8")
             # Match: ![caption](figures/filename.png) or **Figure N.** Caption text
-            for m in re.finditer(r'!\[([^\]]*)\]\([^)]*?/([^/)]+)\)', text):
+            for m in re.finditer(r"!\[([^\]]*)\]\([^)]*?/([^/)]+)\)", text):
                 caption_text, fname = m.group(1), m.group(2)
                 if caption_text:
                     captions[fname] = caption_text
             for m in re.finditer(
-                r'\*\*Figure\s+\d+[\.\:]?\*\*[:\s]*(.+?)(?:\n|$)', text
+                r"\*\*Figure\s+\d+[\.\:]?\*\*[:\s]*(.+?)(?:\n|$)", text
             ):
                 # Use nearby image reference
                 pass  # Complex linking — LLM handles this better
@@ -775,7 +893,8 @@ def _load_captions(paper_dir: Path) -> Dict[str, str]:
 
 # ── Report Output ────────────────────────────────────────────────────────
 
-def print_evaluation_report(reports: List[FigureEvaluation]):
+
+def print_evaluation_report(reports: list[FigureEvaluation]):
     """Print a formatted evaluation report to stdout."""
     if not reports:
         print("No figures to evaluate.")
@@ -815,9 +934,11 @@ def print_evaluation_report(reports: List[FigureEvaluation]):
         # LLM critique
         if r.llm_critique and r.llm_critique.overall_score > 0:
             lc = r.llm_critique
-            print(f"      LLM ({lc.model}): clarity={lc.clarity_score} "
-                  f"complete={lc.completeness_score} quality={lc.scientific_quality_score} "
-                  f"access={lc.accessibility_score}")
+            print(
+                f"      LLM ({lc.model}): clarity={lc.clarity_score} "
+                f"complete={lc.completeness_score} quality={lc.scientific_quality_score} "
+                f"access={lc.accessibility_score}"
+            )
             if lc.issues:
                 for issue in lc.issues[:3]:
                     print(f"        → {issue}")
@@ -827,7 +948,7 @@ def print_evaluation_report(reports: List[FigureEvaluation]):
     print()
 
 
-def save_evaluation_report(reports: List[FigureEvaluation], output_path):
+def save_evaluation_report(reports: list[FigureEvaluation], output_path):
     """Save evaluation report to JSON."""
     output_path = Path(output_path)
     data = {
@@ -837,8 +958,9 @@ def save_evaluation_report(reports: List[FigureEvaluation], output_path):
         "figures": [r.to_dict() for r in reports],
     }
     for r in reports:
-        data["grade_summary"][r.overall_grade] = \
+        data["grade_summary"][r.overall_grade] = (
             data["grade_summary"].get(r.overall_grade, 0) + 1
+        )
 
     with open(output_path, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2, default=str)

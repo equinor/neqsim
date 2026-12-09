@@ -312,7 +312,7 @@ public class ScalePredictionCalculator implements Serializable {
     double cBa = bariumMgL / 137327.0; // MW Ba = 137.327
     double cSr = strontiumMgL / 87620.0; // MW Sr = 87.62
     double cFe = ironMgL / 55845.0; // MW Fe = 55.845
-    double cMg = magnesiumMgL / 24305.0; // MW Mg = 24.305
+    double cMg = getTotalMagnesiumMolPerL();
     double cNa = sodiumMgL / 22990.0; // MW Na = 22.990
     double cHCO3 = bicarbonateMgL / 61017.0; // MW HCO3 = 61.017
     double cSO4 = sulphateMgL / 96060.0; // MW SO4 = 96.06
@@ -678,14 +678,15 @@ public class ScalePredictionCalculator implements Serializable {
   }
 
   /**
-   * Calculates celestite (SrSO4) solubility product.
+   * Calculates the celestite (SrSO4) activity product using the 10 to 90 C fit of Reardon and Armstrong (1987), DOI
+   * 10.1016/0016-7037(87)90007-X. Values outside that interval extrapolate the temperature correlation.
    *
    * @param TK temperature in Kelvin
    * @return Ksp in (mol/L)^2
    */
   private double celestiteKsp(double TK) {
-    double lnKsp = -10452.9 / TK + 19.790;
-    return applyPressureCorrection(Math.exp(lnKsp), TK, -47.0, -6.5e-3);
+    double pKsp = -35.3106 + 0.00422837 * TK + 318312.0 / (TK * TK) + 14.99586 * Math.log10(TK);
+    return applyPressureCorrection(Math.pow(10.0, -pKsp), TK, -47.0, -6.5e-3);
   }
 
   /**
@@ -768,6 +769,73 @@ public class ScalePredictionCalculator implements Serializable {
    */
   public double getTemperatureKelvin() {
     return temperatureC + 273.15;
+  }
+
+  /** @return absolute brine pressure in bar */
+  public double getPressureBara() {
+    return pressureBara;
+  }
+
+  /** @return analytical calcium in mol/L before ion pairing */
+  public double getTotalCalciumMolPerL() {
+    return calciumMgL / 40078.0;
+  }
+
+  /** @return analytical magnesium in mol per litre of brine, before speciation */
+  public double getTotalMagnesiumMolPerL() {
+    return magnesiumMgL / 24305.0;
+  }
+
+  /**
+   * Returns the prescribed pH for a fixed hydrogen-activity calculation.
+   *
+   * @return configured pH
+   * @throws IllegalStateException if the CO2-based automatic pH estimate is selected
+   */
+  public double getFixedPH() {
+    if (autoCalcPH) {
+      throw new IllegalStateException("Use setPH to prescribe hydrogen activity for reactive brine equilibrium");
+    }
+    return pH;
+  }
+
+  /** @return analytical sulfate in mol/L before ion pairing */
+  public double getTotalSulphateMolPerL() {
+    return sulphateMgL / 96060.0;
+  }
+
+  /** @return whether the analytical brine contains species outside the chloride-sulfate screen */
+  boolean hasNonSulfateBrineSolutes() {
+    return magnesiumMgL != 0.0 || ironMgL != 0.0 || bicarbonateMgL != 0.0 || co2PartialPressure != 0.0;
+  }
+
+  /**
+   * Returns the COMPSALT CaSO4_G dissolution constant for gypsum at the current state. The saturation product is the
+   * two molality-reference ion activities times squared pure-liquid-reference water activity. The water terms belong in
+   * the activity product once.
+   *
+   * @return gypsum thermodynamic solubility product
+   */
+  public double getKspGypsum() {
+    double t = getTemperatureKelvin();
+    double lnKsp = -26309.9 / t + 815.978 - 138.361 * Math.log(t) + 0.167863 * t + 18.6143 / (t * t);
+    return applyPressureCorrection(Math.exp(lnKsp), t, -33.0);
+  }
+
+  /**
+   * Returns the anhydrite constant thermodynamically paired with {@link #getKspGypsum()}. At one atmosphere the ratio
+   * K(anhydrite)/K(gypsum) is exp(deltaG(dehydration)/(RT)). The deltaG expression is the calorimetric function of
+   * Robie et al. (1989) as tabulated in Voigt and Freyer (2023), Eq. 21, DOI 10.3389/fnuen.2023.1208582. Pressure
+   * extrapolation uses the difference between the registered COMPSALT reaction volumes (-52.4 and -33.0 cm3/mol). The
+   * historical standalone anhydrite estimate remains available in {@link #getKspAnhydrite()}.
+   *
+   * @return paired anhydrite molality-reference solubility product
+   */
+  public double getKspCalciumSulfateAnhydrite() {
+    double t = getTemperatureKelvin();
+    double dehydrationJPerMol = -11216.0 + 0.099 * t * t - 123.69 * t * Math.log(t) + 715.9 * t;
+    double ratioAtOneAtm = Math.exp(dehydrationJPerMol / (8.314462618 * t));
+    return getKspGypsum() * applyPressureCorrection(ratioAtOneAtm, t, -19.4);
   }
 
   /**
@@ -1023,6 +1091,20 @@ public class ScalePredictionCalculator implements Serializable {
   }
 
   /**
+   * Describes the legacy aqueous stage shared by the standalone and competing-mineral screens.
+   *
+   * @param conditions reporting map to populate
+   */
+  void describeScreeningSpeciation(Map<String, Object> conditions) {
+    conditions.put("aqueousSpeciation", "LEGACY_FROZEN_ION_PAIRS");
+    conditions.put("associationActivityConvention", "Davies, ionic strength estimated from TDS / 40000");
+    conditions.put("associationApplicability",
+        estimateIonicStrength() > 0.5 ? "OUTSIDE_DAVIES_RANGE" : "DILUTE_SCREEN");
+    conditions.put("concentrationBasis", "analytical mg/L and free mol/L solution");
+    conditions.put("standardState", "screening activities use mol/L as the numerical concentration standard");
+  }
+
+  /**
    * Returns a comprehensive JSON report.
    *
    * @return JSON string
@@ -1040,6 +1122,8 @@ public class ScalePredictionCalculator implements Serializable {
     chemistry.put("barium_mgL", bariumMgL);
     chemistry.put("strontium_mgL", strontiumMgL);
     chemistry.put("iron_mgL", ironMgL);
+    chemistry.put("magnesium_mgL", magnesiumMgL);
+    chemistry.put("sodium_mgL", sodiumMgL);
     chemistry.put("bicarbonate_mgL", bicarbonateMgL);
     chemistry.put("sulphate_mgL", sulphateMgL);
     chemistry.put("TDS_mgL", tdsMgL);
@@ -1052,6 +1136,8 @@ public class ScalePredictionCalculator implements Serializable {
     cond.put("pressure_bara", pressureBara);
     cond.put("co2PartialPressure_bar", co2PartialPressure);
     cond.put("ionicStrength_molL", estimateIonicStrength());
+    describeScreeningSpeciation(cond);
+    cond.put("mineralActivityConvention", "DAVIES");
     result.put("conditions", cond);
 
     // Saturation indices

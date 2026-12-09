@@ -3,14 +3,12 @@ import unittest
 from pathlib import Path
 from urllib.parse import unquote
 
-
 DOCS_DIR = Path(__file__).resolve().parent
 REPOSITORY_ROOT = DOCS_DIR.parent
 GUIDE = DOCS_DIR / "process" / "equipment" / "util" / "calculators.md"
 PROCESS_OVERVIEW = DOCS_DIR / "process" / "README.md"
 CALCULATOR = (
-    REPOSITORY_ROOT
-    / "src/main/java/neqsim/process/equipment/util/Calculator.java"
+    REPOSITORY_ROOT / "src/main/java/neqsim/process/equipment/util/Calculator.java"
 )
 CALCULATOR_LIBRARY = (
     REPOSITORY_ROOT
@@ -29,8 +27,7 @@ GRAPH_BUILDER = (
     / "src/main/java/neqsim/process/processmodel/graph/ProcessGraphBuilder.java"
 )
 RECYCLE_REGRESSION = (
-    REPOSITORY_ROOT
-    / "src/test/java/neqsim/process/processmodel/"
+    REPOSITORY_ROOT / "src/test/java/neqsim/process/processmodel/"
     "CalculatorRecycleHybridExecutionTest.java"
 )
 
@@ -44,9 +41,7 @@ def heading_slugs(content):
         r"\x60\x60\x60.*?\x60\x60\x60", "", content, flags=re.DOTALL
     )
     return {
-        re.sub(r"[^a-z0-9 -]", "", heading.lower())
-        .strip()
-        .replace(" ", "-")
+        re.sub(r"[^a-z0-9 -]", "", heading.lower()).strip().replace(" ", "-")
         for heading in re.findall(
             r"^#{1,6}\s+(.+)$", content_without_fences, flags=re.MULTILINE
         )

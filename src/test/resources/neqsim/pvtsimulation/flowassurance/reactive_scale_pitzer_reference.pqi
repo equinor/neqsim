@@ -1,0 +1,125 @@
+# IPhreeqc 3.7.3, pitzer.dat. See docs/chemistry/concentrated_brine_speciation.md
+PITZER
+ -macinnes false
+PHASES
+Fix_H+
+ H+ = H+
+ log_k 0
+SELECTED_OUTPUT 1
+ -reset false
+ -high_precision true
+ -water true
+ -pH true
+ -totals Ca S(6) C(4) Mg
+ -molalities Ca+2 Mg+2 SO4-2 HSO4- HCO3- CO3-2 CO2 MgCO3 MgOH+
+ -saturation_indices Calcite Gypsum Anhydrite
+ -equilibrium_phases Calcite Gypsum Anhydrite Fix_H+
+END
+
+SOLUTION 1 dilute
+ units mol/kgw
+ temp 25
+ pressure 1
+ pH 7
+ Na 0.001
+ Ca 0.0002
+ Mg 0.0001
+ Cl 0.0014
+ S(6) 5e-05
+ C(4) 0.0001
+EQUILIBRIUM_PHASES 1
+ Calcite 0 0
+ Anhydrite 0 0
+ Gypsum 0 0
+ Fix_H+ -7 NaOH 10
+END
+
+SOLUTION 2 saline
+ units mol/kgw
+ temp 25
+ pressure 1
+ pH 7.6
+ Na 0.5
+ Ca 0.095
+ Mg 0.015
+ Cl 0.536
+ S(6) 0.09
+ C(4) 0.004
+EQUILIBRIUM_PHASES 2
+ Calcite 0 0
+ Anhydrite 0 0
+ Gypsum 0 0
+ Fix_H+ -7.6 NaOH 10
+END
+
+SOLUTION 3 concentrated
+ units mol/kgw
+ temp 60
+ pressure 1
+ pH 7
+ Na 3
+ Ca 0.1
+ Mg 0.025
+ Cl 3.068
+ S(6) 0.09
+ C(4) 0.002
+EQUILIBRIUM_PHASES 3
+ Calcite 0 0
+ Anhydrite 0 0
+ Gypsum 0 0
+ Fix_H+ -7 NaOH 10
+END
+
+SOLUTION 4 zhetybai-formation
+ units mol/kgw
+ temp 60
+ pressure 49.3461633358
+ pH 7
+ Na 2.305373216
+ Ca 0.286940466091
+ Mg 0.185147089076
+ Cl 3.25501368008
+ S(6) 5.20508015823e-05
+ C(4) 0.00032777750463
+EQUILIBRIUM_PHASES 4
+ Calcite 0 0
+ Anhydrite 0 0
+ Gypsum 0 0
+ Fix_H+ -7 NaOH 10
+END
+
+SOLUTION 5 zhetybai-injection
+ units mol/kgw
+ temp 60
+ pressure 49.3461633358
+ pH 7
+ Na 0.156591388257
+ Ca 0.00873297070712
+ Mg 0.0308578481794
+ Cl 0.169238146278
+ S(6) 0.0322714969811
+ C(4) 0.00360555255093
+EQUILIBRIUM_PHASES 5
+ Calcite 0 0
+ Anhydrite 0 0
+ Gypsum 0 0
+ Fix_H+ -7 NaOH 10
+END
+
+SOLUTION 6 zhetybai-50pct
+ units mol/kgw
+ temp 60
+ pressure 49.3461633358
+ pH 7
+ Na 1.23098230213
+ Ca 0.147836718399
+ Mg 0.108002468628
+ Cl 1.71212591318
+ S(6) 0.0161617738913
+ C(4) 0.00196666502778
+EQUILIBRIUM_PHASES 6
+ Calcite 0 0
+ Anhydrite 0 0
+ Gypsum 0 0
+ Fix_H+ -7 NaOH 10
+END

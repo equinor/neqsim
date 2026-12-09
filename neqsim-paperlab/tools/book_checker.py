@@ -9,14 +9,13 @@ figures, nomenclature, and page estimates.
 import re
 from pathlib import Path
 
-import yaml
-
 import book_builder
-
+import yaml
 
 # ---------------------------------------------------------------------------
 # Individual checks
 # ---------------------------------------------------------------------------
+
 
 def check_structure(book_dir):
     """Verify all chapters listed in book.yaml exist on disk."""
@@ -28,39 +27,47 @@ def check_structure(book_dir):
     for fm in cfg.get("frontmatter", []):
         fm_path = book_dir / "frontmatter" / f"{fm}.md"
         if not fm_path.exists():
-            issues.append({
-                "check": "structure",
-                "severity": "warning",
-                "message": f"Frontmatter file missing: {fm}.md",
-            })
+            issues.append(
+                {
+                    "check": "structure",
+                    "severity": "warning",
+                    "message": f"Frontmatter file missing: {fm}.md",
+                }
+            )
 
     # Check chapters
     for ch_num, ch, part_title in book_builder.iter_chapters(cfg):
         ch_dir = book_builder.resolve_chapter_dir(book_dir, ch)
         if not ch_dir.exists():
-            issues.append({
-                "check": "structure",
-                "severity": "error",
-                "message": f"Chapter directory missing: {ch['dir']}",
-            })
+            issues.append(
+                {
+                    "check": "structure",
+                    "severity": "error",
+                    "message": f"Chapter directory missing: {ch['dir']}",
+                }
+            )
         else:
             ch_md = ch_dir / "chapter.md"
             if not ch_md.exists():
-                issues.append({
-                    "check": "structure",
-                    "severity": "error",
-                    "message": f"chapter.md missing in {ch['dir']}",
-                })
+                issues.append(
+                    {
+                        "check": "structure",
+                        "severity": "error",
+                        "message": f"chapter.md missing in {ch['dir']}",
+                    }
+                )
 
     # Check backmatter
     for bm in cfg.get("backmatter", []):
         bm_path = book_dir / "backmatter" / f"{bm}.md"
         if not bm_path.exists():
-            issues.append({
-                "check": "structure",
-                "severity": "warning",
-                "message": f"Backmatter file missing: {bm}.md",
-            })
+            issues.append(
+                {
+                    "check": "structure",
+                    "severity": "warning",
+                    "message": f"Backmatter file missing: {bm}.md",
+                }
+            )
 
     return issues
 
@@ -82,19 +89,23 @@ def check_completeness(book_dir, target_words_per_chapter=5000):
         todos = text.upper().count("TODO")
 
         if todos > 0:
-            issues.append({
-                "check": "completeness",
-                "severity": "warning",
-                "message": f"Chapter {ch_num} ({ch['dir']}): {todos} TODO marker(s)",
-            })
+            issues.append(
+                {
+                    "check": "completeness",
+                    "severity": "warning",
+                    "message": f"Chapter {ch_num} ({ch['dir']}): {todos} TODO marker(s)",
+                }
+            )
 
         if words < target_words_per_chapter // 5:
-            issues.append({
-                "check": "completeness",
-                "severity": "warning",
-                "message": f"Chapter {ch_num} ({ch['dir']}): only {words} words "
-                           f"(target ~{target_words_per_chapter})",
-            })
+            issues.append(
+                {
+                    "check": "completeness",
+                    "severity": "warning",
+                    "message": f"Chapter {ch_num} ({ch['dir']}): only {words} words "
+                    f"(target ~{target_words_per_chapter})",
+                }
+            )
 
     return issues
 
@@ -114,11 +125,13 @@ def check_consistency(book_dir):
             if nomen and "symbols" in nomen:
                 known_symbols = set(nomen["symbols"].keys())
         except Exception:
-            issues.append({
-                "check": "consistency",
-                "severity": "warning",
-                "message": "Could not parse nomenclature.yaml",
-            })
+            issues.append(
+                {
+                    "check": "consistency",
+                    "severity": "warning",
+                    "message": "Could not parse nomenclature.yaml",
+                }
+            )
 
     # Check that each chapter uses consistent heading numbering
     for ch_num, ch, _part in book_builder.iter_chapters(cfg):
@@ -133,13 +146,15 @@ def check_consistency(book_dir):
         for m in re.finditer(r"^##\s+(\d+)\.(\d+)\s", text, re.MULTILINE):
             sec_ch = int(m.group(1))
             if sec_ch != ch_num:
-                issues.append({
-                    "check": "consistency",
-                    "severity": "warning",
-                    "message": f"Chapter {ch_num} ({ch['dir']}): "
-                               f"section numbering {sec_ch}.{m.group(2)} "
-                               f"doesn't match chapter number {ch_num}",
-                })
+                issues.append(
+                    {
+                        "check": "consistency",
+                        "severity": "warning",
+                        "message": f"Chapter {ch_num} ({ch['dir']}): "
+                        f"section numbering {sec_ch}.{m.group(2)} "
+                        f"doesn't match chapter number {ch_num}",
+                    }
+                )
 
     return issues
 
@@ -168,12 +183,14 @@ def check_cross_refs(book_dir):
         for m in re.finditer(r"[Cc]hapter\s+(\d+)", text):
             ref_num = int(m.group(1))
             if ref_num not in chapter_nums:
-                issues.append({
-                    "check": "cross_refs",
-                    "severity": "error",
-                    "message": f"Chapter {ch_num} ({ch['dir']}): "
-                               f"reference to non-existent Chapter {ref_num}",
-                })
+                issues.append(
+                    {
+                        "check": "cross_refs",
+                        "severity": "error",
+                        "message": f"Chapter {ch_num} ({ch['dir']}): "
+                        f"reference to non-existent Chapter {ref_num}",
+                    }
+                )
 
     return issues
 
@@ -207,11 +224,13 @@ def check_bibliography(book_dir):
 
     # Check for unresolved citations
     for key in sorted(all_cited - bib_keys):
-        issues.append({
-            "check": "bibliography",
-            "severity": "error",
-            "message": f"Unresolved citation: \\cite{{{key}}}",
-        })
+        issues.append(
+            {
+                "check": "bibliography",
+                "severity": "error",
+                "message": f"Unresolved citation: \\cite{{{key}}}",
+            }
+        )
 
     return issues
 
@@ -234,12 +253,14 @@ def check_figures(book_dir):
             # Try resolving relative to chapter directory
             full = ch_dir / fig_path
             if not full.exists():
-                issues.append({
-                    "check": "figures",
-                    "severity": "warning",
-                    "message": f"Chapter {ch_num} ({ch['dir']}): "
-                               f"figure not found: {fig_path}",
-                })
+                issues.append(
+                    {
+                        "check": "figures",
+                        "severity": "warning",
+                        "message": f"Chapter {ch_num} ({ch['dir']}): "
+                        f"figure not found: {fig_path}",
+                    }
+                )
 
     return issues
 
@@ -265,12 +286,14 @@ def check_page_estimate(book_dir, max_pages=None):
         max_pages = profile.get("max_pages", 1000)
 
     if estimated_pages > max_pages:
-        issues.append({
-            "check": "page_estimate",
-            "severity": "warning",
-            "message": f"Estimated {estimated_pages} pages exceeds "
-                       f"publisher limit of {max_pages}",
-        })
+        issues.append(
+            {
+                "check": "page_estimate",
+                "severity": "warning",
+                "message": f"Estimated {estimated_pages} pages exceeds "
+                f"publisher limit of {max_pages}",
+            }
+        )
 
     return issues
 
@@ -278,6 +301,7 @@ def check_page_estimate(book_dir, max_pages=None):
 # ---------------------------------------------------------------------------
 # Aggregate check runner
 # ---------------------------------------------------------------------------
+
 
 def check_accessibility(book_dir):
     """Accessibility gate: alt text, language tag, table headers, code-block language.
@@ -294,12 +318,14 @@ def check_accessibility(book_dir):
     issues = []
 
     if not cfg.get("language"):
-        issues.append({
-            "check": "accessibility",
-            "severity": "warning",
-            "message": "book.yaml: missing 'language:' tag (e.g., language: en) "
-                       "— required for WCAG 3.1.1 and EPUB metadata",
-        })
+        issues.append(
+            {
+                "check": "accessibility",
+                "severity": "warning",
+                "message": "book.yaml: missing 'language:' tag (e.g., language: en) "
+                "— required for WCAG 3.1.1 and EPUB metadata",
+            }
+        )
 
     fig_re = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")
     table_block_re = re.compile(r"(?ms)^(\|[^\n]+\|)\s*$")
@@ -318,11 +344,13 @@ def check_accessibility(book_dir):
             alt = m.group(1).strip()
             target = m.group(2)
             if not alt or alt.lower() in ("image", "figure", "fig"):
-                issues.append({
-                    "check": "accessibility",
-                    "severity": "warning",
-                    "message": f"{loc}: figure has empty/generic alt text → {target}",
-                })
+                issues.append(
+                    {
+                        "check": "accessibility",
+                        "severity": "warning",
+                        "message": f"{loc}: figure has empty/generic alt text → {target}",
+                    }
+                )
 
         # 2. Tables need a header separator row
         lines = text.splitlines()
@@ -340,12 +368,14 @@ def check_accessibility(book_dir):
                     # Only flag start-of-table rows (avoid every body row)
                     prev = lines[i - 1].strip() if i > 0 else ""
                     if not prev.startswith("|"):
-                        issues.append({
-                            "check": "accessibility",
-                            "severity": "warning",
-                            "message": f"{loc}: table near line {i + 1} has no header "
-                                       f"separator row — screen readers cannot announce columns",
-                        })
+                        issues.append(
+                            {
+                                "check": "accessibility",
+                                "severity": "warning",
+                                "message": f"{loc}: table near line {i + 1} has no header "
+                                f"separator row — screen readers cannot announce columns",
+                            }
+                        )
 
         # 3. Fenced code blocks should declare a language
         for i, line in enumerate(lines):
@@ -353,14 +383,18 @@ def check_accessibility(book_dir):
             if m and m.group(1) == "":
                 # closing fence is also "```"; only flag opening fences by toggling
                 # Use a coarse heuristic: count fences before this position
-                count_before = sum(1 for ln in lines[:i] if ln.strip().startswith("```"))
+                count_before = sum(
+                    1 for ln in lines[:i] if ln.strip().startswith("```")
+                )
                 if count_before % 2 == 0:  # this is an opening fence
-                    issues.append({
-                        "check": "accessibility",
-                        "severity": "info",
-                        "message": f"{loc}: fenced code block at line {i + 1} has no "
-                                   f"language tag (use ```python, ```java, etc.)",
-                    })
+                    issues.append(
+                        {
+                            "check": "accessibility",
+                            "severity": "info",
+                            "message": f"{loc}: fenced code block at line {i + 1} has no "
+                            f"language tag (use ```python, ```java, etc.)",
+                        }
+                    )
                     break  # one note per chapter is enough
 
     return issues
@@ -406,11 +440,13 @@ def run_checks(book_dir, checks=None):
             issues = fn(book_dir)
             all_issues.extend(issues)
         except Exception as exc:
-            all_issues.append({
-                "check": name,
-                "severity": "error",
-                "message": f"Check failed with exception: {exc}",
-            })
+            all_issues.append(
+                {
+                    "check": name,
+                    "severity": "error",
+                    "message": f"Check failed with exception: {exc}",
+                }
+            )
 
     return all_issues
 
@@ -440,5 +476,7 @@ def format_issues(issues):
         for issue in infos:
             lines.append(f"    [{issue['check']}] {issue['message']}")
 
-    lines.append(f"\n  Summary: {len(errors)} error(s), {len(warnings)} warning(s), {len(infos)} info")
+    lines.append(
+        f"\n  Summary: {len(errors)} error(s), {len(warnings)} warning(s), {len(infos)} info"
+    )
     return "\n".join(lines)

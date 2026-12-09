@@ -19,7 +19,9 @@ import java.util.List;
  * @version 1.0
  */
 public final class TransientErrorStateVector implements Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1000L;
+  /** Immutable variables sorted by identity. */
   private final List<TransientErrorStateVariable> variables;
 
   /**
@@ -136,8 +138,11 @@ public final class TransientErrorStateVector implements Serializable {
    * @version 1.0
    */
   public static final class ErrorEstimate implements Serializable {
+    /** Serialization version. */
     private static final long serialVersionUID = 1000L;
+    /** Maximum normalized trial difference. */
     private final double normalizedError;
+    /** Identity associated with the maximum. */
     private final String limitingVariable;
 
     /**

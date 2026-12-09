@@ -98,9 +98,9 @@ tolerance must be finite and between zero and one. The lower search bound is the
 1 kg/hr and the initial rate. Forward pressure mode clears the last flow report. A report is
 evidence of the last attempted solve; changing settings does not perform a new solve.
 
-For the methane/n-decane reproducer in issue #4258, use `setMaxFlowIterations(1)` to exercise
-the failure contract, catch the exception and inspect `getFlowSolveReport()`, then restore the
-normal budget and rerun before using the capacity. The executable Java example/regression is
+To exercise the failure contract, use `setMaxFlowIterations(1)`, catch the
+exception, and inspect `getFlowSolveReport()`. Restore the normal budget and
+rerun before using the capacity. The executable Java example/regression is
 `PipeBeggsAndBrillsFlowSolveTest`; the Python/JSON example is
 [`validate_beggs_brill_flow_solve_jpype.py`](../../devtools/validate_beggs_brill_flow_solve_jpype.py).
 Run that script with `--classpath-file` pointing to a Maven dependency classpath file after
@@ -234,14 +234,42 @@ above $10^{-6}$. The blending weight has zero slope at both ends. The liquid pha
 Beggs–Brill holdup and hydrostatic density remain in the calculation.
 
 This numerical extension prevents round-off-scale phase appearance at a gas
-dew point from causing a finite pressure jump, as reported in
-[issue #4654](https://github.com/equinor/neqsim/issues/4654). It is not an
-independently validated friction correlation for trace condensate. Pressure
-continuity is regression-tested with the reported separator gas in both default
-adiabatic and isothermal modes, using 1, 5 and 20 increments. This continuity
-check does not establish grid convergence or experimental pressure-drop accuracy.
-The associated multiphase-flash fix also solves aqueous trial phases added after
-the initial beta loop, so an unsolved trial fraction cannot enter the hydraulics.
+dew point from causing a finite pressure jump. Pressure continuity alone does
+not establish grid convergence, experimental pressure-drop accuracy, or the
+accuracy of the friction correlation for trace condensate.
+
+### Holdup correction and calibration multipliers
+
+Beggs and Brill (1973) is known to over-predict liquid holdup in inclined flow, so
+uphill legs such as deepwater risers carry too much hydrostatic pressure. Three
+optional controls exist for matching measured data, the way a vertical-lift or
+network match is done in well and network tools:
+
+| Method | Effect | Default |
+|---|---|---|
+| `setHoldupCorrection(HoldupCorrection.PAYNE)` | Payne et al. (1979): holdup × 0.924 uphill, × 0.685 downhill, horizontal unchanged | `NONE` |
+| `setHoldupMultiplier(c)` | holdup × c after the inclination and Payne correction (gravity term) | 1.0 |
+| `setFrictionMultiplier(c)` | two-phase friction pressure loss × c | 1.0 |
+
+The corrected holdup stays bounded by the no-slip liquid fraction and one. A holdup
+multiplier therefore stops acting once the holdup reaches the no-slip value; a
+remaining bias that grows with rate and length needs the friction multiplier.
+
+```java
+PipeBeggsAndBrills riser = new PipeBeggsAndBrills("riser", inlet);
+riser.setHoldupCorrection(PipeBeggsAndBrills.HoldupCorrection.PAYNE); // published correction
+riser.setHoldupMultiplier(0.83);   // fitted to measured riser-base / choke-outlet pressure
+riser.setFrictionMultiplier(0.77); // fitted on a split sample, validated on later days
+```
+
+Fit the multipliers on one set of operating days and validate them on another.
+Report the fitted values and both errors. The multipliers are data-specific
+corrections, not a new correlation.
+
+Example: a deepwater volatile-oil network (2 050 m water depth, 3.4 km lazy-wave
+risers, 2–12 km flowlines) over-predicted the choke-outlet pressure by 11% at the
+default settings. Payne alone lowered the calibration bias from 24 to 19 bar. One
+pair (0.83, 0.77) fitted on five days gave 4.3% error on five later validation days.
 
 ---
 

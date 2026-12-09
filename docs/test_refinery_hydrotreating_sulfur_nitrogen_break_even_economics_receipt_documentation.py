@@ -1,6 +1,5 @@
 from pathlib import Path
 
-
 DOC = Path(
     "docs/thermo/characterization/"
     "refinery_hydrotreating_sulfur_nitrogen_break_even_economics_receipt.md"
@@ -24,5 +23,9 @@ def test_break_even_economics_receipt_contract_is_documented():
     for phrase in required:
         assert phrase in text
 
-    assert "refinery_hydrotreating_sulfur_nitrogen_break_even_economics_receipt" in index
-    assert "single-variable break-even economics and price-sensitivity receipts" in index
+    assert (
+        "refinery_hydrotreating_sulfur_nitrogen_break_even_economics_receipt" in index
+    )
+    assert (
+        "single-variable break-even economics and price-sensitivity receipts" in index
+    )

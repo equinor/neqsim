@@ -1,8 +1,7 @@
 """Executable documentation contract for S8 transfer-ledger prefix reconciliation."""
 
-from pathlib import Path
 import unittest
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "chemicalreactions" / "h2s_oxygen_s8_transfer_ledger_delta.md"

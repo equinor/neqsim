@@ -19,6 +19,41 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * @version 1.0
  */
 class DifferentiableFlashCompositionTest {
+  /** Check component vapor-mole derivatives at fixed inventory, including an inactive slot between live species. */
+  @Test
+  void vaporMoleSlopesWithInactiveComponent() {
+    SystemInterface fluid = new SystemPrEos(300.0, 25.0);
+    fluid.addComponent("methane", 6.0);
+    fluid.addComponent("nitrogen", 0.0);
+    fluid.addComponent("ethane", 1.0);
+    fluid.addComponent("n-butane", 3.0);
+    fluid.setMixingRule("classic");
+    new ThermodynamicOperations(fluid).TPflash();
+    assertEquals(2, fluid.getNumberOfPhases());
+    double[][] slopes = new DifferentiableFlash(fluid).computeVaporMoleTemperaturePressureDerivatives();
+    org.junit.jupiter.api.Assertions.assertNotNull(slopes);
+    for (int column = 0; column < 2; column++) {
+      double step = column == 0 ? 0.01 : 0.001;
+      SystemInterface low = fluid.clone();
+      SystemInterface high = fluid.clone();
+      if (column == 0) {
+        low.setTemperature(fluid.getTemperature() - step);
+        high.setTemperature(fluid.getTemperature() + step);
+      } else {
+        low.setPressure(fluid.getPressure() - step);
+        high.setPressure(fluid.getPressure() + step);
+      }
+      new ThermodynamicOperations(low).TPflash();
+      new ThermodynamicOperations(high).TPflash();
+      for (int i = 0; i < fluid.getNumberOfComponents(); i++) {
+        double slope = (high.getPhase(0).getComponent(i).getNumberOfMolesInPhase()
+            - low.getPhase(0).getComponent(i).getNumberOfMolesInPhase()) / (2.0 * step);
+        assertEquals(slope, slopes[i][column], Math.abs(slope) * 1e-4 + 1e-9);
+      }
+      assertEquals(0.0, slopes[1][column], 0.0);
+    }
+  }
+
   /**
    * Builds an interior VLE fixture with a declared EOS and inventory scale.
    *

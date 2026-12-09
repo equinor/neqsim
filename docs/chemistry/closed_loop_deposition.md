@@ -1,157 +1,86 @@
 ---
-title: "Closed-Loop Deposition Coupling"
-description: "Reference guide to ClosedLoopDepositionSolver and ScaleDepositionAccumulator — iterates pipe hydraulics (PipeBeggsAndBrills) against scale deposition so that velocity, shear and effective ID stay self-consistent. Used for predicting tube ID shrinkage and pressure-drop drift in subsea tiebacks and produced-water injection lines."
+title: "Closed-loop mineral deposition"
+description: "Use a solved Beggs-and-Brills pipe to screen calcite or to track dissolved, suspended and deposited sulfate with electrolyte CPA or Pitzer activities."
 ---
 
-# Closed-Loop Deposition Coupling
+# Pipeline mineral deposition
 
-`neqsim.process.chemistry.scale.ClosedLoopDepositionSolver` couples
-`PipeBeggsAndBrills` pipe hydraulics with `ScaleDepositionAccumulator` so the
-deposition rate, velocity and effective inside diameter stay mutually
-consistent. Without coupling, deposition is computed at the *clean* velocity
-and over-predicts thinning; with coupling, the velocity rises as the ID
-shrinks and the system finds a quasi-steady deposition rate.
+Use `ScaleDepositionAccumulator` after running a `PipeBeggsAndBrills` pipe. The default calcite correlation
+takes Ca, bicarbonate, sulfate, Ba, Na and TDS in mg/L via `setBrineChemistry`. The default uses calcite SI,
+a base deposition rate in kg/(m²·year), inhibitor effectiveness, crystal density and service years.
+For a finite supply of barite or celestite, select `setSulfateDeposition` and specify the water chemistry and flow below.
 
-## Why couple?
+## Barite and celestite
 
-Scale deposition rate scales roughly as
+`SulfateDeposition` models a liquid-filled circular tube with steady operating volumetric flow and a fully mixed
+inlet. Select one mineral for the traversal. Compare separate runs as scenarios. For competition for the same
+sulfate pool use the coupled equilibrium solver. Summing walls from separate traversals would count the same feed twice.
 
-$$
-\dot{m}_{dep} \;\propto\; SI \cdot v^{\alpha} \cdot t,\qquad \alpha \in [0.5, 1.5]
-$$
+| Input | Definition |
+|---|---|
+| Mineral | `ScaleMineral.BARITE` for BaSO₄ or `ScaleMineral.CELESTITE` for SrSO₄ |
+| Activity model | `ScaleBrineActivities.Model.ELECTROLYTE_CPA` selects electrolyte CPA-MM. `PITZER` selects full aqueous Pitzer with the explicit PHREEQC sulfate parameter convention. |
+| Ion feed | Charge-balanced free ion molalities, mol/kg solvent water. Include counterions and the NaCl background. |
+| Water loading and flow | kg solvent water/m³ actual brine and m³ brine/s at operating conditions. Their product is solvent mass flow. |
+| Bulk formation | First-order rate of relaxation toward the locally saturated composition, s⁻¹ |
+| Wall attachment | Velocity of suspended-particle capture, m/s |
+| Direct wall growth | Optional net growth velocity from dissolved ions, m/s. Defaults to zero. |
+| Exposure | `setServiceYears` sets flow duration, using 365 days/year. A new call to `evaluate()` starts a fresh profile. |
 
-while velocity in a pipe of effective diameter $d_{eff}$ goes as
-$v \propto 1/d_{eff}^2$. A naive sequential calculation ignores that the
-shrinking diameter feeds back into the velocity term — producing an
-unphysical exponential collapse. The closed-loop solver iterates the two
-models until $|d_{eff}^{(k+1)} - d_{eff}^{(k)}| < \mathrm{tol}$.
+For the public barite reproducer, take 1 mol/L NaCl, 1 mmol/L BaCl₂ and 1 mmol/L Na₂SO₄,
+with an explicit example solvent loading of 0.98 kg water/L of solution. There are 1.002 mol/L each
+of Na and Cl. Divide all four ion concentrations by 0.98 to obtain molalities. The feed has no
+calcium, carbonate or CO₂. The pH-7 assumption is consistent with treating the specified salts as dissociated.
+This sulfate-only calculation takes free-ion inputs and does not solve acid-base speciation.
 
-## API
-
-```java
-PipeBeggsAndBrills pipe = new PipeBeggsAndBrills("Tieback", inletStream);
-pipe.setLength(1000.0);
-pipe.setDiameter(0.20);
-pipe.setElevation(0.0);
-
-ScaleDepositionAccumulator deposition = new ScaleDepositionAccumulator()
-    .setBrineChemistry(1500.0, 400.0, 100.0, 5.0, 12000.0, 35000.0)
-    .setExposureTimeS(30.0 * 24 * 3600.0);   // 30 days
-
-ClosedLoopDepositionSolver solver = new ClosedLoopDepositionSolver(pipe, deposition)
-    .setToleranceM(1.0e-4)
-    .setMaxIterations(15)
-    .solve();
-
-int    its       = solver.getIterationsTaken();
-double dEffFinal = solver.getFinalEffectiveDiameterM();
-List<Double> velocityHistory = solver.getVelocityHistoryMs();
-List<Double> diameterHistory = solver.getDiameterHistoryM();
-```
-
-## Inputs
-
-The solver consumes a configured `PipeBeggsAndBrills` and a
-`ScaleDepositionAccumulator`. The accumulator owns the brine chemistry:
-
-| Setter | Units | Notes |
-|--------|-------|-------|
-| `setBrineChemistry(Ca, HCO3, SO4, Ba, Mg, TDS)` | mg/L (× 6) | Six-argument signature — order matters |
-| `setExposureTimeS(t)` | s | Cumulative time over which the steady-state rate is integrated |
-
-The solver itself only owns numerical controls:
-
-| Setter | Default | Meaning |
-|--------|---------|---------|
-| `setToleranceM(tol)` | 1.0e-4 | Convergence criterion on $d_{eff}$ |
-| `setMaxIterations(n)` | 10 | Iteration cap before bailout |
-
-## Algorithm
-
-Each iteration $k$:
-
-1. Run `pipe.run()` with the current `effectiveDiameter` to obtain
-   $v^{(k)}$ and $\tau_w^{(k)}$.
-2. Pass these into `deposition.evaluate()` and read the deposition mass per
-   segment.
-3. Convert mass to a uniform thickness using $\rho_{scale} = 2700$ kg/m³
-   (calcite default), update $d_{eff}$.
-4. Check convergence; if not converged, repeat.
-
-The diameter and velocity at every iteration are stored in
-`getDiameterHistoryM()` / `getVelocityHistoryMs()` for diagnostics.
-
-## Worked example — 30-day scaling forecast on a subsea tieback
-
-A 1 km × 0.20 m subsea tieback carries produced water with 1500 mg/L Ca,
-400 mg/L HCO3, 100 mg/L SO4 at 35 °C. Forecast ID and velocity drift over
-30 days:
+The following calculation assumes `pipe` has been solved. The two rates are illustrative.
 
 ```java
-SystemInterface fluid = new SystemSrkEos(308.15, 80.0);
-fluid.addComponent("methane", 0.05);
-fluid.addComponent("CO2", 0.05);
-fluid.addComponent("water", 0.90);
-fluid.setMixingRule("classic");
-Stream feed = new Stream("feed", fluid);
-feed.setFlowRate(50000.0, "kg/hr");
-feed.run();
-
-PipeBeggsAndBrills pipe = new PipeBeggsAndBrills("Tieback", feed);
-pipe.setLength(1000.0);
-pipe.setDiameter(0.20);
-
-ScaleDepositionAccumulator dep = new ScaleDepositionAccumulator()
-    .setBrineChemistry(1500.0, 400.0, 100.0, 5.0, 12000.0, 35000.0)
-    .setExposureTimeS(30.0 * 24 * 3600.0);
-
-ClosedLoopDepositionSolver solver =
-    new ClosedLoopDepositionSolver(pipe, dep).solve();
-
-System.out.printf("Iterations: %d%n", solver.getIterationsTaken());
-System.out.printf("Effective ID after 30 days: %.4f m%n",
-    solver.getFinalEffectiveDiameterM());
+Map<String, Double> ions = new LinkedHashMap<>();
+ions.put("Na+", 1.002 / 0.98);
+ions.put("Cl-", 1.002 / 0.98);
+ions.put("Ba++", 0.001 / 0.98);
+ions.put("SO4--", 0.001 / 0.98);
+SulfateDeposition transport = new SulfateDeposition(ScaleMineral.BARITE,
+    ScaleBrineActivities.Model.PITZER, ions, 980.0, 1e-5, 0.04, 1e-4);
+ScaleDepositionAccumulator deposition = new ScaleDepositionAccumulator(pipe)
+    .setSulfateDeposition(transport).setServiceYears(1.0 / 365.0).evaluate();
 ```
 
-Typical output:
+Each hydraulic interval supplies its midpoint pressure and temperature. An isothermal pipe supplies one temperature
+for all intervals. Residence time uses the physical tube length, cross-section and brine flow. Fitting equivalent
+length contributes pressure loss only. SI is evaluated at the inlet composition of each interval. The model holds
+local activity coefficients constant within that interval and updates them downstream. Check spatial convergence when
+temperature, pressure or composition changes rapidly.
 
-```
-Iterations: 5
-Effective ID after 30 days: 0.1872 m  (6.4 % reduction)
-```
+Only the excess over local saturation is available to precipitate. Bulk formation and direct wall growth compete for that
+excess. Suspended particles travel with the brine and can attach downstream, including when local formation stops.
+Wall fluxes use the tube wall area per liquid volume, $4/D$. An inhibitor reduces both wall rates by the specified
+fraction. Formation, capture and direct growth integrate simultaneously over the residence time. Kinetic redissolution,
+detachment, induction on evolving surfaces, porosity and multiphase wetting are outside this model.
 
-A 6 % ID reduction in 30 days corresponds to a roughly 27 % rise in
-pressure drop ($\Delta P \propto 1/d^4$ in the turbulent friction-dominated
-limit). Compare this with allowable backpressure and decide on inhibition
-strategy.
+`toMap()` and `toJson()` report per-interval SI, outlet ion and suspended inventories, wall mass and compact-solid
+thickness. The `sulfateTransport` entry gives the feed, effluent, total suspension and captured solid in mol/kg water,
+water processed in kg, activity dataset, source omissions and effective rates. For each reacting ion, feed equals
+effluent dissolved plus suspended plus accumulated wall formula units. A sulfate-free control produces zero solid.
+The blockage projection uses half the initial radius as its historical linear thickness threshold.
 
-## Failure modes and diagnostics
+The screening output reports `OUT_OF_DOMAIN` for predictive wall rates. The coefficient and SI checks and the published
+tube comparison have distinct validity limits. The celestite solubility-product correlation in
+`ScalePredictionCalculator` follows Reardon and Armstrong's 10–90 °C measurements. Wall capture for celestite is
+uncalibrated. The [barite flow-loop benchmark](barite_flow_loop.md) gives wall masses, axial profiles and uncertainty for both electrolyte models. [Reardon and Armstrong (1987)](https://doi.org/10.1016/0016-7037(87)90007-X)
 
-| Symptom | Likely cause | Remedy |
-|---------|--------------|--------|
-| `getIterationsTaken() == maxIterations` | Tolerance too tight or runaway deposition | Loosen tol, shorten `setExposureTimeS`, or check brine chemistry |
-| Final ID equals initial ID | Brine undersaturated (SI ≤ 0) | Verify `setBrineChemistry` arguments; check pH and CO2 partial pressure inside the accumulator |
-| Final ID collapses to zero | Exposure time longer than time-to-blockage | Use a shorter integration window and march forward in steps |
+## Coupling to pipe hydraulics
 
-## Standards traceability
+Construct `ClosedLoopDepositionSolver(pipe, deposition)` with the same pipe and accumulator. Each iteration runs
+hydraulics at a trial diameter, evaluates deposition, and updates the effective diameter from twice the maximum
+radial thickness. The solver restores the original diameter after the iterations. Inspect `isConverged()`,
+`getFinalEffectiveDiameterM()` and the diameter and thickness histories. The returned thickness represents an
+exposure at each trial geometry. This fixed-point calculation does not integrate a moving boundary over time.
 
-| Aspect | Standard |
-|--------|----------|
-| Pipeline hydraulics | API RP 14E (erosional velocity) |
-| Scale formation potential | NACE TM0374 |
-| Wall-loss / wall-gain integrity tracking | NACE SP0775 |
-| Inspection planning intervals | API 570 |
+## Regression coverage
 
-## Validation
-
-Regression-tested in
-[`ChemistryCoupledModelsTest`](../../src/test/java/neqsim/process/chemistry/ChemistryCoupledModelsTest.java).
-The test suite covers under- and oversaturated brines, low- and high-velocity
-pipes, and verifies monotone diameter contraction and convergence within
-≤ 10 iterations for typical NACE TM0374 reference brines.
-
-## Related
-
+- [Pipeline inventory and kinetic limits](../../src/test/java/neqsim/process/chemistry/scale/SulfateDepositionTest.java)
+- [Calcite deposition compatibility](../../src/test/java/neqsim/process/chemistry/ChemistryDepositionAccumulatorTest.java)
+- [Closed-loop solver](../../src/test/java/neqsim/process/chemistry/ChemistryCoupledModelsTest.java)
 - [Electrolyte scale prediction](electrolyte_scale.md)
-- [Mechanistic CO2 corrosion](mechanistic_corrosion.md)
-- [Compatibility & RCA guide](chemical_compatibility_guide.md)

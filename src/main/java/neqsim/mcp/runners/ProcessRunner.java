@@ -6,11 +6,13 @@ import java.util.Map;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.ProcessResult;
 import neqsim.mcp.model.ResultProvenance;
+import neqsim.process.costestimation.equipmentlist.EquipmentList;
 import neqsim.process.design.AutoSizeable;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.compressor.Compressor;
@@ -27,6 +29,7 @@ import neqsim.process.processmodel.JsonProcessExporter;
 import neqsim.process.processmodel.ProcessModel;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.processmodel.SimulationResult;
+import neqsim.process.processmodel.diagram.DrawioPfdExporter;
 
 /**
  * Stateless process simulation runner for MCP integration.
@@ -121,10 +124,11 @@ public class ProcessRunner {
     // Run simulation
     try {
       JsonArray valIssues = validation.getAsJsonArray("issues");
-      if (isProcessModelJson(normalizedJson)) {
-        return runProcessModel(normalizedJson, startTime, true, valIssues);
+      JsonObject definition = JsonParser.parseString(normalizedJson).getAsJsonObject();
+      if (definition.has("areas") && definition.get("areas").isJsonObject()) {
+        return runProcessModel(normalizedJson, startTime, true, valIssues, definition);
       }
-      return runProcessSystem(normalizedJson, startTime, true, valIssues);
+      return runProcessSystem(normalizedJson, startTime, true, valIssues, definition);
     } catch (Exception e) {
       return errorJson("SIMULATION_ERROR", "Process simulation failed: " + e.getMessage(),
           "Retrieve getSchema(run_process,input) and a matching process example, then check plural 'inlets', "
@@ -212,10 +216,11 @@ public class ProcessRunner {
    * @param startTime the wall-clock start time in milliseconds
    * @param preValidationPassed true if {@link Validator} was already run successfully
    * @param validationIssues optional validation issues to include in the response
+   * @param request normalized process request with optional output selection
    * @return JSON response containing simulation status, report, warnings, and provenance
    */
   private static String runProcessSystem(String normalizedJson, long startTime, boolean preValidationPassed,
-      JsonArray validationIssues) {
+      JsonArray validationIssues, JsonObject request) {
     SimulationResult result = ProcessSystem.fromJsonAndRun(normalizedJson);
     String unresolved = firstUnresolvedInletWarning(result);
     if (unresolved != null) {
@@ -224,6 +229,11 @@ public class ProcessRunner {
           "Every 'inlet'/'inlets' entry must name a unit in the 'process' array (feeds are units of type "
               + "'Stream') or a 'unitName.port' alias such as gasOut, liquidOut, out, splitStream_0. "
               + "Call validateInput first; it lists the unresolved references and the defined unit names.");
+    }
+    for (String warning : result.getWarnings()) {
+      if (!result.isError() && warning.startsWith("process.run() threw")) {
+        return errorJson("PROCESS_EXECUTION_FAILED", warning, "Check the equipment specifications and retry the run.");
+      }
     }
     String simJson = result.toJson();
 
@@ -255,7 +265,7 @@ public class ProcessRunner {
         simObj.add("autoSizing", autoSizing);
         if (autoSizing.get("sizedCount").getAsInt() > 0) {
           process.run();
-          simObj.add("report", parseJsonOrString(process.getReport_json()));
+          refreshProcessReport(simObj, process);
         }
       }
       JsonObject antiSurgeSystems = applyAntiSurgeSystems(process, normalizedJson, null);
@@ -263,21 +273,66 @@ public class ProcessRunner {
         simObj.add("antiSurgeSystems", antiSurgeSystems);
         if (antiSurgeSystems.get("generatedScreeningMapCount").getAsInt() > 0) {
           process.run();
-          simObj.add("report", parseJsonOrString(process.getReport_json()));
+          refreshProcessReport(simObj, process);
         }
       }
       attachProcessDesignData(simObj, process);
+      if (request.has("includeDrawio") && request.get("includeDrawio").getAsBoolean()) {
+        simObj.add("drawio", ProcessDrawing.export(new DrawioPfdExporter(process),
+            process.solved() && process.getRunStatus().isCompleted() && process.getRunStatus().isSuccess()));
+      }
       responseProcessJson = exportCanonicalProcess(process, normalizedJson);
     }
     addValidationIssues(simObj, validationIssues);
     simObj.add("provenance", GSON.toJsonTree(provenance));
     addProcessDefinition(simObj, responseProcessJson);
     ensureProcessDataBlock(simObj);
-    ApiEnvelope.applyStandardFields(simObj, "runProcess", provenance,
-        buildProcessValidationBlock(preValidationPassed, validationIssues),
-        ApiEnvelope.qualityGate(result.isError() ? "failed" : "passed",
-            result.isError() ? "Process simulation returned errors" : "Process simulation completed", true));
+    applyProcessValidation(simObj, provenance, preValidationPassed, validationIssues, result.isError());
+    FullProcessReport.attachIfRequested(request, simObj,
+        FullProcessReport.wantsEquipment(request) && result.isSuccess() && result.getProcessSystem() != null
+            ? new EquipmentList(result.getProcessSystem())
+            : null);
     return GSON.toJson(simObj);
+  }
+
+  /**
+   * Reports execution and the configured unit mass-balance checks in the public response.
+   *
+   * @param simObj response containing the unit report
+   * @param provenance simulation provenance
+   * @param preValidationPassed whether preflight passed
+   * @param validationIssues preflight issues
+   * @param simulationFailed whether execution failed
+   */
+  static void applyProcessValidation(JsonObject simObj, ResultProvenance provenance, boolean preValidationPassed,
+      JsonArray validationIssues, boolean simulationFailed) {
+    JsonObject validation = buildProcessValidationBlock(preValidationPassed, validationIssues);
+    JsonObject report = simObj.has("report") && simObj.get("report").isJsonObject() ? simObj.getAsJsonObject("report")
+        : null;
+    boolean balanceFailed = report != null && report.has("massBalanceEvidence")
+        && report.getAsJsonObject("massBalanceEvidence").get("failedUnitCount").getAsInt() > 0;
+    String summary = simulationFailed ? "Process simulation returned errors" : "Process simulation completed";
+    if (balanceFailed) {
+      summary = "One or more units failed the configured mass-balance threshold";
+      validation = ApiEnvelope.validationStatus(false, "massBalance", summary);
+      validation.add("issues", validationIssues != null ? validationIssues : new JsonArray());
+    }
+    ApiEnvelope.applyStandardFields(simObj, "runProcess", provenance, validation,
+        ApiEnvelope.qualityGate(simulationFailed || balanceFailed ? "failed" : "passed", summary, true));
+  }
+
+  /**
+   * Refreshes the physical report and its mass-balance evidence after a design rerun.
+   *
+   * @param response simulation result
+   * @param process rerun process
+   */
+  private static void refreshProcessReport(JsonObject response, ProcessSystem process) {
+    JsonElement report = parseJsonOrString(process.getReport_json());
+    if (report.isJsonObject()) {
+      report.getAsJsonObject().add("massBalanceEvidence", SimulationResult.buildMassBalanceEvidence(process));
+    }
+    response.add("report", report);
   }
 
   /**
@@ -896,10 +951,11 @@ public class ProcessRunner {
    * @param startTime the wall-clock start time in milliseconds
    * @param preValidationPassed true if {@link Validator} was already run successfully
    * @param validationIssues optional validation issues to include in the response
+   * @param request normalized process request with optional output selection
    * @return JSON response containing model status, area metadata, report, warnings, and provenance
    */
   private static String runProcessModel(String normalizedJson, long startTime, boolean preValidationPassed,
-      JsonArray validationIssues) {
+      JsonArray validationIssues, JsonObject request) {
     ProcessModelBuildResult buildResult = buildProcessModel(normalizedJson);
     if (!buildResult.errors.isEmpty()) {
       return errorJson(buildResult.errors, buildResult.warnings);
@@ -968,6 +1024,10 @@ public class ProcessRunner {
       result.add("antiSurgeSystems", antiSurgeSystems);
     }
     attachProcessModelDesignData(result, buildResult.model);
+    if (request.has("includeDrawio") && request.get("includeDrawio").getAsBoolean()) {
+      result.add("drawio",
+          ProcessDrawing.export(new DrawioPfdExporter(buildResult.model), buildResult.model.isModelConverged()));
+    }
 
     ResultProvenance provenance = ResultProvenance.forProcess(extractModel(normalizedJson),
         extractMixingRule(normalizedJson), extractEquipmentCount(normalizedJson));
@@ -993,6 +1053,8 @@ public class ProcessRunner {
         buildProcessValidationBlock(preValidationPassed, validationIssues),
         ApiEnvelope.qualityGate("passed", "ProcessModel simulation completed", true));
 
+    FullProcessReport.attachIfRequested(request, result,
+        FullProcessReport.wantsEquipment(request) ? new EquipmentList(buildResult.model) : null);
     return GSON.toJson(result);
   }
 

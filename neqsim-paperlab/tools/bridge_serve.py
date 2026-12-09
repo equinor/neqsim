@@ -44,12 +44,26 @@ def cmd_list(args: argparse.Namespace) -> int:
     for p in pending:
         try:
             data = json.loads(p.read_text(encoding="utf-8"))
-            sys_msg = next((m["content"][:80] for m in data.get("messages", [])
-                           if m.get("role") == "system"), "")
-            user_msg = next((m["content"][:80] for m in data.get("messages", [])
-                            if m.get("role") == "user"), "")
-            print(f"  {p.stem}  model={data.get('model')}  "
-                  f"sys={sys_msg!r}...  user={user_msg!r}...")
+            sys_msg = next(
+                (
+                    m["content"][:80]
+                    for m in data.get("messages", [])
+                    if m.get("role") == "system"
+                ),
+                "",
+            )
+            user_msg = next(
+                (
+                    m["content"][:80]
+                    for m in data.get("messages", [])
+                    if m.get("role") == "user"
+                ),
+                "",
+            )
+            print(
+                f"  {p.stem}  model={data.get('model')}  "
+                f"sys={sys_msg!r}...  user={user_msg!r}..."
+            )
         except Exception:  # noqa: BLE001
             print(f"  {p.stem}  (unreadable)")
     return 0
@@ -74,9 +88,10 @@ def cmd_answer(args: argparse.Namespace) -> int:
         content = sys.stdin.read()
     else:
         content = Path(args.reply_path).read_text(encoding="utf-8")
-    done.write_text(json.dumps({"id": args.id, "content": content},
-                               indent=2, ensure_ascii=False),
-                    encoding="utf-8")
+    done.write_text(
+        json.dumps({"id": args.id, "content": content}, indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
     pending.unlink()
     print(f"Wrote {done}; paperflow will resume.")
     return 0
@@ -90,7 +105,9 @@ def main() -> int:
     s_show.add_argument("id")
     s_ans = sub.add_parser("answer", help="Write a reply for a pending prompt")
     s_ans.add_argument("id")
-    s_ans.add_argument("reply_path", help="Path to text file with reply, or - for stdin")
+    s_ans.add_argument(
+        "reply_path", help="Path to text file with reply, or - for stdin"
+    )
     args = ap.parse_args()
     if args.cmd == "list":
         return cmd_list(args)

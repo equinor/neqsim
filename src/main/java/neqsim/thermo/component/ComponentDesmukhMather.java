@@ -17,6 +17,7 @@ public class ComponentDesmukhMather extends ComponentGE {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Ionic diameter parameter for the Desmukh-Mather activity model, in angstroms. */
   private double deshMathIonicDiameter = 1.0;
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(ComponentDesmukhMather.class);

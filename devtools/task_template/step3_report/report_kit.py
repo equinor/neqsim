@@ -13,6 +13,7 @@ every renderer:
 
 Only the standard library is used.
 """
+
 import os
 import re
 
@@ -42,8 +43,8 @@ class FigurePlan:
     def __init__(self, figure_paths, discussion=None):
         by_name = {os.path.basename(path).lower(): path for path in figure_paths}
         self.results_figures = []
-        self.discussion_figure = {}   # discussion index -> path shown there
-        self.discussion_ref = {}      # discussion index -> path already shown earlier
+        self.discussion_figure = {}  # discussion index -> path shown there
+        self.discussion_ref = {}  # discussion index -> path already shown earlier
         discussed = set()
         for index, entry in enumerate(discussion or []):
             if not isinstance(entry, dict):
@@ -58,9 +59,11 @@ class FigurePlan:
                 self.discussion_figure[index] = path
         self.results_figures = [path for path in figure_paths if path not in discussed]
         self.order = list(self.results_figures) + [
-            self.discussion_figure[index] for index in sorted(self.discussion_figure)]
-        self.number = {os.path.basename(path).lower(): n
-                       for n, path in enumerate(self.order, 1)}
+            self.discussion_figure[index] for index in sorted(self.discussion_figure)
+        ]
+        self.number = {
+            os.path.basename(path).lower(): n for n, path in enumerate(self.order, 1)
+        }
 
     def number_of(self, path_or_name):
         """Figure number for a path or file name, or None when unknown."""
@@ -82,35 +85,138 @@ _M_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math"
 _W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 
 _SYMBOLS = {
-    "alpha": "\u03b1", "beta": "\u03b2", "gamma": "\u03b3", "delta": "\u03b4",
-    "epsilon": "\u03b5", "varepsilon": "\u03b5", "zeta": "\u03b6", "eta": "\u03b7",
-    "theta": "\u03b8", "vartheta": "\u03d1", "kappa": "\u03ba", "lambda": "\u03bb",
-    "mu": "\u03bc", "nu": "\u03bd", "xi": "\u03be", "pi": "\u03c0", "rho": "\u03c1",
-    "sigma": "\u03c3", "tau": "\u03c4", "phi": "\u03c6", "varphi": "\u03c6",
-    "chi": "\u03c7", "psi": "\u03c8", "omega": "\u03c9",
-    "Gamma": "\u0393", "Delta": "\u0394", "Theta": "\u0398", "Lambda": "\u039b",
-    "Xi": "\u039e", "Pi": "\u03a0", "Sigma": "\u03a3", "Phi": "\u03a6",
-    "Psi": "\u03a8", "Omega": "\u03a9",
-    "cdot": "\u00b7", "times": "\u00d7", "pm": "\u00b1", "mp": "\u2213",
-    "div": "\u00f7", "leq": "\u2264", "le": "\u2264", "geq": "\u2265", "ge": "\u2265",
-    "neq": "\u2260", "ne": "\u2260", "approx": "\u2248", "sim": "\u223c",
-    "propto": "\u221d", "infty": "\u221e", "partial": "\u2202", "nabla": "\u2207",
-    "rightarrow": "\u2192", "to": "\u2192", "leftarrow": "\u2190",
-    "Rightarrow": "\u21d2", "circ": "\u2218", "ll": "\u226a", "gg": "\u226b",
-    "equiv": "\u2261", "ldots": "\u2026", "dots": "\u2026", "cdots": "\u22ef",
-    "degree": "\u00b0", "prime": "\u2032", "in": "\u2208", "forall": "\u2200",
-    "%": "%", "&": "&", "_": "_", "{": "{", "}": "}", "$": "$", "#": "#",
+    "alpha": "\u03b1",
+    "beta": "\u03b2",
+    "gamma": "\u03b3",
+    "delta": "\u03b4",
+    "epsilon": "\u03b5",
+    "varepsilon": "\u03b5",
+    "zeta": "\u03b6",
+    "eta": "\u03b7",
+    "theta": "\u03b8",
+    "vartheta": "\u03d1",
+    "kappa": "\u03ba",
+    "lambda": "\u03bb",
+    "mu": "\u03bc",
+    "nu": "\u03bd",
+    "xi": "\u03be",
+    "pi": "\u03c0",
+    "rho": "\u03c1",
+    "sigma": "\u03c3",
+    "tau": "\u03c4",
+    "phi": "\u03c6",
+    "varphi": "\u03c6",
+    "chi": "\u03c7",
+    "psi": "\u03c8",
+    "omega": "\u03c9",
+    "Gamma": "\u0393",
+    "Delta": "\u0394",
+    "Theta": "\u0398",
+    "Lambda": "\u039b",
+    "Xi": "\u039e",
+    "Pi": "\u03a0",
+    "Sigma": "\u03a3",
+    "Phi": "\u03a6",
+    "Psi": "\u03a8",
+    "Omega": "\u03a9",
+    "cdot": "\u00b7",
+    "times": "\u00d7",
+    "pm": "\u00b1",
+    "mp": "\u2213",
+    "div": "\u00f7",
+    "leq": "\u2264",
+    "le": "\u2264",
+    "geq": "\u2265",
+    "ge": "\u2265",
+    "neq": "\u2260",
+    "ne": "\u2260",
+    "approx": "\u2248",
+    "sim": "\u223c",
+    "propto": "\u221d",
+    "infty": "\u221e",
+    "partial": "\u2202",
+    "nabla": "\u2207",
+    "rightarrow": "\u2192",
+    "to": "\u2192",
+    "leftarrow": "\u2190",
+    "Rightarrow": "\u21d2",
+    "circ": "\u2218",
+    "ll": "\u226a",
+    "gg": "\u226b",
+    "equiv": "\u2261",
+    "ldots": "\u2026",
+    "dots": "\u2026",
+    "cdots": "\u22ef",
+    "degree": "\u00b0",
+    "prime": "\u2032",
+    "in": "\u2208",
+    "forall": "\u2200",
+    "%": "%",
+    "&": "&",
+    "_": "_",
+    "{": "{",
+    "}": "}",
+    "$": "$",
+    "#": "#",
 }
-_SPACES = {",": "\u2009", ";": "\u2005", ":": "\u2005", "!": "", " ": " ",
-           "quad": "\u2003", "qquad": "\u2003\u2003"}
-_FUNCTIONS = {"sin", "cos", "tan", "cot", "sec", "csc", "arcsin", "arccos", "arctan",
-              "sinh", "cosh", "tanh", "ln", "log", "exp", "min", "max", "lim", "det",
-              "sup", "inf", "deg", "dim", "arg"}
+_SPACES = {
+    ",": "\u2009",
+    ";": "\u2005",
+    ":": "\u2005",
+    "!": "",
+    " ": " ",
+    "quad": "\u2003",
+    "qquad": "\u2003\u2003",
+}
+_FUNCTIONS = {
+    "sin",
+    "cos",
+    "tan",
+    "cot",
+    "sec",
+    "csc",
+    "arcsin",
+    "arccos",
+    "arctan",
+    "sinh",
+    "cosh",
+    "tanh",
+    "ln",
+    "log",
+    "exp",
+    "min",
+    "max",
+    "lim",
+    "det",
+    "sup",
+    "inf",
+    "deg",
+    "dim",
+    "arg",
+}
 _NARY = {"sum": "\u2211", "prod": "\u220f", "int": "\u222b", "oint": "\u222e"}
-_ACCENTS = {"bar": "\u0304", "overline": "\u0304", "hat": "\u0302", "tilde": "\u0303",
-            "dot": "\u0307", "ddot": "\u0308", "vec": "\u20d7"}
-_DELIMS = {"(": "(", ")": ")", "[": "[", "]": "]", "|": "|", "\\{": "{", "\\}": "}",
-           "\\|": "\u2016", "\\langle": "\u27e8", "\\rangle": "\u27e9", ".": ""}
+_ACCENTS = {
+    "bar": "\u0304",
+    "overline": "\u0304",
+    "hat": "\u0302",
+    "tilde": "\u0303",
+    "dot": "\u0307",
+    "ddot": "\u0308",
+    "vec": "\u20d7",
+}
+_DELIMS = {
+    "(": "(",
+    ")": ")",
+    "[": "[",
+    "]": "]",
+    "|": "|",
+    "\\{": "{",
+    "\\}": "}",
+    "\\|": "\u2016",
+    "\\langle": "\u27e8",
+    "\\rangle": "\u27e9",
+    ".": "",
+}
 
 
 class UnsupportedLatex(Exception):
@@ -118,16 +224,18 @@ class UnsupportedLatex(Exception):
 
 
 def _esc(text):
-    return (text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 def _run(text, style=None):
     """One math run. ``style``: 'p' upright, 'b' bold, 'bi' bold italic, None italic."""
     props = ""
     if style:
-        props = '<m:rPr><m:sty m:val="{}"/></m:rPr>'.format(style)
-    return ('<m:r>{}<w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/>'
-            '</w:rPr><m:t xml:space="preserve">{}</m:t></m:r>'.format(props, _esc(text)))
+        props = f'<m:rPr><m:sty m:val="{style}"/></m:rPr>'
+    return (
+        f'<m:r>{props}<w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/>'
+        f'</w:rPr><m:t xml:space="preserve">{_esc(text)}</m:t></m:r>'
+    )
 
 
 def _tokenize(latex):
@@ -199,8 +307,12 @@ class _Parser:
         """Join adjacent plain runs (same style) into one run for compact XML."""
         merged = []
         for kind, payload, style in parts:
-            if (kind == "t" and merged and merged[-1][0] == "t"
-                    and merged[-1][2] == style):
+            if (
+                kind == "t"
+                and merged
+                and merged[-1][0] == "t"
+                and merged[-1][2] == style
+            ):
                 merged[-1] = ("t", merged[-1][1] + payload, style)
             else:
                 merged.append((kind, payload, style))
@@ -233,12 +345,14 @@ class _Parser:
         else:
             head = ""
         if sub is not None and sup is not None:
-            xml = ("<m:sSubSup><m:e>{}</m:e><m:sub>{}</m:sub><m:sup>{}</m:sup>"
-                   "</m:sSubSup>".format(base, sub, sup))
+            xml = (
+                f"<m:sSubSup><m:e>{base}</m:e><m:sub>{sub}</m:sub><m:sup>{sup}</m:sup>"
+                "</m:sSubSup>"
+            )
         elif sup is not None:
-            xml = "<m:sSup><m:e>{}</m:e><m:sup>{}</m:sup></m:sSup>".format(base, sup)
+            xml = f"<m:sSup><m:e>{base}</m:e><m:sup>{sup}</m:sup></m:sSup>"
         else:
-            xml = "<m:sSub><m:e>{}</m:e><m:sub>{}</m:sub></m:sSub>".format(base, sub)
+            xml = f"<m:sSub><m:e>{base}</m:e><m:sub>{sub}</m:sub></m:sSub>"
         if head:
             return ("x", head + xml, None)
         return ("x", xml, None)
@@ -253,18 +367,21 @@ class _Parser:
             else:
                 sub = arg
         operand = self.sequence(stop="}" if self.has_open_group() else None)
-        props = '<m:naryPr><m:chr m:val="{}"/>'.format(char)
+        props = f'<m:naryPr><m:chr m:val="{char}"/>'
         if not sub:
             props += '<m:subHide m:val="1"/>'
         if not sup:
             props += '<m:supHide m:val="1"/>'
         props += "</m:naryPr>"
-        return ("x", "<m:nary>{}<m:sub>{}</m:sub><m:sup>{}</m:sup><m:e>{}</m:e></m:nary>"
-                .format(props, sub, sup, operand), None)
+        return (
+            "x",
+            f"<m:nary>{props}<m:sub>{sub}</m:sub><m:sup>{sup}</m:sup><m:e>{operand}</m:e></m:nary>",
+            None,
+        )
 
     def has_open_group(self):
         depth = 0
-        for token in self.tokens[:self.pos]:
+        for token in self.tokens[: self.pos]:
             if token == "{":
                 depth += 1
             elif token == "}":
@@ -291,7 +408,11 @@ class _Parser:
             return ("nary", _NARY[name], None)
         if name in ("frac", "dfrac", "tfrac"):
             num, den = self.group(), self.group()
-            return ("x", "<m:f><m:num>{}</m:num><m:den>{}</m:den></m:f>".format(num, den), None)
+            return (
+                "x",
+                f"<m:f><m:num>{num}</m:num><m:den>{den}</m:den></m:f>",
+                None,
+            )
         if name == "sqrt":
             degree = ""
             if self.peek() == "[":
@@ -302,13 +423,32 @@ class _Parser:
                 self.take()
                 degree = _run("".join(chars))
             body = self.group()
-            props = "<m:radPr><m:degHide m:val=\"1\"/></m:radPr>" if not degree else "<m:radPr/>"
-            return ("x", "<m:rad>{}<m:deg>{}</m:deg><m:e>{}</m:e></m:rad>".format(
-                props, degree, body), None)
-        if name in ("text", "mathrm", "operatorname", "textrm", "mathit", "mathbf",
-                    "boldsymbol", "textbf"):
-            style = {"mathit": None, "mathbf": "b", "boldsymbol": "b", "textbf": "b"}.get(
-                name, "p")
+            props = (
+                '<m:radPr><m:degHide m:val="1"/></m:radPr>'
+                if not degree
+                else "<m:radPr/>"
+            )
+            return (
+                "x",
+                f"<m:rad>{props}<m:deg>{degree}</m:deg><m:e>{body}</m:e></m:rad>",
+                None,
+            )
+        if name in (
+            "text",
+            "mathrm",
+            "operatorname",
+            "textrm",
+            "mathit",
+            "mathbf",
+            "boldsymbol",
+            "textbf",
+        ):
+            style = {
+                "mathit": None,
+                "mathbf": "b",
+                "boldsymbol": "b",
+                "textbf": "b",
+            }.get(name, "p")
             if self.peek() != "{":
                 return ("t", self.take(), style)
             self.take()
@@ -322,22 +462,32 @@ class _Parser:
                     depth -= 1
                     if depth == 0:
                         break
-                chars.append(_SYMBOLS.get(piece[1:], piece) if piece.startswith("\\")
-                             else piece)
+                chars.append(
+                    _SYMBOLS.get(piece[1:], piece) if piece.startswith("\\") else piece
+                )
             text = "".join(chars)
             return ("t", text, style)
         if name in _ACCENTS:
             body = self.group()
-            return ("x", '<m:acc><m:accPr><m:chr m:val="{}"/></m:accPr><m:e>{}</m:e></m:acc>'
-                    .format(_ACCENTS[name], body), None)
+            return (
+                "x",
+                f'<m:acc><m:accPr><m:chr m:val="{_ACCENTS[name]}"/></m:accPr><m:e>{body}</m:e></m:acc>',
+                None,
+            )
         if name == "left":
             open_char = self.delim()
             inner = self.sequence()
             if self.take() != "\\right":
                 raise UnsupportedLatex("missing \\right")
             close_char = self.delim()
-            return ("x", ('<m:d><m:dPr><m:begChr m:val="{}"/><m:endChr m:val="{}"/></m:dPr>'
-                          '<m:e>{}</m:e></m:d>').format(open_char, close_char, inner), None)
+            return (
+                "x",
+                (
+                    f'<m:d><m:dPr><m:begChr m:val="{open_char}"/><m:endChr m:val="{close_char}"/></m:dPr>'
+                    f"<m:e>{inner}</m:e></m:d>"
+                ),
+                None,
+            )
         raise UnsupportedLatex(token)
 
     def delim(self):
@@ -369,17 +519,24 @@ def latex_to_omml(latex):
         return None
     except (IndexError, ValueError):
         return None
-    return '<m:oMath xmlns:m="{}" xmlns:w="{}">{}</m:oMath>'.format(_M_NS, _W_NS, body)
+    return f'<m:oMath xmlns:m="{_M_NS}" xmlns:w="{_W_NS}">{body}</m:oMath>'
 
 
 # ── Number traceability ──────────────────────────────────
 
 _NUMBER_RE = re.compile(
     r"(?<![\w.\-/+])(\d{1,3}(?:[\u00a0\u202f ]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)"
-    r"(?![\w/]*[A-Za-z])")
+    r"(?![\w/]*[A-Za-z])"
+)
 _NARRATIVE_KEYS = {
-    "executive_summary", "conclusions", "approach", "figure_discussion",
-    "recommendations", "summary", "task_statement", "objective",
+    "executive_summary",
+    "conclusions",
+    "approach",
+    "figure_discussion",
+    "recommendations",
+    "summary",
+    "task_statement",
+    "objective",
 }
 _SCALES = (1.0, 100.0, 0.01, 1000.0, 0.001, 1e6, 1e-6)
 
@@ -406,7 +563,8 @@ def numbers_in_text(text, significant_only=True):
             continue
         if significant_only:
             is_decimal = bool(re.search(r"[.,]\d", raw)) and not re.fullmatch(
-                r"\d{1,3}(?:[\u00a0\u202f ]\d{3})+", raw)
+                r"\d{1,3}(?:[\u00a0\u202f ]\d{3})+", raw
+            )
             if not is_decimal and (value < 20 or 1900 <= value <= 2100):
                 continue
         found.append(value)
@@ -455,8 +613,10 @@ def narrative_numbers(results):
     chunks = [results.get("executive_summary"), results.get("conclusions")]
     for entry in results.get("figure_discussion") or []:
         if isinstance(entry, dict):
-            chunks.extend(entry.get(key) for key in
-                          ("observation", "mechanism", "implication", "recommendation"))
+            chunks.extend(
+                entry.get(key)
+                for key in ("observation", "mechanism", "implication", "recommendation")
+            )
     for item in results.get("recommendations") or []:
         chunks.append(item.get("recommendation") if isinstance(item, dict) else item)
     found = []
@@ -483,6 +643,7 @@ def untraced_numbers(results):
 
 # ── Offline KaTeX ────────────────────────────────────────
 
+
 def katex_assets():
     """(css, katex_js, auto_render_js) from the bundled vendor folder, else None."""
     vendor = os.path.join(HERE, "vendor")
@@ -498,6 +659,7 @@ def katex_assets():
 
 
 # ── Document properties ──────────────────────────────────
+
 
 def report_keywords(*groups):
     """Comma-separated, de-duplicated keywords from the given iterables."""

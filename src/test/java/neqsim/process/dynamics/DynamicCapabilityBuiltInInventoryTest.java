@@ -22,12 +22,14 @@ import neqsim.process.equipment.distillation.DistillationColumn;
 import neqsim.process.equipment.electrolyzer.Electrolyzer;
 import neqsim.process.equipment.energy.CommittedEnergyGenerator;
 import neqsim.process.equipment.filter.Filter;
+import neqsim.process.equipment.flare.network.FlareHeaderNetwork;
 import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.membrane.MembraneSeparator;
 import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.network.PipeFlowNetwork;
 import neqsim.process.equipment.network.WellFlowlineNetwork;
 import neqsim.process.equipment.pipeline.AdiabaticPipe;
+import neqsim.process.equipment.pipeline.CompositionalLinePackPipe;
 import neqsim.process.equipment.pipeline.MultiphasePipe;
 import neqsim.process.equipment.pipeline.PipeBeggsAndBrills;
 import neqsim.process.equipment.pipeline.Pipeline;
@@ -98,13 +100,14 @@ public class DynamicCapabilityBuiltInInventoryTest extends neqsim.NeqSimTest {
   @Test
   public void ws6BuiltInDeclarationsHaveExpectedStateOwnership() {
     assertCapability(DynamicCapability.ALGEBRAIC, Heater.class, Mixer.class, Splitter.class, MembraneSeparator.class,
-        AdiabaticPipe.class);
+        AdiabaticPipe.class, FlareHeaderNetwork.class);
     assertCapability(DynamicCapability.DYNAMIC_LUMPED, Filter.class, CommittedEnergyGenerator.class,
         VesselDepressurization.class, MountainCavern.class, Electrolyzer.class, ReleaseInventory.class,
         NonEquilibriumReleaseInventory.class, LevelControlValve.class, PressureControlValve.class);
     assertCapability(DynamicCapability.DYNAMIC_DISTRIBUTED, DistillationColumn.class, AdsorptionBed.class,
-        MercuryRemovalBed.class, Pipeline.class, MultiphasePipe.class, PipeBeggsAndBrills.class, PipeFlowNetwork.class,
-        WellFlowlineNetwork.class, IdealGasPipeDecompression.class, RealGasPipeDecompression.class);
+        MercuryRemovalBed.class, Pipeline.class, CompositionalLinePackPipe.class, MultiphasePipe.class,
+        PipeBeggsAndBrills.class, PipeFlowNetwork.class, WellFlowlineNetwork.class, IdealGasPipeDecompression.class,
+        RealGasPipeDecompression.class);
     assertCapability(DynamicCapability.BOUNDARY_DYNAMIC, IronSulfideOxidationSource.class);
   }
 

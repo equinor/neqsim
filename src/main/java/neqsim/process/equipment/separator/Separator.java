@@ -192,7 +192,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
       }
       ThermodynamicOperations ops = new ThermodynamicOperations(thermoSystem);
       if (thermoSystem.getNumberOfComponents() > 1) {
-        ops.TPflash();
+        ops.TPflashForModel();
       } else {
         thermoSystem.setBeta(getFeedStream().getFluid().getBeta());
       }
@@ -220,35 +220,57 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(Separator.class);
 
+  /** Separator inventory thermodynamic system. */
   SystemInterface thermoSystem;
-  SystemInterface gasSystem;
+  /** Gas-phase thermodynamic system. */
+  volatile SystemInterface gasSystem;
+  /** Water-phase thermodynamic system. */
   SystemInterface waterSystem;
-  SystemInterface liquidSystem;
+  /** Liquid-phase thermodynamic system. */
+  volatile SystemInterface liquidSystem;
+  /** Cloned separator thermodynamic system. */
   SystemInterface thermoSystemCloned;
+  /** Most recently flashed thermodynamic system. */
   SystemInterface thermoSystem2;
+  /** Whether transient inventory initialization has been attempted. */
   boolean isInitTransient = false;
 
   /** Orientation of separator. "horizontal" or "vertical" */
   private String orientation = "horizontal";
+  /** Gas outlet stream. */
   StreamInterface gasOutStream;
+  /** Liquid outlet stream. */
   StreamInterface liquidOutStream;
 
+  /** Pressure drop across the separator in bar. */
   private double pressureDrop = 0.0;
-  public int numberOfInputStreams = 0;
+  /** Number of inlet streams. */
+  public volatile int numberOfInputStreams = 0;
+  /** Mixer collecting the inlet streams. */
   Mixer inletStreamMixer = new Mixer("Separator Inlet Stream Mixer");
+  /** Separator efficiency. */
   private double efficiency = 1.0;
+  /** Liquid carry-over fraction. */
   private double liquidCarryoverFraction = 0.0;
+  /** Gas carry-under fraction. */
   private double gasCarryunderFraction = 0.0;
 
+  /** Reference stream for entrainment specifications. */
   private String specifiedStream = "feed";
 
+  /** Specified oil entrainment in gas. */
   private double oilInGas = 0.0;
+  /** Basis of the oil-in-gas entrainment specification. */
   private String oilInGasSpec = "mole";
 
+  /** Specified water entrainment in gas. */
   private double waterInGas = 0.0;
+  /** Basis of the water-in-gas entrainment specification. */
   private String waterInGasSpec = "mole";
 
+  /** Specified gas entrainment in liquid. */
   private double gasInLiquid = 0.0;
+  /** Basis of the gas-in-liquid entrainment specification. */
   private String gasInLiquidSpec = "mole";
 
   /**
@@ -256,7 +278,9 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    */
   protected double liquidLevel = 0.0;
 
+  /** Minimum fraction of vessel volume reserved for gas headspace. */
   private static final double MIN_HEADSPACE_FRACTION = 0.05;
+  /** Minimum absolute gas headspace volume in m3. */
   private static final double MIN_HEADSPACE_VOLUME = 1.0e-6;
 
   /**
@@ -265,21 +289,31 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    */
   public static final double DEFAULT_LIQUID_DENSITY_FOR_SIZING = 1000.0;
 
+  /** Liquid inventory volume in m3. */
   double liquidVolume;
+  /** Gas inventory volume in m3. */
   double gasVolume;
 
+  /** Configured separator internals. */
   ArrayList<SeparatorSection> separatorSection = new ArrayList<SeparatorSection>();
 
+  /** Mechanical design associated with this separator. */
   SeparatorMechanicalDesign separatorMechanicalDesign;
+  /** Electrical design associated with this separator. */
   SeparatorElectricalDesign electricalDesign;
+  /** Instrument design associated with this separator. */
   SeparatorInstrumentDesign instrumentDesign;
   /*
    * Run-skip cache. Transient so a deserialized or cloned separator always recalculates its outlets on the first run
    * instead of returning the stored (possibly modified) outlet states.
    */
+  /** Inlet enthalpy cached for run-skip detection. */
   private transient volatile double lastEnthalpy;
+  /** Inlet flow rate cached for run-skip detection. */
   private transient double lastFlowRate;
+  /** Inlet pressure cached for run-skip detection. */
   private transient double lastPressure;
+  /** Pressure drop cached for run-skip detection. */
   private transient double lastPressureDrop;
 
   /** True when mercury above its solubility is separated and held back in the vessel. */
@@ -341,15 +375,23 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     }
   }
 
-  /** @return true when conservative accumulated-target energy integration is enabled */
+  /**
+   * Indicates whether conservative transient energy integration is enabled.
+   *
+   * @return true when conservative accumulated-target energy integration is enabled
+   */
   public boolean isConservativeTransientEnergyIntegrationEnabled() {
     return conservativeTransientEnergyIntegrationEnabled;
   }
 
   /**
    * Optionally limit the absolute VU defect to a fraction of max(abs(initial vessel energy), 1 J) in a conservative
-   * integration epoch. A locally accepted state outside this tighter limit is refined once at the same volume and
-   * energy. A persistent defect rejects the step through the existing snapshot rollback.
+   * integration epoch. A locally accepted state outside this tighter limit is rejected and the same physical target is
+   * retried once with the explicit tighter VU acceptance tolerance. Both attempts start from independent clones of the
+   * same pre-flash inventory seed, so a rejected candidate cannot bias the retry. The attempt count and solver margin
+   * are returned by {@link #getConservativeTransientVuMaximumAttempts()} and
+   * {@link #getConservativeTransientVuSolverMargin()}. A persistent defect rejects the step through the existing
+   * snapshot rollback.
    *
    * @param relativeTolerance finite nonnegative fraction; zero retains the single-flash policy
    */
@@ -360,9 +402,31 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     conservativeTransientEnergyTolerance = relativeTolerance;
   }
 
-  /** @return configured fraction of initial energy, or zero when additional refinement is disabled */
+  /**
+   * Returns the conservative transient energy tolerance.
+   *
+   * @return configured fraction of initial energy, or zero when additional refinement is disabled
+   */
   public double getConservativeTransientEnergyTolerance() {
     return conservativeTransientEnergyTolerance;
+  }
+
+  /**
+   * Returns the bounded same-equation VU attempt count used by the conservative energy policy.
+   *
+   * @return maximum VU attempts before the physical step is rejected and rolled back
+   */
+  public int getConservativeTransientVuMaximumAttempts() {
+    return CONSERVATIVE_TRANSIENT_VU_MAX_ATTEMPTS;
+  }
+
+  /**
+   * Returns the fraction of the equipment energy limit required from an explicit-tolerance VU retry.
+   *
+   * @return dimensionless solver margin in (0, 1]
+   */
+  public double getConservativeTransientVuSolverMargin() {
+    return CONSERVATIVE_TRANSIENT_VU_SOLVER_MARGIN;
   }
 
   /** Starts a new unbaselined conservative integration epoch without changing the selected policy. */
@@ -398,7 +462,11 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     }
   }
 
-  /** @return true when the opt-in tracker is enabled */
+  /**
+   * Indicates whether transient energy balance tracking is enabled.
+   *
+   * @return true when the opt-in tracker is enabled
+   */
   public boolean isTransientEnergyBalanceTrackingEnabled() {
     return transientEnergyBalanceTracker != null;
   }
@@ -410,12 +478,20 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     }
   }
 
-  /** @return immutable current-coverage report, or null when disabled or no measured update has been accepted */
+  /**
+   * Returns the latest transient energy balance report.
+   *
+   * @return immutable current-coverage report, or null when disabled or no measured update has been accepted
+   */
   public SeparatorTransientEnergyBalanceReport getLastTransientEnergyBalanceReport() {
     return transientEnergyBalanceTracker == null ? null : transientEnergyBalanceTracker.report();
   }
 
-  /** @return explicit availability and complete-window coverage of this diagnostic */
+  /**
+   * Returns the transient energy balance tracking status.
+   *
+   * @return explicit availability and complete-window coverage of this diagnostic
+   */
   public TrackingStatus getTransientEnergyBalanceTrackingStatus() {
     if (getClass() != Separator.class) {
       return TrackingStatus.UNSUPPORTED;
@@ -423,7 +499,11 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     return transientEnergyBalanceTracker == null ? TrackingStatus.DISABLED : transientEnergyBalanceTracker.status();
   }
 
-  /** @return first bounded coverage issue, including gaps before a first report exists */
+  /**
+   * Returns the first transient energy balance coverage issue.
+   *
+   * @return first bounded coverage issue, including gaps before a first report exists
+   */
   public CoverageIssue getTransientEnergyBalanceCoverageIssue() {
     return transientEnergyBalanceTracker == null ? CoverageIssue.NONE : transientEnergyBalanceTracker.coverageIssue;
   }
@@ -465,10 +545,17 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   protected static final double TRANSIENT_STABILITY_FACTOR = 0.1;
   /** Relative internal-energy residual accepted for a transient VU state. */
   protected static final double TRANSIENT_VU_ENERGY_TOLERANCE = 1.0e-3;
+  /** Maximum same-target VU attempts used to meet an explicit conservative energy policy. */
+  protected static final int CONSERVATIVE_TRANSIENT_VU_MAX_ATTEMPTS = 2;
+  /** Fraction of the equipment energy limit required from each explicit-tolerance VU retry. */
+  protected static final double CONSERVATIVE_TRANSIENT_VU_SOLVER_MARGIN = 0.1;
 
   // Heat input capabilities
+  /** Whether heat input is specified. */
   private boolean setHeatInput = false;
+  /** Specified heat input in watts. */
   private double heatInput = 0.0; // W (watts)
+  /** Unit used for the heat input specification. */
   private String heatInputUnit = "W";
 
   // Design capacity parameters
@@ -566,7 +653,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   public Separator(String name, StreamInterface inletStream) {
     this(name);
     setInletStream(inletStream);
-    numberOfInputStreams++;
+    numberOfInputStreams = 1;
   }
 
   /** {@inheritDoc} */
@@ -575,13 +662,22 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     return separatorMechanicalDesign;
   }
 
+  /**
+   * Creates the mechanical design backing both the reported and the operating geometry.
+   *
+   * @return mechanical design for this vessel
+   */
+  protected SeparatorMechanicalDesign createMechanicalDesign() {
+    return new SeparatorMechanicalDesign(this);
+  }
+
   /** {@inheritDoc} */
   @Override
   public void initMechanicalDesign() {
     // Preserve existing geometry when re-initializing
     double prevDiameter = getInternalDiameter();
     double prevLength = getSeparatorLength();
-    separatorMechanicalDesign = new SeparatorMechanicalDesign(this);
+    separatorMechanicalDesign = createMechanicalDesign();
     if (prevDiameter > 0) {
       separatorMechanicalDesign.setInnerDiameter(prevDiameter);
     }
@@ -615,12 +711,17 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   }
 
   /**
-   * setInletStream.
+   * Connects an inlet to the inlet mixer. Subsequent connections retain the existing product stream objects.
    *
    * @param inletStream a {@link neqsim.process.equipment.stream.StreamInterface} object
    */
-  public void setInletStream(StreamInterface inletStream) {
+  public synchronized void setInletStream(StreamInterface inletStream) {
     inletStreamMixer.addStream(inletStream);
+    numberOfInputStreams = inletStreamMixer.getNumberOfInputStreams();
+    invalidateRunCache();
+    if (gasOutStream != null && liquidOutStream != null) {
+      return;
+    }
     thermoSystem = inletStream.getThermoSystem().clone();
     if (thermoSystem.getTotalNumberOfMoles() == 0.0) {
       // Phase extraction initializes an empty phase and can manufacture a numerical
@@ -640,17 +741,36 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   }
 
   /**
+   * Reconnects the separate port fields used by older serialized scrubbers to the separator.
+   *
+   * @param inlet saved scrubber inlet
+   * @param gas saved gas product
+   * @param liquid saved liquid product
+   */
+  synchronized void restoreScrubberPorts(StreamInterface inlet, StreamInterface gas, StreamInterface liquid) {
+    if (inletStreamMixer.getNumberOfInputStreams() == 0 && inlet != null) {
+      inletStreamMixer.addStream(inlet);
+      numberOfInputStreams = 1;
+      gasOutStream = gas;
+      liquidOutStream = liquid;
+      invalidateRunCache();
+    }
+  }
+
+  /**
    * addStream.
    *
    * @param newStream a {@link neqsim.process.equipment.stream.StreamInterface} object
    */
-  public void addStream(StreamInterface newStream) {
+  public synchronized void addStream(StreamInterface newStream) {
     if (numberOfInputStreams == 0) {
       setInletStream(newStream);
+      numberOfInputStreams = 1;
     } else {
       inletStreamMixer.addStream(newStream);
+      numberOfInputStreams = inletStreamMixer.getNumberOfInputStreams();
+      invalidateRunCache();
     }
-    numberOfInputStreams++;
   }
 
   /**
@@ -911,26 +1031,38 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    */
   protected final void runAcceptedTransientVUFlash(double specifiedVolumeM3, double specifiedEnergyJ,
       boolean warmStartInitialization) {
-    ThermodynamicOperations thermoOps = new ThermodynamicOperations(thermoSystem);
     double relativeTolerance = conservativeTransientEnergyTolerance;
     boolean refineEnergy = conservativeTransientEnergyIntegrationEnabled && relativeTolerance > 0.0;
     double limitJ = relativeTolerance * conservativeTransientEnergyScaleJ;
-    for (int attempt = 0; attempt < 2; attempt++) {
-      thermoOps.VUflash(specifiedVolumeM3, specifiedEnergyJ, "m3", "J", warmStartInitialization || attempt == 1);
+    SystemInterface flashSeed = thermoSystem.clone();
+    for (int attempt = 0; attempt < CONSERVATIVE_TRANSIENT_VU_MAX_ATTEMPTS; attempt++) {
+      if (attempt > 0) {
+        thermoSystem = flashSeed.clone();
+      }
+      ThermodynamicOperations thermoOps = new ThermodynamicOperations(thermoSystem);
+      if (refineEnergy && attempt > 0) {
+        double solverEnergyTolerance = Math.min(TRANSIENT_VU_ENERGY_TOLERANCE,
+            CONSERVATIVE_TRANSIENT_VU_SOLVER_MARGIN * limitJ / Math.max(Math.abs(specifiedEnergyJ), 1.0));
+        thermoOps.VUflash(specifiedVolumeM3, specifiedEnergyJ, "m3", "J", warmStartInitialization,
+            solverEnergyTolerance);
+      } else {
+        thermoOps.VUflash(specifiedVolumeM3, specifiedEnergyJ, "m3", "J", warmStartInitialization);
+      }
       thermoSystem.init(2);
       double actualVolumeM3 = thermoSystem.getVolume("m3");
       double actualEnergyJ = thermoSystem.getInternalEnergy();
       validateTransientVuState(thermoOps, specifiedVolumeM3, specifiedEnergyJ, actualVolumeM3, actualEnergyJ);
-      double defectJ = Math.abs(actualEnergyJ - specifiedEnergyJ);
+      double signedDefectJ = actualEnergyJ - specifiedEnergyJ;
+      double defectJ = Math.abs(signedDefectJ);
       if (!refineEnergy || defectJ <= limitJ) {
         if (transientEnergyBalanceTracker != null) {
           transientEnergyBalanceTracker.recordAcceptedVu(specifiedVolumeM3, actualEnergyJ, actualVolumeM3);
         }
         return;
       }
-      if (attempt == 1) {
+      if (attempt + 1 == CONSERVATIVE_TRANSIENT_VU_MAX_ATTEMPTS) {
         throw new IllegalStateException("Separator " + getName() + " exceeded its conservative VU energy limit: "
-            + defectJ + " J > " + limitJ + " J after refinement");
+            + defectJ + " J > " + limitJ + " J after " + CONSERVATIVE_TRANSIENT_VU_MAX_ATTEMPTS + " attempts");
       }
     }
   }
@@ -1028,7 +1160,11 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     return Math.abs(actual - specified) / Math.max(Math.abs(specified), 1.0);
   }
 
-  /** Captures separator-owned state before one transient step. */
+  /**
+   * Captures separator-owned state before one transient step.
+   *
+   * @return snapshot of separator-owned transient state
+   */
   protected TransientState captureTransientStepState() {
     return new TransientState(this);
   }
@@ -1288,7 +1424,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
       thermoSystem2.initProperties();
     } else if (Math.abs(pressureDrop) > 1e-6) {
       ThermodynamicOperations ops = new ThermodynamicOperations(thermoSystem2);
-      ops.TPflash();
+      ops.TPflashForModel();
       thermoSystem2.initProperties();
     }
     separateFreeMercury();
@@ -3639,33 +3775,14 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   /** {@inheritDoc} */
   @Override
   public double getMassBalance(String unit) {
-    double flow = 0.0;
-    for (int i = 0; i < numberOfInputStreams; i++) {
-      if (inletStreamMixer.getStream(i).getFlowRate(unit) > 1e-10) {
-        inletStreamMixer.getStream(i).getFluid().init(3);
-        flow += inletStreamMixer.getStream(i).getFluid().getFlowRate(unit);
-      }
+    double residual = getHeldBackMercuryFlow(unit);
+    for (StreamInterface outlet : getOutletStreams()) {
+      residual += outlet.getFlowRate(unit);
     }
-
-    double liquidFlow = 0.0;
-    if (thermoSystem.hasPhaseType("aqueous") || thermoSystem.hasPhaseType("oil")) {
-      getLiquidOutStream().getThermoSystem().init(3);
-      liquidFlow = getLiquidOutStream().getThermoSystem().getFlowRate(unit);
-      if (liquidFlow < 1e-10) {
-        liquidFlow = 0.0;
-      }
+    for (StreamInterface inlet : getInletStreams()) {
+      residual -= inlet.getFlowRate(unit);
     }
-
-    double gasFlow = 0.0;
-    if (thermoSystem.hasPhaseType("gas")) {
-      getGasOutStream().getThermoSystem().init(3);
-      gasFlow = getGasOutStream().getThermoSystem().getFlowRate(unit);
-      if (gasFlow < 1e-10) {
-        gasFlow = 0.0;
-      }
-    }
-
-    return liquidFlow + gasFlow + getHeldBackMercuryFlow(unit) - flow;
+    return residual;
   }
 
   /**

@@ -9,6 +9,7 @@ Usage:
     neqsim contribute          # interactive menu
     neqsim contribute --skill  # jump straight to skill contribution
 """
+
 import os
 import subprocess
 import sys
@@ -21,23 +22,23 @@ def _ask(prompt, options):
     """Present numbered options and return the user's choice (1-based index)."""
     print()
     for i, (label, desc) in enumerate(options, 1):
-        print("  {}) {} — {}".format(i, label, desc))
+        print(f"  {i}) {label} — {desc}")
     print()
     while True:
         try:
-            raw = input("  Choose [1-{}]: ".format(len(options)))
+            raw = input(f"  Choose [1-{len(options)}]: ")
         except (EOFError, KeyboardInterrupt):
             print()
             sys.exit(0)
         raw = raw.strip()
         if raw.isdigit() and 1 <= int(raw) <= len(options):
             return int(raw)
-        print("  Please enter a number between 1 and {}.".format(len(options)))
+        print(f"  Please enter a number between 1 and {len(options)}.")
 
 
 def _run(cmd, cwd=None):
     """Run a command, showing output live."""
-    print("  $ {}".format(cmd))
+    print(f"  $ {cmd}")
     result = subprocess.run(cmd, shell=True, cwd=cwd or PROJECT_ROOT)
     return result.returncode == 0
 
@@ -79,7 +80,7 @@ def _contribute_skill():
         return
 
     # Scaffold the skill
-    cmd = '{} -c "import new_skill; new_skill.create_skill(\'{}\', \'{}\')"'.format(
+    "{} -c \"import new_skill; new_skill.create_skill('{}', '{}')\"".format(
         sys.executable, name.replace("'", ""), (desc or "").replace("'", "")
     )
     old_path = sys.path[:]
@@ -87,6 +88,7 @@ def _contribute_skill():
         sys.path.insert(0, SCRIPT_DIR)
     try:
         import new_skill
+
         new_skill.create_skill(name, desc if desc else None)
     finally:
         sys.path[:] = old_path
@@ -94,7 +96,7 @@ def _contribute_skill():
     skill_path = os.path.join(PROJECT_ROOT, ".github", "skills", name, "SKILL.md")
     if os.path.exists(skill_path):
         print()
-        print("  Created: .github/skills/{}/SKILL.md".format(name))
+        print(f"  Created: .github/skills/{name}/SKILL.md")
         print()
         print("  Next steps:")
         print("    1. Edit the SKILL.md with your domain knowledge")
@@ -129,10 +131,9 @@ def _contribute_notebook():
     slug = "".join(c for c in slug if c.isalnum() or c == "_")[:50]
     filename = slug + ".ipynb"
 
-    nb_dir = os.path.join(PROJECT_ROOT, "examples", "notebooks")
     print()
-    print("  Suggested filename: {}".format(filename))
-    print("  Location: examples/notebooks/{}".format(filename))
+    print(f"  Suggested filename: {filename}")
+    print(f"  Location: examples/notebooks/{filename}")
     print()
     print("  Quick checklist for a good notebook:")
     print("    - Use `from neqsim import jneqsim` for imports")

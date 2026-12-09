@@ -53,7 +53,7 @@ public class CostEstimationRangeTest {
     double k3 = -0.1027;
     double logS = Math.log10(power);
     double expected = Math.pow(10, k1 + k2 * logS + k3 * logS * logS)
-        * (850.0 / calculator.getCurrentCepci() * calculator.getCurrentCepci() / 850.0) * (850.0 / 607.5);
+        * (850.0 / CostEstimationCalculator.CEPCI_TURTON_2001);
 
     assertEquals(expected, calculator.calcCentrifugalCompressorCost(power), expected * 0.02);
   }

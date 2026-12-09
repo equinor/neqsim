@@ -30,6 +30,39 @@ import neqsim.thermo.system.SystemSrkEos;
 
 /** Actual steady-state handoffs and isolation contracts for the unsplit preparation interface. */
 class TwoFluidPipeUnsplitPreparationTest {
+  /** Check signed phase transfers against the currently configured external reservoir on every preparation. */
+  @Test
+  void pressureOutletBackflowUsesTheCurrentReservoirPhaseSplit() throws Exception {
+    TwoFluidPipe pipe = createPipe(true, true);
+    pipe.setOutletBoundaryCondition(BoundaryCondition.CONSTANT_PRESSURE);
+    pipe.setOutletPressure(65.0, "bara");
+    pipe.setAllowOutletPhaseBackflow(true);
+    SystemInterface methane = new SystemSrkEos(300.0, 65.0);
+    methane.addComponent("methane", 1.0);
+    methane.setMixingRule("classic");
+    Stream reservoir = new Stream("outlet gas reservoir", methane);
+    reservoir.run();
+    UnsplitTransientSolver solver = solver();
+    solver.setTimeIntegrationMethod(UnsplitTransientSolver.TimeIntegrationMethod.BACKWARD_EULER);
+
+    pipe.setOutletBoundaryFluid(reservoir.getFluid());
+    PublishedState published = new PublishedState(pipe);
+    PreparedInterval gasDonor = pipe.prepareUnsplitTransient(0.01, 0.002, solver, pipe.createUnsplitDensityModel());
+    double[] supplied = gasDonor.getPhaseMassFaceTransferKg()[pipe.getNumberOfSections()];
+    assertTrue(supplied[0] < 0.0);
+    assertEquals(0.0, supplied[1], 0.0);
+    assertEquals(0.0, supplied[2], 0.0);
+    assertAcceptedMassLedger(pipe.getSectionSnapshots(), gasDonor);
+    published.assertUnchanged(pipe);
+
+    pipe.setOutletBoundaryFluid(null);
+    PreparedInterval interiorDonor = pipe.prepareUnsplitTransient(0.01, 0.002, solver,
+        pipe.createUnsplitDensityModel());
+    double[] extrapolated = interiorDonor.getPhaseMassFaceTransferKg()[pipe.getNumberOfSections()];
+    assertTrue(extrapolated[0] < 0.0 && extrapolated[1] < 0.0 && extrapolated[2] < 0.0);
+    assertAcceptedMassLedger(pipe.getSectionSnapshots(), interiorDonor);
+  }
+
   @Test
   void pressureInterpolationUsesEachSelectedTimeLevelWithoutPublishingThePipe() throws Exception {
     for (UnsplitTransientSolver.TimeIntegrationMethod method : UnsplitTransientSolver.TimeIntegrationMethod.values()) {
@@ -490,6 +523,7 @@ class TwoFluidPipeUnsplitPreparationTest {
     private final byte[] equationState;
     private final int currentStep;
     private final boolean transientMode;
+    private final Object[] inletAdmissionCache;
 
     private PublishedState(TwoFluidPipe pipe) throws Exception {
       sections = pipe.getSectionSnapshots();
@@ -510,6 +544,7 @@ class TwoFluidPipeUnsplitPreparationTest {
       equationState = SerializationUtils.serialize((TwoFluidConservationEquations) field(pipe, "equations"));
       currentStep = (Integer) field(pipe, "currentStep");
       transientMode = (Boolean) field(pipe, "isTransientMode");
+      inletAdmissionCache = inletAdmissionCache(pipe);
     }
 
     private void assertUnchanged(TwoFluidPipe pipe) throws Exception {
@@ -533,6 +568,15 @@ class TwoFluidPipeUnsplitPreparationTest {
           SerializationUtils.serialize((TwoFluidConservationEquations) field(pipe, "equations")));
       assertEquals(currentStep, ((Integer) field(pipe, "currentStep")).intValue());
       assertEquals(transientMode, ((Boolean) field(pipe, "isTransientMode")).booleanValue());
+      Object[] admission = inletAdmissionCache(pipe);
+      for (int entry = 0; entry < admission.length; entry++) {
+        assertSame(inletAdmissionCache[entry], admission[entry], "live inlet admission cache entry " + entry);
+      }
+    }
+
+    /** Read the live feed-split cache; detached preparation must neither fill nor replace it. */
+    private static Object[] inletAdmissionCache(TwoFluidPipe pipe) throws Exception {
+      return new Object[] {field(pipe, "splitFeed"), field(pipe, "splitState"), field(pipe, "splitFractions")};
     }
 
     private static double[][] profiles(TwoFluidPipe pipe) {

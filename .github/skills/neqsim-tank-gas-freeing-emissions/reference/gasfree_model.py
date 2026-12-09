@@ -14,6 +14,7 @@ Physical model
 * Phase 1 (purge) ends when the HC fraction of the vent gas is <= 2 vol % (IMO/IGG guideline, IOM 8.10);
   phase 2 (air) ends when O2 >= 20.8 vol % and HC <= 1 % LEL (0.014 vol %), or after max_air_volumes tank volumes.
 """
+
 import json
 import os
 
@@ -21,14 +22,38 @@ import numpy as np
 from scipy.interpolate import RegularGridInterpolator
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TABLES = json.load(open(os.path.join(HERE, "data", "psat_tables.json"), encoding="utf-8"))
+TABLES = json.load(
+    open(os.path.join(HERE, "data", "psat_tables.json"), encoding="utf-8")
+)
 NAMES = TABLES["names"]
-HC = [n for n in NAMES if n not in ("N2", "CO2")]  # hydrocarbon components tracked in the gas
+HC = [
+    n for n in NAMES if n not in ("N2", "CO2")
+]  # hydrocarbon components tracked in the gas
 MW_HC = {  # kg/kmol (EOS sheet)
-    "C1": 16.04, "C2": 30.07, "C3": 44.1, "iC4": 58.12, "nC4": 58.12, "iC5": 72.15, "nC5": 72.15, "C6": 86.18,
-    "C7P": 96.0, "C8P": 107.0, "C9P": 121.0, "C10P": 158.37, "C15P": 237.97, "C21P": 340.67, "C31P": 515.96,
-    "C51P": 815.11, "C7A": 96.0, "C8A": 107.0, "C9A": 121.0, "C10A": 159.18, "C15A": 239.14, "C21A": 343.88,
-    "C31A": 527.49, "C51A": 836.63,
+    "C1": 16.04,
+    "C2": 30.07,
+    "C3": 44.1,
+    "iC4": 58.12,
+    "nC4": 58.12,
+    "iC5": 72.15,
+    "nC5": 72.15,
+    "C6": 86.18,
+    "C7P": 96.0,
+    "C8P": 107.0,
+    "C9P": 121.0,
+    "C10P": 158.37,
+    "C15P": 237.97,
+    "C21P": 340.67,
+    "C31P": 515.96,
+    "C51P": 815.11,
+    "C7A": 96.0,
+    "C8A": 107.0,
+    "C9A": 121.0,
+    "C10A": 159.18,
+    "C15A": 239.14,
+    "C21A": 343.88,
+    "C31A": 527.49,
+    "C51A": 836.63,
 }
 SPECIES = ["O2", "CO2", "N2", "H2O"] + HC
 MW = np.array([32.0, 44.01, 28.01, 18.015] + [MW_HC[n] for n in HC])
@@ -85,37 +110,45 @@ def get_tables(basis):
 
 
 DEFAULTS = dict(
-    V_gross=16262.0,       # m3 gas volume of the emptied tank
-    P=1.06,                # bara tank pressure
-    T_gas=20.0,            # C tank gas temperature
-    y_hc0=0.10,            # mole fraction HC in the tank gas at start of purge
-    pw=0.95,               # weathering pressure of the heel liquid (bara)
-    V_heel=10.0,           # m3 residual crude
-    kA=1000.0,             # m3/h gas-side evaporation conductance
-    n_stages=1,            # mixing stages
-    Q_nm3h=10000.0,        # IGG capacity, Nm3/h
-    o2_ig=0.03,            # IG O2 (dry), mole fraction
-    co2_ig=0.14,           # IG CO2 (dry) at 3 % O2
-    T_ig_out=15.0,         # C IG cooling tower outlet (water saturated)
-    T_air=8.0, rh_air=0.85,
+    V_gross=16262.0,  # m3 gas volume of the emptied tank
+    P=1.06,  # bara tank pressure
+    T_gas=20.0,  # C tank gas temperature
+    y_hc0=0.10,  # mole fraction HC in the tank gas at start of purge
+    pw=0.95,  # weathering pressure of the heel liquid (bara)
+    V_heel=10.0,  # m3 residual crude
+    kA=1000.0,  # m3/h gas-side evaporation conductance
+    n_stages=1,  # mixing stages
+    Q_nm3h=10000.0,  # IGG capacity, Nm3/h
+    o2_ig=0.03,  # IG O2 (dry), mole fraction
+    co2_ig=0.14,  # IG CO2 (dry) at 3 % O2
+    T_ig_out=15.0,  # C IG cooling tower outlet (water saturated)
+    T_air=8.0,
+    rh_air=0.85,
     basis="base",
     purge_hc_stop=0.02,
     o2_target=0.208,
-    lel_stop=1.4e-4,       # 1 % LEL of ~1.4 vol %
+    lel_stop=1.4e-4,  # 1 % LEL of ~1.4 vol %
     max_air_volumes=14.0,
     max_purge_volumes=25.0,
-    dtheta=0.01,           # step in tank volumes
-    rho_heel=810.0, mw_heel=177.0,
+    dtheta=0.01,  # step in tank volumes
+    rho_heel=810.0,
+    mw_heel=177.0,
 )
 
 
 def ig_composition(p):
     h = psat_h2o_bar(p["T_ig_out"]) / p["P"]
     o2 = p["o2_ig"]
-    co2 = 14.0 * (20.9 - 100 * o2) / (20.9 - 3.0) / 100.0  # IGG: ~14 vol % CO2 at 3 % O2, scaled with O2 (combustion balance)
+    co2 = (
+        14.0 * (20.9 - 100 * o2) / (20.9 - 3.0) / 100.0
+    )  # IGG: ~14 vol % CO2 at 3 % O2, scaled with O2 (combustion balance)
     n2 = 1.0 - o2 - co2
     y = np.zeros(len(SPECIES))
-    y[IDX["O2"]], y[IDX["CO2"]], y[IDX["N2"]] = o2 * (1 - h), co2 * (1 - h), n2 * (1 - h)
+    y[IDX["O2"]], y[IDX["CO2"]], y[IDX["N2"]] = (
+        o2 * (1 - h),
+        co2 * (1 - h),
+        n2 * (1 - h),
+    )
     y[IDX["H2O"]] = h
     return y
 
@@ -205,7 +238,9 @@ def simulate(**kw):
         n = np.maximum(n, 0.0)
         m_heel = np.maximum(m_heel - e * dt, 0.0)
         evap_total += e * dt
-        out_flow = F_out * (n_old[-1] / Ns)  # kmol/h by species (consistent with the explicit Euler step)
+        out_flow = F_out * (
+            n_old[-1] / Ns
+        )  # kmol/h by species (consistent with the explicit Euler step)
         out_flow_tot = F_out
         cum += out_flow * dt
         cum_by_phase[phase] += out_flow * dt
@@ -222,20 +257,42 @@ def simulate(**kw):
         step += 1
         y_hc = yo[HC_IDX].sum()
         if phase == 1:
-            if y_hc <= p["purge_hc_stop"] or (theta - theta_phase_start) >= p["max_purge_volumes"]:
+            if (
+                y_hc <= p["purge_hc_stop"]
+                or (theta - theta_phase_start) >= p["max_purge_volumes"]
+            ):
                 phase = 2
                 t_switch = t
                 theta_phase_start = theta
         else:
-            if (yo[IDX["O2"]] >= p["o2_target"] and y_hc <= p["lel_stop"]) or (theta - theta_phase_start) >= p["max_air_volumes"]:
+            if (yo[IDX["O2"]] >= p["o2_target"] and y_hc <= p["lel_stop"]) or (
+                theta - theta_phase_start
+            ) >= p["max_air_volumes"]:
                 stop = True
     rec_y = np.array(rec_y)
     rec_cum = np.array(rec_cum)
     res = dict(
-        params=p, t_h=np.array(rec_t), phase=np.array(rec_phase), y=rec_y, cum_kmol=rec_cum, tau_h=tau, N_gas_kmol=N_gas,
-        t_switch_h=t_switch, t_end_h=t, y_hc0_used=y_hc0, y_sat=y_sat, y_eq=y_eq,
-        cum_by_phase=cum_by_phase, mol_by_phase=mol_by_phase, evap_kmol=evap_total, heel_kmol0=heel_kmol,
-        tot_in_kmol=tot_in, n_final=n.sum(axis=0), n_initial=n0.sum(axis=0), heel_left=m_heel, heel0=m_heel0,
+        params=p,
+        t_h=np.array(rec_t),
+        phase=np.array(rec_phase),
+        y=rec_y,
+        cum_kmol=rec_cum,
+        tau_h=tau,
+        N_gas_kmol=N_gas,
+        t_switch_h=t_switch,
+        t_end_h=t,
+        y_hc0_used=y_hc0,
+        y_sat=y_sat,
+        y_eq=y_eq,
+        cum_by_phase=cum_by_phase,
+        mol_by_phase=mol_by_phase,
+        evap_kmol=evap_total,
+        heel_kmol0=heel_kmol,
+        tot_in_kmol=tot_in,
+        n_final=n.sum(axis=0),
+        n_initial=n0.sum(axis=0),
+        heel_left=m_heel,
+        heel0=m_heel0,
     )
     return res
 
@@ -244,8 +301,11 @@ def summarize(res):
     """Volume-averaged compositions, peak values and cumulative masses of one run."""
     p = res["params"]
     out = {}
-    for label, cum in (("purge", res["cum_by_phase"][1]), ("air", res["cum_by_phase"][2]),
-                       ("total", res["cum_by_phase"][1] + res["cum_by_phase"][2])):
+    for label, cum in (
+        ("purge", res["cum_by_phase"][1]),
+        ("air", res["cum_by_phase"][2]),
+        ("total", res["cum_by_phase"][1] + res["cum_by_phase"][2]),
+    ):
         tot = cum.sum()
         if tot <= 0:
             continue

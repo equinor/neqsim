@@ -33,9 +33,7 @@ def linear_solve(matrix, rhs):
                 factor = augmented[row][column]
                 augmented[row] = [
                     value - factor * pivot_value
-                    for value, pivot_value in zip(
-                        augmented[row], augmented[column]
-                    )
+                    for value, pivot_value in zip(augmented[row], augmented[column])
                 ]
     return [row[-1] for row in augmented]
 
@@ -52,8 +50,7 @@ def calculate(inputs, precision):
         interaction = [list(map(D, row)) for row in inputs["kij"]]
         pair_attraction = [
             [
-                (attraction[i] * attraction[j]).sqrt()
-                * (1 - interaction[i][j])
+                (attraction[i] * attraction[j]).sqrt() * (1 - interaction[i][j])
                 for j in range(3)
             ]
             for i in range(3)
@@ -72,16 +69,17 @@ def calculate(inputs, precision):
             compressibility = D(root_guess)
             for _ in range(100):
                 polynomial = (
-                    compressibility ** 3
-                    - compressibility ** 2
-                    + (reduced_a - reduced_b - reduced_b ** 2)
-                    * compressibility
+                    compressibility**3
+                    - compressibility**2
+                    + (reduced_a - reduced_b - reduced_b**2) * compressibility
                     - reduced_a * reduced_b
                 )
                 derivative = (
-                    3 * compressibility ** 2
+                    3 * compressibility**2
                     - 2 * compressibility
-                    + reduced_a - reduced_b - reduced_b ** 2
+                    + reduced_a
+                    - reduced_b
+                    - reduced_b**2
                 )
                 correction = polynomial / derivative
                 compressibility -= correction
@@ -94,29 +92,30 @@ def calculate(inputs, precision):
             log_phi = []
             for component in range(3):
                 cross_sum = sum(
-                    composition[j] * pair_attraction[component][j]
-                    for j in range(3)
+                    composition[j] * pair_attraction[component][j] for j in range(3)
                 )
                 b_ratio = covolume[component] / mixed_b
                 log_phi.append(
                     b_ratio * (compressibility - 1)
                     - (compressibility - reduced_b).ln()
-                    - reduced_a / reduced_b
+                    - reduced_a
+                    / reduced_b
                     * (2 * cross_sum / mixed_a - b_ratio)
                     * (1 + reduced_b / compressibility).ln()
                 )
             volume = compressibility * gas_constant * temperature / pressure
-            calculated_pressure = (
-                gas_constant * temperature / (volume - mixed_b)
-                - mixed_a / (volume * (volume + mixed_b))
-            )
+            calculated_pressure = gas_constant * temperature / (
+                volume - mixed_b
+            ) - mixed_a / (volume * (volume + mixed_b))
             pressure_derivative = (
                 -gas_constant * temperature / (volume - mixed_b) ** 2
-                + mixed_a * (2 * volume + mixed_b)
-                / (volume * (volume + mixed_b)) ** 2
+                + mixed_a * (2 * volume + mixed_b) / (volume * (volume + mixed_b)) ** 2
             )
             return (
-                log_phi, compressibility, volume, calculated_pressure,
+                log_phi,
+                compressibility,
+                volume,
+                calculated_pressure,
                 pressure_derivative,
             )
 
@@ -132,8 +131,7 @@ def calculate(inputs, precision):
                 incipient, pressure, inputs["incipient_Z_guess"]
             )[0]
             return [
-                feed[i].ln() + feed_phi[i]
-                - incipient[i].ln() - incipient_phi[i]
+                feed[i].ln() + feed_phi[i] - incipient[i].ln() - incipient_phi[i]
                 for i in range(3)
             ]
 
@@ -154,14 +152,14 @@ def calculate(inputs, precision):
                 minus = list(variables)
                 plus[column] += derivative_step
                 minus[column] -= derivative_step
-                columns.append([
-                    (p - m) / (2 * derivative_step)
-                    for p, m in zip(residual(plus), residual(minus))
-                ])
+                columns.append(
+                    [
+                        (p - m) / (2 * derivative_step)
+                        for p, m in zip(residual(plus), residual(minus))
+                    ]
+                )
             correction = linear_solve(list(zip(*columns)), equations)
-            variables = [
-                value - delta for value, delta in zip(variables, correction)
-            ]
+            variables = [value - delta for value, delta in zip(variables, correction)]
         else:
             raise ArithmeticError("Liquid-liquid onset did not converge")
         pressure = variables[0].exp()
@@ -179,8 +177,7 @@ def calculate(inputs, precision):
                 fractions = [first, second, 1 - first - second]
                 log_phi = phase_values(fractions, pressure, root_guess)[0]
                 return sum(
-                    fractions[i] * (fractions[i].ln() + log_phi[i])
-                    for i in range(3)
+                    fractions[i] * (fractions[i].ln() + log_phi[i]) for i in range(3)
                 )
 
             first, second = composition[:2]
@@ -188,32 +185,36 @@ def calculate(inputs, precision):
             gibbs = reduced_gibbs(first, second)
             h11 = (
                 reduced_gibbs(first + step, second)
-                + reduced_gibbs(first - step, second) - 2 * gibbs
-            ) / step ** 2
+                + reduced_gibbs(first - step, second)
+                - 2 * gibbs
+            ) / step**2
             h22 = (
                 reduced_gibbs(first, second + step)
-                + reduced_gibbs(first, second - step) - 2 * gibbs
-            ) / step ** 2
+                + reduced_gibbs(first, second - step)
+                - 2 * gibbs
+            ) / step**2
             h12 = (
                 reduced_gibbs(first + step, second + step)
                 + reduced_gibbs(first - step, second - step)
                 - reduced_gibbs(first + step, second - step)
                 - reduced_gibbs(first - step, second + step)
-            ) / (4 * step ** 2)
-            gap = ((h11 - h22) ** 2 + 4 * h12 ** 2).sqrt()
+            ) / (4 * step**2)
+            gap = ((h11 - h22) ** 2 + 4 * h12**2).sqrt()
             eigenvalues = [(h11 + h22 - gap) / 2, (h11 + h22 + gap) / 2]
             assert dp_dv < 0
             assert all(value > 0 for value in eigenvalues)
-            phases.append({
-                "composition": list(map(str, composition)),
-                "Z": str(z_factor),
-                "molar_volume_internal": str(volume),
-                "EOS_pressure_residual_bara": str(calculated_pressure - pressure),
-                "dP_dV": str(dp_dv),
-                "reduced_Gibbs_composition_Hessian_eigenvalues": list(
-                    map(str, eigenvalues)
-                ),
-            })
+            phases.append(
+                {
+                    "composition": list(map(str, composition)),
+                    "Z": str(z_factor),
+                    "molar_volume_internal": str(volume),
+                    "EOS_pressure_residual_bara": str(calculated_pressure - pressure),
+                    "dP_dV": str(dp_dv),
+                    "reduced_Gibbs_composition_Hessian_eigenvalues": list(
+                        map(str, eigenvalues)
+                    ),
+                }
+            )
         return {
             "decimal_precision": precision,
             "pressure_bara": str(pressure),

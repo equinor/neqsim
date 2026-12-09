@@ -20,20 +20,34 @@ import neqsim.process.util.fire.ReliefValveSizing;
  * @version 1.0
  */
 public final class OverpressureStudyResult implements Serializable {
+  /** Serialization version. */
   private static final long serialVersionUID = 1L;
 
+  /** Protected equipment item. */
   private final ProtectedItem item;
+  /** Scenario governing the required area. */
   private final ReliefScenario governingScenario;
+  /** Documented relief scenarios. */
   private final List<ReliefScenario> scenarios;
+  /** Individual scenario sizing results. */
   private final List<OverpressureStudyResult> scenarioResults;
+  /** Required orifice area in square metres. */
   private final double requiredAreaM2;
+  /** Required orifice area in square inches. */
   private final double requiredAreaIn2;
+  /** Recommended standard orifice letter. */
   private final String recommendedOrifice;
+  /** Selected orifice area in square inches. */
   private final double selectedAreaIn2;
+  /** Selected orifice capacity in kg/s. */
   private final double selectedOrificeCapacityKgPerS;
+  /** Whether selected capacity meets the governing demand. */
   private final boolean capacityAdequate;
+  /** Accumulated-pressure acceptance result. */
   private final AcceptanceResult acceptance;
+  /** Findings from the evaluation. */
   private final List<String> warnings;
+  /** Detailed PSV sizing result, omitted from serialization. */
   private final transient ReliefValveSizing.PSVSizingResult sizingResult;
 
   /**
@@ -97,17 +111,27 @@ public final class OverpressureStudyResult implements Serializable {
     sizingResult = governing == null ? null : governing.sizingResult;
   }
 
-  /** @return individual sizing attempts, empty for a historical result or a single-case detail */
+  /**
+   * Gets individual scenario sizing attempts.
+   *
+   * @return individual sizing attempts, empty for a historical result or a single-case detail
+   */
   public List<OverpressureStudyResult> getScenarioResults() {
     return scenarioResults == null ? Collections.<OverpressureStudyResult>emptyList() : scenarioResults;
   }
 
-  /** @return credible positive scenario with the largest mass load for disposal screening, or null */
+  /**
+   * Gets the scenario with the largest credible mass load.
+   *
+   * @return credible positive scenario with the largest mass load for disposal screening, or null
+   */
   public ReliefScenario getMaximumLoadScenario() {
     return maximumLoad(scenarios);
   }
 
   /**
+   * Finds the credible scenario with the largest positive mass load.
+   *
    * @param candidates documented scenarios
    * @return first credible scenario at maximum positive mass rate, or null for unknown or absent load
    */

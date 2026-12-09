@@ -1,10 +1,9 @@
 """Contracts for curated process-equipment documentation rendering."""
 
-from pathlib import Path
 import re
 import unittest
+from pathlib import Path
 from urllib.parse import unquote, urlsplit
-
 
 DOCS = Path(__file__).resolve().parent
 SCOPE_PAGES = (
@@ -114,7 +113,9 @@ def metadata_value(metadata, name):
 
 def parse_front_matter(source):
     """Return title, description, and body from one Markdown page."""
-    match = re.match(r"\A---\n(?P<metadata>.*?)\n---\n(?P<body>.*)\Z", source, re.DOTALL)
+    match = re.match(
+        r"\A---\n(?P<metadata>.*?)\n---\n(?P<body>.*)\Z", source, re.DOTALL
+    )
     if match is None:
         raise AssertionError("Missing Jekyll front matter")
     metadata = match.group("metadata")
@@ -184,27 +185,20 @@ class ProcessDocumentationRenderingContractTest(unittest.TestCase):
         equipment_index = DOCS / "process/equipment/README.md"
         guide = DOCS / "process/equipment/private-extensions.md"
         target = "private-extensions"
-        visible_index = remove_fenced_code(
-            equipment_index.read_text(encoding="utf-8")
-        )
-        self.assertEqual(1, visible_index.count("]({})".format(target)))
+        visible_index = remove_fenced_code(equipment_index.read_text(encoding="utf-8"))
+        self.assertEqual(1, visible_index.count(f"]({target})"))
         candidates = target_candidates(equipment_index, target)
         self.assertIn(guide.resolve(), candidates)
         self.assertTrue(any(candidate.exists() for candidate in candidates))
 
-        source_root = (
-            DOCS.parent
-            / "src/main/java/neqsim/process/equipment/separator"
-        )
+        source_root = DOCS.parent / "src/main/java/neqsim/process/equipment/separator"
         interface_source = (
             source_root / "entrainment/EnhancedEntrainmentProvider.java"
         ).read_text(encoding="utf-8")
         registry_source = (
             source_root / "entrainment/EntrainmentProviderRegistry.java"
         ).read_text(encoding="utf-8")
-        separator_source = (source_root / "Separator.java").read_text(
-            encoding="utf-8"
-        )
+        separator_source = (source_root / "Separator.java").read_text(encoding="utf-8")
         regression = (
             DOCS.parent
             / "src/test/java/neqsim/process/equipment/separator/entrainment"
@@ -244,7 +238,9 @@ class ProcessDocumentationRenderingContractTest(unittest.TestCase):
     def test_pages_have_searchable_front_matter(self):
         for page in SCOPE_PAGES:
             with self.subTest(page=page):
-                title, description, _body = parse_front_matter(page.read_text(encoding="utf-8"))
+                title, description, _body = parse_front_matter(
+                    page.read_text(encoding="utf-8")
+                )
                 self.assertTrue(title)
                 self.assertGreaterEqual(len(description.split()), 5)
 
@@ -255,7 +251,9 @@ class ProcessDocumentationRenderingContractTest(unittest.TestCase):
                     page.read_text(encoding="utf-8")
                 )
                 rendered_markdown = remove_fenced_code(body)
-                headings = re.findall(r"^#\s+(.+?)\s*$", rendered_markdown, re.MULTILINE)
+                headings = re.findall(
+                    r"^#\s+(.+?)\s*$", rendered_markdown, re.MULTILINE
+                )
                 self.assertEqual([], headings)
 
     def test_pages_have_balanced_fenced_code(self):
@@ -295,7 +293,6 @@ class ProcessDocumentationRenderingContractTest(unittest.TestCase):
                 )
                 rendered_markdown = remove_fenced_code(body)
                 self.assertIsNone(unsupported.search(rendered_markdown))
-
 
     def test_lng_quickstart_is_complete_and_executable(self):
         page = DOCS / "process/equipment/LNGHeatExchanger.md"

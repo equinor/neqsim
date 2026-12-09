@@ -9,11 +9,9 @@ package neqsim.process.equipment.separator;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.mechanicaldesign.separator.GasScrubberMechanicalDesign;
 import neqsim.thermo.system.SystemInterface;
-import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
  * GasScrubberSimple class.
@@ -48,13 +46,11 @@ public class GasScrubberSimple extends Separator {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(GasScrubberSimple.class);
 
-  SystemInterface gasSystem;
-  SystemInterface waterSystem;
-  SystemInterface liquidSystem;
-  SystemInterface thermoSystemCloned;
-
+  /** Scrubber inlet stream. */
   StreamInterface inletStream;
+  /** Gas outlet stream. */
   StreamInterface gasOutStream;
+  /** Liquid outlet stream. */
   StreamInterface liquidOutStream;
 
   /**
@@ -124,15 +120,10 @@ public class GasScrubberSimple extends Separator {
    */
   @Override
   public void setInletStream(StreamInterface inletStream) {
+    super.setInletStream(inletStream);
     this.inletStream = inletStream;
-
-    thermoSystem = inletStream.getThermoSystem().clone();
-    gasSystem = thermoSystem.phaseToSystem(0);
-    gasOutStream = new Stream("gasOutStream", gasSystem);
-
-    thermoSystem = inletStream.getThermoSystem().clone();
-    liquidSystem = thermoSystem.phaseToSystem(1);
-    liquidOutStream = new Stream("liquidOutStream", liquidSystem);
+    gasOutStream = super.gasOutStream;
+    liquidOutStream = super.liquidOutStream;
   }
 
   /** {@inheritDoc} */
@@ -162,27 +153,39 @@ public class GasScrubberSimple extends Separator {
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
-    thermoSystem = inletStream.getThermoSystem().clone();
-    ThermodynamicOperations thermoOps = new ThermodynamicOperations(thermoSystem);
-    thermoOps.TPflash();
-    if (separatorSection.size() > 0) {
-      calcLiquidCarryoverFraction();
-      thermoSystem.addLiquidToGas(getLiquidCarryoverFraction());
+    restoreScrubberPorts(inletStream, gasOutStream, liquidOutStream);
+    super.run(id);
+    if (separatorSection.isEmpty() || !isActive() || !thermoSystem2.hasPhaseType("gas")
+        || !(thermoSystem2.hasPhaseType("oil") || thermoSystem2.hasPhaseType("aqueous"))) {
+      return;
     }
-    gasSystem = thermoSystem.phaseToSystem(0);
-    gasSystem.setNumberOfPhases(1);
-    gasSystem.initProperties();
-    gasOutStream.setThermoSystem(gasSystem);
-
-    thermoSystem = inletStream.getThermoSystem().clone();
-    if (separatorSection.size() > 0) {
-      thermoSystem.addGasToLiquid(getGasCarryunderFraction());
-      liquidSystem = thermoSystem.phaseToSystem(1);
+    calcLiquidCarryoverFraction();
+    SystemInterface split = thermoSystem2.clone();
+    int gas = split.getPhaseNumberOfPhase("gas");
+    int oil = split.hasPhaseType("oil") ? split.getPhaseNumberOfPhase("oil") : -1;
+    int water = split.hasPhaseType("aqueous") ? split.getPhaseNumberOfPhase("aqueous") : -1;
+    int receiver = oil >= 0 ? oil : water;
+    for (int i = 0; i < split.getNumberOfComponents(); i++) {
+      double underflow = getGasCarryunderFraction() * split.getPhase(gas).getComponent(i).getNumberOfMolesInPhase();
+      for (int phase = 0; phase < split.getNumberOfPhases(); phase++) {
+        if (phase == oil || phase == water) {
+          double transfer = getLiquidCarryoverFraction()
+              * split.getPhase(phase).getComponent(i).getNumberOfMolesInPhase();
+          if (phase == receiver) {
+            transfer -= underflow;
+          }
+          split.addComponent(i, -transfer, phase);
+          split.addComponent(i, transfer, gas);
+        }
+      }
     }
-    liquidSystem.setNumberOfPhases(1);
-    liquidSystem.initProperties();
-    liquidOutStream.setThermoSystem(liquidSystem);
-    setCalculationIdentifier(id);
+    split.initBeta();
+    split.init_x_y();
+    gasOutStream.setThermoSystemFromPhase(split, "gas");
+    liquidOutStream.setThermoSystemFromPhase(split, "liquid");
+    gasOutStream.getFluid().init(2);
+    liquidOutStream.getFluid().init(2);
+    invalidateRunCache();
   }
 
   /**

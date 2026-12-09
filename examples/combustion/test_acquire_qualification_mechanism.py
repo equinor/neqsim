@@ -2,9 +2,9 @@
 
 import hashlib
 import io
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 
 from acquire_qualification_mechanism import acquire_mechanism
 from benchmark_qualification import QualificationInputError

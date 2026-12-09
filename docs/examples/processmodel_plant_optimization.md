@@ -94,13 +94,13 @@ if not (PROJECT_ROOT / "target/classes/neqsim/thermo/system/SystemSrkEos.class")
 
 os.environ["NEQSIM_PROJECT_ROOT"] = str(PROJECT_ROOT)
 sys.path.insert(0, str(PROJECT_ROOT / "devtools"))
-from neqsim_dev_setup import neqsim_init, neqsim_classes
+from neqsim_dev_setup import neqsim_classes, neqsim_init
+
 ns = neqsim_classes(neqsim_init(project_root=PROJECT_ROOT,
                               recompile=False, verbose=False))
 NEQSIM_MODE = "workspace target/classes"
-from neqsim import jneqsim
-import numpy as np
 import matplotlib.pyplot as plt
+import numpy as np
 
 FIGURES_DIR = Path("figures")
 FIGURES_DIR.mkdir(exist_ok=True)
@@ -124,8 +124,6 @@ NeqSim source: workspace target/classes
 
 ```python
 import json
-import numpy as np
-import jpype
 
 SystemSrkEos = ns.SystemSrkEos
 ProcessSystem = ns.ProcessSystem
@@ -603,9 +601,9 @@ print(
 )
 for t in trials:
     print(
-        f"{t['heater_T_C']:5.0f} {str(t['feasible']):>5} {t['rvp_bara']:6.3f} "
-        f"{str(t['rvp_ok']):>4} {t['total_power_MW']:7.3f} {t['heater_duty_MW']:7.3f} "
-        f"{t['total_energy_MW']:7.3f} {str(t['overloaded']):>7}"
+        f"{t['heater_T_C']:5.0f} {t['feasible']!s:>5} {t['rvp_bara']:6.3f} "
+        f"{t['rvp_ok']!s:>4} {t['total_power_MW']:7.3f} {t['heater_duty_MW']:7.3f} "
+        f"{t['total_energy_MW']:7.3f} {t['overloaded']!s:>7}"
     )
 ```
 
@@ -668,7 +666,6 @@ Best feasible sampled temperature (compression plus positive heating input):
 ## 7. Results figures
 
 ```python
-import matplotlib.pyplot as plt
 
 Ts = [t["heater_T_C"] for t in trials]
 rvps = [t["rvp_bara"] for t in trials]

@@ -41,16 +41,24 @@ def build_mesh(document, mode="shell", sections=256):
     if mode == "shell":
         kind = data.get("geometryKind")
         if kind not in ("cylindrical_shell", "straight_pipe_section"):
-            raise ValueError("This equipment has no qualified cylindrical shell; use envelope mode")
+            raise ValueError(
+                "This equipment has no qualified cylindrical shell; use envelope mode"
+            )
         if data.get("geometryConsistency") != "consistent":
-            raise ValueError("Shell diameters and thickness are incomplete or inconsistent")
+            raise ValueError(
+                "Shell diameters and thickness are incomplete or inconsistent"
+            )
         inner = quantity(data, "geometry", "innerDiameter", "m")
         outer = quantity(data, "geometry", "outerDiameter", "m")
         thickness = quantity(data, "geometry", "wallThickness", "m")
         length_key = "length" if kind == "straight_pipe_section" else "tangentLength"
         length = quantity(data, "geometry", length_key, "m")
-        if outer <= inner or not math.isclose(outer - inner, 2 * thickness, rel_tol=1e-7):
-            raise ValueError("Outer diameter must equal inner diameter plus twice the wall thickness")
+        if outer <= inner or not math.isclose(
+            outer - inner, 2 * thickness, rel_tol=1e-7
+        ):
+            raise ValueError(
+                "Outer diameter must equal inner diameter plus twice the wall thickness"
+            )
         mesh = trimesh.creation.annulus(
             r_min=inner / 2,
             r_max=outer / 2,
@@ -58,10 +66,15 @@ def build_mesh(document, mode="shell", sections=256):
             sections=sections,
         )
         orientation = data.get("orientation")
-        if kind == "cylindrical_shell" and orientation not in ("horizontal", "vertical"):
+        if kind == "cylindrical_shell" and orientation not in (
+            "horizontal",
+            "vertical",
+        ):
             raise ValueError("Specify a horizontal or vertical vessel orientation")
         if orientation == "horizontal":
-            mesh.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [0, 1, 0]))
+            mesh.apply_transform(
+                trimesh.transformations.rotation_matrix(math.pi / 2, [0, 1, 0])
+            )
         analytic_volume = math.pi * (outer**2 - inner**2) * length / 4
         representation = "open-ended shell wall only; annular ends close the wall solid, not the vessel bore"
     elif mode == "envelope":
@@ -104,7 +117,12 @@ def main():
     mesh.export(args.output)
     sidecar = args.output.with_suffix(args.output.suffix + ".json")
     sidecar.write_text(json.dumps(report, indent=2, allow_nan=False), encoding="utf-8")
-    print(json.dumps({key: value for key, value in report.items() if key != "sourceDesignData"}, indent=2))
+    print(
+        json.dumps(
+            {key: value for key, value in report.items() if key != "sourceDesignData"},
+            indent=2,
+        )
+    )
 
 
 if __name__ == "__main__":

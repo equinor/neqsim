@@ -1,8 +1,8 @@
 """Cantera-backed fingerprint check for the combustion benchmark catalog."""
 
 import json
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 from benchmark_qualification import validate_catalog
 from cantera_backend import CanteraBackend

@@ -5,10 +5,7 @@ import re
 from pathlib import Path
 
 GUIDE = (
-    Path(__file__).resolve().parent
-    / "process"
-    / "equipment"
-    / "compressor_curves.md"
+    Path(__file__).resolve().parent / "process" / "equipment" / "compressor_curves.md"
 )
 HEADING = "### Python Example - Dynamic Simulation"
 

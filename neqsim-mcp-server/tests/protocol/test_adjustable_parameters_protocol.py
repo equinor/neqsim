@@ -6,18 +6,18 @@ and qualifies deterministic parameter discovery for the canonical
 it does not validate optimization, numerical fidelity, conservation, parameter
 feasibility, live-plant authority, or engineering approval.
 """
+
 import json
 import subprocess
 import sys
 import time
-
 from pathlib import Path
 
 TESTS_ROOT = Path(__file__).resolve().parents[1]
 if str(TESTS_ROOT) not in sys.path:
     sys.path.insert(0, str(TESTS_ROOT))
 
-from support.mcp_test_client import require  # noqa: E402
+from support.mcp_test_client import require
 
 JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
 
@@ -68,7 +68,9 @@ class McpClient:
             }
         )
         response = self.receive()
-        require("result" in response, "MCP initialize did not return a result", response)
+        require(
+            "result" in response, "MCP initialize did not return a result", response
+        )
         self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         time.sleep(0.2)
 
@@ -88,9 +90,7 @@ class McpClient:
         try:
             return json.loads(text)
         except json.JSONDecodeError as error:
-            raise AssertionError(
-                f"MCP tool returned non-JSON content: {error}: {text}"
-            )
+            raise AssertionError(f"MCP tool returned non-JSON content: {error}: {text}")
 
     def manage_model(self, request):
         return self.call_tool("manageModel", {"modelJson": json.dumps(request)})
@@ -159,7 +159,9 @@ def assert_registry(result):
     data = payload(result)
     require(data.get("status") == "success", "parameter discovery failed", result)
     parameters = data.get("parameters")
-    require(isinstance(parameters, list) and parameters, "parameter registry is empty", data)
+    require(
+        isinstance(parameters, list) and parameters, "parameter registry is empty", data
+    )
     require(data.get("count") == len(parameters), "parameter count drifted", data)
     required_keys = {
         "name",
@@ -170,8 +172,14 @@ def assert_registry(result):
         "source",
     }
     for parameter in parameters:
-        require(isinstance(parameter, dict), "parameter record is not an object", parameter)
-        require(required_keys.issubset(parameter), "parameter metadata is incomplete", parameter)
+        require(
+            isinstance(parameter, dict), "parameter record is not an object", parameter
+        )
+        require(
+            required_keys.issubset(parameter),
+            "parameter metadata is incomplete",
+            parameter,
+        )
         require(bool(parameter.get("address")), "parameter address is empty", parameter)
         unit = parameter.get("unit")
         require(isinstance(unit, str), "parameter unit is not a string", parameter)
@@ -188,8 +196,7 @@ def assert_registry(result):
                 require(
                     bound is None
                     or (
-                        isinstance(bound, (int, float))
-                        and not isinstance(bound, bool)
+                        isinstance(bound, (int, float)) and not isinstance(bound, bool)
                     ),
                     "parameter bound is not numeric or null",
                     parameter,
@@ -221,14 +228,18 @@ def register_model(client, process):
     )
     require(result.get("status") == "success", "model registration failed", result)
     model_id = result.get("modelId")
-    require(isinstance(model_id, str) and model_id, "registration omitted modelId", result)
+    require(
+        isinstance(model_id, str) and model_id, "registration omitted modelId", result
+    )
     return model_id
 
 
 def test_direct_and_handle_equivalence(client):
     process = canonical_process(client)
     direct = assert_registry(
-        client.call_tool("getAdjustableParameters", {"processJson": json.dumps(process)})
+        client.call_tool(
+            "getAdjustableParameters", {"processJson": json.dumps(process)}
+        )
     )
     model_id = register_model(client, process)
     try:
@@ -243,21 +254,33 @@ def test_direct_and_handle_equivalence(client):
             {"direct": direct, "handled": handled},
         )
     finally:
-        deleted = payload(client.manage_model({"action": "delete", "modelId": model_id}))
+        deleted = payload(
+            client.manage_model({"action": "delete", "modelId": model_id})
+        )
         require(deleted.get("status") == "success", "model cleanup failed", deleted)
 
 
 def test_invalid_request_fails_closed(client):
     result = client.call_tool("getAdjustableParameters", {"processJson": ""})
-    require(payload(result).get("status") == "error", "blank request did not fail", result)
-    require(error_code(result) == "INPUT_ERROR", "blank request error code drifted", result)
+    require(
+        payload(result).get("status") == "error", "blank request did not fail", result
+    )
+    require(
+        error_code(result) == "INPUT_ERROR", "blank request error code drifted", result
+    )
 
 
 def test_phase0_contract_is_promoted(client):
     result = payload(client.call_tool("getCapabilities", {}))
     inventory = result.get("phase0EvidenceInventory")
-    require(isinstance(inventory, dict), "capabilities omitted Phase 0 inventory", result)
-    require(inventory.get("inventoryVersion") == "1.50", "inventory version drifted", inventory)
+    require(
+        isinstance(inventory, dict), "capabilities omitted Phase 0 inventory", result
+    )
+    require(
+        inventory.get("inventoryVersion") == "1.50",
+        "inventory version drifted",
+        inventory,
+    )
     limitations = inventory.get("knownLimitations", {})
     record = limitations.get("coverageRecords", {}).get("getAdjustableParameters", {})
     require(
@@ -287,7 +310,9 @@ def main():
             print("PASS:", label)
     finally:
         client.close()
-    print(f"\n{len(tests)}/{len(tests)} adjustable-parameter contract scenarios passed.")
+    print(
+        f"\n{len(tests)}/{len(tests)} adjustable-parameter contract scenarios passed."
+    )
 
 
 if __name__ == "__main__":

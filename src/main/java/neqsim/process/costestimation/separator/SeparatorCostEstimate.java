@@ -1,5 +1,6 @@
 package neqsim.process.costestimation.separator;
 
+import neqsim.process.costestimation.CostEstimationCalculator;
 import neqsim.process.costestimation.UnitCostEstimateBaseClass;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.mechanicaldesign.separator.SeparatorMechanicalDesign;
@@ -59,6 +60,32 @@ public class SeparatorCostEstimate extends UnitCostEstimateBaseClass {
       return getCostCalculator().calcHorizontalVesselCostByVolume(volume);
     }
     return getCostCalculator().calcVerticalVesselCostByVolume(volume);
+  }
+
+  /**
+   * Returns the Turton bare-module cost of the vessel with the horizontal or vertical vessel constants B1 and B2. The
+   * pressure factor is the ratio of the designed wall (actual material allowable stress and joint efficiency) to
+   * Turton's 6.3 mm base wall; without a designed wall, Turton's factor from design pressure and diameter is used.
+   *
+   * @param purchasedCost carbon-steel purchased cost at ambient pressure
+   * @param designPressure design pressure in bara
+   * @return bare-module cost
+   */
+  @Override
+  protected double calcBareModuleCost(double purchasedCost, double designPressure) {
+    SeparatorMechanicalDesign sepMecDesign = (SeparatorMechanicalDesign) mechanicalEquipment;
+    boolean horizontal = false;
+    if (sepMecDesign.getProcessEquipment() instanceof Separator) {
+      horizontal = "horizontal".equalsIgnoreCase(((Separator) sepMecDesign.getProcessEquipment()).getOrientation());
+    }
+    double wall = sepMecDesign.getWallThickness();
+    if (wall > 0 && !Double.isNaN(wall)) {
+      double fp = CostEstimationCalculator.getVesselPressureFactorFromWall(wall);
+      return getCostCalculator().calcBareModuleCost(purchasedCost, fp, getCostCalculator().getMaterialFactor(),
+          horizontal ? 1.49 : 2.25, horizontal ? 1.52 : 1.82);
+    }
+    return getCostCalculator().calcVesselBareModuleCost(purchasedCost, designPressure - 1.01325,
+        sepMecDesign.getInnerDiameter(), horizontal);
   }
 
   /** {@inheritDoc} */

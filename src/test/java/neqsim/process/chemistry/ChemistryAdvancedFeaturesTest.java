@@ -145,6 +145,9 @@ public class ChemistryAdvancedFeaturesTest {
     inj.run();
     assertNotNull(inj.getOutletStream());
     assertEquals(20.0, inj.getInjectionRateKgPerHour(), 1e-9);
+    double density = inj.getChemical().getDensityKgM3();
+    assertEquals(24000.0 / density, inj.sizeMeteringPumpLitresPerHour(1.20), 1.0e-9);
+    assertEquals(20.0 * 48.0 / (0.8 * density), inj.sizeDayTankM3(48.0, 0.8), 1.0e-9);
   }
 
   /** ChemistryUncertaintyAnalyzer: P10 < P50 < P90 and tornado is non-empty. */

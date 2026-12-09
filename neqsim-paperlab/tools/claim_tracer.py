@@ -14,20 +14,20 @@ Usage:
 import json
 import re
 import sys
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional
-from dataclasses import dataclass, asdict
 
 
 @dataclass
 class Claim:
     """A quantitative claim found in the manuscript."""
+
     claim_id: str
     text: str
     location: str
-    number_value: Optional[float]
-    unit: Optional[str]
-    linked_evidence: Optional[str]
+    number_value: float | None
+    unit: str | None
+    linked_evidence: str | None
     status: str  # LINKED, UNLINKED, REJECTED
 
 
@@ -45,28 +45,30 @@ def extract_numbers_from_text(text):
     """Find all numbers in text (percentages, iterations, times, etc.)."""
     # Match patterns like "15.2%", "8 iterations", "1.2 ms", "0.0012"
     patterns = [
-        r'(\d+\.?\d*)\s*%',           # percentages
-        r'(\d+\.?\d*)\s*iterations?',  # iteration counts
-        r'(\d+\.?\d*)\s*ms',           # milliseconds
-        r'p\s*[<=]\s*(\d+\.?\d*)',     # p-values
-        r'(\d+\.?\d*)\s*bar',          # pressures
-        r'(\d+\.?\d*)\s*K\b',          # temperatures
+        r"(\d+\.?\d*)\s*%",  # percentages
+        r"(\d+\.?\d*)\s*iterations?",  # iteration counts
+        r"(\d+\.?\d*)\s*ms",  # milliseconds
+        r"p\s*[<=]\s*(\d+\.?\d*)",  # p-values
+        r"(\d+\.?\d*)\s*bar",  # pressures
+        r"(\d+\.?\d*)\s*K\b",  # temperatures
     ]
     numbers = []
     for pattern in patterns:
         matches = re.finditer(pattern, text, re.IGNORECASE)
         for m in matches:
-            numbers.append({
-                "value": float(m.group(1)),
-                "context": text[max(0, m.start()-30):m.end()+30].strip(),
-                "pattern": pattern,
-            })
+            numbers.append(
+                {
+                    "value": float(m.group(1)),
+                    "context": text[max(0, m.start() - 30) : m.end() + 30].strip(),
+                    "pattern": pattern,
+                }
+            )
     return numbers
 
 
 def find_claim_references(text):
     """Find [Claim C1] style references in text."""
-    pattern = r'\[Claim\s+(C\d+)[^\]]*\]'
+    pattern = r"\[Claim\s+(C\d+)[^\]]*\]"
     return re.findall(pattern, text)
 
 
@@ -130,47 +132,57 @@ def audit_manuscript(paper_dir):
     if paper_type == "comparative":
         for ref in claim_refs:
             if ref not in approved_claims:
-                issues.append({
-                    "type": "UNLINKED_CLAIM",
-                    "severity": "HIGH",
-                    "claim_id": ref,
-                    "message": f"Claim {ref} referenced in text but not in approved_claims.json",
-                })
+                issues.append(
+                    {
+                        "type": "UNLINKED_CLAIM",
+                        "severity": "HIGH",
+                        "claim_id": ref,
+                        "message": f"Claim {ref} referenced in text but not in approved_claims.json",
+                    }
+                )
             elif approved_claims[ref].get("status") == "REJECTED":
-                issues.append({
-                    "type": "REJECTED_CLAIM_USED",
-                    "severity": "CRITICAL",
-                    "claim_id": ref,
-                    "message": f"Claim {ref} was REJECTED but is still in the manuscript",
-                })
+                issues.append(
+                    {
+                        "type": "REJECTED_CLAIM_USED",
+                        "severity": "CRITICAL",
+                        "claim_id": ref,
+                        "message": f"Claim {ref} was REJECTED but is still in the manuscript",
+                    }
+                )
             elif approved_claims[ref].get("status") == "INSUFFICIENT_EVIDENCE":
-                issues.append({
-                    "type": "INSUFFICIENT_CLAIM_USED",
-                    "severity": "HIGH",
-                    "claim_id": ref,
-                    "message": f"Claim {ref} has INSUFFICIENT_EVIDENCE but is in the manuscript",
-                })
+                issues.append(
+                    {
+                        "type": "INSUFFICIENT_CLAIM_USED",
+                        "severity": "HIGH",
+                        "claim_id": ref,
+                        "message": f"Claim {ref} has INSUFFICIENT_EVIDENCE but is in the manuscript",
+                    }
+                )
 
         # Check approved claims not referenced
         for claim_id, claim in approved_claims.items():
             if claim.get("status") == "APPROVED" and claim_id not in claim_refs:
-                issues.append({
-                    "type": "UNUSED_APPROVED_CLAIM",
-                    "severity": "LOW",
-                    "claim_id": claim_id,
-                    "message": f"Claim {claim_id} is APPROVED but not referenced in manuscript",
-                })
+                issues.append(
+                    {
+                        "type": "UNUSED_APPROVED_CLAIM",
+                        "severity": "LOW",
+                        "claim_id": claim_id,
+                        "message": f"Claim {claim_id} is APPROVED but not referenced in manuscript",
+                    }
+                )
 
     # ── Characterization/method/application: results.json traceability ──
     else:
         key_results = results.get("key_results", {})
 
         if not key_results:
-            issues.append({
-                "type": "NO_RESULTS",
-                "severity": "HIGH",
-                "message": "No results.json key_results found — cannot verify claims",
-            })
+            issues.append(
+                {
+                    "type": "NO_RESULTS",
+                    "severity": "HIGH",
+                    "message": "No results.json key_results found — cannot verify claims",
+                }
+            )
         else:
             # Check that key numerical results appear in the text
             results_traced = 0
@@ -184,58 +196,70 @@ def audit_manuscript(paper_dir):
                     results_missing.append(f"{key}={val}")
 
             if results_missing:
-                issues.append({
-                    "type": "UNTRACED_RESULTS",
-                    "severity": "MEDIUM",
-                    "message": (
-                        f"{len(results_missing)}/{len(key_results)} key results not "
-                        f"found in manuscript text: {', '.join(results_missing[:5])}"
-                    ),
-                })
+                issues.append(
+                    {
+                        "type": "UNTRACED_RESULTS",
+                        "severity": "MEDIUM",
+                        "message": (
+                            f"{len(results_missing)}/{len(key_results)} key results not "
+                            f"found in manuscript text: {', '.join(results_missing[:5])}"
+                        ),
+                    }
+                )
 
         # Check figures are referenced
         fig_captions = results.get("figure_captions", {})
         if fig_captions:
-            fig_refs = re.findall(r'[Ff]ig(?:ure)?\.?\s*(\d+)', paper_text)
+            fig_refs = re.findall(r"[Ff]ig(?:ure)?\.?\s*(\d+)", paper_text)
             fig_nums = set(int(n) for n in fig_refs)
             for i, fname in enumerate(fig_captions, 1):
                 if i not in fig_nums:
-                    issues.append({
-                        "type": "UNREFERENCED_FIGURE",
-                        "severity": "MEDIUM",
-                        "message": f"Figure {i} ({fname}) not referenced in text",
-                    })
+                    issues.append(
+                        {
+                            "type": "UNREFERENCED_FIGURE",
+                            "severity": "MEDIUM",
+                            "message": f"Figure {i} ({fname}) not referenced in text",
+                        }
+                    )
 
     # ── Common checks for all paper types ──
     # Check for numbers in results/discussion without any evidence link
     sections_needing_evidence = ["results", "discussion", "abstract"]
     for section in sections_needing_evidence:
-        section_pattern = rf'##\s*\d*\.?\d*\s*{section}'
+        section_pattern = rf"##\s*\d*\.?\d*\s*{section}"
         section_match = re.search(section_pattern, paper_text, re.IGNORECASE)
         if section_match:
-            next_section = re.search(r'\n##\s', paper_text[section_match.end():])
-            end = section_match.end() + next_section.start() if next_section else len(paper_text)
-            section_text = paper_text[section_match.start():end]
+            next_section = re.search(r"\n##\s", paper_text[section_match.end() :])
+            end = (
+                section_match.end() + next_section.start()
+                if next_section
+                else len(paper_text)
+            )
+            section_text = paper_text[section_match.start() : end]
 
             section_numbers = extract_numbers_from_text(section_text)
             section_refs = find_claim_references(section_text)
 
             if paper_type == "comparative" and section_numbers and not section_refs:
-                issues.append({
-                    "type": "UNLINKED_NUMBERS",
-                    "severity": "MEDIUM",
-                    "section": section,
-                    "message": (
-                        f"Section '{section}' contains {len(section_numbers)} "
-                        f"quantitative statements but no [Claim Cx] references"
-                    ),
-                    "numbers": section_numbers[:5],
-                })
+                issues.append(
+                    {
+                        "type": "UNLINKED_NUMBERS",
+                        "severity": "MEDIUM",
+                        "section": section,
+                        "message": (
+                            f"Section '{section}' contains {len(section_numbers)} "
+                            f"quantitative statements but no [Claim Cx] references"
+                        ),
+                        "numbers": section_numbers[:5],
+                    }
+                )
 
     report = {
         "paper_dir": str(paper_dir),
         "paper_type": paper_type,
-        "evidence_model": "formal_claims" if paper_type == "comparative" else "results_tracing",
+        "evidence_model": (
+            "formal_claims" if paper_type == "comparative" else "results_tracing"
+        ),
         "manuscript_exists": True,
         "approved_claims_count": len(approved_claims),
         "claim_references_in_text": len(claim_refs),
@@ -249,9 +273,11 @@ def audit_manuscript(paper_dir):
             "MEDIUM": len([i for i in issues if i["severity"] == "MEDIUM"]),
             "LOW": len([i for i in issues if i["severity"] == "LOW"]),
         },
-        "verdict": "PASS" if not any(
-            i["severity"] in ("CRITICAL", "HIGH") for i in issues
-        ) else "FAIL",
+        "verdict": (
+            "PASS"
+            if not any(i["severity"] in ("CRITICAL", "HIGH") for i in issues)
+            else "FAIL"
+        ),
     }
 
     return report
@@ -280,7 +306,9 @@ def print_report(report):
 
         for issue in report["issues"]:
             marker = {"CRITICAL": "!!!", "HIGH": "!!", "MEDIUM": "!", "LOW": "."}
-            print(f"  [{issue['severity']:8s}] {marker[issue['severity']]} {issue['message']}")
+            print(
+                f"  [{issue['severity']:8s}] {marker[issue['severity']]} {issue['message']}"
+            )
     else:
         print("No issues found. All claims are properly linked.")
 

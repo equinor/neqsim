@@ -16,18 +16,20 @@ Usage::
 import json
 import re
 from pathlib import Path
-from typing import Dict, List, Optional
 
 try:
     from PIL import Image, ImageDraw, ImageFont
+
     _HAS_PIL = True
 except ImportError:
     _HAS_PIL = False
 
 try:
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+
     _HAS_MPL = True
 except ImportError:
     _HAS_MPL = False
@@ -55,7 +57,8 @@ def _get_font(size=24):
         PIL ImageFont object.
     """
     font_candidates = [
-        "arial.ttf", "Arial.ttf",
+        "arial.ttf",
+        "Arial.ttf",
         "DejaVuSans.ttf",
         "LiberationSans-Regular.ttf",
         "Helvetica.ttf",
@@ -63,7 +66,7 @@ def _get_font(size=24):
     for fname in font_candidates:
         try:
             return ImageFont.truetype(fname, size)
-        except (IOError, OSError):
+        except OSError:
             continue
     return ImageFont.load_default()
 
@@ -89,8 +92,14 @@ def _auto_select_figure(paper_dir):
 
     # Prefer certain figure types
     preference_order = [
-        "convergence", "parity", "comparison", "result", "benchmark",
-        "performance", "overview", "summary",
+        "convergence",
+        "parity",
+        "comparison",
+        "result",
+        "benchmark",
+        "performance",
+        "overview",
+        "summary",
     ]
     for keyword in preference_order:
         for c in candidates:
@@ -138,8 +147,7 @@ def _auto_extract_highlights(paper_dir, max_highlights=4):
     paper_file = paper_dir / "paper.md"
     if paper_file.exists() and len(highlights) < max_highlights:
         text = paper_file.read_text(encoding="utf-8", errors="replace")
-        hl_match = re.search(
-            r'## Highlights?\s*\n((?:- .+\n?)+)', text, re.IGNORECASE)
+        hl_match = re.search(r"## Highlights?\s*\n((?:- .+\n?)+)", text, re.IGNORECASE)
         if hl_match:
             for line in hl_match.group(1).strip().split("\n"):
                 line = line.strip().lstrip("- ")
@@ -151,9 +159,15 @@ def _auto_extract_highlights(paper_dir, max_highlights=4):
     return highlights[:max_highlights]
 
 
-def compose_graphical_abstract(paper_dir, key_figure=None, highlights=None,
-                                title=None, output_name="graphical_abstract.png",
-                                width=_DEFAULT_WIDTH, height=_DEFAULT_HEIGHT):
+def compose_graphical_abstract(
+    paper_dir,
+    key_figure=None,
+    highlights=None,
+    title=None,
+    output_name="graphical_abstract.png",
+    width=_DEFAULT_WIDTH,
+    height=_DEFAULT_HEIGHT,
+):
     """Compose a graphical abstract image from a key figure and highlights.
 
     Layout: Left 60% = key figure, Right 40% = title + highlight bullet points.
@@ -215,14 +229,23 @@ def compose_graphical_abstract(paper_dir, key_figure=None, highlights=None,
         # Placeholder
         draw.rectangle(
             [_MARGIN, _MARGIN, fig_width - _MARGIN, height - _MARGIN],
-            outline=(200, 200, 200), width=2)
+            outline=(200, 200, 200),
+            width=2,
+        )
         placeholder_font = _get_font(20)
-        draw.text((fig_width // 2 - 60, height // 2),
-                  "[Key Figure]", fill=(180, 180, 180), font=placeholder_font)
+        draw.text(
+            (fig_width // 2 - 60, height // 2),
+            "[Key Figure]",
+            fill=(180, 180, 180),
+            font=placeholder_font,
+        )
 
     # Draw separator line
-    draw.line([(fig_width, _MARGIN), (fig_width, height - _MARGIN)],
-              fill=_ACCENT_COLOR, width=3)
+    draw.line(
+        [(fig_width, _MARGIN), (fig_width, height - _MARGIN)],
+        fill=_ACCENT_COLOR,
+        width=3,
+    )
 
     # Draw title
     y_cursor = _MARGIN + 10
@@ -251,9 +274,7 @@ def compose_graphical_abstract(paper_dir, key_figure=None, highlights=None,
         y_cursor += 20
 
     # Draw accent bar
-    draw.rectangle(
-        [text_x, y_cursor, text_x + 60, y_cursor + 4],
-        fill=_ACCENT_COLOR)
+    draw.rectangle([text_x, y_cursor, text_x + 60, y_cursor + 4], fill=_ACCENT_COLOR)
     y_cursor += 20
 
     # Draw highlights
@@ -269,7 +290,9 @@ def compose_graphical_abstract(paper_dir, key_figure=None, highlights=None,
         bg_h = _HIGHLIGHT_FONT_SIZE + 24
         draw.rounded_rectangle(
             [text_x - 5, y_cursor, width - _MARGIN, y_cursor + bg_h],
-            radius=8, fill=_HIGHLIGHT_BG)
+            radius=8,
+            fill=_HIGHLIGHT_BG,
+        )
 
         # Bullet
         draw.text((text_x + 5, y_cursor + 4), "●", fill=_ACCENT_COLOR, font=bullet_font)

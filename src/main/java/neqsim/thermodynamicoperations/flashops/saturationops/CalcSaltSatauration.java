@@ -1,5 +1,6 @@
 package neqsim.thermodynamicoperations.flashops.saturationops;
 
+import org.apache.commons.math3.analysis.solvers.BrentSolver;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.component.ComponentInterface;
@@ -195,13 +196,18 @@ public class CalcSaltSatauration extends ConstantDutyTemperatureFlash {
     }
 
     double initialIon1Moles = system.getComponent(saltData.name1).getNumberOfmoles();
-    double initialIon2Moles = system.getComponent(saltData.name2).getNumberOfmoles();
+    boolean reactiveCalcite = usesReactiveCalciteInventory();
+    double initialIon2Moles = reactiveCalcite ? inorganicCarbonMoles()
+        : system.getComponent(saltData.name2).getNumberOfmoles();
     double initialWaterMoles = saltData.waterstoc > 0.0 ? system.getComponent("water").getNumberOfmoles() : 0.0;
     if (initialSaturationRatio <= 1.0) {
       return new SaltPrecipitationResult(saltName, 0.0, 0.0, initialSaturationRatio, initialSaturationRatio, 0.0);
     }
 
-    double maximumExtent = Math.min(initialIon1Moles / saltData.stoc1, initialIon2Moles / saltData.stoc2);
+    double availableIon2Moles = reactiveCalcite
+        ? system.getComponent(saltData.name2).getNumberOfmoles() + 0.5 * system.getComponent("HCO3-").getNumberOfmoles()
+        : initialIon2Moles;
+    double maximumExtent = Math.min(initialIon1Moles / saltData.stoc1, availableIon2Moles / saltData.stoc2);
     if (saltData.waterstoc > 0.0) {
       maximumExtent = Math.min(maximumExtent, initialWaterMoles / saltData.waterstoc);
     }
@@ -210,7 +216,6 @@ public class CalcSaltSatauration extends ConstantDutyTemperatureFlash {
     }
 
     SystemInterface baseSystem = system.clone();
-    double lowerExtent = 0.0;
     double upperExtent = maximumExtent * (1.0 - 1.0e-12);
     double upperSaturationRatio = calculateSaturationRatioForRemoval(baseSystem, saltData, upperExtent);
     if (!(upperSaturationRatio < 1.0)) {
@@ -218,6 +223,63 @@ public class CalcSaltSatauration extends ConstantDutyTemperatureFlash {
           "Could not bracket precipitation equilibrium for " + saltName + ", SR=" + upperSaturationRatio);
     }
 
+    double acceptedExtent = reactiveCalcite
+        ? solveReactiveCalciteExtent(baseSystem, saltData, upperExtent, initialSaturationRatio, upperSaturationRatio)
+        : bisectPrecipitationExtent(baseSystem, saltData, upperExtent);
+
+    removeSaltAmount(saltData, acceptedExtent);
+    initialisePrecipitationSystem();
+    double finalSaturationRatio = calculateSaturationRatio(saltData, getAqueousPhaseNumber());
+
+    double ion1BalanceResidual = initialIon1Moles - system.getComponent(saltData.name1).getNumberOfmoles()
+        - saltData.stoc1 * acceptedExtent;
+    double finalIon2Moles = reactiveCalcite ? inorganicCarbonMoles()
+        : system.getComponent(saltData.name2).getNumberOfmoles();
+    double ion2BalanceResidual = initialIon2Moles - finalIon2Moles - saltData.stoc2 * acceptedExtent;
+    double waterBalanceResidual = saltData.waterstoc > 0.0
+        ? initialWaterMoles - system.getComponent("water").getNumberOfmoles() - saltData.waterstoc * acceptedExtent
+        : 0.0;
+    double maximumBalanceResidual = Math.max(Math.max(Math.abs(ion1BalanceResidual), Math.abs(ion2BalanceResidual)),
+        Math.abs(waterBalanceResidual));
+    double solidMolarMassGrams = 1000.0 * (saltData.stoc1 * system.getComponent(saltData.name1).getMolarMass()
+        + saltData.stoc2 * system.getComponent(saltData.name2).getMolarMass()
+        + saltData.waterstoc * system.getComponent("water").getMolarMass());
+    return new SaltPrecipitationResult(saltName, acceptedExtent, acceptedExtent * solidMolarMassGrams,
+        initialSaturationRatio, finalSaturationRatio, maximumBalanceResidual);
+  }
+
+  /**
+   * Solves the bracketed reactive calcite extent without reevaluating either endpoint.
+   *
+   * @param baseSystem initial equilibrated fluid
+   * @param saltData salt data from COMPSALT
+   * @param upperExtent upper bound on the amount of solid
+   * @param initialSaturationRatio saturation ratio at zero extent
+   * @param upperSaturationRatio saturation ratio at the upper extent
+   * @return precipitated calcite formula units, in mol
+   */
+  private double solveReactiveCalciteExtent(SystemInterface baseSystem, SaltData saltData, double upperExtent,
+      double initialSaturationRatio, double upperSaturationRatio) {
+    return new BrentSolver(1.0e-12, upperExtent * 1.0e-12, 1.0e-8).solve(100, extent -> {
+      if (extent == 0.0) {
+        return Math.log10(initialSaturationRatio);
+      }
+      double ratio = extent == upperExtent ? upperSaturationRatio
+          : calculateSaturationRatioForRemoval(baseSystem, saltData, extent);
+      return Math.log10(Math.max(ratio, Double.MIN_NORMAL));
+    }, 0.0, upperExtent);
+  }
+
+  /**
+   * Bisects the precipitation bracket for a free-ion mineral.
+   *
+   * @param baseSystem initial equilibrated fluid
+   * @param saltData salt data from COMPSALT
+   * @param upperExtent upper bound on the amount of solid
+   * @return precipitated formula units, in mol
+   */
+  private double bisectPrecipitationExtent(SystemInterface baseSystem, SaltData saltData, double upperExtent) {
+    double lowerExtent = 0.0;
     double acceptedExtent = Double.NaN;
     for (int iteration = 0; iteration < 100; iteration++) {
       double trialExtent = 0.5 * (lowerExtent + upperExtent);
@@ -232,25 +294,7 @@ public class CalcSaltSatauration extends ConstantDutyTemperatureFlash {
         upperExtent = trialExtent;
       }
     }
-
-    removeSaltAmount(saltData, acceptedExtent);
-    initialisePrecipitationSystem();
-    double finalSaturationRatio = calculateSaturationRatio(saltData, getAqueousPhaseNumber());
-
-    double ion1BalanceResidual = initialIon1Moles - system.getComponent(saltData.name1).getNumberOfmoles()
-        - saltData.stoc1 * acceptedExtent;
-    double ion2BalanceResidual = initialIon2Moles - system.getComponent(saltData.name2).getNumberOfmoles()
-        - saltData.stoc2 * acceptedExtent;
-    double waterBalanceResidual = saltData.waterstoc > 0.0
-        ? initialWaterMoles - system.getComponent("water").getNumberOfmoles() - saltData.waterstoc * acceptedExtent
-        : 0.0;
-    double maximumBalanceResidual = Math.max(Math.max(Math.abs(ion1BalanceResidual), Math.abs(ion2BalanceResidual)),
-        Math.abs(waterBalanceResidual));
-    double solidMolarMassGrams = 1000.0 * (saltData.stoc1 * system.getComponent(saltData.name1).getMolarMass()
-        + saltData.stoc2 * system.getComponent(saltData.name2).getMolarMass()
-        + saltData.waterstoc * system.getComponent("water").getMolarMass());
-    return new SaltPrecipitationResult(saltName, acceptedExtent, acceptedExtent * solidMolarMassGrams,
-        initialSaturationRatio, finalSaturationRatio, maximumBalanceResidual);
+    return acceptedExtent;
   }
 
   /**
@@ -356,7 +400,7 @@ public class CalcSaltSatauration extends ConstantDutyTemperatureFlash {
     try {
       system = createTrialSystem(baseSystem);
       removeSaltAmount(saltData, saltAmount);
-      initialisePrecipitationSystem();
+      flashPrecipitationState();
       return calculateSaturationRatio(saltData, getAqueousPhaseNumber());
     } finally {
       system = originalSystem;
@@ -529,15 +573,20 @@ public class CalcSaltSatauration extends ConstantDutyTemperatureFlash {
     system.initPhysicalProperties();
   }
 
-  /** Reflashes a precipitation trial so accepted phase amounts and properties are self-consistent. */
+  /** Reflashes and initializes physical properties on the reported fluid state. */
   private void initialisePrecipitationSystem() {
+    flashPrecipitationState();
+    system.initPhysicalProperties();
+  }
+
+  /** Updates phase equilibrium and activities without calculating physical properties for a trial extent. */
+  private void flashPrecipitationState() {
     try {
       new TPflash(system).run();
     } catch (Exception ex) {
       throw new IllegalStateException("Failed running precipitation TPflash for " + saltName, ex);
     }
     system.init(1);
-    system.initPhysicalProperties();
   }
 
   /**
@@ -579,7 +628,40 @@ public class CalcSaltSatauration extends ConstantDutyTemperatureFlash {
    * @param saltAmount amount of salt formula units to remove in moles
    */
   private void removeSaltAmount(SaltData saltData, double saltAmount) {
-    addSaltAmount(saltData, -saltAmount);
+    if (!usesReactiveCalciteInventory()) {
+      addSaltAmount(saltData, -saltAmount);
+      return;
+    }
+    double carbonateRemoval = Math.min(saltAmount, system.getComponent("CO3--").getNumberOfmoles());
+    double bicarbonateExtent = saltAmount - carbonateRemoval;
+    system.addComponent("Ca++", -saltAmount);
+    system.addComponent("CO3--", -carbonateRemoval);
+    if (bicarbonateExtent > 0.0) {
+      // Ca++ + 2 HCO3- -> CaCO3(s) + CO2 + H2O conserves elements and charge.
+      system.addComponent("HCO3-", -2.0 * bicarbonateExtent);
+      system.addComponent("CO2", bicarbonateExtent);
+      system.addComponent("water", bicarbonateExtent);
+    }
+  }
+
+  /**
+   * Identifies reactive calcite cases with the bicarbonate/carbonate/CO2 species required by the removal basis.
+   *
+   * @return whether the reactive calcite inventory is available
+   */
+  private boolean usesReactiveCalciteInventory() {
+    return "CaCO3".equalsIgnoreCase(saltName) && system.isChemicalSystem() && hasComponent("HCO3-")
+        && hasComponent("CO3--") && hasComponent("CO2");
+  }
+
+  /**
+   * Counts all carbon available to the reactive carbonate system across fluid phases.
+   *
+   * @return inorganic carbon inventory in mol
+   */
+  private double inorganicCarbonMoles() {
+    return system.getComponent("CO2").getNumberOfmoles() + system.getComponent("HCO3-").getNumberOfmoles()
+        + system.getComponent("CO3--").getNumberOfmoles();
   }
 
   /**
@@ -608,8 +690,8 @@ public class CalcSaltSatauration extends ConstantDutyTemperatureFlash {
       return 0.0;
     }
 
-    double gamma1 = phase.getActivityCoefficient(component1.getComponentNumber(), waterComponentNumber);
-    double gamma2 = phase.getActivityCoefficient(component2.getComponentNumber(), waterComponentNumber);
+    double gamma1 = ScaleSaltEquilibrium.ionCoefficient(phase, component1.getComponentNumber(), waterComponentNumber);
+    double gamma2 = ScaleSaltEquilibrium.ionCoefficient(phase, component2.getComponentNumber(), waterComponentNumber);
     if (gamma1 <= 0.0 || gamma2 <= 0.0 || Double.isNaN(gamma1) || Double.isNaN(gamma2) || Double.isInfinite(gamma1)
         || Double.isInfinite(gamma2)) {
       return 0.0;
@@ -618,11 +700,7 @@ public class CalcSaltSatauration extends ConstantDutyTemperatureFlash {
     double logIonActivityProduct = saltData.stoc1 * Math.log(gamma1 * molality1)
         + saltData.stoc2 * Math.log(gamma2 * molality2);
     if (saltData.waterstoc > 0.0) {
-      ComponentInterface water = phase.getComponent(waterComponentNumber);
-      double waterActivity = water.getx();
-      if (water.calcActivity()) {
-        waterActivity *= phase.getActivityCoefficient(waterComponentNumber, waterComponentNumber);
-      }
+      double waterActivity = ScaleSaltEquilibrium.crystallizationWaterActivity(phase, waterComponentNumber);
       if (!(waterActivity > 0.0) || !Double.isFinite(waterActivity)) {
         return 0.0;
       }

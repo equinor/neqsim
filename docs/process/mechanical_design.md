@@ -5,6 +5,8 @@ description: NeqSim provides a comprehensive mechanical design framework for siz
 
 NeqSim provides a comprehensive mechanical design framework for sizing and specifying process equipment according to industry standards. This document describes the architecture, usage patterns, and JSON export capabilities.
 
+See the [equipment sizing inventory](mechanical_design/equipment-sizing-coverage) for design entry points, separate thermal and capacity calculations, and equipment without a specific design route.
+
 > **📘 Related Documentation**
 >
 > | Topic | Documentation |
@@ -1173,4 +1175,40 @@ System.out.println("Driver power: " + compResponse.getDriverPower() + " kW");
 - [Process Equipment](README.md)
 - [Pipeline Mechanical Design](pipeline_mechanical_design)
 - [Pipe stress analysis (ASME B31.3) with PipeStressModel](mechanical_design/pipe_stress_model.md)
+- [Line list with line sizing and SAS signal budget](mechanical_design/line_list_and_signal_budget.md)
 - [Design Standards](../standards/)
+
+[Process-duty sizing for separation and thermal equipment](mechanical_design/process_duty_sizing.md) lists the hydraulic, residence-time, filtration, adsorption and heat-transfer routes, their unit conventions and their design limits.
+
+### Calculation coverage and project-rated packages
+
+The system design result records an outcome per model object. A stream or an audited calculation
+block with no separate equipment is `NOT_APPLICABLE`. An equipment item with only the generic
+design is `UNSUPPORTED`; fail-fast stops at that item. A component or process duty from a
+`PartialEquipmentDesign` is `PARTIAL`. Read its size and scope before quoting mass or cost. The
+whole-system result is incomplete when any physical item is uncalculated or only partly sized.
+The [equipment sizing inventory](mechanical_design/equipment-sizing-coverage.md) lists the
+Java classes, normal entry points and separately available engineering calculations.
+
+Where equal commercial packages can serve a duty in parallel, an equipment class using the
+generic mechanical design can use `VendorModuleMechanicalDesign`. Construct it for the process
+unit using a documented package reference, rated capacity with unit and reference conditions,
+package dimensions in metres, and dry mass in kilograms. Supply the required service load and
+installed standby count using `setDesignLoad`, then attach it with `setVendorModuleDesign`.
+The operating count is the required load divided by the rated capacity, rounded up. Weight and
+net envelope include the installed standby packages. The footprint assumes a side-by-side
+arrangement. Operating clearance, headers and installation cost require project data.
+
+The sulfur condenser and reactive waste-heat boiler accept a utility supply temperature,
+return temperature, and fouled overall coefficient through `getUtilitySpecification()`.
+`getMechanicalDesign().calcDesign()` uses the solved heat removal and the countercurrent
+logarithmic mean temperature difference to calculate tubular heat-transfer area. A missing
+utility basis or a temperature cross stops sizing. The resulting tubing and shell envelope
+is a preliminary estimate. Nonlinear condensing temperature profiles, fouling, thermal
+stress and boiler pressure parts require service-specific checks.
+
+The inhibitor injection point gives the pump flow in L/h from the solved dosing rate, product
+density and specified margin. Its day-tank estimate uses normal consumption, refill interval and
+usable tank fraction. The mountain cavern inversely sizes gross liquid-storage volume from working
+mass divided by density and the operating level swing, before initializing the cavern inventory.
+The simple subsea flowline uses the native mechanical design of its underlying pipe.

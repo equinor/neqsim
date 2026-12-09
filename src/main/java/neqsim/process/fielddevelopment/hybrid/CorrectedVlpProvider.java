@@ -18,12 +18,19 @@ import neqsim.process.fielddevelopment.reservoir.VlpProvider;
  * @version 1.0
  */
 public final class CorrectedVlpProvider implements VlpProvider {
+  /** Fast lift model. */
   private final VlpProvider surrogate;
+  /** Optional high-fidelity reference model. */
   private VlpProvider reference;
+  /** Additive surrogate pressure correction in bar. */
   private double offsetBar = 0.0;
+  /** Whether evaluations should use the reference when available. */
   private boolean useReference = false;
+  /** Number of surrogate evaluations. */
   private long surrogateEvaluations = 0;
+  /** Number of reference evaluations. */
   private long referenceEvaluations = 0;
+  /** Number of calibrations performed. */
   private int calibrations = 0;
 
   /**

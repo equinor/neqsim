@@ -10,6 +10,7 @@ Usage:
     python devtools/run_spotless.py apply   # reformat Java (pre-commit stage)
     python devtools/run_spotless.py check   # verify formatting (pre-push stage)
 """
+
 import os
 import subprocess
 import sys

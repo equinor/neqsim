@@ -429,6 +429,7 @@ public class SystemMechanicalDesign implements java.io.Serializable {
     List<EquipmentDesignOutcome> outcomes = new ArrayList<EquipmentDesignOutcome>();
     for (int i = 0; i < names.size(); i++) {
       ProcessEquipmentInterface equipment = null;
+      EquipmentDesignOutcome withoutSizing = null;
       try {
         equipment = this.processSystem.getUnit(names.get(i));
         if (equipment == null) {
@@ -439,7 +440,22 @@ public class SystemMechanicalDesign implements java.io.Serializable {
         if (mecDesign == null) {
           throw new IllegalStateException("Mechanical design is not available for " + equipment.getName());
         }
+        if (mecDesign.getClass() == MechanicalDesign.class) {
+          boolean physical = !MechanicalDesignScope.isModelObject(equipment);
+          withoutSizing = EquipmentDesignOutcome.withoutSizing(equipment.getName(), equipment.getClass().getName(),
+              physical);
+          if (physical && executionMode == SystemDesignExecutionMode.FAIL_FAST) {
+            throw new UnsupportedOperationException("No native mechanical sizing method for " + equipment.getName());
+          }
+          outcomes.add(withoutSizing);
+          continue;
+        }
         mecDesign.calcDesign();
+        if (mecDesign instanceof PartialEquipmentDesign) {
+          outcomes.add(EquipmentDesignOutcome.partial(equipment.getName(), equipment.getClass().getName(),
+              (PartialEquipmentDesign) mecDesign));
+          continue;
+        }
 
         // Accumulate totals
         double plotSpace = mecDesign.getModuleWidth() * mecDesign.getModuleLength();
@@ -471,7 +487,8 @@ public class SystemMechanicalDesign implements java.io.Serializable {
 
       } catch (Exception ex) {
         String equipmentType = equipment == null ? "" : equipment.getClass().getName();
-        outcomes.add(EquipmentDesignOutcome.failed(names.get(i), equipmentType, ex));
+        outcomes.add(
+            withoutSizing == null ? EquipmentDesignOutcome.failed(names.get(i), equipmentType, ex) : withoutSizing);
         logger.error("Mechanical design failed for equipment " + names.get(i) + ": " + ex.getMessage(), ex);
         if (executionMode == SystemDesignExecutionMode.FAIL_FAST) {
           for (int j = i + 1; j < names.size(); j++) {

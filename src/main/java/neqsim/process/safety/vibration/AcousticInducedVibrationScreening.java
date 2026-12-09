@@ -25,7 +25,10 @@ import java.util.Map;
  *
  * <p>
  * where W is mass flow in lb/s and T is in degrees Rankine (the original imperial form). SI inputs are converted
- * internally. The allowable design-line PWL is:
+ * internally. <b>Note:</b> Equinor TR1951 v7.03 section 7.2 equation (a) uses W in kg/s and T in K with the same
+ * constant 126.1, which gives about 9.9 dB lower PWL than this imperial conversion; use
+ * {@link #screenTr1951(String, double, double, double, double, double, double, double, boolean, double)} for TR1951
+ * compliance. The allowable design-line PWL is:
  * </p>
  *
  * <pre>
@@ -118,6 +121,158 @@ public class AcousticInducedVibrationScreening implements Serializable {
     PipingFivLikelihood band = bandFor(marginDb);
     return new AcousticInducedVibrationResult(circuitName, pwlDb, allowablePwlDb, marginDb, band, factors,
         recommendation(band));
+  }
+
+  /**
+   * Sound power level of a pressure let-down source per Equinor TR1951 v7.03 section 7.2, equation (a) (SR-12749).
+   *
+   * <pre>
+   * PWL = 10 log10[ ((P1 - P2)/P1)^3.6 * (W/3600)^2 * ((T1 + 273)/M)^1.2 ] + 126.1
+   * </pre>
+   *
+   * <p>
+   * TR1951 uses SI-type inputs (W in kg/h so W/3600 is kg/s, T1 in degrees C so T1+273 is K). Note that
+   * {@link #screen(String, double, double, double, double, double, double, double)} converts to lb/s and Rankine and
+   * therefore gives about 9.9 dB higher PWL for the same inputs; use this method (or
+   * {@link #screenTr1951(String, double, double, double, double, double, double, double, boolean, double)}) when the
+   * TR1951 method is required.
+   * </p>
+   *
+   * @param massFlowKgPerS gas mass flow, kg/s (must be &gt; 0)
+   * @param upstreamPressure upstream absolute pressure P1 of the let-down source, bara
+   * @param downstreamPressure downstream absolute pressure P2, bara (&lt; P1)
+   * @param upstreamTemperatureK upstream temperature T1, K
+   * @param molecularWeight gas molecular weight, g/mol
+   * @return sound power level, dB
+   */
+  public static double pwlTr1951(double massFlowKgPerS, double upstreamPressure, double downstreamPressure,
+      double upstreamTemperatureK, double molecularWeight) {
+    if (massFlowKgPerS <= 0.0 || upstreamPressure <= 0.0 || upstreamTemperatureK <= 0.0 || molecularWeight <= 0.0) {
+      throw new IllegalArgumentException("flow, pressure, temperature and molecular weight must be positive");
+    }
+    if (downstreamPressure < 0.0 || downstreamPressure >= upstreamPressure) {
+      throw new IllegalArgumentException("downstreamPressure must be in [0, upstreamPressure)");
+    }
+    double x = (upstreamPressure - downstreamPressure) / upstreamPressure;
+    double arg = Math.pow(x, 3.6) * massFlowKgPerS * massFlowKgPerS
+        * Math.pow(upstreamTemperatureK / molecularWeight, 1.2);
+    return 10.0 * Math.log10(arg) + PWL_CONSTANT;
+  }
+
+  /**
+   * Acceptance level for acoustic fatigue per TR1951 v7.03 section 7.3, equation (e) (SR-12754).
+   *
+   * <pre>
+   * PWL_A = 173.6 - 0.125 * (Di / t)   (+5 dB for a PSV operating &le; 12 h in plant life when design improvements
+   * per section 7.4 are applied)
+   * </pre>
+   *
+   * @param insideDiameter pipe inside diameter Di, any length unit (same as wall thickness)
+   * @param wallThickness pipe wall thickness t, same unit as insideDiameter
+   * @param pressureReliefCredit true to add the 5 dB allowed for a PSV or relieving device operating 12 hours or less
+   * cumulatively over plant life (requires design improvements)
+   * @return acceptance sound power level, dB
+   */
+  public static double acceptanceLevelTr1951(double insideDiameter, double wallThickness,
+      boolean pressureReliefCredit) {
+    if (insideDiameter <= 0.0 || wallThickness <= 0.0) {
+      throw new IllegalArgumentException("insideDiameter and wallThickness must be positive");
+    }
+    return DESIGN_LINE_INTERCEPT - DESIGN_LINE_SLOPE * (insideDiameter / wallThickness)
+        + (pressureReliefCredit ? 5.0 : 0.0);
+  }
+
+  /**
+   * Attenuation of sound power along the pipe per TR1951 v7.03 section 7.2 equation (b) (SR-12751).
+   *
+   * @param distanceFromSource distance L from the source along the pipe, same unit as insideDiameter
+   * @param insideDiameter pipe inside diameter Di
+   * @return attenuation, dB (0.06 L/Di)
+   */
+  public static double attenuationTr1951(double distanceFromSource, double insideDiameter) {
+    if (distanceFromSource < 0.0 || insideDiameter <= 0.0) {
+      throw new IllegalArgumentException("distance must be >= 0 and insideDiameter > 0");
+    }
+    return 0.06 * distanceFromSource / insideDiameter;
+  }
+
+  /**
+   * Energy sum of sound power levels from several sources at a pipe junction per TR1951 v7.03 equation (d) (SR-14744).
+   *
+   * @param pwlDb sound power levels of the sources at the junction, dB
+   * @return combined level, dB
+   */
+  public static double sumPwlTr1951(double... pwlDb) {
+    double s = 0.0;
+    for (double p : pwlDb) {
+      s += Math.pow(10.0, p / 10.0);
+    }
+    return 10.0 * Math.log10(s);
+  }
+
+  /**
+   * Largest gas mass flow that keeps the TR1951 sound power level at distance L at or below the acceptance level minus
+   * a margin, for fixed pressures. This is the closed-form inversion of equation (a) with (b) and (e).
+   *
+   * @param upstreamPressure P1, bara
+   * @param downstreamPressure P2, bara (&lt; P1)
+   * @param upstreamTemperatureK T1, K
+   * @param molecularWeight molecular weight, g/mol
+   * @param insideDiameter pipe inside diameter Di, mm
+   * @param wallThickness pipe wall thickness t, mm
+   * @param pressureReliefCredit true to include the +5 dB PSV credit
+   * @param distanceFromSourceMm distance from the source to the evaluation point, mm (0 = immediately downstream)
+   * @param marginDb additional safety margin subtracted from the acceptance level, dB
+   * @return maximum mass flow, kg/s
+   */
+  public static double maxMassFlowTr1951(double upstreamPressure, double downstreamPressure,
+      double upstreamTemperatureK, double molecularWeight, double insideDiameter, double wallThickness,
+      boolean pressureReliefCredit, double distanceFromSourceMm, double marginDb) {
+    if (downstreamPressure < 0.0 || downstreamPressure >= upstreamPressure) {
+      throw new IllegalArgumentException("downstreamPressure must be in [0, upstreamPressure)");
+    }
+    double target = acceptanceLevelTr1951(insideDiameter, wallThickness, pressureReliefCredit) - marginDb
+        + attenuationTr1951(distanceFromSourceMm, insideDiameter);
+    double x = (upstreamPressure - downstreamPressure) / upstreamPressure;
+    double k = Math.pow(x, 3.6) * Math.pow(upstreamTemperatureK / molecularWeight, 1.2);
+    return Math.sqrt(Math.pow(10.0, (target - PWL_CONSTANT) / 10.0) / k);
+  }
+
+  /**
+   * Performs AIV screening per Equinor TR1951 v7.03 section 7 (equations a, b and e).
+   *
+   * @param circuitName circuit identifier
+   * @param massFlow gas mass flow, kg/s
+   * @param upstreamPressure P1 of the let-down source, bara
+   * @param downstreamPressure P2 of the let-down source, bara
+   * @param upstreamTemperatureK T1 of the let-down source, K
+   * @param molecularWeight gas molecular weight, g/mol
+   * @param insideDiameter pipe inside diameter, m
+   * @param wallThickness pipe wall thickness, m
+   * @param pressureReliefCredit true to apply the +5 dB credit for a PSV operating 12 hours or less in plant life
+   * @param distanceFromSource distance from source to evaluation point along the pipe, m (0 = immediately downstream)
+   * @return screening result; margin is PWL at L minus acceptance level (negative is acceptable)
+   */
+  public static AcousticInducedVibrationResult screenTr1951(String circuitName, double massFlow,
+      double upstreamPressure, double downstreamPressure, double upstreamTemperatureK, double molecularWeight,
+      double insideDiameter, double wallThickness, boolean pressureReliefCredit, double distanceFromSource) {
+    double pwl = pwlTr1951(massFlow, upstreamPressure, downstreamPressure, upstreamTemperatureK, molecularWeight);
+    double att = attenuationTr1951(distanceFromSource * 1000.0, insideDiameter * 1000.0);
+    double pwlL = pwl - att;
+    double allowable = acceptanceLevelTr1951(insideDiameter, wallThickness, pressureReliefCredit);
+    double margin = pwlL - allowable;
+    Map<String, Double> factors = new LinkedHashMap<String, Double>();
+    factors.put("pressureDropRatio", (upstreamPressure - downstreamPressure) / upstreamPressure);
+    factors.put("massFlow_kgPerS", massFlow);
+    factors.put("DiOverT", insideDiameter / wallThickness);
+    factors.put("pwlSource_dB", pwl);
+    factors.put("attenuation_dB", att);
+    factors.put("pwlAtL_dB", pwlL);
+    factors.put("acceptance_dB", allowable);
+    factors.put("margin_dB", margin);
+    PipingFivLikelihood band = margin <= 0.0 ? PipingFivLikelihood.LOW : bandFor(margin);
+    return new AcousticInducedVibrationResult(circuitName, pwlL, allowable, margin, band, factors,
+        margin <= 0.0 ? "Within TR1951 acceptance level." : recommendation(band));
   }
 
   /**
