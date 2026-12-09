@@ -337,10 +337,17 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
     dialog.setVisible(true);
   }
 
+  /**
+   * Loads the mechanical design basis before applying equipment-specific hydraulics.
+   */
+  protected void prepareVesselDesign() {
+    super.calcDesign();
+  }
+
   /** {@inheritDoc} */
   @Override
   public void calcDesign() {
-    super.calcDesign();
+    prepareVesselDesign();
 
     Separator separator = (Separator) getProcessEquipment();
     separator.getThermoSystem().initPhysicalProperties();

@@ -99,6 +99,21 @@ public class AmineCaptureProcessTest {
     process.add(leanPump);
     process.add(recycle);
     process.run();
+    absorber.calcPackingHeight(0.85, 6.0);
+    org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+        () -> absorber.getMechanicalDesign().calcDesign(),
+        "The SRK case predicts two distinct liquid phases in the solvent and requires a specific hydraulic basis");
+    SystemInterface singleLiquidBasis = leanAmineFeed.getFluid().clone();
+    singleLiquidBasis.setForceSinglePhase(neqsim.thermo.phase.PhaseType.AQUEOUS);
+    Stream solventBasis = new Stream("Single-liquid sizing case", singleLiquidBasis);
+    solventBasis.run();
+    SimpleAmineAbsorber sizedAbsorber = new SimpleAmineAbsorber("Amine sizing case", sourGas);
+    sizedAbsorber.setLeanAmineInStream(solventBasis);
+    sizedAbsorber.run();
+    sizedAbsorber.calcPackingHeight(0.85, 6.0);
+    sizedAbsorber.getMechanicalDesign().calcDesign();
+    org.junit.jupiter.api.Assertions.assertEquals(5.1, sizedAbsorber.getMechanicalDesign().getPackingHeight(), 1.e-9);
+    assertTrue(sizedAbsorber.getMechanicalDesign().getFloodingPercent() > 0.0);
 
     // --- Verify outputs exist ---
     assertNotNull(absorber.getSweetGasOutStream(), "Sweet gas outlet should be created");

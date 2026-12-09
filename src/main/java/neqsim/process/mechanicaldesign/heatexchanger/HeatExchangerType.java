@@ -102,7 +102,8 @@ public enum HeatExchangerType {
       double moduleHeight = shellOuterDiameter + 0.8;
 
       return HeatExchangerSizingResult.builder().type(type).requiredArea(requiredArea).requiredUA(requiredUA)
-          .overallHeatTransferCoefficient(type.getTypicalOverallHeatTransferCoefficient())
+          .overallHeatTransferCoefficient(requiredArea > 0.0 && requiredUA > 0.0 ? requiredUA / requiredArea
+              : type.getTypicalOverallHeatTransferCoefficient())
           .approachTemperature(approachTemperature).tubeCount(tubeCount).tubePasses(tubePasses)
           .innerDiameter(shellInnerDiameter).outerDiameter(shellOuterDiameter).wallThickness(SHELL_WALL_THICKNESS)
           .estimatedLength(tubeLength).estimatedPressureDrop(estimatedPressureDrop).estimatedWeight(estimatedWeight)

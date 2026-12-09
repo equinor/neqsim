@@ -476,55 +476,17 @@ of TP evaluations. Failure leaves the caller's temperature, phase state and
 overall composition unchanged. Do not treat the initial temperature as a WAT after
 an exception.
 
-This resolves the internal consistency failure in [issue #3709](https://github.com/equinor/neqsim/issues/3709):
-with the former plus-fraction distribution, the characterized synthetic oil returned
-54.4595 °C at 60 bara although fresh TP flashes already predicted wax at 64 °C.
-After correcting the Pedersen plus-fraction mass moment, this oil's numerical
-onset is about 63.3575 °C at 60 bara, with fresh TP flashes bracketing it between
-63 and 64 °C. This composition change affects internal regression references;
-the TP-based onset definition is unchanged. Regression tests compare direct
-WAT against a refined independent TP appearance bracket at 40, 60 and 80 bara,
-including different initial guesses, reordered/existing wax phases and added water.
-The named-component regressions for [issue #4309](https://github.com/equinor/neqsim/issues/4309)
-also check phase mass fractions against component inventories and bracket WAT
-with independent TP flashes for methane/n-heptane/nc14/nc20 feeds at 1 and 5 bara
-and a heavier nc24-containing feed at 5 bara.
-These named-component WAT checks start at 320 K. A separate unresolved stability
-limitation is tracked in [issue #4324](https://github.com/equinor/neqsim/issues/4324):
-the heavier feed can lose both gas and wax at 265 K, even though it has both at
-270 K. Starting WAT in that incorrectly wax-free state can select a spurious
-colder transition. Correct mass fractions alone do not qualify that phase state
-or its onset; inspect independent TP results across the relevant temperature
-range before using a WAT as an engineering margin.
-This checks consistency within the selected EOS, wax model and characterization;
-it is not experimental validation. Laboratory WAT and wax-fraction data are still
-needed for fluid-specific prediction, and equilibrium wax appearance does not
-by itself predict deposition rate or location.
+Wax appearance is based on the characterized feed and its TP equilibrium.
+The solver does not apply fluid-only endpoint cleanup to a wax equilibrium:
+the homogeneous fluid Gibbs-energy reference does not share the solid fugacity
+reference, and equal compositions do not make fluid and solid phases duplicates.
 
-The named-component cold-start regression in
-[issue #4324](https://github.com/equinor/neqsim/issues/4324) uses SRK/classic with
-methane / n-heptane / nc14 / nc20 / nc24 = 40 / 10 / 10 / 20 / 20 mol, the default
-Pedersen wax model and fluid multiphase checking. Fresh, warm and cold starts,
-with and without explicit initialization at the trial temperature, retain gas,
-oil and wax at 260, 265 and 270 K at both 1 and 5 bara; 275 K is wax-free.
-At 265 K and 5 bara the wax mass fraction is **0.331530523**. Initial guesses of
-265, 270 and 320 K give the same numerical WAT: **270.421295 K at 5 bara** and
-**271.307144 K at 1 bara**, within the search tolerance.
-
-The repair restricts fluid-only endpoint cleanup to fluid calculations. The
-homogeneous fluid Gibbs-energy reference must not overwrite a wax equilibrium:
-the solid phase's caloric properties do not implement the wax fugacity reference
-used by the equilibrium model. Equal fluid and solid compositions likewise do
-not make the phases duplicates. WAT reads wax mass from phase mole inventory
-and molar mass, independently of solid-density correlations.
-
-`NamedWaxColdStartTest` checks normalized phases, component and total mass
-conservation, equal component fugacities, and independent vapor, liquid and wax
-tangent-plane trials seeded from the feed and each component. These are
-model-consistency checks for this synthetic feed, not experimental qualification,
-a validation of solid density/caloric properties, or a guarantee of global
-stability for arbitrary compositions. Preserve unsmoothed results when diagnosing
-a disappearing phase; material closure alone does not establish phase stability.
+Cross-check WAT by running independent TP flashes on both sides of the predicted
+onset. If a phase disappears unexpectedly, inspect unsmoothed results and check
+phase stability as well as material balance. Numerical agreement within the
+selected EOS, characterization and wax model does not replace laboratory WAT
+and wax-fraction data. Equilibrium wax appearance alone cannot predict deposition
+rate or location.
 
 ### Curve and operating-point interpretation
 

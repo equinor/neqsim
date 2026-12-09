@@ -308,13 +308,9 @@ through the aqueous water fugacity. This path uses the existing EOS and hydrate
 parameters. Other gases, methanol-containing mixtures, prescribed phase types
 and solid-phase calculations use their existing fluid solver.
 
-The 44 bara regression uses 10 mol CO2, 1 kg water, 100 g NaCl and 50 g MEG.
-The NaCl and MEG dosages are percentages of the water mass. The numerical
-hydrate onset is approximately 2.71 °C. Using 10 wt% NaCl in water plus salt
-and 5 wt% MEG in water plus glycol instead gives 111.11 g NaCl and 52.63 g MEG
-per kilogram of water and approximately 1.90 °C. These calculated values
-describe incipient hydrate equilibrium and have no experimental calibration
-for this combined-inhibitor recipe.
+State the basis of each inhibitor concentration before converting to moles.
+For example, 10 wt% NaCl relative to water is 100 g per kilogram of water;
+10 wt% on a water-plus-salt basis is about 111.11 g per kilogram of water.
 
 Water-rich reactive `SystemElectrolyteCPAstatoil` fluids with CO2 and water as
 their only molecular components use `ReactiveCO2BrinePhaseEquilibrium` during
@@ -339,11 +335,6 @@ restored feed; the explicit-temperature overload reports the failure directly.
 Only qualified fluid states are committed. This bounded coupling is not a hard
 wall-clock deadline for the inner EOS or chemical solver.
 
-The regression for issue #3758 uses 10 mol CO2, 1 kg water, 3 wt% NaCl and
-2 wt% KCl on a water-plus-salts basis at 50 bara. Four insertion orders return
-approximately 280.6501 K (7.5001 °C) with reactions enabled. Without reactions,
-the same feed retains its previous value of 280.6780 K. These are numerical
-regression values, not experimental validation of a drilling-fluid formulation.
 Other molecular components, unsupported models and solid-phase calculations
 retain their existing solvers.
 
@@ -715,10 +706,8 @@ fluid.setHydrateCheck(true);
 ### 3. Verify Mass Conservation
 
 The sum of phase fractions is necessary but does not prove component conservation. Check each component against its
-**original feed amount**, as well as phase normalization. `TPHydrateFlashBalanceTest` verifies both
-$\sum_p\beta_p x_{i,p}=z_i$ and absolute component moles, including the issue #3871 mixture at 278.15, 283.15 and
-288.15 K and 100 bara. It also checks host-water fugacity equality, cavity stoichiometry, feed scaling, component
-insertion order, repeated calls and heating/cooling across hydrate disappearance.
+**original feed amount**, as well as phase normalization. Verify both the mole-fraction closure
+$\sum_p\beta_p x_{i,p}=z_i$ and the absolute component inventories.
 
 
 ### 4. Check Phase Types

@@ -386,6 +386,7 @@ enzyme.run();
 
 ## Related Documentation
 
+- [Preliminary reactor mechanical sizing](../reactor_mechanical_sizing.md) covers vessel, tube, bed, chamber and quench design bases.
 - [Plug Flow Reactor Guide](plug_flow_reactor.md) — Comprehensive PFR documentation with equations, kinetics, and examples
 - [Plug Flow Reactor Reference](plug_flow_reactor.md) — Design decisions and commercial PFR comparison
 - [Equipment Index](index.md) — All NeqSim equipment types

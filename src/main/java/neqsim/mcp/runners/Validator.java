@@ -118,7 +118,9 @@ public class Validator {
     }
     boolean isProcessModel = root.has("areas");
     boolean isProcess = root.has("process");
-
+    if (isProcess || isProcessModel) {
+      validateReportOptions(root, issues);
+    }
     if (isProcessModel) {
       validateProcessModelDefinition(root, issues);
     } else if (isProcess) {
@@ -136,6 +138,117 @@ public class Validator {
     }
 
     return buildResponse(issues);
+  }
+
+  /**
+   * Validates the optional process artifacts before starting the simulation.
+   *
+   * @param root process request
+   * @param issues validation findings
+   */
+  private static void validateReportOptions(JsonObject root, List<Issue> issues) {
+    for (String key : Arrays.asList("includeFullReport", "includeEquipmentList", "includeDrawio")) {
+      if (root.has(key) && !(root.get(key).isJsonPrimitive() && root.getAsJsonPrimitive(key).isBoolean())) {
+        issues.add(Issue.error("INVALID_REPORT_OPTION", key + " must be boolean", "Use true or false."));
+      }
+    }
+    if (!root.has("equipmentListOptions")) {
+      return;
+    }
+    if (!root.get("equipmentListOptions").isJsonObject()) {
+      issues
+          .add(Issue.error("INVALID_REPORT_OPTION", "equipmentListOptions must be an object", "Provide named options"));
+      return;
+    }
+    JsonElement enabled = root.get("includeEquipmentList");
+    if (enabled == null || !enabled.isJsonPrimitive() || !enabled.getAsJsonPrimitive().isBoolean()
+        || !enabled.getAsBoolean()) {
+      issues.add(Issue.error("INVALID_REPORT_OPTION", "equipmentListOptions requires includeEquipmentList",
+          "Set includeEquipmentList to true when configuring the physical register"));
+      return;
+    }
+    Set<String> unitNames = new HashSet<String>();
+    Set<String> columnUtilities = new HashSet<String>();
+    if (root.has("process") && root.get("process").isJsonArray()) {
+      unitNames.addAll(collectUnitNames(root.getAsJsonArray("process")));
+      collectRegisterUtilities(root.getAsJsonArray("process"), columnUtilities);
+    }
+    if (root.has("areas") && root.get("areas").isJsonObject()) {
+      for (Map.Entry<String, JsonElement> area : root.getAsJsonObject("areas").entrySet()) {
+        if (area.getValue().isJsonObject() && area.getValue().getAsJsonObject().has("process")
+            && area.getValue().getAsJsonObject().get("process").isJsonArray()) {
+          JsonArray units = area.getValue().getAsJsonObject().getAsJsonArray("process");
+          unitNames.addAll(collectUnitNames(units));
+          collectRegisterUtilities(units, columnUtilities);
+        }
+      }
+    }
+    JsonObject options = root.getAsJsonObject("equipmentListOptions");
+    for (Map.Entry<String, JsonElement> field : options.entrySet()) {
+      String key = field.getKey();
+      JsonElement value = field.getValue();
+      if ("packedColumns".equals(key)) {
+        try {
+          PackedColumnOptions.read(root);
+        } catch (IllegalArgumentException error) {
+          issues.add(Issue.error("INVALID_PACKED_COLUMN", error.getMessage(),
+              "Use one physical column with ordered stages and an explicit, positive hydraulic design basis"));
+        }
+        continue;
+      }
+      if ("projectName".equals(key) && value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()) {
+        continue;
+      }
+      if (("tags".equals(key) || "excludeUnits".equals(key)) && value.isJsonObject()) {
+        for (Map.Entry<String, JsonElement> entry : value.getAsJsonObject().entrySet()) {
+          JsonElement text = entry.getValue();
+          if (entry.getKey().trim().isEmpty() || !text.isJsonPrimitive() || !text.getAsJsonPrimitive().isString()
+              || text.getAsString().trim().isEmpty()) {
+            issues.add(Issue.error("INVALID_REPORT_OPTION", key + " requires nonempty names and text values",
+                "Map each model name to its project tag or exclusion reason"));
+          } else if (!unitNames.contains(entry.getKey())
+              && !("tags".equals(key) && columnUtilities.contains(entry.getKey()))) {
+            issues.add(Issue.error("UNKNOWN_EQUIPMENT_NAME", "Unknown unit in " + key + ": " + entry.getKey(),
+                "Use the exact name of an equipment item in the process definition"));
+          }
+        }
+      } else {
+        issues.add(Issue.error("INVALID_REPORT_OPTION", "Invalid equipment list option: " + key,
+            "Use projectName, tags, excludeUnits or packedColumns"));
+      }
+    }
+  }
+
+  /**
+   * Adds the names available for tagging the separately estimated integral condensers and reboilers.
+   *
+   * @param units units in one process area
+   * @param names names of physical column utility items available in the equipment list
+   */
+  private static void collectRegisterUtilities(JsonArray units, Set<String> names) {
+    for (JsonElement element : units) {
+      if (!element.isJsonObject()) {
+        continue;
+      }
+      JsonObject unit = element.getAsJsonObject();
+      if (!unit.has("type") || !unit.get("type").isJsonPrimitive() || !unit.has("name")
+          || !unit.get("name").isJsonPrimitive()) {
+        continue;
+      }
+      String type = unit.get("type").getAsString();
+      if (!"DistillationColumn".equalsIgnoreCase(type) && !"Column".equalsIgnoreCase(type)) {
+        continue;
+      }
+      JsonObject props = unit.has("properties") && unit.get("properties").isJsonObject()
+          ? unit.getAsJsonObject("properties")
+          : new JsonObject();
+      for (String role : Arrays.asList("Reboiler", "Condenser")) {
+        JsonElement enabled = props.get("has" + role);
+        if (enabled == null || (enabled.isJsonPrimitive() && enabled.getAsBoolean())) {
+          names.add(unit.get("name").getAsString() + " " + role.toLowerCase(java.util.Locale.ROOT));
+        }
+      }
+    }
   }
 
   /**

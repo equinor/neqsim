@@ -33,10 +33,10 @@ public class Orifice extends TwoPortEquipment {
   private Double diameter;
   private Double diameter_outer;
   private Double C;
-  private double orificeDiameter;
-  private double pressureUpstream;
-  private double pressureDownstream;
-  private double dischargeCoefficient;
+  private volatile double orificeDiameter;
+  private volatile double pressureUpstream;
+  private volatile double pressureDownstream;
+  private volatile double dischargeCoefficient;
 
   /**
    * Constructor for Orifice.
@@ -248,6 +248,74 @@ public class Orifice extends TwoPortEquipment {
       m = mCalc;
     }
     return m;
+  }
+
+  /**
+   * Sizes and applies the sharp-edged plate bore for a single-phase design flow and differential. Uses the existing
+   * discharge and expansibility equations at the supplied tapping arrangement. Pipe IDs below 71.12 mm need the
+   * small-bore correction, which this screen does not implement. The caller must check installation and surface
+   * roughness for its metering application.
+   *
+   * @param pipeIdM actual pipe inside diameter in m
+   * @param downstreamBara downstream pressure at the measuring tap in bar absolute
+   * @param taps tap layout: corner, flange, D, or D/2
+   * @return calculated bore diameter in m
+   */
+  public double sizeForDesignDifferential(double pipeIdM, double downstreamBara, String taps) {
+    if (getInletStream() == null || !(pipeIdM >= 0.07112 && pipeIdM <= 1.0)) {
+      throw new IllegalArgumentException("A connected feed and a pipe ID of 0.07112 to 1.0 m are required");
+    }
+    SystemInterface fluid = getInletStream().getThermoSystem();
+    double upstreamBara = getInletStream().getPressure("bara");
+    if (fluid.getNumberOfPhases() != 1 || !(downstreamBara > 0.0 && downstreamBara < upstreamBara)
+        || downstreamBara < 0.75 * upstreamBara) {
+      throw new IllegalArgumentException(
+          "Use a single-phase design flow with a downstream/upstream pressure ratio of 0.75 to 1");
+    }
+    boolean gas = fluid.hasPhaseType("gas");
+    if (gas) {
+      fluid.init(2);
+    }
+    fluid.initPhysicalProperties();
+    double density = fluid.getDensity("kg/m3");
+    double viscosity = fluid.getViscosity("kg/msec");
+    double exponent = gas ? fluid.getPhase(0).getGamma() : Double.POSITIVE_INFINITY;
+    double massRate = getInletStream().getFlowRate("kg/sec");
+    double reynolds = 4.0 * massRate / (Math.PI * pipeIdM * viscosity);
+    // Conservatively check validity at the largest trial beta for all supported tapping arrangements.
+    if (!(reynolds >= Math.max(16000.0, 170.0 * 0.75 * 0.75 * pipeIdM * 1000.0)) || !(density > 0.0)
+        || !(exponent > 0.0) || !Double.isFinite(massRate)) {
+      throw new IllegalArgumentException("Flow or fluid properties outside the turbulent orifice sizing screen");
+    }
+    double low = Math.max(0.0125, pipeIdM * 0.1);
+    double high = pipeIdM * 0.75;
+    double upstreamPa = upstreamBara * 1.0e5;
+    double downstreamPa = downstreamBara * 1.0e5;
+    double minFlow = calculateMassFlowRate(pipeIdM, low, upstreamPa, downstreamPa, density, viscosity, exponent, taps);
+    double maxFlow = calculateMassFlowRate(pipeIdM, high, upstreamPa, downstreamPa, density, viscosity, exponent, taps);
+    if (!(minFlow <= massRate && massRate <= maxFlow)) {
+      throw new IllegalArgumentException("The specified flow is outside the supported bore and beta range");
+    }
+    for (int i = 0; i < 52; i++) {
+      double trial = (low + high) / 2.0;
+      double flow = calculateMassFlowRate(pipeIdM, trial, upstreamPa, downstreamPa, density, viscosity, exponent, taps);
+      if (!Double.isFinite(flow)) {
+        throw new IllegalStateException("Non-finite orifice flow at the trial bore");
+      }
+      if (flow < massRate) {
+        low = trial;
+      } else {
+        high = trial;
+      }
+    }
+    double bore = (low + high) / 2.0;
+    double coefficient = calculateDischargeCoefficient(pipeIdM, bore, density, viscosity, massRate, taps);
+    diameter = pipeIdM;
+    orificeDiameter = bore;
+    pressureUpstream = upstreamBara;
+    pressureDownstream = downstreamBara;
+    dischargeCoefficient = coefficient;
+    return bore;
   }
 
   /** {@inheritDoc} */

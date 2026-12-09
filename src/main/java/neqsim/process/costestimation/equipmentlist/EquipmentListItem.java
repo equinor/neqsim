@@ -127,6 +127,7 @@ public class EquipmentListItem implements java.io.Serializable {
   DriverType compressorDriverType;
   String capacity = "";
   String keyData = "";
+  final Map<String, Object> packedColumnDesign = new LinkedHashMap<String, Object>();
   double dryWeightTonnes = Double.NaN;
   double operatingWeightTonnes = Double.NaN;
   double testWeightTonnes = Double.NaN;
@@ -725,6 +726,9 @@ public class EquipmentListItem implements java.io.Serializable {
     map.put("driver", driver);
     map.put("capacity", capacity);
     map.put("keyData", keyData);
+    if (packedColumnDesign != null && !packedColumnDesign.isEmpty()) {
+      map.put("packedColumnDesign", new LinkedHashMap<String, Object>(packedColumnDesign));
+    }
     put(map, "dryWeight_t", dryWeightTonnes);
     put(map, "operatingWeight_t", operatingWeightTonnes);
     put(map, "testWeight_t", testWeightTonnes);

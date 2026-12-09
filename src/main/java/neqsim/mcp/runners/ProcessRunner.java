@@ -12,6 +12,7 @@ import com.google.gson.JsonParser;
 import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.ProcessResult;
 import neqsim.mcp.model.ResultProvenance;
+import neqsim.process.costestimation.equipmentlist.EquipmentList;
 import neqsim.process.design.AutoSizeable;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.compressor.Compressor;
@@ -28,6 +29,7 @@ import neqsim.process.processmodel.JsonProcessExporter;
 import neqsim.process.processmodel.ProcessModel;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.processmodel.SimulationResult;
+import neqsim.process.processmodel.diagram.DrawioPfdExporter;
 
 /**
  * Stateless process simulation runner for MCP integration.
@@ -122,10 +124,11 @@ public class ProcessRunner {
     // Run simulation
     try {
       JsonArray valIssues = validation.getAsJsonArray("issues");
-      if (isProcessModelJson(normalizedJson)) {
-        return runProcessModel(normalizedJson, startTime, true, valIssues);
+      JsonObject definition = JsonParser.parseString(normalizedJson).getAsJsonObject();
+      if (definition.has("areas") && definition.get("areas").isJsonObject()) {
+        return runProcessModel(normalizedJson, startTime, true, valIssues, definition);
       }
-      return runProcessSystem(normalizedJson, startTime, true, valIssues);
+      return runProcessSystem(normalizedJson, startTime, true, valIssues, definition);
     } catch (Exception e) {
       return errorJson("SIMULATION_ERROR", "Process simulation failed: " + e.getMessage(),
           "Retrieve getSchema(run_process,input) and a matching process example, then check plural 'inlets', "
@@ -213,10 +216,11 @@ public class ProcessRunner {
    * @param startTime the wall-clock start time in milliseconds
    * @param preValidationPassed true if {@link Validator} was already run successfully
    * @param validationIssues optional validation issues to include in the response
+   * @param request normalized process request with optional output selection
    * @return JSON response containing simulation status, report, warnings, and provenance
    */
   private static String runProcessSystem(String normalizedJson, long startTime, boolean preValidationPassed,
-      JsonArray validationIssues) {
+      JsonArray validationIssues, JsonObject request) {
     SimulationResult result = ProcessSystem.fromJsonAndRun(normalizedJson);
     String unresolved = firstUnresolvedInletWarning(result);
     if (unresolved != null) {
@@ -227,7 +231,7 @@ public class ProcessRunner {
               + "Call validateInput first; it lists the unresolved references and the defined unit names.");
     }
     for (String warning : result.getWarnings()) {
-      if (warning.startsWith("process.run() threw")) {
+      if (!result.isError() && warning.startsWith("process.run() threw")) {
         return errorJson("PROCESS_EXECUTION_FAILED", warning, "Check the equipment specifications and retry the run.");
       }
     }
@@ -273,6 +277,10 @@ public class ProcessRunner {
         }
       }
       attachProcessDesignData(simObj, process);
+      if (request.has("includeDrawio") && request.get("includeDrawio").getAsBoolean()) {
+        simObj.add("drawio", ProcessDrawing.export(new DrawioPfdExporter(process),
+            process.solved() && process.getRunStatus().isCompleted() && process.getRunStatus().isSuccess()));
+      }
       responseProcessJson = exportCanonicalProcess(process, normalizedJson);
     }
     addValidationIssues(simObj, validationIssues);
@@ -280,6 +288,10 @@ public class ProcessRunner {
     addProcessDefinition(simObj, responseProcessJson);
     ensureProcessDataBlock(simObj);
     applyProcessValidation(simObj, provenance, preValidationPassed, validationIssues, result.isError());
+    FullProcessReport.attachIfRequested(request, simObj,
+        FullProcessReport.wantsEquipment(request) && result.isSuccess() && result.getProcessSystem() != null
+            ? new EquipmentList(result.getProcessSystem())
+            : null);
     return GSON.toJson(simObj);
   }
 
@@ -939,10 +951,11 @@ public class ProcessRunner {
    * @param startTime the wall-clock start time in milliseconds
    * @param preValidationPassed true if {@link Validator} was already run successfully
    * @param validationIssues optional validation issues to include in the response
+   * @param request normalized process request with optional output selection
    * @return JSON response containing model status, area metadata, report, warnings, and provenance
    */
   private static String runProcessModel(String normalizedJson, long startTime, boolean preValidationPassed,
-      JsonArray validationIssues) {
+      JsonArray validationIssues, JsonObject request) {
     ProcessModelBuildResult buildResult = buildProcessModel(normalizedJson);
     if (!buildResult.errors.isEmpty()) {
       return errorJson(buildResult.errors, buildResult.warnings);
@@ -1011,6 +1024,10 @@ public class ProcessRunner {
       result.add("antiSurgeSystems", antiSurgeSystems);
     }
     attachProcessModelDesignData(result, buildResult.model);
+    if (request.has("includeDrawio") && request.get("includeDrawio").getAsBoolean()) {
+      result.add("drawio",
+          ProcessDrawing.export(new DrawioPfdExporter(buildResult.model), buildResult.model.isModelConverged()));
+    }
 
     ResultProvenance provenance = ResultProvenance.forProcess(extractModel(normalizedJson),
         extractMixingRule(normalizedJson), extractEquipmentCount(normalizedJson));
@@ -1036,6 +1053,8 @@ public class ProcessRunner {
         buildProcessValidationBlock(preValidationPassed, validationIssues),
         ApiEnvelope.qualityGate("passed", "ProcessModel simulation completed", true));
 
+    FullProcessReport.attachIfRequested(request, result,
+        FullProcessReport.wantsEquipment(request) ? new EquipmentList(buildResult.model) : null);
     return GSON.toJson(result);
   }
 

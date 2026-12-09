@@ -159,6 +159,9 @@ This documentation is organized into the following sections:
 
 | Document | Description |
 |----------|-------------|
+| [mechanical_design/equipment-sizing-coverage.md](mechanical_design/equipment-sizing-coverage) | **Equipment sizing coverage — implemented sizing routes, separate methods, and scope boundaries** |
+| [mechanical_design/process_duty_sizing.md](mechanical_design/process_duty_sizing) | **Process-duty sizing for separation and thermal equipment — required inputs, units, and validation limits** |
+| [reactor_mechanical_sizing.md](reactor_mechanical_sizing) | **Mechanical sizing for reactors — capacity bases, geometry, mechanical scope, and validation** |
 | [EQUIPMENT_DESIGN_PARAMETERS.md](EQUIPMENT_DESIGN_PARAMETERS) | **Equipment design parameters, autoSize vs MechanicalDesign guide** |
 | [mechanical_design_standards.md](mechanical_design_standards) | Design standards (NORSOK, ASME, API, DNV, etc.) |
 | [process_design_standards_program.md](process_design_standards_program) | Standards priorities, evidence gates, requirement coverage, and change control |

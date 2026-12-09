@@ -555,9 +555,9 @@ $$Q_{std} = Q_{actual} \cdot \frac{P_1}{P_{std}} \cdot \frac{T_{std}}{T} \cdot \
 
 where $P_{std}$ = 101.325 kPa and $T_{std}$ = 273.15 K.
 
-> **Note:** Prior to the fix for [issue #1918](https://github.com/equinor/neqsim/issues/1918),
-> the default and simple sizing methods incorrectly used actual volumetric flow instead of
-> standard volumetric flow, resulting in significantly underestimated Cv values.
+The default and simple gas sizing methods use the standard volumetric flow in
+the sizing formula. When checking a result by hand, convert actual flow to the
+standard conditions above before substituting it.
 
 ### Choked Flow
 
