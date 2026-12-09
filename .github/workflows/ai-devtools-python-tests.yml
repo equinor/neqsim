@@ -179,8 +179,8 @@ jobs:
             devtools/tests/test_neqsim_living_tasks.py \
             devtools/tests/test_solve_setup.py \
             devtools/tests/test_neqsim_doctor.py \
-            devtools/tests/test_unisim_outputs.py \
-            devtools/tests/test_unisim_session.py
+            devtools/tests/unisim/test_unisim_outputs.py \
+            devtools/tests/unisim/test_unisim_session.py
 
       - name: Verify flow-assurance report and engineering input contracts
         # Separate pytest process: the report suite has optional legacy JVM tests.
