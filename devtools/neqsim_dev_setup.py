@@ -436,6 +436,9 @@ def _build_dependency_classpath(root):
     inputs = [
         root / "pom.xml",
         root / "pomJava8.xml",
+        root / ".mvn" / "wrapper" / "maven-wrapper.properties",
+        root / "mvnw",
+        root / "mvnw.cmd",
         root / ".mvn" / "maven.config",
         root / ".mvn" / "jvm.config",
     ]
