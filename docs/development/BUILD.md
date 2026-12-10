@@ -375,9 +375,12 @@ cancel the Ubuntu tests or hide their diagnostics. Each job retains its Surefire
 reports as `fast-test-reports-<platform>`, including after failure when reports are
 available.
 
-When tests are required and Javadoc passes, the Java 8 jobs run alongside the Java
-21 fast-test matrix. This uses the Java 8 runners earlier, and the Java 8 jobs can
-run even if a Java 21 test later fails.
+When tests are required and Javadoc passes or is intentionally skipped, the Java 8
+jobs run alongside the Java 21 fast-test matrix. Documentation and numerical-resource
+changes can require JUnit without requiring Javadoc. Both Java versions therefore
+use the same dependency condition: successful change detection, tests required,
+no cancellation, and successful or skipped Javadoc. A Java 21 test failure does
+not prevent independent Java 8 execution.
 
 The model-specification jobs and Java 21 slow shards retry a recognized Maven
 dependency-resolution failure once after 10 seconds, using `-U` to recheck cached

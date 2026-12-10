@@ -1,6 +1,6 @@
 ---
 name: field-development
-last_verified: "2026-11-25"
+last_verified: "2026-12-10"
 description: "NeqSim field development: concept screening, tieback and host tie-in capacity, well-test matching, gas lift, production forecasting, NPV/IRR, subsea/well planning, facilities and risk. Handles exploration strategy APbo/VPbo firm wells, drill-or-drop, PLX sidetracks versus dedicated exploration wells, discovery success-case planning, prospect chance of success, EMV and value of information. Uses public workflows with optional installed enterprise overlays."
 required_skills:
 - neqsim-exploration-strategy-selection
@@ -310,6 +310,7 @@ This agent orchestrates other agents when needed:
 | Exploration opportunity (APbo / VPbo, firm well, POL review, exploration strategy, success-case planning) | `enterprise-exploration-opportunity-agent` when the Equinor plugin is installed; otherwise run this agent with `neqsim-exploration-strategy-selection`, `neqsim-norwegian-continental-shelf-data`, `neqsim-ncs-ownership-equity` and `neqsim-uncertainty-quantification` | The decision is "drill / which host / when / what to prepare", not a concept design: risk the prospect (Pg, P90/P50/P10, exploration cost paid in every outcome), value the development per host and timing against host ullage, report EMV, break-even Pg, VOI and the asset-team data requests. Reuse the sibling-task pattern (`neqsim tasks search apbo`) and the skill helpers instead of a new task-local model |
 | Host capacity per year, back-out, shared-host allocation | `enterprise-host-ullage-agent` (Equinor) else `ncs-value-chain-agent` | Any tie-back whose value depends on when the host has room |
 | Official Norwegian shelf data (Sodir open data: wells, DST, tops, reserves, production, owners, licences, facilities, pipelines, surveys, CO2) | Skill `neqsim-sodir-open-data` (community; keyless, bundled catalog of all 112 DataService layers/tables, `use_case()` recipes) | Check it before assuming any NCS volume, well, owner or pipeline; ED50 geometry needs `out_sr=4326`; cite Sodir (NLOD 2.0); open data gives priors, not PVT |
+| Reservoir simulation (OPM Flow/Eclipse) combined with wells, tie-back, network or host | Reservoir-simulator agent (e.g. the MOLE `Case Engineer` when installed) + `@network-energy-systems`, coordinated with skill `neqsim-reservoir-surface-coupling` (community) | Never hand off one way with an assumed BHP floor. Share one NeqSim fluid (E300 + PVTO/PVDG) and one NeqSim VFPPROD with the reservoir deck; iterate surface constraints (THP, lift, rate per well and year) against the reservoir profile until the ledger converges (typically 2-3 iterations); downstream host, flow-assurance, emissions and economics read only the converged profile (`load_profile`, no memo or rescaled fallback). Report the free-run vs converged difference as the value of coupling |
 
 When delegating, pass the relevant context (fluid composition, operating
 conditions, constraints) using the structured handoff format from the

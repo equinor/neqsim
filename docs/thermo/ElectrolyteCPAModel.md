@@ -342,6 +342,20 @@ Using unified parameters would give dramatically wrong Wij values for divalent c
 
 ## Validation Against Experimental Data
 
+### CO₂ solubility in NaCl brines
+
+Messabeb et al. measured the CO₂ recovered by titration in mol per kilogram of water.
+Use the *equilibrated aqueous water mass* for that comparison. For a physical flash, divide the
+aqueous CO₂ moles by that mass. For a reactive CO₂/NaCl feed, sum aqueous CO₂, HCO₃⁻ and CO₃²⁻
+before dividing. The inherited component `getMolality(phase)` on electrolyte CPA evaluates
+molarity divided by phase density. A water-basis calculation can use
+`water.getNumberOfMolesInPhase() * water.getMolarMass()` for kilograms of aqueous solvent.
+
+At 323.15 K, 50.3 bara and 1 mol NaCl/kg water the measured loading is 0.650 ± 0.058 mol/kg water
+(95% expanded uncertainty). The caloric-water-alpha reactive regression evaluates this observable
+and retains its independent enthalpy-flash closure check.
+[Original data](https://trc.nist.gov/ThermoML/10.1021/acs.jced.6b00505.html).
+
 ### Robinson & Stokes Data (1965)
 
 The model has been validated against Robinson & Stokes experimental data for mean activity coefficients (γ±) and osmotic coefficients (φ) at 25°C.
@@ -377,6 +391,15 @@ The model has been validated against Robinson & Stokes experimental data for mea
 - **Osmotic coefficient (φ)**: 4.3% average error
 
 ## Computational cost
+
+The specialized CO₂/brine flash tests both gas-like and liquid-like trial roots against the same
+aqueous reference. Its tangent-plane calculation updates only the trial phase. An unstable candidate
+initializes both phases at the start of the split. The bracketed phase-fraction solve stops when
+its midpoint rounds to an endpoint. Both stability tests and the conserved-inventory Gibbs comparison
+remain active. The twelve-feed benchmark in
+[`CO2BrineFlashBenchmark.java`](../../devtools/benchmarks/CO2BrineFlashBenchmark.java) reports
+warmed wall and current-thread CPU time for this solver. Run it with `--count` to report the number
+of level-1 phase evaluations for each feed. Inputs span 323.15–423.15 K and 50–200 bara.
 
 Measured 21 Nov 2026 (gas + C6–C10 oil + water + 30 wt% MEG, no ions, 100 bara, one TP flash):
 
