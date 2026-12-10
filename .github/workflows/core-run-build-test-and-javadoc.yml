@@ -432,7 +432,8 @@ jobs:
   test_java_8:
     name: Assert tests with Java 8 on Ubuntu
     runs-on: ubuntu-latest
-    needs: test_java_matrix
+    needs: [changes, test_javadoc]
+    if: needs.changes.outputs.run_tests == 'true'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -461,7 +462,8 @@ jobs:
   test_java_8_windows:
     name: Assert tests with Java 8 on Windows
     runs-on: windows-latest
-    needs: test_java_matrix
+    needs: [changes, test_javadoc]
+    if: needs.changes.outputs.run_tests == 'true'
     steps:
       - uses: actions/checkout@v7
         with:

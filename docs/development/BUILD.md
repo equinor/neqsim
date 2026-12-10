@@ -373,7 +373,11 @@ and persistent-ledger regression suite.
 The Java 21 fast-test matrix uses `fail-fast: false`, so a Windows failure does not
 cancel the Ubuntu tests or hide their diagnostics. Each job retains its Surefire
 reports as `fast-test-reports-<platform>`, including after failure when reports are
-available. The existing Java 8 dependency on the fast-test matrix is unchanged.
+available.
+
+When tests are required and Javadoc passes, the Java 8 jobs run alongside the Java
+21 fast-test matrix. This uses the Java 8 runners earlier, and the Java 8 jobs can
+run even if a Java 21 test later fails.
 
 The model-specification jobs and Java 21 slow shards retry a recognized Maven
 dependency-resolution failure once after 10 seconds, using `-U` to recheck cached
