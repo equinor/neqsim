@@ -17,8 +17,9 @@
   text blocks, records, pattern-matching `instanceof`, `Optional.isEmpty()`.
 - **Logging:** Log4j2 only (`private static final Logger logger = LogManager.getLogger(X.class);`,
   parameterized `logger.info("{}", v)`). Never `System.out/err.println`, also not in tests or examples.
-- **Spotless:** after creating or editing ANY `.java` file run `.\mvnw.cmd spotless:apply`
-  (Linux/Mac `./mvnw`), then `git add`. CI runs `spotless:check`. Never `--no-verify`.
+- **Spotless and staging:** After Java edits, run `./mvnw spotless:apply` (`.\mvnw.cmd` on Windows).
+  CI runs `spotless:check`; never use `--no-verify`. In all agent workflows, stage only when the user
+  asks to stage or commit, and use explicit paths or hunks.
 - **JavaDoc on every class and method, private included:** description, `@param` for each
   parameter, `@return`, `@throws` for every declared exception, class `@author`/`@version`.
   HTML5: `<table>` needs `<caption>`, no `summary=`; `@see` only with Java references;
@@ -77,9 +78,8 @@
   Full rule: "Quiet by default" in each skills/agents repo's `CONTRIBUTING.md`.
 - **Agent/MCP coverage:** `src/main/resources/neqsim/mcp/engineering-coverage.json` is a generated snapshot,
   not a source of truth. After Java formatting or agent/skill mapping changes, regenerate it with
-  `uv run --project devtools --locked devtools/build_engineering_coverage.py` and stage the output.
-  For merge conflicts, resolve source and registry conflicts first, then regenerate and `git add` this file.
-  Never hand-merge its JSON or combine branch copies; neither produces a valid inventory of the merged sources.
+  `uv run --project devtools --locked devtools/build_engineering_coverage.py`.
+  Resolve source and registry conflicts before regenerating. Never hand-merge or combine snapshots.
   CI rebuilds, validates and retains the snapshot as an artifact. It commits changed output back to
   eligible same-repository PR branches when permissions and branch protection allow. Default-branch
   runs, fork PRs and Dependabot PRs validate and retain output without pushing.
