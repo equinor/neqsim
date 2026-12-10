@@ -249,8 +249,11 @@ jobs:
           cache: maven
       - name: Install thin release-profile artifact locally (never deploy)
         run: |
-          ./mvnw -B -ntp -P release clean install -DskipTests -Djacoco.skip=true -Dgpg.skip=true -Drevision=0.0.0-qualification
+          set -euo pipefail
           artifact="$HOME/.m2/repository/com/equinor/neqsim/neqsim/0.0.0-qualification"
+          # A restored Maven cache must not satisfy this run's release-artifact assertions.
+          rm -rf -- "$artifact"
+          ./mvnw -B -ntp -P release clean install -DskipTests -Djacoco.skip=true -Dgpg.skip=true -Drevision=0.0.0-qualification
           test -s "$artifact/neqsim-0.0.0-qualification.jar"
           test -s "$artifact/neqsim-0.0.0-qualification.pom"
           test -s "$artifact/neqsim-0.0.0-qualification-sources.jar"
@@ -350,8 +353,11 @@ jobs:
           cache: maven
       - name: Install existing shaded Java 8 release profile (never deploy)
         run: |
-          ./mvnw -B -ntp -f pomJava8.xml -P release clean install -DskipTests -Djacoco.skip=true -Dgpg.skip=true -Drevision=0.0.0-qualification
+          set -euo pipefail
           artifact="$HOME/.m2/repository/com/equinor/neqsim/neqsim/0.0.0-qualification-Java8"
+          # A restored Maven cache must not satisfy this run's release-artifact assertions.
+          rm -rf -- "$artifact"
+          ./mvnw -B -ntp -f pomJava8.xml -P release clean install -DskipTests -Djacoco.skip=true -Dgpg.skip=true -Drevision=0.0.0-qualification
           for suffix in .jar .pom -sources.jar -javadoc.jar; do
             test -s "$artifact/neqsim-0.0.0-qualification-Java8$suffix"
           done
