@@ -50,6 +50,7 @@ replace a requested rigorous stage with a screening surrogate without stating th
 | Terminal tanks, cargo nominations, crude parcels | `neqsim-pipeline-and-terminal-networks` | `OilNetworkSchedule`, `CargoNomination` |
 | Well deliverability, gas-lift allocation, well-test fit | `neqsim-integrated-production-and-lifecycle` | `IntegratedProductionModel`, `GasLiftNetworkOptimizer`, `WellTestMatcher` |
 | Canonical field solve with reservoir state from Eclipse/OPM Flow | `neqsim-integrated-production-and-lifecycle`, `neqsim-pipeline-and-terminal-networks`, `neqsim-vfp-lift-curves` | `ReservoirStateWellBinding`, `WellSystem`, `FieldWellNetworkCoupler`, `CouplingResult.getIterationHistory`, `ReservoirStateProxy`; `HybridProductionModel` only for reduced-order tree studies |
+| Reservoir simulator agent (OPM Flow/Eclipse, e.g. MOLE) and surface network must agree year by year | community `neqsim-reservoir-surface-coupling` + `neqsim-vfp-lift-curves` | Outer loop: write per-year/per-well `surface_constraints.json` (THP, lift, rate target, VFP file) from the optimised network for the reservoir's last profile; the reservoir re-runs under them; repeat until `CouplingLoop.check` converges. Inner layer: `ReservoirStateProxy` + `ReservoirStateWellBinding` + `FieldWellNetworkCoupler`. If a rate is not deliverable, give THP/lift of the max deliverable rate, not the reservoir rate |
 | Host ullage and tie-in debottleneck | `neqsim-integrated-production-and-lifecycle` | `TieInCapacityPlanner`, `HostFacility` |
 | Electrification, power-from-shore, drive trains | `neqsim-energy-systems-and-electrification` | `EnergyBus`, `MotorDriveTrain`, `ElectricMotorDriver` |
 | Wind/solar/GT dispatch, degradation, wash planning, CO2 tax | `neqsim-energy-systems-and-electrification` | `TurbineDispatchOptimizer`, `GasTurbineDegradation`, `CO2TaxSchedule` |
@@ -68,7 +69,7 @@ for shared sources and do not infer OEM/dynamic qualification from synthetic tes
 1. **State units at every boundary.** Network flows are kg/s in some getters and kg/hr in optimizer outputs; energy-bus contributions are signed watts (generation positive, load negative); utilization is a fraction in snapshots and a percent in the capacity summary.
 2. **Check feasibility, not just convergence.** Gate every optimizer trial on solver status and constraint results; `NOT_CALCULABLE` quality results mean measured attributes were not supplied.
 3. **Screening honesty.** The energy bus does no AC load flow or stability analysis; integrated reservoir drives and Vogel curves are surrogates; lifecycle modification plans do not size or cost equipment.
-4. **Couple, then optimise.** Build the process or network, confirm the base case closes, then call the optimizer (`@optimize`, `@optimize-processmodel`).
+4. **Couple, then optimise.** Build the process or network, confirm the base case closes, then call the optimizer (`@optimize`, `@optimize-processmodel`). With a reservoir simulator in the study, the optimised surface answer goes back to the reservoir as constraints and the loop repeats until both sides agree; never value a surface option by rescaling a reservoir profile.
 5. **Report assumptions and gaps**; deliver with `neqsim-professional-reporting`.
 
 ## Hand-offs
