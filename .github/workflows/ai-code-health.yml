@@ -247,7 +247,11 @@ jobs:
           cat > LegacyConsumer.java <<'JAVA'
           import java.nio.file.Path;
           import java.nio.file.Paths;
+          import java.util.HashMap;
           import neqsim.process.equipment.stream.Stream;
+          import neqsim.process.util.monitor.FluidResponse;
+          import neqsim.process.util.monitor.StreamResponse;
+          import neqsim.process.util.monitor.Value;
           import neqsim.process.ml.StateVector;
           import neqsim.standards.oilquality.CrudeDesalterCalculator;
           import neqsim.thermo.system.SystemSrkEos;
@@ -273,12 +277,58 @@ jobs:
               return stream;
             }
 
+            /** Exercise the erased map descriptors and the legacy Value checkcasts in compiled bytecode. */
+            private static void requireLegacyValues(HashMap<String, HashMap<String, Value>> groups,
+                Path expected) throws Exception {
+              if (groups == null || groups.isEmpty()) {
+                throw new AssertionError("Legacy monitor response is empty");
+              }
+              for (HashMap<String, Value> group : groups.values()) {
+                if (group.isEmpty()) {
+                  throw new AssertionError("Legacy monitor response group is empty");
+                }
+                for (Value value : group.values()) {
+                  if (value == null || value.value == null || value.unit == null) {
+                    throw new AssertionError("Invalid legacy monitor value");
+                  }
+                  requireOrigin(value.getClass(), expected);
+                }
+              }
+            }
+
             /** Exercise old class, constructor, return-type and method descriptors without recompiling. */
             public static void main(String[] args) throws Exception {
               Path expected = Paths.get(args[0]).toRealPath();
               requireOrigin(StateVector.class, expected);
               requireOrigin(CrudeDesalterCalculator.class, expected);
               requireOrigin(SystemSrkEos.class, expected);
+              requireOrigin(FluidResponse.class, expected);
+              requireOrigin(StreamResponse.class, expected);
+              requireOrigin(Value.class, expected);
+              Stream methane = stream("legacy-monitor", "methane", 100.0);
+              methane.getFluid().initProperties();
+              FluidResponse fluidResponse = new FluidResponse(methane.getFluid());
+              StreamResponse streamResponse = new StreamResponse(methane);
+              requireLegacyValues(fluidResponse.properties, expected);
+              requireLegacyValues(fluidResponse.composition, expected);
+              requireLegacyValues(fluidResponse.conditions, expected);
+              requireLegacyValues(streamResponse.properties, expected);
+              requireLegacyValues(streamResponse.composition, expected);
+              requireLegacyValues(streamResponse.conditions, expected);
+              for (Value pressure : new Value[] {fluidResponse.conditions.get("overall").get("pressure"),
+                  streamResponse.conditions.get("overall").get("pressure")}) {
+                double number = Double.parseDouble(pressure.value);
+                if (!Double.isFinite(number) || number <= 0.0 || pressure.unit.isEmpty()) {
+                  throw new AssertionError("Invalid legacy monitor pressure");
+                }
+              }
+              for (Value fraction : new Value[] {fluidResponse.composition.get("overall").get("methane"),
+                  streamResponse.composition.get("overall").get("methane")}) {
+                if (Math.abs(Double.parseDouble(fraction.value) - 1.0) > 1e-12) {
+                  throw new AssertionError("Invalid legacy monitor methane composition");
+                }
+              }
+
               StateVector state = new StateVector().add("pressure", 5.0, "bara");
               if (state.size() != 1 || state.getValue("pressure") != 5.0) {
                 throw new AssertionError("Legacy StateVector behavior changed");
