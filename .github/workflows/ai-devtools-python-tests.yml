@@ -179,14 +179,21 @@ jobs:
             devtools/tests/task_workflow/test_new_task.py \
             devtools/tests/task_workflow/test_file_neqsim_issue.py \
             devtools/tests/task_workflow/test_task_publication_schedule.py \
-            devtools/tests/test_neqsim_continuous.py \
-            devtools/tests/test_neqsim_production.py \
+            devtools/tests/continuous/test_neqsim_continuous.py \
+            devtools/tests/continuous/test_neqsim_production.py \
             devtools/tests/test_map_driver_lifecycle_link.py \
-            devtools/tests/test_neqsim_living_tasks.py \
+            devtools/tests/continuous/test_neqsim_living_tasks.py \
             devtools/tests/test_solve_setup.py \
             devtools/tests/test_neqsim_doctor.py \
             devtools/tests/unisim/test_unisim_outputs.py \
             devtools/tests/unisim/test_unisim_session.py
+
+      - name: Verify continuous inference and daily report contracts
+        # Synthetic inputs, temporary task folders and mocked agent launches only.
+        run: >-
+          uv run --project devtools --locked --group test python -m pytest -q -rs
+          devtools/tests/continuous/test_neqsim_continuous_inference.py
+          devtools/tests/continuous/test_daily_report.py
 
       - name: Verify flow-assurance report and engineering input contracts
         # Separate pytest process: the report suite has optional legacy JVM tests.

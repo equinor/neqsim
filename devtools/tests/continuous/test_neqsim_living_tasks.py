@@ -36,7 +36,9 @@ def _copy(task, tmp_path, name):
 def _fresh_task_process(task, workdir, host, source):
     """Exercise persisted task state without a shared interpreter or task working directory."""
     environment = dict(os.environ)
-    environment["PYTHONPATH"] = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    environment["PYTHONPATH"] = os.path.dirname(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    )
     environment["NEQSIM_CONTINUOUS_HOST"] = host
     program = "import json, os, sys\ntask = sys.argv[1]\n" + textwrap.dedent(source)
     completed = subprocess.run(

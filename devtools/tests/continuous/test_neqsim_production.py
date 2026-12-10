@@ -2327,7 +2327,7 @@ def test_promote_copies_only_guarded_schema8_lifecycle_evidence(tmp_path):
     assert current["key_results"]["accepted_export_kg_hr"] == 1234.0
 
     generator = (
-        pathlib.Path(__file__).resolve().parents[1]
+        pathlib.Path(__file__).resolve().parents[2]
         / "task_template"
         / "step3_report"
         / "generate_report.py"
