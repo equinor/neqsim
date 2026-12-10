@@ -447,6 +447,14 @@ def _build_dependency_classpath(root):
         digest.update(str(path.relative_to(root)).encode("utf-8"))
         if path.is_file():
             digest.update(hashlib.sha256(path.read_bytes()).digest())
+    # Profiles and dependency resolution can depend on the selected JDK and
+    # Maven command-line options, even when the checkout has not changed.
+    for name in ("JAVA_HOME", "MAVEN_ARGS", "MAVEN_OPTS"):
+        digest.update(name.encode("utf-8"))
+        value = os.environ.get(name)
+        digest.update(b"\x00" if value is None else b"\x01")
+        if value is not None:
+            digest.update(hashlib.sha256(value.encode("utf-8")).digest())
     fingerprint = digest.hexdigest()
 
     def read_entries():
