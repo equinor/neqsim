@@ -67,9 +67,7 @@ stand-alone `PipeHagedornBrown` within 0.5 bar; linear VFP table reproduced to 0
 - Temperature from reservoir to host needs `setCompositionalHydraulicsEnabled(true)`,
   `setThermalHydraulicsEnabled(true)` and `setNodeFluid(source, fluidAtReservoirTemperature)` on every source.
   Thermal mode alone starts each edge from its upstream node's own temperature (15 C by default). Read solved
-  temperatures from `getNodeFluid(name)`. Expect the coupled solve to take minutes with correlation models. A
-  `BEGGS_BRILL` pipe fed from a junction still restarts from the junction input temperature (15 C); use
-  `DARCY_WEISBACH` pipes after junctions for a temperature profile until that is corrected.
+  temperatures from `getNodeFluid(name)`. Expect the coupled solve to take minutes with correlation models.
 - Report the hydraulic model with every rate. On one 8 inch, 6 km wellstream line Beggs-Brill gave 46.5 bar and the
   two-fluid model 26.2 bar; Darcy-Weisbach with the template density gave a 19 % higher field rate than Beggs-Brill.
 - `WellNetworkJsonSolver.solve(json)` builds and solves a network from one JSON definition (fluid, nodes,

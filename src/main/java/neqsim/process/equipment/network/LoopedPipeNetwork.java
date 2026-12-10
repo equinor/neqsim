@@ -6306,9 +6306,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       String downstreamNodeName = forward ? pipe.getToNode() : pipe.getFromNode();
       NetworkNode upstreamNode = nodes.get(upstreamNodeName);
       NetworkNode downstreamNode = nodes.get(downstreamNodeName);
-      SystemInterface pipeFluid = fluid.clone();
-      pipeFluid.setPressure(upstreamNode.getPressure() / 1.0e5, "bara");
-      pipeFluid.setTemperature(upstreamNode.getTemperature(), "K");
+      SystemInterface pipeFluid = beggsBrillInletFluid(fluid, upstreamNode);
 
       PipeBeggsAndBrills bbPipe = pipe.getBBModel();
       Stream inletStream;
@@ -6373,6 +6371,23 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
   }
 
   /**
+   * Prepare the actual upstream state for both uniform and profiled Beggs-Brill pipes.
+   *
+   * @param fluid edge-local fluid selected for the current flow direction
+   * @param upstream upstream node for that direction
+   * @return independent inlet state at the upstream pressure and temperature
+   */
+  private SystemInterface beggsBrillInletFluid(SystemInterface fluid, NetworkNode upstream) {
+    SystemInterface inlet = fluid.clone();
+    inlet.setPressure(upstream.getPressure() / 1.0e5, "bara");
+    if ((!compositionalHydraulicsEnabled && !thermalHydraulicsEnabled)
+        || !nodeFluidMap.containsKey(upstream.getName())) {
+      inlet.setTemperature(upstream.getTemperature(), "K");
+    }
+    return inlet;
+  }
+
+  /**
    * Calculate a segmented Beggs-Brill route using configured elevation and thermal profiles.
    *
    * @param pipe profiled network pipe
@@ -6384,8 +6399,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     boolean forward = pipe.getFlowRate() > 0.0;
     String upstreamNodeName = forward ? pipe.getFromNode() : pipe.getToNode();
     NetworkNode upstreamNode = nodes.get(upstreamNodeName);
-    SystemInterface currentFluid = fluid.clone();
-    currentFluid.setPressure(upstreamNode.getPressure() / 1.0e5, "bara");
+    SystemInterface currentFluid = beggsBrillInletFluid(fluid, upstreamNode);
     SystemInterface inletFluid = currentFluid.clone();
     List<Double> breakpoints = getRouteBreakpoints(pipe);
     List<PipeBeggsAndBrills> solvedSegments = new ArrayList<PipeBeggsAndBrills>();
@@ -10622,14 +10636,15 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Reject a liquid pocket isolated from all absolute pressure references by a closed check valve.
+   * Reject a section isolated from all absolute pressure references by a closed valve.
    *
    * @param activePipeNames edges included in the Newton solve
-   * @param checkValves configured external check valves
-   * @throws IllegalStateException if either side of a closed check valve has no fixed-pressure reference
+   * @param isolatingValves external check valves and fully closed screening chokes
+   * @throws IllegalStateException if either side of a closed valve has no fixed-pressure reference
    */
-  private void requirePressureReferencesForClosedChecks(List<String> activePipeNames, List<NetworkPipe> checkValves) {
-    if (checkValves.stream().noneMatch(valve -> valve.checkValveClosed)) {
+  private void requirePressureReferencesForClosedValves(List<String> activePipeNames,
+      List<NetworkPipe> isolatingValves) {
+    if (isolatingValves.stream().allMatch(valve -> valve.checkValve && !valve.checkValveClosed)) {
       return;
     }
 
@@ -10660,11 +10675,15 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       }
     }
 
-    for (NetworkPipe valve : checkValves) {
-      if (valve.checkValveClosed && (!referenced.contains(valve.fromNode) || !referenced.contains(valve.toNode))) {
+    for (NetworkPipe valve : isolatingValves) {
+      if (valve.checkValve && !valve.checkValveClosed) {
+        continue;
+      }
+      if (!referenced.contains(valve.fromNode) || !referenced.contains(valve.toNode)) {
         String nodeName = referenced.contains(valve.fromNode) ? valve.toNode : valve.fromNode;
-        throw new IllegalStateException("Undetermined pressure at node '" + nodeName + "' beside closed check valve '"
-            + valve.name + "': the isolated liquid section has no fixed-pressure reference");
+        String equipment = valve.checkValve ? "check valve" : "choke";
+        throw new IllegalStateException("Undetermined pressure at node '" + nodeName + "' beside closed " + equipment
+            + " '" + valve.name + "': the isolated section has no fixed-pressure reference");
       }
     }
   }
@@ -10700,10 +10719,10 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     viscosityTemplate = fluid;
 
     Map<NetworkPipe, NetworkPipe> dischargeValves = new HashMap<>();
-    List<NetworkPipe> checkValves = new ArrayList<>();
+    List<NetworkPipe> isolatingValves = new ArrayList<>();
     for (NetworkPipe edge : pipes.values()) {
       if (edge.checkValve) {
-        checkValves.add(edge);
+        isolatingValves.add(edge);
         if (!isLiquidOnly(fluid)) {
           throw new IllegalStateException("Check valve '" + edge.name + "' requires a liquid-only fluid");
         }
@@ -10720,8 +10739,12 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     List<String> pipeList = new ArrayList<String>();
     for (String pipeName : pipeNames) {
       NetworkPipe pipe = pipes.get(pipeName);
+      boolean closedChoke = isClosedScreeningChoke(pipe, fluid);
+      if (closedChoke) {
+        isolatingValves.add(pipe);
+      }
       if (pipe.getAvailability() == 0.0 || pipe.checkValve && pipe.checkValveClosed
-          || pipe.isStoppedCurvePump() && !dischargeValves.containsKey(pipe) || isClosedScreeningChoke(pipe, fluid)) {
+          || pipe.isStoppedCurvePump() && !dischargeValves.containsKey(pipe) || closedChoke) {
         // A zero availability is an exact closed line-up, not an extremely high resistance. Keeping
         // a closed edge in the Newton system couples otherwise independent fixed-pressure boundaries
         // through a badly conditioned derivative and can prevent a valid alternative route from
@@ -10972,8 +10995,8 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
 
       // --- Step 5: Check convergence ---
       if (!projectedFlow && maxResidual < tolerance) {
-        if (!checkValves.isEmpty()) {
-          requirePressureReferencesForClosedChecks(pipeList, checkValves);
+        if (!isolatingValves.isEmpty()) {
+          requirePressureReferencesForClosedValves(pipeList, isolatingValves);
         }
         converged = true;
       }

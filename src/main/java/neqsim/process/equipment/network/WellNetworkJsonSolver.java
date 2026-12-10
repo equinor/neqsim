@@ -11,6 +11,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.Strictness;
 import neqsim.process.equipment.network.LoopedPipeNetwork.NetworkElementType;
 import neqsim.process.equipment.network.LoopedPipeNetwork.NetworkPipe;
 import neqsim.process.equipment.network.LoopedPipeNetwork.PipeModelType;
@@ -63,7 +64,7 @@ import neqsim.thermo.system.SystemSrkEos;
  */
 public final class WellNetworkJsonSolver {
   /** Pretty-printing JSON writer that keeps NaN values out of the result. */
-  private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
+  private static final Gson GSON = new GsonBuilder().setPrettyPrinting().setStrictness(Strictness.STRICT).create();
 
   /** Default Newton-Raphson pressure tolerance in Pa when the definition gives none. */
   private static final double DEFAULT_TOLERANCE_PA = 100.0;
@@ -108,10 +109,10 @@ public final class WellNetworkJsonSolver {
     long start = System.currentTimeMillis();
     try {
       network.run();
+      return GSON.toJson(report(network, definition, System.currentTimeMillis() - start));
     } catch (RuntimeException ex) {
       return GSON.toJson(error("CALCULATION_FAILED", String.valueOf(ex.getMessage())));
     }
-    return GSON.toJson(report(network, definition, System.currentTimeMillis() - start));
   }
 
   /**
@@ -131,8 +132,14 @@ public final class WellNetworkJsonSolver {
     network.setSolverType(SolverType.NEWTON_RAPHSON);
 
     JsonObject settings = definition.has("settings") ? definition.getAsJsonObject("settings") : new JsonObject();
-    network.setTolerance(number(settings, "tolerance_Pa", DEFAULT_TOLERANCE_PA));
-    network.setMaxIterations((int) number(settings, "maxIterations", DEFAULT_MAX_ITERATIONS));
+    double tolerance = number(settings, "tolerance_Pa", DEFAULT_TOLERANCE_PA);
+    if (tolerance <= 0.0) {
+      throw new IllegalArgumentException("tolerance_Pa must be positive");
+    }
+    network.setTolerance(tolerance);
+    network.setMaxIterations(settings.has("maxIterations") && !settings.get("maxIterations").isJsonNull()
+        ? positiveInteger(settings, "maxIterations")
+        : DEFAULT_MAX_ITERATIONS);
     boolean thermal = settings.has("thermal") && settings.get("thermal").getAsBoolean();
     boolean compositional = settings.has("compositional") && settings.get("compositional").getAsBoolean();
 
@@ -182,7 +189,7 @@ public final class WellNetworkJsonSolver {
       String name = node.get("name").getAsString();
       SystemInterface sourceFluid = network.getFluidTemplate().clone();
       if (node.has("temperature_C")) {
-        sourceFluid.setTemperature(node.get("temperature_C").getAsDouble() + KELVIN_OFFSET);
+        sourceFluid.setTemperature(finiteNumber(node, "temperature_C") + KELVIN_OFFSET);
       } else {
         network.getNode(name).setTemperature(sourceFluid.getTemperature());
       }
@@ -205,22 +212,22 @@ public final class WellNetworkJsonSolver {
     double elevation = number(node, "elevation_m", 0.0);
     if ("source".equals(type)) {
       require(node, "pressure_bara", "source node '" + name + "'");
-      network.addSourceNode(name, node.get("pressure_bara").getAsDouble(), number(node, "rate_kg_hr", 0.0));
+      network.addSourceNode(name, finiteNumber(node, "pressure_bara"), number(node, "rate_kg_hr", 0.0));
     } else if ("junction".equals(type)) {
       network.addJunctionNode(name, elevation);
     } else if ("sink".equals(type)) {
       if (node.has("pressure_bara")) {
-        network.addFixedPressureSinkNode(name, node.get("pressure_bara").getAsDouble(), elevation);
+        network.addFixedPressureSinkNode(name, finiteNumber(node, "pressure_bara"), elevation);
       } else {
         require(node, "rate_kg_hr", "sink node '" + name + "' without pressure_bara");
-        network.addSinkNode(name, node.get("rate_kg_hr").getAsDouble(), elevation);
+        network.addSinkNode(name, finiteNumber(node, "rate_kg_hr"), elevation);
       }
     } else {
       throw new IllegalArgumentException("Node '" + name + "' has type '" + type + "'; use source, junction or sink");
     }
     network.getNode(name).setElevation(elevation);
     if (node.has("temperature_C")) {
-      network.getNode(name).setTemperature(node.get("temperature_C").getAsDouble() + KELVIN_OFFSET);
+      network.getNode(name).setTemperature(finiteNumber(node, "temperature_C") + KELVIN_OFFSET);
     }
     if (node.has("fluid")) {
       String fluidName = node.get("fluid").getAsString();
@@ -230,7 +237,7 @@ public final class WellNetworkJsonSolver {
       }
       SystemInterface nodeFluid = fluid.clone();
       if (node.has("temperature_C")) {
-        nodeFluid.setTemperature(node.get("temperature_C").getAsDouble() + KELVIN_OFFSET);
+        nodeFluid.setTemperature(finiteNumber(node, "temperature_C") + KELVIN_OFFSET);
       }
       network.setNodeFluid(name, nodeFluid);
       return true;
@@ -254,11 +261,11 @@ public final class WellNetworkJsonSolver {
     NetworkPipe created;
     if ("wellipr".equals(type)) {
       if (element.has("productivityIndex_kg_s_bar2")) {
-        created = network.addWellIPR(from, to, name, element.get("productivityIndex_kg_s_bar2").getAsDouble() / 1.0e10,
+        created = network.addWellIPR(from, to, name, finiteNumber(element, "productivityIndex_kg_s_bar2") / 1.0e10,
             true);
       } else {
         require(element, "productivityIndex_kg_s_bar", where);
-        created = network.addWellIPR(from, to, name, element.get("productivityIndex_kg_s_bar").getAsDouble() / 1.0e5,
+        created = network.addWellIPR(from, to, name, finiteNumber(element, "productivityIndex_kg_s_bar") / 1.0e5,
             false);
       }
     } else if ("tubing".equals(type)) {
@@ -267,11 +274,11 @@ public final class WellNetworkJsonSolver {
       TubingModel model = element.has("model")
           ? TubingModel.valueOf(element.get("model").getAsString().toUpperCase(Locale.ROOT))
           : TubingModel.SIMPLIFIED;
-      created = network.addTubing(from, to, name, element.get("length_m").getAsDouble(),
-          element.get("diameter_m").getAsDouble(), number(element, "inclination_deg", 90.0), model);
+      created = network.addTubing(from, to, name, finiteNumber(element, "length_m"),
+          finiteNumber(element, "diameter_m"), number(element, "inclination_deg", 90.0), model);
     } else if ("choke".equals(type)) {
       require(element, "kv", where);
-      created = network.addChoke(from, to, name, element.get("kv").getAsDouble(),
+      created = network.addChoke(from, to, name, finiteNumber(element, "kv"),
           number(element, "opening_percent", 100.0));
     } else if ("pipe".equals(type)) {
       require(element, "length_m", where);
@@ -279,29 +286,28 @@ public final class WellNetworkJsonSolver {
       PipeModelType model = element.has("hydraulicModel")
           ? PipeModelType.valueOf(element.get("hydraulicModel").getAsString().toUpperCase(Locale.ROOT))
           : PipeModelType.BEGGS_BRILL;
-      created = network.addPipe(from, to, name, element.get("length_m").getAsDouble(),
-          element.get("diameter_m").getAsDouble());
+      created = network.addPipe(from, to, name, finiteNumber(element, "length_m"), finiteNumber(element, "diameter_m"));
       created.setHydraulicModelType(model);
       if (element.has("segments")) {
-        created.setMultiphaseSegments(element.get("segments").getAsInt());
+        created.setMultiphaseSegments(positiveInteger(element, "segments"));
       }
       if (element.has("heatTransferCoefficient_W_m2K")) {
-        created.setOverallHeatTransferCoeff(element.get("heatTransferCoefficient_W_m2K").getAsDouble());
+        created.setOverallHeatTransferCoeff(finiteNumber(element, "heatTransferCoefficient_W_m2K"));
       }
       if (element.has("ambientTemperature_C")) {
-        created.setAmbientTemperature(element.get("ambientTemperature_C").getAsDouble() + KELVIN_OFFSET);
+        created.setAmbientTemperature(finiteNumber(element, "ambientTemperature_C") + KELVIN_OFFSET);
       }
       if (element.has("wallThickness_m")) {
-        created.setWallThickness(element.get("wallThickness_m").getAsDouble());
+        created.setWallThickness(finiteNumber(element, "wallThickness_m"));
       }
     } else {
       throw new IllegalArgumentException(where + " has type '" + type + "'; use wellIPR, tubing, choke or pipe");
     }
     if (element.has("roughness_m")) {
-      created.setRoughness(element.get("roughness_m").getAsDouble());
+      created.setRoughness(finiteNumber(element, "roughness_m"));
     }
     if (element.has("availability")) {
-      created.setAvailability(element.get("availability").getAsDouble());
+      created.setAvailability(finiteNumber(element, "availability"));
     }
   }
 
@@ -333,7 +339,7 @@ public final class WellNetworkJsonSolver {
       throw new IllegalArgumentException("The fluid has no components");
     }
     for (Map.Entry<String, JsonElement> component : components.entrySet()) {
-      system.addComponent(component.getKey(), component.getValue().getAsDouble());
+      system.addComponent(component.getKey(), finiteNumber(components, component.getKey()));
     }
     if ("CPA".equals(model)) {
       system.setMixingRule(10);
@@ -492,6 +498,41 @@ public final class WellNetworkJsonSolver {
    * @return number from the object, or the fallback
    */
   private static double number(JsonObject object, String key, double fallback) {
-    return object.has(key) && !object.get(key).isJsonNull() ? object.get(key).getAsDouble() : fallback;
+    return object.has(key) && !object.get(key).isJsonNull() ? finiteNumber(object, key) : fallback;
+  }
+
+  /**
+   * Read a finite engineering quantity before passing it to the hydraulic or thermodynamic model.
+   *
+   * @param object enclosing object
+   * @param key property name
+   * @return finite value in the declared units
+   */
+  private static double finiteNumber(JsonObject object, String key) {
+    double value = object.getAsJsonPrimitive(key).getAsDouble();
+    if (!Double.isFinite(value)) {
+      throw new IllegalArgumentException(key + " must be finite");
+    }
+    return value;
+  }
+
+  /**
+   * Read an iteration or segment count without rounding or overflowing its model representation.
+   *
+   * @param object enclosing object
+   * @param key count property
+   * @return positive integer
+   */
+  private static int positiveInteger(JsonObject object, String key) {
+    int value;
+    try {
+      value = object.getAsJsonPrimitive(key).getAsBigDecimal().intValueExact();
+    } catch (ArithmeticException | NumberFormatException ex) {
+      throw new IllegalArgumentException(key + " must be a positive 32-bit integer", ex);
+    }
+    if (value < 1) {
+      throw new IllegalArgumentException(key + " must be a positive 32-bit integer");
+    }
+    return value;
   }
 }

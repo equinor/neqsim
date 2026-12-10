@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 
@@ -177,6 +179,102 @@ class WellNetworkSolverRobustnessTest {
     assertEquals(network.getPipe("W1_ipr").getFlowRate(), network.getPipe("riser").getFlowRate(), 1.0e-6);
     assertTrue(network.getPipe("W1_ipr").getFlowRate() > open.getPipe("W1_ipr").getFlowRate(),
         "the remaining well gains rate when the other well is shut in");
+  }
+
+  /**
+   * A Beggs-Brill edge must start from the mixed junction temperature in both flow directions.
+   *
+   * @param reversed whether the second edge is defined from the sink toward the junction
+   */
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void beggsBrillEdgeAfterJunctionKeepsUpstreamTemperatureInCoupledRun(boolean reversed) {
+    LoopedPipeNetwork network = new LoopedPipeNetwork("two pipes in series");
+    SystemInterface hotFluid = oil();
+    hotFluid.setTemperature(343.15);
+    network.setFluidTemplate(hotFluid);
+    network.setSolverType(LoopedPipeNetwork.SolverType.NEWTON_RAPHSON);
+    network.setTolerance(100.0);
+    network.setMaxIterations(60);
+    network.addSourceNode("inlet", 90.0, 0.0);
+    network.getNode("inlet").setTemperature(343.15);
+    network.addJunctionNode("junction");
+    network.addFixedPressureSinkNode("outlet", 70.0);
+    LoopedPipeNetwork.NetworkPipe first = network.addPipe("inlet", "junction", "first", 2000.0, 0.2032);
+    LoopedPipeNetwork.NetworkPipe second = network.addPipe(reversed ? "outlet" : "junction",
+        reversed ? "junction" : "outlet", "second", 2000.0, 0.2032);
+    first.setHydraulicModelType(LoopedPipeNetwork.PipeModelType.BEGGS_BRILL);
+    second.setHydraulicModelType(LoopedPipeNetwork.PipeModelType.BEGGS_BRILL);
+    network.setNodeFluid("inlet", hotFluid.clone());
+    network.setCompositionalHydraulicsEnabled(true);
+    network.setThermalHydraulicsEnabled(true);
+
+    network.run();
+
+    assertTrue(network.isConverged(), "max residual " + network.getMaxResidual() + " Pa");
+    assertEquals(288.15, network.getNode("junction").getTemperature(), 1.0e-9,
+        "the junction input temperature stays at its default and must not be used as the edge inlet state");
+    double junctionTemperature = network.getNodeFluid("junction").getTemperature();
+    assertTrue(junctionTemperature > 333.15 && junctionTemperature <= 343.15 + 1.0e-6,
+        "junction temperature " + junctionTemperature + " K");
+    assertTrue(reversed ? second.getFlowRate() < 0.0 : second.getFlowRate() > 0.0);
+    assertEquals(junctionTemperature, second.getBBModel().getInletStream().getTemperature("K"), 0.001,
+        "the physical inlet to the second pipe must match the mixed junction");
+    // Without heat transfer the second pipe can only cool by expansion. It previously restarted from 15 C.
+    assertTrue(second.getOutletTemperature() > 328.15, "second pipe outlet " + second.getOutletTemperature() + " K");
+    assertTrue(second.getOutletTemperature() <= junctionTemperature + 1.0e-6);
+  }
+
+  /** A closed gas choke cannot determine trapped pressure from a Newton starting value. */
+  @Test
+  void closedScreeningChokeRejectsAnUnreferencedPocket() {
+    for (double initialPressureBar : new double[] {3.0, 7.0}) {
+      SystemInterface gas = new SystemSrkEos(288.15, 60.0);
+      gas.addComponent("methane", 1.0);
+      gas.setMixingRule("classic");
+      LoopedPipeNetwork network = new LoopedPipeNetwork("isolated gas pocket");
+      network.setFluidTemplate(gas);
+      network.setSolverType(LoopedPipeNetwork.SolverType.NEWTON_RAPHSON);
+      network.addSourceNode("source", 60.0, 0.0);
+      network.addFixedPressureSinkNode("host", 50.0, 0.0);
+      network.addJunctionNode("pocket");
+      network.getNode("pocket").setPressure(initialPressureBar * 1.0e5);
+      network.addWellIPR("source", "host", "producing well", PI_ONE_KG_PER_S_PER_BAR, false);
+      network.addChoke("source", "pocket", "isolation", 30.0, 0.0);
+
+      IllegalStateException error = assertThrows(IllegalStateException.class, network::run);
+      assertTrue(error.getMessage().contains("Undetermined pressure at node 'pocket' beside closed choke 'isolation'"));
+    }
+  }
+
+  /**
+   * A flat elevation profile must use the same configured inlet as a uniform pipe in either orientation.
+   *
+   * @param reversed whether the pipe is defined in the opposite direction to the flow
+   */
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void flatBeggsBrillProfileUsesConfiguredPhysicalInlet(boolean reversed) {
+    SystemInterface gas = new SystemSrkEos(288.15, 60.0);
+    gas.addComponent("methane", 1.0);
+    gas.setMixingRule("classic");
+    LoopedPipeNetwork network = new LoopedPipeNetwork("profiled gas pipe");
+    network.setFluidTemplate(gas);
+    network.setSolverType(LoopedPipeNetwork.SolverType.NEWTON_RAPHSON);
+    network.addSourceNode("inlet", 60.0, 0.0);
+    network.getNode("inlet").setTemperature(343.15);
+    network.addFixedPressureSinkNode("host", 59.5, 0.0);
+    LoopedPipeNetwork.NetworkPipe pipe = network.addPipe(reversed ? "host" : "inlet", reversed ? "inlet" : "host",
+        "pipe", 2000.0, 0.2);
+    pipe.setHydraulicModelType(LoopedPipeNetwork.PipeModelType.BEGGS_BRILL);
+    pipe.setElevationProfile(new double[] {0.0, 1000.0, 2000.0}, new double[] {0.0, 0.0, 0.0});
+
+    network.run();
+
+    assertTrue(network.isConverged());
+    assertEquals("BEGGS_BRILL", pipe.getHydraulicModelStatus());
+    assertTrue(reversed ? pipe.getFlowRate() < 0.0 : pipe.getFlowRate() > 0.0);
+    assertEquals(343.15, pipe.getInletFluid().getTemperature(), 1.0e-6);
   }
 
   /** Hardy Cross and sequential solvers must reject well elements and pressure boundaries. */

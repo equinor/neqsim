@@ -572,7 +572,9 @@ Three consequences for a gathering network:
   rate on a `WELL_IPR` element as a well that cannot lift against the network back pressure.
 - **A fully closed choke shuts the well in.** `setChokeOpening(0.0)` removes the choke from the Newton system in
   the same way as zero availability. The status is `CLOSED`, the well rate is zero, the bottomhole node sits at
-  reservoir pressure and the wellhead node at the shut-in wellhead pressure. The rest of the network converges.
+  reservoir pressure and the wellhead node at the shut-in wellhead pressure. If the closed choke isolates
+  a section from every fixed-pressure node, its absolute pressure is undetermined. The Newton solver raises an
+  exception naming the node and choke, and the JSON solver reports `CALCULATION_FAILED`.
 - **Hardy Cross and the sequential solver reject well networks.** They only distribute prescribed rates through
   passive pipes. With a `WELL_IPR`, `TUBING` or `CHOKE` element, or with a fixed-pressure sink, `run()` throws an
   `IllegalStateException` that names `SolverType.NEWTON_RAPHSON`. `HARDY_CROSS` is still the default solver type,
@@ -601,18 +603,19 @@ reservoirFluid.setTemperature(353.15);
 network.setNodeFluid("W1_res", reservoirFluid);   // one per source node
 ```
 
-The node mixing pass starts from the fluids assigned to the source nodes. Read solved node temperatures from
-`getNodeFluid(name).getTemperature()`; `NetworkNode.getTemperature()` keeps the input value. The coupled solve is
-much slower than the isothermal one.
-
-Known limitation: a `BEGGS_BRILL` pipe whose upstream node is a junction starts from that junction's input
-temperature (15 °C by default) and not from the mixed junction temperature. Until that is corrected, use
-`DARCY_WEISBACH` pipes downstream of junctions for a temperature profile, or set the junction temperature.
+The node mixing pass starts from the fluids assigned to the source nodes. A Beggs–Brill pipe uses the mixed
+fluid temperature at its hydraulic inlet, including when flow reverses through an edge. Read that temperature
+from `getNodeFluid(name).getTemperature()`. The node accessor `NetworkNode.getTemperature()` returns the configured
+input temperature. Uniform pipes and pipes with a route profile use this configured upstream temperature when no
+mixed state is available. The coupled solve is much slower than the isothermal one.
 
 ### JSON entry point
 
 Node names must be unique within `nodes`, and element names within `elements`. A duplicate returns
 `INVALID_DEFINITION` before solving.
+
+Numerical inputs must be finite. Use a positive `tolerance_Pa` and positive 32-bit integer values for
+`maxIterations` and pipe `segments`. Invalid values return `INVALID_DEFINITION` before the solve.
 
 `WellNetworkJsonSolver.solve(String)` builds and solves a network from one JSON definition and returns JSON. It
 uses the builder methods on this page and Newton-Raphson. An MCP client can call it through the generic capability

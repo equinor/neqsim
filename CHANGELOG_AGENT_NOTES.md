@@ -33,9 +33,12 @@
   rejects `"DNV-ST-F101"` with a pointer to `dnvStF101Input(...)`.
 - Fixed: `hashCode()`/`toString()` of a mechanical design, its cost estimate and its design standards no longer
   overflow the stack. The owner back-reference is now compared by identity.
+- Fixed: in a coupled thermal or compositional run a Beggs-Brill edge fed from a junction starts from the mixed
+  junction temperature. It restarted from the junction input temperature (15 C by default), so a flowline after a
+  template cooled by tens of kelvin too much. Six pinned mesh-convergence statuses in
+  `NetworkHydraulicModelComparisonTest` change with the corrected inlet state.
 - Not changed: a thermal run still needs `setCompositionalHydraulicsEnabled(true)` and a fluid on every source
   node to carry reservoir temperature downstream. The JSON solver sets this up when `settings.thermal` is true.
-  A `BEGGS_BRILL` pipe fed from a junction still restarts from the junction input temperature in a coupled run.
 - Skills/agents updated: `neqsim-pipeline-and-terminal-networks`, `neqsim-subsea-and-wells`. Docs:
   `docs/process/equipment/production_well_networks.md`, `docs/integration/mcp_server_guide.md`.
 
