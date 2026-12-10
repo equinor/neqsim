@@ -185,6 +185,7 @@ jobs:
             devtools/tests/continuous/test_neqsim_living_tasks.py \
             devtools/tests/test_solve_setup.py \
             devtools/tests/test_neqsim_doctor.py \
+            devtools/tests/test_neqsim_doctor_toolkit_sync.py \
             devtools/tests/unisim/test_unisim_outputs.py \
             devtools/tests/unisim/test_unisim_session.py
 
@@ -333,6 +334,7 @@ jobs:
             devtools/tests/test_process_scale_skill.py \
             devtools/tests/task_workflow/test_new_task.py \
             devtools/tests/test_neqsim_doctor.py \
+            devtools/tests/test_neqsim_doctor_toolkit_sync.py \
             devtools/tests/task_workflow/test_generate_sources_md.py
 
       - name: Verify P&ID quality evidence guards on the minimum supported Python
