@@ -308,11 +308,14 @@ public final class UnsplitTransientSolver implements Serializable {
     private final TerminationReason terminationReason;
     private final double timeIntegrationWeight;
     private final DirectionalPhaseFaceFlux[][] directionalPhaseFaceFluxes;
+    private final double[][] rejectedTrialState;
+    private final double[] rejectedTrialPressure;
 
     private Result(double[][] state, double[] pressure, int iterations, int modelEvaluations,
         double maximumScaledResidual, int maximumScaledResidualIndex, double minimumAcceptedStepLength,
         boolean activeSetStable, boolean converged, TerminationReason terminationReason, double timeIntegrationWeight,
-        DirectionalPhaseFaceFlux[][] directionalPhaseFaceFluxes) {
+        DirectionalPhaseFaceFlux[][] directionalPhaseFaceFluxes, double[][] rejectedTrialState,
+        double[] rejectedTrialPressure) {
       this.state = copyMatrixArray(state);
       this.pressure = pressure.clone();
       this.iterations = iterations;
@@ -325,6 +328,8 @@ public final class UnsplitTransientSolver implements Serializable {
       this.terminationReason = terminationReason;
       this.timeIntegrationWeight = timeIntegrationWeight;
       this.directionalPhaseFaceFluxes = copyMatrixArray(directionalPhaseFaceFluxes);
+      this.rejectedTrialState = copyMatrixArray(rejectedTrialState);
+      this.rejectedTrialPressure = rejectedTrialPressure == null ? null : rejectedTrialPressure.clone();
     }
 
     /** @return defensive copy of the conservative state */
@@ -397,6 +402,21 @@ public final class UnsplitTransientSolver implements Serializable {
      */
     public DirectionalPhaseFaceFlux[][] getDirectionalPhaseFaceFluxes() {
       return copyMatrixArray(directionalPhaseFaceFluxes);
+    }
+
+    /** @return whether the result retained a final rejected line-search trial */
+    boolean hasRejectedTrial() {
+      return rejectedTrialState != null && rejectedTrialPressure != null;
+    }
+
+    /** @return defensive final rejected conservative state, or null when line search did not fail */
+    double[][] getRejectedTrialState() {
+      return copyMatrixArray(rejectedTrialState);
+    }
+
+    /** @return defensive final rejected cell pressure in Pa, or null when line search did not fail */
+    double[] getRejectedTrialPressure() {
+      return rejectedTrialPressure == null ? null : rejectedTrialPressure.clone();
     }
   }
 
@@ -568,6 +588,9 @@ public final class UnsplitTransientSolver implements Serializable {
     TerminationReason terminationReason = activeSetStable ? TerminationReason.MAXIMUM_ITERATIONS
         : TerminationReason.ACTIVE_SET_UPDATE_LIMIT;
 
+    double[][] rejectedTrialState = null;
+    double[] rejectedTrialPressure = null;
+
     while (activeSetStable && iterations < maximumIterations && residualNorm > solveTolerance) {
       iterations++;
       double[][] jacobian;
@@ -640,6 +663,8 @@ public final class UnsplitTransientSolver implements Serializable {
       }
       if (!accepted) {
         if (restart == null) {
+          rejectedTrialState = trialState;
+          rejectedTrialPressure = trialPressure;
           if (logger.isDebugEnabled()) {
             logger.debug("Unsplit Newton line-search failure: {}{}",
                 describeLineSearchFailure(current.residual, jacobian, normalizedUpdate, lastRejectedStepLength,
@@ -680,7 +705,7 @@ public final class UnsplitTransientSolver implements Serializable {
     }
     return new Result(state, pressure, iterations, countedModel.evaluations, residualNorm,
         maximumAbsoluteIndex(current.residual), minimumAcceptedStep, activeSetStable, converged, terminationReason,
-        timeWeight, null);
+        timeWeight, null, rejectedTrialState, rejectedTrialPressure);
   }
 
   /** Solve the opt-in augmented cell/face system with frozen one-sided donor-presence rows. */
@@ -800,7 +825,7 @@ public final class UnsplitTransientSolver implements Serializable {
     }
     return new Result(state, pressure, iterations, countedModel.evaluations, residualNorm,
         maximumAbsoluteIndex(current.residual), minimumAcceptedStep, activeSetStable, converged, terminationReason,
-        timeWeight, current.solvedFaces);
+        timeWeight, current.solvedFaces, null, null);
   }
 
   /** Evaluate the free model once at the selected time level. */

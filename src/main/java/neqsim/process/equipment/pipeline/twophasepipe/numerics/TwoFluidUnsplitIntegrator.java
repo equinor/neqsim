@@ -274,6 +274,18 @@ public final class TwoFluidUnsplitIntegrator {
               // Preserve the original numerical failure if the detached diagnostic evaluation is inadmissible.
               logger.debug("Material-wave terminal closure probe unavailable: {}", diagnosticFailure.toString());
             }
+            if (candidate.hasRejectedTrial()) {
+              try {
+                logger.debug("Material-wave rejected-trial closure probe: time={}, dt={}, cell={}, {}", time, dt,
+                    worstCell,
+                    adapter.describeRejectedTrial(candidate.getRejectedTrialState(),
+                        candidate.getRejectedTrialPressure(), attempt.endTime, outletPressure, outletPressureFixed,
+                        worstCell));
+              } catch (RuntimeException diagnosticFailure) {
+                logger.debug("Material-wave rejected-trial closure probe unavailable: {}",
+                    diagnosticFailure.toString());
+              }
+            }
           }
           throw new IntervalPreparationException("Nonlinear subdivision limit or time resolution reached", time, dt,
               prepared.size(), rejected, candidate.getTerminationReason(), candidate, local);

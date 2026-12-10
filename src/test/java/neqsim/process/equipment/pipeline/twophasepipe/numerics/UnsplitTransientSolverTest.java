@@ -681,6 +681,15 @@ class UnsplitTransientSolverTest {
     assertEquals(evaluations[0], result.getModelEvaluations());
     assertStateEquals(state, result.getState(), 0.0);
     assertEquals(1.0, result.getMaximumScaledResidual(), 0.0);
+    assertTrue(result.hasRejectedTrial());
+    double[][] rejectedState = result.getRejectedTrialState();
+    double[] rejectedPressure = result.getRejectedTrialPressure();
+    assertTrue(Math.abs(rejectedState[0][3]) > 0.0);
+    assertEquals(pressure[0], rejectedPressure[0], 0.0);
+    rejectedState[0][3] = 0.0;
+    rejectedPressure[0] = 0.0;
+    assertTrue(Math.abs(result.getRejectedTrialState()[0][3]) > 0.0);
+    assertEquals(pressure[0], result.getRejectedTrialPressure()[0], 0.0);
   }
 
   /** A restart can cross a closure jump, but the result still solves the original residual. */
