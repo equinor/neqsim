@@ -6,23 +6,30 @@ on:
       - 'src/main/java/**'
       - 'src/test/java/**'
       - 'neqsim-agentic/src/**'
+      - 'neqsim-mcp-server/tests/**'
       - '.github/skills/**'
       - '.github/agents/**'
       - 'devtools/*engineering*coverage*'
       - 'devtools/tests/*engineering*coverage*'
       - 'devtools/engineering_capabilities.json'
+      - 'devtools/pyproject.toml'
+      - 'devtools/uv.lock'
       - '.github/workflows/ai-engineering-capability-coverage.yml'
   push:
-    branches: [master]
+    # Exact-head validation while the modular PR merge ref conflicts.
+    branches: [master, agents/multi-pom-extraction-architecture-setup]
     paths:
       - 'src/main/java/**'
       - 'src/test/java/**'
       - 'neqsim-agentic/src/**'
+      - 'neqsim-mcp-server/tests/**'
       - '.github/skills/**'
       - '.github/agents/**'
       - 'devtools/*engineering*coverage*'
       - 'devtools/tests/*engineering*coverage*'
       - 'devtools/engineering_capabilities.json'
+      - 'devtools/pyproject.toml'
+      - 'devtools/uv.lock'
       - '.github/workflows/ai-engineering-capability-coverage.yml'
 
 permissions:
