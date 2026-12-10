@@ -53,9 +53,9 @@ class CO2BrinePhaseEquilibriumWorkTest {
   }
 
   /**
-   * Retains the measured work reduction on the twelve benchmark feeds without a machine-dependent wall-time gate.
-   * The measured baseline and optimized counts were 1026 and 954, respectively. The ceiling leaves room for
-   * platform-level iteration differences while still detecting a return to the baseline work.
+   * Retains the measured work reduction on the twelve benchmark feeds without a machine-dependent wall-time gate. The
+   * measured baseline and optimized counts were 1026 and 954, respectively. The ceiling leaves room for platform-level
+   * iteration differences while still detecting a return to the baseline work.
    */
   @Test
   void constrainedFlashRetainsPhaseEvaluationSavings() {
