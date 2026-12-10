@@ -25,6 +25,9 @@ on:
       - "src/test/resources/neqsim/thermo/mixingrule/hv-meg-methane/**"
       - "src/test/resources/data/chemistry_benchmarks/structure_h_jin2023_digitized.*"
       - "docs/thermo/structure_h_parameter_qualification.md"
+      - "src/test/resources/data/chemistry_benchmarks/co2_kcl_solubility_mousavi_chapoy_burgass2024.md"
+      - "src/test/resources/data/chemistry_benchmarks/electrolyte_cpa_mm_mousavi_loading_kernel_matrix.md"
+      - "docs/thermo/co2_kcl_interaction_provenance.md"
       - "examples/mechanical_design_json_to_mesh.py"
       - ".github/workflows/ai-devtools-python-tests.yml"
       - ".github/workflows/core-run-build-test-and-javadoc.yml"
@@ -51,6 +54,9 @@ on:
       - "src/test/resources/neqsim/thermo/mixingrule/hv-meg-methane/**"
       - "src/test/resources/data/chemistry_benchmarks/structure_h_jin2023_digitized.*"
       - "docs/thermo/structure_h_parameter_qualification.md"
+      - "src/test/resources/data/chemistry_benchmarks/co2_kcl_solubility_mousavi_chapoy_burgass2024.md"
+      - "src/test/resources/data/chemistry_benchmarks/electrolyte_cpa_mm_mousavi_loading_kernel_matrix.md"
+      - "docs/thermo/co2_kcl_interaction_provenance.md"
       - "examples/mechanical_design_json_to_mesh.py"
       - ".github/workflows/ai-devtools-python-tests.yml"
       - ".github/workflows/core-run-build-test-and-javadoc.yml"
@@ -252,6 +258,9 @@ jobs:
       - name: Run mechanical design mesh contract tests
         run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_mechanical_design_json_to_mesh.py -v
 
+      - name: Verify Mousavi electrolyte source provenance
+        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_electrolyte_provenance_consistency.py -v
+
       - name: Verify structure-H experimental fitting qualification
         run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_fit_structure_h_dissociation.py -v
 
@@ -367,6 +376,9 @@ jobs:
 
       - name: Verify release version gate on the minimum supported Python
         run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_release_version_gate.py -v
+
+      - name: Verify Mousavi electrolyte source provenance on the minimum supported Python
+        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_electrolyte_provenance_consistency.py -v
 
       - name: Verify structure-H experimental fitting qualification on the minimum supported Python
         run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_fit_structure_h_dissociation.py -v

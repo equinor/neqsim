@@ -1919,7 +1919,7 @@ scientific tolerance changes in this increment.
 derivative-complete dielectric mixing rule can explain the single-salt CO2
 discrepancy without changing an equation or fitting a coefficient. The source is
 Mousavi, Chapoy and Burgass (2024), DOI
-[10.1016/j.fluid.2024.114158](https://doi.org/10.1016/j.fluid.2024.114158),
+[10.1002/ghg.2298](https://doi.org/10.1002/ghg.2298),
 Tables A11--A13, retained under CC BY 4.0 in
 `co2_kcl_solubility_mousavi_chapoy_burgass2024.csv`. Tables A11 and A13 (10 and
 22 wt% KCl) are the predeclared identification families; Table A12 (15 wt% KCl)
