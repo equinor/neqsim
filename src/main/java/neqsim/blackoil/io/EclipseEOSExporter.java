@@ -397,7 +397,7 @@ public final class EclipseEOSExporter {
 
     // Generate pressure points for table
     double bubblePoint = pvt.getBubblePointP();
-    List<Double> pressurePoints = generateTablePressures(bubblePoint, config);
+    List<Double> pressurePoints = generateTablePressures(bubblePoint, config, pFactor);
 
     // Write PVTO keyword (live oil table)
     if (config.includePVTO && hasFiniteOilTable(pvt, pressurePoints)) {
@@ -568,14 +568,16 @@ public final class EclipseEOSExporter {
    * PVTO writes one saturated record per pressure at or below the bubble point and attaches the undersaturated branch
    * to each of them. Without a record at the bubble point itself, the table has no entry for the oil at its own
    * solution GOR and a simulator must extrapolate the initial oil. The bubble point is therefore added to a
-   * user-supplied grid when it lies inside the grid range, replacing any numerically coinciding points.
+   * user-supplied grid when it lies inside the grid range, replacing points that coincide numerically or at the
+   * exported pressure precision.
    * </p>
    *
    * @param bubblePoint bubble point pressure of the table in bara
    * @param config export configuration with an optional user pressure grid
+   * @param pressureFactor conversion factor from bara to the export pressure unit
    * @return sorted pressure points in bara
    */
-  private static List<Double> generateTablePressures(double bubblePoint, ExportConfig config) {
+  private static List<Double> generateTablePressures(double bubblePoint, ExportConfig config, double pressureFactor) {
     List<Double> pressures = new ArrayList<>();
 
     if (config.pressureGrid != null && config.pressureGrid.length > 0) {
@@ -585,7 +587,7 @@ public final class EclipseEOSExporter {
       double pMin = java.util.Collections.min(pressures);
       double pMax = java.util.Collections.max(pressures);
       if (finitePositive(bubblePoint) && bubblePoint >= pMin && bubblePoint <= pMax) {
-        includeBubblePoint(pressures, bubblePoint);
+        includeBubblePoint(pressures, bubblePoint, pressureFactor);
       }
     } else {
       // Generate default pressure points
@@ -598,7 +600,7 @@ public final class EclipseEOSExporter {
         pressures.add(p);
       }
       // Ensure bubble point is included
-      includeBubblePoint(pressures, bubblePoint);
+      includeBubblePoint(pressures, bubblePoint, pressureFactor);
     }
 
     pressures.sort(Double::compareTo);
@@ -606,14 +608,18 @@ public final class EclipseEOSExporter {
   }
 
   /**
-   * Inserts the exact bubble point, replacing pressure points within a relative tolerance of 1e-9.
+   * Inserts the exact bubble point, replacing numerically coincident points and points with the same exported
+   * pressure (four decimal places).
    *
    * @param pressures pressure points in bara
    * @param pressure exact bubble point in bara
+   * @param pressureFactor conversion factor from bara to the export pressure unit
    */
-  private static void includeBubblePoint(List<Double> pressures, double pressure) {
+  private static void includeBubblePoint(List<Double> pressures, double pressure, double pressureFactor) {
     double tolerance = 1.0e-9 * Math.max(1.0, Math.abs(pressure));
-    pressures.removeIf(p -> Math.abs(p - pressure) <= tolerance);
+    String formattedPressure = String.format(Locale.US, "%.4f", pressure * pressureFactor);
+    pressures.removeIf(p -> Math.abs(p - pressure) <= tolerance
+        || formattedPressure.equals(String.format(Locale.US, "%.4f", p * pressureFactor)));
     pressures.add(pressure);
   }
 
