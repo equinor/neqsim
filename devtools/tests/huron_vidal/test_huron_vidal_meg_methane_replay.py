@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 FIXTURE = (
-    Path(__file__).resolve().parents[2]
+    Path(__file__).resolve().parents[3]
     / "src/test/resources/neqsim/thermo/mixingrule/hv-meg-methane"
 )
 spec = importlib.util.spec_from_file_location(

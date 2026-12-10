@@ -261,7 +261,7 @@ class NaturalGasReceiptTest(unittest.TestCase):
         """Execute the documented example and preserve input bytes with -O."""
         paths = [ROOT / n for n in (*HASHES, "provenance.json")]
         before = [p.read_bytes() for p in paths]
-        script = Path(__file__).resolve().parents[1] / "audit_huron_vidal_natural_gas.py"
+        script = Path(__file__).resolve().parents[2] / "audit_huron_vidal_natural_gas.py"
         process = subprocess.run(
             [sys.executable, "-O", str(script)],
             check=True,

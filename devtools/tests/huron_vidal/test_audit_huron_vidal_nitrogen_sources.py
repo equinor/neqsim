@@ -212,7 +212,7 @@ class NitrogenSourceTest(unittest.TestCase):
         """Execute the documented command and compare its complete output."""
         paths = list(ROOT.rglob("*"))
         before = {str(p): p.read_bytes() for p in paths if p.is_file()}
-        script = Path(__file__).resolve().parents[1] / "audit_huron_vidal_nitrogen_sources.py"
+        script = Path(__file__).resolve().parents[2] / "audit_huron_vidal_nitrogen_sources.py"
         for flags in ([], ["-O"]):
             result = subprocess.run(
                 [sys.executable] + flags + [str(script)],
