@@ -74,6 +74,8 @@ jobs:
           else
             echo "Source-identity tests not yet present on this exact branch; combined qualification remains outstanding."
           fi
+      - name: Regenerate engineering capability inventory from this checkout
+        run: python3 devtools/build_engineering_coverage.py
       - name: Build both distributions without publishing
         run: |
           ./mvnw -B -ntp -Pdirect-download -DskipTests -Djacoco.skip=true clean package
@@ -82,6 +84,10 @@ jobs:
           test "${#standalone[@]}" -eq 1
           thin="${standalone[0]%-standalone.jar}.jar"
           test -s "$thin"
+          for archive in "$thin" "${standalone[0]}"; do
+            unzip -p "$archive" neqsim/mcp/engineering-coverage.json > "$RUNNER_TEMP/packaged-coverage.json"
+            cmp src/main/resources/neqsim/mcp/engineering-coverage.json "$RUNNER_TEMP/packaged-coverage.json"
+          done
           jar tf "$thin" > "$RUNNER_TEMP/thin-entries.txt"
           jar tf "${standalone[0]}" > "$RUNNER_TEMP/standalone-entries.txt"
           grep -Fxq neqsim/thermo/system/SystemSrkEos.class "$RUNNER_TEMP/thin-entries.txt"
@@ -247,6 +253,8 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
+      - name: Regenerate engineering capability inventory from this checkout
+        run: python3 devtools/build_engineering_coverage.py
       - name: Install thin release-profile artifact locally (never deploy)
         run: |
           set -euo pipefail
@@ -258,6 +266,8 @@ jobs:
           test -s "$artifact/neqsim-0.0.0-qualification.pom"
           test -s "$artifact/neqsim-0.0.0-qualification-sources.jar"
           test -s "$artifact/neqsim-0.0.0-qualification-javadoc.jar"
+          unzip -p "$artifact/neqsim-0.0.0-qualification.jar" neqsim/mcp/engineering-coverage.json > "$RUNNER_TEMP/packaged-coverage.json"
+          cmp src/main/resources/neqsim/mcp/engineering-coverage.json "$RUNNER_TEMP/packaged-coverage.json"
           jar tf "$artifact/neqsim-0.0.0-qualification.jar" > "$RUNNER_TEMP/release-entries.txt"
           grep -Fxq neqsim/thermo/system/SystemSrkEos.class "$RUNNER_TEMP/release-entries.txt"
           if grep -Fxq org/apache/logging/log4j/LogManager.class "$RUNNER_TEMP/release-entries.txt"; then
@@ -351,6 +361,8 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
+      - name: Regenerate engineering capability inventory from this checkout
+        run: python3 devtools/build_engineering_coverage.py
       - name: Install existing shaded Java 8 release profile (never deploy)
         run: |
           set -euo pipefail
@@ -363,6 +375,8 @@ jobs:
           done
           cp "$artifact/neqsim-0.0.0-qualification-Java8.jar" "$RUNNER_TEMP/java8-release.jar"
           cp "$artifact/neqsim-0.0.0-qualification-Java8.pom" "$RUNNER_TEMP/installed-java8-release.pom"
+          unzip -p "$RUNNER_TEMP/java8-release.jar" neqsim/mcp/engineering-coverage.json > "$RUNNER_TEMP/packaged-coverage.json"
+          cmp src/main/resources/neqsim/mcp/engineering-coverage.json "$RUNNER_TEMP/packaged-coverage.json"
           jar tf "$RUNNER_TEMP/java8-release.jar" > "$RUNNER_TEMP/java8-entries.txt"
           grep -Fxq neqsim/thermo/system/SystemSrkEos.class "$RUNNER_TEMP/java8-entries.txt"
           grep -Fxq org/apache/logging/log4j/LogManager.class "$RUNNER_TEMP/java8-entries.txt"
