@@ -1708,12 +1708,11 @@ public final class UnsplitTransientSolver implements Serializable {
       int pressureIndex = cell * BLOCK_SIZE + CONSERVATIVE_VARIABLE_COUNT;
       double fullNewtonDelta = variableScale[pressureIndex] * normalizedUpdate[pressureIndex];
       message.append("cell=").append(cell).append(", timeAcceptedPressure=").append(timeAcceptedPressure[cell])
-          .append(", currentNewtonPressure=").append(currentNewtonPressure[cell])
-          .append(", accumulatedNewtonDelta=").append(currentNewtonPressure[cell] - timeAcceptedPressure[cell])
-          .append(", rejectedTrialPressure=").append(rejectedTrialPressure[cell])
-          .append(", rejectedTrialDelta=").append(rejectedTrialPressure[cell] - currentNewtonPressure[cell])
-          .append(", fullNewtonPressureDelta=").append(fullNewtonDelta).append(", appliedNewtonPressureDelta=")
-          .append(rejectedStepLength * fullNewtonDelta);
+          .append(", currentNewtonPressure=").append(currentNewtonPressure[cell]).append(", accumulatedNewtonDelta=")
+          .append(currentNewtonPressure[cell] - timeAcceptedPressure[cell]).append(", rejectedTrialPressure=")
+          .append(rejectedTrialPressure[cell]).append(", rejectedTrialDelta=")
+          .append(rejectedTrialPressure[cell] - currentNewtonPressure[cell]).append(", fullNewtonPressureDelta=")
+          .append(fullNewtonDelta).append(", appliedNewtonPressureDelta=").append(rejectedStepLength * fullNewtonDelta);
     }
     return message.append(']').toString();
   }
