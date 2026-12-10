@@ -268,6 +268,8 @@ See the [property method alignment audit](physical_properties/method_alignment_a
 | -------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------- |
 | Process Overview     | [docs/process/README.md](process/README.md)                                                             | Process simulation module                 |
 | Energy Streams & Equipment Ports | [docs/process/energy_streams.md](process/energy_streams.md)                  | Typed heat, shaft-work, and electrical connections, unit-aware duties, buses, and shafts |
+| Thermal Utility Quality and Exergy | [docs/process/thermal_utility_quality.md](process/thermal_utility_quality.md) | Temperature feasibility, Carnot factors, reversible-work quality, and utility selection |
+| Thermal Utility Header Hydraulics | [docs/process/thermal_utility_hydraulics.md](process/thermal_utility_hydraulics.md) | Circulation flow, velocity, pressure loss, pump power, and capacity screening |
 | Converter Load-Efficiency Curves | [docs/process/converter_load_efficiency_curves.md](process/converter_load_efficiency_curves.md) | Part-load performance for generators, transformers, and prime movers |
 | Energy Network Dispatch | [docs/process/energy_dispatch.md](process/energy_dispatch.md) | Priority, minimum-cost, and minimum-emissions merit-order dispatch |
 | Energy Time-Series Simulation | [docs/process/energy_time_series.md](process/energy_time_series.md) | Chronological profiles, transient execution, and integrated operational KPIs |
