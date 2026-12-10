@@ -83,6 +83,7 @@ jobs:
           devtools/tests/test_solve_setup.py
           devtools/tests/test_neqsim_doctor.py::test_module_hint_uses_selected_interpreter
           devtools/tests/test_neqsim_doctor.py::test_printed_command_runs_selected_virtualenv
+          devtools/tests/test_neqsim_doctor_toolkit_sync.py
           devtools/tests/test_build_agent_plugin.py::HookPluginOnlyTest::test_noneditable_release_is_reused_across_hosts
 
   devtools-tests:
