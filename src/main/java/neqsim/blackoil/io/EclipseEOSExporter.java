@@ -568,8 +568,8 @@ public final class EclipseEOSExporter {
    * PVTO writes one saturated record per pressure at or below the bubble point and attaches the undersaturated branch
    * to each of them. Without a record at the bubble point itself, the table has no entry for the oil at its own
    * solution GOR and a simulator must extrapolate the initial oil. The bubble point is therefore added to a
-   * user-supplied grid when it lies inside the grid range or coincides with an endpoint numerically or at the
-   * exported pressure precision. Coincident points are replaced by the exact bubble point.
+   * user-supplied grid when it lies inside the grid range or coincides with an endpoint numerically or at the exported
+   * pressure precision. Coincident points are replaced by the exact bubble point.
    * </p>
    *
    * @param bubblePoint bubble point pressure of the table in bara
@@ -610,8 +610,8 @@ public final class EclipseEOSExporter {
   }
 
   /**
-   * Inserts the exact bubble point, replacing numerically coincident points and points with the same exported
-   * pressure (four decimal places).
+   * Inserts the exact bubble point, replacing numerically coincident points and points with the same exported pressure
+   * (four decimal places).
    *
    * @param pressures pressure points in bara
    * @param pressure exact bubble point in bara
