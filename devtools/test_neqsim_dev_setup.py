@@ -133,3 +133,32 @@ def test_wrapper_changes_invalidate_dependency_classpath(tmp_path, monkeypatch, 
     assert neqsim_dev_setup._build_dependency_classpath(tmp_path) == [str(second)]
     assert neqsim_dev_setup._build_dependency_classpath(tmp_path) == [str(second)]
     assert len(calls) == 2
+
+
+@pytest.mark.parametrize("variable", ["JAVA_HOME", "MAVEN_ARGS", "MAVEN_OPTS"])
+def test_maven_environment_changes_invalidate_dependency_classpath(tmp_path, monkeypatch, variable):
+    """A different JDK or Maven profile configuration must refresh cached dependencies."""
+    (tmp_path / "pom.xml").touch()
+    first = tmp_path / "first.jar"
+    second = tmp_path / "second.jar"
+    first.touch()
+    second.touch()
+    calls = []
+
+    def fake_maven(command, **kwargs):
+        calls.append(command)
+        dependency = first if len(calls) == 1 else second
+        output = tmp_path / "target" / "neqsim-dev-classpath.txt"
+        output.write_text(str(dependency), encoding="utf-8")
+        return neqsim_dev_setup.types.SimpleNamespace(returncode=0)
+
+    monkeypatch.setenv(variable, "original")
+    monkeypatch.setattr(neqsim_dev_setup.subprocess, "run", fake_maven)
+    assert neqsim_dev_setup._build_dependency_classpath(tmp_path) == [str(first)]
+    assert neqsim_dev_setup._build_dependency_classpath(tmp_path) == [str(first)]
+    assert len(calls) == 1
+
+    monkeypatch.setenv(variable, "changed")
+    assert neqsim_dev_setup._build_dependency_classpath(tmp_path) == [str(second)]
+    assert neqsim_dev_setup._build_dependency_classpath(tmp_path) == [str(second)]
+    assert len(calls) == 2
