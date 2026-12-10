@@ -11,6 +11,8 @@ on:
   push:
     branches:
       - master
+      # Exact-head qualification while the modular PR merge ref conflicts.
+      - agents/multi-pom-extraction-architecture-setup
   pull_request:
     branches:
       - master
@@ -40,6 +42,10 @@ jobs:
               - '**/pom*.xml'
               - 'src/main/resources/**'
               - 'src/test/resources/**'
+              - 'neqsim-agentic/src/main/resources/**'
+              - 'neqsim-agentic/src/test/resources/**'
+              - 'neqsim-mcp-server/src/main/resources/**'
+              - 'neqsim-mcp-server/src/test/resources/**'
               - 'docs/**'
               - '.github/workflows/core-run-build-test-and-javadoc.yml'
               - '.github/scripts/java_source_change_filter.py'
