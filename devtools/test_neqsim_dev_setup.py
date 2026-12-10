@@ -1,5 +1,7 @@
 """Tests for the workspace JVM bootstrap."""
 
+import pytest
+
 import neqsim_dev_setup
 
 
@@ -98,3 +100,36 @@ def test_compile_refreshes_runtime_dependency_classpath(tmp_path, monkeypatch):
     assert neqsim_dev_setup._build_dependency_classpath(tmp_path) == [str(second)]
     assert neqsim_dev_setup._build_dependency_classpath(tmp_path) == [str(second)]
     assert resolved == [first, second]
+
+
+@pytest.mark.parametrize(
+    "relative_path", [".mvn/wrapper/maven-wrapper.properties", "mvnw", "mvnw.cmd"]
+)
+def test_wrapper_changes_invalidate_dependency_classpath(tmp_path, monkeypatch, relative_path):
+    """Wrapper changes must invalidate a cache even when all cached JARs still exist."""
+    (tmp_path / "pom.xml").touch()
+    wrapper = tmp_path / relative_path
+    wrapper.parent.mkdir(parents=True, exist_ok=True)
+    wrapper.write_text("original", encoding="utf-8")
+    first = tmp_path / "first.jar"
+    second = tmp_path / "second.jar"
+    first.touch()
+    second.touch()
+    calls = []
+
+    def fake_maven(command, **kwargs):
+        calls.append(command)
+        dependency = first if len(calls) == 1 else second
+        output = tmp_path / "target" / "neqsim-dev-classpath.txt"
+        output.write_text(str(dependency), encoding="utf-8")
+        return neqsim_dev_setup.types.SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(neqsim_dev_setup.subprocess, "run", fake_maven)
+    assert neqsim_dev_setup._build_dependency_classpath(tmp_path) == [str(first)]
+    assert neqsim_dev_setup._build_dependency_classpath(tmp_path) == [str(first)]
+    assert len(calls) == 1
+
+    wrapper.write_text("changed", encoding="utf-8")
+    assert neqsim_dev_setup._build_dependency_classpath(tmp_path) == [str(second)]
+    assert neqsim_dev_setup._build_dependency_classpath(tmp_path) == [str(second)]
+    assert len(calls) == 2
