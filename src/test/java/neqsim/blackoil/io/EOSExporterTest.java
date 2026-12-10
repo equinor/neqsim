@@ -150,8 +150,8 @@ class EOSExporterTest {
   }
 
   /**
-   * A nearly coincident point above the bubble point must not suppress the saturated record. Points on both sides
-   * must not create duplicate pressure rows at the exported precision.
+   * A nearly coincident point above the bubble point must not suppress the saturated record. Points on both sides must
+   * not create duplicate pressure rows at the exported precision.
    */
   @Test
   void testUserGridSnapsCoincidentPointsToBubblePoint() {
