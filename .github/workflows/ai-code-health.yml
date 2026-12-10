@@ -324,7 +324,8 @@ jobs:
               }
               for (Value fraction : new Value[] {fluidResponse.composition.get("overall").get("methane"),
                   streamResponse.composition.get("overall").get("methane")}) {
-                if (Math.abs(Double.parseDouble(fraction.value) - 1.0) > 1e-12) {
+                double number = Double.parseDouble(fraction.value);
+                if (!Double.isFinite(number) || Math.abs(number - 1.0) > 1e-12) {
                   throw new AssertionError("Invalid legacy monitor methane composition");
                 }
               }
