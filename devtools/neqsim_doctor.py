@@ -15,17 +15,20 @@ Inspired by OpenClaw's `openclaw doctor` pattern.
 
 import argparse
 import glob
+import hashlib
 import json
 import os
 import re
 import shlex
 import shutil
+import site
 import subprocess
 import sys
 import sysconfig
 import time
 import tomllib
 from datetime import datetime
+from importlib import metadata
 from importlib.metadata import entry_points
 from pathlib import Path
 
@@ -166,8 +169,8 @@ def _plugin_snapshot_manifests():
     return manifests
 
 
-def update_plugin_toolkit(plugin_root=None):
-    """Reinstall the bundled toolkit into the Python running this command."""
+def _plugin_toolkit_root(plugin_root=None):
+    """Resolve and validate one plugin toolkit, without guessing between snapshots."""
     root = plugin_root or os.environ.get("PLUGIN_ROOT")
     if not root:
         roots = {
@@ -183,7 +186,7 @@ def update_plugin_toolkit(plugin_root=None):
             )
             for candidate in sorted(roots):
                 print(f"  {candidate}")
-            return 1
+            return None
         root = roots.pop()
     root = Path(root).expanduser().resolve()
     toolkit = root / "toolkit"
@@ -194,7 +197,7 @@ def update_plugin_toolkit(plugin_root=None):
         )
     except (OSError, UnicodeError, ValueError) as error:
         print(f"Cannot read plugin toolkit at {root}: {error}")
-        return 1
+        return None
     if (
         not isinstance(manifest, dict)
         or manifest.get("name") != "neqsim"
@@ -202,9 +205,201 @@ def update_plugin_toolkit(plugin_root=None):
         or project["project"].get("name") != "neqsim-dev-setup"
     ):
         print(f"Not a NeqSim plugin with a neqsim-dev-setup toolkit: {root}")
-        return 1
+        return None
+    return root
 
-    print(f"Plugin: {root}\nTarget Python: {sys.executable}", flush=True)
+
+def _toolkit_files(toolkit, project):
+    """Return the files declared for installation by the bundled setuptools project."""
+    config = project.get("tool", {}).get("setuptools", {})
+    modules = config.get("py-modules")
+    packages = config.get("packages")
+    data = config.get("package-data", {})
+    if (
+        not isinstance(modules, list)
+        or not isinstance(packages, list)
+        or not isinstance(data, dict)
+    ):
+        raise ValueError(
+            "toolkit must declare setuptools py-modules, packages and package-data"
+        )
+    files = {}
+    for module in modules:
+        if not isinstance(module, str) or not module.isidentifier():
+            raise ValueError(f"invalid toolkit module: {module!r}")
+        path = toolkit / f"{module}.py"
+        if not path.is_file():
+            raise ValueError(f"bundled module is missing: {path}")
+        files[path.relative_to(toolkit).as_posix()] = path
+    for package in packages:
+        if not isinstance(package, str) or not all(
+            p.isidentifier() for p in package.split(".")
+        ):
+            raise ValueError(f"invalid toolkit package: {package!r}")
+        directory = toolkit.joinpath(*package.split("."))
+        if not directory.is_dir():
+            raise ValueError(f"bundled package is missing: {directory}")
+        patterns = ["*.py", *data.get("*", []), *data.get(package, [])]
+        for pattern in patterns:
+            if (
+                not isinstance(pattern, str)
+                or Path(pattern).is_absolute()
+                or ".." in Path(pattern).parts
+            ):
+                raise ValueError(f"invalid package-data pattern: {pattern!r}")
+            for path in directory.glob(pattern):
+                if (
+                    path.is_file()
+                    and "__pycache__" not in path.parts
+                    and path.suffix != ".pyc"
+                ):
+                    files[path.relative_to(toolkit).as_posix()] = path
+    if not files:
+        raise ValueError("toolkit declares no installable files")
+    return files
+
+
+def _fingerprint(files):
+    digest = hashlib.sha256()
+    for name, path in sorted(files.items()):
+        digest.update(name.encode("utf-8") + b"\0")
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def _toolkit_comparison(root):
+    """Compare declared bundle files with installed distribution RECORD files."""
+    toolkit = root / "toolkit"
+    project = tomllib.loads((toolkit / "pyproject.toml").read_text(encoding="utf-8"))
+    source_version = project["project"]["version"]
+    source = _toolkit_files(toolkit, project)
+    source_hash = _fingerprint(source)
+    locations = {sysconfig.get_path("purelib"), sysconfig.get_path("platlib")}
+    user_site = site.getusersitepackages()
+    if site.ENABLE_USER_SITE and user_site in sys.path:
+        locations.add(user_site)
+    distributions = list(
+        metadata.distributions(name="neqsim-dev-setup", path=locations)
+    )
+    if not distributions:
+        return source_version, source_hash, None, None, False
+    if len(distributions) != 1:
+        raise ValueError("multiple toolkit distributions found for this interpreter")
+    dist = distributions[0]
+    direct_url = dist.read_text("direct_url.json")
+    if direct_url and json.loads(direct_url).get("dir_info", {}).get("editable"):
+        raise ValueError("editable toolkit installs cannot be compared")
+    if dist.files is None:
+        raise ValueError(
+            "installed toolkit has no RECORD file; cannot verify its contents"
+        )
+    installed = {}
+    for record in dist.files:
+        parts = record.parts
+        if (
+            ".." in parts
+            or "__pycache__" in parts
+            or any(part.endswith((".dist-info", ".data")) for part in parts)
+            or record.suffix == ".pyc"
+        ):
+            continue
+        installed[record.as_posix()] = Path(dist.locate_file(record))
+    if not installed:
+        raise ValueError(
+            "installed toolkit RECORD has no installed files; "
+            "editable installs cannot be compared"
+        )
+    if any(not path.is_file() for path in installed.values()):
+        return source_version, source_hash, dist.version, None, False
+    installed_hash = _fingerprint(installed)
+    dependencies = list(project["project"].get("dependencies", []))
+    for extra, requirements in (
+        project["project"].get("optional-dependencies", {}).items()
+    ):
+        extra = re.sub(r"[-_.]+", "-", extra).lower()
+        for requirement in requirements:
+            separator = " and " if ";" in requirement else "; "
+            dependencies.append(f'{requirement}{separator}extra == "{extra}"')
+    requires = dist.requires or []
+    normalize = lambda value: re.sub(r"\s+", "", value).lower().replace("'", '"')
+    metadata_matches = {normalize(value) for value in dependencies} == {
+        normalize(value) for value in requires
+    } and project["project"].get("requires-python") == dist.metadata.get(
+        "Requires-Python"
+    )
+    metadata_matches = metadata_matches and project["project"].get("scripts", {}) == {
+        entry.name: entry.value
+        for entry in dist.entry_points
+        if entry.group == "console_scripts"
+    }
+    return (
+        source_version,
+        source_hash,
+        dist.version,
+        installed_hash,
+        (
+            source_version == dist.version
+            and source_hash == installed_hash
+            and metadata_matches
+        ),
+    )
+
+
+def _report_toolkit_sync(root):
+    try:
+        plugin = json.loads((root / "plugin.json").read_text(encoding="utf-8"))
+        source_version, source_hash, version, installed_hash, synced = (
+            _toolkit_comparison(root)
+        )
+    except (OSError, UnicodeError, ValueError, KeyError, TypeError) as error:
+        print(f"Toolkit comparison unavailable: {error}")
+        return None
+    print(
+        f"Plugin: {root} (version {plugin.get('version') or 'unavailable'})\n"
+        f"Target Python: {sys.executable}"
+    )
+    print(f"Bundled toolkit: {source_version}, SHA-256 {source_hash}")
+    print(
+        f"Installed toolkit: {version or '(not installed)'}, "
+        f"SHA-256 {installed_hash or '(unavailable)'}"
+    )
+    print(f"Toolkit status: {'in sync' if synced else 'out of sync'}")
+    return synced
+
+
+def _check_toolkit_dependencies():
+    command = [sys.executable, "-m", "pip", "check"]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f"Could not check dependencies: {error}. Run {shlex.join(command)}.")
+        return 1
+    if result.returncode:
+        print(
+            "Dependency check failed (possibly including other packages):\n"
+            f"{result.stdout}{result.stderr}\n"
+            f"Review and repair the reported requirements for {sys.executable}; "
+            f"retry {shlex.join(command)}."
+        )
+        return 1
+    print("Dependency check passed.")
+    return 0
+
+
+def update_plugin_toolkit(plugin_root=None):
+    """Reinstall the bundled toolkit into the Python running this command."""
+    root = _plugin_toolkit_root(plugin_root)
+    if root is None:
+        return 1
+    synced = _report_toolkit_sync(root)
+    if synced is None:
+        return 1
+    if synced:
+        print("Toolkit already synchronized.")
+        return _check_toolkit_dependencies()
+
+    toolkit = root / "toolkit"
+    sys.stdout.flush()
     try:
         result = subprocess.run(
             [
@@ -227,11 +422,14 @@ def update_plugin_toolkit(plugin_root=None):
             "resolve the pip error above and retry."
         )
         return 1
-    print(
-        "Toolkit refreshed. Dependencies were not changed; "
-        "run pip check using the target Python shown above."
-    )
-    return 0
+    if _report_toolkit_sync(root) is not True:
+        print(
+            "Toolkit installation could not be verified; "
+            "inspect the target Python and retry."
+        )
+        return 1
+    print("Toolkit refreshed. Dependencies were not changed.")
+    return _check_toolkit_dependencies()
 
 
 def _marketplace_plugin_versions():
@@ -342,7 +540,7 @@ def check_plugin_snapshots():
         )
 
 
-def _print_verbose_diagnostics():
+def _print_verbose_diagnostics(plugin_root=None):
     """Print allowlisted setup settings and runtime context without dumping env."""
     print("\n--- Diagnostic details (--verbose) ---")
     print(f"Python executable: {sys.executable!r}")
@@ -352,6 +550,19 @@ def _print_verbose_diagnostics():
     print(f"Working directory: {os.getcwd()!r}")
     print(f"'neqsim' on PATH: {shutil.which('neqsim')!r}")
     print(f"'java' on PATH: {shutil.which('java')!r}")
+    root = _plugin_toolkit_root(plugin_root)
+    if root is None:
+        _warn("Plugin toolkit synchronization", "No unambiguous plugin selected.")
+    else:
+        synced = _report_toolkit_sync(root)
+        if synced is None:
+            _warn("Plugin toolkit synchronization", "Comparison unavailable.")
+        elif not synced:
+            _warn(
+                "Plugin toolkit synchronization",
+                "Installed toolkit differs from the selected bundle.",
+                fix_hint="Run `neqsim doctor --update --plugin-root PATH`.",
+            )
 
     if SCRIPT_DIR not in sys.path:
         sys.path.insert(0, SCRIPT_DIR)
@@ -1793,8 +2004,8 @@ def main(argv=None):
         "--mcp-config", metavar="FILE", help="Active host configuration to inspect"
     )
     args = parser.parse_args(argv)
-    if args.plugin_root and not args.update:
-        parser.error("--plugin-root requires --update")
+    if args.plugin_root and not (args.update or args.verbose):
+        parser.error("--plugin-root requires --update or --verbose")
     if args.update:
         return update_plugin_toolkit(args.plugin_root)
     _results.clear()
@@ -1812,7 +2023,7 @@ def main(argv=None):
     print("=" * 60)
 
     if "--verbose" in argv:
-        _print_verbose_diagnostics()
+        _print_verbose_diagnostics(args.plugin_root)
 
     java_major = check_java()
     check_uv()

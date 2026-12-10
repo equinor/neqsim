@@ -4,6 +4,7 @@ import os
 import subprocess
 import venv
 from pathlib import Path
+from types import SimpleNamespace
 
 import neqsim_doctor as doctor
 import pytest
@@ -19,7 +20,8 @@ def _plugin(path):
     (toolkit / "pyproject.toml").write_text(
         '[build-system]\nrequires = []\nbuild-backend = "backend"\n'
         'backend-path = ["."]\n'
-        '[project]\nname = "neqsim-dev-setup"\nversion = "1.0.0"\n',
+        '[project]\nname = "neqsim-dev-setup"\nversion = "1.0.0"\n'
+        '[tool.setuptools]\npy-modules = ["neqsim_cli"]\npackages = []\n',
         encoding="utf-8",
     )
     (toolkit / "backend.py").write_text(
@@ -58,25 +60,38 @@ def test_refresh_reinstalls_same_version_in_selected_interpreter(tmp_path):
         "PYTHONPATH": "",
     }
 
-    def run(*args):
+    def run(*args, check=True):
         return subprocess.run(
             [str(python), *map(str, args)],
             cwd=tmp_path,
             env=env,
             capture_output=True,
             text=True,
-            check=True,
+            check=check,
             timeout=120,
         )
 
     run("-m", "pip", "install", "--no-deps", toolkit)
     assert run("-m", "neqsim_cli").stdout.strip() == "old toolkit"
-    cli.write_text("print('new toolkit')\n", encoding="utf-8")
-
     runner = (
         "import sys; sys.path.insert(0, sys.argv[1]); "
         "import neqsim_doctor; sys.exit(neqsim_doctor.main(sys.argv[2:]))"
     )
+    matching = run(
+        "-c", runner, Path(doctor.__file__).parent, "--update", "--plugin-root", plugin
+    )
+    assert "already synchronized" in matching.stdout
+    cli.write_text("print('new toolkit')\n", encoding="utf-8")
+
+    diagnostic = run(
+        "-c",
+        "import sys; sys.path.insert(0, sys.argv[1]); "
+        "import neqsim_doctor; from pathlib import Path; "
+        "neqsim_doctor._report_toolkit_sync(Path(sys.argv[2]))",
+        Path(doctor.__file__).parent,
+        plugin,
+    )
+    assert "out of sync" in diagnostic.stdout
     result = run(
         "-c", runner, Path(doctor.__file__).parent, "--update", "--plugin-root", plugin
     )
@@ -84,6 +99,10 @@ def test_refresh_reinstalls_same_version_in_selected_interpreter(tmp_path):
     assert f"Target Python: {python}" in result.stdout
     assert f"Plugin: {plugin}" in result.stdout
     assert run("-m", "neqsim_cli").stdout.strip() == "new toolkit"
+    matching = run(
+        "-c", runner, Path(doctor.__file__).parent, "--update", "--plugin-root", plugin
+    )
+    assert "already synchronized" in matching.stdout
 
 
 def test_multiple_snapshots_require_an_explicit_root(monkeypatch, tmp_path, capsys):
@@ -123,6 +142,9 @@ def test_selects_active_or_unique_plugin(monkeypatch, tmp_path, selection):
         commands.append(command)
         return subprocess.CompletedProcess(command, 0)
 
+    comparisons = iter((False, True))
+    monkeypatch.setattr(doctor, "_report_toolkit_sync", lambda root: next(comparisons))
+    monkeypatch.setattr(doctor, "_check_toolkit_dependencies", lambda: 0)
     monkeypatch.setattr(doctor.subprocess, "run", install)
     assert doctor.main(["--update"]) == 0
     assert commands[0][-1] == str(plugin / "toolkit")
@@ -130,6 +152,7 @@ def test_selects_active_or_unique_plugin(monkeypatch, tmp_path, selection):
 
 def test_install_failure_is_not_reported_as_success(monkeypatch, tmp_path, capsys):
     plugin = _plugin(tmp_path / "plugin")
+    monkeypatch.setattr(doctor, "_report_toolkit_sync", lambda root: False)
     monkeypatch.setattr(
         doctor.subprocess,
         "run",
@@ -149,3 +172,96 @@ def test_invalid_plugin_does_not_run_pip(monkeypatch, tmp_path, capsys):
 
     assert doctor.main(["--update", "--plugin-root", str(plugin)]) == 1
     assert "Not a NeqSim plugin" in capsys.readouterr().out
+
+
+def test_dependency_failure_is_reported_without_reinstall(
+    monkeypatch, tmp_path, capsys
+):
+    plugin = _plugin(tmp_path / "plugin")
+    monkeypatch.setattr(doctor, "_report_toolkit_sync", lambda root: True)
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 1, "missing dependency\n", "")
+
+    monkeypatch.setattr(doctor.subprocess, "run", run)
+    assert doctor.main(["--update", "--plugin-root", str(plugin)]) == 1
+    assert calls == [[doctor.sys.executable, "-m", "pip", "check"]]
+    assert "missing dependency" in capsys.readouterr().out
+
+
+def test_verbose_reports_selected_plugin_and_sync(monkeypatch, tmp_path, capsys):
+    plugin = _plugin(tmp_path / "plugin")
+    monkeypatch.setattr(doctor, "TOOLKIT_MODE", True)
+    monkeypatch.setattr(
+        doctor, "_toolkit_comparison", lambda root: ("1", "abc", "1", "def", False)
+    )
+    monkeypatch.setattr(doctor, "check_plugin_snapshots", lambda: None)
+    monkeypatch.setitem(
+        doctor.sys.modules,
+        "new_task",
+        SimpleNamespace(task_defaults_path=lambda: "", read_task_defaults=lambda: {}),
+    )
+    monkeypatch.setitem(
+        doctor.sys.modules,
+        "configure_folders",
+        SimpleNamespace(folder_status=lambda: {"current": {}, "search_roots": []}),
+    )
+    for name in (
+        "check_java",
+        "check_uv",
+        "check_packaged_jar",
+        "check_mcp_launcher",
+        "check_cli_on_path",
+        "check_task_root",
+        "check_report_template",
+        "check_document_root",
+    ):
+        monkeypatch.setattr(doctor, name, lambda *args: None)
+
+    assert doctor.main(["--verbose", "--plugin-root", str(plugin)]) == 0
+    output = capsys.readouterr().out
+    assert f"Plugin: {plugin}" in output
+    assert "Bundled toolkit: 1, SHA-256 abc" in output
+    assert "Installed toolkit: 1, SHA-256 def" in output
+    assert "Toolkit status: out of sync" in output
+
+
+def test_comparison_detects_package_data_and_requirement_changes(monkeypatch, tmp_path):
+    plugin = _plugin(tmp_path / "plugin")
+    toolkit = plugin / "toolkit"
+    (toolkit / "neqsim_cli.py").write_text("cli\n", encoding="utf-8")
+    package = toolkit / "example"
+    package.mkdir()
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    (package / "data.yaml").write_text("old\n", encoding="utf-8")
+    (toolkit / "pyproject.toml").write_text(
+        '[project]\nname = "neqsim-dev-setup"\nversion = "1.0.0"\n'
+        'dependencies = ["example>=1"]\n'
+        '[tool.setuptools]\npy-modules = ["neqsim_cli"]\npackages = ["example"]\n'
+        '[tool.setuptools.package-data]\nexample = ["*.yaml"]\n',
+        encoding="utf-8",
+    )
+    installed = tmp_path / "installed"
+    installed.mkdir()
+    (installed / "example").mkdir()
+    files = ["neqsim_cli.py", "example/__init__.py", "example/data.yaml"]
+    for name in files:
+        (installed / name).write_bytes((toolkit / name).read_bytes())
+    dist = SimpleNamespace(
+        version="1.0.0",
+        files=[Path(name) for name in files],
+        requires=["example>=1"],
+        entry_points=[],
+        metadata={},
+        locate_file=lambda name: installed / name,
+        read_text=lambda name: None,
+    )
+    monkeypatch.setattr(doctor.metadata, "distributions", lambda **kwargs: [dist])
+    assert doctor._toolkit_comparison(plugin)[-1] is True
+    (package / "data.yaml").write_text("new\n", encoding="utf-8")
+    assert doctor._toolkit_comparison(plugin)[-1] is False
+    (package / "data.yaml").write_text("old\n", encoding="utf-8")
+    dist.requires = ["example>=2"]
+    assert doctor._toolkit_comparison(plugin)[-1] is False
