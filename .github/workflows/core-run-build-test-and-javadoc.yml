@@ -433,7 +433,13 @@ jobs:
     name: Assert tests with Java 8 on Ubuntu
     runs-on: ubuntu-latest
     needs: [changes, test_javadoc]
-    if: needs.changes.outputs.run_tests == 'true'
+    if: >-
+      ${{
+        !cancelled() &&
+        needs.changes.result == 'success' &&
+        needs.changes.outputs.run_tests == 'true' &&
+        (needs.test_javadoc.result == 'success' || needs.test_javadoc.result == 'skipped')
+      }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -463,7 +469,13 @@ jobs:
     name: Assert tests with Java 8 on Windows
     runs-on: windows-latest
     needs: [changes, test_javadoc]
-    if: needs.changes.outputs.run_tests == 'true'
+    if: >-
+      ${{
+        !cancelled() &&
+        needs.changes.result == 'success' &&
+        needs.changes.outputs.run_tests == 'true' &&
+        (needs.test_javadoc.result == 'success' || needs.test_javadoc.result == 'skipped')
+      }}
     steps:
       - uses: actions/checkout@v7
         with:
