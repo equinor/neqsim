@@ -398,7 +398,8 @@ initializes both phases at the start of the split. The bracketed phase-fraction 
 its midpoint rounds to an endpoint. Both stability tests and the conserved-inventory Gibbs comparison
 remain active. The twelve-feed benchmark in
 [`CO2BrineFlashBenchmark.java`](../../devtools/benchmarks/CO2BrineFlashBenchmark.java) reports
-warmed wall and current-thread CPU time for this solver. Inputs span 323.15–423.15 K and 50–200 bara.
+warmed wall and current-thread CPU time for this solver. Run it with `--count` to report the number
+of level-1 phase evaluations for each feed. Inputs span 323.15–423.15 K and 50–200 bara.
 
 Measured 21 Nov 2026 (gas + C6–C10 oil + water + 30 wt% MEG, no ions, 100 bara, one TP flash):
 
