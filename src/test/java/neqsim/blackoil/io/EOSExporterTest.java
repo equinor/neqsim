@@ -188,6 +188,26 @@ class EOSExporterTest {
     }
   }
 
+  /**
+   * A grid endpoint indistinguishable from the bubble point at the export precision must retain the saturated row.
+   */
+  @Test
+  void testUserGridSnapsCoincidentEndpointsToBubblePoint() {
+    for (EclipseEOSExporter.Units units : EclipseEOSExporter.Units.values()) {
+      double delta = units == EclipseEOSExporter.Units.METRIC ? 1.0e-5 : 1.0e-6;
+      double[][] exactGrids = {{150.0, 200.0}, {100.0, 150.0}};
+      double[][] approximateGrids = {{150.0 + delta, 200.0}, {100.0, 150.0 - delta}};
+      for (int i = 0; i < exactGrids.length; i++) {
+        EclipseEOSExporter.ExportConfig exact = new EclipseEOSExporter.ExportConfig().setUnits(units)
+            .setIncludeHeader(false).setPressureGrid(exactGrids[i]);
+        EclipseEOSExporter.ExportConfig approximate = new EclipseEOSExporter.ExportConfig().setUnits(units)
+            .setIncludeHeader(false).setPressureGrid(approximateGrids[i]);
+        assertEquals(EclipseEOSExporter.toString(testPVTTable, 800.0, 1.2, 1000.0, exact),
+            EclipseEOSExporter.toString(testPVTTable, 800.0, 1.2, 1000.0, approximate));
+      }
+    }
+  }
+
   @Test
   void testEclipseExportFromPVTTable() {
     double rhoOilSc = 800.0;
