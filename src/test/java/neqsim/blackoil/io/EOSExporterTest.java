@@ -168,6 +168,26 @@ class EOSExporterTest {
     }
   }
 
+  /**
+   * In both export unit systems, inserting the bubble point must not create duplicate printed pressure rows.
+   */
+  @Test
+  void testUserGridSnapsPointsAtExportPrecision() {
+    for (EclipseEOSExporter.Units units : EclipseEOSExporter.Units.values()) {
+      double delta = units == EclipseEOSExporter.Units.METRIC ? 1.0e-5 : 1.0e-6;
+      EclipseEOSExporter.ExportConfig exact = new EclipseEOSExporter.ExportConfig().setUnits(units)
+          .setIncludeHeader(false).setPressureGrid(new double[] {50.0, 100.0, 150.0, 200.0});
+      String expected = EclipseEOSExporter.toString(testPVTTable, 800.0, 1.2, 1000.0, exact);
+      double[][] grids = {{50.0, 100.0, 150.0 + delta, 200.0}, {50.0, 100.0, 150.0 - delta, 200.0},
+          {50.0, 100.0, 150.0 - delta, 150.0 + delta, 200.0}};
+      for (double[] grid : grids) {
+        EclipseEOSExporter.ExportConfig config = new EclipseEOSExporter.ExportConfig().setUnits(units)
+            .setIncludeHeader(false).setPressureGrid(grid);
+        assertEquals(expected, EclipseEOSExporter.toString(testPVTTable, 800.0, 1.2, 1000.0, config));
+      }
+    }
+  }
+
   @Test
   void testEclipseExportFromPVTTable() {
     double rhoOilSc = 800.0;
