@@ -268,6 +268,11 @@ See the [property method alignment audit](physical_properties/method_alignment_a
 | -------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------- |
 | Process Overview     | [docs/process/README.md](process/README.md)                                                             | Process simulation module                 |
 | Energy Streams & Equipment Ports | [docs/process/energy_streams.md](process/energy_streams.md)                  | Typed heat, shaft-work, and electrical connections, unit-aware duties, buses, and shafts |
+| Converter Load-Efficiency Curves | [docs/process/converter_load_efficiency_curves.md](process/converter_load_efficiency_curves.md) | Part-load performance for generators, transformers, and prime movers |
+| Energy Network Dispatch | [docs/process/energy_dispatch.md](process/energy_dispatch.md) | Priority, minimum-cost, and minimum-emissions merit-order dispatch |
+| Energy Time-Series Simulation | [docs/process/energy_time_series.md](process/energy_time_series.md) | Chronological profiles, transient execution, and integrated operational KPIs |
+| Energy Unit Commitment | [docs/process/energy_unit_commitment.md](process/energy_unit_commitment.md) | Startup, minimum load, ramps, minimum up/down time, cost, and emissions |
+| Offshore Energy Reference Case | [docs/process/offshore_energy_reference_case.md](process/offshore_energy_reference_case.md) | Fixed-KPI 24-hour offshore wind and gas-turbine benchmark |
 | NeqSim Studio (Python) | [docs/process/neqsim-studio.md](process/neqsim-studio.md)                                        | Newcomer-friendly Python process builder (natural language, templates, wizard, edit-by-chat, gallery) |
 | Process Guide        | [docs/wiki/process_simulation.md](wiki/process_simulation.md)                                     | Process simulation guide                  |
 | Advanced Process     | [docs/wiki/advanced_process_simulation.md](wiki/advanced_process_simulation.md)                   | Advanced techniques                       |
