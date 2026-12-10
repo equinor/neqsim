@@ -50,6 +50,8 @@ This documentation is organized into the following sections:
 | [neqsim-studio.md](neqsim-studio) | **NeqSim Studio (Python)** — newcomer-friendly process builder: natural language, templates, guided wizard, edit-by-chat, recipe gallery |
 | [processmodel/](processmodel/) | ProcessSystem and flowsheet management |
 | [energy_streams.md](energy_streams) | **Energy streams** — typed heat, shaft-work, and electrical ports, unit-aware duties, graph ordering, and energy-driven equipment |
+| [thermal_utility_quality.md](thermal_utility_quality) | **Thermal utility quality and exergy** — temperature feasibility, Carnot factors, reversible-work quality, and utility selection |
+| [thermal_utility_hydraulics.md](thermal_utility_hydraulics) | **Thermal utility header hydraulics** — circulation flow, velocity, pressure loss, pump power, and capacity screening |
 | [converter_load_efficiency_curves.md](converter_load_efficiency_curves) | **Converter load-efficiency curves** — part-load performance for generators, transformers, and prime movers |
 | [energy_dispatch.md](energy_dispatch) | **Energy network dispatch** — deterministic priority, minimum-cost, and minimum-emissions merit order |
 | [energy_time_series.md](energy_time_series) | **Energy time-series simulation** — chronological profiles, transient execution, and integrated operational KPIs |
