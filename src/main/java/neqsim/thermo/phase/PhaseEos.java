@@ -401,7 +401,7 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
    * @param c0 constant term
    * @return array containing real roots (non-real roots returned as NaN)
    */
-  private double[] solveCubic(double c2, double c1, double c0) {
+  static double[] solveCubic(double c2, double c1, double c0) {
     // Convert to the depressed cubic t^3 + pt + q = 0.
     double p = (3.0 * c1 - c2 * c2) / 3.0;
     double q = (2.0 * c2 * c2 * c2 - 9.0 * c2 * c1 + 27.0 * c0) / 27.0;
