@@ -12,6 +12,8 @@ on:
       - 'neqsim-distribution/pom.xml'
       - 'neqsim-distribution/pomJava8.xml'
       - 'neqsim-mcp-server/pom.xml'
+      - 'devtools/build_engineering_coverage.py'
+      - 'devtools/engineering_capabilities.json'
       - 'devtools/neqsim_dev_setup.py'
       - 'devtools/test_neqsim_dev_setup.py'
       - 'devtools/tests/test_neqsim_dev_setup.py'
