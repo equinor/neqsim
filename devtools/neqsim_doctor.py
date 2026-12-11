@@ -247,7 +247,10 @@ def _toolkit_files(toolkit, project):
                 or ".." in Path(pattern).parts
             ):
                 raise ValueError(f"invalid package-data pattern: {pattern!r}")
-            for path in directory.glob(pattern):
+            # Match setuptools' recursive glob semantics, including hidden files
+            # only when the pattern explicitly requests them.
+            for match in glob.glob(pattern, root_dir=directory, recursive=True):
+                path = directory / match
                 if (
                     path.is_file()
                     and "__pycache__" not in path.parts
