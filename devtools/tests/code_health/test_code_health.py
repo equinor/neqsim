@@ -410,10 +410,24 @@ class CodeHealthTests(unittest.TestCase):
     @patch.dict("os.environ", {"GITHUB_ACTIONS": "false"})
     def test_local_supported_versions_and_invalid_runtime(self):
         baseline = self.runtime_baseline()
-        for version in ("17.0.20", "21.0.1", "25-ea"):
-            with self.subTest(version=version):
-                report = self.spotbugs_runtime_fixture(version, version + "+8")
+        versions = [(str(feature), str(feature) + "+8") for feature in range(17, 28)]
+        versions += [
+            ("17.0.20", "17.0.20+8"),
+            ("21.0.1", "21.0.1+12-LTS"),
+            ("25-ea", "25-ea+8"),
+            ("27-ea", "27-ea+12"),
+            ("99", "99+1"),
+        ]
+        for version, vm_version in versions:
+            with self.subTest(version=version, vm_version=vm_version):
+                report = self.spotbugs_runtime_fixture(version, vm_version)
                 self.assertEqual(0, self.run_spotbugs_gate(report, baseline))
+                result = json.loads((self.root / "result.json").read_text())
+                self.assertEqual("preliminary", result["status"])
+                self.assertEqual(
+                    {"java_version": version, "vm_version": vm_version},
+                    result["analysis_runtime"],
+                )
         for version in ("1.8.0_452", "16.0.2", "unknown"):
             with self.subTest(version=version):
                 report = self.spotbugs_runtime_fixture(version, version)
