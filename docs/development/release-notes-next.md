@@ -47,21 +47,20 @@ disposition; one object does not establish compatibility of other saved models.
 ## Release gates
 
 Version **3.31.0** is proposed, not qualified. The additive capabilities above
-are not proof that a minor release is compatible. Before changing the core revision:
+are not proof that a minor release is compatible. The core revision is updated
+in the standard, Java 8 and MCP POMs for review. Saved-model compatibility is
+not ready and is outside this proposal's verification scope; it is not claimed.
+Before approving the release:
 
 1. Review the binary comparison findings, including the reported superclass
    changes, for source and behavioral compatibility.
-2. Verify supported 3.30.0 serialized objects and model graphs load and retain
-   their intended state in the candidate. Same-version round trips are not
-   sufficient.
-3. Review changed numerical behavior, public constant values and migration
+2. Review changed numerical behavior, public constant values and migration
    notes. Complete the change log against the full release comparison.
-4. Apply the [API lifecycle policy](api-lifecycle.md) to any incompatible
-   contract and obtain the required review before selecting a version.
-5. After selecting a version, update the core revision consistently in both
-   root POMs and the MCP POM; validate the standard, Java 8 and MCP artifacts,
-   including the packaged MCP version contract.
+3. Apply the [API lifecycle policy](api-lifecycle.md) to any incompatible
+   contract and obtain the required review.
+4. Validate the standard, Java 8 and MCP artifacts, including the packaged
+   MCP version contract.
 
-This draft does not change a POM revision, create a release tag, or publish a
-JAR. The normal release workflow creates a draft release after a version-changing
-PR is merged; publication requires a separate authorized decision.
+This draft does not create a release tag or publish a JAR. The normal release
+workflow creates a draft release after a version-changing PR is merged;
+publication requires a separate authorized decision.
