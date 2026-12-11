@@ -77,6 +77,14 @@ class CubicAnalyticalRootPressureTest {
   }
 
   /**
+   * Checks that zero is returned exactly when {@code z*(z^2 - 30*z + 299) = 0} has no other real roots.
+   */
+  @Test
+  void preservesExactZeroAsOnlyRealRoot() {
+    assertPublishedRoots(-30.0, 299.0, 0.0, 0.0, Double.NaN, Double.NaN);
+  }
+
+  /**
    * Checks the zero root of {@code z^3 - 3*z^2 + 2*z = 0} from Kahan (1986), section 9, p. 16.
    */
   @Test

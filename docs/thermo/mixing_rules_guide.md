@@ -1130,12 +1130,25 @@ Remaining stability, process and strict-gradient compatibility is tracked in
 The cubic fallback computes a first root using Cardano's real cube-root formula
 or, in the three-distinct-real-root case, Viète's trigonometric formula for the
 largest root ([Nickalls, 1993, sections 2.1, 2.2 and 2.4](https://www.nickalls.org/dick/papers/maths/cubic1993.pdf)).
-A clearly positive Cardano radicand identifies one real root. The solver uses
-the near-zero approximation $-c_0/c_1$ when the higher-order terms are negligible
-([Kahan, 1986, sections 8 and 9](https://people.eecs.berkeley.edu/~wkahan/Math128/Cubic.pdf#page=16));
-otherwise it checks the Cardano estimate against the original polynomial and
-accepts only Newton steps that reduce the residual. The other two entries in
-the root array are `NaN`.
+A clearly positive Cardano radicand indicates one real root. If the constant
+term is zero, the solver can return zero exactly. Otherwise it plugs the Cardano
+estimate $z$ into the original cubic $F(z)$ using nested multiplication
+(Horner's rule). It compares the size of the residual $|F(z)|$ with the sizes of
+the individual terms before they cancel:
+
+$$S(z) = |z|^3 + |c_2| |z|^2 + |c_1| |z| + |c_0|.$$
+
+This sum sets the scale for roundoff in [Higham's analysis of Horner's rule, section 5.1, equation (5.3)](https://epubs.siam.org/doi/10.1137/1.9780898718027).
+The ratio $|F(z)|/S(z)$ measures the smallest relative change allowed in the
+coefficients that would make $z$ an exact root
+([Tisseur and Van Barel, equation (2.4)](https://arxiv.org/html/2001.05281v1#S2.E4)).
+NeqSim returns the Cardano estimate directly when the finite scale gives
+$|F(z)| \le 8\,\mathrm{ulp}(1.0)\, S(z)$. This avoids refinement when the
+estimate already satisfies the equation to within the roundoff allowance.
+Otherwise the solver uses $-c_0/c_1$ if the higher-order terms are negligible
+([Kahan, sections 8 and 9](https://people.eecs.berkeley.edu/~wkahan/Math128/Cubic.pdf#page=16)),
+or accepts [Newton steps](https://people.eecs.berkeley.edu/~wkahan/Math128/Cubic.pdf#page=4)
+that reduce the residual. The other two entries in the root array are `NaN`.
 
 When the radicand is negative or close to zero within rounding error, the solver
 checks for additional real roots using backward deflation and a
