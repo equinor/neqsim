@@ -86,6 +86,14 @@ public class HydrateFormationTemperatureFlash extends ConstantDutyTemperatureFla
   }
 
   /**
+   * Initializes diagnostic defaults when an older pressure flash has no temperature-flash class data.
+   */
+  private void readObjectNoData() {
+    minimumCo2TrialDistance = Double.NaN;
+    lastResidual = Double.NaN;
+  }
+
+  /**
    * stop.
    */
   public void stop() {

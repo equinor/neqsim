@@ -61,6 +61,11 @@ rejected. The supported Plant/P&ID
 projection described below is separate. The existing multi-area package APIs keep
 their declared 2.0.0 manifest contract; they must not be relabelled as 2.0.1 packages.
 
+For a canonical block-flow `EngineeringGraph`, use
+`Dexpi201ProcessModelWriter.writeAndAssessGraph(graph, file, metadata)`. This
+graph-specific name replaces the unreleased `writeAndAssess` graph overload;
+the 3.30.0 `ProcessSystem` method remains unchanged.
+
 The Plant physical projection supports generic `Mixer` equipment with distinct
 nozzles for every real inlet, including two-sided exchanger inlets. A two-outlet
 `Splitter` becomes an official `PipeTee` with three owned piping nodes. Larger
