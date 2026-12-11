@@ -856,6 +856,24 @@ public class OilQualityStandardsTest {
     assertTrue(standard.isOnSpec(), "Should pass when no spec limit is set");
   }
 
+  /**
+   * Checks that native Celsius values and specification boundaries are not rounded through Kelvin.
+   */
+  @Test
+  void testASTM_D611_nativeCelsiusSpecBoundary() {
+    Standard_ASTM_D611 standard = new Standard_ASTM_D611(createDiesel());
+    standard.setCorrelationCoefficients(0.1, 0.0, 0.0);
+    standard.calculate();
+
+    assertEquals(0.1, standard.getValue("anilinePoint"), 0.0);
+    assertEquals(0.1, standard.getValue("anilinePoint", "C"), 0.0);
+    assertEquals(0.1, standard.getValue("anilinePoint", "c"), 0.0);
+    standard.setMinAnilineSpec(0.1, "C");
+    assertTrue(standard.isOnSpec(), "Equality at the native-unit specification must pass");
+    standard.setMinAnilineSpec(Math.nextUp(0.1), "C");
+    assertTrue(!standard.isOnSpec(), "A strictly higher native-unit minimum must fail");
+  }
+
   // ========== ASTM D1322 Smoke Point Tests ==========
 
   @Test

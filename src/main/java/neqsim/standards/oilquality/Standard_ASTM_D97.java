@@ -167,7 +167,7 @@ public class Standard_ASTM_D97 extends neqsim.standards.Standard {
     }
     if (returnUnit != null) {
       String normalizedUnit = returnUnit.toUpperCase(java.util.Locale.ROOT);
-      if ("C".equals(normalizedUnit) || "K".equals(normalizedUnit) || "F".equals(normalizedUnit)) {
+      if ("K".equals(normalizedUnit) || "F".equals(normalizedUnit)) {
         return TemperatureUnit.convert(valueC, "C", normalizedUnit);
       }
     }

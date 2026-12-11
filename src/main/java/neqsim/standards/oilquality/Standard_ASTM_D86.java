@@ -303,8 +303,7 @@ public class Standard_ASTM_D86 extends neqsim.standards.Standard {
     }
     if (returnUnit != null) {
       String normalizedUnit = returnUnit.toUpperCase(java.util.Locale.ROOT);
-      if ("C".equals(normalizedUnit) || "K".equals(normalizedUnit) || "F".equals(normalizedUnit)
-          || "R".equals(normalizedUnit)) {
+      if ("K".equals(normalizedUnit) || "F".equals(normalizedUnit) || "R".equals(normalizedUnit)) {
         return TemperatureUnit.convert(valueC, "C", normalizedUnit);
       }
     }
@@ -626,8 +625,7 @@ public class Standard_ASTM_D86 extends neqsim.standards.Standard {
     }
     if (unit != null) {
       String normalizedUnit = unit.toUpperCase(java.util.Locale.ROOT);
-      if ("C".equals(normalizedUnit) || "K".equals(normalizedUnit) || "F".equals(normalizedUnit)
-          || "R".equals(normalizedUnit)) {
+      if ("K".equals(normalizedUnit) || "F".equals(normalizedUnit) || "R".equals(normalizedUnit)) {
         return TemperatureUnit.convert(valueC, "C", normalizedUnit);
       }
     }

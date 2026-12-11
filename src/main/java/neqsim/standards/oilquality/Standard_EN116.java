@@ -185,8 +185,7 @@ public class Standard_EN116 extends neqsim.standards.Standard {
       return valueC;
     }
     String normalizedUnit = unit.toUpperCase(java.util.Locale.ROOT);
-    if ("C".equals(normalizedUnit) || "K".equals(normalizedUnit) || "F".equals(normalizedUnit)
-        || "R".equals(normalizedUnit)) {
+    if ("K".equals(normalizedUnit) || "F".equals(normalizedUnit) || "R".equals(normalizedUnit)) {
       return TemperatureUnit.convert(valueC, "C", normalizedUnit);
     }
     return valueC;
@@ -204,8 +203,7 @@ public class Standard_EN116 extends neqsim.standards.Standard {
       return value;
     }
     String normalizedUnit = unit.toUpperCase(java.util.Locale.ROOT);
-    if ("C".equals(normalizedUnit) || "K".equals(normalizedUnit) || "F".equals(normalizedUnit)
-        || "R".equals(normalizedUnit)) {
+    if ("K".equals(normalizedUnit) || "F".equals(normalizedUnit) || "R".equals(normalizedUnit)) {
       return TemperatureUnit.convert(value, normalizedUnit, "C");
     }
     return value;
