@@ -9,7 +9,12 @@ on:
     branches: [agents/multi-pom-extraction-architecture-setup]
     paths:
       - '.github/workflows/core-spotless-format-patch.yml'
+      - 'src/main/java/**/*.java'
+      - 'src/test/java/**/*.java'
       - 'neqsim-*/src/**/*.java'
+      - 'pom*.xml'
+      - 'neqsim-*/pom*.xml'
+      - '.config/neqsim_formatter.xml'
 
 permissions:
   contents: read
