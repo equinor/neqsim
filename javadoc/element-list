@@ -125,6 +125,7 @@ neqsim.process.chemistry.asphaltene
 neqsim.process.chemistry.corrosion
 neqsim.process.chemistry.electrochlorination
 neqsim.process.chemistry.equipment
+neqsim.process.chemistry.flocculation
 neqsim.process.chemistry.hydrate
 neqsim.process.chemistry.injection
 neqsim.process.chemistry.rca
@@ -143,6 +144,7 @@ neqsim.process.costestimation.column
 neqsim.process.costestimation.compressor
 neqsim.process.costestimation.ejector
 neqsim.process.costestimation.electrolyzer
+neqsim.process.costestimation.equipmentlist
 neqsim.process.costestimation.expander
 neqsim.process.costestimation.filter
 neqsim.process.costestimation.heatexchanger
@@ -215,6 +217,7 @@ neqsim.process.equipment.failure
 neqsim.process.equipment.filter
 neqsim.process.equipment.flare
 neqsim.process.equipment.flare.dto
+neqsim.process.equipment.flare.network
 neqsim.process.equipment.heatexchanger
 neqsim.process.equipment.heatexchanger.heatintegration
 neqsim.process.equipment.iec81346
@@ -224,6 +227,7 @@ neqsim.process.equipment.membrane
 neqsim.process.equipment.mixer
 neqsim.process.equipment.network
 neqsim.process.equipment.pipeline
+neqsim.process.equipment.pipeline.drying
 neqsim.process.equipment.pipeline.evaporation
 neqsim.process.equipment.pipeline.routing
 neqsim.process.equipment.pipeline.twophasepipe
@@ -237,6 +241,7 @@ neqsim.process.equipment.pump
 neqsim.process.equipment.reactor
 neqsim.process.equipment.reactor.digestion
 neqsim.process.equipment.reactor.sulfurrecovery
+neqsim.process.equipment.refrigeration
 neqsim.process.equipment.reservoir
 neqsim.process.equipment.separator
 neqsim.process.equipment.separator.emulsion
@@ -400,6 +405,7 @@ neqsim.process.safety.settleout
 neqsim.process.safety.sif
 neqsim.process.safety.vacuum
 neqsim.process.safety.vibration
+neqsim.process.sandmanagement
 neqsim.process.streaming
 neqsim.process.sustainability
 neqsim.process.synthesis
