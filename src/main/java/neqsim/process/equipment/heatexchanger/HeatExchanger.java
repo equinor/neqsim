@@ -3261,8 +3261,7 @@ public class HeatExchanger extends Heater
    * @param conductance film conductance of one cell for each side in W/K
    * @return upstream weights from zero (cell temperature) to one half (arithmetic mean)
    */
-  @SuppressFBWarnings(value = "NEQSIM_CALORIC_WITHOUT_INIT",
-      justification = "inletWorkspaces flashes and initializes each inlet before solve")
+  @SuppressFBWarnings(value = "NEQSIM_CALORIC_WITHOUT_INIT", justification = "inletWorkspaces flashes and initializes each inlet before solve")
   private double[] upstreamWeights(SystemInterface[] inlet, double[] conductance) {
     double[] weight = new double[2];
     if (!thermalSecondOrderCellsEnabled) {
@@ -3289,8 +3288,7 @@ public class HeatExchanger extends Heater
    * @return positive enthalpy derivative in J/(kg K)
    * @throws IllegalStateException if the equilibrium enthalpy does not increase with temperature
    */
-  @SuppressFBWarnings(value = "NEQSIM_CALORIC_WITHOUT_INIT",
-      justification = "evaluate initializes state; flashThermal initializes each shifted probe")
+  @SuppressFBWarnings(value = "NEQSIM_CALORIC_WITHOUT_INIT", justification = "evaluate initializes state; flashThermal initializes each shifted probe")
   private double thermalCapacity(SystemInterface state) {
     if (!thermalPhaseEquilibriumEnabled) {
       return state.getCp("J/kgK");
@@ -3324,8 +3322,7 @@ public class HeatExchanger extends Heater
    * @param temperatureSpan largest temperature difference available to the exchanger in K
    * @return residual bound in W
    */
-  @SuppressFBWarnings(value = "NEQSIM_CALORIC_WITHOUT_INIT",
-      justification = "inletWorkspaces flashes and initializes each inlet before solve")
+  @SuppressFBWarnings(value = "NEQSIM_CALORIC_WITHOUT_INIT", justification = "inletWorkspaces flashes and initializes each inlet before solve")
   private double residualTolerance(SystemInterface[] inlet, ThermalState start, double dt, double temperatureSpan) {
     double tolerance = Math.max(1.0e-5, 1.0e-5 / dt);
     if (!thermalPhaseEquilibriumEnabled) {
