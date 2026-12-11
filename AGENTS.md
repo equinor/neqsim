@@ -41,9 +41,10 @@
   Read [the discovery guide](docs/development/AGENT_CAPABILITY_DISCOVERY.md) before declaring
   functionality absent. Routing coverage and test references do not establish qualification.
 - **Code health is a default Java coding gate:** before publishing Java source/test or Maven changes,
-  run the current source, PMD and SpotBugs checks in `docs/development/CODE_HEALTH.md` with the
-  workflow-pinned analysis JDK and reviewed base-branch baseline. Generate fresh reports;
-  missing input, runtime mismatch or new findings are not a pass. Keep `pom.xml` and
+  run the current source, PMD and SpotBugs checks in `docs/development/CODE_HEALTH.md` locally
+  with Java 17 or newer and the reviewed base-branch baseline. Generate fresh reports;
+  missing input or new findings are not a pass. A different analysis runtime is preliminary;
+  the workflow-pinned GitHub Actions check remains authoritative. Keep `pom.xml` and
   `pomJava8.xml` coordinated and test dependency changes on actual Java 8. Never refresh the
   baseline merely to make a PR green. Record commands and exact-head results.
 - **Ruff is a required pre-push gate for Python changes:** run

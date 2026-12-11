@@ -396,7 +396,7 @@ class CodeHealthTests(unittest.TestCase):
         self.assertEqual(0, self.run_spotbugs_gate(report, baseline))
         result = json.loads((self.root / "result.json").read_text())
         self.assertEqual("preliminary", result["status"])
-        self.assertIn("does not qualify", result["warnings"][0])
+        self.assertIn("CI gate remains authoritative", result["warnings"][0])
         report = self.spotbugs_runtime_fixture(
             "21.0.1", "21.0.1+12", bugs=self.rules_bug()
         )
@@ -406,6 +406,20 @@ class CodeHealthTests(unittest.TestCase):
         self.assertEqual(
             "NEQSIM_CALORIC_WITHOUT_INIT", result["new_findings"][0]["rule"]
         )
+
+    @patch.dict("os.environ", {"GITHUB_ACTIONS": "false"})
+    def test_local_supported_versions_and_invalid_runtime(self):
+        baseline = self.runtime_baseline()
+        for version in ("17.0.20", "21.0.1", "25-ea"):
+            with self.subTest(version=version):
+                report = self.spotbugs_runtime_fixture(version, version + "+8")
+                self.assertEqual(0, self.run_spotbugs_gate(report, baseline))
+        for version in ("1.8.0_452", "16.0.2", "unknown"):
+            with self.subTest(version=version):
+                report = self.spotbugs_runtime_fixture(version, version)
+                self.assertEqual(1, self.run_spotbugs_gate(report, baseline))
+                result = json.loads((self.root / "result.json").read_text())
+                self.assertIn("requires Java 17 or newer", result["errors"][0])
 
     @patch.dict("os.environ", {}, clear=True)
     def test_local_runtime_drift_still_rejects_new_spotbugs_finding(self):
