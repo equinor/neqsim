@@ -30,7 +30,7 @@ class S8QualifiedTransitionChainCheckpointTest {
   void testCheckpointRetainsQualifiedChainEvidence() {
     S8ManifestTransitionChainTransitionLedgerTransitionChainCheckpointTransitionChainCheckpointTransitionChain.Result chain = checkpointTransitionChainCheckpointTransitionChain();
     S8QualifiedTransitionChainCheckpoint.Result checkpoint = S8QualifiedTransitionChainCheckpoint
-        .create("checkpoint-transition-chain-checkpoint-transition-chain-checkpoint-A", 31L, chain);
+        .createFromCompactChain("checkpoint-transition-chain-checkpoint-transition-chain-checkpoint-A", 31L, chain);
 
     assertEquals("SHA-256", checkpoint.getDigestAlgorithm());
     assertEquals("checkpoint-transition-chain-checkpoint-transition-chain-checkpoint-A",
@@ -51,8 +51,8 @@ class S8QualifiedTransitionChainCheckpointTest {
     assertEquals(chain.getAddedReconciliationCount(), checkpoint.getAddedReconciliationCount());
     assertEquals(chain.getAddedEntryCount(), checkpoint.getAddedEntryCount());
     assertEquals(chain.getChainDigestHex(), checkpoint.getChainDigestHex());
-    assertTrue(S8QualifiedTransitionChainCheckpoint
-        .verify("checkpoint-transition-chain-checkpoint-transition-chain-checkpoint-A", 31L, chain, checkpoint));
+    assertTrue(S8QualifiedTransitionChainCheckpoint.verifyCompactChain(
+        "checkpoint-transition-chain-checkpoint-transition-chain-checkpoint-A", 31L, chain, checkpoint));
   }
 
   /** Verify deterministic serialization and defensive raw-digest copies. */
@@ -60,9 +60,9 @@ class S8QualifiedTransitionChainCheckpointTest {
   void testCheckpointIsDeterministicSerializableAndDefensive() throws Exception {
     S8ManifestTransitionChainTransitionLedgerTransitionChainCheckpointTransitionChainCheckpointTransitionChain.Result chain = checkpointTransitionChainCheckpointTransitionChain();
     S8QualifiedTransitionChainCheckpoint.Result first = S8QualifiedTransitionChainCheckpoint
-        .create("checkpoint-transition-chain-checkpoint-transition-chain-checkpoint-A", 31L, chain);
+        .createFromCompactChain("checkpoint-transition-chain-checkpoint-transition-chain-checkpoint-A", 31L, chain);
     S8QualifiedTransitionChainCheckpoint.Result repeated = S8QualifiedTransitionChainCheckpoint
-        .create("checkpoint-transition-chain-checkpoint-transition-chain-checkpoint-A", 31L, chain);
+        .createFromCompactChain("checkpoint-transition-chain-checkpoint-transition-chain-checkpoint-A", 31L, chain);
     S8QualifiedTransitionChainCheckpoint.Result restored = serializeCheckpoint(first);
     byte[] firstDigest = first.getCheckpointDigestBytes();
     byte[] secondDigest = first.getCheckpointDigestBytes();
@@ -86,20 +86,20 @@ class S8QualifiedTransitionChainCheckpointTest {
   void testMissingInputsAndIdentityDriftFailClosed() {
     S8ManifestTransitionChainTransitionLedgerTransitionChainCheckpointTransitionChainCheckpointTransitionChain.Result chain = checkpointTransitionChainCheckpointTransitionChain();
     S8QualifiedTransitionChainCheckpoint.Result checkpoint = S8QualifiedTransitionChainCheckpoint
-        .create("checkpoint-transition-chain-checkpoint-transition-chain-checkpoint-A", 31L, chain);
+        .createFromCompactChain("checkpoint-transition-chain-checkpoint-transition-chain-checkpoint-A", 31L, chain);
 
-    assertThrows(IllegalArgumentException.class, () -> S8QualifiedTransitionChainCheckpoint.create(" ", 31L, chain));
+    assertThrows(IllegalArgumentException.class,
+        () -> S8QualifiedTransitionChainCheckpoint.createFromCompactChain(" ", 31L, chain));
     assertThrows(IllegalArgumentException.class, () -> S8QualifiedTransitionChainCheckpoint
-        .create("checkpoint-transition-chain-checkpoint-transition-chain-checkpoint-A", -1L, chain));
-    assertThrows(IllegalArgumentException.class, () -> S8QualifiedTransitionChainCheckpoint.create(
-        "checkpoint-transition-chain-checkpoint-transition-chain-checkpoint-A", 31L,
-        (S8ManifestTransitionChainTransitionLedgerTransitionChainCheckpointTransitionChainCheckpointTransitionChain.Result) null));
+        .createFromCompactChain("checkpoint-transition-chain-checkpoint-transition-chain-checkpoint-A", -1L, chain));
     assertThrows(IllegalArgumentException.class, () -> S8QualifiedTransitionChainCheckpoint
-        .verify("checkpoint-transition-chain-checkpoint-transition-chain-checkpoint-A", 31L, chain, null));
-    assertFalse(S8QualifiedTransitionChainCheckpoint
-        .verify("checkpoint-transition-chain-checkpoint-transition-chain-checkpoint-B", 31L, chain, checkpoint));
-    assertFalse(S8QualifiedTransitionChainCheckpoint
-        .verify("checkpoint-transition-chain-checkpoint-transition-chain-checkpoint-A", 32L, chain, checkpoint));
+        .createFromCompactChain("checkpoint-transition-chain-checkpoint-transition-chain-checkpoint-A", 31L, null));
+    assertThrows(IllegalArgumentException.class, () -> S8QualifiedTransitionChainCheckpoint
+        .verifyCompactChain("checkpoint-transition-chain-checkpoint-transition-chain-checkpoint-A", 31L, chain, null));
+    assertFalse(S8QualifiedTransitionChainCheckpoint.verifyCompactChain(
+        "checkpoint-transition-chain-checkpoint-transition-chain-checkpoint-B", 31L, chain, checkpoint));
+    assertFalse(S8QualifiedTransitionChainCheckpoint.verifyCompactChain(
+        "checkpoint-transition-chain-checkpoint-transition-chain-checkpoint-A", 32L, chain, checkpoint));
   }
 
   /** Build one qualified checkpoint-transition-chain checkpoint-transition chain. */

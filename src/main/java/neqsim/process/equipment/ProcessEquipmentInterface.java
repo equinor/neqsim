@@ -28,6 +28,9 @@ import neqsim.thermo.system.SystemInterface;
  * @version $Id: $Id
  */
 public interface ProcessEquipmentInterface extends ProcessElementInterface, SimulationInterface {
+  /** Preserves the 3.30.0 serialization descriptor for this interface's class token. */
+  long serialVersionUID = 4153993411762897944L;
+
   /**
    * reportResults.
    *

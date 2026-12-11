@@ -93,6 +93,11 @@ returns the one in use. Automatic selection follows component additions and remo
 `HURON_VIDAL` for a fluid containing an unsupported ion, or adding such an ion to a fluid pinned
 to that model, throws `IllegalStateException` before changing the model or component inventory.
 
+Saved CPA-MM phases from before model selection was introduced load with `SHORT_RANGE` pinned,
+preserving their stored short-range enabled/disabled flag. Newer saved phases retain their selected
+or automatic model. This migration preserves the model choice, not necessarily numerical results
+across versions that also changed the underlying equations.
+
 | | `SHORT_RANGE` | `HURON_VIDAL` |
 |---|---|---|
 | Ion-water interaction | separate term $W / (n_T\,T\,(1-\eta))$ | in the SRK term, Huron-Vidal mixing rule with non-randomness zero |
