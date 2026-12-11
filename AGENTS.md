@@ -77,14 +77,11 @@
   the user for the ONE `login` command it prints. Skill repos enforce it with `test_quiet_processes.py` and
   `test_no_implicit_interactive_login.py`; exceptions need `# quiet-ok: <reason>` / `# interactive-ok: <reason>`.
   Full rule: "Quiet by default" in each skills/agents repo's `CONTRIBUTING.md`.
-- **Agent/MCP coverage:** `src/main/resources/neqsim/mcp/engineering-coverage.json` is a generated snapshot,
-  not a source of truth. After Java formatting or agent/skill mapping changes, regenerate it with
-  `uv run --project devtools --locked devtools/build_engineering_coverage.py`.
-  Resolve source and registry conflicts before regenerating. Never hand-merge or combine snapshots.
-  CI rebuilds, validates and retains the snapshot as an artifact. It commits changed output back to
-  eligible same-repository PR branches when permissions and branch protection allow. Default-branch
-  runs, fork PRs and Dependabot PRs validate and retain output without pushing.
-  Register new engineering operations with routes and evidence; source presence is not validation.
+- **Agent/MCP coverage:** CI and release builds regenerate
+  `src/main/resources/neqsim/mcp/engineering-coverage.json`; don't regenerate it routinely or edit it by
+  hand (merge conflicts: `docs/development/ENGINEERING_CAPABILITY_COVERAGE.md`). Register engineering
+  operations with routes and evidence in `devtools/engineering_capabilities.json`; source presence is
+  not validation.
 - **Plugin updates use pushed default branches only:** before generating a plugin update, verify every
   source repository is clean and its checked-out commit exactly matches its fetched remote default-branch
   head. Never generate an update from uncommitted changes, local overlays, unmerged branches, or stale

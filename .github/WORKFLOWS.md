@@ -60,12 +60,12 @@ JDK without that exclusion; a passing Linux run alone is insufficient evidence.
 
 | Workflow | Actions Display Name | Events | Responsibility and Side Effects |
 |---|---|---|---|
-| [publish-create-release-after-merge.yml](workflows/publish-create-release-after-merge.yml) | [Publish] Create Release After Merge | Push, manual | Builds release assets only when a default-branch push changes the core POM revision, or on manual dispatch; creates or updates GitHub releases, dispatches downstream publishers, and can notify the plugin marketplace. |
-| [publish-package-to-maven-central.yml](workflows/publish-package-to-maven-central.yml) | [Publish] Publish Package to Maven Central | Published release, manual | Signs and publishes Maven packages using release credentials. |
+| [publish-create-release-after-merge.yml](workflows/publish-create-release-after-merge.yml) | [Publish] Create Release After Merge | Push, manual | Builds release assets only when a default-branch push changes the core POM revision, or on manual dispatch. Regenerates and tests the engineering capability inventory, creates or updates GitHub releases, dispatches downstream publishers, and can notify the plugin marketplace. |
+| [publish-package-to-maven-central.yml](workflows/publish-package-to-maven-central.yml) | [Publish] Publish Package to Maven Central | Published release, manual | Regenerates and tests the engineering capability inventory, then signs and publishes Maven packages using release credentials. |
 | [publish-deploy-javadoc.yml](workflows/publish-deploy-javadoc.yml) | [Publish] Deploy Javadoc | Published release, manual | Deploys generated Javadoc to the Javadoc branch. |
-| [publish-neqsim-image.yml](workflows/publish-neqsim-image.yml) | [Publish] Publish NeqSim Image | Published release | Publishes the self-contained NeqSim runtime container. |
+| [publish-neqsim-image.yml](workflows/publish-neqsim-image.yml) | [Publish] Publish NeqSim Image | Published release | Regenerates and tests the engineering capability inventory before pushing the self-contained NeqSim runtime container. |
 | [publish-prebuild-dev-container.yml](workflows/publish-prebuild-dev-container.yml) | [Publish] Prebuild Dev Container | Push, schedule, manual | Publishes the developer toolchain container, distinct from the runtime image. |
-| [publish-build-mcp-server-release.yml](workflows/publish-build-mcp-server-release.yml) | [Publish] Build MCP Server Release | Push, published release, manual | Builds the MCP distribution; release/manual runs can publish its container. |
+| [publish-build-mcp-server-release.yml](workflows/publish-build-mcp-server-release.yml) | [Publish] Build MCP Server Release | Push, published release, manual | Regenerates the engineering capability inventory and tests it in the packaged MCP server; release/manual runs can publish its container. |
 
 Release dispatches use workflow filenames at the selected release tag. New tags
 must contain the renamed workflows. Historical tags retain their original workflow

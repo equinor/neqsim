@@ -36,7 +36,9 @@ RUN sed -i 's/\r$//' mvnw \
 
 # --- Build NeqSim as the vscode user (warms ~/.m2, produces the shaded jar) ----
 USER vscode
-RUN ./mvnw -B -q -DskipTests \
+ARG NEQSIM_SKIP_TESTS=true
+RUN ./mvnw -B -q "-DskipTests=${NEQSIM_SKIP_TESTS}" \
+        -Dtest=GeneralCapabilityRunnerTest \
         -Dcheckstyle.skip -Dspotbugs.skip -Dpmd.skip -Dmaven.javadoc.skip=true \
         clean package
 

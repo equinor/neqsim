@@ -62,14 +62,25 @@ presence automatically to successful execution or engineering qualification.
 
 Add registrations to `devtools/engineering_capabilities.json`: stable operation
 ID, existing MCP tool, exact API anchors, skills, agents, test paths and limits.
-Run `uv run --project devtools --locked devtools/build_engineering_coverage.py` after Java formatting and
-relevant source/agent/skill changes. Commit the generated resource at
-`src/main/resources/neqsim/mcp/engineering-coverage.json`.
+You don't need to regenerate the inventory at
+`src/main/resources/neqsim/mcp/engineering-coverage.json` for routine changes:
+CI regenerates it on pull requests, and the release workflows regenerate it
+before packaging. To validate a registration locally, run
+`uv run --project devtools --locked devtools/build_engineering_coverage.py`.
+It prints one summary line; add `--json` for the full summary, or `--check` to
+report stale output without writing it.
+
+API rows record each type's identity, kind, domain, skill and agent mentions and
+registrations, but no source hash. Edits inside an existing Java type leave the
+inventory unchanged. Adding, removing or renaming a public type, or changing a
+mention or registration, updates it.
 
 The inventory is a derived snapshot, not hand-maintained source data. If it has a
 merge conflict, resolve the source and registry conflicts first, rerun the command
 above, and stage the regenerated file. Never combine branch copies or resolve its
 JSON conflicts by hand: the result must describe the merged sources.
+`.gitattributes` marks the file as generated, so `git diff` only reports that it
+changed; `git diff --text` shows the changed rows.
 
 CI rebuilds the inventory before running its contract tests instead of failing on
 stale generated output. The `coverage` job checks out the source-branch commit and
@@ -83,13 +94,25 @@ branch receives inventory updates through normal reviewed pull requests; a
 merge that changes the combined source inventory can be followed by a regeneration
 PR using the command above. Repository policy and branch protection must permit
 any PR-branch bot push; the job's `contents: write` permission does not bypass
-either. Commits made with `GITHUB_TOKEN` do not trigger another workflow run.
-The optional local `--check` mode still detects stale output, including changes
-inside an existing Java type. Generation rejects unknown API/tool/skill/agent/test references
-and duplicate IDs. The catalog digest is the SHA-256 of the packaged inventory file, so it binds the generated inventory and source-type digests;
-it is not an execution receipt or a digest of every repository file. The summary counts and
-the digest are computed when `EngineeringCoverageCatalog` loads the resource and are not committed:
-a global hash and aggregate counters change in every PR and would conflict between any two PRs.
+either. GitHub doesn't start normal workflow runs for a push made with
+`GITHUB_TOKEN`; it holds the pull request's runs until a user with write access
+approves them.
+
+Released JARs, MCP server builds and the NeqSim runtime image use an inventory
+generated from the commit they package. `publish-create-release-after-merge.yml`,
+`publish-package-to-maven-central.yml`, `publish-build-mcp-server-release.yml`
+and `publish-neqsim-image.yml` regenerate it before packaging. The core JAR and
+runtime image builds run `GeneralCapabilityRunnerTest` against the regenerated
+resource before packaging. The MCP release builds run
+`test_capability_protocol.py` against the packaged server before uploading it.
+A generation error or a failed test stops the affected build.
+
+Generation rejects unknown API/tool/skill/agent/test references and duplicate
+IDs. The catalog digest is the SHA-256 of the packaged inventory file, so it binds
+the generated inventory; it is not an execution receipt or a digest of every
+repository file. The summary counts and the digest are computed when
+`EngineeringCoverageCatalog` loads the resource and are not committed: a global
+hash and aggregate counters change in every PR and would conflict between any two PRs.
 
 This adds no reflection invocation permission and no second simulator. Stateful
 models retain their canonical process/model runners; eligible static methods
