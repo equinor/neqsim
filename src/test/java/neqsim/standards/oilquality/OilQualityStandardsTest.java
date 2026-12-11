@@ -994,19 +994,18 @@ public class OilQualityStandardsTest {
     double cfppC = standard.getValue("CFPP");
     assertTrue(Double.isFinite(cfppC));
 
-    double limitF = cfppC * 9.0 / 5.0 + 32.0;
-    for (int i = 0; i < 32; i++) {
-      limitF = Math.nextDown(limitF);
-    }
+    double centerF = cfppC * 9.0 / 5.0 + 32.0;
+    // Account for the Celsius resolution even when the Fahrenheit value is close to zero.
+    double stepF = Math.max(Math.ulp(centerF), Math.ulp(cfppC) * 9.0 / 5.0);
     boolean accepted = false;
     boolean rejected = false;
-    for (int i = 0; i <= 64; i++) {
+    for (int i = -32; i <= 32; i++) {
+      double limitF = centerF + i * stepF;
       boolean expected = cfppC <= (limitF - 32.0) * 5.0 / 9.0;
       standard.setMaxCfppSpec(limitF, "F");
       assertEquals(expected, standard.isOnSpec(), "Fahrenheit specification limit: " + limitF);
       accepted |= expected;
       rejected |= !expected;
-      limitF = Math.nextUp(limitF);
     }
     assertTrue(accepted && rejected, "Exercise both sides of the specification boundary");
   }
