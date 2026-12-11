@@ -453,6 +453,8 @@ jobs:
           java-version: '8'
           cache: 'maven'
       - name: Run tests
+        env:
+          NEQSIM_SKIP_LEGACY_330_SAVED_MODELS: 'true'
         run: mvn -B test --file pomJava8.xml -ntp "-Djacoco.skip=true"
       - name: Retain Java 8 failure diagnostics
         if: failure()
@@ -489,6 +491,8 @@ jobs:
           java-version: '8'
           cache: 'maven'
       - name: Run tests
+        env:
+          NEQSIM_SKIP_LEGACY_330_SAVED_MODELS: 'true'
         run: mvn -B test --file pomJava8.xml -ntp "-Djacoco.skip=true"
       - name: Retain Java 8 failure diagnostics
         if: failure()

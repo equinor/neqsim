@@ -28,6 +28,11 @@ compatibility repairs in the release preparation.
   diagnostic defaults and legacy adsorber separator geometry are restored.
   Tests also read historical sulfur-equipment and interface-class fixtures.
   These checks cover representative objects, not all saved models.
+- Java object streams containing initialized EJML matrices are not interchangeable
+  between the Java 8 and newer distributions: their EJML versions have incompatible
+  serialization identifiers. The Java 8 CI jobs skip `SavedModel330CompatibilityTest`,
+  so that class does not verify Java 8 saved-model compatibility. Evaluate
+  `.neqsim` archives when exchanging models across distributions.
 - CPA-MM association and volume-root changes can change results after
   reinitialization. A migrated fluid can retain older fitted parameters while a
   newly constructed fluid uses current defaults. Revalidate fluid results and
