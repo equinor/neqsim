@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -12,6 +13,9 @@ import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.util.unit.PressureUnit;
+import neqsim.util.unit.TemperatureUnit;
+import neqsim.util.unit.TimeUnit;
 
 /**
  * TubingPerformance class - Vertical Lift Performance (VLP) model for wellbore tubing.
@@ -367,24 +371,32 @@ public class TubingPerformance extends TwoPortEquipment {
    * @param unit time unit ("s", "hr", "day")
    */
   public void setProductionTime(double time, String unit) {
-    switch (unit.toLowerCase()) {
+    switch (unit.toLowerCase(Locale.ROOT)) {
     case "hr":
-      this.productionTime = time * 3600.0;
+      this.productionTime = TimeUnit.convert(time, "hr", "s");
       break;
     case "day":
-      this.productionTime = time * 24.0 * 3600.0;
+      this.productionTime = TimeUnit.convert(time, "day", "s");
       break;
     default:
       this.productionTime = time;
     }
   }
 
+  /**
+   * Converts a supported temperature value to kelvin.
+   *
+   * @param temp temperature value
+   * @param unit temperature unit
+   * @return temperature in kelvin, or the unchanged value for an unsupported unit
+   */
   private double convertTemperatureToKelvin(double temp, String unit) {
-    switch (unit.toUpperCase()) {
+    switch (unit.toUpperCase(Locale.ROOT)) {
     case "C":
-      return temp + 273.15;
     case "F":
-      return (temp - 32.0) / 1.8 + 273.15;
+      return TemperatureUnit.convert(temp, unit.toUpperCase(Locale.ROOT), "K");
+    case "K":
+      return temp;
     default:
       return temp;
     }
@@ -1087,38 +1099,36 @@ public class TubingPerformance extends TwoPortEquipment {
     }
   }
 
+  /**
+   * Converts pressure between supported units, treating unknown units as bara.
+   *
+   * @param value pressure value
+   * @param fromUnit source pressure unit
+   * @param toUnit target pressure unit
+   * @return converted pressure
+   */
   private double convertPressure(double value, String fromUnit, String toUnit) {
-    // Convert to bara first
-    double bara = value;
-    switch (fromUnit.toLowerCase()) {
-    case "psia":
-      bara = value / 14.5038;
-      break;
-    case "barg":
-      bara = value + 1.01325;
-      break;
-    case "kpa":
-      bara = value / 100.0;
-      break;
-    case "mpa":
-      bara = value * 10.0;
-      break;
-    default:
-      break;
-    }
+    return PressureUnit.convert(value, normalizePressureUnit(fromUnit), normalizePressureUnit(toUnit));
+  }
 
-    // Convert to target unit
-    switch (toUnit.toLowerCase()) {
+  /**
+   * Normalizes pressure-unit names while preserving this class's bara fallback.
+   *
+   * @param unit pressure unit
+   * @return supported pressure unit, or bara when the unit is unrecognized
+   */
+  private String normalizePressureUnit(String unit) {
+    switch (unit.toLowerCase(Locale.ROOT)) {
     case "psia":
-      return bara * 14.5038;
+      return "psia";
     case "barg":
-      return bara - 1.01325;
+      return "barg";
     case "kpa":
-      return bara * 100.0;
+      return "kPa";
     case "mpa":
-      return bara / 10.0;
+      return "MPa";
     default:
-      return bara;
+      return "bara";
     }
   }
 

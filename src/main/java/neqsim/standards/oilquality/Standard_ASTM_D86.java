@@ -8,6 +8,7 @@ import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.util.unit.TemperatureUnit;
 
 /**
  * ASTM D86 - Standard Test Method for Distillation of Petroleum Products and Liquid Fuels at Atmospheric Pressure.
@@ -300,12 +301,12 @@ public class Standard_ASTM_D86 extends neqsim.standards.Standard {
         || "loss".equalsIgnoreCase(returnParameter) || "slope".equalsIgnoreCase(returnParameter)) {
       return valueC;
     }
-    if ("K".equalsIgnoreCase(returnUnit)) {
-      return valueC + 273.15;
-    } else if ("F".equalsIgnoreCase(returnUnit)) {
-      return valueC * 9.0 / 5.0 + 32.0;
-    } else if ("R".equalsIgnoreCase(returnUnit)) {
-      return (valueC + 273.15) * 9.0 / 5.0;
+    if (returnUnit != null) {
+      String normalizedUnit = returnUnit.toUpperCase(java.util.Locale.ROOT);
+      if ("C".equals(normalizedUnit) || "K".equals(normalizedUnit) || "F".equals(normalizedUnit)
+          || "R".equals(normalizedUnit)) {
+        return TemperatureUnit.convert(valueC, "C", normalizedUnit);
+      }
     }
     // Default: Celsius
     return valueC;
@@ -623,12 +624,12 @@ public class Standard_ASTM_D86 extends neqsim.standards.Standard {
     if (Double.isNaN(valueC)) {
       return Double.NaN;
     }
-    if ("K".equalsIgnoreCase(unit)) {
-      return valueC + 273.15;
-    } else if ("F".equalsIgnoreCase(unit)) {
-      return valueC * 9.0 / 5.0 + 32.0;
-    } else if ("R".equalsIgnoreCase(unit)) {
-      return (valueC + 273.15) * 9.0 / 5.0;
+    if (unit != null) {
+      String normalizedUnit = unit.toUpperCase(java.util.Locale.ROOT);
+      if ("C".equals(normalizedUnit) || "K".equals(normalizedUnit) || "F".equals(normalizedUnit)
+          || "R".equals(normalizedUnit)) {
+        return TemperatureUnit.convert(valueC, "C", normalizedUnit);
+      }
     }
     return valueC;
   }

@@ -1,5 +1,7 @@
 package neqsim.fluidmechanics.flowsystem.twophaseflowsystem.twophasepipeflowsystem;
 
+import neqsim.util.unit.LengthUnit;
+import neqsim.util.unit.TemperatureUnit;
 import neqsim.fluidmechanics.flownode.FlowPattern;
 import neqsim.fluidmechanics.flownode.FlowPatternModel;
 import neqsim.fluidmechanics.flownode.WallHeatTransferModel;
@@ -500,17 +502,14 @@ public class TwoPhasePipeFlowSystemBuilder {
    * @return the converted length in meters
    */
   private double convertLength(double value, String unit) {
-    switch (unit.toLowerCase()) {
+    String normalizedUnit = unit.toLowerCase(java.util.Locale.ROOT);
+    switch (normalizedUnit) {
     case "mm":
-      return value * 1e-3;
     case "cm":
-      return value * 1e-2;
     case "km":
-      return value * 1e3;
     case "in":
-      return value * 0.0254;
     case "ft":
-      return value * 0.3048;
+      return LengthUnit.convert(value, normalizedUnit, "m");
     case "mi":
       return value * 1609.34;
     case "m":
@@ -528,13 +527,12 @@ public class TwoPhasePipeFlowSystemBuilder {
    * @return the converted temperature in Kelvin
    */
   private double convertTemperature(double value, String unit) {
-    switch (unit.toUpperCase()) {
+    String normalizedUnit = unit.toUpperCase(java.util.Locale.ROOT);
+    switch (normalizedUnit) {
     case "C":
-      return value + 273.15;
     case "F":
-      return (value - 32) * 5.0 / 9.0 + 273.15;
     case "K":
-      return value;
+      return TemperatureUnit.convert(value, normalizedUnit, "K");
     default:
       throw new IllegalArgumentException("Unsupported temperature unit: " + unit);
     }

@@ -138,6 +138,15 @@ class GasLiftCalculatorTest {
     // Should still produce valid result
     assertNotNull(result);
     assertTrue(result.oilRateAtOptimal > 0, "Should calculate positive production");
+
+    GasLiftCalculator equivalentMetricInputs = new GasLiftCalculator();
+    equivalentMetricInputs.setReservoirPressure(3625.0 * 0.0689475729317831, "bara");
+    equivalentMetricInputs.setReservoirTemperature(85.0, "C");
+    equivalentMetricInputs.setWellDepth(9843.0 * 0.3048, "m");
+    equivalentMetricInputs.setTubingID(4.0 * 0.0254, "m");
+    equivalentMetricInputs.setOilGravity(35.0, "API");
+
+    assertEquals(equivalentMetricInputs.calculate().oilRateAtOptimal, result.oilRateAtOptimal, 1.0e-8);
   }
 
   @Test

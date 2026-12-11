@@ -3,6 +3,7 @@ package neqsim.standards.oilquality;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.util.unit.TemperatureUnit;
 
 /**
  * Estimated Cold Filter Plugging Point (CFPP) - EN 116 (screening correlation).
@@ -183,12 +184,10 @@ public class Standard_EN116 extends neqsim.standards.Standard {
     if (Double.isNaN(valueC) || unit == null) {
       return valueC;
     }
-    if ("K".equalsIgnoreCase(unit)) {
-      return valueC + 273.15;
-    } else if ("F".equalsIgnoreCase(unit)) {
-      return valueC * 9.0 / 5.0 + 32.0;
-    } else if ("R".equalsIgnoreCase(unit)) {
-      return (valueC + 273.15) * 9.0 / 5.0;
+    String normalizedUnit = unit.toUpperCase(java.util.Locale.ROOT);
+    if ("C".equals(normalizedUnit) || "K".equals(normalizedUnit) || "F".equals(normalizedUnit)
+        || "R".equals(normalizedUnit)) {
+      return TemperatureUnit.convert(valueC, "C", normalizedUnit);
     }
     return valueC;
   }
@@ -204,12 +203,10 @@ public class Standard_EN116 extends neqsim.standards.Standard {
     if (unit == null) {
       return value;
     }
-    if ("K".equalsIgnoreCase(unit)) {
-      return value - 273.15;
-    } else if ("F".equalsIgnoreCase(unit)) {
-      return (value - 32.0) * 5.0 / 9.0;
-    } else if ("R".equalsIgnoreCase(unit)) {
-      return value * 5.0 / 9.0 - 273.15;
+    String normalizedUnit = unit.toUpperCase(java.util.Locale.ROOT);
+    if ("C".equals(normalizedUnit) || "K".equals(normalizedUnit) || "F".equals(normalizedUnit)
+        || "R".equals(normalizedUnit)) {
+      return TemperatureUnit.convert(value, normalizedUnit, "C");
     }
     return value;
   }

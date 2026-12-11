@@ -10,6 +10,8 @@ import neqsim.standards.oilquality.Standard_ASTM_D6377;
 import neqsim.standards.oilquality.Standard_TVP;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.util.unit.PressureUnit;
+import neqsim.util.unit.TemperatureUnit;
 
 /**
  * Evaluates typed network quality profiles against a thermodynamic state and governed measured attributes.
@@ -271,22 +273,34 @@ public final class NetworkQualityEvaluator {
     }
   }
 
+  /**
+   * Converts pressure from bara to the supported reporting units.
+   *
+   * @param bara pressure in bara
+   * @param unit requested reporting unit
+   * @return converted pressure, or bara when the unit is not explicitly supported here
+   */
   private static double convertPressureFromBara(double bara, String unit) {
     if ("barg".equalsIgnoreCase(unit)) {
-      return bara - 1.01325;
-    }
-    if ("Pa".equalsIgnoreCase(unit)) {
-      return bara * 1.0e5;
-    }
-    if ("kPa".equalsIgnoreCase(unit)) {
-      return bara * 100.0;
+      return PressureUnit.convert(bara, "bara", "barg");
+    } else if ("Pa".equalsIgnoreCase(unit)) {
+      return PressureUnit.convert(bara, "bara", "Pa");
+    } else if ("kPa".equalsIgnoreCase(unit)) {
+      return PressureUnit.convert(bara, "bara", "kPa");
     }
     return bara;
   }
 
+  /**
+   * Converts temperature from kelvin to Celsius when requested.
+   *
+   * @param kelvin temperature in kelvin
+   * @param unit requested reporting unit
+   * @return temperature in Celsius for C/degC, otherwise kelvin
+   */
   private static double convertTemperatureFromK(double kelvin, String unit) {
     if ("C".equalsIgnoreCase(unit) || "degC".equalsIgnoreCase(unit)) {
-      return kelvin - 273.15;
+      return TemperatureUnit.convert(kelvin, "K", "C");
     }
     return kelvin;
   }

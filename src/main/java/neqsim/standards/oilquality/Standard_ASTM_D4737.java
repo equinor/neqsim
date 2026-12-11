@@ -3,6 +3,7 @@ package neqsim.standards.oilquality;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.util.unit.TemperatureUnit;
 
 /**
  * Calculated Cetane Index - ASTM D4737 (four-variable) with ASTM D976 (two-variable) cross-check.
@@ -223,12 +224,10 @@ public class Standard_ASTM_D4737 extends neqsim.standards.Standard {
     if (Double.isNaN(valueC) || unit == null) {
       return valueC;
     }
-    if ("K".equalsIgnoreCase(unit)) {
-      return valueC + 273.15;
-    } else if ("F".equalsIgnoreCase(unit)) {
-      return valueC * 9.0 / 5.0 + 32.0;
-    } else if ("R".equalsIgnoreCase(unit)) {
-      return (valueC + 273.15) * 9.0 / 5.0;
+    String normalizedUnit = unit.toUpperCase(java.util.Locale.ROOT);
+    if ("C".equals(normalizedUnit) || "K".equals(normalizedUnit) || "F".equals(normalizedUnit)
+        || "R".equals(normalizedUnit)) {
+      return TemperatureUnit.convert(valueC, "C", normalizedUnit);
     }
     return valueC;
   }

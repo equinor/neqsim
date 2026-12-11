@@ -4,11 +4,13 @@ import java.io.Serializable;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.Locale;
 import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.separator.ThreePhaseSeparator;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
+import neqsim.util.unit.PressureUnit;
 
 /**
  * High-level model for produced water degassing systems with emissions calculation.
@@ -902,15 +904,13 @@ public class ProducedWaterDegassingSystem implements Serializable {
    * @return pressure in bara
    */
   private double convertPressure(double pressure, String unit) {
-    switch (unit.toLowerCase()) {
+    switch (unit.toLowerCase(Locale.ROOT)) {
     case "bara":
-      return pressure;
     case "barg":
-      return pressure + 1.01325;
+      return PressureUnit.convert(pressure, unit.toLowerCase(Locale.ROOT), "bara");
     case "psia":
-      return pressure / 14.5038;
     case "psig":
-      return (pressure + 14.696) / 14.5038;
+      return PressureUnit.convert(pressure, unit.toLowerCase(Locale.ROOT), "bara");
     default:
       return pressure;
     }

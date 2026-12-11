@@ -3,6 +3,9 @@ package neqsim.process.fielddevelopment.screening;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
+import neqsim.util.unit.LengthUnit;
+import neqsim.util.unit.PressureUnit;
+import neqsim.util.unit.TemperatureUnit;
 
 /**
  * Gas lift design and optimization calculator.
@@ -726,54 +729,70 @@ public class GasLiftCalculator implements Serializable {
 
   // ===================== Unit Conversions =====================
 
+  /**
+   * Converts pressure to bara when the unit is supported.
+   *
+   * @param value pressure value
+   * @param unit pressure unit
+   * @return pressure in bara, or the unchanged value for an unsupported unit
+   */
   private double convertPressure(double value, String unit) {
     if (unit == null) {
       return value;
     }
-    switch (unit.toLowerCase()) {
+    switch (unit.toLowerCase(java.util.Locale.ROOT)) {
     case "bara":
     case "bar":
-      return value;
+      return PressureUnit.convert(value, "bara", "bara");
     case "psia":
-      return value * 0.0689476;
+      return PressureUnit.convert(value, "psia", "bara");
     case "kpa":
-      return value / 100.0;
+      return PressureUnit.convert(value, "kPa", "bara");
     case "mpa":
-      return value * 10.0;
+      return PressureUnit.convert(value, "MPa", "bara");
     default:
       return value;
     }
   }
 
+  /**
+   * Converts temperature to kelvin when the unit is supported.
+   *
+   * @param value temperature value
+   * @param unit temperature unit
+   * @return temperature in kelvin, or the unchanged value for an unsupported unit
+   */
   private double convertTemperature(double value, String unit) {
     if (unit == null) {
       return value;
     }
-    switch (unit.toUpperCase()) {
+    switch (unit.toUpperCase(java.util.Locale.ROOT)) {
     case "K":
-      return value;
     case "C":
-      return value + 273.15;
     case "F":
-      return (value - 32) * 5.0 / 9.0 + 273.15;
+      return TemperatureUnit.convert(value, unit.toUpperCase(java.util.Locale.ROOT), "K");
     default:
       return value;
     }
   }
 
+  /**
+   * Converts length to meters when the unit is supported.
+   *
+   * @param value length value
+   * @param unit length unit
+   * @return length in meters, or the unchanged value for an unsupported unit
+   */
   private double convertLength(double value, String unit) {
     if (unit == null) {
       return value;
     }
-    switch (unit.toLowerCase()) {
+    switch (unit.toLowerCase(java.util.Locale.ROOT)) {
     case "m":
-      return value;
     case "ft":
-      return value * 0.3048;
     case "in":
-      return value * 0.0254;
     case "mm":
-      return value / 1000.0;
+      return LengthUnit.convert(value, unit.toLowerCase(java.util.Locale.ROOT), "m");
     default:
       return value;
     }
