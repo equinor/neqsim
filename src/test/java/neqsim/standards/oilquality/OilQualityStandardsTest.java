@@ -874,6 +874,21 @@ public class OilQualityStandardsTest {
     assertTrue(!standard.isOnSpec(), "A strictly higher native-unit minimum must fail");
   }
 
+  /** Checks exact Fahrenheit minimum limits without a Kelvin round trip. */
+  @Test
+  void testASTM_D611_fahrenheitSpecBoundary() {
+    Standard_ASTM_D611 standard = new Standard_ASTM_D611(createDiesel());
+    double boundary = (35.0 - 32.0) * 5.0 / 9.0;
+    standard.setCorrelationCoefficients(boundary, 0.0, 0.0);
+    standard.calculate();
+
+    assertEquals(boundary, standard.getValue("anilinePoint"), 0.0);
+    standard.setMinAnilineSpec(35.0, "F");
+    assertTrue(standard.isOnSpec(), "Equality at the Fahrenheit minimum must pass");
+    standard.setMinAnilineSpec(Math.nextUp(35.0), "f");
+    assertTrue(!standard.isOnSpec(), "A strictly higher Fahrenheit minimum must fail");
+  }
+
   // ========== ASTM D1322 Smoke Point Tests ==========
 
   @Test
@@ -968,6 +983,32 @@ public class OilQualityStandardsTest {
 
     standard.clearMaxCfppSpec();
     assertTrue(standard.isOnSpec(), "Should pass when no spec limit is set");
+  }
+
+  /** Checks maximum limits on both sides of the calculated CFPP in Fahrenheit. */
+  @Test
+  void testEN116_fahrenheitSpecBoundary() {
+    Standard_EN116 standard = new Standard_EN116(createWaxyOil());
+    standard.setOffset(0.1);
+    standard.calculate();
+    double cfppC = standard.getValue("CFPP");
+    assertTrue(Double.isFinite(cfppC));
+
+    double limitF = cfppC * 9.0 / 5.0 + 32.0;
+    for (int i = 0; i < 32; i++) {
+      limitF = Math.nextDown(limitF);
+    }
+    boolean accepted = false;
+    boolean rejected = false;
+    for (int i = 0; i <= 64; i++) {
+      boolean expected = cfppC <= (limitF - 32.0) * 5.0 / 9.0;
+      standard.setMaxCfppSpec(limitF, "F");
+      assertEquals(expected, standard.isOnSpec(), "Fahrenheit specification limit: " + limitF);
+      accepted |= expected;
+      rejected |= !expected;
+      limitF = Math.nextUp(limitF);
+    }
+    assertTrue(accepted && rejected, "Exercise both sides of the specification boundary");
   }
 
   // ========== ASTM D3230 Salt Content Tests ==========

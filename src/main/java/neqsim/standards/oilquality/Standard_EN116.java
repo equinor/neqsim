@@ -203,7 +203,11 @@ public class Standard_EN116 extends neqsim.standards.Standard {
       return value;
     }
     String normalizedUnit = unit.toUpperCase(java.util.Locale.ROOT);
-    if ("K".equals(normalizedUnit) || "F".equals(normalizedUnit) || "R".equals(normalizedUnit)) {
+    if ("F".equals(normalizedUnit)) {
+      // Preserve the original specification threshold without a lossy Kelvin round trip.
+      return (value - 32.0) * 5.0 / 9.0;
+    }
+    if ("K".equals(normalizedUnit) || "R".equals(normalizedUnit)) {
       return TemperatureUnit.convert(value, normalizedUnit, "C");
     }
     return value;
