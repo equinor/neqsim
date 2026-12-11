@@ -7,6 +7,7 @@
 package neqsim.process.equipment.heatexchanger;
 
 import com.google.gson.GsonBuilder;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -192,11 +193,11 @@ public class HeatExchanger extends Heater
   /** Whether the dynamic heat exchanger model is enabled. */
   private volatile boolean dynamicModelEnabled = false;
   /** Number of counterflow cells; zero in older serialized models means one. */
-  private int thermalCellCount = 1;
+  private volatile int thermalCellCount = 1;
   /** Whether thermal cells may hold several equilibrium phases; false in older serialized models. */
-  private boolean thermalPhaseEquilibriumEnabled;
+  private volatile boolean thermalPhaseEquilibriumEnabled;
   /** Whether the film temperature of a cell blends its upstream and own temperature; false in older models. */
-  private boolean thermalSecondOrderCellsEnabled;
+  private volatile boolean thermalSecondOrderCellsEnabled;
   /** Relative energy-residual tolerance of the equilibrium-phase thermal solve. */
   private static final double EQUILIBRIUM_RELATIVE_TOLERANCE = 1.0e-8;
   /** Half temperature interval in K used for the equilibrium enthalpy derivative. */
@@ -3260,6 +3261,8 @@ public class HeatExchanger extends Heater
    * @param conductance film conductance of one cell for each side in W/K
    * @return upstream weights from zero (cell temperature) to one half (arithmetic mean)
    */
+  @SuppressFBWarnings(value = "NEQSIM_CALORIC_WITHOUT_INIT",
+      justification = "inletWorkspaces flashes and initializes each inlet before solve")
   private double[] upstreamWeights(SystemInterface[] inlet, double[] conductance) {
     double[] weight = new double[2];
     if (!thermalSecondOrderCellsEnabled) {
@@ -3286,6 +3289,8 @@ public class HeatExchanger extends Heater
    * @return positive enthalpy derivative in J/(kg K)
    * @throws IllegalStateException if the equilibrium enthalpy does not increase with temperature
    */
+  @SuppressFBWarnings(value = "NEQSIM_CALORIC_WITHOUT_INIT",
+      justification = "evaluate initializes state; flashThermal initializes each shifted probe")
   private double thermalCapacity(SystemInterface state) {
     if (!thermalPhaseEquilibriumEnabled) {
       return state.getCp("J/kgK");
@@ -3319,6 +3324,8 @@ public class HeatExchanger extends Heater
    * @param temperatureSpan largest temperature difference available to the exchanger in K
    * @return residual bound in W
    */
+  @SuppressFBWarnings(value = "NEQSIM_CALORIC_WITHOUT_INIT",
+      justification = "inletWorkspaces flashes and initializes each inlet before solve")
   private double residualTolerance(SystemInterface[] inlet, ThermalState start, double dt, double temperatureSpan) {
     double tolerance = Math.max(1.0e-5, 1.0e-5 / dt);
     if (!thermalPhaseEquilibriumEnabled) {
