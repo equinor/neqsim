@@ -19,6 +19,9 @@ import neqsim.thermo.phase.PhaseInterface;
  * @version $Id: $Id
  */
 public interface ComponentInterface extends ThermodynamicConstantsInterface, Cloneable {
+  /** Preserves the 3.30.0 serialization descriptor for this interface's class token. */
+  long serialVersionUID = 8378308472783392066L;
+
   /**
    * Fits the per-component composition-derivative work arrays to the number of components in the owning phase.
    *

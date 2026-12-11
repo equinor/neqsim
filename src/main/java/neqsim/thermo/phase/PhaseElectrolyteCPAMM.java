@@ -202,6 +202,19 @@ public class PhaseElectrolyteCPAMM extends PhaseSrkCPAs {
     electrolyteMixingRule = mixSelect.getElectrolyteMixingRule(this);
   }
 
+  /**
+   * Restores the model used by streams written before model selection was introduced.
+   *
+   * @return this phase
+   */
+  private Object readResolve() {
+    if (ionSolventModel == null) {
+      ionSolventModel = IonSolventModel.SHORT_RANGE;
+      ionSolventModelAutomatic = false;
+    }
+    return this;
+  }
+
   /** {@inheritDoc} */
   @Override
   public void init(double totalNumberOfMoles, int numberOfComponents, int initType, PhaseType pt, double beta) {

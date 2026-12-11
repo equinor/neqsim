@@ -2,6 +2,7 @@ package neqsim.process.equipment.reactor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.io.ByteArrayInputStream;
 import java.io.ObjectInputStream;
 import java.io.ObjectStreamClass;
@@ -21,6 +22,14 @@ class S8LegacyApiTest {
       + "AWcHJpb3JNYW5pZmVzdERpZ2VzdEhleHEAfgABWwAQdHJhbnNpdGlvbkRpZ2VzdHQAAltCeHAAAAAAAAAAAAAAAAAAAAAA"
       + "AAF0AAdkaWdlc3RBdAAHZXhhbXBsZXEAfgAEdXIAAltCrPMX+AYIVOACAAB4cAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
       + "AAAAAAAAAAAAAAAA==";
+
+  /** Untyped null still selects the published legacy overloads. */
+  @Test
+  void nullLegacyArgumentsRemainUnambiguous() {
+    assertThrows(IllegalArgumentException.class, () -> S8QualifiedTransitionChainCheckpoint.create("id", 0L, null));
+    assertThrows(IllegalArgumentException.class,
+        () -> S8QualifiedTransitionChainCheckpoint.verify("id", 0L, null, null));
+  }
 
   /** Read a released receipt with the standard Java serialization API and check its recovered values. */
   @Test

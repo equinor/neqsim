@@ -37,6 +37,16 @@ public class Dexpi201XmlWriterTest extends NeqSimTest {
   Path temporaryDirectory;
 
   /**
+   * Legacy null calls remain unambiguous and both entry points reject missing inputs.
+   */
+  @Test
+  void processAndGraphEntryPointsRejectNull() {
+    assertThrows(IllegalArgumentException.class, () -> Dexpi201ProcessModelWriter.writeAndAssess(null, null, null));
+    assertThrows(IllegalArgumentException.class,
+        () -> Dexpi201ProcessModelWriter.writeAndAssessGraph(null, null, null));
+  }
+
+  /**
    * Does not invent air cooling or fired construction from a generic energy-duty object.
    *
    * @throws Exception if export fails
