@@ -40,8 +40,8 @@ The project is developed by Equinor with contributions from the community. Conta
 
 ### What Java version is required?
 
-The standard Maven artifact and `neqsim-3.30.0.jar` require Java 17 or newer.
-Use the separate `neqsim-3.30.0-Java8.jar` release asset for Java 8 compatibility.
+The standard Maven artifact and `neqsim-3.31.0.jar` require Java 17 or newer.
+Once published, use the separate `neqsim-3.31.0-Java8.jar` release asset for Java 8 compatibility.
 The MCP server requires Java 21 or newer.
 
 ---
@@ -50,18 +50,21 @@ The MCP server requires Java 21 or newer.
 
 ### How do I add NeqSim to my project?
 
+These examples target 3.31.0. Until it is published, use a version available
+from [Maven Central](https://central.sonatype.com/artifact/com.equinor.neqsim/neqsim).
+
 **Maven:**
 ```xml
 <dependency>
     <groupId>com.equinor.neqsim</groupId>
     <artifactId>neqsim</artifactId>
-    <version>3.30.0</version>
+    <version>3.31.0</version>
 </dependency>
 ```
 
 **Gradle:**
 ```groovy
-implementation 'com.equinor.neqsim:neqsim:3.30.0'
+implementation 'com.equinor.neqsim:neqsim:3.31.0'
 ```
 
 **Direct Download:**

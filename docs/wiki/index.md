@@ -168,12 +168,15 @@ public final class NeqSimQuickStart {
 
 ## Installation
 
+The example targets 3.31.0. Until it is published, use a version available
+from [Maven Central](https://central.sonatype.com/artifact/com.equinor.neqsim/neqsim).
+
 **Maven:**
 ```xml
 <dependency>
     <groupId>com.equinor.neqsim</groupId>
     <artifactId>neqsim</artifactId>
-    <version>3.30.0</version>
+    <version>3.31.0</version>
 </dependency>
 ```
 

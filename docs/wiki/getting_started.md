@@ -9,13 +9,14 @@ for constructor pressures unless an API explicitly accepts a unit string.
 
 ## Install the released library
 
-Add the current release to a Maven project:
+Add the project version to a Maven project. Until 3.31.0 is published, use a
+version available from Maven Central instead:
 
 ```xml
 <dependency>
   <groupId>com.equinor.neqsim</groupId>
   <artifactId>neqsim</artifactId>
-  <version>3.30.0</version>
+  <version>3.31.0</version>
 </dependency>
 ```
 

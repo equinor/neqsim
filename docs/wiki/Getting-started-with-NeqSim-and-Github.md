@@ -8,13 +8,14 @@ complete tests, change NeqSim, or contribute documentation and code.
 
 ## Install the released library
 
-Add the current project version to a Maven build:
+Add the project version to a Maven build. Until 3.31.0 is published, use a
+version available from Maven Central instead:
 
 ```xml
 <dependency>
   <groupId>com.equinor.neqsim</groupId>
   <artifactId>neqsim</artifactId>
-  <version>3.30.0</version>
+  <version>3.31.0</version>
 </dependency>
 ```
 
