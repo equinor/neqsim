@@ -252,7 +252,7 @@ public class AsphalteneOnsetPressureFlash extends ConstantDutyFlash {
   /**
    * Gets the onset pressure in specified units.
    *
-   * @param unit pressure unit: bara/bar, barg, psia, psig, MPa, kPa, Pa or atm (case-insensitive)
+   * @param unit pressure unit: bara/bar, barg, psia, psig, MPa, kPa, Pa or atm (case-insensitive except MPa)
    * @return onset pressure in specified units
    * @throws IllegalArgumentException for an unknown unit
    */
@@ -268,7 +268,7 @@ public class AsphalteneOnsetPressureFlash extends ConstantDutyFlash {
    * Converts a pressure in bara to the requested unit.
    *
    * @param bara pressure in bara
-   * @param unit target unit: bara/bar, barg, psia, psig, MPa, kPa, Pa or atm (case-insensitive)
+   * @param unit target unit: bara/bar, barg, psia, psig, MPa, kPa, Pa or atm (case-insensitive except MPa)
    * @return converted value (NaN stays NaN)
    * @throws IllegalArgumentException for an unknown unit
    */
@@ -280,8 +280,7 @@ public class AsphalteneOnsetPressureFlash extends ConstantDutyFlash {
     if ("psi".equalsIgnoreCase(name)) {
       throw new IllegalArgumentException("Pressure unit 'psi' is ambiguous; use psia or psig");
     }
-    // PressureUnit rejects case variants of MPa (mPa is millipascal); here every spelling means megapascal.
-    return PressureUnit.convert(bara, "bara", "MPa".equalsIgnoreCase(name) ? "MPa" : name);
+    return PressureUnit.convert(bara, "bara", name);
   }
 
   /**
