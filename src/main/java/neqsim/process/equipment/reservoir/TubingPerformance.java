@@ -5,7 +5,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -323,7 +322,7 @@ public class TubingPerformance extends TwoPortEquipment {
    * @param unit temperature unit ("K", "C", "F")
    */
   public void setBottomHoleTemperature(double temperature, String unit) {
-    this.bottomHoleTemperature = convertTemperatureToKelvin(temperature, unit);
+    this.bottomHoleTemperature = TemperatureUnit.convert(temperature, unit, "K");
   }
 
   /**
@@ -333,7 +332,7 @@ public class TubingPerformance extends TwoPortEquipment {
    * @param unit temperature unit ("K", "C", "F")
    */
   public void setWellheadTemperature(double temperature, String unit) {
-    this.wellheadTemperature = convertTemperatureToKelvin(temperature, unit);
+    this.wellheadTemperature = TemperatureUnit.convert(temperature, unit, "K");
   }
 
   /**
@@ -371,35 +370,7 @@ public class TubingPerformance extends TwoPortEquipment {
    * @param unit time unit ("s", "hr", "day")
    */
   public void setProductionTime(double time, String unit) {
-    switch (unit.toLowerCase(Locale.ROOT)) {
-    case "hr":
-      this.productionTime = TimeUnit.convert(time, "hr", "s");
-      break;
-    case "day":
-      this.productionTime = TimeUnit.convert(time, "day", "s");
-      break;
-    default:
-      this.productionTime = time;
-    }
-  }
-
-  /**
-   * Converts a supported temperature value to kelvin.
-   *
-   * @param temp temperature value
-   * @param unit temperature unit
-   * @return temperature in kelvin, or the unchanged value for an unsupported unit
-   */
-  private double convertTemperatureToKelvin(double temp, String unit) {
-    switch (unit.toUpperCase(Locale.ROOT)) {
-    case "C":
-    case "F":
-      return TemperatureUnit.convert(temp, unit.toUpperCase(Locale.ROOT), "K");
-    case "K":
-      return temp;
-    default:
-      return temp;
-    }
+    this.productionTime = TimeUnit.convert(time, unit, "s");
   }
 
   /**
@@ -957,8 +928,8 @@ public class TubingPerformance extends TwoPortEquipment {
       }
 
       vlpFlowRates[i] = flowRates[i];
-      vlpBottomHolePressures[i] = convertPressure(bhpGuess, "bara", pressureUnit);
-      vlpWellheadPressures[i] = convertPressure(targetWHP, "bara", pressureUnit);
+      vlpBottomHolePressures[i] = PressureUnit.convert(bhpGuess, "bara", pressureUnit);
+      vlpWellheadPressures[i] = PressureUnit.convert(targetWHP, "bara", pressureUnit);
     }
 
     return new double[][] {vlpFlowRates, vlpBottomHolePressures, vlpWellheadPressures};
@@ -1000,7 +971,7 @@ public class TubingPerformance extends TwoPortEquipment {
    * @return double[2]: [0]=operating flow rate (Sm3/day), [1]=BHP (bara)
    */
   public double[] findOperatingPoint(WellFlow iprModel, double wellheadPressure, String pressureUnit) {
-    double targetWHP = convertPressure(wellheadPressure, pressureUnit, "bara");
+    double targetWHP = PressureUnit.convert(wellheadPressure, pressureUnit, "bara");
     double reservoirPressure = iprModel.getInletStream().getPressure("bara");
 
     // Generate VLP curve
@@ -1099,39 +1070,6 @@ public class TubingPerformance extends TwoPortEquipment {
     }
   }
 
-  /**
-   * Converts pressure between supported units, treating unknown units as bara.
-   *
-   * @param value pressure value
-   * @param fromUnit source pressure unit
-   * @param toUnit target pressure unit
-   * @return converted pressure
-   */
-  private double convertPressure(double value, String fromUnit, String toUnit) {
-    return PressureUnit.convert(value, normalizePressureUnit(fromUnit), normalizePressureUnit(toUnit));
-  }
-
-  /**
-   * Normalizes pressure-unit names while preserving this class's bara fallback.
-   *
-   * @param unit pressure unit
-   * @return supported pressure unit, or bara when the unit is unrecognized
-   */
-  private String normalizePressureUnit(String unit) {
-    switch (unit.toLowerCase(Locale.ROOT)) {
-    case "psia":
-      return "psia";
-    case "barg":
-      return "barg";
-    case "kpa":
-      return "kPa";
-    case "mpa":
-      return "MPa";
-    default:
-      return "bara";
-    }
-  }
-
   // Getters for results
 
   /**
@@ -1141,7 +1079,7 @@ public class TubingPerformance extends TwoPortEquipment {
    * @return bottom-hole pressure
    */
   public double getBottomHolePressure(String unit) {
-    return convertPressure(bottomHolePressure, "bara", unit);
+    return PressureUnit.convert(bottomHolePressure, "bara", unit);
   }
 
   /**
@@ -1151,7 +1089,7 @@ public class TubingPerformance extends TwoPortEquipment {
    * @return wellhead pressure
    */
   public double getWellheadPressure(String unit) {
-    return convertPressure(wellheadPressure, "bara", unit);
+    return PressureUnit.convert(wellheadPressure, "bara", unit);
   }
 
   /**
@@ -1161,7 +1099,7 @@ public class TubingPerformance extends TwoPortEquipment {
    * @return total pressure drop
    */
   public double getTotalPressureDrop(String unit) {
-    return convertPressure(totalPressureDrop, "bara", unit);
+    return PressureUnit.convertDifference(totalPressureDrop, "bar", unit);
   }
 
   /**

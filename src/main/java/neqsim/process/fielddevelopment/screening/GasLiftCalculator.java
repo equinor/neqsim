@@ -591,7 +591,7 @@ public class GasLiftCalculator implements Serializable {
    * @return this for chaining
    */
   public GasLiftCalculator setReservoirPressure(double pressure, String unit) {
-    this.reservoirPressure = convertPressure(pressure, unit);
+    this.reservoirPressure = PressureUnit.convert(pressure, unit, "bara");
     return this;
   }
 
@@ -603,7 +603,7 @@ public class GasLiftCalculator implements Serializable {
    * @return this for chaining
    */
   public GasLiftCalculator setReservoirTemperature(double temperature, String unit) {
-    this.reservoirTemperature = convertTemperature(temperature, unit);
+    this.reservoirTemperature = TemperatureUnit.convert(temperature, unit, "K");
     return this;
   }
 
@@ -615,7 +615,7 @@ public class GasLiftCalculator implements Serializable {
    * @return this for chaining
    */
   public GasLiftCalculator setWellheadPressure(double pressure, String unit) {
-    this.wellheadPressure = convertPressure(pressure, unit);
+    this.wellheadPressure = PressureUnit.convert(pressure, unit, "bara");
     return this;
   }
 
@@ -627,7 +627,7 @@ public class GasLiftCalculator implements Serializable {
    * @return this for chaining
    */
   public GasLiftCalculator setWellDepth(double depth, String unit) {
-    this.wellDepth = convertLength(depth, unit);
+    this.wellDepth = LengthUnit.convert(depth, unit, "m");
     return this;
   }
 
@@ -639,7 +639,7 @@ public class GasLiftCalculator implements Serializable {
    * @return this for chaining
    */
   public GasLiftCalculator setTubingID(double diameter, String unit) {
-    this.tubingID = convertLength(diameter, unit);
+    this.tubingID = LengthUnit.convert(diameter, unit, "m");
     return this;
   }
 
@@ -700,7 +700,7 @@ public class GasLiftCalculator implements Serializable {
    * @return this for chaining
    */
   public GasLiftCalculator setInjectionPressure(double pressure, String unit) {
-    this.injectionPressure = convertPressure(pressure, unit);
+    this.injectionPressure = PressureUnit.convert(pressure, unit, "bara");
     return this;
   }
 
@@ -712,7 +712,7 @@ public class GasLiftCalculator implements Serializable {
    * @return this for chaining
    */
   public GasLiftCalculator setBubblePointPressure(double pressure, String unit) {
-    this.bubblePointPressure = convertPressure(pressure, unit);
+    this.bubblePointPressure = PressureUnit.convert(pressure, unit, "bara");
     return this;
   }
 
@@ -725,77 +725,6 @@ public class GasLiftCalculator implements Serializable {
   public GasLiftCalculator setCompressorEfficiency(double efficiency) {
     this.compressorEfficiency = Math.max(0.1, Math.min(efficiency, 1.0));
     return this;
-  }
-
-  // ===================== Unit Conversions =====================
-
-  /**
-   * Converts pressure to bara when the unit is supported.
-   *
-   * @param value pressure value
-   * @param unit pressure unit
-   * @return pressure in bara, or the unchanged value for an unsupported unit
-   */
-  private double convertPressure(double value, String unit) {
-    if (unit == null) {
-      return value;
-    }
-    switch (unit.toLowerCase(java.util.Locale.ROOT)) {
-    case "bara":
-    case "bar":
-      return PressureUnit.convert(value, "bara", "bara");
-    case "psia":
-      return PressureUnit.convert(value, "psia", "bara");
-    case "kpa":
-      return PressureUnit.convert(value, "kPa", "bara");
-    case "mpa":
-      return PressureUnit.convert(value, "MPa", "bara");
-    default:
-      return value;
-    }
-  }
-
-  /**
-   * Converts temperature to kelvin when the unit is supported.
-   *
-   * @param value temperature value
-   * @param unit temperature unit
-   * @return temperature in kelvin, or the unchanged value for an unsupported unit
-   */
-  private double convertTemperature(double value, String unit) {
-    if (unit == null) {
-      return value;
-    }
-    switch (unit.toUpperCase(java.util.Locale.ROOT)) {
-    case "K":
-    case "C":
-    case "F":
-      return TemperatureUnit.convert(value, unit.toUpperCase(java.util.Locale.ROOT), "K");
-    default:
-      return value;
-    }
-  }
-
-  /**
-   * Converts length to meters when the unit is supported.
-   *
-   * @param value length value
-   * @param unit length unit
-   * @return length in meters, or the unchanged value for an unsupported unit
-   */
-  private double convertLength(double value, String unit) {
-    if (unit == null) {
-      return value;
-    }
-    switch (unit.toLowerCase(java.util.Locale.ROOT)) {
-    case "m":
-    case "ft":
-    case "in":
-    case "mm":
-      return LengthUnit.convert(value, unit.toLowerCase(java.util.Locale.ROOT), "m");
-    default:
-      return value;
-    }
   }
 
   // ===================== Result Classes =====================

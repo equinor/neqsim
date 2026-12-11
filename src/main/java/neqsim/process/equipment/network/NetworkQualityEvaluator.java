@@ -135,7 +135,7 @@ public final class NetworkQualityEvaluator {
       fluid.setPressure(reference.getPressureBara(), "bara");
       ThermodynamicOperations operations = new ThermodynamicOperations(fluid);
       operations.dewPointTemperatureFlash();
-      return new Calculation(convertTemperatureFromK(fluid.getTemperature(), limit.getUnit()),
+      return new Calculation(TemperatureUnit.convert(fluid.getTemperature(), "K", limit.getUnit()),
           "EOS hydrocarbon dew-point temperature flash", null);
     }
     if ("hydrocarbonDewPointPressure".equals(key)) {
@@ -143,7 +143,7 @@ public final class NetworkQualityEvaluator {
       fluid.setTemperature(reference.getTemperatureK(), "K");
       ThermodynamicOperations operations = new ThermodynamicOperations(fluid);
       operations.dewPointPressureFlashHC();
-      return new Calculation(convertPressureFromBara(fluid.getPressure("bara"), limit.getUnit()),
+      return new Calculation(PressureUnit.convert(fluid.getPressure("bara"), "bara", limit.getUnit()),
           "EOS upper hydrocarbon dew-point pressure flash", null);
     }
     if ("waterDewPointTemperature".equals(key)) {
@@ -151,7 +151,7 @@ public final class NetworkQualityEvaluator {
       fluid.setPressure(reference.getPressureBara(), "bara");
       ThermodynamicOperations operations = new ThermodynamicOperations(fluid);
       operations.waterDewPointTemperatureMultiphaseFlash();
-      return new Calculation(convertTemperatureFromK(fluid.getTemperature(), limit.getUnit()),
+      return new Calculation(TemperatureUnit.convert(fluid.getTemperature(), "K", limit.getUnit()),
           "EOS multiphase water dew-point flash", null);
     }
     if ("cricondenbar".equals(key) || "cricondentherm".equals(key)) {
@@ -159,18 +159,18 @@ public final class NetworkQualityEvaluator {
       operations.calcPTphaseEnvelope();
       if ("cricondenbar".equals(key)) {
         double[] point = operations.get("cricondenbar");
-        return new Calculation(convertPressureFromBara(point[1], limit.getUnit()), "EOS PT phase envelope", null);
+        return new Calculation(PressureUnit.convert(point[1], "bara", limit.getUnit()), "EOS PT phase envelope", null);
       }
       double[] point = operations.get("cricondentherm");
-      return new Calculation(convertTemperatureFromK(point[0], limit.getUnit()), "EOS PT phase envelope", null);
+      return new Calculation(TemperatureUnit.convert(point[0], "K", limit.getUnit()), "EOS PT phase envelope", null);
     }
     if ("operatingPressure".equals(key)) {
-      return new Calculation(convertPressureFromBara(fluid.getPressure("bara"), limit.getUnit()),
+      return new Calculation(PressureUnit.convert(fluid.getPressure("bara"), "bara", limit.getUnit()),
           "Solved network state", null);
     }
     if ("operatingTemperature".equals(key)) {
-      return new Calculation(convertTemperatureFromK(fluid.getTemperature(), limit.getUnit()), "Solved network state",
-          null);
+      return new Calculation(TemperatureUnit.convert(fluid.getTemperature(), "K", limit.getUnit()),
+          "Solved network state", null);
     }
 
     if ("trueVaporPressure".equals(key)) {
@@ -188,7 +188,7 @@ public final class NetworkQualityEvaluator {
       fluid.setPressure(1.01325, "bara");
       ThermodynamicOperations operations = new ThermodynamicOperations(fluid);
       operations.bubblePointPressureFlash(false);
-      return new Calculation(convertPressureFromBara(fluid.getPressure("bara"), limit.getUnit()),
+      return new Calculation(PressureUnit.convert(fluid.getPressure("bara"), "bara", limit.getUnit()),
           "EOS bubble-point pressure flash", null);
     }
     if ("reidVaporPressure".equals(key) || "vpcr4".equals(key)) {
@@ -271,38 +271,6 @@ public final class NetworkQualityEvaluator {
     if (reference == null || reference.getTemperature() == null) {
       throw new IllegalStateException("A temperature reference is required");
     }
-  }
-
-  /**
-   * Converts pressure from bara to the supported reporting units.
-   *
-   * @param bara pressure in bara
-   * @param unit requested reporting unit
-   * @return converted pressure, or bara when the unit is not explicitly supported here
-   */
-  private static double convertPressureFromBara(double bara, String unit) {
-    if ("barg".equalsIgnoreCase(unit)) {
-      return PressureUnit.convert(bara, "bara", "barg");
-    } else if ("Pa".equalsIgnoreCase(unit)) {
-      return PressureUnit.convert(bara, "bara", "Pa");
-    } else if ("kPa".equalsIgnoreCase(unit)) {
-      return PressureUnit.convert(bara, "bara", "kPa");
-    }
-    return bara;
-  }
-
-  /**
-   * Converts temperature from kelvin to Celsius when requested.
-   *
-   * @param kelvin temperature in kelvin
-   * @param unit requested reporting unit
-   * @return temperature in Celsius for C/degC, otherwise kelvin
-   */
-  private static double convertTemperatureFromK(double kelvin, String unit) {
-    if ("C".equalsIgnoreCase(unit) || "degC".equalsIgnoreCase(unit)) {
-      return TemperatureUnit.convert(kelvin, "K", "C");
-    }
-    return kelvin;
   }
 
   private static final class Calculation {

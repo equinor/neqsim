@@ -1,6 +1,8 @@
 package neqsim.process.equipment.reservoir;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.thermo.system.SystemInterface;
@@ -18,6 +20,15 @@ import neqsim.thermo.system.SystemSrkEos;
  * @author NeqSim development team
  */
 class TubingPerformanceRameyTest {
+
+  /** Production time uses the supported time-unit library instead of assuming seconds. */
+  @Test
+  void productionTimeRejectsUnsupportedUnits() {
+    TubingPerformance tubing = new TubingPerformance("tubing");
+    tubing.setProductionTime(1.0, "min");
+    tubing.setProductionTime(1.0, "HR");
+    assertThrows(IllegalArgumentException.class, () -> tubing.setProductionTime(1.0, "invalid"));
+  }
 
   /**
    * Runs a single-phase gas tubing with the Ramey model.
@@ -62,6 +73,7 @@ class TubingPerformanceRameyTest {
     double top = t[t.length - 1];
     assertTrue(top > bh - 8.0, "wellhead T " + top + " should stay near BHT " + bh);
     assertTrue(top <= bh + 1e-6, "fluid cannot be hotter than the bottom hole");
+    assertEquals(tubing.getTotalPressureDrop("bara"), tubing.getTotalPressureDrop("barg"), 1.0e-10);
   }
 
   /** Temperature must fall monotonically towards the wellhead and never below formation. */

@@ -4,7 +4,6 @@ import java.io.Serializable;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
-import java.util.Locale;
 import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.separator.ThreePhaseSeparator;
 import neqsim.process.equipment.stream.Stream;
@@ -215,7 +214,7 @@ public class ProducedWaterDegassingSystem implements Serializable {
    * @param unit "bara", "barg", "psia"
    */
   public void setInletPressure(double pressure, String unit) {
-    inletPressure_bara = convertPressure(pressure, unit);
+    inletPressure_bara = PressureUnit.convert(pressure, unit, "bara");
     hasRun = false;
   }
 
@@ -226,7 +225,7 @@ public class ProducedWaterDegassingSystem implements Serializable {
    * @param unit "bara", "barg", "psia"
    */
   public void setDegasserPressure(double pressure, String unit) {
-    degasserPressure_bara = convertPressure(pressure, unit);
+    degasserPressure_bara = PressureUnit.convert(pressure, unit, "bara");
     hasRun = false;
   }
 
@@ -237,7 +236,7 @@ public class ProducedWaterDegassingSystem implements Serializable {
    * @param unit "bara", "barg", "psia"
    */
   public void setCFUPressure(double pressure, String unit) {
-    cfuPressure_bara = convertPressure(pressure, unit);
+    cfuPressure_bara = PressureUnit.convert(pressure, unit, "bara");
     hasRun = false;
   }
 
@@ -248,7 +247,7 @@ public class ProducedWaterDegassingSystem implements Serializable {
    * @param unit "bara", "barg", "psia"
    */
   public void setCaissonPressure(double pressure, String unit) {
-    caissonPressure_bara = convertPressure(pressure, unit);
+    caissonPressure_bara = PressureUnit.convert(pressure, unit, "bara");
     hasRun = false;
   }
 
@@ -896,23 +895,4 @@ public class ProducedWaterDegassingSystem implements Serializable {
     }
   }
 
-  /**
-   * Convert an inlet or stage pressure to absolute bar.
-   *
-   * @param pressure pressure value
-   * @param unit pressure unit
-   * @return pressure in bara
-   */
-  private double convertPressure(double pressure, String unit) {
-    switch (unit.toLowerCase(Locale.ROOT)) {
-    case "bara":
-    case "barg":
-      return PressureUnit.convert(pressure, unit.toLowerCase(Locale.ROOT), "bara");
-    case "psia":
-    case "psig":
-      return PressureUnit.convert(pressure, unit.toLowerCase(Locale.ROOT), "bara");
-    default:
-      return pressure;
-    }
-  }
 }

@@ -6,6 +6,7 @@
 
 package neqsim.util.unit;
 
+import java.util.Locale;
 import neqsim.util.exception.InvalidInputException;
 
 /**
@@ -27,13 +28,19 @@ public class LengthUnit extends neqsim.util.unit.BaseUnit implements LinearScale
    * @param unit Name of unit
    */
   public LengthUnit(double value, String unit) {
-    super(value, unit);
+    super(value, normalizeUnit(unit));
   }
 
   /** {@inheritDoc} */
   @Override
   public String[] getAllowedUnits() {
     return ALLOWED_UNITS.clone();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void validateAllowedUnit(String unit) {
+    super.validateAllowedUnit(normalizeUnit(unit));
   }
 
   /** {@inheritDoc} */
@@ -45,7 +52,7 @@ public class LengthUnit extends neqsim.util.unit.BaseUnit implements LinearScale
   /** {@inheritDoc} */
   @Override
   public double getConversionFactor(String unit) {
-    Unit.validateUnitInput(unit, "unit");
+    unit = normalizeUnit(unit);
     if ("m".equals(unit) || "meter".equals(unit) || "metre".equals(unit)) {
       return 1.0;
     } else if ("cm".equals(unit)) {
@@ -96,5 +103,19 @@ public class LengthUnit extends neqsim.util.unit.BaseUnit implements LinearScale
    */
   public static double convert(double value, String unit, String toUnit) {
     return new LengthUnit(value, unit).getValue(toUnit);
+  }
+
+  /**
+   * Normalize the case of supported length-unit names.
+   *
+   * @param unit length unit
+   * @return canonical length unit
+   */
+  private static String normalizeUnit(String unit) {
+    Unit.validateUnitInput(unit, "unit");
+    if ("mm".equalsIgnoreCase(unit)) {
+      return unit;
+    }
+    return unit.toLowerCase(Locale.ROOT);
   }
 }

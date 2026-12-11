@@ -113,6 +113,31 @@ class UnitStrategyContractTest {
     assertEquals(273.15, TemperatureUnit.convert(0.0, "C", "K"), 1.0e-12);
   }
 
+  /** Case aliases work through both constructors and conversion entry points. */
+  @Test
+  void engineeringUnitCaseAliases() {
+    assertEquals(1.0, PressureUnit.convert(100.0, "KPA", "BAR"), 1.0e-12);
+    assertEquals(1.0, PressureUnit.convertDifference(1.0, "BARG", "bar"), 1.0e-12);
+    assertEquals(1.0e6, PressureUnit.convert(1.0, "MPa", "Pa"), 1.0e-6);
+    for (String invalid : new String[] {"mPa", "mpa", "MPA", "Mpa", "mPA"}) {
+      assertThrows(IllegalArgumentException.class, () -> PressureUnit.convert(1.0, invalid, "Pa"));
+      assertThrows(IllegalArgumentException.class, () -> PressureUnit.convertDifference(1.0, invalid, "Pa"));
+    }
+    assertEquals(273.15, new TemperatureUnit(0.0, "degC").getValue("k"), 1.0e-12);
+    assertEquals(10.0, TemperatureUnit.convertDifference(18.0, "f", "degc"), 1.0e-12);
+    assertEquals(3600.0, TimeUnit.convert(1.0, "HR", "s"), 1.0e-12);
+    assertEquals(1000.0, LengthUnit.convert(1.0, "KM", "m"), 1.0e-12);
+    for (String invalid : new String[] {"Mm", "MM", "mM"}) {
+      assertThrows(IllegalArgumentException.class, () -> LengthUnit.convert(1.0, invalid, "m"));
+    }
+    new PressureUnit(1.0, "Pa").validateAllowedUnit("KPA");
+    new TemperatureUnit(1.0, "K").validateAllowedUnit("degC");
+    new TimeUnit(1.0, "s").validateAllowedUnit("HR");
+    new LengthUnit(1.0, "m").validateAllowedUnit("KM");
+    assertThrows(IllegalArgumentException.class, () -> new PressureUnit(1.0, "Pa").validateAllowedUnit("mPa"));
+    assertThrows(IllegalArgumentException.class, () -> new LengthUnit(1.0, "m").validateAllowedUnit("Mm"));
+  }
+
   /** Verify old public scale methods retain their original, different reference units. */
   @Test
   @SuppressWarnings("deprecation")

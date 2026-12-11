@@ -171,7 +171,7 @@ public class TwoPhasePipeFlowSystemBuilder {
    * @return this builder
    */
   public TwoPhasePipeFlowSystemBuilder withWallTemperature(double temperature, String unit) {
-    this.wallTemperature = convertTemperature(temperature, unit);
+    this.wallTemperature = TemperatureUnit.convert(temperature, unit, "K");
     this.wallHeatTransferModel = WallHeatTransferModel.CONSTANT_WALL_TEMPERATURE;
     return this;
   }
@@ -198,7 +198,7 @@ public class TwoPhasePipeFlowSystemBuilder {
    */
   public TwoPhasePipeFlowSystemBuilder withConvectiveBoundary(double ambientTemperature, String tempUnit,
       double uValue) {
-    this.ambientTemperature = convertTemperature(ambientTemperature, tempUnit);
+    this.ambientTemperature = TemperatureUnit.convert(ambientTemperature, tempUnit, "K");
     this.overallHeatTransferCoefficient = uValue;
     this.wallHeatTransferModel = WallHeatTransferModel.CONVECTIVE_BOUNDARY;
     return this;
@@ -502,39 +502,9 @@ public class TwoPhasePipeFlowSystemBuilder {
    * @return the converted length in meters
    */
   private double convertLength(double value, String unit) {
-    String normalizedUnit = unit.toLowerCase(java.util.Locale.ROOT);
-    switch (normalizedUnit) {
-    case "mm":
-    case "cm":
-    case "km":
-    case "in":
-    case "ft":
-      return LengthUnit.convert(value, normalizedUnit, "m");
-    case "mi":
+    if ("mi".equalsIgnoreCase(unit)) {
       return value * 1609.34;
-    case "m":
-      return value;
-    default:
-      throw new IllegalArgumentException("Unsupported length unit: " + unit);
     }
-  }
-
-  /**
-   * Converts temperature to Kelvin.
-   *
-   * @param value the temperature value in the specified unit
-   * @param unit the unit of the input value ("C", "F", "K")
-   * @return the converted temperature in Kelvin
-   */
-  private double convertTemperature(double value, String unit) {
-    String normalizedUnit = unit.toUpperCase(java.util.Locale.ROOT);
-    switch (normalizedUnit) {
-    case "C":
-    case "F":
-    case "K":
-      return TemperatureUnit.convert(value, normalizedUnit, "K");
-    default:
-      throw new IllegalArgumentException("Unsupported temperature unit: " + unit);
-    }
+    return LengthUnit.convert(value, unit, "m");
   }
 }

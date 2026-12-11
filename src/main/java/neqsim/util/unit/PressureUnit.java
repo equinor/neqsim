@@ -1,5 +1,6 @@
 package neqsim.util.unit;
 
+import java.util.Locale;
 import neqsim.thermo.ThermodynamicConstantsInterface;
 import neqsim.util.exception.InvalidInputException;
 
@@ -25,13 +26,19 @@ public class PressureUnit extends neqsim.util.unit.BaseUnit implements BiasAdjus
    * @param unit Engineering unit of value
    */
   public PressureUnit(double value, String unit) {
-    super(value, unit);
+    super(value, normalizeUnit(unit));
   }
 
   /** {@inheritDoc} */
   @Override
   public String[] getAllowedUnits() {
     return ALLOWED_UNITS.clone();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void validateAllowedUnit(String unit) {
+    super.validateAllowedUnit(normalizeUnit(unit));
   }
 
   /**
@@ -44,8 +51,7 @@ public class PressureUnit extends neqsim.util.unit.BaseUnit implements BiasAdjus
    */
   @Override
   public double toSIvalue(double value, String unit) {
-    Unit.validateUnitInput(unit, "unit");
-    switch (unit) {
+    switch (normalizeUnit(unit)) {
     case "bara":
     case "bar":
       return value * 1.0e5;
@@ -79,8 +85,7 @@ public class PressureUnit extends neqsim.util.unit.BaseUnit implements BiasAdjus
    */
   @Override
   public double fromSIvalue(double siValue, String unit) {
-    Unit.validateUnitInput(unit, "unit");
-    switch (unit) {
+    switch (normalizeUnit(unit)) {
     case "bara":
     case "bar":
       return siValue / 1.0e5;
@@ -135,6 +140,31 @@ public class PressureUnit extends neqsim.util.unit.BaseUnit implements BiasAdjus
   }
 
   /**
+   * Normalize engineering aliases without changing the case-sensitive mega prefix.
+   *
+   * @param unit pressure unit
+   * @return canonical unit
+   */
+  private static String normalizeUnit(String unit) {
+    Unit.validateUnitInput(unit, "unit");
+    for (String allowed : ALLOWED_UNITS) {
+      if (allowed.equals(unit)) {
+        return unit;
+      }
+    }
+    if ("Pa".equalsIgnoreCase(unit)) {
+      return "Pa";
+    }
+    if ("kPa".equalsIgnoreCase(unit)) {
+      return "kPa";
+    }
+    if ("MPa".equalsIgnoreCase(unit)) {
+      return unit;
+    }
+    return unit.toLowerCase(Locale.ROOT);
+  }
+
+  /**
    * Convert a signed pressure difference without applying atmospheric offsets.
    *
    * Gauge aliases use the corresponding absolute scale. Zero remains exactly zero; negative differences are retained.
@@ -147,8 +177,10 @@ public class PressureUnit extends neqsim.util.unit.BaseUnit implements BiasAdjus
    * @throws IllegalArgumentException if either unit is null, blank or unsupported
    */
   public static double convertDifference(double value, String unit, String toUnit) {
-    String source = "barg".equals(unit) ? "bar" : "psig".equals(unit) ? "psi" : unit;
-    String target = "barg".equals(toUnit) ? "bar" : "psig".equals(toUnit) ? "psi" : toUnit;
+    String sourceUnit = normalizeUnit(unit);
+    String targetUnit = normalizeUnit(toUnit);
+    String source = "barg".equals(sourceUnit) ? "bar" : "psig".equals(sourceUnit) ? "psi" : sourceUnit;
+    String target = "barg".equals(targetUnit) ? "bar" : "psig".equals(targetUnit) ? "psi" : targetUnit;
     return convert(value, source, target);
   }
 

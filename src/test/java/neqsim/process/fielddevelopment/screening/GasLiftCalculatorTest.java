@@ -2,6 +2,7 @@ package neqsim.process.fielddevelopment.screening;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -147,6 +148,17 @@ class GasLiftCalculatorTest {
     equivalentMetricInputs.setOilGravity(35.0, "API");
 
     assertEquals(equivalentMetricInputs.calculate().oilRateAtOptimal, result.oilRateAtOptimal, 1.0e-8);
+  }
+
+  @Test
+  void supportsAdditionalUnitsAndRejectsUnsupportedUnits() {
+    GasLiftCalculator metric = new GasLiftCalculator();
+    metric.setReservoirPressure(250.0, "bara").setWellDepth(3000.0, "m");
+    calculator.setReservoirPressure(249.0, "barg").setWellDepth(3.0, "km");
+    metric.setReservoirPressure(250.01325, "bara");
+    assertEquals(metric.calculate().oilRateAtOptimal, calculator.calculate().oilRateAtOptimal, 1.0e-8);
+    assertThrows(IllegalArgumentException.class, () -> calculator.setWellDepth(1.0, "invalid"));
+    assertThrows(IllegalArgumentException.class, () -> calculator.setReservoirPressure(1.0, "invalid"));
   }
 
   @Test

@@ -5,7 +5,12 @@ description: "Unit strategies, absolute values and differences, flow context, an
 
 # Unit Conversion Guide
 
-Use explicit unit strings at calculation boundaries. Unit names are case-sensitive.
+Use explicit unit strings at calculation boundaries. Energy, power and rate unit
+names are case-sensitive. Pressure, temperature, length and time converters also
+accept case variants of their documented names; temperature accepts `degC`.
+The symbols `MPa` and `mm` must retain their exact case: ambiguous variants
+and the unsupported SI symbols `mPa` (millipascal) and `Mm` (megametre) are
+rejected rather than interpreted as another magnitude.
 The conversion classes are in `neqsim.util.unit`; their SI reference need not be
 the same as the default units of a thermodynamic system. For example, `PressureUnit`
 uses Pa, while the system's no-argument pressure getter returns bara.

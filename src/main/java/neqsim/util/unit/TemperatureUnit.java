@@ -1,5 +1,7 @@
 package neqsim.util.unit;
 
+import java.util.Locale;
+
 /**
  * TemperatureUnit class.
  *
@@ -20,7 +22,7 @@ public class TemperatureUnit extends neqsim.util.unit.BaseUnit implements BiasAd
    * @throws IllegalArgumentException if unit is not supported
    */
   public TemperatureUnit(double value, String unit) {
-    super(value, unit);
+    super(value, normalizeUnit(unit));
     // Preserve the protected legacy snapshot for existing subclasses.
     SIvalue = toSIvalue(value, unit);
   }
@@ -29,6 +31,12 @@ public class TemperatureUnit extends neqsim.util.unit.BaseUnit implements BiasAd
   @Override
   public String[] getAllowedUnits() {
     return ALLOWED_UNITS.clone();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void validateAllowedUnit(String unit) {
+    super.validateAllowedUnit(normalizeUnit(unit));
   }
 
   /** {@inheritDoc} */
@@ -47,8 +55,7 @@ public class TemperatureUnit extends neqsim.util.unit.BaseUnit implements BiasAd
    */
   @Override
   public double toSIvalue(double value, String unit) {
-    Unit.validateUnitInput(unit, "unit");
-    switch (unit) {
+    switch (normalizeUnit(unit)) {
     case "K":
       return value;
     case "C":
@@ -65,8 +72,7 @@ public class TemperatureUnit extends neqsim.util.unit.BaseUnit implements BiasAd
   /** {@inheritDoc} */
   @Override
   public double fromSIvalue(double siValue, String unit) {
-    Unit.validateUnitInput(unit, "unit");
-    switch (unit) {
+    switch (normalizeUnit(unit)) {
     case "K":
       return siValue;
     case "C":
@@ -105,6 +111,17 @@ public class TemperatureUnit extends neqsim.util.unit.BaseUnit implements BiasAd
   }
 
   /**
+   * Normalize case and the legacy Celsius alias.
+   *
+   * @param unit temperature unit
+   * @return canonical temperature unit
+   */
+  private static String normalizeUnit(String unit) {
+    Unit.validateUnitInput(unit, "unit");
+    return "degC".equalsIgnoreCase(unit) ? "C" : unit.toUpperCase(Locale.ROOT);
+  }
+
+  /**
    * Convert a signed temperature difference without Celsius or Fahrenheit offsets.
    *
    * @param value temperature difference
@@ -125,8 +142,7 @@ public class TemperatureUnit extends neqsim.util.unit.BaseUnit implements BiasAd
    * @throws IllegalArgumentException if the unit is null, blank or unsupported
    */
   private static double differenceScale(String unit) {
-    Unit.validateUnitInput(unit, "unit");
-    switch (unit) {
+    switch (normalizeUnit(unit)) {
     case "K":
     case "C":
       return 1.0;
