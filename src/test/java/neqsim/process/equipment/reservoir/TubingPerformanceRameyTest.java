@@ -30,6 +30,17 @@ class TubingPerformanceRameyTest {
     assertThrows(IllegalArgumentException.class, () -> tubing.setProductionTime(1.0, "invalid"));
   }
 
+  /** Tubing dimensions use the length-unit library instead of assuming metres. */
+  @Test
+  void tubingDimensionsRejectUnsupportedUnits() {
+    TubingPerformance tubing = new TubingPerformance("tubing");
+    tubing.setTubingLength(2.0, "km");
+    tubing.setTubingDiameter(4.0, "inch");
+    assertThrows(IllegalArgumentException.class, () -> tubing.setTubingLength(2000.0, "invalid"));
+    assertThrows(IllegalArgumentException.class, () -> tubing.setTubingDiameter(0.1, "invalid"));
+    assertThrows(IllegalArgumentException.class, () -> tubing.setWallRoughness(0.05, "invalid"));
+  }
+
   /**
    * Runs a single-phase gas tubing with the Ramey model.
    *

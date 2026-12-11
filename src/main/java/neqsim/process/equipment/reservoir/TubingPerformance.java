@@ -12,6 +12,7 @@ import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.util.unit.LengthUnit;
 import neqsim.util.unit.PressureUnit;
 import neqsim.util.unit.TemperatureUnit;
 import neqsim.util.unit.TimeUnit;
@@ -234,11 +235,7 @@ public class TubingPerformance extends TwoPortEquipment {
    * @param unit length unit ("m", "ft")
    */
   public void setTubingLength(double length, String unit) {
-    if (unit.equalsIgnoreCase("ft")) {
-      this.tubingLength = length * 0.3048;
-    } else {
-      this.tubingLength = length;
-    }
+    this.tubingLength = LengthUnit.convert(length, unit, "m");
   }
 
   /**
@@ -248,16 +245,7 @@ public class TubingPerformance extends TwoPortEquipment {
    * @param unit diameter unit ("m", "in", "mm")
    */
   public void setTubingDiameter(double diameter, String unit) {
-    switch (unit.toLowerCase()) {
-    case "in":
-      this.tubingDiameter = diameter * 0.0254;
-      break;
-    case "mm":
-      this.tubingDiameter = diameter / 1000.0;
-      break;
-    default:
-      this.tubingDiameter = diameter;
-    }
+    this.tubingDiameter = LengthUnit.convert(diameter, unit, "m");
   }
 
   /**
@@ -267,16 +255,7 @@ public class TubingPerformance extends TwoPortEquipment {
    * @param unit roughness unit ("m", "mm", "in")
    */
   public void setWallRoughness(double roughness, String unit) {
-    switch (unit.toLowerCase()) {
-    case "mm":
-      this.wallRoughness = roughness / 1000.0;
-      break;
-    case "in":
-      this.wallRoughness = roughness * 0.0254;
-      break;
-    default:
-      this.wallRoughness = roughness;
-    }
+    this.wallRoughness = LengthUnit.convert(roughness, unit, "m");
   }
 
   /**

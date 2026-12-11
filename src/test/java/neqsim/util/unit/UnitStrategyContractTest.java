@@ -127,6 +127,7 @@ class UnitStrategyContractTest {
     assertEquals(10.0, TemperatureUnit.convertDifference(18.0, "f", "degc"), 1.0e-12);
     assertEquals(3600.0, TimeUnit.convert(1.0, "HR", "s"), 1.0e-12);
     assertEquals(1000.0, LengthUnit.convert(1.0, "KM", "m"), 1.0e-12);
+    assertEquals(1609.344, LengthUnit.convert(1.0, "Mile", "m"), 1.0e-12);
     for (String invalid : new String[] {"Mm", "MM", "mM"}) {
       assertThrows(IllegalArgumentException.class, () -> LengthUnit.convert(1.0, invalid, "m"));
     }
@@ -144,6 +145,20 @@ class UnitStrategyContractTest {
     assertEquals(0.1, TemperatureUnit.convert(0.1, "C", "degc"), 0.0);
     assertEquals(-0.0, TemperatureUnit.convert(-0.0, "F", "f"));
     assertThrows(IllegalArgumentException.class, () -> TemperatureUnit.convert(1.0, "invalid", "invalid"));
+  }
+
+  /** A limit given in another unit compares exactly: conversions are not rounded twice through the SI unit. */
+  @Test
+  void conversionsAreRoundedOnce() {
+    assertEquals(257.0, PressureUnit.convert(2.57, "bara", "kPa"), 0.0);
+    assertEquals(2.57, PressureUnit.convert(257.0, "kPa", "bara"), 0.0);
+    double pressure = Math.nextUp(1.38);
+    assertEquals(pressure, new PressureUnit(pressure, "barg").getValue("BARG"), 0.0);
+    assertEquals(pressure - 1.01325, PressureUnit.convert(pressure, "bara", "barg"), 0.0);
+    assertEquals(pressure + 1.01325, PressureUnit.convert(pressure, "barg", "bar"), 0.0);
+    assertEquals((35.0 - 32.0) * 5.0 / 9.0, TemperatureUnit.convert(35.0, "F", "C"), 0.0);
+    assertEquals(0.1 * 9.0 / 5.0 + 32.0, new TemperatureUnit(0.1, "C").getValue("F"), 0.0);
+    assertEquals(0.1, new TemperatureUnit(0.1, "C").getValue("degC"), 0.0);
   }
 
   /** Verify old public scale methods retain their original, different reference units. */

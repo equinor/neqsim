@@ -1,13 +1,13 @@
 package neqsim.fluidmechanics.flowsystem.twophaseflowsystem.twophasepipeflowsystem;
 
-import neqsim.util.unit.LengthUnit;
-import neqsim.util.unit.TemperatureUnit;
 import neqsim.fluidmechanics.flownode.FlowPattern;
 import neqsim.fluidmechanics.flownode.FlowPatternModel;
 import neqsim.fluidmechanics.flownode.WallHeatTransferModel;
 import neqsim.fluidmechanics.geometrydefinitions.GeometryDefinitionInterface;
 import neqsim.fluidmechanics.geometrydefinitions.pipe.PipeData;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.util.unit.LengthUnit;
+import neqsim.util.unit.TemperatureUnit;
 
 /**
  * Builder class for creating TwoPhasePipeFlowSystem instances with a fluent API.
@@ -86,7 +86,7 @@ public class TwoPhasePipeFlowSystemBuilder {
    * @return this builder
    */
   public TwoPhasePipeFlowSystemBuilder withDiameter(double diameter, String unit) {
-    this.diameter = convertLength(diameter, unit);
+    this.diameter = LengthUnit.convert(diameter, unit, "m");
     return this;
   }
 
@@ -98,7 +98,7 @@ public class TwoPhasePipeFlowSystemBuilder {
    * @return this builder
    */
   public TwoPhasePipeFlowSystemBuilder withLength(double length, String unit) {
-    this.length = convertLength(length, unit);
+    this.length = LengthUnit.convert(length, unit, "m");
     return this;
   }
 
@@ -492,19 +492,5 @@ public class TwoPhasePipeFlowSystemBuilder {
       throw new IllegalStateException(
           "Ambient temperature must be positive (in Kelvin). Got: " + ambientTemperature + " K.");
     }
-  }
-
-  /**
-   * Converts length to meters.
-   *
-   * @param value the length value in the specified unit
-   * @param unit the unit of the input value ("m", "cm", "inch", "ft", etc.)
-   * @return the converted length in meters
-   */
-  private double convertLength(double value, String unit) {
-    if ("mi".equalsIgnoreCase(unit)) {
-      return value * 1609.34;
-    }
-    return LengthUnit.convert(value, unit, "m");
   }
 }

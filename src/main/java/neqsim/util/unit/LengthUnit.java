@@ -19,7 +19,8 @@ public class LengthUnit extends neqsim.util.unit.BaseUnit implements LinearScale
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
-  private static final String[] ALLOWED_UNITS = {"m", "meter", "metre", "cm", "mm", "km", "in", "inch", "ft", "feet"};
+  private static final String[] ALLOWED_UNITS = {"m", "meter", "metre", "cm", "mm", "km", "in", "inch", "ft", "feet",
+      "mi", "mile"};
 
   /**
    * Constructor for LengthUnit.
@@ -65,6 +66,8 @@ public class LengthUnit extends neqsim.util.unit.BaseUnit implements LinearScale
       return 0.0254;
     } else if ("ft".equals(unit) || "feet".equals(unit)) {
       return 0.3048;
+    } else if ("mi".equals(unit) || "mile".equals(unit)) {
+      return 1609.344;
     }
 
     throw new IllegalArgumentException(
@@ -76,7 +79,7 @@ public class LengthUnit extends neqsim.util.unit.BaseUnit implements LinearScale
    *
    * <p>
    * Converts the stored value and unit to SI (meters). Supported input units: m, meter, metre, cm, mm, km, in, inch,
-   * ft, feet.
+   * ft, feet, mi, mile.
    * </p>
    */
   @Override
@@ -89,7 +92,7 @@ public class LengthUnit extends neqsim.util.unit.BaseUnit implements LinearScale
    *
    * <p>
    * Static convenience method for converting between any two supported units. Supported units: m, meter, metre, cm, mm,
-   * km, in, inch, ft, feet. Examples:
+   * km, in, inch, ft, feet, mi, mile. Examples:
    * <ul>
    * <li>LengthUnit.convert(100, "cm", "m") = 1.0</li>
    * <li>LengthUnit.convert(5280, "ft", "km") = 1.60934</li>

@@ -329,8 +329,8 @@ bottom-hole stream. The next example explicitly includes 3000 m of vertical tubi
 `WellSystem`, selecting `setPressureDropCorrelation` alone does not activate its full VLP solver;
 select the matching `setVLPSolverMode` as described in the well guide. Check the operating-point
 convergence flag and the physical pressure residual before accepting an integrated solution.
-Its pressure, temperature and production-time inputs use the unit utilities; unsupported
-unit names are rejected. Pressure-drop units are converted as differences, without a gauge offset.
+Its pressure, temperature, production-time and tubing length, diameter and roughness inputs
+use the unit utilities; unsupported unit names are rejected. Pressure-drop units are converted as differences, without a gauge offset.
 
 In `neqsim.process.equipment.reservoir.TubingPerformance`, selecting `HASAN_KABIR_ENERGY`
 produces the same temperature profile as `RAMEY`. This calculation omits the Joule–Thomson

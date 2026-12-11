@@ -92,10 +92,27 @@ public class TemperatureUnit extends neqsim.util.unit.BaseUnit implements BiasAd
     return toSIvalue(invalue, inunit);
   }
 
-  /** {@inheritDoc} */
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * The same unit returns the stored value, and Celsius and Fahrenheit convert directly, so no value is rounded by
+   * adding and removing the 273.15 K offset.
+   * </p>
+   */
   @Override
   public double getValue(String toUnit) {
-    return fromSIvalue(getSIvalue(), toUnit);
+    String target = normalizeUnit(toUnit);
+    if (inunit.equals(target)) {
+      return invalue;
+    }
+    if ("C".equals(inunit) && "F".equals(target)) {
+      return invalue * 9.0 / 5.0 + 32.0;
+    }
+    if ("F".equals(inunit) && "C".equals(target)) {
+      return (invalue - 32.0) * 5.0 / 9.0;
+    }
+    return fromSIvalue(getSIvalue(), target);
   }
 
   /**
@@ -107,9 +124,7 @@ public class TemperatureUnit extends neqsim.util.unit.BaseUnit implements BiasAd
    * @return converted value
    */
   public static double convert(double value, String unit, String toUnit) {
-    TemperatureUnit source = new TemperatureUnit(value, unit);
-    source.validateAllowedUnit(toUnit);
-    return normalizeUnit(unit).equals(normalizeUnit(toUnit)) ? value : source.getValue(toUnit);
+    return new TemperatureUnit(value, unit).getValue(toUnit);
   }
 
   /**

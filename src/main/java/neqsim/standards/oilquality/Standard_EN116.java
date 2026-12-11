@@ -102,7 +102,7 @@ public class Standard_EN116 extends neqsim.standards.Standard {
   public double getValue(String returnParameter, String returnUnit) {
     if ("CFPP".equalsIgnoreCase(returnParameter) || "cloudPoint".equalsIgnoreCase(returnParameter)
         || "CP".equalsIgnoreCase(returnParameter)) {
-      return convertTempFromC(getValue(returnParameter), returnUnit);
+      return TemperatureUnit.convert(getValue(returnParameter), "C", returnUnit);
     }
     return getValue(returnParameter);
   }
@@ -163,7 +163,7 @@ public class Standard_EN116 extends neqsim.standards.Standard {
    * @param maxCfppUnit temperature unit, one of {@code "C"}, {@code "K"}, {@code "F"}, {@code "R"}
    */
   public void setMaxCfppSpec(double maxCfpp, String maxCfppUnit) {
-    this.maxCfppSpecC = convertTempToC(maxCfpp, maxCfppUnit);
+    this.maxCfppSpecC = TemperatureUnit.convert(maxCfpp, maxCfppUnit, "C");
   }
 
   /**
@@ -173,43 +173,4 @@ public class Standard_EN116 extends neqsim.standards.Standard {
     this.maxCfppSpecC = Double.NaN;
   }
 
-  /**
-   * Converts a temperature from Celsius to the requested unit.
-   *
-   * @param valueC temperature value in Celsius (may be NaN)
-   * @param unit target unit, one of {@code "C"}, {@code "K"}, {@code "F"}, {@code "R"}
-   * @return the converted temperature, or the Celsius value if the unit is unrecognised
-   */
-  private double convertTempFromC(double valueC, String unit) {
-    if (Double.isNaN(valueC) || unit == null) {
-      return valueC;
-    }
-    String normalizedUnit = unit.toUpperCase(java.util.Locale.ROOT);
-    if ("K".equals(normalizedUnit) || "F".equals(normalizedUnit) || "R".equals(normalizedUnit)) {
-      return TemperatureUnit.convert(valueC, "C", normalizedUnit);
-    }
-    return valueC;
-  }
-
-  /**
-   * Converts a temperature in the supplied unit to Celsius.
-   *
-   * @param value temperature value
-   * @param unit source unit, one of {@code "C"}, {@code "K"}, {@code "F"}, {@code "R"}
-   * @return the temperature in Celsius
-   */
-  private double convertTempToC(double value, String unit) {
-    if (unit == null) {
-      return value;
-    }
-    String normalizedUnit = unit.toUpperCase(java.util.Locale.ROOT);
-    if ("F".equals(normalizedUnit)) {
-      // Preserve the original specification threshold without a lossy Kelvin round trip.
-      return (value - 32.0) * 5.0 / 9.0;
-    }
-    if ("K".equals(normalizedUnit) || "R".equals(normalizedUnit)) {
-      return TemperatureUnit.convert(value, normalizedUnit, "C");
-    }
-    return value;
-  }
 }

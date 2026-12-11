@@ -10,6 +10,7 @@ import neqsim.process.equipment.stream.Stream;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
 import neqsim.util.unit.PressureUnit;
+import neqsim.util.unit.TemperatureUnit;
 
 /**
  * High-level model for produced water degassing systems with emissions calculation.
@@ -191,19 +192,7 @@ public class ProducedWaterDegassingSystem implements Serializable {
    * @param unit "C", "K", "F"
    */
   public void setWaterTemperature(double temperature, String unit) {
-    switch (unit.toUpperCase()) {
-    case "C":
-      waterTemperature_K = temperature + 273.15;
-      break;
-    case "K":
-      waterTemperature_K = temperature;
-      break;
-    case "F":
-      waterTemperature_K = (temperature - 32.0) * 5.0 / 9.0 + 273.15;
-      break;
-    default:
-      waterTemperature_K = temperature + 273.15;
-    }
+    waterTemperature_K = TemperatureUnit.convert(temperature, unit, "K");
     hasRun = false;
   }
 

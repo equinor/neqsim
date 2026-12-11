@@ -44,14 +44,21 @@ pressure, temperature or flow is physically admissible for an equipment model.
 |---|---|
 | `PressureUnit` | `Pa`, `kPa`, `MPa`, `bar`, `bara`, `barg`, `psi`, `psia`, `psig`, `atm` |
 | `TemperatureUnit` | `K`, `C`, `F`, `R` |
-| `LengthUnit` | `m`, `meter`, `metre`, `cm`, `mm`, `km`, `in`, `inch`, `ft`, `feet` |
+| `LengthUnit` | `m`, `meter`, `metre`, `cm`, `mm`, `km`, `in`, `inch`, `ft`, `feet`, `mi`, `mile` |
 | `EnergyUnit` | `J`, `kJ`, `MJ`, `Wh`, `kWh`, `MWh`, `BTU`, `kcal` |
 | `PowerUnit` | `W`, `kW`, `MW`, `hp`, `BTU/hr` |
 | `TimeUnit` | `s`, `sec`, `second`, `min`, `minute`, `h`, `hr`, `hour`, `d`, `day` |
 
 `bar` and `psi` mean absolute pressure. Gauge conversions use the fixed reference
 atmosphere, 1.01325 bar; they do not infer local atmospheric pressure.
-`mmHg`, `torr`, and `mile` are not supported by these classes.
+`mmHg` and `torr` are not supported by these classes.
+
+Pressure and temperature conversions are rounded once, so a limit given in another
+unit compares exactly at its boundary: 2.57 bara is 257 kPa, not 256.99999999999994.
+A value converted to its own unit is returned unchanged, Celsius and Fahrenheit
+convert directly without the 273.15 K offset, and pressure units scale in one step
+with the gauge offset applied in the unit's own scale. Callers therefore do not need
+their own conversion arithmetic to protect specification limits.
 
 ## Absolute values and differences
 

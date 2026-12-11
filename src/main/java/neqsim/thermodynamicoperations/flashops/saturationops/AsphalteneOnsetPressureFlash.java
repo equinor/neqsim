@@ -276,41 +276,12 @@ public class AsphalteneOnsetPressureFlash extends ConstantDutyFlash {
     if (Double.isNaN(bara)) {
       return Double.NaN;
     }
-    if (unit == null) {
-      throw new IllegalArgumentException("Pressure unit must not be null");
+    String name = unit == null ? null : unit.trim();
+    if ("psi".equalsIgnoreCase(name)) {
+      throw new IllegalArgumentException("Pressure unit 'psi' is ambiguous; use psia or psig");
     }
-    String normalizedUnit;
-    switch (unit.trim().toLowerCase(java.util.Locale.ROOT)) {
-    case "bara":
-    case "bar":
-      normalizedUnit = "bara";
-      break;
-    case "barg":
-      normalizedUnit = "barg";
-      break;
-    case "psia":
-      normalizedUnit = "psia";
-      break;
-    case "psig":
-      normalizedUnit = "psig";
-      break;
-    case "mpa":
-      normalizedUnit = "MPa";
-      break;
-    case "kpa":
-      normalizedUnit = "kPa";
-      break;
-    case "pa":
-      normalizedUnit = "Pa";
-      break;
-    case "atm":
-      normalizedUnit = "atm";
-      break;
-    default:
-      throw new IllegalArgumentException("Unsupported pressure unit '" + unit
-          + "'; use bara, barg, psia, psig, MPa, kPa, Pa or atm (plain 'psi' is ambiguous)");
-    }
-    return PressureUnit.convert(bara, "bara", normalizedUnit);
+    // PressureUnit rejects case variants of MPa (mPa is millipascal); here every spelling means megapascal.
+    return PressureUnit.convert(bara, "bara", "MPa".equalsIgnoreCase(name) ? "MPa" : name);
   }
 
   /**

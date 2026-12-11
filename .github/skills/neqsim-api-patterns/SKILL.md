@@ -346,6 +346,8 @@ between propagating uncertainty through the model and deciding not to.
 Use the unit utilities directly for conversions; their pressure, temperature,
 length and time converters accept documented case aliases and reject unsupported
 units. Use difference conversions for pressure drops and temperature changes.
+Pressure and temperature conversions are rounded once (no round trip through Pa or K),
+so do not keep local conversion arithmetic to protect specification limits.
 See [Unit Conversion Guide](../../../docs/util/unit_conversion.md).
 
 | Quantity | Constructor default | Setter pattern |
