@@ -265,3 +265,36 @@ def test_comparison_detects_package_data_and_requirement_changes(monkeypatch, tm
     (package / "data.yaml").write_text("old\n", encoding="utf-8")
     dist.requires = ["example>=2"]
     assert doctor._toolkit_comparison(plugin)[-1] is False
+
+
+def test_recursive_package_data_ignores_undeclared_hidden_files(tmp_path):
+    """Use the recursive example package layout without hashing local caches."""
+    examples = tmp_path / "examples"
+    nested = examples / "nested"
+    cache = examples / ".cache"
+    nested.mkdir(parents=True)
+    cache.mkdir()
+    for path in (
+        examples / "__init__.py",
+        nested / "__init__.py",
+        nested / "data.yaml",
+        nested / ".local.yaml",
+        cache / "data.yaml",
+    ):
+        path.write_text("data", encoding="utf-8")
+    project = {
+        "tool": {
+            "setuptools": {
+                "py-modules": [],
+                "packages": ["examples", "examples.nested"],
+                "package-data": {"examples": ["**/*.yaml", "**/*.py"]},
+            }
+        }
+    }
+    assert set(doctor._toolkit_files(tmp_path, project)) == {
+        "examples/__init__.py",
+        "examples/nested/__init__.py",
+        "examples/nested/data.yaml",
+    }
+    project["tool"]["setuptools"]["package-data"]["examples.nested"] = [".local.yaml"]
+    assert "examples/nested/.local.yaml" in doctor._toolkit_files(tmp_path, project)
