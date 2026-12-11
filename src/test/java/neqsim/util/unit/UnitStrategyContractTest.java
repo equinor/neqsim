@@ -138,6 +138,14 @@ class UnitStrategyContractTest {
     assertThrows(IllegalArgumentException.class, () -> new LengthUnit(1.0, "m").validateAllowedUnit("Mm"));
   }
 
+  /** Identity conversions preserve the exact value without applying temperature offsets. */
+  @Test
+  void temperatureIdentityPreservesNativeValues() {
+    assertEquals(0.1, TemperatureUnit.convert(0.1, "C", "degc"), 0.0);
+    assertEquals(-0.0, TemperatureUnit.convert(-0.0, "F", "f"));
+    assertThrows(IllegalArgumentException.class, () -> TemperatureUnit.convert(1.0, "invalid", "invalid"));
+  }
+
   /** Verify old public scale methods retain their original, different reference units. */
   @Test
   @SuppressWarnings("deprecation")

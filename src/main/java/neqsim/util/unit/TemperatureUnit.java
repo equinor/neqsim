@@ -107,7 +107,9 @@ public class TemperatureUnit extends neqsim.util.unit.BaseUnit implements BiasAd
    * @return converted value
    */
   public static double convert(double value, String unit, String toUnit) {
-    return new TemperatureUnit(value, unit).getValue(toUnit);
+    TemperatureUnit source = new TemperatureUnit(value, unit);
+    source.validateAllowedUnit(toUnit);
+    return normalizeUnit(unit).equals(normalizeUnit(toUnit)) ? value : source.getValue(toUnit);
   }
 
   /**

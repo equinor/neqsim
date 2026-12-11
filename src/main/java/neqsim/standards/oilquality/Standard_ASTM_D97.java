@@ -165,7 +165,13 @@ public class Standard_ASTM_D97 extends neqsim.standards.Standard {
     if (Double.isNaN(valueC)) {
       return Double.NaN;
     }
-    return TemperatureUnit.convert(valueC, "C", returnUnit);
+    if (returnUnit != null) {
+      String normalizedUnit = returnUnit.toUpperCase(java.util.Locale.ROOT);
+      if ("K".equals(normalizedUnit) || "F".equals(normalizedUnit)) {
+        return TemperatureUnit.convert(valueC, "C", normalizedUnit);
+      }
+    }
+    return valueC;
   }
 
   /** {@inheritDoc} */

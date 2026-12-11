@@ -142,7 +142,7 @@ public class Standard_ASTM_D4737 extends neqsim.standards.Standard {
     // Cetane index and the underlying temperatures are reported on a fixed basis.
     if ("T10".equalsIgnoreCase(returnParameter) || "T50".equalsIgnoreCase(returnParameter)
         || "T90".equalsIgnoreCase(returnParameter)) {
-      return TemperatureUnit.convert(getValue(returnParameter), "C", returnUnit);
+      return convertTempFromC(getValue(returnParameter), returnUnit);
     }
     return getValue(returnParameter);
   }
@@ -213,4 +213,21 @@ public class Standard_ASTM_D4737 extends neqsim.standards.Standard {
     this.minCetaneSpec = Double.NaN;
   }
 
+  /**
+   * Converts a temperature from Celsius to the requested unit.
+   *
+   * @param valueC temperature value in Celsius (may be NaN)
+   * @param unit target unit, one of {@code "C"}, {@code "K"}, {@code "F"}, {@code "R"}
+   * @return the converted temperature, or the Celsius value if the unit is unrecognised
+   */
+  private double convertTempFromC(double valueC, String unit) {
+    if (Double.isNaN(valueC) || unit == null) {
+      return valueC;
+    }
+    String normalizedUnit = unit.toUpperCase(java.util.Locale.ROOT);
+    if ("K".equals(normalizedUnit) || "F".equals(normalizedUnit) || "R".equals(normalizedUnit)) {
+      return TemperatureUnit.convert(valueC, "C", normalizedUnit);
+    }
+    return valueC;
+  }
 }
