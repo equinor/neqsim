@@ -681,6 +681,15 @@ class UnsplitTransientSolverTest {
     assertEquals(evaluations[0], result.getModelEvaluations());
     assertStateEquals(state, result.getState(), 0.0);
     assertEquals(1.0, result.getMaximumScaledResidual(), 0.0);
+    assertTrue(result.hasRejectedTrial());
+    double[][] rejectedState = result.getRejectedTrialState();
+    double[] rejectedPressure = result.getRejectedTrialPressure();
+    assertTrue(Math.abs(rejectedState[0][3]) > 0.0);
+    assertEquals(pressure[0], rejectedPressure[0], 0.0);
+    rejectedState[0][3] = 0.0;
+    rejectedPressure[0] = 0.0;
+    assertTrue(Math.abs(result.getRejectedTrialState()[0][3]) > 0.0);
+    assertEquals(pressure[0], result.getRejectedTrialPressure()[0], 0.0);
   }
 
   /** A restart can cross a closure jump, but the result still solves the original residual. */
@@ -764,6 +773,49 @@ class UnsplitTransientSolverTest {
     restored.getPressure()[0] = -1.0;
     assertStateEquals(state, restored.getState(), 0.0);
     assertEquals(pressure[0], restored.getPressure()[0], 0.0);
+  }
+
+  @Test
+  void lineSearchFailureDiagnosticReportsPredictionAndDominantColumns() {
+    double[] currentResidual = new double[14];
+    currentResidual[3] = 2.0;
+    currentResidual[10] = 1.0;
+    double[] trialResidual = currentResidual.clone();
+    trialResidual[10] = 5.0;
+    double[][] jacobian = new double[14][14];
+    jacobian[10][2] = 4.0;
+    jacobian[10][9] = -6.0;
+    double[] update = new double[14];
+    update[2] = 0.5;
+    update[9] = 1.0;
+
+    String diagnostic = UnsplitTransientSolver.describeLineSearchFailure(currentResidual, jacobian, update, 0.25,
+        trialResidual);
+
+    assertTrue(diagnostic.contains("currentRow=cell=0, variable=gasMomentum"));
+    assertTrue(diagnostic.contains("actualRow=cell=1, variable=gasMomentum"));
+    assertTrue(diagnostic.contains("column=9, cell=1, variable=waterMass, contribution=-1.5"));
+    assertTrue(diagnostic.contains("column=2, cell=0, variable=waterMass, contribution=0.5"));
+
+    double[] timeAcceptedPressure = {100.0, 200.0};
+    double[] currentNewtonPressure = {110.0, 180.0};
+    double[] rejectedTrialPressure = {112.0, 177.0};
+    double[] variableScale = new double[14];
+    variableScale[6] = 10.0;
+    variableScale[13] = 20.0;
+    update[6] = 0.8;
+    update[13] = -0.6;
+    String pressureDiagnostic = UnsplitTransientSolver.describePressureIteration(timeAcceptedPressure,
+        currentNewtonPressure, rejectedTrialPressure, variableScale, update, 0.25, 10);
+
+    assertTrue(pressureDiagnostic
+        .contains("cell=0, timeAcceptedPressure=100.0, currentNewtonPressure=110.0, accumulatedNewtonDelta=10.0"));
+    assertTrue(pressureDiagnostic.contains("rejectedTrialPressure=112.0, rejectedTrialDelta=2.0"));
+    assertTrue(pressureDiagnostic.contains("fullNewtonPressureDelta=8.0, appliedNewtonPressureDelta=2.0"));
+    assertTrue(pressureDiagnostic
+        .contains("cell=1, timeAcceptedPressure=200.0, currentNewtonPressure=180.0, accumulatedNewtonDelta=-20.0"));
+    assertTrue(pressureDiagnostic.contains("rejectedTrialPressure=177.0, rejectedTrialDelta=-3.0"));
+    assertTrue(pressureDiagnostic.contains("fullNewtonPressureDelta=-12.0, appliedNewtonPressureDelta=-3.0"));
   }
 
   @Test

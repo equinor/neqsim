@@ -7,6 +7,15 @@ on:
         description: Run the experimental signed-face complementarity control
         type: boolean
         default: false
+  # Exact-head qualification remains possible while the PR merge ref is conflicted.
+  # Remove this branch-specific trigger once the integration conflict is resolved.
+  push:
+    branches:
+      - 'codex/3298-severe-slugging-qualification'
+    paths:
+      - 'src/main/java/neqsim/process/equipment/pipeline/**'
+      - 'src/test/java/neqsim/process/equipment/pipeline/**'
+      - '.github/workflows/ai-production-restart-qualification.yml'
   pull_request:
     paths:
       - 'examples/production-decision/**'
@@ -50,7 +59,12 @@ jobs:
       - name: Qualify integrated compositional and two-fluid inventory contracts
         run: >-
           ./mvnw -B -ntp
-          -Dtest=CompositionalLinePackPipeTest#twoFluidPipeLiquidMassIncludesDenseBrine+twoFluidPipeLiquidInventoryRejectsUnknownUnit+blowdownFormsRetrogradeLiquidAndGuardStaysShut,StratifiedLiquidMomentumTest,TwoFluidUnsplitModelAdapterTest
+          -Dtest=CompositionalLinePackPipeTest#twoFluidPipeLiquidMassIncludesDenseBrine+twoFluidPipeLiquidInventoryRejectsUnknownUnit+blowdownFormsRetrogradeLiquidAndGuardStaysShut,StratifiedLiquidMomentumTest,TwoFluidUnsplitModelAdapterTest,RusanovConservativeFluxTest,DirectionalPhaseFaceFluxTest,UnsplitTransientSolverTest#lineSearchFailureDiagnosticReportsPredictionAndDominantColumns+reportsExhaustedLineSearchAndCountsRejectedProbes
+          test
+      - name: Qualify public geometry and metered phase-feed smoke test
+        run: >-
+          ./mvnw -B -ntp
+          -Dtest=TwoFluidUnsplitTengesdalPreparationTest#publicReplayPreservesFacilityGeometryAndMeteredFeed
           test
       - name: Qualify the tracked-force five-second mesh and time-step matrix
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
@@ -154,8 +168,53 @@ jobs:
           -Dneqsim.unsplit.directional-complementarity=true
           test
 
+  severe-slugging:
+    name: Public Tengesdal severe-slugging qualification
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Enable scoped public replay nonlinear diagnostics
+        run: |
+          cat > "$RUNNER_TEMP/public-replay-log4j2.properties" <<'EOF'
+          status=error
+          appender.console.type=Console
+          appender.console.name=Console
+          appender.console.layout.type=PatternLayout
+          appender.console.layout.pattern=%d{HH:mm:ss.SSS} %-5p %c{1} - %m%n
+          rootLogger.level=off
+          rootLogger.appenderRef.console.ref=Console
+          logger.integrator.name=neqsim.process.equipment.pipeline.twophasepipe.numerics.TwoFluidUnsplitIntegrator
+          logger.integrator.level=debug
+          logger.solver.name=neqsim.process.equipment.pipeline.twophasepipe.numerics.UnsplitTransientSolver
+          logger.solver.level=debug
+          logger.fixture.name=neqsim.process.equipment.pipeline.twophasepipe.TwoFluidUnsplitTengesdalPreparationTest
+          logger.fixture.level=info
+          EOF
+      - name: Qualify sustained public pressure and liquid-production cycles
+        run: >-
+          ./mvnw -B -ntp -Djacoco.skip=true
+          -Dlog4j.configurationFile="file:$RUNNER_TEMP/public-replay-log4j2.properties"
+          -Dtest=TwoFluidUnsplitTengesdalPreparationTest#sustainedPublishedTrajectoryMatchesPublicLimitCycle
+          -Dgroups=slow
+          -DexcludedTestGroups=
+          -Dneqsim.unsplit.tengesdal.experimental-qualification=true
+          test
+      - name: Retain public replay trajectories
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: tengesdal-severe-slugging-traces
+          path: target/tengesdal-severe-slugging/*.csv
+          if-no-files-found: warn
+
   restart:
-    needs: [contracts, tracked, directional]
+    needs: [contracts, tracked, directional, severe-slugging]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
@@ -164,8 +223,10 @@ jobs:
           CONTRACTS: ${{ needs.contracts.result }}
           TRACKED: ${{ needs.tracked.result }}
           DIRECTIONAL: ${{ needs.directional.result }}
+          SEVERE_SLUGGING: ${{ needs.severe-slugging.result }}
           EXPECTED_DIRECTIONAL: ${{ github.event_name == 'workflow_dispatch' && inputs.directional_control && 'success' || 'skipped' }}
         run: |
           test "$CONTRACTS" = success
           test "$TRACKED" = success
           test "$DIRECTIONAL" = "$EXPECTED_DIRECTIONAL"
+          test "$SEVERE_SLUGGING" = success

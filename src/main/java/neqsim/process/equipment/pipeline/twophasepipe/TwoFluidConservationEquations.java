@@ -553,6 +553,12 @@ public class TwoFluidConservationEquations implements Serializable {
   /** Well-balanced pressure correction applied at each internal face, in Pa. */
   private double[] hydrostaticFacePressureCorrection = new double[0];
 
+  /**
+   * Gas-face pressure construction diagnostics: base pressure, hydrostatic correction, interpolation velocity,
+   * pressure-gradient defect, left/right gas holdup and left/right cell pressure.
+   */
+  private double[][] gasFacePressureComponents = new double[0][8];
+
   /** Signed circular-stratified pressure force at each internal face, indexed by gas/oil/water. */
   private double[][] interfaceStratifiedPressureForce = EMPTY_PHASE_FORCE_MATRIX;
 
@@ -772,6 +778,11 @@ public class TwoFluidConservationEquations implements Serializable {
   private boolean conservativeFrictionEnabled;
 
   private double[][] lastMomentumSourceForcesPerLength = new double[0][6];
+
+  /**
+   * Interfacial-pressure, virtual-mass and steady-correction momentum rates from the most recent evaluation.
+   */
+  private double[][] lastPressureCouplingMomentumRatesPerLength = new double[0][9];
 
   /**
    * Select volume-weighted slug-body and annular-film mechanical forces for conservative tracked geometry.
@@ -1993,9 +2004,21 @@ public class TwoFluidConservationEquations implements Serializable {
       }
     }
 
+    double[][] pressureCouplingRates = momentumForceDiagnosticsEnabled ? new double[nCells][9] : new double[0][9];
+    double[][] previousMomentumRates = momentumForceDiagnosticsEnabled ? snapshotMomentumRates(dUdt) : new double[0][3];
     applyInterfacialPressure(sections, dUdt, !separatePressure);
+    if (momentumForceDiagnosticsEnabled) {
+      captureMomentumRateContribution(dUdt, previousMomentumRates, pressureCouplingRates, 0);
+    }
     applyVirtualMassCoupling(sections, dUdt);
+    if (momentumForceDiagnosticsEnabled) {
+      captureMomentumRateContribution(dUdt, previousMomentumRates, pressureCouplingRates, 3);
+    }
     applySteadyMomentumCorrection(sections, dUdt);
+    if (momentumForceDiagnosticsEnabled) {
+      captureMomentumRateContribution(dUdt, previousMomentumRates, pressureCouplingRates, 6);
+    }
+    lastPressureCouplingMomentumRatesPerLength = pressureCouplingRates;
 
     double[] inletMassFlow = {inletFlux[IDX_GAS_MASS], inletFlux[IDX_OIL_MASS], inletFlux[IDX_WATER_MASS]};
     double[] outletMassFlow = {outletFlux[IDX_GAS_MASS], outletFlux[IDX_OIL_MASS], outletFlux[IDX_WATER_MASS]};
@@ -2009,6 +2032,41 @@ public class TwoFluidConservationEquations implements Serializable {
     lastMassBalanceRate = new MassBalanceRate(inletMassFlow, outletMassFlow, sourceMassFlow);
 
     return dUdt;
+  }
+
+  /**
+   * Snapshot the three phase-momentum rates from a conservative rate matrix.
+   *
+   * @param rates conservative rates by cell
+   * @return gas/oil/water momentum rates by cell
+   */
+  private static double[][] snapshotMomentumRates(double[][] rates) {
+    double[][] snapshot = new double[rates.length][3];
+    for (int cell = 0; cell < rates.length; cell++) {
+      for (int phase = 0; phase < 3; phase++) {
+        snapshot[cell][phase] = rates[cell][IDX_GAS_MOMENTUM + phase];
+      }
+    }
+    return snapshot;
+  }
+
+  /**
+   * Retain the additive rate contributed by one pressure/coupling operator and advance the snapshot.
+   *
+   * @param rates conservative rates after applying the operator
+   * @param previous gas/oil/water momentum rates before applying the operator
+   * @param contributions destination with three columns per operator
+   * @param columnOffset first destination column for this operator
+   */
+  private static void captureMomentumRateContribution(double[][] rates, double[][] previous, double[][] contributions,
+      int columnOffset) {
+    for (int cell = 0; cell < rates.length; cell++) {
+      for (int phase = 0; phase < 3; phase++) {
+        double current = rates[cell][IDX_GAS_MOMENTUM + phase];
+        contributions[cell][columnOffset + phase] = current - previous[cell][phase];
+        previous[cell][phase] = current;
+      }
+    }
   }
 
   /**
@@ -2056,8 +2114,9 @@ public class TwoFluidConservationEquations implements Serializable {
       double[][] rates = calcRHS(sections, dx);
       return new TransactionalEvaluation(rates, lastMassBalanceRate, lastPhaseMassFaceFluxes, lastEnergyFaceFluxes,
           lastBoundaryPhaseMomentumFluxes, lastBoundaryPhasePressureForces, lastDirectionalPhaseFaceFluxes,
-          lastPhaseMassSourcesPerLength, lastMomentumSourceForcesPerLength,
-          getLastStratifiedHydrostaticPressureForces(), outletBackflowClamped);
+          lastPhaseMassSourcesPerLength, lastMomentumSourceForcesPerLength, lastPressureCouplingMomentumRatesPerLength,
+          interfacePressure, gasFacePressureComponents, getLastStratifiedHydrostaticPressureForces(),
+          outletBackflowClamped);
     } finally {
       saved.restore();
     }
@@ -2075,14 +2134,18 @@ public class TwoFluidConservationEquations implements Serializable {
     private final DirectionalPhaseFaceFlux[][] directionalPhaseFaceFluxes;
     private final double[][] phaseMassSourcesPerLength;
     private final double[][] momentumSourceForcesPerLength;
+    private final double[][] pressureCouplingMomentumRatesPerLength;
+    private final double[] interfacePressures;
+    private final double[][] gasFacePressureComponents;
     private final double[][] stratifiedHydrostaticPressureForces;
     private final boolean outletBackflowClamped;
 
     private TransactionalEvaluation(double[][] rates, MassBalanceRate massBalanceRate, double[][] phaseMassFaceFluxes,
         double[] energyFaceFluxes, double[][] boundaryPhaseMomentumFluxes, double[][] boundaryPhasePressureForces,
         DirectionalPhaseFaceFlux[][] directionalPhaseFaceFluxes, double[][] phaseMassSourcesPerLength,
-        double[][] momentumSourceForcesPerLength, double[][] stratifiedHydrostaticPressureForces,
-        boolean outletBackflowClamped) {
+        double[][] momentumSourceForcesPerLength, double[][] pressureCouplingMomentumRatesPerLength,
+        double[] interfacePressures, double[][] gasFacePressureComponents,
+        double[][] stratifiedHydrostaticPressureForces, boolean outletBackflowClamped) {
       this.rates = copyMatrixArray(rates);
       this.massBalanceRate = massBalanceRate;
       this.phaseMassFaceFluxes = copyMatrixArray(phaseMassFaceFluxes);
@@ -2092,6 +2155,9 @@ public class TwoFluidConservationEquations implements Serializable {
       this.directionalPhaseFaceFluxes = copyMatrixArray(directionalPhaseFaceFluxes);
       this.phaseMassSourcesPerLength = copyMatrixArray(phaseMassSourcesPerLength);
       this.momentumSourceForcesPerLength = copyMatrixArray(momentumSourceForcesPerLength);
+      this.pressureCouplingMomentumRatesPerLength = copyMatrixArray(pressureCouplingMomentumRatesPerLength);
+      this.interfacePressures = interfacePressures.clone();
+      this.gasFacePressureComponents = copyMatrixArray(gasFacePressureComponents);
       this.stratifiedHydrostaticPressureForces = copyMatrixArray(stratifiedHydrostaticPressureForces);
       this.outletBackflowClamped = outletBackflowClamped;
     }
@@ -2130,8 +2196,8 @@ public class TwoFluidConservationEquations implements Serializable {
       }
       return new TransactionalEvaluation(corrected, massBalanceRate, phaseMassFaceFluxes, energyFaceFluxes,
           boundaryPhaseMomentumFluxes, boundaryPhasePressureForces, directionalPhaseFaceFluxes,
-          phaseMassSourcesPerLength, momentumSourceForcesPerLength, stratifiedHydrostaticPressureForces,
-          outletBackflowClamped);
+          phaseMassSourcesPerLength, momentumSourceForcesPerLength, pressureCouplingMomentumRatesPerLength,
+          interfacePressures, gasFacePressureComponents, stratifiedHydrostaticPressureForces, outletBackflowClamped);
     }
 
     /** @return immutable external boundary and domain source rates in kg/s */
@@ -2191,6 +2257,44 @@ public class TwoFluidConservationEquations implements Serializable {
     }
 
     /**
+     * Return the additive phase-momentum rates contributed by pressure/coupling operators.
+     *
+     * <p>
+     * Columns 0-2 are interfacial pressure, 3-5 virtual mass and 6-8 calibrated steady correction, each in
+     * gas/oil/water order.
+     * </p>
+     *
+     * @return defensive rates in kg/(m s2), shape [cellCount][9], or empty when diagnostics are disabled
+     */
+    public double[][] getPressureCouplingMomentumRatesPerLength() {
+      return copyMatrixArray(pressureCouplingMomentumRatesPerLength);
+    }
+
+    /**
+     * Return the internal-face pressures used by the pressure-gradient momentum operator.
+     *
+     * @return defensive pressure array in Pa, shape [cellCount - 1]
+     */
+    public double[] getInterfacePressures() {
+      return interfacePressures.clone();
+    }
+
+    /**
+     * Return the gas-face pressure construction owned by this trial evaluation.
+     *
+     * <p>
+     * Columns are base interface pressure before hydrostatic correction in Pa, hydrostatic correction in Pa,
+     * pressure-interpolation velocity in m/s, pressure-gradient defect in Pa/m, left/right gas holdup and left/right
+     * cell pressure in Pa.
+     * </p>
+     *
+     * @return defensive matrix with shape [cellCount - 1][8]
+     */
+    public double[][] getGasFacePressureComponents() {
+      return copyMatrixArray(gasFacePressureComponents);
+    }
+
+    /**
      * Return the signed circular-stratified pressure force owned by this trial evaluation.
      *
      * @return defensive matrix in N, with inlet/internal/outlet rows and gas/oil/water columns; empty when disabled
@@ -2211,6 +2315,7 @@ public class TwoFluidConservationEquations implements Serializable {
     private final double[] savedLiquidHoldup = interfaceLiquidHoldup.clone();
     private final double[] savedPressure = interfacePressure.clone();
     private final double[] savedHydrostaticCorrection = hydrostaticFacePressureCorrection.clone();
+    private final double[][] savedGasFacePressureComponents = copyMatrixArray(gasFacePressureComponents);
     private final double[][] savedInterfaceStratifiedPressureForce = copyMatrixArray(interfaceStratifiedPressureForce);
     private final double[][] savedBoundaryStratifiedPressureForce = copyMatrixArray(boundaryStratifiedPressureForce);
     private final double[][] savedPhaseHoldup = copyMatrixArray(interfacePhaseHoldup);
@@ -2226,12 +2331,14 @@ public class TwoFluidConservationEquations implements Serializable {
     private final DirectionalPhaseFaceFlux[][] savedDirectionalFaces = copyMatrixArray(lastDirectionalPhaseFaceFluxes);
     private final double[][] savedSources = copyMatrixArray(lastPhaseMassSourcesPerLength);
     private final double[][] savedForces = copyMatrixArray(lastMomentumSourceForcesPerLength);
+    private final double[][] savedPressureCouplingRates = copyMatrixArray(lastPressureCouplingMomentumRatesPerLength);
 
     private void restore() {
       interfaceGasHoldup = savedGasHoldup;
       interfaceLiquidHoldup = savedLiquidHoldup;
       interfacePressure = savedPressure;
       hydrostaticFacePressureCorrection = savedHydrostaticCorrection;
+      gasFacePressureComponents = savedGasFacePressureComponents;
       interfaceStratifiedPressureForce = savedInterfaceStratifiedPressureForce;
       boundaryStratifiedPressureForce = savedBoundaryStratifiedPressureForce;
       interfacePhaseHoldup = savedPhaseHoldup;
@@ -2247,6 +2354,7 @@ public class TwoFluidConservationEquations implements Serializable {
       lastDirectionalPhaseFaceFluxes = savedDirectionalFaces;
       lastPhaseMassSourcesPerLength = savedSources;
       lastMomentumSourceForcesPerLength = savedForces;
+      lastPressureCouplingMomentumRatesPerLength = savedPressureCouplingRates;
     }
   }
 
@@ -3398,6 +3506,7 @@ public class TwoFluidConservationEquations implements Serializable {
     if (hydrostaticFacePressureCorrection.length != nInterfaces) {
       hydrostaticFacePressureCorrection = new double[nInterfaces];
     }
+    gasFacePressureComponents = new double[nInterfaces][8];
     interfaceStratifiedPressureForce = stratifiedHydrostaticPressureMomentsEnabled ? new double[nInterfaces][3]
         : EMPTY_PHASE_FORCE_MATRIX;
 
@@ -3433,8 +3542,16 @@ public class TwoFluidConservationEquations implements Serializable {
 
       // Calculate gas flux using the selected internal-face operator.
       double gradientDefect = pressureGradientDefects == null ? 0.0 : pressureGradientDefects[i];
-      PhaseFlux gasFlux = calcInternalPhaseFlux(gasL, gasR, A,
-          pressureInterpolationVelocity(gasL, gasR, gradientDefect));
+      double interpolationVelocity = pressureInterpolationVelocity(gasL, gasR, gradientDefect);
+      PhaseFlux gasFlux = calcInternalPhaseFlux(gasL, gasR, A, interpolationVelocity);
+      gasFacePressureComponents[i][0] = gasFlux.interfacePressure;
+      gasFacePressureComponents[i][1] = pressureCorrection;
+      gasFacePressureComponents[i][2] = interpolationVelocity;
+      gasFacePressureComponents[i][3] = gradientDefect;
+      gasFacePressureComponents[i][4] = gasL.holdup;
+      gasFacePressureComponents[i][5] = gasR.holdup;
+      gasFacePressureComponents[i][6] = gasL.pressure;
+      gasFacePressureComponents[i][7] = gasR.pressure;
       applyHydrostaticFaceCorrection(gasFlux, gasL, gasR, A, pressureCorrection);
       fluxes[i][IDX_GAS_MASS] = gasFlux.massFlux;
       fluxes[i][IDX_GAS_MOMENTUM] = gasFlux.momentumFlux;
@@ -3661,7 +3778,7 @@ public class TwoFluidConservationEquations implements Serializable {
   private PhaseFlux calcInternalPhaseFlux(PhaseState left, PhaseState right, double area,
       double faceVelocityCorrection) {
     return isRusanovInternalFluxEnabled()
-        ? fluxCalculator.calcRusanovFlux(left, right, area, isMaterialWaveRusanovEnabled())
+        ? fluxCalculator.calcRusanovFlux(left, right, area, isMaterialWaveRusanovEnabled(), faceVelocityCorrection)
         : fluxCalculator.calcPhaseFlux(left, right, area, faceVelocityCorrection);
   }
 
@@ -3674,8 +3791,9 @@ public class TwoFluidConservationEquations implements Serializable {
       throw new IllegalStateException(
           "Rusanov internal flux requires independent oil/water phase faces; the combined-liquid one-donor split is incompatible");
     }
-    if (pressureInterpolationTimeScale != 0.0) {
-      throw new IllegalStateException("Rusanov internal flux cannot use the AUSM face-velocity interpolation");
+    if (pressureInterpolationTimeScale != 0.0 && !isMaterialWaveRusanovEnabled()) {
+      throw new IllegalStateException(
+          "Acoustic Rusanov cannot use face-velocity interpolation; select material-wave Rusanov with the coupled pressure solve");
     }
     if (!conservativeSlugs.isEmpty()) {
       throw new IllegalStateException("Rusanov internal flux is not qualified with reconstructed slug faces");
@@ -5139,9 +5257,10 @@ public class TwoFluidConservationEquations implements Serializable {
    * Select the optional two-sided Rusanov operator for internal phase faces.
    *
    * <p>
-   * The default remains AUSM+. Rusanov requires independent oil/water phase faces and is rejected with AUSM-specific
-   * pressure interpolation, reconstructed slug faces, or the current one-direction unsplit complementarity block. The
-   * caller remains responsible for an explicit wave-speed Courant bound and admissible thermodynamic states.
+   * The default remains AUSM+. Acoustic Rusanov requires independent oil/water phase faces and is rejected with the
+   * collocated pressure interpolation, reconstructed slug faces, or the current unsplit complementarity block. The
+   * material-wave selector has a separate pressure-interpolation contract. The caller remains responsible for an
+   * explicit wave-speed Courant bound and admissible thermodynamic states.
    * </p>
    *
    * @param enabled true to use the qualified two-donor internal operator

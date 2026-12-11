@@ -333,6 +333,122 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
   }
 
   /**
+   * Re-evaluate a rejected backward-Euler candidate on detached sections for terminal diagnostics.
+   *
+   * @param state rejected conservative endpoint state
+   * @param pressure rejected endpoint pressure in Pa
+   * @param time endpoint coefficient time in s
+   * @param outletPressure prescribed external pressure in Pa
+   * @param outletPressureFixed whether the outlet pressure is fixed
+   * @param cell cell containing the worst scaled residual
+   * @return selected closure and gas face ledger, without publishing a trial state
+   */
+  synchronized String describeRejectedTrial(double[][] state, double[] pressure, double time, double outletPressure,
+      boolean outletPressureFixed, int cell) {
+    validateShape(state, pressure, "rejected diagnostic");
+    TwoFluidSection[] trial = createTrialSections(state, pressure, time);
+    TransactionalEvaluation transport;
+    synchronized (equations) {
+      double savedOutletPressure = equations.getOutletBoundaryPressure();
+      double savedInterpolationTimeScale = equations.getPressureInterpolationTimeScale();
+      boolean savedConservativeFriction = equations.isConservativeFrictionEnabled();
+      try {
+        equations.setOutletBoundaryPressure(outletPressureFixed ? outletPressure : Double.NaN);
+        equations.setPressureInterpolationTimeScale(pressureInterpolationTimeScale);
+        equations.setConservativeFrictionEnabled(conservativeFrictionSplitEnabled);
+        transport = equations.evaluateTransactional(trial, spatialStep);
+      } finally {
+        equations.setOutletBoundaryPressure(savedOutletPressure);
+        equations.setPressureInterpolationTimeScale(savedInterpolationTimeScale);
+        equations.setConservativeFrictionEnabled(savedConservativeFriction);
+      }
+    }
+    TwoFluidSection section = trial[cell];
+    StringBuilder details = new StringBuilder("candidateRegime=").append(section.getFlowRegime())
+        .append(", candidateRegimeWeights=").append(section.getRegimeWeights()).append(", gasHoldup=")
+        .append(section.getGasHoldup()).append(", gasWallShear=").append(section.getGasWallShear())
+        .append(", interfacialShear=").append(section.getInterfacialShear()).append(", interfacialWidth=")
+        .append(section.getInterfacialWidth()).append(", gasMomentumRate=").append(transport.getRates()[cell][3]);
+    DirectionalPhaseFaceFlux[][] faces = transport.getDirectionalPhaseFaceFluxes();
+    for (int face = Math.max(0, cell - 1); face <= cell && face < faces.length; face++) {
+      DirectionalPhaseFaceFlux gas = faces[face][0];
+      if (gas != null) {
+        details.append(", gasFace[").append(face).append("]: forwardMass=").append(gas.getForwardMassFlowKgPerSecond())
+            .append(", reverseMass=").append(gas.getReverseMassFlowKgPerSecond()).append(", advectiveMomentum=")
+            .append(gas.getAdvectiveMomentumN()).append(", pressureTraction=").append(gas.getPressureTractionN());
+      }
+    }
+    double[][] boundaryMomentum = transport.getBoundaryPhaseMomentumFluxes();
+    double[][] boundaryPressure = transport.getBoundaryPhasePressureForces();
+    DirectionalPhaseFaceFlux leftGas = cell > 0 && cell - 1 < faces.length ? faces[cell - 1][0] : null;
+    DirectionalPhaseFaceFlux rightGas = cell < faces.length ? faces[cell][0] : null;
+    boolean hasLeft = cell == 0 ? boundaryMomentum.length > 0 && boundaryPressure.length > 0 : leftGas != null;
+    boolean hasRight = cell == trial.length - 1 ? boundaryMomentum.length > 1 && boundaryPressure.length > 1
+        : rightGas != null;
+    if (hasLeft && hasRight) {
+      double leftAdvective = cell == 0 ? boundaryMomentum[0][0] - boundaryPressure[0][0]
+          : leftGas.getAdvectiveMomentumN();
+      double rightAdvective = cell == trial.length - 1 ? boundaryMomentum[1][0] - boundaryPressure[1][0]
+          : rightGas.getAdvectiveMomentumN();
+      double gasAdvectiveRate = -(rightAdvective - leftAdvective) / section.getLength();
+      double gasMomentumRate = transport.getRates()[cell][3];
+      details.append(", gasAdvectiveRate=").append(gasAdvectiveRate).append(", gasNonAdvectiveRate=")
+          .append(gasMomentumRate - gasAdvectiveRate);
+      double[][] sourceForces = transport.getMomentumSourceForcesPerLength();
+      if (cell < sourceForces.length && sourceForces[cell].length >= 6) {
+        double gasWallSourceRate = sourceForces[cell][0];
+        double gasInterfacialSourceRate = sourceForces[cell][2];
+        double gasGravitySourceRate = sourceForces[cell][4];
+        double gasMechanicalSourceRate = gasWallSourceRate + gasInterfacialSourceRate + gasGravitySourceRate;
+        details.append(", gasWallSourceRate=").append(gasWallSourceRate).append(", gasInterfacialSourceRate=")
+            .append(gasInterfacialSourceRate).append(", gasGravitySourceRate=").append(gasGravitySourceRate)
+            .append(", gasMechanicalSourceRate=").append(gasMechanicalSourceRate)
+            .append(", gasPressureCouplingRemainderRate=")
+            .append(gasMomentumRate - gasAdvectiveRate - gasMechanicalSourceRate);
+      }
+      double[][] pressureCouplingRates = transport.getPressureCouplingMomentumRatesPerLength();
+      if (cell < pressureCouplingRates.length && pressureCouplingRates[cell].length >= 9) {
+        details.append(", gasInterfacialPressureRate=").append(pressureCouplingRates[cell][0])
+            .append(", gasVirtualMassRate=").append(pressureCouplingRates[cell][3]).append(", gasSteadyCorrectionRate=")
+            .append(pressureCouplingRates[cell][6]);
+      }
+      double[] interfacePressures = transport.getInterfacePressures();
+      if (cell > 0 && cell < interfacePressures.length) {
+        double gasPressureGradientCoefficient = -section.getGasHoldup() * section.getArea() / section.getLength();
+        double gasPressureStencil = interfacePressures[cell] - interfacePressures[cell - 1];
+        details.append(", gasPressureLeftFace=").append(interfacePressures[cell - 1]).append(", gasPressureRightFace=")
+            .append(interfacePressures[cell]).append(", gasPressureStencil=").append(gasPressureStencil)
+            .append(", gasPressureGradientCoefficient=").append(gasPressureGradientCoefficient)
+            .append(", gasPressureGradientReconstruction=").append(gasPressureGradientCoefficient * gasPressureStencil);
+        double[][] pressureComponents = transport.getGasFacePressureComponents();
+        if (cell < pressureComponents.length && pressureComponents[cell - 1].length >= 8
+            && pressureComponents[cell].length >= 8) {
+          details.append(", gasBasePressureLeftFace=").append(pressureComponents[cell - 1][0])
+              .append(", gasBasePressureRightFace=").append(pressureComponents[cell][0])
+              .append(", gasBasePressureStencil=").append(pressureComponents[cell][0] - pressureComponents[cell - 1][0])
+              .append(", gasHydrostaticCorrectionLeftFace=").append(pressureComponents[cell - 1][1])
+              .append(", gasHydrostaticCorrectionRightFace=").append(pressureComponents[cell][1])
+              .append(", gasHydrostaticCorrectionStencil=")
+              .append(pressureComponents[cell][1] - pressureComponents[cell - 1][1])
+              .append(", gasPressureInterpolationVelocityLeftFace=").append(pressureComponents[cell - 1][2])
+              .append(", gasPressureInterpolationVelocityRightFace=").append(pressureComponents[cell][2])
+              .append(", gasPressureGradientDefectLeftFace=").append(pressureComponents[cell - 1][3])
+              .append(", gasPressureGradientDefectRightFace=").append(pressureComponents[cell][3])
+              .append(", gasBasePressureLeftFaceLeftHoldup=").append(pressureComponents[cell - 1][4])
+              .append(", gasBasePressureLeftFaceRightHoldup=").append(pressureComponents[cell - 1][5])
+              .append(", gasBasePressureLeftFaceLeftCellPressure=").append(pressureComponents[cell - 1][6])
+              .append(", gasBasePressureLeftFaceRightCellPressure=").append(pressureComponents[cell - 1][7])
+              .append(", gasBasePressureRightFaceLeftHoldup=").append(pressureComponents[cell][4])
+              .append(", gasBasePressureRightFaceRightHoldup=").append(pressureComponents[cell][5])
+              .append(", gasBasePressureRightFaceLeftCellPressure=").append(pressureComponents[cell][6])
+              .append(", gasBasePressureRightFaceRightCellPressure=").append(pressureComponents[cell][7]);
+        }
+      }
+    }
+    return details.toString();
+  }
+
+  /**
    * Independently verify a converged isothermal candidate and prepare its endpoint and exact time-level ledger.
    *
    * <p>

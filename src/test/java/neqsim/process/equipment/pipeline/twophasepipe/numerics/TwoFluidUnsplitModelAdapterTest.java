@@ -574,6 +574,68 @@ class TwoFluidUnsplitModelAdapterTest {
     assertArrayEquals(pressure, new double[] {accepted[0].getPressure(), accepted[1].getPressure()}, 0.0);
   }
 
+  /** Verify rejected-state diagnostics leave both accepted cells and the published operator ledger unchanged. */
+  @Test
+  void terminalClosureProbeIsTransactional() {
+    TwoFluidSection[] accepted = {section(0.0), section(10.0), section(20.0)};
+    TwoFluidConservationEquations equations = new TwoFluidConservationEquations();
+    equations.setIncludeEnergyEquation(false);
+    equations.setIncludeMassTransfer(false);
+    equations.setMomentumForceDiagnosticsEnabled(true);
+    equations.setOutletBoundaryPressure(4.8e6);
+    equations.calcRHS(cloneSections(accepted), 10.0);
+    MassBalanceRate published = equations.getLastMassBalanceRate();
+    double[][] publishedFaces = equations.getLastPhaseMassFaceFluxes();
+    double[][] before = states(accepted);
+    double[] beforePressure = pressures(accepted);
+    TwoFluidUnsplitModelAdapter adapter = adapter(equations, accepted);
+    double[][] candidate = states(accepted);
+    candidate[1][3] *= 0.5;
+    String detail = adapter.describeRejectedTrial(candidate, beforePressure, 0.1, 4.0e6, true, 1);
+
+    assertTrue(detail.contains("candidateRegime="));
+    assertTrue(detail.contains("gasMomentumRate="));
+    assertTrue(detail.contains("gasFace[0]: forwardMass="));
+    assertTrue(detail.contains("gasAdvectiveRate="));
+    assertTrue(detail.contains("gasNonAdvectiveRate="));
+    assertTrue(detail.contains("gasWallSourceRate="));
+    assertTrue(detail.contains("gasInterfacialSourceRate="));
+    assertTrue(detail.contains("gasGravitySourceRate="));
+    assertTrue(detail.contains("gasPressureCouplingRemainderRate="));
+    assertTrue(detail.contains("gasInterfacialPressureRate="));
+    assertTrue(detail.contains("gasVirtualMassRate="));
+    assertTrue(detail.contains("gasSteadyCorrectionRate="));
+    assertTrue(detail.contains("gasPressureLeftFace="));
+    assertTrue(detail.contains("gasPressureRightFace="));
+    assertTrue(detail.contains("gasPressureStencil="));
+    assertTrue(detail.contains("gasPressureGradientCoefficient="));
+    assertTrue(detail.contains("gasPressureGradientReconstruction="));
+    assertTrue(detail.contains("gasBasePressureLeftFace="));
+    assertTrue(detail.contains("gasBasePressureRightFace="));
+    assertTrue(detail.contains("gasBasePressureStencil="));
+    assertTrue(detail.contains("gasHydrostaticCorrectionLeftFace="));
+    assertTrue(detail.contains("gasHydrostaticCorrectionRightFace="));
+    assertTrue(detail.contains("gasHydrostaticCorrectionStencil="));
+    assertTrue(detail.contains("gasPressureInterpolationVelocityLeftFace="));
+    assertTrue(detail.contains("gasPressureInterpolationVelocityRightFace="));
+    assertTrue(detail.contains("gasPressureGradientDefectLeftFace="));
+    assertTrue(detail.contains("gasPressureGradientDefectRightFace="));
+    assertTrue(detail.contains("gasBasePressureLeftFaceLeftHoldup="));
+    assertTrue(detail.contains("gasBasePressureLeftFaceRightHoldup="));
+    assertTrue(detail.contains("gasBasePressureLeftFaceLeftCellPressure="));
+    assertTrue(detail.contains("gasBasePressureLeftFaceRightCellPressure="));
+    assertTrue(detail.contains("gasBasePressureRightFaceLeftHoldup="));
+    assertTrue(detail.contains("gasBasePressureRightFaceRightHoldup="));
+    assertTrue(detail.contains("gasBasePressureRightFaceLeftCellPressure="));
+    assertTrue(detail.contains("gasBasePressureRightFaceRightCellPressure="));
+    assertSame(published, equations.getLastMassBalanceRate());
+    assertMatrixEquals(publishedFaces, equations.getLastPhaseMassFaceFluxes());
+    assertEquals(4.8e6, equations.getOutletBoundaryPressure(), 0.0);
+    assertMatrixEquals(before, states(accepted));
+    assertArrayEquals(beforePressure, pressures(accepted), 0.0);
+    assertEquals(before[1][3] * 0.5, candidate[1][3], 0.0);
+  }
+
   private static TwoFluidSection section(double position) {
     TwoFluidSection section = new TwoFluidSection(position, 10.0, 0.1, 0.0);
     section.setPressure(5.0e6);
