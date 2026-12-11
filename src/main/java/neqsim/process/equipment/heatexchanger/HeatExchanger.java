@@ -191,6 +191,16 @@ public class HeatExchanger extends Heater
   private double heatTransferArea = 0.0;
   /** Whether the dynamic heat exchanger model is enabled. */
   private volatile boolean dynamicModelEnabled = false;
+  /** Number of counterflow cells; zero in older serialized models means one. */
+  private int thermalCellCount = 1;
+  /** Whether thermal cells may hold several equilibrium phases; false in older serialized models. */
+  private boolean thermalPhaseEquilibriumEnabled;
+  /** Whether the film temperature of a cell blends its upstream and own temperature; false in older models. */
+  private boolean thermalSecondOrderCellsEnabled;
+  /** Relative energy-residual tolerance of the equilibrium-phase thermal solve. */
+  private static final double EQUILIBRIUM_RELATIVE_TOLERANCE = 1.0e-8;
+  /** Half temperature interval in K used for the equilibrium enthalpy derivative. */
+  private static final double EQUILIBRIUM_DERIVATIVE_STEP = 0.02;
   /** Whether the newly selected execution mode still needs its first completed calculation. */
   private volatile boolean modeObservationPending;
 
@@ -881,6 +891,52 @@ public class HeatExchanger extends Heater
    */
   public void setUAvalue(double UAvalue) {
     this.UAvalue = UAvalue;
+  }
+
+  /**
+   * Returns the counter-flow end-point log-mean temperature difference of the last calculation, the definition used by
+   * most commercial simulators for rating a UA.
+   *
+   * <p>
+   * The hot side is the stream with the higher inlet temperature. The terminal differences are hot inlet minus cold
+   * outlet and hot outlet minus cold inlet. The value does not depend on the thermal model (NTU, specified outlet or
+   * dynamic) used to obtain the outlet temperatures.
+   * </p>
+   *
+   * @return the log-mean temperature difference in K, or NaN if the terminal differences are not both positive
+   */
+  public double getLogMeanTemperatureDifference() {
+    if (inStream[0] == null || inStream[1] == null || outStream[0] == null || outStream[1] == null) {
+      return Double.NaN;
+    }
+    boolean firstIsHot = inStream[0].getTemperature("K") >= inStream[1].getTemperature("K");
+    int hot = firstIsHot ? 0 : 1;
+    int cold = 1 - hot;
+    double deltaT1 = inStream[hot].getTemperature("K") - outStream[cold].getTemperature("K");
+    double deltaT2 = outStream[hot].getTemperature("K") - inStream[cold].getTemperature("K");
+    if (!(deltaT1 > 0.0) || !(deltaT2 > 0.0)) {
+      return Double.NaN;
+    }
+    if (Math.abs(deltaT1 - deltaT2) < 1e-6) {
+      return 0.5 * (deltaT1 + deltaT2);
+    }
+    return (deltaT1 - deltaT2) / Math.log(deltaT1 / deltaT2);
+  }
+
+  /**
+   * Returns the UA implied by the last duty and the end-point log-mean temperature difference, i.e. |duty| divided by
+   * {@link #getLogMeanTemperatureDifference()}. For constant heat-capacity rates this equals the UA of the
+   * effectiveness-NTU model; with condensing or strongly varying heat capacity the two differ, and the difference is a
+   * measure of how non-linear the heat curve is.
+   *
+   * @return the end-point UA in W/K, or NaN if the log-mean temperature difference is undefined
+   */
+  public double getEndPointUA() {
+    double lmtd = getLogMeanTemperatureDifference();
+    if (Double.isNaN(lmtd) || lmtd <= 0.0) {
+      return Double.NaN;
+    }
+    return Math.abs(duty) / lmtd;
   }
 
   /**
@@ -2274,6 +2330,83 @@ public class HeatExchanger extends Heater
   }
 
   /**
+   * Returns the number of axial thermal cells.
+   *
+   * @return cell count; one is the original mixed model
+   */
+  public int getThermalCellCount() {
+    return thermalCellCount == 0 ? 1 : thermalCellCount;
+  }
+
+  /**
+   * Selects equal-area counterflow cells for thermal mode. Changing the count after initialization requires a new
+   * {@link #run()} before the next transient interval.
+   *
+   * @param count number of cells, from 1 through 32
+   * @throws IllegalArgumentException if the count is outside the supported range
+   */
+  public void setThermalCellCount(int count) {
+    if (count < 1 || count > 32) {
+      throw new IllegalArgumentException("Thermal cell count must be between 1 and 32");
+    }
+    thermalCellCount = count;
+  }
+
+  /**
+   * Returns whether the thermal cells accept several equilibrium phases.
+   *
+   * @return true if the homogeneous-equilibrium thermal model is selected
+   */
+  public boolean isThermalPhaseEquilibriumEnabled() {
+    return thermalPhaseEquilibriumEnabled;
+  }
+
+  /**
+   * Selects the homogeneous-equilibrium thermal model for condensing or evaporating streams.
+   *
+   * <p>
+   * Each cell keeps the overall inlet composition and pressure and is flashed to phase equilibrium at its temperature,
+   * so its specific enthalpy includes latent heat. All phases leave a cell together: slip, liquid accumulation,
+   * drainage and pressure drop are not modelled. The cell masses stay at their initialized nominal values. The default
+   * (false) keeps the single-phase contract and rejects any phase change. Changing the selection after initialization
+   * requires a new {@link #run()} before the next transient interval.
+   * </p>
+   *
+   * @param enabled true to accept equilibrium phase change in the thermal cells
+   */
+  public void setThermalPhaseEquilibriumEnabled(boolean enabled) {
+    thermalPhaseEquilibriumEnabled = enabled;
+  }
+
+  /**
+   * Returns whether the second-order cell scheme is selected.
+   *
+   * @return true if the film temperature blends the upstream and cell temperatures
+   */
+  public boolean isThermalSecondOrderCellsEnabled() {
+    return thermalSecondOrderCellsEnabled;
+  }
+
+  /**
+   * Selects the second-order counterflow cell scheme.
+   *
+   * <p>
+   * The default scheme drives the film heat transfer of a cell with the cell (outlet) temperature. It is monotone but
+   * first-order accurate in the number of cells. The second-order scheme uses the weighted temperature
+   * {@code w * T_upstream + (1 - w) * T_cell} with {@code w = min(0.5, 0.5 * m * cp / G)}, where {@code m} is the mass
+   * flow, {@code cp} the inlet heat capacity and {@code G} the film conductance of one cell. The weight is 0.5
+   * (arithmetic mean) for well-resolved cells and falls to zero at low flow, so a stagnant cell relaxes to its wall
+   * temperature and an outlet cannot overshoot the wall. The stored energy and the first-law receipt are unchanged.
+   * Changing the selection after initialization requires a new {@link #run()} before the next transient interval.
+   * </p>
+   *
+   * @param enabled true to select the second-order scheme
+   */
+  public void setThermalSecondOrderCellsEnabled(boolean enabled) {
+    thermalSecondOrderCellsEnabled = enabled;
+  }
+
+  /**
    * Selects the thermal execution mode on this existing equipment. Enabling uses the same mixed-fluid and wall enthalpy
    * equations in steady initialization and transient integration; disabling restores the default steady specification.
    * Changing mode clears thermal inventory and steady caches while preserving streams, ports and tags. On the first
@@ -2505,8 +2638,15 @@ public class HeatExchanger extends Heater
     SystemInterface[] fluids = inletWorkspaces();
     ThermalState initial = initialState(fluids);
     Evaluation result = solve(fluids, initial, Double.POSITIVE_INFINITY);
-    double[] mass = new double[] {getShellHoldupVolume() * result.fluids[0].getDensity("kg/m3"),
-        getTubeHoldupVolume() * result.fluids[1].getDensity("kg/m3")};
+    int cells = getThermalCellCount();
+    double[] mass = new double[2 * cells];
+    for (int side = 0; side < 2; side++) {
+      double volume = side == 0 ? getShellHoldupVolume() : getTubeHoldupVolume();
+      for (int cell = 0; cell < cells; cell++) {
+        int node = side * cells + cell;
+        mass[node] = volume / cells * result.fluids[node].getDensity("kg/m3");
+      }
+    }
     ThermalState initialized = new ThermalState(result.temperatures, result.enthalpies, mass, initial.signatures,
         structuralConfiguration());
     publish(result, id);
@@ -2552,7 +2692,7 @@ public class HeatExchanger extends Heater
     double boundaryPower = 0.0;
     for (int side = 0; side < 2; side++) {
       boundaryPower += getInStream(side).getFlowRate("kg/sec")
-          * (fluids[side].getEnthalpy("J/kg") - result.enthalpies[side]);
+          * (fluids[side].getEnthalpy("J/kg") - result.enthalpies[outletNode(side, getThermalCellCount())]);
     }
     Balance receipt = new Balance(oldEnergy, accepted.energy(), dt * boundaryPower, dt);
     double startTime = repeated ? stepStartTime : getTime();
@@ -2616,8 +2756,16 @@ public class HeatExchanger extends Heater
   public Map<String, Object> getThermalConfiguration() {
     Map<String, Object> values = new LinkedHashMap<String, Object>();
     values.put("dynamicModeEnabled", dynamicModelEnabled);
+    values.put("thermalCellCount", getThermalCellCount());
     values.put("steadyOnlyUaWPerK", getUAvalue());
-    values.put("model", "SINGLE_PHASE_FIXED_PRESSURE_TWO_MIXED_FLUIDS_AND_WALL");
+    String phaseBasis = thermalPhaseEquilibriumEnabled ? "HOMOGENEOUS_EQUILIBRIUM_FIXED_COMPOSITION" : "SINGLE_PHASE";
+    values.put("model",
+        phaseBasis
+            + (getThermalCellCount() == 1 ? "_FIXED_PRESSURE_TWO_MIXED_FLUIDS_AND_WALL"
+                : "_FIXED_PRESSURE_COUNTERFLOW_CELLS_AND_WALL")
+            + (thermalSecondOrderCellsEnabled ? "_FLOW_WEIGHTED_FILM_TEMPERATURE" : ""));
+    values.put("phaseEquilibriumEnabled", thermalPhaseEquilibriumEnabled);
+    values.put("secondOrderCellsEnabled", thermalSecondOrderCellsEnabled);
     values.put("integrator", "BACKWARD_EULER_ENTHALPY_NEWTON_EJML");
     values.put("wallMassKg", getWallMass());
     values.put("wallCpJPerKgK", getWallCp());
@@ -2693,6 +2841,9 @@ public class HeatExchanger extends Heater
     setShellSideHtc(snapshot.configuration[4]);
     setTubeSideHtc(snapshot.configuration[5]);
     setHeatTransferArea(snapshot.configuration[6]);
+    thermalCellCount = snapshot.cellCount;
+    thermalPhaseEquilibriumEnabled = snapshot.phaseEquilibrium;
+    thermalSecondOrderCellsEnabled = snapshot.secondOrderCells;
     dynamicModelEnabled = snapshot.enabled;
     setWallTemperature(snapshot.wallTemperature);
     thermalState = snapshot.state;
@@ -2754,7 +2905,7 @@ public class HeatExchanger extends Heater
       }
       result[side] = getInStream(side).getFluid().clone();
       result[side].setTotalFlowRate(1.0, "kg/sec");
-      flashSinglePhase(result[side]);
+      flashThermal(result[side]);
     }
     return result;
   }
@@ -2770,7 +2921,8 @@ public class HeatExchanger extends Heater
     for (int side = 0; side < 2; side++) {
       inventory[side] = fluids[side].clone();
       inventory[side].setTemperature(getOutStream(side).getTemperature());
-      flashSinglePhase(inventory[side]);
+      flashThermal(inventory[side]);
+      requireSameThermalPhase(fluids[side], inventory[side]);
     }
     double first = inventory[0].getTemperature();
     double second = inventory[1].getTemperature();
@@ -2778,11 +2930,22 @@ public class HeatExchanger extends Heater
     if (!Double.isFinite(wall) || wall <= 0.0) {
       throw new IllegalArgumentException("Initial wall temperature must be finite and positive");
     }
-    return new ThermalState(new double[] {first, second, wall},
-        new double[] {inventory[0].getEnthalpy("J/kg"), inventory[1].getEnthalpy("J/kg")},
-        new double[] {getShellHoldupVolume() * inventory[0].getDensity("kg/m3"),
-            getTubeHoldupVolume() * inventory[1].getDensity("kg/m3")},
-        new String[] {signature(fluids[0]), signature(fluids[1])}, structuralConfiguration());
+    int cells = getThermalCellCount();
+    double[] temperatures = new double[3 * cells];
+    double[] enthalpies = new double[2 * cells];
+    double[] masses = new double[2 * cells];
+    for (int side = 0; side < 2; side++) {
+      double volume = side == 0 ? getShellHoldupVolume() : getTubeHoldupVolume();
+      for (int cell = 0; cell < cells; cell++) {
+        int node = side * cells + cell;
+        temperatures[node] = inventory[side].getTemperature();
+        enthalpies[node] = inventory[side].getEnthalpy("J/kg");
+        masses[node] = volume / cells * inventory[side].getDensity("kg/m3");
+      }
+    }
+    Arrays.fill(temperatures, 2 * cells, 3 * cells, wall);
+    return new ThermalState(temperatures, enthalpies, masses, new String[] {signature(fluids[0]), signature(fluids[1])},
+        structuralConfiguration());
   }
 
   /**
@@ -2792,15 +2955,65 @@ public class HeatExchanger extends Heater
    * @param fluids current detached inlet fluids
    */
   private void requireSameInventory(ThermalState start, SystemInterface[] fluids) {
-    if (!Arrays.equals(start.structure, structuralConfiguration())) {
+    if (!Arrays.equals(start.structure, structuralConfiguration()) || start.mass.length != 2 * getThermalCellCount()) {
       throw new IllegalArgumentException("Wall/holdup configuration changed; reinitialize with run() before dynamics");
     }
     for (int side = 0; side < 2; side++) {
-      if (!start.signatures[side].equals(signature(fluids[side]))) {
+      if (!sameInventorySignature(start.signatures[side], signature(fluids[side]))) {
         throw new IllegalArgumentException(
             "Pressure, composition, salinity or property package changed during dynamics");
       }
     }
+  }
+
+  /**
+   * Compares two inventory identities, accepting mole-fraction round-off below 1e-9.
+   *
+   * <p>
+   * Resetting the flow of a connected stream every interval rescales its mole numbers, which moves a mole fraction by
+   * round-off. Every other element of the identity must be identical.
+   * </p>
+   *
+   * @param retained identity stored with the thermal inventory
+   * @param current identity of the present inlet fluid
+   * @return true if the two identities describe the same pressure, composition and property package
+   */
+  private static boolean sameInventorySignature(String retained, String current) {
+    if (retained.equals(current)) {
+      return true;
+    }
+    String[] first = retained.split("\\|", -1);
+    String[] second = current.split("\\|", -1);
+    if (first.length != second.length) {
+      return false;
+    }
+    for (int token = 0; token < first.length; token++) {
+      if (first[token].equals(second[token])) {
+        continue;
+      }
+      String[] left = first[token].split(":", -1);
+      String[] right = second[token].split(":", -1);
+      if (left.length != right.length || left.length < 2) {
+        return false;
+      }
+      for (int field = 0; field < left.length; field++) {
+        if (left[field].equals(right[field])) {
+          continue;
+        }
+        // Only the mole fraction, the second field of a component token, may differ by round-off.
+        if (field != 1) {
+          return false;
+        }
+        try {
+          if (!(Math.abs(Double.parseDouble(left[field]) - Double.parseDouble(right[field])) <= 1.0e-9)) {
+            return false;
+          }
+        } catch (NumberFormatException ex) {
+          return false;
+        }
+      }
+    }
+    return true;
   }
 
   /**
@@ -2809,6 +3022,11 @@ public class HeatExchanger extends Heater
    * @return detached invariant configuration
    */
   private double[] structuralConfiguration() {
+    if (thermalPhaseEquilibriumEnabled || thermalSecondOrderCellsEnabled) {
+      // The extra markers make a change of phase model or cell scheme require a new initialization.
+      return new double[] {getWallMass(), getWallCp(), getShellHoldupVolume(), getTubeHoldupVolume(),
+          thermalPhaseEquilibriumEnabled ? 1.0 : 0.0, thermalSecondOrderCellsEnabled ? 1.0 : 0.0};
+    }
     return new double[] {getWallMass(), getWallCp(), getShellHoldupVolume(), getTubeHoldupVolume()};
   }
 
@@ -2818,7 +3036,7 @@ public class HeatExchanger extends Heater
    * @param fluid normalized initialized fluid
    * @return deterministic identity excluding temperature and throughput
    */
-  private static String signature(SystemInterface fluid) {
+  private String signature(SystemInterface fluid) {
     Class<?> type = fluid.getClass();
     if (type != neqsim.thermo.system.SystemSrkEos.class && type != neqsim.thermo.system.SystemPrEos.class
         && type != neqsim.thermo.system.SystemWaterIF97.class && type != SystemSeawater.class) {
@@ -2845,7 +3063,9 @@ public class HeatExchanger extends Heater
         }
       }
     }
-    for (int phase = 0; phase < fluid.getNumberOfPhases(); phase++) {
+    // All phases share one interaction-parameter set; the equilibrium model must not depend on the phase count.
+    int describedPhases = thermalPhaseEquilibriumEnabled ? 1 : fluid.getNumberOfPhases();
+    for (int phase = 0; phase < describedPhases; phase++) {
       if (fluid.getPhase(phase) instanceof PhaseEosInterface) {
         EosMixingRulesInterface rule = ((PhaseEosInterface) fluid.getPhase(phase)).getEosMixingRule();
         if (rule == null) {
@@ -2878,30 +3098,43 @@ public class HeatExchanger extends Heater
    */
   private Evaluation solve(SystemInterface[] inlet, ThermalState start, double dt) {
     double[] temperature = start.temperature.clone();
-    double minimum = Math.min(Math.min(temperature[0], temperature[1]), temperature[2]);
-    double maximum = Math.max(Math.max(temperature[0], temperature[1]), temperature[2]);
+    double minimum = temperature[0];
+    double maximum = temperature[0];
+    for (double value : temperature) {
+      minimum = Math.min(minimum, value);
+      maximum = Math.max(maximum, value);
+    }
     for (SystemInterface fluid : inlet) {
       minimum = Math.min(minimum, fluid.getTemperature());
       maximum = Math.max(maximum, fluid.getTemperature());
     }
+    double tolerance = residualTolerance(inlet, start, dt, maximum - minimum);
+    Evaluation evaluated = evaluate(inlet, start, temperature, dt);
     for (int iteration = 0; iteration < 40; iteration++) {
-      Evaluation evaluated = evaluate(inlet, start, temperature, dt);
       // Bound the energy residual at small dt without asking for sub-ulp temperature changes.
-      if (evaluated.maximumResidual < Math.max(1.0e-5, 1.0e-5 / dt)) {
+      if (evaluated.maximumResidual < tolerance) {
         return evaluated;
       }
-      double[] change = new EjmlLinearAlgebra().solve(evaluated.jacobian,
-          new double[] {-evaluated.residual[0], -evaluated.residual[1], -evaluated.residual[2]});
+      double[] rhs = new double[temperature.length];
+      for (int node = 0; node < rhs.length; node++) {
+        rhs[node] = -evaluated.residual[node];
+      }
+      double[] change = new EjmlLinearAlgebra().solve(jacobian(evaluated, start, dt), rhs);
       boolean accepted = false;
       for (double fraction = 1.0; fraction >= 1.0e-6; fraction *= 0.5) {
-        double[] trial = new double[3];
+        double[] trial = new double[temperature.length];
         boolean bounded = true;
-        for (int node = 0; node < 3; node++) {
+        for (int node = 0; node < trial.length; node++) {
           trial[node] = temperature[node] + fraction * change[node];
           bounded &= Double.isFinite(trial[node]) && trial[node] >= minimum - 1.0e-8 && trial[node] <= maximum + 1.0e-8;
         }
-        if (bounded && evaluate(inlet, start, trial, dt).maximumResidual < evaluated.maximumResidual) {
+        if (!bounded) {
+          continue;
+        }
+        Evaluation candidate = evaluate(inlet, start, trial, dt);
+        if (candidate.maximumResidual < evaluated.maximumResidual) {
           temperature = trial;
+          evaluated = candidate;
           accepted = true;
           break;
         }
@@ -2910,57 +3143,246 @@ public class HeatExchanger extends Heater
         throw new IllegalStateException("Bounded exchanger enthalpy solve failed to reduce its residual");
       }
     }
+    if (evaluated.maximumResidual < tolerance) {
+      return evaluated;
+    }
     throw new IllegalStateException("Exchanger enthalpy solve exceeded 40 iterations");
   }
 
   /**
-   * Evaluates the nonlinear thermal first law and its exact local enthalpy derivative.
+   * Evaluates the nonlinear thermal first law at candidate temperatures.
    *
    * @param inlet normalized inlet workspaces
    * @param start fixed interval starting state
    * @param temperature candidate fluid and wall temperatures in K
    * @param dt timestep, or positive infinity for steady state
-   * @return residual, Jacobian and candidate fluids
+   * @return residual and candidate fluids
    */
   private Evaluation evaluate(SystemInterface[] inlet, ThermalState start, double[] temperature, double dt) {
-    SystemInterface[] fluids = new SystemInterface[2];
-    double[] enthalpy = new double[2];
-    double[] residual = new double[3];
-    double[][] jacobian = new double[3][3];
-    double[] conductance = {getShellSideHtc() * getHeatTransferArea(), getTubeSideHtc() * getHeatTransferArea()};
-    double wallCapacity = getWallMass() * getWallCp();
-    residual[2] = wallCapacity / dt * (temperature[2] - start.temperature[2]);
-    jacobian[2][2] = wallCapacity / dt;
-    for (int side = 0; side < 2; side++) {
-      fluids[side] = inlet[side].clone();
-      fluids[side].setTemperature(temperature[side]);
-      flashSinglePhase(fluids[side]);
-      enthalpy[side] = fluids[side].getEnthalpy("J/kg");
-      double massFlow = getInStream(side).getFlowRate("kg/sec");
-      double wallTransfer = conductance[side] * (temperature[side] - temperature[2]);
-      residual[side] = start.mass[side] / dt * (enthalpy[side] - start.enthalpy[side])
-          + massFlow * (enthalpy[side] - inlet[side].getEnthalpy("J/kg")) + wallTransfer;
-      jacobian[side][side] = (start.mass[side] / dt + massFlow) * fluids[side].getCp("J/kgK") + conductance[side];
-      jacobian[side][2] = -conductance[side];
-      jacobian[2][side] = -conductance[side];
-      jacobian[2][2] += conductance[side];
-      residual[2] -= wallTransfer;
+    int cells = getThermalCellCount();
+    SystemInterface[] fluids = new SystemInterface[2 * cells];
+    double[] enthalpy = new double[2 * cells];
+    double[] residual = new double[3 * cells];
+    double[] conductance = {getShellSideHtc() * getHeatTransferArea() / cells,
+        getTubeSideHtc() * getHeatTransferArea() / cells};
+    double wallCapacity = getWallMass() * getWallCp() / cells;
+    for (int cell = 0; cell < cells; cell++) {
+      int wall = 2 * cells + cell;
+      residual[wall] = wallCapacity / dt * (temperature[wall] - start.temperature[wall]);
     }
-    return new Evaluation(temperature, enthalpy, fluids, residual, jacobian);
+    double[] weight = upstreamWeights(inlet, conductance);
+    double firstSideDuty = 0.0;
+    for (int side = 0; side < 2; side++) {
+      for (int cell = 0; cell < cells; cell++) {
+        int node = side * cells + cell;
+        fluids[node] = inlet[side].clone();
+        fluids[node].setTemperature(temperature[node]);
+        flashThermal(fluids[node]);
+        requireSameThermalPhase(inlet[side], fluids[node]);
+        enthalpy[node] = fluids[node].getEnthalpy("J/kg");
+      }
+    }
+    for (int side = 0; side < 2; side++) {
+      double massFlow = getInStream(side).getFlowRate("kg/sec");
+      for (int cell = 0; cell < cells; cell++) {
+        int node = side * cells + cell;
+        int wall = 2 * cells + cell;
+        int upstreamCell = side == 0 ? cell - 1 : cell + 1;
+        int upstream = side * cells + upstreamCell;
+        boolean atInlet = upstreamCell < 0 || upstreamCell >= cells;
+        double upstreamEnthalpy = atInlet ? inlet[side].getEnthalpy("J/kg") : enthalpy[upstream];
+        double filmTemperature = temperature[node];
+        if (weight[side] > 0.0) {
+          double upstreamTemperature = atInlet ? inlet[side].getTemperature() : temperature[upstream];
+          filmTemperature = weight[side] * upstreamTemperature + (1.0 - weight[side]) * temperature[node];
+        }
+        double wallTransfer = conductance[side] * (filmTemperature - temperature[wall]);
+        residual[node] = start.mass[node] / dt * (enthalpy[node] - start.enthalpy[node])
+            + massFlow * (enthalpy[node] - upstreamEnthalpy) + wallTransfer;
+        residual[wall] -= wallTransfer;
+        if (side == 0) {
+          firstSideDuty += wallTransfer;
+        }
+      }
+    }
+    return new Evaluation(temperature, enthalpy, fluids, residual, weight, firstSideDuty);
   }
 
   /**
-   * Flashes a detached property state and enforces the bounded single-phase thermal contract.
+   * Builds the derivative matrix of the thermal first law at an evaluated candidate.
+   *
+   * @param evaluated candidate with flashed cell fluids
+   * @param start fixed interval starting state
+   * @param dt timestep, or positive infinity for steady state
+   * @return derivative of every residual with respect to every fluid and wall temperature
+   */
+  private double[][] jacobian(Evaluation evaluated, ThermalState start, double dt) {
+    int cells = getThermalCellCount();
+    double[][] jacobian = new double[3 * cells][3 * cells];
+    double[] conductance = {getShellSideHtc() * getHeatTransferArea() / cells,
+        getTubeSideHtc() * getHeatTransferArea() / cells};
+    double wallCapacity = getWallMass() * getWallCp() / cells;
+    double[] capacity = new double[2 * cells];
+    for (int node = 0; node < capacity.length; node++) {
+      capacity[node] = thermalCapacity(evaluated.fluids[node]);
+    }
+    for (int cell = 0; cell < cells; cell++) {
+      jacobian[2 * cells + cell][2 * cells + cell] = wallCapacity / dt;
+    }
+    for (int side = 0; side < 2; side++) {
+      double massFlow = getInStream(side).getFlowRate("kg/sec");
+      for (int cell = 0; cell < cells; cell++) {
+        int node = side * cells + cell;
+        int wall = 2 * cells + cell;
+        int upstreamCell = side == 0 ? cell - 1 : cell + 1;
+        double own = conductance[side] * (1.0 - evaluated.weight[side]);
+        jacobian[node][node] = (start.mass[node] / dt + massFlow) * capacity[node] + own;
+        if (upstreamCell >= 0 && upstreamCell < cells) {
+          int upstream = side * cells + upstreamCell;
+          jacobian[node][upstream] = -massFlow * capacity[upstream];
+          if (evaluated.weight[side] > 0.0) {
+            jacobian[node][upstream] += conductance[side] * evaluated.weight[side];
+            jacobian[wall][upstream] -= conductance[side] * evaluated.weight[side];
+          }
+        }
+        jacobian[node][wall] = -conductance[side];
+        jacobian[wall][node] -= own;
+        jacobian[wall][wall] += conductance[side];
+      }
+    }
+    return jacobian;
+  }
+
+  /**
+   * Calculates the upstream share of the film temperature for each side.
+   *
+   * @param inlet normalized inlet property states
+   * @param conductance film conductance of one cell for each side in W/K
+   * @return upstream weights from zero (cell temperature) to one half (arithmetic mean)
+   */
+  private double[] upstreamWeights(SystemInterface[] inlet, double[] conductance) {
+    double[] weight = new double[2];
+    if (!thermalSecondOrderCellsEnabled) {
+      return weight;
+    }
+    for (int side = 0; side < 2; side++) {
+      double capacityRate = getInStream(side).getFlowRate("kg/sec") * inlet[side].getCp("J/kgK");
+      if (Double.isFinite(capacityRate) && capacityRate > 0.0) {
+        weight[side] = Math.min(0.5, 0.5 * capacityRate / conductance[side]);
+      }
+    }
+    return weight;
+  }
+
+  /**
+   * Returns the derivative of specific enthalpy with temperature at fixed pressure and overall composition.
+   *
+   * <p>
+   * A single-phase state uses its heat capacity. An equilibrium state uses a central difference of flashed enthalpies,
+   * which includes the latent heat of the phase change inside the interval.
+   * </p>
+   *
+   * @param state flashed cell fluid
+   * @return positive enthalpy derivative in J/(kg K)
+   * @throws IllegalStateException if the equilibrium enthalpy does not increase with temperature
+   */
+  private double thermalCapacity(SystemInterface state) {
+    if (!thermalPhaseEquilibriumEnabled) {
+      return state.getCp("J/kgK");
+    }
+    double[] enthalpy = new double[2];
+    for (int probe = 0; probe < 2; probe++) {
+      SystemInterface shifted = state.clone();
+      shifted.setTemperature(state.getTemperature() + (probe == 0 ? -1.0 : 1.0) * EQUILIBRIUM_DERIVATIVE_STEP);
+      flashThermal(shifted);
+      enthalpy[probe] = shifted.getEnthalpy("J/kg");
+    }
+    double capacity = (enthalpy[1] - enthalpy[0]) / (2.0 * EQUILIBRIUM_DERIVATIVE_STEP);
+    if (!Double.isFinite(capacity) || capacity <= 0.0) {
+      throw new IllegalStateException("Equilibrium enthalpy does not increase with temperature at "
+          + state.getTemperature() + " K; the flash result is not usable for the thermal inventory");
+    }
+    return capacity;
+  }
+
+  /**
+   * Sets the largest accepted energy residual of one thermal solve.
+   *
+   * <p>
+   * The single-phase model keeps its absolute bound. The equilibrium model adds a bound relative to the largest
+   * possible duty, because an iterative flash returns enthalpy with a finite relative accuracy.
+   * </p>
+   *
+   * @param inlet normalized inlet property states
+   * @param start interval starting inventory
+   * @param dt timestep, or positive infinity for steady state
+   * @param temperatureSpan largest temperature difference available to the exchanger in K
+   * @return residual bound in W
+   */
+  private double residualTolerance(SystemInterface[] inlet, ThermalState start, double dt, double temperatureSpan) {
+    double tolerance = Math.max(1.0e-5, 1.0e-5 / dt);
+    if (!thermalPhaseEquilibriumEnabled) {
+      return tolerance;
+    }
+    int cells = getThermalCellCount();
+    double scale = 0.0;
+    for (int side = 0; side < 2; side++) {
+      double rate = getInStream(side).getFlowRate("kg/sec");
+      for (int cell = 0; cell < cells; cell++) {
+        rate += start.mass[side * cells + cell] / dt;
+      }
+      scale += rate * Math.abs(inlet[side].getCp("J/kgK")) * temperatureSpan;
+    }
+    return Double.isFinite(scale) ? Math.max(tolerance, EQUILIBRIUM_RELATIVE_TOLERANCE * scale) : tolerance;
+  }
+
+  /**
+   * Flashes a detached property state and enforces the selected thermal phase contract.
+   *
+   * <p>
+   * The default contract requires one stable phase. The equilibrium contract accepts any number of phases and uses the
+   * homogeneous mixture enthalpy and density.
+   * </p>
    *
    * @param fluid normalized detached fluid
+   * @throws IllegalArgumentException if the state violates the selected contract or has non-finite properties
    */
-  private static void flashSinglePhase(SystemInterface fluid) {
+  private void flashThermal(SystemInterface fluid) {
     new ThermodynamicOperations(fluid).TPflashForModel();
     fluid.initProperties();
-    if (fluid.getNumberOfPhases() != 1 || !Double.isFinite(fluid.getEnthalpy("J/kg"))
-        || !Double.isFinite(fluid.getCp("J/kgK")) || fluid.getCp("J/kgK") <= 0.0
-        || !Double.isFinite(fluid.getDensity("kg/m3")) || fluid.getDensity("kg/m3") <= 0.0) {
+    boolean finite = Double.isFinite(fluid.getEnthalpy("J/kg")) && Double.isFinite(fluid.getDensity("kg/m3"))
+        && fluid.getDensity("kg/m3") > 0.0;
+    if (thermalPhaseEquilibriumEnabled) {
+      if (!finite || fluid.getNumberOfPhases() < 1) {
+        throw new IllegalArgumentException("Equilibrium thermal inventory requires finite enthalpy and density");
+      }
+      return;
+    }
+    if (fluid.getNumberOfPhases() != 1 || !finite || !Double.isFinite(fluid.getCp("J/kgK"))
+        || fluid.getCp("J/kgK") <= 0.0) {
       throw new IllegalArgumentException("Thermal inventory requires a finite stable single-phase fluid");
+    }
+  }
+
+  /**
+   * Rejects a change between single-phase labels in the fixed-mass sensible-heat model.
+   *
+   * <p>
+   * Endpoints can each be single phase even when the path between them crosses a boiling or condensation boundary. This
+   * conservative check can also reject continuous supercritical states whose phase labels change. It is not a
+   * phase-envelope or multiphase qualification. The equilibrium model does not use it.
+   * </p>
+   *
+   * @param inlet flashed single-phase inlet reference
+   * @param candidate flashed single-phase inventory or trial state
+   * @throws IllegalArgumentException if the phase labels differ
+   */
+  private void requireSameThermalPhase(SystemInterface inlet, SystemInterface candidate) {
+    if (thermalPhaseEquilibriumEnabled) {
+      return;
+    }
+    if (inlet.getPhase(0).getType() != candidate.getPhase(0).getType()) {
+      throw new IllegalArgumentException("Thermal inventory cannot cross a single-phase label change");
     }
   }
 
@@ -2971,24 +3393,41 @@ public class HeatExchanger extends Heater
    * @param id calculation identity
    */
   private void publish(Evaluation result, UUID id) {
+    int cells = getThermalCellCount();
     for (int side = 0; side < 2; side++) {
-      result.fluids[side].setTotalFlowRate(getInStream(side).getFlowRate("kg/sec"), "kg/sec");
+      SystemInterface outlet = result.fluids[outletNode(side, cells)];
+      outlet.setTotalFlowRate(getInStream(side).getFlowRate("kg/sec"), "kg/sec");
       // Rescaling flow reinitializes phase counts in reference systems. Reflash
       // the detached state instead of publishing duplicated phase properties.
-      flashSinglePhase(result.fluids[side]);
+      flashThermal(outlet);
     }
     for (int side = 0; side < 2; side++) {
-      getOutStream(side).setThermoSystem(result.fluids[side]);
+      getOutStream(side).setThermoSystem(result.fluids[outletNode(side, cells)]);
       getOutStream(side).setCalculationIdentifier(id);
     }
-    setWallTemperature(result.temperatures[2]);
-    duty = getShellSideHtc() * getHeatTransferArea() * (result.temperatures[0] - result.temperatures[2]);
+    double wallMean = 0.0;
+    for (int cell = 0; cell < cells; cell++) {
+      wallMean += result.temperatures[2 * cells + cell] / cells;
+    }
+    duty = result.firstSideDuty;
+    setWallTemperature(wallMean);
     publishHeatDuty();
     firstTime = false;
     NTU = Double.NaN;
     thermalEffectiveness = Double.NaN;
     isSolved = true;
     setCalculationIdentifier(id);
+  }
+
+  /**
+   * Finds the outlet node for the two oppositely directed streams.
+   *
+   * @param side stream index
+   * @param cells number of axial cells
+   * @return outlet node index
+   */
+  private static int outletNode(int side, int cells) {
+    return side == 0 ? cells - 1 : cells;
   }
 
   /**
@@ -3002,7 +3441,8 @@ public class HeatExchanger extends Heater
     private final double[] enthalpies;
     private final SystemInterface[] fluids;
     private final double[] residual;
-    private final double[][] jacobian;
+    private final double[] weight;
+    private final double firstSideDuty;
     private final double maximumResidual;
 
     /**
@@ -3012,16 +3452,22 @@ public class HeatExchanger extends Heater
      * @param enthalpies candidate specific enthalpies
      * @param fluids detached candidate fluids
      * @param residual thermal residuals in W
-     * @param jacobian thermal derivative matrix
+     * @param weight upstream share of the film temperature for each side
+     * @param firstSideDuty heat leaving the first fluid to the wall in W
      */
     private Evaluation(double[] temperatures, double[] enthalpies, SystemInterface[] fluids, double[] residual,
-        double[][] jacobian) {
+        double[] weight, double firstSideDuty) {
       this.temperatures = temperatures.clone();
       this.enthalpies = enthalpies;
       this.fluids = fluids;
       this.residual = residual;
-      this.jacobian = jacobian;
-      maximumResidual = Math.max(Math.max(Math.abs(residual[0]), Math.abs(residual[1])), Math.abs(residual[2]));
+      this.weight = weight;
+      this.firstSideDuty = firstSideDuty;
+      double maximum = 0.0;
+      for (double value : residual) {
+        maximum = Math.max(maximum, Math.abs(value));
+      }
+      maximumResidual = maximum;
     }
   }
 
@@ -3069,7 +3515,15 @@ public class HeatExchanger extends Heater
      * @return fluid enthalpy inventory plus metal sensible energy in J
      */
     private double energy() {
-      return mass[0] * enthalpy[0] + mass[1] * enthalpy[1] + structure[0] * structure[1] * temperature[2];
+      double energy = 0.0;
+      for (int node = 0; node < mass.length; node++) {
+        energy += mass[node] * enthalpy[node];
+      }
+      int cells = mass.length / 2;
+      for (int cell = 0; cell < cells; cell++) {
+        energy += structure[0] * structure[1] / cells * temperature[2 * cells + cell];
+      }
+      return energy;
     }
   }
 
@@ -3172,6 +3626,9 @@ public class HeatExchanger extends Heater
     private final double wallTemperature;
     private final double dutyW;
     private final boolean enabled;
+    private final int cellCount;
+    private final boolean phaseEquilibrium;
+    private final boolean secondOrderCells;
     private final Balance balance;
     private final Stream.TransientState[] outlets;
 
@@ -3201,6 +3658,9 @@ public class HeatExchanger extends Heater
       wallTemperature = exchanger.getWallTemperature();
       dutyW = exchanger.duty;
       enabled = exchanger.isDynamicModelEnabled();
+      cellCount = exchanger.getThermalCellCount();
+      phaseEquilibrium = exchanger.isThermalPhaseEquilibriumEnabled();
+      secondOrderCells = exchanger.isThermalSecondOrderCellsEnabled();
       balance = exchanger.lastBalance;
       outlets = new Stream.TransientState[] {((Stream) exchanger.getOutStream(0)).captureTransientState(),
           ((Stream) exchanger.getOutStream(1)).captureTransientState()};
