@@ -45,16 +45,19 @@ jobs:
         run: |
           rm -rf ~/.m2/repository/org/ejml
           echo "Cleaned EJML from Maven cache to ensure fresh download"
+      # Package an inventory that matches this commit; the generator is stdlib-only.
+      - name: Regenerate engineering capability inventory for this release
+        run: python3 devtools/build_engineering_coverage.py
       # --- Java 8 artifact ---
       - name: Publish package (Java 8)
-        run: ./mvnw -f pomJava8.xml -P release --batch-mode clean deploy -DskipTests -Djacoco.skip=true -Drevision=${{ steps.release_version.outputs.version }} -ntp
+        run: ./mvnw -f pomJava8.xml -P release --batch-mode clean deploy -Dtest=GeneralCapabilityRunnerTest -Djacoco.skip=true -Drevision=${{ steps.release_version.outputs.version }} -ntp
         env:
           MAVEN_USERNAME: ${{ secrets.CENTRAL_TOKEN_USERNAME }}
           MAVEN_PASSWORD: ${{ secrets.CENTRAL_TOKEN_PASSWORD }}
           MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_SIGNING_KEY_PASSWORD }}
       # --- Java 17 artifact ---
       - name: Publish package
-        run: ./mvnw -P release --batch-mode clean deploy -DskipTests -Djacoco.skip=true -Drevision=${{ steps.release_version.outputs.version }} -ntp
+        run: ./mvnw -P release --batch-mode clean deploy -Dtest=GeneralCapabilityRunnerTest -Djacoco.skip=true -Drevision=${{ steps.release_version.outputs.version }} -ntp
         env:
           MAVEN_USERNAME: ${{ secrets.CENTRAL_TOKEN_USERNAME }}
           MAVEN_PASSWORD: ${{ secrets.CENTRAL_TOKEN_PASSWORD }}

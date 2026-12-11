@@ -86,12 +86,11 @@ class UvHookLauncherTest(unittest.TestCase):
             for hook in repo["hooks"]
             if hook["id"]
             in (
-                "engineering-capability-coverage",
                 "windows-path-length-check",
                 "documentation-search-check",
             )
         ]
-        self.assertEqual(len(hooks), 3)
+        self.assertEqual(len(hooks), 2)
         for hook in hooks:
             self.assertTrue(
                 hook["entry"].startswith("bash .github/hooks/run_uv.sh run "),

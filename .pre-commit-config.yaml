@@ -9,14 +9,6 @@ repos:
         pass_filenames: false
         stages: [pre-commit]
         verbose: false
-      - id: engineering-capability-coverage
-        name: Build Engineering Capability Coverage
-        entry: bash .github/hooks/run_uv.sh run --project devtools --locked devtools/build_engineering_coverage.py
-        language: system
-        files: ^(src/(main|test)/java/|src/main/resources/neqsim/mcp/|\.github/(skills|agents)/|devtools/(engineering_capabilities\.json|build_engineering_coverage\.py))
-        pass_filenames: false
-        stages: [pre-commit]
-        verbose: true
       - id: ruff-devtools
         name: Ruff (Python devtools)
         entry: uv run --project devtools --locked --group lint ruff check
