@@ -5,7 +5,7 @@ description: "Proposed release review since NeqSim 3.30.0, including compatibili
 
 # Next NeqSim JAR release review
 
-**Status: draft for review; version and publication not approved.** This
+**Status: draft for review; 3.31.0 proposed, publication not approved.** This
 proposal covers the 381 commits from the published
 [v3.30.0](https://github.com/equinor/neqsim/releases/tag/v3.30.0) through
 `3d44fe92f0875172a37c91b378d16934a93571eb`.
@@ -32,13 +32,25 @@ is the review scope; the highlights below are not a complete change log.
   affected cost estimates. Java clients compiled against the old constant
   values may retain those inlined values until recompiled.
 
+## Compatibility evidence
+
+The published 3.30.0 JAR and a candidate JAR built from the snapshot above
+were compared with japicmp 0.28.0 for `neqsim.*`. The binary incompatibility
+check returned exit code 0; its report also flags serialized-field and
+superclass changes that still require review.
+
+A `MultiEffectEvaporator` serialized using the published 3.30.0 JAR loads in
+the candidate, but its `getTotalHeatTransferArea()` changes from `0.0` to
+`NaN` when no sizing basis is supplied. This result needs a compatibility
+disposition; one object does not establish compatibility of other saved models.
+
 ## Release gates
 
-The version remains **undecided**. The additive capabilities above are not
-proof that a minor release is compatible. Before changing the core revision:
+Version **3.31.0** is proposed, not qualified. The additive capabilities above
+are not proof that a minor release is compatible. Before changing the core revision:
 
-1. Compare the candidate JAR's complete public binary API against the
-   published 3.30.0 JAR and review all incompatibilities.
+1. Review the binary comparison findings, including the reported superclass
+   changes, for source and behavioral compatibility.
 2. Verify supported 3.30.0 serialized objects and model graphs load and retain
    their intended state in the candidate. Same-version round trips are not
    sufficient.
