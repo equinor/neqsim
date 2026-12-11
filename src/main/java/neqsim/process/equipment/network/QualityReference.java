@@ -2,6 +2,8 @@ package neqsim.process.equipment.network;
 
 import java.io.Serializable;
 import com.google.gson.GsonBuilder;
+import neqsim.util.unit.PressureUnit;
+import neqsim.util.unit.TemperatureUnit;
 
 /**
  * Explicit pressure, temperature, standard-volume, and test basis for a quality limit.
@@ -134,19 +136,7 @@ public class QualityReference implements Serializable {
     if (pressure == null || pressureUnit == null) {
       throw new IllegalStateException("A pressure reference is required");
     }
-    if ("bara".equalsIgnoreCase(pressureUnit) || "bar".equalsIgnoreCase(pressureUnit)) {
-      return pressure;
-    }
-    if ("barg".equalsIgnoreCase(pressureUnit)) {
-      return pressure + 1.01325;
-    }
-    if ("Pa".equalsIgnoreCase(pressureUnit)) {
-      return pressure / 1.0e5;
-    }
-    if ("kPa".equalsIgnoreCase(pressureUnit)) {
-      return pressure / 100.0;
-    }
-    throw new IllegalArgumentException("Unsupported pressure unit: " + pressureUnit);
+    return PressureUnit.convert(pressure, pressureUnit, "bara");
   }
 
   /**
@@ -158,13 +148,7 @@ public class QualityReference implements Serializable {
     if (temperature == null || temperatureUnit == null) {
       throw new IllegalStateException("A temperature reference is required");
     }
-    if ("K".equalsIgnoreCase(temperatureUnit)) {
-      return temperature;
-    }
-    if ("C".equalsIgnoreCase(temperatureUnit) || "degC".equalsIgnoreCase(temperatureUnit)) {
-      return temperature + 273.15;
-    }
-    throw new IllegalArgumentException("Unsupported temperature unit: " + temperatureUnit);
+    return TemperatureUnit.convert(temperature, temperatureUnit, "K");
   }
 
   /**

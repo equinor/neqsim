@@ -3,6 +3,7 @@ package neqsim.standards.oilquality;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.util.unit.TemperatureUnit;
 
 /**
  * Estimated Cold Filter Plugging Point (CFPP) - EN 116 (screening correlation).
@@ -101,7 +102,7 @@ public class Standard_EN116 extends neqsim.standards.Standard {
   public double getValue(String returnParameter, String returnUnit) {
     if ("CFPP".equalsIgnoreCase(returnParameter) || "cloudPoint".equalsIgnoreCase(returnParameter)
         || "CP".equalsIgnoreCase(returnParameter)) {
-      return convertTempFromC(getValue(returnParameter), returnUnit);
+      return TemperatureUnit.convert(getValue(returnParameter), "C", returnUnit);
     }
     return getValue(returnParameter);
   }
@@ -162,7 +163,7 @@ public class Standard_EN116 extends neqsim.standards.Standard {
    * @param maxCfppUnit temperature unit, one of {@code "C"}, {@code "K"}, {@code "F"}, {@code "R"}
    */
   public void setMaxCfppSpec(double maxCfpp, String maxCfppUnit) {
-    this.maxCfppSpecC = convertTempToC(maxCfpp, maxCfppUnit);
+    this.maxCfppSpecC = TemperatureUnit.convert(maxCfpp, maxCfppUnit, "C");
   }
 
   /**
@@ -172,45 +173,4 @@ public class Standard_EN116 extends neqsim.standards.Standard {
     this.maxCfppSpecC = Double.NaN;
   }
 
-  /**
-   * Converts a temperature from Celsius to the requested unit.
-   *
-   * @param valueC temperature value in Celsius (may be NaN)
-   * @param unit target unit, one of {@code "C"}, {@code "K"}, {@code "F"}, {@code "R"}
-   * @return the converted temperature, or the Celsius value if the unit is unrecognised
-   */
-  private double convertTempFromC(double valueC, String unit) {
-    if (Double.isNaN(valueC) || unit == null) {
-      return valueC;
-    }
-    if ("K".equalsIgnoreCase(unit)) {
-      return valueC + 273.15;
-    } else if ("F".equalsIgnoreCase(unit)) {
-      return valueC * 9.0 / 5.0 + 32.0;
-    } else if ("R".equalsIgnoreCase(unit)) {
-      return (valueC + 273.15) * 9.0 / 5.0;
-    }
-    return valueC;
-  }
-
-  /**
-   * Converts a temperature in the supplied unit to Celsius.
-   *
-   * @param value temperature value
-   * @param unit source unit, one of {@code "C"}, {@code "K"}, {@code "F"}, {@code "R"}
-   * @return the temperature in Celsius
-   */
-  private double convertTempToC(double value, String unit) {
-    if (unit == null) {
-      return value;
-    }
-    if ("K".equalsIgnoreCase(unit)) {
-      return value - 273.15;
-    } else if ("F".equalsIgnoreCase(unit)) {
-      return (value - 32.0) * 5.0 / 9.0;
-    } else if ("R".equalsIgnoreCase(unit)) {
-      return value * 5.0 / 9.0 - 273.15;
-    }
-    return value;
-  }
 }

@@ -3,6 +3,7 @@ package neqsim.process.equipment.network;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -95,6 +96,27 @@ class NetworkQualitySpecificationTest {
     QualityReference reference = QualityReference.atPressureAndTemperature(50.0, "barg", -10.0, "C");
     assertEquals(51.01325, reference.getPressureBara(), 1.0e-12);
     assertEquals(263.15, reference.getTemperatureK(), 1.0e-12);
+  }
+
+  @Test
+  void testUnitLibraryConversionsForNetworkQuality() {
+    SystemInterface gas = new SystemSrkEos(300.0, 10.0);
+    gas.addComponent("methane", 1.0);
+    gas.setMixingRule("classic");
+    NetworkQualityProfile profile = new NetworkQualityProfile("Operating conditions");
+    profile.addUpperLimit(GasQualityMetric.OPERATING_TEMPERATURE, 100.0, "F");
+    profile.addUpperLimit(GasQualityMetric.OPERATING_TEMPERATURE, 30.0, "degC");
+    profile.addUpperLimit(GasQualityMetric.OPERATING_PRESSURE, 150.0, "psia");
+    profile.addUpperLimit(GasQualityMetric.OPERATING_PRESSURE, 11.0, "invalid");
+
+    NetworkQualityComplianceReport report = NetworkQualityEvaluator.evaluate("gas", profile, gas, null);
+    assertEquals(80.33, report.getResults().get(0).getValue(), 1.0e-8);
+    assertEquals(26.85, report.getResults().get(1).getValue(), 1.0e-8);
+    assertEquals(145.0377, report.getResults().get(2).getValue(), 1.0e-3);
+    assertEquals(NetworkQualityResult.Status.NOT_CALCULABLE, report.getResults().get(3).getStatus());
+    assertEquals(2.0, QualityReference.atPressure(200.0, "kPa").getPressureBara(), 1.0e-12);
+    assertEquals(273.15, QualityReference.atTemperature(32.0, "F").getTemperatureK(), 1.0e-12);
+    assertThrows(IllegalArgumentException.class, () -> QualityReference.atPressure(1.0, "invalid").getPressureBara());
   }
 
   @Test

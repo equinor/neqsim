@@ -1,7 +1,7 @@
 ---
 name: neqsim-api-patterns
 description: "NeqSim Java/Python API patterns for fluids, flashes, process equipment and units. USE WHEN: selecting EOS/mixing-rule selection and property retrieval, including viscosity, thermal conductivity, binary/effective diffusion, gas-oil-water interfacial tension and black-oil PVT table conversion. Follow linked references for exact model selection, initialization and tested examples."
-last_verified: "2026-12-09"
+last_verified: "2026-12-11"
 ---
 
 # NeqSim API Patterns
@@ -342,6 +342,13 @@ between propagating uncertainty through the model and deciding not to.
 
 
 ## Unit Conventions
+
+Use the unit utilities directly for conversions; their pressure, temperature,
+length and time converters accept documented case aliases and reject unsupported
+units. Use difference conversions for pressure drops and temperature changes.
+Pressure and temperature conversions are rounded once (no round trip through Pa or K),
+so do not keep local conversion arithmetic to protect specification limits.
+See [Unit Conversion Guide](../../../docs/util/unit_conversion.md).
 
 | Quantity | Constructor default | Setter pattern |
 |----------|-------------------|----------------|
