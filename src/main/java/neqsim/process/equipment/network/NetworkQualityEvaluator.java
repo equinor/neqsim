@@ -8,6 +8,7 @@ import neqsim.standards.gasquality.Standard_ISO6976;
 import neqsim.standards.oilquality.Standard_ASTM_D4052;
 import neqsim.standards.oilquality.Standard_ASTM_D6377;
 import neqsim.standards.oilquality.Standard_TVP;
+import neqsim.thermo.ThermodynamicConstantsInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.unit.PressureUnit;
@@ -281,12 +282,14 @@ public final class NetworkQualityEvaluator {
    * @return converted pressure, or bara when the unit is not explicitly supported here
    */
   private static double convertPressureFromBara(double bara, String unit) {
+    // Preserve the direct reporting conversions used by strict specification limits.
+    // A round trip through pascals can change the comparison at exact equality.
     if ("barg".equalsIgnoreCase(unit)) {
-      return PressureUnit.convert(bara, "bara", "barg");
+      return bara - ThermodynamicConstantsInterface.referencePressure;
     } else if ("Pa".equalsIgnoreCase(unit)) {
       return PressureUnit.convert(bara, "bara", "Pa");
     } else if ("kPa".equalsIgnoreCase(unit)) {
-      return PressureUnit.convert(bara, "bara", "kPa");
+      return bara * 100.0;
     }
     return bara;
   }
