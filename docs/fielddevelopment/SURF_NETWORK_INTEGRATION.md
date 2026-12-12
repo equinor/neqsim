@@ -671,11 +671,29 @@ drawing-review evidence only; it does not change field topology, hydraulic selec
 semantics or accountable approval status.
 
 For unpinned native BFD/PFD sheets, the renderer orders blocks from the directed material topology,
-centres the automatic grid inside the drawable area, fits long material-block labels without
-changing their canonical identity and terminates the flow arrow at the receiving block. Reviewed
-pinned positions and protected routes remain authoritative and are not moved by this policy. A
-software layout-check pass and visual inspection establish deterministic presentation evidence;
-they do not replace discipline approval or independent DEXPI-tool qualification.
+places all disconnected production/injection feeds in a common left topology layer and their
+successors in deterministic layers to the right, centres each layer inside the drawable area, fits
+long material-block labels without changing their canonical identity and terminates the flow arrow
+at the receiving block. The layout checker treats multiple disconnected material trains that each
+span the process extent as intentional parallel lanes instead of an accidental whitespace pocket.
+Reviewed pinned positions and protected routes remain authoritative and are not moved by this
+policy. A software layout-check pass and visual inspection establish deterministic presentation
+evidence; they do not replace discipline approval or independent DEXPI-tool qualification.
+
+The executable `devtools/field_network_dexpi_acceptance.py` now regenerates the same mixed
+production/injection topology from compiled source, preserving Beggs-Brill on the production
+flowline, two-fluid hydraulics on the riser and Darcy-Weisbach on the injection line. It routes
+the immutable assessed projection through `EngineeringDiagramDelivery`, then applies the existing
+DEXPI conformance checker to the exact emitted `dexpi-process.xml`. The dedicated hosted workflow
+requires DEXPI 2.0.1 Process identity, a conformant NeqSim schema/profile assessment, a complete
+pyDEXPI 2.1 load with no mandatory rule violations, and strict native BFD layout review. It retains
+the topology JSON, delivery, independent-consumer report and layout receipts as exact-revision
+artifacts. A missing pyDEXPI executable produces `PASS_NEQSIM_ONLY` at the conformance layer and
+fails this acceptance rather than being promoted to an independent pass.
+
+This is open-source independent-consumer software qualification. It is not a named commercial CAE
+import/export round trip, DEXPI EV certification, accountable drawing review, hydraulic-accuracy
+qualification or construction/operating approval. Those gates remain separate and pending.
 
 ### Powered injection and field-scale acceptance
 
@@ -1652,8 +1670,10 @@ second transition detector or interpret a heuristic `OPTIMAL` status as operatin
    The assessed field BFD projection now retains exact edge coverage and explicit loss
    diagnostics without rebuilding connectivity. The existing engineering-diagram delivery now
    accepts that immutable result and publishes assessed DEXPI 2.0.1 Process XML plus deterministic
-   SVG/PDF BFD artifacts while retaining exact hydraulic identity in its evidence manifest. Next
-   run independent DEXPI consumer and accountable drawing-review qualification, and route the same
+   SVG/PDF BFD artifacts while retaining exact hydraulic identity in its evidence manifest. The
+   exact-source acceptance runner and hosted workflow now exercise the independent pyDEXPI 2.1
+   consumer and strict layout gates on that representative mixed production/injection field. Next
+   run a named commercial CAE round trip and accountable drawing review, and route the same
    immutable result through the governed MCP module after #5520 settles. Use synthetic/public
    acceptance cases and retain reproducible results.
 
