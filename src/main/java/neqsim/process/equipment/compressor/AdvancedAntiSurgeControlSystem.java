@@ -396,7 +396,8 @@ public class AdvancedAntiSurgeControlSystem implements Serializable {
    * @return dimensionless Greitzer parameter B
    * @throws IllegalArgumentException for negative speed, nonpositive acoustic or geometric inputs or nonfinite values
    */
-  public static double greitzerParameter(double tipSpeed, double soundSpeed, double volume, double length, double area) {
+  public static double greitzerParameter(double tipSpeed, double soundSpeed, double volume, double length,
+      double area) {
     validateFinite("tipSpeed", tipSpeed);
     if (tipSpeed < 0.0) {
       throw new IllegalArgumentException("tipSpeed must be nonnegative");
