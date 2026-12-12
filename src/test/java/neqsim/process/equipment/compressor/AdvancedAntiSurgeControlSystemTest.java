@@ -137,4 +137,37 @@ public class AdvancedAntiSurgeControlSystemTest {
     Assertions.assertEquals(AdvancedAntiSurgeControlSystem.CertificationStatus.NOT_VENDOR_CERTIFIED,
         controller.getCertificationStatus());
   }
+
+  /** Verify discharge mass balance and the delayed flow response of explicit Euler. */
+  @Test
+  void recycleUnloadsPlenum() {
+    SurgeOscillationState initial = new SurgeOscillationState(1.0, 0.75, 0);
+    SurgeOscillationState balanced = AdvancedAntiSurgeControlSystem.stepSurgeOscillation(initial, 1.0, 0.6, 0.4, 0.1);
+    Assertions.assertEquals(0.75, balanced.getPlenumPressure(), 1e-12);
+    Assertions.assertEquals(1.0, balanced.getFlow(), 1e-12);
+    SurgeOscillationState open = AdvancedAntiSurgeControlSystem.stepSurgeOscillation(initial, 1.0, 1.0, 0.4, 0.1);
+    Assertions.assertEquals(0.71, open.getPlenumPressure(), 1e-12);
+    SurgeOscillationState next = AdvancedAntiSurgeControlSystem.stepSurgeOscillation(open, 1.0, 1.0, 0.4, 0.1);
+    Assertions.assertEquals(1.004, next.getFlow(), 1e-12);
+  }
+
+  /** Check reverse flow, shutoff, the Hermite tangent term and the chart boundary. */
+  @Test
+  void lowFlowCharacteristic() {
+    Assertions.assertEquals(42.0, AdvancedAntiSurgeControlSystem.lowFlowHead(-1, 2, 40, 60, -4, 2), 1e-12);
+    Assertions.assertEquals(40.0, AdvancedAntiSurgeControlSystem.lowFlowHead(0, 2, 40, 60, -4, 2), 1e-12);
+    Assertions.assertEquals(51.0, AdvancedAntiSurgeControlSystem.lowFlowHead(1, 2, 40, 60, -4, 2), 1e-12);
+    Assertions.assertEquals(60.0, AdvancedAntiSurgeControlSystem.lowFlowHead(2, 2, 40, 60, -4, 2), 1e-12);
+    Assertions.assertThrows(IllegalArgumentException.class,
+        () -> AdvancedAntiSurgeControlSystem.lowFlowHead(3, 2, 40, 60, -4, 2));
+  }
+
+  /** Check the volume scaling and reject degenerate geometry. */
+  @Test
+  void greitzerScaling() {
+    Assertions.assertEquals(0.5, AdvancedAntiSurgeControlSystem.greitzerParameter(170, 340, 1, 2, 0.125), 1e-12);
+    Assertions.assertEquals(1.0, AdvancedAntiSurgeControlSystem.greitzerParameter(170, 340, 4, 2, 0.125), 1e-12);
+    Assertions.assertThrows(IllegalArgumentException.class,
+        () -> AdvancedAntiSurgeControlSystem.greitzerParameter(170, 340, 4, 2, 0));
+  }
 }
