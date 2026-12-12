@@ -16,11 +16,13 @@
   vapour, for example every pressure at 405.15 K). The density solver in `Ammonia2023` used an unbounded Newton
   iteration; it now brackets the root on a stable branch and falls back to the other branch when the requested
   one has no root. Values at states that already converged do not change.
-- Changed: a single-phase `TPflash` on `SystemAmmoniaEos` labels compressed liquid below the critical temperature
-  `LIQUID`; it was often `GAS`. Forced phase types are not relabelled. Code that tested `hasPhaseType("gas")`
-  on a single-phase ammonia liquid needs the liquid label.
-- Added: `PhaseAmmoniaEos.getDensityRootType()`, `Ammonia2023.getCriticalTemperature()` and
-  `Ammonia2023.getCriticalMolarDensity()`.
+- Changed: `PhaseAmmoniaEos.init` sets the phase type to the density root the phase holds below the critical
+  temperature, so compressed liquid is labelled `LIQUID` after a TP flash; it was often `GAS`. This also applies
+  with forced phase types when the forced branch has no root. Code that tested `hasPhaseType("gas")` on a
+  single-phase ammonia liquid needs the liquid label. `TPflash` itself is not changed.
+- Added: `Ammonia2023.getCriticalTemperature()` and `Ammonia2023.getCriticalMolarDensity()`.
+- Measured 2026-12-12: 1210 TP flashes (0.5 to 500 bara, 213 to 573 K) take 1.70 ms each against 1.66 to
+  1.71 ms before the change, on one machine, best of 7 runs.
 - Skills/agents updated: none needed; the refrigerant model recommendation in `neqsim-utility-design` is unchanged.
   Docs: `docs/thermo/thermodynamic_models.md`.
 

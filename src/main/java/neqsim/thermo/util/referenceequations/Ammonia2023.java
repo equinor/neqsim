@@ -175,12 +175,13 @@ public class Ammonia2023 {
     double rhoHigh = Math.min(p / (R * T), 0.05 * RHO_CRIT);
     while (rhoLow < RHO_CRIT) {
       rhoHigh = Math.min(rhoHigh, RHO_CRIT);
-      if (pressureDerivativeDensity(rhoHigh, T) <= 0.0) {
+      double[] state = pressureAndDerivative(rhoHigh, T);
+      if (state[1] <= 0.0) {
         // Passed the vapour spinodal: the last candidate is the pressure maximum.
         rhoHigh = findSpinodalDensity(T, rhoLow, rhoHigh);
         return pressureFromDensity(rhoHigh, T) >= p ? refineDensity(T, p, rhoLow, rhoHigh) : Double.NaN;
       }
-      if (pressureFromDensity(rhoHigh, T) >= p) {
+      if (state[0] >= p) {
         return refineDensity(T, p, rhoLow, rhoHigh);
       }
       rhoLow = rhoHigh;
@@ -204,10 +205,12 @@ public class Ammonia2023 {
   private double solveLiquidDensity(double T, double p) {
     double rho = Math.max(saturatedLiquidDensityGuess(T), RHO_CRIT);
     // Near the critical point the ancillary guess can fall inside the unstable region.
-    for (int i = 0; i < 200 && pressureDerivativeDensity(rho, T) <= 0.0; i++) {
+    double[] state = pressureAndDerivative(rho, T);
+    for (int i = 0; i < 200 && state[1] <= 0.0; i++) {
       rho *= 1.01;
+      state = pressureAndDerivative(rho, T);
     }
-    if (pressureFromDensity(rho, T) < p) {
+    if (state[0] < p) {
       double rhoLow = rho;
       double rhoHigh = rho * 1.02;
       for (int i = 0; i < 400; i++) {
@@ -222,12 +225,13 @@ public class Ammonia2023 {
     double rhoHigh = rho;
     double rhoLow = rho * 0.99;
     while (rhoLow > 0.5 * RHO_CRIT) {
-      if (pressureDerivativeDensity(rhoLow, T) <= 0.0) {
+      state = pressureAndDerivative(rhoLow, T);
+      if (state[1] <= 0.0) {
         // Passed the liquid spinodal: the last candidate is the pressure minimum.
         rhoLow = findSpinodalDensity(T, rhoLow, rhoHigh);
         return pressureFromDensity(rhoLow, T) <= p ? refineDensity(T, p, rhoLow, rhoHigh) : Double.NaN;
       }
-      if (pressureFromDensity(rhoLow, T) <= p) {
+      if (state[0] <= p) {
         return refineDensity(T, p, rhoLow, rhoHigh);
       }
       rhoHigh = rhoLow;
@@ -274,13 +278,14 @@ public class Ammonia2023 {
     double high = rhoHigh;
     double rho = 0.5 * (low + high);
     for (int i = 0; i < 200; i++) {
-      double diff = pressureFromDensity(rho, T) - p;
+      double[] state = pressureAndDerivative(rho, T);
+      double diff = state[0] - p;
       if (diff > 0.0) {
         high = rho;
       } else {
         low = rho;
       }
-      double dpdrho = pressureDerivativeDensity(rho, T);
+      double dpdrho = state[1];
       double next = dpdrho > 0.0 ? rho - diff / dpdrho : Double.NaN;
       if (!(next > low && next < high)) {
         next = 0.5 * (low + high);
@@ -291,6 +296,20 @@ public class Ammonia2023 {
       rho = next;
     }
     return rho;
+  }
+
+  /**
+   * Evaluate pressure and its isothermal density derivative from one evaluation of the residual Helmholtz energy.
+   *
+   * @param rho molar density in mol/m<sup>3</sup>
+   * @param T temperature in Kelvin
+   * @return pressure in Pa and dP/drho in Pa m<sup>3</sup>/mol
+   */
+  private static double[] pressureAndDerivative(double rho, double T) {
+    double delta = rho / RHO_CRIT;
+    ResidualDerivs res = residual(delta, T_CRIT / T);
+    return new double[] {rho * R * T * (1.0 + delta * res.dalpha_dDelta),
+        R * T * (1.0 + 2.0 * delta * res.dalpha_dDelta + delta * delta * res.d2alpha_dDelta2)};
   }
 
   /**

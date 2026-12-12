@@ -85,7 +85,7 @@ class AmmoniaDensityRootTest {
 
   /**
    * A phase that is asked for a branch that does not exist at the specified pressure must return the root of the
-   * existing branch instead of a density from the unstable region.
+   * existing branch instead of a density from the unstable region, and label itself by that root.
    */
   @Test
   void requestedBranchWithoutRootFallsBackToTheExistingRoot() {
@@ -97,7 +97,7 @@ class AmmoniaDensityRootTest {
     compressed.setPhaseType(0, PhaseType.GAS);
     compressed.init(3);
     assertTrue(compressed.getPhase(0).getDensity() > 2.5 * CRITICAL_DENSITY, "vapour request above spinodal pressure");
-    assertEquals(PhaseType.LIQUID, ((PhaseAmmoniaEos) compressed.getPhase(0)).getDensityRootType());
+    assertEquals(PhaseType.LIQUID, compressed.getPhase(0).getType());
 
     SystemAmmoniaEos superheated = new SystemAmmoniaEos(378.15, 0.5);
     superheated.setNumberOfPhases(1);
@@ -108,6 +108,6 @@ class AmmoniaDensityRootTest {
     superheated.init(3);
     double density = superheated.getPhase(0).getDensity();
     assertTrue(density > 0.0 && density < 1.0, "liquid request below spinodal pressure gave " + density);
-    assertEquals(PhaseType.GAS, ((PhaseAmmoniaEos) superheated.getPhase(0)).getDensityRootType());
+    assertEquals(PhaseType.GAS, superheated.getPhase(0).getType());
   }
 }

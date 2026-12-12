@@ -527,10 +527,10 @@ state of the equation.
 `SystemAmmoniaEos` solves density on a bracketed stable branch of the isotherm. Below the
 critical temperature (405.56 K) a gas-labelled phase takes the vapour root and a liquid-labelled
 phase the liquid root; when the requested branch has no root at the specified pressure the phase
-returns the root of the other branch. `PhaseAmmoniaEos.getDensityRootType()` reports which root
-a phase holds, and a single-phase `TPflash` relabels the phase to match it unless phase types
-are forced. Above the critical temperature the isotherm has one root and the label is not
-changed. TP flashes on 15 isobars from 0.1 to 1000 bara at 196 to 700 K (7575 states,
+returns the root of the other branch and `PhaseAmmoniaEos.init` sets the phase type to the root
+it holds, also when phase types are forced. The relabelling is done in the ammonia phase class;
+`TPflash` has no ammonia-specific step. Above the critical temperature the isotherm has one
+root and the label is not changed. TP flashes on 15 isobars from 0.1 to 1000 bara at 196 to 700 K (7575 states,
 2026-12-12) agree with CoolProp 8.1.0 within 3e-5 in density and 0.3 J/(kg K) in entropy,
 with liquid and gas labels matching below the critical temperature. Saturation, two-phase
 flashes and transport properties were not part of that comparison.
