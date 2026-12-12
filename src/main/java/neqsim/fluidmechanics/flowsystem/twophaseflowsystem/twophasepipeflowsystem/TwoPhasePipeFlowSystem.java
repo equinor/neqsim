@@ -719,10 +719,18 @@ public class TwoPhasePipeFlowSystem extends neqsim.fluidmechanics.flowsystem.two
   /**
    * Calculates the total mass transfer rate for a component along the pipe.
    *
+   * For the steady bubble-flow march, this is the net transfer applied by the solver, positive from gas to liquid.
+   *
    * @param componentIndex the component index
    * @return the total molar mass transfer rate in mol/s
    */
   public double getTotalMassTransferRate(int componentIndex) {
+    if (flowSolver instanceof neqsim.fluidmechanics.flowsolver.twophaseflowsolver.twophasepipeflowsolver.TwoPhaseFixedStaggeredGridSolver solver
+        && solver.usesSteadyBubbleMarch()) {
+      return flowNode[getTotalNumberOfNodes() - 1].getBulkSystem().getPhase(1).getComponent(componentIndex)
+          .getNumberOfMolesInPhase()
+          - flowNode[0].getBulkSystem().getPhase(1).getComponent(componentIndex).getNumberOfMolesInPhase();
+    }
     return getTotalMolarMassTransferRate(componentIndex);
   }
 

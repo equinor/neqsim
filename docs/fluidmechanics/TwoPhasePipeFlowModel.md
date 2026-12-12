@@ -239,6 +239,19 @@ $$\phi_n = d'_n, \quad \phi_i = d'_i - c'_i \phi_{i+1}$$
 7. Check Convergence: If ||residual|| < tolerance, stop; else goto 2
 ```
 
+#### Steady bubble flow with finite-rate mass transfer
+
+For a two-phase bubble-flow inlet, the default steady solver marches the phase component flow
+rates along the pipe. Each film transfer removes a component from one phase and adds the same
+amount to the other. The available donor flow and a local TP flash at the liquid temperature
+and local pressure bound the transfer, so an explicit step cannot drive a component past that
+reference equilibrium. This reference uses the continuous-liquid temperature even when the two
+phase temperatures differ. Trace dispersed gas is retained for the phase property calculations.
+
+The pressure march uses the liquid wall friction and the mixture hydrostatic head. Each
+component's reported total mass transfer in mol/s is the change in its liquid-phase flow rate
+between inlet and outlet, positive for dissolution.
+
 ### 5.5 Boundary Conditions
 
 | Location | Variable | Condition |

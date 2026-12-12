@@ -12,6 +12,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import neqsim.fluidmechanics.flownode.FlowNodeInterface;
 import neqsim.fluidmechanics.geometrydefinitions.GeometryDefinitionInterface;
 import neqsim.fluidmechanics.geometrydefinitions.pipe.PipeData;
@@ -1032,12 +1034,14 @@ public class NonEquilibriumPipeFlowTest {
   }
 
   /**
-   * Demonstrates a bubble-flow absorption case where methane fully dissolves into liquid n-decane. Uses reduced grid (3
-   * legs x 10 nodes) to stay within CI timeout.
+   * Checks steady bubble-flow dissolution and component conservation across a small inlet-temperature perturbation.
+   *
+   * @param inletTemperature inlet temperature in K
    */
-  @Test
-  void testMethaneFullyDissolvesIntoNDecaneBubbleFlow() {
-    SystemInterface system = new SystemSrkEos(305.0, 120.0);
+  @ParameterizedTest
+  @ValueSource(doubles = {304.99, 305.00, 305.01})
+  void testMethaneFullyDissolvesIntoNDecaneBubbleFlow(double inletTemperature) {
+    SystemInterface system = new SystemSrkEos(inletTemperature, 120.0);
     system.addComponent("methane", 5.0, "kg/hr", 0);
     system.addComponent("nC10", 1200.0, "kg/hr", 1);
     system.createDatabase(true);
@@ -1070,45 +1074,35 @@ public class NonEquilibriumPipeFlowTest {
     }
     bubblePipe.setEquipmentGeometry(pipeGeometry);
 
+    double methaneFeed = system.getPhase(0).getComponent("methane").getNumberOfMolesInPhase();
+    double decaneFeed = system.getPhase(1).getComponent("nC10").getNumberOfMolesInPhase();
     bubblePipe.createSystem();
     bubblePipe.init();
     bubblePipe.enableNonEquilibriumMassTransfer();
-    bubblePipe.solveSteadyState(2);
+    PipeFlowResult result = bubblePipe.solve();
 
-    int numNodes = bubblePipe.getTotalNumberOfNodes();
-    FlowNodeInterface inletNode = bubblePipe.getNode(0);
-    FlowNodeInterface outletNode = bubblePipe.getNode(numNodes - 1);
-    double methaneMassTransferRate = bubblePipe.getTotalMassTransferRate(0);
+    int lastNode = bubblePipe.getTotalNumberOfNodes() - 1;
+    SystemInterface inlet = bubblePipe.getNode(0).getBulkSystem();
+    SystemInterface outlet = bubblePipe.getNode(lastNode).getBulkSystem();
 
-    double inletGasMethaneFraction = inletNode.getBulkSystem().getPhase(0).getComponent("methane").getx();
-    double outletGasMethaneFraction = outletNode.getBulkSystem().getPhase(0).getComponent("methane").getx();
-    double inletLiquidMethaneFraction = inletNode.getBulkSystem().getPhase(1).getComponent("methane").getx();
-    double outletLiquidMethaneFraction = outletNode.getBulkSystem().getPhase(1).getComponent("methane").getx();
+    assertTrue(inlet.getPhase(0).getComponent("methane").getx() > 0.99, "Methane-rich feed gas");
+    assertTrue(inlet.getPhase(1).getComponent("methane").getx() < 1e-6, "Methane-lean feed liquid");
 
-    logger.info("\n=== Bubble Flow Dissolution Check ===");
-    logger.info("Inlet gas methane fraction: " + inletGasMethaneFraction);
-    logger.info("Outlet gas methane fraction: " + outletGasMethaneFraction);
-    logger.info("Inlet liquid methane fraction: " + inletLiquidMethaneFraction);
-    logger.info("Outlet liquid methane fraction: " + outletLiquidMethaneFraction);
-    logger.info("Methane mass transfer rate: " + methaneMassTransferRate + " mol/s");
+    for (int i = 0; i <= lastNode; i++) {
+      SystemInterface node = bubblePipe.getNode(i).getBulkSystem();
+      assertEquals(methaneFeed,
+          node.getPhase(0).getComponent("methane").getNumberOfMolesInPhase()
+              + node.getPhase(1).getComponent("methane").getNumberOfMolesInPhase(),
+          1e-10, "Methane mol/s at node " + i);
+      assertEquals(decaneFeed, node.getPhase(0).getComponent("nC10").getNumberOfMolesInPhase()
+          + node.getPhase(1).getComponent("nC10").getNumberOfMolesInPhase(), 1e-10, "n-Decane mol/s at node " + i);
+    }
 
-    // Verify we actually start out of equilibrium (gas methane rich, liquid methane poor).
-    assertTrue(inletGasMethaneFraction > 0.99,
-        "Expected methane-rich gas phase at inlet (off-equilibrium start), x=" + inletGasMethaneFraction);
-    assertTrue(inletLiquidMethaneFraction < 1.0e-6,
-        "Expected methane-lean liquid phase at inlet (off-equilibrium start), x=" + inletLiquidMethaneFraction);
-
-    // Solver type 2 does not enforce full component-conservation propagation along the pipe, so
-    // don't assert complete disappearance of the gas-phase methane fraction. Instead, verify that
-    // methane dissolves into the liquid phase (outlet liquid fraction > inlet liquid fraction).
-    assertTrue(outletLiquidMethaneFraction > inletLiquidMethaneFraction,
-        "Methane should dissolve into liquid: outlet x=" + outletLiquidMethaneFraction + " should exceed inlet x="
-            + inletLiquidMethaneFraction);
-
-    // Mass transfer rate should be a finite, non-zero number
-    assertTrue(Double.isFinite(methaneMassTransferRate), "Mass transfer rate should be calculated and finite");
-    assertTrue(methaneMassTransferRate != 0.0,
-        "Mass transfer rate should be non-zero, rate=" + methaneMassTransferRate);
+    assertEquals(methaneFeed + decaneFeed, outlet.getPhase(1).getNumberOfMolesInPhase(), 1e-9);
+    assertEquals(0.0, bubblePipe.getMassBalanceError(), 1e-10);
+    assertEquals(methaneFeed, result.getTotalMassTransferRate("methane"), 1e-9);
+    assertTrue(result.getOutletPressure() > 0.0 && result.getOutletPressure() < result.getInletPressure(),
+        "Horizontal flowing pipe should have a positive outlet pressure and a pressure drop");
   }
 
   /**
