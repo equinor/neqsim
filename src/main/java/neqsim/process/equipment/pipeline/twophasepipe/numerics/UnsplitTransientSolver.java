@@ -1717,6 +1717,7 @@ public final class UnsplitTransientSolver implements Serializable {
           cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
       double frozenActualChange;
       double singleColumnPredictedChange;
+      String derivativeScaleProbe;
       try (Linearization ignored = new Linearization(model, current)) {
         ResidualEvaluation frozenBase = evaluateResidual(previousState, previousPressure, state, pressure, cellAreas,
             timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
@@ -1729,16 +1730,116 @@ public final class UnsplitTransientSolver implements Serializable {
         double singleColumnJacobian = (finiteDifferenceProbe.residual[row] - frozenBase.residual[row])
             / finiteDifferenceIncrement * variableScale[column];
         singleColumnPredictedChange = rejectedStepLength * singleColumnJacobian * normalizedUpdate[column];
+        derivativeScaleProbe = probeDerivativeScales(previousState, previousPressure, state, pressure, cellAreas,
+            timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight, frozenBase, row, column,
+            currentValue, appliedChange, finiteDifferenceIncrement);
       }
       double predictedChange = rejectedStepLength * jacobian[row][column] * normalizedUpdate[column];
       double releaseShift = unfrozenBase.residual[row] - current.residual[row];
       double unfrozenActualChange = unfrozenProbe.residual[row] - unfrozenBase.residual[row];
       return describeDominantColumnProbe(row, column, predictedChange, singleColumnPredictedChange, releaseShift,
-          unfrozenActualChange, frozenActualChange, appliedChange, finiteDifferenceIncrement, Math.ulp(currentValue));
+          unfrozenActualChange, frozenActualChange, appliedChange, finiteDifferenceIncrement, Math.ulp(currentValue))
+          + derivativeScaleProbe;
     } catch (RuntimeException failure) {
       logger.debug("Dominant-column residual probe was unavailable", failure);
       return ", dominantColumnProbe=unavailable";
     }
+  }
+
+  /**
+   * Probe one frozen residual column over successively smaller centered increments.
+   *
+   * @param previousState accepted conservative state at the start of the time step
+   * @param previousPressure accepted pressure at the start of the time step
+   * @param state current conservative Newton state
+   * @param pressure current Newton pressure
+   * @param cellAreas cell flow areas in m2
+   * @param timeStep physical time step in s
+   * @param startTime start time of the physical step in s
+   * @param outletPressure prescribed outlet face pressure in Pa
+   * @param outletPressureFixed whether the outlet face pressure is prescribed
+   * @param model residual model
+   * @param timeWeight time-integration weight
+   * @param frozenBase residual evaluation with the retained linearization state
+   * @param row residual row to probe
+   * @param column physical state column to perturb
+   * @param currentValue current physical value of the probed column
+   * @param appliedChange final rejected physical line-search change
+   * @param finiteDifferenceIncrement production finite-difference increment
+   * @return compact multi-scale derivative evidence
+   */
+  private String probeDerivativeScales(double[][] previousState, double[] previousPressure, double[][] state,
+      double[] pressure, double[] cellAreas, double timeStep, double startTime, double outletPressure,
+      boolean outletPressureFixed, Model model, double timeWeight, ResidualEvaluation frozenBase, int row, int column,
+      double currentValue, double appliedChange, double finiteDifferenceIncrement) {
+    double[] scaleFactors = {1.0, 1.0e-1, 1.0e-2, 1.0e-3, 1.0e-4, 1.0e-5, 1.0e-6, 1.0e-7};
+    double[] increments = new double[scaleFactors.length];
+    double[] forwardChanges = new double[scaleFactors.length];
+    double[] backwardChanges = new double[scaleFactors.length];
+    double[] centeredPredictedChanges = new double[scaleFactors.length];
+    int cell = column / BLOCK_SIZE;
+    int variable = column % BLOCK_SIZE;
+    double minimumIncrement = 32.0 * Math.ulp(currentValue);
+    try {
+      for (int index = 0; index < scaleFactors.length; index++) {
+        double requestedIncrement = finiteDifferenceIncrement * scaleFactors[index];
+        double increment = Math.max(requestedIncrement, minimumIncrement);
+        double[][] positiveState = copyMatrixArray(state);
+        double[] positivePressure = pressure.clone();
+        double[][] negativeState = copyMatrixArray(state);
+        double[] negativePressure = pressure.clone();
+        applyPhysicalColumnIncrement(positiveState, positivePressure, column, increment);
+        applyPhysicalColumnIncrement(negativeState, negativePressure, column, -increment);
+        double positiveValue =
+            variable < CONSERVATIVE_VARIABLE_COUNT ? positiveState[cell][variable] : positivePressure[cell];
+        double negativeValue =
+            variable < CONSERVATIVE_VARIABLE_COUNT ? negativeState[cell][variable] : negativePressure[cell];
+        double span = positiveValue - negativeValue;
+        ResidualEvaluation positive = evaluateResidual(previousState, previousPressure, positiveState,
+            positivePressure, cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+        ResidualEvaluation negative = evaluateResidual(previousState, previousPressure, negativeState,
+            negativePressure, cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+        increments[index] = 0.5 * span;
+        forwardChanges[index] = positive.residual[row] - frozenBase.residual[row];
+        backwardChanges[index] = negative.residual[row] - frozenBase.residual[row];
+        centeredPredictedChanges[index] =
+            span == 0.0 ? Double.NaN : (positive.residual[row] - negative.residual[row]) / span * appliedChange;
+      }
+      return describeDerivativeScaleProbe(scaleFactors, increments, forwardChanges, backwardChanges,
+          centeredPredictedChanges);
+    } catch (RuntimeException failure) {
+      logger.debug("Dominant-column derivative-scale probe was unavailable", failure);
+      return ", derivativeScaleProbe=unavailable";
+    }
+  }
+
+  /**
+   * Format centered multi-scale derivative evidence.
+   *
+   * @param scaleFactors factors relative to the production finite-difference increment
+   * @param increments realized centered half-spans in physical units
+   * @param forwardChanges positive-increment residual changes
+   * @param backwardChanges negative-increment residual changes
+   * @param centeredPredictedChanges centered derivative predictions at the rejected applied change
+   * @return compact scale-probe description
+   */
+  static String describeDerivativeScaleProbe(double[] scaleFactors, double[] increments, double[] forwardChanges,
+      double[] backwardChanges, double[] centeredPredictedChanges) {
+    int count = Math.min(scaleFactors.length, increments.length);
+    count = Math.min(count, forwardChanges.length);
+    count = Math.min(count, backwardChanges.length);
+    count = Math.min(count, centeredPredictedChanges.length);
+    StringBuilder message = new StringBuilder(", derivativeScaleProbe=[");
+    for (int index = 0; index < count; index++) {
+      if (index > 0) {
+        message.append("; ");
+      }
+      message.append("factor=").append(scaleFactors[index]).append(", increment=").append(increments[index])
+          .append(", forwardChange=").append(forwardChanges[index]).append(", backwardChange=")
+          .append(backwardChanges[index]).append(", centeredPredictedChange=")
+          .append(centeredPredictedChanges[index]);
+    }
+    return message.append(']').toString();
   }
 
   /**
