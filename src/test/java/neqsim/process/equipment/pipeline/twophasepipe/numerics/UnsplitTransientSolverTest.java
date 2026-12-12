@@ -798,10 +798,12 @@ class UnsplitTransientSolverTest {
     assertTrue(diagnostic.contains("column=2, cell=0, variable=waterMass, contribution=0.5"));
     assertEquals(9, UnsplitTransientSolver.dominantUpdateColumn(jacobian[10], update, 0.25));
     String columnProbe =
-        UnsplitTransientSolver.describeDominantColumnProbe(10, 9, -1.5, 0.125, 0.25, -1.25, 2.0e-6, 1.0e-6, 2.0e-16);
+        UnsplitTransientSolver.describeDominantColumnProbe(10, 9, -1.5, -1.25, 0.125, 0.25, -1.25,
+            2.0e-6, 1.0e-6, 2.0e-16);
     assertTrue(columnProbe.contains("row=cell=1, variable=gasMomentum"));
     assertTrue(columnProbe.contains("column=9, cell=1, variable=waterMass"));
-    assertTrue(columnProbe.contains("predictedChange=-1.5, releaseShift=0.125"));
+    assertTrue(columnProbe.contains("predictedChange=-1.5, singleColumnPredictedChange=-1.25"));
+    assertTrue(columnProbe.contains("releaseShift=0.125"));
     assertTrue(columnProbe.contains("unfrozenActualChange=0.25, frozenActualChange=-1.25"));
     assertTrue(columnProbe.contains("appliedChange=2.0E-6, finiteDifferenceIncrement=1.0E-6"));
     assertTrue(columnProbe.contains("currentUlp=2.0E-16"));

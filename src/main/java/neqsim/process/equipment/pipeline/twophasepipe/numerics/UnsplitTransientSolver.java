@@ -1698,33 +1698,45 @@ public final class UnsplitTransientSolver implements Serializable {
     if (column < 0) {
       return ", dominantColumnProbe=unavailable";
     }
+    int cell = column / BLOCK_SIZE;
+    int variable = column % BLOCK_SIZE;
+    double currentValue = variable < CONSERVATIVE_VARIABLE_COUNT ? state[cell][variable] : pressure[cell];
+    double appliedChange = rejectedStepLength * variableScale[column] * normalizedUpdate[column];
+    double finiteDifferenceIncrement =
+        finiteDifferenceIncrement(current.midpointState[cell], variable, variableScale[column]);
     double[][] probeState = copyMatrixArray(state);
     double[] probePressure = pressure.clone();
     applySingleUpdate(probeState, probePressure, variableScale, normalizedUpdate, rejectedStepLength, column);
+    double[][] finiteDifferenceState = copyMatrixArray(state);
+    double[] finiteDifferencePressure = pressure.clone();
+    applyPhysicalColumnIncrement(finiteDifferenceState, finiteDifferencePressure, column, finiteDifferenceIncrement);
     try {
       ResidualEvaluation unfrozenBase = evaluateResidual(previousState, previousPressure, state, pressure, cellAreas,
           timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
       ResidualEvaluation unfrozenProbe = evaluateResidual(previousState, previousPressure, probeState, probePressure,
           cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
       double frozenActualChange;
+      double singleColumnPredictedChange;
       try (Linearization ignored = new Linearization(model, current)) {
         ResidualEvaluation frozenBase = evaluateResidual(previousState, previousPressure, state, pressure, cellAreas,
             timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
         ResidualEvaluation frozenProbe = evaluateResidual(previousState, previousPressure, probeState, probePressure,
             cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+        ResidualEvaluation finiteDifferenceProbe =
+            evaluateResidual(previousState, previousPressure, finiteDifferenceState, finiteDifferencePressure,
+                cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
         frozenActualChange = frozenProbe.residual[row] - frozenBase.residual[row];
+        double singleColumnJacobian =
+            (finiteDifferenceProbe.residual[row] - frozenBase.residual[row]) / finiteDifferenceIncrement
+                * variableScale[column];
+        singleColumnPredictedChange =
+            rejectedStepLength * singleColumnJacobian * normalizedUpdate[column];
       }
-      int cell = column / BLOCK_SIZE;
-      int variable = column % BLOCK_SIZE;
-      double currentValue = variable < CONSERVATIVE_VARIABLE_COUNT ? state[cell][variable] : pressure[cell];
-      double appliedChange = rejectedStepLength * variableScale[column] * normalizedUpdate[column];
-      double finiteDifferenceIncrement =
-          finiteDifferenceIncrement(current.midpointState[cell], variable, variableScale[column]);
       double predictedChange = rejectedStepLength * jacobian[row][column] * normalizedUpdate[column];
       double releaseShift = unfrozenBase.residual[row] - current.residual[row];
       double unfrozenActualChange = unfrozenProbe.residual[row] - unfrozenBase.residual[row];
-      return describeDominantColumnProbe(row, column, predictedChange, releaseShift, unfrozenActualChange,
-          frozenActualChange, appliedChange, finiteDifferenceIncrement, Math.ulp(currentValue));
+      return describeDominantColumnProbe(row, column, predictedChange, singleColumnPredictedChange, releaseShift,
+          unfrozenActualChange, frozenActualChange, appliedChange, finiteDifferenceIncrement, Math.ulp(currentValue));
     } catch (RuntimeException failure) {
       logger.debug("Dominant-column residual probe was unavailable", failure);
       return ", dominantColumnProbe=unavailable";
@@ -1758,7 +1770,8 @@ public final class UnsplitTransientSolver implements Serializable {
    *
    * @param row probed residual row
    * @param column isolated update column
-   * @param predictedChange scaled Jacobian prediction for that column
+   * @param predictedChange colored scaled-Jacobian prediction for that column
+   * @param singleColumnPredictedChange uncolored prediction using the same finite-difference increment
    * @param releaseShift unfrozen base residual minus the retained frozen base residual
    * @param unfrozenActualChange unfrozen one-column residual change
    * @param frozenActualChange frozen one-column residual change
@@ -1768,18 +1781,33 @@ public final class UnsplitTransientSolver implements Serializable {
    * @return compact probe description
    */
   static String describeDominantColumnProbe(int row, int column, double predictedChange,
-      double releaseShift, double unfrozenActualChange, double frozenActualChange, double appliedChange,
-      double finiteDifferenceIncrement, double currentUlp) {
+      double singleColumnPredictedChange, double releaseShift, double unfrozenActualChange, double frozenActualChange,
+      double appliedChange, double finiteDifferenceIncrement, double currentUlp) {
     StringBuilder message = new StringBuilder(", dominantColumnProbe=[row=");
     appendRowIdentity(message, row);
     message.append(", column=").append(column).append(", ");
     appendRowIdentity(message, column);
-    message.append(", predictedChange=").append(predictedChange).append(", releaseShift=").append(releaseShift)
+    message.append(", predictedChange=").append(predictedChange).append(", singleColumnPredictedChange=")
+        .append(singleColumnPredictedChange).append(", releaseShift=").append(releaseShift)
         .append(", unfrozenActualChange=").append(unfrozenActualChange).append(", frozenActualChange=")
         .append(frozenActualChange).append(", appliedChange=").append(appliedChange)
         .append(", finiteDifferenceIncrement=").append(finiteDifferenceIncrement).append(", currentUlp=")
         .append(currentUlp);
     return message.append(']').toString();
+  }
+
+  /**
+   * Apply one physical increment to a detached cell/pressure state.
+   */
+  private static void applyPhysicalColumnIncrement(double[][] state, double[] pressure, int column,
+      double increment) {
+    int cell = column / BLOCK_SIZE;
+    int variable = column % BLOCK_SIZE;
+    if (variable < CONSERVATIVE_VARIABLE_COUNT) {
+      state[cell][variable] += increment;
+    } else {
+      pressure[cell] += increment;
+    }
   }
 
   /**
