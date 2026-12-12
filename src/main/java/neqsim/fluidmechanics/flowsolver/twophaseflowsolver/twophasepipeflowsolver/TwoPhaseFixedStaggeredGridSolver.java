@@ -9,6 +9,7 @@ import neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfercalc.nonequi
 import neqsim.fluidmechanics.flownode.twophasenode.twophasepipeflownode.BubbleFlowNode;
 import neqsim.fluidmechanics.flowsystem.FlowSystemInterface;
 import neqsim.mathlib.generalmath.TDMAsolve;
+import neqsim.physicalproperties.PhysicalPropertyType;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -836,14 +837,17 @@ public class TwoPhaseFixedStaggeredGridSolver extends TwoPhasePipeFlowSolver
     double dpFricPa = 0.0;
     double rhoMix = 0.0;
 
-    int numPhases = pipe.getNode(i - 1).getBulkSystem().getNumberOfPhases();
+    SystemInterface upstreamFluid = pipe.getNode(i - 1).getBulkSystem();
+    upstreamFluid.initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
+    int numPhases = upstreamFluid.getNumberOfPhases();
 
     if (numPhases < 2) {
       // Single-phase flow - use simple Darcy-Weisbach friction
+      upstreamFluid.initPhysicalProperties(PhysicalPropertyType.DYNAMIC_VISCOSITY);
       int phaseNum = 0; // Only phase 0 exists
-      double rho = pipe.getNode(i - 1).getBulkSystem().getPhase(phaseNum).getPhysicalProperties().getDensity();
+      double rho = upstreamFluid.getPhase(phaseNum).getPhysicalProperties().getDensity();
       double vel = pipe.getNode(i - 1).getVelocity(phaseNum);
-      double viscosity = pipe.getNode(i - 1).getBulkSystem().getPhase(phaseNum).getPhysicalProperties().getViscosity();
+      double viscosity = upstreamFluid.getPhase(phaseNum).getPhysicalProperties().getViscosity();
       rhoMix = rho;
 
       // Calculate friction factor using Haaland equation for turbulent flow
@@ -865,7 +869,7 @@ public class TwoPhaseFixedStaggeredGridSolver extends TwoPhasePipeFlowSolver
     } else {
       // Two-phase flow - use phase-weighted friction
       for (int phaseNum = 0; phaseNum < 2; phaseNum++) {
-        double rho = pipe.getNode(i - 1).getBulkSystem().getPhase(phaseNum).getPhysicalProperties().getDensity();
+        double rho = upstreamFluid.getPhase(phaseNum).getPhysicalProperties().getDensity();
         double vel = pipe.getNode(i - 1).getVelocity(phaseNum);
         double f = pipe.getNode(i - 1).getWallFrictionFactor(phaseNum);
         double alpha = pipe.getNode(i - 1).getPhaseFraction(phaseNum);
@@ -881,7 +885,7 @@ public class TwoPhaseFixedStaggeredGridSolver extends TwoPhasePipeFlowSolver
     }
 
     double dpGravPa = rhoMix * gravity * dz;
-    double upstreamPbar = pipe.getNode(i - 1).getBulkSystem().getPressure();
+    double upstreamPbar = upstreamFluid.getPressure();
     double newPbar = upstreamPbar - (dpFricPa + dpGravPa) / 1e5;
 
     if (!Double.isFinite(newPbar)) {
