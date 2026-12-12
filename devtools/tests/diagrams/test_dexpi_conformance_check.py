@@ -65,6 +65,9 @@ class DexpiConformanceCheckTest(unittest.TestCase):
             "pyDexpi": {"status": "NOT_RUN"},
         }
         self.assertEqual("PASS_NEQSIM_ONLY", MODULE.verdict(conformant, "2.0.1")[0])
+        for consumer in ({}, {"status": "UNKNOWN"}):
+            conformant["pyDexpi"] = consumer
+            self.assertEqual("UNVERIFIED", MODULE.verdict(conformant, "2.0.1")[0])
         skipped = {
             "identity": identity,
             "neqsimAssessment": {"status": "NOT_RUN"},
@@ -120,6 +123,25 @@ class DexpiConformanceCheckTest(unittest.TestCase):
         )
         self.assertTrue(command[5].endswith("field network.xml"))
         self.assertEqual("PASSED", result["status"])
+
+    def test_malformed_consumer_reports_cannot_pass(self):
+        for payload in (
+            "null",
+            "[]",
+            '{"loaded": "false", "loader": [], "issues": []}',
+            '{"loaded": true, "loader": null, "issues": []}',
+            '{"loaded": true, "loader": [], "issues": [null]}',
+        ):
+            done = unittest.mock.Mock(returncode=0, stdout=payload, stderr="")
+            with (
+                self.subTest(payload=payload),
+                unittest.mock.patch.object(MODULE.subprocess, "run", return_value=done),
+                unittest.mock.patch.object(
+                    MODULE, "_pydexpi_version", return_value=None
+                ),
+            ):
+                result = MODULE.run_pydexpi(Path("x.xml"), "pydexpi")
+                self.assertEqual("NOT_RUN", result["status"])
 
     def test_pydexpi_non_json_failure_preserves_actionable_diagnostics(self):
         done = unittest.mock.Mock(
