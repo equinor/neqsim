@@ -231,7 +231,15 @@ class ConvertNotebooksTest(unittest.TestCase):
                 generated_content,
             )
             self.assertIn(
-                "field-life depletion, well and flowline hydraulics",
+                "Partially executed reservoir-to-market process-equipment",
+                generated_content,
+            )
+            self.assertIn(
+                "rerun all cells against current master before relying",
+                generated_content,
+            )
+            self.assertNotIn(
+                "Executed reservoir-to-market process-equipment",
                 generated_content,
             )
             self.assertNotIn(f"# {title}", generated_content)

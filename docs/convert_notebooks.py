@@ -41,9 +41,9 @@ NOTEBOOK_DOCUMENTATION_OVERRIDES = {
     "process equipmentutl": {
         "title": ("Reservoir-to-Market Optimisation with NeqSim Process Equipment"),
         "description": (
-            "Executed reservoir-to-market process-equipment workflow with "
-            "field-life depletion, well and flowline hydraulics, export "
-            "compression, production optimisation, and value-chain economics."
+            "Partially executed reservoir-to-market process-equipment "
+            "workflow; rerun all cells against current master before relying "
+            "on the retained results."
         ),
         "show_generated_title": False,
     },
