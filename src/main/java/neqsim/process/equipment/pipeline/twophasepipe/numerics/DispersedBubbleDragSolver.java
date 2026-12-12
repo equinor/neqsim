@@ -80,7 +80,7 @@ public final class DispersedBubbleDragSolver {
     for (int iteration = 0; iteration < BISECTION_ITERATIONS; iteration++) {
       double trialSlip = 0.5 * (lowerSlip + upperSlip);
       // Once the bracket endpoints are adjacent doubles, another bisection cannot improve the root.
-      if (trialSlip == lowerSlip || trialSlip == upperSlip) {
+      if (trialSlip <= lowerSlip || trialSlip >= upperSlip) {
         break;
       }
       double force = bubbleForceMagnitude(dragLaw, flowRegime, slipSign * trialSlip, gasDensity, liquidDensity,
