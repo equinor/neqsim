@@ -28,8 +28,6 @@ jobs:
           python-version: "3.13"
           enable-cache: true
           cache-dependency-glob: devtools/uv.lock
-      - name: Prepare Maven
-        run: uv run --project devtools --locked devtools/prepare_maven.py
       - name: Apply Java formatting and require a stable tree
         run: |
           uv run --project devtools --locked devtools/run_spotless.py apply
