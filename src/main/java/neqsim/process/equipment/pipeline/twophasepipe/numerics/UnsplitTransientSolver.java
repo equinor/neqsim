@@ -666,9 +666,10 @@ public final class UnsplitTransientSolver implements Serializable {
           rejectedTrialState = trialState;
           rejectedTrialPressure = trialPressure;
           if (logger.isDebugEnabled()) {
-            String dominantColumnProbe = probeDominantColumn(previousState, previousPressure, state, pressure, cellAreas,
-                timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight, current.residual, jacobian,
-                variableScale, normalizedUpdate, lastRejectedStepLength, trial.residual);
+            String dominantColumnProbe =
+                probeDominantColumn(previousState, previousPressure, state, pressure, cellAreas, timeStep, startTime,
+                    outletPressure, outletPressureFixed, model, timeWeight, current, jacobian, variableScale,
+                    normalizedUpdate, lastRejectedStepLength, trial.residual);
             logger.debug("Unsplit Newton line-search failure: {}{}{}",
                 describeLineSearchFailure(current.residual, jacobian, normalizedUpdate, lastRejectedStepLength,
                     trial.residual),
@@ -1690,7 +1691,7 @@ public final class UnsplitTransientSolver implements Serializable {
    */
   private String probeDominantColumn(double[][] previousState, double[] previousPressure, double[][] state,
       double[] pressure, double[] cellAreas, double timeStep, double startTime, double outletPressure,
-      boolean outletPressureFixed, Model model, double timeWeight, double[] currentResidual, double[][] jacobian,
+      boolean outletPressureFixed, Model model, double timeWeight, ResidualEvaluation current, double[][] jacobian,
       double[] variableScale, double[] normalizedUpdate, double rejectedStepLength, double[] trialResidual) {
     int row = maximumAbsoluteIndex(trialResidual);
     int column = dominantUpdateColumn(jacobian[row], normalizedUpdate, rejectedStepLength);
@@ -1701,11 +1702,29 @@ public final class UnsplitTransientSolver implements Serializable {
     double[] probePressure = pressure.clone();
     applySingleUpdate(probeState, probePressure, variableScale, normalizedUpdate, rejectedStepLength, column);
     try {
-      ResidualEvaluation probe = evaluateResidual(previousState, previousPressure, probeState, probePressure, cellAreas,
+      ResidualEvaluation unfrozenBase = evaluateResidual(previousState, previousPressure, state, pressure, cellAreas,
           timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+      ResidualEvaluation unfrozenProbe = evaluateResidual(previousState, previousPressure, probeState, probePressure,
+          cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+      double frozenActualChange;
+      try (Linearization ignored = new Linearization(model, current)) {
+        ResidualEvaluation frozenBase = evaluateResidual(previousState, previousPressure, state, pressure, cellAreas,
+            timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+        ResidualEvaluation frozenProbe = evaluateResidual(previousState, previousPressure, probeState, probePressure,
+            cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+        frozenActualChange = frozenProbe.residual[row] - frozenBase.residual[row];
+      }
+      int cell = column / BLOCK_SIZE;
+      int variable = column % BLOCK_SIZE;
+      double currentValue = variable < CONSERVATIVE_VARIABLE_COUNT ? state[cell][variable] : pressure[cell];
+      double appliedChange = rejectedStepLength * variableScale[column] * normalizedUpdate[column];
+      double finiteDifferenceIncrement =
+          finiteDifferenceIncrement(current.midpointState[cell], variable, variableScale[column]);
       double predictedChange = rejectedStepLength * jacobian[row][column] * normalizedUpdate[column];
-      double actualChange = probe.residual[row] - currentResidual[row];
-      return describeDominantColumnProbe(row, column, predictedChange, actualChange);
+      double releaseShift = unfrozenBase.residual[row] - current.residual[row];
+      double unfrozenActualChange = unfrozenProbe.residual[row] - unfrozenBase.residual[row];
+      return describeDominantColumnProbe(row, column, predictedChange, releaseShift, unfrozenActualChange,
+          frozenActualChange, appliedChange, finiteDifferenceIncrement, Math.ulp(currentValue));
     } catch (RuntimeException failure) {
       logger.debug("Dominant-column residual probe was unavailable", failure);
       return ", dominantColumnProbe=unavailable";
@@ -1740,15 +1759,26 @@ public final class UnsplitTransientSolver implements Serializable {
    * @param row probed residual row
    * @param column isolated update column
    * @param predictedChange scaled Jacobian prediction for that column
-   * @param actualChange actual scaled residual change from the detached single-column trial
+   * @param releaseShift unfrozen base residual minus the retained frozen base residual
+   * @param unfrozenActualChange unfrozen one-column residual change
+   * @param frozenActualChange frozen one-column residual change
+   * @param appliedChange physical isolated update applied at the rejected line-search step
+   * @param finiteDifferenceIncrement physical increment used to form the Jacobian column
+   * @param currentUlp ULP of the current physical column value
    * @return compact probe description
    */
-  static String describeDominantColumnProbe(int row, int column, double predictedChange, double actualChange) {
+  static String describeDominantColumnProbe(int row, int column, double predictedChange,
+      double releaseShift, double unfrozenActualChange, double frozenActualChange, double appliedChange,
+      double finiteDifferenceIncrement, double currentUlp) {
     StringBuilder message = new StringBuilder(", dominantColumnProbe=[row=");
     appendRowIdentity(message, row);
     message.append(", column=").append(column).append(", ");
     appendRowIdentity(message, column);
-    message.append(", predictedChange=").append(predictedChange).append(", actualChange=").append(actualChange);
+    message.append(", predictedChange=").append(predictedChange).append(", releaseShift=").append(releaseShift)
+        .append(", unfrozenActualChange=").append(unfrozenActualChange).append(", frozenActualChange=")
+        .append(frozenActualChange).append(", appliedChange=").append(appliedChange)
+        .append(", finiteDifferenceIncrement=").append(finiteDifferenceIncrement).append(", currentUlp=")
+        .append(currentUlp);
     return message.append(']').toString();
   }
 
