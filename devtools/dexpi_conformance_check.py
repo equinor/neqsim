@@ -14,7 +14,7 @@ Layers, each reported separately so one green layer never stands in for another:
 None of these is a DEXPI certificate or a named CAE round trip.
 
 pyDEXPI needs Python 3.12+ and is never installed here. Provide it with
-``uv tool install "pydexpi>=2.1"`` (or ``--pydexpi`` / ``PYDEXPI`` pointing at its executable).
+``uv tool install "pydexpi[cli]>=2.1"`` (or ``--pydexpi`` / ``PYDEXPI`` pointing at its executable).
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ from pathlib import Path
 
 CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 CORE_VERSION = re.compile(r"/models/(\d+\.\d+\.\d+)/Core\.xml$")
-INSTALL_HINT = 'uv tool install "pydexpi>=2.1"'
+INSTALL_HINT = 'uv tool install "pydexpi[cli]>=2.1"'
 
 
 def identify(path: Path) -> dict:
@@ -198,8 +198,21 @@ def run_pydexpi(
             "status": "NOT_RUN",
             "reason": f"pydexpi did not produce a JSON report: {exc}{detail}",
         }
-    loader = report.get("loader", [])
-    issues = report.get("issues", [])
+    if (
+        not isinstance(report, dict)
+        or not isinstance(report.get("loaded"), bool)
+        or any(
+            not isinstance(report.get(key), list)
+            or not all(isinstance(item, dict) for item in report[key])
+            for key in ("loader", "issues")
+        )
+    ):
+        return {
+            "status": "NOT_RUN",
+            "reason": "Invalid pyDEXPI report: expected loaded, loader and issues",
+        }
+    loader = report["loader"]
+    issues = report["issues"]
     loader_errors = [
         item for item in loader if item.get("level") in ("error", "critical")
     ]
@@ -245,7 +258,8 @@ def verdict(report: dict, expect_version: str | None) -> tuple[str, list[str]]:
     neqsim = report["neqsimAssessment"]
     if neqsim.get("status") == "NONCONFORMANT":
         reasons.append("NeqSim schema/profile assessment is NONCONFORMANT")
-    if report["pyDexpi"].get("status") == "ISSUES_FOUND":
+    consumer_status = report.get("pyDexpi", {}).get("status")
+    if consumer_status == "ISSUES_FOUND":
         reasons.append("pyDEXPI reported load errors or rule violations")
     if reasons:
         return "FAIL", reasons
@@ -253,8 +267,10 @@ def verdict(report: dict, expect_version: str | None) -> tuple[str, list[str]]:
         return "UNVERIFIED", [
             "The NeqSim schema/profile assessment did not run or does not apply"
         ]
-    if report["pyDexpi"].get("status") == "NOT_RUN":
+    if consumer_status == "NOT_RUN":
         return "PASS_NEQSIM_ONLY", ["Independent validator pyDEXPI was not run"]
+    if consumer_status != "PASSED":
+        return "UNVERIFIED", ["Missing or unknown pyDEXPI status"]
     return "PASS", []
 
 
