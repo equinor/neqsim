@@ -8,10 +8,11 @@ solutions of the chlorides*, **1877**, system 62-261:
 
 - https://srdata.nist.gov/solubility/sol_detail.aspx?sysID=62_261
 
-The original 1877 observations are public-domain facts. The NIST compilation is
-a United States government work. This repository retains only the row-level
-numeric facts, compact compiler flags, and the citation needed to reproduce the
-assessment; it does not copy the compilation's narrative.
+The original 1877 observations are public-domain. This repository transcribes
+only row-level numeric facts exposed by the public NIST record, compact compiler
+flags, and the citation needed to reproduce the assessment. It does not copy the
+IUPAC-NIST compilation's narrative or claim a redistribution right over that
+narrative.
 
 ## Retained observable and compiler qualifications
 
