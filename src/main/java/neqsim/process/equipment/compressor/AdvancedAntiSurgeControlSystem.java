@@ -355,6 +355,61 @@ public class AdvancedAntiSurgeControlSystem implements Serializable {
   }
 
   /**
+   * Evaluate a synthetic low-flow characteristic at one speed. The Hermite segment has zero slope at shutoff and
+   * matches the supplied chart tangent at surge. Reverse flow follows a quadratic. Use the normal chart above surge.
+   *
+   * @param flow signed suction volume flow in m3/s
+   * @param surgeFlow positive surge flow in m3/s
+   * @param shutoffHead head at zero flow in kJ/kg
+   * @param surgeHead head at surge in kJ/kg
+   * @param surgeSlope chart derivative at surge in (kJ/kg)/(m3/s)
+   * @param reverseCoefficient reverse head coefficient in (kJ/kg)/(m3/s)^2
+   * @return head in kJ/kg
+   * @throws IllegalArgumentException for nonfinite inputs, invalid surge flow or flow above surge
+   */
+  public static double lowFlowHead(double flow, double surgeFlow, double shutoffHead, double surgeHead,
+      double surgeSlope, double reverseCoefficient) {
+    validateFinite("flow", flow);
+    validatePositive("surgeFlow", surgeFlow);
+    validateFinite("shutoffHead", shutoffHead);
+    validateFinite("surgeHead", surgeHead);
+    validateFinite("surgeSlope", surgeSlope);
+    validateFinite("reverseCoefficient", reverseCoefficient);
+    if (flow > surgeFlow) {
+      throw new IllegalArgumentException("Use the normal chart above surge flow");
+    }
+    if (flow < 0.0) {
+      return shutoffHead + reverseCoefficient * flow * flow;
+    }
+    double t = flow / surgeFlow;
+    return shutoffHead + t * t * ((3.0 - 2.0 * t) * (surgeHead - shutoffHead) + (t - 1.0) * surgeFlow * surgeSlope);
+  }
+
+  /**
+   * Calculate the Greitzer parameter using the effective compressor duct and discharge plenum.
+   *
+   * @param tipSpeed impeller tip speed in m/s
+   * @param soundSpeed speed of sound in m/s
+   * @param volume plenum volume in m3
+   * @param length effective duct length in m
+   * @param area duct cross-sectional area in m2
+   * @return dimensionless Greitzer parameter B
+   * @throws IllegalArgumentException for negative speed, nonpositive acoustic or geometric inputs or nonfinite values
+   */
+  public static double greitzerParameter(double tipSpeed, double soundSpeed, double volume, double length,
+      double area) {
+    validateFinite("tipSpeed", tipSpeed);
+    if (tipSpeed < 0.0) {
+      throw new IllegalArgumentException("tipSpeed must be nonnegative");
+    }
+    validatePositive("soundSpeed", soundSpeed);
+    validatePositive("volume", volume);
+    validatePositive("length", length);
+    validatePositive("area", area);
+    return tipSpeed / (2.0 * soundSpeed) * Math.sqrt(volume / (area * length));
+  }
+
+  /**
    * Step a lumped educational surge-oscillation model.
    *
    * <p>
@@ -365,7 +420,7 @@ public class AdvancedAntiSurgeControlSystem implements Serializable {
    * @param state current model state
    * @param compressorPressureRise normalized compressor pressure-rise forcing
    * @param throttleDemand normalized downstream throttle demand
-   * @param recycleFlow normalized recycle flow, increasing flow away from surge
+   * @param recycleFlow normalized flow leaving the discharge plenum through the recycle valve
    * @param dt timestep in seconds
    * @return next state
    */
@@ -379,7 +434,7 @@ public class AdvancedAntiSurgeControlSystem implements Serializable {
     validateFinite("recycleFlow", recycleFlow);
     validatePositive("dt", dt);
     double flowDerivative = compressorPressureRise - state.getPlenumPressure() - 0.25 * state.getFlow();
-    double pressureDerivative = state.getFlow() + recycleFlow - throttleDemand;
+    double pressureDerivative = state.getFlow() - throttleDemand - recycleFlow;
     double nextFlow = state.getFlow() + dt * flowDerivative;
     double nextPressure = state.getPlenumPressure() + dt * pressureDerivative;
     boolean surgeCycle = state.getFlow() > 0.0 && nextFlow <= 0.0;
