@@ -157,6 +157,17 @@ medium-minus-fine discrepancy, and the physical route position of each maximum. 
 diagnostics localize and bound non-monotonic behavior without changing its fail-closed
 classification.
 
+For a declared engineering screening envelope,
+`MeshSensitivityResult.assessObservedFineGridBounds(...)` applies quantity-specific relative
+and native-unit absolute tolerances to all five mandatory profiles together. The observed
+medium-to-fine discrepancy must satisfy
+`abs(delta) <= absoluteTolerance + relativeTolerance * normalizationScale`. The aggregate
+receipt lists every quantity outside its bound and independently lists every
+`NON_MONOTONIC` quantity. A non-monotonic sequence can therefore be inside a deliberately
+declared observed-discrepancy bound, but it remains non-monotonic: the receipt is not a GCI,
+an accuracy statement, or independent qualification. Omitting pressure, temperature, holdup
+or either phase velocity fails closed.
+
 ```java
 NetworkHydraulicModelComparison comparison =
     new NetworkHydraulicModelComparison(fieldTopology);
@@ -189,6 +200,22 @@ double finePressureMismatchPositionM =
     pressureReceipt.getMediumFineMaximumDifferencePositionM();
 double finePressureMismatchPa =
     pressureReceipt.getMediumFineSignedDifference();
+
+Map<ProfileQuantity, NetworkHydraulicModelComparison.HydraulicMeshTolerance> tolerances =
+    new EnumMap<>(ProfileQuantity.class);
+for (ProfileQuantity quantity : ProfileQuantity.values()) {
+  tolerances.put(quantity,
+      new NetworkHydraulicModelComparison.HydraulicMeshTolerance(0.01, 0.0));
+}
+tolerances.put(ProfileQuantity.PRESSURE,
+    new NetworkHydraulicModelComparison.HydraulicMeshTolerance(0.01, 5000.0));
+NetworkHydraulicModelComparison.HydraulicMeshBoundAssessment pressureToVelocityBounds =
+    mesh.assessObservedFineGridBounds(
+        4, 6, 9, "flowline", PipeModelType.TWO_FLUID, tolerances);
+if (!pressureToVelocityBounds.isAllWithinObservedBounds()
+    || !pressureToVelocityBounds.getNonMonotonicQuantities().isEmpty()) {
+  // Retain both out-of-bound and non-monotonic quantities for review/refinement.
+}
 
 NetworkHydraulicModelComparison.TransientTimeStepSensitivityResult rateStep =
     result.compareTransientRateStep(
@@ -1660,9 +1687,10 @@ second transition detector or interpret a heuristic `OPTIMAL` status as operatin
    relaxed conservation tolerance. Longer production/injection trajectories now retain topology- and
    quantity-specific three-grid statuses without claiming unresolved sequences converged. The same-topology
    steady B&B/two-fluid comparison now also emits fail-closed three-grid statuses for production and injection
-   routes; its unresolved B&B profiles and two-fluid pressure are retained as blockers. Next broaden closure,
-   fluid and operating-envelope coverage, resolve or bound those non-monotonic sequences, and add independent
-   field/commercial comparisons; only then
+   routes. Its quantity-complete observed-bound receipt can screen declared relative/native-unit tolerances while
+   retaining unresolved B&B profiles and two-fluid pressure as non-monotonic blockers. Next use reviewed,
+   case-specific tolerance bases to broaden closure, fluid and operating-envelope coverage, refine or physically
+   explain the retained non-monotonic sequences, and add independent field/commercial comparisons; only then
    consider asynchronous multirate boundary coupling. Enable dynamics only within the quantitatively
    tested scope.
 4. Consume the merged canonical field-to-`EngineeringGraph` identity projection in reviewed
