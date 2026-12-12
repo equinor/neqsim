@@ -6,6 +6,7 @@ import neqsim.fluidmechanics.flownode.FlowPatternDetector;
 import neqsim.fluidmechanics.flownode.FlowPatternModel;
 import neqsim.fluidmechanics.flownode.HeatTransferCoefficientCalculator;
 import neqsim.fluidmechanics.flownode.WallHeatTransferModel;
+import neqsim.fluidmechanics.flowsolver.twophaseflowsolver.twophasepipeflowsolver.TwoPhaseFixedStaggeredGridSolver;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
 
 /**
@@ -725,13 +726,25 @@ public class TwoPhasePipeFlowSystem extends neqsim.fluidmechanics.flowsystem.two
    * @return the total molar mass transfer rate in mol/s
    */
   public double getTotalMassTransferRate(int componentIndex) {
-    if (flowSolver instanceof neqsim.fluidmechanics.flowsolver.twophaseflowsolver.twophasepipeflowsolver.TwoPhaseFixedStaggeredGridSolver solver
-        && solver.usesSteadyBubbleMarch()) {
-      return flowNode[getTotalNumberOfNodes() - 1].getBulkSystem().getPhase(1).getComponent(componentIndex)
-          .getNumberOfMolesInPhase()
-          - flowNode[0].getBulkSystem().getPhase(1).getComponent(componentIndex).getNumberOfMolesInPhase();
-    }
     return getTotalMolarMassTransferRate(componentIndex);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double getTotalMolarMassTransferRate(int component) {
+    return getTotalMolarMassTransferRate(component, getTotalNumberOfNodes() - 1);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double getTotalMolarMassTransferRate(int component, int lastNode) {
+    if (flowSolver instanceof TwoPhaseFixedStaggeredGridSolver
+        && ((TwoPhaseFixedStaggeredGridSolver) flowSolver).usesSteadyBubbleMarch()) {
+      // Film fluxes are evaluated before limiting. Report the transfer actually applied up to this node.
+      return flowNode[lastNode].getBulkSystem().getPhase(1).getComponent(component).getNumberOfMolesInPhase()
+          - flowNode[0].getBulkSystem().getPhase(1).getComponent(component).getNumberOfMolesInPhase();
+    }
+    return super.getTotalMolarMassTransferRate(component, lastNode);
   }
 
   /**

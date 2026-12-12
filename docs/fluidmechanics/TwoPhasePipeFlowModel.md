@@ -250,7 +250,10 @@ phase temperatures differ. Trace dispersed gas is retained for the phase propert
 
 The pressure march uses the liquid wall friction and the mixture hydrostatic head. Each
 component's reported total mass transfer in mol/s is the change in its liquid-phase flow rate
-between inlet and outlet, positive for dissolution.
+between inlet and outlet, positive for dissolution. Both `getTotalMassTransferRate(component)`
+and `getTotalMolarMassTransferRate(component)` report this applied rate in mol/s. Passing a node
+index as the second argument to `getTotalMolarMassTransferRate` gives the cumulative transfer
+from the inlet through that node. The local film flux is evaluated before limiting.
 
 ### 5.5 Boundary Conditions
 

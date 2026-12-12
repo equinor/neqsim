@@ -1096,11 +1096,20 @@ public class NonEquilibriumPipeFlowTest {
           1e-10, "Methane mol/s at node " + i);
       assertEquals(decaneFeed, node.getPhase(0).getComponent("nC10").getNumberOfMolesInPhase()
           + node.getPhase(1).getComponent("nC10").getNumberOfMolesInPhase(), 1e-10, "n-Decane mol/s at node " + i);
+
+      for (int component = 0; component < 2; component++) {
+        double gasLoss = inlet.getPhase(0).getComponent(component).getNumberOfMolesInPhase()
+            - node.getPhase(0).getComponent(component).getNumberOfMolesInPhase();
+        assertEquals(gasLoss, bubblePipe.getTotalMolarMassTransferRate(component, i), 1e-10,
+            "Cumulative transfer for component " + component + " at node " + i);
+      }
     }
 
     assertEquals(methaneFeed + decaneFeed, outlet.getPhase(1).getNumberOfMolesInPhase(), 1e-9);
     assertEquals(0.0, bubblePipe.getMassBalanceError(), 1e-10);
     assertEquals(methaneFeed, result.getTotalMassTransferRate("methane"), 1e-9);
+    assertEquals(methaneFeed, bubblePipe.getTotalMolarMassTransferRate(0), 1e-9);
+    assertEquals(0.0, bubblePipe.getTotalMolarMassTransferRate(1), 1e-10);
     assertTrue(result.getOutletPressure() > 0.0 && result.getOutletPressure() < result.getInletPressure(),
         "Horizontal flowing pipe should have a positive outlet pressure and a pressure drop");
   }
