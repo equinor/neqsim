@@ -7,7 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.network.FieldNetworkTopology.EdgeRole;
@@ -17,6 +19,9 @@ import neqsim.process.equipment.network.FieldNetworkTopology.Service;
 import neqsim.process.equipment.network.LoopedPipeNetwork.NetworkPipe;
 import neqsim.process.equipment.network.LoopedPipeNetwork.PipeModelType;
 import neqsim.process.equipment.network.NetworkHydraulicModelComparison.EdgeComparison;
+import neqsim.process.equipment.network.NetworkHydraulicModelComparison.HydraulicMeshBoundAssessment;
+import neqsim.process.equipment.network.NetworkHydraulicModelComparison.HydraulicMeshTolerance;
+import neqsim.process.equipment.network.NetworkHydraulicModelComparison.HydraulicObservedMeshBound;
 import neqsim.process.equipment.network.NetworkHydraulicModelComparison.HydraulicSpatialConvergenceReport;
 import neqsim.process.equipment.network.NetworkHydraulicModelComparison.MeshSensitivityResult;
 import neqsim.process.equipment.network.NetworkHydraulicModelComparison.ModelProfiles;
@@ -319,6 +324,56 @@ class NetworkHydraulicModelComparisonTest {
         PipeModelType.DARCY_WEISBACH, ProfileQuantity.PRESSURE));
     assertThrows(IllegalArgumentException.class, () -> sensitivity.getSpatialConvergenceReport(4, 6, 9, "missing",
         PipeModelType.BEGGS_BRILL, ProfileQuantity.PRESSURE));
+  }
+
+  /** Bound observed production and injection discrepancies without promoting unresolved sequences to convergence. */
+  @Test
+  void boundsObservedProductionAndInjectionMeshDiscrepancies() {
+    FieldNetworkTopology[] topologies = new FieldNetworkTopology[] {topology(2.0), injectionTopology(1.0)};
+    String[] edgeIds = new String[] {"flowline", "injection-flowline"};
+    for (int caseIndex = 0; caseIndex < topologies.length; caseIndex++) {
+      String edgeId = edgeIds[caseIndex];
+      MeshSensitivityResult sensitivity = new NetworkHydraulicModelComparison(topologies[caseIndex])
+          .compareMeshSensitivity(Arrays.asList(edgeId), Arrays.asList(4, 6, 9), UUID.randomUUID());
+      for (PipeModelType modelType : Arrays.asList(PipeModelType.BEGGS_BRILL, PipeModelType.TWO_FLUID)) {
+        Map<ProfileQuantity, HydraulicMeshTolerance> observedTolerances = tolerancesAboveObservedDiscrepancies(
+            sensitivity, edgeId, modelType);
+        HydraulicMeshBoundAssessment bounded = sensitivity.assessObservedFineGridBounds(4, 6, 9, edgeId, modelType,
+            observedTolerances);
+        assertEquals(edgeId, bounded.getEdgeId());
+        assertEquals(modelType, bounded.getModelType());
+        assertEquals(ProfileQuantity.values().length, bounded.getBounds().size());
+        assertTrue(bounded.isAllWithinObservedBounds());
+        assertTrue(bounded.getQuantitiesOutsideObservedBounds().isEmpty());
+
+        HydraulicObservedMeshBound pressure = bounded.getBound(ProfileQuantity.PRESSURE);
+        assertTrue(pressure.isWithinObservedBound());
+        if (caseIndex == 0) {
+          assertEquals(SpatialConvergenceStatus.NON_MONOTONIC, pressure.getConvergenceReport().getStatus());
+          assertFalse(pressure.isMonotonicallyConvergent());
+          assertTrue(bounded.getNonMonotonicQuantities().contains(ProfileQuantity.PRESSURE));
+        }
+
+        Map<ProfileQuantity, HydraulicMeshTolerance> exactTolerances = exactMatchTolerances();
+        HydraulicMeshBoundAssessment exact = sensitivity.assessObservedFineGridBounds(4, 6, 9, edgeId, modelType,
+            exactTolerances);
+        assertFalse(exact.isAllWithinObservedBounds());
+        assertFalse(exact.getQuantitiesOutsideObservedBounds().isEmpty());
+      }
+    }
+
+    MeshSensitivityResult sensitivity = new NetworkHydraulicModelComparison(topology(2.0))
+        .compareMeshSensitivity(Arrays.asList("flowline"), Arrays.asList(4, 6, 9), UUID.randomUUID());
+    Map<ProfileQuantity, HydraulicMeshTolerance> incomplete = exactMatchTolerances();
+    incomplete.remove(ProfileQuantity.TEMPERATURE);
+    assertThrows(IllegalArgumentException.class,
+        () -> sensitivity.assessObservedFineGridBounds(4, 6, 9, "flowline", PipeModelType.BEGGS_BRILL, incomplete));
+    assertThrows(IllegalArgumentException.class, () -> new HydraulicMeshTolerance(Double.NaN, 0.0));
+    assertThrows(IllegalArgumentException.class, () -> new HydraulicMeshTolerance(0.0, -1.0));
+    HydraulicSpatialConvergenceReport pressure = sensitivity.getSpatialConvergenceReport(4, 6, 9, "flowline",
+        PipeModelType.BEGGS_BRILL, ProfileQuantity.PRESSURE);
+    assertThrows(IllegalArgumentException.class,
+        () -> pressure.assessObservedFineGridBound(new HydraulicMeshTolerance(Double.MAX_VALUE, Double.MAX_VALUE)));
   }
 
   /** Localize every mesh discrepancy at two nearby rate/diameter operating points. */
@@ -716,6 +771,42 @@ class NetworkHydraulicModelComparisonTest {
     assertTrue(report.getMediumFineMaximumDifferencePositionM() >= 0.0);
     assertTrue(report.getCoarseMediumMaximumDifferencePositionM() <= maximumPositionM);
     assertTrue(report.getMediumFineMaximumDifferencePositionM() <= maximumPositionM);
+  }
+
+  /**
+   * Create quantity-specific absolute bounds just above the observed medium-to-fine discrepancies.
+   *
+   * @param sensitivity evaluated mesh family
+   * @param edgeId canonical edge identifier
+   * @param modelType hydraulic model
+   * @return complete tolerance map for every mandatory profile quantity
+   */
+  private Map<ProfileQuantity, HydraulicMeshTolerance> tolerancesAboveObservedDiscrepancies(
+      MeshSensitivityResult sensitivity, String edgeId, PipeModelType modelType) {
+    Map<ProfileQuantity, HydraulicMeshTolerance> tolerances = new EnumMap<ProfileQuantity, HydraulicMeshTolerance>(
+        ProfileQuantity.class);
+    for (ProfileQuantity quantity : ProfileQuantity.values()) {
+      HydraulicSpatialConvergenceReport report = sensitivity.getSpatialConvergenceReport(4, 6, 9, edgeId, modelType,
+          quantity);
+      double margin = Math.max(1.0e-12, report.getNormalizationScale() * 1.0e-12);
+      tolerances.put(quantity,
+          new HydraulicMeshTolerance(0.0, Math.abs(report.getMediumFineSignedDifference()) + margin));
+    }
+    return tolerances;
+  }
+
+  /**
+   * Create exact-match tolerances for all mandatory hydraulic profiles.
+   *
+   * @return complete zero-tolerance map
+   */
+  private Map<ProfileQuantity, HydraulicMeshTolerance> exactMatchTolerances() {
+    Map<ProfileQuantity, HydraulicMeshTolerance> tolerances = new EnumMap<ProfileQuantity, HydraulicMeshTolerance>(
+        ProfileQuantity.class);
+    for (ProfileQuantity quantity : ProfileQuantity.values()) {
+      tolerances.put(quantity, new HydraulicMeshTolerance(0.0, 0.0));
+    }
+    return tolerances;
   }
 
   /**
