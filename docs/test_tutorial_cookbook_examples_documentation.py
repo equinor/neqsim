@@ -619,6 +619,14 @@ class TutorialCookbookExamplesDocumentationContractTest(unittest.TestCase):
         ]
         self.assertEqual(1, len(matching_rows))
         self.assertTrue(matching_rows[0].startswith("| **Partial** |"))
+        self.assertIn(
+            "Partially executed reservoir-to-market process-equipment",
+            matching_rows[0],
+        )
+        self.assertNotIn(
+            "Executed reservoir-to-market process-equipment workflow",
+            matching_rows[0],
+        )
 
     def test_frozen_scope_exists(self):
         self.assertEqual(48, len(SCOPE_PAGES))
