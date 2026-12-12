@@ -1,6 +1,6 @@
 ---
 name: thermo-fluid
-last_verified: "2026-12-09"
+last_verified: "2026-12-12"
 description: Creates NeqSim thermodynamic fluids, selects EOS and mixing rules (SRK, PR, CPA, Huron Vidal, NRTL), and runs flashes and PT phase envelopes. Handles oil characterization, polar systems, water-glycol freezing diagrams, multiphase checks, phase stability, dew/bubble curves and critical points. Selects physical-property models for density, viscosity, thermal conductivity, binary/effective diffusion and gas-oil-water interfacial tension, with phase guards and validation.
 required_skills:
 - neqsim-cooling-water
@@ -211,6 +211,10 @@ For produced water, scale prediction, MEG/DEG injection, or any system with ions
 - For chloride brines of Na+, K+, Ca++ and Mg++ only, `SystemElectrolyteCPAMM` (mixing rule `10`) is 3–12× faster and closer to measured brine hydrate temperatures; not for sulfate, bicarbonate or reactive chemistry (`docs/thermo/electrolyte_cpa_mm.md`)
 - Add ions with their charge: `fluid.addComponent("Na+", 0.01)`, `fluid.addComponent("Cl-", 0.01)`
 - Enable multi-phase check for correct aqueous phase behavior
+- Report species concentrations with `getMolalityPerKgWater(aqueous)` or `getMolesPerKgSolution(aqueous)` as appropriate. Both use the actual phase inventory; retain legacy `getMolality()` inside activity/reaction models.
+- Inspect `SystemElectrolyteCPAMM.getReactiveEquilibriumQualification()` for reactive CPA-MM and `SystemPitzer.getGasSolubilityDiagnostic(gas)` for gas-brine references. Carry their unqualified status, missing rows, standard state and pressure-reference limitations into the result.
+- Reactive CPA-MM rejects failed conservation or equilibrium checks without replacing the caller's feed. Report the rejection, not the retained input as an equilibrium result; initialize reactions before the explicit `reactiveTPflash()` entry point.
+- For H2/CH4 brine comparisons, use the source bases and separate water-reference/salt-effect diagnostics in `docs/thermo/hydrogen_methane_brine_qualification.md`; a passing numerical flash does not qualify experimental accuracy.
 
 For Pitzer CO2/chloride hydrate work, read `docs/thermo/pitzer_hydrate_equilibrium.md`.
 The chloride helper requires caller-supplied missing zeta coefficients; explicit zeros remain

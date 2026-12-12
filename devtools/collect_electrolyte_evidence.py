@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Retain allowlisted #4234 assessment outputs without changing their contents.
+"""Retain allowlisted electrolyte campaign outputs without changing their contents.
 
 This is an evidence-packaging check, not a physical-accuracy qualification. It
 records missing, skipped and failed producers explicitly, including on failed
@@ -24,6 +24,16 @@ PACKAGE = "neqsim.thermodynamicoperations.flashops.saturationops."
 SOURCE_DIR = "src/test/java/neqsim/thermodynamicoperations/flashops/saturationops/"
 FIXTURE_DIR = "src/test/resources/data/chemistry_benchmarks/"
 KAMPS_SENSITIVITY_CSV = "co2-kcl-kamps2007-furst-loading-sensitivity-assessment.csv"
+NEUTRAL_GAS_PRODUCER = "NeutralGasBrineQualificationAssessmentTest"
+METHANE_CANDIDATE_PRODUCER = "MethaneNaClCandidateAssessmentTest"
+REFERENCE_CORRELATIONS_BY_OUTPUT = {
+    "neutral-gas-pure-water-iapws-henry.csv": (
+        "src/main/java/neqsim/thermo/component/IapwsHenryLaw.java"
+    ),
+    "neutral-gas-pure-water-iapws-henry-summary.csv": (
+        "src/main/java/neqsim/thermo/component/IapwsHenryLaw.java"
+    ),
+}
 ASSESSMENTS = (
     (
         "CO2KClHydrateAccuracyAssessmentTest",
@@ -297,9 +307,89 @@ ASSESSMENTS = (
             "co2_water_cacl2_mgcl2_solubility_liu2021.csv",
         ),
     ),
+    (
+        NEUTRAL_GAS_PRODUCER,
+        "neutral-gas-h2-elegancy2019.csv",
+        9,
+        "h2_nacl_solubility_elegancy2019.csv",
+    ),
+    (
+        NEUTRAL_GAS_PRODUCER,
+        "neutral-gas-h2-elegancy2019-summary.csv",
+        1,
+        "h2_nacl_solubility_elegancy2019.csv",
+    ),
+    (
+        NEUTRAL_GAS_PRODUCER,
+        "neutral-gas-nacl-morrison-billett1952.csv",
+        7,
+        "h2_ch4_nacl_salt_effect_morrison_billett1952.csv",
+    ),
+    (
+        NEUTRAL_GAS_PRODUCER,
+        "neutral-gas-nacl-morrison-billett1952-summary.csv",
+        2,
+        "h2_ch4_nacl_salt_effect_morrison_billett1952.csv",
+    ),
+    (
+        NEUTRAL_GAS_PRODUCER,
+        "neutral-gas-ch4-eucken-hertzberg1950.csv",
+        7,
+        "ch4_nacl_ostwald_eucken_hertzberg1950.csv",
+    ),
+    (
+        NEUTRAL_GAS_PRODUCER,
+        "neutral-gas-ch4-eucken-hertzberg1950-summary.csv",
+        1,
+        "ch4_nacl_ostwald_eucken_hertzberg1950.csv",
+    ),
+    (
+        NEUTRAL_GAS_PRODUCER,
+        "neutral-gas-pure-water-iapws-henry.csv",
+        16,
+        None,
+    ),
+    (
+        NEUTRAL_GAS_PRODUCER,
+        "neutral-gas-pure-water-iapws-henry-summary.csv",
+        4,
+        None,
+    ),
+    (
+        METHANE_CANDIDATE_PRODUCER,
+        "methane-nacl-candidate-morrison-billett1952.csv",
+        4,
+        "h2_ch4_nacl_salt_effect_morrison_billett1952.csv",
+    ),
+    (
+        METHANE_CANDIDATE_PRODUCER,
+        "methane-nacl-candidate-morrison-billett1952-summary.csv",
+        1,
+        "h2_ch4_nacl_salt_effect_morrison_billett1952.csv",
+    ),
+    (
+        METHANE_CANDIDATE_PRODUCER,
+        "methane-nacl-candidate-eucken-hertzberg1950.csv",
+        7,
+        "ch4_nacl_ostwald_eucken_hertzberg1950.csv",
+    ),
+    (
+        METHANE_CANDIDATE_PRODUCER,
+        "methane-nacl-candidate-eucken-hertzberg1950-summary.csv",
+        1,
+        "ch4_nacl_ostwald_eucken_hertzberg1950.csv",
+    ),
 )
 PROVENANCE = "docs/thermo/co2_kcl_interaction_provenance.md"
 PROVENANCE_BY_PRODUCER = {
+    NEUTRAL_GAS_PRODUCER: (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "neutral_gas_brine_qualification.md"
+    ),
+    METHANE_CANDIDATE_PRODUCER: (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "neutral_gas_brine_qualification.md"
+    ),
     "PitzerPureWaterFourPhaseReferenceAssessmentTest": (
         "src/test/resources/data/chemistry_benchmarks/"
         "co2_water_four_phase_q1_melnikov2023.md"
@@ -463,6 +553,13 @@ def collect(root, output, selected, context, checkout_sha):
                     "path": fixture_path,
                     "sha256": digest(root / fixture_path),
                 }
+            elif filename in REFERENCE_CORRELATIONS_BY_OUTPUT:
+                correlation = REFERENCE_CORRELATIONS_BY_OUTPUT[filename]
+                entry["fixture"] = {
+                    "path": correlation,
+                    "basis": "production reference correlation",
+                    "sha256": digest(root / correlation),
+                }
             else:
                 entry["fixture"] = {"path": source, "basis": "inline reference values"}
             report = root / "target" / filename
@@ -515,7 +612,7 @@ def collect(root, output, selected, context, checkout_sha):
 
 
 def main():
-    """Collect only fixed #4234 outputs from the current checked-out repository."""
+    """Collect only fixed campaign outputs from the current checked-out repository."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--selected-tests", type=Path, required=True)
     parser.add_argument("--shard", required=True)

@@ -10,6 +10,7 @@ REFERENCE_INDEX = ROOT / "docs/REFERENCE_MANUAL_INDEX.md"
 ELECTROLYTE_GUIDE = ROOT / "docs/thermo/ElectrolyteCPAModel.md"
 PITZER_GUIDE = ROOT / "docs/thermo/pitzer_parameter_provenance.md"
 SOURCE = ROOT / "src/main/java/neqsim/thermo/system/ReactiveMegFlash.java"
+ACCEPTANCE_SOURCE = ROOT / "src/main/java/neqsim/thermo/system/ReactiveFlashAcceptance.java"
 REGRESSION = ROOT / "src/test/java/neqsim/thermo/system/ReactiveMegFlashTest.java"
 
 
@@ -55,17 +56,24 @@ def test_documented_acceptance_checks_match_source_and_regressions() -> None:
     """Keep the published closure limits tied to source and focused tests."""
     guide = GUIDE.read_text(encoding="utf-8")
     source = SOURCE.read_text(encoding="utf-8")
+    acceptance = ACCEPTANCE_SOURCE.read_text(encoding="utf-8")
     regression = REGRESSION.read_text(encoding="utf-8")
 
+    assert (
+        'ReactiveFlashAcceptance.validate(feed, candidate, "Reactive electrolyte-CPA MEG flash")'
+        in source
+    )
+    assert "validate(feed, candidate, label, 0.0, false)" in acceptance
     for source_token in (
-        "checkPhaseAmounts(candidate)",
-        'requireBalance("mass (kg)"',
+        "checkPhaseAmounts(candidate, label)",
+        'requireBalance(label, "mass (kg)"',
         "new FormulaMatrix(feed)",
+        "1.0e-8 * Math.abs(expected) + 1.0e-12 * scale",
         "getNormalizedReactivePhaseChargeResidual() <= 1.0e-8",
         "getMaximumAbsoluteReactionLogResidual() <= 2.0e-6",
         "Math.abs(residual) <= 1.0e-5",
     ):
-        assert source_token in source
+        assert source_token in acceptance
 
     for claim in (
         "Total mass, elemental inventories, and non-reacting spectator species close",
@@ -83,14 +91,34 @@ def test_failed_candidate_is_not_published_as_an_outlet() -> None:
     """Require the preserved-input and downstream-withholding boundary."""
     guide = GUIDE.read_text(encoding="utf-8")
     source = SOURCE.read_text(encoding="utf-8")
+    acceptance = ACCEPTANCE_SOURCE.read_text(encoding="utf-8")
     regression = REGRESSION.read_text(encoding="utf-8")
 
     clone_position = source.index(
         "SystemElectrolyteCPAstatoil candidate = feed.clone()"
     )
+    solve_position = source.index("solver.accept(candidate)")
     validate_position = source.index("validate(feed, candidate)")
-    transfer_position = source.index("feed.phaseArray = candidate.phaseArray")
-    assert clone_position < validate_position < transfer_position
+    commit_position = source.index("ReactiveFlashAcceptance.commit(feed, candidate)")
+    assert clone_position < solve_position < validate_position < commit_position
+    assert "feed.phaseArray =" not in source
+
+    commit_body = acceptance.split(
+        "static void commit(SystemThermo feed, SystemThermo candidate)", 1
+    )[1].split("\n  }", 1)[0]
+    for transfer in (
+        "feed.phaseArray = candidate.phaseArray",
+        "feed.phaseIndex = candidate.phaseIndex",
+        "feed.phaseType = candidate.phaseType",
+        "feed.beta = candidate.beta",
+        "feed.numberOfPhases = candidate.numberOfPhases",
+        "feed.maxNumberOfPhases = candidate.maxNumberOfPhases",
+        "feed.setTotalNumberOfMolesRaw(candidate.getTotalNumberOfMoles())",
+        "feed.isInitialized = candidate.isInitialized",
+        "feed.chemicalReactionOperations = candidate.chemicalReactionOperations",
+        "feed.chemicalReactionOperations.setSystem(feed)",
+    ):
+        assert transfer in commit_body
     assert "cpaPreservesFeedOnFailedFlash" in regression
     assert "assertSame(original, fluid.getPhase(0))" in regression
     assert "assertSame(chemistry, fluid.getChemicalReactionOperations())" in regression

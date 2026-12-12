@@ -70,10 +70,11 @@ class KClCO2MackenzieWaterNormalizedAssessmentTest {
       checkResult(model);
       modelPairs.put(source.pairedTemperatureK, new ModelPair(source, modelBunsen));
       report.add(String.format(Locale.ROOT,
-          "PURE_WATER,%s,%.2f,%.2f,,%.12g,,,,%.12g,,,,,,%.12g,%.12g,,%.12g,,%.12g,,%.12g,,%s,,%s", source.referenceId,
+          "PURE_WATER,%s,%.2f,%.2f,,%.12g,,,%.12g,,,,,,,%.12g,%.12g,,%.12g,,%.12g,,%.12g,,%s,,%s", source.referenceId,
           source.pairedTemperatureK, source.sourceTemperatureK, source.bunsenCoefficient, modelBunsen, logResidual,
           model.waterActivity, model.co2FugacityBara, model.componentBalanceResidualMol,
           model.molecularLogFugacityResidual, model.phaseTypes, source.referenceId));
+      checkPureWaterReportRow(report.get(0), report.get(report.size() - 1), source, modelBunsen, logResidual);
     }
 
     double baselineSquared = 0.0;
@@ -134,6 +135,37 @@ class KClCO2MackenzieWaterNormalizedAssessmentTest {
     assertEquals(17, report.size());
     Files.createDirectories(Paths.get("target"));
     Files.write(Paths.get(OUTPUT), report, StandardCharsets.UTF_8);
+  }
+
+  /**
+   * Checks that serialized pure-water values retain their named observable columns.
+   *
+   * @param header CSV column names
+   * @param row serialized pure-water row
+   * @param source independent pure-water reference
+   * @param modelBunsen calculated pure-water Bunsen coefficient
+   * @param logResidual calculated pure-water log residual
+   */
+  private static void checkPureWaterReportRow(String header, String row, WaterReference source, double modelBunsen,
+      double logResidual) {
+    String[] columns = header.split(",", -1);
+    String[] fields = row.split(",", -1);
+    assertEquals(columns.length, fields.length);
+    Map<String, String> values = new LinkedHashMap<String, String>();
+    for (int column = 0; column < columns.length; column++) {
+      values.put(columns[column], fields[column]);
+    }
+    assertEquals("PURE_WATER", values.get("row_type"));
+    assertEquals(source.referenceId, values.get("water_reference_id"));
+    assertEquals(source.bunsenCoefficient, Double.parseDouble(values.get("source_water_bunsen")),
+        Math.abs(source.bunsenCoefficient) * 1.0e-11);
+    assertEquals(modelBunsen, Double.parseDouble(values.get("model_water_bunsen")), Math.abs(modelBunsen) * 1.0e-11);
+    assertEquals(logResidual, Double.parseDouble(values.get("model_water_log_residual")), 1.0e-11);
+    assertEquals("", values.get("source_salt_bunsen"));
+    assertEquals("", values.get("model_salt_bunsen"));
+    assertEquals("", values.get("source_salt_effect_ratio"));
+    assertEquals("", values.get("model_salt_effect_ratio"));
+    assertEquals("", values.get("model_log_salt_effect_residual"));
   }
 
   private static void checkResult(KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Result result) {

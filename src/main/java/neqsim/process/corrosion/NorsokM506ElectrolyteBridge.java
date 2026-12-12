@@ -368,11 +368,11 @@ public class NorsokM506ElectrolyteBridge implements Serializable {
   }
 
   /**
-   * Computes the FeCO3 (siderite) supersaturation ratio SR = IAP / Ksp from the aqueous Fe2+ and CO3-- molalities.
+   * Computes the FeCO3 (siderite) supersaturation ratio SR = IAP / Ksp from aqueous Fe2+ and CO3-- molarities.
    *
    * <p>
-   * The temperature-dependent siderite solubility product uses the Sun, Nesic and Woollam (2009) correlation on the
-   * molal scale, with Davies-style ionic-strength terms:
+   * The temperature-dependent siderite solubility product uses the Sun, Nesic and Woollam (2009) correlation, DOI:
+   * 10.1016/j.corsci.2009.03.009, Eq. (15). The source defines Ksp in mol^2/L^2 and ionic strength in mol/L:
    * </p>
    *
    * <pre>
@@ -382,9 +382,9 @@ public class NorsokM506ElectrolyteBridge implements Serializable {
    * </pre>
    *
    * <p>
-   * where T is in Kelvin and I is the ionic strength in mol/kg. The ion activity product is taken as the product of the
-   * Fe2+ and CO3-- molalities. Returns -1 when the aqueous phase or either ion is absent, so the caller leaves the
-   * FeCO3 film feedback disabled.
+   * where T is in Kelvin and I is the ionic strength in mol/L. The concentration product uses Fe2+ and CO3-- in mol/L;
+   * neither water-basis molality nor moles per kilogram of solution matches this empirical correlation. Returns -1 when
+   * the aqueous phase or either ion is absent, so the caller leaves the FeCO3 film feedback disabled.
    * </p>
    *
    * @param system the flashed fluid
@@ -398,20 +398,20 @@ public class NorsokM506ElectrolyteBridge implements Serializable {
     if (!aq.hasComponent("Fe++") || !aq.hasComponent("CO3--")) {
       return -1.0;
     }
-    double mFe = aq.getComponent("Fe++").getMolality(aq);
-    double mCO3 = aq.getComponent("CO3--").getMolality(aq);
-    if (mFe <= 0.0 || mCO3 <= 0.0) {
+    double cFe = aq.getComponent("Fe++").getMolarity(aq);
+    double cCO3 = aq.getComponent("CO3--").getMolarity(aq);
+    if (cFe <= 0.0 || cCO3 <= 0.0) {
       return -1.0;
     }
 
-    // Ionic strength I = 0.5 * sum(m_i * z_i^2) over aqueous ionic components.
+    // Source Eq. (3): I = 0.5 * sum(c_i * z_i^2), with every concentration in mol/L.
     double ionicStrength = 0.0;
     for (int i = 0; i < aq.getNumberOfComponents(); i++) {
       double z = aq.getComponent(i).getIonicCharge();
       if (z != 0.0) {
-        double m = aq.getComponent(i).getMolality(aq);
-        if (m > 0.0) {
-          ionicStrength += 0.5 * m * z * z;
+        double concentration = aq.getComponent(i).getMolarity(aq);
+        if (concentration > 0.0) {
+          ionicStrength += 0.5 * concentration * z * z;
         }
       }
     }
@@ -423,7 +423,7 @@ public class NorsokM506ElectrolyteBridge implements Serializable {
     if (ksp <= 0.0) {
       return -1.0;
     }
-    return (mFe * mCO3) / ksp;
+    return (cFe * cCO3) / ksp;
   }
 
   /**
