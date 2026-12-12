@@ -776,7 +776,7 @@ Base class for stream-based measurement devices.
 ## Physical-step sample and hold
 
 `PressureTransmitter`, `DifferentialPressureTransmitter`, `TemperatureTransmitter`, `CompositionAnalyzer`,
-`GasDetector`, `VolumeFlowTransmitter` and the total-vessel-level `LevelTransmitter` support an additive
+`FlowRatioMeter`, `GasDetector`, `VolumeFlowTransmitter` and the total-vessel-level `LevelTransmitter` support an additive
 physical-step sampling mode
 that is disabled by default. When explicitly enabled and registered with a `ProcessSystem`, each advances its fault,
 noise, first-order filter and discrete-delay state once per physical-step UUID using the actual timestep. Controllers,
@@ -839,6 +839,14 @@ proof-test, voting, independence or SIL claim remain outside the numerical contr
 sampling likewise does not model release dispersion, local cloud transport, placement/coverage,
 cross-sensitivity, poisoning, environmental dependence, calibration, voting, reliability or ESD
 action; the fire-detector delay remains outside this physical-scan contract.
+
+`FlowRatioMeter` holds the numerator-to-denominator ratio on its declared `MASS`, `MOLE` or `VOLUME` basis. The held
+value is explicitly dimensionless; `getTransientSample(String)` accepts the empty unit, `1` and `dimensionless` only.
+The denominator must be finite and positive and both flows must be finite. An invalid binding therefore rejects the scan
+before replacing the last accepted held sample. The ratio then traverses the inherited fault, noise, exact first-order
+filter and discrete-delay chain once per unique physical-step UUID. The model does not add meter-run inventory,
+density compensation, vendor uncertainty or numerator/denominator transport alignment; those remain study inputs or
+separate equipment models.
 
 The scan occurs after scheduled events and INPUT field values and before equipment/controller execution. A controller
 therefore consumes the start-of-step held value while process inventories advance during that step. Use declared

@@ -9,6 +9,7 @@ import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.EosGeFlashModel;
 import neqsim.thermo.system.HybridEosGeFlashModel;
 import neqsim.thermo.system.ReactiveMegFlash;
+import neqsim.thermo.system.ReactiveElectrolyteCPAMMFlash;
 import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -695,6 +696,10 @@ public class TPflash extends Flash {
    */
   @Override
   public void run() {
+    if (ReactiveElectrolyteCPAMMFlash.appliesTo(system)) {
+      ReactiveElectrolyteCPAMMFlash.solve(system, candidate -> new TPflash(candidate, solidCheck).run());
+      return;
+    }
     if (ReactiveMegFlash.appliesTo(system)) {
       ReactiveMegFlash.solve(system, candidate -> new TPflash(candidate, solidCheck).run());
       return;

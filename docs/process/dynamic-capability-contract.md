@@ -827,10 +827,10 @@ fail-closed in-memory orchestration and deterministic replay only; it does not q
 side-effect compensation, safety action, virtual commissioning, OTS behavior or adaptive timestep rejection.
 
 
-## Opt-in physical pressure-, temperature- and flow-transmitter scans
+## Opt-in physical transmitter and flow-ratio scans
 
-A registered concrete `PressureTransmitter`, `TemperatureTransmitter` or `VolumeFlowTransmitter` can opt into one
-sample-and-hold update per physical transient step. The devices are disabled by default for compatibility. When enabled,
+A registered concrete `PressureTransmitter`, `TemperatureTransmitter`, `VolumeFlowTransmitter` or `FlowRatioMeter` can
+opt into one sample-and-hold update per physical transient step. The devices are disabled by default for compatibility. When enabled,
 `ProcessSystem` samples them after due events and INPUT field values have been applied and before equipment and controller
 execution. An equipment-owned or standalone controller, the measurement-history row and alarm evaluation then consume
 the same held value for that physical-step UUID.
@@ -841,6 +841,12 @@ first-order coefficient is `1 - exp(-dt/tau)` using the actual finite positive p
 Repeated sampling with the same physical-step UUID is idempotent. Rejected transactional/adaptive trials restore the
 held value, engineering unit, UUID, delay/filter/fault state and random-generator continuation before replay.
 
+For flow-ratio sampling, the selected `MASS`, `MOLE` or `VOLUME` basis is evaluated from both bound streams at the scan
+boundary. The accepted value is dimensionless and can be requested only as the empty unit, `1` or `dimensionless`.
+Both basis flows must be finite and the denominator must be positive; rejection occurs before the previous held value or
+its physical-step provenance is replaced. Disabled direct reads retain the historical NaN result for an invalid
+denominator and the one-second-per-read signal-modifier convention.
+
 For flow sampling, the configured unit is held together with frozen sample-instant equivalents in `kg/hr`, `m^3/hr`,
 `Nm^3/day` and `Sm^3/day`; actual- and standard-volume readings retain the configured phase number. A modified nonzero
 signal cannot be converted from a zero raw-flow basis and therefore fails explicitly. The public synthetic inlet chain
@@ -850,9 +856,9 @@ with 1440.835 kg/hr peak, 123 s settling, 10836.375 kg/hr-s IAE and 22.298 perce
 mass, component and relative enthalpy-rate residuals are respectively 2.274e-13 kg/hr, 3.553e-15 mol/s and 1.054e-14.
 Changing the scan from 1.0 s to 0.5 s changes the 60 s flow by 0.653 kg/hr and opening by 0.023 percentage points.
 
-Legacy direct `getMeasuredValue(...)` calls retain their prior behavior: pressure and temperature use the historical
-one-second-per-read modifier path, while flow remains an unmodified raw reading. Other instrument families remain on
-their existing paths until separately audited. The device must be registered in the process measurement list to
+Legacy direct `getMeasuredValue(...)` calls retain their prior behavior: pressure, temperature and flow ratio use the
+historical one-second-per-read modifier path, while flow remains an unmodified raw reading. Other instrument families
+remain on their existing paths until separately audited. The device must be registered in the process measurement list to
 participate in the shared scan. Sample delay is a discrete scan delay, not a continuous transport delay. The synthetic
 stuck-FT case demonstrates that a frozen sensor can hide more than 300 kg/hr of actual error; it is a failed-control
 limitation, not safeguarding credit. Noise, fault, process and tuning parameters remain study inputs. This contract does

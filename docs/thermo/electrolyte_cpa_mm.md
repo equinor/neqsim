@@ -17,7 +17,7 @@ All numbers on this page were calculated with NeqSim on 2026-11-29 unless a sour
 | Water, gas, oil or MEG without ions | `SystemSrkCPAstatoil` | CPA-MM gives the same result and is slower |
 | Chloride brine of Na+, K+, Ca2+, Mg2+ with gas, oil or MEG | `SystemElectrolyteCPAMM` | parameters checked against data, fastest electrolyte equation of state |
 | Brine with sulfate, bromide, bicarbonate or other ions | `SystemElectrolyteCPAstatoil` | CPA-MM has unchecked parameters for these ions |
-| Reactive CO2 or H2S chemistry, scale | `SystemElectrolyteCPAstatoil` or `SystemPitzer` | CPA-MM has not been tested with `chemicalReactionInit()` |
+| Reactive CO2 or H2S chemistry, scale | `SystemElectrolyteCPAstatoil` or `SystemPitzer`, subject to their own qualification gates | CPA-MM reactive parameters and observables are unqualified; inspect `getReactiveEquilibriumQualification()` |
 | Water activity of a single-phase brine to 6 mol/kg | `SystemPitzer` | fitted directly to activity data |
 
 ## Use
@@ -120,6 +120,81 @@ The Huron-Vidal form follows Olsen et al. (2023) except in three places:
 - The permittivity is that of the solvent at the temperature. The publication's other parameter
   sets use a permittivity that falls with salt concentration, with a matching Born term.
 - Ion pairing is not modelled.
+
+### Reactive qualification diagnostic
+
+`chemicalReactionInit()` retains the existing experimental reaction path and emits a qualification
+warning once for a fluid. It does not fit parameters or certify a converged reactive result.
+Call `getReactiveEquilibriumQualification()` before or after initialization to obtain an immutable
+snapshot with the selected ion-solvent form, reaction data and concentration convention, and
+the present ions outside the checked chloride family:
+
+```java
+ElectrolyteCPAMMReactiveQualification qualification = fluid.getReactiveEquilibriumQualification();
+boolean reactiveAccuracyQualified = qualification.isQualifiedForReactiveEquilibrium(); // false
+List<String> uncheckedIons = qualification.getUnqualifiedIonSpecies();
+```
+
+An automatic NaCl fluid initially uses `HURON_VIDAL`. Carbonate or sulfide initialization adds
+ions such as H3O+, OH-, HCO3-, CO3-- and HS-, which have no Huron-Vidal parameter set. The entire
+fluid then uses `SHORT_RANGE`; those reactive-ion parameters remain unqualified. Pinning
+`HURON_VIDAL` retains the existing unsupported-ion exception. A zero-amount ion still participates
+in model selection, so the report inspects component identities rather than only ionic strength.
+
+The default class uses the `STANDARD` reaction table and `MOLE_FRACTION` concentration convention;
+the diagnostic reports the actual selections of the inspected system, including subclass overrides.
+The molality-based carbonate option of `SystemElectrolyteCPAstatoil` and the Pitzer reaction
+standard state are separate model choices and are not substituted into CPA-MM.
+`qualification.requireQualifiedForReactiveEquilibrium()` is an explicit publication gate and
+currently rejects every reactive CPA-MM state. Numerical closure does not validate molecular
+CO2/H2S solubility, total dissolved carbon/sulfur, or pH. No reactive temperature, pressure or
+salinity accuracy envelope is established by this diagnostic.
+
+### Conservative acceptance of reactive flashes
+
+An initialized reactive CPA-MM `TPflash()` now solves on an isolated clone. It commits the result
+only after checking finite positive molecular fugacities, phase fractions and amounts, spectator
+inventories, total mass, element and charge balances, aqueous reaction closure and interphase
+molecular fugacity equality. An unacceptable endpoint throws `IllegalStateException` and leaves
+the caller's phase objects, inventories and chemical solver unchanged. The same boundary applies
+to an initialized CPA-MM `reactiveTPflash()` using the modified RAND solver.
+
+The explicit `reactiveTPflash()` entry requires the complete reaction basis first:
+
+```java
+fluid.chemicalReactionInit();
+fluid.createDatabase(true);
+fluid.setMixingRule(10);
+fluid.setMultiPhaseCheck(true);
+new ThermodynamicOperations(fluid).reactiveTPflash();
+```
+
+Passing an uninitialized CPA-MM fluid to the explicit reactive operation fails before changing the
+fluid, including when `setUseChemicalReactionInit(true)` is requested. Initialize the reaction
+basis with the sequence above before selecting that operation. Ordinary nonreactive `TPflash()`
+keeps its existing numerical path.
+
+The numerical gate is needed even when the reaction residual is small. For a synthetic feed of
+5 mol methane, 0.5 mol CO2, 55.508 mol water and 1 mol each Na+ and Cl- at 298.15 K and 10 bara,
+the previous reactive path returned about 5.16372 mol methane and 0.912780 mol Na+ across its
+phases. Its maximum reaction log residual was about `8.7e-12`, while the CO2 interphase log-fugacity
+residual was about `0.1279`. These are material and phase-equilibrium failures, independently of
+the separate experimental parameter question. Matched nonreactive calculations conserved the
+input inventories. The regressions cover CO2 and H2S, repeated attempts, low flows and clones.
+
+Reaction initialization adds missing species with small positive numerical seeds. The CPA-MM
+transaction records only the net charge introduced by those added species and scales that
+allowance with total flow; it clears the allowance after accepting an electroneutral endpoint.
+This permits removal of the artificial seed charge in salt-free and dilute fluids without
+relaxing the charge check for a physically unbalanced electrolyte feed. The `1e-8` relative charge
+criterion uses the larger of the input and equilibrium ionic inventories, accounting for
+cancellation of newly formed positive and negative ions. The existing MEG transaction retains
+its original charge tolerance and scaling.
+
+The gate preserves the model's own reaction constants, concentration convention and fugacity
+equations. A state that passes it still has no qualified reactive CO2/H2S solubility or pH accuracy
+envelope. Rejected multiphase states need a conservative coupled solver and independent reactive
+parameter validation before they can be published as predictions.
 
 ## Parameters
 
@@ -310,8 +385,10 @@ vapour pressure error.
   above are predictions, checked against other models only. With 40 wt% MEG and 5 wt% NaCl the
   three models span 2 K. Salt solubility in MEG-water is not modelled.
 - Salt precipitation and ion pairing are not modelled.
-- Not tested: `chemicalReactionInit()` (CO2 and H2S speciation), solid and scale equilibria,
-  transport properties of brine, and caloric properties against data.
+- Reactive CO2 and H2S speciation remains experimentally unqualified. Use
+  `getReactiveEquilibriumQualification()` to retain the model-selection and species diagnostic.
+  Solid and scale equilibria, transport properties of brine, and caloric properties against
+  data are not qualified.
 - Density of KCl, CaCl2 and MgCl2 brines is not validated.
 
 ## Numerical behaviour
@@ -349,3 +426,63 @@ vapour pressure error.
 - Jibril, Burgass, Chapoy and Ahmadi (2025). CO2 and CO2-Rich Stream Hydrate Formation in
   Equilibrium with Brines in the Context of CO2 Injection. J. Chem. Eng. Data 70, 2869-2878.
 - Batzle, M. and Wang, Z. (1992). Seismic properties of pore fluids. Geophysics 57, 1396-1408.
+
+## Opt-in coupled acid-gas calculation
+
+The experimental solver alternates a fixed-species gas/aqueous TP split and an
+aqueous reaction solve. After each reaction step it recomputes the total moles
+of each species from both phases, updates the overall fractions and preserves
+the phase inventories. A clone isolates all trial steps. The final state must
+pass the existing mass, element, spectator, ion and chemistry checks before
+commit. The iteration also requires neutral log-fugacity residuals at most
+1e-8 within 20 passes. Ordinary TPflash retains its existing behavior.
+
+```java
+SystemElectrolyteCPAMM fluid = new SystemElectrolyteCPAMM(298.15, 10.0);
+fluid.addComponent("methane", 5.0);
+fluid.addComponent("CO2", 0.05);
+fluid.addComponent("water", 55.508);
+fluid.addComponent("Na+", 1.0);
+fluid.addComponent("Cl-", 1.0);
+fluid.chemicalReactionInit();
+fluid.createDatabase(true);
+fluid.setMixingRule(10);
+fluid.setMultiPhaseCheck(true);
+ReactiveElectrolyteCPAMMFlash.solveCoupled(fluid);
+```
+
+For the same initialized Java fluid accessed via JPype use
+`JClass("neqsim.thermo.system.ReactiveElectrolyteCPAMMFlash").solveCoupled(fluid)`.
+Separate runs with 0.05 mol CO2 or H2S passed the numerical checks including
+a repeated solve and a change to 318.15 K and 50 bara. The 0.5 mol CO2 case
+still fails mass closure by approximately 2.89e-8 kg and rolls back. Treat a
+failure as an unresolved state. No pH or speciation accuracy is established.
+
+### Explicit stoichiometric mass basis
+
+For a new feed with 0.5 mol CO2, replace the call to
+`fluid.chemicalReactionInit()` in the preceding example with
+
+```java
+fluid = ReactiveElectrolyteCPAMMFlash.prepareStoichiometricFeed(fluid);
+```
+
+This initializes chemistry on a copy before database and mixing-rule setup.
+Do not initialize reactions twice. The global database and supplied feed
+remain unchanged. The default reaction CO2 + 2 H2O ⇌ H3O+ + HCO3− has
+80.040 g/mol on the left and 80.020 g/mol on the right using the tabulated
+component masses. A converged reaction can therefore violate mass closure
+while preserving elemental inventories.
+
+The explicit basis assigns 1.008 g/mol to the transferred hydrogen from
+half the database H2 molar mass. It derives H3O+ and OH− from water by
+adding and subtracting that mass. It derives HCO3− and CO3²− from CO2
+plus water by subtracting one and two hydrogen masses. For the separate
+H2S case it derives HS− and S²− from H2S the same way. The electron mass
+cancels for charge-balanced reactions. This choice affects derived mass
+properties of the newly generated species and is confined to the copy.
+
+At 298.15 K and 10 bara, the prepared 0.5 mol CO2 control closed within
+3 × 10⁻¹² kg in both component orders. The prepared 0.05 mol H2S control
+closed within 2 × 10⁻¹¹ kg. These are inventory tests. Use the default
+basis when comparing to historical model results.

@@ -45,6 +45,8 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         )
         for provenance in set(evidence.PROVENANCE_BY_PRODUCER.values()):
             self.write(provenance, "Frozen source roles and qualification boundary.\n")
+        for correlation in set(evidence.REFERENCE_CORRELATIONS_BY_OUTPUT.values()):
+            self.write(correlation, "// Frozen primary-source reference correlation.\n")
 
     def write(self, path, text):
         path = self.root / path
@@ -133,7 +135,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         manifest, errors = self.collect(selected)
         self.assertEqual(errors, [])
         self.assertTrue(manifest["selected_evidence_complete"])
-        self.assertEqual(manifest["selected_assessment_count"], 40)
+        self.assertEqual(manifest["selected_assessment_count"], 52)
         self.assertEqual(
             [item["data_rows"] for item in manifest["assessments"]],
             [
@@ -177,16 +179,228 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
                 10,
                 8,
                 105,
+                9,
+                1,
+                7,
+                2,
+                7,
+                1,
+                16,
+                4,
+                4,
+                1,
+                7,
+                1,
             ],
         )
         self.assertEqual(
-            sum(item["data_rows"] for item in manifest["assessments"]), 1643
+            sum(item["data_rows"] for item in manifest["assessments"]), 1703
         )
         assessments = {item["producer"]: item for item in manifest["assessments"]}
         archer = assessments[
             evidence.PACKAGE + "KClWaterActivityReferenceAssessmentTest"
         ]
         self.assertEqual(archer["fixture"]["basis"], "inline reference values")
+
+    def test_neutral_gas_outputs_preserve_every_source_and_summary(self):
+        producer = evidence.NEUTRAL_GAS_PRODUCER
+        expected = {
+            "neutral-gas-h2-elegancy2019.csv": (9, "h2_nacl_solubility_elegancy2019.csv"),
+            "neutral-gas-h2-elegancy2019-summary.csv": (
+                1,
+                "h2_nacl_solubility_elegancy2019.csv",
+            ),
+            "neutral-gas-nacl-morrison-billett1952.csv": (
+                7,
+                "h2_ch4_nacl_salt_effect_morrison_billett1952.csv",
+            ),
+            "neutral-gas-nacl-morrison-billett1952-summary.csv": (
+                2,
+                "h2_ch4_nacl_salt_effect_morrison_billett1952.csv",
+            ),
+            "neutral-gas-ch4-eucken-hertzberg1950.csv": (
+                7,
+                "ch4_nacl_ostwald_eucken_hertzberg1950.csv",
+            ),
+            "neutral-gas-ch4-eucken-hertzberg1950-summary.csv": (
+                1,
+                "ch4_nacl_ostwald_eucken_hertzberg1950.csv",
+            ),
+            "neutral-gas-pure-water-iapws-henry.csv": (16, None),
+            "neutral-gas-pure-water-iapws-henry-summary.csv": (4, None),
+        }
+        self.report(producer=producer, tests=5)
+        originals = {}
+        for filename, (count, _) in expected.items():
+            originals[filename] = self.csv(filename=filename, rows=count).read_bytes()
+        manifest, errors = self.collect({evidence.PACKAGE + producer})
+        self.assertEqual(errors, [])
+        self.assertTrue(manifest["selected_evidence_complete"])
+        self.assertEqual(manifest["qualification"], "not_assessed")
+        selected = {
+            item["output"]: item
+            for item in manifest["assessments"]
+            if item["selected"]
+        }
+        self.assertEqual(set(selected), set(expected))
+        provenance = evidence.PROVENANCE_BY_PRODUCER[producer]
+        for filename, item in selected.items():
+            with self.subTest(filename=filename):
+                count, fixture = expected[filename]
+                self.assertEqual(item["data_rows"], count)
+                self.assertEqual(
+                    item["sha256"], hashlib.sha256(originals[filename]).hexdigest()
+                )
+                self.assertEqual(
+                    (self.output / filename).read_bytes(), originals[filename]
+                )
+                self.assertEqual(
+                    item["provenance"],
+                    {
+                        "path": provenance,
+                        "sha256": evidence.digest(self.root / provenance),
+                    },
+                )
+                if fixture:
+                    self.assertEqual(item["fixture"], self.fixture_digest(fixture))
+                else:
+                    correlation = evidence.REFERENCE_CORRELATIONS_BY_OUTPUT[filename]
+                    self.assertEqual(
+                        item["fixture"],
+                        {
+                            "path": correlation,
+                            "basis": "production reference correlation",
+                            "sha256": evidence.digest(self.root / correlation),
+                        },
+                    )
+
+    def test_henry_outputs_require_the_actual_reference_correlation_source(self):
+        producer = evidence.NEUTRAL_GAS_PRODUCER
+        self.report(producer=producer, tests=5)
+        for owner, filename, rows, _ in evidence.ASSESSMENTS:
+            if owner == producer:
+                self.csv(filename=filename, rows=rows)
+        correlation = next(iter(evidence.REFERENCE_CORRELATIONS_BY_OUTPUT.values()))
+        (self.root / correlation).unlink()
+        manifest, errors = self.collect({evidence.PACKAGE + producer})
+        self.assertEqual(len(errors), 2)
+        self.assertTrue(all("Not a regular evidence file" in error for error in errors))
+        self.assertFalse(manifest["selected_evidence_complete"])
+        affected = {
+            item["output"]
+            for item in manifest["assessments"]
+            if "packaging_error" in item
+        }
+        self.assertEqual(affected, set(evidence.REFERENCE_CORRELATIONS_BY_OUTPUT))
+
+    def test_neutral_gas_failed_producer_retains_completed_outputs_only(self):
+        producer = evidence.NEUTRAL_GAS_PRODUCER
+        self.report(producer=producer, tests=5, failures=1)
+        filename = "neutral-gas-h2-elegancy2019.csv"
+        original = self.csv(filename=filename, rows=9).read_bytes()
+        manifest, errors = self.collect({evidence.PACKAGE + producer})
+        self.assertEqual(errors, [])
+        self.assertFalse(manifest["selected_evidence_complete"])
+        selected = [item for item in manifest["assessments"] if item["selected"]]
+        self.assertEqual(len(selected), 8)
+        self.assertEqual(sum(item["output_present"] for item in selected), 1)
+        self.assertTrue(
+            all(item["producer_result"]["status"] == "failed" for item in selected)
+        )
+        self.assertEqual((self.output / filename).read_bytes(), original)
+
+    def test_neutral_gas_passed_producer_requires_every_summary(self):
+        producer = evidence.NEUTRAL_GAS_PRODUCER
+        self.report(producer=producer, tests=5)
+        missing = "neutral-gas-nacl-morrison-billett1952-summary.csv"
+        for owner, filename, rows, _ in evidence.ASSESSMENTS:
+            if owner == producer and filename != missing:
+                self.csv(filename=filename, rows=rows)
+        manifest, errors = self.collect({evidence.PACKAGE + producer})
+        self.assertEqual(len(errors), 1)
+        self.assertIn("did not produce", errors[0])
+        self.assertFalse(manifest["selected_evidence_complete"])
+        absent = next(
+            item for item in manifest["assessments"] if item["output"] == missing
+        )
+        self.assertFalse(absent["output_present"])
+
+    def test_methane_candidate_preserves_source_roles_and_experimental_status(self):
+        producer = evidence.METHANE_CANDIDATE_PRODUCER
+        expected = {
+            "methane-nacl-candidate-morrison-billett1952.csv": (
+                4,
+                "h2_ch4_nacl_salt_effect_morrison_billett1952.csv",
+                "FIT_CONTROL",
+            ),
+            "methane-nacl-candidate-morrison-billett1952-summary.csv": (
+                1,
+                "h2_ch4_nacl_salt_effect_morrison_billett1952.csv",
+                "FIT_CONTROL",
+            ),
+            "methane-nacl-candidate-eucken-hertzberg1950.csv": (
+                7,
+                "ch4_nacl_ostwald_eucken_hertzberg1950.csv",
+                "EVALUATION_NOT_USED_FOR_FIT",
+            ),
+            "methane-nacl-candidate-eucken-hertzberg1950-summary.csv": (
+                1,
+                "ch4_nacl_ostwald_eucken_hertzberg1950.csv",
+                "EVALUATION_NOT_USED_FOR_FIT",
+            ),
+        }
+        self.report(producer=producer, tests=3)
+        originals = {}
+        for filename, (count, _, role) in expected.items():
+            if filename.endswith("-summary.csv"):
+                data = "point_count,qualification_status\r\n1,EXPERIMENTAL_CANDIDATE\r\n"
+            else:
+                source_role = "qualification_reference" if role == "FIT_CONTROL" else ""
+                data = "source_role,candidate_role,qualification_status\r\n"
+                data += f"{source_role},{role},EXPERIMENTAL_CANDIDATE\r\n" * count
+            originals[filename] = self.write("target/" + filename, data).read_bytes()
+        manifest, errors = self.collect({evidence.PACKAGE + producer})
+        self.assertEqual(errors, [])
+        self.assertTrue(manifest["selected_evidence_complete"])
+        self.assertEqual(manifest["qualification"], "not_assessed")
+        selected = {
+            item["output"]: item
+            for item in manifest["assessments"]
+            if item["selected"]
+        }
+        self.assertEqual(set(selected), set(expected))
+        provenance = evidence.PROVENANCE_BY_PRODUCER[producer]
+        for filename, item in selected.items():
+            with self.subTest(filename=filename):
+                count, fixture, _ = expected[filename]
+                self.assertEqual(item["data_rows"], count)
+                self.assertEqual(item["fixture"], self.fixture_digest(fixture))
+                self.assertEqual(
+                    item["sha256"], hashlib.sha256(originals[filename]).hexdigest()
+                )
+                self.assertEqual(
+                    (self.output / filename).read_bytes(), originals[filename]
+                )
+                self.assertEqual(
+                    item["provenance"],
+                    {
+                        "path": provenance,
+                        "sha256": evidence.digest(self.root / provenance),
+                    },
+                )
+
+    def test_methane_candidate_requires_the_untouched_source_summary(self):
+        producer = evidence.METHANE_CANDIDATE_PRODUCER
+        self.report(producer=producer, tests=3)
+        missing = "methane-nacl-candidate-eucken-hertzberg1950-summary.csv"
+        for owner, filename, rows, _ in evidence.ASSESSMENTS:
+            if owner == producer and filename != missing:
+                self.csv(filename=filename, rows=rows)
+        manifest, errors = self.collect({evidence.PACKAGE + producer})
+        self.assertEqual(len(errors), 1)
+        self.assertIn("did not produce", errors[0])
+        self.assertFalse(manifest["selected_evidence_complete"])
+        self.assertEqual(manifest["qualification"], "not_assessed")
 
     def test_pure_water_q1_holdout_retains_source_and_provenance(self):
         item, _ = self.collect_assessment(

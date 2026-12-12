@@ -575,12 +575,86 @@ public interface ComponentInterface extends ThermodynamicConstantsInterface, Clo
   public boolean calcActivity();
 
   /**
-   * getMolality.
+   * Returns the legacy, model-dependent concentration used by the component implementation.
    *
-   * @param phase a {@link neqsim.thermo.phase.PhaseInterface} object
-   * @return a double
+   * <p>
+   * The base {@link Component} implementation returns moles per kilogram of solution, using its molarity and the phase
+   * density. Activity-coefficient models may override this method with their own solvent-mass standard state. This
+   * behavior is retained for compatibility, including internal reaction and activity calculations. For an explicit
+   * reporting basis, use {@link #getMolalityPerKgWater(PhaseInterface)} or
+   * {@link #getMolesPerKgSolution(PhaseInterface)} instead.
+   * </p>
+   *
+   * @param phase phase containing this component
+   * @return concentration in mol/kg on the implementation's legacy mass basis
    */
   public double getMolality(PhaseInterface phase);
+
+  /**
+   * Returns moles of this species per kilogram of water in the supplied phase.
+   *
+   * <p>
+   * Both numerator and denominator use the supplied phase's current component inventories, not feed amounts, density or
+   * cached mole fractions. The denominator includes only water; MEG, alcohols, amines, dissolved gases and salts do not
+   * count as water. A molecular CO2 component therefore reports molecular CO2, not total inorganic carbon. This
+   * reporting method does not replace a model's internal activity or reaction standard state.
+   * </p>
+   *
+   * @param phase phase containing water and a component with this component's name
+   * @return species concentration in mol/kg water; zero for an absent inventory of a registered species
+   * @throws IllegalArgumentException if the phase is null or lacks water or the named species
+   * @throws IllegalStateException if the water mass is not finite and positive, or the species inventory is invalid
+   */
+  public default double getMolalityPerKgWater(PhaseInterface phase) {
+    if (phase == null || !phase.hasComponent("water") || !phase.hasComponent(getComponentName())) {
+      throw new IllegalArgumentException(
+          "Water-basis molality requires a phase containing water and " + getComponentName());
+    }
+    ComponentInterface water = phase.getComponent("water");
+    double waterMassKg = water.getNumberOfMolesInPhase() * water.getMolarMass();
+    double speciesMoles = phase.getComponent(getComponentName()).getNumberOfMolesInPhase();
+    if (!Double.isFinite(waterMassKg) || waterMassKg <= 0.0 || !Double.isFinite(speciesMoles) || speciesMoles < 0.0) {
+      throw new IllegalStateException("Water-basis molality requires positive finite water mass and non-negative "
+          + "finite species moles in the phase");
+    }
+    return speciesMoles / waterMassKg;
+  }
+
+  /**
+   * Returns moles of this species per kilogram of the entire supplied phase.
+   *
+   * <p>
+   * The solution mass is the sum of every component's current phase moles times its molar mass in kg/mol, including
+   * water, cosolvents, salts and dissolved gases. This method also applies to a water-free phase. It needs no density
+   * or physical-property initialization and leaves the legacy {@link #getMolality(PhaseInterface)} dispatch intact.
+   * </p>
+   *
+   * @param phase phase containing a component with this component's name
+   * @return species concentration in mol/kg solution
+   * @throws IllegalArgumentException if the phase is null or lacks the named species
+   * @throws IllegalStateException if any inventory is invalid or the total phase mass is not finite and positive
+   */
+  public default double getMolesPerKgSolution(PhaseInterface phase) {
+    if (phase == null || !phase.hasComponent(getComponentName())) {
+      throw new IllegalArgumentException(
+          "Solution-basis concentration requires a phase containing " + getComponentName());
+    }
+    double solutionMassKg = 0.0;
+    for (int index = 0; index < phase.getNumberOfComponents(); index++) {
+      ComponentInterface species = phase.getComponent(index);
+      double moles = species.getNumberOfMolesInPhase();
+      double molarMass = species.getMolarMass();
+      if (!Double.isFinite(moles) || moles < 0.0 || !Double.isFinite(molarMass) || molarMass <= 0.0) {
+        throw new IllegalStateException("Solution-basis concentration requires non-negative finite component moles "
+            + "and positive finite molar masses");
+      }
+      solutionMassKg += moles * molarMass;
+    }
+    if (!Double.isFinite(solutionMassKg) || solutionMassKg <= 0.0) {
+      throw new IllegalStateException("Solution-basis concentration requires positive finite phase mass");
+    }
+    return phase.getComponent(getComponentName()).getNumberOfMolesInPhase() / solutionMassKg;
+  }
 
   /**
    * setLennardJonesMolecularDiameter.

@@ -258,7 +258,8 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    */
   private void runTPflash(Supplier<TPflash> flashFactory) {
     double flowRate = system.getTotalNumberOfMoles();
-    boolean normalizeFlow = flowRate < 1e-5 && !neqsim.thermo.system.ReactiveMegFlash.appliesTo(system);
+    boolean normalizeFlow = flowRate < 1e-5 && !neqsim.thermo.system.ReactiveMegFlash.appliesTo(system)
+        && !neqsim.thermo.system.ReactiveElectrolyteCPAMMFlash.appliesTo(system);
     if (normalizeFlow) {
       system.setTotalNumberOfMoles(1.0);
       system.init(1);
