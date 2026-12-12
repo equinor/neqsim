@@ -661,9 +661,49 @@ thickness, conductivity, outer diameter and area, conductance, and live surface-
 `getCylindricalInsulationSurfaceTemperatureProfileK()` exposes a defensive profile. The API fails
 closed for a non-two-node wall, duplicate insulation, nonpositive inputs, and predictive outer-film
 factories because their correlation diameter would have to be rebuilt for the insulated surface.
-The layer has no heat capacity, contact resistance, moisture, aging, temperature-dependent
+The massless layer has no heat capacity, contact resistance, moisture, aging, temperature-dependent
 conductivity or jacket model. It is a constant-property sensitivity and conservation boundary, not
 an insulation design or fire qualification.
+
+When insulation storage matters, the same prescribed-film boundary can retain one finite-capacitance
+annular control volume:
+
+```java
+RealGasPipeDecompression.WallThermalBoundary capacitiveInsulatedWall =
+    RealGasPipeDecompression.WallThermalBoundary
+        .cylindricalTwoNodeWall(
+            0.005, 0.001, 7850.0, 500.0, 45.0,
+            80.0, 10.0, 330.0, 300.0)
+        .withDiffuseGrayRadiation(0.8, 0.35, 315.0)
+        .withCapacitiveCylindricalInsulation(
+            0.003, 0.04, 120.0, 1000.0, 330.0);
+```
+
+The node radius is the equal-volume annular centroid,
+
+$$r_c=\sqrt{\frac{r_w^2+r_{ins}^2}{2}},$$
+
+and exact cylindrical half-resistances give
+
+$$G_{in}=\frac{k_{ins}}{r_w\ln(r_c/r_w)},\qquad
+G_{out}=\frac{k_{ins}}{r_w\ln(r_{ins}/r_c)}.$$
+
+The insulation heat capacity on the steel outer-area basis is
+
+$$C''_{ins}=\rho_{ins}c_{p,ins}\frac{r_{ins}^2-r_w^2}{2r_w},$$
+
+and the conservative node transaction is
+
+$$C''_{ins}\frac{dT_c}{dt}=G_{in}(T_w-T_c)+G_{out}(T_s-T_c).$$
+
+The massless outer surface $T_s$ still closes the prescribed convection and optional radiation
+balance algebraically. The insulation state is included in total stored energy, positivity checks,
+the explicit thermal timestep bound, immutable profiles and frame provenance. Tests independently
+reconstruct geometry, both half-resistances, heat capacity and surface balance, close total energy,
+exercise both `ProcessSystem` and `ProcessModel`, validate emitted schemas, and compare three CFL
+levels. One control volume is not radial-mesh convergence or independent qualification; properties
+remain fixed caller-supplied sensitivities and contact, moisture, aging, jacketing, predictive
+insulated-surface convection, fire, soil and seawater remain outside scope.
 
 Adiabatic and massless fixed-boundary modes allocate no wall-temperature nodes. Their post-step
 heat-rate reporting stays on the gas-boundary path and does not read capacitive wall state.
@@ -678,11 +718,12 @@ other paths retain
 prescribed coefficients. The two-node wall can add exact diffuse-gray exchange to large isothermal
 surroundings with explicit emissivity, a bounded scalar view factor, independent surroundings
 temperature, live coefficient/flux provenance and the same conservative refinement ledger. A
-separate prescribed-film adapter adds exact massless cylindrical insulation resistance. No boundary
+separate prescribed-film adapter adds exact massless cylindrical insulation resistance or one
+finite-capacitance constant-property insulation control volume. No boundary
 predicts material properties, external
 temperature, opposing-flow or orientation-general mixed convection, participating-media or spectral radiation,
-insulation heat capacity/aging/moisture, predictive insulated-surface convection, fire, soil/seawater transfer,
-higher-order radial conduction,
+insulation contact/aging/moisture/jacketing, predictive insulated-surface convection, fire, soil/seawater transfer,
+higher-order insulation or wall radial conduction,
 vessel nozzle loss, internal vessel waves, phase separation, wall elasticity, a second rupture end,
 non-equilibrium multiphase transport, solids, or qualification. The vessel and every pipe cell must
 remain one equilibrium gas phase; otherwise the whole caller step fails closed.
@@ -804,6 +845,7 @@ flow physics and experimental qualification remain separate work in
 The numerical limit of the selected release model still applies. No facility qualification
 or independent safety/domain review is implied.
 \n### Receiving-pressure event provenance\n\n`inventoryPressureEquilibrationEvent` records whether the last successful transient call landed on the no-flow boundary. `inventoryReleaseDurationS` is the physical discharge duration within that caller timestep. Event trials use the same EOS, component removal and enthalpy balance as ordinary substeps; failed event location commits no state.\n
+
 
 
 
