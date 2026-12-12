@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.ResultProvenance;
@@ -57,7 +58,7 @@ public class DynamicRunner {
     JsonObject input;
     try {
       input = JsonParser.parseString(json).getAsJsonObject();
-    } catch (Exception e) {
+    } catch (JsonParseException | IllegalStateException e) {
       return errorJson("JSON_PARSE_ERROR", "Failed to parse JSON: " + e.getMessage(), "Ensure the JSON is well-formed");
     }
 
@@ -224,7 +225,7 @@ public class DynamicRunner {
           ApiEnvelope.qualityGate("passed", "Dynamic simulation completed", true));
 
       return GSON.toJson(response);
-    } catch (Exception e) {
+    } catch (RuntimeException e) {
       String hint = "Ensure process is valid and converges in steady-state first";
       String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
       if (msg != null
