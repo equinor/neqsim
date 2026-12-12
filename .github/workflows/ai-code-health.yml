@@ -6,7 +6,7 @@ permissions:
 on:
   pull_request:
   push:
-    branches: [master]
+    branches: [master, codex/3298-severe-slugging-qualification]
   workflow_dispatch:
 
 jobs:
