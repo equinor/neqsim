@@ -82,6 +82,9 @@ CO2_KINETICS_ASSETS = (
     DOCS / "tutorials/run_user_20bar_minus24C_experiment.py",
 )
 CO2_KINETICS_NOTEBOOKS = CO2_KINETICS_ASSETS[:2]
+PROCESS_EQUIPMENT_GUIDE = DOCS / "examples/process equipmentutl.md"
+PROCESS_EQUIPMENT_NOTEBOOK = DOCS / "examples/process equipmentutl.ipynb"
+EXAMPLES_INDEX = DOCS / "examples/index.md"
 CO2_KINETICS_LINK_TARGETS = {
     CO2_KINETICS_ASSETS[0]: (
         "https://github.com/equinor/neqsim/blob/master/docs/tutorials/"
@@ -572,6 +575,50 @@ class TutorialCookbookExamplesDocumentationContractTest(unittest.TestCase):
                 self.assertFalse(
                     any(output.get("name") == "stderr" for output in outputs)
                 )
+
+    def test_process_equipment_notebook_keeps_partial_execution_boundary(self):
+        guide = PROCESS_EQUIPMENT_GUIDE.read_text(encoding="utf-8")
+        index = EXAMPLES_INDEX.read_text(encoding="utf-8")
+        notebook = json.loads(
+            PROCESS_EQUIPMENT_NOTEBOOK.read_text(encoding="utf-8")
+        )
+        code_cells = [
+            cell for cell in notebook["cells"] if cell["cell_type"] == "code"
+        ]
+        executed_cells = [
+            cell for cell in code_cells if cell.get("execution_count") is not None
+        ]
+        pending_cells = [
+            cell for cell in code_cells if cell.get("execution_count") is None
+        ]
+        outputs = [
+            output for cell in code_cells for output in cell.get("outputs", [])
+        ]
+
+        self.assertEqual(22, len(code_cells))
+        self.assertEqual(18, len(executed_cells))
+        self.assertEqual(4, len(pending_cells))
+        self.assertFalse(
+            any(output.get("output_type") == "error" for output in outputs)
+        )
+        self.assertFalse(any(output.get("name") == "stderr" for output in outputs))
+        self.assertIn(
+            "Partially executed reservoir-to-market process-equipment", guide
+        )
+        self.assertIn(
+            "Rerun all cells against current `master` before relying on the results.",
+            guide,
+        )
+        self.assertNotIn(
+            "Executed reservoir-to-market process-equipment workflow", guide
+        )
+        matching_rows = [
+            row
+            for row in index.splitlines()
+            if "process%20equipmentutl.md" in row
+        ]
+        self.assertEqual(1, len(matching_rows))
+        self.assertTrue(matching_rows[0].startswith("| **Partial** |"))
 
     def test_frozen_scope_exists(self):
         self.assertEqual(48, len(SCOPE_PAGES))
