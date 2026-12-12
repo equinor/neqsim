@@ -34,7 +34,7 @@ neqsim dexpi-check <file.xml> --expect-version 2.0.1 [--pydexpi <exe>] [--output
 ## Setup (never install at run time)
 
 pyDEXPI needs Python 3.12+ and is separate from the NeqSim environment. Install once:
-`uv tool install "pydexpi>=2.1"`; the wrapper finds `pydexpi` on PATH, `PYDEXPI`, or `--pydexpi`.
+`uv tool install "pydexpi[cli]>=2.1"`; the wrapper finds `pydexpi` on PATH, `PYDEXPI`, or `--pydexpi`.
 If it is missing the layer reports `NOT_RUN` with this command. Java is located by
 `neqsim_dev_setup` (see `neqsim-setup`).
 
