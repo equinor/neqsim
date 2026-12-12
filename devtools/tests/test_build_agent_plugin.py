@@ -10,6 +10,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -26,6 +27,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import build_agent_plugin as bap
 import java_locator as jl
+
+REGISTRY_PYTHON = os.path.normcase(os.path.abspath(sys.executable))
 
 
 def _write(path: Path, text: str) -> None:
@@ -254,7 +257,7 @@ class BuildPluginTest(unittest.TestCase):
         state.mkdir(parents=True)
         (state / "installed_version").write_text(
             "0.1.0\n{}\n{}\n{}".format(
-                os.path.normcase(os.path.abspath(sys.executable)), plugin.resolve(),
+                REGISTRY_PYTHON, plugin.resolve(),
                 json.loads((plugin / "BUILD_MANIFEST.json").read_text())["content_sha256"],
             ),
             encoding="utf-8",
@@ -287,7 +290,7 @@ class BuildPluginTest(unittest.TestCase):
         )["skills"]
         entries = {
             manifest.parent.name: {
-                "interpreter": os.path.abspath(sys.executable),
+                "interpreter": REGISTRY_PYTHON,
                 "status": "ready",
                 "packages": sorted(
                     p.parent.name
@@ -1273,10 +1276,8 @@ class HookPluginOnlyTest(unittest.TestCase):
         self.ns["spawn_worker"] = mock.Mock()
         self.ns["java_note_is_new"] = lambda note: False
         self.ns["detached"] = mock.Mock()
-
-    def tearDown(self):
-        self.env.stop()
-        self.tmp.cleanup()
+        self.addCleanup(self.tmp.cleanup)
+        self.addCleanup(self.env.stop)
 
     def test_windows_long_path_formats_drive_and_unc_paths(self):
         windows_long_path = self.ns["windows_long_path"]
@@ -1293,10 +1294,23 @@ class HookPluginOnlyTest(unittest.TestCase):
             r"\\?\C:\plugins",
         )
 
-    def test_windows_staging_shortens_skill_paths_and_fails_closed(self):
+    def _long_source(self, prefix):
         source = self.root
         for index in range(3):
-            source = source / ("segment{}_".format(index) + "x" * 80)
+            source = source / ("{}{}_".format(prefix, index) + "x" * 80)
+        if os.name == "nt":
+            # Create and remove the fixture even when Windows MAX_PATH is enforced.
+            extended = Path(self.ns["windows_long_path"](source))
+            extended.mkdir(parents=True)
+            self.addCleanup(shutil.rmtree, extended.parents[1])
+        else:
+            self.ns["IS_WINDOWS"] = True
+            self.ns["windows_long_path"] = lambda path, is_windows=None: os.fspath(path)
+        self.ns["root"] = source
+        return Path(self.ns["windows_long_path"](source))
+
+    def test_windows_staging_shortens_skill_paths_and_fails_closed(self):
+        source = self._long_source("segment")
         package = source / "skills" / "sample-skill" / "src" / "sample_package"
         for name, contents in (
             ("setup.py", "from setuptools import setup\n"),
@@ -1312,10 +1326,7 @@ class HookPluginOnlyTest(unittest.TestCase):
             _write(source / name, contents)
         self.assertGreaterEqual(len(str(package / "submodules" / "long_path.py")), 260)
 
-        self.ns["IS_WINDOWS"] = True
-        self.ns["windows_long_path"] = lambda path, is_windows=None: os.fspath(path)
-        self.ns["root"] = source
-        staged = self.ns["staged_source"](source, "project", project=True)
+        staged = self.ns["staged_source"](self.ns["root"], "project", project=True)
         staged_module = (
             staged
             / "skills"
@@ -1345,13 +1356,8 @@ class HookPluginOnlyTest(unittest.TestCase):
         )
 
     def test_windows_core_toolkit_target_uses_staged_source(self):
-        source = self.root
-        for index in range(3):
-            source = source / ("toolkit-segment{}_".format(index) + "x" * 80)
+        source = self._long_source("toolkit-segment")
         _write(source / "toolkit" / "setup.py", "from setuptools import setup\n")
-        self.ns["IS_WINDOWS"] = True
-        self.ns["windows_long_path"] = lambda path, is_windows=None: os.fspath(path)
-        self.ns["root"] = source
         self.ns["REQUIREMENTS"] = ["${PLUGIN_ROOT}/toolkit", "neqsim"]
         targets = list(self.ns["targets"]())
         self.assertEqual(
@@ -1978,7 +1984,7 @@ class HookPluginOnlyTest(unittest.TestCase):
         data = json.loads(self.ns["registry"].read_text(encoding="utf-8"))
         self.assertEqual(data["plugin_root"], str(self.root))
         self.assertEqual(data["skills"]["alpha"]["status"], "ready")
-        self.assertEqual(data["skills"]["alpha"]["interpreter"], sys.executable)
+        self.assertEqual(data["skills"]["alpha"]["interpreter"], REGISTRY_PYTHON)
         self.assertEqual(data["skills"]["beta"]["status"], "failed")
         self.assertEqual(data["skills"]["beta"]["packages"], ["beta"])
         self.assertEqual(data["skills"]["beta"]["requirements"], [])
@@ -1994,7 +2000,7 @@ class HookPluginOnlyTest(unittest.TestCase):
         lookup = self.ns["lookup_skill_python"]
         with mock.patch("sys.stdout", new_callable=io.StringIO) as output:
             self.assertEqual(lookup("neqsim:alpha"), 0)
-        self.assertEqual(output.getvalue().strip(), sys.executable)
+        self.assertEqual(output.getvalue().strip(), REGISTRY_PYTHON)
         sibling = self.ns["state"].parent / "sibling" / "skill-registry.json"
         data = json.loads(self.ns["registry"].read_text(encoding="utf-8"))
         data["plugin"] = "sibling"
@@ -2021,7 +2027,7 @@ class HookPluginOnlyTest(unittest.TestCase):
         _write(sibling, "{broken")
         with mock.patch("sys.stdout", new_callable=io.StringIO) as output:
             self.assertEqual(self.ns["lookup_skill_python"]("neqsim:guide"), 0)
-        self.assertEqual(output.getvalue().strip(), sys.executable)
+        self.assertEqual(output.getvalue().strip(), REGISTRY_PYTHON)
         with mock.patch("sys.stderr", new_callable=io.StringIO) as errors:
             self.assertEqual(self.ns["lookup_skill_python"]("broken:guide"), 1)
         self.assertIn("Cannot read skill registry", errors.getvalue())
@@ -2184,7 +2190,7 @@ class HookPluginOnlyTest(unittest.TestCase):
         pip_lock.unlink()
         with mock.patch("sys.stdout", new_callable=io.StringIO) as output:
             self.assertEqual(self.ns["lookup_skill_python"]("neqsim:guide"), 0)
-        self.assertEqual(output.getvalue().strip(), sys.executable)
+        self.assertEqual(output.getvalue().strip(), REGISTRY_PYTHON)
 
     def test_stamp_distinguishes_venv_symlink_from_base_python(self):
         executable = self.root / "venv-python"
@@ -2193,7 +2199,8 @@ class HookPluginOnlyTest(unittest.TestCase):
         except OSError:
             self.skipTest("symlinks are unavailable")
         self.assertEqual(
-            self.ns["stamp_text"](str(executable)).splitlines()[1], str(executable)
+            self.ns["stamp_text"](str(executable)).splitlines()[1],
+            os.path.normcase(executable),
         )
 
     def test_failed_registry_refresh_invalidates_stamp_and_reports_failure(self):
@@ -2227,7 +2234,7 @@ class HookPluginOnlyTest(unittest.TestCase):
             sys, "argv", ["install_skill_packages.py", "--skill-python", "neqsim:guide"]
         ), mock.patch("sys.stdout", new_callable=io.StringIO) as output:
             self.assertEqual(self.ns["main"](), 0)
-        self.assertEqual(output.getvalue().strip(), sys.executable)
+        self.assertEqual(output.getvalue().strip(), REGISTRY_PYTHON)
         self.ns["spawn_worker"].assert_not_called()
         with mock.patch.object(
             sys, "argv", ["install_skill_packages.py", "--skill-python"]
