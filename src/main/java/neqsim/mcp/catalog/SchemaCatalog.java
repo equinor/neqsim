@@ -288,6 +288,20 @@ public final class SchemaCatalog {
     autoRun.put("type", "boolean");
     autoRun.put("description", "Run the ProcessSystem after construction; runProcess defaults this to true");
     properties.put("autoRun", autoRun);
+    properties.put("controlPhilosophy", controlPhilosophySchema());
+    Map<String, Object> trip = objectProp("Sampled latching pressure trip used by runDynamic.");
+    Map<String, Object> tripFields = new LinkedHashMap<>();
+    tripFields.put("stream", stringProp("Canonical pressure measurement port"));
+    tripFields.put("setpoint_bara", numberProp("High-pressure demand threshold in bara"));
+    tripFields.put("esdValve", stringProp("ESDValve to de-energize"));
+    tripFields.put("blowdownValve", stringProp("Optional BlowdownValve to activate on the same demand"));
+    trip.put("properties", tripFields);
+    trip.put("required", Arrays.asList("stream", "setpoint_bara", "esdValve"));
+    properties.put("highPressureTrip", trip);
+    properties.put("reliefCases", typedArraySchema(
+        "Process-linked runRelief cases. fireHeatInput requires vessel. gas requires a single-phase loadStream, relieving temperature_K, and either setPressure_bara or a SafetyReliefValve named in psv. For multi-area models specify area."));
+    properties.put("includeOperatingReport",
+        boolProp("Return all material stream ports, phase and composition data, and equipment operating conditions."));
     properties.put("includeEquipmentList",
         boolProp("Add the mechanical size, weight, cost and holds register to the downloadable report"));
     properties.put("equipmentListOptions", objectProp(
@@ -360,6 +374,9 @@ public final class SchemaCatalog {
     report.put("type", "object");
     report.put("description", "Per-equipment simulation results with stream properties");
     properties.put("report", report);
+    properties.put("operatingReport",
+        objectProp("Final stream and equipment operating conditions, grouped by area for a ProcessModel"));
+    properties.put("reliefCases", typedArraySchema("Process-bound relief screening results in request order"));
     properties.put("drawio", objectProp("Optional strict drawing review: status PASS, FAIL or UNAVAILABLE, "
         + "per-sheet results, and gzip+base64 XML content only on PASS."));
     properties.put("fullReport", objectProp(
@@ -1551,6 +1568,48 @@ public final class SchemaCatalog {
     return GSON.toJson(schema);
   }
 
+  /**
+   * Describes the process-level control and protection declarations consumed by runDynamic.
+   *
+   * @return control philosophy schema
+   */
+  private static Map<String, Object> controlPhilosophySchema() {
+    Map<String, Object> philosophy = objectProp(
+        "Explicit transient controllers and pressure protection. Replaces inferred separator loops.");
+    Map<String, Object> fields = new LinkedHashMap<>();
+    fields.put("description", stringProp("Operating intent and cause-and-effect narrative"));
+    fields.put("recordEquipment", stringArraySchema("Equipment names to sample, or [*] for every process unit"));
+    Map<String, Object> loops = typedArraySchema("Native feedback controllers");
+    Map<String, Object> loop = objectProp(
+        "Engineering-unit PID driving valve opening, compressor speed, or a dynamic cooler utility valve");
+    Map<String, Object> pid = new LinkedHashMap<>();
+    pid.put("tag", stringProp("Unique controller tag"));
+    pid.put("measurement", enumProp("Controlled quantity and unit",
+        Arrays.asList("pressure_bara", "temperature_K", "massFlow_kg_h", "levelFraction", "surgeMargin")));
+    pid.put("source", stringProp("Canonical stream port, separator for level, or mapped compressor for surge margin"));
+    pid.put("actuator", stringProp("Name of manipulated equipment"));
+    pid.put("setpoint", numberProp("Setpoint in measurement units"));
+    pid.put("kp", numberProp("Proportional gain"));
+    pid.put("ti_seconds", numberProp("Integral time in seconds; zero disables integral action"));
+    pid.put("td_seconds", numberProp("Derivative time in seconds; default zero"));
+    pid.put("reverseActing", boolProp("True decreases output when the measured value increases"));
+    pid.put("minOutput", numberProp("Optional lower bound, paired with maxOutput"));
+    pid.put("maxOutput", numberProp("Optional upper bound, paired with minOutput"));
+    pid.put("mode", enumProp("Controller operating mode", Arrays.asList("AUTO", "MANUAL")));
+    pid.put("manualOutput", numberProp("Output in actuator units for MANUAL mode"));
+    pid.put("coolerDesign", objectProp(
+        "For cooler actuators specify massFlow_kg_h, inlet_K, outlet_K, coolant_K and optional paired actuatorTime_seconds and thermalTime_seconds"));
+    loop.put("properties", pid);
+    loop.put("required",
+        Arrays.asList("tag", "measurement", "source", "actuator", "setpoint", "kp", "ti_seconds", "reverseActing"));
+    loops.put("items", loop);
+    fields.put("loops", loops);
+    fields.put("pressureProtection", typedArraySchema(
+        "PSDValve or HIPPSValve in valve, sensors [{tag,stream,highHigh_bara}], and voting for HIPPS (e.g. TWO_OUT_OF_THREE)."));
+    philosophy.put("properties", fields);
+    return philosophy;
+  }
+
   // ========== Dynamic Simulation Schemas ==========
 
   /**
@@ -1572,12 +1631,15 @@ public final class SchemaCatalog {
     processJson.put("description", "Standard process JSON (same as run_process) used as steady-state starting point");
     properties.put("processJson", processJson);
 
+    properties.put("boundarySchedule", objectProp(
+        "Feed stream name in stream, increasing time_seconds starting at zero, and matching pressure_bara and/or massFlow_kg_h arrays. Linear interpolation sampled at integration boundaries."));
     properties.put("duration_seconds", numberProp("Total dynamic simulation duration (seconds)"));
     properties.put("timeStep_seconds", numberProp("Time step (seconds)"));
 
     Map<String, Object> tuning = new LinkedHashMap<String, Object>();
     tuning.put("type", "object");
-    tuning.put("description", "Optional PID tuning: pressureKp, pressureTi, levelKp, levelTi, flowKp, flowTi, etc.");
+    tuning.put("description",
+        "Optional inferred-loop tuning: pressure, level, flow or temperature objects containing kp and ti.");
     properties.put("tuning", tuning);
 
     schema.put("properties", properties);
@@ -1604,7 +1666,8 @@ public final class SchemaCatalog {
 
     Map<String, Object> data = new LinkedHashMap<String, Object>();
     data.put("type", "object");
-    data.put("description", "Dynamic time-series data, including duration, timestep, transmitters, and controllers");
+    data.put("description",
+        "Time grid, transmitters, controllerOutput, equipmentHistory, applied boundarySchedule, and highPressureTrip response for configured studies");
     properties.put("data", data);
 
     Map<String, Object> errors = new LinkedHashMap<String, Object>();

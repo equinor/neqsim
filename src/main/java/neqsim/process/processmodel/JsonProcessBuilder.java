@@ -35,6 +35,7 @@ import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.util.AccelerationMethod;
 import neqsim.process.equipment.util.Adjuster;
+import neqsim.process.equipment.util.AntiSurgeCalculator;
 import neqsim.process.equipment.util.Calculator;
 import neqsim.process.equipment.util.Recycle;
 import neqsim.process.equipment.util.StreamTransition;
@@ -340,6 +341,11 @@ public class JsonProcessBuilder {
       }
     }
 
+    for (ProcessEquipmentInterface unit : namedEquipment.values()) {
+      if (unit instanceof AntiSurgeCalculator) {
+        validateRecycleCalculator((Calculator) unit);
+      }
+    }
     // Only fail on critical errors (MISSING_PROCESS, MISSING_TYPE,
     // JSON_PARSE_ERROR).
     // Wiring and unit-creation issues are downgraded to warnings for partial
@@ -1244,6 +1250,10 @@ public class JsonProcessBuilder {
         transition.setOutletStream(new Stream(name + " out", destination.clone()));
         transitions.add(transition);
         equipment = transition;
+      } else if ("Calculator".equalsIgnoreCase(type) && unitDef.has("properties")
+          && unitDef.getAsJsonObject("properties").has("calculationType")
+          && "antiSurge".equalsIgnoreCase(unitDef.getAsJsonObject("properties").get("calculationType").getAsString())) {
+        equipment = new AntiSurgeCalculator(name);
       } else if ("DistillationColumn".equalsIgnoreCase(type) || "Column".equalsIgnoreCase(type)) {
         equipment = createDistillationColumn(name, unitDef);
       } else {
@@ -2198,6 +2208,17 @@ public class JsonProcessBuilder {
     }
     for (Map.Entry<String, JsonElement> entry : properties.entrySet()) {
       String propName = entry.getKey();
+      if ("transientCalculationMode".equals(propName) && equipment instanceof Compressor) {
+        try {
+          ((Compressor) equipment)
+              .setTransientCalculationMode(Compressor.TransientCalculationMode.valueOf(entry.getValue().getAsString()));
+        } catch (RuntimeException ex) {
+          errors.add(new SimulationResult.ErrorDetail("INVALID_COMPRESSOR_MODE",
+              "Unknown transientCalculationMode on " + equipment.getName(), equipment.getName(),
+              "Use QUASI_STEADY or MAP_FLOW_SOLVER."));
+        }
+        continue;
+      }
       if (handledProps.contains(propName)) {
         continue;
       }
@@ -2287,8 +2308,13 @@ public class JsonProcessBuilder {
       if (chartJson.has("useRealKappa")) {
         chart.setUseRealKappa(chartJson.get("useRealKappa").getAsBoolean());
       }
-      if (chartJson.has("speeds") && chartJson.has("flows") && chartJson.has("heads")
-          && chartJson.has("polytropicEfficiencies")) {
+      if (chartJson.has("speeds") || chartJson.has("flows") || chartJson.has("heads")
+          || chartJson.has("polytropicEfficiencies")) {
+        if (!chartJson.has("speeds") || !chartJson.has("flows") || !chartJson.has("heads")
+            || !chartJson.has("polytropicEfficiencies")) {
+          throw new IllegalArgumentException(
+              "Each speed line requires speeds, flows, heads and polytropicEfficiencies.");
+        }
         double[] chartConditions = chartJson.has("chartConditions")
             ? readDoubleArray(chartJson.getAsJsonArray("chartConditions"))
             : new double[0];
@@ -2296,6 +2322,15 @@ public class JsonProcessBuilder {
         double[][] flows = readDoubleMatrix(chartJson.getAsJsonArray("flows"));
         double[][] heads = readDoubleMatrix(chartJson.getAsJsonArray("heads"));
         double[][] efficiencies = readDoubleMatrix(chartJson.getAsJsonArray("polytropicEfficiencies"));
+        if (speeds.length != flows.length || speeds.length != heads.length || speeds.length != efficiencies.length) {
+          throw new IllegalArgumentException("Compressor chart must have one row per speed in each matrix.");
+        }
+        for (int i = 0; i < speeds.length; i++) {
+          if (flows[i].length == 0 || flows[i].length != heads[i].length || flows[i].length != efficiencies[i].length) {
+            throw new IllegalArgumentException(
+                "Compressor chart flow, head and efficiency point counts differ at speed " + speeds[i]);
+          }
+        }
         if (speeds.length > 0) {
           chart.setCurves(chartConditions, speeds, flows, heads, efficiencies);
         }
@@ -2310,7 +2345,9 @@ public class JsonProcessBuilder {
         chart.setUseCompressorChart(chartJson.get("useCompressorChart").getAsBoolean());
       }
     } catch (Exception exception) {
-      warnings.add("Error applying compressorChart on " + compressor.getName() + ": " + exception.getMessage());
+      errors.add(new SimulationResult.ErrorDetail("INVALID_COMPRESSOR_CHART",
+          "Error applying compressorChart on " + compressor.getName() + ": " + exception.getMessage(),
+          compressor.getName(), "Supply matching speed, flow, head and efficiency curves."));
     }
   }
 
@@ -2613,6 +2650,21 @@ public class JsonProcessBuilder {
   }
 
   /**
+   * Checks the two physical connections expected by the typed splitter controller.
+   *
+   * @param calculator wired anti-surge calculator
+   */
+  private void validateRecycleCalculator(Calculator calculator) {
+    if (calculator.getInputVariable().size() != 1 || !(calculator.getInputVariable().get(0) instanceof Compressor)
+        || !(calculator.getOutputVariable() instanceof Splitter)
+        || ((Splitter) calculator.getOutputVariable()).getSplitNumber() != 2) {
+      errors.add(new SimulationResult.ErrorDetail("INVALID_ANTI_SURGE_BINDING",
+          "Invalid recycle controller binding for '" + calculator.getName() + "'", calculator.getName(),
+          "Supply one compressor in calculatorInputs and a two-outlet splitter in calculatorOutput."));
+    }
+  }
+
+  /**
    * Reads a JSON array of numbers into a double array.
    *
    * @param array JSON array to read
@@ -2879,8 +2931,11 @@ public class JsonProcessBuilder {
       return;
     }
     double metresPerUnit = metresPerLengthUnit(unit);
-    if (target instanceof neqsim.process.equipment.pipeline.Pipeline && isPipeGeometrySetter(setterName)
-        && !Double.isNaN(metresPerUnit)) {
+    boolean pipeGeometry = target instanceof neqsim.process.equipment.pipeline.Pipeline
+        && isPipeGeometrySetter(setterName);
+    boolean vesselGeometry = target instanceof Separator
+        && ("setSeparatorLength".equals(setterName) || "setInternalDiameter".equals(setterName));
+    if ((pipeGeometry || vesselGeometry) && Double.isFinite(metresPerUnit)) {
       plainSetter.invoke(target, value * metresPerUnit);
       return;
     }
@@ -2976,8 +3031,23 @@ public class JsonProcessBuilder {
           java.lang.reflect.Method method = target.getClass().getMethod(setterName, boolean.class);
           method.invoke(target, value.getAsBoolean());
         } else if (value.getAsJsonPrimitive().isString()) {
-          java.lang.reflect.Method method = target.getClass().getMethod(setterName, String.class);
-          method.invoke(target, value.getAsString());
+          try {
+            target.getClass().getMethod(setterName, String.class).invoke(target, value.getAsString());
+          } catch (NoSuchMethodException noStringSetter) {
+            for (java.lang.reflect.Method candidate : target.getClass().getMethods()) {
+              if (candidate.getName().equals(setterName) && candidate.getParameterCount() == 1
+                  && candidate.getParameterTypes()[0].isEnum()) {
+                for (Object option : candidate.getParameterTypes()[0].getEnumConstants()) {
+                  if (((Enum<?>) option).name().equals(value.getAsString())) {
+                    candidate.invoke(target, option);
+                    return;
+                  }
+                }
+                throw new IllegalArgumentException("Unknown " + propName + " option " + value.getAsString());
+              }
+            }
+            throw noStringSetter;
+          }
         }
       } else {
         throw new IllegalArgumentException("Expected a scalar, a numeric array or [value, unit]");

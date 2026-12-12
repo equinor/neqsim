@@ -3,6 +3,7 @@ package neqsim.mcp.runners;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -89,6 +90,17 @@ public class ProcessRunner {
    * @return a JSON string with validation issues and/or simulation results
    */
   public static String validateAndRun(String json) {
+    return validateAndRun(json, null);
+  }
+
+  /**
+   * Runs the public validation and sizing path, optionally retaining the live single-area process for transient use.
+   *
+   * @param json process request
+   * @param solvedProcess receiver for the live initialized flowsheet
+   * @return standard response envelope
+   */
+  static String validateAndRun(String json, Consumer<ProcessSystem> solvedProcess) {
     if (json == null || json.trim().isEmpty()) {
       return errorJson("INPUT_ERROR", "JSON input is null or empty",
           "Provide a valid JSON process definition with 'fluid' and 'process' blocks");
@@ -128,7 +140,7 @@ public class ProcessRunner {
       if (definition.has("areas") && definition.get("areas").isJsonObject()) {
         return runProcessModel(normalizedJson, startTime, true, valIssues, definition);
       }
-      return runProcessSystem(normalizedJson, startTime, true, valIssues, definition);
+      return runProcessSystem(normalizedJson, startTime, true, valIssues, definition, solvedProcess);
     } catch (Exception e) {
       return errorJson("SIMULATION_ERROR", "Process simulation failed: " + e.getMessage(),
           "Retrieve getSchema(run_process,input) and a matching process example, then check plural 'inlets', "
@@ -222,10 +234,11 @@ public class ProcessRunner {
    * @param preValidationPassed true if {@link Validator} was already run successfully
    * @param validationIssues optional validation issues to include in the response
    * @param request normalized process request with optional output selection
+   * @param solvedProcess optional receiver for the initialized single-area process
    * @return JSON response containing simulation status, report, warnings, and provenance
    */
   private static String runProcessSystem(String normalizedJson, long startTime, boolean preValidationPassed,
-      JsonArray validationIssues, JsonObject request) {
+      JsonArray validationIssues, JsonObject request, Consumer<ProcessSystem> solvedProcess) {
     SimulationResult result = ProcessSystem.fromJsonAndRun(normalizedJson);
     SimulationResult.ErrorDetail blocking = firstBlockingBuildWarning(result);
     if (blocking != null) {
@@ -272,12 +285,22 @@ public class ProcessRunner {
           refreshProcessReport(simObj, process);
         }
       }
+      if (request.has("reliefCases")) {
+        simObj.add("reliefCases", processReliefCases(request, process, null));
+      }
       attachProcessDesignData(simObj, process);
       if (request.has("includeDrawio") && request.get("includeDrawio").getAsBoolean()) {
         simObj.add("drawio", ProcessDrawing.export(new DrawioPfdExporter(process),
             process.solved() && process.getRunStatus().isCompleted() && process.getRunStatus().isSuccess()));
       }
-      responseProcessJson = exportCanonicalProcess(process, normalizedJson);
+      JsonProcessExporter exporter = new JsonProcessExporter();
+      responseProcessJson = exportCanonicalProcess(exporter, process, normalizedJson);
+      if (solvedProcess != null) {
+        solvedProcess.accept(process);
+      }
+      if (OperatingReport.requested(request)) {
+        simObj.add("operatingReport", OperatingReport.build(process, exporter));
+      }
     }
     addValidationIssues(simObj, validationIssues);
     simObj.add("provenance", GSON.toJsonTree(provenance));
@@ -350,11 +373,13 @@ public class ProcessRunner {
    * Exports the live process and preserves request-level execution options that are not part of the flowsheet model.
    *
    * @param process live process system to export
+   * @param exporter exporter retaining the stream identities
    * @param requestJson normalized request JSON
    * @return canonical, replayable process JSON
    */
-  private static String exportCanonicalProcess(ProcessSystem process, String requestJson) {
-    JsonObject exported = JsonParser.parseString(new JsonProcessExporter().toJson(process)).getAsJsonObject();
+  private static String exportCanonicalProcess(JsonProcessExporter exporter, ProcessSystem process,
+      String requestJson) {
+    JsonObject exported = exporter.toJsonObject(process);
     JsonObject request = JsonParser.parseString(requestJson).getAsJsonObject();
     if (request.has("autoSizing")) {
       exported.add("autoSizing", request.get("autoSizing"));
@@ -362,7 +387,34 @@ public class ProcessRunner {
     if (request.has("antiSurgeSystems")) {
       exported.add("antiSurgeSystems", request.get("antiSurgeSystems"));
     }
+    for (String key : new String[] {"controlPhilosophy", "highPressureTrip", "includeOperatingReport", "reliefCases"}) {
+      if (request.has(key)) {
+        exported.add(key, request.get(key));
+      }
+    }
     return GSON.toJson(exported);
+  }
+
+  /**
+   * Resolves relief screening inputs against the final solved area.
+   *
+   * @param request process request
+   * @param system single-area process, if applicable
+   * @param model multi-area process, if applicable
+   * @return case results in the supplied order
+   */
+  private static JsonArray processReliefCases(JsonObject request, ProcessSystem system, ProcessModel model) {
+    JsonArray results = new JsonArray();
+    for (JsonElement entry : request.getAsJsonArray("reliefCases")) {
+      JsonObject definition = entry.getAsJsonObject();
+      ProcessSystem area = model == null ? system : model.get(requireString(definition, "area"));
+      if (area == null || !area.solved() || !area.getRunStatus().isSuccess()
+          || SimulationResult.buildMassBalanceEvidence(area).get("failedUnitCount").getAsInt() != 0) {
+        throw new IllegalArgumentException("Relief case requires a solved, balanced process area");
+      }
+      results.add(ReliefRunner.fromProcess(area, definition));
+    }
+    return results;
   }
 
   /**
@@ -1019,6 +1071,19 @@ public class ProcessRunner {
     if (antiSurgeSystems != null) {
       result.add("antiSurgeSystems", antiSurgeSystems);
     }
+    if (OperatingReport.requested(request)) {
+      JsonObject areas = new JsonObject();
+      for (String area : buildResult.model.getProcessSystemNames()) {
+        ProcessSystem system = buildResult.model.get(area);
+        JsonProcessExporter exporter = new JsonProcessExporter();
+        exporter.toJsonObject(system);
+        areas.add(area, OperatingReport.build(system, exporter));
+      }
+      result.add("operatingReport", areas);
+    }
+    if (request.has("reliefCases")) {
+      result.add("reliefCases", processReliefCases(request, null, buildResult.model));
+    }
     attachProcessModelDesignData(result, buildResult.model);
     if (request.has("includeDrawio") && request.get("includeDrawio").getAsBoolean()) {
       result.add("drawio",
@@ -1616,9 +1681,9 @@ public class ProcessRunner {
       return;
     }
     JsonObject data = new JsonObject();
-    String[] fields = {"processSystemName", "processModelName", "areaCount", "areas", "report", "convergenceSummary",
-        "convergenceReport", "autoSizing", "designReport", "utilizationSnapshot", "bottleneckRanking",
-        "processDefinition", "pythonScript"};
+    String[] fields = {"processSystemName", "processModelName", "areaCount", "areas", "report", "operatingReport",
+        "reliefCases", "convergenceSummary", "convergenceReport", "autoSizing", "designReport", "utilizationSnapshot",
+        "bottleneckRanking", "processDefinition", "pythonScript"};
     for (String field : fields) {
       if (response.has(field)) {
         data.add(field, response.get(field));

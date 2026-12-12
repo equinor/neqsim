@@ -15,12 +15,14 @@ import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.separator.ThreePhaseSeparator;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.process.equipment.valve.ControlValve;
 import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.measurementdevice.LevelTransmitter;
 import neqsim.process.measurementdevice.MeasurementDeviceInterface;
 import neqsim.process.measurementdevice.PressureTransmitter;
 import neqsim.process.measurementdevice.TemperatureTransmitter;
 import neqsim.process.measurementdevice.VolumeFlowTransmitter;
+import neqsim.process.measurementdevice.WaterLevelTransmitter;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.processmodel.dexpi.DexpiInstrumentInfo;
 import neqsim.process.processmodel.dexpi.DexpiXmlReader;
@@ -177,6 +179,15 @@ public class DynamicProcessHelper {
    * </ul>
    */
   public void instrumentAndControl() {
+    instrumentAndControl(true);
+  }
+
+  /**
+   * Instruments all units and optionally installs inferred separator valve loops.
+   *
+   * @param inferValveLoops whether to infer controllers from separator outlet wiring
+   */
+  public void instrumentAndControl(boolean inferValveLoops) {
     List<ProcessEquipmentInterface> units = new ArrayList<ProcessEquipmentInterface>(process.getUnitOperations());
 
     // Find valves downstream of separators for control
@@ -186,7 +197,7 @@ public class DynamicProcessHelper {
 
     // First pass: identify separator-valve pairings by stream identity
     for (ProcessEquipmentInterface unit : units) {
-      if (unit instanceof Separator) {
+      if (inferValveLoops && unit instanceof Separator) {
         Separator sep = (Separator) unit;
         StreamInterface gasOut;
         StreamInterface liqOut;
@@ -204,7 +215,7 @@ public class DynamicProcessHelper {
         }
 
         for (ProcessEquipmentInterface other : units) {
-          if (other instanceof ThrottlingValve) {
+          if (other.getClass() == ThrottlingValve.class || other instanceof ControlValve) {
             ThrottlingValve v = (ThrottlingValve) other;
             StreamInterface vIn = v.getInletStream();
             if (vIn == gasOut) {
@@ -268,6 +279,7 @@ public class DynamicProcessHelper {
 
     // Level transmitter
     LevelTransmitter lt = new LevelTransmitter("LT-" + tag, sep);
+    lt.setUnit("fraction");
     addTransmitter("LT-" + tag, lt);
 
     // Temperature transmitter on gas outlet
@@ -279,7 +291,7 @@ public class DynamicProcessHelper {
     ThrottlingValve gasValve = gasValves.get(tag);
     if (gasValve != null && !gasValve.hasController) {
       double setpoint = sepGasOut.getPressure("bara");
-      ControllerDeviceInterface pc = createPIDController("PC-" + tag, pt, setpoint, pressureKp, pressureTi, 0.0, true);
+      ControllerDeviceInterface pc = createPIDController("PC-" + tag, pt, setpoint, pressureKp, pressureTi, 0.0, false);
       gasValve.setController(pc);
       addController("PC-" + tag, pc);
     }
@@ -287,7 +299,7 @@ public class DynamicProcessHelper {
     // Level controller on liquid valve
     ThrottlingValve liqValve = liquidValves.get(tag);
     if (liqValve != null && !liqValve.hasController) {
-      double levelSetpoint = sep.getLiquidLevel() * 100.0;
+      double levelSetpoint = lt.getMeasuredValue();
       ControllerDeviceInterface lc = createPIDController("LC-" + tag, lt, levelSetpoint, levelKp, levelTi, 0.0, false);
       liqValve.setController(lc);
       addController("LC-" + tag, lc);
@@ -297,7 +309,10 @@ public class DynamicProcessHelper {
     if (sep instanceof ThreePhaseSeparator) {
       ThrottlingValve waterValve = waterValves.get(tag);
       if (waterValve != null && !waterValve.hasController) {
-        ControllerDeviceInterface wlc = createPIDController("WLC-" + tag, lt, 50.0, levelKp, levelTi, 0.0, false);
+        WaterLevelTransmitter waterLevel = new WaterLevelTransmitter("WLT-" + tag, (ThreePhaseSeparator) sep);
+        addTransmitter(waterLevel.getName(), waterLevel);
+        ControllerDeviceInterface wlc = createPIDController("WLC-" + tag, waterLevel, waterLevel.getMeasuredValue(),
+            levelKp, levelTi, 0.0, false);
         waterValve.setController(wlc);
         addController("WLC-" + tag, wlc);
       }
