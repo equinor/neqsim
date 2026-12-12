@@ -740,8 +740,8 @@ class NeutralGasBrineQualificationAssessmentTest {
       boolean hydrogen = reference.value("gas").equals("hydrogen");
       double molality = hydrogen ? observed / ((1.0 - observed) * IapwsHenryLaw.WATER_MOLAR_MASS_KG_PER_MOL) : observed;
       double bar = hydrogen ? pressure : pressure * 0.06894757293168;
-      addPressureControl(rows, coupled, reference, reference.value("gas"), bar,
-          reference.number("nacl_molality"), molality);
+      addPressureControl(rows, coupled, reference, reference.value("gas"), bar, reference.number("nacl_molality"),
+          molality);
     }
     for (SourceRow reference : load("h2_nacl_solubility_elegancy2019.csv")) {
       addPressureControl(rows, coupled, reference, "hydrogen", 10.0 * reference.number("total_pressure_MPa"),

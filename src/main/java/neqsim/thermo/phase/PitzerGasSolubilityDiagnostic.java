@@ -221,8 +221,8 @@ public final class PitzerGasSolubilityDiagnostic implements Serializable {
       throw new IllegalArgumentException("Expected finite nonnegative fugacity");
     }
     double henry = IapwsHenryLaw.getHenryCoefficientBar(gas, temperatureK) * IapwsHenryLaw.WATER_MOLAR_MASS_KG_PER_MOL;
-    return fugacityBar / henry * Math.exp(-logPressureFactor(gas, temperatureK, pressureBar)
-        - saltSlope(gas, temperatureK) * saltMolality);
+    return fugacityBar / henry
+        * Math.exp(-logPressureFactor(gas, temperatureK, pressureBar) - saltSlope(gas, temperatureK) * saltMolality);
   }
 
   /**

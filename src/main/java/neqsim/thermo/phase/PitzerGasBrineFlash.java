@@ -9,8 +9,8 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * Experimental isothermal gas solubility in NaCl solution using SRK vapor and a reduced Pitzer neutral model.
  *
  * <p>
- * This calculation targets one kilogram of final aqueous water. The internal fluid is never reused at another state.
- * It provides no caloric properties or evidence of experimental qualification.
+ * This calculation targets one kilogram of final aqueous water. The internal fluid is never reused at another state. It
+ * provides no caloric properties or evidence of experimental qualification.
  * </p>
  *
  * @author NeqSim contributors
@@ -80,8 +80,8 @@ public final class PitzerGasBrineFlash {
   }
 
   /**
-   * Uses only the isothermal difference of Duan and Mao's reduced standard chemical potential (Eq. 9, Table 3).
-   * The IAPWS standard state at saturation supplies the intercept.
+   * Uses only the isothermal difference of Duan and Mao's reduced standard chemical potential (Eq. 9, Table 3). The
+   * IAPWS standard state at saturation supplies the intercept.
    *
    * @param t temperature in K
    * @param p pressure in bar
