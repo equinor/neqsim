@@ -79,16 +79,17 @@
  * natural-convection correlation coupled to live outer-wall temperature, or their positive Churchill--Usagi cube sum
  * for assisting/transverse mixed convection. The conservative two-node wall can add diffuse-gray exchange with a
  * caller-declared scalar view factor and independent isothermal surroundings. For prescribed outer films, it can also
- * add a massless constant-property cylindrical insulation resistance with a solved outer-surface temperature. These
- * boundaries exclude opposing-flow or orientation-general mixed convection, participating-media or spectral radiation,
- * shielding, solar load, insulation heat capacity, moisture, aging and jacketing, predictive insulated-surface
- * convection, fire, soil/seawater transfer, property variation, entrance effects, roughness, higher-order radial
- * convergence, pipe elasticity and solid-bearing transport. The two-sided topology composes two adiabatic EOS-backed
- * branches around an interior rupture plane, preserves the opposing jets as separate frames and can impose one
- * prescribed delayed linear effective-area ramp; it does not predict fracture/opening, pipe-wall motion or pressure
- * coupling across the open break. Separate short-opening models can either apply a caller-declared gas/liquid velocity
- * ratio or predict vertical-upward bubbly/dispersed slip with a bounded Zuber-Findlay/Harmathy closure. A third model
- * applies caller-parameterized first-order phase-split relaxation before the same drift-flux closure. A fourth resolves
+ * add a massless constant-property cylindrical insulation resistance or one finite-capacitance annular insulation
+ * control volume with exact cylindrical half-resistances and a solved outer-surface temperature. These boundaries
+ * exclude opposing-flow or orientation-general mixed convection, participating-media or spectral radiation, shielding,
+ * solar load, insulation contact resistance, moisture, aging and jacketing, predictive insulated-surface convection,
+ * fire, soil/seawater transfer, property variation, entrance effects, roughness, higher-order radial convergence, pipe
+ * elasticity and solid-bearing transport. The two-sided topology composes two adiabatic EOS-backed branches around an
+ * interior rupture plane, preserves the opposing jets as separate frames and can impose one prescribed delayed linear
+ * effective-area ramp; it does not predict fracture/opening, pipe-wall motion or pressure coupling across the open
+ * break. Separate short-opening models can either apply a caller-declared gas/liquid velocity ratio or predict
+ * vertical-upward bubbly/dispersed slip with a bounded Zuber-Findlay/Harmathy closure. A third model applies
+ * caller-parameterized first-order phase-split relaxation before the same drift-flux closure. A fourth resolves
  * component-specific phase-partition relaxation and emits phase compositions while retaining exact component
  * conservation. A fifth predicts external-film component relaxation times from explicit Ranz-Marshall inputs for
  * spherical gas bubbles. A separate adapter accepts explicit spherical liquid-droplet diameter, gas-film properties,

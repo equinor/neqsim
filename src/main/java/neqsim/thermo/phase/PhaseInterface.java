@@ -122,7 +122,13 @@ public interface PhaseInterface extends ThermodynamicConstantsInterface, Cloneab
   public double getVolume();
 
   /**
-   * method to return fluid volume.
+   * method to return phase volume in a given unit, without the Peneloux volume correction.
+   *
+   * <p>
+   * This is the raw EOS volume, like {@link #getVolume()}. With volume correction enabled it is not consistent with
+   * {@code getDensity("kg/m3")}; use {@link #getCorrectedVolume()} (m3) for stock-tank volumes, GOR and formation
+   * volume factors.
+   * </p>
    *
    * @param unit Supported units are m3, litre
    * @return volume in specified unit

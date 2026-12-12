@@ -30,6 +30,9 @@ on:
       - "src/test/resources/neqsim/thermo/mixingrule/hv-meg-methane/**"
       - "src/test/resources/data/chemistry_benchmarks/structure_h_jin2023_digitized.*"
       - "docs/thermo/structure_h_parameter_qualification.md"
+      - "src/test/resources/data/chemistry_benchmarks/co2_kcl_solubility_mousavi_chapoy_burgass2024.md"
+      - "src/test/resources/data/chemistry_benchmarks/electrolyte_cpa_mm_mousavi_loading_kernel_matrix.md"
+      - "docs/thermo/co2_kcl_interaction_provenance.md"
       - "examples/mechanical_design_json_to_mesh.py"
       - ".github/workflows/ai-devtools-python-tests.yml"
       - ".github/workflows/core-run-build-test-and-javadoc.yml"
@@ -62,6 +65,9 @@ on:
       - "src/test/resources/neqsim/thermo/mixingrule/hv-meg-methane/**"
       - "src/test/resources/data/chemistry_benchmarks/structure_h_jin2023_digitized.*"
       - "docs/thermo/structure_h_parameter_qualification.md"
+      - "src/test/resources/data/chemistry_benchmarks/co2_kcl_solubility_mousavi_chapoy_burgass2024.md"
+      - "src/test/resources/data/chemistry_benchmarks/electrolyte_cpa_mm_mousavi_loading_kernel_matrix.md"
+      - "docs/thermo/co2_kcl_interaction_provenance.md"
       - "examples/mechanical_design_json_to_mesh.py"
       - ".github/workflows/ai-devtools-python-tests.yml"
       - ".github/workflows/core-run-build-test-and-javadoc.yml"
@@ -88,6 +94,7 @@ jobs:
           devtools/tests/test_solve_setup.py
           devtools/tests/test_neqsim_doctor.py::test_module_hint_uses_selected_interpreter
           devtools/tests/test_neqsim_doctor.py::test_printed_command_runs_selected_virtualenv
+          devtools/tests/test_neqsim_doctor_toolkit_sync.py
           devtools/tests/test_build_agent_plugin.py::HookPluginOnlyTest::test_noneditable_release_is_reused_across_hosts
 
   devtools-tests:
@@ -107,6 +114,31 @@ jobs:
 
       - name: Lint Python devtools with Ruff
         run: uv run --project devtools --locked --group lint ruff check devtools/
+
+      - name: Verify toolkit synchronization against a real installed wheel
+        # The offline refresh fixture has a minimal synthetic build backend.
+        # Exercise the actual setuptools package-data and metadata contract too.
+        run: |
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          uv build devtools --wheel --out-dir "$work/dist"
+          uv venv --python 3.13 "$work/venv"
+          uv pip install --python "$work/venv/bin/python" --no-deps "$work/dist/"*.whl
+          mkdir "$work/plugin"
+          ln -s "$GITHUB_WORKSPACE/devtools" "$work/plugin/toolkit"
+          "$work/venv/bin/python" -I - "$work/plugin" <<'PY'
+          import sys
+          from pathlib import Path
+          from neqsim_doctor import _toolkit_comparison
+
+          source_version, source_hash, installed_version, installed_hash, synced = (
+              _toolkit_comparison(Path(sys.argv[1]))
+          )
+          print(f"Bundled: {source_version} {source_hash}")
+          print(f"Installed: {installed_version} {installed_hash}")
+          if not synced:
+              raise SystemExit("Fresh wheel does not match the declared toolkit")
+          PY
 
       - uses: actions/setup-java@v6
         with:
@@ -177,20 +209,28 @@ jobs:
             devtools/tests/task_workflow/test_generate_sources_md.py \
             devtools/tests/task_workflow/test_evidence_sources.py \
             devtools/tests/test_collect_electrolyte_evidence.py \
-            devtools/tests/test_summarize_huron_vidal_clone.py \
-            devtools/tests/test_benchmark_huron_vidal_columns.py \
+            devtools/tests/huron_vidal/test_summarize_huron_vidal_clone.py \
+            devtools/tests/huron_vidal/test_benchmark_huron_vidal_columns.py \
             devtools/tests/task_workflow/test_task_corpus.py \
             devtools/tests/task_workflow/test_new_task.py \
             devtools/tests/task_workflow/test_file_neqsim_issue.py \
             devtools/tests/task_workflow/test_task_publication_schedule.py \
-            devtools/tests/test_neqsim_continuous.py \
-            devtools/tests/test_neqsim_production.py \
+            devtools/tests/continuous/test_neqsim_continuous.py \
+            devtools/tests/continuous/test_neqsim_production.py \
             devtools/tests/test_map_driver_lifecycle_link.py \
-            devtools/tests/test_neqsim_living_tasks.py \
+            devtools/tests/continuous/test_neqsim_living_tasks.py \
             devtools/tests/test_solve_setup.py \
             devtools/tests/test_neqsim_doctor.py \
-            devtools/tests/test_unisim_outputs.py \
-            devtools/tests/test_unisim_session.py
+            devtools/tests/test_neqsim_doctor_toolkit_sync.py \
+            devtools/tests/unisim/test_unisim_outputs.py \
+            devtools/tests/unisim/test_unisim_session.py
+
+      - name: Verify continuous inference and daily report contracts
+        # Synthetic inputs, temporary task folders and mocked agent launches only.
+        run: >-
+          uv run --project devtools --locked --group test python -m pytest -q -rs
+          devtools/tests/continuous/test_neqsim_continuous_inference.py
+          devtools/tests/continuous/test_daily_report.py
 
       - name: Verify flow-assurance report and engineering input contracts
         # Separate pytest process: the report suite has optional legacy JVM tests.
@@ -206,9 +246,19 @@ jobs:
         run: |
           uv run --project devtools --locked --group test python -m pytest -q \
             devtools/tests/test_process_overview.py \
-            devtools/tests/test_pid_quality_review.py \
-            devtools/tests/test_pfd_diagram_language.py \
-            devtools/tests/test_pfd_layout_check.py
+            devtools/tests/diagrams/test_pid_quality_review.py \
+            devtools/tests/diagrams/test_pfd_diagram_language.py \
+            devtools/tests/diagrams/test_pfd_layout_check.py
+
+      - name: Verify DEXPI validation and renderer contracts
+        env:
+          MPLBACKEND: Agg
+        run: >-
+          uv run --project devtools --locked --group test python -m pytest -q
+          devtools/tests/diagrams/test_dexpi_conformance_check.py
+          devtools/tests/diagrams/test_field_network_dexpi_acceptance.py
+          devtools/tests/diagrams/test_validate_dexpi_interoperability.py
+          devtools/tests/diagrams/test_render_engineering_pid.py
 
       - name: Run all relocated process-report tests
         run: uv run --project devtools --locked --group test python -m pytest -q -rs devtools/tests/process_report
@@ -252,6 +302,9 @@ jobs:
 
       - name: Run mechanical design mesh contract tests
         run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_mechanical_design_json_to_mesh.py -v
+
+      - name: Verify Mousavi electrolyte source provenance
+        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_electrolyte_provenance_consistency.py -v
 
       - name: Verify structure-H experimental fitting qualification
         run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_fit_structure_h_dissociation.py -v
@@ -318,13 +371,14 @@ jobs:
             devtools/tests/test_process_scale_skill.py \
             devtools/tests/task_workflow/test_new_task.py \
             devtools/tests/test_neqsim_doctor.py \
+            devtools/tests/test_neqsim_doctor_toolkit_sync.py \
             devtools/tests/task_workflow/test_generate_sources_md.py
 
       - name: Verify P&ID quality evidence guards on the minimum supported Python
-        run: uv run --project devtools --locked --group test python -m pytest -q devtools/tests/test_pid_quality_review.py
+        run: uv run --project devtools --locked --group test python -m pytest -q devtools/tests/diagrams/test_pid_quality_review.py
 
       - name: Verify HV benchmark receipt guards on the minimum supported Python
-        run: uv run --project devtools --locked --group test python -m pytest -q devtools/tests/test_benchmark_huron_vidal_columns.py
+        run: uv run --project devtools --locked --group test python -m pytest -q devtools/tests/huron_vidal/test_benchmark_huron_vidal_columns.py
 
       - name: Verify process report regressions on the minimum supported Python
         run: uv run --project devtools --locked --group test python -m pytest -q devtools/tests/process_report/test_process_report_regressions.py
@@ -368,6 +422,9 @@ jobs:
 
       - name: Verify release version gate on the minimum supported Python
         run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_release_version_gate.py -v
+
+      - name: Verify Mousavi electrolyte source provenance on the minimum supported Python
+        run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_electrolyte_provenance_consistency.py -v
 
       - name: Verify structure-H experimental fitting qualification on the minimum supported Python
         run: uv run --project devtools --locked --group test python -m unittest discover -s devtools/tests -t devtools -p test_fit_structure_h_dissociation.py -v

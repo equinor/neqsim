@@ -560,7 +560,7 @@ public class DistillationColumnTest {
 
     assertEquals(437.15, column.getReboiler().getOutTemperature(), 1.0e-12);
     assertEquals(353.15, column.getCondenser().getOutTemperature(), 1.0e-12);
-    assertThrows(IllegalArgumentException.class, () -> column.getReboiler().setOutletTemperature(164.0, "degC"));
+    assertThrows(IllegalArgumentException.class, () -> column.getReboiler().setOutletTemperature(164.0, "degQ"));
   }
 
   @Test

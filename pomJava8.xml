@@ -14,7 +14,7 @@
   <developers><developer><name>Even Solbraa</name><email>esolbraa@gmail.com</email><organization>Equinor</organization><organizationUrl>https://github.com/equinor</organizationUrl></developer></developers>
   <scm><connection>scm:git:https://github.com/equinor/neqsim.git</connection><developerConnection>scm:git:https://github.com/equinor/neqsim.git</developerConnection><url>https://github.com/equinor/neqsim</url></scm>
   <properties>
-    <revision>3.30.0</revision>
+    <revision>3.31.0</revision>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
   </properties>
   <modules>

@@ -100,7 +100,8 @@ uv run --project devtools --locked --group test python -m unittest discover -s d
 
 Docker, Java locator and quiet-subprocess tests are grouped in
 `devtools/tests/runtime/`; shared reporting tests are in
-`devtools/tests/reporting/`.
+`devtools/tests/reporting/`; Huron-Vidal audit and benchmark tests are in
+`devtools/tests/huron_vidal/`.
 
 Run Ruff on the Python development tools with the locked lint dependency group:
 
@@ -128,11 +129,16 @@ To refresh an already-installed toolkit from a NeqSim plugin, run
 this option need a one-time manual installation from the plugin's `toolkit/`
 directory. The command uses the Python interpreter running it
 and reinstalls only `neqsim-dev-setup` without changing dependencies. If the
-plugin cannot be selected unambiguously, use
-`neqsim doctor --update --plugin-root PATH` with the core plugin directory
-(the directory containing `plugin.json` and `toolkit/`). The update always
-reinstalls, including when versions match; use the indicated Python interpreter
-to run `python -m pip check` and check dependencies. Run `neqsim doctor` again
+plugin cannot be selected unambiguously, use `--plugin-root PATH` with the
+core plugin directory (the directory containing `plugin.json` and `toolkit/`).
+`neqsim doctor --verbose --plugin-root PATH` reports the interpreter, versions,
+SHA-256 fingerprints of installed files and bundled installable files, and
+synchronization status. The comparison also checks the Python requirement and
+declared dependencies; it does not support editable installs or missing RECORD
+metadata. `--update` skips installation when already synchronized, otherwise
+reinstalls and verifies the selected bundle, even if the package version has
+not changed. It runs `pip check` without changing dependencies and reports
+conflicts, including any from unrelated packages. Run `neqsim doctor` again
 after the update.
 
 `build_agent_plugin.py` generates a configured `install_skill_packages.py`

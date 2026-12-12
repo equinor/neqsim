@@ -77,6 +77,10 @@ pressure less the hydrostatic lift to the tapping. The pump reports
 A tee, fixed-pressure node or nonzero withdrawal terminates the series run. At zero rpm the branch is
 isolated at the external valve and the pump develops zero head.
 The check-valve option uses uncoupled liquid Newton hydraulics.
+If a closed check valve disconnects a liquid section from every fixed-pressure
+reference, the solve reports undetermined pressure rather than reporting the
+initial pressure estimate as a gauge reading. A steady model needs an
+independent, physically known pressure reference for that section.
 
 A check-valved pump can only deliver forward flow in a converged solution, including
 when its curve specifies constant efficiency or shaft power. At zero flow, a riser still carries its static head. The closed branch reports

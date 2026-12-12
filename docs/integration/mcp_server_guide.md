@@ -33,7 +33,7 @@ neqsim-mcp-server/                         # Separate Maven project (Java 21+)
 ├── pom.xml                                 # Quarkus 3.33.1 + MCP Server 1.12.0
 ├── tests/protocol/test_mcp_server.py                      # Comprehensive integration test suite
 └── src/main/java/neqsim/mcp/server/
-  ├── NeqSimTools.java                    # 63 @Tool MCP tools
+  ├── NeqSimTools.java                    # 71 @Tool MCP tools
     ├── NeqSimResources.java                # 7 @Resource + 6 @ResourceTemplate
     └── NeqSimPrompts.java                  # 9 @Prompt guided workflows
 
@@ -190,10 +190,24 @@ npx @modelcontextprotocol/inspector java -jar target/neqsim-mcp-server-1.0.0-SNA
 
 ## MCP Tools Reference
 
-The server exposes 63 tools via the Model Context Protocol. The tools are organized by
+The server exposes 71 tools via the Model Context Protocol. The tools are organized by
 governance tier in the server README; this guide highlights the common entry points and
 discovery surface most agents use first. Use `getCapabilities`, `getExample`, and
 `getSchema` to discover the full tool set.
+
+**Structured arguments.** Send a JSON object for a composition or process definition.
+Send arrays of objects for `runBatch.cases` and `runProcessLoop.trials`, and an array of
+address strings for `runProcessLoop.readbacks`. Each argument also accepts its original
+JSON-encoded string. Existing model handles and supported file paths still use strings.
+The `tools/list` input schema gives the accepted forms for each parameter.
+
+**Client hints.** The `initialize` response describes the discovery, validation and
+calculation workflow. Each tool publishes a title and behavior hints. For example,
+`runFlash` is read-only, `manageModel` can replace a saved model, and
+`streamSimulation` can cancel a running job. `runPlugin` delegates to installed code.
+`runProcess` and `validateInput` can read a process definition from a file.
+Clients choose how to use these hints. Deployment profiles and server-side access
+checks still apply to each call.
 
 ### 1. `runFlash` — Thermodynamic Flash Calculation
 
@@ -204,7 +218,7 @@ thermal conductivities, heat capacities, compressibility factors, and compositio
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `components` | JSON string | Yes | Component-to-mole-fraction map |
+| `components` | JSON object (or the same object encoded as a string) | Yes | Component-to-mole-fraction map |
 | `temperature` | number | Yes | Temperature value |
 | `temperatureUnit` | string | Yes | `C`, `K`, or `F` |
 | `pressure` | number | Yes | Pressure value |
@@ -224,7 +238,7 @@ thermal conductivities, heat capacities, compressibility factors, and compositio
   "params": {
     "name": "runFlash",
     "arguments": {
-      "components": "{\"methane\": 0.85, \"ethane\": 0.10, \"propane\": 0.05}",
+      "components": {"methane": 0.85, "ethane": 0.10, "propane": 0.05},
       "temperature": 25.0,
       "temperatureUnit": "C",
       "pressure": 50.0,
@@ -355,6 +369,9 @@ required specs (enthalpy for PH, etc.), composition sum, equipment types, duplic
 ### 4. `searchComponents` — Component Database Search
 
 Searches the NeqSim component database by substring match (case-insensitive).
+An exact alias supported by the thermodynamic engine also returns its canonical
+database name, for example `n-decane` returns `nC10`. Existing substring matches
+are retained, and each database name appears once.
 
 **Parameters:**
 
@@ -618,8 +635,8 @@ The LLM calls `searchComponents` with `query: "butane"`:
 > | `i-butane` | Isobutane (C4H10) |
 >
 > Use `n-butane` for normal butane and `i-butane` for isobutane in your
-> compositions. Note: `nC4` or `isobutane` won't work — the exact names above
-> are what NeqSim expects.
+> compositions. The engine also accepts the exact aliases `nC4` and `isobutane`;
+> MCP validation resolves these to the same database components.
 
 ---
 
@@ -831,11 +848,57 @@ STDIO transport uses stdin/stdout for JSON-RPC. All logs go to stderr.
 
 ### "Unknown component" Errors
 
-NeqSim uses specific component names. Use `searchComponents` to find them:
-- `n-heptane` (not `nC7`)
-- `i-butane` (not `isobutane`)
-- `CO2` (not `carbon dioxide`)
-- `H2S` (not `hydrogen sulfide`)
+MCP validation accepts database names and the explicit aliases supported by
+`ComponentNameResolver`, including `nC7` for `n-heptane`, `isobutane` for
+`i-butane`, `carbon dioxide` for `CO2`, `hydrogen sulfide` for `H2S`, and
+`n-decane` for `nC10`. Matching is case-insensitive. Use `searchComponents` to
+discover canonical database names.
+
+Unknown names and ambiguous stereoisomer names remain errors. A spelling
+suggestion is advisory and is never substituted automatically. Do not replace a
+rejected name with a suggested component unless it is the intended molecule.
+
+### `runProcess` returns `UNIT_NOT_CREATED`, `INLET_NOT_WIRED` or `PROPERTY_NOT_APPLIED`
+
+A process whose units could not all be created, wired and configured is reported as an error, with
+`qualityGate.verdict` set to `failed`. It used to come back as `success` with a warning.
+
+| Code | Cause | Fix |
+|------|-------|-----|
+| `UNIT_NOT_CREATED` | The equipment `type` is not known to the JSON builder | Use a type from `getSchema` for `run_process` |
+| `INLET_NOT_WIRED` | The type takes no process inlet from the builder, for example a network class | See the next section for networks |
+| `PROPERTY_NOT_APPLIED` | A property name has no matching setter, or the value form does not fit it | Check the name with `inspectApi`; give a plain number, or `[value, unit]` |
+
+Pipe `length`, `diameter`, `elevation`, `inletElevation`, `outletElevation`, `pipeWallRoughness` and
+`wallThickness` accept `[value, unit]` with `m`, `km`, `cm`, `mm`, `inch` or `ft` as well as a plain number in
+metres. The fluid `temperature` and `pressure` accept `[60.0, "C"]` and `[81.0, "barg"]` as well as plain numbers
+in K and bara. When the fluid itself cannot be created, the response reports `FLUID_ERROR` and not the unresolved
+inlet that follows from it. A unit-bearing equipment property requires exactly two entries.
+Empty arrays, extra entries and unsupported object or null values produce `PROPERTY_NOT_APPLIED`.
+The same build diagnostics apply to typed Java results and named areas. An area build error identifies
+the area. An inter-area link that cannot be applied fails the model build.
+`TwoFluidPipe` can be used as a process unit.
+
+### Wells, templates and flowlines with a pressure balance
+
+`runProcess` runs a flowsheet forward with given rates. It does not find the rates that balance reservoir pressure
+against the host back pressure. For that, call the network solver through `runCapability`:
+
+```json
+{
+  "action": "invoke",
+  "className": "neqsim.process.equipment.network.WellNetworkJsonSolver",
+  "methodName": "solve",
+  "arguments": ["{\"fluid\": {...}, \"nodes\": [...], \"elements\": [...]}"]
+}
+```
+
+The definition format is described in
+[Production Well Networks](../process/equipment/production_well_networks.md#json-entry-point). The generic
+capability tool stops a calculation after 5 seconds and takes a definition of up to 16 384 characters. Use
+`SIMPLIFIED` tubing and `DARCY_WEISBACH` pipes through this route, and run Beggs-Brill, Hagedorn-Brown or two-fluid
+networks from Java or Python. Check `status`, `converged` and `warnings` in the result. A dedicated network tool
+with DNV line design and SURF cost is not part of the server yet.
 
 ### LLM Doesn't See the Tools
 

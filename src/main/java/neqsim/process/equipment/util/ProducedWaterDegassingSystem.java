@@ -9,6 +9,8 @@ import neqsim.process.equipment.separator.ThreePhaseSeparator;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
+import neqsim.util.unit.PressureUnit;
+import neqsim.util.unit.TemperatureUnit;
 
 /**
  * High-level model for produced water degassing systems with emissions calculation.
@@ -190,19 +192,7 @@ public class ProducedWaterDegassingSystem implements Serializable {
    * @param unit "C", "K", "F"
    */
   public void setWaterTemperature(double temperature, String unit) {
-    switch (unit.toUpperCase()) {
-    case "C":
-      waterTemperature_K = temperature + 273.15;
-      break;
-    case "K":
-      waterTemperature_K = temperature;
-      break;
-    case "F":
-      waterTemperature_K = (temperature - 32.0) * 5.0 / 9.0 + 273.15;
-      break;
-    default:
-      waterTemperature_K = temperature + 273.15;
-    }
+    waterTemperature_K = TemperatureUnit.convert(temperature, unit, "K");
     hasRun = false;
   }
 
@@ -213,7 +203,7 @@ public class ProducedWaterDegassingSystem implements Serializable {
    * @param unit "bara", "barg", "psia"
    */
   public void setInletPressure(double pressure, String unit) {
-    inletPressure_bara = convertPressure(pressure, unit);
+    inletPressure_bara = PressureUnit.convert(pressure, unit, "bara");
     hasRun = false;
   }
 
@@ -224,7 +214,7 @@ public class ProducedWaterDegassingSystem implements Serializable {
    * @param unit "bara", "barg", "psia"
    */
   public void setDegasserPressure(double pressure, String unit) {
-    degasserPressure_bara = convertPressure(pressure, unit);
+    degasserPressure_bara = PressureUnit.convert(pressure, unit, "bara");
     hasRun = false;
   }
 
@@ -235,7 +225,7 @@ public class ProducedWaterDegassingSystem implements Serializable {
    * @param unit "bara", "barg", "psia"
    */
   public void setCFUPressure(double pressure, String unit) {
-    cfuPressure_bara = convertPressure(pressure, unit);
+    cfuPressure_bara = PressureUnit.convert(pressure, unit, "bara");
     hasRun = false;
   }
 
@@ -246,7 +236,7 @@ public class ProducedWaterDegassingSystem implements Serializable {
    * @param unit "bara", "barg", "psia"
    */
   public void setCaissonPressure(double pressure, String unit) {
-    caissonPressure_bara = convertPressure(pressure, unit);
+    caissonPressure_bara = PressureUnit.convert(pressure, unit, "bara");
     hasRun = false;
   }
 
@@ -894,25 +884,4 @@ public class ProducedWaterDegassingSystem implements Serializable {
     }
   }
 
-  /**
-   * Convert an inlet or stage pressure to absolute bar.
-   *
-   * @param pressure pressure value
-   * @param unit pressure unit
-   * @return pressure in bara
-   */
-  private double convertPressure(double pressure, String unit) {
-    switch (unit.toLowerCase()) {
-    case "bara":
-      return pressure;
-    case "barg":
-      return pressure + 1.01325;
-    case "psia":
-      return pressure / 14.5038;
-    case "psig":
-      return (pressure + 14.696) / 14.5038;
-    default:
-      return pressure;
-    }
-  }
 }

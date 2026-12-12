@@ -6,6 +6,8 @@ import neqsim.fluidmechanics.flownode.WallHeatTransferModel;
 import neqsim.fluidmechanics.geometrydefinitions.GeometryDefinitionInterface;
 import neqsim.fluidmechanics.geometrydefinitions.pipe.PipeData;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.util.unit.LengthUnit;
+import neqsim.util.unit.TemperatureUnit;
 
 /**
  * Builder class for creating TwoPhasePipeFlowSystem instances with a fluent API.
@@ -84,7 +86,7 @@ public class TwoPhasePipeFlowSystemBuilder {
    * @return this builder
    */
   public TwoPhasePipeFlowSystemBuilder withDiameter(double diameter, String unit) {
-    this.diameter = convertLength(diameter, unit);
+    this.diameter = LengthUnit.convert(diameter, unit, "m");
     return this;
   }
 
@@ -96,7 +98,7 @@ public class TwoPhasePipeFlowSystemBuilder {
    * @return this builder
    */
   public TwoPhasePipeFlowSystemBuilder withLength(double length, String unit) {
-    this.length = convertLength(length, unit);
+    this.length = LengthUnit.convert(length, unit, "m");
     return this;
   }
 
@@ -169,7 +171,7 @@ public class TwoPhasePipeFlowSystemBuilder {
    * @return this builder
    */
   public TwoPhasePipeFlowSystemBuilder withWallTemperature(double temperature, String unit) {
-    this.wallTemperature = convertTemperature(temperature, unit);
+    this.wallTemperature = TemperatureUnit.convert(temperature, unit, "K");
     this.wallHeatTransferModel = WallHeatTransferModel.CONSTANT_WALL_TEMPERATURE;
     return this;
   }
@@ -196,7 +198,7 @@ public class TwoPhasePipeFlowSystemBuilder {
    */
   public TwoPhasePipeFlowSystemBuilder withConvectiveBoundary(double ambientTemperature, String tempUnit,
       double uValue) {
-    this.ambientTemperature = convertTemperature(ambientTemperature, tempUnit);
+    this.ambientTemperature = TemperatureUnit.convert(ambientTemperature, tempUnit, "K");
     this.overallHeatTransferCoefficient = uValue;
     this.wallHeatTransferModel = WallHeatTransferModel.CONVECTIVE_BOUNDARY;
     return this;
@@ -489,54 +491,6 @@ public class TwoPhasePipeFlowSystemBuilder {
     if (ambientTemperature <= 0) {
       throw new IllegalStateException(
           "Ambient temperature must be positive (in Kelvin). Got: " + ambientTemperature + " K.");
-    }
-  }
-
-  /**
-   * Converts length to meters.
-   *
-   * @param value the length value in the specified unit
-   * @param unit the unit of the input value ("m", "cm", "inch", "ft", etc.)
-   * @return the converted length in meters
-   */
-  private double convertLength(double value, String unit) {
-    switch (unit.toLowerCase()) {
-    case "mm":
-      return value * 1e-3;
-    case "cm":
-      return value * 1e-2;
-    case "km":
-      return value * 1e3;
-    case "in":
-      return value * 0.0254;
-    case "ft":
-      return value * 0.3048;
-    case "mi":
-      return value * 1609.34;
-    case "m":
-      return value;
-    default:
-      throw new IllegalArgumentException("Unsupported length unit: " + unit);
-    }
-  }
-
-  /**
-   * Converts temperature to Kelvin.
-   *
-   * @param value the temperature value in the specified unit
-   * @param unit the unit of the input value ("C", "F", "K")
-   * @return the converted temperature in Kelvin
-   */
-  private double convertTemperature(double value, String unit) {
-    switch (unit.toUpperCase()) {
-    case "C":
-      return value + 273.15;
-    case "F":
-      return (value - 32) * 5.0 / 9.0 + 273.15;
-    case "K":
-      return value;
-    default:
-      throw new IllegalArgumentException("Unsupported temperature unit: " + unit);
     }
   }
 }

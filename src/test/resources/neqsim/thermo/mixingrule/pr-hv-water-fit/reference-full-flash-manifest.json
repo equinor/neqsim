@@ -1,0 +1,43 @@
+{
+  "scope": "REFERENCE ENGINE ONLY; no current-source defect or physical acceptance established",
+  "engine": "NeqSim3.29.0 with full current COMP/INTER resource overlays",
+  "engine_jar_sha256": "94da43a0ba9dde22b7c6d885e3d0843e2a253b83fe90e158f1b56c6793991691",
+  "resource_source_master": "54791f1cda68ef64be69a5b3fd29a4415e44a09b",
+  "protocol": "Use each independently predicted T/P/x/y from r81 screen JSON; feed TEG or DEG z=(x_glycol_liquid+y_glycol_vapor)/2, water=1-z. Rule4, multiPhaseCheck=true, TPflash, init3. Candidate sets complete local D/DT=0/alpha. Baseline has no setters. Every row is a fresh fluid. These are synthetic feeds at predicted, not measured, boiling temperatures.",
+  "raw_results": "reference-full-flash-screen.csv",
+  "one_phase_logfug_limit": "Zero interphase residual for a one-phase return is vacuous, not coexistence acceptance. Endpoint NaN means not available, never zero error.",
+  "groups": [
+    {
+      "glycol": "DEG",
+      "model": "shipped",
+      "rows": 54,
+      "one_phase": 41,
+      "two_phases": 13,
+      "disposition": "No current-source defect asserted; reproduce before handing off to #2937. TEG candidate is the native CI matrix; DEG trace admission and shipped baseline screens remain diagnostic."
+    },
+    {
+      "glycol": "DEG",
+      "model": "two_D_candidate",
+      "rows": 54,
+      "one_phase": 3,
+      "two_phases": 51,
+      "disposition": "No current-source defect asserted; reproduce before handing off to #2937. TEG candidate is the native CI matrix; DEG trace admission and shipped baseline screens remain diagnostic."
+    },
+    {
+      "glycol": "TEG",
+      "model": "shipped",
+      "rows": 51,
+      "one_phase": 31,
+      "two_phases": 20,
+      "disposition": "No current-source defect asserted; reproduce before handing off to #2937. TEG candidate is the native CI matrix; DEG trace admission and shipped baseline screens remain diagnostic."
+    },
+    {
+      "glycol": "TEG",
+      "model": "two_D_candidate",
+      "rows": 51,
+      "one_phase": 0,
+      "two_phases": 51,
+      "disposition": "No current-source defect asserted; reproduce before handing off to #2937. TEG candidate is the native CI matrix; DEG trace admission and shipped baseline screens remain diagnostic."
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 ---
 name: thermo-fluid
-last_verified: "2026-12-06"
+last_verified: "2026-12-09"
 description: Creates NeqSim thermodynamic fluids, selects EOS and mixing rules (SRK, PR, CPA, Huron Vidal, NRTL), and runs flashes and PT phase envelopes. Handles oil characterization, polar systems, water-glycol freezing diagrams, multiphase checks, phase stability, dew/bubble curves and critical points. Selects physical-property models for density, viscosity, thermal conductivity, binary/effective diffusion and gas-oil-water interfacial tension, with phase guards and validation.
 required_skills:
 - neqsim-cooling-water
@@ -162,6 +162,13 @@ For transport-model selection, binary/effective diffusion and gas-oil-water inte
 tension, read `neqsim-api-patterns` reference `references/physical-properties.md` and the
 linked tested property guides. Verify named phases, model applicability and units first;
 do not assume a viscosity model also changes the EOS or that phase 1 is always oil.
+
+For aqueous viscosity, the default and `WATER` property families automatically apply the
+Laliberté correlation only to NaCl, including a balanced 1:1 `Na+`/`Cl-` pair. Other active
+solutes retain the general liquid-mixture calculation. Explicit salt-water selection retains
+the legacy recognized-salt options, without qualifying their ranges. Other dissociated electrolyte
+mixtures are not qualified by that route; repeated `LIQVISC` parameters in the component
+database are not measured ion transport data.
 
 After flash: call `fluid.initProperties()` — this initializes BOTH thermodynamic AND transport properties.
 **WARNING:** `init(3)` alone does NOT initialize transport properties (viscosity, thermal conductivity) — they will return zero!

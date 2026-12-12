@@ -86,7 +86,8 @@ public class PhaseAmmoniaEos extends PhaseEos {
     super.init(totalNumberOfMoles, numberOfComponents, initType, pt, beta);
     pressure = props[0] / 100.0;
     Z = props[1];
-    setType(pt);
+    // Label the phase by the root it holds: the requested branch may not exist at this pressure.
+    setType(densityRootType(pt, props[0] * 1000.0 / (Z * R * temperature)));
   }
 
   /** {@inheritDoc} */
@@ -194,6 +195,35 @@ public class PhaseAmmoniaEos extends PhaseEos {
   @Override
   public double getDensity() {
     return ammoniaUtil().getDensity();
+  }
+
+  /**
+   * Return the fluid phase type that matches a solved density root.
+   *
+   * <p>
+   * Below the critical temperature a density above the critical density is a liquid root and a density below it is a
+   * vapour root. The solved root differs from the requested type when the requested branch does not exist at the
+   * specified pressure. At or above the critical temperature, and for non-fluid phase types, the requested type is
+   * returned unchanged.
+   * </p>
+   *
+   * @param requested the phase type the phase was initialized with
+   * @param molarDensity solved molar density in mol/m<sup>3</sup>
+   * @return the phase type of the solved density root
+   */
+  private PhaseType densityRootType(PhaseType requested, double molarDensity) {
+    if (requested != PhaseType.GAS && requested != PhaseType.LIQUID && requested != PhaseType.OIL) {
+      return requested;
+    }
+    if (!(temperature < Ammonia2023.getCriticalTemperature()) || !(molarDensity > 0.0)
+        || Double.isInfinite(molarDensity)) {
+      return requested;
+    }
+    boolean dense = molarDensity > Ammonia2023.getCriticalMolarDensity();
+    if (dense == (requested != PhaseType.GAS)) {
+      return requested;
+    }
+    return dense ? PhaseType.LIQUID : PhaseType.GAS;
   }
 
   /**

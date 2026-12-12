@@ -385,6 +385,13 @@ String validationJson = Validator.validate(inputJson);
 ### ComponentQuery
 
 Searches the NeqSim component database. Uses lazy-loaded caching for fast lookups.
+Validation, exact alias search, spelling suggestions and property lookup share
+the thermodynamic engine's `ComponentNameResolver`. Supported aliases such as
+`n-decane`, `nC7` and `carbon dioxide` identify `nC10`, `n-heptane` and `CO2`,
+respectively. Search retains ordinary substring matches and adds the canonical
+name of an exact alias without duplicates. `getInfo` returns that canonical
+component's properties. Unknown names and ambiguous stereoisomers remain
+invalid; fuzzy suggestions never change the component identity.
 
 **Entry points:**
 
@@ -392,7 +399,7 @@ Searches the NeqSim component database. Uses lazy-loaded caching for fast lookup
 // Search by substring (case-insensitive)
 String resultsJson = ComponentQuery.search("meth");
 
-// Check if exact name exists
+// Check if a database name or explicit engine alias exists
 boolean valid = ComponentQuery.isValid("methane");
 
 // Fuzzy match for misspelled names (Levenshtein distance)
@@ -402,7 +409,7 @@ String suggestion = ComponentQuery.closestMatch("metane");  // → "methane"
 String infoJson = ComponentQuery.getInfo("methane");
 
 // List all component names
-List<String> allNames = ComponentQuery.allNames();
+List<String> allNames = ComponentQuery.getAllNames();
 ```
 
 #### Search Response

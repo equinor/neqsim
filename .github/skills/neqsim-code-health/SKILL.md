@@ -16,9 +16,10 @@ local checks unrun instead of assuming that a checkout or build tool is availabl
 2. Generate and supply PMD and SpotBugs reports for a static-analysis assessment.
    Missing reports or analysis errors are failures. Distinguish unmeasured coverage
    and unavailable history from measured zero values.
-   Use the exact reviewed analysis JDK for the authoritative gate. A different local
-   JDK yields a preliminary comparison, not a gate pass, and can introduce runtime-dependent
-   differences in findings. For clone warnings, inspect parent and owned-state copies,
+   Use Java 17 or newer locally; a different runtime from the reviewed CI JDK yields
+   a preliminary comparison and can introduce runtime-dependent differences in findings.
+   The workflow-pinned GitHub Actions result is the authoritative gate. For clone warnings,
+   inspect parent and owned-state copies,
    preserve normal copy behavior and propagate failures with their cause.
    For `CT_CONSTRUCTOR_THROW`, preserve constructor validation and prevent finalizer access to
    partially initialized objects. New implementations without an inheritance contract can be

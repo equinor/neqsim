@@ -302,8 +302,9 @@ class NetworkHydraulicModelComparisonTest {
       for (ProfileQuantity quantity : ProfileQuantity.values()) {
         HydraulicSpatialConvergenceReport report = sensitivity.getSpatialConvergenceReport(4, 6, 9, "flowline",
             modelType, quantity);
-        SpatialConvergenceStatus expectedStatus = modelType == PipeModelType.BEGGS_BRILL
-            || quantity == ProfileQuantity.PRESSURE ? SpatialConvergenceStatus.NON_MONOTONIC
+        SpatialConvergenceStatus expectedStatus = quantity == ProfileQuantity.PRESSURE
+            || modelType == PipeModelType.BEGGS_BRILL && quantity == ProfileQuantity.LIQUID_HOLDUP
+                ? SpatialConvergenceStatus.NON_MONOTONIC
                 : SpatialConvergenceStatus.MONOTONIC;
         assertEquals(expectedStatus, report.getStatus());
         assertThreeGridReceipt(sensitivity, "flowline", modelType, quantity);
@@ -417,8 +418,13 @@ class NetworkHydraulicModelComparisonTest {
           assertLocalizedReceipt(report, topologies[caseIndex].getHydraulicNetwork().getPipe(edgeId).getLength());
           SpatialConvergenceStatus expected = SpatialConvergenceStatus.MONOTONIC;
           if (quantity == ProfileQuantity.LIQUID_HOLDUP && modelType == PipeModelType.BEGGS_BRILL) {
-            expected = caseIndex == 0 ? SpatialConvergenceStatus.NON_MONOTONIC
-                : SpatialConvergenceStatus.ROUND_OFF_LIMITED;
+            expected = caseIndex == 2 ? SpatialConvergenceStatus.ROUND_OFF_LIMITED
+                : SpatialConvergenceStatus.NON_MONOTONIC;
+          } else if (modelType == PipeModelType.BEGGS_BRILL
+              && (caseIndex == 0 && quantity == ProfileQuantity.LIQUID_VELOCITY
+                  || caseIndex == 1 && quantity == ProfileQuantity.TEMPERATURE)) {
+            // With the mixed manifold temperature as the Beggs-Brill inlet state these two sequences are unresolved.
+            expected = SpatialConvergenceStatus.NON_MONOTONIC;
           } else if (caseIndex == 2
               && (quantity == ProfileQuantity.LIQUID_HOLDUP || quantity == ProfileQuantity.LIQUID_VELOCITY)) {
             expected = SpatialConvergenceStatus.ROUND_OFF_LIMITED;

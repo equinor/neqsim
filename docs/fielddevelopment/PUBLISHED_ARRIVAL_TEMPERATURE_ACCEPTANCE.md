@@ -3,8 +3,6 @@ title: "Published Steady Arrival-Temperature Acceptance"
 description: "Open-access buried-pipeline comparator for the canonical NeqSim route thermal solver."
 ---
 
-# Published steady arrival-temperature acceptance
-
 `PublishedBuriedPipelineArrivalTemperatureAcceptanceTest` exercises the existing
 `FieldNetworkTopology` / `LoopedPipeNetwork` route and
 `SubseaProductionSystem.applyLineThermalDesigns(...)` contract. It does not introduce a second

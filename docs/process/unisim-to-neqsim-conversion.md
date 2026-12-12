@@ -510,7 +510,7 @@ when waiting on an existing solve. Both operations have a wall-clock limit.
 Offline tests cover method dispatch, units, branch balancing and licence state.
 Qualify each release's COM bindings by saving, reopening and comparing measured
 branch pressures and flows on a licensed installation. The opt-in
-`test_live_r510_hydraulic_save_reopen` in `devtools/tests/test_unisim_session.py`
+`test_live_r510_hydraulic_save_reopen` in `devtools/tests/unisim/test_unisim_session.py`
 uses `NEQSIM_UNISIM_HYDRAULIC_FIXTURE`, a local JSON containing the
 writer `model`, optional relative `template` path, and an `expected` list.
 Each expected stream measurement supplies `stream`, COM `member`, `unit`,
@@ -1059,5 +1059,5 @@ if not result.isError():
 | `devtools/unisim_writer.py` | Reverse direction: `UniSimWriter` — NeqSim JSON to `.usc` |
 | `devtools/unisim_session.py` | Shared COM session for reader, writer and add-on scripts: own UniSim process, pop-up watchdog, time limits, work on a copy, solve status |
 | `devtools/explore_unisim_com.py` | Diagnostic tool: dump COM object model from any `.usc` file |
-| `devtools/tests/test_unisim_outputs.py` | Pure-Python regression tests for output modes, E300 fluid export, operation handler strategy, and mapping summaries (no COM needed) |
+| `devtools/tests/unisim/test_unisim_outputs.py` | Pure-Python regression tests for output modes, E300 fluid export, operation handler strategy, and mapping summaries (no COM needed) |
 | `examples/notebooks/unisim_to_neqsim_conversion.ipynb` | Example notebook with test cases |

@@ -281,9 +281,10 @@ codes where a machine-readable code is available:
 
 - New tools may be added at any time.
 - New optional fields may be added to existing tool inputs and outputs.
-- Accepted input forms may be **widened** (as in v1.8, where every tool taking a
-  process definition also began accepting a `modelId`). Previously valid input
-  stays valid.
+- A documented JSON-text argument also accepts its native JSON shape. For example,
+  `components` accepts a composition object and `runBatch.cases` accepts an array
+  of case objects. The transport schema advertises these alongside the existing
+  string form. Process definition arguments continue to accept model handles where documented.
 - Warning messages (human-readable text) may be reworded.
 - Experimental tools may be promoted to stable or removed.
 - Default EOS model may change between major versions (currently SRK).

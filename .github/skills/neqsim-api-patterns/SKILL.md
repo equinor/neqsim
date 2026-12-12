@@ -1,7 +1,7 @@
 ---
 name: neqsim-api-patterns
 description: "NeqSim Java/Python API patterns for fluids, flashes, process equipment and units. USE WHEN: selecting EOS/mixing-rule selection and property retrieval, including viscosity, thermal conductivity, binary/effective diffusion, gas-oil-water interfacial tension and black-oil PVT table conversion. Follow linked references for exact model selection, initialization and tested examples."
-last_verified: "2026-12-06"
+last_verified: "2026-12-11"
 ---
 
 # NeqSim API Patterns
@@ -26,6 +26,8 @@ Java. Only drop to code when MCP genuinely cannot do the job. Concretely:
 1. **Curated tool exists** (`runFlash`, `runProcess`, `runPVT`, `getPhaseEnvelope`,
    `sizeEquipment`, `calculateStandard`, `runFlowAssurance`, `runBatch`, ...) →
    use it directly. Confirm field names with `getSchema`/`validateInput` first.
+   Pass structured arguments (`components`, `processJson`, `...Json`) as JSON
+   objects. Pass batch cases, optimization trials and readbacks as arrays. Encoded JSON strings also work.
 2. **No curated tool, but it might still be reachable** → use `runCapability`
    (`search` → `inspectApi` → invoke) before writing any code.
 3. **`runCapability` reports `inspect-only`, or the task needs loops/plotting/
@@ -138,6 +140,15 @@ use the classic mixing rule with it. Workflow: `neqsim-mercury-distribution-stud
 `m = 0.37464 + 1.54226ω − 0.26992ω²`. Standard `SystemPrEos1978` uses a modified
 cubic for ω > 0.49. Use PR-LK when matching commercial simulator models that use
 this EOS label.
+
+**Aqueous salt viscosity:** default `WaterPhysicalProperties` automatically
+selects the Laliberté correlation only for NaCl, including a balanced 1:1
+`Na+`/`Cl-` pair. Other active solutes use the general liquid-mixture
+calculation. Explicit `SaltWaterPhysicalProperties` retains the legacy
+recognized-salt options; their validity ranges are not qualified here. This does not
+qualify isolated ions or other dissociated electrolyte mixtures; do not treat
+the component database's repeated `LIQVISC` tuple as measured transport data.
+See [viscosity model scope](../../../docs/wiki/viscosity_models.md#13-salt-water-laliberté).
 
 ## Fluid Creation (Required Sequence)
 
@@ -331,6 +342,13 @@ between propagating uncertainty through the model and deciding not to.
 
 
 ## Unit Conventions
+
+Use the unit utilities directly for conversions; their pressure, temperature,
+length and time converters accept documented case aliases and reject unsupported
+units. Use difference conversions for pressure drops and temperature changes.
+Pressure and temperature conversions are rounded once (no round trip through Pa or K),
+so do not keep local conversion arithmetic to protect specification limits.
+See [Unit Conversion Guide](../../../docs/util/unit_conversion.md).
 
 | Quantity | Constructor default | Setter pattern |
 |----------|-------------------|----------------|

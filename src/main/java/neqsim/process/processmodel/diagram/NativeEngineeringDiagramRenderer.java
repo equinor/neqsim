@@ -39,9 +39,10 @@ import neqsim.process.engineering.model.EngineeringNode;
  * <p>
  * The renderer consumes the immutable semantic document model directly. It does not invoke Graphviz and therefore
  * preserves stable sheet identities, pinned millimetre positions, protected routes, reciprocal off-page references, and
- * controlled title/revision metadata. Automatically placed objects use a deterministic grid. Native output is an
- * engineering proposal unless the source document set carries accountable approval evidence; rendering does not qualify
- * symbols, layout, or content against ISO 10628 or any other drawing standard.
+ * controlled title/revision metadata. Automatically placed flow diagrams use deterministic topology layers; other
+ * content uses a deterministic grid. Native output is an engineering proposal unless the source document set carries
+ * accountable approval evidence; rendering does not qualify symbols, layout, or content against ISO 10628 or any other
+ * drawing standard.
  * </p>
  */
 public final class NativeEngineeringDiagramRenderer {
@@ -508,6 +509,10 @@ public final class NativeEngineeringDiagramRenderer {
     Page page = new Page(sheet.getId(), format.getWidthMillimetres(), format.getHeightMillimetres());
     page.svgSourceGroups = professionalPidLayout || drawing.getContentProfile() == ContentProfile.BFD
         || drawing.getContentProfile() == ContentProfile.PFD;
+    page.terminalFlowArrows = professionalPidLayout || drawing.getContentProfile() == ContentProfile.BFD
+        || drawing.getContentProfile() == ContentProfile.PFD;
+    boolean automaticFlowDiagramLayout = !professionalPidLayout && sheet.getPinnedPositions().isEmpty()
+        && (drawing.getContentProfile() == ContentProfile.BFD || drawing.getContentProfile() == ContentProfile.PFD);
     double contentRight = page.width - CONTENT_LEFT;
     double contentBottom = page.height - TITLE_BLOCK_HEIGHT - 7.0;
     page.commands
@@ -520,7 +525,8 @@ public final class NativeEngineeringDiagramRenderer {
 
     addOverviewRegions(page, drawing, sheet, objects, contentBottom, diagnostics);
 
-    Map<String, Point> positions = layoutPositions(sheet, objects, contentRight, contentBottom, diagnostics);
+    Map<String, Point> positions = layoutPositions(sheet, objects, contentRight, contentBottom,
+        automaticFlowDiagramLayout, diagnostics);
     addDrawingQualityDiagnostics(sheet, objects, positions, page.width, contentBottom, diagnostics);
     Map<String, OffPageConnector> connectors = new TreeMap<String, OffPageConnector>();
     for (OffPageConnector connector : sheet.getOffPageConnectors()) {
@@ -820,7 +826,7 @@ public final class NativeEngineeringDiagramRenderer {
   }
 
   private Map<String, Point> layoutPositions(Sheet sheet, Map<String, SemanticObject> objects, double contentRight,
-      double contentBottom, List<Diagnostic> diagnostics) {
+      double contentBottom, boolean automaticFlowDiagramLayout, List<Diagnostic> diagnostics) {
     Map<String, Point> result = new TreeMap<String, Point>();
     for (PinnedPosition pinned : sheet.getPinnedPositions()) {
       result.put(pinned.getSemanticObjectId(), new Point(pinned.getX(), pinned.getY()));
@@ -837,18 +843,36 @@ public final class NativeEngineeringDiagramRenderer {
         automatic.add(id);
       }
     }
-    if (professionalPidLayout) {
+    if (professionalPidLayout || automaticFlowDiagramLayout) {
       automatic = topologyOrderedObjects(automatic, sheet, objects);
     } else {
       Collections.sort(automatic);
     }
+    if (automaticFlowDiagramLayout && !automatic.isEmpty()) {
+      addAutomaticFlowDiagramPositions(automatic, sheet, objects, contentRight, contentBottom, result, diagnostics);
+      return result;
+    }
     double horizontalSpacing = professionalPidLayout ? 110.0 : 62.0;
     int columns = Math.max(1, (int) Math.floor((contentRight - CONTENT_LEFT) / horizontalSpacing));
+    columns = Math.min(columns, Math.max(1, automatic.size()));
+    int rows = automatic.isEmpty() ? 0 : (automatic.size() + columns - 1) / columns;
+    double firstRowY = automaticFlowDiagramLayout
+        ? (CONTENT_TOP + OBJECT_HEIGHT / 2.0 + contentBottom - OBJECT_HEIGHT / 2.0 - (rows - 1) * 34.0) / 2.0
+        : CONTENT_TOP + (professionalPidLayout ? 38.0 : 18.0);
     for (int index = 0; index < automatic.size(); index++) {
       int column = index % columns;
       int row = index / columns;
-      double x = CONTENT_LEFT + (professionalPidLayout ? 42.0 : 24.0) + column * horizontalSpacing;
-      double y = CONTENT_TOP + (professionalPidLayout ? 38.0 : 18.0) + row * 34.0;
+      int rowStart = row * columns;
+      int rowSize = Math.min(columns, automatic.size() - rowStart);
+      double x;
+      if (automaticFlowDiagramLayout) {
+        double rowWidth = (rowSize - 1) * horizontalSpacing;
+        double rowLeft = (CONTENT_LEFT + contentRight - rowWidth) / 2.0;
+        x = rowLeft + column * horizontalSpacing;
+      } else {
+        x = CONTENT_LEFT + (professionalPidLayout ? 42.0 : 24.0) + column * horizontalSpacing;
+      }
+      double y = firstRowY + row * 34.0;
       if (y > contentBottom - OBJECT_HEIGHT) {
         diagnostics.add(diagnostic(Severity.WARNING, "DIAGRAM_RENDER_AUTO_LAYOUT_OVERFLOW",
             "Automatic grid placement exceeds the drawable area; manual sheet assignment or pinned layout is needed",
@@ -857,6 +881,72 @@ public final class NativeEngineeringDiagramRenderer {
       result.put(automatic.get(index), new Point(x, y));
     }
     return result;
+  }
+
+  /**
+   * Places unpinned flow-diagram objects in directed topology layers.
+   *
+   * <p>
+   * Every source therefore shares the leftmost layer even when the sheet contains disconnected production and injection
+   * trains. Successors advance one layer to the right. Members of each layer are centred vertically in deterministic
+   * order. Cycles retain the deterministic order returned by {@link #topologyOrderedObjects(List, Sheet, Map)} and are
+   * assigned the first layer that can be established from already ranked predecessors.
+   * </p>
+   *
+   * @param automatic topology-ordered unpinned drawable identities
+   * @param sheet controlled sheet
+   * @param objects semantic source objects
+   * @param contentRight right edge of drawable content
+   * @param contentBottom bottom edge of drawable content
+   * @param result destination positions, including any reviewed pinned positions
+   * @param diagnostics destination diagnostics
+   */
+  private static void addAutomaticFlowDiagramPositions(List<String> automatic, Sheet sheet,
+      Map<String, SemanticObject> objects, double contentRight, double contentBottom, Map<String, Point> result,
+      List<Diagnostic> diagnostics) {
+    Map<String, java.util.Set<String>> predecessors = topologyPredecessors(automatic, sheet, objects);
+    Map<String, Integer> layerById = new TreeMap<String, Integer>();
+    Map<Integer, List<String>> idsByLayer = new TreeMap<Integer, List<String>>();
+    int maximumLayer = 0;
+    for (String id : automatic) {
+      int layer = 0;
+      for (String predecessor : predecessors.get(id)) {
+        Integer predecessorLayer = layerById.get(predecessor);
+        if (predecessorLayer != null) {
+          layer = Math.max(layer, predecessorLayer.intValue() + 1);
+        }
+      }
+      layerById.put(id, Integer.valueOf(layer));
+      if (!idsByLayer.containsKey(Integer.valueOf(layer))) {
+        idsByLayer.put(Integer.valueOf(layer), new ArrayList<String>());
+      }
+      idsByLayer.get(Integer.valueOf(layer)).add(id);
+      maximumLayer = Math.max(maximumLayer, layer);
+    }
+    double availableWidth = contentRight - CONTENT_LEFT;
+    double horizontalSpacing = 0.0;
+    double totalWidth = 0.0;
+    if (maximumLayer > 0) {
+      totalWidth = Math.min(availableWidth, Math.max(maximumLayer * 62.0, availableWidth * 0.5));
+      horizontalSpacing = totalWidth / maximumLayer;
+    }
+    double firstX = (CONTENT_LEFT + contentRight - totalWidth) / 2.0;
+    double verticalSpacing = OBJECT_HEIGHT + 8.0;
+    for (Map.Entry<Integer, List<String>> entry : idsByLayer.entrySet()) {
+      List<String> ids = entry.getValue();
+      double totalHeight = (ids.size() - 1) * verticalSpacing;
+      double firstY = (CONTENT_TOP + OBJECT_HEIGHT / 2.0 + contentBottom - OBJECT_HEIGHT / 2.0 - totalHeight) / 2.0;
+      for (int index = 0; index < ids.size(); index++) {
+        double x = firstX + entry.getKey().intValue() * horizontalSpacing;
+        double y = firstY + index * verticalSpacing;
+        if (x < CONTENT_LEFT || x > contentRight || y > contentBottom - OBJECT_HEIGHT) {
+          diagnostics.add(diagnostic(Severity.WARNING, "DIAGRAM_RENDER_AUTO_LAYOUT_OVERFLOW",
+              "Automatic topology-layer placement exceeds the drawable area; manual sheet assignment or pinned layout is needed",
+              ids.get(index)));
+        }
+        result.put(ids.get(index), new Point(x, y));
+      }
+    }
   }
 
   /**
@@ -870,21 +960,7 @@ public final class NativeEngineeringDiagramRenderer {
   private static List<String> topologyOrderedObjects(List<String> automatic, Sheet sheet,
       Map<String, SemanticObject> objects) {
     java.util.Set<String> remaining = new java.util.TreeSet<String>(automatic);
-    Map<String, java.util.Set<String>> predecessors = new TreeMap<String, java.util.Set<String>>();
-    for (String id : automatic) {
-      predecessors.put(id, new java.util.TreeSet<String>());
-    }
-    for (String id : sheet.getObjectNodeIds()) {
-      SemanticObject connection = objects.get(id);
-      if (connection == null || connection.getKind() != EngineeringNode.Kind.PIPE_SEGMENT) {
-        continue;
-      }
-      String source = endpointOwnerId(connection, "sourceEndpointId", objects);
-      String target = endpointOwnerId(connection, "targetEndpointId", objects);
-      if (remaining.contains(source) && predecessors.containsKey(target) && !source.equals(target)) {
-        predecessors.get(target).add(source);
-      }
-    }
+    Map<String, java.util.Set<String>> predecessors = topologyPredecessors(automatic, sheet, objects);
     List<String> result = new ArrayList<String>();
     while (!remaining.isEmpty()) {
       String next = null;
@@ -904,6 +980,35 @@ public final class NativeEngineeringDiagramRenderer {
       }
     }
     return result;
+  }
+
+  /**
+   * Collects directed predecessors between unpinned drawable objects.
+   *
+   * @param automatic unpinned drawable identities
+   * @param sheet controlled sheet
+   * @param objects semantic source objects
+   * @return predecessor identities keyed by drawable identity
+   */
+  private static Map<String, java.util.Set<String>> topologyPredecessors(List<String> automatic, Sheet sheet,
+      Map<String, SemanticObject> objects) {
+    java.util.Set<String> automaticIds = new java.util.TreeSet<String>(automatic);
+    Map<String, java.util.Set<String>> predecessors = new TreeMap<String, java.util.Set<String>>();
+    for (String id : automatic) {
+      predecessors.put(id, new java.util.TreeSet<String>());
+    }
+    for (String id : sheet.getObjectNodeIds()) {
+      SemanticObject connection = objects.get(id);
+      if (connection == null || connection.getKind() != EngineeringNode.Kind.PIPE_SEGMENT) {
+        continue;
+      }
+      String source = endpointOwnerId(connection, "sourceEndpointId", objects);
+      String target = endpointOwnerId(connection, "targetEndpointId", objects);
+      if (automaticIds.contains(source) && predecessors.containsKey(target) && !source.equals(target)) {
+        predecessors.get(target).add(source);
+      }
+    }
+    return predecessors;
   }
 
   private Map<String, Point> fixedPortAnchors(Sheet sheet, Map<String, Point> positions,
@@ -1221,7 +1326,7 @@ public final class NativeEngineeringDiagramRenderer {
     int firstCommand = page.commands.size();
     page.commands.add(Command.polyline(points, color, 0.8, dash, connection.getId(), protectedGeometry));
     if (routingMode == RoutingMode.FIXED_PORT_ORTHOGONAL) {
-      addFlowArrow(page, points, color, connection.getId(), professionalPidLayout);
+      addFlowArrow(page, points, color, connection.getId(), page.terminalFlowArrows);
     }
     String label = routeLabel;
     if (label == null || label.trim().isEmpty()) {
@@ -2263,11 +2368,9 @@ public final class NativeEngineeringDiagramRenderer {
   }
 
   private static double primaryTextSize(SemanticObject object) {
-    if ("MATERIAL_BLOCK".equals(object.getProperties().get("projectionKind"))) {
-      return 4.2;
-    }
-    double standardSize = 2.8;
-    if (object.getKind() != EngineeringNode.Kind.LINE) {
+    boolean materialBlock = "MATERIAL_BLOCK".equals(object.getProperties().get("projectionKind"));
+    double standardSize = materialBlock ? 4.2 : 2.8;
+    if (!materialBlock && object.getKind() != EngineeringNode.Kind.LINE) {
       return standardSize;
     }
     String label = displayLabel(object);
@@ -2276,7 +2379,7 @@ public final class NativeEngineeringDiagramRenderer {
     if (estimatedWidth <= availableWidth) {
       return standardSize;
     }
-    return Math.max(2.2, standardSize * (availableWidth - 1.0) / estimatedWidth);
+    return Math.max(materialBlock ? 2.4 : 2.2, standardSize * (availableWidth - 1.0) / estimatedWidth);
   }
 
   private static boolean insideAll(List<Waypoint> waypoints, double width, double contentBottom) {
@@ -2352,6 +2455,7 @@ public final class NativeEngineeringDiagramRenderer {
     final List<Command> commands = new ArrayList<Command>();
     final List<RouteView> routes = new ArrayList<RouteView>();
     boolean svgSourceGroups;
+    boolean terminalFlowArrows;
 
     Page(String sheetId, double width, double height) {
       this.sheetId = sheetId;

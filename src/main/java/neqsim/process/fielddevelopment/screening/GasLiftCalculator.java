@@ -3,6 +3,9 @@ package neqsim.process.fielddevelopment.screening;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
+import neqsim.util.unit.LengthUnit;
+import neqsim.util.unit.PressureUnit;
+import neqsim.util.unit.TemperatureUnit;
 
 /**
  * Gas lift design and optimization calculator.
@@ -588,7 +591,7 @@ public class GasLiftCalculator implements Serializable {
    * @return this for chaining
    */
   public GasLiftCalculator setReservoirPressure(double pressure, String unit) {
-    this.reservoirPressure = convertPressure(pressure, unit);
+    this.reservoirPressure = PressureUnit.convert(pressure, unit, "bara");
     return this;
   }
 
@@ -600,7 +603,7 @@ public class GasLiftCalculator implements Serializable {
    * @return this for chaining
    */
   public GasLiftCalculator setReservoirTemperature(double temperature, String unit) {
-    this.reservoirTemperature = convertTemperature(temperature, unit);
+    this.reservoirTemperature = TemperatureUnit.convert(temperature, unit, "K");
     return this;
   }
 
@@ -612,7 +615,7 @@ public class GasLiftCalculator implements Serializable {
    * @return this for chaining
    */
   public GasLiftCalculator setWellheadPressure(double pressure, String unit) {
-    this.wellheadPressure = convertPressure(pressure, unit);
+    this.wellheadPressure = PressureUnit.convert(pressure, unit, "bara");
     return this;
   }
 
@@ -624,7 +627,7 @@ public class GasLiftCalculator implements Serializable {
    * @return this for chaining
    */
   public GasLiftCalculator setWellDepth(double depth, String unit) {
-    this.wellDepth = convertLength(depth, unit);
+    this.wellDepth = LengthUnit.convert(depth, unit, "m");
     return this;
   }
 
@@ -636,7 +639,7 @@ public class GasLiftCalculator implements Serializable {
    * @return this for chaining
    */
   public GasLiftCalculator setTubingID(double diameter, String unit) {
-    this.tubingID = convertLength(diameter, unit);
+    this.tubingID = LengthUnit.convert(diameter, unit, "m");
     return this;
   }
 
@@ -697,7 +700,7 @@ public class GasLiftCalculator implements Serializable {
    * @return this for chaining
    */
   public GasLiftCalculator setInjectionPressure(double pressure, String unit) {
-    this.injectionPressure = convertPressure(pressure, unit);
+    this.injectionPressure = PressureUnit.convert(pressure, unit, "bara");
     return this;
   }
 
@@ -709,7 +712,7 @@ public class GasLiftCalculator implements Serializable {
    * @return this for chaining
    */
   public GasLiftCalculator setBubblePointPressure(double pressure, String unit) {
-    this.bubblePointPressure = convertPressure(pressure, unit);
+    this.bubblePointPressure = PressureUnit.convert(pressure, unit, "bara");
     return this;
   }
 
@@ -722,61 +725,6 @@ public class GasLiftCalculator implements Serializable {
   public GasLiftCalculator setCompressorEfficiency(double efficiency) {
     this.compressorEfficiency = Math.max(0.1, Math.min(efficiency, 1.0));
     return this;
-  }
-
-  // ===================== Unit Conversions =====================
-
-  private double convertPressure(double value, String unit) {
-    if (unit == null) {
-      return value;
-    }
-    switch (unit.toLowerCase()) {
-    case "bara":
-    case "bar":
-      return value;
-    case "psia":
-      return value * 0.0689476;
-    case "kpa":
-      return value / 100.0;
-    case "mpa":
-      return value * 10.0;
-    default:
-      return value;
-    }
-  }
-
-  private double convertTemperature(double value, String unit) {
-    if (unit == null) {
-      return value;
-    }
-    switch (unit.toUpperCase()) {
-    case "K":
-      return value;
-    case "C":
-      return value + 273.15;
-    case "F":
-      return (value - 32) * 5.0 / 9.0 + 273.15;
-    default:
-      return value;
-    }
-  }
-
-  private double convertLength(double value, String unit) {
-    if (unit == null) {
-      return value;
-    }
-    switch (unit.toLowerCase()) {
-    case "m":
-      return value;
-    case "ft":
-      return value * 0.3048;
-    case "in":
-      return value * 0.0254;
-    case "mm":
-      return value / 1000.0;
-    default:
-      return value;
-    }
   }
 
   // ===================== Result Classes =====================
