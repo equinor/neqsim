@@ -290,3 +290,13 @@ enabled. The detail and summary filenames under target begin with
 and aqueous_guest_molality describe the driving Statoil e-CPA flash. Only
 model_value and its error describe the independent fugacity-based estimate.
 There is no second phase split implied by that estimate.
+
+### Experimental SRK/Pitzer comparison
+
+For the pressure-dependent methane terms only, classify the SB82 NaCl
+series as calibration overlap. Stoessell and Byrne (1982b) appear in
+[Duan and Mao (2006), Table 2](https://doi.org/10.1016/j.gca.2006.03.018).
+Do not count these rows as independent validation for that model.
+The original evidence roles for the other candidates remain unchanged.
+The 40 coupled calculations reuse the same measurements. The numerical
+sweep adds no new observations.

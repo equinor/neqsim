@@ -216,6 +216,24 @@ public final class PitzerGasSolubilityDiagnostic implements Serializable {
    */
   public static double estimateGasMolalityInNaCl(String gas, double temperatureK, double pressureBar,
       double fugacityBar, double saltMolality) {
+    checkWindow(gas, temperatureK, pressureBar, saltMolality);
+    if (!(fugacityBar >= 0.0) || !Double.isFinite(fugacityBar)) {
+      throw new IllegalArgumentException("Expected finite nonnegative fugacity");
+    }
+    double henry = IapwsHenryLaw.getHenryCoefficientBar(gas, temperatureK) * IapwsHenryLaw.WATER_MOLAR_MASS_KG_PER_MOL;
+    return fugacityBar / henry * Math.exp(-logPressureFactor(gas, temperatureK, pressureBar)
+        - saltSlope(gas, temperatureK) * saltMolality);
+  }
+
+  /**
+   * Checks the screening envelope shared with the experimental isothermal solver.
+   *
+   * @param gas canonical component
+   * @param temperatureK temperature in kelvin
+   * @param pressureBar absolute pressure in bar
+   * @param saltMolality NaCl molality in mol/kg water
+   */
+  static void checkWindow(String gas, double temperatureK, double pressureBar, double saltMolality) {
     boolean hydrogen = "hydrogen".equals(gas);
     boolean inWindow;
     if (hydrogen) {
@@ -223,29 +241,45 @@ public final class PitzerGasSolubilityDiagnostic implements Serializable {
     } else {
       inWindow = "methane".equals(gas) && temperatureK == 298.15 && pressureBar <= 52.0 && saltMolality <= 4.0;
     }
-    if (!inWindow || !(saltMolality >= 0.0) || !(fugacityBar >= 0.0) || !Double.isFinite(fugacityBar)
-        || !IapwsHenryLaw.isUsable(gas, temperatureK)) {
-      throw new IllegalArgumentException("Unsupported gas, temperature, pressure, fugacity or NaCl molality");
+    if (!inWindow || !(saltMolality >= 0.0) || !IapwsHenryLaw.isUsable(gas, temperatureK)) {
+      throw new IllegalArgumentException("Unsupported gas, temperature, pressure or NaCl molality");
     }
     double saturationBar = HumidAir.saturationPressureWater(temperatureK) / 1.0e5;
     if (!(pressureBar >= saturationBar)) {
       throw new IllegalArgumentException("Expected at least the saturation pressure of water");
     }
-    double volume;
-    double saltSlope;
-    if (hydrogen) {
-      // Frontiers in Energy Research 2024, doi:10.3389/fenrg.2024.1356491, Eqs. 4, 9 and 10.
+  }
+
+  /**
+   * Evaluates the natural-log salt slope.
+   *
+   * @param gas canonical component
+   * @param temperatureK temperature in kelvin
+   * @return slope in kg/mol
+   */
+  static double saltSlope(String gas, double temperatureK) {
+    if ("hydrogen".equals(gas)) {
+      // Frontiers in Energy Research 2024, doi:10.3389/fenrg.2024.1356491, Eqs. 4 and 9.
       double theta = temperatureK / 273.15 - 1.0;
-      volume = 19.615 + theta * (-7.64 + 33.425 * theta);
-      saltSlope = 0.2898 + theta * (-1.4330 + theta * (3.9584 - 3.1666 * theta));
-    } else {
-      // Wilhelm et al. Table XI. Interpolate the Morrison-Billett decimal salt slopes and convert to natural logs.
-      volume = 37.3;
-      saltSlope = Math.log(10.0) * (0.153 + (0.127 - 0.153) * (temperatureK - 285.75) / (303.15 - 285.75));
+      return 0.2898 + theta * (-1.4330 + theta * (3.9584 - 3.1666 * theta));
     }
-    // One cubic centimetre times one bar equals 0.1 joule.
-    double pressureTerm = 0.1 * volume * (pressureBar - saturationBar) / (8.314462618 * temperatureK);
-    double henry = IapwsHenryLaw.getHenryCoefficientBar(gas, temperatureK) * IapwsHenryLaw.WATER_MOLAR_MASS_KG_PER_MOL;
-    return fugacityBar / henry * Math.exp(-pressureTerm - saltSlope * saltMolality);
+    // Interpolate the Morrison-Billett decimal salt slopes and convert to natural logs.
+    return Math.log(10.0) * (0.153 + (0.127 - 0.153) * (temperatureK - 285.75) / (303.15 - 285.75));
+  }
+
+  /**
+   * Evaluates the pressure integral from water saturation on one isotherm.
+   *
+   * @param gas canonical component
+   * @param temperatureK temperature in kelvin
+   * @param pressureBar absolute pressure in bar
+   * @return dimensionless natural logarithm of the Poynting factor
+   */
+  static double logPressureFactor(String gas, double temperatureK, double pressureBar) {
+    double saturationBar = HumidAir.saturationPressureWater(temperatureK) / 1.0e5;
+    double theta = temperatureK / 273.15 - 1.0;
+    // Frontiers Eq. 10 for H2 and Wilhelm et al. Table XI for methane, both in cubic centimetres per mole.
+    double volume = "hydrogen".equals(gas) ? 19.615 + theta * (-7.64 + 33.425 * theta) : 37.3;
+    return 0.1 * volume * (pressureBar - saturationBar) / (8.314462618 * temperatureK);
   }
 }

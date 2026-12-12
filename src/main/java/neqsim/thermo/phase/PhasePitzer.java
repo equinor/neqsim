@@ -71,6 +71,8 @@ public class PhasePitzer extends PhaseGE {
   private Map<Long, PitzerTemperatureFunction> temperatureFunctions = new HashMap<Long, PitzerTemperatureFunction>();
   /** Fast gate that avoids map lookup for legacy parameter datasets. */
   private boolean hasTemperatureFunctions;
+  /** Log pressure correction used only inside a fixed-state experimental gas solubility calculation. */
+  private double gasLogPressureFactor;
   /** Sparse opt-in neutral-solute interaction families, keyed without tuple allocation. */
   private Map<Long, PitzerNeutralInteraction> neutralInteractions = new HashMap<Long, PitzerNeutralInteraction>();
   /** Fast gate keeping legacy Pitzer and every non-Pitzer path out of neutral interaction loops. */
@@ -2143,6 +2145,48 @@ public class PhasePitzer extends PhaseGE {
     parametersLoaded = true;
     parameterCoverageValidated = false;
     neutralParameterCoverageValidated = false;
+  }
+
+  /**
+   * Installs the reduced salt model on the private fixed-state phase owned by the gas solubility solver.
+   *
+   * @param gas component zero, the sole neutral solute
+   * @param salt formula units of NaCl in mol per kg water
+   */
+  void configureGasSolubility(String gas, double salt) {
+    if (!getPitzerParameterCoverage().isComplete() || hasNeutralInteractions) {
+      throw new IllegalStateException("Expected complete ionic coverage without existing neutral parameters");
+    }
+    setExcludeHydrocarbonsFromNeutralPitzerTopology(false);
+    // The dilute-neutral approximation omits gas self interactions in both formulations.
+    setLambda(0, 0, 0.0);
+    if ("methane".equals(gas)) {
+      if (salt > 0.0) {
+        setLambda(0, 2, PitzerGasBrineFlash.methaneSodiumLambda(temperature, pressure));
+        setLambda(0, 3, 0.0);
+        setZeta(0, 2, 3, -0.0029903571);
+      }
+      gasLogPressureFactor = PitzerGasBrineFlash.methaneLogPressureFactor(temperature, pressure);
+    } else {
+      if (salt > 0.0) {
+        // Symmetric split of a single NaCl slope with no curvature in this reduced hydrogen model.
+        double lambda = PitzerGasSolubilityDiagnostic.saltSlope(gas, temperature) / 4.0;
+        setLambda(0, 2, lambda);
+        setLambda(0, 3, lambda);
+        setZeta(0, 2, 3, 0.0);
+      }
+      gasLogPressureFactor = PitzerGasSolubilityDiagnostic.logPressureFactor(gas, temperature, pressure);
+    }
+    setParameterDatasetId(getParameterDatasetId() + "+experimental-gas-nacl-v1");
+  }
+
+  /**
+   * Returns the isothermal pressure correction used only by the single-gas NaCl solver.
+   *
+   * @return natural logarithm of the Henry reference multiplier, zero by default
+   */
+  public double getGasLogPressureFactor() {
+    return gasLogPressureFactor;
   }
 
   /**

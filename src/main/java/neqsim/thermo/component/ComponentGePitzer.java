@@ -152,6 +152,12 @@ public class ComponentGePitzer extends ComponentGE {
     }
     double coefficient = IapwsHenryLaw.getHenryCoefficientBar(getComponentName(), phase.getTemperature())
         * IapwsHenryLaw.WATER_MOLAR_MASS_KG_PER_MOL;
+    if (neutralPitzerInteractionsActive && phase instanceof PhasePitzer) {
+      double correction = ((PhasePitzer) phase).getGasLogPressureFactor();
+      if (correction != 0.0) {
+        coefficient *= Math.exp(correction);
+      }
+    }
     return super.isHenryCoefficientCapped(coefficient) ? INSOLUBLE_HENRY_COEFFICIENT : coefficient;
   }
 

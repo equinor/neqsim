@@ -283,3 +283,56 @@ maximum error on these twelve saline states. Both methane brine alternatives
 miss the provisional 10% mean target. Keep them experimental. Gas mixtures,
 reservoir-pressure methane, derivatives for caloric properties, reactive pH,
 water activity and hydrates need independent evaluation.
+
+## Experimental coupled SRK/Pitzer gas solubility
+
+Use this opt-in calculation when total pressure is known and gas fugacity
+must be solved along with water partitioning. The default SystemPitzer
+configuration and its qualification status are unchanged.
+
+```java
+import neqsim.thermo.phase.PitzerGasBrineFlash;
+
+PitzerGasBrineFlash result = PitzerGasBrineFlash.solve("methane", 298.15, 37.921165112424, 4.0);
+double dissolved = result.getMolality(); // about 0.01611 mol/kg water
+double fugacity = result.getFugacityBar(); // about 35.58 bar
+```
+
+Each call creates a fresh SystemPitzer with 10 mol of a single gas and equal
+moles of sodium and chloride. A bounded secant update adjusts the water feed
+to leave one kilogram of liquid water. Thus salt input is final molality.
+The solver rejects missing phases, ion leakage, charge or inventory errors,
+and excessive molecular log fugacity differences. It returns scalar results
+for this temperature and pressure only.
+
+The numerical window is 298.15–423.15 K above water saturation pressure.
+Methane is limited to 300 bara and 4 mol/kg NaCl, hydrogen to 460 bara and
+2.5 mol/kg. Convergence near saturation is not guaranteed. This window
+limits extrapolation and does not establish experimental accuracy.
+
+Both gases use the IAPWS Henry reference at water saturation and omit
+neutral self interactions. Hydrogen uses the pressure integral and NaCl
+slope above, divided equally between the two ion contributions with
+zero ternary curvature. Methane uses the pressure difference of the reduced
+standard chemical potential and the methane–NaCl terms in
+[Duan and Mao (2006), equations 7–9 and Table 3](https://doi.org/10.1016/j.gca.2006.03.018).
+For salt molality m, ln gamma is 2 lambda(Na) m + zeta m² with lambda(Cl)
+set to zero by convention. These choices apply only to NaCl. The SRK vapor
+and IAPWS intercept differ from the full published correlation.
+
+The slow pressureControls test writes pitzer-gas-pressure-controls.csv
+and a summary under target. Local absolute relative errors in percent were
+
+| Gas and solvent | Points | Mean | Maximum |
+| --- | ---: | ---: | ---: |
+| Hydrogen in water | 16 | 9.26 | 13.86 |
+| Hydrogen in NaCl | 9 | 5.72 | 11.35 |
+| Methane in water | 3 | 1.45 | 2.38 |
+| Methane in NaCl | 12 | 5.70 | 14.61 |
+
+The methane brine series overlaps the interaction fit. Underprediction
+at 4 mol/kg remains 13–15%. The 80-state methanePressureSweep checks
+numerical closure and salting out, without adding measured points.
+Independent high-pressure brine measurements are required before changing
+defaults. Mixed gases, other salts, caloric derivatives, pH, water activity
+accuracy and hydrate equilibria remain outside this validation.

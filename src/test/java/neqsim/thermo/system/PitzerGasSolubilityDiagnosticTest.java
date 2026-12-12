@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.component.IapwsHenryLaw;
+import neqsim.thermo.phase.PitzerGasBrineFlash;
 import neqsim.thermo.phase.PitzerGasSolubilityDiagnostic;
 import neqsim.thermo.phase.PitzerGasSolubilityDiagnostic.HenryReference;
 import neqsim.thermo.phase.PitzerParameterQualification.ValidationTarget;
@@ -141,5 +142,23 @@ class PitzerGasSolubilityDiagnosticTest extends neqsim.NeqSimTest {
         () -> PitzerGasSolubilityDiagnostic.estimateGasMolalityInNaCl("methane", 298.15, 100.0, 10.0, 1.0));
     assertThrows(IllegalArgumentException.class,
         () -> PitzerGasSolubilityDiagnostic.estimateGasMolalityInNaCl("hydrogen", 323.15, 20.0, Double.NaN, 1.0));
+  }
+
+  /** Freezes the numerical prediction at 550 psia, independently of the measured methane molality. */
+  @Test
+  void methaneConcentratedBrineRegression() {
+    PitzerGasBrineFlash result = PitzerGasBrineFlash.solve("methane", 298.15, 37.921165112424, 4.0);
+    assertEquals(0.01611068356, result.getMolality(), 1.0e-8);
+    assertEquals(0.851086766, result.getWaterActivity(), 1.0e-7);
+  }
+
+  /** Rejects extrapolation before attempting a flash. */
+  @Test
+  void experimentalFlashRejectsUnsupportedStates() {
+    assertThrows(IllegalArgumentException.class, () -> PitzerGasBrineFlash.solve("CO2", 323.15, 50.0, 1.0));
+    assertThrows(IllegalArgumentException.class, () -> PitzerGasBrineFlash.solve("methane", 323.15, 301.0, 1.0));
+    assertThrows(IllegalArgumentException.class, () -> PitzerGasBrineFlash.solve("hydrogen", 323.15, 50.0, 2.6));
+    assertThrows(IllegalArgumentException.class, () -> PitzerGasBrineFlash.solve("methane", 423.15, 1.0, 0.0));
+    assertThrows(IllegalArgumentException.class, () -> PitzerGasBrineFlash.solve("methane", 323.15, 50.0, Double.NaN));
   }
 }

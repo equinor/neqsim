@@ -25,6 +25,7 @@ import neqsim.physicalproperties.PhysicalPropertyType;
 import neqsim.thermo.component.IapwsHenryLaw;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.phase.PitzerGasBrineFlash;
 import neqsim.thermo.phase.PitzerGasSolubilityDiagnostic;
 import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
 import neqsim.thermo.system.SystemInterface;
@@ -730,6 +731,7 @@ class NeutralGasBrineQualificationAssessmentTest {
   @Test
   void pressureControls() throws Exception {
     List<Map<String, Object>> rows = new ArrayList<Map<String, Object>>();
+    List<Map<String, Object>> coupled = new ArrayList<Map<String, Object>>();
     List<SourceRow> references = load("gas_water_pressure_controls.csv");
     assertEquals(31, references.size());
     for (SourceRow reference : references) {
@@ -737,13 +739,16 @@ class NeutralGasBrineQualificationAssessmentTest {
       double observed = reference.number("observed_original");
       boolean hydrogen = reference.value("gas").equals("hydrogen");
       double molality = hydrogen ? observed / ((1.0 - observed) * IapwsHenryLaw.WATER_MOLAR_MASS_KG_PER_MOL) : observed;
-      addPressureControl(rows, reference, reference.value("gas"), hydrogen ? pressure : pressure * 0.06894757293168,
+      double bar = hydrogen ? pressure : pressure * 0.06894757293168;
+      addPressureControl(rows, coupled, reference, reference.value("gas"), bar,
           reference.number("nacl_molality"), molality);
     }
     for (SourceRow reference : load("h2_nacl_solubility_elegancy2019.csv")) {
-      addPressureControl(rows, reference, "hydrogen", 10.0 * reference.number("total_pressure_MPa"),
+      addPressureControl(rows, coupled, reference, "hydrogen", 10.0 * reference.number("total_pressure_MPa"),
           reference.number("nacl_molality_mol_per_kg_water"), reference.number("h2_molality_mol_per_kg_water"));
     }
+    assertEquals(40, coupled.size());
+    writeReport("pitzer-gas-pressure-controls", coupled);
     assertEquals(92, rows.size());
     writeReport("neutral-gas-pressure-controls", rows);
   }
@@ -752,14 +757,15 @@ class NeutralGasBrineQualificationAssessmentTest {
    * Compares estimates using the source total pressure and the converged gas fugacity.
    *
    * @param rows destination for evidence rows
+   * @param coupled destination for experimental SRK/Pitzer results
    * @param source measured observation
    * @param gas canonical neutral species
    * @param pressure absolute pressure in bar
    * @param salt NaCl molality
    * @param measured measured dissolved gas molality
    */
-  private static void addPressureControl(List<Map<String, Object>> rows, SourceRow source, String gas, double pressure,
-      double salt, double measured) {
+  private static void addPressureControl(List<Map<String, Object>> rows, List<Map<String, Object>> coupled,
+      SourceRow source, String gas, double pressure, double salt, double measured) {
     double temperature = source.number("temperature_K");
     State baseline = flash(gas, temperature, pressure, false, salt, 10.0);
     int count = "methane".equals(gas) && salt > 0.0 ? 3 : 2;
@@ -779,6 +785,46 @@ class NeutralGasBrineQualificationAssessmentTest {
       observation(row, measured, estimate);
       diagnostics(row, state, gas);
       rows.add(row);
+    }
+    PitzerGasBrineFlash result = PitzerGasBrineFlash.solve(gas, temperature, pressure, salt);
+    if ("hydrogen".equals(gas)) {
+      double expected = PitzerGasSolubilityDiagnostic.estimateGasMolalityInNaCl(gas, temperature, pressure,
+          result.getFugacityBar(), salt);
+      assertEquals(expected, result.getMolality(), 1.0e-9);
+    }
+    Map<String, Object> row = record(source.id(), source.id().split("-")[0], gas, temperature);
+    row.put("model", "SRK_PITZER_EXPERIMENTAL");
+    row.put("observable", salt == 0.0 ? "water_molality" : "brine_molality");
+    observation(row, measured, result.getMolality());
+    row.put("actual_total_pressure_bara", pressure);
+    row.put("actual_guest_fugacity_bara", result.getFugacityBar());
+    row.put("source_nacl_molality", salt);
+    row.put("water_activity", result.getWaterActivity());
+    row.put("vapor_water_mole_fraction", result.getVaporWaterMoleFraction());
+    row.put("normalized_component_balance_residual", result.getBalanceResidual());
+    row.put("molecular_log_fugacity_residual", result.getLogFugacityResidual());
+    row.put("qualification_status", "DIAGNOSTIC_ONLY");
+    coupled.add(row);
+  }
+
+  /** Checks methane salting out at fixed temperature and pressure across the experimental envelope. */
+  @Test
+  void methanePressureSweep() {
+    for (double temperature : new double[] {298.15, 323.15, 373.15, 423.15}) {
+      for (double pressure : new double[] {10.0, 50.0, 100.0, 200.0, 300.0}) {
+        double previous = Double.POSITIVE_INFINITY;
+        double activity = 1.0;
+        for (double salt : new double[] {0.0, 1.0, 2.0, 4.0}) {
+          PitzerGasBrineFlash state = PitzerGasBrineFlash.solve("methane", temperature, pressure, salt);
+          double normalized = state.getMolality() / state.getFugacityBar();
+          assertTrue(normalized < previous);
+          assertTrue(state.getWaterActivity() < activity);
+          assertTrue(state.getLogFugacityResidual() <= 1.0e-8);
+          assertTrue(state.getBalanceResidual() <= 1.0e-10);
+          previous = normalized;
+          activity = state.getWaterActivity();
+        }
+      }
     }
   }
 }
