@@ -701,7 +701,10 @@ balance algebraically. The insulation state is included in total stored energy, 
 the explicit thermal timestep bound, immutable profiles and frame provenance. Tests independently
 reconstruct geometry, both half-resistances, heat capacity and surface balance, close total energy,
 exercise both `ProcessSystem` and `ProcessModel`, validate emitted schemas, and compare three CFL
-levels. One control volume is not radial-mesh convergence or independent qualification; properties
+levels. Frames identify the opt-in as
+`ONE_NODE_FINITE_CAPACITANCE_CONSTANT_PROPERTY_CYLINDRICAL_INSULATION` under
+`real-gas-pipe-decompression:1.7.0`; consumers must not interpret that deterministic identity as a
+material or facility qualification. One control volume is not radial-mesh convergence or independent qualification; properties
 remain fixed caller-supplied sensitivities and contact, moisture, aging, jacketing, predictive
 insulated-surface convection, fire, soil and seawater remain outside scope.
 
@@ -845,6 +848,7 @@ flow physics and experimental qualification remain separate work in
 The numerical limit of the selected release model still applies. No facility qualification
 or independent safety/domain review is implied.
 \n### Receiving-pressure event provenance\n\n`inventoryPressureEquilibrationEvent` records whether the last successful transient call landed on the no-flow boundary. `inventoryReleaseDurationS` is the physical discharge duration within that caller timestep. Event trials use the same EOS, component removal and enthalpy balance as ordinary substeps; failed event location commits no state.\n
+
 
 
 
