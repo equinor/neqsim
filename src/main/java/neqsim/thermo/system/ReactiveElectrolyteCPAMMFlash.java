@@ -63,6 +63,45 @@ public final class ReactiveElectrolyteCPAMMFlash {
   }
 
   /**
+   * Initializes a copy using stoichiometrically consistent masses for newly generated reaction products.
+   *
+   * <p>
+   * Call before reaction and mixing-rule setup. All five input molar masses are preserved.
+   * </p>
+   *
+   * @param input molecular feed with dissociated sodium chloride
+   * @return reactive copy ready for mixing-rule setup and {@link #solveCoupled(SystemElectrolyteCPAMM)}
+   * @throws IllegalArgumentException if the input contains other species or initialized chemistry
+   */
+  public static SystemElectrolyteCPAMM prepareStoichiometricFeed(SystemElectrolyteCPAMM input) {
+    if (input == null || input.isChemicalSystem() || input.getNumberOfComponents() != 5
+        || !input.hasComponent("methane") || !input.hasComponent("water") || !input.hasComponent("Na+")
+        || !input.hasComponent("Cl-") || input.hasComponent("CO2") == input.hasComponent("H2S")) {
+      throw new IllegalArgumentException("Expected methane, water, Na+, Cl- and one acid gas before reaction setup");
+    }
+    SystemElectrolyteCPAMM copy = input.clone();
+    copy.chemicalReactionInit();
+    boolean carbon = copy.hasComponent("CO2");
+    double water = copy.getComponent("water").getMolarMass();
+    double acid = copy.getComponent(carbon ? "CO2" : "H2S").getMolarMass();
+    // Half the database mass of molecular hydrogen, in kg/mol. The charge pair cancels in each reaction.
+    double hydrogen = 0.001008;
+    double firstProduct = acid + (carbon ? water : 0.0) - hydrogen;
+    if (!(firstProduct > hydrogen && water > hydrogen && Double.isFinite(firstProduct))) {
+      throw new IllegalArgumentException("Invalid water or acid gas molar mass");
+    }
+    for (PhaseInterface phase : copy.phaseArray) {
+      if (phase != null) {
+        phase.getComponent("H3O+").setMolarMass(water + hydrogen);
+        phase.getComponent("OH-").setMolarMass(water - hydrogen);
+        phase.getComponent(carbon ? "HCO3-" : "HS-").setMolarMass(firstProduct);
+        phase.getComponent(carbon ? "CO3--" : "S--").setMolarMass(firstProduct - hydrogen);
+      }
+    }
+    return copy;
+  }
+
+  /**
    * Runs an experimental alternating gas and aqueous reaction flash on a clone.
    *
    * <p>

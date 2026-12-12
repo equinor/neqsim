@@ -457,3 +457,32 @@ Separate runs with 0.05 mol CO2 or H2S passed the numerical checks including
 a repeated solve and a change to 318.15 K and 50 bara. The 0.5 mol CO2 case
 still fails mass closure by approximately 2.89e-8 kg and rolls back. Treat a
 failure as an unresolved state. No pH or speciation accuracy is established.
+
+### Explicit stoichiometric mass basis
+
+For a new feed with 0.5 mol CO2, replace the call to
+`fluid.chemicalReactionInit()` in the preceding example with
+
+```java
+fluid = ReactiveElectrolyteCPAMMFlash.prepareStoichiometricFeed(fluid);
+```
+
+This initializes chemistry on a copy before database and mixing-rule setup.
+Do not initialize reactions twice. The global database and supplied feed
+remain unchanged. The default reaction CO2 + 2 H2O ⇌ H3O+ + HCO3− has
+80.040 g/mol on the left and 80.020 g/mol on the right using the tabulated
+component masses. A converged reaction can therefore violate mass closure
+while preserving elemental inventories.
+
+The explicit basis assigns 1.008 g/mol to the transferred hydrogen from
+half the database H2 molar mass. It derives H3O+ and OH− from water by
+adding and subtracting that mass. It derives HCO3− and CO3²− from CO2
+plus water by subtracting one and two hydrogen masses. For the separate
+H2S case it derives HS− and S²− from H2S the same way. The electron mass
+cancels for charge-balanced reactions. This choice affects derived mass
+properties of the newly generated species and is confined to the copy.
+
+At 298.15 K and 10 bara, the prepared 0.5 mol CO2 control closed within
+3 × 10⁻¹² kg in both component orders. The prepared 0.05 mol H2S control
+closed within 2 × 10⁻¹¹ kg. These are inventory tests. Use the default
+basis when comparing to historical model results.

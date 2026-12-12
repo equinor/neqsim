@@ -231,4 +231,52 @@ class ReactiveElectrolyteCPAMMFlashTest extends neqsim.NeqSimTest {
     assertSame(original, fluid.getPhase(0));
     assertEquals(0.5, fluid.getComponent("CO2").getNumberOfmoles(), 1.0e-14);
   }
+
+  /** Exercise the original loading in both orders with reaction-consistent product masses. */
+  @Test
+  void stoichiometricFeedClosesOriginalCase() {
+    for (String acid : new String[] {"CO2", "H2S"}) {
+      String[] names = {"methane", acid, "water", "Na+", "Cl-"};
+      double[] amounts = {5.0, "CO2".equals(acid) ? 0.5 : 0.05, 55.508, 1.0, 1.0};
+      double first = Double.NaN;
+      for (int order = 0; order < 2; order++) {
+        SystemElectrolyteCPAMM input = new SystemElectrolyteCPAMM(298.15, 10.0);
+        for (int i = 0; i < names.length; i++) {
+          int index = order == 0 ? i : names.length - 1 - i;
+          input.addComponent(names[index], amounts[index]);
+        }
+        SystemElectrolyteCPAMM fluid = ReactiveElectrolyteCPAMMFlash.prepareStoichiometricFeed(input);
+        assertFalse(input.isChemicalSystem());
+        assertEquals(5, input.getNumberOfComponents());
+        fluid.createDatabase(true);
+        fluid.setMixingRule(10);
+        fluid.setMultiPhaseCheck(true);
+        double before = inventoryMass(fluid);
+        ReactiveElectrolyteCPAMMFlash.solveCoupled(fluid);
+        assertEquals(before, inventoryMass(fluid), 1.0e-10);
+        PhaseInterface liquid = fluid.getPhase("aqueous");
+        double dissolved = liquid.getComponent(acid).getMolalityPerKgWater(liquid);
+        assertTrue(dissolved > 0.0);
+        if (order == 0) {
+          first = dissolved;
+        } else {
+          assertEquals(first, dissolved, 1.0e-9);
+        }
+      }
+    }
+  }
+
+  /**
+   * Computes mass from the overall reactive inventory.
+   *
+   * @param fluid candidate fluid
+   * @return total mass in kg
+   */
+  private static double inventoryMass(SystemElectrolyteCPAMM fluid) {
+    double mass = 0.0;
+    for (int index = 0; index < fluid.getNumberOfComponents(); index++) {
+      mass += fluid.getComponent(index).getNumberOfmoles() * fluid.getComponent(index).getMolarMass();
+    }
+    return mass;
+  }
 }
