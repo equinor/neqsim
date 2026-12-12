@@ -73,7 +73,9 @@ jobs:
             -Dmdep.outputFile=target/neqsim-dev-classpath.txt
 
       - name: Install pinned independent DEXPI consumer
-        run: uv tool install --force "pydexpi==2.1.0"
+        run: |
+          uv tool install --force "pydexpi==2.1.0"
+          test -x "$(uv tool dir --bin)/pydexpi"
 
       - name: Verify acceptance orchestration contracts
         run: >-
@@ -86,11 +88,13 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/field-dexpi-evidence"
+          PYDEXPI_BIN="$(uv tool dir --bin)/pydexpi"
+          test -x "$PYDEXPI_BIN"
           uv run --project devtools --locked --group test python \
             devtools/field_network_dexpi_acceptance.py \
             --project-root "$GITHUB_WORKSPACE" \
             --output "$RUNNER_TEMP/field-dexpi-evidence/acceptance" \
-            --pydexpi "$(command -v pydexpi)"
+            --pydexpi "$PYDEXPI_BIN"
 
       - name: Run strict native BFD layout review
         run: |
