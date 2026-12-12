@@ -1,0 +1,111 @@
+name: "[AI] Field Network DEXPI Qualification"
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/ai-field-network-dexpi-qualification.yml"
+      - "devtools/dexpi_conformance_check.py"
+      - "devtools/field_network_dexpi_acceptance.py"
+      - "devtools/pfd_layout_check.py"
+      - "devtools/tests/diagrams/test_field_network_dexpi_acceptance.py"
+      - "devtools/tests/diagrams/test_pfd_layout_check.py"
+      - "src/main/java/neqsim/process/equipment/network/**"
+      - "src/main/java/neqsim/process/processmodel/diagram/**"
+      - "src/main/java/neqsim/process/processmodel/dexpi/**"
+      - "src/main/java/neqsim/process/engineering/model/**"
+      - "docs/fielddevelopment/SURF_NETWORK_INTEGRATION.md"
+  push:
+    branches: [master]
+    paths:
+      - ".github/workflows/ai-field-network-dexpi-qualification.yml"
+      - "devtools/dexpi_conformance_check.py"
+      - "devtools/field_network_dexpi_acceptance.py"
+      - "devtools/pfd_layout_check.py"
+      - "devtools/tests/diagrams/test_field_network_dexpi_acceptance.py"
+      - "devtools/tests/diagrams/test_pfd_layout_check.py"
+      - "src/main/java/neqsim/process/equipment/network/**"
+      - "src/main/java/neqsim/process/processmodel/diagram/**"
+      - "src/main/java/neqsim/process/processmodel/dexpi/**"
+      - "src/main/java/neqsim/process/engineering/model/**"
+      - "docs/fielddevelopment/SURF_NETWORK_INTEGRATION.md"
+
+concurrency:
+  group: field-network-dexpi-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  exact-source-field-dexpi:
+    name: Exact-source field DEXPI consumer and layout
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      NEQSIM_PROJECT_ROOT: ${{ github.workspace }}
+      PYTHONPATH: ${{ github.workspace }}/devtools
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: devtools/uv.lock
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Compile exact source revision
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          uv sync --project devtools --locked --group test
+          ./mvnw -B -ntp -DskipTests compile \
+            org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath \
+            -Dmdep.outputFile=target/neqsim-dev-classpath.txt
+
+      - name: Install pinned independent DEXPI consumer
+        run: uv tool install --force "pydexpi==2.1.0"
+
+      - name: Verify acceptance orchestration contracts
+        run: >-
+          uv run --project devtools --locked --group test python -m pytest -q
+          devtools/tests/diagrams/test_field_network_dexpi_acceptance.py
+          devtools/tests/diagrams/test_dexpi_conformance_check.py
+          devtools/tests/diagrams/test_pfd_layout_check.py
+
+      - name: Generate and independently validate the canonical field delivery
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/field-dexpi-evidence"
+          uv run --project devtools --locked --group test python \
+            devtools/field_network_dexpi_acceptance.py \
+            --project-root "$GITHUB_WORKSPACE" \
+            --output "$RUNNER_TEMP/field-dexpi-evidence/acceptance" \
+            --pydexpi "$(command -v pydexpi)"
+
+      - name: Run strict native BFD layout review
+        run: |
+          set -euo pipefail
+          mapfile -t sheets < <(find "$RUNNER_TEMP/field-dexpi-evidence/acceptance/delivery/svg" \
+            -type f -name '*.svg' -print | sort)
+          test "${#sheets[@]}" -gt 0
+          uv run --project devtools --locked --group test python \
+            devtools/pfd_layout_check.py --kind bfd --strict \
+            --out-dir "$RUNNER_TEMP/field-dexpi-evidence/layout-review" \
+            "${sheets[@]}"
+
+      - name: Retain exact-revision qualification evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: field-network-dexpi-${{ env.EXPECTED_SHA }}
+          path: ${{ runner.temp }}/field-dexpi-evidence/
