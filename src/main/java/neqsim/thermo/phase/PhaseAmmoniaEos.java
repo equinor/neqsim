@@ -197,6 +197,37 @@ public class PhaseAmmoniaEos extends PhaseEos {
   }
 
   /**
+   * Return the fluid phase type that matches the solved density root.
+   *
+   * <p>
+   * Below the critical temperature a density above the critical density is a liquid root and a density below it is a
+   * vapour root. A phase can hold the other root than its label asks for when the requested branch does not exist at
+   * the specified pressure. At or above the critical temperature, and for non-fluid phase types, the current type is
+   * returned unchanged.
+   * </p>
+   *
+   * @return the phase type of the solved density root
+   */
+  public PhaseType getDensityRootType() {
+    PhaseType current = getType();
+    if (current != PhaseType.GAS && current != PhaseType.LIQUID && current != PhaseType.OIL) {
+      return current;
+    }
+    if (!(temperature < Ammonia2023.getCriticalTemperature())) {
+      return current;
+    }
+    double density = ammoniaUtil().getMolarDensity();
+    if (Double.isNaN(density) || Double.isInfinite(density)) {
+      return current;
+    }
+    boolean dense = density > Ammonia2023.getCriticalMolarDensity();
+    if (dense == (current != PhaseType.GAS)) {
+      return current;
+    }
+    return dense ? PhaseType.LIQUID : PhaseType.GAS;
+  }
+
+  /**
    * getAlpha0.
    *
    * @return an array of {@link org.netlib.util.doubleW} objects

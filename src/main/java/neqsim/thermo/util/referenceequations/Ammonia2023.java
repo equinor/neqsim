@@ -91,67 +91,215 @@ public class Ammonia2023 {
   }
 
   /**
-   * Solve for molar density given temperature (K) and pressure (Pa) using Newton iteration.
+   * Return the critical temperature of the reference equation of state.
+   *
+   * @return critical temperature in Kelvin
+   */
+  public static double getCriticalTemperature() {
+    return T_CRIT;
+  }
+
+  /**
+   * Return the critical molar density of the reference equation of state.
+   *
+   * @return critical molar density in mol/m<sup>3</sup>
+   */
+  public static double getCriticalMolarDensity() {
+    return RHO_CRIT;
+  }
+
+  /**
+   * Solve for molar density given temperature (K) and pressure (Pa).
+   *
+   * <p>
+   * The root on the branch requested by the phase type is bracketed on a mechanically stable part of the isotherm and
+   * refined with a bracketed Newton iteration. Below the critical temperature the vapour root is searched upwards from
+   * the ideal-gas limit and the liquid root from the saturated-liquid ancillary density. If the requested branch has no
+   * root at the specified pressure, the root of the other branch is returned, so the result is always a physical
+   * density that reproduces the pressure. At and above the critical temperature the isotherm has a single root.
+   * </p>
    *
    * @param T temperature in Kelvin
    * @param p pressure in Pascal
-   * @return molar density in mol/m<sup>3</sup>
+   * @return molar density in mol/m<sup>3</sup>, or NaN if the temperature or pressure is not a positive finite number
    */
   private double solveDensity(double T, double p) {
-    boolean liquidGuess = phase != null && (phase.getType() == PhaseType.LIQUID || phase.getType() == PhaseType.OIL);
-
-    double rho = liquidGuess ? saturatedLiquidDensityGuess(T) : p / (R * T);
-
-    // Newton iteration using the initial guess
-    for (int i = 0; i < 100; i++) {
-      double delta = rho / RHO_CRIT;
-      double tau = T_CRIT / T;
-      ResidualDerivs res = residual(delta, tau);
-      double pCalc = rho * R * T * (1.0 + delta * res.dalpha_dDelta);
-      double dpdrho = R * T * (1.0 + 2.0 * delta * res.dalpha_dDelta + delta * delta * res.d2alpha_dDelta2);
-      double diff = pCalc - p;
-      double step = diff / dpdrho;
-      rho -= step;
-      if (Math.abs(step) < 1e-8) {
-        break;
-      }
+    if (!(T > 0.0) || !(p > 0.0) || Double.isInfinite(T) || Double.isInfinite(p)) {
+      return Double.NaN;
     }
-
-    // If a liquid phase was requested but the density is still low, fall back to
-    // a bracketed bisection search to capture the high-density root.
-    if (liquidGuess && rho < RHO_CRIT * 1.5) {
-      double rhoLow = RHO_CRIT;
-      double rhoHigh = RHO_CRIT * 50.0;
-      double fLow = pressureFromDensity(rhoLow, T) - p;
-      double fHigh = pressureFromDensity(rhoHigh, T) - p;
-      int iter = 0;
-      while (fLow * fHigh > 0.0 && iter < 50) {
-        rhoHigh *= 2.0;
-        fHigh = pressureFromDensity(rhoHigh, T) - p;
-        iter++;
-      }
-      if (fLow * fHigh < 0.0) {
-        for (int i = 0; i < 100; i++) {
-          double rhoMid = 0.5 * (rhoLow + rhoHigh);
-          double fMid = pressureFromDensity(rhoMid, T) - p;
-          if (Math.abs(fMid) < 1e-8) {
-            rho = rhoMid;
-            break;
-          }
-          if (fLow * fMid < 0.0) {
-            rhoHigh = rhoMid;
-            fHigh = fMid;
-          } else {
-            rhoLow = rhoMid;
-            fLow = fMid;
-          }
-          rho = rhoMid;
-        }
-      }
+    if (T >= T_CRIT) {
+      return solveSupercriticalDensity(T, p);
+    }
+    boolean liquidGuess = phase != null && (phase.getType() == PhaseType.LIQUID || phase.getType() == PhaseType.OIL);
+    double rho = liquidGuess ? solveLiquidDensity(T, p) : solveVapourDensity(T, p);
+    if (Double.isNaN(rho)) {
+      rho = liquidGuess ? solveVapourDensity(T, p) : solveLiquidDensity(T, p);
     }
     return rho;
   }
 
+  /**
+   * Solve the single density root of an isotherm at or above the critical temperature.
+   *
+   * @param T temperature in Kelvin, at or above the critical temperature
+   * @param p pressure in Pascal
+   * @return molar density in mol/m<sup>3</sup>, or NaN if no bracket was found
+   */
+  private double solveSupercriticalDensity(double T, double p) {
+    double rhoLow = 0.0;
+    double rhoHigh = p / (R * T);
+    for (int i = 0; i < 200; i++) {
+      if (pressureFromDensity(rhoHigh, T) >= p) {
+        return refineDensity(T, p, rhoLow, rhoHigh);
+      }
+      rhoLow = rhoHigh;
+      rhoHigh *= 1.25;
+    }
+    return Double.NaN;
+  }
+
+  /**
+   * Solve the vapour-branch density root below the critical temperature.
+   *
+   * <p>
+   * The search starts at zero density and moves up the vapour branch until the pressure is bracketed or the vapour
+   * spinodal is reached. The search never passes the critical density.
+   * </p>
+   *
+   * @param T temperature in Kelvin, below the critical temperature
+   * @param p pressure in Pascal
+   * @return molar density in mol/m<sup>3</sup>, or NaN if the pressure is above the vapour spinodal pressure
+   */
+  private double solveVapourDensity(double T, double p) {
+    double rhoLow = 0.0;
+    double rhoHigh = Math.min(p / (R * T), 0.05 * RHO_CRIT);
+    while (rhoLow < RHO_CRIT) {
+      rhoHigh = Math.min(rhoHigh, RHO_CRIT);
+      if (pressureDerivativeDensity(rhoHigh, T) <= 0.0) {
+        // Passed the vapour spinodal: the last candidate is the pressure maximum.
+        rhoHigh = findSpinodalDensity(T, rhoLow, rhoHigh);
+        return pressureFromDensity(rhoHigh, T) >= p ? refineDensity(T, p, rhoLow, rhoHigh) : Double.NaN;
+      }
+      if (pressureFromDensity(rhoHigh, T) >= p) {
+        return refineDensity(T, p, rhoLow, rhoHigh);
+      }
+      rhoLow = rhoHigh;
+      rhoHigh *= 1.1;
+    }
+    return Double.NaN;
+  }
+
+  /**
+   * Solve the liquid-branch density root below the critical temperature.
+   *
+   * <p>
+   * The search starts at the saturated-liquid ancillary density. It moves to higher density for compressed liquid and
+   * to lower density, at most down to the liquid spinodal, for metastable liquid.
+   * </p>
+   *
+   * @param T temperature in Kelvin, below the critical temperature
+   * @param p pressure in Pascal
+   * @return molar density in mol/m<sup>3</sup>, or NaN if the pressure is below the liquid spinodal pressure
+   */
+  private double solveLiquidDensity(double T, double p) {
+    double rho = Math.max(saturatedLiquidDensityGuess(T), RHO_CRIT);
+    // Near the critical point the ancillary guess can fall inside the unstable region.
+    for (int i = 0; i < 200 && pressureDerivativeDensity(rho, T) <= 0.0; i++) {
+      rho *= 1.01;
+    }
+    if (pressureFromDensity(rho, T) < p) {
+      double rhoLow = rho;
+      double rhoHigh = rho * 1.02;
+      for (int i = 0; i < 400; i++) {
+        if (pressureFromDensity(rhoHigh, T) >= p) {
+          return refineDensity(T, p, rhoLow, rhoHigh);
+        }
+        rhoLow = rhoHigh;
+        rhoHigh *= 1.02;
+      }
+      return Double.NaN;
+    }
+    double rhoHigh = rho;
+    double rhoLow = rho * 0.99;
+    while (rhoLow > 0.5 * RHO_CRIT) {
+      if (pressureDerivativeDensity(rhoLow, T) <= 0.0) {
+        // Passed the liquid spinodal: the last candidate is the pressure minimum.
+        rhoLow = findSpinodalDensity(T, rhoLow, rhoHigh);
+        return pressureFromDensity(rhoLow, T) <= p ? refineDensity(T, p, rhoLow, rhoHigh) : Double.NaN;
+      }
+      if (pressureFromDensity(rhoLow, T) <= p) {
+        return refineDensity(T, p, rhoLow, rhoHigh);
+      }
+      rhoHigh = rhoLow;
+      rhoLow *= 0.99;
+    }
+    return Double.NaN;
+  }
+
+  /**
+   * Locate a spinodal density, where the isothermal density derivative of pressure changes sign, by bisection.
+   *
+   * @param T temperature in Kelvin
+   * @param rhoA molar density in mol/m<sup>3</sup> at one end of the interval
+   * @param rhoB molar density in mol/m<sup>3</sup> at the other end of the interval; the derivative has opposite sign
+   *        at the two ends
+   * @return molar density in mol/m<sup>3</sup> on the stable side of the spinodal, within the interval
+   */
+  private double findSpinodalDensity(double T, double rhoA, double rhoB) {
+    boolean stableAtA = pressureDerivativeDensity(rhoA, T) > 0.0;
+    double stable = stableAtA ? rhoA : rhoB;
+    double unstable = stableAtA ? rhoB : rhoA;
+    for (int i = 0; i < 60; i++) {
+      double mid = 0.5 * (stable + unstable);
+      if (pressureDerivativeDensity(mid, T) > 0.0) {
+        stable = mid;
+      } else {
+        unstable = mid;
+      }
+    }
+    return stable;
+  }
+
+  /**
+   * Refine a bracketed density root with Newton steps that fall back to bisection when a step leaves the bracket.
+   *
+   * @param T temperature in Kelvin
+   * @param p pressure in Pascal
+   * @param rhoLow molar density in mol/m<sup>3</sup> where the pressure is at or below the specification
+   * @param rhoHigh molar density in mol/m<sup>3</sup> where the pressure is at or above the specification
+   * @return molar density in mol/m<sup>3</sup> that reproduces the specified pressure
+   */
+  private double refineDensity(double T, double p, double rhoLow, double rhoHigh) {
+    double low = rhoLow;
+    double high = rhoHigh;
+    double rho = 0.5 * (low + high);
+    for (int i = 0; i < 200; i++) {
+      double diff = pressureFromDensity(rho, T) - p;
+      if (diff > 0.0) {
+        high = rho;
+      } else {
+        low = rho;
+      }
+      double dpdrho = pressureDerivativeDensity(rho, T);
+      double next = dpdrho > 0.0 ? rho - diff / dpdrho : Double.NaN;
+      if (!(next > low && next < high)) {
+        next = 0.5 * (low + high);
+      }
+      if (Math.abs(next - rho) <= 1.0e-13 * rho || high - low <= 1.0e-13 * high) {
+        return next;
+      }
+      rho = next;
+    }
+    return rho;
+  }
+
+  /**
+   * Estimate the saturated-liquid molar density from the ancillary equation.
+   *
+   * @param temperature temperature in Kelvin
+   * @return saturated-liquid molar density in mol/m<sup>3</sup>; the critical density at or above the critical
+   *         temperature
+   */
   private static double saturatedLiquidDensityGuess(double temperature) {
     if (temperature >= T_CRIT) {
       return RHO_CRIT;

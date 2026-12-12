@@ -9,6 +9,23 @@
 
 ---
 
+## 2026-12-12 — Ammonia reference equation: density root and phase label in TP flash
+
+- Fixed: `SystemAmmoniaEos` returned NaN, negative densities or a density from the unstable region for some
+  TP flashes (compressed liquid at 20 to 200 bara below about 270 K, and liquid-labelled trials of superheated
+  vapour, for example every pressure at 405.15 K). The density solver in `Ammonia2023` used an unbounded Newton
+  iteration; it now brackets the root on a stable branch and falls back to the other branch when the requested
+  one has no root. Values at states that already converged do not change.
+- Changed: a single-phase `TPflash` on `SystemAmmoniaEos` labels compressed liquid below the critical temperature
+  `LIQUID`; it was often `GAS`. Forced phase types are not relabelled. Code that tested `hasPhaseType("gas")`
+  on a single-phase ammonia liquid needs the liquid label.
+- Added: `PhaseAmmoniaEos.getDensityRootType()`, `Ammonia2023.getCriticalTemperature()` and
+  `Ammonia2023.getCriticalMolarDensity()`.
+- Skills/agents updated: none needed; the refrigerant model recommendation in `neqsim-utility-design` is unchanged.
+  Docs: `docs/thermo/thermodynamic_models.md`.
+
+---
+
 ## 2026-12-09 — Well networks: Newton slope, dead and shut-in wells, solver guard, JSON entry point
 
 - Changed: `LoopedPipeNetwork` takes the slope of tubing, pipe and multiphase elements from a one-sided finite

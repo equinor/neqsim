@@ -3,6 +3,7 @@ package neqsim.thermodynamicoperations.flashops;
 import static neqsim.thermo.ThermodynamicModelSettings.phaseFractionMinimumLimit;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import neqsim.thermo.phase.PhaseAmmoniaEos;
 import neqsim.thermo.phase.PhaseGERG2008Eos;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
@@ -738,6 +739,7 @@ public class TPflash extends Flash {
       repairInvalidMultiphaseHydrocarbonEndpoint();
       synchronizeEquilibratedAqueousPhaseAmounts();
       relabelGergDenseSinglePhase();
+      relabelAmmoniaReferenceSinglePhase();
       if (system instanceof SystemGERG2008Eos && system.doMultiPhaseCheck() && system.getNumberOfPhases() > 1) {
         relabelGergMultiphaseRoots();
       }
@@ -763,6 +765,21 @@ public class TPflash extends Flash {
     if (phase.getType() == PhaseType.GAS
         && new NeqSimGERG2008(phase, phase.getGergModelType()).isSubcriticalDenseGasRoot()) {
       system.setPhaseType(0, PhaseType.LIQUID);
+      system.init(1, 0);
+    }
+  }
+
+  /**
+   * Aligns the label of a single-phase ammonia reference-equation flash with its solved density root.
+   */
+  private void relabelAmmoniaReferenceSinglePhase() {
+    if (system.getNumberOfPhases() != 1 || system.isForcePhaseTypes()
+        || !(system.getPhase(0) instanceof PhaseAmmoniaEos)) {
+      return;
+    }
+    PhaseType confirmed = ((PhaseAmmoniaEos) system.getPhase(0)).getDensityRootType();
+    if (confirmed != system.getPhase(0).getType()) {
+      system.setPhaseType(0, confirmed);
       system.init(1, 0);
     }
   }
