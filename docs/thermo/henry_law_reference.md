@@ -140,6 +140,35 @@ state.
 - Molecular CO2 and H2S dissolution does not replace reaction equilibrium
   constants or the electroneutral species balance.
 
+### Inspecting a Pitzer gas-solubility request
+
+`SystemPitzer.getGasSolubilityDiagnostic(componentName)` returns an immutable snapshot for a
+present neutral solute. It completes the ordinary lazy parameter selection, reports the
+actual Henry reference, and preserves both the ionic and neutral missing-row lists. Call
+`init(0)` after changing component amounts before assessing the active coverage.
+
+```java
+PitzerGasSolubilityDiagnostic diagnostic = fluid.getGasSolubilityDiagnostic("CO2");
+PitzerGasSolubilityDiagnostic.HenryReference reference = diagnostic.getHenryReference();
+boolean pressureCorrected = diagnostic.hasAqueousPressureCorrection(); // false
+boolean solubilityValidated = diagnostic.isValidatedAtCurrentState(); // false
+```
+
+The diagnostic distinguishes `IAPWS_WATER_SATURATION`, `LEGACY_DATABASE`, and the
+`MEG_MIXED_SOLVENT` reference used for MEG itself. `getIapwsStatus()` assesses the separate
+pure-water correlation; a value of `WITHIN_FITTED_RANGE` does not mean that the Pitzer
+compatibility path selected it. `isUsingInsolubleReference()` exposes numerical capping,
+including unsupported hydrocarbon references and IAPWS requests outside the fitted range.
+`isGasIncludedInNeutralAudit()` prevents an empty or complete carrier-salt audit from being
+read as coverage for an excluded or trace gas.
+
+No current Pitzer gas-solubility temperature-pressure-composition envelope is independently
+qualified, so `requireValidatedAtCurrentState()` rejects the request and retains its reference
+and dataset diagnostic. The existing observable gate
+`requirePitzerDatasetValidationFor(GAS_AQUEOUS_VLE)` remains in force. Neither gate infers a
+pressure correction from the six sulfate residuals. The explicit `1/P` fugacity-coefficient
+factor and its derivative are not an aqueous pressure correction.
+
 ## Current-master gap reproduced before adoption
 
 The audited component table contained a methane overflow sentinel, zero

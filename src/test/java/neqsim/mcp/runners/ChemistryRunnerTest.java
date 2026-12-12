@@ -3,6 +3,12 @@ package neqsim.mcp.runners;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.lang.reflect.Method;
+import neqsim.thermo.component.ComponentInterface;
+import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
+import neqsim.thermo.system.SystemInterface;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import com.google.gson.JsonObject;
@@ -15,6 +21,37 @@ import com.google.gson.JsonParser;
  * @version 1.0
  */
 class ChemistryRunnerTest {
+
+  /**
+   * Keeps the serialized charge residual on its declared water-mass basis even in concentrated brine.
+   *
+   * @throws Exception if the internal reporting method cannot be invoked
+   */
+  @Test
+  void aqueousChargeResidualUsesActualWaterMass() throws Exception {
+    SystemInterface fluid = new SystemElectrolyteCPAstatoil(298.15, 1.01325);
+    fluid.addComponent("water", 55.508);
+    fluid.addComponent("Na+", 3.0);
+    fluid.addComponent("Cl-", 2.5);
+    fluid.setMixingRule(10);
+    fluid.init(0);
+    PhaseInterface aqueous = fluid.getPhase(1);
+    aqueous.setType(PhaseType.AQUEOUS);
+    double waterMoles = 0.5 / aqueous.getComponent("water").getMolarMass();
+    aqueous.getComponent("water").addMoles(waterMoles - aqueous.getComponent("water").getNumberOfMolesInPhase());
+    aqueous.getComponent("Na+").addMoles(3.0 - aqueous.getComponent("Na+").getNumberOfMolesInPhase());
+    aqueous.getComponent("Cl-").addMoles(2.5 - aqueous.getComponent("Cl-").getNumberOfMolesInPhase());
+    double totalMoles = waterMoles + 5.5;
+    for (int index = 0; index < aqueous.getNumberOfComponents(); index++) {
+      ComponentInterface species = aqueous.getComponent(index);
+      species.setx(species.getNumberOfMolesInPhase() / totalMoles);
+    }
+    Method validate = ChemistryRunner.class.getDeclaredMethod("validateAqueousPhaseState", SystemInterface.class);
+    validate.setAccessible(true);
+    JsonObject state = (JsonObject) validate.invoke(null, fluid);
+    assertEquals(1.0, state.get("chargeResidual_molPerKgWater").getAsDouble(), 1.0e-12);
+    assertTrue(state.get("normalizedNonNegative").getAsBoolean());
+  }
 
   @Test
   void electrolyteScaleViaJson() {

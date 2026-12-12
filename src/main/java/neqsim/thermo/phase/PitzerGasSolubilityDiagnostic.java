@@ -1,0 +1,200 @@
+package neqsim.thermo.phase;
+
+import java.io.Serializable;
+import neqsim.thermo.component.ComponentGePitzer;
+import neqsim.thermo.component.ComponentInterface;
+import neqsim.thermo.component.IapwsHenryLaw;
+
+/**
+ * Immutable diagnostic for one neutral solute's Pitzer aqueous reference and gas-solubility evidence.
+ *
+ * <p>
+ * A fitted pure-water Henry correlation, complete interaction rows and a converged flash are different evidence levels.
+ * In particular, the IAPWS reference is defined at water saturation and the current Pitzer implementation applies no
+ * aqueous gas pressure correction. This report does not qualify a temperature-pressure-composition state.
+ * </p>
+ *
+ * @author NeqSim contributors
+ * @version 1.0
+ */
+public final class PitzerGasSolubilityDiagnostic implements Serializable {
+  /** Serialization version UID. */
+  private static final long serialVersionUID = 1000L;
+
+  /** Reference family actually selected by the Pitzer component, independently of its numerical capping. */
+  public enum HenryReference {
+    /** IAPWS pure-water saturation reference, converted from mole fraction to molality. */
+    IAPWS_WATER_SATURATION,
+    /** Historical database reference retained by the compatibility path. */
+    LEGACY_DATABASE,
+    /** MEG-specific reference of the explicit mixed-solvent parameter family. */
+    MEG_MIXED_SOLVENT
+  }
+
+  /** Requested component's canonical NeqSim name. */
+  private final String componentName;
+  /** Temperature at the time of assessment, K. */
+  private final double temperature;
+  /** Absolute pressure at the time of assessment, bar. */
+  private final double pressure;
+  /** Reference family used by the component. */
+  private final HenryReference henryReference;
+  /** Independent pure-water correlation status; not the status of the selected compatibility reference. */
+  private final IapwsHenryLaw.Status iapwsStatus;
+  /** Whether the selected reference is replaced by the effectively insoluble limit. */
+  private final boolean insolubleReference;
+  /** Whether the current neutral-coverage audit includes this gas. */
+  private final boolean gasIncludedInNeutralAudit;
+  /** Selected dataset's scientific qualification. */
+  private final PitzerParameterQualification datasetQualification;
+  /** Active ionic-parameter coverage. */
+  private final PitzerParameterCoverage ionicCoverage;
+  /** Active neutral-parameter coverage. */
+  private final PitzerNeutralParameterCoverage neutralCoverage;
+
+  /**
+   * Captures the selected references and interaction coverage.
+   *
+   * @param phase aqueous Pitzer role after lazy parameter selection
+   * @param component requested neutral solute
+   * @param ionicCoverage current primary-salt coverage
+   */
+  private PitzerGasSolubilityDiagnostic(PhasePitzer phase, ComponentGePitzer component,
+      PitzerParameterCoverage ionicCoverage) {
+    componentName = component.getComponentName();
+    temperature = phase.getTemperature();
+    pressure = phase.getPressure();
+    henryReference = component.getHenryReferenceType(phase);
+    iapwsStatus = IapwsHenryLaw.assess(componentName, temperature).getStatus();
+    insolubleReference = component.isUsingInsolubleHenryLimit(phase);
+    this.ionicCoverage = ionicCoverage;
+    neutralCoverage = phase.auditNeutralPitzerParameterCoverage();
+    gasIncludedInNeutralAudit = neutralCoverage.getActiveNeutralSolutes().contains(componentName);
+    datasetQualification = PitzerParameterDatasets.getQualification(phase.getParameterDatasetId());
+  }
+
+  /**
+   * Assesses a neutral solute without flashing or changing any interaction value.
+   *
+   * <p>
+   * The same lazy parameter selection as the ordinary coverage API is completed first. After changing component
+   * amounts, initialize composition with {@code init(0)} before requesting coverage. Existing unsupported ionic
+   * topologies retain their normal selection error. Zero-amount and excluded EOS hydrocarbons are not silently treated
+   * as covered gases when the neutral audit omits them.
+   * </p>
+   *
+   * @param phase aqueous Pitzer role
+   * @param componentName name of a present non-water neutral solute
+   * @return immutable reference and qualification snapshot
+   * @throws IllegalArgumentException when water or the requested neutral solute is absent
+   * @throws IllegalStateException when automatic parameter selection rejects an unsupported topology
+   */
+  public static PitzerGasSolubilityDiagnostic assess(PhasePitzer phase, String componentName) {
+    if (phase == null || componentName == null || !phase.hasComponent("water") || !phase.hasComponent(componentName)) {
+      throw new IllegalArgumentException(
+          "Pitzer gas-solubility assessment requires water and a present neutral solute");
+    }
+    ComponentInterface component = phase.getComponent(componentName);
+    if (component.getIonicCharge() != 0 || "water".equalsIgnoreCase(component.getComponentName())) {
+      throw new IllegalArgumentException("Pitzer gas-solubility assessment requires a non-water neutral solute");
+    }
+    PitzerParameterCoverage ionicCoverage = phase.getPitzerParameterCoverage();
+    return new PitzerGasSolubilityDiagnostic(phase, (ComponentGePitzer) component, ionicCoverage);
+  }
+
+  /** @return canonical NeqSim name of the assessed solute */
+  public String getComponentName() {
+    return componentName;
+  }
+
+  /** @return assessed temperature in K */
+  public double getTemperature() {
+    return temperature;
+  }
+
+  /** @return assessed absolute pressure in bar */
+  public double getPressure() {
+    return pressure;
+  }
+
+  /** @return selected Henry-reference family, independently of numerical capping */
+  public HenryReference getHenryReference() {
+    return henryReference;
+  }
+
+  /**
+   * Returns the separate IAPWS pure-water temperature assessment.
+   *
+   * @return IAPWS status; a fitted-range result does not mean IAPWS is selected or brine solubility is validated
+   */
+  public IapwsHenryLaw.Status getIapwsStatus() {
+    return iapwsStatus;
+  }
+
+  /** @return true when the selected reference uses the effectively insoluble numerical limit */
+  public boolean isUsingInsolubleReference() {
+    return insolubleReference;
+  }
+
+  /** @return true only when this gas participates in the reported active neutral-coverage audit */
+  public boolean isGasIncludedInNeutralAudit() {
+    return gasIncludedInNeutralAudit;
+  }
+
+  /** @return immutable scientific qualification of the selected parameter dataset */
+  public PitzerParameterQualification getDatasetQualification() {
+    return datasetQualification;
+  }
+
+  /** @return immutable primary-salt coverage using the existing active-amount threshold */
+  public PitzerParameterCoverage getIonicCoverage() {
+    return ionicCoverage;
+  }
+
+  /** @return immutable neutral coverage using the existing active topology */
+  public PitzerNeutralParameterCoverage getNeutralCoverage() {
+    return neutralCoverage;
+  }
+
+  /**
+   * Reports whether the aqueous neutral reference includes a pressure/Poynting correction.
+   *
+   * @return false; the explicit fugacity-coefficient factor 1/P is not a pressure correction
+   */
+  public boolean hasAqueousPressureCorrection() {
+    return false;
+  }
+
+  /**
+   * Reports independent gas-solubility qualification at the assessed state.
+   *
+   * @return false because no current Pitzer gas-solubility temperature-pressure-composition envelope is qualified
+   */
+  public boolean isValidatedAtCurrentState() {
+    return false;
+  }
+
+  /**
+   * Formats the reference choice, numerical support and observable-specific evidence boundary.
+   *
+   * @return deterministic diagnostic suitable for Java and JPype callers
+   */
+  public String formatDiagnostic() {
+    return "Pitzer gas-solubility assessment: component='" + componentName + "', T=" + temperature + " K, P=" + pressure
+        + " bara, HenryReference=" + henryReference + ", IAPWSStatus=" + iapwsStatus + ", insolubleReference="
+        + insolubleReference + ", aqueousPressureCorrection=NONE"
+        + ", standardState='molality; IAPWS references are defined at pure-water saturation'"
+        + ", gasIncludedInNeutralAudit=" + gasIncludedInNeutralAudit + ", ionicCoverageComplete="
+        + ionicCoverage.isComplete() + ", neutralCoverageComplete=" + neutralCoverage.isComplete()
+        + ", currentStateValidated=false, " + datasetQualification.formatDiagnostic();
+  }
+
+  /**
+   * Requires independent gas-solubility evidence at the requested state.
+   *
+   * @throws IllegalStateException because the current gas-solubility state has no qualified envelope
+   */
+  public void requireValidatedAtCurrentState() {
+    throw new IllegalStateException(formatDiagnostic());
+  }
+}

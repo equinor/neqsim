@@ -628,7 +628,9 @@ public class ChemistryRunner {
       double moleFraction = component.getx();
       finiteNonNegative &= Double.isFinite(moleFraction) && moleFraction >= 0.0;
       moleFractionSum += moleFraction;
-      chargeResidual += component.getMolality(aqueous) * component.getIonicCharge();
+      if (component.getIonicCharge() != 0.0) {
+        chargeResidual += component.getMolalityPerKgWater(aqueous) * component.getIonicCharge();
+      }
     }
     JsonObject state = new JsonObject();
     state.addProperty("normalizedNonNegative", finiteNonNegative && Math.abs(moleFractionSum - 1.0) <= 1.0e-12);

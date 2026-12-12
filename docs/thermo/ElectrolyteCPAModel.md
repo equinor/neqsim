@@ -866,6 +866,50 @@ endpoint. Withhold outlet rates, pH and scale predictions for a rejected stage.
 The regression at 30 and 5 bara uses independently conserved oil and 10% aqueous
 carry-under from nonreactive reference splits.
 
+### Explicit aqueous concentration bases
+
+Choose an explicit basis when reporting gas solubility, salt concentration or
+charge balance. The additive methods on `ComponentInterface` are available to
+Java and Python/JPype callers:
+
+| Method on the aqueous component | Numerator | Denominator |
+| --- | --- | --- |
+| `getMolalityPerKgWater(aqueous)` | Species moles in the supplied phase | Water mass in that phase, kg |
+| `getMolesPerKgSolution(aqueous)` | Species moles in the supplied phase | Total phase mass, kg |
+| `getMolarity(aqueous)` | Species moles | Phase volume, L; requires a current initialized phase volume |
+| Legacy `getMolality(aqueous)` | Model dependent | eCPA inherits the solution-mass basis; Pitzer uses water and Deshmukh-Mather uses its model solvent mass |
+
+The explicit mass-basis getters use current component inventories and require no
+density or physical-property initialization. Water evaporated into a gas phase
+does not remain in the aqueous denominator. MEG, alcohol, amines, salts and
+dissolved gases contribute to solution mass, but not to water mass. For an
+analytical 1 kg water + 3 mol NaCl inventory, the solution-basis concentration
+is about 0.8508 times the water-basis value before adding any dissolved gas.
+
+For example, after a successful flash:
+
+```java
+PhaseInterface aqueous = fluid.getPhase("aqueous");
+double dissolvedCo2MolPerKgWater = aqueous.getComponent("CO2").getMolalityPerKgWater(aqueous);
+double dissolvedCo2MolPerKgSolution = aqueous.getComponent("CO2").getMolesPerKgSolution(aqueous);
+```
+
+The same methods can be called on the Java objects from Python/JPype. Both
+methods read the component with the receiver's name in the supplied phase,
+including a cloned phase. Missing components or missing water raise
+`IllegalArgumentException` for the water-basis getter. The solution-basis getter
+requires the named component but also works in water-free phases. A zero/nonfinite
+denominator or invalid inventory raises `IllegalStateException`. A registered
+species with zero moles returns zero when the denominator is defined.
+
+`CO2` means molecular dissolved CO2. Total inorganic carbon requires an explicit
+sum including `HCO3-`, `CO3--` and any additional carbon-bearing species in the
+chosen reaction model. A water-basis concentration by itself is not an activity
+or a pH convention. The legacy method and all internal Pitzer/Deshmukh-Mather
+activity and reaction uses remain unchanged. These semantics are covered by
+`ComponentConcentrationBasisTest`, including equilibrated water transfer,
+mixed NaCl/CaCl2/MEG inventories, reactive CO2 and model-specific legacy dispatch.
+
 ### In-situ pH — `getpH()` and the acid-gas fallback
 
 The recommended way to read the aqueous pH is `getpH()` on the aqueous phase (or

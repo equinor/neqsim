@@ -6,6 +6,7 @@ import neqsim.thermo.phase.PitzerAttenuation;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.phase.PitzerElectrostaticMixing;
 import neqsim.thermo.phase.PitzerMegParameters;
+import neqsim.thermo.phase.PitzerGasSolubilityDiagnostic.HenryReference;
 
 /**
  * Component class for the Pitzer model.
@@ -145,6 +146,33 @@ public class ComponentGePitzer extends ComponentGE {
     double coefficient = IapwsHenryLaw.getHenryCoefficientBar(getComponentName(), phase.getTemperature())
         * IapwsHenryLaw.WATER_MOLAR_MASS_KG_PER_MOL;
     return super.isHenryCoefficientCapped(coefficient) ? INSOLUBLE_HENRY_COEFFICIENT : coefficient;
+  }
+
+  /**
+   * Reports the reference family selected for this Pitzer neutral solute without changing the reference.
+   *
+   * @param phase owning aqueous phase after parameter selection
+   * @return selected reference family, independently of fitted range and numerical capping
+   */
+  public HenryReference getHenryReferenceType(PhaseInterface phase) {
+    if (isActiveMegSolute(phase)) {
+      return HenryReference.MEG_MIXED_SOLVENT;
+    }
+    if (IapwsHenryLaw.isSupportedSpecies(getComponentName()) && phase.hasComponent("water")
+        && (neutralPitzerInteractionsActive || (!phase.hasIons() && !requiresReactivePitzerQualification()))) {
+      return HenryReference.IAPWS_WATER_SATURATION;
+    }
+    return HenryReference.LEGACY_DATABASE;
+  }
+
+  /**
+   * Reports whether the selected reference is replaced by the effectively insoluble numerical limit.
+   *
+   * @param phase owning aqueous phase after parameter selection
+   * @return true for an unsupported, invalid or out-of-range selected reference
+   */
+  public boolean isUsingInsolubleHenryLimit(PhaseInterface phase) {
+    return getEffectiveHenryCoefficient(phase) >= INSOLUBLE_HENRY_COEFFICIENT;
   }
 
   /** {@inheritDoc} */
