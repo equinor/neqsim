@@ -1,0 +1,13 @@
+point_id,temperature_K,kcl_molality_mol_per_kg_water,relative_density_d15_15,source_bunsen_coefficient,source_standard_deviation,replicates,compiler_selection,density_note
+MACK-KCL-281-M0864,281.0,0.864,1.021,0.9880,0.0004,2,all,reported
+MACK-KCL-281-M1269,281.0,1.269,1.053,0.9178,0.0116,3,all,reported
+MACK-KCL-281-M1824,281.0,1.824,1.080,0.8639,0.0056,3,all,reported
+MACK-KCL-281-M3895,281.0,3.895,1.149,0.6877,0.0107,3,all,compiler_corrected
+MACK-KCL-288-M0864,288.0,0.864,1.021,0.7935,0.0033,2,outlier_removed,reported
+MACK-KCL-288-M1269,288.0,1.269,1.053,0.7768,0.0107,3,all,reported
+MACK-KCL-288-M1824,288.0,1.824,1.080,0.7202,0.0085,3,all,reported
+MACK-KCL-288-M3895,288.0,3.895,1.149,0.5707,0.0091,3,all,compiler_corrected
+MACK-KCL-295-M0864,295.0,0.864,1.021,0.6820,0.0091,2,outlier_removed,reported
+MACK-KCL-295-M1269,295.0,1.269,1.053,0.6339,0.0105,2,outlier_removed,reported
+MACK-KCL-295-M1824,295.0,1.824,1.080,0.5832,0.0008,2,outlier_removed,reported
+MACK-KCL-295-M3895,295.0,3.895,1.149,0.4801,0.0239,3,all,compiler_corrected
