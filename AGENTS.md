@@ -148,8 +148,9 @@ and `@code-review` for independent code review. Commands and baseline policy liv
   unknown ownership or assume it is stale. Keep locks outside `target`, which Maven may clean. Separate
   worktrees are optional unless isolation is explicitly required; avoid overwriting shared local Maven
   artifacts by using distinct candidate versions or separate local repositories.
-- **"Package and update python":** `.\mvnw.cmd package -DskipTests`, then copy
-  `target\neqsim-<version>.jar` into `...\site-packages\neqsim\lib\` (flat, not a java11 subfolder).
+- **"Package and update python":** `.\mvnw.cmd -Pdirect-download package -DskipTests`, then copy
+  `target\neqsim-<version>-standalone.jar` as `neqsim-<version>.jar` into
+  `...\site-packages\neqsim\lib\` (flat, not a java11 subfolder; do not copy both JARs).
 
 ## Physics and API gotchas
 

@@ -21,6 +21,7 @@ that a workflow invokes an LLM.
 | [core-spotless-format-patch.yml](workflows/core-spotless-format-patch.yml) | [Core] Spotless Format Patch | PR | Produces a formatting patch artifact without committing changes. |
 | [core-safety-source-term-contract.yml](workflows/core-safety-source-term-contract.yml) | [Core] Safety Source-Term Contract | PR, manual | Java and Python release-source-term contract validation. |
 | [core-engineering-diagram-performance.yml](workflows/core-engineering-diagram-performance.yml) | [Core] Engineering Diagram Performance | PR, manual | Java diagram benchmark and Python performance-budget validation. |
+| [core-qualify-direct-download.yml](workflows/core-qualify-direct-download.yml) | [Core] Qualify Java 17 direct-download distribution | PR, manual | Verifies separate thin and standalone artifacts, stages the existing release filename, rebuilds downstream Python API metadata and a wheel, and exercises an isolated installed-wheel flash, separation and serialization. Also verifies thin release-profile dependency resolution and the shaded Java 8 artifact on an actual Java 8 runtime. No release publication. |
 
 The model-specification and slow-test steps retry Maven once after 10 seconds only
 when it reports a plugin or dependency resolution failure, such as a Maven Central

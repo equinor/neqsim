@@ -158,11 +158,20 @@
 		</profile>
 		<profile>
 			<id>release</id>
-			<properties>
-				<skipFlattening>true</skipFlattening>
-			</properties>
 			<build>
 				<plugins>
+					<!-- Shade writes a reduced POM at package from the original model. Flatten that
+					     POM after Shade and before verify/sign/install so the release coordinate is concrete. -->
+					<plugin>
+						<groupId>org.codehaus.mojo</groupId>
+						<artifactId>flatten-maven-plugin</artifactId>
+						<executions>
+							<execution>
+								<id>flatten</id>
+								<phase>pre-integration-test</phase>
+							</execution>
+						</executions>
+					</plugin>
 					<plugin>
 						<groupId>org.sonatype.central</groupId>
 						<artifactId>central-publishing-maven-plugin</artifactId>

@@ -14,6 +14,10 @@ Task notebooks under the resolved task root MUST load NeqSim through
 `devtools/neqsim_dev_setup.py`. This puts workspace Java classes from
 `target/classes` on the JVM classpath, so new or modified Java classes are
 available without copying a packaged JAR into the `neqsim` Python package.
+The workspace bootstrap resolves runtime dependencies through Maven, including
+when the main build produces a thin JAR. Successful workspace compilation
+invalidates the dependency cache; use `recompile=True` after changing Maven settings
+or profiles.
 
 ```python
 import os

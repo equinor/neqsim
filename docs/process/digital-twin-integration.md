@@ -264,11 +264,24 @@ public class EmissionsMonitoringService {
 
 ### Containerized Deployment
 
+Build the standalone NeqSim distribution from the NeqSim checkout before building
+this container (stage the resulting JAR in the Docker build context's `target/`
+directory):
+
+```bash
+./mvnw -Pdirect-download package -DskipTests
+```
+
+Use exactly one `neqsim-<version>-standalone.jar` in the build context. The thin
+Maven artifact does not bundle its runtime dependencies. This example assumes
+that `digital-twin.jar` is executable and its manifest `Class-Path` includes
+`neqsim.jar` (or the application already bundles its runtime dependencies).
+
 ```dockerfile
 FROM eclipse-temurin:21-jre
 
-# Copy NeqSim and application
-COPY target/neqsim-*.jar /app/neqsim.jar
+# Copy the standalone NeqSim distribution and application
+COPY target/neqsim-*-standalone.jar /app/neqsim.jar
 COPY target/digital-twin.jar /app/app.jar
 COPY models/ /app/models/
 
