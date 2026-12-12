@@ -11,7 +11,7 @@ DEVELOPER_SETUP = ROOT / "docs/development/DEVELOPER_SETUP.md"
 QUICK_REFERENCE = ROOT / "docs/development/contributing-structure.md"
 GETTING_STARTED = ROOT / "docs/development/GETTING_STARTED_DEVELOPER.md"
 VSCODE_SETTINGS = ROOT / ".vscode/settings.json"
-POM = ROOT / "pom.xml"
+POM = ROOT / "pom-core.xml"
 CURRENT_PACKAGES = (
     "neqsim.thermo",
     "neqsim.physicalproperties",

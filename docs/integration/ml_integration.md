@@ -377,6 +377,10 @@ public class MyControlEnv extends RLEnvironment {
 └──────────────────────────────────────────────────────────────┘
 ```
 
+## EquipmentStateAdapter property initialization
+
+`EquipmentStateAdapter` initializes the caloric state and density before reading a basic equipment observation. For separator observations it initializes density and dynamic viscosity, in that order, without computing unused conductivity or diffusion properties. This refreshes property caches without an equilibrium flash or a change to the specified temperature, pressure or composition.
+
 ## Equipment with StateVectorProvider
 
 The following equipment classes implement `StateVectorProvider`:

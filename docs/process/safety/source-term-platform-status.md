@@ -246,10 +246,3 @@ Do not close #3860 merely because initial PRs merged or focused CI passes.
 The [NRC](../../rfcs/3860-source-term-platform) retains design intent; current guidance is in
 [physics](release-flow-models), [contract](source-term-contract),
 [live sessions](live-source-term-sessions) and [uncertainty](source-term-uncertainty).
-
-
-
-
-
-
-

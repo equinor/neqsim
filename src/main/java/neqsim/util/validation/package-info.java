@@ -1,44 +1,23 @@
 /**
- * AI-friendly validation framework for NeqSim.
+ * Structured validation results for NeqSim.
  *
  * <p>
- * This package provides structured validation with actionable error messages designed for both human users and AI
- * agents (like GitHub Copilot). Key features:
+ * The core module keeps only {@link neqsim.util.validation.ValidationResult}, the container that every
+ * {@code validateSetup()} implementation in thermodynamics and process equipment returns. It carries issues with a
+ * severity level, a message and a remediation hint that both humans and AI agents can act upon.
  * </p>
- *
- * <ul>
- * <li>Pre-execution validation to catch configuration errors early</li>
- * <li>Structured error messages with severity levels</li>
- * <li>Remediation hints that AI can parse and act upon</li>
- * <li>Integration with NeqSim's ML/RL infrastructure</li>
- * </ul>
  *
  * <h2>Quick Start:</h2>
  *
  * <pre>
  * {@code
- * // Validate any NeqSim object
- * ValidationResult result = SimulationValidator.validate(fluid);
+ * ValidationResult result = separator.validateSetup();
  * if (!result.isValid()) {
  *   System.out.println(result.getReport());
  *   // Each issue includes: severity, message, remediation hint
  * }
- *
- * // For process systems with RL integration
- * AIIntegrationHelper helper = AIIntegrationHelper.forProcess(process);
- * if (helper.isReady()) {
- *   ExecutionResult result = helper.safeRun();
- *   RLEnvironment env = helper.createRLEnvironment();
- * }
  * }
  * </pre>
- *
- * <h2>Key Classes:</h2>
- * <ul>
- * <li>{@link neqsim.util.validation.ValidationResult} - Container for validation issues</li>
- * <li>{@link neqsim.util.validation.SimulationValidator} - Static validation facade</li>
- * <li>{@link neqsim.util.validation.AIIntegrationHelper} - Unified AI/ML entry point</li>
- * </ul>
  *
  * <h2>Severity Levels:</h2>
  * <ul>
@@ -48,7 +27,12 @@
  * <li>{@code INFO} - Informational note</li>
  * </ul>
  *
- * @see neqsim.util.validation.contracts Module contracts for pre/post-condition checking
+ * <p>
+ * The static validation facade {@code SimulationValidator}, the {@code AIIntegrationHelper} entry point and the module
+ * contracts in {@code neqsim.util.validation.contracts} live in the {@code neqsim-agentic} module, which depends on
+ * this core module. They share this package name but are not needed to run simulations.
+ * </p>
+ *
  * @see neqsim.util.annotation AI discovery annotations
  * @since 1.0
  */

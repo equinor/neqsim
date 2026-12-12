@@ -7,7 +7,7 @@ Usage in any notebook::
     ns = neqsim_init(recompile=True)   # cell 1: start JVM
     ns = neqsim_classes(ns)            # cell 2: import classes
 
-    # Use classes from target/classes, with dependencies from target JAR or Maven classpath
+    # Use compiled module classes with dependencies from the Maven runtime classpath
     fluid = ns.SystemSrkEos(273.15 + 25.0, 60.0)
 
 Re-running the init cell after editing Java code will compile, restart
@@ -396,12 +396,21 @@ def find_task_dir(start=None):
     return start_path
 
 
+def _has_legacy_agentic_outputs(root):
+    """Detect outputs left in core by a pre-reactor build."""
+    core = root / "target" / "classes" / "neqsim" / "mcp"
+    return (core / "runners" / "FlashRunner.class").is_file() or (
+        core / "engineering-coverage.json"
+    ).is_file()
+
+
 def _run_compile(root):
-    """Run mvnw compile and raise on failure."""
+    """Compile, cleaning stale pre-reactor outputs when migrating."""
     print("Compiling... ", end="", flush=True)
     mvnw = root / "mvnw.cmd" if os.name == "nt" else root / "mvnw"
+    goals = ["clean", "compile"] if _has_legacy_agentic_outputs(root) else ["compile"]
     result = subprocess.run(
-        [str(mvnw), "compile", "-q"],
+        [str(mvnw), *goals, "-q"],
         cwd=str(root),
         capture_output=True,
         text=True,
@@ -409,6 +418,8 @@ def _run_compile(root):
         env={**os.environ, "JAVA_HOME": os.environ.get("JAVA_HOME", "")},
     )
     if result.returncode == 0:
+        # Re-resolve runtime dependencies after a successful compile or kernel restart.
+        (root / "target" / "neqsim-dev-classpath.inputs").unlink(missing_ok=True)
         print("OK")
     else:
         print("FAILED")
@@ -424,16 +435,62 @@ def _has_compiled_classes(classes_dir):
 
 def _build_dependency_classpath(root):
     """Build and return Maven runtime dependency classpath entries."""
+    root = root.resolve()
     target_dir = root / "target"
     target_dir.mkdir(exist_ok=True)
     classpath_file = target_dir / "neqsim-dev-classpath.txt"
-    if not classpath_file.exists():
+    inputs_file = target_dir / "neqsim-dev-classpath.inputs"
+    inputs = [
+        root / "pom.xml",
+        root / "pomJava8.xml",
+        root / "pom-core.xml",
+        root / "pom-coreJava8.xml",
+        root / "neqsim-agentic" / "pom.xml",
+        root / "neqsim-agentic" / "pomJava8.xml",
+        root / ".mvn" / "wrapper" / "maven-wrapper.properties",
+        root / "mvnw",
+        root / "mvnw.cmd",
+        root / ".mvn" / "maven.config",
+        root / ".mvn" / "jvm.config",
+    ]
+    digest = hashlib.sha256()
+    for path in inputs:
+        digest.update(str(path.relative_to(root)).encode("utf-8"))
+        if path.is_file():
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
+    # Profiles and dependency resolution can depend on the selected JDK and
+    # Maven command-line options, even when the checkout has not changed.
+    for name in ("JAVA_HOME", "MAVEN_ARGS", "MAVEN_OPTS"):
+        digest.update(name.encode("utf-8"))
+        value = os.environ.get(name)
+        digest.update(b"\x00" if value is None else b"\x01")
+        if value is not None:
+            digest.update(hashlib.sha256(value.encode("utf-8")).digest())
+    fingerprint = digest.hexdigest()
+
+    def read_entries():
+        if not classpath_file.is_file():
+            return []
+        text = classpath_file.read_text(encoding="utf-8").strip()
+        return [entry for entry in text.split(os.pathsep) if entry]
+
+    entries = read_entries()
+    if (
+        not entries
+        or not all(Path(entry).is_file() for entry in entries)
+        or not inputs_file.is_file()
+        or inputs_file.read_text(encoding="utf-8").strip() != fingerprint
+    ):
+        inputs_file.unlink(missing_ok=True)
+        classpath_file.unlink(missing_ok=True)
         print("Building Maven dependency classpath... ", end="", flush=True)
         mvnw = root / "mvnw.cmd" if os.name == "nt" else root / "mvnw"
         result = subprocess.run(
             [
                 str(mvnw),
                 "-q",
+                "-pl",
+                ":neqsim-core",
                 "dependency:build-classpath",
                 f"-Dmdep.outputFile={classpath_file}",
                 f"-Dmdep.pathSeparator={os.pathsep}",
@@ -449,9 +506,12 @@ def _build_dependency_classpath(root):
             print(result.stdout)
             print(result.stderr)
             raise RuntimeError("Maven dependency classpath generation failed")
+        entries = read_entries()
+        if not entries or not all(Path(entry).is_file() for entry in entries):
+            raise RuntimeError("Maven generated an empty or incomplete dependency classpath")
+        inputs_file.write_text(fingerprint + "\n", encoding="utf-8")
         print("OK")
-    text = classpath_file.read_text(encoding="utf-8").strip()
-    return [entry for entry in text.split(os.pathsep) if entry]
+    return entries
 
 
 def neqsim_init(
@@ -555,29 +615,26 @@ def neqsim_init(
     classes_dir = root / "target" / "classes"
     resources_dir = root / "src" / "main" / "resources"
 
-    if recompile or not _has_compiled_classes(classes_dir):
+    mcp_classes_dir = root / "neqsim-agentic" / "target" / "classes"
+    if (
+        recompile
+        or _has_legacy_agentic_outputs(root)
+        or not _has_compiled_classes(classes_dir)
+        or not _has_compiled_classes(mcp_classes_dir)
+    ):
         _run_compile(root)
 
-    # The shade plugin produces the shaded JAR as the main artifact
-    # (neqsim-X.Y.Z.jar) and renames the original to original-neqsim-X.Y.Z.jar.
-    # Exclude original-*, -sources, -javadoc JARs.
-    all_jars = sorted(root.glob("target/neqsim-*.jar"))
-    shaded_jars = [
-        j
-        for j in all_jars
-        if not j.name.startswith("original-")
-        and "-sources" not in j.name
-        and "-javadoc" not in j.name
+    # Prefer the owning module; the migration compile above removes stale
+    # pre-reactor core output and packaged artifacts before JVM startup.
+    classpath = [
+        str(mcp_classes_dir),
+        str(root / "neqsim-agentic" / "src" / "main" / "resources"),
+        str(classes_dir),
+        str(resources_dir),
     ]
-    classpath = [str(classes_dir), str(resources_dir)]
-    if shaded_jars:
-        # Use the existing shaded JAR for dependencies when available. Fresh
-        # NeqSim classes still come first from target/classes.
-        classpath.append(str(shaded_jars[-1]))
-    else:
-        # No package step required: target/classes supplies NeqSim classes and
-        # Maven supplies runtime dependency JARs directly.
-        classpath.extend(_build_dependency_classpath(root))
+    # The current agentic module adds no external runtime dependency beyond core.
+    # Never put a stale packaged NeqSim artifact on a source-checkout classpath.
+    classpath.extend(_build_dependency_classpath(root))
     if extra_classpath:
         classpath.extend(extra_classpath)
 

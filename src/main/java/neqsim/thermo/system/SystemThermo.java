@@ -6482,13 +6482,13 @@ public abstract class SystemThermo implements SystemInterface {
   /** {@inheritDoc} */
   @Override
   public String toJson() {
-    return new GsonBuilder().create().toJson(new neqsim.process.util.monitor.FluidResponse(this));
+    return new GsonBuilder().create().toJson(new neqsim.thermo.util.readwrite.FluidResponse(this));
   }
 
   /** {@inheritDoc} */
   @Override
   public String toCompJson() {
-    return new GsonBuilder().create().toJson(new neqsim.process.util.monitor.FluidComponentResponse(this));
+    return new GsonBuilder().create().toJson(new neqsim.thermo.util.readwrite.FluidComponentResponse(this));
   }
 
   /** {@inheritDoc} */

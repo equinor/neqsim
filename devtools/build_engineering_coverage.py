@@ -16,12 +16,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = Path("devtools/engineering_capabilities.json")
-OUTPUT = Path("src/main/resources/neqsim/mcp/engineering-coverage.json")
+OUTPUT = Path("neqsim-agentic/src/main/resources/neqsim/mcp/engineering-coverage.json")
 LEXICAL = re.compile(
     r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', re.DOTALL
 )
 OPERATION_CLASSIFICATIONS = ("supported", "internal", "experimental", "deprecated")
-TEST_SOURCE_PREFIXES = ("src/test/java/", "neqsim-mcp-server/tests/")
+TEST_SOURCE_PREFIXES = (
+    "src/test/java/",
+    "neqsim-agentic/src/test/java/",
+    "neqsim-mcp-server/tests/",
+)
 
 
 def read_source(path):
@@ -34,7 +38,9 @@ def read_source(path):
 def java_types(root):
     """Inventory public primary types; ignore comments, literals and nested types."""
     result = {}
-    for path in sorted((root / "src/main/java/neqsim").rglob("*.java")):
+    paths = sorted((root / "src/main/java/neqsim").rglob("*.java"))
+    paths += sorted((root / "neqsim-agentic/src/main/java/neqsim").rglob("*.java"))
+    for path in paths:
         source = read_source(path)
         text = LEXICAL.sub(" ", source)
         package = re.search(r"\bpackage\s+([\w.]+)\s*;", text)
@@ -165,7 +171,8 @@ def build(root):
 
     registry = json.loads((root / REGISTRY).read_text(encoding="utf-8"))
     bindings = (
-        root / "src/main/java/neqsim/mcp/runners/McpImplementationInventory.java"
+        root
+        / "neqsim-agentic/src/main/java/neqsim/mcp/runners/McpImplementationInventory.java"
     ).read_text()
     tools = set(re.findall(r'bind\(implementations,\s*"(\w+)"', bindings))
     seen = set()

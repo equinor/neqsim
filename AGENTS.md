@@ -77,7 +77,7 @@
   the user for the ONE `login` command it prints. Skill repos enforce it with `test_quiet_processes.py` and
   `test_no_implicit_interactive_login.py`; exceptions need `# quiet-ok: <reason>` / `# interactive-ok: <reason>`.
   Full rule: "Quiet by default" in each skills/agents repo's `CONTRIBUTING.md`.
-- **Agent/MCP coverage:** `src/main/resources/neqsim/mcp/engineering-coverage.json` is a generated snapshot,
+- **Agent/MCP coverage:** `neqsim-agentic/src/main/resources/neqsim/mcp/engineering-coverage.json` is a generated snapshot,
   not a source of truth. After Java formatting or agent/skill mapping changes, regenerate it with
   `uv run --project devtools --locked devtools/build_engineering_coverage.py`.
   Resolve source and registry conflicts before regenerating. Never hand-merge or combine snapshots.
@@ -138,8 +138,15 @@ and `@code-review` for independent code review. Commands and baseline policy liv
   (`recompile=True` or `mvnw compile`). Without another selected interpreter use the toolkit
   environment: `uv run --project devtools --locked python <script>`.
   Java not found → `uv run --project devtools --locked devtools/java_locator.py` / `ensure_java_home()` before declaring it missing.
-- **Build/test:** `mvnw.cmd install`; single test `mvnw.cmd test -Dtest=Class#method`;
-  static analysis `checkstyle:check spotbugs:check pmd:check`.
+- **Build/test:** `mvnw.cmd install`; focused core test `mvnw.cmd -pl :neqsim-core test -Dtest=Class#method -Dsurefire.failIfNoSpecifiedTests=true`.
+  For a focused MCP/agent-tooling test (`neqsim.mcp`, `util.agentic`, `util.validation` facade, `integration`),
+  first install core with `mvnw.cmd -pl :neqsim-core -am install -DskipTests -Dmaven.javadoc.skip=true`,
+  then use `mvnw.cmd -pl :neqsim-agentic test -Dtest=Class#method -Dsurefire.failIfNoSpecifiedTests=true`.
+  For Java 8 use `-f pomJava8.xml` on both commands. Do not suppress missing-test failures globally.
+  Static analysis `checkstyle:check spotbugs:check pmd:check`.
+- **Layering:** `ArchitectureLayeringTest` (core) fails when thermo/standards, fluidmechanics, pvtsimulation or
+  `process.equipment` reach into a higher layer; move the type down instead of adding an exception
+  (rules and tracked exceptions: `docs/development/BUILD.md` "Layering rules").
 - **Concurrent agent builds:** Before a build, test, formatter or analyzer that writes this checkout,
   coordinate with other sessions and atomically acquire the checkout-root `.agent-build.lock` directory
   (`mkdir`, not a check followed by creation). Record the owning host, PID and task inside it; hold the

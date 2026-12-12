@@ -38,7 +38,7 @@ IEC, ISO, ASME PTC, GPSA, Energy Institute). Each calculator:
 | `GpsaOrificeCalculator` | `standards.gasquality` | GPSA / ISO 5167 / API 14.3 orifice metering (liquid/steam) | `calcFlow()` | — |
 | `CriticalFlowOrifice` | `standards.gasquality` | Choked (sonic) flow through a restriction | `calcCriticalFlow()` | — |
 | `OrificeWellTester` | `standards.gasquality` | GPSA critical-flow prover (orifice well tester) | `calcRate()` | — |
-| `CrudeDesalterCalculator` | `standards.oilquality` | Wash-water dilution desalter screening (ASTM D3230 companion) | `calcPerformance()` | `fromStreams(StreamInterface, StreamInterface, double)` |
+| `CrudeDesalterCalculator` | `standards.oilquality` | Wash-water dilution desalter screening (ASTM D3230 companion) | `calcPerformance()` | `fromFluids(SystemInterface, SystemInterface, double)` |
 
 ---
 
@@ -217,10 +217,10 @@ desalter.setStageConfiguration(2, 0.9, 0.003); // stages, stage efficiency, resi
 desalter.calcPerformance();
 double outletSalt = desalter.getOutletSaltContent();
 
-// Bridge: derive the effective wash fraction from crude and wash-water streams:
-CrudeDesalterCalculator fromStreams = new CrudeDesalterCalculator();
-fromStreams.fromStreams(crudeStream, washWaterStream, 50.0);
-fromStreams.calcPerformance();
+// Bridge: derive the effective wash fraction from the flashed crude and wash-water fluids:
+CrudeDesalterCalculator fromFluids = new CrudeDesalterCalculator();
+fromFluids.fromFluids(crudeStream.getFluid(), washWaterStream.getFluid(), 50.0);
+fromFluids.calcPerformance();
 ```
 
 ---

@@ -38,7 +38,7 @@ jobs:
       - name: Check formatting and focused handover tests
         run: |
           ./mvnw -B -ntp -DskipTests spotless:check
-          ./mvnw -B -ntp -Dtest=Cfihos20HandoverExporterTest,Dexpi20ProcessModelWriterTest,EngineeringNumericalHealthAnalyzerTest test
+          ./mvnw -B -ntp -pl :neqsim-core -Dtest=Cfihos20HandoverExporterTest,Dexpi20ProcessModelWriterTest,EngineeringNumericalHealthAnalyzerTest test
 
       - name: Install notebook runtime
         run: python -m pip install --upgrade nbconvert nbclient nbformat ipykernel pandas matplotlib numpy jpype1

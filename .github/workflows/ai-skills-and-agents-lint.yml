@@ -31,7 +31,7 @@ on:
       - "devtools/agent_capability_routes.json"
       - "src/main/java/neqsim/**"
       - "devtools/tests/test_agent_eval.py"
-      - "src/main/java/neqsim/mcp/runners/IndustrialProfile.java"
+      - "neqsim-agentic/src/**"
       - ".github/workflows/ai-skills-and-agents-lint.yml"
   push:
     branches: [master]
@@ -43,6 +43,7 @@ on:
       - "devtools/agent_capability_routes.json"
       - "devtools/tests/discovery/**"
       - "src/main/java/neqsim/**"
+      - "neqsim-agentic/src/**"
 
 jobs:
   verify:

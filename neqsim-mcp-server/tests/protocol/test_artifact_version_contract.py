@@ -1,5 +1,6 @@
-"""Verify that the packaged MCP server contains the repository's exact core version."""
+"""CI-safe tests for the MCP server's packaged reactor-version contract."""
 
+import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 import zipfile
@@ -7,9 +8,8 @@ from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 MCP_SERVER_ROOT = REPOSITORY_ROOT / "neqsim-mcp-server"
-MCP_ARTIFACT = MCP_SERVER_ROOT / "target"
 MAVEN_NAMESPACE = {"m": "http://maven.apache.org/POM/4.0.0"}
-CORE_METADATA = "META-INF/maven/com.equinor.neqsim/neqsim/pom.properties"
+MODULES = ("neqsim-agentic", "neqsim-core")
 
 
 def _read_revision(pom_path: Path) -> str:
@@ -17,29 +17,49 @@ def _read_revision(pom_path: Path) -> str:
     project = ET.parse(pom_path).getroot()
     revision = project.findtext("m:properties/m:revision", namespaces=MAVEN_NAMESPACE)
     if not revision:
-        raise AssertionError("Missing Maven revision property in {}".format(pom_path))
+        raise AssertionError(f"Missing Maven revision property in {pom_path}")
     return revision
 
 
-def _read_core_version_from_jar(jar_path: Path) -> str:
-    """Return the NeqSim core version recorded inside the MCP uber-JAR."""
+def assert_jar_modules_match(jar_path: Path, expected_version: str) -> None:
+    """Require the packaged MCP and core modules to have the expected coordinates."""
     with zipfile.ZipFile(jar_path) as archive:
-        try:
-            metadata = archive.read(CORE_METADATA).decode("utf-8")
-        except KeyError as error:
-            raise AssertionError(
-                "MCP uber-JAR is missing NeqSim Maven metadata: {}".format(CORE_METADATA)
-            ) from error
+        for module in MODULES:
+            path = f"META-INF/maven/com.equinor.neqsim/{module}/pom.properties"
+            if archive.namelist().count(path) != 1:
+                raise AssertionError(
+                    f"Expected exactly one {path} metadata entry in {jar_path}"
+                )
+            metadata = archive.read(path).decode("utf-8")
+            properties = dict(
+                line.split("=", 1)
+                for line in metadata.splitlines()
+                if line and not line.startswith("#") and "=" in line
+            )
+            expected = {
+                "groupId": "com.equinor.neqsim",
+                "artifactId": module,
+                "version": expected_version,
+            }
+            for key, value in expected.items():
+                if properties.get(key) != value:
+                    raise AssertionError(
+                        f"{module} metadata {key} is {properties.get(key)!r}, expected {value!r}"
+                    )
 
-    properties = dict(
-        line.split("=", 1)
-        for line in metadata.splitlines()
-        if line and not line.startswith("#") and "=" in line
-    )
-    version = properties.get("version")
-    if not version:
-        raise AssertionError("NeqSim Maven metadata has no version property")
-    return version
+
+def assert_jar_contains_module(jar_path: Path, module_jar: Path) -> None:
+    """Compare packaged classes with the reactor module built in this checkout."""
+    with zipfile.ZipFile(jar_path) as runner, zipfile.ZipFile(module_jar) as module:
+        classes = [entry for entry in module.namelist() if entry.endswith(".class")]
+        if not classes:
+            raise AssertionError(f"No classes found in reactor module {module_jar}")
+        runner_entries = set(runner.namelist())
+        for name in classes:
+            if name not in runner_entries or runner.read(name) != module.read(name):
+                raise AssertionError(
+                    f"{module_jar.name} differs from packaged class {name}"
+                )
 
 
 def assert_default_mcp_revision_matches_core() -> None:
@@ -48,41 +68,90 @@ def assert_default_mcp_revision_matches_core() -> None:
     mcp_revision = _read_revision(MCP_SERVER_ROOT / "pom.xml")
     if mcp_revision != core_revision:
         raise AssertionError(
-            "MCP POM default revision {} differs from core revision {}".format(
-                mcp_revision, core_revision
-            )
+            f"MCP POM default revision {mcp_revision} differs from core revision {core_revision}"
         )
 
 
-def assert_packaged_core_version_matches() -> None:
-    """Require the built MCP uber-JAR to embed the repository's core revision."""
+def assert_packaged_modules_match() -> None:
+    """Require the built MCP uber-JAR to embed both reactor modules at its revision."""
     core_revision = _read_revision(REPOSITORY_ROOT / "pom.xml")
-    jars = sorted(MCP_ARTIFACT.glob("*-runner.jar"))
-    if len(jars) != 1:
+    server_pom = ET.parse(MCP_SERVER_ROOT / "pom.xml").getroot()
+    server_version = server_pom.findtext("m:version", namespaces=MAVEN_NAMESPACE)
+    if not server_version or "$" in server_version:
         raise AssertionError(
-            "Expected exactly one MCP runner JAR in {}, found {}".format(
-                MCP_ARTIFACT, len(jars)
-            )
+            "MCP server POM must declare a literal artifact version"
         )
-    packaged_version = _read_core_version_from_jar(jars[0])
-    if packaged_version != core_revision:
-        raise AssertionError(
-            "MCP runner embeds NeqSim {}, but core POM revision is {}".format(
-                packaged_version, core_revision
-            )
-        )
+    jar_path = MCP_SERVER_ROOT / "target" / (
+        f"neqsim-mcp-server-{server_version}-runner.jar"
+    )
+    assert_jar_modules_match(jar_path, core_revision)
+    for module, directory in (
+        ("neqsim-agentic", REPOSITORY_ROOT / "neqsim-agentic" / "target"),
+        ("neqsim-core", REPOSITORY_ROOT / "target"),
+    ):
+        module_jar = directory / f"{module}-{core_revision}.jar"
+        assert_jar_contains_module(jar_path, module_jar)
 
 
 class McpArtifactVersionContractTest(unittest.TestCase):
-    """Test the MCP POM and packaged artifact version contract."""
+    """CI-safe tests for matching, mismatched and missing module metadata."""
+
+    @staticmethod
+    def _write_jar(path, versions):
+        """Create a small test archive with the specified reactor module versions."""
+        with zipfile.ZipFile(path, "w") as archive:
+            for module, version in versions.items():
+                archive.writestr(
+                    f"META-INF/maven/com.equinor.neqsim/{module}/pom.properties",
+                    f"groupId=com.equinor.neqsim\nartifactId={module}\nversion={version}\n",
+                )
+
+    def test_module_versions_must_match(self):
+        """Either stale reactor module makes the artifact fail closed."""
+        with tempfile.TemporaryDirectory() as directory:
+            jar = Path(directory) / "runner.jar"
+            for mismatched in MODULES:
+                with self.subTest(module=mismatched):
+                    versions = {name: "3.30.0" for name in MODULES}
+                    versions[mismatched] = "3.29.0"
+                    self._write_jar(jar, versions)
+                    with self.assertRaisesRegex(AssertionError, mismatched):
+                        assert_jar_modules_match(jar, "3.30.0")
+
+    def test_missing_module_metadata_fails(self):
+        """Missing metadata must not count as a matching dependency."""
+        with tempfile.TemporaryDirectory() as directory:
+            jar = Path(directory) / "runner.jar"
+            self._write_jar(jar, {"neqsim-agentic": "3.30.0"})
+            with self.assertRaisesRegex(AssertionError, "neqsim-core"):
+                assert_jar_modules_match(jar, "3.30.0")
+
+    def test_matching_module_metadata_passes(self):
+        """Both matching module coordinates satisfy the artifact contract."""
+        with tempfile.TemporaryDirectory() as directory:
+            jar = Path(directory) / "runner.jar"
+            self._write_jar(jar, {name: "3.30.0" for name in MODULES})
+            assert_jar_modules_match(jar, "3.30.0")
+
+    def test_module_classes_must_match(self):
+        """A same-version but different module cannot pass on metadata alone."""
+        with tempfile.TemporaryDirectory() as directory:
+            runner = Path(directory) / "runner.jar"
+            module = Path(directory) / "module.jar"
+            with zipfile.ZipFile(module, "w") as archive:
+                archive.writestr("neqsim/Example.class", b"built")
+            with zipfile.ZipFile(runner, "w") as archive:
+                archive.writestr("neqsim/Example.class", b"stale")
+            with self.assertRaisesRegex(AssertionError, "Example.class"):
+                assert_jar_contains_module(runner, module)
 
     def test_default_mcp_revision_matches_core(self):
         """The MCP POM fallback revision must match the root core revision."""
         assert_default_mcp_revision_matches_core()
 
-    def test_packaged_core_version_matches(self):
-        """The built MCP runner must contain the exact core revision."""
-        assert_packaged_core_version_matches()
+    def test_packaged_modules_match(self):
+        """The real built runner must contain the matching reactor modules."""
+        assert_packaged_modules_match()
 
 
 if __name__ == "__main__":

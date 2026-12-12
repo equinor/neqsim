@@ -93,7 +93,7 @@ This capability does not:
 
 ## Executable evidence
 
-- `src/test/java/neqsim/mcp/runners/SILRunnerTest.java` exercises canonical
+- `neqsim-mcp/src/test/java/neqsim/mcp/runners/SILRunnerTest.java` exercises canonical
   direct and component calculations, deterministic order, input modes and
   types, numeric and text bounds, non-finite values, aggregate range, stable
   errors, and the safety boundary.

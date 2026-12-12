@@ -137,5 +137,3 @@ There is no direct MCP runner for `ReleaseFlowModel` or `SourceTermSession` in `
 - `neqsim-trapped-liquid-fire-rupture` — fire-heated pipe rupture source terms
 - `neqsim-process-safety` — barriers, HAZOP, LOPA/SIL and overpressure context
 - `neqsim-flow-assurance` — hydrate and solid risk context
-
-

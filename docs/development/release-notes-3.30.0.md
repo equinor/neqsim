@@ -63,6 +63,37 @@ and [measurement devices](../process/equipment/measurement_devices.md#historian-
   ([#5218](https://github.com/equinor/neqsim/pull/5218)). Replace custom subclasses
   with composition and recompile against the candidate.
 
+### Agent tooling moved to `neqsim-agentic` and layering fixes
+
+The build is now a Maven reactor ([#5520](https://github.com/equinor/neqsim/pull/5520)).
+The shaded `com.equinor.neqsim:neqsim` artifact still contains every class, so
+neqsim-python and single-JAR consumers are unaffected. Consumers of the slim
+`neqsim-core` artifact and anyone referencing the moved packages must note:
+
+- `neqsim.mcp.*`, `neqsim.util.agentic.*`, `neqsim.integration.*`,
+  `neqsim.util.validation.SimulationValidator`, `AIIntegrationHelper`,
+  `neqsim.util.validation.contracts.*` and
+  `neqsim.process.controllerdevice.ControlsBenchmarkSuite` are built in the
+  `neqsim-agentic` module. Package names are unchanged. `ValidationResult` stays
+  in core.
+- `neqsim.process.ml.StateVector` and `StateVectorProvider` remain in core with
+  their existing binary names and equipment method descriptors. The architecture
+  test permits only these two state contracts, not general ML dependencies.
+- `neqsim.process.fielddevelopment.reservoir.VfpDeckReader` moved to
+  `neqsim.process.equipment.pipeline`, next to `VfpTable`.
+- `neqsim.process.util.monitor.FluidResponse`, `FluidComponentResponse` and `Value`
+  moved to `neqsim.thermo.util.readwrite`; `SystemInterface.toJson()` output is
+  unchanged.
+- `CrudeDesalterCalculator.fromStreams(StreamInterface, StreamInterface, double)`
+  is retained as a deprecated compatibility bridge; new callers should use
+  `fromFluids(SystemInterface, SystemInterface, double)` and pass
+  `stream.getFluid()`. Both entry points share the same calculation.
+
+`ArchitectureLayeringTest` enforces the dependency directions. The original
+desalter stream descriptor is a narrowly tracked compatibility exception that
+must be resolved through the API lifecycle process before a separate thermo
+artifact is introduced.
+
 The candidate's public Java binary comparison against the published 3.29.0
 artifact identified these changes in addition to the historian removal.
 Resolve their compatibility disposition under the

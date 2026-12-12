@@ -85,6 +85,54 @@ class CodeHealthTests(unittest.TestCase):
     def test_missing_selected_report_cannot_pass(self):
         self.assertEqual(1, health.main(["--root", str(self.root), "--tools", "pmd"]))
 
+    def test_reactor_pmd_reports_require_both_module_outputs(self):
+        (self.root / "neqsim-agentic/src/main/java").mkdir(parents=True)
+        core = self.root / "target/pmd.xml"
+        mcp = self.root / "neqsim-agentic/target/pmd.xml"
+        for report in (core, mcp):
+            report.parent.mkdir(parents=True)
+            report.write_text('<pmd version="7.17.0"/>', encoding="utf-8")
+        for paths in ([core], [core, core], [mcp, mcp], [core, mcp, mcp]):
+            with self.subTest(paths=paths), self.assertRaises(ValueError):
+                health.require_module_pmd_reports(paths, self.root)
+        health.require_module_pmd_reports([core, mcp], self.root)
+        self.assertEqual([], health.read_analyzer(core, "pmd", self.root))
+        self.assertEqual([], health.read_analyzer(mcp, "pmd", self.root))
+        for invalid_report in ('<pmd version="7.16.0"/>', "<pmd/>"):
+            with self.subTest(report=invalid_report):
+                mcp.write_text(invalid_report, encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "same analyzer version"):
+                    health.require_module_pmd_reports([core, mcp], self.root)
+                with self.assertRaisesRegex(ValueError, "same analyzer version"):
+                    health.require_module_pmd_reports([mcp, core], self.root)
+
+    def test_moved_agentic_source_paths_and_churn(self):
+        relative = "neqsim-agentic/src/main/java/neqsim/util/agentic/Example.java"
+        moved = self.root / relative
+        moved.parent.mkdir(parents=True)
+        moved.write_text("package neqsim.util.agentic; class Example {}")
+        self.assertEqual(
+            relative,
+            health.report_path("neqsim/util/agentic/Example.java", self.root),
+        )
+        self.assertEqual(
+            health.identity(health.finding("spotbugs", "RULE", relative, "example")),
+            health.identity(
+                health.finding(
+                    "spotbugs",
+                    "RULE",
+                    "src/main/java/neqsim/util/agentic/Example.java",
+                    "example",
+                )
+            ),
+        )
+        with patch.object(health.subprocess, "run") as run:
+            run.return_value.returncode = 0
+            run.return_value.stdout = relative + "\n"
+            result = health.churn(self.root, {relative}, 5)
+            self.assertIn("neqsim-agentic/src/main/java", run.call_args.args[0])
+        self.assertEqual({relative: 1}, result["changes"])
+
     def test_empty_checkout_cannot_pass(self):
         with tempfile.TemporaryDirectory() as empty:
             with self.assertRaises(ValueError):
@@ -193,7 +241,7 @@ class CodeHealthTests(unittest.TestCase):
         self.assertEqual(before, baseline.read_bytes())
 
     def test_opt_in_analyzer_profile_fails_on_execution_error(self):
-        root = ET.parse(health.ROOT / "pom.xml").getroot()
+        root = ET.parse(health.ROOT / "pom-core.xml").getroot()
         ns = {"m": "http://maven.apache.org/POM/4.0.0"}
         profiles = root.findall("m:profiles/m:profile", ns)
         profile = next(
@@ -224,11 +272,32 @@ class CodeHealthTests(unittest.TestCase):
             isinstance(trigger, dict)
             and ("paths" in trigger or "paths-ignore" in trigger)
         )
+        jobs = workflow["jobs"]
+        self.assertEqual({"source", "static", "legacy-consumer"}, set(jobs))
+        self.assertEqual("Code health source contracts", jobs["source"]["name"])
+        self.assertEqual("Code health static analysis", jobs["static"]["name"])
+        self.assertNotIn("if", jobs["source"])
+        self.assertNotIn("if", jobs["static"])
+
+        # The one-time migration receipt supplements the two unconditional
+        # required checks. It must execute on the affected PR or exact branch.
+        consumer = jobs["legacy-consumer"]
+        self.assertEqual("Code health pre-module compiled consumer", consumer["name"])
         self.assertEqual(
-            {"Code health source contracts", "Code health static analysis"},
-            {job["name"] for job in workflow["jobs"].values()},
+            "(github.event_name == 'pull_request' && "
+            "github.event.pull_request.number == 5520) || "
+            "(github.event_name == 'push' && "
+            "github.ref_name == 'agents/multi-pom-extraction-architecture-setup')",
+            consumer["if"],
         )
-        self.assertTrue(all("if" not in job for job in workflow["jobs"].values()))
+        commands = "\n".join(step.get("run", "") for step in consumer["steps"])
+        self.assertEqual(1, commands.count("javac --release 8 "))
+        self.assertIn("javac --release 8 -cp base.jar -d client", commands)
+        self.assertIn("java -cp client:base.jar LegacyConsumer base.jar", commands)
+        self.assertIn(
+            "java -cp client:candidate.jar LegacyConsumer candidate.jar", commands
+        )
+        self.assertEqual(2, commands.count("sha256sum -c client.sha256"))
 
     def test_static_workflow_prepares_archive_after_clean_compile(self):
         import yaml

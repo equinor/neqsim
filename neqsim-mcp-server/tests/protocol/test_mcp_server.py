@@ -56,7 +56,7 @@ from pathlib import Path
 
 from test_artifact_version_contract import (
     assert_default_mcp_revision_matches_core,
-    assert_packaged_core_version_matches,
+    assert_packaged_modules_match,
 )
 
 JAR = "target/neqsim-mcp-server-1.0.0-SNAPSHOT-runner.jar"
@@ -2343,9 +2343,9 @@ def test_capabilities():
         and streaming.get("benchmarkApplicability")
         == "NOT_APPLICABLE_NON_NUMERICAL_BOUNDED_STREAMING_SIMULATION"
         and streaming.get("contractEvidenceCount") == 7
-        and "src/test/java/neqsim/mcp/runners/StreamingRunnerTest.java"
+        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/StreamingRunnerTest.java"
         in streaming.get("contractEvidenceSources", [])
-        and "src/test/java/neqsim/mcp/runners/McpPrincipalScopingTest.java"
+        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/McpPrincipalScopingTest.java"
         in streaming.get("contractEvidenceSources", [])
         and "neqsim-mcp-server/tests/protocol/test_streaming_protocol.py"
         in streaming.get("contractEvidenceSources", [])
@@ -2363,7 +2363,7 @@ def test_capabilities():
         and multi_server_composition.get("benchmarkApplicability")
         == "NOT_APPLICABLE_NON_NUMERICAL_BOUNDED_MULTI_SERVER_COMPOSITION_METADATA"
         and multi_server_composition.get("contractEvidenceCount") == 6
-        and "src/test/java/neqsim/mcp/runners/CompositionRunnerTest.java"
+        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/CompositionRunnerTest.java"
         in multi_server_composition.get("contractEvidenceSources", [])
         and "neqsim-mcp-server/tests/protocol/test_composition_protocol.py"
         in multi_server_composition.get("contractEvidenceSources", [])
@@ -2384,7 +2384,7 @@ def test_capabilities():
         and risk_matrix.get("contractEvidenceCount") == 7
         and "src/main/java/neqsim/process/safety/risk/RiskMatrix.java"
         in risk_matrix.get("contractEvidenceSources", [])
-        and "src/test/java/neqsim/mcp/runners/RiskMatrixRunnerTest.java"
+        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/RiskMatrixRunnerTest.java"
         in risk_matrix.get("contractEvidenceSources", [])
         and "neqsim-mcp-server/tests/protocol/test_risk_matrix_protocol.py"
         in risk_matrix.get("contractEvidenceSources", [])
@@ -2404,7 +2404,7 @@ def test_capabilities():
         and lopa.get("contractEvidenceCount") == 7
         and "src/main/java/neqsim/process/safety/risk/sis/SafetyInstrumentedFunction.java"
         in lopa.get("contractEvidenceSources", [])
-        and "src/test/java/neqsim/mcp/runners/LOPARunnerTest.java"
+        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/LOPARunnerTest.java"
         in lopa.get("contractEvidenceSources", [])
         and "neqsim-mcp-server/tests/protocol/test_lopa_protocol.py"
         in lopa.get("contractEvidenceSources", [])
@@ -2421,13 +2421,13 @@ def test_capabilities():
         and sil.get("benchmarkApplicability")
         == "NOT_APPLICABLE_BOUNDED_SIF_PFD_SCREENING_SOFTWARE_CONTRACT"
         and sil.get("contractEvidenceCount") == 8
-        and "src/main/java/neqsim/mcp/runners/SILRunner.java"
+        and "neqsim-agentic/src/main/java/neqsim/mcp/runners/SILRunner.java"
         in sil.get("contractEvidenceSources", [])
         and "src/main/java/neqsim/process/safety/risk/sis/SafetyInstrumentedFunction.java"
         in sil.get("contractEvidenceSources", [])
         and "src/main/java/neqsim/process/safety/risk/sis/SILVerificationResult.java"
         in sil.get("contractEvidenceSources", [])
-        and "src/test/java/neqsim/mcp/runners/SILRunnerTest.java"
+        and "neqsim-agentic/src/test/java/neqsim/mcp/runners/SILRunnerTest.java"
         in sil.get("contractEvidenceSources", [])
         and "neqsim-mcp-server/tests/protocol/test_sil_protocol.py"
         in sil.get("contractEvidenceSources", [])
@@ -3910,7 +3910,7 @@ if __name__ == "__main__":
     print("=" * 60)
 
     assert_default_mcp_revision_matches_core()
-    assert_packaged_core_version_matches()
+    assert_packaged_modules_match()
     start_server()
 
     try:

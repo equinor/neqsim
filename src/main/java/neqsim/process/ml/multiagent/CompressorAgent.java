@@ -80,7 +80,6 @@ public class CompressorAgent extends ProcessAgent {
     double outletP = globalState.getValue("outlet_pressure");
     double compRatio = globalState.getValue("compression_ratio");
     double surgeFrac = globalState.getValue("surge_fraction");
-    double speed = globalState.getValue("speed");
     double power = globalState.getValue("power");
 
     double pressureSP = getSetpoint("outlet_pressure");

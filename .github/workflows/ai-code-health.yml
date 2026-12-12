@@ -6,7 +6,8 @@ permissions:
 on:
   pull_request:
   push:
-    branches: [master]
+    # Temporary exact-head qualification while the modular PR merge ref conflicts.
+    branches: [master, agents/multi-pom-extraction-architecture-setup]
   workflow_dispatch:
 
 jobs:
@@ -26,8 +27,11 @@ jobs:
           cache-dependency-glob: devtools/uv.lock
       - name: Select reviewed base-branch policy
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+          BASE_SHA: ${{ github.event_name == 'push' && github.ref_name == 'agents/multi-pom-extraction-architecture-setup' && '5545edce418acb0d952d4743eec56467bd90865f' || github.event.pull_request.base.sha || github.sha }}
         run: |
+          if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          fi
           if git cat-file -e "$BASE_SHA:.config/code-health-baseline.json" 2>/dev/null; then
             git show "$BASE_SHA:.config/code-health-baseline.json" > "$RUNNER_TEMP/code-health-baseline.json"
           else
@@ -68,9 +72,9 @@ jobs:
         id: impact
         env:
           EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+          BASE_SHA: ${{ github.event_name == 'push' && github.ref_name == 'agents/multi-pom-extraction-architecture-setup' && '5545edce418acb0d952d4743eec56467bd90865f' || github.event.pull_request.base.sha || github.sha }}
         run: |
-          if [ "$EVENT_NAME" = pull_request ] && git diff --quiet "$BASE_SHA" HEAD -- src/main/java pom.xml devtools/code_health.py devtools/prepare_code_health_input.py devtools/spotbugs-neqsim-rules .config/code-health-baseline.json .config/neqsim-rules-baseline.json .github/workflows/ai-code-health.yml; then
+          if [ "$EVENT_NAME" = pull_request ] && git diff --quiet "$BASE_SHA" HEAD -- src/main/java src/test/java neqsim-agentic/src/main/java neqsim-agentic/src/test/java neqsim-mcp-server/src pom.xml pomJava8.xml pom-core.xml pom-coreJava8.xml neqsim-agentic/pom.xml neqsim-agentic/pomJava8.xml neqsim-distribution/pom.xml neqsim-distribution/pomJava8.xml neqsim-mcp-server/pom.xml .mvn mvnw mvnw.cmd devtools/pyproject.toml devtools/uv.lock devtools/code_health.py devtools/prepare_code_health_input.py devtools/spotbugs-neqsim-rules .config/code-health-baseline.json .config/neqsim-rules-baseline.json .github/workflows/ai-code-health.yml; then
             echo "run=false" >> "$GITHUB_OUTPUT"
           else
             echo "run=true" >> "$GITHUB_OUTPUT"
@@ -91,8 +95,11 @@ jobs:
       - name: Select reviewed base-branch policy
         if: steps.impact.outputs.run == 'true'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+          BASE_SHA: ${{ github.event_name == 'push' && github.ref_name == 'agents/multi-pom-extraction-architecture-setup' && '5545edce418acb0d952d4743eec56467bd90865f' || github.event.pull_request.base.sha || github.sha }}
         run: |
+          if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          fi
           if git cat-file -e "$BASE_SHA:.config/code-health-baseline.json" 2>/dev/null; then
             git show "$BASE_SHA:.config/code-health-baseline.json" > "$RUNNER_TEMP/code-health-baseline.json"
           else
@@ -116,15 +123,66 @@ jobs:
         run: ./mvnw -B -ntp -f devtools/spotbugs-neqsim-rules/pom.xml install
       - name: Generate complete SpotBugs report
         if: steps.impact.outputs.run == 'true'
-        run: ./mvnw -B -ntp -Pcode-health spotbugs:spotbugs
+        run: ./mvnw -B -ntp -Pcode-health -pl :neqsim-core spotbugs:spotbugs
       - name: Reject new high-priority analyzer findings
         if: steps.impact.outputs.run == 'true'
         run: >-
           uv run --project devtools --locked devtools/code_health.py
-          --tools pmd,spotbugs --pmd target/pmd.xml --spotbugs target/spotbugsXml.xml
+          --tools pmd,spotbugs --pmd target/pmd.xml --pmd neqsim-agentic/target/pmd.xml
+          --spotbugs target/spotbugsXml.xml
           --baseline "$RUNNER_TEMP/code-health-baseline.json"
           --rules-baseline "$RUNNER_TEMP/neqsim-rules-baseline.json"
           --output target/code-health-static.json
+      - name: Verify legacy public binary descriptors
+        if: always() && steps.impact.outputs.run == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          status=0
+          inspect() {
+            local type="$1" file="$2"
+            if ! javap -classpath target/classes -public -s "$type" > "$file"; then
+              echo "::error::Missing legacy class $type"
+              status=1
+            fi
+          }
+          require_member() {
+            local file="$1" member="$2" descriptor="$3"
+            if ! awk -v member="$member" -v descriptor="$descriptor" '
+              index($0, member) { getline; sub(/^[[:space:]]*descriptor: /, ""); if ($0 == descriptor) found=1 }
+              END { exit !found }
+            ' "$file"; then
+              echo "::error::Missing legacy member $member with descriptor $descriptor"
+              status=1
+            fi
+          }
+          evidence="$RUNNER_TEMP/legacy-abi"
+          mkdir -p "$evidence"
+          inspect neqsim.standards.oilquality.CrudeDesalterCalculator "$evidence/desalter.txt"
+          require_member "$evidence/desalter.txt" 'fromStreams(neqsim.process.equipment.stream.StreamInterface, neqsim.process.equipment.stream.StreamInterface, double);' '(Lneqsim/process/equipment/stream/StreamInterface;Lneqsim/process/equipment/stream/StreamInterface;D)V'
+          inspect neqsim.process.ml.StateVector "$evidence/state-vector.txt"
+          require_member "$evidence/state-vector.txt" 'neqsim.process.ml.StateVector();' '()V'
+          inspect neqsim.process.util.monitor.FluidResponse "$evidence/fluid-response.txt"
+          inspect neqsim.process.util.monitor.Value "$evidence/monitor-value.txt"
+          require_member "$evidence/monitor-value.txt" 'neqsim.process.util.monitor.Value(java.lang.String, java.lang.String);' '(Ljava/lang/String;Ljava/lang/String;)V'
+          for field in value unit; do
+            require_member "$evidence/monitor-value.txt" " $field;" 'Ljava/lang/String;'
+          done
+          require_member "$evidence/fluid-response.txt" 'neqsim.process.util.monitor.FluidResponse(neqsim.thermo.system.SystemInterface);' '(Lneqsim/thermo/system/SystemInterface;)V'
+          require_member "$evidence/fluid-response.txt" 'neqsim.process.util.monitor.FluidResponse(java.lang.String);' '(Ljava/lang/String;)V'
+          require_member "$evidence/fluid-response.txt" 'neqsim.process.util.monitor.FluidResponse(java.lang.String, neqsim.thermo.system.SystemInterface);' '(Ljava/lang/String;Lneqsim/thermo/system/SystemInterface;)V'
+          inspect neqsim.process.util.monitor.StreamResponse "$evidence/stream-response.txt"
+          # HashMap descriptors erase generic types, but existing consumers cast
+          # the nested values to the original monitor.Value class.
+          for field in properties composition conditions; do
+            member="java.util.HashMap<java.lang.String, java.util.HashMap<java.lang.String, neqsim.process.util.monitor.Value>> $field;"
+            require_member "$evidence/fluid-response.txt" "$member" 'Ljava/util/HashMap;'
+            require_member "$evidence/stream-response.txt" "$member" 'Ljava/util/HashMap;'
+          done
+          inspect neqsim.process.util.monitor.ThreePhaseSeparatorResponse "$evidence/separator.txt"
+          require_member "$evidence/separator.txt" ' gasFluid;' 'Lneqsim/process/util/monitor/FluidResponse;'
+          require_member "$evidence/separator.txt" ' oilFluid;' 'Lneqsim/process/util/monitor/FluidResponse;'
+          exit "$status"
       - name: Retain analyzer and health evidence
         if: always() && steps.impact.outputs.run == 'true'
         uses: actions/upload-artifact@v7
@@ -133,6 +191,181 @@ jobs:
           path: |
             target/code-health-static.json
             target/pmd.xml
+            neqsim-agentic/target/pmd.xml
             target/spotbugsXml.xml
             target/code-health-input/manifest.json
+            ${{ runner.temp }}/legacy-abi/
+          if-no-files-found: warn
+
+  legacy-consumer:
+    name: Code health pre-module compiled consumer
+    # Migration-specific qualification; keep the ordinary static gate on all branches.
+    if: >-
+      (github.event_name == 'pull_request' && github.event.pull_request.number == 5520) ||
+      (github.event_name == 'push' && github.ref_name == 'agents/multi-pom-extraction-architecture-setup')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17.0.21+9'
+          cache: maven
+      - name: Build candidate compatibility artifact without publishing
+        run: |
+          set -euo pipefail
+          test -f pom-core.xml
+          ./mvnw -B -ntp -Dmaven.test.skip=true -Djacoco.skip=true -Dmaven.javadoc.skip=true \
+            -Drevision=0.0.0-abi-candidate clean package
+          mkdir -p "$RUNNER_TEMP/legacy-consumer"
+          cp target/neqsim-0.0.0-abi-candidate.jar "$RUNNER_TEMP/legacy-consumer/candidate.jar"
+          git rev-parse HEAD > "$RUNNER_TEMP/legacy-consumer/candidate-commit.txt"
+      - name: Check out frozen pre-module source
+        uses: actions/checkout@v7
+        with:
+          ref: 3c1de8a55f960ed91bd9b2867b4e33266f2f0c93
+          path: legacy-abi-base
+          persist-credentials: false
+      - name: Build frozen pre-module artifact without publishing
+        working-directory: legacy-abi-base
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 3c1de8a55f960ed91bd9b2867b4e33266f2f0c93
+          test ! -f pom-core.xml
+          ./mvnw -B -ntp -Dmaven.test.skip=true -Djacoco.skip=true -Dmaven.javadoc.skip=true \
+            -Drevision=0.0.0-abi-base clean package
+          cp target/neqsim-0.0.0-abi-base.jar "$RUNNER_TEMP/legacy-consumer/base.jar"
+          git rev-parse HEAD > "$RUNNER_TEMP/legacy-consumer/base-commit.txt"
+      - name: Compile once against old JAR and execute identical bytecode with both engines
+        working-directory: ${{ runner.temp }}/legacy-consumer
+        run: |
+          set -euo pipefail
+          unset CLASSPATH
+          cat > LegacyConsumer.java <<'JAVA'
+          import java.nio.file.Path;
+          import java.nio.file.Paths;
+          import java.util.HashMap;
+          import neqsim.process.equipment.stream.Stream;
+          import neqsim.process.util.monitor.FluidResponse;
+          import neqsim.process.util.monitor.StreamResponse;
+          import neqsim.process.util.monitor.Value;
+          import neqsim.process.ml.StateVector;
+          import neqsim.standards.oilquality.CrudeDesalterCalculator;
+          import neqsim.thermo.system.SystemSrkEos;
+
+          /** An external client compiled against the frozen pre-module API. */
+          public class LegacyConsumer {
+            /** Verify that no old engine classes leaked into the candidate runtime. */
+            private static void requireOrigin(Class<?> type, Path expected) throws Exception {
+              Path actual = Paths.get(type.getProtectionDomain().getCodeSource().getLocation().toURI()).toRealPath();
+              if (!actual.equals(expected)) {
+                throw new AssertionError(type.getName() + " loaded from " + actual + ", expected " + expected);
+              }
+            }
+
+            /** Create and initialize a physical input stream for the original stream-based descriptor. */
+            private static Stream stream(String name, String component, double rate) {
+              SystemSrkEos fluid = new SystemSrkEos(298.15, 5.0);
+              fluid.addComponent(component, 1.0);
+              fluid.setMixingRule("classic");
+              Stream stream = new Stream(name, fluid);
+              stream.setFlowRate(rate, "kg/hr");
+              stream.run();
+              return stream;
+            }
+
+            /** Exercise the erased map descriptors and the legacy Value checkcasts in compiled bytecode. */
+            private static void requireLegacyValues(HashMap<String, HashMap<String, Value>> groups,
+                Path expected) throws Exception {
+              if (groups == null || groups.isEmpty()) {
+                throw new AssertionError("Legacy monitor response is empty");
+              }
+              for (HashMap<String, Value> group : groups.values()) {
+                if (group.isEmpty()) {
+                  throw new AssertionError("Legacy monitor response group is empty");
+                }
+                for (Value value : group.values()) {
+                  if (value == null || value.value == null || value.unit == null) {
+                    throw new AssertionError("Invalid legacy monitor value");
+                  }
+                  requireOrigin(value.getClass(), expected);
+                }
+              }
+            }
+
+            /** Exercise old class, constructor, return-type and method descriptors without recompiling. */
+            public static void main(String[] args) throws Exception {
+              Path expected = Paths.get(args[0]).toRealPath();
+              requireOrigin(StateVector.class, expected);
+              requireOrigin(CrudeDesalterCalculator.class, expected);
+              requireOrigin(SystemSrkEos.class, expected);
+              requireOrigin(FluidResponse.class, expected);
+              requireOrigin(StreamResponse.class, expected);
+              requireOrigin(Value.class, expected);
+              Stream methane = stream("legacy-monitor", "methane", 100.0);
+              methane.getFluid().initProperties();
+              FluidResponse fluidResponse = new FluidResponse(methane.getFluid());
+              StreamResponse streamResponse = new StreamResponse(methane);
+              requireLegacyValues(fluidResponse.properties, expected);
+              requireLegacyValues(fluidResponse.composition, expected);
+              requireLegacyValues(fluidResponse.conditions, expected);
+              requireLegacyValues(streamResponse.properties, expected);
+              requireLegacyValues(streamResponse.composition, expected);
+              requireLegacyValues(streamResponse.conditions, expected);
+              for (Value pressure : new Value[] {fluidResponse.conditions.get("overall").get("pressure"),
+                  streamResponse.conditions.get("overall").get("pressure")}) {
+                double number = Double.parseDouble(pressure.value);
+                if (!Double.isFinite(number) || number <= 0.0 || pressure.unit.isEmpty()) {
+                  throw new AssertionError("Invalid legacy monitor pressure");
+                }
+              }
+              for (Value fraction : new Value[] {fluidResponse.composition.get("overall").get("methane"),
+                  streamResponse.composition.get("overall").get("methane")}) {
+                double number = Double.parseDouble(fraction.value);
+                if (!Double.isFinite(number) || Math.abs(number - 1.0) > 1e-12) {
+                  throw new AssertionError("Invalid legacy monitor methane composition");
+                }
+              }
+
+              StateVector state = new StateVector().add("pressure", 5.0, "bara");
+              if (state.size() != 1 || state.getValue("pressure") != 5.0) {
+                throw new AssertionError("Legacy StateVector behavior changed");
+              }
+
+              Stream crude = stream("crude", "nC10", 100000.0);
+              Stream wash = stream("wash", "water", 6000.0);
+              CrudeDesalterCalculator calc = new CrudeDesalterCalculator();
+              calc.fromStreams(crude, wash, 50.0);
+              calc.setStageConfiguration(1, 0.9, 0.003);
+              calc.calcPerformance();
+              double salt = calc.getOutletSaltContent();
+              double fraction = calc.getEffectiveWashFraction();
+              if (!(salt > 0.0 && salt < 50.0 && fraction > 0.0 && Double.isFinite(fraction))) {
+                throw new AssertionError("Legacy desalter result is not physical: " + salt + ", " + fraction);
+              }
+            }
+          }
+          JAVA
+          mkdir client
+          javac --release 8 -cp base.jar -d client LegacyConsumer.java
+          sha256sum client/LegacyConsumer.class > client.sha256
+          java -cp client:base.jar LegacyConsumer base.jar
+          sha256sum -c client.sha256
+          java -cp client:candidate.jar LegacyConsumer candidate.jar
+          sha256sum -c client.sha256
+          sha256sum base.jar candidate.jar > engines.sha256
+      - name: Retain compiled-consumer evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: legacy-compiled-consumer
+          path: |
+            ${{ runner.temp }}/legacy-consumer/*-commit.txt
+            ${{ runner.temp }}/legacy-consumer/LegacyConsumer.java
+            ${{ runner.temp }}/legacy-consumer/client/LegacyConsumer.class
+            ${{ runner.temp }}/legacy-consumer/client.sha256
+            ${{ runner.temp }}/legacy-consumer/engines.sha256
           if-no-files-found: warn
