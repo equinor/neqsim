@@ -220,6 +220,19 @@ public class NeqSimGERG2008 {
    * reproduces it
    */
   public boolean isSubcriticalDenseGasRoot() {
+    return isSubcriticalDenseGasRoot(Double.NaN);
+  }
+
+  /**
+   * Tests whether an initialized gas-labelled phase represents the same subcritical dense root as a liquid request,
+   * reusing a density that is already solved for the phase.
+   *
+   * @param solvedMolarDensity molar density of the phase in mol/L from its last initialization with this model, or NaN
+   *        to solve it here
+   * @return true if the gas-labelled root is on the dense side of the pseudo-critical density and a liquid request
+   *         reproduces it
+   */
+  public boolean isSubcriticalDenseGasRoot(double solvedMolarDensity) {
     if (phase.getType() != PhaseType.GAS) {
       return false;
     }
@@ -230,7 +243,8 @@ public class NeqSimGERG2008 {
     if (phase.getTemperature() >= criticalTemperature.val) {
       return false;
     }
-    double density = getMolarDensity();
+    boolean solved = solvedMolarDensity > 0.0 && !Double.isInfinite(solvedMolarDensity);
+    double density = solved ? solvedMolarDensity : getMolarDensity();
     if (density <= criticalDensity.val) {
       return false;
     }
