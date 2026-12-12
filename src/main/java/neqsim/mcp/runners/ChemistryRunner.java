@@ -621,22 +621,19 @@ public class ChemistryRunner {
     int aqueousPhaseNumber = system.getPhaseNumberOfPhase("aqueous");
     PhaseInterface aqueous = system.getPhase(aqueousPhaseNumber >= 0 ? aqueousPhaseNumber : 1);
     double moleFractionSum = 0.0;
-    double chargeResidual = 0.0;
     boolean finiteNonNegative = true;
     for (int componentIndex = 0; componentIndex < aqueous.getNumberOfComponents(); componentIndex++) {
       ComponentInterface component = aqueous.getComponent(componentIndex);
       double moleFraction = component.getx();
       finiteNonNegative &= Double.isFinite(moleFraction) && moleFraction >= 0.0;
       moleFractionSum += moleFraction;
-      if (component.getIonicCharge() != 0.0) {
-        chargeResidual += component.getMolalityPerKgWater(aqueous) * component.getIonicCharge();
-      }
     }
     JsonObject state = new JsonObject();
     state.addProperty("normalizedNonNegative", finiteNonNegative && Math.abs(moleFractionSum - 1.0) <= 1.0e-12);
     state.addProperty("moleFractionSum", moleFractionSum);
     state.addProperty("normalizationTolerance", 1.0e-12);
-    state.addProperty("chargeResidual_molPerKgWater", chargeResidual);
+    state.addProperty("chargeResidual_molPerKgWater", aqueous.getChargeResidualPerKgWater());
+    state.addProperty("ionicStrength_molPerKgWater", aqueous.getIonicStrengthPerKgWater());
     state.addProperty("chargeTolerance_molPerKgWater", 1.0e-10);
     return state;
   }

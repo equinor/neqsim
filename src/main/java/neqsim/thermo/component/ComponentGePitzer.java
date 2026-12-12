@@ -76,8 +76,15 @@ public class ComponentGePitzer extends ComponentGE {
       // Pitzer neutral activities and the database Henry constants are on the molality
       // scale, while the common phase-equilibrium kernel evaluates x_i * phi_i * P.
       // Convert m_i * gamma_i * H_i to that mole-fraction representation explicitly.
+      // At zero loading the limiting ratio m_i / x_i is still n_phase / kg_water.
       double moleFraction = getx();
       double molalityPerMoleFraction = moleFraction > 0.0 ? getMolality(phase) / moleFraction : Double.NaN;
+      if (moleFraction == 0.0 && phase instanceof PhasePitzer) {
+        double waterMass = ((PhasePitzer) phase).getSolventWeight();
+        if (waterMass > 0.0) {
+          molalityPerMoleFraction = phase.getNumberOfMolesInPhase() / waterMass;
+        }
+      }
       if (!(molalityPerMoleFraction > 0.0) || !Double.isFinite(molalityPerMoleFraction)) {
         molalityPerMoleFraction = 1.0;
       }

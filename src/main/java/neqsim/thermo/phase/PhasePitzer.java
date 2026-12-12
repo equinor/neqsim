@@ -1255,9 +1255,17 @@ public class PhasePitzer extends PhaseGE {
    * @return ionic strength
    */
   public double getIonicStrength() {
+    // Resolve the native solvent basis once per evaluation, including mixed solvents where applicable.
+    double solventMass = getSolventWeight();
+    if (!(solventMass > 0.0)) {
+      return 0.0;
+    }
     double ionStrength = 0.0;
     for (int i = 0; i < numberOfComponents; i++) {
-      ionStrength += getComponent(i).getMolality(this) * Math.pow(getComponent(i).getIonicCharge(), 2.0);
+      double charge = getComponent(i).getIonicCharge();
+      if (charge != 0.0) {
+        ionStrength += (getComponent(i).getNumberOfMolesInPhase() / solventMass) * (charge * charge);
+      }
     }
     return 0.5 * ionStrength;
   }

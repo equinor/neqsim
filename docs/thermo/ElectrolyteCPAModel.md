@@ -902,6 +902,22 @@ requires the named component but also works in water-free phases. A zero/nonfini
 denominator or invalid inventory raises `IllegalStateException`. A registered
 species with zero moles returns zero when the denominator is defined.
 
+Two phase methods report ion inventories across models. Use
+`aqueous.getIonicStrengthPerKgWater()` for half the sum of ion molalities
+weighted by squared charge and `aqueous.getChargeResidualPerKgWater()`
+for the signed charge sum. Both use the water remaining in that phase.
+For 1 mol NaCl and 0.25 mol CaCl2 in 0.5 kg water, complete dissociation
+gives 3.5 mol/kg water ionic strength and zero net charge. In reactive
+calculations the methods use actual species after speciation. The phase
+boundary check uses the signed residual of the aqueous phase with the
+largest absolute imbalance. Opposite imbalances cannot cancel across phases.
+
+Pitzer and Desmukh–Mather retain their native solvent definitions for
+activity calculations. For a Pitzer neutral solute at zero mole fraction,
+the limiting molality-to-mole-fraction ratio is total phase moles divided
+by kilograms of water. This preserves continuity with trace loading and
+does not supply any missing Henry or salt interaction parameters.
+
 `CO2` means molecular dissolved CO2. Total inorganic carbon requires an explicit
 sum including `HCO3-`, `CO3--` and any additional carbon-bearing species in the
 chosen reaction model. A water-basis concentration by itself is not an activity

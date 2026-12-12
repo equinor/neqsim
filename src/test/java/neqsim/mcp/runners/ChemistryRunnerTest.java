@@ -50,6 +50,7 @@ class ChemistryRunnerTest {
     validate.setAccessible(true);
     JsonObject state = (JsonObject) validate.invoke(null, fluid);
     assertEquals(1.0, state.get("chargeResidual_molPerKgWater").getAsDouble(), 1.0e-12);
+    assertEquals(5.5, state.get("ionicStrength_molPerKgWater").getAsDouble(), 1.0e-12);
     assertTrue(state.get("normalizedNonNegative").getAsBoolean());
   }
 
