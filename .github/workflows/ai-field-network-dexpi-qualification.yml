@@ -74,8 +74,8 @@ jobs:
 
       - name: Install pinned independent DEXPI consumer
         run: |
-          uv tool install --force "pydexpi==2.1.0"
-          test -x "$(uv tool dir --bin)/pydexpi"
+          uv tool install --force "pydexpi[cli]==2.1.0"
+          "$(uv tool dir --bin)/pydexpi" validate --help
 
       - name: Verify acceptance orchestration contracts
         run: >-
