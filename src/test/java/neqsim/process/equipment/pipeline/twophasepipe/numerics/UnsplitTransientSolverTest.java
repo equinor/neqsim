@@ -797,9 +797,8 @@ class UnsplitTransientSolverTest {
     assertTrue(diagnostic.contains("column=9, cell=1, variable=waterMass, contribution=-1.5"));
     assertTrue(diagnostic.contains("column=2, cell=0, variable=waterMass, contribution=0.5"));
     assertEquals(9, UnsplitTransientSolver.dominantUpdateColumn(jacobian[10], update, 0.25));
-    String columnProbe =
-        UnsplitTransientSolver.describeDominantColumnProbe(10, 9, -1.5, -1.25, 0.125, 0.25, -1.25,
-            2.0e-6, 1.0e-6, 2.0e-16);
+    String columnProbe = UnsplitTransientSolver.describeDominantColumnProbe(10, 9, -1.5, -1.25, 0.125, 0.25, -1.25,
+        2.0e-6, 1.0e-6, 2.0e-16);
     assertTrue(columnProbe.contains("row=cell=1, variable=gasMomentum"));
     assertTrue(columnProbe.contains("column=9, cell=1, variable=waterMass"));
     assertTrue(columnProbe.contains("predictedChange=-1.5, singleColumnPredictedChange=-1.25"));

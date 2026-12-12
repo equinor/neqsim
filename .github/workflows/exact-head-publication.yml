@@ -1,0 +1,44 @@
+name: "[AI] Exact-head publication"
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [codex/3298-severe-slugging-qualification]
+  workflow_dispatch:
+
+jobs:
+  publication:
+    name: Exact-head publication gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17.0.21+9"
+          cache: maven
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.13"
+          enable-cache: true
+          cache-dependency-glob: devtools/uv.lock
+      - name: Prepare Maven
+        run: uv run --project devtools --locked devtools/prepare_maven.py
+      - name: Apply Java formatting and require a stable tree
+        run: |
+          uv run --project devtools --locked devtools/run_spotless.py apply
+          git diff --exit-code -- src/main/java src/test/java
+      - name: Check Java formatting and documentation discovery
+        run: |
+          uv run --project devtools --locked devtools/run_spotless.py check
+          uv run --project devtools --locked devtools/check_documentation_search.py
+      - name: Run current pre-commit and pre-push stages
+        run: |
+          uv tool run --from pre-commit==4.7.0 pre-commit run --all-files --hook-stage pre-commit
+          uv tool run --from pre-commit==4.7.0 pre-commit run --all-files --hook-stage pre-push

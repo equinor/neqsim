@@ -666,10 +666,9 @@ public final class UnsplitTransientSolver implements Serializable {
           rejectedTrialState = trialState;
           rejectedTrialPressure = trialPressure;
           if (logger.isDebugEnabled()) {
-            String dominantColumnProbe =
-                probeDominantColumn(previousState, previousPressure, state, pressure, cellAreas, timeStep, startTime,
-                    outletPressure, outletPressureFixed, model, timeWeight, current, jacobian, variableScale,
-                    normalizedUpdate, lastRejectedStepLength, trial.residual);
+            String dominantColumnProbe = probeDominantColumn(previousState, previousPressure, state, pressure,
+                cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight, current,
+                jacobian, variableScale, normalizedUpdate, lastRejectedStepLength, trial.residual);
             logger.debug("Unsplit Newton line-search failure: {}{}{}",
                 describeLineSearchFailure(current.residual, jacobian, normalizedUpdate, lastRejectedStepLength,
                     trial.residual),
@@ -1686,7 +1685,8 @@ public final class UnsplitTransientSolver implements Serializable {
   /**
    * Probe the dominant single Jacobian column against the actual residual operator at the final rejected step.
    *
-   * <p>The detached trial uses the original transactional model directly, so this diagnostic-only evaluation does not
+   * <p>
+   * The detached trial uses the original transactional model directly, so this diagnostic-only evaluation does not
    * alter the reported nonlinear model-evaluation count.
    */
   private String probeDominantColumn(double[][] previousState, double[] previousPressure, double[][] state,
@@ -1702,8 +1702,8 @@ public final class UnsplitTransientSolver implements Serializable {
     int variable = column % BLOCK_SIZE;
     double currentValue = variable < CONSERVATIVE_VARIABLE_COUNT ? state[cell][variable] : pressure[cell];
     double appliedChange = rejectedStepLength * variableScale[column] * normalizedUpdate[column];
-    double finiteDifferenceIncrement =
-        finiteDifferenceIncrement(current.midpointState[cell], variable, variableScale[column]);
+    double finiteDifferenceIncrement = finiteDifferenceIncrement(current.midpointState[cell], variable,
+        variableScale[column]);
     double[][] probeState = copyMatrixArray(state);
     double[] probePressure = pressure.clone();
     applySingleUpdate(probeState, probePressure, variableScale, normalizedUpdate, rejectedStepLength, column);
@@ -1722,15 +1722,13 @@ public final class UnsplitTransientSolver implements Serializable {
             timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
         ResidualEvaluation frozenProbe = evaluateResidual(previousState, previousPressure, probeState, probePressure,
             cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
-        ResidualEvaluation finiteDifferenceProbe =
-            evaluateResidual(previousState, previousPressure, finiteDifferenceState, finiteDifferencePressure,
-                cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+        ResidualEvaluation finiteDifferenceProbe = evaluateResidual(previousState, previousPressure,
+            finiteDifferenceState, finiteDifferencePressure, cellAreas, timeStep, startTime, outletPressure,
+            outletPressureFixed, model, timeWeight);
         frozenActualChange = frozenProbe.residual[row] - frozenBase.residual[row];
-        double singleColumnJacobian =
-            (finiteDifferenceProbe.residual[row] - frozenBase.residual[row]) / finiteDifferenceIncrement
-                * variableScale[column];
-        singleColumnPredictedChange =
-            rejectedStepLength * singleColumnJacobian * normalizedUpdate[column];
+        double singleColumnJacobian = (finiteDifferenceProbe.residual[row] - frozenBase.residual[row])
+            / finiteDifferenceIncrement * variableScale[column];
+        singleColumnPredictedChange = rejectedStepLength * singleColumnJacobian * normalizedUpdate[column];
       }
       double predictedChange = rejectedStepLength * jacobian[row][column] * normalizedUpdate[column];
       double releaseShift = unfrozenBase.residual[row] - current.residual[row];
@@ -1799,8 +1797,7 @@ public final class UnsplitTransientSolver implements Serializable {
   /**
    * Apply one physical increment to a detached cell/pressure state.
    */
-  private static void applyPhysicalColumnIncrement(double[][] state, double[] pressure, int column,
-      double increment) {
+  private static void applyPhysicalColumnIncrement(double[][] state, double[] pressure, int column, double increment) {
     int cell = column / BLOCK_SIZE;
     int variable = column % BLOCK_SIZE;
     if (variable < CONSERVATIVE_VARIABLE_COUNT) {
