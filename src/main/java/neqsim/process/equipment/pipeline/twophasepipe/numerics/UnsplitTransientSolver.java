@@ -666,11 +666,15 @@ public final class UnsplitTransientSolver implements Serializable {
           rejectedTrialState = trialState;
           rejectedTrialPressure = trialPressure;
           if (logger.isDebugEnabled()) {
-            logger.debug("Unsplit Newton line-search failure: {}{}",
+            String dominantColumnProbe = probeDominantColumn(previousState, previousPressure, state, pressure, cellAreas,
+                timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight, current.residual, jacobian,
+                variableScale, normalizedUpdate, lastRejectedStepLength, trial.residual);
+            logger.debug("Unsplit Newton line-search failure: {}{}{}",
                 describeLineSearchFailure(current.residual, jacobian, normalizedUpdate, lastRejectedStepLength,
                     trial.residual),
                 describePressureIteration(previousPressure, pressure, trialPressure, variableScale, normalizedUpdate,
-                    lastRejectedStepLength, maximumAbsoluteIndex(trial.residual)));
+                    lastRejectedStepLength, maximumAbsoluteIndex(trial.residual)),
+                dominantColumnProbe);
           }
           terminationReason = TerminationReason.LINE_SEARCH_FAILED;
           break;
@@ -1676,6 +1680,91 @@ public final class UnsplitTransientSolver implements Serializable {
     message.append(", dominantActualRowColumns=[");
     appendDominantRowContributions(message, jacobian[trialRow], normalizedUpdate, rejectedStepLength);
     return message.append(']').toString();
+  }
+
+  /**
+   * Probe the dominant single Jacobian column against the actual residual operator at the final rejected step.
+   *
+   * <p>The detached trial uses the original transactional model directly, so this diagnostic-only evaluation does not
+   * alter the reported nonlinear model-evaluation count.
+   */
+  private String probeDominantColumn(double[][] previousState, double[] previousPressure, double[][] state,
+      double[] pressure, double[] cellAreas, double timeStep, double startTime, double outletPressure,
+      boolean outletPressureFixed, Model model, double timeWeight, double[] currentResidual, double[][] jacobian,
+      double[] variableScale, double[] normalizedUpdate, double rejectedStepLength, double[] trialResidual) {
+    int row = maximumAbsoluteIndex(trialResidual);
+    int column = dominantUpdateColumn(jacobian[row], normalizedUpdate, rejectedStepLength);
+    if (column < 0) {
+      return ", dominantColumnProbe=unavailable";
+    }
+    double[][] probeState = copyMatrixArray(state);
+    double[] probePressure = pressure.clone();
+    applySingleUpdate(probeState, probePressure, variableScale, normalizedUpdate, rejectedStepLength, column);
+    try {
+      ResidualEvaluation probe = evaluateResidual(previousState, previousPressure, probeState, probePressure, cellAreas,
+          timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+      double predictedChange = rejectedStepLength * jacobian[row][column] * normalizedUpdate[column];
+      double actualChange = probe.residual[row] - currentResidual[row];
+      return describeDominantColumnProbe(row, column, predictedChange, actualChange);
+    } catch (RuntimeException failure) {
+      logger.debug("Dominant-column residual probe was unavailable", failure);
+      return ", dominantColumnProbe=unavailable";
+    }
+  }
+
+  /**
+   * Select the nonzero Jacobian-update product with the largest absolute contribution.
+   *
+   * @param jacobianRow selected scaled Jacobian row
+   * @param normalizedUpdate normalized Newton update
+   * @param stepLength rejected step length
+   * @return dominant flattened column, or -1 when every finite contribution is zero
+   */
+  static int dominantUpdateColumn(double[] jacobianRow, double[] normalizedUpdate, double stepLength) {
+    int dominant = -1;
+    double dominantMagnitude = 0.0;
+    for (int column = 0; column < jacobianRow.length; column++) {
+      double contribution = stepLength * jacobianRow[column] * normalizedUpdate[column];
+      double magnitude = Math.abs(contribution);
+      if (Double.isFinite(magnitude) && magnitude > dominantMagnitude) {
+        dominant = column;
+        dominantMagnitude = magnitude;
+      }
+    }
+    return dominant;
+  }
+
+  /**
+   * Describe one transactional residual probe without changing the nonlinear solve.
+   *
+   * @param row probed residual row
+   * @param column isolated update column
+   * @param predictedChange scaled Jacobian prediction for that column
+   * @param actualChange actual scaled residual change from the detached single-column trial
+   * @return compact probe description
+   */
+  static String describeDominantColumnProbe(int row, int column, double predictedChange, double actualChange) {
+    StringBuilder message = new StringBuilder(", dominantColumnProbe=[row=");
+    appendRowIdentity(message, row);
+    message.append(", column=").append(column).append(", ");
+    appendRowIdentity(message, column);
+    message.append(", predictedChange=").append(predictedChange).append(", actualChange=").append(actualChange);
+    return message.append(']').toString();
+  }
+
+  /**
+   * Apply one flattened normalized update to a detached cell/pressure state.
+   */
+  private static void applySingleUpdate(double[][] state, double[] pressure, double[] variableScale,
+      double[] normalizedUpdate, double stepLength, int column) {
+    int cell = column / BLOCK_SIZE;
+    int variable = column % BLOCK_SIZE;
+    double change = stepLength * variableScale[column] * normalizedUpdate[column];
+    if (variable < CONSERVATIVE_VARIABLE_COUNT) {
+      state[cell][variable] += change;
+    } else {
+      pressure[cell] += change;
+    }
   }
 
   /**
