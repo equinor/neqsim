@@ -162,10 +162,10 @@ def run_pydexpi(
     command = [
         executable,
         "validate",
-        str(path.resolve()),
         "--json",
         "--fail-on",
         fail_on,
+        str(path.resolve()),
     ]
     try:
         completed = subprocess.run(
@@ -178,11 +178,25 @@ def run_pydexpi(
             check=False,
             creationflags=CREATE_NO_WINDOW,
         )
-        report = json.loads(completed.stdout)
-    except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError) as exc:
+    except (OSError, subprocess.TimeoutExpired) as exc:
         return {
             "status": "NOT_RUN",
             "reason": f"pydexpi did not produce a report: {exc}",
+        }
+    try:
+        report = json.loads(completed.stdout)
+    except json.JSONDecodeError as exc:
+        diagnostics = completed.stderr.strip() or completed.stdout.strip()
+        if len(diagnostics) > 1000:
+            diagnostics = diagnostics[:1000] + "..."
+        detail = (
+            f"; exit {completed.returncode}; output: {diagnostics}"
+            if diagnostics
+            else f"; exit {completed.returncode}; no stdout or stderr"
+        )
+        return {
+            "status": "NOT_RUN",
+            "reason": f"pydexpi did not produce a JSON report: {exc}{detail}",
         }
     loader = report.get("loader", [])
     issues = report.get("issues", [])

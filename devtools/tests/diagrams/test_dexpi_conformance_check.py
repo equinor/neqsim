@@ -85,15 +85,52 @@ class DexpiConformanceCheckTest(unittest.TestCase):
             ' "rule": "pydexpi_segment_connectivity"}]}'
         )
         done = unittest.mock.Mock(returncode=1, stdout=payload)
-        with unittest.mock.patch.object(
-            MODULE.subprocess, "run", return_value=done
-        ), unittest.mock.patch.object(MODULE, "_pydexpi_version", return_value="2.1.0"):
+        with (
+            unittest.mock.patch.object(MODULE.subprocess, "run", return_value=done),
+            unittest.mock.patch.object(
+                MODULE, "_pydexpi_version", return_value="2.1.0"
+            ),
+        ):
             result = MODULE.run_pydexpi(Path("x.xml"), "pydexpi")
         self.assertEqual("ISSUES_FOUND", result["status"])
         self.assertEqual(1, result["loaderWarningCount"])
         self.assertEqual(
             "pydexpi_segment_connectivity", result["issuesByRule"][0]["rule"]
         )
+
+    def test_pydexpi_options_precede_the_variadic_file_argument(self):
+        payload = '{"loaded": true, "loader": [], "issues": []}'
+        done = unittest.mock.Mock(returncode=0, stdout=payload, stderr="")
+        with (
+            unittest.mock.patch.object(
+                MODULE.subprocess, "run", return_value=done
+            ) as run,
+            unittest.mock.patch.object(
+                MODULE, "_pydexpi_version", return_value="2.1.0"
+            ),
+        ):
+            result = MODULE.run_pydexpi(
+                Path("field network.xml"), "pydexpi", fail_on="recommended"
+            )
+
+        command = run.call_args.args[0]
+        self.assertEqual(
+            ["pydexpi", "validate", "--json", "--fail-on", "recommended"],
+            command[:5],
+        )
+        self.assertTrue(command[5].endswith("field network.xml"))
+        self.assertEqual("PASSED", result["status"])
+
+    def test_pydexpi_non_json_failure_preserves_actionable_diagnostics(self):
+        done = unittest.mock.Mock(
+            returncode=2, stdout="", stderr="No such file: --json\n"
+        )
+        with unittest.mock.patch.object(MODULE.subprocess, "run", return_value=done):
+            result = MODULE.run_pydexpi(Path("x.xml"), "pydexpi")
+
+        self.assertEqual("NOT_RUN", result["status"])
+        self.assertIn("exit 2", result["reason"])
+        self.assertIn("No such file: --json", result["reason"])
 
 
 if __name__ == "__main__":
