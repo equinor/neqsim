@@ -3,8 +3,6 @@ title: Hydrogen and methane gas–brine qualification
 description: Source-based diagnostics that distinguish pure-water Henry limits, absolute dissolved-gas inventory and NaCl salt effects.
 ---
 
-# Hydrogen and methane gas–brine qualification
-
 `NeutralGasBrineQualificationAssessmentTest` provides a reproducible baseline
 for issues #5830 and #5831. It reports errors in `SystemElectrolyteCPAstatoil`
 without modifying the model's interaction parameters. Successful test execution
@@ -159,9 +157,9 @@ specifies their fitting grids, objectives and evaluation split.
 native `classic-CPA_T` interaction fitted only to the IAPWS pure-water reference
 at 26 temperatures, 298.15–423.15 K, gave
 
-\[
+$$
 k_{\mathrm{H2,water}}(T)=-2.32782883093+0.00607568900613\,T,
-\]
+$$
 
 with `T` in kelvin. Over a 51-point reference-correlation grid, the Henry AARD
 was 2.58% and the maximum error 6.66%. This grid measures the approximation of
@@ -177,11 +175,11 @@ preserve the existing salt calibration or qualify high-pressure brine.
 Holding methane–Cl- at 1.05e-4 m3/mol and retaining all molecular BIPs, a
 two-parameter fit to the four Morrison–Billett methane coefficients gave
 
-\[
+$$
 W_{\mathrm{CH4,Na+}}(T)=1.61765536595\times10^{-5}
 -0.0409409943911\left(\frac{1}{T}-\frac{1}{298.15}\right)
 \quad \mathrm{m^3/mol}.
-\]
+$$
 
 The native `WijT2` coefficient was zero. The fitted salt-coefficient AARD was
 3.65% (maximum 4.40%). Against all seven Eucken Ostwald observations, which
