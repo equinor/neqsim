@@ -246,7 +246,7 @@ public class Ammonia2023 {
    * @param T temperature in Kelvin
    * @param rhoA molar density in mol/m<sup>3</sup> at one end of the interval
    * @param rhoB molar density in mol/m<sup>3</sup> at the other end of the interval; the derivative has opposite sign
-   *        at the two ends
+   * at the two ends
    * @return molar density in mol/m<sup>3</sup> on the stable side of the spinodal, within the interval
    */
   private double findSpinodalDensity(double T, double rhoA, double rhoB) {
@@ -317,7 +317,7 @@ public class Ammonia2023 {
    *
    * @param temperature temperature in Kelvin
    * @return saturated-liquid molar density in mol/m<sup>3</sup>; the critical density at or above the critical
-   *         temperature
+   * temperature
    */
   private static double saturatedLiquidDensityGuess(double temperature) {
     if (temperature >= T_CRIT) {
