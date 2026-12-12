@@ -83,6 +83,7 @@ jobs:
           devtools/tests/test_solve_setup.py
           devtools/tests/test_neqsim_doctor.py::test_module_hint_uses_selected_interpreter
           devtools/tests/test_neqsim_doctor.py::test_printed_command_runs_selected_virtualenv
+          devtools/tests/test_neqsim_doctor_toolkit_sync.py
           devtools/tests/test_build_agent_plugin.py::HookPluginOnlyTest::test_noneditable_release_is_reused_across_hosts
 
   devtools-tests:
@@ -102,6 +103,31 @@ jobs:
 
       - name: Lint Python devtools with Ruff
         run: uv run --project devtools --locked --group lint ruff check devtools/
+
+      - name: Verify toolkit synchronization against a real installed wheel
+        # The offline refresh fixture has a minimal synthetic build backend.
+        # Exercise the actual setuptools package-data and metadata contract too.
+        run: |
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          uv build devtools --wheel --out-dir "$work/dist"
+          uv venv --python 3.13 "$work/venv"
+          uv pip install --python "$work/venv/bin/python" --no-deps "$work/dist/"*.whl
+          mkdir "$work/plugin"
+          ln -s "$GITHUB_WORKSPACE/devtools" "$work/plugin/toolkit"
+          "$work/venv/bin/python" -I - "$work/plugin" <<'PY'
+          import sys
+          from pathlib import Path
+          from neqsim_doctor import _toolkit_comparison
+
+          source_version, source_hash, installed_version, installed_hash, synced = (
+              _toolkit_comparison(Path(sys.argv[1]))
+          )
+          print(f"Bundled: {source_version} {source_hash}")
+          print(f"Installed: {installed_version} {installed_hash}")
+          if not synced:
+              raise SystemExit("Fresh wheel does not match the declared toolkit")
+          PY
 
       - uses: actions/setup-java@v6
         with:
@@ -185,6 +211,7 @@ jobs:
             devtools/tests/continuous/test_neqsim_living_tasks.py \
             devtools/tests/test_solve_setup.py \
             devtools/tests/test_neqsim_doctor.py \
+            devtools/tests/test_neqsim_doctor_toolkit_sync.py \
             devtools/tests/unisim/test_unisim_outputs.py \
             devtools/tests/unisim/test_unisim_session.py
 
@@ -334,6 +361,7 @@ jobs:
             devtools/tests/test_process_scale_skill.py \
             devtools/tests/task_workflow/test_new_task.py \
             devtools/tests/test_neqsim_doctor.py \
+            devtools/tests/test_neqsim_doctor_toolkit_sync.py \
             devtools/tests/task_workflow/test_generate_sources_md.py
 
       - name: Verify P&ID quality evidence guards on the minimum supported Python
