@@ -142,8 +142,10 @@ public final class PitzerGasBrineFlash {
         return new PitzerGasBrineFlash(system, waterFeed, salt);
       }
       double update = correction;
-      if (step > 0 && correction != previousCorrection) {
-        double secant = correction * (waterFeed - previousFeed) / (previousCorrection - correction);
+      // Keep the direct water correction when successive residuals are too close for a stable secant step.
+      double difference = previousCorrection - correction;
+      if (step > 0 && Math.abs(difference) > 1.0e-8 * Math.abs(previousCorrection)) {
+        double secant = correction * (waterFeed - previousFeed) / difference;
         if (secant / correction > 0.5 && secant / correction < 2.0) {
           update = secant;
         }
