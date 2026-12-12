@@ -8,6 +8,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import org.junit.jupiter.api.Test;
+import neqsim.process.equipment.pipeline.twophasepipe.closure.InterfacialFriction.BubbleDragModel;
 
 /** Serialization regression for the stiff bubble-drag configuration. */
 class StiffBubbleDragSerializationTest {
@@ -17,6 +18,8 @@ class StiffBubbleDragSerializationTest {
     TwoFluidConservationEquations equations = new TwoFluidConservationEquations();
     assertFalse(equations.isStiffBubbleDragEnabled());
     equations.setEnableStiffBubbleDrag(true);
+    equations.getInterfacialFriction().setBubbleDragModel(BubbleDragModel.TOMIYAMA_PURE);
+    equations.getBubbleSizeClosure().setPrescribedDiameter(0.003);
     equations.getBubbleSizeClosure().setSurfaceTension(0.035);
     equations.getBubbleSizeClosure().setMaximumPipeDiameterFraction(0.15);
     equations.getBubbleSizeClosure().setUseLocalSurfaceTension(true);
@@ -31,6 +34,8 @@ class StiffBubbleDragSerializationTest {
     input.close();
 
     assertTrue(copy.isStiffBubbleDragEnabled());
+    assertEquals(BubbleDragModel.TOMIYAMA_PURE, copy.getInterfacialFriction().getBubbleDragModel());
+    assertEquals(0.003, copy.getBubbleSizeClosure().getPrescribedDiameter());
     assertTrue(copy.getInterfacialFriction().isUseCorrectedBubbleDrag());
     assertEquals(0.035, copy.getBubbleSizeClosure().getSurfaceTension(), 0.0);
     assertEquals(0.15, copy.getBubbleSizeClosure().getMaximumPipeDiameterFraction(), 0.0);

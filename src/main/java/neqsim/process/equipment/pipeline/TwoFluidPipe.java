@@ -30,6 +30,7 @@ import neqsim.process.equipment.pipeline.twophasepipe.HydrocarbonPoolTransfer;
 import neqsim.process.equipment.pipeline.twophasepipe.TwoFluidConservationEquations;
 import neqsim.process.equipment.pipeline.twophasepipe.TwoFluidSection;
 import neqsim.process.equipment.pipeline.twophasepipe.closure.BubbleSizeClosure;
+import neqsim.process.equipment.pipeline.twophasepipe.closure.InterfacialFriction.BubbleDragModel;
 import neqsim.process.equipment.pipeline.twophasepipe.closure.InterfacialFriction;
 import neqsim.process.equipment.pipeline.twophasepipe.closure.OilWaterFlowRegimeDetector.OilWaterFlowRegime;
 import neqsim.process.equipment.pipeline.twophasepipe.closure.SlugForceBalance;
@@ -11983,8 +11984,8 @@ public class TwoFluidPipe extends Pipeline {
    *
    * <p>
    * The treatment is opt-in because the corrected closure is not yet quantitatively validated by the public Tengesdal
-   * severe-slugging benchmark. Enabling it selects the dimensionally correct Schiller-Naumann force and the local
-   * implicit source solve together.
+   * severe-slugging benchmark. Enabling it selects the configured bubble force (Schiller-Naumann by default) and the
+   * local implicit source solve together.
    * </p>
    *
    * @param enable true to use the local stiff source solve
@@ -12000,6 +12001,20 @@ public class TwoFluidPipe extends Pipeline {
    */
   public boolean isStiffBubbleDragEnabled() {
     return equations.isStiffBubbleDragEnabled();
+  }
+
+  /**
+   * Select a correlation for the corrected bubble force. Enable stiff bubble drag separately to activate it.
+   *
+   * @param model drag correlation for bubble and dispersed-bubble regimes
+   */
+  public void setBubbleDragModel(BubbleDragModel model) {
+    equations.getInterfacialFriction().setBubbleDragModel(model);
+  }
+
+  /** @return configured correlation for the stiff dispersed-bubble source */
+  public BubbleDragModel getBubbleDragModel() {
+    return equations.getInterfacialFriction().getBubbleDragModel();
   }
 
   /**

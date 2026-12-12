@@ -82,6 +82,30 @@ class FlowRegimeBubbleDomainTest {
     assertEquals(FlowRegime.SLUG, detector.detectFlowRegime(section(threshold * (1.0 + 1.0e-8), liquidFlow)));
   }
 
+  /** The split source must use the selected drag law without mutating the transport stage. */
+  @Test
+  void selectedDragChangesOnlyTheActiveMomentumPairInAnUpwardCell() {
+    TwoFluidSection cell = section(0.02, 0.2);
+    TwoFluidSection[] cells = {cell};
+    double[][] input = {cell.getStateVector()};
+    double[] original = input[0].clone();
+    TwoFluidConservationEquations equations = new TwoFluidConservationEquations();
+    equations.getBubbleSizeClosure().setPrescribedDiameter(0.004);
+    equations.setEnableStiffBubbleDrag(true);
+    double[] rigid = equations.applyStiffBubbleDrag(cells, input, 0.0001)[0];
+    equations.getInterfacialFriction().setBubbleDragModel(InterfacialFriction.BubbleDragModel.TOMIYAMA_PURE);
+    double[] mobile = equations.applyStiffBubbleDrag(cells, input, 0.0001)[0];
+    assertArrayEquals(original, input[0], 0.0);
+    assertArrayEquals(original, cell.getStateVector(), 0.0);
+    assertTrue(mobile[3] > original[3] && mobile[3] < rigid[3]);
+    assertEquals(original[3] + original[4], mobile[3] + mobile[4], 1e-14);
+    for (int index : new int[] {0, 1, 2, 5, 6}) {
+      assertEquals(original[index], mobile[index], 0.0);
+    }
+    equations.setEnableStiffBubbleDrag(false);
+    assertArrayEquals(original, equations.applyStiffBubbleDrag(cells, input, 0.0001)[0], 0.0);
+  }
+
   private static TwoFluidSection section(double gasSuperficialVelocity, double liquidSuperficialVelocity) {
     TwoFluidSection section = new TwoFluidSection(18.4609375, 2.171875, 0.0762, 0.46462201361810224);
     section.setPressure(152915.13351088561);

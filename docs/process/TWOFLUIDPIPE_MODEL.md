@@ -629,6 +629,62 @@ rebased acceptance bounds and the comparison has to be repeated before it means 
 results indicate a remaining closure or regime-transition limitation rather than a stiff-source
 instability.
 
+##### Deformation and interface mobility
+
+For dilute bubbles in a heavier, continuous liquid, the corrected source can use the
+[Tomiyama et al. (1998) correlations](https://doi.org/10.1299/jsmeb.41.472). Select the
+interface condition explicitly. NeqSim does not infer contamination from composition.
+
+```java
+import neqsim.process.equipment.pipeline.twophasepipe.closure.InterfacialFriction.BubbleDragModel;
+
+// On a configured TwoFluidPipe, use a measured 4 mm equivalent diameter.
+pipe.setEnableStiffBubbleDrag(true);
+pipe.setBubbleDragModel(BubbleDragModel.TOMIYAMA_CONTAMINATED);
+pipe.getBubbleSizeClosure().setPrescribedDiameter(0.004);
+pipe.setUseLocalBubbleSurfaceTension(true);
+```
+
+The model setting affects only corrected bubble and dispersed-bubble forces. Schiller–Naumann
+remains the default. A prescribed diameter affects both force scalings and the interfacial area,
+and is capped at the configured fraction of pipe diameter. Set it to zero to restore the
+algebraic estimate. This distinction matters because the uncapped algebraic estimate implies
+a constant Eötvös number of 2.9. Use measured sizes to vary deformation independently.
+
+For slip $w=u_G-u_L$, use the liquid dynamic viscosity $\mu_L$ in Pa s, equivalent diameter
+$d_b$ in m, and the same fixed or local surface tension $\sigma$ in N/m as the size closure.
+
+$$
+Re_b=\rho_L |w| d_b / \mu_L,\qquad Eo=g(\rho_L-\rho_G)d_b^2/\sigma,
+$$
+
+$$
+C_D Re_b=\max\left[\min\left(K(1+0.15 Re_b^{0.687}), B\right),
+\frac{8}{3}\frac{Eo}{Eo+4} Re_b\right].
+$$
+
+| Model | K | B |
+|---|---:|---:|
+| `TOMIYAMA_PURE` | 16 | 48 |
+| `TOMIYAMA_SLIGHTLY_CONTAMINATED` | 24 | 72 |
+| `TOMIYAMA_CONTAMINATED` | 24 | No cap |
+
+Evaluating shear as $\mu_L (C_D Re_b)w/(8d_b)$ gives a linear viscous limit and exactly
+zero force at rest. The implicit step brackets the new slip magnitude between zero and its
+initial value. The resistance is nonnegative and nondecreasing in slip magnitude, so the
+backward Euler residual is strictly increasing. Bisection stops when the midpoint rounds to
+an endpoint or after 100 iterations. The momentum exchange is internal to the cell.
+
+**Evidence and limits.** The [single air-bubble seawater experiments](https://www.witpress.com/Secure/elibrary/papers/MT03/MT03014FU.pdf#page=12)
+in *Marine Technology V* (2003), p. 156, series SC-1 through SC-21, report rounded
+$Re_b$, $Eo$ and $C_D$. At those 21 points, mean absolute drag-coefficient error is 0.560
+for Schiller–Naumann and 0.271 for the contaminated model. Both underestimate the mean
+drag. The comparison uses the reported dimensionless inputs without fitting. It tests
+the drag law only. It does not validate predicted bubble sizes, dense swarms, hydrocarbon
+pipeline pressure losses or severe slugging. The implementation uses gravity magnitude
+and omits effective acceleration corrections, breakup and coalescence.
+
+
 #### Optional virtual-mass coupling
 
 `setEnableVirtualMassForce(true)` enables a local added-inertia coupling between gas and combined

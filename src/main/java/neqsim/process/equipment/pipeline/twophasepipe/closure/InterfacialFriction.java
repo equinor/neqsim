@@ -35,6 +35,37 @@ public class InterfacialFriction implements Serializable {
   private static final long serialVersionUID = 1L;
   private static final double GRAVITY = 9.81;
 
+  /** Drag law for the dimensionally corrected dispersed-bubble source. */
+  public enum BubbleDragModel {
+    /** Historical rigid-sphere correlation. */
+    SCHILLER_NAUMANN,
+    /** Tomiyama et al. (1998), pure system. */
+    TOMIYAMA_PURE,
+    /** Tomiyama et al. (1998), slightly contaminated system. */
+    TOMIYAMA_SLIGHTLY_CONTAMINATED,
+    /** Tomiyama et al. (1998), fully contaminated system. */
+    TOMIYAMA_CONTAMINATED
+  }
+
+  private BubbleDragModel bubbleDragModel = BubbleDragModel.SCHILLER_NAUMANN;
+
+  /**
+   * Select the drag correlation for the corrected source only.
+   *
+   * @param model dispersed-bubble drag model
+   */
+  public void setBubbleDragModel(BubbleDragModel model) {
+    if (model == null) {
+      throw new IllegalArgumentException("Bubble drag model is required");
+    }
+    bubbleDragModel = model;
+  }
+
+  /** @return configured model or the historical law for previously serialized objects */
+  public BubbleDragModel getBubbleDragModel() {
+    return bubbleDragModel == null ? BubbleDragModel.SCHILLER_NAUMANN : bubbleDragModel;
+  }
+
   /** Retain validated compatibility scaling unless corrected stiff drag is explicitly selected. */
   private boolean useCorrectedBubbleDrag = false;
 
@@ -576,6 +607,13 @@ public class InterfacialFriction implements Serializable {
     double a_i = 6.0 * alphaG / d_b;
     result.interfacialAreaPerLength = a_i * Math.PI * D * D / 4.0;
 
+    if (useCorrectedDrag && getBubbleDragModel() != BubbleDragModel.SCHILLER_NAUMANN) {
+      BubbleSizeClosure size = getBubbleSizeClosure();
+      double sigma = size.isUseLocalSurfaceTension() ? surfaceTension : size.getSurfaceTension();
+      setTomiyamaDrag(result, d_b, rhoL, rhoG, muL, sigma);
+      return result;
+    }
+
     if (Math.abs(result.slipVelocity) < 1e-10) {
       return result;
     }
@@ -612,6 +650,38 @@ public class InterfacialFriction implements Serializable {
   }
 
   /**
+   * Evaluate Tomiyama et al. (1998), doi:10.1299/jsmeb.41.472, using the product of drag coefficient and Reynolds
+   * number. This gives a continuous viscous force at vanishing slip without dividing the shear by slip.
+   *
+   * @param result bubble closure carrying the signed slip in m/s
+   * @param diameter equivalent bubble diameter in m
+   * @param rhoL continuous liquid density in kg/m3
+   * @param rhoG gas density in kg/m3
+   * @param viscosity liquid viscosity in Pa s
+   * @param sigma selected surface tension in N/m
+   */
+  private void setTomiyamaDrag(InterfacialFrictionResult result, double diameter, double rhoL, double rhoG,
+      double viscosity, double sigma) {
+    if (!Double.isFinite(viscosity) || viscosity <= 0.0 || rhoL <= rhoG || !Double.isFinite(result.slipVelocity)) {
+      throw new IllegalArgumentException("Tomiyama drag requires positive viscosity, buoyant gas and finite slip");
+    }
+    if (result.slipVelocity == 0.0) {
+      return;
+    }
+    double re = rhoL * Math.abs(result.slipVelocity) * diameter / viscosity;
+    double eo = GRAVITY * (rhoL - rhoG) * diameter * diameter / sigma;
+    BubbleDragModel model = getBubbleDragModel();
+    double limit = model == BubbleDragModel.TOMIYAMA_PURE ? 16.0 : 24.0;
+    double spherical = limit * (1.0 + 0.15 * Math.pow(re, 0.687));
+    if (model != BubbleDragModel.TOMIYAMA_CONTAMINATED) {
+      spherical = Math.min(spherical, 3.0 * limit);
+    }
+    double cdRe = Math.max(spherical, (8.0 / 3.0) * eo / (eo + 4.0) * re);
+    result.frictionFactor = 0.25 * cdRe / re;
+    result.interfacialShear = 0.125 * cdRe * viscosity / diameter * result.slipVelocity;
+  }
+
+  /**
    * Calculate the interfacial friction force per unit pipe length.
    *
    * <p>
@@ -641,7 +711,7 @@ public class InterfacialFriction implements Serializable {
   }
 
   /**
-   * Calculate the dimensionally correct Schiller-Naumann force independently of compatibility mode.
+   * Calculate the dimensionally correct configured bubble force independently of compatibility mode.
    *
    * @param flowRegime bubble or dispersed-bubble flow regime
    * @param gasVelocity gas velocity in m/s
@@ -701,7 +771,7 @@ public class InterfacialFriction implements Serializable {
   /**
    * Check whether the corrected dispersed-bubble force representation is selected.
    *
-   * @return true for the dimensionally correct Schiller-Naumann representation
+   * @return true for the dimensionally correct bubble force representation
    */
   public boolean isUseCorrectedBubbleDrag() {
     return useCorrectedBubbleDrag;
