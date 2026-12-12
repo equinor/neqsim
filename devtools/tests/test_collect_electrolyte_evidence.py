@@ -133,7 +133,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         manifest, errors = self.collect(selected)
         self.assertEqual(errors, [])
         self.assertTrue(manifest["selected_evidence_complete"])
-        self.assertEqual(manifest["selected_assessment_count"], 39)
+        self.assertEqual(manifest["selected_assessment_count"], 40)
         self.assertEqual(
             [item["data_rows"] for item in manifest["assessments"]],
             [
@@ -154,6 +154,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
                 146,
                 52,
                 13,
+                16,
                 45,
                 105,
                 24,
@@ -179,7 +180,7 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            sum(item["data_rows"] for item in manifest["assessments"]), 1627
+            sum(item["data_rows"] for item in manifest["assessments"]), 1643
         )
         assessments = {item["producer"]: item for item in manifest["assessments"]}
         archer = assessments[
@@ -464,6 +465,33 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
         self.assertEqual(
             item["fixture"],
             self.fixture_digest("co2_kcl_solubility_mackenzie1877_nist.csv"),
+        )
+
+    def test_mackenzie_water_normalization_retains_both_independent_sources(self):
+        item, source = self.collect_assessment(
+            "KClCO2MackenzieWaterNormalizedAssessmentTest"
+        )
+        self.assertEqual(
+            item["output"],
+            "co2-kcl-mackenzie-water-normalized-assessment.csv",
+        )
+        self.assertEqual(item["data_rows"], 16)
+        self.assertEqual(
+            (self.output / item["output"]).read_bytes(), source.read_bytes()
+        )
+        self.assertEqual(
+            item["fixtures"],
+            [
+                self.fixture_digest("co2_kcl_solubility_mackenzie1877_nist.csv"),
+                self.fixture_digest("co2_water_bunsen_reference_nist.csv"),
+            ],
+        )
+        provenance = evidence.PROVENANCE_BY_PRODUCER[
+            "KClCO2MackenzieWaterNormalizedAssessmentTest"
+        ]
+        self.assertEqual(
+            item["provenance"],
+            {"path": provenance, "sha256": evidence.digest(self.root / provenance)},
         )
 
     def test_cpa_mm_holdout_matrix_retains_sources_and_frozen_role_note(self):
