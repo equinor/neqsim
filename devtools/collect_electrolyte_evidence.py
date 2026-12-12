@@ -135,6 +135,15 @@ ASSESSMENTS = (
         "co2_kcl_solubility_mackenzie1877_nist.csv",
     ),
     (
+        "KClCO2MackenzieWaterNormalizedAssessmentTest",
+        "co2-kcl-mackenzie-water-normalized-assessment.csv",
+        16,
+        (
+            "co2_kcl_solubility_mackenzie1877_nist.csv",
+            "co2_water_bunsen_reference_nist.csv",
+        ),
+    ),
+    (
         "ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest",
         "electrolyte-cpa-mm-co2-brine-holdout-assessment.csv",
         45,
@@ -310,6 +319,10 @@ PROVENANCE_BY_PRODUCER = {
     "ElectrolyteCPAMMMousaviLoadingKernelAssessmentTest": (
         "src/test/resources/data/chemistry_benchmarks/"
         "electrolyte_cpa_mm_mousavi_loading_kernel_matrix.md"
+    ),
+    "KClCO2MackenzieWaterNormalizedAssessmentTest": (
+        "src/test/resources/data/chemistry_benchmarks/"
+        "co2_water_bunsen_reference_nist.md"
     ),
     "ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest": (
         "src/test/resources/data/chemistry_benchmarks/"
