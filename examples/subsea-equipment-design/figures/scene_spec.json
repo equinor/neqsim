@@ -1,0 +1,218 @@
+{
+  "title": "Subsea tie-back sized with NeqSim",
+  "water_depth_m": 350.0,
+  "equipment": [
+    {
+      "name": "FPSO",
+      "type": "fpso",
+      "x": 0.0,
+      "y": 0.0,
+      "heading_deg": 70.0
+    },
+    {
+      "name": "Manifold M-1",
+      "type": "manifold",
+      "x": 3700.0,
+      "y": 1500.0,
+      "heading_deg": -157.93210043758978,
+      "group": "Drill centre A",
+      "length_m": 25.0,
+      "width_m": 12.0,
+      "height_m": 6.0,
+      "slots": 4,
+      "header_diameter_m": 0.27305,
+      "foundation": "Gravity Base",
+      "facts": {
+        "Type": "production + test",
+        "Well slots": "4 (4 producing)",
+        "Structure L x W x H": "25 x 12 x 6 m",
+        "Dry weight": "720 t",
+        "Production header": "10 in, 18.2 mm wall",
+        "Test header": "6 in, 12.1 mm wall",
+        "Foundation": "gravity base",
+        "Installed cost": "64.3 MUSD"
+      }
+    },
+    {
+      "name": "XT A-1",
+      "type": "xmas_tree",
+      "x": 3729.99,
+      "y": 1481.22,
+      "heading_deg": -217.9313726567624,
+      "group": "Drill centre A",
+      "height_m": 5.0,
+      "footprint_m": 3.0,
+      "tree_type": "horizontal",
+      "facts": {
+        "Type": "horizontal, 10000 psi",
+        "Production bore": "5.125 in",
+        "Bore wall thickness": "25.4 mm",
+        "Hydrostatic test": "465 bar",
+        "Connector capacity": "913 kN",
+        "Envelope H x W": "5 x 3 m",
+        "Dry weight": "10.3 t",
+        "Installed cost": "35.2 MUSD"
+      }
+    },
+    {
+      "name": "XT A-2",
+      "type": "xmas_tree",
+      "x": 3708.45,
+      "y": 1534.36,
+      "heading_deg": -97.93282821841716,
+      "group": "Drill centre A",
+      "height_m": 5.0,
+      "footprint_m": 3.0,
+      "tree_type": "horizontal"
+    },
+    {
+      "name": "XT A-3",
+      "type": "xmas_tree",
+      "x": 3693.17,
+      "y": 1466.3,
+      "heading_deg": -277.93282821841717,
+      "group": "Drill centre A",
+      "height_m": 5.0,
+      "footprint_m": 3.0,
+      "tree_type": "horizontal"
+    },
+    {
+      "name": "XT A-4",
+      "type": "xmas_tree",
+      "x": 3671.63,
+      "y": 1519.44,
+      "heading_deg": -37.93137265676239,
+      "group": "Drill centre A",
+      "height_m": 5.0,
+      "footprint_m": 3.0,
+      "tree_type": "horizontal"
+    },
+    {
+      "name": "Flowline PLET",
+      "type": "plet",
+      "x": 3659.89,
+      "y": 1482.88,
+      "heading_deg": 22.06789956241022,
+      "group": "Drill centre A",
+      "length_m": 6.0,
+      "width_m": 4.0,
+      "height_m": 3.0,
+      "hubs": 2,
+      "pipe_diameter_m": 0.27305,
+      "facts": {
+        "Structure": "gravity base",
+        "Connection": "vertical hub",
+        "Bore": "10 in",
+        "Hub wall thickness": "31.1 mm",
+        "Structure L x W x H": "6 x 4 x 3 m",
+        "Mudmat area": "16.0 m2",
+        "Dry weight": "30.7 t",
+        "Installed cost": "4.7 MUSD"
+      }
+    },
+    {
+      "name": "UTA",
+      "type": "uta",
+      "x": 3682.12,
+      "y": 1520.81,
+      "heading_deg": 22.06789956241022,
+      "group": "Drill centre A"
+    }
+  ],
+  "lines": [
+    {
+      "type": "jumper",
+      "name": "Jumper A-1",
+      "from": "XT A-1.flowline",
+      "to": "Manifold M-1.slot1",
+      "outer_diameter_m": 0.16827499999999998,
+      "rise_m": 6.0,
+      "style": "rigid_m"
+    },
+    {
+      "type": "jumper",
+      "name": "Jumper A-2",
+      "from": "XT A-2.flowline",
+      "to": "Manifold M-1.slot2",
+      "outer_diameter_m": 0.16827499999999998,
+      "rise_m": 6.0,
+      "style": "rigid_m"
+    },
+    {
+      "type": "jumper",
+      "name": "Jumper A-3",
+      "from": "XT A-3.flowline",
+      "to": "Manifold M-1.slot3",
+      "outer_diameter_m": 0.16827499999999998,
+      "rise_m": 6.0,
+      "style": "rigid_m"
+    },
+    {
+      "type": "jumper",
+      "name": "Jumper A-4",
+      "from": "XT A-4.flowline",
+      "to": "Manifold M-1.slot4",
+      "outer_diameter_m": 0.16827499999999998,
+      "rise_m": 6.0,
+      "style": "rigid_m"
+    },
+    {
+      "type": "jumper",
+      "name": "Export jumper",
+      "from": "Manifold M-1.export",
+      "to": "Flowline PLET.hub",
+      "outer_diameter_m": 0.27305,
+      "rise_m": 6.0,
+      "style": "rigid_m"
+    },
+    {
+      "type": "flowline",
+      "name": "Production flowline",
+      "service": "production",
+      "from": "Flowline PLET",
+      "to": "FPSO",
+      "via": [
+        [
+          2100.0,
+          1150.0
+        ]
+      ],
+      "outer_diameter_m": 0.27305,
+      "riser": "lazy_wave",
+      "label": "10 in production flowline, 4.2 km"
+    },
+    {
+      "type": "umbilical",
+      "name": "Control umbilical",
+      "from": "UTA",
+      "to": "FPSO",
+      "via": [
+        [
+          2150.0,
+          600.0
+        ]
+      ],
+      "outer_diameter_m": 0.087
+    }
+  ],
+  "facts": {
+    "Water depth": "350 m",
+    "Wells": "4 x 55 t/h",
+    "Wellhead": "180 bara, 85 C",
+    "Design pressure": "310 bara",
+    "Flowline pressure drop": "7.29 bar",
+    "Riser top": "160 bara, 79 C",
+    "Riser": "10 in lazy wave, 620 m",
+    "Umbilical": "87 mm OD, 4.6 km",
+    "Installed cost": "261 MUSD"
+  },
+  "group_facts": {
+    "Drill centre A": {
+      "Well jumpers": "6.625 in OD, 40 m",
+      "  required wall": "12.9 mm (unity check 0.56)",
+      "Export jumper": "10.75 in OD, 46 m",
+      "  required wall ": "18.8 mm (unity check 0.98)",
+      "Manifold outlet": "180 bara, 220 t/h"
+    }
+  }
+}

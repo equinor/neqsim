@@ -1,7 +1,7 @@
 ---
 name: neqsim-subsea-and-wells
 description: "Subsea systems, DNV-RP-F109 on-bottom stability, DNV-RP-F105 free span, DNV-RP-F101 corroded pipe, well design, SURF cost and tieback analysis with NeqSim. USE WHEN: designing subsea fields, screening pipeline/cable/umbilical stability or metal loss, sizing flowlines and umbilicals, estimating well cost, casing design, comparing tiebacks, or configuring trees, manifolds, boosters and risers."
-last_verified: "2026-12-04"
+last_verified: "2026-12-12"
 ---
 
 # NeqSim Subsea & Wells Skill
@@ -743,6 +743,19 @@ Use this when a gas/condensate well + flowline + compressor model must give a pr
 | Sizing the flowline on inlet density | Under-sized line — velocity peaks where the mixture is least dense | Evaluate API RP 14E at the arrival condition |
 | Designing wall and insulation independently | Thin HIPPS wall silently fails the no-touch target | `TiebackThermalDesign` sweeps both together |
 | Assuming the shut-in wellhead pressure | Wrong flowline design pressure, wrong wall | `SubseaWell.calculateShutInWellheadPressure(fluid)` |
+| Connecting equipment to `SubseaManifold.getProductionStream()` before the manifold has run | `IllegalArgumentException: requires a non-null inlet stream` | Run the gathering system once, then attach the export jumper; the manifold keeps publishing on that same stream object |
+| Reading `getTotalCostUSD()` straight after `calcDesign()` | Zero cost for tree, jumper, manifold, flexible pipe and umbilical (only the PLET design costs itself) | Call `calculateCostEstimate()` on each subsea mechanical design first |
+
+## Illustrating a subsea design in 3D
+
+`examples/subsea-equipment-design` sizes a four-well tie-back (trees, jumpers, manifold, PLET,
+flowline, flexible riser, umbilical) and draws it with the community skill
+`neqsim-subsea-3d-illustration`: a field overview, a true-scale drill-centre view and annotated
+close-ups that carry the NeqSim design data. Feed the picture from the model, not from typed
+numbers: structure sizes from `getStructureLength/Width/Height()`, the tree envelope from
+`getTreeHeight()` and `getTreeDiameter()`, jumper geometry from `getHorizontalSpan()` and
+`getVerticalRise()`, and the panel values from the mechanical designs. The overview is not to
+scale and must keep the caption that says so. `SubseaTiebackDesignExampleTest` covers the chain.
 
 ## Gotchas from the HEP Nordflanken line study (2026-10)
 

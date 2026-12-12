@@ -65,6 +65,7 @@ These maintained guides are under `docs/`, not this directory's notebook collect
 
 ### Field Development & Subsea
 Production systems and economics:
+- [Subsea equipment design with 3D illustrations](subsea-equipment-design/README.md)
 - Subsea well design and cost estimation
 - Pipeline sizing and pressure drop
 - Production forecasting

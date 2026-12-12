@@ -67,28 +67,32 @@ Subsea manifolds gather production from multiple wells and route to export/test 
 ```java
 SubseaManifold manifold = new SubseaManifold("Field Manifold");
 manifold.setManifoldType(SubseaManifold.ManifoldType.PRODUCTION_TEST);
-manifold.setNumberOfWellSlots(6);
+manifold.setNumberOfSlots(6);
 manifold.setProductionHeaderSizeInches(12.0);
 manifold.setTestHeaderSizeInches(6.0);
 manifold.setWaterDepth(450.0);
 manifold.setDesignPressure(250.0);
 
-// Add well streams
-manifold.addWellStream(well1Stream, 1);
-manifold.addWellStream(well2Stream, 2);
-manifold.addWellStream(well3Stream, 3);
+// Add well streams by name
+manifold.addWellStream(well1Stream, "W-1");
+manifold.addWellStream(well2Stream, "W-2");
+manifold.addWellStream(well3Stream, "W-3");
 
 // Route wells
-manifold.routeWellToProduction(1);
-manifold.routeWellToProduction(2);
-manifold.routeWellToTest(3);  // Route well 3 to test
+manifold.routeToProduction("W-1");
+manifold.routeToProduction("W-2");
+manifold.routeToTest("W-3");  // Route well 3 to test
 
 manifold.run();
 
 // Get outputs
-Stream prodStream = manifold.getProductionOutputStream();
-Stream testStream = manifold.getTestOutputStream();
+StreamInterface prodStream = manifold.getProductionStream();
+StreamInterface testStream = manifold.getTestStream();
 ```
+
+The header streams are published by the first `run()`: `getProductionStream()` returns `null`
+before it. Run the gathering system before connecting equipment downstream of the manifold; the
+manifold keeps publishing on that same stream object in later runs.
 
 **Manifold Types:**
 - `PRODUCTION_ONLY` - Single production header
@@ -135,21 +139,21 @@ umbilical.setWaterDepth(450.0);
 umbilical.setHasArmorWires(true);
 
 // Add hydraulic lines
-umbilical.addHydraulicLine(12.7, 517.0, "HP Supply");  // ID mm, pressure bar
-umbilical.addHydraulicLine(12.7, 517.0, "HP Return");
-umbilical.addHydraulicLine(9.525, 345.0, "LP Supply");
-umbilical.addHydraulicLine(9.525, 345.0, "LP Return");
+umbilical.addHydraulicLine("HP Supply", 12.7, 517.0);  // name, ID mm, pressure bar
+umbilical.addHydraulicLine("HP Return", 12.7, 517.0);
+umbilical.addHydraulicLine("LP Supply", 9.525, 345.0);
+umbilical.addHydraulicLine("LP Return", 9.525, 345.0);
 
 // Add chemical lines
-umbilical.addChemicalLine(25.4, 207.0, "MEG Injection");
-umbilical.addChemicalLine(19.05, 207.0, "Scale Inhibitor");
+umbilical.addChemicalLine("MEG Injection", 25.4, 207.0);
+umbilical.addChemicalLine("Scale Inhibitor", 19.05, 207.0);
 
 // Add electrical cables
-umbilical.addElectricalCable(35.0, 6600.0, "Power");  // Area mm², voltage V
-umbilical.addElectricalCable(4.0, 500.0, "Signal");
+umbilical.addElectricalCable("Power", 3, 6600.0, 35.0);  // name, cores, voltage V, area mm²
+umbilical.addElectricalCable("Signal", 4, 500.0);
 
 // Add fiber optics
-umbilical.addFiberOptic(12, "Communication");  // Number of fibers
+umbilical.addFiberOptic("Communication", 12);  // name, number of fibers
 
 umbilical.run(null);
 
@@ -797,7 +801,7 @@ wellStream.run();
 SubseaTree tree = new SubseaTree("Well-1 Tree", wellStream);
 tree.setTreeType(SubseaTree.TreeType.HORIZONTAL);
 tree.setPressureRating(SubseaTree.PressureRating.PR10000);
-tree.setChokePosition(80.0);
+tree.setChokeOpening(80.0);
 tree.run();
 
 // Jumper to manifold
@@ -809,13 +813,13 @@ jumper.run();
 // Manifold
 SubseaManifold manifold = new SubseaManifold("Field Manifold");
 manifold.setManifoldType(SubseaManifold.ManifoldType.PRODUCTION_TEST);
-manifold.setNumberOfWellSlots(4);
-manifold.addWellStream(jumper.getOutletStream(), 1);
-manifold.routeWellToProduction(1);
+manifold.setNumberOfSlots(4);
+manifold.addWellStream(jumper.getOutletStream(), "Well-1");
+manifold.routeToProduction("Well-1");
 manifold.run();
 
-// Export PLET
-PLET exportPLET = new PLET("Export PLET", manifold.getProductionOutputStream());
+// Export PLET (the manifold must have run once before its header stream exists)
+PLET exportPLET = new PLET("Export PLET", manifold.getProductionStream());
 exportPLET.setConnectionType(PLET.ConnectionType.VERTICAL_HUB);
 exportPLET.run();
 
@@ -830,9 +834,9 @@ riser.run();
 // Control umbilical
 Umbilical umbilical = new Umbilical("Field Umbilical");
 umbilical.setLength(15000.0);
-umbilical.addHydraulicLine(12.7, 517.0, "HP Supply");
-umbilical.addHydraulicLine(12.7, 517.0, "HP Return");
-umbilical.addChemicalLine(25.4, 207.0, "MEG");
+umbilical.addHydraulicLine("HP Supply", 12.7, 517.0);
+umbilical.addHydraulicLine("HP Return", 12.7, 517.0);
+umbilical.addChemicalLine("MEG", 25.4, 207.0);
 umbilical.run(null);
 
 // Add all to process system
@@ -865,6 +869,11 @@ tree.initMechanicalDesign();
 tree.getMechanicalDesign().calcDesign();
 String designJson = tree.getMechanicalDesign().toJson();
 ```
+
+A runnable version of this chain, with the mechanical design and cost of every item and 3D
+illustrations of the result, is the example
+[subsea equipment design](../../examples/subsea-equipment-design/README.md).
+`SubseaTiebackDesignExampleTest` runs that chain as a unit test.
 
 ## See Also
 

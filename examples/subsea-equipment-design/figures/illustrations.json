@@ -1,0 +1,200 @@
+{
+  "title": "Subsea tie-back sized with NeqSim",
+  "water_depth_m": 350.0,
+  "scales": {
+    "equipment": 27.87,
+    "spacing": 17.38,
+    "host": 3.52
+  },
+  "figures": [
+    {
+      "kind": "overview",
+      "file": "01_field_overview.png",
+      "title": "Subsea tie-back sized with NeqSim",
+      "description": "Field overview showing the host, seabed equipment and connecting lines.",
+      "caption": "Not to scale: subsea equipment enlarged up to x28; drill-centre spacing x17; host x3.5; line diameters exaggerated; seabed grid 500 m; water depth 350 m. Illustration only - not an engineering drawing.",
+      "style": "diorama",
+      "quality": {
+        "status": "PASS",
+        "coverage": 0.3646,
+        "visible_pixels": {
+          "Seabed": 362050,
+          "FPSO": 4089,
+          "Manifold M-1": 1670,
+          "XT A-1": 279,
+          "XT A-2": 165,
+          "XT A-3": 267,
+          "XT A-4": 208,
+          "Flowline PLET": 247,
+          "UTA": 134,
+          "Jumper A-1": 288,
+          "Jumper A-2": 231,
+          "Jumper A-3": 254,
+          "Jumper A-4": 231,
+          "Export jumper": 338,
+          "Production flowline": 1669,
+          "Control umbilical": 1255
+        },
+        "hidden": [],
+        "off_frame_labels": [],
+        "overlapping_labels": 0,
+        "unplaced_labels": [],
+        "hidden_callouts": [],
+        "facts_panel_hidden_fraction": 0.0,
+        "messages": []
+      }
+    },
+    {
+      "kind": "group",
+      "file": "02_drill_centre_a.png",
+      "title": "Drill centre A",
+      "description": "Arrangement of Manifold M-1, XT A-1, XT A-2, XT A-3, XT A-4, Flowline PLET, UTA with jumpers and line terminations.",
+      "caption": "Equipment at true scale; seabed grid 20 m; water depth 350 m. Illustration only - not an engineering drawing.",
+      "style": "underwater",
+      "quality": {
+        "status": "PASS",
+        "coverage": 0.8895,
+        "visible_pixels": {
+          "Seabed": 858303,
+          "Manifold M-1": 29494,
+          "XT A-1": 5597,
+          "XT A-2": 2720,
+          "XT A-3": 2836,
+          "XT A-4": 1274,
+          "Flowline PLET": 1305,
+          "UTA": 889,
+          "Jumper A-1": 2056,
+          "Jumper A-2": 1579,
+          "Jumper A-3": 1453,
+          "Jumper A-4": 790,
+          "Export jumper": 1555,
+          "Production flowline": 537,
+          "Control umbilical": 469
+        },
+        "hidden": [],
+        "off_frame_labels": [],
+        "overlapping_labels": 0,
+        "unplaced_labels": [],
+        "hidden_callouts": [],
+        "facts_panel_hidden_fraction": 0.0,
+        "messages": []
+      }
+    },
+    {
+      "kind": "close_up",
+      "file": "03_manifold_manifold_m_1.png",
+      "title": "Manifold M-1",
+      "description": "Production manifold Manifold M-1 with its main components called out.",
+      "caption": "Equipment at true scale; seabed grid 10 m; water depth 350 m. Illustration only - not an engineering drawing.",
+      "style": "underwater",
+      "quality": {
+        "status": "PASS",
+        "coverage": 0.8937,
+        "visible_pixels": {
+          "Seabed": 653487,
+          "Manifold M-1": 222129,
+          "XT A-3": 7150,
+          "Flowline PLET": 1151,
+          "Jumper A-1": 8648,
+          "Jumper A-2": 8803,
+          "Jumper A-3": 4276,
+          "Jumper A-4": 3590,
+          "Export jumper": 4927,
+          "Production flowline": 531,
+          "Control umbilical": 447
+        },
+        "hidden": [],
+        "off_frame_labels": [],
+        "overlapping_labels": 0,
+        "unplaced_labels": [],
+        "hidden_callouts": [],
+        "facts_panel_hidden_fraction": 0.0,
+        "messages": []
+      }
+    },
+    {
+      "kind": "close_up",
+      "file": "03_xmas_tree_xt_a_1.png",
+      "title": "XT A-1",
+      "description": "Subsea Christmas tree XT A-1 with its main components called out.",
+      "caption": "Equipment at true scale; seabed grid 10 m; water depth 350 m. Illustration only - not an engineering drawing.",
+      "style": "underwater",
+      "quality": {
+        "status": "PASS",
+        "coverage": 0.9233,
+        "visible_pixels": {
+          "Seabed": 819347,
+          "XT A-1": 113568,
+          "XT A-2": 1062,
+          "Jumper A-1": 11499
+        },
+        "hidden": [],
+        "off_frame_labels": [],
+        "overlapping_labels": 0,
+        "unplaced_labels": [],
+        "hidden_callouts": [],
+        "facts_panel_hidden_fraction": 0.0,
+        "messages": []
+      }
+    },
+    {
+      "kind": "close_up",
+      "file": "03_plet_flowline_plet.png",
+      "title": "Flowline PLET",
+      "description": "Pipeline end termination Flowline PLET with its main components called out.",
+      "caption": "Equipment at true scale; seabed grid 10 m; water depth 350 m. Illustration only - not an engineering drawing.",
+      "style": "underwater",
+      "quality": {
+        "status": "PASS",
+        "coverage": 0.9801,
+        "visible_pixels": {
+          "Seabed": 741176,
+          "XT A-3": 7014,
+          "Flowline PLET": 239859,
+          "Export jumper": 6321,
+          "Production flowline": 9296
+        },
+        "hidden": [],
+        "off_frame_labels": [],
+        "overlapping_labels": 0,
+        "unplaced_labels": [],
+        "hidden_callouts": [],
+        "facts_panel_hidden_fraction": 0.0,
+        "messages": []
+      }
+    },
+    {
+      "kind": "close_up",
+      "file": "03_uta_uta.png",
+      "title": "UTA",
+      "description": "Umbilical termination assembly UTA with its main components called out.",
+      "caption": "Equipment at true scale; seabed grid 2 m; water depth 350 m. Illustration only - not an engineering drawing.",
+      "style": "underwater",
+      "quality": {
+        "status": "PASS",
+        "coverage": 0.9812,
+        "visible_pixels": {
+          "Seabed": 674347,
+          "Manifold M-1": 75574,
+          "XT A-1": 1030,
+          "XT A-3": 5988,
+          "UTA": 240413,
+          "Jumper A-1": 310,
+          "Jumper A-3": 789,
+          "Jumper A-4": 1186,
+          "Export jumper": 1408,
+          "Control umbilical": 3740
+        },
+        "hidden": [],
+        "off_frame_labels": [],
+        "overlapping_labels": 0,
+        "unplaced_labels": [],
+        "hidden_callouts": [],
+        "facts_panel_hidden_fraction": null,
+        "messages": []
+      }
+    }
+  ],
+  "disclaimer": "Illustrations only - representative geometry, not engineering drawings.",
+  "status": "PASS"
+}
