@@ -4,13 +4,15 @@ This file records accountable repository-maintenance roles. GitHub handles in
 `CODEOWNERS` enforce review routing; this table explains the competence area and
 backup status behind those rules.
 
-The initial ownership mapping uses the current repository maintainer as a
-temporary fallback. Independent backup maintainers must be appointed before the
-governance action is considered complete.
+Åsmund Vaage Fannemel ([@fannemel](https://github.com/fannemel)) covers Maven
+and JDK compatibility, shared Java utilities, and their regression tests.
+His contributions also include refactoring and migration away from deprecated APIs.
+Unassigned backup roles remain open.
 
 | Area | Paths | Primary | Backup | Status |
 |---|---|---|---|---|
-| Repository and releases | `.github/`, root build and governance files | `@EvenSol` | Unassigned | Backup required |
+| Repository and releases | `.github/`, release and governance files | `@EvenSol` | Unassigned | Backup required |
+| Java build and shared utilities | `pom.xml`, `src/main/java/neqsim/util/`, `src/test/java/neqsim/util/` | `@EvenSol` | `@fannemel` | Backup assigned |
 | Thermodynamics and physical properties | `thermo`, `thermodynamicoperations`, `physicalproperties` | `@EvenSol` | Unassigned | Backup required |
 | Process simulation | `process` excluding the separately owned areas below | `@EvenSol` | Unassigned | Backup required |
 | Engineering workflows | `process/engineering` and engineering schemas | `@EvenSol` | Unassigned | Backup required |
