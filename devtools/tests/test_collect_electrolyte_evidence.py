@@ -448,6 +448,23 @@ class ElectrolyteEvidenceTest(unittest.TestCase):
             self.fixture_digest("co2_kcl_solubility_markham_kobe1941.csv"),
         )
 
+    def test_mackenzie_bunsen_retains_independent_absolute_source(self):
+        item, source = self.collect_assessment(
+            "KClCO2Mackenzie1877BunsenAssessmentTest"
+        )
+        self.assertEqual(
+            item["output"],
+            "co2-kcl-solubility-mackenzie1877-bunsen-assessment.csv",
+        )
+        self.assertEqual(item["data_rows"], 13)
+        self.assertEqual(
+            (self.output / item["output"]).read_bytes(), source.read_bytes()
+        )
+        self.assertEqual(
+            item["fixture"],
+            self.fixture_digest("co2_kcl_solubility_mackenzie1877_nist.csv"),
+        )
+
     def test_cpa_mm_holdout_matrix_retains_sources_and_frozen_role_note(self):
         item, source = self.collect_assessment(
             "ElectrolyteCPAMMCO2BrineHoldoutAssessmentTest"
