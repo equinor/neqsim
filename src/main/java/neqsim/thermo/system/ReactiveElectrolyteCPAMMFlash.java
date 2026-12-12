@@ -1,6 +1,11 @@
 package neqsim.thermo.system;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.function.Consumer;
+import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.PhaseType;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
  * Transactional endpoint validation for the experimental reactive CPA-MM TP flash.
@@ -55,5 +60,111 @@ public final class ReactiveElectrolyteCPAMMFlash {
     }
     ReactiveFlashAcceptance.commit(feed, candidate);
     feed.clearReactionInitializationChargeAllowance();
+  }
+
+  /**
+   * Runs an experimental alternating gas and aqueous reaction flash on a clone.
+   *
+   * <p>
+   * This experimental calculation checks numerical closure for methane, water, NaCl and one of CO2 or H2S.
+   * </p>
+   *
+   * @param feed initialized chemical system with multiphase checking enabled
+   * @throws IllegalArgumentException for unsupported feeds
+   * @throws IllegalStateException if the equilibrium or inventory checks fail
+   */
+  public static void solveCoupled(SystemElectrolyteCPAMM feed) {
+    if (!appliesTo(feed) || !feed.doMultiPhaseCheck() || feed.doSolidPhaseCheck() || feed.getHydrateCheck()
+        || feed.hasComponent("CO2") == feed.hasComponent("H2S")) {
+      throw new IllegalArgumentException("Expected reactive CPA-MM with one acid gas and fluid phases only");
+    }
+    String[] required = {"methane", "water", "Na+", "Cl-"};
+    for (String name : required) {
+      if (!feed.hasComponent(name) || !(feed.getComponent(name).getNumberOfmoles() > 0.0)) {
+        throw new IllegalArgumentException("Missing positive inventory for " + name);
+      }
+    }
+    String acid = feed.hasComponent("CO2") ? "CO2" : "H2S";
+    if (!(feed.getComponent(acid).getNumberOfmoles() > 0.0)) {
+      throw new IllegalArgumentException("Expected a positive acid gas inventory");
+    }
+    List<String> products = "CO2".equals(acid) ? Arrays.asList("HCO3-", "CO3--") : Arrays.asList("HS-", "S--");
+    List<String> common = Arrays.asList("methane", "water", "Na+", "Cl-", acid, "OH-", "H3O+");
+    for (String name : feed.getComponentNames()) {
+      if (!products.contains(name) && !common.contains(name)) {
+        throw new IllegalArgumentException("Unsupported reactive species " + name);
+      }
+    }
+    solve(feed, trial -> iterate((SystemElectrolyteCPAMM) trial));
+  }
+
+  /**
+   * Alternates a fixed-species phase split with a fixed-element aqueous solve.
+   *
+   * @param trial isolated reactive fluid
+   */
+  private static void iterate(SystemElectrolyteCPAMM trial) {
+    for (int iteration = 0; iteration < 20; iteration++) {
+      trial.isChemicalSystem(false);
+      try {
+        new ThermodynamicOperations(trial).TPflash();
+      } finally {
+        trial.isChemicalSystem(true);
+      }
+      int aqueous = trial.getPhaseNumberOfPhase("aqueous");
+      if (trial.getNumberOfPhases() != 2 || aqueous < 0 || !trial.hasPhaseType(PhaseType.GAS)) {
+        throw new IllegalStateException("Coupled CPA-MM requires a gas and an aqueous phase");
+      }
+      if (iteration == 0) {
+        trial.getChemicalReactionOperations().solveChemEq(aqueous, 0);
+      }
+      trial.getChemicalReactionOperations().solveChemEq(aqueous, 1);
+      synchronizeInventory(trial);
+      trial.init(1);
+      double residual = 0.0;
+      for (int i = 0; i < trial.getNumberOfComponents(); i++) {
+        if (trial.getComponent(i).getIonicCharge() == 0.0) {
+          double ratio = trial.getPhase(0).getFugacity(i) / trial.getPhase(1).getFugacity(i);
+          residual = Math.max(residual, Math.abs(Math.log(ratio)));
+        }
+      }
+      double reactionResidual = trial.getChemicalReactionOperations().getMaximumAbsoluteReactionLogResidual();
+      if (residual <= 1.0e-8 && reactionResidual <= 2.0e-6) {
+        return;
+      }
+    }
+    throw new IllegalStateException("Coupled CPA-MM did not reach simultaneous phase and reaction equilibrium");
+  }
+
+  /**
+   * Updates overall species amounts after a reaction without rescaling either phase.
+   *
+   * @param trial two-phase candidate
+   */
+  private static void synchronizeInventory(SystemElectrolyteCPAMM trial) {
+    double[] amounts = new double[trial.getNumberOfComponents()];
+    double total = 0.0;
+    for (int i = 0; i < amounts.length; i++) {
+      amounts[i] = trial.getPhase(0).getComponent(i).getNumberOfMolesInPhase()
+          + trial.getPhase(1).getComponent(i).getNumberOfMolesInPhase();
+      if (!(amounts[i] >= 0.0) || !Double.isFinite(amounts[i])) {
+        throw new IllegalStateException("Invalid reaction-adjusted species amount");
+      }
+      total += amounts[i];
+    }
+    if (!(total > 0.0) || !Double.isFinite(total)) {
+      throw new IllegalStateException("Invalid reaction-adjusted total");
+    }
+    trial.setTotalNumberOfMolesRaw(total);
+    for (PhaseInterface phase : trial.phaseArray) {
+      if (phase != null) {
+        for (int i = 0; i < amounts.length; i++) {
+          phase.getComponent(i).setNumberOfmoles(amounts[i]);
+          phase.getComponent(i).setz(amounts[i] / total);
+        }
+      }
+    }
+    trial.initBeta();
+    trial.init_x_y();
   }
 }

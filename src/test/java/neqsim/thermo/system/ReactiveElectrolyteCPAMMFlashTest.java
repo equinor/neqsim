@@ -191,4 +191,44 @@ class ReactiveElectrolyteCPAMMFlashTest extends neqsim.NeqSimTest {
     fluid.setMultiPhaseCheck(true);
     return fluid;
   }
+
+  /** Recheck a coupled state and a changed-state clone against independent spectator inventories. */
+  @Test
+  void coupledGasBrinePreservesSpectators() {
+    for (String gas : new String[] {"CO2", "H2S"}) {
+      SystemElectrolyteCPAMM original = reactiveFeed(gas, 5.0, 0.05, 1.0);
+      ReactiveElectrolyteCPAMMFlash.solveCoupled(original);
+      SystemElectrolyteCPAMM copy = original.clone();
+      for (int step = 0; step < 2; step++) {
+        if (step == 1) {
+          copy.setTemperature(318.15);
+          copy.setPressure(50.0);
+        }
+        ReactiveElectrolyteCPAMMFlash.solveCoupled(copy);
+        PhaseInterface liquid = copy.getPhase("aqueous");
+        PhaseInterface vapor = copy.getPhase("gas");
+        assertEquals(1.0, liquid.getComponent("Na+").getNumberOfMolesInPhase(), 1.0e-10);
+        assertEquals(1.0, liquid.getComponent("Cl-").getNumberOfMolesInPhase(), 1.0e-10);
+        assertEquals(0.0, liquid.getChargeResidualPerKgWater(), 1.0e-10);
+        double methane = liquid.getComponent("methane").getNumberOfMolesInPhase()
+            + vapor.getComponent("methane").getNumberOfMolesInPhase();
+        assertEquals(5.0, methane, 1.0e-10);
+        int index = liquid.getComponent(gas).getComponentNumber();
+        assertEquals(0.0, Math.log(vapor.getFugacity(index) / liquid.getFugacity(index)), 1.0e-8);
+        assertTrue(copy.getChemicalReactionOperations().getMaximumAbsoluteReactionLogResidual() <= 2.0e-6);
+      }
+      assertEquals(298.15, original.getTemperature(), 1.0e-12);
+      assertEquals(10.0, original.getPressure(), 1.0e-12);
+    }
+  }
+
+  /** The larger carbonic acid extent still exceeds the mass tolerance and must roll back. */
+  @Test
+  void coupledFailureRollsBack() {
+    SystemElectrolyteCPAMM fluid = reactiveFeed("CO2", 5.0, 0.5, 1.0);
+    PhaseInterface original = fluid.getPhase(0);
+    assertThrows(IllegalStateException.class, () -> ReactiveElectrolyteCPAMMFlash.solveCoupled(fluid));
+    assertSame(original, fluid.getPhase(0));
+    assertEquals(0.5, fluid.getComponent("CO2").getNumberOfmoles(), 1.0e-14);
+  }
 }

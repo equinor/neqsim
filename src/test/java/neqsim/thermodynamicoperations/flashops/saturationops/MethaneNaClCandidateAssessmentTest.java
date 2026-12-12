@@ -163,7 +163,7 @@ class MethaneNaClCandidateAssessmentTest {
    * @param methaneInventory finite methane reservoir in mol
    * @return closure-checked state with the frozen candidate applied locally
    */
-  private static State candidate(double temperature, double pressure, boolean partialPressure, double salt,
+  static State candidate(double temperature, double pressure, boolean partialPressure, double salt,
       double methaneInventory) {
     return flash("methane", temperature, pressure, partialPressure, salt, methaneInventory,
         MethaneNaClCandidateAssessmentTest::applyCandidate);

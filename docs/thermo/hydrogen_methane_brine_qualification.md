@@ -226,3 +226,60 @@ and its manifest continues to report `qualification=not_assessed`.
 Related guides: [Statoil electrolyte CPA](ElectrolyteCPAModel.md),
 [Henry-law reference](henry_law_reference.md), and
 [CPA-MM](electrolyte_cpa_mm.md).
+
+## Pressure and salt screening at specified gas fugacity
+
+The independent calculation below uses gas fugacity in bar from an equilibrated
+phase, total pressure in bara, temperature in K and NaCl in mol/kg water.
+It leaves the Pitzer flash, reference selection and ionic parameters unchanged.
+Use only for a single molecular gas in water or NaCl solution.
+
+```java
+double screen = PitzerGasSolubilityDiagnostic.estimateGasMolalityInNaCl("hydrogen", 323.15, 120.1, 125.0, 2.5);
+```
+
+From Python with a running NeqSim JVM, the equivalent call is
+
+```python
+from jpype import JClass
+
+diagnostic = JClass("neqsim.thermo.phase.PitzerGasSolubilityDiagnostic")
+screen = diagnostic.estimateGasMolalityInNaCl("hydrogen", 323.15, 120.1, 125.0, 2.5)
+```
+
+The illustrative fugacity of 125 bar is an input. Use the actual gas fugacity
+from the flash for measured-state comparisons. For each gas, divide fugacity by
+the IAPWS saturation Henry constant on the molality scale. Multiply by
+`exp(-0.1 V (P - Psat)/(RT) - k m)`, where V is in cm³/mol, P in bar, and k
+is a natural-log slope. The pressure integral assumes a pressure-independent
+apparent volume along each isotherm. This is a first-order sensitivity study.
+The diagnostic windows cap extrapolation and do not establish accuracy.
+
+* H2 uses the volume and salt polynomials from
+  [Frontiers in Energy Research (2024), Eqs. 4, 9 and 10 and Table 3](https://doi.org/10.3389/fenrg.2024.1356491).
+  We retain IAPWS for the Henry term and use the flashed gas fugacity.
+  The screening window spans 298.15–423.15 K, up to 460 bara and 2.5 mol/kg NaCl.
+* Methane uses the experimental 37.3 cm³/mol value at 298.15 K in
+  [Wilhelm et al., Table XI](https://doi.org/10.1021/cr60306a003).
+  Linear interpolation of the 285.75 and 303.15 K Morrison–Billett decimal
+  slopes gives the 298.15 K estimate after multiplication by ln(10).
+  Only 298.15 K, up to 52 bara and 4 mol/kg NaCl are admitted.
+* Both require pressure at or above pure water saturation. These effective
+  NaCl slopes cannot identify separate ion interactions or a complete Pitzer
+  excess Gibbs energy. Do not apply them again to an already salted activity.
+
+The pressure-control assessment compares 40 observations. Errors are absolute
+relative deviations in dissolved gas molality, in percent.
+
+| Gas and solvent | Points | Statoil e-CPA mean | Screen mean | Screen maximum |
+| --- | ---: | ---: | ---: | ---: |
+| H2 in water | 16 | 28.19 | 9.24 | 13.86 |
+| H2 in NaCl | 9 | 42.60 | 5.82 | 11.42 |
+| CH4 in water | 3 | 3.44 | 1.30 | 2.18 |
+| CH4 in NaCl | 12 | 48.75 | 11.22 | 27.81 |
+
+The frozen low-pressure methane CPA candidate gave 10.56% mean and 28.77%
+maximum error on these twelve saline states. Both methane brine alternatives
+miss the provisional 10% mean target. Keep them experimental. Gas mixtures,
+reservoir-pressure methane, derivatives for caloric properties, reactive pH,
+water activity and hydrates need independent evaluation.

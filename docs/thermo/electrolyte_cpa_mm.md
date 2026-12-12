@@ -426,3 +426,34 @@ vapour pressure error.
 - Jibril, Burgass, Chapoy and Ahmadi (2025). CO2 and CO2-Rich Stream Hydrate Formation in
   Equilibrium with Brines in the Context of CO2 Injection. J. Chem. Eng. Data 70, 2869-2878.
 - Batzle, M. and Wang, Z. (1992). Seismic properties of pore fluids. Geophysics 57, 1396-1408.
+
+## Opt-in coupled acid-gas calculation
+
+The experimental solver alternates a fixed-species gas/aqueous TP split and an
+aqueous reaction solve. After each reaction step it recomputes the total moles
+of each species from both phases, updates the overall fractions and preserves
+the phase inventories. A clone isolates all trial steps. The final state must
+pass the existing mass, element, spectator, ion and chemistry checks before
+commit. The iteration also requires neutral log-fugacity residuals at most
+1e-8 within 20 passes. Ordinary TPflash retains its existing behavior.
+
+```java
+SystemElectrolyteCPAMM fluid = new SystemElectrolyteCPAMM(298.15, 10.0);
+fluid.addComponent("methane", 5.0);
+fluid.addComponent("CO2", 0.05);
+fluid.addComponent("water", 55.508);
+fluid.addComponent("Na+", 1.0);
+fluid.addComponent("Cl-", 1.0);
+fluid.chemicalReactionInit();
+fluid.createDatabase(true);
+fluid.setMixingRule(10);
+fluid.setMultiPhaseCheck(true);
+ReactiveElectrolyteCPAMMFlash.solveCoupled(fluid);
+```
+
+For the same initialized Java fluid accessed via JPype use
+`JClass("neqsim.thermo.system.ReactiveElectrolyteCPAMMFlash").solveCoupled(fluid)`.
+Separate runs with 0.05 mol CO2 or H2S passed the numerical checks including
+a repeated solve and a change to 318.15 K and 50 bara. The 0.5 mol CO2 case
+still fails mass closure by approximately 2.89e-8 kg and rolls back. Treat a
+failure as an unresolved state. No pH or speciation accuracy is established.

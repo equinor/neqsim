@@ -25,6 +25,7 @@ import neqsim.physicalproperties.PhysicalPropertyType;
 import neqsim.thermo.component.IapwsHenryLaw;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.phase.PitzerGasSolubilityDiagnostic;
 import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
@@ -718,6 +719,66 @@ class NeutralGasBrineQualificationAssessmentTest {
      */
     double ostwald(String guest) {
       return liquidConcentration(guest) / concentration(PhaseType.GAS, guest);
+    }
+  }
+
+  /**
+   * Checks the frozen pressure controls separately from gas-ion calibration data.
+   *
+   * @throws Exception if source or report access fails
+   */
+  @Test
+  void pressureControls() throws Exception {
+    List<Map<String, Object>> rows = new ArrayList<Map<String, Object>>();
+    List<SourceRow> references = load("gas_water_pressure_controls.csv");
+    assertEquals(31, references.size());
+    for (SourceRow reference : references) {
+      double pressure = reference.number("pressure_original");
+      double observed = reference.number("observed_original");
+      boolean hydrogen = reference.value("gas").equals("hydrogen");
+      double molality = hydrogen ? observed / ((1.0 - observed) * IapwsHenryLaw.WATER_MOLAR_MASS_KG_PER_MOL) : observed;
+      addPressureControl(rows, reference, reference.value("gas"), hydrogen ? pressure : pressure * 0.06894757293168,
+          reference.number("nacl_molality"), molality);
+    }
+    for (SourceRow reference : load("h2_nacl_solubility_elegancy2019.csv")) {
+      addPressureControl(rows, reference, "hydrogen", 10.0 * reference.number("total_pressure_MPa"),
+          reference.number("nacl_molality_mol_per_kg_water"), reference.number("h2_molality_mol_per_kg_water"));
+    }
+    assertEquals(92, rows.size());
+    writeReport("neutral-gas-pressure-controls", rows);
+  }
+
+  /**
+   * Compares estimates using the source total pressure and the converged gas fugacity.
+   *
+   * @param rows destination for evidence rows
+   * @param source measured observation
+   * @param gas canonical neutral species
+   * @param pressure absolute pressure in bar
+   * @param salt NaCl molality
+   * @param measured measured dissolved gas molality
+   */
+  private static void addPressureControl(List<Map<String, Object>> rows, SourceRow source, String gas, double pressure,
+      double salt, double measured) {
+    double temperature = source.number("temperature_K");
+    State baseline = flash(gas, temperature, pressure, false, salt, 10.0);
+    int count = "methane".equals(gas) && salt > 0.0 ? 3 : 2;
+    for (int index = 0; index < count; index++) {
+      State state = index == 2 ? MethaneNaClCandidateAssessmentTest.candidate(temperature, pressure, false, salt, 10.0)
+          : baseline;
+      Map<String, Object> row = record(source.id(), source.id().split("-")[0], gas, temperature);
+      row.put("observable", salt == 0.0 ? "water_molality" : "brine_molality");
+      double estimate = state.molality(gas);
+      if (index == 1) {
+        row.put("model", "IAPWS_PRESSURE_SALT_SCREEN");
+        estimate = PitzerGasSolubilityDiagnostic.estimateGasMolalityInNaCl(gas, temperature, pressure,
+            state.fugacity(gas), salt);
+      } else if (index == 2) {
+        row.put("model", "CH4_MB1952_EXTRAPOLATION");
+      }
+      observation(row, measured, estimate);
+      diagnostics(row, state, gas);
+      rows.add(row);
     }
   }
 }

@@ -128,4 +128,18 @@ class PitzerGasSolubilityDiagnosticTest extends neqsim.NeqSimTest {
     system.addComponent("water", 55.508);
     return system;
   }
+
+  /** Verify the pressure slope independently of the Henry constant and reject out-of-window inputs. */
+  @Test
+  void pressureScreenIsBounded() {
+    double low = PitzerGasSolubilityDiagnostic.estimateGasMolalityInNaCl("methane", 298.15, 20.0, 10.0, 1.0);
+    double high = PitzerGasSolubilityDiagnostic.estimateGasMolalityInNaCl("methane", 298.15, 40.0, 10.0, 1.0);
+    assertEquals(-37.3 * 0.1 / (8.314462618 * 298.15), Math.log(high / low) / 20.0, 1.0e-14);
+    assertThrows(IllegalArgumentException.class,
+        () -> PitzerGasSolubilityDiagnostic.estimateGasMolalityInNaCl("CO2", 298.15, 20.0, 10.0, 1.0));
+    assertThrows(IllegalArgumentException.class,
+        () -> PitzerGasSolubilityDiagnostic.estimateGasMolalityInNaCl("methane", 298.15, 100.0, 10.0, 1.0));
+    assertThrows(IllegalArgumentException.class,
+        () -> PitzerGasSolubilityDiagnostic.estimateGasMolalityInNaCl("hydrogen", 323.15, 20.0, Double.NaN, 1.0));
+  }
 }

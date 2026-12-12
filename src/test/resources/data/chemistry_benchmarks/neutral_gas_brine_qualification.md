@@ -259,3 +259,34 @@ source-basis and numerical-closure helpers and checks default-system isolation,
 clone behavior, finite gas inventory and state-history repeatability. AARD and
 maximum-error regression tolerances of 0.01 percentage point reproduce the
 recorded study and do not qualify a wider physical domain.
+
+## Pressure controls for hydrogen and methane
+
+The numerical observations in `gas_water_pressure_controls.csv` retain source units.
+These supplementary comparisons were excluded from the Morrison–Billett fit.
+They test that specific candidate outside its original pressure range. No
+coefficient was fitted to these rows. Prior use in the underlying Henry or
+salt correlations cannot be ruled out, so independent qualification remains open.
+
+* WG34 rows use Wiebe and Gaddy (1934), JACS 56, 76–79, compiled by C. L. Young in
+  [IUPAC SDS 5/6, printed p. 306](https://srdata.nist.gov/solubility/IUPAC/SDS-5-6/SDS-5-6.pdf#page=323).
+  Use the four lowest pressures at each of 298.15, 323.15, 348.15 and 373.15 K.
+  Pressure is in bar. Convert liquid mole fraction x to x / ((1 − x) × 0.01801528)
+  mol/kg water. The compilation estimates ±0.05 K, ±0.5 bar and ±1% in x.
+* SB82 rows use Stoessell and Byrne (1982), Geochimica et Cosmochimica Acta
+  46, 1327–1332, [Table 1](https://ronstoessell.org/Publications%20and%20Data/Stoessell_and_Byrne_Salt.pdf#page=2).
+  Use all distilled-water and single-salt NaCl rows at 298.15 K.
+  Interpret the controlled system pressures as absolute, multiplying psia by
+  0.06894757293168 for bar. Both salt and methane concentrations are mol/kg water.
+  Reported precision is within 0.0005 mol/kg and pressure accuracy within 1 psi.
+  The paper's author-hosted copy is linked for verification. Only numerical facts
+  and our own identifiers are included here. No redistribution of either paper
+  or blanket license for the source collections is implied.
+* The nine ELEGANCY points use the existing fixture and conversions above.
+
+Run `NeutralGasBrineQualificationAssessmentTest#pressureControls` with slow tests
+enabled. The detail and summary filenames under target begin with
+`neutral-gas-pressure-controls`. On screening rows, phase inventories, closure,
+and aqueous_guest_molality describe the driving Statoil e-CPA flash. Only
+model_value and its error describe the independent fugacity-based estimate.
+There is no second phase split implied by that estimate.

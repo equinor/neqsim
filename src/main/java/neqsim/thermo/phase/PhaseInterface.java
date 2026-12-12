@@ -25,8 +25,8 @@ import neqsim.thermo.system.SystemInterface;
  */
 public interface PhaseInterface extends ThermodynamicConstantsInterface, Cloneable {
   /**
-   * Calculates half the sum of species molalities times squared ionic charges on a water-only reporting basis.
-   * The model's own solvent convention for activity calculations is unchanged.
+   * Calculates half the sum of species molalities times squared ionic charges on a water-only reporting basis. The
+   * model's own solvent convention for activity calculations is unchanged.
    *
    * @return ionic strength in mol/kg water
    * @throws IllegalArgumentException if water is missing
