@@ -6,6 +6,7 @@ import neqsim.fluidmechanics.flownode.FlowPatternDetector;
 import neqsim.fluidmechanics.flownode.FlowPatternModel;
 import neqsim.fluidmechanics.flownode.HeatTransferCoefficientCalculator;
 import neqsim.fluidmechanics.flownode.WallHeatTransferModel;
+import neqsim.fluidmechanics.flowsolver.twophaseflowsolver.twophasepipeflowsolver.TwoPhaseFixedStaggeredGridSolver;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
 
 /**
@@ -210,7 +211,7 @@ public class TwoPhasePipeFlowSystem extends neqsim.fluidmechanics.flowsystem.two
   // ==================== MASS TRANSFER MODE ====================
 
   /** Mass transfer mode for non-equilibrium calculations. */
-  private neqsim.fluidmechanics.flowsolver.twophaseflowsolver.twophasepipeflowsolver.TwoPhaseFixedStaggeredGridSolver.MassTransferMode massTransferMode = neqsim.fluidmechanics.flowsolver.twophaseflowsolver.twophasepipeflowsolver.TwoPhaseFixedStaggeredGridSolver.MassTransferMode.BIDIRECTIONAL;
+  private TwoPhaseFixedStaggeredGridSolver.MassTransferMode massTransferMode = TwoPhaseFixedStaggeredGridSolver.MassTransferMode.BIDIRECTIONAL;
 
   // ==================== SOLVER TYPE ====================
 
@@ -218,7 +219,7 @@ public class TwoPhasePipeFlowSystem extends neqsim.fluidmechanics.flowsystem.two
    * Solver type controlling which equations are solved. Default includes momentum (pressure drop), phase fraction, and
    * energy equations.
    */
-  private neqsim.fluidmechanics.flowsolver.twophaseflowsolver.twophasepipeflowsolver.TwoPhaseFixedStaggeredGridSolver.SolverType solverTypeEnum = neqsim.fluidmechanics.flowsolver.twophaseflowsolver.twophasepipeflowsolver.TwoPhaseFixedStaggeredGridSolver.SolverType.DEFAULT;
+  private TwoPhaseFixedStaggeredGridSolver.SolverType solverTypeEnum = TwoPhaseFixedStaggeredGridSolver.SolverType.DEFAULT;
 
   /**
    * Constructor for TwoPhasePipeFlowSystem.
@@ -486,8 +487,8 @@ public class TwoPhasePipeFlowSystem extends neqsim.fluidmechanics.flowsystem.two
     double[] outletFlowRates = {0.0, 0.0};
     getTimeSeries().setOutletMolarFlowRate(outletFlowRates);
 
-    neqsim.fluidmechanics.flowsolver.twophaseflowsolver.twophasepipeflowsolver.TwoPhaseFixedStaggeredGridSolver solver = new neqsim.fluidmechanics.flowsolver.twophaseflowsolver.twophasepipeflowsolver.TwoPhaseFixedStaggeredGridSolver(
-        this, getSystemLength(), this.getTotalNumberOfNodes(), false);
+    TwoPhaseFixedStaggeredGridSolver solver = new TwoPhaseFixedStaggeredGridSolver(this, getSystemLength(),
+        this.getTotalNumberOfNodes(), false);
     solver.setMassTransferMode(massTransferMode);
     // Use the stored enum solver type (ignoring the legacy int type parameter)
     solver.setSolverType(solverTypeEnum);
@@ -607,8 +608,8 @@ public class TwoPhasePipeFlowSystem extends neqsim.fluidmechanics.flowsystem.two
     getTimeSeries().setOutletMolarFlowRate(outletFlowRates);
 
     // Create solver in dynamic mode
-    neqsim.fluidmechanics.flowsolver.twophaseflowsolver.twophasepipeflowsolver.TwoPhaseFixedStaggeredGridSolver solver = new neqsim.fluidmechanics.flowsolver.twophaseflowsolver.twophasepipeflowsolver.TwoPhaseFixedStaggeredGridSolver(
-        this, getSystemLength(), this.getTotalNumberOfNodes(), true);
+    TwoPhaseFixedStaggeredGridSolver solver = new TwoPhaseFixedStaggeredGridSolver(this, getSystemLength(),
+        this.getTotalNumberOfNodes(), true);
     solver.setMassTransferMode(massTransferMode);
     // Use the stored enum solver type (ignoring the legacy int type parameter)
     solver.setSolverType(solverTypeEnum);
@@ -719,11 +720,31 @@ public class TwoPhasePipeFlowSystem extends neqsim.fluidmechanics.flowsystem.two
   /**
    * Calculates the total mass transfer rate for a component along the pipe.
    *
+   * For the steady bubble-flow march, this is the net transfer applied by the solver, positive from gas to liquid.
+   *
    * @param componentIndex the component index
    * @return the total molar mass transfer rate in mol/s
    */
   public double getTotalMassTransferRate(int componentIndex) {
     return getTotalMolarMassTransferRate(componentIndex);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double getTotalMolarMassTransferRate(int component) {
+    return getTotalMolarMassTransferRate(component, getTotalNumberOfNodes() - 1);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double getTotalMolarMassTransferRate(int component, int lastNode) {
+    if (flowSolver instanceof TwoPhaseFixedStaggeredGridSolver
+        && ((TwoPhaseFixedStaggeredGridSolver) flowSolver).usesSteadyBubbleMarch()) {
+      // Film fluxes are evaluated before limiting. Report the transfer actually applied up to this node.
+      return flowNode[lastNode].getBulkSystem().getPhase(1).getComponent(component).getNumberOfMolesInPhase()
+          - flowNode[0].getBulkSystem().getPhase(1).getComponent(component).getNumberOfMolesInPhase();
+    }
+    return super.getTotalMolarMassTransferRate(component, lastNode);
   }
 
   /**
@@ -1288,8 +1309,7 @@ public class TwoPhasePipeFlowSystem extends neqsim.fluidmechanics.flowsystem.two
    *
    * @param mode the mass transfer mode to use
    */
-  public void setMassTransferMode(
-      neqsim.fluidmechanics.flowsolver.twophaseflowsolver.twophasepipeflowsolver.TwoPhaseFixedStaggeredGridSolver.MassTransferMode mode) {
+  public void setMassTransferMode(TwoPhaseFixedStaggeredGridSolver.MassTransferMode mode) {
     this.massTransferMode = mode;
   }
 
@@ -1298,7 +1318,7 @@ public class TwoPhasePipeFlowSystem extends neqsim.fluidmechanics.flowsystem.two
    *
    * @return the current mass transfer mode
    */
-  public neqsim.fluidmechanics.flowsolver.twophaseflowsolver.twophasepipeflowsolver.TwoPhaseFixedStaggeredGridSolver.MassTransferMode getMassTransferMode() {
+  public TwoPhaseFixedStaggeredGridSolver.MassTransferMode getMassTransferMode() {
     return this.massTransferMode;
   }
 
@@ -1316,8 +1336,7 @@ public class TwoPhasePipeFlowSystem extends neqsim.fluidmechanics.flowsystem.two
    *
    * @param type the solver type to use
    */
-  public void setSolverType(
-      neqsim.fluidmechanics.flowsolver.twophaseflowsolver.twophasepipeflowsolver.TwoPhaseFixedStaggeredGridSolver.SolverType type) {
+  public void setSolverType(TwoPhaseFixedStaggeredGridSolver.SolverType type) {
     this.solverTypeEnum = type;
   }
 
@@ -1326,7 +1345,7 @@ public class TwoPhasePipeFlowSystem extends neqsim.fluidmechanics.flowsystem.two
    *
    * @return the current solver type
    */
-  public neqsim.fluidmechanics.flowsolver.twophaseflowsolver.twophasepipeflowsolver.TwoPhaseFixedStaggeredGridSolver.SolverType getSolverType() {
+  public TwoPhaseFixedStaggeredGridSolver.SolverType getSolverType() {
     return this.solverTypeEnum;
   }
 
