@@ -54,7 +54,7 @@ public final class UnsplitTransientSolver implements Serializable {
   private static final int[] RESIDUAL_PROBE_ULPS = {-1, 1, -4, 4, -16, 16};
   private int cellStencilHalfWidth = 2;
   private double relativeTolerance = 1.0e-7;
-  private double finiteDifferenceStep = 1.0e-7;
+  private double finiteDifferenceStep = 1.0e-6;
   private double minimumPressure = 1.0;
   private double fractionToBoundary = 0.99;
   private TimeIntegrationMethod timeIntegrationMethod = TimeIntegrationMethod.IMPLICIT_MIDPOINT;
