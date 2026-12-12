@@ -1790,20 +1790,20 @@ public final class UnsplitTransientSolver implements Serializable {
         double[] negativePressure = pressure.clone();
         applyPhysicalColumnIncrement(positiveState, positivePressure, column, increment);
         applyPhysicalColumnIncrement(negativeState, negativePressure, column, -increment);
-        double positiveValue =
-            variable < CONSERVATIVE_VARIABLE_COUNT ? positiveState[cell][variable] : positivePressure[cell];
-        double negativeValue =
-            variable < CONSERVATIVE_VARIABLE_COUNT ? negativeState[cell][variable] : negativePressure[cell];
+        double positiveValue = variable < CONSERVATIVE_VARIABLE_COUNT ? positiveState[cell][variable]
+            : positivePressure[cell];
+        double negativeValue = variable < CONSERVATIVE_VARIABLE_COUNT ? negativeState[cell][variable]
+            : negativePressure[cell];
         double span = positiveValue - negativeValue;
-        ResidualEvaluation positive = evaluateResidual(previousState, previousPressure, positiveState,
-            positivePressure, cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
-        ResidualEvaluation negative = evaluateResidual(previousState, previousPressure, negativeState,
-            negativePressure, cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+        ResidualEvaluation positive = evaluateResidual(previousState, previousPressure, positiveState, positivePressure,
+            cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+        ResidualEvaluation negative = evaluateResidual(previousState, previousPressure, negativeState, negativePressure,
+            cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
         increments[index] = 0.5 * span;
         forwardChanges[index] = positive.residual[row] - frozenBase.residual[row];
         backwardChanges[index] = negative.residual[row] - frozenBase.residual[row];
-        centeredPredictedChanges[index] =
-            span == 0.0 ? Double.NaN : (positive.residual[row] - negative.residual[row]) / span * appliedChange;
+        centeredPredictedChanges[index] = span == 0.0 ? Double.NaN
+            : (positive.residual[row] - negative.residual[row]) / span * appliedChange;
       }
       return describeDerivativeScaleProbe(scaleFactors, increments, forwardChanges, backwardChanges,
           centeredPredictedChanges);
@@ -1836,8 +1836,7 @@ public final class UnsplitTransientSolver implements Serializable {
       }
       message.append("factor=").append(scaleFactors[index]).append(", increment=").append(increments[index])
           .append(", forwardChange=").append(forwardChanges[index]).append(", backwardChange=")
-          .append(backwardChanges[index]).append(", centeredPredictedChange=")
-          .append(centeredPredictedChanges[index]);
+          .append(backwardChanges[index]).append(", centeredPredictedChange=").append(centeredPredictedChanges[index]);
     }
     return message.append(']').toString();
   }

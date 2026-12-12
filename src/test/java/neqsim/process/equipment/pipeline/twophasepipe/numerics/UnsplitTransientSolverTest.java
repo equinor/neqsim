@@ -808,8 +808,8 @@ class UnsplitTransientSolverTest {
     assertTrue(columnProbe.contains("currentUlp=2.0E-16"));
 
     String scaleProbe = UnsplitTransientSolver.describeDerivativeScaleProbe(new double[] {1.0, 0.1},
-        new double[] {1.0e-4, 1.0e-5}, new double[] {-2.0e-3, -2.0e-4},
-        new double[] {2.2e-3, 2.2e-4}, new double[] {-2.1e-8, -2.1e-8});
+        new double[] {1.0e-4, 1.0e-5}, new double[] {-2.0e-3, -2.0e-4}, new double[] {2.2e-3, 2.2e-4},
+        new double[] {-2.1e-8, -2.1e-8});
     assertTrue(scaleProbe.contains("factor=1.0, increment=1.0E-4"));
     assertTrue(scaleProbe.contains("forwardChange=-0.002, backwardChange=0.0022"));
     assertTrue(scaleProbe.contains("centeredPredictedChange=-2.1E-8"));
