@@ -11,7 +11,6 @@ import neqsim.thermo.system.HybridEosGeFlashModel;
 import neqsim.thermo.system.ReactiveMegFlash;
 import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
-import neqsim.thermo.util.gerg.NeqSimGERG2008;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.exception.IsNaNException;
 import neqsim.util.exception.TooManyIterationsException;
@@ -759,9 +758,7 @@ public class TPflash extends Flash {
         || !(system.getPhase(0) instanceof PhaseGERG2008Eos)) {
       return;
     }
-    PhaseGERG2008Eos phase = (PhaseGERG2008Eos) system.getPhase(0);
-    if (phase.getType() == PhaseType.GAS
-        && new NeqSimGERG2008(phase, phase.getGergModelType()).isSubcriticalDenseGasRoot()) {
+    if (((PhaseGERG2008Eos) system.getPhase(0)).isSubcriticalDenseGasRoot()) {
       system.setPhaseType(0, PhaseType.LIQUID);
       system.init(1, 0);
     }
@@ -777,7 +774,7 @@ public class TPflash extends Flash {
         continue;
       }
       PhaseGERG2008Eos phase = (PhaseGERG2008Eos) system.getPhase(index);
-      PhaseType confirmed = new NeqSimGERG2008(phase, phase.getGergModelType()).getConfirmedFluidRootType();
+      PhaseType confirmed = phase.getConfirmedFluidRootType();
       if (confirmed != phase.getType()) {
         system.setPhaseType(index, confirmed);
         system.init(1, index);
