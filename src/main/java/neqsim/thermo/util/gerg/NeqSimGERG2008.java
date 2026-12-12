@@ -228,9 +228,9 @@ public class NeqSimGERG2008 {
    * reusing a density that is already solved for the phase.
    *
    * @param solvedMolarDensity molar density of the phase in mol/L from its last initialization with this model, or NaN
-   *        to solve it here
+   * to solve it here
    * @return true if the gas-labelled root is on the dense side of the pseudo-critical density and a liquid request
-   *         reproduces it
+   * reproduces it
    */
   public boolean isSubcriticalDenseGasRoot(double solvedMolarDensity) {
     if (phase.getType() != PhaseType.GAS) {

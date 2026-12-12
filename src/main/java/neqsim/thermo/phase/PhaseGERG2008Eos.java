@@ -175,7 +175,7 @@ public class PhaseGERG2008Eos extends PhaseEos {
    * trial.
    *
    * @return true if the phase is labelled gas, is below the pseudo-critical temperature, is denser than the
-   *         pseudo-critical density and a liquid request reproduces its density
+   * pseudo-critical density and a liquid request reproduces its density
    */
   public boolean isSubcriticalDenseGasRoot() {
     return new NeqSimGERG2008(this, gergModelType).isSubcriticalDenseGasRoot(solvedGergMolarDensity());
