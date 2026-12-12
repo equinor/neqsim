@@ -26,7 +26,7 @@ DEVTOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(DEVTOOLS))
 
 import layout_engine  # noqa: E402
-import layout_examples  # noqa: E402
+from examples import layout_examples  # noqa: E402
 import layout_inventory  # noqa: E402
 import layout_model  # noqa: E402
 import layout_routing  # noqa: E402
@@ -1300,18 +1300,19 @@ class LayoutStudyIntegrationTests(unittest.TestCase):
             (DEVTOOLS / "pyproject.toml").read_text(encoding="utf-8")
         )
         modules = set(project["tool"]["setuptools"]["py-modules"])
-        expected = {
+        packages = set(project["tool"]["setuptools"]["packages"])
+        expected_modules = {
             "layout_model",
             "layout_engine",
             "layout_process",
             "layout_inventory",
-            "layout_examples",
             "layout_study",
             "layout_drawings",
             "layout_report",
             "layout_cad",
         }
-        self.assertTrue(expected <= modules, expected - modules)
+        self.assertTrue(expected_modules <= modules, expected_modules - modules)
+        self.assertIn("examples", packages)
 
 
 class LayoutReportFreshnessTests(unittest.TestCase):

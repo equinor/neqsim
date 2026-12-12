@@ -83,7 +83,7 @@ Consequence for oil/gas facilities (this repository's convention, built on the r
 `PfdDiagram.phase_bands(weights=(gas, oil, water))` creates the three lanes (tinted background and lane label) and returns
 `{band: (y_top, y_bottom, y_centre)}`; give every equipment node `band="gas"|"oil"|"water"` and place it on the band centre line or on
 a row inside the band. The spec then carries `bands`, and `neqsim pfd-check` reports `BAND_NODE`, `BAND_EDGE`, `BAND_ORDER`. A worked,
-checked example (gas train, separator, oil export pump, produced water; PASS) is `devtools/pfd_band_example.py`; the full Oseberg Sor
+checked example (gas train, separator, oil export pump, produced water; PASS) is `devtools/examples/pfd_band_example.py`; the full Oseberg Sor
 version with utilisation fill was generated the same way. Tips that decided the layout:
 
 - Count the width first: a gas stage (cooler 6.6 + scrubber 6.6 + compressor 11.5 units + three links of >= 4.4 units for number bubbles)

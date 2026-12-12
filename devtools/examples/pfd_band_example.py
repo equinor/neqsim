@@ -1,14 +1,15 @@
 """Worked example of a phase-band PFD (gas top, oil middle, water bottom) built with :class:`pfd_diagram.PfdDiagram`.
 
 Equinor TR2329 SR-15794 / ISO 10628:1997 5.3.3: horizontal bands, gas flow in the top band, liquid flow below, process flow left to right.
-Run ``python pfd_band_example.py out_dir`` -> ``out_dir/band_example.png|svg|layout.json|review.json``; the report status is PASS.
+Run ``python -m examples.pfd_band_example out_dir`` -> ``out_dir/band_example.png|svg|layout.json|review.json``; the report status is PASS.
 """
 
 import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
+DEVTOOLS = os.path.dirname(HERE)
+sys.path.insert(0, DEVTOOLS)
 
 from pfd_diagram import PfdDiagram
 
@@ -101,7 +102,9 @@ def build():
 
 if __name__ == "__main__":
     out = (
-        sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "pfd_layout_examples")
+        sys.argv[1]
+        if len(sys.argv) > 1
+        else os.path.join(HERE, "pfd_layout_examples")
     )
     rep = build().render(os.path.join(out, "band_example.png"))
     print(rep.status, rep.to_dict()["counts"])

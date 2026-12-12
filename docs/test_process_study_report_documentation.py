@@ -58,7 +58,7 @@ def test_front_matter_and_every_code_block_is_marked():
         if lang in CHECKED_LANGS:
             assert marker and re.match(
                 r"(file: [\w./-]+(; run)?|run|parse)$", marker.strip()
-            ), "unmarked %s block: %s" % (lang, code[:60])
+            ), f"unmarked {lang} block: {code[:60]}"
 
 
 def test_worked_example_equals_the_shipped_fixtures():
@@ -76,7 +76,9 @@ def test_worked_example_equals_the_shipped_fixtures():
     assert set(found) == set(fixtures)
     for name, fixture in fixtures.items():
         assert _norm(found[name]) == _norm(
-            (DEVTOOLS / "psr_examples" / fixture).read_text(encoding="utf-8")
+            (DEVTOOLS / "examples" / "psr_examples" / fixture).read_text(
+                encoding="utf-8"
+            )
         ), name
 
 
@@ -145,7 +147,7 @@ def doc_run(tmp_path_factory):
         for marker, lang, code in blocks:
             marker = (marker or "").strip()
             if lang == "python" and marker.endswith("; run"):
-                exec(compile(code, marker, "exec"), {"__name__": "__main__"})
+                exec(compile(code, marker, "exec"), {"__name__": "__main__"})  # noqa: S102
                 results.append(("python", marker, 0))
             elif lang == "powershell" and marker == "run":
                 for line in code.strip().splitlines():

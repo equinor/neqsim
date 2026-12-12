@@ -52,7 +52,7 @@ evidence, plus an explicit choice of fit and holdout cases.
 
 ## Run the synthetic example
 
-The [JSON fixture](../../devtools/pvt_examples/reservoir_history_intake.json)
+The [JSON fixture](../../devtools/examples/pvt_examples/reservoir_history_intake.json)
 covers independent pressure roles, two named directions, a leap day and
 an exact zero injection interval. Run from the repository root using the
 installed devtools environment.
@@ -63,7 +63,7 @@ from pathlib import Path
 
 from reservoir_history_intake import audit_reservoir_history
 
-path = Path("devtools/pvt_examples/reservoir_history_intake.json")
+path = Path("devtools/examples/pvt_examples/reservoir_history_intake.json")
 report = audit_reservoir_history(json.loads(path.read_text(encoding="utf-8")))
 print([window["eligible_for_flow_handoff"] for window in report["windows"]])
 ```
@@ -115,7 +115,7 @@ An incompatible composition sum is reported without changing source values.
 These are marginal bounds with shared total and composition constraints.
 Selecting every upper bound simultaneously generally violates conservation.
 
-The [synthetic component fixture](../../devtools/pvt_examples/reservoir_component_intake.json)
+The [synthetic component fixture](../../devtools/examples/pvt_examples/reservoir_component_intake.json)
 contains a 10–11 mol production interval and 2 mol water injection.
 The methane input range 0.8–1.0 contracts to 0.8–0.9 because the ethane
 fraction is 0.1–0.2. Component mole ranges are therefore methane 8.0–9.9,
@@ -129,7 +129,7 @@ from pathlib import Path
 
 from reservoir_history_intake import audit_component_moles
 
-path = Path("devtools/pvt_examples/reservoir_component_intake.json")
+path = Path("devtools/examples/pvt_examples/reservoir_component_intake.json")
 report = audit_component_moles(json.loads(path.read_text(encoding="utf-8")))
 stream = report["windows"][0]["component_streams"]["well-A gas"]
 print(list(stream["component_moles"]))
@@ -147,7 +147,7 @@ the existing `CompositionalReservoirHistory.Step` boundary. The caller supplies
 every interval's stream total, complete mole fractions, average pressure and
 pressure sigma. Bind the scenario to the audit input SHA-256, give it a
 provenance reference, and declare the complete component order. The
-[synthetic selection](../../devtools/pvt_examples/reservoir_component_selection.json)
+[synthetic selection](../../devtools/examples/pvt_examples/reservoir_component_selection.json)
 is an executable input for the component fixture above.
 
 Selections must satisfy the original decimal bounds, including exact
@@ -174,7 +174,7 @@ from pathlib import Path
 
 from reservoir_history_intake import select_component_history
 
-folder = Path("devtools/pvt_examples")
+folder = Path("devtools/examples/pvt_examples")
 source = json.loads((folder / "reservoir_component_intake.json").read_text())
 scenario = json.loads((folder / "reservoir_component_selection.json").read_text())
 selected = select_component_history(source, scenario)
@@ -225,7 +225,7 @@ from reservoir_history_intake import build_component_history
 
 
 def history_from_source(accepted_model, java):
-    folder = Path("devtools/pvt_examples")
+    folder = Path("devtools/examples/pvt_examples")
     source = json.loads((folder / "reservoir_component_intake.json").read_text())
     scenario = json.loads((folder / "reservoir_component_selection.json").read_text())
     return build_component_history(

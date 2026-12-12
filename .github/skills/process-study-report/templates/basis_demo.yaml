@@ -34,7 +34,7 @@ inspected_sources:
   - {id: "S1", kind: "model", title: "psr_demo synthetic flowsheet (devtools)", version: "toolkit version in the repository", status: "used", used_for: "all results"}
 model:
   name: "psr_demo synthetic flowsheet"
-  version: "devtools/psr_demo.py"
+  version: "devtools/examples/psr_demo.py"
   simulator: "NeqSim (version recorded in the data file)"
   eos: "SRK"
   eos_rationale: "SRK is adequate for a lean hydrocarbon gas with a small water content in a demonstration."

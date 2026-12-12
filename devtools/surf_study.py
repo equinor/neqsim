@@ -30,7 +30,9 @@ from fa_units import FlowAssuranceError
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(HERE)
-DEMO_SPEC = os.path.join(HERE, "surf_examples", "four_well_tieback", "study.yaml")
+DEMO_SPEC = os.path.join(
+    HERE, "examples", "surf_examples", "four_well_tieback", "study.yaml"
+)
 TEMPLATES_DIR = os.path.join(HERE, "surf_templates")
 STAGES = ("all", "build-model", "run", "report")
 
@@ -56,7 +58,7 @@ def init_templates(out_dir, say):
         "Every value that must come from a source reads 'unavailable - TO BE CONFIRMED'; the command refuses to run on an unfilled template."
     )
     say(
-        "The complete synthetic example is devtools/surf_examples/four_well_tieback/study.yaml."
+        "The complete synthetic example is devtools/examples/surf_examples/four_well_tieback/study.yaml."
     )
     return 0
 

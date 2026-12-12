@@ -80,7 +80,7 @@ py-modules = [
     "discovery_registry", "discipline_report_manifest",
     "ensure_on_path", "paperlab_install", "new_skill", "neqsim_doctor", "onboard",
     "neqsim_try", "neqsim_contribute", "java_locator",
-    "process_study_report", "psr_extract", "psr_handoff", "psr_balances", "psr_basis", "psr_diagrams", "psr_report", "psr_validate", "psr_demo",
+    "process_study_report", "psr_extract", "psr_handoff", "psr_balances", "psr_basis", "psr_diagrams", "psr_report", "psr_validate",
     "process_report", "psr_draft", "psr_connectivity", "psr_wiring", "file_neqsim_issue",
     "unisim_hydraulics", "unisim_names", "unisim_reader", "unisim_writer", "unisim_session", "unisim_neqsim_bridge", "unisim_batch_check",
     "unisim_run_generated", "unisim_probe_ops", "unisim_probe_column", "pdf_ocr",
@@ -90,12 +90,20 @@ py-modules = [
     "surf_spec", "surf_model", "surf_run", "surf_design", "surf_quantities", "surf_dataset", "surf_draw", "surf_sheets_a", "surf_sheets_b", "surf_diagrams",
     "surf_report", "surf_validate", "surf_study",
     "layout_model", "layout_engine", "layout_optimizer", "layout_routing", "layout_process", "layout_inventory",
-    "layout_examples", "layout_study",
+    "layout_study",
     "layout_drawings", "layout_cad", "layout_report",
     "pfd_layout_check", "pfd_layout_svg", "pfd_diagram", "pid_quality_review", "dexpi_conformance_check",
-    "process_overview", "ppo_graph", "ppo_layout", "ppo_render", "ppo_validate", "ppo_examples",
+    "process_overview", "ppo_graph", "ppo_layout", "ppo_render", "ppo_validate",
 ]
 packages = [
+    "examples",
+    "examples.fa_examples",
+    "examples.fa_examples.offshore_tieback",
+    "examples.fa_examples.single_flowline",
+    "examples.layout_example_specs",
+    "examples.pvt_examples",
+    "examples.surf_examples",
+    "examples.surf_examples.four_well_tieback",
     "neqsim_runner",
     "neqsim_runner.bootstrap",
     "neqsim_continuous",
@@ -106,15 +114,8 @@ packages = [
     "task_template.step3_report",
     "psr_templates",
     "fa_templates",
-    "fa_examples",
-    "fa_examples.offshore_tieback",
-    "fa_examples.single_flowline",
-    "pvt_examples",
     "surf_templates",
-    "surf_examples",
-    "surf_examples.four_well_tieback",
     "layout_templates",
-    "layout_example_specs",
 ]
 
 [tool.setuptools.package-data]
@@ -122,13 +123,8 @@ task_template = ["*", "*/*", "*/*/*", "*/*/*/*"]
 psr_templates = ["*.yaml"]
 fa_templates = ["*.yaml", "*.md"]
 surf_templates = ["*.yaml", "*.md"]
-"surf_examples.four_well_tieback" = ["*.yaml"]
-"fa_examples.offshore_tieback" = ["*.yaml"]
-"fa_examples.single_flowline" = ["*.yaml"]
-pvt_examples = ["*.yaml", "*.json"]
-pvt_proxy = ["examples/*.yaml"]
 layout_templates = ["*.json"]
-layout_example_specs = ["*.yaml"]
+examples = ["**/*.yaml", "**/*.json", "**/*.py", "**/*.md"]
 
 [tool.setuptools.exclude-package-data]
 "*" = ["__pycache__/*", "*.pyc"]

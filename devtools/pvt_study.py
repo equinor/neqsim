@@ -1073,7 +1073,9 @@ def main(argv=None):
             )
             return 0
         source = (
-            HERE / "pvt_examples" / (args.demo + ".yaml") if args.demo else args.study
+            HERE / "examples" / "pvt_examples" / (args.demo + ".yaml")
+            if args.demo
+            else args.study
         )
         if not source or not args.out:
             raise PVTStudyError(

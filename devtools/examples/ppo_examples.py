@@ -728,7 +728,7 @@ def gas_plant_data(case="A", case_label="Design case (synthetic)"):
             "standard_conditions": {"t_c": 15.0, "p_bara": 1.01325},
             "neqsim_version": "synthetic",
             "eos": "none",
-            "data_file": "ppo_examples.gas_plant_data",
+            "data_file": "examples.ppo_examples.gas_plant_data",
         },
         "cases": [{"id": case, "label": case_label}],
         "areas": areas,
@@ -739,7 +739,7 @@ def gas_plant_data(case="A", case_label="Design case (synthetic)"):
 
 
 def main(argv=None):
-    """Write the synthetic data set to a JSON file: ``python ppo_examples.py out.json``."""
+    """Write the synthetic data set to a JSON file: ``python -m examples.ppo_examples out.json``."""
     import json
     import sys
 

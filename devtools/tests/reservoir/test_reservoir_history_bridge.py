@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 def inputs():
-    folder = ROOT / "devtools/pvt_examples"
+    folder = ROOT / "devtools/examples/pvt_examples"
     return (
         json.loads((folder / "reservoir_component_intake.json").read_text()),
         json.loads((folder / "reservoir_component_selection.json").read_text()),

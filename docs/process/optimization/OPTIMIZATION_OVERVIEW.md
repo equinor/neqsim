@@ -1063,7 +1063,7 @@ evidence dictionaries. The separate `report.prepare` hook refreshes report input
 not a proposal-ingestion path. The lower-level `proposal_from_lifecycle_json(...)` remains available for compatibility
 when callers already own separately qualified proposal metadata.
 
-The engineer-runnable source example is `devtools/field_to_facility_living_example.py`. It calls the exact ten-well
+The engineer-runnable source example is `devtools/examples/field_to_facility_living_example.py`. It calls the exact ten-well
 Java fixture from `target/test-classes`, assigns generated living-task cycle IDs to the current lifecycle periods, and
 then exercises the adapter, production guard, append-only ledger, reviewed promotion, selective limit revalidation,
 living report, and canonical HTML report. Run it after compiling tests and generating the Maven dependency classpath:
@@ -1072,7 +1072,7 @@ living report, and canonical HTML report. Run it after compiling tests and gener
 ./mvnw -B -ntp -DskipTests test-compile dependency:build-classpath \
   -Dmdep.outputFile=target/optimization-classpath.txt
 NEQSIM_TEST_CLASSPATH="target/classes:target/test-classes:$(cat target/optimization-classpath.txt)" \
-  python devtools/field_to_facility_living_example.py \
+  python devtools/examples/field_to_facility_living_example.py \
   --output-parent target/field-to-facility-example
 ```
 

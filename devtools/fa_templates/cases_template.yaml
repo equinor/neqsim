@@ -1,4 +1,4 @@
-# Cases file (TEMPLATE). Rates carry an explicit basis (mass | molar | std_volume | actual_volume). Reference: devtools/fa_examples/offshore_tieback/cases.yaml.
+# Cases file (TEMPLATE). Rates carry an explicit basis (mass | molar | std_volume | actual_volume). Reference: devtools/examples/fa_examples/offshore_tieback/cases.yaml.
 schema: flow_assurance_cases.v1
 topology_variants:
   - {id: DEFAULT, description: "all sources producing"}      # supported operations: isolate_sources, isolate_segments (others are rejected)

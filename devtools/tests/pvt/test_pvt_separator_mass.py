@@ -11,7 +11,12 @@ import pytest
 from pvt_data import PVTStudyError, identity
 from pvt_separator_mass import UNITS, audit_separator_mass
 
-EXAMPLE = Path(__file__).resolve().parents[2] / "pvt_examples" / "separator_mass_audit.json"
+EXAMPLE = (
+    Path(__file__).resolve().parents[2]
+    / "examples"
+    / "pvt_examples"
+    / "separator_mass_audit.json"
+)
 MASS = "mass_balance_kg_per_m3_stock_tank_oil"
 GOR = "gor_balance_sm3_per_m3_stock_tank_oil"
 
@@ -58,7 +63,7 @@ def test_documented_example_and_input_identity():
 
 
 def test_documented_code_runs(monkeypatch, capsys):
-    root = EXAMPLE.parents[2]
+    root = EXAMPLE.parents[3]
     guide = root / "docs/pvtsimulation/separator_mass_audit.md"
     (code,) = re.findall(
         r"```python\n(.*?)```", guide.read_text(encoding="utf-8"), re.DOTALL

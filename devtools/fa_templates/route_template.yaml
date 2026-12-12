@@ -1,5 +1,5 @@
 # Route file (TEMPLATE). Unknown geometry stays unknown: leave a coordinate out rather than inventing one.
-# Elevations are mandatory for hydraulic segments. Reference example: devtools/fa_examples/offshore_tieback/route.yaml (synthetic).
+# Elevations are mandatory for hydraulic segments. Reference example: devtools/examples/fa_examples/offshore_tieback/route.yaml (synthetic).
 schema: flow_assurance_route.v1
 route_status: schematic                  # surveyed | design | synthetic | schematic
 georeferenced: false                     # true only with a real CRS and surveyed coordinates

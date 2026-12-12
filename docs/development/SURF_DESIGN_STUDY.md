@@ -40,7 +40,7 @@ the generated plan), `report` (dataset, drawings, document, validation) and `all
 import sys
 sys.path.insert(0, "devtools")
 import surf_spec
-spec, findings, model = surf_spec.load_spec("devtools/surf_examples/four_well_tieback/study.yaml")
+spec, findings, model = surf_spec.load_spec("devtools/examples/surf_examples/four_well_tieback/study.yaml")
 assert not [f for f in findings if f["level"] == "error"]
 assert len(spec["concepts"]) >= 2
 ```

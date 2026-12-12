@@ -19,7 +19,7 @@ from pvt_data import PVTStudyError
 
 @pytest.fixture
 def study():
-    return pvt_study.load_study(HERE / "pvt_examples/oil.yaml")
+    return pvt_study.load_study(HERE / "examples/pvt_examples/oil.yaml")
 
 
 def test_units_absolute_pressure_and_temperature():
@@ -391,9 +391,11 @@ def test_default_characterization_requires_input_tables_before_model_build(
 
 @pytest.mark.parametrize("case", ["oil", "condensate"])
 def test_frozen_reference_data_are_inputs_separate_from_initial_candidate(case):
-    raw = pvt_study.load_study(HERE / "pvt_examples" / (case + ".yaml"))
+    raw = pvt_study.load_study(HERE / "examples/pvt_examples" / (case + ".yaml"))
     fixture = json.loads(
-        (HERE / "pvt_examples" / (case + "_reference.json")).read_text(encoding="utf-8")
+        (HERE / "examples/pvt_examples" / (case + "_reference.json")).read_text(
+            encoding="utf-8"
+        )
     )
     prepared = pvt_data.validate_study(raw)
     assert raw["observations"] == fixture["observations"]

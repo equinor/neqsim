@@ -22,7 +22,7 @@ mandatory layout gate `pfd_layout_check`:
 | `ppo_render` | styles (A3 and 16:9), fonts with real metrics, symbol library, ISO 5457-style frame, ISO 7200-style title block, SVG/PDF/PNG exporters |
 | `ppo_validate` | checks V01-V16, including every supporting slide, and the Markdown/JSON validation record |
 | `process_overview` | orchestrator, fit strategy, detail sheets, supporting slides, CLI |
-| `ppo_examples` | synthetic two-train gas plant used by the tests |
+| `examples.ppo_examples` | synthetic two-train gas plant used by the tests |
 
 ## Quick start
 
@@ -152,7 +152,7 @@ Status `FAIL` blocks delivery; `WARN` (typically the crossing count) needs the r
 
 ## Tests
 
-`devtools/tests/test_process_overview.py` runs the complete pipeline on the synthetic plant (`ppo_examples`) without a
+`devtools/tests/test_process_overview.py` runs the complete pipeline on the synthetic plant (`examples.ppo_examples`) without a
 JVM: reductions and mapping, train grouping, layout determinism and orthogonality, symbol library, exports
 (page size, embedded fonts, editable SVG), validation record and CLI.
 `devtools/tests/process_report/test_process_report_regressions.py` adds signed small/trace/unavailable flow cases, table

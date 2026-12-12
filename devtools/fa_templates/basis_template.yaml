@@ -1,6 +1,6 @@
 # Flow-assurance study basis (TEMPLATE). Fill every field from a controlled source; leave nothing guessed.
 # A value nobody can source stays 'unavailable - TO BE CONFIRMED' and gets a data_gaps entry that states its effect on conclusions.
-# Reference example: devtools/fa_examples/offshore_tieback/basis.yaml (synthetic).
+# Reference example: devtools/examples/fa_examples/offshore_tieback/basis.yaml (synthetic).
 schema: flow_assurance_basis.v1
 basis_status: draft                      # change to 'confirmed' only when a person has confirmed the basis
 document:

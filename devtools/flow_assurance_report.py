@@ -28,7 +28,7 @@ from fa_units import FlowAssuranceError
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(HERE)
 DEFAULT_OUT = "flow_assurance_report"
-DEMO_DIR = os.path.join(HERE, "fa_examples", "offshore_tieback")
+DEMO_DIR = os.path.join(HERE, "examples", "fa_examples", "offshore_tieback")
 TEMPLATES_DIR = os.path.join(HERE, "fa_templates")
 MESH_TOL = {"p_bar": 0.5, "t_k": 0.5, "margin_k": 0.5}
 

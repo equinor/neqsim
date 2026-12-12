@@ -16,7 +16,7 @@ sys.path.insert(0, HERE)
 
 import pfd_layout_check as chk
 
-EXAMPLES = os.path.join(HERE, "pfd_layout_examples")
+EXAMPLES = os.path.join(HERE, "examples", "pfd_layout_examples")
 
 
 def node(nid, x, y, w=14, h=8, kind="vessel", text=None, **kw):
@@ -722,7 +722,7 @@ def test_pfd_diagram_phase_bands_export_and_check(tmp_path):
 
 def test_band_example_passes(tmp_path):
     """The shipped phase-band example (gas top, oil middle, water bottom) passes the layout gate."""
-    import pfd_band_example
+    from examples import pfd_band_example
 
     rep = pfd_band_example.build().render(str(tmp_path / "band_example.png"))
     assert rep.status == "PASS", rep.to_markdown()
