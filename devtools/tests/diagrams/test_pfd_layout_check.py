@@ -366,6 +366,36 @@ def test_whitespace_pocket():
     assert "WHITESPACE_POCKET" in codes(rep, "WARN"), rep.to_markdown()
 
 
+def test_parallel_disconnected_material_lanes_are_not_a_whitespace_pocket():
+    s = good_spec()
+    s["nodes"] = [
+        node("production-source", 8, 18, 14, 8, "boundary", text="Production"),
+        node("production-sink", 78, 18, 14, 8, "boundary", text="Host"),
+        node("injection-source", 8, 46, 14, 8, "boundary", text="Injection"),
+        node("injection-sink", 78, 46, 14, 8, "boundary", text="Injector"),
+    ]
+    s["edges"] = [
+        edge(
+            "production",
+            [(22, 22), (78, 22)],
+            "production-source",
+            "production-sink",
+            stream="P-1",
+        ),
+        edge(
+            "injection",
+            [(22, 50), (78, 50)],
+            "injection-source",
+            "injection-sink",
+            stream="I-1",
+        ),
+    ]
+    s["labels"] = []
+    rep = chk.check_spec(s)
+    assert rep.metrics["parallel_disconnected_lanes"] is True
+    assert "WHITESPACE_POCKET" not in codes(rep, "WARN"), rep.to_markdown()
+
+
 def test_negative_teg_example_fails_and_fixed_passes():
     bad = chk.review(os.path.join(EXAMPLES, "teg_defective.json"))
     assert bad.status == "FAIL"

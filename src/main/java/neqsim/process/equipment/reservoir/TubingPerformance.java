@@ -12,6 +12,10 @@ import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.util.unit.LengthUnit;
+import neqsim.util.unit.PressureUnit;
+import neqsim.util.unit.TemperatureUnit;
+import neqsim.util.unit.TimeUnit;
 
 /**
  * TubingPerformance class - Vertical Lift Performance (VLP) model for wellbore tubing.
@@ -231,11 +235,7 @@ public class TubingPerformance extends TwoPortEquipment {
    * @param unit length unit ("m", "ft")
    */
   public void setTubingLength(double length, String unit) {
-    if (unit.equalsIgnoreCase("ft")) {
-      this.tubingLength = length * 0.3048;
-    } else {
-      this.tubingLength = length;
-    }
+    this.tubingLength = LengthUnit.convert(length, unit, "m");
   }
 
   /**
@@ -245,16 +245,7 @@ public class TubingPerformance extends TwoPortEquipment {
    * @param unit diameter unit ("m", "in", "mm")
    */
   public void setTubingDiameter(double diameter, String unit) {
-    switch (unit.toLowerCase()) {
-    case "in":
-      this.tubingDiameter = diameter * 0.0254;
-      break;
-    case "mm":
-      this.tubingDiameter = diameter / 1000.0;
-      break;
-    default:
-      this.tubingDiameter = diameter;
-    }
+    this.tubingDiameter = LengthUnit.convert(diameter, unit, "m");
   }
 
   /**
@@ -264,16 +255,7 @@ public class TubingPerformance extends TwoPortEquipment {
    * @param unit roughness unit ("m", "mm", "in")
    */
   public void setWallRoughness(double roughness, String unit) {
-    switch (unit.toLowerCase()) {
-    case "mm":
-      this.wallRoughness = roughness / 1000.0;
-      break;
-    case "in":
-      this.wallRoughness = roughness * 0.0254;
-      break;
-    default:
-      this.wallRoughness = roughness;
-    }
+    this.wallRoughness = LengthUnit.convert(roughness, unit, "m");
   }
 
   /**
@@ -319,7 +301,7 @@ public class TubingPerformance extends TwoPortEquipment {
    * @param unit temperature unit ("K", "C", "F")
    */
   public void setBottomHoleTemperature(double temperature, String unit) {
-    this.bottomHoleTemperature = convertTemperatureToKelvin(temperature, unit);
+    this.bottomHoleTemperature = TemperatureUnit.convert(temperature, unit, "K");
   }
 
   /**
@@ -329,7 +311,7 @@ public class TubingPerformance extends TwoPortEquipment {
    * @param unit temperature unit ("K", "C", "F")
    */
   public void setWellheadTemperature(double temperature, String unit) {
-    this.wellheadTemperature = convertTemperatureToKelvin(temperature, unit);
+    this.wellheadTemperature = TemperatureUnit.convert(temperature, unit, "K");
   }
 
   /**
@@ -367,27 +349,7 @@ public class TubingPerformance extends TwoPortEquipment {
    * @param unit time unit ("s", "hr", "day")
    */
   public void setProductionTime(double time, String unit) {
-    switch (unit.toLowerCase()) {
-    case "hr":
-      this.productionTime = time * 3600.0;
-      break;
-    case "day":
-      this.productionTime = time * 24.0 * 3600.0;
-      break;
-    default:
-      this.productionTime = time;
-    }
-  }
-
-  private double convertTemperatureToKelvin(double temp, String unit) {
-    switch (unit.toUpperCase()) {
-    case "C":
-      return temp + 273.15;
-    case "F":
-      return (temp - 32.0) / 1.8 + 273.15;
-    default:
-      return temp;
-    }
+    this.productionTime = TimeUnit.convert(time, unit, "s");
   }
 
   /**
@@ -945,8 +907,8 @@ public class TubingPerformance extends TwoPortEquipment {
       }
 
       vlpFlowRates[i] = flowRates[i];
-      vlpBottomHolePressures[i] = convertPressure(bhpGuess, "bara", pressureUnit);
-      vlpWellheadPressures[i] = convertPressure(targetWHP, "bara", pressureUnit);
+      vlpBottomHolePressures[i] = PressureUnit.convert(bhpGuess, "bara", pressureUnit);
+      vlpWellheadPressures[i] = PressureUnit.convert(targetWHP, "bara", pressureUnit);
     }
 
     return new double[][] {vlpFlowRates, vlpBottomHolePressures, vlpWellheadPressures};
@@ -988,7 +950,7 @@ public class TubingPerformance extends TwoPortEquipment {
    * @return double[2]: [0]=operating flow rate (Sm3/day), [1]=BHP (bara)
    */
   public double[] findOperatingPoint(WellFlow iprModel, double wellheadPressure, String pressureUnit) {
-    double targetWHP = convertPressure(wellheadPressure, pressureUnit, "bara");
+    double targetWHP = PressureUnit.convert(wellheadPressure, pressureUnit, "bara");
     double reservoirPressure = iprModel.getInletStream().getPressure("bara");
 
     // Generate VLP curve
@@ -1087,41 +1049,6 @@ public class TubingPerformance extends TwoPortEquipment {
     }
   }
 
-  private double convertPressure(double value, String fromUnit, String toUnit) {
-    // Convert to bara first
-    double bara = value;
-    switch (fromUnit.toLowerCase()) {
-    case "psia":
-      bara = value / 14.5038;
-      break;
-    case "barg":
-      bara = value + 1.01325;
-      break;
-    case "kpa":
-      bara = value / 100.0;
-      break;
-    case "mpa":
-      bara = value * 10.0;
-      break;
-    default:
-      break;
-    }
-
-    // Convert to target unit
-    switch (toUnit.toLowerCase()) {
-    case "psia":
-      return bara * 14.5038;
-    case "barg":
-      return bara - 1.01325;
-    case "kpa":
-      return bara * 100.0;
-    case "mpa":
-      return bara / 10.0;
-    default:
-      return bara;
-    }
-  }
-
   // Getters for results
 
   /**
@@ -1131,7 +1058,7 @@ public class TubingPerformance extends TwoPortEquipment {
    * @return bottom-hole pressure
    */
   public double getBottomHolePressure(String unit) {
-    return convertPressure(bottomHolePressure, "bara", unit);
+    return PressureUnit.convert(bottomHolePressure, "bara", unit);
   }
 
   /**
@@ -1141,7 +1068,7 @@ public class TubingPerformance extends TwoPortEquipment {
    * @return wellhead pressure
    */
   public double getWellheadPressure(String unit) {
-    return convertPressure(wellheadPressure, "bara", unit);
+    return PressureUnit.convert(wellheadPressure, "bara", unit);
   }
 
   /**
@@ -1151,7 +1078,7 @@ public class TubingPerformance extends TwoPortEquipment {
    * @return total pressure drop
    */
   public double getTotalPressureDrop(String unit) {
-    return convertPressure(totalPressureDrop, "bara", unit);
+    return PressureUnit.convertDifference(totalPressureDrop, "bar", unit);
   }
 
   /**

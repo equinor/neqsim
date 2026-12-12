@@ -1127,23 +1127,51 @@ Remaining stability, process and strict-gradient compatibility is tracked in
 
 ### Cubic fallback precision and cost
 
-The cubic fallback obtains the largest root with Cardano's formula and recovers
-the other roots by stable quadratic deflation. For largest root $r$, the remaining
-quadratic has constant coefficient $v=-c_0/r$ and linear coefficient
-$u=(v-c_1)/r$. Computing $u$ this way avoids subtracting two numbers near unity
-at dilute pressures. A stable quadratic formula then retains the small liquid
-roots. Roots inside the excluded volume are rejected. The trigonometric branch
-needs only the largest root, saving two redundant cosine evaluations.
+The cubic fallback computes a first root using Cardano's real cube-root formula
+or, in the three-distinct-real-root case, Viète's trigonometric formula for the
+largest root ([Nickalls, 1993, sections 2.1, 2.2 and 2.4](https://www.nickalls.org/dick/papers/maths/cubic1993.pdf)).
+A clearly positive Cardano radicand indicates one real root. If the constant
+term is zero, the solver can return zero exactly. Otherwise it plugs the Cardano
+estimate $z$ into the original cubic $F(z)$ using nested multiplication
+(Horner's rule). It compares the size of the residual $|F(z)|$ with the sizes of
+the individual terms before they cancel:
+
+$$S(z) = |z|^3 + |c_2| |z|^2 + |c_1| |z| + |c_0|.$$
+
+This sum sets the scale for roundoff in [Higham's analysis of Horner's rule, section 5.1, equation (5.3)](https://epubs.siam.org/doi/10.1137/1.9780898718027).
+The ratio $|F(z)|/S(z)$ measures the smallest relative change allowed in the
+coefficients that would make $z$ an exact root
+([Tisseur and Van Barel, equation (2.4)](https://arxiv.org/html/2001.05281v1#S2.E4)).
+NeqSim returns the Cardano estimate directly when the finite scale gives
+$|F(z)| \le 8\,\mathrm{ulp}(1.0)\, S(z)$. This avoids refinement when the
+estimate already satisfies the equation to within the roundoff allowance.
+Otherwise the solver uses $-c_0/c_1$ if the higher-order terms are negligible
+([Kahan, sections 8 and 9](https://people.eecs.berkeley.edu/~wkahan/Math128/Cubic.pdf#page=16)),
+or accepts [Newton steps](https://people.eecs.berkeley.edu/~wkahan/Math128/Cubic.pdf#page=4)
+that reduce the residual. The other two entries in the root array are `NaN`.
+
+When the radicand is negative or close to zero within rounding error, the solver
+checks for additional real roots using backward deflation and a
+cancellation-avoiding quadratic formula ([Kahan, 1986, sections 3 and 4](https://people.eecs.berkeley.edu/~wkahan/Math128/Cubic.pdf#page=6)).
+For a finite, nonzero first root $r$, the quadratic has constant coefficient
+$v=-c_0/r$ and linear coefficient $u=(v-c_1)/r$. Computing $u$ this way avoids
+subtracting two numbers near unity at dilute pressures. The quadratic solve
+recovers the smaller-magnitude root from the product $v$. Roots inside the
+excluded volume are rejected. Evaluating only the largest root in the
+trigonometric branch saves two cosine evaluations.
 
 `CubicAnalyticalRootPressureTest` checks SRK/PR water, CO2, methane and hexadecane
 from $10^{-10}$ to 200 bara at three molar inventory scales. It checks pressure,
 excluded volume, mechanical stability and root order through both direct fallback
-and public forced-root initialization. Low-pressure liquid branches may be
-metastable; this is EOS root qualification, not saturation or measurement accuracy.
-The previous fallback failed pressure closure in 25 of 128 direct checks; the
-repaired roots agree with independent 80-digit Decimal calculations to about
-$3.5\times10^{-15}$ relative volume error for the saved scalar inputs. Full
-baseline/input/reference data and the standalone reproduction script are under
+and public forced-root initialization. It also checks a sole real root near zero
+and an exact double root whose computed Cardano radicand rounds slightly positive.
+Low-pressure liquid branches may be metastable; this is EOS root qualification,
+not saturation or measurement accuracy.
+In the earlier dilute-pressure qualification, the original fallback failed
+pressure closure in 25 of 128 direct checks. Backward deflation brought those
+roots into agreement with independent 80-digit Decimal calculations to about
+$3.5\times10^{-15}$ relative volume error for the saved scalar inputs. The
+baseline, inputs, reference data and standalone reproduction script are under
 `src/test/resources/neqsim/thermo/phase/cubic-root-deflation/`.
 
 The change uses local primitive arithmetic and the existing three-root array;

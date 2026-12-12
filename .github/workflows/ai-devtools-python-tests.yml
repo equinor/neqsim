@@ -219,6 +219,7 @@ jobs:
         run: >-
           uv run --project devtools --locked --group test python -m pytest -q
           devtools/tests/diagrams/test_dexpi_conformance_check.py
+          devtools/tests/diagrams/test_field_network_dexpi_acceptance.py
           devtools/tests/diagrams/test_validate_dexpi_interoperability.py
           devtools/tests/diagrams/test_render_engineering_pid.py
 

@@ -1723,11 +1723,14 @@ def _whitespace(rep, s, real_nodes, edges, labels, W, H, area, o):
             stack.append((start, h))
     frac = best / float(nx * ny)
     rep.metrics["largest_empty_pocket_frac"] = round(frac, 3)
+    parallel_lanes = _parallel_disconnected_lanes(real_nodes, edges)
+    rep.metrics["parallel_disconnected_lanes"] = parallel_lanes
     if (
         frac >= o["empty_pocket_frac"]
         and best_rect
         and best_rect[2] >= 0.25 * nx
         and best_rect[3] >= 0.25 * ny
+        and not parallel_lanes
     ):
         st, j0, w_, h_ = best_rect
         rep.add(
@@ -1744,6 +1747,51 @@ def _whitespace(rep, s, real_nodes, edges, labels, W, H, area, o):
             "Spread boxes over the area (use a layered grid) so the empty region is filled or the extent shrinks",
             [],
         )
+
+
+def _parallel_disconnected_lanes(real_nodes, edges):
+    """Return whether disconnected material trains intentionally span the same sheet.
+
+    A whitespace band between two independent production/injection trains is useful lane
+    separation, not an accidental pocket.  This exemption is deliberately narrow: every
+    component must contain at least two connected blocks and span most of the overall
+    horizontal process extent.
+    """
+    nodes = {node["id"]: node for node in real_nodes}
+    adjacency = {node_id: set() for node_id in nodes}
+    for edge_ in edges:
+        source = edge_.get("from")
+        target = edge_.get("to")
+        if source in adjacency and target in adjacency and source != target:
+            adjacency[source].add(target)
+            adjacency[target].add(source)
+    remaining = set(nodes)
+    components = []
+    while remaining:
+        component = set()
+        pending = [min(remaining)]
+        while pending:
+            node_id = pending.pop()
+            if node_id in component:
+                continue
+            component.add(node_id)
+            remaining.discard(node_id)
+            pending.extend(sorted(adjacency[node_id] - component, reverse=True))
+        components.append(component)
+    if len(components) < 2 or any(len(component) < 2 for component in components):
+        return False
+    overall_left = min(node["bbox"][0] for node in real_nodes)
+    overall_right = max(node["bbox"][0] + node["bbox"][2] for node in real_nodes)
+    overall_span = max(overall_right - overall_left, 1e-6)
+    for component in components:
+        left = min(nodes[node_id]["bbox"][0] for node_id in component)
+        right = max(
+            nodes[node_id]["bbox"][0] + nodes[node_id]["bbox"][2]
+            for node_id in component
+        )
+        if right - left < 0.65 * overall_span:
+            return False
+    return True
 
 
 # --------------------------------------------------------------------------------------------- SVG loader

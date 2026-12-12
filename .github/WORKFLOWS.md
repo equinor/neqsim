@@ -111,6 +111,7 @@ not categorized as AI merely because an agent can use their results.
 | Workflow | Actions Display Name | Events | Responsibility and Side Effects |
 |---|---|---|---|
 | [docs-convert-notebooks-to-markdown.yml](workflows/docs-convert-notebooks-to-markdown.yml) | [Docs] Convert Notebooks to Markdown | Push, manual | Converts documentation notebooks and commits generated Markdown. |
+| [ai-field-network-dexpi-qualification.yml](workflows/ai-field-network-dexpi-qualification.yml) | [AI] Field Network DEXPI Qualification | PR, push, manual | Builds the canonical mixed production/injection field from exact source, delivers its assessed BFD, runs NeqSim and pyDEXPI 2.1 validation on the exact DEXPI 2.0.1 Process XML, and retains strict native-layout evidence. |
 | [docs-documentation-search-coverage.yml](workflows/docs-documentation-search-coverage.yml) | [Docs] Documentation Search Coverage | PR, manual | Builds and verifies the documentation search index. |
 
 ## Maintenance

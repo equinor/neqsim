@@ -124,6 +124,15 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
         0.005, boundary, cells, cfl);
   }
 
+  private static RealGasPipeDecompression capacitiveInsulatedWallPipe(int cells, double cfl) {
+    RealGasPipeDecompression.WallThermalBoundary boundary = RealGasPipeDecompression.WallThermalBoundary
+        .cylindricalTwoNodeWall(0.005, 0.001, 7850.0, 500.0, 45.0, 80.0, 10.0, 330.0, 300.0)
+        .withDiffuseGrayRadiation(0.8, 0.35, 315.0)
+        .withCapacitiveCylindricalInsulation(0.003, 0.04, 120.0, 1000.0, 330.0);
+    return new RealGasPipeDecompression("real-capacitive-insulated-wall-linepack", gas(20.0), 4.0, 0.005, 1.0, 101325.0,
+        0.01, 0.005, boundary, cells, cfl);
+  }
+
   @Test
   void eosStateEvolutionConservesMassEnergyAndComposition() {
     RealGasPipeDecompression pipe = pipe(12);
@@ -1114,6 +1123,123 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
       assertTrue(provenance.get("pipeInsulationSurfaceTemperatureMinK").getAsDouble() < provenance
           .get("pipeMeanOuterWallTemperatureK").getAsDouble());
       write("source-term-contract-fixtures", "real-gas-insulated-wall-pipe-" + useModel + ".json", frame.toJson());
+    }
+  }
+
+  @Test
+  void capacitiveCylindricalInsulationClosesGeometryEnergyAndCflRefinement() throws Exception {
+    double wallOuterRadiusM = 0.0035;
+    double insulationOuterRadiusM = 0.0065;
+    double insulationNodeRadiusM = Math
+        .sqrt(0.5 * (wallOuterRadiusM * wallOuterRadiusM + insulationOuterRadiusM * insulationOuterRadiusM));
+    double conductivityWPerMK = 0.04;
+    double densityKgPerM3 = 120.0;
+    double specificHeatJPerKgK = 1000.0;
+    double expectedArealHeatCapacityJPerM2K = densityKgPerM3 * specificHeatJPerKgK
+        * (insulationOuterRadiusM * insulationOuterRadiusM - wallOuterRadiusM * wallOuterRadiusM)
+        / (2.0 * wallOuterRadiusM);
+    double expectedInnerConductanceWPerM2K = conductivityWPerMK
+        / (wallOuterRadiusM * Math.log(insulationNodeRadiusM / wallOuterRadiusM));
+    double expectedOuterConductanceWPerM2K = conductivityWPerMK
+        / (wallOuterRadiusM * Math.log(insulationOuterRadiusM / insulationNodeRadiusM));
+    double expectedTotalConductanceWPerM2K = conductivityWPerMK
+        / (wallOuterRadiusM * Math.log(insulationOuterRadiusM / wallOuterRadiusM));
+
+    RealGasPipeDecompression algebra = capacitiveInsulatedWallPipe(8, 0.30);
+    assertTrue(algebra.hasCylindricalInsulation());
+    assertTrue(algebra.hasCapacitiveCylindricalInsulation());
+    assertEquals(densityKgPerM3, algebra.getCylindricalInsulationDensityKgPerM3(), 0.0);
+    assertEquals(specificHeatJPerKgK, algebra.getCylindricalInsulationSpecificHeatJPerKgK(), 0.0);
+    assertEquals(expectedArealHeatCapacityJPerM2K, algebra.getCylindricalInsulationArealHeatCapacityJPerM2K(), 1.0e-12);
+    assertEquals(expectedInnerConductanceWPerM2K, algebra.getCylindricalInsulationInnerConductanceWPerM2K(), 1.0e-12);
+    assertEquals(expectedOuterConductanceWPerM2K, algebra.getCylindricalInsulationOuterConductanceWPerM2K(), 1.0e-12);
+    assertEquals(1.0 / expectedTotalConductanceWPerM2K, 1.0 / algebra.getCylindricalInsulationInnerConductanceWPerM2K()
+        + 1.0 / algebra.getCylindricalInsulationOuterConductanceWPerM2K(), 1.0e-15);
+    double insulationNodeTemperatureK = algebra.getCylindricalInsulationTemperatureProfileK()[0];
+    double surfaceTemperatureK = algebra.getCylindricalInsulationSurfaceTemperatureProfileK()[0];
+    double areaRatio = insulationOuterRadiusM / wallOuterRadiusM;
+    double sigma = 5.670374419e-8;
+    double conductionIntoNodeWPerM2 = expectedOuterConductanceWPerM2K
+        * (surfaceTemperatureK - insulationNodeTemperatureK);
+    double environmentIntoSurfaceWPerM2 = areaRatio * (10.0 * (300.0 - surfaceTemperatureK)
+        + 0.8 * 0.35 * sigma * (Math.pow(315.0, 4) - Math.pow(surfaceTemperatureK, 4)));
+    assertEquals(environmentIntoSurfaceWPerM2, conductionIntoNodeWPerM2, 1.0e-10);
+    assertTrue(surfaceTemperatureK > 300.0 && surfaceTemperatureK < insulationNodeTemperatureK);
+    double expectedStoredEnergyJ = expectedArealHeatCapacityJPerM2K * Math.PI * 0.007 * 4.0 * 330.0;
+    assertEquals(expectedStoredEnergyJ, algebra.getCylindricalInsulationStoredEnergyJ(),
+        expectedStoredEnergyJ * 1.0e-12);
+
+    assertThrows(IllegalArgumentException.class,
+        () -> RealGasPipeDecompression.WallThermalBoundary
+            .cylindricalTwoNodeWall(0.005, 0.001, 7850.0, 500.0, 45.0, 80.0, 10.0, 330.0, 300.0)
+            .withCapacitiveCylindricalInsulation(0.003, 0.04, 0.0, 1000.0, 330.0));
+    assertThrows(IllegalArgumentException.class,
+        () -> RealGasPipeDecompression.WallThermalBoundary
+            .cylindricalTwoNodeWall(0.005, 0.001, 7850.0, 500.0, 45.0, 80.0, 10.0, 330.0, 300.0)
+            .withCapacitiveCylindricalInsulation(0.003, 0.04, 120.0, 0.0, 330.0));
+    assertThrows(IllegalStateException.class,
+        () -> RealGasPipeDecompression.WallThermalBoundary
+            .cylindricalTwoNodeWallWithPredictiveGasAndNaturalConvection(0.005, 0.001, 7850.0, 500.0, 45.0, 1.177,
+                1.846e-5, 0.0263, 1007.0, 1.0 / 300.0, 300.0, 330.0, 300.0)
+            .withCapacitiveCylindricalInsulation(0.003, 0.04, 120.0, 1000.0, 330.0));
+
+    double[] cfls = new double[] {0.45, 0.30, 0.20};
+    double[] environmentHeat = new double[cfls.length];
+    double[] meanInsulationTemperature = new double[cfls.length];
+    StringBuilder receipt = new StringBuilder(
+        "cfl,environment_heat_J,mean_insulation_temperature_K,energy_residual_J\n");
+    for (int i = 0; i < cfls.length; i++) {
+      RealGasPipeDecompression pipe = capacitiveInsulatedWallPipe(12, cfls[i]);
+      double initialInsulationEnergyJ = pipe.getCylindricalInsulationStoredEnergyJ();
+      pipe.runTransient(0.02, UUID.randomUUID());
+      environmentHeat[i] = pipe.getCumulativeHeatTransferJ();
+      meanInsulationTemperature[i] = mean(pipe.getCylindricalInsulationTemperatureProfileK());
+      assertTrue(meanInsulationTemperature[i] < 330.0);
+      assertTrue(pipe.getCylindricalInsulationStoredEnergyJ() < initialInsulationEnergyJ);
+      double residual = pipe.getRemainingEnergyJ() + pipe.getReleasedEnergyJ() - pipe.getInitialEnergyJ()
+          - pipe.getCumulativeHeatTransferJ();
+      assertEquals(0.0, residual, Math.abs(pipe.getInitialEnergyJ()) * 3.0e-10);
+      receipt.append(cfls[i]).append(',').append(environmentHeat[i]).append(',').append(meanInsulationTemperature[i])
+          .append(',').append(residual).append('\n');
+    }
+    assertTrue(Math.abs(environmentHeat[2] - environmentHeat[1]) <= Math.abs(environmentHeat[1] - environmentHeat[0]),
+        receipt.toString());
+    assertTrue(Math.abs(meanInsulationTemperature[2] - meanInsulationTemperature[1]) <= Math
+        .abs(meanInsulationTemperature[1] - meanInsulationTemperature[0]), receipt.toString());
+    write("source-term-benchmarks", "real-gas-pipe-capacitive-insulation-cfl-refinement.csv", receipt.toString());
+  }
+
+  @Test
+  void capacitiveCylindricalInsulationFramesAreSchemaValidForBothProcessContainers() throws Exception {
+    for (boolean useModel : new boolean[] {false, true}) {
+      RealGasPipeDecompression pipe = capacitiveInsulatedWallPipe(8, 0.30);
+      ProcessSystem process = new ProcessSystem();
+      process.add(pipe);
+      SourceTermSession session;
+      if (useModel) {
+        ProcessModel model = new ProcessModel();
+        model.add("pipeline", process);
+        session = new SourceTermSession("real-capacitive-insulated-wall-linepack", model);
+        session.addInventorySource("rupture", "pipeline", "real-capacitive-insulated-wall-linepack");
+      } else {
+        session = new SourceTermSession("real-capacitive-insulated-wall-linepack", process);
+        session.addInventorySource("rupture", "real-capacitive-insulated-wall-linepack");
+      }
+      session.runSteadyState();
+      SourceTermFrame frame = session.step(0.01).get(0);
+      SourceTermFrame.verifyEnvelope(frame.toJson());
+      JsonObject provenance = JsonParser.parseString(frame.toJson()).getAsJsonObject().getAsJsonObject("provenance");
+      assertEquals(
+          "CYLINDRICAL_TWO_NODE_MATERIAL_WALL_FIXED_ENVIRONMENT_PLUS_DIFFUSE_GRAY_RADIATION_THROUGH_ONE_NODE_CAPACITIVE_CYLINDRICAL_INSULATION",
+          provenance.get("pipeHeatTransferBoundary").getAsString());
+      assertEquals("ONE_NODE_FINITE_CAPACITANCE_CONSTANT_PROPERTY_CYLINDRICAL_INSULATION",
+          provenance.get("pipeInsulationModel").getAsString());
+      assertEquals(120.0, provenance.get("pipeInsulationDensityKgPerM3").getAsDouble(), 0.0);
+      assertEquals(1000.0, provenance.get("pipeInsulationSpecificHeatJPerKgK").getAsDouble(), 0.0);
+      assertEquals(330.0, provenance.get("pipeInitialInsulationTemperatureK").getAsDouble(), 0.0);
+      assertTrue(provenance.get("pipeInsulationStoredEnergyJ").getAsDouble() > 0.0);
+      write("source-term-contract-fixtures", "real-gas-capacitive-insulated-wall-pipe-" + useModel + ".json",
+          frame.toJson());
     }
   }
 

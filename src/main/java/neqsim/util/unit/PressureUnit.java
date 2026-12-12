@@ -25,7 +25,7 @@ public class PressureUnit extends neqsim.util.unit.BaseUnit implements BiasAdjus
    * @param unit Engineering unit of value
    */
   public PressureUnit(double value, String unit) {
-    super(value, unit);
+    super(value, normalizeUnit(unit));
   }
 
   /** {@inheritDoc} */
@@ -34,39 +34,23 @@ public class PressureUnit extends neqsim.util.unit.BaseUnit implements BiasAdjus
     return ALLOWED_UNITS.clone();
   }
 
+  /** {@inheritDoc} */
+  @Override
+  public void validateAllowedUnit(String unit) {
+    normalizeUnit(unit);
+  }
+
   /**
    * Convert a pressure value to SI unit (Pascals).
    *
    * @param value pressure value
    * @param unit source unit (bara, barg, psi, psia, psig, Pa, kPa, MPa, atm)
    * @return value in Pascals
-   * @throws RuntimeException if unit is not supported
+   * @throws IllegalArgumentException if unit is not supported
    */
   @Override
   public double toSIvalue(double value, String unit) {
-    Unit.validateUnitInput(unit, "unit");
-    switch (unit) {
-    case "bara":
-    case "bar":
-      return value * 1.0e5;
-    case "barg":
-      return (value + ThermodynamicConstantsInterface.referencePressure) * 1.0e5;
-    case "psi":
-    case "psia":
-      return value * PSI_TO_BAR * 1.0e5;
-    case "psig":
-      return (value * PSI_TO_BAR + ThermodynamicConstantsInterface.referencePressure) * 1.0e5;
-    case "Pa":
-      return value;
-    case "kPa":
-      return value * 1.0e3;
-    case "MPa":
-      return value * 1.0e6;
-    case "atm":
-      return value * ThermodynamicConstantsInterface.referencePressure * 1.0e5;
-    default:
-      throw new IllegalArgumentException(new InvalidInputException(this, "toSIvalue", unit, "unit not supported"));
-    }
+    return convertCanonical(value, normalizeUnit(unit), "Pa");
   }
 
   /**
@@ -75,33 +59,11 @@ public class PressureUnit extends neqsim.util.unit.BaseUnit implements BiasAdjus
    * @param siValue pressure value in Pascals
    * @param unit target unit (bara, barg, psi, psia, psig, Pa, kPa, MPa, atm)
    * @return value in specified unit
-   * @throws RuntimeException if unit is not supported
+   * @throws IllegalArgumentException if unit is not supported
    */
   @Override
   public double fromSIvalue(double siValue, String unit) {
-    Unit.validateUnitInput(unit, "unit");
-    switch (unit) {
-    case "bara":
-    case "bar":
-      return siValue / 1.0e5;
-    case "barg":
-      return siValue / 1.0e5 - ThermodynamicConstantsInterface.referencePressure;
-    case "psi":
-    case "psia":
-      return siValue / 1.0e5 / PSI_TO_BAR;
-    case "psig":
-      return siValue / 1.0e5 / PSI_TO_BAR - ThermodynamicConstantsInterface.referencePressure / PSI_TO_BAR;
-    case "Pa":
-      return siValue;
-    case "kPa":
-      return siValue / 1.0e3;
-    case "MPa":
-      return siValue / 1.0e6;
-    case "atm":
-      return siValue / 1.0e5 / ThermodynamicConstantsInterface.referencePressure;
-    default:
-      throw new IllegalArgumentException(new InvalidInputException(this, "fromSIvalue", unit, "unit not supported"));
-    }
+    return convertCanonical(siValue, "Pa", normalizeUnit(unit));
   }
 
   /** {@inheritDoc} */
@@ -113,13 +75,13 @@ public class PressureUnit extends neqsim.util.unit.BaseUnit implements BiasAdjus
   /** {@inheritDoc} */
   @Override
   public double getSIvalue() {
-    return toSIvalue(invalue, inunit);
+    return convertCanonical(invalue, inunit, "Pa");
   }
 
   /** {@inheritDoc} */
   @Override
   public double getValue(String toUnit) {
-    return fromSIvalue(getSIvalue(), toUnit);
+    return convertCanonical(invalue, inunit, normalizeUnit(toUnit));
   }
 
   /**
@@ -135,6 +97,105 @@ public class PressureUnit extends neqsim.util.unit.BaseUnit implements BiasAdjus
   }
 
   /**
+   * Resolve a pressure unit name to its canonical spelling.
+   *
+   * <p>
+   * Names match without regard to case, except {@code MPa}: {@code mPa} is millipascal, so case variants are rejected.
+   * </p>
+   *
+   * @param unit pressure unit
+   * @return canonical unit name
+   * @throws IllegalArgumentException if the unit is null, blank or unsupported
+   */
+  private static String normalizeUnit(String unit) {
+    Unit.validateUnitInput(unit, "unit");
+    for (String allowed : ALLOWED_UNITS) {
+      if ("MPa".equals(allowed) ? allowed.equals(unit) : allowed.equalsIgnoreCase(unit)) {
+        return allowed;
+      }
+    }
+    throw new IllegalArgumentException(
+        new InvalidInputException("PressureUnit", "normalizeUnit", unit, "unit not supported"));
+  }
+
+  /**
+   * Convert a pressure between canonical units.
+   *
+   * <p>
+   * The same unit returns the value unchanged and gauge offsets are applied in the unit's own scale, so a conversion
+   * such as bara to barg or kPa is rounded once instead of twice through pascals.
+   * </p>
+   *
+   * @param value pressure value
+   * @param unit canonical source unit
+   * @param toUnit canonical target unit
+   * @return pressure in the target unit
+   */
+  private static double convertCanonical(double value, String unit, String toUnit) {
+    if (unit.equals(toUnit)) {
+      return value;
+    }
+    double atmosphere = ThermodynamicConstantsInterface.referencePressure;
+    double absolute = isGauge(unit) ? value + rescale(atmosphere, "bar", unit) : value;
+    double scaled = rescale(absolute, unit, toUnit);
+    return isGauge(toUnit) ? scaled - rescale(atmosphere, "bar", toUnit) : scaled;
+  }
+
+  /**
+   * Rescale a pressure or pressure difference between canonical units, ignoring gauge offsets.
+   *
+   * @param value pressure or pressure difference
+   * @param unit canonical source unit
+   * @param toUnit canonical target unit
+   * @return value on the target scale
+   */
+  private static double rescale(double value, String unit, String toUnit) {
+    double from = pascalsPerUnit(unit);
+    double to = pascalsPerUnit(toUnit);
+    // Decimal ratios such as 100 are exact as the larger over the smaller scale, but not as their inverse.
+    return from >= to ? value * (from / to) : value / (to / from);
+  }
+
+  /**
+   * Return the size of a canonical pressure unit in pascals; gauge and absolute units share one scale.
+   *
+   * @param unit canonical pressure unit
+   * @return pascals per unit
+   */
+  private static double pascalsPerUnit(String unit) {
+    switch (unit) {
+    case "bara":
+    case "bar":
+    case "barg":
+      return 1.0e5;
+    case "psi":
+    case "psia":
+    case "psig":
+      return PSI_TO_BAR * 1.0e5;
+    case "Pa":
+      return 1.0;
+    case "kPa":
+      return 1.0e3;
+    case "MPa":
+      return 1.0e6;
+    case "atm":
+      return ThermodynamicConstantsInterface.referencePressure * 1.0e5;
+    default:
+      throw new IllegalStateException("No scale defined for pressure unit " + unit);
+    }
+  }
+
+  /**
+   * Check whether a canonical unit is measured relative to atmospheric pressure.
+   *
+   * @param unit canonical pressure unit
+   * @return true for gauge units
+   */
+  private static boolean isGauge(String unit) {
+    return "barg".equals(unit) || "psig".equals(unit);
+  }
+
+  /**
    * Convert a signed pressure difference without applying atmospheric offsets.
    *
    * Gauge aliases use the corresponding absolute scale. Zero remains exactly zero; negative differences are retained.
@@ -147,9 +208,7 @@ public class PressureUnit extends neqsim.util.unit.BaseUnit implements BiasAdjus
    * @throws IllegalArgumentException if either unit is null, blank or unsupported
    */
   public static double convertDifference(double value, String unit, String toUnit) {
-    String source = "barg".equals(unit) ? "bar" : "psig".equals(unit) ? "psi" : unit;
-    String target = "barg".equals(toUnit) ? "bar" : "psig".equals(toUnit) ? "psi" : toUnit;
-    return convert(value, source, target);
+    return rescale(value, normalizeUnit(unit), normalizeUnit(toUnit));
   }
 
   /**

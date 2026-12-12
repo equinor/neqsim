@@ -6,6 +6,7 @@
 
 package neqsim.util.unit;
 
+import java.util.Locale;
 import neqsim.util.exception.InvalidInputException;
 
 /**
@@ -18,7 +19,8 @@ public class LengthUnit extends neqsim.util.unit.BaseUnit implements LinearScale
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
-  private static final String[] ALLOWED_UNITS = {"m", "meter", "metre", "cm", "mm", "km", "in", "inch", "ft", "feet"};
+  private static final String[] ALLOWED_UNITS = {"m", "meter", "metre", "cm", "mm", "km", "in", "inch", "ft", "feet",
+      "mi", "mile"};
 
   /**
    * Constructor for LengthUnit.
@@ -27,13 +29,19 @@ public class LengthUnit extends neqsim.util.unit.BaseUnit implements LinearScale
    * @param unit Name of unit
    */
   public LengthUnit(double value, String unit) {
-    super(value, unit);
+    super(value, normalizeUnit(unit));
   }
 
   /** {@inheritDoc} */
   @Override
   public String[] getAllowedUnits() {
     return ALLOWED_UNITS.clone();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void validateAllowedUnit(String unit) {
+    super.validateAllowedUnit(normalizeUnit(unit));
   }
 
   /** {@inheritDoc} */
@@ -45,7 +53,7 @@ public class LengthUnit extends neqsim.util.unit.BaseUnit implements LinearScale
   /** {@inheritDoc} */
   @Override
   public double getConversionFactor(String unit) {
-    Unit.validateUnitInput(unit, "unit");
+    unit = normalizeUnit(unit);
     if ("m".equals(unit) || "meter".equals(unit) || "metre".equals(unit)) {
       return 1.0;
     } else if ("cm".equals(unit)) {
@@ -58,6 +66,8 @@ public class LengthUnit extends neqsim.util.unit.BaseUnit implements LinearScale
       return 0.0254;
     } else if ("ft".equals(unit) || "feet".equals(unit)) {
       return 0.3048;
+    } else if ("mi".equals(unit) || "mile".equals(unit)) {
+      return 1609.344;
     }
 
     throw new IllegalArgumentException(
@@ -69,7 +79,7 @@ public class LengthUnit extends neqsim.util.unit.BaseUnit implements LinearScale
    *
    * <p>
    * Converts the stored value and unit to SI (meters). Supported input units: m, meter, metre, cm, mm, km, in, inch,
-   * ft, feet.
+   * ft, feet, mi, mile.
    * </p>
    */
   @Override
@@ -82,7 +92,7 @@ public class LengthUnit extends neqsim.util.unit.BaseUnit implements LinearScale
    *
    * <p>
    * Static convenience method for converting between any two supported units. Supported units: m, meter, metre, cm, mm,
-   * km, in, inch, ft, feet. Examples:
+   * km, in, inch, ft, feet, mi, mile. Examples:
    * <ul>
    * <li>LengthUnit.convert(100, "cm", "m") = 1.0</li>
    * <li>LengthUnit.convert(5280, "ft", "km") = 1.60934</li>
@@ -96,5 +106,19 @@ public class LengthUnit extends neqsim.util.unit.BaseUnit implements LinearScale
    */
   public static double convert(double value, String unit, String toUnit) {
     return new LengthUnit(value, unit).getValue(toUnit);
+  }
+
+  /**
+   * Normalize the case of supported length-unit names.
+   *
+   * @param unit length unit
+   * @return canonical length unit
+   */
+  private static String normalizeUnit(String unit) {
+    Unit.validateUnitInput(unit, "unit");
+    if ("mm".equalsIgnoreCase(unit)) {
+      return unit;
+    }
+    return unit.toLowerCase(Locale.ROOT);
   }
 }

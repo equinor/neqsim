@@ -41,7 +41,8 @@ public class HXResponse extends BaseResponse {
     feedTemperature2 = inputHeatExchanger.getInStream(1).getTemperature("C");
     dischargeTemperature2 = inputHeatExchanger.getOutStream(1).getTemperature("C");
     boolean thermal = inputHeatExchanger.isDynamicModelEnabled();
-    thermalModel = thermal ? "SINGLE_PHASE_FIXED_PRESSURE_TWO_MIXED_FLUIDS_AND_WALL" : "STEADY_SPECIFICATION";
+    thermalModel = thermal ? (String) inputHeatExchanger.getThermalConfiguration().get("model")
+        : "STEADY_SPECIFICATION";
     HXthermalEfectiveness = !thermal && Double.isFinite(inputHeatExchanger.getThermalEffectiveness())
         ? inputHeatExchanger.getThermalEffectiveness()
         : null;
