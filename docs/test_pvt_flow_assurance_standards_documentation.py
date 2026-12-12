@@ -49,6 +49,7 @@ SCOPE_PAGES = (
 
 PVT_LANDING_PAGE = DOCS / "pvtsimulation/README.md"
 PVT_INDEX_PAGE = DOCS / "pvtsimulation/index.md"
+REFERENCE_MANUAL_INDEX = DOCS / "REFERENCE_MANUAL_INDEX.md"
 STANDARDS_LANDING_PAGE = DOCS / "standards/README.md"
 PVT_SEPARATOR_TEST = (
     DOCS.parent
@@ -281,6 +282,33 @@ class PvtFlowAssuranceStandardsDocumentationContractTest(unittest.TestCase):
         for marker in regression_markers:
             with self.subTest(regression_marker=marker):
                 self.assertIn(marker, java_test)
+
+    def test_mineral_scale_and_corrosion_guides_are_indexed(self):
+        landing_page = PVT_LANDING_PAGE.read_text(encoding="utf-8")
+        reference_index = REFERENCE_MANUAL_INDEX.read_text(encoding="utf-8")
+        routes = (
+            (
+                "mineral_scale_formation",
+                "pvtsimulation/mineral_scale_formation.md",
+            ),
+            (
+                "scale_prediction_api",
+                "pvtsimulation/scale_prediction_api.md",
+            ),
+            (
+                "mineral_scale_chemical_treatment_validation",
+                "pvtsimulation/mineral_scale_chemical_treatment_validation.md",
+            ),
+            (
+                "ph_stabilization_corrosion",
+                "pvtsimulation/ph_stabilization_corrosion.md",
+            ),
+        )
+
+        for landing_route, reference_route in routes:
+            with self.subTest(landing_route=landing_route):
+                self.assertEqual(landing_page.count(f"]({landing_route})"), 1)
+                self.assertEqual(reference_index.count(f"]({reference_route})"), 1)
 
     def test_erosion_prediction_guide_matches_source_and_regression(self):
         guide = EROSION_GUIDE.read_text(encoding="utf-8")
