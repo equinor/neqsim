@@ -712,7 +712,7 @@ All multi-objective optimization features are accessible from Python using neqsi
 ### Basic Setup
 
 ```python
-from neqsim.neqsimpython import jneqsim
+from neqsim import jneqsim
 import jpype
 from jpype import JImplements, JOverride
 import numpy as np
