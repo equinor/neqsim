@@ -154,7 +154,7 @@ class McpToolSurfaceContractTest {
         "Trusted-core tier size changed — update README.md and MCP_CONTRACT.md");
     assertEquals(32, IndustrialProfile.getEngineeringAdvanced().size(),
         "Engineering-advanced tier size changed — update README.md");
-    assertEquals(71, IndustrialProfile.getAllKnownTools().size(),
+    assertEquals(74, IndustrialProfile.getAllKnownTools().size(),
         "Published tool count changed — update README.md and MCP_CONTRACT.md");
   }
 

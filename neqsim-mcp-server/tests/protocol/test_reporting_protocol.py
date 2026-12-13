@@ -366,7 +366,7 @@ def test_phase0_inventory_promotes_reporting_contracts(client):
     )
     require(
         limitations.get("contractTestedToolCount") == 50
-        and limitations.get("confirmedGapToolCount") == 1
+        and limitations.get("confirmedGapToolCount") == 4
         and limitations.get("contractPromotionCandidateCount") == 0,
         "reporting promotion accounting drifted",
         limitations,

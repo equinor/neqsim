@@ -167,10 +167,11 @@ public final class IndustrialProfile {
    * Tier 3 — Experimental/research. Functional but limited validation, or high-autonomy tools that are difficult to
    * validate for industrial use. Available in DESKTOP_ENGINEER only.
    */
-  private static final Set<String> EXPERIMENTAL_TOOLS = Collections.unmodifiableSet(
-      new HashSet<>(Arrays.asList("runReservoir", "runFieldEconomics", "runDynamic", "runBioprocess", "solveTask",
-          "composeWorkflow", "manageSession", "streamSimulation", "composeMultiServerWorkflow", "manageSecurity",
-          "manageState", "manageValidationProfile", "runPlugin", "bridgeTaskWorkflow", "runCapability")));
+  private static final Set<String> EXPERIMENTAL_TOOLS = Collections
+      .unmodifiableSet(new HashSet<>(Arrays.asList("characterizeFluid", "runOptimization", "checkProductSpecs",
+          "runReservoir", "runFieldEconomics", "runDynamic", "runBioprocess", "solveTask", "composeWorkflow",
+          "manageSession", "streamSimulation", "composeMultiServerWorkflow", "manageSecurity", "manageState",
+          "manageValidationProfile", "runPlugin", "bridgeTaskWorkflow", "runCapability")));
 
   /** Union of all tier sets — the authoritative published tool surface. */
   private static final Set<String> ALL_TOOLS = buildAllTools();
@@ -224,6 +225,9 @@ public final class IndustrialProfile {
     map.put("getPropertyTable", ToolCategory.CALCULATION);
     map.put("getPhaseEnvelope", ToolCategory.CALCULATION);
     map.put("runProcess", ToolCategory.CALCULATION);
+    map.put("characterizeFluid", ToolCategory.CALCULATION);
+    map.put("runOptimization", ToolCategory.CALCULATION);
+    map.put("checkProductSpecs", ToolCategory.CALCULATION);
     map.put("runPVT", ToolCategory.CALCULATION);
     map.put("runFlowAssurance", ToolCategory.CALCULATION);
     map.put("runChemistry", ToolCategory.CALCULATION);

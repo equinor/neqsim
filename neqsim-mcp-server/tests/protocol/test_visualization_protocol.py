@@ -288,7 +288,7 @@ def test_inventory_records_atomic_promotion(client):
     )
     require(
         limitations.get("contractTestedToolCount") == 50
-        and limitations.get("confirmedGapToolCount") == 1,
+        and limitations.get("confirmedGapToolCount") == 4,
         "promotion accounting drifted",
         limitations,
     )

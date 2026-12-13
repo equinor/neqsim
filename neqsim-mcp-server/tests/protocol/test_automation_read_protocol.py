@@ -399,7 +399,7 @@ def test_contract_classification_is_promoted_atomically(client):
         result,
     )
     require(
-        limitations.get("confirmedGapToolCount") == 1,
+        limitations.get("confirmedGapToolCount") == 4,
         "confirmed-gap count did not promote",
         result,
     )

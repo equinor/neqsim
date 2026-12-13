@@ -22,10 +22,11 @@ import com.google.gson.JsonObject;
  * </p>
  *
  * <p>
- * When a response exceeds the configured limit, the bulky payload members are dropped in descending size order until
- * the response fits. The envelope (status, tool, validation, quality gate, provenance) is never dropped, and a
- * {@code truncation} block records what was omitted and how to retrieve it selectively — normally by registering the
- * model with {@code manageModel} and drilling in through {@code listSimulationUnits} and {@code getSimulationVariable}.
+ * When a response exceeds the configured limit, the bulky payload members are dropped in descending size order within
+ * priority groups until the response fits. The envelope (status, tool, validation, quality gate, provenance) is never
+ * dropped, and a {@code truncation} block records what was omitted and how to retrieve it selectively — normally by
+ * registering the model with {@code manageModel} and drilling in through {@code listSimulationUnits} and
+ * {@code getSimulationVariable}.
  * </p>
  *
  * <p>
@@ -224,7 +225,13 @@ public final class ResponseSizeGuard {
     List<String> names = new ArrayList<String>();
     List<String> requestedArtifacts = new ArrayList<String>();
     for (Map.Entry<String, Integer> entry : sized) {
-      if ("runProcess".equals(toolName) && ("drawio".equals(entry.getKey()) || "fullReport".equals(entry.getKey()))) {
+      if ("runProcess".equals(toolName) && "report".equals(entry.getKey()) && entry.getValue() > MAX_BYTES) {
+        names.add(0, entry.getKey());
+      } else if ("runProcess".equals(toolName)
+          && ("pythonScript".equals(entry.getKey()) || "processDefinition".equals(entry.getKey()))) {
+        names.add(0, entry.getKey());
+      } else if ("runProcess".equals(toolName) && ("drawio".equals(entry.getKey())
+          || "fullReport".equals(entry.getKey()) || "report".equals(entry.getKey()))) {
         requestedArtifacts.add(entry.getKey());
       } else {
         names.add(entry.getKey());
@@ -260,7 +267,7 @@ public final class ResponseSizeGuard {
     }
     if ("runProcess".equals(toolName)) {
       return "Check truncation.omitted. Use manageModel and getSimulationVariable for selective retrieval, "
-          + "or request includeFullReport for complete equipment data. "
+          + "or set includeFullReport=true inside processJson for an offline ZIP (also subject to the budget). "
           + "If an explicitly requested artifact was omitted, request it alone or raise the server response budget.";
     }
     return "Register the model with manageModel(action='register'), then read only what you need via "

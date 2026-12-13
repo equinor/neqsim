@@ -3135,4 +3135,86 @@ public class JsonProcessBuilder {
     JsonProcessBuilder builder = new JsonProcessBuilder();
     return builder.build(json);
   }
+
+  /**
+   * Generates ordinary compressor, intercooler and knockout drum definitions for a process array. Intermediate
+   * discharge pressure accounts for cooler loss before the next stage. Each drum exposes liquidOut for a separate
+   * condensate destination.
+   *
+   * @param name train prefix
+   * @param inlet upstream stream reference
+   * @param suctionBara first suction pressure in bara
+   * @param dischargeBara final discharge pressure in bara
+   * @param stages stage count from one to twenty
+   * @param coolerC interstage cooler outlet in degrees Celsius
+   * @param lossBar pressure loss per intercooler in bar
+   * @return ordered process entries with equal compressor pressure ratios
+   */
+  public static JsonArray compressionTrain(String name, String inlet, double suctionBara, double dischargeBara,
+      int stages, double coolerC, double lossBar) {
+    if (name == null || name.trim().isEmpty() || inlet == null || inlet.trim().isEmpty() || stages < 1 || stages > 20
+        || !(suctionBara > 0 && dischargeBara > suctionBara && Double.isFinite(dischargeBara))
+        || !(lossBar >= 0 && Double.isFinite(lossBar)) || !(coolerC > -273.15 && Double.isFinite(coolerC))) {
+      throw new IllegalArgumentException("Invalid compression train settings");
+    }
+    double low = 1.0;
+    double high = (dischargeBara + lossBar) / suctionBara;
+    for (int iteration = 0; iteration < 64; iteration++) {
+      double ratio = low + (high - low) / 2;
+      double pressure = suctionBara;
+      for (int i = 1; i <= stages; i++) {
+        pressure = pressure * ratio - (i == stages ? 0 : lossBar);
+      }
+      if (pressure < dischargeBara)
+        low = ratio;
+      else
+        high = ratio;
+    }
+    com.google.gson.Gson encoder = new com.google.gson.Gson();
+    JsonArray train = new JsonArray();
+    double suction = suctionBara;
+    String upstream = inlet;
+    for (int i = 1; i <= stages; i++) {
+      String compressor = name + "-K" + i;
+      double discharge = i == stages ? dischargeBara : suction * high;
+      if (!(discharge > suction && Double.isFinite(discharge)))
+        throw new IllegalArgumentException("Excessive interstage loss");
+      JsonObject stage = trainUnit("Compressor", compressor, upstream);
+      stage.getAsJsonObject("properties").add("outletPressure", encoder.toJsonTree(new Object[] {discharge, "bara"}));
+      train.add(stage);
+      if (i < stages) {
+        suction = discharge - lossBar;
+        if (!(suction > 0))
+          throw new IllegalArgumentException("Nonpositive interstage pressure");
+        String cooler = name + "-E" + i;
+        String drum = name + "-V" + i;
+        JsonObject exchanger = trainUnit("Cooler", cooler, compressor + ".out");
+        exchanger.getAsJsonObject("properties").add("outletTemperature",
+            encoder.toJsonTree(new Object[] {coolerC, "C"}));
+        exchanger.getAsJsonObject("properties").add("outletPressure",
+            encoder.toJsonTree(new Object[] {suction, "bara"}));
+        train.add(exchanger);
+        train.add(trainUnit("Separator", drum, cooler + ".out"));
+        upstream = drum + ".gasOut";
+      }
+    }
+    return train;
+  }
+
+  /**
+   * Creates a train entry with an empty property block.
+   *
+   * @param type equipment type
+   * @param name generated tag
+   * @param inlet upstream port
+   * @return equipment definition
+   */
+  private static JsonObject trainUnit(String type, String name, String inlet) {
+    JsonObject unit = new JsonObject();
+    unit.addProperty("type", type);
+    unit.addProperty("name", name);
+    unit.addProperty("inlet", inlet);
+    unit.add("properties", new JsonObject());
+    return unit;
+  }
 }

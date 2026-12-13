@@ -190,6 +190,26 @@ public class Validator {
     for (Map.Entry<String, JsonElement> field : options.entrySet()) {
       String key = field.getKey();
       JsonElement value = field.getValue();
+      if ("costBasis".equals(key)) {
+        try {
+          JsonObject basis = value.getAsJsonObject();
+          for (String label : new String[] {"cepci", "year", "locationFactor", "perUSD"}) {
+            if (!(basis.getAsJsonPrimitive(label).isNumber() && basis.get(label).getAsDouble() > 0
+                && Double.isFinite(basis.get(label).getAsDouble())))
+              throw new IllegalArgumentException(label);
+          }
+          if (basis.get("year").getAsDouble() != basis.get("year").getAsInt()
+              || !basis.get("currency").getAsString().matches("[A-Z]{3}")
+              || !basis.getAsJsonPrimitive("location").isString()
+              || basis.get("location").getAsString().trim().isEmpty()
+              || !basis.get("status").getAsString().matches("assumed|confirmed"))
+            throw new IllegalArgumentException("Invalid cost basis");
+        } catch (RuntimeException ex) {
+          issues.add(Issue.error("INVALID_REPORT_OPTION", "Invalid costBasis",
+              "Supply positive cepci, year, locationFactor, perUSD, location name, three-letter currency and assumed or confirmed status"));
+        }
+        continue;
+      }
       if ("packedColumns".equals(key)) {
         try {
           PackedColumnOptions.read(root);
@@ -217,7 +237,7 @@ public class Validator {
         }
       } else {
         issues.add(Issue.error("INVALID_REPORT_OPTION", "Invalid equipment list option: " + key,
-            "Use projectName, tags, excludeUnits or packedColumns"));
+            "Use projectName, costBasis, tags, excludeUnits or packedColumns"));
       }
     }
   }

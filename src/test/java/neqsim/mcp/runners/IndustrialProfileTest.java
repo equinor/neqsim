@@ -41,7 +41,7 @@ class IndustrialProfileTest {
     assertEquals(24, IndustrialProfile.getIndustrialCore().size(), "Tier 1 (TRUSTED_CORE) should have 24 tools");
     assertEquals(32, IndustrialProfile.getEngineeringAdvanced().size(),
         "Tier 2 (ENGINEERING_ADVANCED) should have 32 tools");
-    assertEquals(15, IndustrialProfile.getExperimentalTools().size(), "Tier 3 (EXPERIMENTAL) should have 15 tools");
+    assertEquals(18, IndustrialProfile.getExperimentalTools().size(), "Tier 3 (EXPERIMENTAL) should have 18 tools");
   }
 
   @Test
@@ -445,7 +445,7 @@ class IndustrialProfileTest {
 
     assertEquals(24, root.getAsJsonArray("tier1_trustedCore").size());
     assertEquals(32, root.getAsJsonArray("tier2_engineeringAdvanced").size());
-    assertEquals(15, root.getAsJsonArray("tier3_experimental").size());
+    assertEquals(18, root.getAsJsonArray("tier3_experimental").size());
   }
 
   @Test

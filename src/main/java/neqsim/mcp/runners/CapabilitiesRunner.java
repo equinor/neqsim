@@ -179,7 +179,10 @@ public class CapabilitiesRunner {
     root.add("toolCapabilities", toolCapabilities);
     root.add("toolCatalogCoverage", buildToolCatalogCoverage(toolCapabilities));
     root.add("implementationInventory", McpImplementationInventory.build(toolCapabilities));
-    root.add("engineeringCoverage", EngineeringCoverageCatalog.summary());
+    JsonObject coverageSummary = EngineeringCoverageCatalog.summary();
+    // Per-domain counts are available separately through the coverage resource.
+    coverageSummary.remove("domains");
+    root.add("engineeringCoverage", coverageSummary);
     root.add("phase0EvidenceInventory", McpEvidenceInventory.build());
     root.add("setupTemplates", buildSetupTemplates());
     root.add("processJsonContract", buildProcessJsonContract());
@@ -283,6 +286,19 @@ public class CapabilitiesRunner {
         eosModels(), processUnits(), "process-system",
         Arrays.asList("Recycle loops and distillation columns may require convergence tuning",
             "Equipment models use steady-state assumptions unless dynamic mode is selected"));
+    addToolCapability(tools, "characterizeFluid", "characterize_fluid", "FluidCharacterizationRunner", "pvt",
+        "Single-bottle characterization and E300 export",
+        Arrays.asList("componentsMolPct", "plus", "groups", "temperatureC", "eos"),
+        Arrays.asList("tbp", "fit", "lab", "kij"), Arrays.asList("PR", "SRK"),
+        Arrays.asList("g/mol", "g/cm3", "C", "bara"), "pvt-experiment",
+        Arrays.asList("Pedersen only. Single flash at 15 C and 1.01325 bara."));
+    addToolCapability(tools, "runOptimization", "run_optimization", "FlowsheetStudy", "process",
+        "Bounded flowsheet grid screening", Arrays.asList("model", "variables", "objective"),
+        Arrays.asList("utilities", "constraints"), eosModels(), processUnits(), "process-system",
+        Arrays.asList("Single area, up to 256 samples, no global optimality guarantee"));
+    addToolCapability(tools, "checkProductSpecs", "check_product_specs", "FlowsheetStudy", "process",
+        "Stream product checks", Arrays.asList("model", "constraints"), Collections.<String>emptyList(), eosModels(),
+        processUnits(), "process-system", Arrays.asList("Screening methods only"));
     addToolCapability(tools, "validateInput", "validate_input", "Validator", "validation",
         "Pre-flight validation of flash or process JSON", Arrays.asList("inputJson"), Collections.<String>emptyList(),
         eosModels(), validationUnits(), "validation",
