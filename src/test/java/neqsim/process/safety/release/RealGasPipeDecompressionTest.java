@@ -1347,10 +1347,10 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
         ProcessModel model = new ProcessModel();
         model.add("pipeline", process);
         session = new SourceTermSession("real-predictive-insulated-mixed-linepack", model);
-        session.addInventorySource("rupture", "pipeline", "real-predictive-insulated-mixed-linepack");
+        session.addInventorySource("rupture", "pipeline", "real-predictive-insulated-ambient-wall-linepack");
       } else {
         session = new SourceTermSession("real-predictive-insulated-mixed-linepack", process);
-        session.addInventorySource("rupture", "real-predictive-insulated-mixed-linepack");
+        session.addInventorySource("rupture", "real-predictive-insulated-ambient-wall-linepack");
       }
       session.runSteadyState();
       SourceTermFrame frame = session.step(0.01).get(0);
