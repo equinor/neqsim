@@ -198,6 +198,13 @@ public final class SchemaCatalog {
     Map<String, Object> fluid = new LinkedHashMap<String, Object>();
     fluid.put("type", "object");
     fluid.put("description", "Thermodynamic fluid definition with model, T, P, components, and mixing rule");
+    Map<String, Object> petroleum = new LinkedHashMap<>();
+    petroleum.put("tbpFractions", typedArraySchema("Cuts with name, moleFraction, molarMass_kg_mol and density_g_cm3"));
+    petroleum.put("plusFraction", objectProp("Same cut fields plus groups for Pedersen PVT lumping. Include water"
+        + " in components. All mole fractions including cuts must sum to one. Use model CPA and mixingRule 10 for SRK-CPA."));
+    petroleum.put("binaryInteractionParameters", typedArraySchema("Post-lumping comp1, comp2 and kij overrides"));
+    petroleum.put("e300FilePath", stringProp("Alternative E300 fluid file on the server"));
+    fluid.put("properties", petroleum);
     properties.put("fluid", fluid);
 
     Map<String, Object> fluids = new LinkedHashMap<String, Object>();

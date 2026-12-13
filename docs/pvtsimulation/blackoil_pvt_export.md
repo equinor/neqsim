@@ -151,3 +151,40 @@ datum before using any table in a reservoir simulation.
  "wellheadTemperature_C":40,"axes":{"rates_Sm3d":[300000,600000,900000],
  "outletPressures_bara":[40,60,80],"waterRatios":[1e-6,1e-4],"gasRatios":[1e-5,1e-4]}}
 ```
+
+## Save the compositional process before reducing it to black oil
+
+Keep the assay on one mole basis. This synthetic process is a compact
+example of a TBP fraction and a C10+ Pedersen split with six PVT groups.
+All fractions, including water, sum to one. The pair override is applied
+after lumping. Use the final component names for pairs involving a lump.
+
+```json
+{
+  "fluid": {
+    "model": "CPA", "mixingRule": 10, "multiPhaseCheck": true,
+    "temperature": 350, "pressure": 50,
+    "components": {"methane": 0.55, "water": 0.10},
+    "tbpFractions": [
+      {"name": "C9", "moleFraction": 0.1, "molarMass_kg_mol": 0.128, "density_g_cm3": 0.75}
+    ],
+    "plusFraction": {
+      "name": "C10+", "moleFraction": 0.25, "molarMass_kg_mol": 0.317,
+      "density_g_cm3": 0.87, "groups": 6
+    },
+    "binaryInteractionParameters": [{"comp1": "methane", "comp2": "C9", "kij": 0.025}]
+  },
+  "process": [
+    {"name": "feed", "type": "Stream", "properties": {"flowRate": [1000, "kg/hr"]}},
+    {"name": "separator", "type": "ThreePhaseSeparator", "inlet": "feed"}
+  ]
+}
+```
+
+Save the complete request as UTF-8 JSON. Reload and compare component
+names, mole fractions, interaction parameters and separator balances on
+the same engine revision. A measured surface water cut must be recombined
+on the specified gas and stock-tank basis before it can be used here.
+For PR change model to PR and mixingRule to classic. For a prepared E300
+fluid use e300FilePath instead of inline cuts and preserve the file digest
+with the model. An E300 file needs to be accessible to the executing host.

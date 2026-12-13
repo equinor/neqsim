@@ -906,6 +906,10 @@ public class JsonProcessBuilder {
 
       String model = fluidDef.has("model") ? fluidDef.get("model").getAsString().toUpperCase() : "SRK";
 
+      boolean inlineCuts = fluidDef.has("tbpFractions") || fluidDef.has("plusFraction");
+      if (inlineCuts && (fluidDef.has("e300FilePath") || fluidDef.has("characterizedComponents"))) {
+        throw new IllegalArgumentException("Choose one petroleum basis: E300, characterizedComponents or inline cuts");
+      }
       SystemInterface fluid;
       if (fluidDef.has("e300FilePath")) {
         String e300FilePath = fluidDef.get("e300FilePath").getAsString();
@@ -936,8 +940,16 @@ public class JsonProcessBuilder {
         for (Map.Entry<String, JsonElement> comp : components.entrySet()) {
           // Clamp tiny negative mole fractions (numerical noise) to zero so addComponent does not
           // reject the component with a negative-moles error.
-          fluid.addComponent(comp.getKey(), Math.max(0.0, comp.getValue().getAsDouble()));
+          double amount = comp.getValue().getAsDouble();
+          if (inlineCuts && (!Double.isFinite(amount) || amount < 0.0)) {
+            throw new IllegalArgumentException("Invalid mole fraction for " + comp.getKey());
+          }
+          fluid.addComponent(comp.getKey(), Math.max(0.0, amount));
         }
+      }
+
+      if (inlineCuts) {
+        addPetroleumCuts(fluid, fluidDef, model);
       }
 
       // Add characterized (TBP/plus) components with full properties
@@ -996,14 +1008,23 @@ public class JsonProcessBuilder {
           String comp1 = bic.get("comp1").getAsString();
           String comp2 = bic.get("comp2").getAsString();
           double kij = bic.get("kij").getAsDouble();
+          if (inlineCuts && !Double.isFinite(kij)) {
+            throw new IllegalArgumentException("Nonfinite kij for " + comp1 + "/" + comp2);
+          }
           String mapped1 = nameMap.get(comp1);
           String mapped2 = nameMap.get(comp2);
           if (mapped1 == null || mapped2 == null) {
-            continue; // Skip silently if component not found
+            if (inlineCuts) {
+              throw new IllegalArgumentException("Unknown BIC pair after lumping: " + comp1 + "/" + comp2);
+            }
+            continue; // Preserve compatibility with older exported pseudo-components.
           }
           try {
             fluid.setBinaryInteractionParameter(mapped1, mapped2, kij);
           } catch (Exception ex) {
+            if (inlineCuts) {
+              throw new IllegalArgumentException("Could not set BIC for " + mapped1 + "/" + mapped2, ex);
+            }
             warnings.add("Could not set BIC for " + mapped1 + "/" + mapped2 + ": " + ex.getMessage());
           }
         }
@@ -1020,6 +1041,70 @@ public class JsonProcessBuilder {
       errors.add(new SimulationResult.ErrorDetail("FLUID_ERROR", "Failed to create fluid: " + e.getMessage(), null,
           "Check component names and fluid parameters"));
       return null;
+    }
+  }
+
+  /**
+   * Add measured petroleum cuts before mixing rules and post-lumping binary overrides.
+   *
+   * @param fluid fluid containing the light components
+   * @param definition process fluid block on one mole-fraction basis
+   * @param model selected equation of state
+   */
+  private static void addPetroleumCuts(SystemInterface fluid, JsonObject definition, String model) {
+    if (!"SRK".equals(model) && !"PR".equals(model) && !"CPA".equals(model)) {
+      throw new IllegalArgumentException("Inline petroleum cuts require SRK, PR or CPA");
+    }
+    fluid.getCharacterization().setTBPModel("PR".equals(model) ? "PedersenPR" : "PedersenSRK");
+    if (definition.has("tbpFractions")) {
+      for (JsonElement item : definition.getAsJsonArray("tbpFractions")) {
+        addCut(fluid, item.getAsJsonObject(), false);
+      }
+    }
+    if (definition.has("plusFraction")) {
+      JsonObject plus = definition.getAsJsonObject("plusFraction");
+      int count = fluid.getNumberOfComponents();
+      if (!plus.has("groups")) {
+        throw new IllegalArgumentException("Specify plusFraction.groups for PVT lumping");
+      }
+      int groups = plus.get("groups").getAsInt();
+      if (groups < 1 || groups > 60 || groups != plus.get("groups").getAsDouble()) {
+        throw new IllegalArgumentException("plusFraction.groups must be an integer from 1 to 60");
+      }
+      addCut(fluid, plus, true);
+      double total = fluid.getTotalNumberOfMoles();
+      fluid.getCharacterization().setPlusFractionModel("Pedersen");
+      fluid.getCharacterization().configureLumping().model("PVTlumpingModel").plusFractionGroups(groups).build();
+      fluid.getCharacterization().characterisePlusFraction();
+      if (fluid.getNumberOfComponents() != count + groups || Math.abs(fluid.getTotalNumberOfMoles() - total) > 1.0e-7) {
+        throw new IllegalArgumentException("Pedersen split did not preserve group count and total moles");
+      }
+    }
+    if (!Double.isFinite(fluid.getTotalNumberOfMoles()) || Math.abs(fluid.getTotalNumberOfMoles() - 1.0) > 1.0e-5) {
+      throw new IllegalArgumentException("Light components including water and petroleum cuts must sum to one");
+    }
+  }
+
+  /**
+   * Add one TBP or plus fraction in the same units as the wax study API.
+   *
+   * @param fluid destination fluid
+   * @param cut input cut
+   * @param plus whether to add a plus fraction
+   */
+  private static void addCut(SystemInterface fluid, JsonObject cut, boolean plus) {
+    String name = cut.get("name").getAsString().replaceFirst("[+]$", "");
+    double fraction = cut.get("moleFraction").getAsDouble();
+    double mass = cut.get("molarMass_kg_mol").getAsDouble();
+    double density = cut.get("density_g_cm3").getAsDouble();
+    if (name.isEmpty() || fluid.hasComponent(name + "_PC") || !Double.isFinite(fraction + mass + density)
+        || fraction <= 0 || mass <= 0 || density <= 0) {
+      throw new IllegalArgumentException("Check name, moleFraction, molarMass_kg_mol and density_g_cm3 for " + name);
+    }
+    if (plus) {
+      fluid.addPlusFraction(name, fraction, mass, density);
+    } else {
+      fluid.addTBPfraction(name, fraction, mass, density);
     }
   }
 
