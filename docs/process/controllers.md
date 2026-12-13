@@ -477,6 +477,51 @@ the refined pressure differs by less than 0.05 bar and PCV opening by less than 
 downstream pressure remains an algebraic boundary; this fixture does not establish a simultaneous plant-wide
 pressure-flow solve, compressor response, linepack, relief/depressuring sizing, alarm/trip margins or safety credit.
 
+## Ratio-control physical-step orchestration
+
+Register a `RatioControllerStructure` explicitly when a held reference measurement must set a PID setpoint once per
+physical step. `ProcessSystem` runs registered control structures after equipment and before the standalone-controller
+phase. It passes the process UUID unchanged, coalesces duplicate structure registrations by object identity, and skips a
+standalone controller that the structure already advanced with that UUID.
+
+```java
+FlowRatioMeter reference = new FlowRatioMeter(
+    "FIT-201", numerator, denominator, FlowRatioMeter.FlowBasis.MASS);
+reference.setTransientSamplingEnabled(true);
+
+ControllerDeviceBaseClass ratioController = new ControllerDeviceBaseClass("RIC-201");
+ratioController.setTransmitter(reference);
+ratioController.setUnit("dimensionless");
+ratioController.setControllerParameters(1.0, 10.0, 0.0);
+
+RatioControllerStructure ratio =
+    new RatioControllerStructure("RATIO-201", ratioController, reference);
+ratio.setRatio(1.5);
+
+process.add(reference);
+process.add(ratioController);
+process.add(ratio);
+process.runTransient(1.0, physicalStepId);
+```
+
+When the reference implements `TransientMeasurementDevice` and holds the current UUID, the structure uses that held
+value; otherwise it preserves the legacy direct-read path. Invalid UUIDs, non-positive/non-finite time steps, non-finite
+ratio inputs, setpoints, or controller outputs fail before the structure publishes completion. Reusing the same UUID
+does not advance the ratio structure or PID twice.
+
+The public regression uses a measured numerator/denominator ratio of 4.0 and multiplier 1.5, so the expected PID
+setpoint is exactly 6.0 on mass (`kg/hr`), molar (`mole/sec`), and actual-volume (`m3/hr`) bases. A separate 0.5 s scan
+with linear drift of 0.2 unit/s requires one shared held value of 4.1 in the structure, PID event log, and process
+history, a setpoint of 6.15, and dimensionless IAE of 1.025 for that scan. It also requires exact rollback/replay,
+serialization continuation, and one PID event for a duplicated UUID.
+
+The ratio structure and its managed measurement/controller dependencies participate in transaction preflight once by
+Java object identity even when only the structure is explicitly registered. Its snapshot preserves name/tag, bindings,
+ratio, output, active state, and last physical-step UUID. Other built-in control structures keep their legacy direct
+execution, but remain fail-closed for transactional use until their own mutable state and dependencies are qualified.
+This orchestration evidence does not qualify tuning, valve/actuator behavior, alarm/trip margins, SIL, voting,
+independence, or a safety function.
+
 ## Native Dynamic Control Blocks
 
 `TransferFunctionBlock` supplies first-order lag, lead-lag, dead-time, and second-order signal

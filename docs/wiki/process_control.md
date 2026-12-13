@@ -23,6 +23,14 @@ The framework provides:
 See the unit tests in `src/test/java/neqsim/process/controllerdevice` for examples
 of how the controllers and control structures are used in simulations.
 
+For process-scheduled ratio control, register the `FlowRatioMeter`, PID, and
+`RatioControllerStructure` with `ProcessSystem`. The meter is sampled once at the
+physical-step UUID, the ratio structure runs after equipment, and the PID is not
+advanced again during the standalone-controller phase. Only the concrete ratio
+structure currently has complete transaction rollback/replay coverage; other
+multi-loop structures retain legacy direct execution and fail closed in a
+transactional process until separately qualified.
+
 ## Model predictive control
 
 The [`ModelPredictiveController`](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/process/controllerdevice/ModelPredictiveController.java)

@@ -8,7 +8,7 @@ import neqsim.process.controllerdevice.ControllerDeviceInterface;
  *
  * @author esol
  */
-public class CascadeControllerStructure implements ControlStructureInterface {
+public class CascadeControllerStructure extends ControlStructureBaseClass {
   private static final long serialVersionUID = 1000;
 
   private final ControllerDeviceInterface primaryController;

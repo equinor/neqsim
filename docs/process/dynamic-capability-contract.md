@@ -150,6 +150,19 @@ membership. Both blocks reject duplicate advancement for the same non-null physi
 continuation after rollback or Java serialization. Subclasses fail closed until they extend the snapshot for any
 additional mutable state.
 
+Registered process-level control structures execute after equipment and before standalone controllers. The process
+passes the same physical-step UUID to the structure and then suppresses a standalone controller scan when that
+controller reports the UUID as already accepted. Structure registration is opt-in; legacy direct structure calls and
+unregistered process behavior are unchanged. Managed dependencies exposed by the structure are included in transaction
+preflight once by Java object identity.
+
+The concrete `RatioControllerStructure` is a covered participant. Its snapshot includes stable transaction identity,
+name/tag, controller and reference-measurement bindings, ratio, output, activity, and accepted UUID. It consumes the
+current held `TransientMeasurementDevice` sample when present, rejects non-finite ratio/input/setpoint/output values,
+and advances its controller with the same UUID. Subclasses and other control-structure families remain fail-closed until
+they provide complete snapshots and dependency declarations. Passing this gate proves scan, rollback, replay, and
+restart mechanics only; it does not qualify loop tuning or safety integrity.
+
 This is an additive compatibility boundary. Legacy `runTransient(...)`, `reset()`, and the two-argument
 `runTransientAdaptive(dt, id)` retain their current behavior. Built-in equipment must adopt the participant contract
 family by family with inventory, controller, conservation, timestep, and replay evidence before transactional execution
