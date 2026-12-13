@@ -508,12 +508,8 @@ The reader overloads select additional import behavior:
 ### Portable process input without a host path
 
 Use the byte-array overload when an uploaded, embedded, or previously saved E300
-asset must be replayed without access to its original directory:
-
-```java
-byte[] deckBytes = Files.readAllBytes(input);
-SystemInterface fluid = EclipseFluidReadWrite.readForProcess(deckBytes);
-```
+asset must be replayed without access to its original directory. Pass the UTF-8 deck bytes directly to
+`EclipseFluidReadWrite.readForProcess(deckBytes)`.
 
 The byte and path process overloads use the same parser and require `ZI` to be
 finite, non-negative mole fractions summing to one within `1e-5`. Process
