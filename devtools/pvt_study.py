@@ -21,11 +21,13 @@ import yaml
 from pvt_data import (
     FIT_PARAMETERS,
     STAGES,
+    WHITSON,
     PVTQualityError,
     PVTStudyError,
     finite,
     identity,
     quantity,
+    validate_characterization,
     validate_study,
 )
 
@@ -249,38 +251,60 @@ def _heavy_moments(capture):
     }
 
 
+def _split_plus(fluid, settings, cut):
+    """Run Java's selected split and check for silent selector or heavy-oil fallback."""
+    characterizer = fluid.getCharacterization()
+    model = settings.get("plus_fraction_model", "Pedersen")
+    characterizer.setPlusFractionModel(model)
+    if model == WHITSON:
+        characterizer.setGammaShapeParameter(settings["gamma_alpha"])
+        characterizer.setGammaMinMW(settings["gamma_eta_g_mol"])
+    lumps = settings.get("lumps", 3)
+    characterizer.configureLumping().model("PVTlumpingModel").plusFractionGroups(
+        lumps
+    ).build()
+    characterizer.characterisePlusFraction()
+    active = characterizer.getPlusFractionModel()
+    expected = "Whitson Gamma" if model == WHITSON else "Standard Pedersen"
+    if active.getName() != expected:
+        raise PVTStudyError(f"requested {model}, Java used {active.getName()}")
+    lumping = characterizer.getLumpingModel()
+    method = {
+        "plus_fraction_model": model,
+        "effective_model": str(active.getName()),
+        "lumping_model": str(lumping.getName()),
+        "requested_lumps": lumps,
+        "effective_lumps": int(lumping.getNumberOfLumpedComponents()),
+    }
+    if model == WHITSON:
+        alpha, eta, beta = map(float, active.getGammaParameters())
+        if (
+            alpha != settings["gamma_alpha"]
+            or eta != settings["gamma_eta_g_mol"]
+            or not math.isfinite(beta)
+            or beta <= 0
+            or not math.isclose(
+                eta + alpha * beta, 1000 * cut["molar_mass_kg_mol"], rel_tol=1e-12
+            )
+        ):
+            raise PVTStudyError("Java gamma parameters do not reproduce the plus mean")
+        method.update(
+            gamma_alpha=alpha,
+            gamma_eta_g_mol=eta,
+            gamma_beta_g_mol=beta,
+            density_model=str(active.getDensityModel()),
+        )
+    fluid.setMixingRule(2)
+    fluid.init(0)
+    return method
+
+
 def _characterize(fluid, adapter, data):
     """Delegate plus splitting/lumping and audit conserved heavy-end moments."""
     before = _capture(adapter, fluid)
     settings = data["fluid"].get("characterization", {})
-    plus = [
-        c for c in data["prepared_analysis"]["components"] if c.get("kind") == "plus"
-    ]
-    if plus:
-        if len(plus) != 1:
-            raise PVTStudyError("one plus fraction per final model is supported")
-        characterizer = fluid.getCharacterization()
-        model = settings.get("plus_fraction_model", "Pedersen")
-        if model != "Pedersen":
-            raise PVTStudyError(
-                "this workflow currently qualifies the Pedersen plus-fraction route only"
-            )
-        characterizer.setPlusFractionModel("Pedersen")
-        lumps = settings.get("lumps", 3)
-        if (
-            isinstance(lumps, bool)
-            or not isinstance(lumps, int)
-            or not 1 <= lumps <= 30
-        ):
-            raise PVTStudyError(
-                "characterization lumps must be an integer between 1 and 30"
-            )
-        characterizer.configureLumping().model("PVTlumpingModel").plusFractionGroups(
-            lumps
-        ).build()
-        characterizer.characterisePlusFraction()
-        fluid.setMixingRule(2)
-        fluid.init(0)
+    plus = validate_characterization(settings, data["prepared_analysis"]["components"])
+    method = _split_plus(fluid, settings, plus[0]) if plus else None
     for pair in data["fluid"].get("binary_interactions", []):
         value = finite(pair.get("kij"), "binary interaction parameter")
         aliases = {
@@ -304,13 +328,48 @@ def _characterize(fluid, adapter, data):
         True,
     )
     mass_error = abs(differences["mixture_molar_mass_kg_mol"])
-    if abs(differences["mole_fraction_sum"]) > 1e-8 or mass_error > max(
-        1e-10, original["mixture_molar_mass_kg_mol"] * tol
+    if (
+        not all(math.isfinite(value) for value in differences.values())
+        or abs(differences["mole_fraction_sum"]) > 1e-8
+        or mass_error > max(1e-10, original["mixture_molar_mass_kg_mol"] * tol)
     ):
         raise PVTStudyError(
             "characterization/lumping violated declared mole or mass conservation"
         )
+    if plus:
+        retained = {c["name"] for c in before["components"] if not c["isPlusFraction"]}
+        generated = [c for c in after["components"] if c["name"] not in retained]
+        cut = plus[0]
+        split = _heavy_moments({"components": generated})
+        expected_mass = cut["mole_fraction"] * cut["molar_mass_kg_mol"]
+        if (
+            not generated
+            or any(c["isPlusFraction"] for c in after["components"])
+            or any(
+                not c["isTBPFraction"]
+                or c["moleFraction"] <= 0
+                or c["molarMassKgPerMol"] <= 0
+                or not math.isfinite(c["normalLiquidDensityGPerCm3"])
+                or c["normalLiquidDensityGPerCm3"] <= 0
+                for c in generated
+            )
+            or not math.isclose(
+                split["mole_fraction_sum"], cut["mole_fraction"], rel_tol=1e-8
+            )
+            or not math.isclose(
+                split["mixture_molar_mass_kg_mol"],
+                expected_mass,
+                rel_tol=tol,
+            )
+        ):
+            raise PVTStudyError("plus split failed cut mole or mass conservation")
+        method["generated_lumps"] = len(generated)
+        method["cut_mole_error"] = split["mole_fraction_sum"] - cut["mole_fraction"]
+        method["cut_mass_relative_error"] = (
+            split["mixture_molar_mass_kg_mol"] - expected_mass
+        ) / expected_mass
     data["characterization"] = {
+        "method": method,
         "settings": settings,
         "source_components": before["components"],
         "final_components": after["components"],
