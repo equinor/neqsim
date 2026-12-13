@@ -525,6 +525,12 @@ properties, BIPs, shifts and supported viscosity settings as
 perform model conversion. Compare thermodynamic outputs at relevant conditions
 before treating a transferred deck as independently qualified.
 
+`JsonProcessBuilder` exposes this boundary as
+`"e300":{"text":"...","sha256":"..."}` inside a `fluid` or named
+`fluids` entry. The checksum is calculated over the decoded JSON string's UTF-8
+bytes and is verified before parsing. See
+[Process JSON Export and E300 Fluid Characterization](../process/process_json_export_and_e300_fluids.md#compact-embedded-e300-input).
+
 ### Python API (neqsim-python)
 
 The simplest way to read an E300 file in Python is via the `readEclipseFluid` function from `neqsim.thermo.thermoTools`:
