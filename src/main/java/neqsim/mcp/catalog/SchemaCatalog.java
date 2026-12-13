@@ -326,6 +326,16 @@ public final class SchemaCatalog {
 
     schema.put("x-streamReferencePorts", Arrays.asList("out", "outlet", "gasOut", "gas", "liquidOut", "liquid",
         "oilOut", "oil", "waterOut", "water", "split0", "split1", "splitStream_0", "splitStream_1", "hx0", "hx1"));
+    Map<String, Object> subsea = new LinkedHashMap<>();
+    subsea.put("SubseaWell", "inlet, properties.length and diameter as metres or [value,unit]");
+    subsea.put("SimpleFlowLine", "inlet, properties.length and diameter as metres or [value,unit], adiabatic");
+    subsea.put("SubseaManifold",
+        "inlets, properties.numberOfSlots, hasTestHeader, wellRouting keyed by inlet stream name"
+            + " (production, test or shut), ports .production and .test");
+    subsea.put("PLEM", "inlets, properties.numberOfSlots, single combined outlet");
+    subsea.put("SubseaJumper", "inlet, properties.length as metres or [value,unit]");
+    subsea.put("FlexiblePipe", "inlet, properties.length as metres or [value,unit]");
+    schema.put("x-subseaEquipment", subsea);
     schema.put("x-wellNetworkSchema", "getSchema(well_network,input) for fluid, nodes and elements");
     schema.put("x-recommendedWorkflow", Arrays.asList("getCapabilities", "getSchema(run_process,input)",
         "getExample(process,...)", "validateInput", "runProcess", "inspect convergence and balance evidence"));

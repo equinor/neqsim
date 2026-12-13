@@ -511,6 +511,29 @@ public class SubseaManifold extends ProcessEquipmentBaseClass {
   }
 
   /**
+   * Bind a downstream unit before the first run. The header retains its stream identity on rerouting.
+   *
+   * @param test true for the test header
+   * @return header stream or null until a well is connected
+   */
+  public StreamInterface bindHeader(boolean test) {
+    if (test && !hasTestHeader) {
+      throw new IllegalStateException("Manifold has no test header");
+    }
+    StreamInterface header = test ? testStream : productionStream;
+    if (header == null && !getInletStreams().isEmpty()) {
+      header = getInletStreams().get(0).clone(getName() + (test ? " test" : " production"));
+      header.getFluid().setEmptyFluid();
+      if (test) {
+        testStream = header;
+      } else {
+        productionStream = header;
+      }
+    }
+    return header;
+  }
+
+  /**
    * Get production stream.
    *
    * @return production outlet stream

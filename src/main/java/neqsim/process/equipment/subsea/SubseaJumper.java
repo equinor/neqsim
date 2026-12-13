@@ -520,6 +520,16 @@ public class SubseaJumper extends TwoPortEquipment {
   }
 
   /**
+   * Set length in an explicit unit.
+   *
+   * @param length hydraulic length
+   * @param unit length unit
+   */
+  public void setLength(double length, String unit) {
+    setLength(new neqsim.util.unit.LengthUnit(length, unit).getValue("m"));
+  }
+
+  /**
    * Set jumper length.
    *
    * @param length length in meters
