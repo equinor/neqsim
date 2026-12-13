@@ -248,9 +248,15 @@ public class Characterise implements java.io.Serializable, Cloneable {
         plusFractionModel = plusFractionModelSelector.getModel("Pedersen Heavy Oil");
         logger.info("changing to " + plusFractionModel.getName());
       }
-      boolean couldCharacerize = plusFractionModel.characterizePlusFraction(TBPfractionModel);
-      if (couldCharacerize) {
-        lumpingModel.generateLumpedComposition(this);
+      try {
+        if (plusFractionModel.characterizePlusFraction(TBPfractionModel)) {
+          lumpingModel.generateLumpedComposition(this);
+        }
+      } catch (UnsupportedOperationException ex) {
+        throw new UnsupportedOperationException("Plus split " + plusFractionModel.getName() + ", TBP "
+            + TBPfractionModel.getName() + ": " + ex.getMessage()
+            + " Check generated cuts as well as mean mass. Standard PedersenPR and PedersenSRK require individual cuts below 1120 g/mol. Do not silently substitute another EOS.",
+            ex);
       }
     }
   }

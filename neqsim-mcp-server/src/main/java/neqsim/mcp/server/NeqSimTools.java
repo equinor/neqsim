@@ -1096,7 +1096,7 @@ public class NeqSimTools {
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run a flow assurance analysis on a fluid mixture. "
       + "Supports: hydrateRiskMap (hydrate formation temperatures/pressures), "
-      + "waxAppearance (WAT), asphalteneStability (onset pressure), "
+      + "hydrateDose (free-water CPA), waxAppearance (WAT), asphalteneStability (onset pressure), "
       + "CO2Corrosion (corrosion rate), scalePrediction, erosion, "
       + "pipelineCooldown (temperature profile during shutdown), and "
       + "emulsionViscosity calculation. Essential for pipeline design and operation.",
@@ -1106,7 +1106,7 @@ public class NeqSimTools {
   public String runFlowAssurance(
       @ToolArg(description = "JSON specification with: 'components' (composition map), "
           + "'model' (SRK/PR/CPA), 'temperature_C', 'pressure_bara', "
-          + "'analysis' (hydrateRiskMap, waxAppearance, asphalteneStability, CO2Corrosion, "
+          + "'analysis' (hydrateRiskMap, hydrateDose, waxAppearance, asphalteneStability, CO2Corrosion, "
           + "scalePrediction, erosion, pipelineCooldown, emulsionViscosity, "
           + "demulsifierDoseOptimization), and "
           + "'analysisConfig' with analysis-specific parameters.") String flowAssuranceJson) {
