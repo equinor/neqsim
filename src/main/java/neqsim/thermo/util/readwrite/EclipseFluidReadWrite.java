@@ -3,7 +3,6 @@ package neqsim.thermo.util.readwrite;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.File;
-import java.io.FileReader;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -341,7 +340,7 @@ public class EclipseFluidReadWrite {
    * @param inputFile a {@link java.lang.String} object
    */
   public static void setComposition(SystemInterface fluid, String inputFile) {
-    try (BufferedReader br = new BufferedReader(new FileReader(new File(inputFile)))) {
+    try (BufferedReader br = Files.newBufferedReader(Paths.get(inputFile), StandardCharsets.UTF_8)) {
       String st;
       ArrayList<String> names = new ArrayList<String>();
       ArrayList<Double> ZI = new ArrayList<Double>();
@@ -663,7 +662,7 @@ public class EclipseFluidReadWrite {
         : new neqsim.thermo.system.SystemSrkEos(288.15, ThermodynamicConstantsInterface.referencePressure);
 
     Double[][] kij = null;
-    try (BufferedReader br = new BufferedReader(new FileReader(file))) {
+    try (BufferedReader br = Files.newBufferedReader(file.toPath(), StandardCharsets.UTF_8)) {
       String st;
 
       ArrayList<String> names = new ArrayList<String>();
@@ -1143,7 +1142,7 @@ public class EclipseFluidReadWrite {
         ThermodynamicConstantsInterface.referencePressure);
 
     Double[][] kij = null;
-    try (BufferedReader br = new BufferedReader(new FileReader(file))) {
+    try (BufferedReader br = Files.newBufferedReader(file.toPath(), StandardCharsets.UTF_8)) {
       String st;
 
       ArrayList<String> names = new ArrayList<String>();
@@ -1404,7 +1403,7 @@ public class EclipseFluidReadWrite {
     neqsim.thermo.system.SystemInterface fluid = new neqsim.thermo.system.SystemSrkEos(288.15,
         ThermodynamicConstantsInterface.referencePressure);
 
-    try (BufferedReader br = new BufferedReader(new FileReader(file))) {
+    try (BufferedReader br = Files.newBufferedReader(file.toPath(), StandardCharsets.UTF_8)) {
       String line;
       ArrayList<String> names = new ArrayList<>();
       ArrayList<Double> TC = new ArrayList<>();
