@@ -820,7 +820,8 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
     throw new IllegalStateException("No branch inflow solution at " + target + " bara within pressure bounds");
   }
 
-  private synchronized void runManifold(ManifoldNode manifold, UUID id, boolean overridePressure, Double forcedPressure) {
+  private synchronized void runManifold(ManifoldNode manifold, UUID id, boolean overridePressure,
+      Double forcedPressure) {
     // Step 1: Run all inbound pipelines and add their outlet streams to the mixer
     for (PipeBeggsAndBrills inbound : manifold.getInboundPipelines()) {
       // Wire inlet stream if it's a pipelineToNext from an upstream manifold
