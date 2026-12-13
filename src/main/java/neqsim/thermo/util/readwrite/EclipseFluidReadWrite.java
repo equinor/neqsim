@@ -2,8 +2,11 @@ package neqsim.thermo.util.readwrite;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -67,6 +70,12 @@ public class EclipseFluidReadWrite {
 
   /** Default number of parsed E300 fluids retained by the cache. */
   public static final int DEFAULT_MAX_CACHE_SIZE = 64;
+
+  /** Maximum size of an in-memory process E300 deck, in bytes. */
+  public static final int MAX_PROCESS_DECK_BYTES = 2 * 1024 * 1024;
+
+  /** Maximum component count accepted by the strict process E300 reader. */
+  public static final int MAX_PROCESS_COMPONENTS = 256;
 
   /** Conversion between NeqSim critical volume (cm3/mol) and the E300 VCRIT unit (m3/kmol). */
   private static final double CM3_PER_MOL_PER_M3_PER_KMOL = 1000.0;
@@ -431,7 +440,28 @@ public class EclipseFluidReadWrite {
    * @return imported fluid
    */
   public static SystemInterface readForProcess(String inputFile) {
-    return readImpl(inputFile, null, false, true);
+    return readImpl(inputFile, null, null, false, true);
+  }
+
+  /**
+   * Reads a self-contained process E300 deck directly from immutable bytes. The strict process rules are identical to
+   * {@link #readForProcess(String)}. Input must be valid UTF-8, no larger than {@link #MAX_PROCESS_DECK_BYTES}, and no
+   * host file is created or opened. Parsed byte decks are deliberately not added to the path cache.
+   *
+   * @param deckBytes complete E300 deck encoded as UTF-8
+   * @return imported fluid independent of the supplied byte array
+   * @throws IllegalArgumentException if the bytes are empty, oversized, malformed, or do not define a valid process
+   * fluid
+   */
+  public static SystemInterface readForProcess(byte[] deckBytes) {
+    if (deckBytes == null || deckBytes.length == 0) {
+      throw new IllegalArgumentException("Embedded E300 deck must not be empty");
+    }
+    if (deckBytes.length > MAX_PROCESS_DECK_BYTES) {
+      throw new IllegalArgumentException(
+          "Embedded E300 deck contains " + deckBytes.length + " bytes, maximum is " + MAX_PROCESS_DECK_BYTES);
+    }
+    return readImpl(null, deckBytes.clone(), null, false, true);
   }
 
   /**
@@ -475,6 +505,20 @@ public class EclipseFluidReadWrite {
   private static void checkCount(String keyword, int count, List<?> values) {
     if (values.size() != count) {
       throw new IllegalArgumentException(keyword + " contains " + values.size() + " entries, expected " + count);
+    }
+  }
+
+  /**
+   * Applies the component bound only to strict process imports. Legacy file APIs retain their historical range.
+   *
+   * @param count declared or parsed component count
+   * @param requireFractions true for strict process input
+   * @throws IllegalArgumentException if a strict process deck exceeds the supported bound
+   */
+  private static void checkProcessComponentLimit(int count, boolean requireFractions) {
+    if (requireFractions && (count < 1 || count > MAX_PROCESS_COMPONENTS)) {
+      throw new IllegalArgumentException(
+          "Process E300 deck component count " + count + " must be between 1 and " + MAX_PROCESS_COMPONENTS);
     }
   }
 
@@ -631,12 +675,27 @@ public class EclipseFluidReadWrite {
    */
   private static SystemInterface readImpl(String inputFile, SystemInterface forcedFluid, boolean applyPrOmegaB,
       boolean requireFractions) {
-    File file = new File(inputFile);
-    if (!file.exists()) {
+    return readImpl(inputFile, null, forcedFluid, applyPrOmegaB, requireFractions);
+  }
+
+  /**
+   * Internal implementation for file-backed and in-memory process decks.
+   *
+   * @param inputFile source path, or null for an in-memory deck
+   * @param deckBytes immutable deck bytes, or null for a file-backed read
+   * @param forcedFluid optional pre-created fluid to populate
+   * @param applyPrOmegaB whether to apply the OMEGAB section to PR components
+   * @param requireFractions require normalized mole fractions and bounded component count
+   * @return populated fluid system
+   */
+  private static SystemInterface readImpl(String inputFile, byte[] deckBytes, SystemInterface forcedFluid,
+      boolean applyPrOmegaB, boolean requireFractions) {
+    File file = deckBytes == null ? new File(inputFile) : null;
+    if (file != null && !file.exists()) {
       throw new IllegalArgumentException(
           "Eclipse fluid file does not exist: " + inputFile + ". Provide a valid file path.");
     }
-    if (!file.canRead()) {
+    if (file != null && !file.canRead()) {
       throw new IllegalArgumentException(
           "Eclipse fluid file cannot be read: " + inputFile + ". Check file permissions.");
     }
@@ -646,7 +705,7 @@ public class EclipseFluidReadWrite {
     // to that exact instance. The pseudo-name prefix is snapshotted here so a concurrent change
     // of the static field cannot mismatch a cached entry with the prefix it was parsed under.
     String activePseudoName = pseudoName;
-    boolean cacheable = forcedFluid == null && useCache;
+    boolean cacheable = file != null && forcedFluid == null && useCache;
     String key = cacheable
         ? cacheKey(file, activePseudoName) + (requireFractions ? ":fractions" : "")
             + (applyPrOmegaB ? ":with-pr-omegab" : "")
@@ -662,7 +721,12 @@ public class EclipseFluidReadWrite {
         : new neqsim.thermo.system.SystemSrkEos(288.15, ThermodynamicConstantsInterface.referencePressure);
 
     Double[][] kij = null;
-    try (BufferedReader br = Files.newBufferedReader(file.toPath(), StandardCharsets.UTF_8)) {
+    String source = file == null ? "embedded E300 deck" : "Eclipse fluid file " + inputFile;
+    try (BufferedReader br = file == null
+        ? new BufferedReader(new InputStreamReader(new ByteArrayInputStream(deckBytes),
+            StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)))
+        : Files.newBufferedReader(file.toPath(), StandardCharsets.UTF_8)) {
       String st;
 
       ArrayList<String> names = new ArrayList<String>();
@@ -726,9 +790,11 @@ public class EclipseFluidReadWrite {
           List<String> count = readKeywordRecord(br);
           checkCount("NCOMPS", 1, count);
           declaredCount = Integer.valueOf(count.get(0));
+          checkProcessComponentLimit(declaredCount, requireFractions);
           break;
         case "CNAMES":
           names.addAll(readNames(br));
+          checkProcessComponentLimit(names.size(), requireFractions);
           break;
         case "TCRIT":
           readNumericRecord(br, st, TC);
@@ -934,10 +1000,9 @@ public class EclipseFluidReadWrite {
         fluid.setMultiPhaseCheck(true);
       }
     } catch (IOException ex) {
-      throw new IllegalArgumentException("Failed to read Eclipse fluid file: " + inputFile + ". " + ex.getMessage(),
-          ex);
+      throw new IllegalArgumentException("Failed to read " + source + ". " + ex.getMessage(), ex);
     } catch (Exception ex) {
-      throw new IllegalArgumentException("Error parsing Eclipse fluid file: " + inputFile + ". " + ex.getMessage(), ex);
+      throw new IllegalArgumentException("Error parsing " + source + ". " + ex.getMessage(), ex);
     }
     if (cacheable) {
       fluidCache.put(key, fluid.clone());
