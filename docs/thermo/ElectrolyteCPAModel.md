@@ -443,15 +443,16 @@ $$\varepsilon_{mix} = \sum_i \phi_i \varepsilon_i$$
 
 Where $\phi_i$ is the volume fraction.
 
-- **Warning**: Composition derivatives are incomplete
-- May cause thermodynamic inconsistencies
+The Statoil implementation weights neutral components by $n_i V_{c,i}$, not by measured partial molar volumes.
 
 ### 3. LOOYENGA
 
 $$\varepsilon_{mix}^{1/3} = \sum_i \phi_i \varepsilon_i^{1/3}$$
 
-- Good for water-organic mixtures
-- **Warning**: Composition derivatives are incomplete
+Both alternative rules differentiate the same normalized critical-volume weights as the
+permittivity calculation. For Looyenga the first, second and mixed temperature and
+composition derivatives include the outer cube. Ions enter the separate packing correction.
+Reinitialize after changing the rule. Molar averaging remains the default.
 
 ## Thermodynamic Consistency
 
@@ -737,7 +738,7 @@ high-pressure drilling-fluid applicability.
 
 1. **Divalent anions (SO₄²⁻)**: Higher errors for 1:2 electrolytes like Na₂SO₄ (~20%)
 2. **High concentrations**: Accuracy decreases above ~2 mol/kg for some salts
-3. **VOLUME_AVERAGE/LOOYENGA mixing rules**: Incomplete composition derivatives
+3. **VOLUME_AVERAGE/LOOYENGA mixing rules**: Critical volumes approximate solvent volumes; validate against mixture data
 4. **Temperature range**: Parameters fitted at 25°C, extrapolation accuracy may vary
 
 ## Comparison: CPA vs Electrolyte CPA
