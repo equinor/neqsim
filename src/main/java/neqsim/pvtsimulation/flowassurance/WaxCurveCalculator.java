@@ -82,6 +82,32 @@ public class WaxCurveCalculator {
 
   /** Monotonicity-enforced wax weight fractions. */
   private double[] waxFractions;
+  private double refinementToleranceC = 0.05;
+
+  /**
+   * Sets maximum raw onset bracket width. Zero selects the legacy interpolation.
+   *
+   * @param toleranceC nonnegative degrees Celsius
+   */
+  public void setOnsetToleranceC(double toleranceC) {
+    if (!Double.isFinite(toleranceC) || toleranceC < 0)
+      throw new IllegalArgumentException("Invalid onset tolerance");
+    refinementToleranceC = toleranceC;
+  }
+
+  /**
+   * Evaluate conserved mass fraction at a profile point without changing the fluid or stored grid.
+   *
+   * @param temperatureC local temperature
+   * @param pressureBara local pressure
+   * @return wax mass per total mass
+   */
+  public double fractionAt(double temperatureC, double pressureBara) {
+    validatePressure(pressureBara);
+    if (!Double.isFinite(temperatureC) || temperatureC <= -273.15)
+      throw new IllegalArgumentException("Invalid profile temperature");
+    return evaluateWaxFraction(temperatureC, pressureBara);
+  }
 
   /** Calculated WAT [C]. */
   private double watC = Double.NaN;
@@ -206,6 +232,26 @@ public class WaxCurveCalculator {
       }
       if (rawWaxFractions[i] > 1e-8) {
         if (i > 0 && rawWaxFractions[i - 1] <= 1e-8) {
+          if (refinementToleranceC > 0) {
+            double cold = temperaturesC[i], warm = temperaturesC[i - 1];
+            try {
+              for (int step = 0; step < 40 && warm - cold > refinementToleranceC; step++) {
+                double mid = (cold + warm) * 0.5;
+                double x = evaluateWaxFraction(mid, pressureBara);
+                if (!Double.isFinite(x))
+                  throw new IllegalStateException("Non-finite onset flash");
+                if (x > 1e-8)
+                  cold = mid;
+                else
+                  warm = mid;
+              }
+              if (warm - cold <= refinementToleranceC)
+                watC = (cold + warm) * 0.5;
+            } catch (RuntimeException ex) {
+              failureMessages[i] = "Onset refinement failed: " + ex.getMessage();
+            }
+            break;
+          }
           double f1 = rawWaxFractions[i - 1];
           double f2 = rawWaxFractions[i];
           watC = temperaturesC[i - 1] + (temperaturesC[i] - temperaturesC[i - 1]) * (1e-8 - f1) / (f2 - f1);

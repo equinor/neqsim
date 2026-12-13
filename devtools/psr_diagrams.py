@@ -3041,6 +3041,11 @@ def _render_sheet(sh, tb, n_sheets, model, warnings):
     out.extend(_frame_els())
     heading = "%s  %s" % (sh["drawing_number"], sh["title"])
     out.append(_text(12.0, 13.6, heading, 3.6, bold=True))
+    if getattr(model, "colour", False):
+        for x, label, ink in [(287, "Gas", "#D55E00"), (312, "Oil", "#009E73"), (334, "Water", "#0072B2"), (364, "Mixed / unknown", INK)]:
+            out.append(_text(x, 13.6, label, 3.0, fill=ink, bold=True))
+    zoom = sh.get("zoom", 1.0)
+    out.append('<g transform="translate(210 120.5) scale(%s) translate(-210 -120.5)">' % zoom)
     stream_g = []
     for k, edges in by_key.items():
         ch = []
@@ -3054,6 +3059,16 @@ def _render_sheet(sh, tb, n_sheets, model, warnings):
         for ax, ay, ux, uy, key in arrows:
             if key == k:
                 ch.append(_arrowhead(ax, ay, ux, uy))
+        if getattr(model, "colour", False) and k in model.stream:
+            results = model.stream[k].results or {}
+            state = results.get(model.case0) or {}
+            phases = state.get("phases") or []
+            phase = state.get("state")
+            if phases:
+                dominant = max(phases, key=lambda p: p.get("mass_fraction") or p.get("mole_fraction") or 0)
+                phase = dominant.get("type") if (dominant.get("mass_fraction") or dominant.get("mole_fraction") or 0) >= 0.99 else None
+            ink = {"gas": "#D55E00", "oil": "#009E73", "aqueous": "#0072B2", "water": "#0072B2"}.get(phase, INK)
+            ch = [part.replace(INK, ink) for part in ch]
         stream_g.append(_g(ch, data_stream=k))
     out.append(_g(stream_g, id="streams"))
     out.append(_g(node_els, id="equipment"))
@@ -3063,6 +3078,7 @@ def _render_sheet(sh, tb, n_sheets, model, warnings):
             _g(_diamond_els(x, y, k, attrs=k, size=sh["mark_sizes"][k]), data_stream=k)
         )
     out.append(_g(diamonds, id="stream-numbers"))
+    out.append("</g>")
     if tb["readiness_note"]:
         out.append(
             _text(
@@ -3269,6 +3285,11 @@ def build_pfd(
     stretch_components=False,
     feeds_left=False,
     boundary_label_chars=36,
+    sheet_size="A3",
+    single_sheet=False,
+    colour=False,
+    register=None,
+    velocity=None,
 ):
     """Build the PFD drawing set (A3 landscape SVG sheets, PDF, PNG previews, layout spec).
 
@@ -3293,7 +3314,9 @@ def build_pfd(
     Returns:
         Manifest dict with sheets, pdf, spec, unplaced_units, unplaced_streams, warnings.
     """
+    paper = {"A3": (420, 297), "A2": (594, 420), "A1": (841, 594)}[sheet_size]
     model = _Model(data)
+    model.colour = colour
     model.stretch_components = bool(stretch_components)
     model.feeds_left = bool(feeds_left)
     model.label_chars = int(boundary_label_chars)
@@ -3315,6 +3338,8 @@ def build_pfd(
     prev_dir = os.path.join(out_dir, "previews")
     os.makedirs(sheets_dir, exist_ok=True)
     os.makedirs(prev_dir, exist_ok=True)
+    if single_sheet:
+        sheets, max_units_per_sheet = None, max(1, len(model.unit))
     parts = _plan_sheets(model, sheets, max_units_per_sheet)
     warnings.extend(w for w in model.warnings if w not in warnings)
     manifest = {
@@ -3328,7 +3353,22 @@ def build_pfd(
     if not parts:
         warnings.append("no equipment to draw")
         return manifest
-    parts, layouts, _plan = _fit_partition(model, parts, warnings)
+    if single_sheet:
+        plan = _Plan(model, parts)
+        for scale in SCALES:
+            layout = _layout_sheet(model, parts[0]["tags"], 0, plan, scale, str)
+            zoom = min(1.0, AREA[2] / max(1, layout.width), AREA[3] / max(1, layout.height))
+            if zoom * paper[1] >= 296:
+                break
+        if zoom * paper[1] < 296:
+            raise ValueError("Single PFD would be unreadable. Use larger paper or multiple sheets.")
+        layouts = [(scale, layout)]
+    else:
+        zoom = 1.0
+        parts, layouts, _plan = _fit_partition(model, parts, warnings)
+    tb["format"] = sheet_size + " landscape"
+    manifest["sheet_size"] = sheet_size
+    manifest["drawing_zoom"] = zoom
     # unique sheet titles
     counts = {}
     for p in parts:
@@ -3363,7 +3403,10 @@ def build_pfd(
             "layout": layout,
             "scale": scale,
         }
-        svg = _render_sheet(sh, tb, n_sheets, model, warnings)
+        sh["zoom"] = zoom
+        svg = _render_sheet(sh, tb, n_sheets, model, warnings).replace(
+            'width="420mm" height="297mm"', 'width="%dmm" height="%dmm"' % paper
+        )
         fname = _safe_name(dn)
         svg_path = os.path.join(sheets_dir, fname + ".svg")
         png_path = os.path.join(prev_dir, fname + ".png")
@@ -3424,6 +3467,9 @@ def build_pfd(
     )
     spec_path = os.path.join(out_dir, "pfd_layout_spec.json")
     _write(spec_path, json.dumps(spec, indent=1, ensure_ascii=True))
+    import psr_views
+
+    manifest["html"] = psr_views.write_views(data, manifest["sheets"], out_dir, register, velocity)
     manifest["pdf"] = pdf_path
     manifest["spec"] = spec_path
     manifest["crossings_total"] = sum(s["crossings"] for s in manifest["sheets"])

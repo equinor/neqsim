@@ -422,6 +422,18 @@ to a relative change below 1e-6. Regression evidence: `WaxFractionSimTest`
 (`testNamedWaxFormerFeed`, `testNamedWaxFormerIsIndependentOfSetupOrder`,
 `testNamedWaxFormerFollowsTuningAndKeepsMeasuredData`).
 
+Wax stability trials are screened before their cloned trial systems are materialized:
+components with negligible feed fraction, ions, and intermediate hydrocarbons are skipped.
+Only the lightest and heaviest hydrocarbons, together with eligible non-hydrocarbons, can seed
+those trials, and the first candidate below the existing instability threshold is accepted.
+This reduces clone and initialization work without changing the tangent-plane acceptance rule.
+
+After trace or effectively equal-density phase removal, a single surviving phase is restored
+to `beta = 1.0`; every component mole fraction `x` is reset to its overall feed fraction
+`z` before reinitialization and the repeated flash. The
+`TPmultiflashTrivialSplitTest` regression exercises precipitation at 280 K, dissolution at
+350 K, and full oil-inventory recovery, while retaining a genuine gas/oil split.
+
 #### Pedersen split of TBP fractions
 
 `addTBPWax()` splits every TBP or plus fraction $i$ into a non-wax part and a wax-forming

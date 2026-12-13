@@ -26,8 +26,8 @@ final class FullProcessReport {
   private static final Gson GSON = new GsonBuilder().serializeSpecialFloatingPointValues().create();
   private static final List<String> SECTIONS = Arrays.asList("processSystemName", "processModelName", "metadata",
       "status", "qualityGate", "validation", "warnings", "errors", "provenance", "areas", "convergenceSummary",
-      "convergenceReport", "report", "autoSizing", "antiSurgeSystems", "designReport", "utilizationSnapshot",
-      "bottleneckRanking", "processDefinition");
+      "convergenceReport", "report", "operatingReport", "reliefCases", "autoSizing", "antiSurgeSystems", "designReport",
+      "utilizationSnapshot", "bottleneckRanking", "processDefinition");
 
   /** Utility class. */
   private FullProcessReport() {
@@ -120,6 +120,13 @@ final class FullProcessReport {
    * @param options validated report options
    */
   private static void applyEquipmentOptions(EquipmentList equipment, JsonObject options) {
+    if (options.has("costBasis")) {
+      JsonObject basis = options.getAsJsonObject("costBasis");
+      equipment.setCostBasis(basis.get("cepci").getAsDouble(), basis.get("year").getAsInt(),
+          basis.get("locationFactor").getAsDouble(),
+          basis.get("location").getAsString() + " (" + basis.get("status").getAsString() + ")");
+      equipment.setCurrency(basis.get("currency").getAsString(), basis.get("perUSD").getAsDouble());
+    }
     if (options.has("projectName")) {
       equipment.setProjectName(options.get("projectName").getAsString());
     }

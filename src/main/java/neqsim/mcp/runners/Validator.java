@@ -18,7 +18,9 @@ import neqsim.mcp.catalog.SchemaChecker;
 import neqsim.process.equipment.EquipmentFactory;
 import neqsim.process.equipment.util.StreamTransition;
 import neqsim.process.processmodel.JsonProcessBuilder;
+import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.processmodel.SimulationResult;
+import neqsim.process.util.report.ProcessValidator;
 
 /**
  * Pre-flight validator for NeqSim JSON inputs (flash or process definitions).
@@ -125,6 +127,13 @@ public class Validator {
       validateProcessModelDefinition(root, issues);
     } else if (isProcess) {
       validateProcessDefinition(root, issues);
+    } else if (root.has("nodes") || root.has("elements") && root.has("fluid")) {
+      try {
+        neqsim.process.equipment.network.WellNetworkJsonSolver.validateDefinition(root);
+      } catch (RuntimeException ex) {
+        issues.add(Issue.error("INVALID_WELL_NETWORK", String.valueOf(ex.getMessage()),
+            "Use getSchema(well_network,input) and getExample(well-network,two-wells)"));
+      }
     } else if (!root.has("components") && looksLikeProcessAttempt(root)) {
       issues.add(Issue.error("UNRECOGNIZED_INPUT_SHAPE",
           "Input has " + describeKeys(root) + " but neither a 'process' array (ProcessSystem), an 'areas' object "
@@ -147,7 +156,8 @@ public class Validator {
    * @param issues validation findings
    */
   private static void validateReportOptions(JsonObject root, List<Issue> issues) {
-    for (String key : Arrays.asList("includeFullReport", "includeEquipmentList", "includeDrawio")) {
+    for (String key : Arrays.asList("includeFullReport", "includeEquipmentList", "includeDrawio",
+        "includeOperatingReport")) {
       if (root.has(key) && !(root.get(key).isJsonPrimitive() && root.getAsJsonPrimitive(key).isBoolean())) {
         issues.add(Issue.error("INVALID_REPORT_OPTION", key + " must be boolean", "Use true or false."));
       }
@@ -187,6 +197,26 @@ public class Validator {
     for (Map.Entry<String, JsonElement> field : options.entrySet()) {
       String key = field.getKey();
       JsonElement value = field.getValue();
+      if ("costBasis".equals(key)) {
+        try {
+          JsonObject basis = value.getAsJsonObject();
+          for (String label : new String[] {"cepci", "year", "locationFactor", "perUSD"}) {
+            if (!(basis.getAsJsonPrimitive(label).isNumber() && basis.get(label).getAsDouble() > 0
+                && Double.isFinite(basis.get(label).getAsDouble())))
+              throw new IllegalArgumentException(label);
+          }
+          if (basis.get("year").getAsDouble() != basis.get("year").getAsInt()
+              || !basis.get("currency").getAsString().matches("[A-Z]{3}")
+              || !basis.getAsJsonPrimitive("location").isString()
+              || basis.get("location").getAsString().trim().isEmpty()
+              || !basis.get("status").getAsString().matches("assumed|confirmed"))
+            throw new IllegalArgumentException("Invalid cost basis");
+        } catch (RuntimeException ex) {
+          issues.add(Issue.error("INVALID_REPORT_OPTION", "Invalid costBasis",
+              "Supply positive cepci, year, locationFactor, perUSD, location name, three-letter currency and assumed or confirmed status"));
+        }
+        continue;
+      }
       if ("packedColumns".equals(key)) {
         try {
           PackedColumnOptions.read(root);
@@ -214,7 +244,7 @@ public class Validator {
         }
       } else {
         issues.add(Issue.error("INVALID_REPORT_OPTION", "Invalid equipment list option: " + key,
-            "Use projectName, tags, excludeUnits or packedColumns"));
+            "Use projectName, costBasis, tags, excludeUnits or packedColumns"));
       }
     }
   }
@@ -736,7 +766,20 @@ public class Validator {
     // (TBP/plus) pseudo-components, or a reference to an Eclipse E300 fluid
     // file. JsonProcessBuilder resolves any of these, so accept them all here.
     if (fluidDef.has("components")) {
-      validateComponents(fluidDef.getAsJsonObject("components"), issues);
+      double cuts = 0;
+      try {
+        if (fluidDef.has("tbpFractions")) {
+          for (JsonElement item : fluidDef.getAsJsonArray("tbpFractions")) {
+            cuts += item.getAsJsonObject().get("moleFraction").getAsDouble();
+          }
+        }
+        if (fluidDef.has("plusFraction")) {
+          cuts += fluidDef.getAsJsonObject("plusFraction").get("moleFraction").getAsDouble();
+        }
+      } catch (RuntimeException ex) {
+        issues.add(Issue.error("INVALID_CUT", "Invalid petroleum cut", "Specify a moleFraction for each cut"));
+      }
+      validateComponents(fluidDef.getAsJsonObject("components"), issues, cuts);
     } else if (!fluidDef.has("characterizedComponents") && !fluidDef.has("e300FilePath")) {
       issues.add(Issue.error("MISSING_COMPONENTS",
           "Fluid block has no 'components', 'characterizedComponents' or 'e300FilePath'",
@@ -812,22 +855,31 @@ public class Validator {
    * @param issues the issue list to populate
    */
   private static void validateComponents(JsonObject components, List<Issue> issues) {
+    validateComponents(components, issues, 0.0);
+  }
+
+  /**
+   * Check a composition including any independently characterized petroleum fractions.
+   *
+   * @param components named database components
+   * @param issues accumulated findings
+   * @param cuts sum of petroleum mole fractions
+   */
+  private static void validateComponents(JsonObject components, List<Issue> issues, double cuts) {
     if (components.entrySet().isEmpty()) {
       issues.add(Issue.error("EMPTY_COMPONENTS", "Components map is empty", "Provide at least one component"));
       return;
     }
 
-    double sum = 0.0;
+    double sum = cuts;
     for (Map.Entry<String, JsonElement> entry : components.entrySet()) {
       String name = entry.getKey();
 
       // Validate component name
       if (!ComponentQuery.isValid(name)) {
         String suggestion = ComponentQuery.closestMatch(name);
-        String msg = "Unknown component: '" + name + "'";
-        if (suggestion != null) {
-          msg += ". Did you mean '" + suggestion + "'?";
-        }
+        String hint = suggestion == null ? "" : ". Did you mean '" + suggestion + "'?";
+        String msg = "Unknown component: '" + name + "'" + hint;
         issues.add(Issue.error("UNKNOWN_COMPONENT", msg, "Use ComponentQuery.search() to find valid component names"));
       }
 
@@ -925,6 +977,21 @@ public class Validator {
     result.add("issues", issueArray);
 
     return GSON.toJson(result);
+  }
+
+  /**
+   * Checks valve pressure direction after solving the upstream equipment.
+   *
+   * @param process solved process
+   * @return errors for the public validation envelope
+   */
+  static List<Issue> valvePressureIssues(ProcessSystem process) {
+    List<Issue> issues = new ArrayList<>();
+    for (ProcessValidator.ValidationIssue issue : ProcessValidator.valvePressureIssues(process)) {
+      issues.add(Issue.error("VALVE_PRESSURE_RISE", issue.message,
+          "Lower the outlet pressure or use a pump or compressor for pressure gain"));
+    }
+    return issues;
   }
 
   /**

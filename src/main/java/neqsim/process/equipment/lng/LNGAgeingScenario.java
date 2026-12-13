@@ -204,6 +204,8 @@ public class LNGAgeingScenario extends ProcessEquipmentBaseClass {
     initialResult.setTimeHours(0);
     initialResult.setTemperature(tankModel.getBulkTemperature());
     initialResult.setPressure(tankPressure);
+    initialResult.setLiquidVolume(initialLiquidVolume);
+    initialResult.setLiquidMass(initialLiquidVolume * tankModel.getBulkDensity());
     initialResult.setDensity(tankModel.getBulkDensity());
     initialResult.setLiquidMoles(tankModel.getTotalLiquidMoles());
     initialResult.setLiquidComposition(new LinkedHashMap<String, Double>(tankModel.getBulkLiquidComposition()));

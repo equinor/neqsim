@@ -492,4 +492,25 @@ public class ScalePredictionTest {
     calc.calculate();
     return calc.getCaCO3SaturationIndex();
   }
+
+  /** A zero activity product has a defined logarithmic limit at either missing reactant. */
+  @Test
+  void zeroIons() {
+    for (double sulfate : new double[] {0, 810}) {
+      ScalePredictionCalculator p = new ScalePredictionCalculator();
+      p.setSulphateConcentration(sulfate);
+      p.setBariumConcentration(sulfate == 0 ? 80 : 0);
+      p.setCalciumConcentration(sulfate == 0 ? 1500 : 0);
+      p.setStrontiumConcentration(sulfate == 0 ? 200 : 0);
+      p.setIronConcentration(0);
+      p.setBicarbonateConcentration(0);
+      p.calculate();
+      assertEquals(Double.NEGATIVE_INFINITY, p.getBaSO4SaturationIndex());
+      assertEquals(Double.NEGATIVE_INFINITY, p.getCaSO4SaturationIndex());
+      assertEquals(Double.NEGATIVE_INFINITY, p.getSrSO4SaturationIndex());
+      assertEquals(Double.NEGATIVE_INFINITY, p.getCaCO3SaturationIndex());
+      assertEquals(Double.NEGATIVE_INFINITY, p.getFeCO3SaturationIndex());
+      assertFalse(p.toJson().contains("Infinity"));
+    }
+  }
 }

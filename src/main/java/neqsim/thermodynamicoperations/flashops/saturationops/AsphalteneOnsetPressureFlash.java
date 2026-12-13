@@ -4,6 +4,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.util.unit.PressureUnit;
 
 /**
  * Calculates the asphaltene onset pressure at a given temperature.
@@ -251,7 +252,7 @@ public class AsphalteneOnsetPressureFlash extends ConstantDutyFlash {
   /**
    * Gets the onset pressure in specified units.
    *
-   * @param unit pressure unit: bara/bar, barg, psia, psig, MPa, kPa, Pa or atm (case-insensitive)
+   * @param unit pressure unit: bara/bar, barg, psia, psig, MPa, kPa, Pa or atm (case-insensitive except MPa)
    * @return onset pressure in specified units
    * @throws IllegalArgumentException for an unknown unit
    */
@@ -267,7 +268,7 @@ public class AsphalteneOnsetPressureFlash extends ConstantDutyFlash {
    * Converts a pressure in bara to the requested unit.
    *
    * @param bara pressure in bara
-   * @param unit target unit: bara/bar, barg, psia, psig, MPa, kPa, Pa or atm (case-insensitive)
+   * @param unit target unit: bara/bar, barg, psia, psig, MPa, kPa, Pa or atm (case-insensitive except MPa)
    * @return converted value (NaN stays NaN)
    * @throws IllegalArgumentException for an unknown unit
    */
@@ -275,31 +276,11 @@ public class AsphalteneOnsetPressureFlash extends ConstantDutyFlash {
     if (Double.isNaN(bara)) {
       return Double.NaN;
     }
-    if (unit == null) {
-      throw new IllegalArgumentException("Pressure unit must not be null");
+    String name = unit == null ? null : unit.trim();
+    if ("psi".equalsIgnoreCase(name)) {
+      throw new IllegalArgumentException("Pressure unit 'psi' is ambiguous; use psia or psig");
     }
-    switch (unit.trim().toLowerCase(java.util.Locale.ROOT)) {
-    case "bara":
-    case "bar":
-      return bara;
-    case "barg":
-      return bara - 1.01325;
-    case "psia":
-      return bara * 14.503773773;
-    case "psig":
-      return bara * 14.503773773 - 14.695948775;
-    case "mpa":
-      return bara * 0.1;
-    case "kpa":
-      return bara * 100.0;
-    case "pa":
-      return bara * 1.0e5;
-    case "atm":
-      return bara / 1.01325;
-    default:
-      throw new IllegalArgumentException("Unsupported pressure unit '" + unit
-          + "'; use bara, barg, psia, psig, MPa, kPa, Pa or atm (plain 'psi' is ambiguous)");
-    }
+    return PressureUnit.convert(bara, "bara", name);
   }
 
   /**

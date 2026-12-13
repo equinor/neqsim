@@ -169,6 +169,37 @@ public class PhaseGERG2008Eos extends PhaseEos {
     }
   }
 
+  /**
+   * Tests whether this initialized gas-labelled phase holds the subcritical dense root that a liquid request also
+   * gives. A single-phase flash uses this to keep the liquid label when the dense root was found through its vapour
+   * trial.
+   *
+   * @return true if the phase is labelled gas, is below the pseudo-critical temperature, is denser than the
+   * pseudo-critical density and a liquid request reproduces its density
+   */
+  public boolean isSubcriticalDenseGasRoot() {
+    return new NeqSimGERG2008(this, gergModelType).isSubcriticalDenseGasRoot(solvedGergMolarDensity());
+  }
+
+  /**
+   * Checks the gas or liquid label of this initialized phase against its solved molar density.
+   *
+   * @return confirmed fluid type, or the current type if the classification is ambiguous
+   */
+  public PhaseType getConfirmedFluidRootType() {
+    return new NeqSimGERG2008(this, gergModelType).getConfirmedFluidRootType();
+  }
+
+  /**
+   * Returns the molar density from the last initialization when it was solved with the GERG-2008 kernel.
+   *
+   * @return molar density in mol/L, or NaN when the density of this phase is not a GERG-2008 density
+   */
+  protected double solvedGergMolarDensity() {
+    // NeqSim's internal molar volume is in 10^-5 m3/mol, GERG density is in mol/L.
+    return 100.0 / getMolarVolume();
+  }
+
   /** Copy the current phase fugacity coefficients into the component state used by flash algorithms. */
   private void synchronizeComponentFugacities() {
     for (int i = 0; i < numberOfComponents; i++) {

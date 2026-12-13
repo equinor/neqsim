@@ -175,3 +175,49 @@ the pure-glycol limit. Preserve ordinary PR defaults and the staged tuples while
 qualifying any explicit pure-profile/alpha alternative separately. Full equations,
 eight pressure values and high-precision refinement are retained in the
 [r82 receipt](https://github.com/equinor/neqsim/issues/4576#issuecomment-7496709953).
+
+
+## Complete staged-TEG coexistence matrix
+
+`HuronVidalStagedTegFlashTest` uses `teg-flash-tielines.csv`, the51 unchanged
+candidate rows from `TEG-screen.json`. For each independently predicted T/P/x/y,
+the overall TEG feed is `z=(x_TEG_liquid+y_TEG_vapor)/2`, with water by closure.
+The temperature is the **predicted** coexistence temperature, not the measured
+boiling temperature. This is a synthetic numerical qualification feed, not
+independent experimental validation or another calibration dataset.
+
+Ordinary `SystemPrEos`, rule4 and standard multiphase checking recover both
+endpoints without forcing a phase. Both insertion orders exercise initial,
+repeated, shifted-temperature, restored and fresh fluids. At coexistence, all
+six native thermodynamic checks are asserted; the five analytic identities keep
+the default1e-10 accuracy and the numerical checker keeps the established1e-6
+finite-difference accuracy. Every flash checks component balance1e-10,
+phase/composition normalization1e-12 and interphase log-fugacity equality1e-8.
+Endpoint mole fractions agree with the independent solution within1e-8 absolute,
+a numerical tolerance consistent with the frozen fugacity gate. No physical
+accuracy tolerance or native solver setting is changed.
+
+Run both matrices with:
+
+```sh
+./mvnw -Dtest=HuronVidalStagedWaterGlycolTest,HuronVidalStagedTegFlashTest test
+```
+
+The new test comprises51 parameterized cases and510 full flashes including both
+orders and history/fresh controls. Its elapsed JUnit time is not matched throughput
+or a speedup claim. Warmed alternating independent-JVM rule2/rule4 init1/init3 and
+full-flash timings remain required for future parameter adoption. No candidate
+is loaded from bundled `_PR` fields: the staged tuple remains local setters.
+
+`reference-full-flash-screen.csv` and `reference-full-flash-manifest.json`
+retain a separate210-row exploratory screen of both TEG and DEG, baseline and
+candidate, on the explicitly older reference engine with current COMP/INTER
+overlays. Some baselines return one phase or numerically invalid states; three
+water-rich DEG candidate feeds return one phase. These are **not demonstrated
+current-master defects**, and a one-phase zero interphase residual is vacuous.
+NaN endpoints mean unavailable. Do not infer a physical rejection, patch the
+current flash solver or relax tolerances from those older-engine results.
+Reproduce a discrepancy on exact current source before assigning it to #2937.
+Only the51 TEG candidate cases progress into the new native CI matrix here.
+The baseline/DEG observations and engine identity remain visible rather than
+being silently discarded. No parameter, alpha or default changes follow.

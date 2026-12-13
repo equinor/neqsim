@@ -365,6 +365,9 @@ required specs (enthalpy for PH, etc.), composition sum, equipment types, duplic
 ### 4. `searchComponents` — Component Database Search
 
 Searches the NeqSim component database by substring match (case-insensitive).
+An exact alias supported by the thermodynamic engine also returns its canonical
+database name, for example `n-decane` returns `nC10`. Existing substring matches
+are retained, and each database name appears once.
 
 **Parameters:**
 
@@ -448,7 +451,14 @@ question.
 |--------|---------|
 | `register` | Store a definition, return `modelId` and `revision` |
 | `revise` | Update the definition; handle stays stable, revision increments |
-| `get` | Return the stored definition |
+| `patch` | Preview or commit supported operating changes against a base revision |
+| `compare`, `clone` | Inspect recent changes or create an independent scenario |
+| `export`, `import` | Transfer exact definition text in checksum-verified pages |
+| `cancelImport` | Discard an incomplete upload |
+| `saveProject` | Save a self-contained definition with modelId and baseRevision. Include projectId and current projectRevision to append. |
+| `listProjects` | Find the latest saved revision for each visible project |
+| `openProject` | Open projectId and projectRevision as an independent working handle |
+| `get` | Inspect a definition within the response budget |
 | `inspect` | List equipment and areas without running the model |
 | `list` | Show models visible to the caller |
 | `delete` | Remove a handle |
@@ -459,7 +469,12 @@ Accepting tools: `runProcess`, `validateInput`, `listSimulationUnits`,
 `getAdjustableParameters`, `runProcessLoop`.
 
 Registration is content-addressed, so registering the same definition twice
-returns the same handle. Inline JSON keeps working — a value is treated as a
+returns the same handle while the content matches. Handles expire on server
+restart. If the operator enables [project storage](https://github.com/equinor/neqsim/blob/master/neqsim-mcp-server/MCP_CONTRACT.md#saved-projects),
+use a project ID and revision to reopen on the same server volume. For other
+servers save the current revision with `export` and transfer external assets
+separately. See the [transfer contract](https://github.com/equinor/neqsim/blob/master/neqsim-mcp-server/MCP_CONTRACT.md#paged-import)
+for offset, checksum and quota rules. Inline JSON keeps working — a value is treated as a
 handle only when it starts with `model_`.
 
 ---
@@ -628,8 +643,8 @@ The LLM calls `searchComponents` with `query: "butane"`:
 > | `i-butane` | Isobutane (C4H10) |
 >
 > Use `n-butane` for normal butane and `i-butane` for isobutane in your
-> compositions. Note: `nC4` or `isobutane` won't work — the exact names above
-> are what NeqSim expects.
+> compositions. The engine also accepts the exact aliases `nC4` and `isobutane`;
+> MCP validation resolves these to the same database components.
 
 ---
 
@@ -840,11 +855,57 @@ STDIO transport uses stdin/stdout for JSON-RPC. All logs go to stderr.
 
 ### "Unknown component" Errors
 
-NeqSim uses specific component names. Use `searchComponents` to find them:
-- `n-heptane` (not `nC7`)
-- `i-butane` (not `isobutane`)
-- `CO2` (not `carbon dioxide`)
-- `H2S` (not `hydrogen sulfide`)
+MCP validation accepts database names and the explicit aliases supported by
+`ComponentNameResolver`, including `nC7` for `n-heptane`, `isobutane` for
+`i-butane`, `carbon dioxide` for `CO2`, `hydrogen sulfide` for `H2S`, and
+`n-decane` for `nC10`. Matching is case-insensitive. Use `searchComponents` to
+discover canonical database names.
+
+Unknown names and ambiguous stereoisomer names remain errors. A spelling
+suggestion is advisory and is never substituted automatically. Do not replace a
+rejected name with a suggested component unless it is the intended molecule.
+
+### `runProcess` returns `UNIT_NOT_CREATED`, `INLET_NOT_WIRED` or `PROPERTY_NOT_APPLIED`
+
+A process whose units could not all be created, wired and configured is reported as an error, with
+`qualityGate.verdict` set to `failed`. It used to come back as `success` with a warning.
+
+| Code | Cause | Fix |
+|------|-------|-----|
+| `UNIT_NOT_CREATED` | The equipment `type` is not known to the JSON builder | Use a type from `getSchema` for `run_process` |
+| `INLET_NOT_WIRED` | The type takes no process inlet from the builder, for example a network class | See the next section for networks |
+| `PROPERTY_NOT_APPLIED` | A property name has no matching setter, or the value form does not fit it | Check the name with `inspectApi`; give a plain number, or `[value, unit]` |
+
+Pipe `length`, `diameter`, `elevation`, `inletElevation`, `outletElevation`, `pipeWallRoughness` and
+`wallThickness` accept `[value, unit]` with `m`, `km`, `cm`, `mm`, `inch` or `ft` as well as a plain number in
+metres. The fluid `temperature` and `pressure` accept `[60.0, "C"]` and `[81.0, "barg"]` as well as plain numbers
+in K and bara. When the fluid itself cannot be created, the response reports `FLUID_ERROR` and not the unresolved
+inlet that follows from it. A unit-bearing equipment property requires exactly two entries.
+Empty arrays, extra entries and unsupported object or null values produce `PROPERTY_NOT_APPLIED`.
+The same build diagnostics apply to typed Java results and named areas. An area build error identifies
+the area. An inter-area link that cannot be applied fails the model build.
+`TwoFluidPipe` can be used as a process unit.
+
+### Wells, templates and flowlines with a pressure balance
+
+`runProcess` runs a flowsheet forward with given rates. It does not find the rates that balance reservoir pressure
+against the host back pressure. For that, call the network solver through `runCapability`:
+
+```json
+{
+  "action": "invoke",
+  "className": "neqsim.process.equipment.network.WellNetworkJsonSolver",
+  "methodName": "solve",
+  "arguments": ["{\"fluid\": {...}, \"nodes\": [...], \"elements\": [...]}"]
+}
+```
+
+The definition format is described in
+[Production Well Networks](../process/equipment/production_well_networks.md#json-entry-point). The generic
+capability tool stops a calculation after 5 seconds and takes a definition of up to 16 384 characters. Use
+`SIMPLIFIED` tubing and `DARCY_WEISBACH` pipes through this route, and run Beggs-Brill, Hagedorn-Brown or two-fluid
+networks from Java or Python. Check `status`, `converged` and `warnings` in the result. A dedicated network tool
+with DNV line design and SURF cost is not part of the server yet.
 
 ### LLM Doesn't See the Tools
 

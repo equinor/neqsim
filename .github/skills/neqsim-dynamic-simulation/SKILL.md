@@ -1,10 +1,16 @@
 ---
 name: neqsim-dynamic-simulation
 description: "Dynamic simulation guidance for NeqSim. USE WHEN: running transient simulations, modeling startup/shutdown, tuning PID controllers, analyzing pressure/level dynamics, performing blowdown/depressurization, or setting up measurement devices and control loops. Covers runTransient, DynamicProcessHelper, controller tuning, and dynamic equipment configuration."
-last_verified: "2026-11-30"
+last_verified: "2026-12-12"
 ---
 
 # Dynamic Simulation Guidance
+
+For JSON studies use the same process definition with `runProcess` and inside
+`runDynamic.processJson`. Declare named PID loops and pressure protection in
+`controlPhilosophy`. Inspect actual valve travel, measured surge margin and
+controller command on the same time grid. See the
+[JSON separation and control example](../../../docs/integration/web_api_json_process_builder.md#dynamic-separation-anti-surge-control-and-pressure-protection).
 
 Guide for transient/dynamic process simulation in NeqSim.
 
@@ -65,7 +71,11 @@ physical/model abstraction requires a written rationale. Keep the same streams, 
 design data, controllers and DEXPI/P&ID bindings. Preserve default steady behavior and test
 initialization, both mode transitions, cache invalidation, conservation, repeated-step identity,
 rollback and serialized continuation. For the heat exchanger automation workflow, configure the
-existing `HeatExchanger` and call `setDynamicModelEnabled(true)` before its initial run. See
+existing `HeatExchanger` and call `setDynamicModelEnabled(true)` before its initial run. For a
+counterflow exchanger select cells with `setThermalCellCount(n)` and the second-order scheme with
+`setThermalSecondOrderCellsEnabled(true)`; a stream that condenses or evaporates also needs
+`setThermalPhaseEquilibriumEnabled(true)` (homogeneous equilibrium at fixed composition, no slip
+or liquid holdup). See
 [the coordinated workflow](../../../docs/process/equipment/heat_exchanger_automation.md).
 
 ## Pipeline phase-contact pressure balance

@@ -408,15 +408,202 @@ re-parsing the flowsheet on every call.
 |--------|-------|--------|
 | `register` | `processJson` (JSON string **or** nested JSON object), optional `name`, `version` | `modelId`, `revision` |
 | `revise` | `modelId`, updated `processJson` | same `modelId`, incremented `revision` |
-| `get` | `modelId` | stored definition |
+| `patch` | `modelId`, integer `baseRevision`, `changes`, optional boolean `preview` | Before/after values and resulting revision |
+| `compare` | `modelId`, integer `fromRevision` | Net operating changes through the current revision |
+| `clone` | `modelId`, integer `fromRevision` | Separate scenario handle starting at revision 1 |
+| `import` | `offset`, `chunk`, `totalChars`, `definitionSha256`, continuation `uploadId` | `nextOffset` and `uploadId` until complete, then registered model metadata |
+| `cancelImport` | `uploadId` | discard incomplete upload |
+| `saveProject` | `modelId`, `baseRevision`, optionally `projectId` and `projectRevision` together | immutable saved revision |
+| `listProjects` | no other fields | latest metadata per visible project |
+| `openProject` | `projectId`, `projectRevision` | independent handle and saved metadata |
+| `get` | `modelId` | parsed definition, subject to the response limit |
+| `export` | `modelId`, `baseRevision`, optional `maxChars`, continuation `offset` and `definitionSha256` | one page of exact definition text |
 | `inspect` | `modelId` | equipment and area inventory, without running the model |
 | `list` | — | models visible to the caller |
 | `delete` | `modelId` | handle removed |
 
-Contract rules:
+Patch accepts 1–100 replacements of existing properties. Each entry names
+`unit`, `property`, `value` and, only for multi-area definitions, the exact
+`area` key. Use the names in `process` or `process.equipment`. Each target
+may occur once. Only canonical `properties` fields are editable.
 
-- Handles are **content-addressed** — registering identical content returns the
-  existing handle, so registration is idempotent.
+| Equipment | Property | Accepted value |
+|---|---|---|
+| Stream | flowRate | Nonnegative [number, "kg/hr"] |
+| Stream | temperature, pressure | [number, "K" or "C"] above absolute zero, or positive [number, "bara"] |
+| ThrottlingValve, Compressor | outletPressure | Positive [number, "bara"] |
+| Heater, Cooler | outletTemperature | [number, "K" or "C"] above absolute zero |
+| Compressor | isentropicEfficiency | Fraction greater than zero and at most one |
+
+Keep the original units. Use `revise` for topology, fluids and other fields.
+Preview validates edits without mutating or solving. Omitting preview commits
+the entire batch unless an edit fails (`INVALID_PATCH`) or the base is stale
+(`REVISION_CONFLICT`). Preview and commit return the requested fields with
+`before` and `after`, without a copy of the flowsheet. Neither establishes
+physical feasibility. A successful update retires the previous
+solved state.
+
+### Comparing revisions and cloning a scenario
+
+`inspect` returns the inclusive range `earliestRevision` through `revision`.
+Pass exactly `action`, `modelId` and a positive integer `fromRevision`.
+Unknown or inaccessible handles return `UNKNOWN_MODEL`. Malformed revisions
+return `INVALID_REVISION`. A request outside the retained range returns
+`REVISION_UNAVAILABLE` and never a partial result.
+
+- `compare` returns the current revision and one entry per changed area,
+  unit and property in first-edit order. Repeated edits collapse to their
+  original and current values. A value restored to its starting point drops
+  out. Comparing the current revision with itself returns an empty array.
+- `clone` creates an independent handle for the requested operating point,
+  including the current revision. The result identifies `sourceModelId`
+  and `fromRevision`. Each call consumes a new slot in the same tenant's
+  100-model quota. Delete unused clones. A clone inherits the definition,
+  name and version label and starts with no cached solution or prior edits.
+  E300 file references still refer to the same external files. Keep those
+  files available and unchanged when replaying a scenario.
+
+Only the latest definition and a bounded suffix of committed patch receipts
+are kept in memory. The window holds at most 16 complete batches, 100 total
+field edits and 32 KiB of compact UTF-8 receipt arrays per model. Eviction
+removes whole oldest batches. A larger single batch can commit but clears
+the window. Full `revise` also clears it. Preview and rejected edits leave
+the range unchanged. Save required baselines and their assets separately
+before they expire or the server exits.
+
+### Saving a definition for another server
+
+A small inline model still needs only `processJson`. Use `get` for inspection.
+A large response can be truncated even with a successful status. For exact
+transfer, use `export` before the server exits.
+
+1. Read the current revision from registration, an edit receipt or `list`.
+   Send `{"action":"export","modelId":"model_example","baseRevision":2}`.
+2. Collect each decoded `chunk` once, in order. Until `complete` is true,
+   repeat the same request with `offset` equal to the previous `nextOffset`
+   and the first page's `definitionSha256`. Treat offsets as opaque integers.
+   `offset`, `nextOffset`, `totalChars` and `maxChars` count UTF-16 code units.
+   The first offset is zero. Pages never split a surrogate pair. The default
+   maximum is 8192 and permitted values are integers from 2 to 16384.
+3. Reject missing, truncated or inconsistent pages. Retry with a smaller
+   `maxChars` for a lower transport limit. Save the concatenated string
+   as UTF-8 without formatting or newline changes. Verify its lowercase
+   SHA-256 against `definitionSha256`. Keep the digest with the file in
+   authorized project storage.
+4. On the destination call `register` with the exact text as a **string**
+   in `processJson` and its `definitionSha256`. Use the returned handle
+   and revision. Use paged import below if the request would exceed the
+   destination limit. Registration without a digest still accepts objects.
+
+Unknown options and invalid ranges return `INVALID_EXPORT`. A changed
+revision returns `REVISION_CONFLICT`. A missing continuation digest,
+mismatched checksum or object in a verified registration returns
+`DEFINITION_MISMATCH`. Discard an incomplete transfer and start over.
+The digest checks integrity only. It cannot authenticate an untrusted file.
+
+The text is the stored definition, which may differ in formatting from a
+nested object submitted at registration. Export never opens files. Transfer
+authorized E300 assets separately and verify them before solving. A reference
+alone cannot reproduce an external deck. Handles, history, name and version
+labels, solved results and dynamic checkpoints are outside this transfer.
+No server-side durability or cross-client storage is implied.
+
+### Paged import
+
+Use the same authenticated destination server for the entire upload.
+Use `import` when verified registration would exceed the per-request
+budget. Send only the following fields in `modelJson`.
+
+| Field | Rule |
+|---|---|
+| `action` | `import` |
+| `offset` | Start with integer 0. Then echo the acknowledged `nextOffset`. |
+| `chunk` | Next string of 1–16,384 UTF-16 code units. Never split a Unicode character. |
+| `totalChars` | Fixed integer length of the full text in UTF-16 code units, at most 2,097,152. |
+| `definitionSha256` | Same lowercase SHA-256 of the complete UTF-8 text on every page. |
+| `uploadId` | Omit on the first page. Echo the server-issued ID on every subsequent page. |
+
+Account for escaping and JSON-RPC framing when choosing page size. A partial
+acknowledgement has `complete=false`, `uploadId` and `nextOffset`. The server
+does not expose a model until the final page passes checksum verification
+and normal registry validation. Require `complete=true`, the expected
+digest and a `modelId` before using that handle. An existing identical
+definition retains its revision. An edited handle with different content
+returns `MODEL_CONTENT_CONFLICT`. Registration does not run a simulation.
+
+Send `cancelImport` with only `uploadId` to discard a partial transfer.
+Incomplete uploads are limited to two per owner within a tenant, four per
+tenant and eight per server. Each expires ten minutes after its first page.
+The next import or cancellation reclaims expired buffers. Restart loses
+all staged data. Unauthenticated desktop callers share one anonymous scope.
+
+- `INVALID_IMPORT` rejects malformed pages. `IMPORT_CONFLICT` rejects an
+  unexpected offset, digest or total without appending anything.
+- `UPLOAD_LIMIT` means finish or cancel pending work before starting more.
+- `UNKNOWN_UPLOAD` covers expired, foreign, cancelled and consumed IDs.
+  A terminal page consumes the buffer even on checksum or validation failure.
+  If acknowledgement is lost, cancel any remaining partial transfer and start
+  at zero. Retrying identical content uses the normal registration rules.
+
+See [the executable transfer example](tests/protocol/test_model_registry_protocol.py)
+for independent hashing, page acknowledgements and verification after restart.
+
+### Saved projects
+
+Use this optional feature for a self-contained definition that must survive
+a normal restart of one server. For transfer between hosts use export and
+import. For E300 assets use the portable case workflow with explicit decks.
+A project cannot resolve a reference to a file on a previous machine.
+
+1. Call `saveProject` with the working handle and its current `baseRevision`.
+   Keep the server-issued `projectId`, integer `projectRevision` and
+   `definitionSha256`. A new project starts at 1.
+2. Edit the working model normally. To append, also pass `projectId` and
+   the latest `projectRevision` to `saveProject`. A stale working revision
+   returns `REVISION_CONFLICT`. A stale project head returns `PROJECT_CONFLICT`.
+   Review the newer definition before retrying. Successful saves never
+   overwrite earlier revisions.
+3. After restart, use `listProjects` as the same caller. Each entry gives
+   the latest saved revision, name, version and digest. Use `openProject`
+   with the ID and any saved revision number. Missing and foreign revisions
+   return `UNKNOWN_PROJECT`. An invalid checksum returns `PROJECT_CORRUPT`.
+4. Use the new `modelId` at working revision 1. Call `runProcess` to solve.
+   Opening twice gives independent scenarios. Deleting a working handle
+   leaves saved revisions intact. A project saves exact UTF-8 definition
+   text, name and version only. No patch history, results, control state,
+   transient checkpoint or native object archive is loaded.
+
+**Operator configuration**
+
+Project storage is disabled by default (`PROJECTS_DISABLED`). Supply the JVM
+property `-Dneqsim.mcp.projectDirectory=/absolute/private/directory` with an
+existing operator-owned directory on persistent storage. Restrict permissions
+to the server account. Use a dedicated directory outside all upload, state
+and shared file roots. Never allow client writes there. The embedded H2
+database uses the fixed basename `models`. Run one process per store. Protect
+the volume and its backups as sensitive data. A checksum detects corruption
+and cannot establish authorship. Back up or retire the database offline.
+
+Authenticated callers are scoped by tenant and credential identity, including
+issuer for token subjects. Rotating an API key changes its scope. For a private
+single-user desktop only, `-Dneqsim.mcp.allowAnonymousProjects=true` also
+enables one shared anonymous namespace. Leave this off on hosted services.
+No project command accepts a directory, owner, file path or connection string.
+
+The maximum definition is 4 MiB. Name and version are each at most 128 UTF-16
+units. Each owner has 32 projects, 128 total revisions and 32 MiB of logical
+definition bytes. The store permits 1024 revisions and 256 MiB in total.
+Database overhead is additional. `PROJECT_LIMIT` never evicts prior data.
+There is no remote purge. `PROJECT_STORE_ERROR` requires operator inspection.
+Any nested `e300FilePath` returns `EXTERNAL_ASSET_REQUIRED` without opening
+the file. Storage validation does not establish physical validity.
+
+### Working handle rules
+
+- Handles issued by `register` are **content-addressed** — registering identical content returns the
+  existing handle while the definition still matches. If that handle has been
+  revised to different content, registration returns `MODEL_CONTENT_CONFLICT`
+  instead of handing back a model with different operating conditions.
 - `revise` keeps the handle stable and increments `revision`, giving results a
   revision to cite.
 - A value is treated as a handle only when it starts with `model_`. Inline JSON
@@ -425,7 +612,7 @@ Contract rules:
 - Handles resolve only within the calling principal's tenant. An unknown or
   out-of-tenant handle returns an actionable error rather than silently falling
   through to a parse failure.
-- Storage is in-process. Handles do not survive a server restart.
+- Working handles are in-process. Only explicitly saved projects persist.
 
 Tools accepting a handle: `runProcess`, `validateInput`, `listSimulationUnits`,
 `listUnitVariables`, `getSimulationVariable`, `setSimulationVariable`,
@@ -451,7 +638,7 @@ Server state is scoped to that principal:
   own sessions.
 - **Streaming operations** can be polled, cancelled and listed only by their
   owner.
-- **Registered models** are visible only within their tenant.
+- **Registered models and saved projects** are scoped to the caller within the tenant.
 - **One-shot approvals** are bound to the principal they were granted for.
 - **Audit entries** record subject and tenant.
 
@@ -616,3 +803,10 @@ The `getBenchmarkTrust` tool returns per-tool validation metadata:
 - **Qualified:** Validated against reference data and suitable for governed use
 - **Engineering:** Generally applicable but with limited validation coverage
 - **Experimental:** Research-grade, not intended for production use
+
+## Experimental flowsheet studies
+
+The desktop experimental tier adds characterizeFluid, runOptimization and checkProductSpecs
+(74 tools overall). The two process tools take studyJson. They share one evaluator so a
+constraint can be checked on the same basis as the search. Neither has a
+qualified accuracy benchmark. See [screening examples](../devtools/process_capacity_basis.md).

@@ -276,6 +276,50 @@ class ProcessOverviewDocumentationContractTest(unittest.TestCase):
                 )
 
 
+    def test_energy_network_guides_are_indexed(self):
+        routes = (
+            (
+                "converter_load_efficiency_curves",
+                "process/converter_load_efficiency_curves.md",
+            ),
+            ("energy_dispatch", "process/energy_dispatch.md"),
+            ("energy_time_series", "process/energy_time_series.md"),
+            ("energy_unit_commitment", "process/energy_unit_commitment.md"),
+            (
+                "offshore_energy_reference_case",
+                "process/offshore_energy_reference_case.md",
+            ),
+        )
+
+        for process_route, reference_route in routes:
+            with self.subTest(process_route=process_route):
+                self.assertEqual(self.overview.count(f"]({process_route})"), 1)
+                self.assertEqual(
+                    self.reference_manual_index.count(f"]({reference_route})"),
+                    1,
+                )
+
+
+    def test_thermal_utility_guides_are_indexed(self):
+        routes = (
+            (
+                "thermal_utility_quality",
+                "process/thermal_utility_quality.md",
+            ),
+            (
+                "thermal_utility_hydraulics",
+                "process/thermal_utility_hydraulics.md",
+            ),
+        )
+
+        for process_route, reference_route in routes:
+            with self.subTest(process_route=process_route):
+                self.assertEqual(self.overview.count(f"]({process_route})"), 1)
+                self.assertEqual(
+                    self.reference_manual_index.count(f"]({reference_route})"),
+                    1,
+                )
+
     def test_valve_capacity_reserve_guide_matches_api_and_executable_evidence(self):
         self.assertIn("](valve_capacity_reserve)", self.overview)
         self.assertIn(

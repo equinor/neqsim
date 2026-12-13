@@ -420,6 +420,11 @@ def main(argv=None) -> int:
             }
             if not all(analysis_runtime.values()):
                 raise ValueError("SpotBugs report lacks analysis-runtime metadata")
+            java_version = re.fullmatch(
+                r"([0-9]+)(?:[.+_-].*)?", analysis_runtime["java_version"]
+            )
+            if not java_version or int(java_version.group(1)) < 17:
+                raise ValueError("SpotBugs analysis requires Java 17 or newer")
         baseline = (
             args.baseline if args.baseline.is_absolute() else args.root / args.baseline
         )
@@ -510,8 +515,8 @@ def main(argv=None) -> int:
                         )
                     runtime_warning = (
                         message
-                        + "; local comparison is preliminary and does not qualify "
-                        "the CI gate. Findings may differ because of the JDK."
+                        + "; local comparison is preliminary; the pinned CI gate "
+                        "remains authoritative. Findings may differ because of the JDK."
                     )
                     report["warnings"] = [runtime_warning]
             introduced, resolved = check_baseline(findings, data, tools)

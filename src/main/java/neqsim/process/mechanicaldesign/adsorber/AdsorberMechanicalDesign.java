@@ -5,6 +5,7 @@ import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.adsorber.AdsorptionBed;
 import neqsim.process.equipment.adsorber.PressureSwingAdsorptionBed;
 import neqsim.process.equipment.adsorber.SimpleAdsorber;
+import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.mechanicaldesign.MechanicalDesign;
 import neqsim.process.mechanicaldesign.designstandards.PressureVesselDesignStandard;
@@ -59,6 +60,23 @@ public class AdsorberMechanicalDesign extends MechanicalDesign {
       throw new IllegalArgumentException("Positive finite superficial velocity required in m/s");
     }
     designVelocity = velocity;
+  }
+
+  /**
+   * Applies the legacy separator geometry when this design is attached to a separator.
+   *
+   * <p>
+   * For adsorption equipment, retains the inherited design-specification behavior.
+   */
+  @Override
+  public void setDesign() {
+    if (getProcessEquipment() instanceof Separator) {
+      Separator separator = (Separator) getProcessEquipment();
+      separator.setInternalDiameter(innerDiameter);
+      separator.setSeparatorLength(tantanLength);
+    } else {
+      super.setDesign();
+    }
   }
 
   /** {@inheritDoc} */

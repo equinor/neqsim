@@ -1,0 +1,79 @@
+# Reading a runProcess response
+
+Inspect validation, balance evidence and truncation.omitted even on success.
+The response budget removes echoed definitions and generated scripts before a
+report that can fit. Set includeFullReport to true **inside processJson** for
+the offline ZIP. It shares the budget. Register a model and request individual
+variables if a complete artifact is too large.
+
+For both single and multi-area runs the separator screening basis is enabled
+design gas volume flow when available. For example, 89 actual m³/h against
+100 design m³/h gives 89%. This checks the sizing margin only. Independently
+enabled limits can still govern. Without a usable design flow the runner
+enables the existing gas-load checks. Calling enableCapacityConstraints()
+directly retains that separate gas-load assessment. Check orientation,
+liquid level, densities and K before interpreting a difference.
+
+Compressor power with unit % has design value 100. A reading of 86.96
+means 86.96% of available power. Read getPower("kW") for shaft duty and
+verify the driver or mechanical rating before interpreting the margin.
+
+## Reproduce a bounded study
+
+In the experimental desktop profile pass this object as studyJson to
+runOptimization. Each point rebuilds a single-area flowsheet. Up to 256
+Cartesian points are evaluated. The grid is deterministic and only ranks
+sampled points. A failed flash, warning, failed balance or missing value
+rejects the point. Inspect history, atBounds, contributions and slack.
+Rerun the chosen settings with runProcess before sizing.
+
+```json
+{
+  "model": {
+    "fluid":{"model":"SRK","temperature":298.15,"pressure":20,"mixingRule":"classic","components":{"methane":0.95,"CO2":0.05}},
+    "process":[
+      {"type":"Stream","name":"feed","properties":{"flowRate":[1000,"kg/hr"]}},
+      {"type":"Compressor","name":"K","inlet":"feed","properties":{"outletPressure":[40,"bara"]}}
+    ]
+  },
+  "algorithm":"grid",
+  "variables":[{"path":"K.outletPressure","min":30,"max":50,"points":3}],
+  "constraints":[{"path":"feed","method":"CO2_molPct","max":5.1},{"path":"K","method":"dischargeC","max":180}],
+  "objective":[{"path":"K","method":"shaftKW","priceKey":"power"}],
+  "utilities":{"power":0.1,"currency":"USD","unit":"USD/kWh","status":"assumed"}
+}
+```
+
+Bounds inherit the unit in each existing [value,unit] setting. For columns
+supply reboilerTemperature in K as required by the builder. The example
+minimizes USD/h assuming unity motor efficiency. Supply an effective price
+per shaft kWh for a different efficiency. Add dutyKW (absolute heater or
+cooler duty), reboilerKW or shaftKW with explicit weight or priceKey. Use
+flowKgHr and a negative weight for maximum yield. Supply utility media and
+temperatures as metadata and check thermal approaches separately.
+
+For checkProductSpecs omit variables and objective. Each constraints entry
+selects a unit by path and optionally a zero-based outletIndex (default 0).
+Omit min/max for readback. TVP37_8Bara is bubble pressure at 37.8 °C.
+VPCR4_37_8Bara uses ASTM D6377 VPCR4, distinct from ASTM D323.
+CCT_C and CCB_bara use the PT envelope. HCdew_C and waterDew_C require
+pressureBara. ISO6976_WI_MJ_m3_0_15 is superior real-gas Wobbe at 0 °C
+volume and 15 °C combustion. CO2_molPct uses the overall wet composition.
+For automation readbacks use a variable path and unit instead of method.
+
+## Equipment and cost
+
+Append JsonProcessBuilder.compressionTrain("A","feed",3,79,3,30,0.2)
+to a process array for three equal-ratio stages from 3 to 79 bara with
+30 °C intercooling and 0.2 bar loss. Route A-V1.liquidOut and A-V2.liquidOut
+to condensate handling. Read pressureRatio, shaftKW and dischargeC on
+A-K1 through A-K3. Match the actual suction pressure to the builder input.
+Supply compressor efficiencies explicitly for a design study.
+
+Set includeFullReport and includeEquipmentList. Example equipmentListOptions
+costBasis keys are cepci (index), year, locationFactor, location, currency,
+perUSD (currency units per USD) and status (assumed or confirmed).
+Connections are listed separately to avoid adding fictitious package cost.
+Review flags screen for a column at minimum bore, a wall over 10% of ID,
+a shell wider than its module, ratio over four or discharge over 180 °C.
+These are prompts for hydraulic and vendor review, not acceptance criteria.

@@ -5,7 +5,7 @@ import neqsim.process.equipment.pipeline.twophasepipe.PipeSection.FlowRegime;
 import neqsim.process.equipment.pipeline.twophasepipe.closure.InterfacialFriction;
 
 /**
- * Pure local implicit solver for Schiller-Naumann dispersed-bubble momentum exchange.
+ * Pure local implicit solver for dispersed-bubble momentum exchange.
  *
  * <p>
  * Oil and water are treated as one constrained continuous-liquid momentum during gas-liquid drag. The liquid impulse is
@@ -68,7 +68,8 @@ public final class DispersedBubbleDragSolver {
     double liquidVelocity = liquidMomentum / liquidMass;
     double initialSlip = gasVelocity - liquidVelocity;
     double initialSlipMagnitude = Math.abs(initialSlip);
-    if (initialSlipMagnitude < 1.0e-10) {
+    if (initialSlipMagnitude == 0.0 || (initialSlipMagnitude < 1.0e-10
+        && dragLaw.getBubbleDragModel() == InterfacialFriction.BubbleDragModel.SCHILLER_NAUMANN)) {
       return result;
     }
 
@@ -78,6 +79,10 @@ public final class DispersedBubbleDragSolver {
     double upperSlip = initialSlipMagnitude;
     for (int iteration = 0; iteration < BISECTION_ITERATIONS; iteration++) {
       double trialSlip = 0.5 * (lowerSlip + upperSlip);
+      // Once the bracket endpoints are adjacent doubles, another bisection cannot improve the root.
+      if (trialSlip <= lowerSlip || trialSlip >= upperSlip) {
+        break;
+      }
       double force = bubbleForceMagnitude(dragLaw, flowRegime, slipSign * trialSlip, gasDensity, liquidDensity,
           gasViscosity, liquidViscosity, liquidHoldup, diameter, surfaceTension);
       double residual = trialSlip + timeStep * inverseMassSum * force - initialSlipMagnitude;

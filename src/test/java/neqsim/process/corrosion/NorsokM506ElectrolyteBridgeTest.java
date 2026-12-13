@@ -4,7 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.lang.reflect.Method;
 import org.junit.jupiter.api.Test;
+import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
 import neqsim.thermo.system.SystemInterface;
 
@@ -103,6 +106,42 @@ public class NorsokM506ElectrolyteBridgeTest {
     assertFalse(bridge.isFreeWaterPresent(), "no free water phase should be present in a dry fluid");
     assertFalse(bridge.isPHFromElectrolyteModel(), "the correlation pH should be used when there is no free water");
     assertNotNull(bridge.getModel());
+  }
+
+  /**
+   * Isolates the mol/L basis of Sun, Nesic and Woollam (2009), Eqs. (2), (3) and (15), using a prescribed two-litre
+   * aqueous inventory. This is a concentration-conversion regression, not an equilibrium or density prediction.
+   *
+   * @throws ReflectiveOperationException if the private bridge calculation cannot be invoked
+   */
+  @Test
+  void sideriteSaturationUsesSourceMolarBasis() throws ReflectiveOperationException {
+    SystemInterface fluid = new SystemElectrolyteCPAstatoil(298.15, 50.0);
+    fluid.addComponent("water", 55.5);
+    fluid.addComponent("Na+", 3.0);
+    fluid.addComponent("Cl-", 3.00396);
+    fluid.addComponent("Fe++", 0.002);
+    fluid.addComponent("CO3--", 0.00002);
+    fluid.setMixingRule(10);
+    PhaseInterface aqueous = fluid.getPhase(0);
+    double totalMoles = fluid.getTotalNumberOfMoles();
+    aqueous.init(totalMoles, aqueous.getNumberOfComponents(), 0, PhaseType.AQUEOUS, 1.0);
+    aqueous.setType(PhaseType.AQUEOUS);
+    fluid.setPhaseType(0, PhaseType.AQUEOUS);
+    fluid.setNumberOfPhases(1);
+    fluid.setBeta(0, 1.0);
+    // NeqSim's internal molar-volume unit is 1e-5 m3/mol; prescribe a two-litre phase.
+    aqueous.setMolarVolume(2.0e-3 / totalMoles * 1.0e5);
+    assertEquals(0.001, aqueous.getComponent("Fe++").getMolarity(aqueous), 1.0e-15);
+    assertEquals(0.00001, aqueous.getComponent("CO3--").getMolarity(aqueous), 1.0e-17);
+
+    // The charge-balanced inventory gives I = 1.50301 mol/L. An independent evaluation of source Eq. (15) at
+    // 298.15 K gives Ksp = 1.6166116052501879e-9 mol2/L2; the concentration product is 1.0e-8 mol2/L2.
+    Method calculation = NorsokM506ElectrolyteBridge.class.getDeclaredMethod("computeFeCO3SaturationRatio",
+        SystemInterface.class);
+    calculation.setAccessible(true);
+    double saturationRatio = ((Double) calculation.invoke(new NorsokM506ElectrolyteBridge(fluid), fluid)).doubleValue();
+    assertEquals(1.0e-8 / 1.6166116052501879e-9, saturationRatio, 1.0e-10);
   }
 
   /**

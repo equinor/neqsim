@@ -9,6 +9,60 @@
 
 ---
 
+## 2026-12-12 — Ammonia reference equation: density root and phase label in TP flash
+
+- Fixed: `SystemAmmoniaEos` returned NaN, negative densities or a density from the unstable region for some
+  TP flashes (compressed liquid at 20 to 200 bara below about 270 K, and liquid-labelled trials of superheated
+  vapour, for example every pressure at 405.15 K). The density solver in `Ammonia2023` used an unbounded Newton
+  iteration; it now brackets the root on a stable branch and falls back to the other branch when the requested
+  one has no root. Values at states that already converged do not change.
+- Changed: `PhaseAmmoniaEos.init` sets the phase type to the density root the phase holds below the critical
+  temperature, so compressed liquid is labelled `LIQUID` after a TP flash; it was often `GAS`. This also applies
+  with forced phase types when the forced branch has no root. Code that tested `hasPhaseType("gas")` on a
+  single-phase ammonia liquid needs the liquid label. `TPflash` itself is not changed.
+- Added: `Ammonia2023.getCriticalTemperature()` and `Ammonia2023.getCriticalMolarDensity()`.
+- Measured 2026-12-12: 1210 TP flashes (0.5 to 500 bara, 213 to 573 K) take 1.70 ms each against 1.66 to
+  1.71 ms before the change, on one machine, best of 7 runs.
+- Skills/agents updated: none needed; the refrigerant model recommendation in `neqsim-utility-design` is unchanged.
+  Docs: `docs/thermo/thermodynamic_models.md`.
+
+---
+
+## 2026-12-09 — Well networks: Newton slope, dead and shut-in wells, solver guard, JSON entry point
+
+- Changed: `LoopedPipeNetwork` takes the slope of tubing, pipe and multiphase elements from a one-sided finite
+  difference. The secant `2h/Q` included the static head, so networks with wells needed 170–360 Newton
+  iterations and stalled at zero flow. The eight-well test field now converges in 13–17 iterations (rigorous
+  models: 320 s to about 40 s) with the same rates. Iteration counts change; converged values do not.
+- Fixed: the simplified tubing model kept the sign of the static head with reverse flow. A well below its lift
+  limit now converges with a negative `WELL_IPR` rate (cross-flow) instead of "not converged".
+- Changed: `setChokeOpening(0.0)` on a gas or multiphase choke is an exact shut-in with status `CLOSED`
+  (was `UNSUPPORTED_CLOSED_SCREENING` and no convergence).
+- Changed: `HARDY_CROSS` and `SEQUENTIAL` throw `IllegalStateException` for `WELL_IPR`, `TUBING` and `CHOKE`
+  elements and for fixed-pressure sinks. Migration: `setSolverType(SolverType.NEWTON_RAPHSON)`.
+- Changed: `FieldWellNetworkCoupler` reports a converged result with well status `SHUT_IN` for a zero-flow network
+  (was not converged).
+- Added: `WellNetworkJsonSolver.solve(String)` builds and solves a well and flowline network from JSON. Callable
+  through MCP `runCapability` `action: "invoke"` (5 s limit, fast models only).
+- Added: network `toJson()`/`fromJson()` carry inflow parameters and tubing inclination, model and segments.
+- Changed: MCP `runProcess` returns `UNIT_NOT_CREATED`, `INLET_NOT_WIRED` or `PROPERTY_NOT_APPLIED` errors where
+  it returned `success` with a warning. Pipe geometry accepts `[value, unit]`; fluid `temperature`/`pressure`
+  accept `[value, unit]`; a fluid error is reported before its consequences; `TwoFluidPipe` works as a process unit.
+- Changed: `SURFCostEstimator.LineDesign.Builder.designCode` accepts written forms such as `"DNV-OS-F101"` and
+  rejects `"DNV-ST-F101"` with a pointer to `dnvStF101Input(...)`.
+- Fixed: `hashCode()`/`toString()` of a mechanical design, its cost estimate and its design standards no longer
+  overflow the stack. The owner back-reference is now compared by identity.
+- Fixed: in a coupled thermal or compositional run a Beggs-Brill edge fed from a junction starts from the mixed
+  junction temperature. It restarted from the junction input temperature (15 C by default), so a flowline after a
+  template cooled by tens of kelvin too much. Six pinned mesh-convergence statuses in
+  `NetworkHydraulicModelComparisonTest` change with the corrected inlet state.
+- Not changed: a thermal run still needs `setCompositionalHydraulicsEnabled(true)` and a fluid on every source
+  node to carry reservoir temperature downstream. The JSON solver sets this up when `settings.thermal` is true.
+- Skills/agents updated: `neqsim-pipeline-and-terminal-networks`, `neqsim-subsea-and-wells`. Docs:
+  `docs/process/equipment/production_well_networks.md`, `docs/integration/mcp_server_guide.md`.
+
+---
+
 ## 2026-12-06 — Mixing rule 10: a temperature coefficient for each limit of a composition-dependent pair
 
 - Added: a `classic-CPA_Tx` pair can have four parameters,

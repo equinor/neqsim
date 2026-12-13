@@ -108,6 +108,9 @@ class AsphalteneOnsetFlashTest {
     assertEquals(onset * 0.1, flash.getOnsetPressure("MPa"), 1e-12);
     assertEquals(onset * 14.503773773, flash.getOnsetPressure("psia"), 1e-9);
     assertThrows(IllegalArgumentException.class, () -> flash.getOnsetPressure("psi"));
+    for (String ambiguous : new String[] {"mPa", "mpa", "MPA", "Mpa", "mPA"}) {
+      assertThrows(IllegalArgumentException.class, () -> flash.getOnsetPressure(ambiguous));
+    }
     assertSame(input, flash.getThermoSystem());
     assertInventory(input);
   }

@@ -5,8 +5,14 @@ import org.apache.logging.log4j.Logger;
 import org.ejml.data.DMatrixRMaj;
 import org.ejml.dense.row.CommonOps_DDRM;
 import org.ejml.dense.row.NormOps_DDRM;
+import neqsim.fluidmechanics.flownode.fluidboundary.heatmasstransfercalc.nonequilibriumfluidboundary.NonEquilibriumFluidBoundary;
+import neqsim.fluidmechanics.flownode.twophasenode.twophasepipeflownode.BubbleFlowNode;
 import neqsim.fluidmechanics.flowsystem.FlowSystemInterface;
 import neqsim.mathlib.generalmath.TDMAsolve;
+import neqsim.physicalproperties.PhysicalPropertyType;
+import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.system.SystemInterface;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
  * TwoPhaseFixedStaggeredGridSolver class.
@@ -286,6 +292,10 @@ public class TwoPhaseFixedStaggeredGridSolver extends TwoPhasePipeFlowSolver
    * initProfiles.
    */
   public void initProfiles() {
+    initProfiles(false);
+  }
+
+  private void initProfiles(boolean steadyBubbleFlow) {
     pipe.getNode(0).getBulkSystem().initBeta();
     pipe.getNode(0).getBulkSystem().init_x_y();
     pipe.getNode(0).initFlowCalc();
@@ -307,6 +317,10 @@ public class TwoPhaseFixedStaggeredGridSolver extends TwoPhasePipeFlowSolver
             pipe.getNode(i).getBulkSystem().getPhases()[phase].addMoles(comp, delta);
           }
         }
+      }
+
+      if (steadyBubbleFlow) {
+        updateNodePressureFromMomentumBalance(i, true);
       }
 
       // Re-initialize beta and x,y based on updated moles
@@ -515,6 +529,12 @@ public class TwoPhaseFixedStaggeredGridSolver extends TwoPhasePipeFlowSolver
       double minMolesThreshold = Math.max(massTransferConfig.getAbsoluteMinMoles(),
           totalSystemMoles * massTransferConfig.getMinMolesFraction());
 
+      SystemInterface fluid = pipe.getNode(i).getBulkSystem();
+      boolean dispersedPhasePresent = fluid.getPhase(0).getNumberOfMolesInPhase() > minMolesThreshold;
+      SystemInterface equilibrium = steadyBubbleFlow && dispersedPhasePresent
+          ? bubbleFlowEquilibrium(fluid, numComponents)
+          : null;
+
       // Calculate and apply mass transfer from this node
       for (int componentNumber = 0; componentNumber < numComponents; componentNumber++) {
         double transferToLiquid = pipe.getNode(i).getFluidBoundary().getInterphaseMolarFlux(componentNumber)
@@ -599,6 +619,12 @@ public class TwoPhaseFixedStaggeredGridSolver extends TwoPhasePipeFlowSolver
           }
         }
 
+        if (steadyBubbleFlow) {
+          transferToLiquid = dispersedPhasePresent
+              ? limitBubbleTransfer(fluid, componentNumber, transferToLiquid, equilibrium, minMolesThreshold)
+              : 0.0;
+        }
+
         // Apply mass transfer: gas loses, liquid gains
         pipe.getNode(i).getBulkSystem().getPhases()[0].addMoles(componentNumber, -transferToLiquid);
         pipe.getNode(i).getBulkSystem().getPhases()[1].addMoles(componentNumber, transferToLiquid);
@@ -609,19 +635,8 @@ public class TwoPhaseFixedStaggeredGridSolver extends TwoPhasePipeFlowSolver
         }
       }
 
-      // Ensure no negative moles with configurable threshold
-      for (int phase = 0; phase < 2; phase++) {
-        for (int comp = 0; comp < numComponents; comp++) {
-          double moles = pipe.getNode(i).getBulkSystem().getPhase(phase).getComponent(comp).getNumberOfMolesInPhase();
-          double absMinMoles = massTransferConfig.getAbsoluteMinMoles();
-          if (moles < absMinMoles) {
-            double currentMoles = pipe.getNode(i).getBulkSystem().getPhase(phase).getComponent(comp)
-                .getNumberOfMolesInPhase();
-            if (currentMoles < absMinMoles) {
-              pipe.getNode(i).getBulkSystem().getPhases()[phase].addMoles(comp, absMinMoles - currentMoles);
-            }
-          }
-        }
+      if (!steadyBubbleFlow) {
+        floorComponentMoles(i, numComponents);
       }
 
       // Track phase presence for diagnostics
@@ -656,6 +671,10 @@ public class TwoPhaseFixedStaggeredGridSolver extends TwoPhasePipeFlowSolver
       }
     }
 
+    if (steadyBubbleFlow) {
+      updateNodePressureFromMomentumBalance(lastNode, true);
+    }
+
     // Save temperature before init(3) - temperature was set during loop
     double savedLastGasTemp = pipe.getNode(lastNode).getBulkSystem().getPhase(0).getTemperature();
     double savedLastLiqTemp = pipe.getNode(lastNode).getBulkSystem().getPhase(1).getTemperature();
@@ -682,6 +701,50 @@ public class TwoPhaseFixedStaggeredGridSolver extends TwoPhasePipeFlowSolver
     } catch (Exception e) {
       logger.debug("Last node flow calc failed");
     }
+  }
+
+  private void floorComponentMoles(int node, int numComponents) {
+    double minMoles = massTransferConfig.getAbsoluteMinMoles();
+    SystemInterface fluid = pipe.getNode(node).getBulkSystem();
+    for (int phase = 0; phase < 2; phase++) {
+      for (int comp = 0; comp < numComponents; comp++) {
+        double moles = fluid.getPhase(phase).getComponent(comp).getNumberOfMolesInPhase();
+        if (moles < minMoles) {
+          fluid.getPhase(phase).addMoles(comp, minMoles - moles);
+        }
+      }
+    }
+  }
+
+  /**
+   * Calculates a local transfer bound at the continuous liquid temperature and local pressure. The flash operates on a
+   * copy and leaves the finite-rate phase split in the pipe node intact.
+   */
+  private SystemInterface bubbleFlowEquilibrium(SystemInterface fluid, int numComponents) {
+    double[] feed = new double[numComponents];
+    for (int comp = 0; comp < numComponents; comp++) {
+      feed[comp] = fluid.getPhase(0).getComponent(comp).getNumberOfMolesInPhase()
+          + fluid.getPhase(1).getComponent(comp).getNumberOfMolesInPhase();
+    }
+    SystemInterface equilibrium = fluid.clone();
+    equilibrium.setMolarFlowRates(feed);
+    equilibrium.setTemperature(fluid.getTemperature(1));
+    new ThermodynamicOperations(equilibrium).TPflash();
+    return equilibrium;
+  }
+
+  private double limitBubbleTransfer(SystemInterface fluid, int comp, double transferToLiquid,
+      SystemInterface equilibrium, double floor) {
+    double gasMoles = fluid.getPhase(0).getComponent(comp).getNumberOfMolesInPhase();
+    double liquidMoles = fluid.getPhase(1).getComponent(comp).getNumberOfMolesInPhase();
+    double equilibriumGasMoles = equilibrium.hasPhaseType(PhaseType.GAS)
+        ? equilibrium.getPhase(PhaseType.GAS).getComponent(comp).getNumberOfMolesInPhase()
+        : 0.0;
+    double equilibriumTransfer = gasMoles - equilibriumGasMoles;
+    if (transferToLiquid > 0.0) {
+      return Math.min(transferToLiquid, Math.max(0.0, Math.min(equilibriumTransfer, gasMoles - floor)));
+    }
+    return Math.max(transferToLiquid, Math.min(0.0, Math.max(equilibriumTransfer, floor - liquidMoles)));
   }
 
   /**
@@ -757,75 +820,81 @@ public class TwoPhaseFixedStaggeredGridSolver extends TwoPhasePipeFlowSolver
    * </p>
    */
   private void updatePressureFromMomentumBalance() {
-    final double minPressureBar = 1e-3;
-
     for (int i = 1; i < numberOfNodes; i++) {
-      double dz = pipe.getNode(i).getVerticalPositionOfNode() - pipe.getNode(i - 1).getVerticalPositionOfNode();
-      double dx = pipe.getNode(i - 1).getGeometry().getNodeLength();
-      double diameter = pipe.getNode(i - 1).getGeometry().getDiameter();
-      double circumference = pipe.getNode(i - 1).getGeometry().getCircumference();
-
-      double dpFricPa = 0.0;
-      double rhoMix = 0.0;
-
-      int numPhases = pipe.getNode(i - 1).getBulkSystem().getNumberOfPhases();
-
-      if (numPhases < 2) {
-        // Single-phase flow - use simple Darcy-Weisbach friction
-        int phaseNum = 0; // Only phase 0 exists
-        double rho = pipe.getNode(i - 1).getBulkSystem().getPhase(phaseNum).getPhysicalProperties().getDensity();
-        double vel = pipe.getNode(i - 1).getVelocity(phaseNum);
-        double viscosity = pipe.getNode(i - 1).getBulkSystem().getPhase(phaseNum).getPhysicalProperties()
-            .getViscosity();
-        rhoMix = rho;
-
-        // Calculate friction factor using Haaland equation for turbulent flow
-        double Re = rho * Math.abs(vel) * diameter / viscosity;
-        double roughness = 1e-5; // Default pipe roughness in meters
-        double f;
-        if (Re < 2300) {
-          // Laminar flow
-          f = (Re > 0) ? 64.0 / Re : 0.0;
-        } else {
-          // Turbulent flow - Haaland equation
-          double term = -1.8 * Math.log10(Math.pow(roughness / diameter / 3.7, 1.11) + 6.9 / Re);
-          f = (term != 0) ? 1.0 / (term * term) : 0.01;
-        }
-
-        if (Double.isFinite(diameter) && diameter > 1e-20) {
-          dpFricPa = f * rho * vel * Math.abs(vel) / diameter / 2.0 * dx;
-        }
-      } else {
-        // Two-phase flow - use phase-weighted friction
-        for (int phaseNum = 0; phaseNum < 2; phaseNum++) {
-          double rho = pipe.getNode(i - 1).getBulkSystem().getPhase(phaseNum).getPhysicalProperties().getDensity();
-          double vel = pipe.getNode(i - 1).getVelocity(phaseNum);
-          double f = pipe.getNode(i - 1).getWallFrictionFactor(phaseNum);
-          double alpha = pipe.getNode(i - 1).getPhaseFraction(phaseNum);
-          rhoMix += alpha * rho;
-
-          if (Double.isFinite(circumference) && circumference > 1e-20 && Double.isFinite(diameter)
-              && diameter > 1e-20) {
-            double wallContactRatio = pipe.getNode(i - 1).getWallContactLength(phaseNum) / circumference;
-            dpFricPa += wallContactRatio * f * rho * vel * vel / diameter / 2.0 * dx;
-          }
-        }
-      }
-
-      double dpGravPa = rhoMix * gravity * dz;
-      double upstreamPbar = pipe.getNode(i - 1).getBulkSystem().getPressure();
-      double newPbar = upstreamPbar - (dpFricPa + dpGravPa) / 1e5;
-
-      if (!Double.isFinite(newPbar)) {
-        newPbar = upstreamPbar;
-      } else if (newPbar < minPressureBar) {
-        newPbar = minPressureBar;
-      }
-
-      pipe.getNode(i).getBulkSystem().setPressure(newPbar);
+      updateNodePressureFromMomentumBalance(i, false);
       pipe.getNode(i).initFlowCalc();
       pipe.getNode(i).init();
     }
+  }
+
+  private void updateNodePressureFromMomentumBalance(int i, boolean continuousLiquid) {
+    final double minPressureBar = 1e-3;
+    double dz = pipe.getNode(i).getVerticalPositionOfNode() - pipe.getNode(i - 1).getVerticalPositionOfNode();
+    double dx = pipe.getNode(i - 1).getGeometry().getNodeLength();
+    double diameter = pipe.getNode(i - 1).getGeometry().getDiameter();
+    double circumference = pipe.getNode(i - 1).getGeometry().getCircumference();
+
+    double dpFricPa = 0.0;
+    double rhoMix = 0.0;
+
+    SystemInterface upstreamFluid = pipe.getNode(i - 1).getBulkSystem();
+    upstreamFluid.initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
+    int numPhases = upstreamFluid.getNumberOfPhases();
+
+    if (numPhases < 2) {
+      // Single-phase flow - use simple Darcy-Weisbach friction
+      upstreamFluid.initPhysicalProperties(PhysicalPropertyType.DYNAMIC_VISCOSITY);
+      int phaseNum = 0; // Only phase 0 exists
+      double rho = upstreamFluid.getPhase(phaseNum).getPhysicalProperties().getDensity();
+      double vel = pipe.getNode(i - 1).getVelocity(phaseNum);
+      double viscosity = upstreamFluid.getPhase(phaseNum).getPhysicalProperties().getViscosity();
+      rhoMix = rho;
+
+      // Calculate friction factor using Haaland equation for turbulent flow
+      double Re = rho * Math.abs(vel) * diameter / viscosity;
+      double roughness = 1e-5; // Default pipe roughness in meters
+      double f;
+      if (Re < 2300) {
+        // Laminar flow
+        f = (Re > 0) ? 64.0 / Re : 0.0;
+      } else {
+        // Turbulent flow - Haaland equation
+        double term = -1.8 * Math.log10(Math.pow(roughness / diameter / 3.7, 1.11) + 6.9 / Re);
+        f = (term != 0) ? 1.0 / (term * term) : 0.01;
+      }
+
+      if (Double.isFinite(diameter) && diameter > 1e-20) {
+        dpFricPa = f * rho * vel * Math.abs(vel) / diameter / 2.0 * dx;
+      }
+    } else {
+      // Two-phase flow - use phase-weighted friction
+      for (int phaseNum = 0; phaseNum < 2; phaseNum++) {
+        double rho = upstreamFluid.getPhase(phaseNum).getPhysicalProperties().getDensity();
+        double vel = pipe.getNode(i - 1).getVelocity(phaseNum);
+        double f = pipe.getNode(i - 1).getWallFrictionFactor(phaseNum);
+        double alpha = pipe.getNode(i - 1).getPhaseFraction(phaseNum);
+        rhoMix += alpha * rho;
+
+        if (Double.isFinite(circumference) && circumference > 1e-20 && Double.isFinite(diameter) && diameter > 1e-20
+            && (!continuousLiquid || phaseNum == 1)) {
+          double wallContactRatio = continuousLiquid ? 1.0
+              : pipe.getNode(i - 1).getWallContactLength(phaseNum) / circumference;
+          dpFricPa += wallContactRatio * f * rho * vel * vel / diameter / 2.0 * dx;
+        }
+      }
+    }
+
+    double dpGravPa = rhoMix * gravity * dz;
+    double upstreamPbar = upstreamFluid.getPressure();
+    double newPbar = upstreamPbar - (dpFricPa + dpGravPa) / 1e5;
+
+    if (!Double.isFinite(newPbar)) {
+      newPbar = upstreamPbar;
+    } else if (newPbar < minPressureBar) {
+      newPbar = minPressureBar;
+    }
+
+    pipe.getNode(i).getBulkSystem().setPressure(newPbar);
   }
 
   /**
@@ -1704,9 +1773,27 @@ public class TwoPhaseFixedStaggeredGridSolver extends TwoPhasePipeFlowSolver
     }
   }
 
+  /**
+   * Whether this solve uses the pressure and component-flow march for steady non-equilibrium bubble flow.
+   *
+   * @return true for the steady default solver with a two-phase bubble-flow inlet and film mass transfer
+   */
+  public boolean usesSteadyBubbleMarch() {
+    return !dynamic && solverTypeEnum == SolverType.DEFAULT && pipe.getNode(0) instanceof BubbleFlowNode
+        && pipe.getNode(0).getBulkSystem().getNumberOfPhases() == 2
+        && pipe.getNode(0).getFluidBoundary() instanceof NonEquilibriumFluidBoundary;
+  }
+
   /** {@inheritDoc} */
   @Override
   public void solveTDMA() {
+    if (usesSteadyBubbleMarch()) {
+      // March component flows, pressure and temperature together. The staggered-grid iteration
+      // writes its trial velocity and holdup back into the node's component flow rates.
+      initProfiles(true);
+      return;
+    }
+
     double[] d;
     int iter = 0;
     int iterTop = 0;

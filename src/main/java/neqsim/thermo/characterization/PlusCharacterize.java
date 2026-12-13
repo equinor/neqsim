@@ -70,14 +70,9 @@ public class PlusCharacterize implements java.io.Serializable, CharacteriseInter
     for (int i = 0; i < system.getPhase(0).getNumberOfComponents(); i++) {
       try {
         if (system.getPhase(0).getComponent(i).isIsTBPfraction()) {
-          Integer firstPlusNumber = Integer.valueOf(0);
-          if (system.getPhase(0).getComponent(i).getComponentName().substring(3, 4).equals("_")) {
-            firstPlusNumber = Integer.valueOf(system.getPhase(0).getComponent(i).getComponentName().substring(1, 3));
-          } else {
-            firstPlusNumber = Integer.valueOf(system.getPhase(0).getComponent(i).getComponentName().substring(1, 2));
-          }
-          if (plusCompNumber < firstPlusNumber.intValue()) {
-            plusCompNumber = firstPlusNumber.intValue();
+          int firstPlusNumber = PlusFractionModel.carbonNumber(system.getPhase(0).getComponent(i).getComponentName());
+          if (plusCompNumber < firstPlusNumber) {
+            plusCompNumber = firstPlusNumber;
             compNumber = i;
           }
         }
@@ -103,14 +98,9 @@ public class PlusCharacterize implements java.io.Serializable, CharacteriseInter
     for (int i = 0; i < system.getPhase(0).getNumberOfComponents(); i++) {
       try {
         if (system.getPhase(0).getComponent(i).isIsPlusFraction()) {
-          Integer firstPlusNumber = Integer.valueOf(0);
-          if (system.getPhase(0).getComponent(i).getComponentName().substring(3, 4).equals("_")) {
-            firstPlusNumber = Integer.valueOf(system.getPhase(0).getComponent(i).getComponentName().substring(1, 3));
-          } else {
-            firstPlusNumber = Integer.valueOf(system.getPhase(0).getComponent(i).getComponentName().substring(1, 2));
-          }
-          if (firstPlusFractionNumber < firstPlusNumber.intValue()) {
-            firstPlusFractionNumber = firstPlusNumber.intValue();
+          int firstPlusNumber = PlusFractionModel.carbonNumber(system.getPhase(0).getComponent(i).getComponentName());
+          if (firstPlusFractionNumber < firstPlusNumber) {
+            firstPlusFractionNumber = firstPlusNumber;
           }
         }
       } catch (Exception ex) {

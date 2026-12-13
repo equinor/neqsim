@@ -393,6 +393,9 @@ public class SubseaProductionSystemTest {
         .setWellCount(2).setReservoirFluid(gasFluid);
     direct.build();
     direct.run();
+    neqsim.process.equipment.valve.ThrottlingValve choke = (neqsim.process.equipment.valve.ThrottlingValve) direct
+        .getProcessSystem().getUnit("Direct tiebacks Well 1 choke");
+    assertEquals(5.0, choke.getInletStream().getPressure("bara") - choke.getOutletStream().getPressure("bara"), 1e-6);
     for (MaterialTakeOffItem item : direct.getResult().getSurfDetailedEstimateResult().getMaterialTakeOff()) {
       assertFalse(item.getItem().contains("Manifold/Template"), "Direct tiebacks must not price a manifold");
     }

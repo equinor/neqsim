@@ -1,0 +1,4 @@
+water_reference_id,paired_temperature_K,source_temperature_K,source_bunsen_coefficient,replicates,aggregation,source_system
+BUNSEN-1855-281,281.0,281.15,1.2809,1,compiler_value,NIST-SRD106-62_3
+BUNSEN-1855-288,288.0,288.15,1.0020,1,compiler_value,NIST-SRD106-62_3
+SECHENOV-1877-295,295.0,294.90,0.8250,2,arithmetic_mean,NIST-SRD106-62_8

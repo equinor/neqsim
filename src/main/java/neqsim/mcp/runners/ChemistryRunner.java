@@ -110,7 +110,7 @@ public class ChemistryRunner {
         data = runElectrolyteScale(input);
         break;
       case "multiMineralScale":
-        data = runMultiMineralScale(input);
+        data = input.has("profilePoints") ? scaleProfile(input) : runMultiMineralScale(input);
         break;
       case "mechanisticCorrosion":
         data = runMechanisticCorrosion(input);
@@ -199,9 +199,46 @@ public class ChemistryRunner {
     if ("BDOT".equalsIgnoreCase(model)) {
       eq.setActivityModel(MultiMineralScaleEquilibrium.ActivityModel.BDOT);
     }
+    if (input.has("sulfateBrineModel")) {
+      eq.setSulfateBrineModel(
+          neqsim.pvtsimulation.flowassurance.ScaleBrineActivities.Model
+              .valueOf(input.get("sulfateBrineModel").getAsString()),
+          d(input, "solventKgPerL", Double.NaN), d(input, "chlorideMolPerL", Double.NaN));
+    }
     eq.solve();
+    if (!eq.isSolved() || eq.hasReachedIterationLimit())
+      throw new IllegalStateException("Multi-mineral equilibrium unresolved");
 
     JsonObject data = JsonParser.parseString(eq.toJson()).getAsJsonObject();
+    if (!input.has("sulfateBrineModel")) {
+      data.add("screening", JsonParser.parseString(p.toJson()));
+    }
+    if (input.has("inhibitorDose_mgL")) {
+      double dose = d(input, "inhibitorDose_mgL", -1);
+      if (!Double.isFinite(dose) || dose < 0)
+        throw new IllegalArgumentException("Invalid inhibitor dose");
+      JsonObject screens = new JsonObject();
+      for (Map.Entry<String, MultiMineralScaleEquilibrium.MineralResult> entry : eq.getResults().entrySet()) {
+        double si = entry.getValue().getInitialSI();
+        if (!Double.isFinite(si) || si <= 0)
+          continue;
+        String formula = entry.getKey().toUpperCase(java.util.Locale.ROOT);
+        if (formula.startsWith("CASO4"))
+          formula = "CASO4";
+        neqsim.process.chemistry.scale.ScaleInhibitorPerformance perf = new neqsim.process.chemistry.scale.ScaleInhibitorPerformance();
+        perf.setScaleType(neqsim.process.chemistry.scale.ScaleInhibitorPerformance.ScaleType.valueOf(formula));
+        perf.setSaturationRatio(Math.pow(10, si));
+        perf.setTemperatureCelsius(d(input, "temperature_C", 60));
+        perf.setCalciumMgL(d(input, "ca_mgL", 0));
+        perf.setTdsMgL(p.getTotalDissolvedSolidsMgPerL());
+        perf.setAvailableDoseMgL(dose);
+        perf.evaluate();
+        screens.add(entry.getKey(), GSON.toJsonTree(perf.toMap()));
+      }
+      data.add("phosphonateScreen", screens);
+      data.addProperty("doseBasis",
+          "Screen only. Equilibrium mass is untreated. No squeeze lifetime or field calibration.");
+    }
 
     double waterFlow = d(input, "waterFlow_LPerDay", 0.0);
     if (waterFlow > 0.0) {
@@ -265,6 +302,71 @@ public class ChemistryRunner {
         .setSimulationTime(d(input, "simTime_s", 3600.0 * 24.0 * 30.0), d(input, "breakthroughFraction", 0.05))
         .evaluate();
     return JsonParser.parseString(bed.toJson()).getAsJsonObject();
+  }
+
+  /**
+   * Evaluates each station independently at the specified injection-water volume fractions.
+   *
+   * @param input water analyses in mg/L and local conditions
+   * @return independent saturation and equilibrium screens
+   */
+  private static JsonObject scaleProfile(JsonObject input) {
+    JsonArray points = input.getAsJsonArray("profilePoints");
+    JsonArray fractions = input.has("mixingFractions") ? input.getAsJsonArray("mixingFractions") : new JsonArray();
+    if (!input.has("mixingFractions"))
+      fractions.add(0);
+    if (points.size() == 0 || fractions.size() == 0 || (long) points.size() * fractions.size() > 256)
+      throw new IllegalArgumentException("Supply 1 to 256 station/fraction combinations");
+    JsonObject formation = input.getAsJsonObject("formationWater");
+    JsonObject injection = input.getAsJsonObject("injectionWater");
+    JsonArray rows = new JsonArray();
+    for (com.google.gson.JsonElement entry : fractions) {
+      double fraction = entry.getAsDouble();
+      if (!(fraction >= 0 && fraction <= 1) || (fraction > 0 && injection == null))
+        throw new IllegalArgumentException("Mixing requires an injection analysis and a fraction in [0,1]");
+      JsonObject mix = input.deepCopy();
+      mix.remove("profilePoints");
+      for (String key : new String[] {"ca_mgL", "ba_mgL", "sr_mgL", "fe_mgL", "mg_mgL", "na_mgL", "hco3_mgL", "so4_mgL",
+          "tds_mgL"}) {
+        double a = d(formation, key, Double.NaN);
+        double b = fraction > 0 ? d(injection, key, Double.NaN) : a;
+        if (!Double.isFinite(a) || !Double.isFinite(b) || a < 0 || b < 0
+            || ("tds_mgL".equals(key) && (a == 0 || b == 0)))
+          throw new IllegalArgumentException("Missing or invalid water analysis field " + key);
+        mix.addProperty(key, a * (1 - fraction) + b * fraction);
+      }
+      if (input.has("sulfateBrineModel")) {
+        for (String key : new String[] {"solventKgPerL", "chlorideMolPerL"}) {
+          double a = d(formation, key, Double.NaN);
+          double b = fraction > 0 ? d(injection, key, Double.NaN) : a;
+          mix.addProperty(key, a * (1 - fraction) + b * fraction);
+        }
+      }
+      for (com.google.gson.JsonElement point : points) {
+        JsonObject station = point.getAsJsonObject();
+        JsonObject sample = mix.deepCopy();
+        for (String key : new String[] {"temperature_C", "pressure_bara", "pCO2_bar", "pH", "waterFlow_LPerDay"}) {
+          if (station.has(key))
+            sample.add(key, station.get(key));
+        }
+        if (!Double.isFinite(d(sample, "temperature_C", Double.NaN)) || !(d(sample, "pressure_bara", 0) > 0)
+            || (!sample.has("pH") && !(d(sample, "pCO2_bar", 0) > 0 && d(sample, "hco3_mgL", 0) > 0)))
+          throw new IllegalArgumentException(
+              "Each station needs temperature, pressure and pH or CO2 pressure with alkalinity");
+        if (d(sample, "pCO2_bar", 0) > d(sample, "pressure_bara", 0) || d(sample, "pCO2_bar", 0) < 0
+            || d(sample, "waterFlow_LPerDay", 0) < 0)
+          throw new IllegalArgumentException("Invalid CO2 pressure or flow");
+        JsonObject row = runMultiMineralScale(sample);
+        row.add("station", station);
+        row.addProperty("injectionVolumeFraction", fraction);
+        rows.add(row);
+      }
+    }
+    JsonObject report = new JsonObject();
+    report.add("points", rows);
+    report.addProperty("basis",
+        "Independent equilibrium potentials in mg/L. No carry-over, deposition kinetics or squeeze lifetime. Do not sum stations.");
+    return report;
   }
 
   /**
@@ -621,20 +723,19 @@ public class ChemistryRunner {
     int aqueousPhaseNumber = system.getPhaseNumberOfPhase("aqueous");
     PhaseInterface aqueous = system.getPhase(aqueousPhaseNumber >= 0 ? aqueousPhaseNumber : 1);
     double moleFractionSum = 0.0;
-    double chargeResidual = 0.0;
     boolean finiteNonNegative = true;
     for (int componentIndex = 0; componentIndex < aqueous.getNumberOfComponents(); componentIndex++) {
       ComponentInterface component = aqueous.getComponent(componentIndex);
       double moleFraction = component.getx();
       finiteNonNegative &= Double.isFinite(moleFraction) && moleFraction >= 0.0;
       moleFractionSum += moleFraction;
-      chargeResidual += component.getMolality(aqueous) * component.getIonicCharge();
     }
     JsonObject state = new JsonObject();
     state.addProperty("normalizedNonNegative", finiteNonNegative && Math.abs(moleFractionSum - 1.0) <= 1.0e-12);
     state.addProperty("moleFractionSum", moleFractionSum);
     state.addProperty("normalizationTolerance", 1.0e-12);
-    state.addProperty("chargeResidual_molPerKgWater", chargeResidual);
+    state.addProperty("chargeResidual_molPerKgWater", aqueous.getChargeResidualPerKgWater());
+    state.addProperty("ionicStrength_molPerKgWater", aqueous.getIonicStrengthPerKgWater());
     state.addProperty("chargeTolerance_molPerKgWater", 1.0e-10);
     return state;
   }

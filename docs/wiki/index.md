@@ -173,7 +173,7 @@ public final class NeqSimQuickStart {
 <dependency>
     <groupId>com.equinor.neqsim</groupId>
     <artifactId>neqsim</artifactId>
-    <version>3.30.0</version>
+    <version>3.31.0</version>
 </dependency>
 ```
 

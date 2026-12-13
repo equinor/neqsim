@@ -14,7 +14,7 @@ import com.google.gson.JsonParser;
  */
 public final class McpEvidenceInventory {
 
-  private static final int JAVA_TEST_CLASS_COUNT = 77;
+  private static final int JAVA_TEST_CLASS_COUNT = 85;
   private static final int PROTOCOL_SCENARIO_COUNT = 102;
   private static final int FOCUSED_API_PROTOCOL_SCENARIO_COUNT = 3;
 
@@ -244,7 +244,7 @@ public final class McpEvidenceInventory {
         "CONTRACT_TESTED evidence: generateReport, bridgeTaskWorkflow, manageSecurity, setSimulationVariable, saveSimulationState, compareSimulationStates, generateVisualization, runPlugin, runCapability, composeWorkflow, solveTask, streamSimulation, composeMultiServerWorkflow, runRiskMatrix, runLOPA, runSIL, runBarrierRegister, runRelief, runOperationalStudy, compareProcesses, runProcessLoop, designUtilities, runChemistry, runFlareNetwork, runHazopScenario, runSafetySystemPerformance, runOpenDrainReview, runNorsokS001Clause10Review. Inventory 1.50 has no candidate.");
     limitations.addProperty("complete", genericTools.isEmpty());
     limitations.addProperty("gapBoundary",
-        "All 71 tools have coverage records; 50 are CONTRACT_TESTED and 1 remains CONFIRMED_GAP.");
+        "All 74 tools have coverage records. 50 are CONTRACT_TESTED and 4 remain CONFIRMED_GAP.");
     limitations.addProperty("resultBoundary",
         "Per-result provenance, convergence, warnings, assumptions, units, and limitations remain authoritative for an executed case");
     return limitations;
@@ -281,14 +281,14 @@ public final class McpEvidenceInventory {
       evidenceSources = new String[] {"src/main/java/neqsim/mcp/catalog/SchemaCatalog.java",
           "src/test/java/neqsim/mcp/runners/CapabilitiesRunnerTest.java",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py"};
-      evidenceBoundary = "All 142 canonical input/output schema resources resolve through source, catalog reconciliation, and the packaged MCP protocol; schema availability does not validate the calculations described by those schemas";
+      evidenceBoundary = "All 148 canonical input/output schema resources resolve through source, catalog reconciliation, and the packaged MCP protocol; schema availability does not validate the calculations described by those schemas";
       break;
     case "getExample":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_EXAMPLE_CATALOG";
       evidenceSources = new String[] {"src/main/java/neqsim/mcp/catalog/ExampleCatalog.java",
           "src/test/java/neqsim/mcp/runners/CapabilitiesRunnerTest.java",
           "neqsim-mcp-server/tests/protocol/test_mcp_server.py"};
-      evidenceBoundary = "All 114 catalog examples resolve through source, catalog reconciliation, and the packaged MCP protocol; example availability does not establish scientific accuracy or fitness for a facility decision";
+      evidenceBoundary = "All 117 catalog examples resolve through source, catalog reconciliation, and the packaged MCP protocol; example availability does not establish scientific accuracy or fitness for a facility decision";
       break;
     case "getBenchmarkTrust":
       benchmarkApplicability = "NOT_APPLICABLE_NON_NUMERICAL_TRUST_CATALOG";

@@ -15,6 +15,13 @@ They serve different purposes. Use the full object graph when the same applicati
 restart a model. Use lifecycle JSON for versioned state, comparison, interchange, or applying
 values to a compatible model definition.
 
+MCP clients can also use [saved projects](https://github.com/equinor/neqsim/blob/master/neqsim-mcp-server/MCP_CONTRACT.md#saved-projects)
+when the server operator enables them. A project revision holds the exact
+registered JSON definition and labels. It does not capture runtime inventory,
+controller state or results. Reopening creates a fresh working model.
+Keep trusted `.neqsim` archives inside the native application. The MCP project
+store never deserializes an uploaded object graph.
+
 ## Choose a format
 
 | Need | API | What is stored | Load behavior |

@@ -29,7 +29,9 @@ class VfpTableRunnerTest {
 
   @Test
   void gasWellRequestReturnsDeckAndTable() {
-    String response = VfpTableRunner.run(request());
+    JsonObject input = JsonParser.parseString(request()).getAsJsonObject();
+    input.addProperty("action", "vfp");
+    String response = ReservoirRunner.run(input.toString());
     JsonObject out = JsonParser.parseString(response).getAsJsonObject();
     assertEquals("success", out.get("status").getAsString(), response);
     JsonObject data = out.getAsJsonObject("data");

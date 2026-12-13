@@ -356,7 +356,7 @@ def test_deterministic_and_inventory_boundary(client):
     require(
         inventory.get("inventoryVersion") == "1.50"
         and limitations.get("contractTestedToolCount") == 50
-        and limitations.get("confirmedGapToolCount") == 1
+        and limitations.get("confirmedGapToolCount") == 4
         and record.get("coverageStatus") == "CONTRACT_TESTED"
         and record.get("benchmarkApplicability")
         == "NOT_APPLICABLE_BOUNDED_BARRIER_REGISTER_SCREENING_SOFTWARE_CONTRACT"

@@ -110,3 +110,81 @@ round-trip checks, use the separate
 - [Black-oil package guide](../blackoil/README.md)
 - [PVT workflow](pvt_workflow.md)
 - [Eclipse E300 fluid import and export](eclipse_e300_fluid_import.md)
+
+## Reservoir and lift inputs for MCP
+
+For a 106 °C study the final arguments of `BlackOilConverter.convert`
+are `379.15, pressureGridBara, 1.01325, 288.15` after the fluid. Reversing
+the last pair requests a flash at 288.15 bara and 1.01325 K. Discard any
+earlier table generated with those conditions.
+
+In `runReservoir`, the legacy gasVolume_Sm3, oilVolume_Sm3 and
+waterVolume_Sm3 keys denote **reservoir phase volumes in m³**. Set
+gasVolume_Sm3 to zero when there is no gas cap. Positive water volume
+requires water in components. Each entry in producers has a unique name
+and a type of gas (default), oil, water, gasInjector or waterInjector.
+Specify an explicit flowRate value and unit. For liquid wells, Sm3/day
+uses the flashed stock-tank phase at 15 °C and 1.01325 bara to set the
+initial mass rate. In Java use `Well.setStandardPhaseRate("oil", rate)`.
+Reapply after composition changes for a constant stock-tank target.
+The reported cut reflects the flashed well stream. It cannot predict
+aquifer influx or breakthrough.
+
+For a separate VFPPROD calculation, use the following JSON as reservoirJson.
+The gas basis uses WGR and OGR. For oil use wellType oil, rates in stock
+tank Sm³/day, water cut as a fraction and gas/oil ratio in Sm³/Sm³.
+The equivalent Java constructor takes template, gas, stock-tank oil and
+optional water in that order. Only the template needs every component.
+The default Java ratio basis is GAS/WGR/OGR. For an oil table explicitly
+set OIL/WCT/GOR. Flowline segments take length, signed elevation rise
+and inside diameter, all in metres. Inspect getLastFailure() on either
+provider when a point fails. Verify the complete pressure range and
+datum before using any table in a reservoir simulation.
+
+```json
+{"action":"vfp","wellType":"gas","tableNumber":4,"datumDepth_m":2500,
+ "unitSystem":"METRIC","model":"SRK","gasComposition":{"methane":0.90,
+ "ethane":0.06,"propane":0.03,"n-butane":0.01},
+ "liquidComposition":{"n-hexane":0.6,"n-octane":0.4},"includeWater":true,
+ "survey":{"md_m":[0,1500,3200],"tvd_m":[0,1450,2500],"innerDiameter_m":[0.15,0.15]},
+ "correlation":"GRAY","numberOfSegments":4,"bottomholeTemperature_C":95,
+ "wellheadTemperature_C":40,"axes":{"rates_Sm3d":[300000,600000,900000],
+ "outletPressures_bara":[40,60,80],"waterRatios":[1e-6,1e-4],"gasRatios":[1e-5,1e-4]}}
+```
+
+## Save the compositional process before reducing it to black oil
+
+Keep the assay on one mole basis. This synthetic process is a compact
+example of a TBP fraction and a C10+ Pedersen split with six PVT groups.
+All fractions, including water, sum to one. The pair override is applied
+after lumping. Use the final component names for pairs involving a lump.
+
+```json
+{
+  "fluid": {
+    "model": "CPA", "mixingRule": 10, "multiPhaseCheck": true,
+    "temperature": 350, "pressure": 50,
+    "components": {"methane": 0.55, "water": 0.10},
+    "tbpFractions": [
+      {"name": "C9", "moleFraction": 0.1, "molarMass_kg_mol": 0.128, "density_g_cm3": 0.75}
+    ],
+    "plusFraction": {
+      "name": "C10+", "moleFraction": 0.25, "molarMass_kg_mol": 0.317,
+      "density_g_cm3": 0.87, "groups": 6
+    },
+    "binaryInteractionParameters": [{"comp1": "methane", "comp2": "C9", "kij": 0.025}]
+  },
+  "process": [
+    {"name": "feed", "type": "Stream", "properties": {"flowRate": [1000, "kg/hr"]}},
+    {"name": "separator", "type": "ThreePhaseSeparator", "inlet": "feed"}
+  ]
+}
+```
+
+Save the complete request as UTF-8 JSON. Reload and compare component
+names, mole fractions, interaction parameters and separator balances on
+the same engine revision. A measured surface water cut must be recombined
+on the specified gas and stock-tank basis before it can be used here.
+For PR change model to PR and mixingRule to classic. For a prepared E300
+fluid use e300FilePath instead of inline cuts and preserve the file digest
+with the model. An E300 file needs to be accessible to the executing host.

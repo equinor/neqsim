@@ -670,6 +670,16 @@ public class NeqSimXtream {
      * @return the constructor template, or null if none was needed or could be constructed
      */
     private Object restoreMissingFields(Object result, Set<String> written, Class<?> declaringClass) {
+      if (result instanceof neqsim.thermo.phase.PhaseElectrolyteCPAMM) {
+        Class<?> phaseClass = neqsim.thermo.phase.PhaseElectrolyteCPAMM.class;
+        String model = fieldKey(phaseClass, "ionSolventModel");
+        String automatic = fieldKey(phaseClass, "ionSolventModelAutomatic");
+        if (!written.contains(model) && !written.contains(automatic)) {
+          // The phase's readResolve migrates absent model fields using the legacy short-range state.
+          written.add(model);
+          written.add(automatic);
+        }
+      }
       List<Field> missing = new ArrayList<Field>();
       for (Field field : cachedFields(result.getClass())) {
         if ((declaringClass != null && field.getDeclaringClass() != declaringClass)

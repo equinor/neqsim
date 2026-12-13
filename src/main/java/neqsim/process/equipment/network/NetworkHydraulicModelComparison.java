@@ -2,6 +2,7 @@ package neqsim.process.equipment.network;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -312,6 +313,77 @@ public final class NetworkHydraulicModelComparison {
     }
 
     /**
+     * Assess observed medium-to-fine discrepancies for every mandatory hydraulic profile.
+     *
+     * <p>
+     * This is a screening receipt, not an error estimate. In particular, a non-monotonic sequence can be within its
+     * configured observed bound while remaining explicitly non-monotonic. The caller must supply one tolerance for
+     * every {@link ProfileQuantity}; this prevents an apparently successful aggregate receipt from omitting pressure,
+     * temperature, holdup or either phase velocity.
+     * </p>
+     *
+     * @param coarseSegments coarsest segment count
+     * @param mediumSegments intermediate segment count
+     * @param fineSegments finest segment count
+     * @param edgeId canonical compared edge identifier
+     * @param modelType either {@link PipeModelType#BEGGS_BRILL} or {@link PipeModelType#TWO_FLUID}
+     * @param tolerances quantity-specific relative and absolute observed-discrepancy bounds
+     * @return immutable aggregate observed-bound assessment
+     * @throws IllegalArgumentException when any mandatory quantity tolerance is absent or convergence evidence is
+     * invalid
+     */
+    public HydraulicMeshBoundAssessment assessObservedFineGridBounds(int coarseSegments, int mediumSegments,
+        int fineSegments, String edgeId, PipeModelType modelType,
+        Map<ProfileQuantity, HydraulicMeshTolerance> tolerances) {
+      HydraulicMeshToleranceBasis basis = new HydraulicMeshToleranceBasis("caller-supplied",
+          "Caller-supplied tolerance map without a named engineering case", tolerances);
+      return assessObservedFineGridBounds(coarseSegments, mediumSegments, fineSegments, edgeId, modelType, basis);
+    }
+
+    /**
+     * Assess observed medium-to-fine discrepancies using a named engineering case basis.
+     *
+     * <p>
+     * The basis is retained in the returned receipt so results from different fluids or operating points cannot be
+     * pooled without their declared screening provenance. The basis remains a screening input; naming it does not make
+     * the result independently qualified.
+     * </p>
+     *
+     * @param coarseSegments coarsest segment count
+     * @param mediumSegments intermediate segment count
+     * @param fineSegments finest segment count
+     * @param edgeId canonical compared edge identifier
+     * @param modelType either {@link PipeModelType#BEGGS_BRILL} or {@link PipeModelType#TWO_FLUID}
+     * @param basis named case-specific tolerance basis
+     * @return immutable aggregate observed-bound assessment retaining the named basis
+     */
+    public HydraulicMeshBoundAssessment assessObservedFineGridBounds(int coarseSegments, int mediumSegments,
+        int fineSegments, String edgeId, PipeModelType modelType, HydraulicMeshToleranceBasis basis) {
+      if (basis == null) {
+        throw new IllegalArgumentException("Observed mesh bounds require a named tolerance basis");
+      }
+      Map<ProfileQuantity, HydraulicMeshTolerance> tolerances = basis.getTolerances();
+      if (tolerances == null) {
+        throw new IllegalArgumentException("Observed mesh bounds require tolerances for every profile quantity");
+      }
+      Map<ProfileQuantity, HydraulicObservedMeshBound> bounds = new EnumMap<ProfileQuantity, HydraulicObservedMeshBound>(
+          ProfileQuantity.class);
+      for (ProfileQuantity quantity : ProfileQuantity.values()) {
+        HydraulicMeshTolerance tolerance = tolerances.get(quantity);
+        if (tolerance == null) {
+          throw new IllegalArgumentException("Missing observed mesh tolerance for " + quantity);
+        }
+        HydraulicSpatialConvergenceReport report = getSpatialConvergenceReport(coarseSegments, mediumSegments,
+            fineSegments, edgeId, modelType, quantity);
+        bounds.put(quantity, report.assessObservedFineGridBound(tolerance));
+      }
+      if (tolerances.size() != ProfileQuantity.values().length) {
+        throw new IllegalArgumentException("Observed mesh bounds accept only the mandatory hydraulic quantities");
+      }
+      return new HydraulicMeshBoundAssessment(edgeId, modelType, basis, bounds);
+    }
+
+    /**
      * Select normalized profiles for one accepted model result.
      *
      * @param result accepted mesh result
@@ -508,6 +580,406 @@ public final class NetworkHydraulicModelComparison {
     /** @return true only for a resolved positive-order sequence */
     public boolean isMonotonicallyConvergent() {
       return status == SpatialConvergenceStatus.MONOTONIC;
+    }
+
+    /**
+     * Assess the observed medium-to-fine discrepancy against an explicit screening tolerance.
+     *
+     * @param tolerance relative and absolute observed-discrepancy tolerance
+     * @return immutable observed-bound receipt retaining this report's convergence status
+     */
+    public HydraulicObservedMeshBound assessObservedFineGridBound(HydraulicMeshTolerance tolerance) {
+      if (tolerance == null) {
+        throw new IllegalArgumentException("Observed mesh bound requires a tolerance");
+      }
+      return new HydraulicObservedMeshBound(this, tolerance);
+    }
+  }
+
+  /**
+   * Relative and absolute tolerances for one observed medium-to-fine profile discrepancy.
+   *
+   * <p>
+   * The permitted absolute discrepancy is {@code absoluteTolerance + relativeTolerance * normalizationScale}. The
+   * absolute tolerance therefore uses the units of its {@link ProfileQuantity}, while the relative tolerance is
+   * dimensionless.
+   * </p>
+   *
+   * @author Even Solbraa
+   * @version 1.0
+   */
+  public static final class HydraulicMeshTolerance {
+    private final double relativeTolerance;
+    private final double absoluteTolerance;
+
+    /**
+     * Create an observed mesh-discrepancy tolerance.
+     *
+     * @param relativeTolerance non-negative dimensionless tolerance
+     * @param absoluteTolerance non-negative tolerance in the selected profile quantity's units
+     */
+    public HydraulicMeshTolerance(double relativeTolerance, double absoluteTolerance) {
+      if (!Double.isFinite(relativeTolerance) || relativeTolerance < 0.0 || !Double.isFinite(absoluteTolerance)
+          || absoluteTolerance < 0.0) {
+        throw new IllegalArgumentException("Hydraulic mesh tolerances must be finite and non-negative");
+      }
+      this.relativeTolerance = relativeTolerance;
+      this.absoluteTolerance = absoluteTolerance;
+    }
+
+    /** @return dimensionless relative tolerance */
+    public double getRelativeTolerance() {
+      return relativeTolerance;
+    }
+
+    /** @return absolute tolerance in the selected profile quantity's units */
+    public double getAbsoluteTolerance() {
+      return absoluteTolerance;
+    }
+  }
+
+  /**
+   * Named case-specific tolerance basis for a quantity-complete hydraulic mesh screen.
+   *
+   * <p>
+   * The case identifier and rationale are provenance, not an approval or physical-accuracy claim. Every mandatory
+   * profile quantity must be present and no additional quantity is accepted.
+   * </p>
+   *
+   * @author Even Solbraa
+   * @version 1.0
+   */
+  public static final class HydraulicMeshToleranceBasis {
+    private final String caseId;
+    private final String rationale;
+    private final Map<ProfileQuantity, HydraulicMeshTolerance> tolerances;
+
+    /**
+     * Create a named case-specific tolerance basis.
+     *
+     * @param caseId stable engineering case identifier
+     * @param rationale non-empty provenance or engineering rationale
+     * @param tolerances complete quantity-specific tolerance map
+     */
+    public HydraulicMeshToleranceBasis(String caseId, String rationale,
+        Map<ProfileQuantity, HydraulicMeshTolerance> tolerances) {
+      if (caseId == null || caseId.trim().isEmpty()) {
+        throw new IllegalArgumentException("Hydraulic mesh tolerance basis requires a case identifier");
+      }
+      if (rationale == null || rationale.trim().isEmpty()) {
+        throw new IllegalArgumentException("Hydraulic mesh tolerance basis requires a rationale");
+      }
+      if (tolerances == null || tolerances.size() != ProfileQuantity.values().length) {
+        throw new IllegalArgumentException("Hydraulic mesh tolerance basis requires every mandatory quantity");
+      }
+      Map<ProfileQuantity, HydraulicMeshTolerance> copy = new EnumMap<ProfileQuantity, HydraulicMeshTolerance>(
+          ProfileQuantity.class);
+      for (ProfileQuantity quantity : ProfileQuantity.values()) {
+        HydraulicMeshTolerance tolerance = tolerances.get(quantity);
+        if (tolerance == null) {
+          throw new IllegalArgumentException("Missing hydraulic mesh tolerance for " + quantity);
+        }
+        copy.put(quantity, tolerance);
+      }
+      this.caseId = caseId.trim();
+      this.rationale = rationale.trim();
+      this.tolerances = Collections.unmodifiableMap(copy);
+    }
+
+    /** @return stable engineering case identifier */
+    public String getCaseId() {
+      return caseId;
+    }
+
+    /** @return declared provenance or engineering rationale */
+    public String getRationale() {
+      return rationale;
+    }
+
+    /** @return immutable complete tolerance map */
+    public Map<ProfileQuantity, HydraulicMeshTolerance> getTolerances() {
+      return tolerances;
+    }
+  }
+
+  /**
+   * Immutable screening receipt for one observed medium-to-fine hydraulic profile discrepancy.
+   *
+   * <p>
+   * Being within the observed bound does not imply asymptotic convergence, model accuracy or independent qualification.
+   * The original three-grid convergence status remains authoritative and is retained here.
+   * </p>
+   *
+   * @author Even Solbraa
+   * @version 1.0
+   */
+  public static final class HydraulicObservedMeshBound {
+    private final HydraulicSpatialConvergenceReport convergenceReport;
+    private final HydraulicMeshTolerance tolerance;
+    private final double observedAbsoluteDifference;
+    private final double permittedAbsoluteDifference;
+    private final boolean withinObservedBound;
+
+    /**
+     * Create an immutable observed-bound receipt.
+     *
+     * @param convergenceReport underlying three-grid convergence evidence
+     * @param tolerance configured screening tolerance
+     */
+    private HydraulicObservedMeshBound(HydraulicSpatialConvergenceReport convergenceReport,
+        HydraulicMeshTolerance tolerance) {
+      this.convergenceReport = convergenceReport;
+      this.tolerance = tolerance;
+      observedAbsoluteDifference = Math.abs(convergenceReport.getMediumFineSignedDifference());
+      permittedAbsoluteDifference = tolerance.getAbsoluteTolerance()
+          + tolerance.getRelativeTolerance() * convergenceReport.getNormalizationScale();
+      if (!Double.isFinite(permittedAbsoluteDifference)) {
+        throw new IllegalArgumentException("Combined hydraulic mesh tolerance must remain finite");
+      }
+      withinObservedBound = observedAbsoluteDifference <= permittedAbsoluteDifference;
+    }
+
+    /** @return underlying three-grid convergence evidence */
+    public HydraulicSpatialConvergenceReport getConvergenceReport() {
+      return convergenceReport;
+    }
+
+    /** @return configured screening tolerance */
+    public HydraulicMeshTolerance getTolerance() {
+      return tolerance;
+    }
+
+    /** @return observed absolute medium-to-fine discrepancy in quantity units */
+    public double getObservedAbsoluteDifference() {
+      return observedAbsoluteDifference;
+    }
+
+    /** @return permitted absolute discrepancy in quantity units */
+    public double getPermittedAbsoluteDifference() {
+      return permittedAbsoluteDifference;
+    }
+
+    /** @return true when the observed medium-to-fine discrepancy is within its configured screening bound */
+    public boolean isWithinObservedBound() {
+      return withinObservedBound;
+    }
+
+    /** @return true only when the retained three-grid evidence is monotonically convergent */
+    public boolean isMonotonicallyConvergent() {
+      return convergenceReport.isMonotonicallyConvergent();
+    }
+  }
+
+  /**
+   * Immutable aggregate observed-bound assessment for all mandatory hydraulic profile quantities.
+   *
+   * @author Even Solbraa
+   * @version 1.0
+   */
+  public static final class HydraulicMeshBoundAssessment {
+    private final String edgeId;
+    private final PipeModelType modelType;
+    private final HydraulicMeshToleranceBasis toleranceBasis;
+    private final Map<ProfileQuantity, HydraulicObservedMeshBound> bounds;
+
+    /**
+     * Create an aggregate observed-bound assessment.
+     *
+     * @param edgeId canonical edge identifier
+     * @param modelType compared hydraulic model
+     * @param toleranceBasis named case-specific tolerance provenance
+     * @param bounds observed bounds for all mandatory quantities
+     */
+    private HydraulicMeshBoundAssessment(String edgeId, PipeModelType modelType,
+        HydraulicMeshToleranceBasis toleranceBasis, Map<ProfileQuantity, HydraulicObservedMeshBound> bounds) {
+      this.edgeId = edgeId;
+      this.modelType = modelType;
+      this.toleranceBasis = toleranceBasis;
+      this.bounds = Collections.unmodifiableMap(new EnumMap<ProfileQuantity, HydraulicObservedMeshBound>(bounds));
+    }
+
+    /** @return canonical compared edge identifier */
+    public String getEdgeId() {
+      return edgeId;
+    }
+
+    /** @return compared hydraulic model */
+    public PipeModelType getModelType() {
+      return modelType;
+    }
+
+    /** @return named case-specific tolerance provenance retained by this receipt */
+    public HydraulicMeshToleranceBasis getToleranceBasis() {
+      return toleranceBasis;
+    }
+
+    /**
+     * Get one quantity's observed-bound receipt.
+     *
+     * @param quantity mandatory hydraulic profile quantity
+     * @return immutable observed-bound receipt
+     */
+    public HydraulicObservedMeshBound getBound(ProfileQuantity quantity) {
+      HydraulicObservedMeshBound bound = bounds.get(quantity);
+      if (bound == null) {
+        throw new IllegalArgumentException("No observed mesh bound for " + quantity);
+      }
+      return bound;
+    }
+
+    /** @return immutable map containing every mandatory hydraulic profile quantity */
+    public Map<ProfileQuantity, HydraulicObservedMeshBound> getBounds() {
+      return bounds;
+    }
+
+    /** @return true only when every mandatory quantity is within its configured observed bound */
+    public boolean isAllWithinObservedBounds() {
+      for (HydraulicObservedMeshBound bound : bounds.values()) {
+        if (!bound.isWithinObservedBound()) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    /** @return immutable set of mandatory quantities outside their configured observed bounds */
+    public Set<ProfileQuantity> getQuantitiesOutsideObservedBounds() {
+      Set<ProfileQuantity> quantities = new LinkedHashSet<ProfileQuantity>();
+      for (Map.Entry<ProfileQuantity, HydraulicObservedMeshBound> entry : bounds.entrySet()) {
+        if (!entry.getValue().isWithinObservedBound()) {
+          quantities.add(entry.getKey());
+        }
+      }
+      return Collections.unmodifiableSet(quantities);
+    }
+
+    /** @return immutable set of mandatory quantities whose three-grid sequence is not monotonically convergent */
+    public Set<ProfileQuantity> getNonMonotonicQuantities() {
+      Set<ProfileQuantity> quantities = new LinkedHashSet<ProfileQuantity>();
+      for (Map.Entry<ProfileQuantity, HydraulicObservedMeshBound> entry : bounds.entrySet()) {
+        if (entry.getValue().getConvergenceReport().getStatus() == SpatialConvergenceStatus.NON_MONOTONIC) {
+          quantities.add(entry.getKey());
+        }
+      }
+      return Collections.unmodifiableSet(quantities);
+    }
+  }
+
+  /**
+   * Quantity-complete hydraulic mesh screening evidence across named engineering cases and both multiphase models.
+   *
+   * <p>
+   * Every case must contain exactly one Beggs-Brill and one two-fluid assessment. A case is blocked when either model
+   * exceeds a declared observed bound or retains a non-monotonic quantity. Round-off-limited zero-phase quantities
+   * remain explicit in their underlying receipts but are not mislabeled as non-monotonic blockers.
+   * </p>
+   *
+   * @author Even Solbraa
+   * @version 1.0
+   */
+  public static final class HydraulicMeshEnvelopeAssessment {
+    private final Map<String, Map<PipeModelType, HydraulicMeshBoundAssessment>> cases;
+
+    /**
+     * Create an envelope receipt from named per-model case assessments.
+     *
+     * @param assessments case-specific assessments, exactly one per model and case
+     */
+    public HydraulicMeshEnvelopeAssessment(List<HydraulicMeshBoundAssessment> assessments) {
+      if (assessments == null || assessments.isEmpty()) {
+        throw new IllegalArgumentException("Hydraulic mesh envelope requires at least one engineering case");
+      }
+      Map<String, Map<PipeModelType, HydraulicMeshBoundAssessment>> grouped = new LinkedHashMap<String, Map<PipeModelType, HydraulicMeshBoundAssessment>>();
+      for (HydraulicMeshBoundAssessment assessment : assessments) {
+        if (assessment == null) {
+          throw new IllegalArgumentException("Hydraulic mesh envelope cannot contain a null assessment");
+        }
+        String caseId = assessment.getToleranceBasis().getCaseId();
+        Map<PipeModelType, HydraulicMeshBoundAssessment> byModel = grouped.get(caseId);
+        if (byModel == null) {
+          byModel = new EnumMap<PipeModelType, HydraulicMeshBoundAssessment>(PipeModelType.class);
+          grouped.put(caseId, byModel);
+        }
+        if (assessment.getModelType() != PipeModelType.BEGGS_BRILL
+            && assessment.getModelType() != PipeModelType.TWO_FLUID) {
+          throw new IllegalArgumentException("Hydraulic mesh envelope supports only Beggs-Brill and two-fluid cases");
+        }
+        if (byModel.put(assessment.getModelType(), assessment) != null) {
+          throw new IllegalArgumentException(
+              "Duplicate hydraulic mesh assessment for " + caseId + " and " + assessment.getModelType());
+        }
+      }
+      Map<String, Map<PipeModelType, HydraulicMeshBoundAssessment>> immutableCases = new LinkedHashMap<String, Map<PipeModelType, HydraulicMeshBoundAssessment>>();
+      for (Map.Entry<String, Map<PipeModelType, HydraulicMeshBoundAssessment>> entry : grouped.entrySet()) {
+        if (!entry.getValue().containsKey(PipeModelType.BEGGS_BRILL)
+            || !entry.getValue().containsKey(PipeModelType.TWO_FLUID) || entry.getValue().size() != 2) {
+          throw new IllegalArgumentException(
+              "Hydraulic mesh envelope case " + entry.getKey() + " requires both multiphase models");
+        }
+        immutableCases.put(entry.getKey(),
+            Collections.unmodifiableMap(new EnumMap<PipeModelType, HydraulicMeshBoundAssessment>(entry.getValue())));
+      }
+      cases = Collections.unmodifiableMap(immutableCases);
+    }
+
+    /** @return immutable stable engineering case identifiers */
+    public Set<String> getCaseIds() {
+      return Collections.unmodifiableSet(new LinkedHashSet<String>(cases.keySet()));
+    }
+
+    /**
+     * Get one case/model assessment.
+     *
+     * @param caseId stable engineering case identifier
+     * @param modelType hydraulic model
+     * @return retained assessment
+     */
+    public HydraulicMeshBoundAssessment getAssessment(String caseId, PipeModelType modelType) {
+      Map<PipeModelType, HydraulicMeshBoundAssessment> byModel = cases.get(caseId);
+      if (byModel == null || !byModel.containsKey(modelType)) {
+        throw new IllegalArgumentException("No hydraulic mesh envelope assessment for " + caseId + " " + modelType);
+      }
+      return byModel.get(modelType);
+    }
+
+    /** @return true only when every model and mandatory quantity is within its declared observed bound */
+    public boolean isAllWithinObservedBounds() {
+      return getCasesOutsideObservedBounds().isEmpty();
+    }
+
+    /** @return immutable case identifiers with at least one quantity outside a declared observed bound */
+    public Set<String> getCasesOutsideObservedBounds() {
+      Set<String> outside = new LinkedHashSet<String>();
+      for (Map.Entry<String, Map<PipeModelType, HydraulicMeshBoundAssessment>> entry : cases.entrySet()) {
+        for (HydraulicMeshBoundAssessment assessment : entry.getValue().values()) {
+          if (!assessment.isAllWithinObservedBounds()) {
+            outside.add(entry.getKey());
+          }
+        }
+      }
+      return Collections.unmodifiableSet(outside);
+    }
+
+    /** @return immutable case identifiers retaining at least one explicitly non-monotonic quantity */
+    public Set<String> getCasesWithNonMonotonicQuantities() {
+      Set<String> blocked = new LinkedHashSet<String>();
+      for (Map.Entry<String, Map<PipeModelType, HydraulicMeshBoundAssessment>> entry : cases.entrySet()) {
+        for (HydraulicMeshBoundAssessment assessment : entry.getValue().values()) {
+          if (!assessment.getNonMonotonicQuantities().isEmpty()) {
+            blocked.add(entry.getKey());
+          }
+        }
+      }
+      return Collections.unmodifiableSet(blocked);
+    }
+
+    /**
+     * Return the conservative screening disposition.
+     *
+     * @return true only when all quantities are inside bounds and no case retains non-monotonic evidence
+     */
+    public boolean isReadyForQualificationReview() {
+      return isAllWithinObservedBounds() && getCasesWithNonMonotonicQuantities().isEmpty();
     }
   }
 

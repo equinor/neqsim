@@ -61,6 +61,11 @@ rejected. The supported Plant/P&ID
 projection described below is separate. The existing multi-area package APIs keep
 their declared 2.0.0 manifest contract; they must not be relabelled as 2.0.1 packages.
 
+For a canonical block-flow `EngineeringGraph`, use
+`Dexpi201ProcessModelWriter.writeAndAssessGraph(graph, file, metadata)`. This
+graph-specific name replaces the unreleased `writeAndAssess` graph overload;
+the 3.30.0 `ProcessSystem` method remains unchanged.
+
 The Plant physical projection supports generic `Mixer` equipment with distinct
 nozzles for every real inlet, including two-sided exchanger inlets. A two-outlet
 `Splitter` becomes an official `PipeTee` with three owned piping nodes. Larger
@@ -348,7 +353,7 @@ Record that separate evidence through `DexpiToolQualificationRunner` and
 
 The assessment above is NeqSim checking its own pinned declarations. Always add an independent
 load and rule check with [pyDEXPI](https://github.com/process-intelligence-research/pyDEXPI), the
-community reference implementation of DEXPI 2.0.1 (Python 3.12+, `uv tool install "pydexpi>=2.1"`):
+community reference implementation of DEXPI 2.0.1 (Python 3.12+, `uv tool install "pydexpi[cli]>=2.1"`):
 
 ```
 neqsim dexpi-check plant.dexpi.xml --expect-version 2.0.1 --output dexpi-check.json

@@ -135,6 +135,8 @@ represented rigorously in the EOS fluid.
 
 Pressure references distinguish `bara` and `barg`. ISO 6976 volume and
 combustion reference temperatures are stored separately.
+Pressure and temperature reporting uses the unit conversion utilities. Unsupported
+units produce a `NOT_CALCULABLE` result rather than an unconverted value.
 
 ## Whole-network optimization
 

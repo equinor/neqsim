@@ -9,9 +9,9 @@ import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.EosGeFlashModel;
 import neqsim.thermo.system.HybridEosGeFlashModel;
 import neqsim.thermo.system.ReactiveMegFlash;
+import neqsim.thermo.system.ReactiveElectrolyteCPAMMFlash;
 import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
-import neqsim.thermo.util.gerg.NeqSimGERG2008;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.exception.IsNaNException;
 import neqsim.util.exception.TooManyIterationsException;
@@ -556,6 +556,8 @@ public class TPflash extends Flash {
       }
     }
 
+    PhaseInterface currentPhase = system.getPhase(0);
+    double acceleratedDeviation = 0.0;
     if (safeAcceleration) {
       for (i = 0; i < nc; i++) {
         double logKStep = accelerationLnK[i] - accelerationSavedLnK[i];
@@ -563,6 +565,8 @@ public class TPflash extends Flash {
           safeAcceleration = false;
           break;
         }
+        // lnK holds the next substitution estimate, which can differ from the K actually in use.
+        acceleratedDeviation += Math.abs(accelerationLnK[i] - Math.log(currentPhase.getComponent(i).getK()));
         accelerationK[i] = Math.exp(accelerationLnK[i]);
         if (!Double.isFinite(accelerationK[i]) || accelerationK[i] <= 0.0) {
           safeAcceleration = false;
@@ -571,7 +575,8 @@ public class TPflash extends Flash {
       }
     }
 
-    if (!safeAcceleration) {
+    // A vanishing extrapolation can reflect cancellation. Confirm it with a physical K update.
+    if (!safeAcceleration || !Double.isFinite(acceleratedDeviation) || acceleratedDeviation <= 1e-10) {
       sucsSubs();
       return;
     }
@@ -596,6 +601,7 @@ public class TPflash extends Flash {
     system.calc_x_y();
     try {
       system.init(1);
+      deviation = acceleratedDeviation;
     } catch (Exception initEx) {
       // GDEM extrapolation produced bad compositions - restore pre-acceleration state
       logger.debug("accselerateSucsSubs init failed, reverting: {}", initEx.getMessage());
@@ -690,6 +696,10 @@ public class TPflash extends Flash {
    */
   @Override
   public void run() {
+    if (ReactiveElectrolyteCPAMMFlash.appliesTo(system)) {
+      ReactiveElectrolyteCPAMMFlash.solve(system, candidate -> new TPflash(candidate, solidCheck).run());
+      return;
+    }
     if (ReactiveMegFlash.appliesTo(system)) {
       ReactiveMegFlash.solve(system, candidate -> new TPflash(candidate, solidCheck).run());
       return;
@@ -759,9 +769,7 @@ public class TPflash extends Flash {
         || !(system.getPhase(0) instanceof PhaseGERG2008Eos)) {
       return;
     }
-    PhaseGERG2008Eos phase = (PhaseGERG2008Eos) system.getPhase(0);
-    if (phase.getType() == PhaseType.GAS
-        && new NeqSimGERG2008(phase, phase.getGergModelType()).isSubcriticalDenseGasRoot()) {
+    if (((PhaseGERG2008Eos) system.getPhase(0)).isSubcriticalDenseGasRoot()) {
       system.setPhaseType(0, PhaseType.LIQUID);
       system.init(1, 0);
     }
@@ -777,7 +785,7 @@ public class TPflash extends Flash {
         continue;
       }
       PhaseGERG2008Eos phase = (PhaseGERG2008Eos) system.getPhase(index);
-      PhaseType confirmed = new NeqSimGERG2008(phase, phase.getGergModelType()).getConfirmedFluidRootType();
+      PhaseType confirmed = phase.getConfirmedFluidRootType();
       if (confirmed != phase.getType()) {
         system.setPhaseType(index, confirmed);
         system.init(1, index);
@@ -3307,6 +3315,88 @@ public class TPflash extends Flash {
     system.setBeta(0, 1.0);
     resetSinglePhaseCompositionToFeed();
     system.init(1, 0);
+  }
+
+  /**
+   * Evaluates the requested residual without flooring mole fractions or dropping positive trace feeds.
+   *
+   * @return maximum absolute log-fugacity difference, or infinity for invalid activities
+   */
+  private double checkedFugacityResidual() {
+    PhaseInterface first = system.getPhase(0);
+    PhaseInterface second = system.getPhase(1);
+    double maximum = 0.0;
+    for (int index = 0; index < first.getNumberOfComponents(); index++) {
+      if (first.getComponent(index).getz() == 0.0) {
+        continue;
+      }
+      double a = first.getComponent(index).getx() * first.getComponent(index).getFugacityCoefficient();
+      double b = second.getComponent(index).getx() * second.getComponent(index).getFugacityCoefficient();
+      if (!(a > 0.0 && b > 0.0 && Double.isFinite(a) && Double.isFinite(b))) {
+        return Double.POSITIVE_INFINITY;
+      }
+      maximum = Math.max(maximum, Math.abs(Math.log(a / b)));
+    }
+    return maximum;
+  }
+
+  /**
+   * Checks an equal-pressure neutral SRK or PR flash and refines its two-phase split only when necessary. A rejected
+   * refinement restores the ordinary flash result. The supported models and phase options match
+   * {@link ThermodynamicOperations#TPflash(double)} even when this method is called directly.
+   *
+   * @param tolerance maximum absolute interphase log-fugacity difference
+   * @throws IllegalArgumentException for invalid tolerances or unsupported systems
+   * @throws IllegalStateException if the requested equilibrium cannot be confirmed
+   */
+  public void refineToFugacityTolerance(double tolerance) {
+    if (!(tolerance > 0.0) || !Double.isFinite(tolerance)) {
+      throw new IllegalArgumentException("Fugacity tolerance must be finite and positive");
+    }
+    if ((system.getClass() != neqsim.thermo.system.SystemSrkEos.class
+        && system.getClass() != neqsim.thermo.system.SystemPrEos.class) || system.isChemicalSystem() || system.hasIons()
+        || solidCheck || system.doSolidPhaseCheck() || system.isMultiphaseWaxCheck() || system.getHydrateCheck()
+        || getDirectGammaPhiModel() != null || getHybridEosGeFlashModel() != null) {
+      throw new IllegalArgumentException("Fugacity refinement requires a neutral SRK or PR fluid without solids");
+    }
+    if (system.getNumberOfPhases() == 1) {
+      return;
+    }
+    if (system.getNumberOfPhases() != 2 || system.getPhase(0).getPressure() != system.getPhase(1).getPressure()) {
+      throw new IllegalStateException("Expected two phases at equal pressure");
+    }
+    system.init(1);
+    double residual = checkedFugacityResidual();
+    if (residual <= tolerance) {
+      return;
+    }
+    BalancedTwoPhaseState reference = new BalancedTwoPhaseState(system);
+    boolean accepted = false;
+    try {
+      SysNewtonRhapsonTPflash solver = new SysNewtonRhapsonTPflash(system, 2, system.getNumberOfComponents());
+      for (int step = 0; step < MAX_FINAL_BETA_REFINEMENT_ITERATIONS; step++) {
+        if (!(solver.solveWithResidualFallback() > 0.0)) {
+          break;
+        }
+        solver.initForSeedValidation();
+        residual = checkedFugacityResidual();
+        if (residual <= tolerance) {
+          double gibbsTolerance = Math.max(1e-6, Math.abs(reference.gibbsEnergy) * 1e-8);
+          accepted = preservesTwoPhaseActiveSet(system, reference.phaseTypes) && isBalancedEquilibriumCandidate(system)
+              && system.getGibbsEnergy() <= reference.gibbsEnergy + gibbsTolerance;
+          if (accepted) {
+            return;
+          }
+          break;
+        }
+      }
+      throw new IllegalStateException("TPflash could not confirm equilibrium. Maximum log-fugacity residual " + residual
+          + ", requested tolerance " + tolerance);
+    } finally {
+      if (!accepted) {
+        restoreTwoPhaseIterationState(reference);
+      }
+    }
   }
 
   /**

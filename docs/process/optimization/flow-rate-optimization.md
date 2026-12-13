@@ -524,7 +524,7 @@ All FlowRateOptimizer functionality is accessible from Python using neqsim-pytho
 ### Basic Setup
 
 ```python
-from neqsim.neqsimpython import jneqsim
+from neqsim import jneqsim
 import numpy as np
 
 # Import classes

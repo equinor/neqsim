@@ -34,6 +34,8 @@ public class SeparatorResponseTest {
 
     ThreePhaseSeparator separator3phase = new ThreePhaseSeparator("three phase separator", inletStream);
     separator3phase.setInternalDiameter(0.05);
+    separator3phase.setEntrainment(0.01, "mass", "product", "oil", "aqueous");
+    separator3phase.setEntrainment(0.02, "mass", "product", "aqueous", "oil");
 
     HeatExchanger hx1 = new HeatExchanger("E-100", separator3phase.getGasOutStream());
     hx1.setGuessOutTemperature(273.15 + 35.0);
@@ -56,6 +58,12 @@ public class SeparatorResponseTest {
     String hxjson = hx1.toJson();
     String pumpjson = pump1.toJson();
     JsonObject jsonObject = JsonParser.parseString(sep3json).getAsJsonObject();
+    JsonObject quality = jsonObject.getAsJsonObject("liquidQuality");
+    org.junit.jupiter.api.Assertions.assertTrue(quality.get("oilInWaterPpmMass").getAsDouble() > 0);
+    org.junit.jupiter.api.Assertions.assertTrue(quality.get("waterInOilPpmMass").getAsDouble() > 0);
+    double waterRate = separator3phase.getWaterOutStream().getFlowRate("m3/hr");
+    double oilRate = separator3phase.getOilOutStream().getFlowRate("m3/hr");
+    assertEquals(waterRate / (waterRate + oilRate), quality.get("outletWaterCut").getAsDouble(), 1e-8);
     Double reldens = jsonObject.getAsJsonObject("feed").getAsJsonObject("properties").getAsJsonObject("oil")
         .getAsJsonObject("relative density").get("value").getAsDouble();
     assertEquals(0.688292615281, reldens, 0.01);

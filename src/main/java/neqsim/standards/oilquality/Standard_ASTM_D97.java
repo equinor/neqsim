@@ -4,6 +4,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.util.unit.TemperatureUnit;
 
 /**
  * ASTM D97 - Standard Test Method for Pour Point of Petroleum Products.
@@ -164,12 +165,7 @@ public class Standard_ASTM_D97 extends neqsim.standards.Standard {
     if (Double.isNaN(valueC)) {
       return Double.NaN;
     }
-    if ("K".equalsIgnoreCase(returnUnit)) {
-      return valueC + 273.15;
-    } else if ("F".equalsIgnoreCase(returnUnit)) {
-      return valueC * 9.0 / 5.0 + 32.0;
-    }
-    return valueC;
+    return TemperatureUnit.convert(valueC, "C", returnUnit);
   }
 
   /** {@inheritDoc} */

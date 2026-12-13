@@ -15,6 +15,7 @@ import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.splitter.Splitter;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.processmodel.ProcessSystem;
 
 /**
@@ -157,8 +158,37 @@ public class ProcessValidator implements Serializable {
   public void validate() {
     issues.clear();
     checkStreamConditions();
+    issues.addAll(valvePressureIssues(processSystem));
     checkMassBalance();
     validated = true;
+  }
+
+  /**
+   * Checks solved stream pressures so intermediate units and pressure units are accounted for.
+   *
+   * @param process solved process
+   * @return pressure rises across forward-flow throttling valves
+   */
+  public static List<ValidationIssue> valvePressureIssues(ProcessSystem process) {
+    List<ValidationIssue> failures = new ArrayList<>();
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (unit instanceof ThrottlingValve) {
+        ThrottlingValve valve = (ThrottlingValve) unit;
+        StreamInterface inlet = valve.getInletStream();
+        StreamInterface outlet = valve.getOutletStream();
+        if (inlet == null || outlet == null || inlet.getFlowRate("kg/hr") < 0.0) {
+          continue;
+        }
+        double upstream = inlet.getPressure("bara");
+        double downstream = outlet.getPressure("bara");
+        if (downstream - upstream > 1.0e-6) {
+          failures.add(new ValidationIssue(Severity.ERROR, unit.getName(),
+              unit.getName() + " outlet pressure " + downstream + " bara exceeds inlet pressure " + upstream + " bara",
+              upstream - downstream));
+        }
+      }
+    }
+    return failures;
   }
 
   /**

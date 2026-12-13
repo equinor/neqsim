@@ -311,14 +311,17 @@ public final class ElectrolytePhaseBoundaryFlash {
     double maximumIonLeakage = 0.0;
     for (int phaseIndex = 0; phaseIndex < targetSystem.getNumberOfPhases(); phaseIndex++) {
       PhaseInterface phase = targetSystem.getPhase(phaseIndex);
+      if (phase.getType() == PhaseType.AQUEOUS) {
+        double residual = phase.getChargeResidualPerKgWater();
+        if (Math.abs(residual) > Math.abs(aqueousCharge)) {
+          aqueousCharge = residual;
+        }
+        continue;
+      }
       for (int component = 0; component < phase.getNumberOfComponents(); component++) {
         ComponentInterface ion = phase.getComponent(component);
         if (ion.isIsIon() || ion.getIonicCharge() != 0.0) {
-          if (phase.getType() == PhaseType.AQUEOUS) {
-            aqueousCharge += ion.getMolality(phase) * ion.getIonicCharge();
-          } else {
-            maximumIonLeakage = Math.max(maximumIonLeakage, ion.getx());
-          }
+          maximumIonLeakage = Math.max(maximumIonLeakage, ion.getx());
         }
       }
     }
@@ -346,8 +349,8 @@ public final class ElectrolytePhaseBoundaryFlash {
     }
     if (!Double.isFinite(diagnostics.aqueousChargeMolality)
         || Math.abs(diagnostics.aqueousChargeMolality) > CHARGE_TOLERANCE_MOLAL) {
-      throw new IllegalStateException(
-          "Electrolyte phase-boundary electroneutrality failed: " + diagnostics.aqueousChargeMolality + " mol/kg");
+      throw new IllegalStateException("Electrolyte phase-boundary electroneutrality failed: "
+          + diagnostics.aqueousChargeMolality + " mol/kg water");
     }
     if (!Double.isFinite(diagnostics.maximumIonLeakage) || diagnostics.maximumIonLeakage > ION_LEAKAGE_TOLERANCE) {
       throw new IllegalStateException(

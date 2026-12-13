@@ -1,7 +1,7 @@
 ---
 name: neqsim-api-patterns
 description: "NeqSim Java/Python API patterns for fluids, flashes, process equipment and units. USE WHEN: selecting EOS/mixing-rule selection and property retrieval, including viscosity, thermal conductivity, binary/effective diffusion, gas-oil-water interfacial tension and black-oil PVT table conversion. Follow linked references for exact model selection, initialization and tested examples."
-last_verified: "2026-12-09"
+last_verified: "2026-12-13"
 ---
 
 # NeqSim API Patterns
@@ -200,6 +200,14 @@ SystemInterface fluid = EclipseFluidReadWrite.read("path/to/fluid.e300");
 // Returns a PR-EOS fluid with all components, properties, and BIPs set
 ```
 
+For portable process definitions that already hold authorized E300 bytes, use
+`EclipseFluidReadWrite.readForProcess(deckBytes)`. It parses UTF-8 directly
+without a temporary file or host-path access, applies the same strict mole-fraction
+rules as `readForProcess(path)`, and rejects inputs above 2 MiB or 256
+components. Keep the exact source bytes and checksum in the enclosing artifact.
+This API preserves E300 parameters; it does not translate EOS models or activate
+the separate PR `OMEGAB` opt-in.
+
 **Required E300 sections**: `CNAMES`, `TCRIT`, `PCRIT`, `ACF`, `MW`, `TBOIL`,
 `VCRIT`, `PARACHOR`, `BIC`, `ZI`.
 
@@ -342,6 +350,13 @@ between propagating uncertainty through the model and deciding not to.
 
 
 ## Unit Conventions
+
+Use the unit utilities directly for conversions; their pressure, temperature,
+length and time converters accept documented case aliases and reject unsupported
+units. Use difference conversions for pressure drops and temperature changes.
+Pressure and temperature conversions are rounded once (no round trip through Pa or K),
+so do not keep local conversion arithmetic to protect specification limits.
+See [Unit Conversion Guide](../../../docs/util/unit_conversion.md).
 
 | Quantity | Constructor default | Setter pattern |
 |----------|-------------------|----------------|
@@ -1049,7 +1064,8 @@ print(plant.getMassBalanceReport())
 | Validation | `validateSetup()`, `validateAll()`, `getValidationReport()` |
 | Execution analysis | `getExecutionPartitionInfo()` |
 | Set convergence tolerance | `setTolerance(1e-4)` or individual `setFlowTolerance()` etc. |
-| Save/load model | `saveToNeqsim("file.neqsim")`, `loadFromNeqsim("file.neqsim")` |
+| Trusted native archive | `saveToNeqsim("file.neqsim")`, `loadFromNeqsim("file.neqsim")`. Never deserialize an untrusted archive. |
+| Reopen an MCP definition | When enabled, use `manageModel` with `saveProject` (modelId, baseRevision), then `openProject` (projectId, projectRevision) and solve the new handle. Transfer E300 decks through the portable case workflow. |
 | JSON report | `getReport_json()` |
 | Automation facade | `getAutomation()` returns `ProcessAutomation` (string-addressable variables) |
 | Lifecycle state | `ProcessModelState.fromProcessModel(plant)`, `.saveToFile()`, `.compare(v1, v2)` |
@@ -1605,3 +1621,4 @@ When writing code examples for documentation (markdown guides, cookbook recipes,
      `configureLumping().model("standard").totalPseudoComponents(n).build()`
      instead, confirmed by a failing-then-passing JUnit assertion
      (2026-10-12, PR review on `#4303`).
+

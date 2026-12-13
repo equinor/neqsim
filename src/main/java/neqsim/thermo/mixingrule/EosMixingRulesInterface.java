@@ -15,6 +15,9 @@ import neqsim.thermo.phase.PhaseInterface;
  * @version $Id: $Id
  */
 public interface EosMixingRulesInterface extends MixingRulesInterface {
+  /** Preserves the 3.30.0 serialization descriptor for this interface's class token. */
+  long serialVersionUID = 1114176157732230434L;
+
   /**
    * calcA.
    *

@@ -411,6 +411,20 @@ Using unified parameters would give dramatically wrong Wij values for divalent c
 
 ## Validation Against Experimental Data
 
+### CO₂ solubility in NaCl brines
+
+Messabeb et al. measured the CO₂ recovered by titration in mol per kilogram of water.
+Use the *equilibrated aqueous water mass* for that comparison. For a physical flash, divide the
+aqueous CO₂ moles by that mass. For a reactive CO₂/NaCl feed, sum aqueous CO₂, HCO₃⁻ and CO₃²⁻
+before dividing. The inherited component `getMolality(phase)` on electrolyte CPA evaluates
+molarity divided by phase density. A water-basis calculation can use
+`water.getNumberOfMolesInPhase() * water.getMolarMass()` for kilograms of aqueous solvent.
+
+At 323.15 K, 50.3 bara and 1 mol NaCl/kg water the measured loading is 0.650 ± 0.058 mol/kg water
+(95% expanded uncertainty). The caloric-water-alpha reactive regression evaluates this observable
+and retains its independent enthalpy-flash closure check.
+[Original data](https://trc.nist.gov/ThermoML/10.1021/acs.jced.6b00505.html).
+
 ### Robinson & Stokes Data (1965)
 
 The model has been validated against Robinson & Stokes experimental data for mean activity coefficients (γ±) and osmotic coefficients (φ) at 25°C.
@@ -446,6 +460,15 @@ The model has been validated against Robinson & Stokes experimental data for mea
 - **Osmotic coefficient (φ)**: 4.3% average error
 
 ## Computational cost
+
+The specialized CO₂/brine flash tests both gas-like and liquid-like trial roots against the same
+aqueous reference. Its tangent-plane calculation updates only the trial phase. An unstable candidate
+initializes both phases at the start of the split. The bracketed phase-fraction solve stops when
+its midpoint rounds to an endpoint. Both stability tests and the conserved-inventory Gibbs comparison
+remain active. The twelve-feed benchmark in
+[`CO2BrineFlashBenchmark.java`](../../devtools/benchmarks/CO2BrineFlashBenchmark.java) reports
+warmed wall and current-thread CPU time for this solver. Run it with `--count` to report the number
+of level-1 phase evaluations for each feed. Inputs span 323.15–423.15 K and 50–200 bara.
 
 Measured 21 Nov 2026 (gas + C6–C10 oil + water + 30 wt% MEG, no ions, 100 bara, one TP flash):
 
@@ -967,6 +990,66 @@ NaOH to bicarbonate with the matching CO₂ adjustment also gives a rejected
 endpoint. Withhold outlet rates, pH and scale predictions for a rejected stage.
 The regression at 30 and 5 bara uses independently conserved oil and 10% aqueous
 carry-under from nonreactive reference splits.
+
+### Explicit aqueous concentration bases
+
+Choose an explicit basis when reporting gas solubility, salt concentration or
+charge balance. The additive methods on `ComponentInterface` are available to
+Java and Python/JPype callers:
+
+| Method on the aqueous component | Numerator | Denominator |
+| --- | --- | --- |
+| `getMolalityPerKgWater(aqueous)` | Species moles in the supplied phase | Water mass in that phase, kg |
+| `getMolesPerKgSolution(aqueous)` | Species moles in the supplied phase | Total phase mass, kg |
+| `getMolarity(aqueous)` | Species moles | Phase volume, L; requires a current initialized phase volume |
+| Legacy `getMolality(aqueous)` | Model dependent | eCPA inherits the solution-mass basis; Pitzer uses water and Deshmukh-Mather uses its model solvent mass |
+
+The explicit mass-basis getters use current component inventories and require no
+density or physical-property initialization. Water evaporated into a gas phase
+does not remain in the aqueous denominator. MEG, alcohol, amines, salts and
+dissolved gases contribute to solution mass, but not to water mass. For an
+analytical 1 kg water + 3 mol NaCl inventory, the solution-basis concentration
+is about 0.8508 times the water-basis value before adding any dissolved gas.
+
+For example, after a successful flash:
+
+```java
+PhaseInterface aqueous = fluid.getPhase("aqueous");
+double dissolvedCo2MolPerKgWater = aqueous.getComponent("CO2").getMolalityPerKgWater(aqueous);
+double dissolvedCo2MolPerKgSolution = aqueous.getComponent("CO2").getMolesPerKgSolution(aqueous);
+```
+
+The same methods can be called on the Java objects from Python/JPype. Both
+methods read the component with the receiver's name in the supplied phase,
+including a cloned phase. Missing components or missing water raise
+`IllegalArgumentException` for the water-basis getter. The solution-basis getter
+requires the named component but also works in water-free phases. A zero/nonfinite
+denominator or invalid inventory raises `IllegalStateException`. A registered
+species with zero moles returns zero when the denominator is defined.
+
+Two phase methods report ion inventories across models. Use
+`aqueous.getIonicStrengthPerKgWater()` for half the sum of ion molalities
+weighted by squared charge and `aqueous.getChargeResidualPerKgWater()`
+for the signed charge sum. Both use the water remaining in that phase.
+For 1 mol NaCl and 0.25 mol CaCl2 in 0.5 kg water, complete dissociation
+gives 3.5 mol/kg water ionic strength and zero net charge. In reactive
+calculations the methods use actual species after speciation. The phase
+boundary check uses the signed residual of the aqueous phase with the
+largest absolute imbalance. Opposite imbalances cannot cancel across phases.
+
+Pitzer and Desmukh–Mather retain their native solvent definitions for
+activity calculations. For a Pitzer neutral solute at zero mole fraction,
+the limiting molality-to-mole-fraction ratio is total phase moles divided
+by kilograms of water. This preserves continuity with trace loading and
+does not supply any missing Henry or salt interaction parameters.
+
+`CO2` means molecular dissolved CO2. Total inorganic carbon requires an explicit
+sum including `HCO3-`, `CO3--` and any additional carbon-bearing species in the
+chosen reaction model. A water-basis concentration by itself is not an activity
+or a pH convention. The legacy method and all internal Pitzer/Deshmukh-Mather
+activity and reaction uses remain unchanged. These semantics are covered by
+`ComponentConcentrationBasisTest`, including equilibrated water transfer,
+mixed NaCl/CaCl2/MEG inventories, reactive CO2 and model-specific legacy dispatch.
 
 ### In-situ pH — `getpH()` and the acid-gas fallback
 

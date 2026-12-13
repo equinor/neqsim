@@ -1,7 +1,7 @@
 ---
 name: neqsim-troubleshooting
 description: "Troubleshoot oil and gas process operating problems and NeqSim simulation failures. Route measured plant disturbances to the root-cause agent. USE WHEN: a simulation fails to converge, produces unexpected results, throws exceptions, or gives zero/NaN values. Covers flash non-convergence, recycle divergence, equipment errors, phase identification issues, and numerical problems."
-last_verified: "2026-12-07"
+last_verified: "2026-12-12"
 ---
 
 # NeqSim Troubleshooting Playbook
@@ -38,6 +38,20 @@ plant symptom, record which independent measurement could test its proposed caus
 | 5 | Slightly perturb T or P (1 K or 0.1 bar) and re-flash | Exact phase boundary conditions can trap the solver |
 | 6 | For mixtures with water + hydrocarbons, use CPA: `SystemSrkCPAstatoil` with mixing rule `10` | SRK/PR cannot model hydrogen bonding — water phase behavior is wrong |
 | 7 | Check component names against `src/main/resources/data/COMP.csv` | Misspelled component names silently fail or load wrong parameters |
+
+### A small update leaves a non-equilibrium two-phase split
+
+Check the returned interphase log-fugacity residual and component balances;
+the ordinary `TPflash()` stopping measure is an update size. For a synchronous,
+neutral, exact `SystemSrkEos` or `SystemPrEos` model, request a residual bound with
+`ThermodynamicOperations.TPflash(double tolerance)`. Supply a positive finite
+tolerance; treat `IllegalStateException` as an unconfirmed result even though a
+rejected refinement restores the ordinary split. This check does not prove global
+stability and does not support reactions, ions, solids, hydrates, wax or more than
+two phases. Direct `TPflash.refineToFugacityTolerance(double)` calls have the same
+model and phase-option restrictions. See the
+[returned-split checks](../../../docs/thermodynamicoperations/TPflash_algorithm.md#15-second-order-newton-raphson-method)
+and `TPflashTraceComponentTest` for trace-component, flow-restoration and rollback coverage.
 
 ### A reused flash gives a different answer from a fresh one
 

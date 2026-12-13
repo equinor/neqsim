@@ -17,6 +17,28 @@ import com.google.gson.JsonParser;
  */
 class GeneralCapabilityRunnerTest {
 
+  /** A pressure-balanced network invoked through MCP returns the inner solver result and its physical units. */
+  @Test
+  void invokesWellNetworkSolver() {
+    String definition = "{\"fluid\":{\"model\":\"SRK\",\"components\":{\"methane\":1.0}},"
+        + "\"nodes\":[{\"name\":\"reservoir\",\"type\":\"source\",\"pressure_bara\":60},"
+        + "{\"name\":\"host\",\"type\":\"sink\",\"pressure_bara\":50}],"
+        + "\"elements\":[{\"name\":\"well\",\"type\":\"wellIPR\",\"from\":\"reservoir\",\"to\":\"host\",\"productivityIndex_kg_s_bar\":1.2}]}";
+    JsonObject request = new JsonObject();
+    request.addProperty("action", "invoke");
+    request.addProperty("className", "neqsim.process.equipment.network.WellNetworkJsonSolver");
+    request.addProperty("methodName", "solve");
+    JsonArray arguments = new JsonArray();
+    arguments.add(definition);
+    request.add("arguments", arguments);
+
+    JsonObject response = JsonParser.parseString(GeneralCapabilityRunner.run(request.toString())).getAsJsonObject();
+    assertEquals("success", response.get("status").getAsString(), response.toString());
+    JsonObject network = JsonParser.parseString(response.get("result").getAsString()).getAsJsonObject();
+    assertEquals("success", network.get("status").getAsString(), network.toString());
+    assertEquals(12.0, network.get("totalWellRate_kg_s").getAsDouble(), 0.001);
+  }
+
   /** Catalog pages must be bounded, stable and explicit about their evidence boundary. */
   @Test
   void testCoveragePaginationAndIsolation() {

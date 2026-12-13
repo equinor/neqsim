@@ -155,7 +155,9 @@ public class DesignStandard implements java.io.Serializable {
   /** {@inheritDoc} */
   @Override
   public int hashCode() {
-    return Objects.hash(equipment, standardName);
+    // The owning mechanical design holds this standard, so it is compared by identity. A value hash of the owner
+    // would hash this standard again and never terminate.
+    return Objects.hash(System.identityHashCode(equipment), standardName);
   }
 
   /** {@inheritDoc} */
@@ -171,6 +173,6 @@ public class DesignStandard implements java.io.Serializable {
       return false;
     }
     DesignStandard other = (DesignStandard) obj;
-    return Objects.equals(equipment, other.equipment) && Objects.equals(standardName, other.standardName);
+    return equipment == other.equipment && Objects.equals(standardName, other.standardName);
   }
 }

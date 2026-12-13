@@ -718,3 +718,119 @@ only. The report includes one shell, one set of packing and one purchase price.
 Its structured `packedColumnDesign` lists the governing stage, flood percentage,
 bed pressure drop, wetting check, shell sizing pressure and input assumptions.
 See [Equipment list for cost estimation](../process/equipment_list_cost_estimation.md#packed-absorbers-from-equilibrium-stages).
+
+## Dynamic separation, anti-surge control and pressure protection
+
+The [three-stage recompression example](https://github.com/equinor/neqsim/blob/master/examples/process-json/three-stage-recompression.json)
+is an executable process definition for both `runProcess` and `runDynamic`. It separates
+50,000 kg/h in three stages, returns heated stabiliser-flash overhead to LP compression,
+and includes two compressor maps, aftercoolers, knockout vessels and recycle valves.
+The maps are synthetic. The compressors use `QUASI_STEADY` mode. The separators
+integrate inventory and the inlet ESD valve travels over its configured stroke time.
+Other equipment uses its native NeqSim transient implementation, which may evaluate a
+steady-state relation on each step.
+
+Send the example itself to `runProcess`. With `includeOperatingReport` enabled, inspect
+`data.operatingReport.streams` for pressure, temperature, mass and molar flow, overall
+composition and phase fractions at each named material port. Count the export gas,
+stabilised liquid and both knockout liquids as products when checking total and component
+balances. The stabiliser overhead and anti-surge returns are internal streams.
+The equipment section includes vessel geometry, liquid holdup and wetted area, cooler
+duty and outlet temperature, valve Cv, Kv and travel, and compressor chart and surge
+diagnostics. Travel utilization is opening divided by the configured maximum opening.
+
+For a transient, pass the same object in `processJson`. This command creates the complete
+`runDynamic` input from the example, including a five-second feed disturbance.
+
+```sh
+jq '{processJson: ., duration_seconds: 5, timeStep_seconds: 0.5,
+     boundarySchedule: {stream: "Feed", time_seconds: [0, 3],
+       pressure_bara: [60, 65], massFlow_kg_h: [50000, 51000]}}' \
+  examples/process-json/three-stage-recompression.json > dynamic-request.json
+```
+
+Boundary values are linearly interpolated at integration boundaries, held over the next
+interval, and held at the final value after the last knot. A trip is evaluated on the
+sample grid. The example's 63 bara demand first registers at 2 s and its inlet
+valve finishes closing at 4 s. Shorten the time step when studying response time.
+`data.time_seconds` starts at zero and ends at the requested duration. The supplied
+decimal values determine the integration intervals: 2.1 s at 0.3 s takes seven
+steps, while 2.15 s at 0.3 s keeps a final 0.05 s step. `data.totalSteps` counts
+integration intervals, not samples. The runner rejects a grid with more than
+10,000 intervals or with timestamps that are not distinct at double precision.
+
+### Declaring control loops
+
+Place `controlPhilosophy` in the process definition. Its `description` records the intent
+and its `loops` array defines the controllers installed for the study. For example,
+this loop opens the recycle valve when suction flow approaches the surge curve.
+
+```json
+{
+  "tag": "ASC-LP", "measurement": "surgeMargin", "source": "LP compressor",
+  "actuator": "LP recycle valve", "setpoint": 0.1, "reverseActing": true,
+  "kp": 30, "ti_seconds": 5, "minOutput": 0, "maxOutput": 100
+}
+```
+
+| Measurement | Source | Setpoint unit |
+| --- | --- | --- |
+| `pressure_bara`, `temperature_K`, `massFlow_kg_h` | Exact material port, e.g. `HP.gasOut` | bara, K, kg/h respectively |
+| `levelFraction` | Separator name | Fraction of vessel level |
+| `surgeMargin` | Compressor with an active surge curve | Actual inlet volume flow divided by native surge flow, minus one |
+
+The actuator can be a throttling or control valve (opening in percent), a mapped
+compressor (speed in rpm), or a cooler (utility valve in percent). For cooler actuation,
+supply a `coolerDesign` object with `massFlow_kg_h`, `inlet_K`, `outlet_K` and
+`coolant_K`. Optional paired `actuatorTime_seconds` and `thermalTime_seconds` set
+the actuator and thermal responses. Set `td_seconds` for derivative action or use
+`mode: "MANUAL"` and `manualOutput` for a fixed command. `data.transmitters` gives
+measured values and `data.controllerOutput` gives the commanded outputs. The first
+command sample is null because the first controller scan follows initialization.
+Use `controlPhilosophy.recordEquipment` with a list of equipment names or `["*"]`
+to record native equipment states for every unit on the time grid.
+
+For a steady-state calculator-driven split, declare a `Calculator` with
+`properties.calculationType` set to `antiSurge`, one compressor in `calculatorInputs`
+and the two-outlet splitter in `calculatorOutput`. Route the second outlet to the
+recycle branch. The operating report exposes the requested flow and unit when the
+calculator has set a flow target. Select a single controller for each final element.
+
+### Shutdown and relief studies
+
+Use a process-level `highPressureTrip` with `stream`, `setpoint_bara`, `esdValve`
+and optional `blowdownValve` to latch a shutdown and record actual valve travel.
+For voted protection, add an entry of this form to `controlPhilosophy.pressureProtection`.
+
+```json
+{
+  "valve": "HIPPS-01", "voting": "TWO_OUT_OF_THREE",
+  "sensors": [
+    {"tag": "PT-A", "stream": "Feed", "highHigh_bara": 63},
+    {"tag": "PT-B", "stream": "Feed", "highHigh_bara": 63},
+    {"tag": "PT-C", "stream": "Feed", "highHigh_bara": 63}
+  ]
+}
+```
+
+Declare `HIPPS-01` in the equipment array as a `HIPPSValve`. A `PSDValve` takes one
+sensor and has no voting field. The equipment histories include trip state and, for a
+`SafetyReliefValve`, pressure demand and lift fraction. Use separate sensor thresholds
+to exercise partial voting. Deterministic trip and valve histories establish simulated
+response for the specified inputs. Reliability and SIL studies require their own
+failure data, proof-test assumptions and independence assessment.
+
+For process-linked relief screening, add `reliefCases` to the steady-state request.
+The following cases take the wetted area from a modelled separator and the gas load
+and molecular weight from a solved single-phase port.
+
+```json
+[
+  {"case": "fireHeatInput", "vessel": "HP"},
+  {"case": "gas", "loadStream": "HP.gasOut", "temperature_K": 320, "setPressure_bara": 70}
+]
+```
+
+A gas case can use `psv` with the name of a modelled `SafetyReliefValve` to obtain
+its set pressure. For multi-area steady-state cases also specify `area`. Choose a
+load stream and relieving conditions representative of the event being screened.

@@ -1,7 +1,7 @@
 ---
 name: neqsim-cooling-water
 description: "Model fresh-water and seawater cooling in NeqSim heat exchangers, reference IAPWS utility properties, coolant flow and pump duty, fixed-UA or outlet-temperature cases and seasonal/fouling checks. Use for water-cooled gas coolers, closed cooling water, seawater exchangers and cooling-water utility sizing."
-last_verified: "2026-11-07"
+last_verified: "2026-12-11"
 ---
 
 # Reference cooling water and seawater
@@ -85,3 +85,36 @@ verified Java/JPype interface; do not invent a curated MCP execution route.
   chlorination, corrosion, material selection and mechanical design to their
   engineering workflows using actual design evidence. Do not infer those
   results from thermophysical properties alone.
+
+## Cooling-medium loops: UA and dynamics
+
+- Preserve the source fluid package when reproducing another simulator. Check mixture phase stability
+  and relevant properties against independent data before adopting a different property basis.
+- **UA definition.** Compare end-point counterflow LMTD
+  (`HeatExchanger.getLogMeanTemperatureDifference()` and `getEndPointUA()`) with like-for-like
+  results. The NeqSim steady UA mode uses effectiveness-NTU with secant heat capacity; this is not
+  necessarily identical when fluid properties vary strongly.
+- **Dynamic counterflow.** `setDynamicModelEnabled(true)` defaults to one mixed cell per side and wall.
+  `setThermalCellCount(n)` selects equal-area counterflow cells; specify the two film coefficients and
+  area independently of steady-mode UA. For a counterflow exchanger also call
+  `setThermalSecondOrderCellsEnabled(true)`: the default cell scheme is first order and needed far more
+  than 32 cells on a gas cooler (gas outlet 59.8/55.6/53.3 C with 8/16/32 cells), the second-order
+  scheme was converged to 0.02 K with 8 cells (50.96/50.97/50.98 C; 12-component PR gas at 113.5 bara
+  against water/glycol, measured 2026-12-11). Check cell and timestep refinement and the energy
+  receipt for each case.
+- **Wet gas and other phase change.** The default thermal cells are single phase and reject a phase
+  change. A gas that drops water (or hydrocarbon liquid) while it is cooled needs
+  `setThermalPhaseEquilibriumEnabled(true)`: homogeneous equilibrium cells at the fixed inlet
+  composition and pressure, latent heat included, no slip, liquid holdup or pressure drop.
+- **End-point LMTD overstates a condensing cooler.** With the same UA and coolant flow the equilibrium
+  cells gave 0.9-1.0 K warmer gas and 0.8-0.9 % less duty than the end-point LMTD on gas coolers with
+  water condensing near the cold end, and the same result within 0.14 K on a dry cooler (four coolers,
+  two cases, 2026-12-11). A UA fitted with end-point LMTD is therefore 2-3.5 % lower than the UA the
+  cell model needs for the same plant point; calibrate UA with the model that will use it.
+- The film coefficients are constants of the model. When flow changes matter, set
+  `setShellSideHtc`/`setTubeSideHtc` before each interval (for example proportional to flow^0.8).
+- Calibrated effective valve pressure differences are not necessarily physical pressure differences.
+  Distinguish calibration and independent validation windows when comparing against plant events.
+
+Verification: `HeatExchangerDynamicTest`, `HeatExchangerEquilibriumCellsTest` and
+`HeatExchangerEndPointLmtdTest`.

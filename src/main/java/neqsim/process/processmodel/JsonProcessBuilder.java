@@ -27,6 +27,8 @@ import neqsim.process.equipment.heatexchanger.HeatExchanger;
 import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchanger2;
 import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchangerInterface;
 import neqsim.process.equipment.manifold.Manifold;
+import neqsim.process.equipment.subsea.PLEM;
+import neqsim.process.equipment.subsea.SubseaManifold;
 import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.splitter.ComponentSplitter;
@@ -35,6 +37,7 @@ import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.util.AccelerationMethod;
 import neqsim.process.equipment.util.Adjuster;
+import neqsim.process.equipment.util.AntiSurgeCalculator;
 import neqsim.process.equipment.util.Calculator;
 import neqsim.process.equipment.util.Recycle;
 import neqsim.process.equipment.util.StreamTransition;
@@ -340,6 +343,11 @@ public class JsonProcessBuilder {
       }
     }
 
+    for (ProcessEquipmentInterface unit : namedEquipment.values()) {
+      if (unit instanceof AntiSurgeCalculator) {
+        validateRecycleCalculator((Calculator) unit);
+      }
+    }
     // Only fail on critical errors (MISSING_PROCESS, MISSING_TYPE,
     // JSON_PARSE_ERROR).
     // Wiring and unit-creation issues are downgraded to warnings for partial
@@ -852,6 +860,34 @@ public class JsonProcessBuilder {
   }
 
   /**
+   * Read a fluid temperature given as a plain number in kelvin or as {@code [value, "unit"]}.
+   *
+   * @param value JSON number in K, or a two-element array of value and unit such as {@code [60.0, "C"]}
+   * @return temperature in K
+   */
+  private static double fluidTemperatureK(JsonElement value) {
+    if (value.isJsonArray() && value.getAsJsonArray().size() == 2) {
+      JsonArray pair = value.getAsJsonArray();
+      return neqsim.util.unit.TemperatureUnit.convert(pair.get(0).getAsDouble(), pair.get(1).getAsString(), "K");
+    }
+    return value.getAsDouble();
+  }
+
+  /**
+   * Read a fluid pressure given as a plain number in bara or as {@code [value, "unit"]}.
+   *
+   * @param value JSON number in bara, or a two-element array of value and unit such as {@code [82.0, "barg"]}
+   * @return pressure in bara
+   */
+  private static double fluidPressureBara(JsonElement value) {
+    if (value.isJsonArray() && value.getAsJsonArray().size() == 2) {
+      JsonArray pair = value.getAsJsonArray();
+      return neqsim.util.unit.PressureUnit.convert(pair.get(0).getAsDouble(), pair.get(1).getAsString(), "bara");
+    }
+    return value.getAsDouble();
+  }
+
+  /**
    * Builds a fluid (SystemInterface) from a JSON definition.
    *
    * <p>
@@ -865,15 +901,19 @@ public class JsonProcessBuilder {
    */
   private SystemInterface buildFluid(JsonObject fluidDef) {
     try {
-      double temperature = fluidDef.has("temperature") ? fluidDef.get("temperature").getAsDouble() : 288.15;
-      double pressure = fluidDef.has("pressure") ? fluidDef.get("pressure").getAsDouble() : 1.01325;
+      double temperature = fluidDef.has("temperature") ? fluidTemperatureK(fluidDef.get("temperature")) : 288.15;
+      double pressure = fluidDef.has("pressure") ? fluidPressureBara(fluidDef.get("pressure")) : 1.01325;
 
       String model = fluidDef.has("model") ? fluidDef.get("model").getAsString().toUpperCase() : "SRK";
 
+      boolean inlineCuts = fluidDef.has("tbpFractions") || fluidDef.has("plusFraction");
+      if (inlineCuts && (fluidDef.has("e300FilePath") || fluidDef.has("characterizedComponents"))) {
+        throw new IllegalArgumentException("Choose one petroleum basis: E300, characterizedComponents or inline cuts");
+      }
       SystemInterface fluid;
       if (fluidDef.has("e300FilePath")) {
         String e300FilePath = fluidDef.get("e300FilePath").getAsString();
-        fluid = EclipseFluidReadWrite.read(e300FilePath);
+        fluid = EclipseFluidReadWrite.readForProcess(e300FilePath);
         fluid.setTemperature(temperature, "K");
         fluid.setPressure(pressure, "bara");
         if (fluidDef.has("model") && model.contains("UMR")) {
@@ -900,8 +940,16 @@ public class JsonProcessBuilder {
         for (Map.Entry<String, JsonElement> comp : components.entrySet()) {
           // Clamp tiny negative mole fractions (numerical noise) to zero so addComponent does not
           // reject the component with a negative-moles error.
-          fluid.addComponent(comp.getKey(), Math.max(0.0, comp.getValue().getAsDouble()));
+          double amount = comp.getValue().getAsDouble();
+          if (inlineCuts && (!Double.isFinite(amount) || amount < 0.0)) {
+            throw new IllegalArgumentException("Invalid mole fraction for " + comp.getKey());
+          }
+          fluid.addComponent(comp.getKey(), Math.max(0.0, amount));
         }
+      }
+
+      if (inlineCuts) {
+        addPetroleumCuts(fluid, fluidDef, model);
       }
 
       // Add characterized (TBP/plus) components with full properties
@@ -960,14 +1008,23 @@ public class JsonProcessBuilder {
           String comp1 = bic.get("comp1").getAsString();
           String comp2 = bic.get("comp2").getAsString();
           double kij = bic.get("kij").getAsDouble();
+          if (inlineCuts && !Double.isFinite(kij)) {
+            throw new IllegalArgumentException("Nonfinite kij for " + comp1 + "/" + comp2);
+          }
           String mapped1 = nameMap.get(comp1);
           String mapped2 = nameMap.get(comp2);
           if (mapped1 == null || mapped2 == null) {
-            continue; // Skip silently if component not found
+            if (inlineCuts) {
+              throw new IllegalArgumentException("Unknown BIC pair after lumping: " + comp1 + "/" + comp2);
+            }
+            continue; // Preserve compatibility with older exported pseudo-components.
           }
           try {
             fluid.setBinaryInteractionParameter(mapped1, mapped2, kij);
           } catch (Exception ex) {
+            if (inlineCuts) {
+              throw new IllegalArgumentException("Could not set BIC for " + mapped1 + "/" + mapped2, ex);
+            }
             warnings.add("Could not set BIC for " + mapped1 + "/" + mapped2 + ": " + ex.getMessage());
           }
         }
@@ -984,6 +1041,70 @@ public class JsonProcessBuilder {
       errors.add(new SimulationResult.ErrorDetail("FLUID_ERROR", "Failed to create fluid: " + e.getMessage(), null,
           "Check component names and fluid parameters"));
       return null;
+    }
+  }
+
+  /**
+   * Add measured petroleum cuts before mixing rules and post-lumping binary overrides.
+   *
+   * @param fluid fluid containing the light components
+   * @param definition process fluid block on one mole-fraction basis
+   * @param model selected equation of state
+   */
+  private static void addPetroleumCuts(SystemInterface fluid, JsonObject definition, String model) {
+    if (!"SRK".equals(model) && !"PR".equals(model) && !"CPA".equals(model)) {
+      throw new IllegalArgumentException("Inline petroleum cuts require SRK, PR or CPA");
+    }
+    fluid.getCharacterization().setTBPModel("PR".equals(model) ? "PedersenPR" : "PedersenSRK");
+    if (definition.has("tbpFractions")) {
+      for (JsonElement item : definition.getAsJsonArray("tbpFractions")) {
+        addCut(fluid, item.getAsJsonObject(), false);
+      }
+    }
+    if (definition.has("plusFraction")) {
+      JsonObject plus = definition.getAsJsonObject("plusFraction");
+      int count = fluid.getNumberOfComponents();
+      if (!plus.has("groups")) {
+        throw new IllegalArgumentException("Specify plusFraction.groups for PVT lumping");
+      }
+      int groups = plus.get("groups").getAsInt();
+      if (groups < 1 || groups > 60 || groups != plus.get("groups").getAsDouble()) {
+        throw new IllegalArgumentException("plusFraction.groups must be an integer from 1 to 60");
+      }
+      addCut(fluid, plus, true);
+      double total = fluid.getTotalNumberOfMoles();
+      fluid.getCharacterization().setPlusFractionModel("Pedersen");
+      fluid.getCharacterization().configureLumping().model("PVTlumpingModel").plusFractionGroups(groups).build();
+      fluid.getCharacterization().characterisePlusFraction();
+      if (fluid.getNumberOfComponents() != count + groups || Math.abs(fluid.getTotalNumberOfMoles() - total) > 1.0e-7) {
+        throw new IllegalArgumentException("Pedersen split did not preserve group count and total moles");
+      }
+    }
+    if (!Double.isFinite(fluid.getTotalNumberOfMoles()) || Math.abs(fluid.getTotalNumberOfMoles() - 1.0) > 1.0e-5) {
+      throw new IllegalArgumentException("Light components including water and petroleum cuts must sum to one");
+    }
+  }
+
+  /**
+   * Add one TBP or plus fraction in the same units as the wax study API.
+   *
+   * @param fluid destination fluid
+   * @param cut input cut
+   * @param plus whether to add a plus fraction
+   */
+  private static void addCut(SystemInterface fluid, JsonObject cut, boolean plus) {
+    String name = cut.get("name").getAsString().replaceFirst("[+]$", "");
+    double fraction = cut.get("moleFraction").getAsDouble();
+    double mass = cut.get("molarMass_kg_mol").getAsDouble();
+    double density = cut.get("density_g_cm3").getAsDouble();
+    if (name.isEmpty() || fluid.hasComponent(name + "_PC") || !Double.isFinite(fraction + mass + density)
+        || fraction <= 0 || mass <= 0 || density <= 0) {
+      throw new IllegalArgumentException("Check name, moleFraction, molarMass_kg_mol and density_g_cm3 for " + name);
+    }
+    if (plus) {
+      fluid.addPlusFraction(name, fraction, mass, density);
+    } else {
+      fluid.addTBPfraction(name, fraction, mass, density);
     }
   }
 
@@ -1216,10 +1337,28 @@ public class JsonProcessBuilder {
         transition.setOutletStream(new Stream(name + " out", destination.clone()));
         transitions.add(transition);
         equipment = transition;
+      } else if ("Calculator".equalsIgnoreCase(type) && unitDef.has("properties")
+          && unitDef.getAsJsonObject("properties").has("calculationType")
+          && "antiSurge".equalsIgnoreCase(unitDef.getAsJsonObject("properties").get("calculationType").getAsString())) {
+        equipment = new AntiSurgeCalculator(name);
       } else if ("DistillationColumn".equalsIgnoreCase(type) || "Column".equalsIgnoreCase(type)) {
         equipment = createDistillationColumn(name, unitDef);
       } else {
         equipment = EquipmentFactory.createEquipment(name, type);
+        if (equipment instanceof PLEM && unitDef.has("properties")
+            && unitDef.getAsJsonObject("properties").has("numberOfSlots")) {
+          ((PLEM) equipment).setNumberOfSlots(unitDef.getAsJsonObject("properties").get("numberOfSlots").getAsInt());
+        }
+        if (equipment instanceof SubseaManifold && unitDef.has("properties")) {
+          JsonObject properties = unitDef.getAsJsonObject("properties");
+          SubseaManifold manifold = (SubseaManifold) equipment;
+          if (properties.has("numberOfSlots")) {
+            manifold.setNumberOfSlots(properties.get("numberOfSlots").getAsInt());
+          }
+          if (properties.has("hasTestHeader")) {
+            manifold.setHasTestHeader(properties.get("hasTestHeader").getAsBoolean());
+          }
+        }
       }
 
       if (equipment != null) {
@@ -1580,6 +1719,26 @@ public class JsonProcessBuilder {
       wireInletStream(equipment, stream);
     }
 
+    if (equipment instanceof SubseaManifold && unitDef.has("properties")
+        && unitDef.getAsJsonObject("properties").has("wellRouting")) {
+      SubseaManifold manifold = (SubseaManifold) equipment;
+      for (Map.Entry<String, JsonElement> route : unitDef.getAsJsonObject("properties").getAsJsonObject("wellRouting")
+          .entrySet()) {
+        String well = route.getKey();
+        String header = route.getValue().getAsString();
+        if (manifold.getInletStreams().stream().noneMatch(stream -> stream.getName().equals(well))) {
+          throw new IllegalArgumentException("Unknown inlet " + well + " on " + name);
+        }
+        if ("test".equals(header)) {
+          manifold.routeToTest(well);
+        } else if ("shut".equals(header)) {
+          manifold.shutInWell(well);
+        } else if (!"production".equals(header)) {
+          throw new IllegalArgumentException("Expected production, test or shut for " + well);
+        }
+      }
+    }
+
     // Apply all properties AFTER wiring (outlet stream now exists)
     if (equipment instanceof Recycle && unitDef.has("outlet")) {
       StreamInterface tearStream = resolveStreamReference(unitDef.get("outlet").getAsString());
@@ -1654,6 +1813,12 @@ public class JsonProcessBuilder {
       }
       if (equipment instanceof Calculator && (props.has("calculatorInputs") || props.has("calculatorOutput"))) {
         wireCalculator((Calculator) equipment, props);
+      }
+      if (equipment instanceof SubseaManifold) {
+        props = props.deepCopy();
+        props.remove("numberOfSlots");
+        props.remove("hasTestHeader");
+        props.remove("wellRouting");
       }
       applyProperties(equipment, props);
     }
@@ -1980,6 +2145,12 @@ public class JsonProcessBuilder {
       return null;
     }
 
+    if (unit instanceof SubseaManifold) {
+      if ("test".equals(port) || "production".equals(port) || "outlet".equals(port) || "out".equals(port)) {
+        return ((SubseaManifold) unit).bindHeader("test".equals(port));
+      }
+      return null;
+    }
     // If the unit is a Stream, return it directly
     if (unit instanceof StreamInterface) {
       return (StreamInterface) unit;
@@ -2078,6 +2249,14 @@ public class JsonProcessBuilder {
    * @param stream the inlet stream
    */
   private void wireInletStream(ProcessEquipmentInterface equipment, StreamInterface stream) {
+    if (equipment instanceof SubseaManifold) {
+      ((SubseaManifold) equipment).addWellStream(stream);
+      return;
+    }
+    if (equipment instanceof PLEM) {
+      ((PLEM) equipment).addInletStream(stream);
+      return;
+    }
     // Special handling for DistillationColumn — uses addFeedStream, not
     // setInletStream. Wire the feed onto the captured feed tray when known so
     // the feed enters the correct stage (UniSim feed stage); otherwise the
@@ -2170,6 +2349,17 @@ public class JsonProcessBuilder {
     }
     for (Map.Entry<String, JsonElement> entry : properties.entrySet()) {
       String propName = entry.getKey();
+      if ("transientCalculationMode".equals(propName) && equipment instanceof Compressor) {
+        try {
+          ((Compressor) equipment)
+              .setTransientCalculationMode(Compressor.TransientCalculationMode.valueOf(entry.getValue().getAsString()));
+        } catch (RuntimeException ex) {
+          errors.add(new SimulationResult.ErrorDetail("INVALID_COMPRESSOR_MODE",
+              "Unknown transientCalculationMode on " + equipment.getName(), equipment.getName(),
+              "Use QUASI_STEADY or MAP_FLOW_SOLVER."));
+        }
+        continue;
+      }
       if (handledProps.contains(propName)) {
         continue;
       }
@@ -2259,8 +2449,13 @@ public class JsonProcessBuilder {
       if (chartJson.has("useRealKappa")) {
         chart.setUseRealKappa(chartJson.get("useRealKappa").getAsBoolean());
       }
-      if (chartJson.has("speeds") && chartJson.has("flows") && chartJson.has("heads")
-          && chartJson.has("polytropicEfficiencies")) {
+      if (chartJson.has("speeds") || chartJson.has("flows") || chartJson.has("heads")
+          || chartJson.has("polytropicEfficiencies")) {
+        if (!chartJson.has("speeds") || !chartJson.has("flows") || !chartJson.has("heads")
+            || !chartJson.has("polytropicEfficiencies")) {
+          throw new IllegalArgumentException(
+              "Each speed line requires speeds, flows, heads and polytropicEfficiencies.");
+        }
         double[] chartConditions = chartJson.has("chartConditions")
             ? readDoubleArray(chartJson.getAsJsonArray("chartConditions"))
             : new double[0];
@@ -2268,6 +2463,15 @@ public class JsonProcessBuilder {
         double[][] flows = readDoubleMatrix(chartJson.getAsJsonArray("flows"));
         double[][] heads = readDoubleMatrix(chartJson.getAsJsonArray("heads"));
         double[][] efficiencies = readDoubleMatrix(chartJson.getAsJsonArray("polytropicEfficiencies"));
+        if (speeds.length != flows.length || speeds.length != heads.length || speeds.length != efficiencies.length) {
+          throw new IllegalArgumentException("Compressor chart must have one row per speed in each matrix.");
+        }
+        for (int i = 0; i < speeds.length; i++) {
+          if (flows[i].length == 0 || flows[i].length != heads[i].length || flows[i].length != efficiencies[i].length) {
+            throw new IllegalArgumentException(
+                "Compressor chart flow, head and efficiency point counts differ at speed " + speeds[i]);
+          }
+        }
         if (speeds.length > 0) {
           chart.setCurves(chartConditions, speeds, flows, heads, efficiencies);
         }
@@ -2282,7 +2486,9 @@ public class JsonProcessBuilder {
         chart.setUseCompressorChart(chartJson.get("useCompressorChart").getAsBoolean());
       }
     } catch (Exception exception) {
-      warnings.add("Error applying compressorChart on " + compressor.getName() + ": " + exception.getMessage());
+      errors.add(new SimulationResult.ErrorDetail("INVALID_COMPRESSOR_CHART",
+          "Error applying compressorChart on " + compressor.getName() + ": " + exception.getMessage(),
+          compressor.getName(), "Supply matching speed, flow, head and efficiency curves."));
     }
   }
 
@@ -2585,6 +2791,21 @@ public class JsonProcessBuilder {
   }
 
   /**
+   * Checks the two physical connections expected by the typed splitter controller.
+   *
+   * @param calculator wired anti-surge calculator
+   */
+  private void validateRecycleCalculator(Calculator calculator) {
+    if (calculator.getInputVariable().size() != 1 || !(calculator.getInputVariable().get(0) instanceof Compressor)
+        || !(calculator.getOutputVariable() instanceof Splitter)
+        || ((Splitter) calculator.getOutputVariable()).getSplitNumber() != 2) {
+      errors.add(new SimulationResult.ErrorDetail("INVALID_ANTI_SURGE_BINDING",
+          "Invalid recycle controller binding for '" + calculator.getName() + "'", calculator.getName(),
+          "Supply one compressor in calculatorInputs and a two-outlet splitter in calculatorOutput."));
+    }
+  }
+
+  /**
    * Reads a JSON array of numbers into a double array.
    *
    * @param array JSON array to read
@@ -2823,6 +3044,91 @@ public class JsonProcessBuilder {
     applyPropertyObject(equipment, equipment.getName(), propName, value);
   }
 
+  /**
+   * Apply a {@code [value, "unit"]} property to a target whose setter only takes a plain number.
+   *
+   * <p>
+   * Pipe geometry setters take metres. A length unit is converted to metres for those setters, so the unit-bearing form
+   * described by the process schema also works for pipe length, diameter, elevation, roughness and wall thickness. For
+   * every other plain-number setter the base unit is not known here, so the value is not applied and a warning names
+   * the reason. A silently ignored pipe length would give a zero pressure drop.
+   * </p>
+   *
+   * @param target object receiving the property
+   * @param targetName name used in warnings
+   * @param propName property name from the JSON definition
+   * @param setterName derived setter name
+   * @param value numeric value in the given unit
+   * @param unit unit text from the JSON definition
+   * @throws Exception if the plain-number setter itself fails
+   */
+  private void applyUnitValueWithoutUnitSetter(Object target, String targetName, String propName, String setterName,
+      double value, String unit) throws Exception {
+    java.lang.reflect.Method plainSetter;
+    try {
+      plainSetter = target.getClass().getMethod(setterName, double.class);
+    } catch (NoSuchMethodException noSetter) {
+      warnings.add("Property '" + propName + "' not found on " + targetName + " (tried " + setterName + ")");
+      return;
+    }
+    double metresPerUnit = metresPerLengthUnit(unit);
+    boolean pipeGeometry = target instanceof neqsim.process.equipment.pipeline.Pipeline
+        && isPipeGeometrySetter(setterName);
+    boolean vesselGeometry = target instanceof Separator
+        && ("setSeparatorLength".equals(setterName) || "setInternalDiameter".equals(setterName));
+    if ((pipeGeometry || vesselGeometry) && Double.isFinite(metresPerUnit)) {
+      plainSetter.invoke(target, value * metresPerUnit);
+      return;
+    }
+    warnings.add("Property '" + propName + "' on " + targetName + " was not applied: " + setterName
+        + " takes a plain number and has no unit-aware form for '" + unit + "'. Give the number in the unit the "
+        + "setter documents.");
+  }
+
+  /**
+   * Check whether a setter is one of the pipe geometry setters that take metres.
+   *
+   * @param setterName setter name
+   * @return true for length, diameter, elevation, roughness and wall-thickness setters
+   */
+  private static boolean isPipeGeometrySetter(String setterName) {
+    return "setLength".equals(setterName) || "setDiameter".equals(setterName) || "setElevation".equals(setterName)
+        || "setInletElevation".equals(setterName) || "setOutletElevation".equals(setterName)
+        || "setPipeWallRoughness".equals(setterName) || "setWallThickness".equals(setterName);
+  }
+
+  /**
+   * Get the conversion factor from a length unit to metres.
+   *
+   * @param unit unit text, for example m, km, mm, cm, inch or ft
+   * @return metres per unit, or NaN if the text is not a supported length unit
+   */
+  private static double metresPerLengthUnit(String unit) {
+    String key = unit == null ? "" : unit.trim().toLowerCase(java.util.Locale.ROOT);
+    if ("m".equals(key) || "meter".equals(key) || "metre".equals(key)) {
+      return 1.0;
+    } else if ("km".equals(key)) {
+      return 1000.0;
+    } else if ("cm".equals(key)) {
+      return 0.01;
+    } else if ("mm".equals(key)) {
+      return 0.001;
+    } else if ("in".equals(key) || "inch".equals(key) || "inches".equals(key)) {
+      return 0.0254;
+    } else if ("ft".equals(key) || "feet".equals(key)) {
+      return 0.3048;
+    }
+    return Double.NaN;
+  }
+
+  /**
+   * Applies a single property to a target object by reflection.
+   *
+   * @param target object receiving the property
+   * @param targetName name used in warnings
+   * @param propName property name from the JSON definition
+   * @param value property value
+   */
   private void applyPropertyObject(Object target, String targetName, String propName, JsonElement value) {
     String setterName = "set" + Character.toUpperCase(propName.charAt(0)) + propName.substring(1);
 
@@ -2836,12 +3142,20 @@ public class JsonProcessBuilder {
           }
           java.lang.reflect.Method method = target.getClass().getMethod(setterName, double[].class);
           method.invoke(target, new Object[] {values});
-        } else if (arr.size() >= 2) {
+        } else if (arr.size() == 2 && arr.get(1).isJsonPrimitive() && arr.get(1).getAsJsonPrimitive().isString()) {
           // Unit-bearing array format: [value, "unit"] — e.g., [50000, "kg/hr"]
           double numValue = arr.get(0).getAsDouble();
           String unit = arr.get(1).getAsString();
-          java.lang.reflect.Method method = target.getClass().getMethod(setterName, double.class, String.class);
+          java.lang.reflect.Method method;
+          try {
+            method = target.getClass().getMethod(setterName, double.class, String.class);
+          } catch (NoSuchMethodException noUnitSetter) {
+            applyUnitValueWithoutUnitSetter(target, targetName, propName, setterName, numValue, unit);
+            return;
+          }
           method.invoke(target, numValue, unit);
+        } else {
+          throw new IllegalArgumentException("Expected a numeric array or [value, unit]");
         }
       } else if (value.isJsonPrimitive()) {
         if (value.getAsJsonPrimitive().isNumber()) {
@@ -2858,14 +3172,33 @@ public class JsonProcessBuilder {
           java.lang.reflect.Method method = target.getClass().getMethod(setterName, boolean.class);
           method.invoke(target, value.getAsBoolean());
         } else if (value.getAsJsonPrimitive().isString()) {
-          java.lang.reflect.Method method = target.getClass().getMethod(setterName, String.class);
-          method.invoke(target, value.getAsString());
+          try {
+            target.getClass().getMethod(setterName, String.class).invoke(target, value.getAsString());
+          } catch (NoSuchMethodException noStringSetter) {
+            for (java.lang.reflect.Method candidate : target.getClass().getMethods()) {
+              if (candidate.getName().equals(setterName) && candidate.getParameterCount() == 1
+                  && candidate.getParameterTypes()[0].isEnum()) {
+                for (Object option : candidate.getParameterTypes()[0].getEnumConstants()) {
+                  if (((Enum<?>) option).name().equals(value.getAsString())) {
+                    candidate.invoke(target, option);
+                    return;
+                  }
+                }
+                throw new IllegalArgumentException("Unknown " + propName + " option " + value.getAsString());
+              }
+            }
+            throw noStringSetter;
+          }
         }
+      } else {
+        throw new IllegalArgumentException("Expected a scalar, a numeric array or [value, unit]");
       }
     } catch (NoSuchMethodException e) {
       warnings.add("Property '" + propName + "' not found on " + targetName + " (tried " + setterName + ")");
     } catch (Exception e) {
-      warnings.add("Error setting '" + propName + "' on " + targetName + ": " + e.getMessage());
+      Throwable cause = e instanceof java.lang.reflect.InvocationTargetException && e.getCause() != null ? e.getCause()
+          : e;
+      warnings.add("Error setting '" + propName + "' on " + targetName + ": " + cause);
     }
   }
 
@@ -2942,5 +3275,87 @@ public class JsonProcessBuilder {
   public static SimulationResult buildOnly(String json) {
     JsonProcessBuilder builder = new JsonProcessBuilder();
     return builder.build(json);
+  }
+
+  /**
+   * Generates ordinary compressor, intercooler and knockout drum definitions for a process array. Intermediate
+   * discharge pressure accounts for cooler loss before the next stage. Each drum exposes liquidOut for a separate
+   * condensate destination.
+   *
+   * @param name train prefix
+   * @param inlet upstream stream reference
+   * @param suctionBara first suction pressure in bara
+   * @param dischargeBara final discharge pressure in bara
+   * @param stages stage count from one to twenty
+   * @param coolerC interstage cooler outlet in degrees Celsius
+   * @param lossBar pressure loss per intercooler in bar
+   * @return ordered process entries with equal compressor pressure ratios
+   */
+  public static JsonArray compressionTrain(String name, String inlet, double suctionBara, double dischargeBara,
+      int stages, double coolerC, double lossBar) {
+    if (name == null || name.trim().isEmpty() || inlet == null || inlet.trim().isEmpty() || stages < 1 || stages > 20
+        || !(suctionBara > 0 && dischargeBara > suctionBara && Double.isFinite(dischargeBara))
+        || !(lossBar >= 0 && Double.isFinite(lossBar)) || !(coolerC > -273.15 && Double.isFinite(coolerC))) {
+      throw new IllegalArgumentException("Invalid compression train settings");
+    }
+    double low = 1.0;
+    double high = (dischargeBara + lossBar) / suctionBara;
+    for (int iteration = 0; iteration < 64; iteration++) {
+      double ratio = low + (high - low) / 2;
+      double pressure = suctionBara;
+      for (int i = 1; i <= stages; i++) {
+        pressure = pressure * ratio - (i == stages ? 0 : lossBar);
+      }
+      if (pressure < dischargeBara)
+        low = ratio;
+      else
+        high = ratio;
+    }
+    com.google.gson.Gson encoder = new com.google.gson.Gson();
+    JsonArray train = new JsonArray();
+    double suction = suctionBara;
+    String upstream = inlet;
+    for (int i = 1; i <= stages; i++) {
+      String compressor = name + "-K" + i;
+      double discharge = i == stages ? dischargeBara : suction * high;
+      if (!(discharge > suction && Double.isFinite(discharge)))
+        throw new IllegalArgumentException("Excessive interstage loss");
+      JsonObject stage = trainUnit("Compressor", compressor, upstream);
+      stage.getAsJsonObject("properties").add("outletPressure", encoder.toJsonTree(new Object[] {discharge, "bara"}));
+      train.add(stage);
+      if (i < stages) {
+        suction = discharge - lossBar;
+        if (!(suction > 0))
+          throw new IllegalArgumentException("Nonpositive interstage pressure");
+        String cooler = name + "-E" + i;
+        String drum = name + "-V" + i;
+        JsonObject exchanger = trainUnit("Cooler", cooler, compressor + ".out");
+        exchanger.getAsJsonObject("properties").add("outletTemperature",
+            encoder.toJsonTree(new Object[] {coolerC, "C"}));
+        exchanger.getAsJsonObject("properties").add("outletPressure",
+            encoder.toJsonTree(new Object[] {suction, "bara"}));
+        train.add(exchanger);
+        train.add(trainUnit("Separator", drum, cooler + ".out"));
+        upstream = drum + ".gasOut";
+      }
+    }
+    return train;
+  }
+
+  /**
+   * Creates a train entry with an empty property block.
+   *
+   * @param type equipment type
+   * @param name generated tag
+   * @param inlet upstream port
+   * @return equipment definition
+   */
+  private static JsonObject trainUnit(String type, String name, String inlet) {
+    JsonObject unit = new JsonObject();
+    unit.addProperty("type", type);
+    unit.addProperty("name", name);
+    unit.addProperty("inlet", inlet);
+    unit.add("properties", new JsonObject());
+    return unit;
   }
 }

@@ -173,6 +173,81 @@ public class NeqSimTools {
   }
 
   /**
+   * Characterize a PR or SRK lab oil with Pedersen TBP cuts, optional bounded GOR and bubble point fit and E300 export.
+   *
+   * @param reportJson fluid characterization report
+   * @return characterized fluid and laboratory residuals
+   */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
+  @Tool(description = "Characterize a PR or SRK lab oil with Pedersen TBP cuts, optional bounded GOR and bubble point fit and E300 export.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
+      annotations = @Tool.Annotations(title = "characterizeFluid", readOnlyHint = true,
+          destructiveHint = false, idempotentHint = true, openWorldHint = false))
+  public String characterizeFluid(@ToolArg(description = "Recombined mol%, TBP and plus cuts in g/mol and g/cm3, temperatureC, groups, eos, optional lab and fit") String reportJson) {
+    String blocked = enforceToolAccess("characterizeFluid");
+    if (blocked != null) {
+      return blocked;
+    }
+    try {
+      return standardizeResponse("characterizeFluid", neqsim.mcp.runners.FluidCharacterizationRunner.run(reportJson), "general");
+    } catch (Exception ex) {
+      return errorJson("Invalid fluid characterization: " + ex.getMessage());
+    } finally {
+      McpRequestContext.clear();
+    }
+  }
+
+  /**
+   * Evaluate a process model with constraints [{path: unit name, outletIndex, method, optional min or max}]. Methods TVP37_8Bara, VPCR4_37_8Bara, CCT_C, CCB_bara, CO2_molPct, ISO6976_WI_MJ_m3_0_15, HCdew_C and waterDew_C. Dew points require pressureBara.
+   *
+   * @param studyJson single-area study definition
+   * @return screened points and feasibility
+   */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
+  @Tool(description = "Evaluate a process model with constraints [{path: unit name, outletIndex, method, optional min or max}]. Methods TVP37_8Bara, VPCR4_37_8Bara, CCT_C, CCB_bara, CO2_molPct, ISO6976_WI_MJ_m3_0_15, HCdew_C and waterDew_C. Dew points require pressureBara.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
+      annotations = @Tool.Annotations(title = "checkProductSpecs", readOnlyHint = true,
+          destructiveHint = false, idempotentHint = true, openWorldHint = true))
+  public String checkProductSpecs(@ToolArg(description = "JSON object containing model and study parameters") String studyJson) {
+    String blocked = enforceToolAccess("checkProductSpecs");
+    if (blocked != null) {
+      return blocked;
+    }
+    try {
+      return standardizeResponse("checkProductSpecs", neqsim.mcp.runners.FlowsheetStudy.run(studyJson), "general");
+    } catch (Exception ex) {
+      return errorJson("Invalid flowsheet study: " + ex.getMessage());
+    } finally {
+      McpRequestContext.clear();
+    }
+  }
+
+  /**
+   * Minimize weighted objective terms over a bounded grid. Supply model, variables [{path: unit.property, min, max, points}], objective [{path, method, weight or priceKey}], optional utilities and constraints. Use existing [value, unit] settings. Maximum 256 trials.
+   *
+   * @param studyJson single-area study definition
+   * @return screened points and feasibility
+   */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
+  @Tool(description = "Minimize weighted objective terms over a bounded grid. Supply model, variables [{path: unit.property, min, max, points}], objective [{path, method, weight or priceKey}], optional utilities and constraints. Use existing [value, unit] settings. Maximum 256 trials.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
+      annotations = @Tool.Annotations(title = "runOptimization", readOnlyHint = true,
+          destructiveHint = false, idempotentHint = true, openWorldHint = true))
+  public String runOptimization(@ToolArg(description = "JSON object containing model and study parameters") String studyJson) {
+    String blocked = enforceToolAccess("runOptimization");
+    if (blocked != null) {
+      return blocked;
+    }
+    try {
+      return standardizeResponse("runOptimization", neqsim.mcp.runners.FlowsheetStudy.run(studyJson), "general");
+    } catch (Exception ex) {
+      return errorJson("Invalid flowsheet study: " + ex.getMessage());
+    } finally {
+      McpRequestContext.clear();
+    }
+  }
+
+  /**
    * Run a process simulation from a JSON definition.
    *
    * @param processJson complete process definition as JSON
@@ -198,7 +273,8 @@ public class NeqSimTools {
           + "OR an absolute path to a "
           + "readable UTF-8 .json file (name ending in .json, <= 25 MB) containing that JSON. "
           + "The JSON must include either 'fluid' with components and model plus a 'process' array, "
-          + "or top-level 'areas' containing named process-area JSON objects. "
+          + "top-level 'areas' containing named process-area JSON objects, or fluid, nodes and elements for a network. "
+          + "See getSchema(well_network,input) and getExample(category='well-network', name='two-wells'). "
           + "Use getExample(category='process', name='simple-separation') for a basic template or "
           + "name='mixer-splitter-recycle' for plural inlets, ports, forward references, and recycle wiring.") String processJson) {
     String policyBlocked = enforceToolAccess("runProcess");
@@ -1021,7 +1097,7 @@ public class NeqSimTools {
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run a flow assurance analysis on a fluid mixture. "
       + "Supports: hydrateRiskMap (hydrate formation temperatures/pressures), "
-      + "waxAppearance (WAT), asphalteneStability (onset pressure), "
+      + "hydrateDose (free-water CPA), waxAppearance (WAT), asphalteneStability (onset pressure), "
       + "CO2Corrosion (corrosion rate), scalePrediction, erosion, "
       + "pipelineCooldown (temperature profile during shutdown), and "
       + "emulsionViscosity calculation. Essential for pipeline design and operation.",
@@ -1031,7 +1107,7 @@ public class NeqSimTools {
   public String runFlowAssurance(
       @ToolArg(description = "JSON specification with: 'components' (composition map), "
           + "'model' (SRK/PR/CPA), 'temperature_C', 'pressure_bara', "
-          + "'analysis' (hydrateRiskMap, waxAppearance, asphalteneStability, CO2Corrosion, "
+          + "'analysis' (hydrateRiskMap, hydrateDose, waxAppearance, asphalteneStability, CO2Corrosion, "
           + "scalePrediction, erosion, pipelineCooldown, emulsionViscosity, "
           + "demulsifierDoseOptimization), and "
           + "'analysisConfig' with analysis-specific parameters.") String flowAssuranceJson) {
@@ -1327,10 +1403,12 @@ public class NeqSimTools {
       annotations = @Tool.Annotations(title = "Run reservoir", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runReservoir(
-      @ToolArg(description = "JSON specification with: 'components' (composition map), "
+      @ToolArg(description = "For VFPPROD use action=vfp with gasComposition, optional liquidComposition, "
+          + "wellType, survey and axes. For material balance use JSON with: 'components' (composition map), "
           + "'model' (SRK/PR), 'reservoirTemperature_C', 'reservoirPressure_bara', "
           + "'gasVolume_Sm3', 'oilVolume_Sm3', 'waterVolume_Sm3', "
-          + "'producers' (array of {name, flowRate: {value, unit}}), "
+          + "volumes in reservoir m3, types gas (default), oil, water, waterInjector or gasInjector, "
+          + "'producers' (array of {name, type, flowRate: {value, unit}}), "
           + "'simulationYears' (optional), 'timeStepDays' (optional).") String reservoirJson) {
     String policyBlocked = enforceToolAccess("runReservoir");
     if (policyBlocked != null) {
@@ -2946,15 +3024,29 @@ public class NeqSimTools {
       + "getSimulationVariable, setSimulationVariable, saveSimulationState, getAdjustableParameters, "
       + "runProcessLoop, validateInput, diagnoseAutomation). Use this to keep a conversation anchored "
       + "to one model, avoid re-parsing large flowsheets, and cite a model revision in results. "
-      + "Actions: register, revise, get, list, inspect, delete.",
+      + "Actions: register, revise, patch, compare, clone, export, import, cancelImport, saveProject, openProject, listProjects, get, list, inspect, delete.",
       inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Manage model", readOnlyHint = false,
           destructiveHint = true, idempotentHint = false, openWorldHint = false))
   public String manageModel(
-      @ToolArg(description = "JSON with: 'action' (register|revise|get|list|inspect|delete). "
+      @ToolArg(description = "JSON with: 'action' (register|revise|patch|compare|clone|export|import|cancelImport|saveProject|openProject|listProjects|get|list|inspect|delete). "
           + "For register: 'processJson' (the process definition, as a JSON string or a nested JSON "
           + "object) plus optional 'name' and 'version'. "
           + "For revise: 'modelId' and the updated 'processJson'. "
+          + "For patch: modelId, baseRevision, optional preview boolean and 1-100 changes with "
+          + "unit, property, value and area for multi-area models. Keep existing property units. "
+          + "Preview returns before and after values. Run runProcess after committing. "
+          + "For compare or clone: modelId and fromRevision between earliestRevision and revision. "
+          + "Compare returns net changes to the current revision. Clone creates a separate scenario at revision 1. "
+          + "For export: modelId and baseRevision. Concatenate chunk values until complete. "
+          + "Continue with offset=nextOffset and definitionSha256. Optional maxChars 2-16384. "
+          + "Register the exact saved processJson string with definitionSha256 to verify it. "
+          + "For import: chunk, totalChars, definitionSha256, offset (start at zero, then nextOffset) "
+          + "and uploadId after the first page. Use UTF-16 lengths, up to 16384 per page and 2097152 total. "
+          + "Use modelId only when complete. For cancelImport: uploadId. "
+          + "Optional storage: saveProject with modelId and baseRevision. To append include projectId and "
+          + "expected projectRevision. listProjects returns heads. openProject with projectId and projectRevision "
+          + "returns an independent working model. Definitions only. External E300 files require a portable case. "
           + "For get/inspect/delete: 'modelId'.") String modelJson) {
     String policyBlocked = enforceToolAccess("manageModel");
     if (policyBlocked != null) {

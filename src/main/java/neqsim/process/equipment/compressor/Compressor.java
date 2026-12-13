@@ -2890,6 +2890,10 @@ public class Compressor extends TwoPortEquipment
         guessFlow = inStream.getFluid().getFlowRate("m3/hr");
       }
 
+      if (!getCompressorChart().isUseCompressorChart() && getCompressorChart().getSpeeds() == null) {
+        throw new IllegalStateException("Compressor '" + getName()
+            + "' requires a speed map for MAP_FLOW_SOLVER. Supply compressorChart curves or select transientCalculationMode QUASI_STEADY.");
+      }
       double actualFlowRateNew = getCompressorChart().getFlow(head, getSpeed(), guessFlow);
       if (actualFlowRateNew < 0.0 || Double.isNaN(actualFlowRateNew)) {
         logger.error("actual flow rate is negative or NaN and would lead to failure of calculation: actual flow rate "

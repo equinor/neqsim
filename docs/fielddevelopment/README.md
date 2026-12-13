@@ -372,6 +372,8 @@ See [SURF Subsea Equipment Guide](../process/SURF_SUBSEA_EQUIPMENT) for detailed
 |-------|----------|
 | Integrated Field Lifecycle Simulation | [FIELD_LIFECYCLE_SIMULATION.md](FIELD_LIFECYCLE_SIMULATION) — detailed wells/SURF/process lifetime, multi-host area routing, product specifications, bottlenecks, NPV and break-even |
 | SURF Subsea Equipment | [SURF_SUBSEA_EQUIPMENT.md](../process/SURF_SUBSEA_EQUIPMENT) |
+| SURF Line-Design Optimization | [SURF_LINE_DESIGN_OPTIMIZATION.md](SURF_LINE_DESIGN_OPTIMIZATION) — uniform and route-profiled thermal alternatives on the canonical network edge |
+| Published Arrival-Temperature Acceptance | [PUBLISHED_ARRIVAL_TEMPERATURE_ACCEPTANCE.md](PUBLISHED_ARRIVAL_TEMPERATURE_ACCEPTANCE) — open buried-pipeline comparator for steady thermal length scaling |
 | Late-Life Operations | [LATE_LIFE_OPERATIONS.md](LATE_LIFE_OPERATIONS) |
 | Field Development Strategy | [FIELD_DEVELOPMENT_STRATEGY.md](FIELD_DEVELOPMENT_STRATEGY) |
 | Integrated Framework | [INTEGRATED_FIELD_DEVELOPMENT_FRAMEWORK.md](INTEGRATED_FIELD_DEVELOPMENT_FRAMEWORK) |

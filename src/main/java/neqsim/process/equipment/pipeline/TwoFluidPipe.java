@@ -30,6 +30,7 @@ import neqsim.process.equipment.pipeline.twophasepipe.HydrocarbonPoolTransfer;
 import neqsim.process.equipment.pipeline.twophasepipe.TwoFluidConservationEquations;
 import neqsim.process.equipment.pipeline.twophasepipe.TwoFluidSection;
 import neqsim.process.equipment.pipeline.twophasepipe.closure.BubbleSizeClosure;
+import neqsim.process.equipment.pipeline.twophasepipe.closure.InterfacialFriction.BubbleDragModel;
 import neqsim.process.equipment.pipeline.twophasepipe.closure.InterfacialFriction;
 import neqsim.process.equipment.pipeline.twophasepipe.closure.OilWaterFlowRegimeDetector.OilWaterFlowRegime;
 import neqsim.process.equipment.pipeline.twophasepipe.closure.SlugForceBalance;
@@ -11983,8 +11984,8 @@ public class TwoFluidPipe extends Pipeline {
    *
    * <p>
    * The treatment is opt-in because the corrected closure is not yet quantitatively validated by the public Tengesdal
-   * severe-slugging benchmark. Enabling it selects the dimensionally correct Schiller-Naumann force and the local
-   * implicit source solve together.
+   * severe-slugging benchmark. Enabling it selects the configured bubble force (Schiller-Naumann by default) and the
+   * local implicit source solve together.
    * </p>
    *
    * @param enable true to use the local stiff source solve
@@ -12000,6 +12001,20 @@ public class TwoFluidPipe extends Pipeline {
    */
   public boolean isStiffBubbleDragEnabled() {
     return equations.isStiffBubbleDragEnabled();
+  }
+
+  /**
+   * Select a correlation for the corrected bubble force. Enable stiff bubble drag separately to activate it.
+   *
+   * @param model drag correlation for bubble and dispersed-bubble regimes
+   */
+  public void setBubbleDragModel(BubbleDragModel model) {
+    equations.getInterfacialFriction().setBubbleDragModel(model);
+  }
+
+  /** @return configured correlation for the stiff dispersed-bubble source */
+  public BubbleDragModel getBubbleDragModel() {
+    return equations.getInterfacialFriction().getBubbleDragModel();
   }
 
   /**
@@ -14422,7 +14437,7 @@ public class TwoFluidPipe extends Pipeline {
   /**
    * Calculate the cooldown time of the coldest section to the hydrate formation temperature.
    *
-   * @return Cooldown time in hours, or infinity if the hydrate temperature is not set
+   * @return Cooldown time in hours, or infinity for an unset or unreachable threshold
    * @see #calculateColdestSectionCooldownTime(double, String)
    */
   public double calculateColdestSectionHydrateCooldownTime() {
@@ -14440,6 +14455,14 @@ public class TwoFluidPipe extends Pipeline {
    * @return Cooldown time in hours
    */
   private double calculateCooldownTimeFrom(double initialTemp, double targetK) {
+    if (targetK >= initialTemp) {
+      return 0.0;
+    }
+    double ambient = useMultilayerThermalModel && thermalCalculator != null ? thermalCalculator.getAmbientTemperature()
+        : surfaceTemperature;
+    if (targetK <= ambient) {
+      return Double.POSITIVE_INFINITY;
+    }
     if (useMultilayerThermalModel && thermalCalculator != null) {
       double configuredInnerHtc = thermalCalculator.getInnerHTC();
       thermalCalculator.setFluidTemperature(initialTemp);
@@ -14476,16 +14499,14 @@ public class TwoFluidPipe extends Pipeline {
     double dT0 = fluidTemp - ambientTemp;
     double dT_target = targetK - ambientTemp;
 
-    if (dT0 <= 0 || dT_target <= 0 || dT_target >= dT0) {
-      return 0.0;
-    }
-
     double cooldownSeconds = -tau * Math.log(dT_target / dT0);
     return cooldownSeconds / 3600.0;
   }
 
   /**
-   * Calculate cooldown time to hydrate formation temperature.
+   * Estimate inlet-based cooldown to hydrate formation. Use {@link #calculateColdestSectionHydrateCooldownTime()} for
+   * the flowing profile after a run. An already reached threshold gives zero hours. An unreachable target gives
+   * positive infinity.
    *
    * @return Cooldown time in hours, or infinity if hydrate temp not set
    */
@@ -14564,6 +14585,15 @@ public class TwoFluidPipe extends Pipeline {
     } else {
       throw new IllegalArgumentException("Unsupported unit: " + unit);
     }
+  }
+
+  /**
+   * Distinguish missing hydrate input from an assessed line with no flagged sections.
+   *
+   * @return true when a positive threshold in kelvin has been supplied
+   */
+  public boolean hasHydrateFormationTemperature() {
+    return hydrateFormationTemperature > 0.0;
   }
 
   /**

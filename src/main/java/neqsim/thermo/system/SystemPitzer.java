@@ -3,6 +3,7 @@ package neqsim.thermo.system;
 import neqsim.chemicalreactions.chemicalreaction.ChemicalReactionConcentrationBasis;
 import neqsim.chemicalreactions.chemicalreaction.ChemicalReactionDataSource;
 import neqsim.thermo.phase.PhasePitzer;
+import neqsim.thermo.phase.PitzerGasSolubilityDiagnostic;
 import neqsim.thermo.phase.PitzerParameterDatasets;
 import neqsim.thermo.phase.PitzerParameterQualification;
 import neqsim.thermo.phase.PitzerParameterQualification.ValidationTarget;
@@ -176,6 +177,24 @@ public class SystemPitzer extends SystemEosGE {
     PhasePitzer aqueousPhase = (PhasePitzer) phaseArray[1];
     aqueousPhase.getPitzerParameterCoverage();
     return PitzerParameterDatasets.getQualification(aqueousPhase.getParameterDatasetId());
+  }
+
+  /**
+   * Reports the selected aqueous gas reference, missing interaction rows and gas-solubility qualification boundary.
+   *
+   * <p>
+   * This completes lazy parameter selection but does not run a flash. Call {@code init(0)} after changing amounts. A
+   * fitted IAPWS temperature range or complete salt parameters do not establish gas-brine VLE accuracy or a pressure
+   * validity range. The returned snapshot exposes the absence of an aqueous pressure correction explicitly.
+   * </p>
+   *
+   * @param componentName name of a present non-water neutral solute
+   * @return immutable gas-solubility diagnostic at the current state
+   * @throws IllegalArgumentException when water or the requested neutral solute is absent
+   * @throws IllegalStateException when automatic parameter selection rejects an unsupported topology
+   */
+  public PitzerGasSolubilityDiagnostic getGasSolubilityDiagnostic(String componentName) {
+    return PitzerGasSolubilityDiagnostic.assess((PhasePitzer) phaseArray[1], componentName);
   }
 
   /**

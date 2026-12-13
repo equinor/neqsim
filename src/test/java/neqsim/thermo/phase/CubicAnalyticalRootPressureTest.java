@@ -2,6 +2,8 @@ package neqsim.thermo.phase;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.Arrays;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import neqsim.thermo.system.SystemInterface;
@@ -9,7 +11,12 @@ import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemSrkEos;
 
 /**
- * Physical pressure/root closure for the cubic fallback, including cancellation-prone dilute pressures.
+ * Checks published polynomial roots and physical pressure closure for the cubic EOS fallback.
+ *
+ * <p>
+ * The polynomial examples come from section 3 and footnote 17 of
+ * <a href="https://www.nickalls.org/dick/papers/maths/cubic1993.pdf">Nickalls (1993), revised paper</a>, and sections 9
+ * and 10 of <a href="https://people.eecs.berkeley.edu/~wkahan/Math128/Cubic.pdf#page=16">Kahan (1986)</a>.
  *
  * @author NeqSim contributors
  * @version 1.0
@@ -50,6 +57,118 @@ class CubicAnalyticalRootPressureTest {
               "the low-pressure metastable liquid root must not disappear through cancellation");
         }
       }
+    }
+  }
+
+  /**
+   * Checks the three distinct roots of {@code z^3 - 7*z^2 + 14*z - 8 = 0} from Nickalls (1993), section 3.
+   */
+  @Test
+  void returnsThreeDistinctRealRoots() {
+    assertPublishedRoots(-7.0, 14.0, -8.0, 1.0, 2.0, 4.0);
+  }
+
+  /**
+   * Checks the sole real root of {@code z^3 - 3*z - 52 = 0} from footnote 17 of the revised Nickalls (1993) paper.
+   */
+  @Test
+  void returnsOneRealRootAndTwoNaNs() {
+    assertPublishedRoots(0.0, -3.0, -52.0, 4.0, Double.NaN, Double.NaN);
+  }
+
+  /**
+   * Checks that zero is returned exactly when {@code z*(z^2 - 30*z + 299) = 0} has no other real roots.
+   */
+  @Test
+  void preservesExactZeroAsOnlyRealRoot() {
+    assertPublishedRoots(-30.0, 299.0, 0.0, 0.0, Double.NaN, Double.NaN);
+  }
+
+  /**
+   * Checks the zero root of {@code z^3 - 3*z^2 + 2*z = 0} from Kahan (1986), section 9, p. 16.
+   */
+  @Test
+  void preservesExactZeroRoot() {
+    assertPublishedRoots(-3.0, 2.0, 0.0, 0.0, 1.0, 2.0);
+  }
+
+  /**
+   * Checks the double root of {@code (z + 1)*(z - 1)^2 = 0} from Kahan (1986), section 9, p. 16.
+   */
+  @Test
+  void preservesDoubleRootMultiplicity() {
+    assertPublishedRoots(-1.0, -1.0, 1.0, -1.0, 1.0, 1.0);
+  }
+
+  /**
+   * Checks {@code (z - 8)*(z - 1)^2 = 0}, where rounding makes the Cardano radicand slightly positive.
+   */
+  @Test
+  void preservesDoubleRootWhenRadicandRoundsPositive() {
+    assertPublishedRoots(-10.0, 17.0, -8.0, 1.0, 1.0, 8.0);
+  }
+
+  /**
+   * Checks the triple root of {@code (z + 1)^3 = 0} from Kahan (1986), section 9, p. 16.
+   */
+  @Test
+  void preservesTripleRootMultiplicity() {
+    assertPublishedRoots(3.0, 3.0, 1.0, -1.0, -1.0, -1.0);
+  }
+
+  /**
+   * Checks the separated roots of {@code (z + 2)*(z - 1)*(z - 8e9) = 0} from Kahan (1986), section 10, p. 17.
+   */
+  @Test
+  void recoversWidelySeparatedRealRoots() {
+    assertPublishedRoots(-7_999_999_999.0, -8_000_000_002.0, 1.6e10, -2.0, 1.0, 8.0e9);
+  }
+
+  /**
+   * Checks the tiny nonzero root of {@code z^3 - 3*z^2 + 2*z + 2.34e-89 = 0} from Kahan (1986), section 10, p. 17.
+   */
+  @Test
+  void preservesTinyNonzeroRoot() {
+    assertPublishedRoots(-3.0, 2.0, 2.34e-89, -1.17e-89, 1.0, 2.0);
+  }
+
+  /**
+   * Checks the sole real root of {@code z^3 - 30*z^2 + 299*z - t = 0} from Kahan (1986), section 9, p. 16.
+   */
+  @Test
+  void recoversSingleRealRootNearZero() {
+    double t = 1.0e-20;
+    // The higher-order terms are negligible at double precision for this root.
+    assertPublishedRoots(-30.0, 299.0, -t, t / 299.0, Double.NaN, Double.NaN);
+  }
+
+  /**
+   * Checks {@code (z - r)*(z^2 - 30*z + 299) = 0} with a small real root that needs Newton refinement.
+   */
+  @Test
+  void refinesSingleRealRootNearZeroWhenLinearApproximationIsInsufficient() {
+    double root = 0x1.0p-34;
+    assertPublishedRoots(-30.0 - root, 299.0 + 30.0 * root, -299.0 * root, root, Double.NaN, Double.NaN);
+  }
+
+  /**
+   * Compares the returned roots with the reference values in ascending order, with NaNs last.
+   *
+   * @param c2 quadratic coefficient of the monic cubic
+   * @param c1 linear coefficient of the monic cubic
+   * @param c0 constant coefficient of the monic cubic
+   * @param expectedRoots sorted expected roots including NaNs
+   */
+  private static void assertPublishedRoots(double c2, double c1, double c0, double... expectedRoots) {
+    double[] roots = PhaseEos.solveCubic(c2, c1, c0);
+    Arrays.sort(roots);
+
+    assertEquals(expectedRoots.length, roots.length);
+    for (int i = 0; i < expectedRoots.length; i++) {
+      double expectedRoot = expectedRoots[i];
+      // A relative tolerance makes replacing the tiny nonzero root with zero fail.
+      double tolerance = Double.isNaN(expectedRoot) ? 0.0 : 1.0e-12 * Math.abs(expectedRoot);
+      assertEquals(expectedRoot, roots[i], tolerance, "sorted root " + (i + 1));
     }
   }
 

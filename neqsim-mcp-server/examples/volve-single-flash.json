@@ -1,0 +1,18 @@
+{
+  "source": "PROLAB 93.104 p.5 TS-29-06, 106 C. C6-C9 densities, groups and fit bounds assumed.",
+  "eos": "PR", "temperatureC":106, "groups":8,
+  "componentsMolPct":{"nitrogen":0.46,"CO2":4.95,"methane":43.50,"ethane":6.14,"propane":5.26,"i-butane":0.69,"n-butane":2.65,"i-pentane":0.92,"n-pentane":1.51},
+  "tbp":[
+    {"name":"C6","molPct":2.10,"gMol":84.6,"densityGcm3":0.685},
+    {"name":"C7","molPct":3.29,"gMol":91.5,"densityGcm3":0.735},
+    {"name":"C8","molPct":3.24,"gMol":105.5,"densityGcm3":0.765},
+    {"name":"C9","molPct":2.39,"gMol":119.7,"densityGcm3":0.79}
+  ],
+  "plus":{"name":"C10+","molPct":22.9,"gMol":320.0,"densityGcm3":0.916,"massSource":"measured"},
+  "lab":{"pbBara":273.8,"gor":159.1,"bo":1.505,"pbDensityKgM3":701,"stockDensityKgM3":883,"gasGravity":0.885},
+  "flashLabMolPct":{
+    "oilMolPct":{"nitrogen":0,"CO2":0,"methane":0.25,"ethane":0.26,"propane":0.96,"i-butane":0.29,"n-butane":1.61,"i-pentane":1.11,"n-pentane":2.18,"C6":4.46,"C7":8.36,"C8":8.92,"C9":6.75,"C10+":64.86},
+    "gasMolPct":{"nitrogen":0.71,"CO2":7.65,"methane":67.10,"ethane":9.34,"propane":7.60,"i-butane":0.91,"n-butane":3.21,"i-pentane":0.82,"n-pentane":1.15,"C6":0.81,"C7":0.52,"C8":0.14,"C9":0.02,"C10+":0}
+  },
+  "fit":{"minGmol":240,"maxGmol":380,"minKij":-0.12,"maxKij":0.15}
+}

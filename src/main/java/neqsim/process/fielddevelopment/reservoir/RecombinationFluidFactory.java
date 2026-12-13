@@ -287,7 +287,8 @@ public class RecombinationFluidFactory implements VfpFluidFactory {
       String name = source.getPhase(0).getComponent(i).getComponentName();
       int idx = indexOf(name);
       if (idx < 0) {
-        throw new IllegalArgumentException("Template fluid lacks component " + name);
+        throw new IllegalArgumentException("Template fluid lacks component " + name
+            + ". Use (template, gas, stockTankOil, optionalWater). Only the template needs the union of components.");
       }
       z[idx] = source.getPhase(0).getComponent(i).getNumberOfmoles();
       sum += z[idx];

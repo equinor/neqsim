@@ -181,8 +181,13 @@ class WellFlowlineNetworkTest {
         + pipe4.getOutletStream().getFlowRate("MSm3/day") + pipe5.getOutletStream().getFlowRate("MSm3/day");
     assertEquals(expectedFlow, arrivalFlow, 1e-4);
 
-    double twoManifoldPressure = twoToCentral.getOutletStream().getPressure("bara");
-    double threeManifoldPressure = threeToCentral.getOutletStream().getPressure("bara");
+    // The template pressures belong to the upstream mixers, before the jumper pressure losses.
+    double twoManifoldPressure = network.getManifoldPressure("two-well manifold", "bara");
+    double threeManifoldPressure = network.getManifoldPressure("three-well manifold", "bara");
+    assertEquals(twoWellManifold.getMixer().getOutletStream().getPressure("bara"), twoManifoldPressure, 1e-6);
+    assertEquals(threeWellManifold.getMixer().getOutletStream().getPressure("bara"), threeManifoldPressure, 1e-6);
+    assertTrue(twoManifoldPressure >= twoToCentral.getOutletStream().getPressure("bara"));
+    assertTrue(threeManifoldPressure >= threeToCentral.getOutletStream().getPressure("bara"));
     double centralPressure = centralManifold.getMixer().getOutletStream().getPressure("bara");
     double endPressure = endManifold.getMixer().getOutletStream().getPressure("bara");
 
@@ -250,6 +255,12 @@ class WellFlowlineNetworkTest {
 
     double endpointPressure = facilityLine.getOutletStream().getPressure("bara");
     assertEquals(50.0, endpointPressure, 1.0e-2);
+    assertTrue(network.solved(), network.toJson());
+    assertEquals(endpointPressure, network.getEndpointStream().getPressure("bara"), 1e-8);
+    assertEquals(endpointPressure - 50.0, network.getEndpointPressureResidualBar(), 1e-8);
+    com.google.gson.JsonObject report = com.google.gson.JsonParser.parseString(network.toJson()).getAsJsonObject();
+    assertEquals(2, report.getAsJsonArray("manifolds").get(0).getAsJsonObject().getAsJsonArray("branches").size());
+    assertEquals(0, report.get("flowResidual_kg_hr").getAsDouble(), 1e-5);
     // With a facility pipeline present the terminal manifold pressure must exceed the endpoint
     // target to overcome the line pressure drop.
     assertTrue(network.getTerminalManifoldPressure("bara") > 50.0);
@@ -376,5 +387,39 @@ class WellFlowlineNetworkTest {
     assertEquals(100.0, bestChoke1, 1e-6);
     assertEquals(100.0, bestChoke2, 1e-6);
     assertTrue(bestOilRate >= throttledOilRate);
+  }
+
+  /** Solve a well against actual hydraulic backpressure and reject an impossible second run. */
+  @Test
+  void boundedWellInflow() {
+    SystemInterface gas = new SystemPrEos(330.0, 120.0);
+    gas.addComponent("methane", 1.0);
+    neqsim.process.equipment.stream.Stream feed = new neqsim.process.equipment.stream.Stream("source", gas);
+    feed.setFlowRate(1, "kg/hr");
+    feed.run();
+    WellFlow well = new WellFlow("W1");
+    well.setInletStream(feed);
+    well.setWellProductionIndex(1e-5);
+    well.setFlowingBottomHolePressure(80.0, "bara");
+    well.run();
+    assertEquals(0.08, well.getOutletStream().getFlowRate("MSm3/day"), 1e-8);
+    PipeBeggsAndBrills pipe = new PipeBeggsAndBrills("riser", well.getOutletStream());
+    pipe.setLength(1000);
+    pipe.setDiameter(0.15);
+    pipe.setElevation(150);
+    WellFlowlineNetwork network = new WellFlowlineNetwork("bounded");
+    network.addBranch("branch", well, pipe);
+    network.setForceFlowFromPressureSolve(true);
+    network.setTargetEndpointPressure(80, "bara");
+    network.run();
+    assertTrue(network.solved(), network.toJson());
+    double pressure = well.getBottomHolePressure();
+    assertTrue(pressure > 80 && pressure < 120);
+    assertEquals(1e-5 * (120 * 120 - pressure * pressure), network.getArrivalStream().getFlowRate("MSm3/day"), 1e-7);
+    network.setTargetEndpointPressure(140, "bara");
+    network.run();
+    org.junit.jupiter.api.Assertions.assertFalse(network.solved());
+    org.junit.jupiter.api.Assertions.assertNull(network.getEndpointStream());
+    assertTrue(network.toJson().contains("riser"), network.toJson());
   }
 }

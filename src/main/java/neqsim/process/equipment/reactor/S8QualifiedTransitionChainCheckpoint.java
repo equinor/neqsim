@@ -40,7 +40,8 @@ public final class S8QualifiedTransitionChainCheckpoint {
    * @return immutable checkpoint result
    * @throws IllegalArgumentException if the identity, sequence or upstream-chain gates fail
    */
-  public static Result create(String checkpointTransitionChainCheckpointTransitionChainCheckpointIdentifier,
+  public static Result createFromCompactChain(
+      String checkpointTransitionChainCheckpointTransitionChainCheckpointIdentifier,
       long checkpointTransitionChainCheckpointTransitionChainCheckpointSequence,
       S8ManifestTransitionChainTransitionLedgerTransitionChainCheckpointTransitionChainCheckpointTransitionChain.Result chain) {
     return createCheckpoint(checkpointTransitionChainCheckpointTransitionChainCheckpointIdentifier,
@@ -111,7 +112,8 @@ public final class S8QualifiedTransitionChainCheckpoint {
    * @param result expected checkpoint result
    * @return true only when metadata, counts and raw digests match
    */
-  public static boolean verify(String checkpointTransitionChainCheckpointTransitionChainCheckpointIdentifier,
+  public static boolean verifyCompactChain(
+      String checkpointTransitionChainCheckpointTransitionChainCheckpointIdentifier,
       long checkpointTransitionChainCheckpointTransitionChainCheckpointSequence,
       S8ManifestTransitionChainTransitionLedgerTransitionChainCheckpointTransitionChainCheckpointTransitionChain.Result chain,
       Result result) {

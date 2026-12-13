@@ -45,6 +45,8 @@ DESTRUCTIVE = {
     "streamSimulation",
 }
 OPEN_WORLD = {
+    "runOptimization",
+    "checkProductSpecs",
     "runProcess",
     "validateInput",
     "manageState",
@@ -109,7 +111,7 @@ def main():
         )
         proc.stdin.flush()
         tools = request(2, "tools/list", {}).get("tools", [])
-        require(len(tools) >= 71, "tool catalogue shrank", len(tools))
+        require(len(tools) >= 74, "tool catalogue shrank", len(tools))
         for tool in tools:
             name, hints = tool["name"], tool.get("annotations") or {}
             require(hints.get("title"), "tool has no title annotation", tool)

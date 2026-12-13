@@ -79,10 +79,12 @@
  * natural-convection correlation coupled to live outer-wall temperature, or their positive Churchill--Usagi cube sum
  * for assisting/transverse mixed convection. The conservative two-node wall can add diffuse-gray exchange with a
  * caller-declared scalar view factor and independent isothermal surroundings. For prescribed outer films, it can also
- * add a massless constant-property cylindrical insulation resistance with a solved outer-surface temperature. These
- * boundaries exclude opposing-flow or orientation-general mixed convection, participating-media or spectral radiation,
- * shielding, solar load, insulation heat capacity, moisture, aging and jacketing, predictive insulated-surface
- * convection, fire, soil/seawater transfer, property variation, entrance effects, roughness, higher-order radial
+ * add a massless constant-property cylindrical insulation resistance or one finite-capacitance annular insulation
+ * control volume with exact cylindrical half-resistances and a solved outer-surface temperature. Bounded fixed-property
+ * forced, natural and assisting/transverse mixed ambient correlations are rebuilt with the insulation outer diameter
+ * and evaluated at that solved surface. These boundaries exclude opposing-flow or orientation-general mixed convection,
+ * participating-media or spectral radiation, shielding, solar load, insulation contact resistance, moisture, aging and
+ * jacketing, fire, soil/seawater transfer, property variation, entrance effects, roughness, higher-order radial
  * convergence, pipe elasticity and solid-bearing transport. The two-sided topology composes two adiabatic EOS-backed
  * branches around an interior rupture plane, preserves the opposing jets as separate frames and can impose one
  * prescribed delayed linear effective-area ramp; it does not predict fracture/opening, pipe-wall motion or pressure

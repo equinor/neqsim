@@ -511,7 +511,7 @@ public final class EngineeringDiagramDelivery {
       @Override
       public DexpiEvidence write(Path stagingDirectory) throws IOException {
         Path target = stagingDirectory.resolve(PROCESS_SYSTEM_DEXPI_FILE);
-        Dexpi20ProcessTopologyAssessment.Report assessment = Dexpi201ProcessModelWriter.writeAndAssess(graph,
+        Dexpi20ProcessTopologyAssessment.Report assessment = Dexpi201ProcessModelWriter.writeAndAssessGraph(graph,
             target.toFile(), metadata);
         return new DexpiEvidence(PROCESS_SYSTEM_DEXPI_FILE, "application/xml", assessment.toMap(),
             assessment.isSchemaProfileAndSupportedTopologyValid());

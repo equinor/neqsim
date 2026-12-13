@@ -393,6 +393,9 @@ System.out.println("On spec: " + cetane.isOnSpec());
 
 ## ASTM D611 - Aniline Point (estimate)
 
+Temperature-unit inputs and outputs for D611, D4737, D86, D97, D2500 and EN 116
+use `TemperatureUnit`; unsupported units are rejected rather than treated as Celsius.
+
 The **aniline point** is the lowest temperature at which equal volumes of the oil and aniline are completely miscible. It is an inverse measure of aromatic content: paraffinic stocks have high aniline points, aromatic stocks have low aniline points. It feeds the Diesel Index and supports jet-fuel and solvent quality control.
 
 > **Estimate, not a measurement.** The aniline point is governed by paraffinicity and boiling range, so it is estimated from the Watson (UOP) characterization factor and the mean average boiling point (MeABP), both obtained internally from `Standard_ASTM_D86`. The default coefficients reproduce typical middle-distillate behaviour and are configurable for calibration against measured ASTM D611 / API Procedure 2B8.1 (Walsh&ndash;Mortimer) data.

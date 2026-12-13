@@ -196,6 +196,30 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
+   * Runs a synchronous neutral SRK or PR flash with a checked two-phase fugacity tolerance. Single-phase results
+   * require no interphase check. A failed refinement restores the ordinary split.
+   *
+   * @param tolerance positive finite bound on the maximum absolute log-fugacity ratio
+   * @throws IllegalArgumentException for invalid tolerances or unsupported systems
+   * @throws IllegalStateException for asynchronous use or an unconfirmed equilibrium
+   */
+  public void TPflash(double tolerance) {
+    if (!(tolerance > 0.0) || !Double.isFinite(tolerance)) {
+      throw new IllegalArgumentException("Fugacity tolerance must be finite and positive");
+    }
+    if (isRunAsThread()) {
+      throw new IllegalStateException("Residual checking requires synchronous TPflash");
+    }
+    if ((system.getClass() != neqsim.thermo.system.SystemSrkEos.class
+        && system.getClass() != neqsim.thermo.system.SystemPrEos.class) || system.isChemicalSystem() || system.hasIons()
+        || system.doSolidPhaseCheck() || system.isMultiphaseWaxCheck() || system.getHydrateCheck()) {
+      throw new IllegalArgumentException("Checked TPflash requires a neutral SRK or PR fluid without solids");
+    }
+    runTPflash(() -> new TPflash(system, false));
+    ((TPflash) operation).refineToFugacityTolerance(tolerance);
+  }
+
+  /**
    * Perform a temperature-pressure flash for a fluid whose model is supplied at runtime. Selects {@link #TPflashSAFT()}
    * for SAFT-VR Mie, {@link #TPflashSoreideWhitson()} for the exact Soreide-Whitson system type, or the standard solver
    * for other systems. Calls {@link #TPflash()} so that existing overrides continue to work.
@@ -234,7 +258,8 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    */
   private void runTPflash(Supplier<TPflash> flashFactory) {
     double flowRate = system.getTotalNumberOfMoles();
-    boolean normalizeFlow = flowRate < 1e-5 && !neqsim.thermo.system.ReactiveMegFlash.appliesTo(system);
+    boolean normalizeFlow = flowRate < 1e-5 && !neqsim.thermo.system.ReactiveMegFlash.appliesTo(system)
+        && !neqsim.thermo.system.ReactiveElectrolyteCPAMMFlash.appliesTo(system);
     if (normalizeFlow) {
       system.setTotalNumberOfMoles(1.0);
       system.init(1);

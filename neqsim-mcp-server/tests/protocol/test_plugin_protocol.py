@@ -235,7 +235,7 @@ def test_inventory_promotion(client):
     )
     require(
         limitations.get("contractTestedToolCount") == 50
-        and limitations.get("confirmedGapToolCount") == 1,
+        and limitations.get("confirmedGapToolCount") == 4,
         "plugin promotion accounting drifted",
         limitations,
     )

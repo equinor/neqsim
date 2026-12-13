@@ -49,4 +49,8 @@
 /GOVERNANCE.md @EvenSol
 /MAINTAINERS.md @EvenSol
 /CONTRIBUTING.md @EvenSol
-/pom.xml @EvenSol
+
+# Java build and shared utilities
+/pom.xml @EvenSol @fannemel
+/src/main/java/neqsim/util/ @EvenSol @fannemel
+/src/test/java/neqsim/util/ @EvenSol @fannemel
