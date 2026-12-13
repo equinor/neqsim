@@ -7,6 +7,7 @@ import com.google.gson.JsonParser;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.distillation.DistillationColumn;
+import neqsim.process.equipment.heatexchanger.Cooler;
 import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.processmodel.JsonProcessBuilder;
@@ -130,29 +131,9 @@ public final class FlowsheetStudy {
             }
           }
         }
-        double score = 0;
-        JsonArray contributions = new JsonArray();
-        row.add("contributions", contributions);
-        if (input.has("objective")) {
-          for (JsonElement element : input.getAsJsonArray("objective")) {
-            JsonObject spec = element.getAsJsonObject();
-            double actual = measure(process, spec);
-            double weight = spec.has("priceKey")
-                ? number(input.getAsJsonObject("utilities"), spec.get("priceKey").getAsString())
-                : number(spec, "weight");
-            if (!Double.isFinite(actual * weight))
-              throw new IllegalArgumentException("Objective term overflow");
-            JsonObject contribution = spec.deepCopy();
-            contribution.addProperty("value", actual);
-            contribution.addProperty("weighted", actual * weight);
-            contributions.add(contribution);
-            score += actual * weight;
-          }
-        } else if (vars.size() > 0)
-          throw new IllegalArgumentException("Supply objective terms");
-        if (!Double.isFinite(score))
-          throw new IllegalArgumentException("Invalid objective");
-        row.addProperty("objective", score);
+        boolean utilitiesFeasible = evaluateObjective(input, process, row);
+        feasible = feasible && utilitiesFeasible;
+        double score = row.get("objective").getAsDouble();
         row.addProperty("feasible", feasible);
         if (feasible && score < best) {
           best = score;
@@ -169,6 +150,118 @@ public final class FlowsheetStudy {
     else if (result.getAsJsonObject("best").getAsJsonArray("atBounds").size() > 0)
       result.addProperty("warning", "Best sampled point lies on a variable bound. Review bounds before extrapolating.");
     return result.toString();
+  }
+
+  /**
+   * Records the objective even when a terminal approach rules out the point.
+   *
+   * @param input study definition
+   * @param process solved flowsheet
+   * @param row trial results
+   * @return whether every priced utility satisfies the requested approach
+   * @throws Exception if a measurement cannot be resolved
+   */
+  private static boolean evaluateObjective(JsonObject input, ProcessSystem process, JsonObject row) throws Exception {
+    boolean feasible = true;
+    double score = 0;
+    JsonArray contributions = new JsonArray();
+    row.add("contributions", contributions);
+    if (input.has("objective")) {
+      for (JsonElement element : input.getAsJsonArray("objective")) {
+        JsonObject spec = element.getAsJsonObject();
+        double actual = measure(process, spec);
+        JsonObject contribution = objectiveTerm(input, process, spec, actual);
+        if (contribution.has("approachSlackK")) {
+          double slack = contribution.get("approachSlackK").getAsDouble();
+          if (slack < 0)
+            feasible = false;
+          if (Math.abs(slack) <= 1e-7)
+            row.getAsJsonArray("activeConstraints").add(spec.get("path"));
+        }
+        contributions.add(contribution);
+        score += contribution.get("weighted").getAsDouble();
+      }
+    }
+    if (!Double.isFinite(score))
+      throw new IllegalArgumentException("Invalid objective");
+    row.addProperty("objective", score);
+    return feasible;
+  }
+
+  /**
+   * Prices one term, retaining numeric prices for studies without a thermal utility definition.
+   *
+   * @param input study definition
+   * @param process solved flowsheet
+   * @param spec objective term
+   * @param actual measured value in the term's units
+   * @return measured value, cost and optional temperature margins
+   */
+  private static JsonObject objectiveTerm(JsonObject input, ProcessSystem process, JsonObject spec, double actual) {
+    JsonObject term = spec.deepCopy();
+    term.remove("approachSlackK");
+    term.remove("supplyApproachK");
+    term.remove("returnApproachK");
+    double weight;
+    if (spec.has("priceKey")) {
+      String key = spec.get("priceKey").getAsString();
+      JsonObject utilities = input.getAsJsonObject("utilities");
+      if (utilities != null && utilities.has(key) && utilities.get(key).isJsonObject()) {
+        JsonObject utility = utilities.getAsJsonObject(key);
+        weight = number(utility, "price");
+        if (!spec.has("method") || !"dutyKW".equals(spec.get("method").getAsString())) {
+          throw new IllegalArgumentException("Thermal utility " + key + " requires dutyKW");
+        }
+        Heater unit = (Heater) process.getUnit(spec.get("path").getAsString());
+        if (unit.getClass() != Heater.class && unit.getClass() != Cooler.class)
+          throw new IllegalArgumentException("Thermal utility requires a single-stream Heater or Cooler");
+        thermalMargins(unit, utility, term);
+      } else {
+        weight = number(utilities, key);
+      }
+    } else {
+      weight = number(spec, "weight");
+    }
+    if (!Double.isFinite(actual * weight))
+      throw new IllegalArgumentException("Objective term overflow");
+    term.addProperty("value", actual);
+    term.addProperty("weighted", actual * weight);
+    return term;
+  }
+
+  /**
+   * Screens both countercurrent terminals. The supply meets the process outlet.
+   *
+   * @param unit solved heater or cooler
+   * @param utility temperature and service definition
+   * @param term contribution receiving terminal differences and limiting slack
+   */
+  private static void thermalMargins(Heater unit, JsonObject utility, JsonObject term) {
+    String service = utility.has("service") ? utility.get("service").getAsString() : "";
+    if (!"heating".equals(service) && !"cooling".equals(service))
+      throw new IllegalArgumentException("Expected heating or cooling service");
+    if (!utility.has("medium") || !utility.getAsJsonPrimitive("medium").isString()
+        || utility.get("medium").getAsString().trim().isEmpty())
+      throw new IllegalArgumentException("Expected utility medium");
+    double sign = "heating".equals(service) ? 1 : -1;
+    double supply = number(utility, "supplyC");
+    double returned = number(utility, "returnC");
+    double minimum = number(utility, "minApproachK");
+    if (supply <= -273.15 || returned <= -273.15 || minimum < 0 || sign * (supply - returned) < 0)
+      throw new IllegalArgumentException("Invalid utility temperatures or minimum approach");
+    double duty = unit.getDuty("kW");
+    if (sign * duty < 0)
+      throw new IllegalArgumentException("Utility service contradicts signed duty for " + unit.getName());
+    if (duty == 0)
+      return;
+    double atSupply = sign * (supply - unit.getOutletStream().getTemperature("C"));
+    double atReturn = sign * (returned - unit.getInletStream().getTemperature("C"));
+    double slack = Math.min(atSupply, atReturn) - minimum;
+    if (!Double.isFinite(atSupply) || !Double.isFinite(atReturn) || !Double.isFinite(slack))
+      throw new IllegalArgumentException("Unresolved utility approach for " + unit.getName());
+    term.addProperty("supplyApproachK", atSupply);
+    term.addProperty("returnApproachK", atReturn);
+    term.addProperty("approachSlackK", slack);
   }
 
   /**

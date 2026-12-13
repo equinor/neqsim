@@ -49,8 +49,33 @@ supply reboilerTemperature in K as required by the builder. The example
 minimizes USD/h assuming unity motor efficiency. Supply an effective price
 per shaft kWh for a different efficiency. Add dutyKW (absolute heater or
 cooler duty), reboilerKW or shaftKW with explicit weight or priceKey. Use
-flowKgHr and a negative weight for maximum yield. Supply utility media and
-temperatures as metadata and check thermal approaches separately.
+flowKgHr and a negative weight for maximum yield. Numeric prices apply a cost only.
+
+### Check a heating or cooling utility
+
+For a single-stream Heater or Cooler, point a dutyKW objective's priceKey
+at a utility object instead of a numeric price. For example, a cooling-water
+entry under utilities can have the following fields.
+
+```json
+{"service":"cooling","medium":"water","supplyC":10,"returnC":20,"minApproachK":5,"price":0.02}
+```
+
+Use heating or cooling to match the signed duty. Specify the price per
+thermal kWh in the study currency. The study echoes the utility definitions
+and their shared status (assumed by default, or confirmed). Use identical
+supply and return temperatures for an isothermal utility.
+
+The screen compares the utility supply with the process outlet and the
+utility return with the process inlet. For the example, cooling a 25 °C
+feed to 15 °C gives 5 K at both ends. A 10 °C target gives zero at the
+supply end and fails the 5 K requirement. Inspect supplyApproachK,
+returnApproachK and approachSlackK in each contribution. Negative slack
+excludes the point from best. Zero duty requires no utility.
+
+These countercurrent terminal checks do not establish an internal pinch,
+available flow, exchanger area or utility capacity. Check these separately.
+Keep numeric prices for column reboilers, shaft work and other equipment.
 
 For checkProductSpecs omit variables and objective. Each constraints entry
 selects a unit by path and optionally a zero-based outletIndex (default 0).
