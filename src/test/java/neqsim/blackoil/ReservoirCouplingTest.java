@@ -16,15 +16,25 @@ import neqsim.mcp.runners.ReservoirRunner;
  */
 class ReservoirCouplingTest {
   /**
+   * Read a reservoir request as UTF-8.
+   *
+   * @param name fixture file name
+   * @return JSON request
+   * @throws java.io.IOException if the fixture cannot be read
+   */
+  private static String fixture(String name) throws java.io.IOException {
+    java.nio.file.Path path = java.nio.file.Paths.get("src/test/resources/reservoir", name);
+    return new String(java.nio.file.Files.readAllBytes(path), java.nio.charset.StandardCharsets.UTF_8);
+  }
+
+  /**
    * Exercise both inverse hydraulics and read back cP, Bg, water and saturation values.
    *
    * @throws Exception on IO failure
    */
   @Test
   void roundTrip() throws Exception {
-    String request = new String(
-        java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("src/test/resources/reservoir/metric-coupling.json")),
-        java.nio.charset.StandardCharsets.UTF_8);
+    String request = fixture("metric-coupling.json");
     JsonObject result = JsonParser.parseString(ReservoirRunner.run(request)).getAsJsonObject();
     assertEquals("success", result.get("status").getAsString(), result.toString());
     JsonObject data = result.getAsJsonObject("data");
@@ -52,8 +62,7 @@ class ReservoirCouplingTest {
    */
   @Test
   void pressureLimitsAndHeatLoss() throws Exception {
-    String forecast = java.nio.file.Files
-        .readString(java.nio.file.Paths.get("src/test/resources/reservoir/forecast.json"));
+    String forecast = fixture("forecast.json");
     JsonObject result = JsonParser.parseString(ReservoirRunner.run(forecast)).getAsJsonObject();
     JsonObject first = result.getAsJsonArray("years").get(0).getAsJsonObject();
     JsonObject last = result.getAsJsonArray("years").get(1).getAsJsonObject();
@@ -61,7 +70,7 @@ class ReservoirCouplingTest {
     assertEquals(60, first.get("arrival_bara").getAsDouble(), 0.05);
     assertEquals("infeasible", last.get("status").getAsString());
     assertTrue(last.get("pressureMargin_bar").getAsDouble() < 0);
-    String subsea = java.nio.file.Files.readString(java.nio.file.Paths.get("src/test/resources/reservoir/subsea.json"));
+    String subsea = fixture("subsea.json");
     JsonObject line = JsonParser.parseString(ReservoirRunner.run(subsea)).getAsJsonObject().getAsJsonObject("data")
         .getAsJsonArray("lines").get(0).getAsJsonObject();
     assertTrue(line.get("outlet_C").getAsDouble() > 4);
@@ -75,8 +84,7 @@ class ReservoirCouplingTest {
    */
   @Test
   void transientHistory() throws Exception {
-    String request = java.nio.file.Files
-        .readString(java.nio.file.Paths.get("src/test/resources/reservoir/shutdown.json"));
+    String request = fixture("shutdown.json");
     JsonObject result = JsonParser.parseString(neqsim.mcp.runners.FlowAssuranceRunner.run(request)).getAsJsonObject();
     assertEquals("success", result.get("status").getAsString(), result.toString());
     JsonObject data = result.getAsJsonObject("data");
