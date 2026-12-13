@@ -10,6 +10,7 @@ import neqsim.thermo.system.SystemInterface;
 
 /**
  * Multiphase TP flash with wax-phase stability analysis and phase-fraction iteration.
+ * Direct callers must configure the wax phase before running this operation.
  *
  * @author Even Solbraa
  * @version $Id: $Id
@@ -521,6 +522,14 @@ public class TPmultiflashWAX extends TPflash {
      * system.removePhase(i+1); doStabilityAnalysis=false; hasRemovedPhase = true; } }
      */
     if (hasRemovedPhase) {
+      // Removing a slot preserves the feed but leaves the surviving fraction unchanged.
+      if (system.getNumberOfPhases() == 1) {
+        system.setBeta(0, 1.0);
+        for (int component = 0; component < system.getPhase(0).getNumberOfComponents(); component++) {
+          system.getPhase(0).getComponent(component).setx(system.getPhase(0).getComponent(component).getz());
+        }
+        system.init(1, 0);
+      }
       run();
     }
     system.orderByDensity();
