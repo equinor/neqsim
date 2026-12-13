@@ -5,9 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
-import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.phase.PhaseElectrolyteCPAstatoil;
 import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.StatoilElectrolyteProfile.Salt;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 class StatoilNaClJointFitTest {
   @Test
@@ -15,8 +17,7 @@ class StatoilNaClJointFitTest {
     StatoilElectrolyteProfile fit = StatoilElectrolyteProfile.EXPERIMENTAL_JOINT;
     assertEquals(0.486514125, potassiumGamma(fit), 1e-7);
     assertEquals(0.551930109, potassiumGamma(StatoilElectrolyteProfile.LEGACY), 1e-7);
-    assertEquals(defaultDensity(), StatoilNaClJointFit.calculate(1, StatoilElectrolyteProfile.LEGACY).getEosDensity(),
-        1e-8);
+
     PhaseInterface mixture = fit.liquid(Salt.MAGNESIUM_CHLORIDE, 3.2, 0.6, 0, 1.01);
     PhaseInterface water = fit.liquid(Salt.MAGNESIUM_CHLORIDE, 0, 0, 0, 1.01);
     assertEquals(0.643182801,
@@ -52,6 +53,11 @@ class StatoilNaClJointFitTest {
     int k = 0;
     for (int i = 0; i < m.length; i++) {
       StatoilNaClJointFit result = StatoilNaClJointFit.calculate(m[i]);
+      PhaseInterface phase = brine(m[i]).getPhase(0);
+      assertEquals(result.getEosDensity(), phase.getDensity(), 1e-7);
+      assertEquals(result.getOsmoticCoefficient(), phase.getOsmoticCoefficientOfWaterMolality(), 1e-6);
+      // The phase API uses finite dilution while the helper extrapolates to zero.
+      assertEquals(result.getMeanIonicActivityCoefficient(), phase.getMolalMeanIonicActivity(1, 2), 3e-5);
       phiError += Math.pow(result.getOsmoticCoefficient() - phi[i], 2);
       gammaError += Math.pow(result.getMeanIonicActivityCoefficient() - gamma[i], 2);
       waterError += Math.pow(result.getWaterActivity() - Math.exp(-0.03603 * m[i] * phi[i]), 2);
@@ -67,26 +73,71 @@ class StatoilNaClJointFitTest {
   }
 
   @Test
-  void leavesDefaultSystemsUnchanged() {
-    double before = defaultDensity();
-    assertEquals(1017.35159, before, 1e-3);
-    double fitted = StatoilNaClJointFit.calculate(1.0).getEosDensity();
-    assertTrue(Math.abs(fitted - 1036.21) < Math.abs(before - 1036.21));
-    assertEquals(before, defaultDensity(), 1e-8);
-    assertEquals(fitted, StatoilNaClJointFit.calculate(1.0).getEosDensity(), 1e-8);
-  }
-
-  private double defaultDensity() {
-    SystemElectrolyteCPAstatoil system = new SystemElectrolyteCPAstatoil(298.15, 1.0);
-    system.addComponent("water", 1.0 / 0.018015);
-    system.addComponent("Na+", 1.0);
-    system.addComponent("Cl-", 1.0);
+  void selectsFitOnceAndPreservesLegacyComparison() {
+    double legacy = StatoilNaClJointFit.calculate(1, StatoilElectrolyteProfile.LEGACY).getEosDensity();
+    assertEquals(1017.35159, legacy, 1e-3);
+    SystemElectrolyteCPAstatoil system = brine(1);
+    double fitted = system.getPhase(0).getDensity();
+    assertTrue(Math.abs(fitted - 1036.21) < Math.abs(legacy - 1036.21));
     system.setMixingRule(10);
     system.init(0);
     system.setNumberOfPhases(1);
     system.setPhaseType(0, PhaseType.AQUEOUS);
+    ((PhaseElectrolyteCPAstatoil) system.getPhase(0)).reInitFurstParam();
     system.init(1);
-    return system.getPhase(0).getDensity();
+    assertEquals(fitted, system.getPhase(0).getDensity(), 1e-8);
+  }
+
+  @Test
+  void componentOrderAndSpeciesChangesSelectConsistentParameters() {
+    SystemElectrolyteCPAstatoil system = new SystemElectrolyteCPAstatoil();
+    system.addComponent("Cl-", 1.0);
+    system.addComponent("Na+", 1.0);
+    system.addComponent("water", 1.0 / 0.018015);
+    system.autoSelectMixingRule();
+    system.init(0);
+    system.setNumberOfPhases(1);
+    system.setPhaseType(0, PhaseType.AQUEOUS);
+    system.init(1);
+    assertEquals(brine(1).getPhase(0).getDensity(), system.getPhase(0).getDensity(), 1e-7);
+    SystemElectrolyteCPAstatoil original = system;
+    system = original.clone();
+    system.addComponent("methane", 0.01);
+    system.setMixingRule(10);
+    system.init(0);
+    original.init(1);
+    assertEquals(1034.64560, original.getPhase(0).getDensity(), 1e-4);
+    PhaseInterface nativeBrine = StatoilElectrolyteProfile.LEGACY.liquid(Salt.SODIUM_CHLORIDE, 1, 0, 0, 1);
+    assertEquals(nativeBrine.getComponent("Na+").getLennardJonesMolecularDiameter(),
+        system.getPhase(0).getComponent("Na+").getLennardJonesMolecularDiameter(), 1e-12);
+  }
+
+  private SystemElectrolyteCPAstatoil brine(double molality) {
+    SystemElectrolyteCPAstatoil system = new SystemElectrolyteCPAstatoil();
+    system.addComponent("water", 1.0 / 0.018015);
+    system.addComponent("Na+", molality);
+    system.addComponent("Cl-", molality);
+    system.autoSelectMixingRule();
+    system.init(0);
+    system.setNumberOfPhases(1);
+    system.setPhaseType(0, PhaseType.AQUEOUS);
+    system.init(1);
+    return system;
+  }
+
+  @Test
+  void flashesWithoutManualParameterOrRuleSelection() {
+    SystemElectrolyteCPAstatoil fluid = new SystemElectrolyteCPAstatoil();
+    fluid.addComponent("water", 1.0 / 0.018015);
+    fluid.addComponent("Na+", 1);
+    fluid.addComponent("Cl-", 1);
+    new ThermodynamicOperations(fluid).TPflash();
+    fluid.init(1);
+    assertEquals(10, fluid.getMixingRule().getValue());
+    assertEquals(1, fluid.getNumberOfPhases());
+    PhaseInterface aqueous = fluid.getPhase("aqueous");
+    assertEquals(1034.64560, aqueous.getDensity(), 1e-4);
+    assertEquals(0.63304, aqueous.getMolalMeanIonicActivity(1, 2), 1e-5);
   }
 
   @Test

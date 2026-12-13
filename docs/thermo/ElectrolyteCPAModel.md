@@ -15,34 +15,52 @@ The electrolyte CPA (Cubic Plus Association) model in NeqSim extends the standar
 
 ### SystemElectrolyteCPAstatoil (Recommended)
 
-The **Statoil (now Equinor) implementation** of the electrolyte CPA model:
+For 1 mol NaCl per kg water, add the species and flash directly.
 
 ```java
 import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
-SystemElectrolyteCPAstatoil system = new SystemElectrolyteCPAstatoil(298.15, 1.01325);
-system.addComponent("water", 55.5);
+SystemElectrolyteCPAstatoil system = new SystemElectrolyteCPAstatoil(298.15, 1.0);
+system.addComponent("water", 1.0 / 0.018015);
 system.addComponent("Na+", 1.0);
 system.addComponent("Cl-", 1.0);
-system.chemicalReactionInit();
-system.createDatabase(true);
-system.setMixingRule(10);  // Required: CPA mixing rule with temperature/composition dependency
+new ThermodynamicOperations(system).TPflash();
+system.init(1);
+double gamma = system.getPhase("aqueous").getMolalMeanIonicActivity(1, 2);
+double rho = system.getPhase("aqueous").getDensity();
 ```
 
-### Opt-in sodium chloride joint fit
+### Automatic sodium chloride joint fit
 
-For a single liquid at $298.15\,\mathrm{K}$ and $1\,\mathrm{bar}$ only, supply
-between $0.001$ and $6\,\mathrm{mol/kg}$ of salt per kilogram of water.
-This experimental calculation does not change system defaults or add a free-energy term.
+The first initialization selects CPA rule 10 if no rule has been specified.
+For exactly water, sodium and chloride, rule 10 loads the NaCl calibration
+in every fluid phase. Ion-water reference states inherit the same parameters.
+Other species sets retain their native interactions. Rebuild the mixing rule
+after adding species, including reaction products. Explicit rules take precedence.
 
-`StatoilElectrolyteProfile.LEGACY` selects unadjusted parameters. The one-argument
-`StatoilNaClJointFit.calculate` keeps its original `NACL_JOINT` selection.
+Selection depends on species, so changes in temperature, pressure and concentration
+during a solve never switch parameter sets. The comparison below covers a single
+aqueous liquid at 298.15 K and 1 bar. Other conditions are extrapolations.
+The one-argument `StatoilNaClJointFit.calculate(molality)` convenience method
+covers 0.001 to 6 mol/kg at these conditions. Select `StatoilElectrolyteProfile.LEGACY`
+in that method to reproduce the unadjusted comparison.
+
+| Root mean square error | Native CPA parameters | New NaCl default |
+| --- | ---: | ---: |
+| Osmotic coefficient, 9 points | 0.09848 | 0.02974 |
+| Mean ionic activity coefficient, 9 points | 0.11264 | 0.02653 |
+| EOS density, 6 points (kg/m³) | 67.12 | 20.09 |
+
+Errors decrease overall. The native correlation is closer at some dilute points.
+At 6 mol/kg the fitted EOS density still falls about 40 kg/m³ below the target.
+
 Both fitted profiles read `COMP.ECPA_DIAMETER_SCALE` for monovalent ions. The dimensionless
 factor $f$ scales the native effective diameter by $f$ and the covolume by $f^3$;
 the physical component diameters are unchanged. `INTER_ECPA.csv` extends `INTER` with
 profile-specific additive shifts in native $W_{ij}$ units, including pairs that have
 no explicit `INTER` row. These shifts apply after native correlations, not instead of them.
-Custom databases need both fields and tables for the opt-in fits.
+Custom databases must supply these data for the fitted species sets.
 
 ```java
 import neqsim.thermo.system.StatoilElectrolyteProfile;
@@ -74,7 +92,7 @@ double density = result.getEosDensity();
 ```
 
 Density is untranslated EOS density in $\mathrm{kg/m^3}$. The molal mean ionic
-coefficient uses the fitted infinite-dilution reference, not the default one.
+coefficient in the helper extrapolates to infinite dilution. The phase API uses a finite trace amount.
 Both ion diameters reached the lower fit bound of $0.88$ times their defaults;
 covolumes scale by $0.88^3$. Interaction shifts in native units are
 $+8.47891394\times10^{-5}$ for the ion pair and $-1.02257240\times10^{-5}$
@@ -84,13 +102,13 @@ The fit used [Hamer and Wu, Table 16](https://doi.org/10.1063/1.3253108)
 and six [density estimates](https://advancedthermo.com/electrolytes/density_NaCl.html).
 The objective sums squared residuals in $\phi$, $\ln\gamma_\pm$ and density
 scaled by $0.002\,\mathrm{m^3/kg}$. The density targets are not independent
-validation. Do not use this calibration for mixed brines, reactions or flashes.
+validation. These results do not qualify mixed brines, reactions or vapor-liquid equilibria.
 
 ### Reaction species and mixing-rule initialization order
 
 `chemicalReactionInit()` can add species such as `H3O+`, `OH-`, `HCO3-`, and
 `CO3--`. Select the mixing rule **after** reaction initialization and
-`createDatabase(true)`, as in the example above. The interaction matrices must
+`createDatabase(true)`, for reactive systems. The interaction matrices must
 cover the final component set.
 
 If the rule was selected first and the component count subsequently changes,
@@ -137,7 +155,7 @@ parameters when stale state is rejected.
 
 Enable `setUseCaloricWaterAlpha(true)` on `SystemElectrolyteCPAstatoil` to apply
 the pure-water caloric calibration to the cubic water attraction. At 10 wt%
-NaCl and 25 °C, it reduced the heat-capacity error from 13.3% to 1.8%. For
+NaCl and 25 °C, it reduced the heat-capacity error from 13.4% to 1.4%. For
 aqueous NaCl or KCl density reporting, `getWaterDensity("kg/m3")` gives the
 empirical density benchmarked separately from the EOS density. See
 [CPA water caloric guidance](cpa_water_caloric.md#electrolyte-cpa-and-dissolved-salts)
@@ -167,7 +185,7 @@ the latest state change, then use `phase.getDensity("kg/m3")`. The latter
 can include a volume correction; the two calls need not agree.
 
 With the default tables, Na+ covolume is approximately `2.58461732544` for ScRK
-and `3.87214760778` for CPA in NeqSim internal units. Earlier versions could give
+and `3.87214760778` for unscaled CPA in NeqSim internal units. The NaCl default multiplies the latter by 0.88³. Earlier versions could give
 the CPA value to ScRK solely because a CPA system had been constructed first.
 Removing that construction-order dependence can change affected ScRK results; it
 is not a new parameter fit or an estimate of fluid-property error.

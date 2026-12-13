@@ -5,7 +5,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.Map;
-import neqsim.thermo.component.ComponentElectrolyteCPA;
+import neqsim.thermo.component.ComponentElectrolyteCPAstatoil;
 import neqsim.thermo.mixingrule.ElectrolyteMixingRulesInterface;
 import neqsim.thermo.phase.PhaseElectrolyteCPAstatoil;
 import neqsim.thermo.phase.PhaseType;
@@ -42,7 +42,7 @@ public enum StatoilElectrolyteProfile {
         || (this == NACL_JOINT && (salt != Salt.SODIUM_CHLORIDE || pressure != 1.0))) {
       throw new IllegalArgumentException("Unsupported composition or pressure for " + this);
     }
-    SystemElectrolyteCPAstatoil system = new SystemElectrolyteCPAstatoil(298.15, pressure);
+    SystemElectrolyteCPAstatoil system = new SystemElectrolyteCPAstatoil(298.15, pressure, this);
     system.addComponent("water", (1.0 - meg) / 0.018015);
     if (meg > 0) {
       system.addComponent("MEG", meg, "kg/sec");
@@ -64,10 +64,6 @@ public enum StatoilElectrolyteProfile {
     system.setPhaseType(0, PhaseType.AQUEOUS);
     system.init(1);
     PhaseElectrolyteCPAstatoil phase = (PhaseElectrolyteCPAstatoil) system.getPhase(0);
-    if (this != LEGACY && molality + sulfate > 0) {
-      apply(phase);
-      system.init(1);
-    }
     if (phase.getType() != PhaseType.AQUEOUS || !(phase.getMolarVolume() > 1 && phase.getMolarVolume() < 5)) {
       throw new IllegalStateException("Expected a single liquid root for " + this);
     }
@@ -78,7 +74,12 @@ public enum StatoilElectrolyteProfile {
     return a.compareTo(b) < 0 ? a + ":" + b : b + ":" + a;
   }
 
-  private void apply(PhaseElectrolyteCPAstatoil phase) {
+  /**
+   * Configure ion sizes and interactions once when a mixing rule is built.
+   *
+   * @param phase phase with native interactions already initialized
+   */
+  public void applyToNewRule(PhaseElectrolyteCPAstatoil phase) {
     Map<String, Double> scales = new HashMap<>();
     Map<String, Double> shifts = new HashMap<>();
     try (NeqSimDataBase db = new NeqSimDataBase()) {
@@ -109,7 +110,7 @@ public enum StatoilElectrolyteProfile {
     }
     ElectrolyteMixingRulesInterface rule = phase.getElectrolyteMixingRule();
     for (int i = 0; i < phase.getNumberOfComponents(); i++) {
-      ComponentElectrolyteCPA ion = (ComponentElectrolyteCPA) phase.getComponent(i);
+      ComponentElectrolyteCPAstatoil ion = (ComponentElectrolyteCPAstatoil) phase.getComponent(i);
       String name = ion.getComponentName();
       boolean monovalent = Math.abs(ion.getIonicCharge()) == 1;
       if (monovalent) {
@@ -117,12 +118,12 @@ public enum StatoilElectrolyteProfile {
         if (scale == null) {
           throw new IllegalStateException("Missing eCPA diameter scale for " + name);
         }
-        ion.setb(ion.getb() * Math.pow(scale, 3));
-        ion.setLennardJonesMolecularDiameter(ion.getLennardJonesMolecularDiameter() * scale);
+        ion.setDiameterScale(scale);
       }
       for (int j = 0; j < i; j++) {
         double charge = phase.getComponent(j).getIonicCharge();
-        if ((charge == 0 && monovalent) || charge * ion.getIonicCharge() < 0) {
+        if ((charge == 0 && monovalent) || (ion.getIonicCharge() == 0 && Math.abs(charge) == 1)
+            || charge * ion.getIonicCharge() < 0) {
           String pair = key(phase.getComponent(j).getComponentName(), name);
           Double shift = shifts.get(pair);
           if (shift == null) {
