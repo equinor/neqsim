@@ -779,28 +779,65 @@ public class Validator {
       }
     }
 
-    // A fluid may be defined by an inline components map, characterized
-    // (TBP/plus) pseudo-components, an E300 file or a verified embedded deck.
-    if (fluidDef.has("components")) {
-      double cuts = 0;
+    boolean characterized = fluidDef.has("characterizedComponents");
+    if (fluidDef.has("components") || characterized) {
+      double cuts;
       try {
-        if (fluidDef.has("tbpFractions")) {
-          for (JsonElement item : fluidDef.getAsJsonArray("tbpFractions")) {
-            cuts += item.getAsJsonObject().get("moleFraction").getAsDouble();
-          }
-        }
-        if (fluidDef.has("plusFraction")) {
-          cuts += fluidDef.getAsJsonObject("plusFraction").get("moleFraction").getAsDouble();
-        }
+        cuts = petroleumMoleFraction(fluidDef, characterized);
       } catch (RuntimeException ex) {
-        issues.add(Issue.error("INVALID_CUT", "Invalid petroleum cut", "Specify a moleFraction for each cut"));
+        issues.add(Issue.error("INVALID_CUT", "Invalid petroleum fraction definition",
+            "Use either characterizedComponents or inline cuts, with finite non-negative moleFraction values"));
+        return;
       }
-      validateComponents(fluidDef.getAsJsonObject("components"), issues, cuts);
-    } else if (!fluidDef.has("characterizedComponents") && !fluidDef.has("e300FilePath") && !fluidDef.has("e300")) {
+      JsonObject components = fluidDef.has("components") ? fluidDef.getAsJsonObject("components") : new JsonObject();
+      validateComponents(components, issues, cuts);
+    } else if (!fluidDef.has("e300FilePath") && !fluidDef.has("e300")) {
       issues.add(Issue.error("MISSING_COMPONENTS",
           "Fluid block has no 'components', 'characterizedComponents', 'e300FilePath' or 'e300'",
           "Supply components, characterized components, an E300 path or a checksum-verified e300 object"));
     }
+  }
+
+  /**
+   * Counts either the exported pseudo-components or the original cuts. Component properties only describe existing
+   * components and do not contribute additional moles.
+   *
+   * @param fluid process fluid definition
+   * @param characterized whether the fluid contains already characterized fractions
+   * @return total mole fraction outside the database component map
+   */
+  private static double petroleumMoleFraction(JsonObject fluid, boolean characterized) {
+    if (characterized && (fluid.has("tbpFractions") || fluid.has("plusFraction"))) {
+      throw new IllegalArgumentException("Conflicting petroleum bases");
+    }
+    String key = characterized ? "characterizedComponents" : "tbpFractions";
+    double total = 0;
+    if (fluid.has(key)) {
+      for (JsonElement item : fluid.getAsJsonArray(key)) {
+        total += cutFraction(item);
+      }
+    }
+    if (fluid.has("plusFraction")) {
+      total += cutFraction(fluid.get("plusFraction"));
+    }
+    if (!Double.isFinite(total)) {
+      throw new IllegalArgumentException("Non-finite petroleum fraction sum");
+    }
+    return total;
+  }
+
+  /**
+   * Reads a mole fraction from an individual petroleum record.
+   *
+   * @param cut petroleum record
+   * @return finite non-negative mole fraction
+   */
+  private static double cutFraction(JsonElement cut) {
+    double value = cut.getAsJsonObject().get("moleFraction").getAsDouble();
+    if (!Double.isFinite(value) || value < 0) {
+      throw new IllegalArgumentException("Invalid petroleum mole fraction");
+    }
+    return value;
   }
 
   /**
@@ -882,7 +919,7 @@ public class Validator {
    * @param cuts sum of petroleum mole fractions
    */
   private static void validateComponents(JsonObject components, List<Issue> issues, double cuts) {
-    if (components.entrySet().isEmpty()) {
+    if (components.entrySet().isEmpty() && cuts == 0.0) {
       issues.add(Issue.error("EMPTY_COMPONENTS", "Components map is empty", "Provide at least one component"));
       return;
     }

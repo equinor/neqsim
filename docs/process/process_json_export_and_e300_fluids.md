@@ -133,6 +133,12 @@ Expected fluid fields include:
 }
 ```
 
+MCP checks the composition sum across `components` and the mole fractions in
+`characterizedComponents`. In this example, methane contributes 0.35 and C7
+contributes 0.65. The methane entry in `componentProperties` describes the
+same methane and adds no moles. Use the original `tbpFractions` and
+`plusFraction` only when the cuts still need characterization.
+
 The builder applies `componentProperties` after recreating the base fluid. This is what preserves
 E300-like pseudo-component and volume-correction behavior without needing `e300FilePath`.
 
