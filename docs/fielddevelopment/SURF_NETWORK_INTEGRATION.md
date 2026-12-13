@@ -997,6 +997,26 @@ the field pressures and flows.
 
 Production `WellSystem` bindings retain their full IPR/VLP calculation and expose the
 inner convergence flag, pressure residual and iteration count in the coupled result.
+Linear productivity may be supplied on either a standard-volume basis
+(`Sm3/day/bar`) or a mass basis (`kg/hr/bar`); the latter is converted with the bound
+reservoir fluid composition. The full `BEGGS_BRILL` and `HAGEDORN_BROWN` modes close
+the tubing calculation to the pressure imposed by the canonical live-well node. A
+minimal coupled setup is therefore:
+
+```java
+well.setProductionIndex(500.0, "Sm3/day/bar");
+well.setVLPSolverMode(WellSystem.VLPSolverMode.BEGGS_BRILL);
+coupler.bindProductionWell("producer", well);
+FieldWellNetworkCoupler.CouplingResult result = coupler.run();
+```
+
+`FieldWellNetworkCouplerTest` replays the same vertical production case with physically
+equivalent standard-volume and mass productivity indices for both full correlations. It
+requires identical coupled pressure/rate operating points, an inner wellhead-pressure
+residual below 0.1 bar, the configured outer pressure/rate tolerances and conservative
+network mass balance. This qualifies unit preservation and numerical hand-off between
+the existing well and network solvers for the synthetic fixture; it is not an independent
+correlation, fluid-PVT or field well-performance qualification.
 Production `WellFlow` bindings reuse the selected IPR model in pressure-to-rate mode.
 Liquid `InflowPerformance` bindings additionally require
 `WellFlow.setProducedMassPerStockTankVolume(kgPerSm3)`: their solved stock-tank liquid
@@ -1670,8 +1690,10 @@ second transition detector or interpret a heuristic `OPTIMAL` status as operatin
    fresh cycle-bound receipt to the invalidated proposal. This exercises #4187 resume/change semantics without adding
    another task-state system or reusing stale simulator evidence. The public HE-36 envelope and
    separate KGS fracture threshold now qualify the explicit liquid mass-injectivity mapping and
-   fail-closed canonical coupling over their stated bounds. Next replace those public acceptance
-   fixtures with project-specific injectivity/fracture evidence and feed accepted
+   fail-closed canonical coupling over their stated bounds. Linear production PI units and full
+   Beggs-Brill/Hagedorn-Brown tubing pressure closure now also retain the same canonical
+   well/network operating point across equivalent standard-volume and mass bases. Next replace
+   those public acceptance fixtures with project-specific injectivity/fracture evidence and feed accepted
    map-region/driver-limit migrations into these diagnostics
    without creating a second scheduler or optimizer.
 2. Qualify steady arrival temperature, DNV-ST-F101 and DNV-RP-F109 route cases against independent
