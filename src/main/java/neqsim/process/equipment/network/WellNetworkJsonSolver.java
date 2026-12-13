@@ -243,7 +243,7 @@ public final class WellNetworkJsonSolver {
     if ("source".equals(type)) {
       require(node, "pressure_bara", "source node '" + name + "'");
       network.addSourceNode(name, finiteNumber(node, "pressure_bara"), number(node, "rate_kg_hr", 0.0));
-    } else if ("junction".equals(type)) {
+    } else if ("junction".equals(type) || "template".equals(type) || "manifold".equals(type) || "plem".equals(type)) {
       network.addJunctionNode(name, elevation);
     } else if ("sink".equals(type)) {
       if (node.has("pressure_bara")) {
@@ -253,7 +253,8 @@ public final class WellNetworkJsonSolver {
         network.addSinkNode(name, finiteNumber(node, "rate_kg_hr"), elevation);
       }
     } else {
-      throw new IllegalArgumentException("Node '" + name + "' has type '" + type + "'; use source, junction or sink");
+      throw new IllegalArgumentException(
+          "Node '" + name + "' has type '" + type + "'; use source, junction, template, manifold, plem or sink");
     }
     network.getNode(name).setElevation(elevation);
     if (node.has("temperature_C")) {
@@ -418,6 +419,7 @@ public final class WellNetworkJsonSolver {
           + "settings.thermal or settings.compositional for a well-to-host temperature and composition profile.");
     }
 
+    Map<String, Double> temperatures = new LinkedHashMap<>();
     Set<String> sources = new HashSet<>();
     JsonArray nodes = new JsonArray();
     for (JsonElement element : definition.getAsJsonArray("nodes")) {
@@ -431,6 +433,20 @@ public final class WellNetworkJsonSolver {
       SystemInterface nodeFluid = coupled ? network.getNodeFluid(name) : null;
       double temperatureK = nodeFluid != null ? nodeFluid.getTemperature() : network.getNode(name).getTemperature();
       node.addProperty("temperature_C", temperatureK - KELVIN_OFFSET);
+      temperatures.put(name, temperatureK - KELVIN_OFFSET);
+      String kind = element.getAsJsonObject().get("type").getAsString();
+      node.addProperty("type", kind);
+      if ("sink".equalsIgnoreCase(kind) && definition.has("exportArrivals")
+          && definition.get("exportArrivals").getAsBoolean()) {
+        neqsim.process.equipment.stream.StreamInterface stream = network.getOutletStream(name);
+        if (converged && network.isThermalHydraulicsEnabled() && !definition.has("fluids") && stream != null
+            && stream.getFlowRate("kg/hr") > 0 && nodeFluid != null) {
+          node.add("arrivalProcess", arrivalProcess(definition.getAsJsonObject("fluid"), stream));
+        } else {
+          warnings.add(
+              "No arrival for " + name + ". Export requires converged positive thermal flow with one fluid basis.");
+        }
+      }
       node.addProperty("elevation_m", network.getNode(name).getElevation());
       nodes.add(node);
     }
@@ -452,6 +468,18 @@ public final class WellNetworkJsonSolver {
       element.addProperty("flow_kg_s", pipe.getFlowRate());
       element.addProperty("pressureDrop_bar", pipe.getHeadLoss() / 1.0e5);
       element.addProperty("flowRegime", pipe.getFlowRegime());
+      if (converged && network.isThermalHydraulicsEnabled() && Math.abs(pipe.getFlowRate()) > 1e-9) {
+        double cold = Math.min(temperatures.get(pipe.getFromNode()), temperatures.get(pipe.getToNode()));
+        for (String threshold : new String[] {"hydrate", "wax"}) {
+          if (definitionElement.getAsJsonObject().has(threshold + "_C")) {
+            double boundary = finiteNumber(definitionElement.getAsJsonObject(), threshold + "_C");
+            if (boundary <= -KELVIN_OFFSET) {
+              throw new IllegalArgumentException("Invalid threshold for " + name);
+            }
+            element.addProperty(threshold + "EndpointMargin_C", cold - boundary);
+          }
+        }
+      }
       if (type == NetworkElementType.WELL_IPR) {
         hasIpr = true;
         production += pipe.getFlowRate();
@@ -643,5 +671,45 @@ public final class WellNetworkJsonSolver {
       throw new IllegalArgumentException(key + " must be a positive 32-bit integer");
     }
     return value;
+  }
+
+  /**
+   * Convert a solved single-basis delivery stream into an editable runProcess feed.
+   *
+   * @param template shared network fluid
+   * @param stream solved sink
+   * @return process definition at delivery conditions
+   */
+  private static JsonObject arrivalProcess(JsonObject template,
+      neqsim.process.equipment.stream.StreamInterface stream) {
+    JsonObject fluid = new JsonObject();
+    String model = template.has("model") ? template.get("model").getAsString().toUpperCase(Locale.ROOT) : "SRK";
+    fluid.addProperty("model", model);
+    fluid.addProperty("mixingRule", "CPA".equals(model) ? "10" : "classic");
+    fluid.addProperty("multiPhaseCheck",
+        !template.has("multiPhaseCheck") || template.get("multiPhaseCheck").getAsBoolean());
+    fluid.addProperty("temperature", stream.getTemperature("K"));
+    fluid.addProperty("pressure", stream.getPressure("bara"));
+    JsonObject composition = new JsonObject();
+    SystemInterface system = stream.getFluid();
+    for (int i = 0; i < system.getNumberOfComponents(); i++) {
+      composition.addProperty(system.getComponent(i).getComponentName(), system.getComponent(i).getz());
+    }
+    fluid.add("components", composition);
+    JsonObject process = new JsonObject();
+    process.add("fluid", fluid);
+    JsonArray rate = new JsonArray();
+    rate.add(stream.getFlowRate("kg/hr"));
+    rate.add("kg/hr");
+    JsonObject properties = new JsonObject();
+    properties.add("flowRate", rate);
+    JsonObject feed = new JsonObject();
+    feed.addProperty("type", "Stream");
+    feed.addProperty("name", "Arrival");
+    feed.add("properties", properties);
+    JsonArray units = new JsonArray();
+    units.add(feed);
+    process.add("process", units);
+    return process;
   }
 }

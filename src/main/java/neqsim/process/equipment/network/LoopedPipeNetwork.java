@@ -11200,10 +11200,10 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       double totalFlowKgs = 0.0;
       for (NetworkPipe pipe : pipes.values()) {
         if (pipe.getToNode().equals(node.getName())) {
-          totalFlowKgs += Math.abs(pipe.getFlowRate());
+          totalFlowKgs += pipe.getFlowRate();
         }
         if (pipe.getFromNode().equals(node.getName())) {
-          totalFlowKgs -= Math.abs(pipe.getFlowRate());
+          totalFlowKgs -= pipe.getFlowRate();
         }
       }
       if (totalFlowKgs < 0) {

@@ -214,4 +214,29 @@ class WellNetworkJsonSolverTest {
     }
     org.junit.jupiter.api.Assertions.fail("Network result was not published");
   }
+
+  /** Reuse one thermal network sink as a topside process feed. */
+  @Test
+  void exportThermalSink() {
+    JsonObject input = JsonParser
+        .parseString("{'exportArrivals':true,'fluid':{'components':{'methane':1}},"
+            + "'nodes':[{'name':'well','type':'source','pressure_bara':65,'temperature_C':45},"
+            + "{'name':'T','type':'template'},{'name':'host','type':'sink','pressure_bara':60}],"
+            + "'elements':[{'name':'a','type':'pipe','from':'well','to':'T','length_m':2000,'diameter_m':0.15},"
+            + "{'name':'b','type':'pipe','from':'T','to':'host','length_m':2000,'diameter_m':0.15,'hydrate_C':12}]}")
+        .getAsJsonObject();
+    JsonObject result = JsonParser.parseString(WellNetworkJsonSolver.solve(input.toString())).getAsJsonObject();
+    assertEquals("success", result.get("status").getAsString(), result::toString);
+    JsonObject line = named(result.getAsJsonArray("elements"), "b");
+    assertTrue(line.has("hydrateEndpointMargin_C"));
+    JsonObject host = named(result.getAsJsonArray("nodes"), "host");
+    assertTrue(host.has("arrivalProcess"), result::toString);
+    JsonObject process = host.getAsJsonObject("arrivalProcess");
+    assertEquals(60, process.getAsJsonObject("fluid").get("pressure").getAsDouble(), 1e-6);
+    assertEquals(line.get("flow_kg_s").getAsDouble() * 3600, process.getAsJsonArray("process").get(0).getAsJsonObject()
+        .getAsJsonObject("properties").getAsJsonArray("flowRate").get(0).getAsDouble(), 1e-4);
+    JsonObject topside = JsonParser.parseString(neqsim.mcp.runners.ProcessRunner.run(process.toString()))
+        .getAsJsonObject();
+    assertEquals("success", topside.get("status").getAsString(), topside::toString);
+  }
 }
