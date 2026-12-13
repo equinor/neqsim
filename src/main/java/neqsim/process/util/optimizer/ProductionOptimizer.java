@@ -86,7 +86,7 @@ import neqsim.process.processmodel.ProcessSystem;
  * </p>
  *
  * <pre>{@code
- * from neqsim.neqsimpython import jneqsim
+ * from neqsim import jneqsim
  *
  * # Import classes
  * ProductionOptimizer = jneqsim.process.util.optimizer.ProductionOptimizer
