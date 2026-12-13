@@ -162,6 +162,14 @@ public class Validator {
         issues.add(Issue.error("INVALID_REPORT_OPTION", key + " must be boolean", "Use true or false."));
       }
     }
+    if (root.has("maxDischargeTemperature_C")) {
+      JsonElement limit = root.get("maxDischargeTemperature_C");
+      if (!limit.isJsonPrimitive() || !limit.getAsJsonPrimitive().isNumber() || !Double.isFinite(limit.getAsDouble())
+          || limit.getAsDouble() <= -273.15) {
+        issues.add(Issue.error("INVALID_REPORT_OPTION", "Invalid maxDischargeTemperature_C",
+            "Use a finite Celsius limit above absolute zero"));
+      }
+    }
     if (!root.has("equipmentListOptions")) {
       return;
     }

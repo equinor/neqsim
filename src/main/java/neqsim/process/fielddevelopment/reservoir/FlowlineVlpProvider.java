@@ -250,4 +250,22 @@ public class FlowlineVlpProvider implements VlpProvider {
     }
     return pressure;
   }
+
+  /**
+   * Build a bottom-hole to host lift provider. Invert the tieback first, then use that wellhead pressure as the tubing
+   * boundary. The table outlet pressure axis now represents the host.
+   *
+   * @param tubing configured tubing with the same surface rate and ratio definitions
+   * @return composite provider
+   */
+  public VlpProvider withTubing(VlpProvider tubing) {
+    java.util.Objects.requireNonNull(tubing);
+    return (rate, host, waterRatio, gasRatio, alq) -> {
+      double head = bottomHolePressure(rate, host, waterRatio, gasRatio, alq);
+      if (!Double.isFinite(head) || head <= 0) {
+        return Double.NaN;
+      }
+      return tubing.bottomHolePressure(rate, head, waterRatio, gasRatio, alq);
+    };
+  }
 }

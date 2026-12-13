@@ -197,6 +197,40 @@ public class EclipseBlackOilImporter {
           }
           pvto.add(c);
         }
+      } else if (u.startsWith("PVDG")) {
+        if (units != Units.METRIC || !pvtg.isEmpty()) {
+          throw new IOException("Expected one METRIC dry gas table");
+        }
+        PVTGCurve dry = new PVTGCurve();
+        String data = u.substring(4);
+        List<Double> values = new ArrayList<>();
+        while (true) {
+          values.addAll(numbersFromLine(data.split("/", 2)[0]));
+          if (data.contains("/")) {
+            break;
+          }
+          String next = br.readLine();
+          if (next == null) {
+            throw new IOException("Unterminated PVDG");
+          }
+          data = stripComments(next);
+        }
+        if (values.size() < 6 || values.size() % 3 != 0) {
+          throw new IOException("PVDG needs at least two pressure, Bg and viscosity triples");
+        }
+        double last = 0.0;
+        for (int i = 0; i < values.size(); i += 3) {
+          PVTGCurve.Row gas = new PVTGCurve.Row();
+          gas.P = values.get(i);
+          gas.Bg = values.get(i + 1);
+          gas.mu = values.get(i + 2);
+          if (!(gas.P > last && gas.Bg > 0 && gas.mu > 0) || !Double.isFinite(gas.P + gas.Bg + gas.mu)) {
+            throw new IOException("Invalid PVDG triplet at " + gas.P);
+          }
+          last = gas.P;
+          dry.rows.add(gas);
+        }
+        pvtg.add(dry);
       } else if (u.startsWith("PVTG")) {
         while (true) {
           String h = br.readLine();
@@ -280,7 +314,7 @@ public class EclipseBlackOilImporter {
             PVTWRow r = new PVTWRow();
             r.P = row.get(0);
             r.Bw = row.get(1);
-            r.mu = row.get(2);
+            r.mu = row.get(row.size() >= 4 ? 3 : 2);
             pvtw.add(r);
           }
           if (end) {

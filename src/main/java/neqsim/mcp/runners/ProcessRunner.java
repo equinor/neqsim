@@ -324,7 +324,7 @@ public class ProcessRunner {
         solvedProcess.accept(process);
       }
       if (OperatingReport.requested(request)) {
-        simObj.add("operatingReport", OperatingReport.build(process, exporter));
+        simObj.add("operatingReport", OperatingReport.build(process, exporter, request));
       }
     }
     addValidationIssues(simObj, validationIssues);
@@ -427,7 +427,8 @@ public class ProcessRunner {
     if (request.has("antiSurgeSystems")) {
       exported.add("antiSurgeSystems", request.get("antiSurgeSystems"));
     }
-    for (String key : new String[] {"controlPhilosophy", "highPressureTrip", "includeOperatingReport", "reliefCases"}) {
+    for (String key : new String[] {"controlPhilosophy", "highPressureTrip", "includeOperatingReport",
+        "maxDischargeTemperature_C", "reliefCases"}) {
       if (request.has(key)) {
         exported.add(key, request.get(key));
       }
@@ -1117,7 +1118,7 @@ public class ProcessRunner {
         ProcessSystem system = buildResult.model.get(area);
         JsonProcessExporter exporter = new JsonProcessExporter();
         exporter.toJsonObject(system);
-        areas.add(area, OperatingReport.build(system, exporter));
+        areas.add(area, OperatingReport.build(system, exporter, request));
       }
       result.add("operatingReport", areas);
     }

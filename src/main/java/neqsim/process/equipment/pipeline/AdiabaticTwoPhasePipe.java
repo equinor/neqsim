@@ -87,6 +87,11 @@ public class AdiabaticTwoPhasePipe extends Pipeline {
     this.temperatureOut = temperature;
   }
 
+  /** Return to the default pipe energy treatment after a specified outlet temperature. */
+  public void clearOutletTemperature() {
+    setTemperature = false;
+  }
+
   /**
    * Set outlet pressure.
    *

@@ -9,6 +9,9 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import neqsim.mcp.model.ResultProvenance;
 import neqsim.process.equipment.pipeline.TubingPerformance;
+import neqsim.process.fielddevelopment.reservoir.FlowlineVlpProvider;
+import neqsim.process.fielddevelopment.reservoir.InjectionVlpProvider;
+import neqsim.process.fielddevelopment.reservoir.VlpProvider;
 import neqsim.process.fielddevelopment.reservoir.RecombinationFluidFactory;
 import neqsim.process.fielddevelopment.reservoir.TubingVlpProvider;
 import neqsim.process.fielddevelopment.reservoir.VfpDeckReader;
@@ -65,6 +68,19 @@ public class VfpTableRunner {
     }
     long start = System.currentTimeMillis();
     try {
+      if (input.has("axes")) {
+        long count = 1;
+        for (JsonElement axis : input.getAsJsonObject("axes").asMap().values()) {
+          int size = axis.getAsJsonArray().size();
+          if (size < 1 || size > 4096 / count) {
+            throw new IllegalArgumentException("Use nonempty axes and at most 4096 VFP points");
+          }
+          count *= size;
+        }
+      }
+      if ("waterInjector".equals(getString(input, "wellType", "gas"))) {
+        return waterInjection(input);
+      }
       if (!input.has("gasComposition")) {
         return errorJson("MISSING_GAS_COMPOSITION", "No 'gasComposition' specified",
             "Provide the surface gas composition as component to mole amount");
@@ -104,36 +120,29 @@ public class VfpTableRunner {
       }
       builder.setZeroRatioFloor(getDouble(input, "zeroRatioFloor", 0.0));
 
-      String model = getString(input, "model", "SRK").toUpperCase();
-      SystemInterface template = "PR".equals(model) ? new SystemPrEos(358.15, 200.0) : new SystemSrkEos(358.15, 200.0);
-      SystemInterface gas = composition(model, input.getAsJsonObject("gasComposition"));
-      SystemInterface liquid = input.has("liquidComposition")
-          ? composition(model, input.getAsJsonObject("liquidComposition"))
-          : null;
-      addComponents(template, input.getAsJsonObject("gasComposition"));
-      if (liquid != null) {
-        addComponents(template, input.getAsJsonObject("liquidComposition"));
-      }
-      if (!input.has("includeWater") || input.get("includeWater").getAsBoolean()) {
-        if (!template.hasComponent("water")) {
-          template.addComponent("water", 1.0e-6);
-        }
-      }
-      template.setMixingRule(FluidDefaults.resolveMixingRule(input, model));
-      template.setMultiPhaseCheck(true);
-
-      RecombinationFluidFactory factory = new RecombinationFluidFactory(template, gas, liquid);
-      if (gasWell) {
-        factory.setRateBasis("GAS").setWaterRatioType("WGR").setGasRatioType("OGR");
-      } else {
-        factory.setRateBasis("OIL").setWaterRatioType("WCT").setGasRatioType("GOR");
-      }
-
+      RecombinationFluidFactory factory = createFactory(input, gasWell);
       TubingVlpProvider provider = createProvider(input, factory);
-      VfpTableBuilder.Result result = builder.build(provider);
+      FlowlineVlpProvider line = input.has("flowline") ? createLine(input, factory) : null;
+      VlpProvider lift = line == null ? provider : line.withTubing(provider);
+      VfpTableBuilder.Result result;
+      try {
+        result = builder.build(lift);
+      } catch (RuntimeException failure) {
+        String detail = provider.getLastFailure();
+        if (detail == null && line != null) {
+          detail = line.getLastFailure();
+        }
+        throw new IllegalArgumentException(failure.getMessage() + (detail == null ? "" : " - " + detail), failure);
+      }
 
       JsonObject data = new JsonObject();
       String deck = result.toDeckString();
+      data.addProperty("pressureAxis", line == null ? "wellhead_bara" : "host_bara");
+      if (line != null) {
+        data.addProperty("flowlineRuns", line.getPipeRuns());
+        data.addProperty("failedFlowlineTrials", line.getFailures());
+        data.addProperty("lastFlowlineDiagnostic", line.getLastFailure());
+      }
       data.addProperty("deck", deck);
       data.addProperty("tableNumber", tableNumber);
       data.add("rates_Sm3d", toArray(result.getRates()));
@@ -176,6 +185,192 @@ public class VfpTableRunner {
       return errorJson("VFP_ERROR", "VFP table generation failed: " + e.getMessage(),
           "Check the well description and fluid definition");
     }
+  }
+
+  /**
+   * Configure surface recombination on one explicit rate basis.
+   *
+   * @param input lift definition
+   * @param gasWell true for a gas well
+   * @return recombination factory
+   */
+  private static RecombinationFluidFactory createFactory(JsonObject input, boolean gasWell) {
+    String model = getString(input, "model", "SRK").toUpperCase();
+    SystemInterface template = "PR".equals(model) ? new SystemPrEos(358.15, 200.0) : new SystemSrkEos(358.15, 200.0);
+    SystemInterface gas = composition(model, input.getAsJsonObject("gasComposition"));
+    SystemInterface liquid = input.has("liquidComposition")
+        ? composition(model, input.getAsJsonObject("liquidComposition"))
+        : null;
+    addComponents(template, input.getAsJsonObject("gasComposition"));
+    if (liquid != null) {
+      addComponents(template, input.getAsJsonObject("liquidComposition"));
+    }
+    if (!input.has("includeWater") || input.get("includeWater").getAsBoolean()) {
+      if (!template.hasComponent("water")) {
+        template.addComponent("water", 1.0e-6);
+      }
+    }
+    template.setMixingRule(FluidDefaults.resolveMixingRule(input, model));
+    template.setMultiPhaseCheck(true);
+
+    RecombinationFluidFactory factory = new RecombinationFluidFactory(template, gas, liquid);
+    if (gasWell) {
+      factory.setRateBasis("GAS").setWaterRatioType("WGR").setGasRatioType("OGR");
+    } else {
+      factory.setRateBasis("OIL").setWaterRatioType("WCT").setGasRatioType("GOR");
+    }
+
+    return factory;
+  }
+
+  /**
+   * Configure the host tieback with a prescribed wellhead temperature.
+   *
+   * @param input lift definition
+   * @param factory surface recombination basis
+   * @return inverse flowline
+   */
+  private static FlowlineVlpProvider createLine(JsonObject input, RecombinationFluidFactory factory) {
+    JsonObject tieback = input.getAsJsonObject("flowline");
+    FlowlineVlpProvider line = new FlowlineVlpProvider(factory)
+        .setInletTemperature(getDouble(input, "wellheadTemperature_C", 40.0));
+    for (JsonElement segment : tieback.getAsJsonArray("segments")) {
+      JsonObject part = segment.getAsJsonObject();
+      line.addSegment(part.get("length_m").getAsDouble(), getDouble(part, "elevationChange_m", 0),
+          part.get("innerDiameter_m").getAsDouble());
+    }
+    if (tieback.has("ambient_C") || tieback.has("u_W_m2K")) {
+      line.setAmbient(tieback.get("ambient_C").getAsDouble(), tieback.get("u_W_m2K").getAsDouble());
+    }
+    line.setInletBounds(getDouble(tieback, "minInlet_bara", 1), getDouble(tieback, "maxInlet_bara", 1000));
+    return line;
+  }
+
+  /**
+   * Check externally supplied annual oil targets against a common tieback and identical oil wells. The reservoir
+   * pressure trajectory includes any external support or aquifer response.
+   *
+   * @param input VFP fluid and tubing fields, flowline, PI and annual history
+   * @return independent yearly checks retaining hydraulic failures
+   */
+  static JsonObject forecast(JsonObject input) {
+    int wells = input.get("wellCount").getAsInt();
+    double pi = input.get("oilPI_Sm3d_bar").getAsDouble();
+    double host = input.get("host_bara").getAsDouble();
+    double capacity = getDouble(input, "maxLiquid_Sm3d", Double.MAX_VALUE);
+    JsonArray years = input.getAsJsonArray("years");
+    if (years.size() < 1 || years.size() > 100 || wells < 1 || !(pi > 0 && host > 0 && capacity > 0)
+        || !Double.isFinite(pi + host)) {
+      throw new IllegalArgumentException(
+          "Supply 1-100 years, wellCount, positive oilPI_Sm3d_bar, host_bara and capacity");
+    }
+    RecombinationFluidFactory factory = createFactory(input, false);
+    FlowlineVlpProvider line = createLine(input, factory);
+    TubingVlpProvider tubing = createProvider(input, factory);
+    JsonArray cases = new JsonArray();
+    boolean complete = true;
+    int previous = Integer.MIN_VALUE;
+    for (JsonElement step : years) {
+      JsonObject row = step.getAsJsonObject().deepCopy();
+      int year = row.get("year").getAsInt();
+      double rate = row.get("oil_Sm3d").getAsDouble();
+      double pressure = row.get("reservoir_bara").getAsDouble();
+      double cut = row.get("waterCut").getAsDouble();
+      double gor = row.get("GOR").getAsDouble();
+      double boost = getDouble(row, "liftHead_bar", 0.0);
+      if (year <= previous || !Double.isFinite(rate + pressure + cut + gor + boost) || rate < 0 || pressure <= 0
+          || cut < 0 || cut >= 1 || gor < 0 || boost < 0) {
+        throw new IllegalArgumentException("Check year order, pressure, oil rate, water cut, GOR and lift head");
+      }
+      previous = year;
+      cases.add(row);
+      double available = pressure - rate / (wells * pi);
+      row.addProperty("availableBhp_bara", available);
+      row.addProperty("water_Sm3d", rate * cut / (1 - cut));
+      row.addProperty("gas_Sm3d", rate * gor);
+      if (rate == 0) {
+        row.addProperty("status", "shut_in");
+        continue;
+      }
+      if (rate / (1 - cut) > capacity || available <= 0) {
+        row.addProperty("status", "infeasible");
+        row.addProperty("limitingElement", available <= 0 ? "inflow" : "hostLiquidCapacity");
+        continue;
+      }
+      double head = line.bottomHolePressure(rate, host, cut, gor, 0);
+      double arrival = Double.isFinite(head) ? line.forward(rate, head, cut, gor, 0) : Double.NaN;
+      if (!Double.isFinite(arrival) || Math.abs(arrival - host) > 0.1) {
+        row.addProperty("status", "unresolved");
+        row.addProperty("limitingElement", "tieback");
+        row.addProperty("diagnostic",
+            line.getLastFailure() == null ? "Check host pressure residual" : line.getLastFailure());
+        complete = false;
+        continue;
+      }
+      double required = tubing.bottomHolePressure(rate / wells, head, cut, gor, 0);
+      if (!Double.isFinite(required)) {
+        row.addProperty("status", "unresolved");
+        row.addProperty("limitingElement", "tubing");
+        row.addProperty("diagnostic", tubing.getLastFailure());
+        complete = false;
+        continue;
+      }
+      double temperature = line.getLastOutletTemperatureC();
+      row.addProperty("requiredWellhead_bara", head);
+      row.addProperty("requiredBhp_bara", required);
+      row.addProperty("arrival_bara", arrival);
+      row.addProperty("arrival_C", temperature);
+      row.addProperty("pressureMargin_bar", available + boost - required);
+      if (row.has("hydrate_C")) {
+        row.addProperty("arrivalHydrateMargin_C", temperature - row.get("hydrate_C").getAsDouble());
+      }
+      if (row.has("wax_C")) {
+        row.addProperty("arrivalWaxMargin_C", temperature - row.get("wax_C").getAsDouble());
+      }
+      row.addProperty("status", available + boost >= required ? "feasible" : "infeasible");
+      if (available + boost < required) {
+        row.addProperty("limitingElement", "availableBottomHolePressure");
+      }
+    }
+    JsonObject result = new JsonObject();
+    result.addProperty("status", complete ? "success" : "partial");
+    result.addProperty("basis",
+        "Annual targets, prescribed reservoir pressures, equal wells, linear oil PI, optional specified lift head. Arrival margins only.");
+    result.add("years", cases);
+    return result;
+  }
+
+  /**
+   * Generate a vertical pure water injection table using a METRIC surface rate axis.
+   *
+   * @param input injection definition
+   * @return VFPINJ and pressure round-trip evidence
+   */
+  private static String waterInjection(JsonObject input) {
+    if (!"METRIC".equals(getString(input, "unitSystem", "METRIC")) || input.has("flowline") || input.has("survey")) {
+      throw new IllegalArgumentException("Water injection requires a vertical METRIC tubing definition");
+    }
+    JsonObject axes = input.getAsJsonObject("axes");
+    SystemInterface water = new SystemSrkEos(298.15, 10.0);
+    water.addComponent("water", 1.0);
+    water.setMixingRule("classic");
+    double depth = input.get("tvd_m").getAsDouble();
+    InjectionVlpProvider provider = new InjectionVlpProvider(water, depth, input.get("innerDiameter_m").getAsDouble())
+        .setTemperatures(input.get("wellheadTemperature_C").getAsDouble(),
+            input.get("bottomholeTemperature_C").getAsDouble());
+    int number = input.get("tableNumber").getAsInt();
+    VfpTableBuilder.Result result = VfpTableBuilder.injector(number, "WAT").setDatumDepth(depth)
+        .setRates(array(axes, "rates_Sm3d")).setOutletPressures(array(axes, "outletPressures_bara")).build(provider);
+    String deck = result.toDeckString();
+    JsonObject data = new JsonObject();
+    data.addProperty("deck", deck);
+    data.addProperty("tableNumber", number);
+    data.addProperty("basis", "Pure water SRK, vertical tubing, METRIC");
+    data.addProperty("deckRoundTripMaxAbsError_bara", roundTripError(deck, result));
+    JsonObject response = new JsonObject();
+    response.addProperty("status", "success");
+    response.add("data", data);
+    return GSON.toJson(response);
   }
 
   /**

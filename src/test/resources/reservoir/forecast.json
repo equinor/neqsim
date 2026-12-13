@@ -1,0 +1,44 @@
+{
+  "action": "productionForecast",
+  "wellType": "oil",
+  "gasComposition": {
+    "methane": 0.9,
+    "ethane": 0.1
+  },
+  "liquidComposition": {
+    "n-heptane": 0.35,
+    "nC10": 0.65
+  },
+  "tvd_m": 2800,
+  "innerDiameter_m": 0.15,
+  "datumDepth_m": 2800,
+  "bottomholeTemperature_C": 106,
+  "wellheadTemperature_C": 70,
+  "flowline": {
+    "segments": [
+      {
+        "length_m": 8000,
+        "innerDiameter_m": 0.35
+      }
+    ]
+  },
+  "wellCount": 4,
+  "oilPI_Sm3d_bar": 60,
+  "host_bara": 60,
+  "years": [
+    {
+      "year": 2027,
+      "reservoir_bara": 300,
+      "oil_Sm3d": 10000,
+      "waterCut": 0.1,
+      "GOR": 170
+    },
+    {
+      "year": 2028,
+      "reservoir_bara": 160,
+      "oil_Sm3d": 10000,
+      "waterCut": 0.4,
+      "GOR": 170
+    }
+  ]
+}
