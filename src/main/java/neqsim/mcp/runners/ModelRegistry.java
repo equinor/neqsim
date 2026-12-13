@@ -80,7 +80,7 @@ public final class ModelRegistry {
   public static String run(String json) {
     if (json == null || json.trim().isEmpty()) {
       return errorJson("MODEL_ERROR", "JSON input is null or empty",
-          "Provide a JSON object with an 'action' field: register, revise, patch, compare, clone, export, get, list, inspect, delete");
+          "Provide a JSON object with an 'action' field: register, revise, patch, compare, clone, export, import, cancelImport, get, list, inspect, delete");
     }
     try {
       JsonObject input = JsonParser.parseString(json).getAsJsonObject();
@@ -96,6 +96,8 @@ public final class ModelRegistry {
         return historical(input, action);
       } else if ("export".equals(action)) {
         return exportDefinition(input);
+      } else if ("import".equals(action) || "cancelImport".equals(action)) {
+        return ModelImportBuffer.receive(input);
       } else if ("get".equals(action)) {
         return get(input);
       } else if ("list".equals(action)) {
@@ -106,7 +108,7 @@ public final class ModelRegistry {
         return delete(input);
       }
       return errorJson("UNKNOWN_ACTION", "Unknown model action: " + action,
-          "Use: register, revise, patch, compare, clone, export, get, list, inspect, delete");
+          "Use: register, revise, patch, compare, clone, export, import, cancelImport, get, list, inspect, delete");
     } catch (Exception e) {
       return errorJson("MODEL_ERROR", e.getMessage(), "Check the JSON format and the 'action' field");
     }
@@ -247,18 +249,12 @@ public final class ModelRegistry {
    * @param input JSON with processJson, and optional name and version
    * @return JSON with the assigned model id and revision
    */
-  private static String register(JsonObject input) {
+  static String register(JsonObject input) {
     String definition = extractDefinition(input);
     if (definition == null) {
       return errorJson("MISSING_DEFINITION", "No process definition supplied",
           "Provide 'processJson' as a JSON string or as a nested JSON object");
     }
-    String validationError = validateDefinition(definition);
-    if (validationError != null) {
-      return errorJson("INVALID_DEFINITION", validationError,
-          "Run validateInput on the definition, or use getExample(category='process') for a template");
-    }
-
     String tenant = currentTenant();
 
     ModelRecord record = new ModelRecord();
@@ -267,6 +263,12 @@ public final class ModelRegistry {
         || !input.getAsJsonPrimitive("processJson").isString() || !matchesDigest(input, record.definitionSha256))) {
       return mismatch();
     }
+    String validationError = validateDefinition(definition);
+    if (validationError != null) {
+      return errorJson("INVALID_DEFINITION", validationError,
+          "Run validateInput on the definition, or use getExample(category='process') for a template");
+    }
+
     record.modelId = MODEL_ID_PREFIX + record.definitionSha256.substring(0, 16);
     record.name = optionalString(input, "name", "unnamed-model");
     record.version = optionalString(input, "version", "1.0.0");
@@ -282,15 +284,17 @@ public final class ModelRegistry {
       return limitError();
     }
     if (existing == record) {
-      return modelResponse("register", record, "Model registered");
+      return modelResponse(input.get("action").getAsString(), record, "Model registered");
     }
     if (isVisibleTo(existing)) {
       if (!existing.definition.equals(definition)) {
         return errorJson("MODEL_CONTENT_CONFLICT", "The original handle now contains another revision",
             "Use get to inspect the current definition, or run the original JSON inline");
       }
-      // Identical content from the same principal is the same model; return the existing handle.
-      return modelResponse("register", existing, "Model already registered with identical content");
+      // A revision can restore the original text before its lazy digest has been computed.
+      existing.definitionSha256 = record.definitionSha256;
+      return modelResponse(input.get("action").getAsString(), existing,
+          "Model already registered with identical content");
     }
     return unknownModelError(input);
   }
@@ -492,7 +496,7 @@ public final class ModelRegistry {
    * @param fallback default if omitted
    * @return parameter value or -1 for invalid input
    */
-  private static int pageNumber(JsonObject input, String field, int fallback) {
+  static int pageNumber(JsonObject input, String field, int fallback) {
     if (!input.has(field)) {
       return fallback;
     }
@@ -948,6 +952,10 @@ public final class ModelRegistry {
    */
   private static String modelResponse(String action, ModelRecord record, String message) {
     JsonObject response = modelJson(record);
+    if ("import".equals(action)) {
+      response.addProperty("complete", true);
+      response.addProperty("definitionSha256", record.definitionSha256);
+    }
     response.addProperty("usage",
         "Pass '" + record.modelId + "' wherever a tool expects processJson to reuse this model without resending it");
     return envelope(action, response, message);
@@ -961,7 +969,7 @@ public final class ModelRegistry {
    * @param message human-readable summary
    * @return JSON response
    */
-  private static String envelope(String action, JsonObject payload, String message) {
+  static String envelope(String action, JsonObject payload, String message) {
     JsonObject response = payload.deepCopy();
     response.addProperty("status", "success");
     response.addProperty("action", action);
@@ -980,7 +988,7 @@ public final class ModelRegistry {
    * @param remediation suggested fix
    * @return JSON error response
    */
-  private static String errorJson(String code, String message, String remediation) {
+  static String errorJson(String code, String message, String remediation) {
     JsonObject error = new JsonObject();
     error.addProperty("status", "error");
     error.addProperty("code", code);
@@ -996,6 +1004,7 @@ public final class ModelRegistry {
    * Clears the registry. Test-only hook: storage is process-wide static state.
    */
   static void resetForTests() {
+    ModelImportBuffer.resetForTests();
     MODELS.clear();
     SOLVED.clear();
   }

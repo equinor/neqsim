@@ -411,6 +411,8 @@ re-parsing the flowsheet on every call.
 | `patch` | `modelId`, integer `baseRevision`, `changes`, optional boolean `preview` | Before/after values and resulting revision |
 | `compare` | `modelId`, integer `fromRevision` | Net operating changes through the current revision |
 | `clone` | `modelId`, integer `fromRevision` | Separate scenario handle starting at revision 1 |
+| `import` | `offset`, `chunk`, `totalChars`, `definitionSha256`, continuation `uploadId` | `nextOffset` and `uploadId` until complete, then registered model metadata |
+| `cancelImport` | `uploadId` | discard incomplete upload |
 | `get` | `modelId` | parsed definition, subject to the response limit |
 | `export` | `modelId`, `baseRevision`, optional `maxChars`, continuation `offset` and `definitionSha256` | one page of exact definition text |
 | `inspect` | `modelId` | equipment and area inventory, without running the model |
@@ -487,8 +489,8 @@ transfer, use `export` before the server exits.
    authorized project storage.
 4. On the destination call `register` with the exact text as a **string**
    in `processJson` and its `definitionSha256`. Use the returned handle
-   and revision. Import requires one request that fits the destination's
-   input limit. Normal registration without a digest still accepts objects.
+   and revision. Use paged import below if the request would exceed the
+   destination limit. Registration without a digest still accepts objects.
 
 Unknown options and invalid ranges return `INVALID_EXPORT`. A changed
 revision returns `REVISION_CONFLICT`. A missing continuation digest,
@@ -502,6 +504,46 @@ authorized E300 assets separately and verify them before solving. A reference
 alone cannot reproduce an external deck. Handles, history, name and version
 labels, solved results and dynamic checkpoints are outside this transfer.
 No server-side durability or cross-client storage is implied.
+
+### Paged import
+
+Use the same authenticated destination server for the entire upload.
+Use `import` when verified registration would exceed the per-request
+budget. Send only the following fields in `modelJson`.
+
+| Field | Rule |
+|---|---|
+| `action` | `import` |
+| `offset` | Start with integer 0. Then echo the acknowledged `nextOffset`. |
+| `chunk` | Next string of 1–16,384 UTF-16 code units. Never split a Unicode character. |
+| `totalChars` | Fixed integer length of the full text in UTF-16 code units, at most 2,097,152. |
+| `definitionSha256` | Same lowercase SHA-256 of the complete UTF-8 text on every page. |
+| `uploadId` | Omit on the first page. Echo the server-issued ID on every subsequent page. |
+
+Account for escaping and JSON-RPC framing when choosing page size. A partial
+acknowledgement has `complete=false`, `uploadId` and `nextOffset`. The server
+does not expose a model until the final page passes checksum verification
+and normal registry validation. Require `complete=true`, the expected
+digest and a `modelId` before using that handle. An existing identical
+definition retains its revision. An edited handle with different content
+returns `MODEL_CONTENT_CONFLICT`. Registration does not run a simulation.
+
+Send `cancelImport` with only `uploadId` to discard a partial transfer.
+Incomplete uploads are limited to two per owner within a tenant, four per
+tenant and eight per server. Each expires ten minutes after its first page.
+The next import or cancellation reclaims expired buffers. Restart loses
+all staged data. Unauthenticated desktop callers share one anonymous scope.
+
+- `INVALID_IMPORT` rejects malformed pages. `IMPORT_CONFLICT` rejects an
+  unexpected offset, digest or total without appending anything.
+- `UPLOAD_LIMIT` means finish or cancel pending work before starting more.
+- `UNKNOWN_UPLOAD` covers expired, foreign, cancelled and consumed IDs.
+  A terminal page consumes the buffer even on checksum or validation failure.
+  If acknowledgement is lost, cancel any remaining partial transfer and start
+  at zero. Retrying identical content uses the normal registration rules.
+
+See [the executable transfer example](tests/protocol/test_model_registry_protocol.py)
+for independent hashing, page acknowledgements and verification after restart.
 
 Contract rules:
 

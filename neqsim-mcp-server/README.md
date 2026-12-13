@@ -225,12 +225,15 @@ Join the returned `chunk` strings without changing whitespace. Until
 `complete`, repeat with `offset` set to `nextOffset` and the same
 `definitionSha256`. Verify the UTF-8 checksum and save both text and digest
 in approved storage. On a fresh server call `register` with the exact
-`processJson` string and `definitionSha256`. See the
+`processJson` string and `definitionSha256`. When one request is too large,
+send `import` pages with `chunk`, `totalChars`, `definitionSha256` and
+`offset` starting at zero. Continue with the returned `uploadId` and
+`nextOffset` until the server issues a `modelId`. See the
 [transfer contract](MCP_CONTRACT.md#saving-a-definition-for-another-server)
 for limits. This transfers a definition only. Handles expire on restart.
 External E300 files need a separate authorized transfer.
 
-Models are scoped to the authenticated caller's tenant. Inline JSON keeps working
+Models are scoped to the owner within the authenticated caller's tenant. Inline JSON keeps working
 unchanged — a value is treated as a handle only when it starts with `model_`.
 
 Run `python tests/protocol/benchmark_model_patch.py` from `neqsim-mcp-server` after packaging to measure warm registry edits and comparisons on 1,000 and 10,000 synthetic streams. It reports compact request size and elapsed STDIO time, excluding simulation.

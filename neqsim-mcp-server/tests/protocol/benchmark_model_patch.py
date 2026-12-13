@@ -9,7 +9,14 @@ import platform
 import statistics
 import time
 
-from test_model_registry_protocol import McpClient, export_definition, payload, register, require
+from test_model_registry_protocol import (
+    McpClient,
+    export_definition,
+    import_definition,
+    payload,
+    register,
+    require,
+)
 
 
 def size(request):
@@ -54,10 +61,21 @@ def measure(client, count, samples=20):
         model["process"][-1]["properties"]["flowRate"] = value
         full = size({"action": "revise", "modelId": handle, "processJson": model})
         start = time.perf_counter()
-        text, _, pages = export_definition(client, handle, samples + 4)
+        text, digest, pages = export_definition(client, handle, samples + 4)
         transfer_ms = (time.perf_counter() - start) * 1000
         require(json.loads(text) == model, "Export changed the edited definition", handle)
+        start = time.perf_counter()
+        imported, largest = import_definition(client, text, digest)
+        import_ms = (time.perf_counter() - start) * 1000
+        try:
+            restored, _, _ = export_definition(client, imported, 1)
+            require(restored == text, "Paged transfer changed model text", imported)
+        finally:
+            if imported != handle:
+                client.manage_model({"action": "delete", "modelId": imported})
         return {
+            "import_ms": round(import_ms, 3),
+            "max_import_request_bytes": largest,
             "export_ms": round(transfer_ms, 3),
             "export_pages": pages,
             "export_bytes": len(text.encode("utf-8")),

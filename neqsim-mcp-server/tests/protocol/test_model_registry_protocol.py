@@ -540,6 +540,36 @@ def export_definition(client, handle, revision):
     return text, digest, len(chunks)
 
 
+def import_definition(client, text, digest, page_size=4096):
+    """Send verified text as bounded pages and require an exact acknowledgement for each."""
+    total = len(text.encode("utf-16-le")) // 2
+    require(hashlib.sha256(text.encode("utf-8")).hexdigest() == digest,
+            "Refusing altered input", digest)
+    request = {"action": "import", "totalChars": total, "definitionSha256": digest}
+    offset = 0
+    largest = 0
+    # Slice Python code points, count UTF-16 units for the server. One code point can take two.
+    for start in range(0, len(text), page_size):
+        chunk = text[start:start + page_size]
+        request.update(offset=offset, chunk=chunk)
+        largest = max(largest, len(json.dumps(request).encode("utf-8")))
+        response = payload(client.manage_model(request))
+        require(response.get("status") == "success" and response.get("action") == "import",
+                "Page rejected", response)
+        offset += len(chunk.encode("utf-16-le")) // 2
+        if offset == total:
+            require(response.get("complete") is True and response.get("modelId")
+                    and response.get("definitionSha256") == digest,
+                    "Import did not commit the exact definition", response)
+            return response["modelId"], largest
+        require(response.get("complete") is False and "modelId" not in response
+                and response.get("nextOffset") == offset and response.get("uploadId")
+                and response["uploadId"] == request.get("uploadId", response["uploadId"]),
+                "Partial import issue", response)
+        request["uploadId"] = response["uploadId"]
+    raise AssertionError("Empty transfer")
+
+
 def test_definition_transfer(source):
     """Move a definition larger than the normal response budget to an empty server."""
     model = {
@@ -560,11 +590,15 @@ def test_definition_transfer(source):
         request = {"action": "register", "processJson": text.rstrip(), "definitionSha256": digest}
         rejected = destination.manage_model(request)
         require(error_code(rejected) == "DEFINITION_MISMATCH", "Accepted modified bytes", rejected)
+        imported, largest = import_definition(destination, text, digest)
+        require(imported == handle and largest < 16384, "Unexpected import handle or page size", largest)
+        replay, saved_digest, _ = export_definition(destination, imported, 1)
+        require(replay == original and saved_digest == digest, "Fresh server changed text", imported)
         request["processJson"] = text
         loaded = payload(destination.manage_model(request))
         require(loaded.get("revision") == 1 and loaded.get("modelId") == handle,
                 "Failed to re-register exported definition", loaded)
-        result = destination.call_tool("runProcess", {"processJson": loaded["modelId"]})
+        result = destination.call_tool("runProcess", {"processJson": imported})
         report = result.get("report") or payload(result).get("report", {})
         flow = report["feed"]["conditions"]["overall"]["mass flow"]
         require(flow["unit"] == "kg/hr" and abs(float(flow["value"]) - 1250) < 1e-6,

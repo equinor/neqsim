@@ -84,10 +84,16 @@ The ninth STDIO scenario exports a definition too large for a normal
 response, compares UTF-8 SHA-256 independently in Python, stops the source
 JVM and starts an empty destination. It checks that the original handle
 is unknown there and that removing trailing whitespace fails verification.
-It then registers the exact text and checks the solved feed against
+It sends the original in pages of 4096 Python characters with each serialized
+`modelJson` under 16 KiB for this fixture. It verifies the re-exported text,
+repeats verified registration to check idempotence and checks the feed against
 1250 kg/hr with absolute tolerance 1e-6 kg/hr. The Java tests cover page
 boundaries, invalid Unicode, stale revisions, foreign owners and multi-area
-E300 references. This exercises explicit client transfer. It does not
+E300 references. They also exercise simultaneous last pages, fixed expiry,
+three levels of quotas, cancellation, corruption and reimport after a
+revision restores the exact original text. The benchmark records the
+largest serialized import argument and complete import time, excluding
+JSON-RPC framing from the byte count. This exercises explicit client transfer. It does not
 qualify an external asset bundle, durable service, dynamic restart or
 specific chat host.
 

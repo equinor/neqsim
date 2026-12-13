@@ -832,4 +832,206 @@ class ModelRegistryTest {
     assertEquals("error", execute(input).get("status").getAsString());
     assertThrows(IllegalArgumentException.class, () -> ModelRegistry.resolve(id));
   }
+
+  /**
+   * Starts with an exported definition, then clears the source registry to simulate a fresh destination.
+   *
+   * @return first page for a two-part transfer
+   */
+  private JsonObject importPage() {
+    JsonObject input = new JsonObject();
+    input.addProperty("action", "register");
+    input.addProperty("processJson", PROCESS_JSON);
+    String id = execute(input).get("modelId").getAsString();
+    JsonObject exported = execute(exportRequest(id));
+    ModelRegistry.resetForTests();
+    JsonObject page = new JsonObject();
+    page.addProperty("action", "import");
+    page.addProperty("offset", 0);
+    page.addProperty("chunk", PROCESS_JSON.substring(0, 12));
+    page.add("definitionSha256", exported.get("definitionSha256"));
+    page.add("totalChars", exported.get("totalChars"));
+    return page;
+  }
+
+  /**
+   * Prepares the last page of a two-part transfer.
+   *
+   * @param first initial request
+   * @param receipt acknowledgement
+   * @return last page
+   */
+  private JsonObject continuation(JsonObject first, JsonObject receipt) {
+    JsonObject page = first.deepCopy();
+    page.add("uploadId", receipt.get("uploadId"));
+    page.add("offset", receipt.get("nextOffset"));
+    page.addProperty("chunk", PROCESS_JSON.substring(12));
+    return page;
+  }
+
+  /** Partial bytes never enter the model namespace. Only the terminal page can issue a handle. */
+  @Test
+  void importsOnlyContiguousVerifiedText() {
+    JsonObject first = importPage();
+    String id = "model_" + first.get("definitionSha256").getAsString().substring(0, 16);
+    JsonObject receipt = execute(first);
+    assertEquals("success", receipt.get("status").getAsString());
+    assertTrue(!receipt.has("modelId") && !receipt.has("chunk") && !receipt.get("complete").getAsBoolean());
+    assertEquals(12, receipt.get("nextOffset").getAsInt());
+    assertThrows(IllegalArgumentException.class, () -> ModelRegistry.resolve(id));
+    JsonObject last = continuation(first, receipt);
+    for (String key : new String[] {"offset", "totalChars", "definitionSha256"}) {
+      JsonObject changed = last.deepCopy();
+      changed.addProperty(key, 13);
+      assertEquals("error", execute(changed).get("status").getAsString());
+    }
+    assertThrows(IllegalArgumentException.class, () -> ModelRegistry.resolve(id));
+    JsonObject loaded = execute(last);
+    assertEquals("import", loaded.get("action").getAsString());
+    assertEquals(id, loaded.get("modelId").getAsString());
+    assertTrue(loaded.get("complete").getAsBoolean());
+    assertEquals(PROCESS_JSON, ModelRegistry.resolve(id));
+    assertEquals("UNKNOWN_UPLOAD", execute(last).get("code").getAsString());
+    JsonObject whole = first.deepCopy();
+    whole.addProperty("chunk", PROCESS_JSON);
+    assertEquals(id, execute(whole).get("modelId").getAsString());
+  }
+
+  /** A corrupted last chunk must discard the upload and leave no visible model. */
+  @Test
+  void failedImportIsDiscarded() {
+    JsonObject first = importPage();
+    JsonObject last = continuation(first, execute(first));
+    last.addProperty("chunk", PROCESS_JSON.substring(12).replace("methane", "METHANE"));
+    assertEquals("DEFINITION_MISMATCH", execute(last).get("code").getAsString());
+    assertEquals("UNKNOWN_UPLOAD", execute(last).get("code").getAsString());
+    String id = "model_" + first.get("definitionSha256").getAsString().substring(0, 16);
+    assertThrows(IllegalArgumentException.class, () -> ModelRegistry.resolve(id));
+  }
+
+  /** Reject malformed input before it consumes a slot. Abandoned uploads have a hard per-owner limit. */
+  @Test
+  void importLimitsAndCancellation() {
+    JsonObject first = importPage();
+    for (String key : new String[] {"offset", "totalChars", "chunk", "definitionSha256"}) {
+      JsonObject bad = first.deepCopy();
+      bad.remove(key);
+      assertEquals("INVALID_IMPORT", execute(bad).get("code").getAsString());
+    }
+    JsonObject wrong = first.deepCopy();
+    wrong.addProperty("totalChars", 2097153);
+    assertEquals("INVALID_IMPORT", execute(wrong).get("code").getAsString());
+    wrong = first.deepCopy();
+    wrong.addProperty("chunk", String.valueOf((char) 0xd800));
+    assertEquals("INVALID_IMPORT", execute(wrong).get("code").getAsString());
+    wrong.addProperty("chunk", new String(new char[16385]));
+    assertEquals("INVALID_IMPORT", execute(wrong).get("code").getAsString());
+    wrong = first.deepCopy();
+    wrong.addProperty("path", "/hidden");
+    assertEquals("INVALID_IMPORT", execute(wrong).get("code").getAsString());
+    JsonObject one = execute(first);
+    assertTrue(execute(first).has("uploadId"));
+    assertEquals("UPLOAD_LIMIT", execute(first).get("code").getAsString());
+    JsonObject cancel = new JsonObject();
+    cancel.addProperty("action", "cancelImport");
+    cancel.add("uploadId", one.get("uploadId"));
+    assertEquals("success", execute(cancel).get("status").getAsString());
+    assertEquals("UNKNOWN_UPLOAD", execute(cancel).get("code").getAsString());
+    assertEquals("UNKNOWN_UPLOAD", execute(continuation(first, one)).get("code").getAsString());
+    assertTrue(execute(first).has("uploadId"));
+  }
+
+  /** A valid token alone cannot grant a different subject or tenant access. */
+  @Test
+  void importIsOwnerAndTenantScoped() {
+    McpRequestContext.Principal alice = McpRequestContext.Principal.ofClaims("alice", "one",
+        Collections.<String>emptySet(), null);
+    McpRequestContext.set(alice);
+    JsonObject first = importPage();
+    JsonObject last = continuation(first, execute(first));
+    JsonObject cancel = new JsonObject();
+    cancel.addProperty("action", "cancelImport");
+    cancel.add("uploadId", last.get("uploadId"));
+    for (String[] identity : new String[][] {{"bob", "one"}, {"alice", "two"}}) {
+      McpRequestContext
+          .set(McpRequestContext.Principal.ofClaims(identity[0], identity[1], Collections.<String>emptySet(), null));
+      assertEquals("UNKNOWN_UPLOAD", execute(last).get("code").getAsString());
+      assertEquals("UNKNOWN_UPLOAD", execute(cancel).get("code").getAsString());
+    }
+    McpRequestContext.set(alice);
+    assertEquals("success", execute(last).get("status").getAsString());
+  }
+
+  /**
+   * Racing final pages must consume the upload once.
+   *
+   * @throws Exception if either worker fails
+   */
+  @Test
+  void concurrentImportCompletion() throws Exception {
+    JsonObject first = importPage();
+    JsonObject last = continuation(first, execute(first));
+    ExecutorService pool = Executors.newFixedThreadPool(2);
+    try {
+      Callable<JsonObject> task = () -> execute(last);
+      Future<JsonObject> left = pool.submit(task);
+      Future<JsonObject> right = pool.submit(task);
+      JsonObject a = left.get();
+      JsonObject b = right.get();
+      assertNotEquals(a.has("modelId"), b.has("modelId"));
+      assertEquals("UNKNOWN_UPLOAD", (a.has("modelId") ? b : a).get("code").getAsString());
+    } finally {
+      pool.shutdownNow();
+    }
+  }
+
+  /** Advancing the monotonic clock reclaims abandoned slots without sleeping. */
+  @Test
+  void importExpiry() {
+    JsonObject first = importPage();
+    JsonObject last = continuation(first, execute(first));
+    ModelImportBuffer.expire(System.nanoTime() + java.util.concurrent.TimeUnit.MINUTES.toNanos(10));
+    assertEquals("UNKNOWN_UPLOAD", execute(last).get("code").getAsString());
+    assertTrue(execute(first).has("uploadId"));
+    assertTrue(execute(first).has("uploadId"));
+  }
+
+  /** A revised handle must never be overwritten by a transfer, even if its original digest matches. */
+  @Test
+  void importHonorsExistingRevisions() {
+    JsonObject page = importPage();
+    page.addProperty("chunk", PROCESS_JSON);
+    JsonObject created = execute(page);
+    JsonObject revise = new JsonObject();
+    revise.addProperty("action", "revise");
+    revise.add("modelId", created.get("modelId"));
+    revise.addProperty("processJson", PROCESS_JSON.replace("1000.0", "1500.0"));
+    assertEquals(2, execute(revise).get("revision").getAsInt());
+    assertEquals("MODEL_CONTENT_CONFLICT", execute(page).get("code").getAsString());
+    revise.addProperty("processJson", PROCESS_JSON);
+    assertEquals(3, execute(revise).get("revision").getAsInt());
+    JsonObject restored = execute(page);
+    assertEquals(3, restored.get("revision").getAsInt());
+    assertEquals(page.get("definitionSha256"), restored.get("definitionSha256"));
+  }
+
+  /** Neither switching subjects nor moving to another tenant can bypass the server-wide staging cap. */
+  @Test
+  void stagingLimitsAcrossOwners() {
+    JsonObject first = importPage();
+    for (int tenant = 0; tenant < 2; tenant++) {
+      for (int owner = 0; owner < 5; owner++) {
+        McpRequestContext.set(McpRequestContext.Principal.ofClaims("owner" + owner, "tenant" + tenant,
+            Collections.<String>emptySet(), null));
+        JsonObject response = execute(first);
+        if (owner < 4) {
+          assertTrue(response.has("uploadId"));
+        } else {
+          assertEquals("UPLOAD_LIMIT", response.get("code").getAsString());
+        }
+      }
+    }
+    McpRequestContext.clear();
+    assertEquals("UPLOAD_LIMIT", execute(first).get("code").getAsString());
+  }
 }
