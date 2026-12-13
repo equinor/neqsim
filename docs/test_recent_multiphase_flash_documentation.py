@@ -67,7 +67,7 @@ class RecentMultiphaseFlashDocumentationContractTest(unittest.TestCase):
             "beta = 1.0",
             "A genuine GAS/OIL split",
         ):
-            self.assertIn(token, self.flash_guide)
+            self.assertIn(token, self.flash_text)
 
         for token in (
             "Fresh-feed duplicate cleanup",
@@ -84,7 +84,7 @@ class RecentMultiphaseFlashDocumentationContractTest(unittest.TestCase):
             "system.setBeta(0, 1.0)",
             "system.init(1, 0)",
         ):
-            self.assertIn(token, self.multiflash)
+            self.assertIn(token, self.multiflash_text)
 
         for token in (
             "freshSrkReturnsSingleOil",
