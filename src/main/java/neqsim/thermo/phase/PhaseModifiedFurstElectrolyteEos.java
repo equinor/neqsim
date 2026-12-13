@@ -26,24 +26,18 @@ public class PhaseModifiedFurstElectrolyteEos extends PhaseSrkEos {
    * Enum for selecting dielectric constant mixing rules for mixed solvents.
    *
    * <p>
-   * <b>Warning:</b> Only MOLAR_AVERAGE is fully thermodynamically consistent. VOLUME_AVERAGE and LOOYENGA provide
-   * correct dielectric constant values but have incomplete composition derivatives (dε/dn), which may cause issues with
-   * fugacity coefficient calculations and phase equilibrium. Use MOLAR_AVERAGE (default) for rigorous thermodynamic
-   * calculations.
+   * Molar averaging is the default. Both volume-based rules use constant critical-volume weights.
    * </p>
    */
   public enum DielectricMixingRule {
     /** Molar average: eps_mix = sum(x_i * eps_i). Standard NeqSim approach. Fully consistent. */
     MOLAR_AVERAGE,
     /**
-     * Volume average: eps_mix = sum(phi_i * eps_i). Better for water-glycol mixtures (2.4% avg error vs 4.2% for
-     * molar). <b>Warning:</b> Composition derivatives not implemented - use for property estimation only, not phase
-     * equilibrium.
+     * Volume average: eps_mix = sum(phi_i * eps_i).
      */
     VOLUME_AVERAGE,
     /**
-     * Looyenga: eps_mix^(1/3) = sum(phi_i * eps_i^(1/3)). Theoretical basis for polar mixtures. <b>Warning:</b>
-     * Composition derivatives not implemented - use for property estimation only, not phase equilibrium.
+     * Looyenga: eps_mix^(1/3) = sum(phi_i * eps_i^(1/3)).
      */
     LOOYENGA
   }
@@ -407,9 +401,7 @@ public class PhaseModifiedFurstElectrolyteEos extends PhaseSrkEos {
    * Set the dielectric constant mixing rule for mixed solvents.
    *
    * <p>
-   * <b>Warning:</b> Only MOLAR_AVERAGE is thermodynamically consistent with complete composition derivatives.
-   * VOLUME_AVERAGE and LOOYENGA are suitable for dielectric constant estimation but may cause fugacity coefficient
-   * inconsistencies in phase equilibrium calculations.
+   * Reinitialize the phase after changing the rule to refresh the stored derivatives.
    * </p>
    *
    * @param rule The mixing rule to use (MOLAR_AVERAGE, VOLUME_AVERAGE, or LOOYENGA)
@@ -434,6 +426,9 @@ public class PhaseModifiedFurstElectrolyteEos extends PhaseSrkEos {
    * @return a double
    */
   public double calcSolventDiElectricConstantdT(double temperature) {
+    if (dielectricMixingRule != DielectricMixingRule.MOLAR_AVERAGE) {
+      return volumeTemperatureDerivative(temperature, false);
+    }
     double ans1 = 0.0;
     double ans2 = 1e-50;
     for (int i = 0; i < numberOfComponents; i++) {
@@ -452,6 +447,9 @@ public class PhaseModifiedFurstElectrolyteEos extends PhaseSrkEos {
    * @return a double
    */
   public double calcSolventDiElectricConstantdTdT(double temperature) {
+    if (dielectricMixingRule != DielectricMixingRule.MOLAR_AVERAGE) {
+      return volumeTemperatureDerivative(temperature, true);
+    }
     double ans1 = 0.0;
     double ans2 = 1e-50;
     for (int i = 0; i < numberOfComponents; i++) {
@@ -461,6 +459,41 @@ public class PhaseModifiedFurstElectrolyteEos extends PhaseSrkEos {
       }
     }
     return ans1 / ans2;
+  }
+
+  private double volumeTemperatureDerivative(double temperature, boolean second) {
+    boolean cube = dielectricMixingRule == DielectricMixingRule.LOOYENGA;
+    double volume = 1e-50;
+    double mean = 0.0;
+    double first = 0.0;
+    double curvature = 0.0;
+    for (int i = 0; i < numberOfComponents; i++) {
+      if (componentArray[i].getIonicCharge() != 0) {
+        continue;
+      }
+      double weight = componentArray[i].getNumberOfMolesInPhase() * componentArray[i].getCriticalVolume();
+      volume += weight;
+      double slope = componentArray[i].getDielectricConstantdT(temperature);
+      double accel = second ? componentArray[i].getDielectricConstantdTdT(temperature) : 0.0;
+      if (cube) {
+        double root = Math.cbrt(componentArray[i].getDielectricConstant(temperature));
+        mean += weight * root;
+        if (root == 0.0 && slope == 0.0 && accel == 0.0) {
+          continue;
+        }
+        slope /= 3.0 * root * root;
+        accel = accel / (3.0 * root * root) - 2.0 * slope * slope / root;
+      }
+      first += weight * slope;
+      curvature += weight * accel;
+    }
+    mean /= volume;
+    first /= volume;
+    curvature /= volume;
+    if (!cube) {
+      return second ? curvature : first;
+    }
+    return second ? 6.0 * mean * first * first + 3.0 * mean * mean * curvature : 3.0 * mean * mean * first;
   }
 
   /**

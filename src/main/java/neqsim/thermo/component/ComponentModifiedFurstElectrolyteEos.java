@@ -8,6 +8,7 @@ package neqsim.thermo.component;
 
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseModifiedFurstElectrolyteEos;
+import neqsim.thermo.phase.PhaseModifiedFurstElectrolyteEos.DielectricMixingRule;
 
 /**
  * ComponentModifiedFurstElectrolyteEos class.
@@ -362,6 +363,43 @@ public class ComponentModifiedFurstElectrolyteEos extends ComponentSrk {
     return 0.0;
   }
 
+  private double volumeDerivative(PhaseModifiedFurstElectrolyteEos phase, double temperature, int j, boolean thermal) {
+    double volume = 1e-50;
+    for (int k = 0; k < phase.getNumberOfComponents(); k++) {
+      ComponentInterface component = phase.getComponent(k);
+      if (component.getIonicCharge() == 0) {
+        volume += component.getNumberOfMolesInPhase() * component.getCriticalVolume();
+      }
+    }
+    // Differentiate the normalized mean before applying the outer Looyenga cube.
+    boolean cube = phase.getDielectricMixingRule() == DielectricMixingRule.LOOYENGA;
+    double mean = phase.getSolventDiElectricConstant();
+    double value = getDielectricConstant(temperature);
+    if (cube) {
+      mean = Math.cbrt(mean);
+      value = Math.cbrt(value);
+    }
+    double wi = getCriticalVolume() / volume;
+    double di = wi * (value - mean);
+    double slope = cube ? 3.0 * mean * mean : 1.0;
+    double curvature = cube ? 6.0 * mean : 0.0;
+    if (thermal) {
+      double dt = phase.getSolventDiElectricConstantdT() / slope;
+      double pure = getDielectricConstantdT(temperature);
+      if (cube && (value != 0.0 || pure != 0.0)) {
+        pure /= 3.0 * value * value;
+      }
+      return curvature * di * dt + slope * wi * (pure - dt);
+    }
+    if (j < 0) {
+      return slope * di;
+    }
+    double wj = phase.getComponent(j).getCriticalVolume() / volume;
+    double other = phase.getComponent(j).getDielectricConstant(temperature);
+    double dj = wj * ((cube ? Math.cbrt(other) : other) - mean);
+    return curvature * di * dj - slope * (wi * dj + wj * di);
+  }
+
   /**
    * calcSolventdiElectricdn.
    *
@@ -375,6 +413,10 @@ public class ComponentModifiedFurstElectrolyteEos extends ComponentSrk {
       double pressure) {
     if (getIonicCharge() != 0) {
       return 0.0;
+    }
+    PhaseModifiedFurstElectrolyteEos eos = (PhaseModifiedFurstElectrolyteEos) phase;
+    if (eos.getDielectricMixingRule() != DielectricMixingRule.MOLAR_AVERAGE) {
+      return volumeDerivative(eos, temperature, -1, false);
     }
     double ans2 = 0.0;
     for (int i = 0; i < numberOfComponents; i++) {
@@ -402,6 +444,10 @@ public class ComponentModifiedFurstElectrolyteEos extends ComponentSrk {
     if (getIonicCharge() != 0 || ((PhaseModifiedFurstElectrolyteEos) phase).getComponent(j).getIonicCharge() != 0) {
       return 0.0;
     }
+    PhaseModifiedFurstElectrolyteEos eos = (PhaseModifiedFurstElectrolyteEos) phase;
+    if (eos.getDielectricMixingRule() != DielectricMixingRule.MOLAR_AVERAGE) {
+      return volumeDerivative(eos, temperature, j, false);
+    }
     double ans2 = 0.0;
     for (int i = 0; i < numberOfComponents; i++) {
       if (phase.getComponent(i).getIonicCharge() == 0) {
@@ -427,6 +473,10 @@ public class ComponentModifiedFurstElectrolyteEos extends ComponentSrk {
       double pressure) {
     if (getIonicCharge() != 0) {
       return 0.0;
+    }
+    PhaseModifiedFurstElectrolyteEos eos = (PhaseModifiedFurstElectrolyteEos) phase;
+    if (eos.getDielectricMixingRule() != DielectricMixingRule.MOLAR_AVERAGE) {
+      return volumeDerivative(eos, temperature, -1, true);
     }
     double ans2 = 0.0;
     for (int i = 0; i < numberOfComponents; i++) {
