@@ -162,12 +162,12 @@ are independent sources.
 
 | Test set | Rows | Native error | Fitted error |
 | --- | ---: | ---: | ---: |
-| A10, 22 wt% NaCl | 6 | 68.17% | 6.55% |
+| A10, 22 wt% NaCl | 6 | 68.16% | 6.55% |
 | A13, 22 wt% KCl | 7 | 5.63% | 17.21% |
 | A18, 23.4 wt% CaCl₂ | 11 | 1139.14% | 5.52% |
 | A22, 18 wt% MgCl₂ | 9 | 564.78% | 16.84% |
 | A23, 29 wt% MgCl₂ | 8 | 3399.26% | 213.39% |
-| A24, NaCl/KCl/CaCl₂/MgCl₂ | 18 | 140.74% | 10.64% |
+| A24, NaCl/KCl/CaCl₂/MgCl₂ | 18 | 140.73% | 10.64% |
 | [Kamps et al. (2007)](https://doi.org/10.1021/je060430q), KCl | 14 | 8.43% | 11.62% |
 | [Liu et al. (2021)](https://doi.org/10.3390/en14217222), dilute NaCl | 36 | 8.63% | 10.28% |
 

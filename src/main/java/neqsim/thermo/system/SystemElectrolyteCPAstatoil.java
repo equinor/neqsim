@@ -58,8 +58,8 @@ public class SystemElectrolyteCPAstatoil extends SystemFurstElectrolyteEos {
   }
 
   /**
-   * Select the experimental nonreactive CO2 solubility fit for NaCl, KCl, CaCl2 and MgCl2 in water.
-   * See docs/thermo/ElectrolyteCPAModel.md for the transfer tests and limits.
+   * Select the experimental nonreactive CO2 solubility fit for NaCl, KCl, CaCl2 and MgCl2 in water. See
+   * docs/thermo/ElectrolyteCPAModel.md for the transfer tests and limits.
    *
    * @param temperature temperature in K
    * @param pressure total pressure in bara
