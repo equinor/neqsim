@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 NeqSim Jupyter Notebook to Markdown Converter
 
@@ -211,6 +210,16 @@ def repair_local_heading_links(content):
     return "".join(repaired)
 
 
+def stored_execution_counts(notebook):
+    """Return the number of code cells with saved execution counts and the total."""
+    counts = [
+        cell.get("execution_count")
+        for cell in notebook.get("cells", [])
+        if cell.get("cell_type") == "code"
+    ]
+    return sum(count is not None for count in counts), len(counts)
+
+
 def notebook_to_markdown(notebook_path):
     """
     Convert a notebook to Jekyll Markdown and extract stored PNG outputs.
@@ -252,6 +261,15 @@ def notebook_to_markdown(notebook_path):
         safe="",
     )
 
+    executed, total = stored_execution_counts(nb)
+    execution_note = ""
+    if 0 < executed < total:
+        execution_note = (
+            f"\n>\n> **Execution status:** Partial — {executed} of {total} code cells "
+            "retain execution counts. Rerun all cells against current `master` "
+            "before relying on the results."
+        )
+
     # Jekyll front matter
     front_matter = f"""---
 layout: default
@@ -264,7 +282,7 @@ nav_order: 1
 {generated_title}> **Note:** This is an auto-generated Markdown version of the Jupyter notebook
 > [`{notebook_name}.ipynb`](https://github.com/equinor/neqsim/blob/master/docs/examples/{encoded_notebook_filename}).
 > You can also [view it on nbviewer](https://nbviewer.org/github/equinor/neqsim/blob/master/docs/examples/{encoded_notebook_filename})
-> or [{colab_link_text}](https://colab.research.google.com/github/equinor/neqsim/blob/master/docs/examples/{encoded_notebook_filename}).
+> or [{colab_link_text}](https://colab.research.google.com/github/equinor/neqsim/blob/master/docs/examples/{encoded_notebook_filename}).{execution_note}
 
 ---
 
@@ -427,7 +445,7 @@ def convert_all_notebooks(examples_dir):
             with open(md_path, "w", encoding="utf-8") as f:
                 f.write(markdown)
             print(f"    ✓ Successfully created {md_filename}")
-        except Exception as e:
+        except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
             print(f"    ✗ Error converting {nb_path.name}: {e}")
 
     print("\nDone!")
@@ -565,16 +583,9 @@ def notebook_view_links(repository_path, markdown_path=None, guide=None):
         links.append(f"[Guide]({guide})")
     if markdown_path:
         links.append(f"[Markdown]({quote(markdown_path, safe='/')})")
-    links.extend(
-        (
-            "[nbviewer]("
-            "https://nbviewer.org/github/equinor/neqsim/blob/master/"
-            f"{encoded_repository_path})",
-            "[Colab]("
-            "https://colab.research.google.com/github/equinor/neqsim/"
-            f"blob/master/{encoded_repository_path})",
-        )
-    )
+    github_path = f"equinor/neqsim/blob/master/{encoded_repository_path}"
+    links.append(f"[nbviewer](https://nbviewer.org/github/{github_path})")
+    links.append(f"[Colab](https://colab.research.google.com/github/{github_path})")
     return r" \| ".join(links)
 
 
@@ -584,7 +595,6 @@ def notebook_stored_status(notebook):
     code_cells = [
         cell for cell in notebook.get("cells", []) if cell.get("cell_type") == "code"
     ]
-    execution_counts = [cell.get("execution_count") for cell in code_cells]
     outputs = [output for cell in code_cells for output in cell.get("outputs", [])]
 
     has_error = any(output.get("output_type") == "error" for output in outputs)
@@ -592,8 +602,8 @@ def notebook_stored_status(notebook):
     if has_error or has_stderr:
         raise ValueError("Notebook retains an exception or stderr output")
 
-    executed_count = sum(count is not None for count in execution_counts)
-    if executed_count == len(code_cells):
+    executed_count, total = stored_execution_counts(notebook)
+    if executed_count == total:
         return "Executed"
     if executed_count:
         return "Partial"

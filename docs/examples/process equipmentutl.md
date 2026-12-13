@@ -11,7 +11,7 @@ nav_order: 1
 > You can also [view it on nbviewer](https://nbviewer.org/github/equinor/neqsim/blob/master/docs/examples/process%20equipmentutl.ipynb)
 > or [open in Google Colab](https://colab.research.google.com/github/equinor/neqsim/blob/master/docs/examples/process%20equipmentutl.ipynb).
 >
-> **Execution status:** Partial — 18 of 22 code cells retain execution counts; four code cells have no stored execution. Rerun all cells against current `master` before relying on the results.
+> **Execution status:** Partial — 18 of 22 code cells retain execution counts. Rerun all cells against current `master` before relying on the results.
 
 ---
 
