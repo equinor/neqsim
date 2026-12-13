@@ -485,23 +485,55 @@ phase. It passes the process UUID unchanged, coalesces duplicate structure regis
 standalone controller that the structure already advanced with that UUID.
 
 ```java
-FlowRatioMeter reference = new FlowRatioMeter(
-    "FIT-201", numerator, denominator, FlowRatioMeter.FlowBasis.MASS);
-reference.setTransientSamplingEnabled(true);
+import java.util.UUID;
+import neqsim.process.controllerdevice.ControllerDeviceBaseClass;
+import neqsim.process.controllerdevice.structure.RatioControllerStructure;
+import neqsim.process.equipment.stream.Stream;
+import neqsim.process.measurementdevice.FlowRatioMeter;
+import neqsim.process.processmodel.ProcessSystem;
+import neqsim.thermo.system.SystemSrkEos;
 
-ControllerDeviceBaseClass ratioController = new ControllerDeviceBaseClass("RIC-201");
-ratioController.setTransmitter(reference);
-ratioController.setUnit("dimensionless");
-ratioController.setControllerParameters(1.0, 10.0, 0.0);
+public class RatioControlExample {
+  private static Stream feed(String name, double rate) {
+    SystemSrkEos gas = new SystemSrkEos(298.15, 10.0);
+    gas.addComponent("methane", 1.0);
+    gas.setMixingRule("classic");
+    Stream stream = new Stream(name, gas);
+    stream.setFlowRate(rate, "kg/hr");
+    stream.run();
+    return stream;
+  }
 
-RatioControllerStructure ratio =
-    new RatioControllerStructure("RATIO-201", ratioController, reference);
-ratio.setRatio(1.5);
+  public static void main(String[] args) {
+    Stream numerator = feed("Numerator", 800.0);
+    Stream denominator = feed("Denominator", 200.0);
+    ProcessSystem process = new ProcessSystem("Ratio control");
+    UUID physicalStepId = UUID.randomUUID();
+    FlowRatioMeter reference = new FlowRatioMeter(
+        "FIT-201", numerator, denominator, FlowRatioMeter.FlowBasis.MASS);
+    reference.setTransientSamplingEnabled(true);
 
-process.add(reference);
-process.add(ratioController);
-process.add(ratio);
-process.runTransient(1.0, physicalStepId);
+    ControllerDeviceBaseClass ratioController = new ControllerDeviceBaseClass("RIC-201");
+    ratioController.setTransmitter(reference);
+    ratioController.setUnit("dimensionless");
+    ratioController.setControllerParameters(1.0, 10.0, 0.0);
+
+    RatioControllerStructure ratio =
+        new RatioControllerStructure("RATIO-201", ratioController, reference);
+    ratio.setRatio(1.5);
+
+    process.add(reference);
+    process.add(ratioController);
+    process.add(ratio);
+    process.runTransient(1.0, physicalStepId);
+    assert Math.abs(reference.getTransientSample("dimensionless") - 4.0) < 1e-10;
+    assert Math.abs(ratioController.getControllerSetPoint() - 6.0) < 1e-10;
+    assert ratioController.getEventLog().size() == 1;
+
+    process.runTransient(1.0, physicalStepId);
+    assert ratioController.getEventLog().size() == 1;
+  }
+}
 ```
 
 When the reference implements `TransientMeasurementDevice` and holds the current UUID, the structure uses that held
