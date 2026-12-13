@@ -2363,6 +2363,13 @@ public class JsonProcessBuilder {
       if (handledProps.contains(propName)) {
         continue;
       }
+      if (equipment instanceof neqsim.process.equipment.pipeline.PipeBeggsAndBrills
+          && ("outTemperature".equals(propName) || "outletTemperature".equals(propName))) {
+        warnings.add("Property '" + propName + "' on " + equipment.getName()
+            + " was not applied. PipeBeggsAndBrills calculates outlet temperature. Set ambientTemperature and "
+            + "heatTransferCoefficient to specify heat loss.");
+        continue;
+      }
       // entrainment is handled specially for separators (multi-param setter)
       if ("entrainment".equals(propName) && equipment instanceof Separator) {
         applyEntrainment((Separator) equipment, entry.getValue());

@@ -265,6 +265,7 @@ public class WellSystem extends ProcessEquipmentBaseClass {
   private double reservoirPressure = 250.0; // bara
   private double productivityIndex = 0.0005; // Sm3/day/bar²
   private boolean linearProductivityIndex = false;
+  private boolean massProductivityIndex;
   private double vogelQmax = 10000.0;
   private double fetkovichC = 0.001;
   private double fetkovichN = 0.8;
@@ -379,24 +380,49 @@ public class WellSystem extends ProcessEquipmentBaseClass {
    * Set productivity index for PI model.
    *
    * @param pi productivity index
-   * @param unit PI unit ("Sm3/day/bar2", "bbl/day/psi2", "Sm3/day/bar")
+   * @param unit PI unit ("Sm3/day/bar2", "bbl/day/psi2", "Sm3/day/bar", "kg/hr/bar")
+   * @throws IllegalArgumentException for an unsupported unit
    */
   @SuppressFBWarnings(value = "AT_STALE_THREAD_WRITE_OF_PRIMITIVE", justification = "WellSystem configuration and run are a caller-serialized process-equipment lifecycle")
   public void setProductionIndex(double pi, String unit) {
-    switch (unit.toLowerCase()) {
+    String key = unit.trim().toLowerCase(java.util.Locale.ROOT);
+    switch (key) {
     case "bbl/day/psi2":
       this.productivityIndex = pi * 0.158987 * Math.pow(14.5038, 2);
-      this.linearProductivityIndex = false;
       break;
+    case "sm3/day/bar2":
+    case "sm3/day/bar²":
     case "sm3/day/bar":
-      // Linear PI (for liquid wells)
+    case "kg/hr/bar":
       this.productivityIndex = pi;
-      this.linearProductivityIndex = true;
       break;
     default:
-      this.productivityIndex = pi;
-      this.linearProductivityIndex = false;
+      throw new IllegalArgumentException("Unsupported productivity index unit: " + unit);
     }
+    massProductivityIndex = "kg/hr/bar".equals(key);
+    linearProductivityIndex = massProductivityIndex || "sm3/day/bar".equals(key);
+  }
+
+  /**
+   * Convert only after the reservoir fluid has been supplied, using its current composition.
+   *
+   * @return linear productivity in Sm3/day/bar
+   */
+  private double linearIndex() {
+    return massProductivityIndex ? convertRate(productivityIndex, "kg/hr", "Sm3/day") : productivityIndex;
+  }
+
+  /**
+   * Convert mass and standard gas rates on the same basis as the outlet stream.
+   *
+   * @param rate flow rate
+   * @param from source unit
+   * @param to target unit
+   * @return converted flow rate
+   */
+  private double convertRate(double rate, String from, String to) {
+    double molarMass = reservoirStream.getThermoSystem().getMolarMass();
+    return neqsim.util.unit.RateUnit.convert(rate, from, to, molarMass, 0.0, 0.0);
   }
 
   /**
@@ -728,25 +754,22 @@ public class WellSystem extends ProcessEquipmentBaseClass {
     operatingPointResidual = Double.NaN;
     operatingPointIterations = 0;
 
-    // Calculate error function: f(q) = BHP_IPR(q) - BHP_VLP(q)
-    // At operating point, f(q) = 0
+    // Bracket the signed pressure mismatch at the two feasible rate limits.
     double bhpIprLow = calculateIPR_BHP(qLow);
-    double bhpVlpLow = calculateVLP_BHP(qLow);
-    double errorLow = bhpIprLow - bhpVlpLow;
+    double errorLow = pressureResidual(qLow, bhpIprLow);
     double bhpIprHigh = calculateIPR_BHP(qHigh);
-    double bhpVlpHigh = calculateVLP_BHP(qHigh);
-    double errorHigh = bhpIprHigh - bhpVlpHigh;
+    double errorHigh = pressureResidual(qHigh, bhpIprHigh);
 
     if (!Double.isFinite(errorLow) || !Double.isFinite(errorHigh)) {
       operatingFlowRate = qLow;
       operatingBHP = bhpIprLow;
       operatingPointResidual = errorLow;
-    } else if (Math.abs(errorLow) < tolerance) {
+    } else if (Math.abs(errorLow) < pressureTolerance()) {
       operatingFlowRate = qLow;
       operatingBHP = bhpIprLow;
       operatingPointResidual = errorLow;
       operatingPointConverged = true;
-    } else if (Math.abs(errorHigh) < tolerance) {
+    } else if (Math.abs(errorHigh) < pressureTolerance()) {
       operatingFlowRate = qHigh;
       operatingBHP = bhpIprHigh;
       operatingPointResidual = errorHigh;
@@ -766,8 +789,7 @@ public class WellSystem extends ProcessEquipmentBaseClass {
       // Iterative solution using pressure residual as the only convergence criterion.
       for (int iter = 0; iter < maxIterations; iter++) {
         double bhpFromIPR = calculateIPR_BHP(flowGuess);
-        double bhpFromVLP = calculateVLP_BHP(flowGuess);
-        double error = bhpFromIPR - bhpFromVLP;
+        double error = pressureResidual(flowGuess, bhpFromIPR);
 
         // Store only values evaluated at this exact rate.
         operatingFlowRate = flowGuess;
@@ -780,7 +802,7 @@ public class WellSystem extends ProcessEquipmentBaseClass {
         }
 
         // A narrow rate bracket alone is not evidence of pressure convergence.
-        if (Math.abs(error) < tolerance) {
+        if (Math.abs(error) < pressureTolerance()) {
           operatingPointConverged = true;
           break;
         }
@@ -834,7 +856,7 @@ public class WellSystem extends ProcessEquipmentBaseClass {
       return fetkovichC * Math.pow(Math.pow(reservoirPressure, 2), fetkovichN);
     case PRODUCTION_INDEX:
     default:
-      return linearProductivityIndex ? productivityIndex * reservoirPressure
+      return linearProductivityIndex ? linearIndex() * reservoirPressure
           : productivityIndex * Math.pow(reservoirPressure, 2);
     }
   }
@@ -881,7 +903,7 @@ public class WellSystem extends ProcessEquipmentBaseClass {
       operatingBHP = commonBHP;
       operatingPointResidual = error;
       operatingPointIterations = iter + 1;
-      if (Math.abs(error) < tolerance) {
+      if (Math.abs(error) < pressureTolerance()) {
         operatingPointConverged = true;
         break;
       }
@@ -949,7 +971,7 @@ public class WellSystem extends ProcessEquipmentBaseClass {
     default:
       if (linearProductivityIndex) {
         // q = PI * (Pr - Pwf)
-        return Math.max(0.0, reservoirPressure - flowRate / productivityIndex);
+        return Math.max(0.0, reservoirPressure - flowRate / linearIndex());
       }
       // q = PI * (Pr² - Pwf²)
       double pwf2pi = Math.pow(reservoirPressure, 2) - flowRate / productivityIndex;
@@ -965,8 +987,13 @@ public class WellSystem extends ProcessEquipmentBaseClass {
    * @return bottom-hole pressure in bara
    */
   private double calculateVLP_BHP(double flowRate) {
-    if (flowRate <= 0)
+    if (flowRate <= 0.0) {
+      if (flowRate == 0.0 && (vlpSolverMode == VLPSolverMode.HAGEDORN_BROWN
+          || vlpSolverMode == VLPSolverMode.BEGGS_BRILL)) {
+        return calculateVLP_BHP_Full(1e-6);
+      }
       return targetWellheadPressure;
+    }
 
     switch (vlpSolverMode) {
     case SIMPLIFIED:
@@ -1034,17 +1061,78 @@ public class WellSystem extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Full VLP calculation using TubingPerformance with selected multiphase correlation. More accurate but slower.
+   * Evaluate full correlations once at the IPR pressure instead of nesting an inverse tubing solve.
    *
-   * @param flowRate flow rate in Sm3/day
-   * @return calculated bottom-hole pressure in bara
+   * @param rate flow in Sm3/day
+   * @param bhp inflow pressure in bara
+   * @return signed pressure mismatch in bar
+   */
+  private double pressureResidual(double rate, double bhp) {
+    switch (vlpSolverMode) {
+    case SIMPLIFIED:
+    case TWO_FLUID:
+    case DRIFT_FLUX:
+      return bhp - calculateVLP_BHP(rate);
+    default:
+      if (targetWellheadPressure <= 1.0) {
+        return Double.NaN;
+      }
+      if (bhp <= 0.0) {
+        return -targetWellheadPressure;
+      }
+      // Use the flowing limit at shut-in so that the hydrostatic column is retained.
+      return tubingPressure(Math.max(rate, 1e-6), bhp) - targetWellheadPressure;
+    }
+  }
+
+  /**
+   * Invert the forward tubing calculation for standalone curves and multilayer wells.
+   *
+   * @param flowRate rate in Sm3/day
+   * @return required bottom-hole pressure in bara or NaN if no root was resolved
    */
   private double calculateVLP_BHP_Full(double flowRate) {
+    if (targetWellheadPressure <= 1.0) {
+      return Double.NaN;
+    }
+    double low = 1.0;
+    double high = Math.max(reservoirPressure, targetWellheadPressure + 50.0);
+    for (int i = 0; i < 8 && tubingPressure(flowRate, high) < targetWellheadPressure; i++) {
+      high *= 1.5;
+    }
+    for (int i = 0; i < 40; i++) {
+      double bhp = (low + high) / 2.0;
+      double error = tubingPressure(flowRate, bhp) - targetWellheadPressure;
+      if (!Double.isFinite(error)) {
+        return Double.NaN;
+      }
+      if (Math.abs(error) < pressureTolerance()) {
+        return bhp;
+      }
+      if (error < 0.0) {
+        low = bhp;
+      } else {
+        high = bhp;
+      }
+    }
+    return Double.NaN;
+  }
+
+  /**
+   * Integrate from the specified bottom-hole state to the wellhead.
+   *
+   * @param flowRate rate in Sm3/day
+   * @param bhp bottom-hole pressure in bara
+   * @return wellhead pressure in bara
+   */
+  private double tubingPressure(double flowRate, double bhp) {
     // Create temporary tubing model
     SystemInterface tempFluid = reservoirStream.getThermoSystem().clone();
     tempFluid.setTotalFlowRate(flowRate / 86400.0, "Sm3/sec");
 
     Stream tempStream = new Stream("temp", tempFluid);
+    tempFluid.setPressure(bhp, "bara");
+    tempFluid.setTemperature(bhTemperature, "K");
     tempStream.run();
 
     TubingPerformance tempTubing = new TubingPerformance("temp VLP", tempStream);
@@ -1057,31 +1145,24 @@ public class WellSystem extends ProcessEquipmentBaseClass {
     tempTubing.setBottomHoleTemperature(bhTemperature, "K");
     tempTubing.setWellheadTemperature(whTemperature, "K");
 
-    // Iterate to find BHP that gives target WHP (reduced iterations for speed)
-    double bhpGuess = targetWellheadPressure + 50.0;
+    tempTubing.run(UUID.randomUUID());
+    return tempTubing.getWellheadPressure("bara");
+  }
 
-    for (int i = 0; i < 15; i++) {
-      tempFluid.setPressure(bhpGuess, "bara");
-      tempFluid.setTemperature(bhTemperature, "K");
-      tempStream.setThermoSystem(tempFluid);
-      tempStream.run();
-      tempTubing.setInletStream(tempStream);
-      tempTubing.run(UUID.randomUUID());
-
-      double calculatedWHP = tempTubing.getWellheadPressure("bara");
-      double error = calculatedWHP - targetWellheadPressure;
-
-      if (Math.abs(error) < 0.5)
-        break;
-
-      bhpGuess += error * 0.8; // Damped update for stability
-      if (bhpGuess < targetWellheadPressure)
-        bhpGuess = targetWellheadPressure + 10;
-      if (bhpGuess > 1000)
-        bhpGuess = 500;
+  /**
+   * Keep clipped tubing pressures outside the acceptance interval. TubingPerformance floors pressure at 1 bara.
+   *
+   * @return allowable residual in bar, zero if the target is outside the full solver range
+   */
+  private double pressureTolerance() {
+    switch (vlpSolverMode) {
+    case SIMPLIFIED:
+    case DRIFT_FLUX:
+    case TWO_FLUID:
+      return tolerance;
+    default:
+      return Math.max(0.0, Math.min(tolerance, targetWellheadPressure - 1.0));
     }
-
-    return bhpGuess;
   }
 
   /**
@@ -1282,7 +1363,7 @@ public class WellSystem extends ProcessEquipmentBaseClass {
       return fetkovichC * Math.pow(Math.pow(reservoirPressure, 2) * 0.5, fetkovichN);
     case PRODUCTION_INDEX:
     default:
-      return (linearProductivityIndex ? productivityIndex * reservoirPressure
+      return (linearProductivityIndex ? linearIndex() * reservoirPressure
           : productivityIndex * Math.pow(reservoirPressure, 2)) * 0.3;
     }
   }
@@ -1328,7 +1409,7 @@ public class WellSystem extends ProcessEquipmentBaseClass {
       return (-backpressureA + Math.sqrt(disc)) / (2 * backpressureB);
     case PRODUCTION_INDEX:
     default:
-      return linearProductivityIndex ? productivityIndex * (reservoirPressure - bhp)
+      return linearProductivityIndex ? linearIndex() * (reservoirPressure - bhp)
           : productivityIndex * (Math.pow(reservoirPressure, 2) - Math.pow(bhp, 2));
     }
   }
@@ -1354,8 +1435,9 @@ public class WellSystem extends ProcessEquipmentBaseClass {
   /**
    * Get the calculated operating flow rate.
    *
-   * @param unit flow rate unit
+   * @param unit flow rate unit (Sm3/day, MSm3/day, kg/hr, bbl/day or Mscf/day)
    * @return operating flow rate
+   * @throws IllegalArgumentException for an unsupported unit
    */
   public double getOperatingFlowRate(String unit) {
     double sm3day = operatingFlowRate;
@@ -1366,8 +1448,12 @@ public class WellSystem extends ProcessEquipmentBaseClass {
       return sm3day / 1.0e6;
     case "mscf/day":
       return sm3day / 28.3168;
-    default:
+    case "kg/hr":
+      return convertRate(sm3day, "Sm3/day", "kg/hr");
+    case "sm3/day":
       return sm3day;
+    default:
+      throw new IllegalArgumentException("Unsupported operating flow unit: " + unit);
     }
   }
 
@@ -1384,7 +1470,8 @@ public class WellSystem extends ProcessEquipmentBaseClass {
    * Get the signed pressure residual from the latest operating-point solve.
    *
    * <p>
-   * The residual is {@code BHP_IPR - BHP_VLP} at the stored operating flow rate.
+   * Full single-well tubing modes report calculated minus target wellhead pressure. Other modes report
+   * {@code BHP_IPR - BHP_VLP} at the stored operating flow rate.
    * </p>
    *
    * @param unit pressure-difference unit ("bar" or "psi")
@@ -1536,6 +1623,6 @@ public class WellSystem extends ProcessEquipmentBaseClass {
       return linearProductivityIndex ? operatingFlowRate / (reservoirPressure - operatingBHP)
           : operatingFlowRate / (Math.pow(reservoirPressure, 2) - Math.pow(operatingBHP, 2));
     }
-    return productivityIndex;
+    return linearProductivityIndex ? linearIndex() : productivityIndex;
   }
 }
