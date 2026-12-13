@@ -159,7 +159,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
   private int maxIterations = 20;
   private Double lastTerminalManifoldPressure;
   private boolean boundedInflow;
-  private boolean evaluated;
+  private volatile boolean evaluated;
   private String limitingElement;
   private String hydraulicFailure;
   private int endpointEvaluations;
@@ -360,7 +360,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
    *
    * @param enable true to force wells to solve for flow from pressure
    */
-  public void setForceFlowFromPressureSolve(boolean enable) {
+  public synchronized void setForceFlowFromPressureSolve(boolean enable) {
     if (boundedInflow && !enable) {
       for (Branch branch : getBranches()) {
         branch.well.solveFlowFromOutletPressure(false);
@@ -378,7 +378,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
    * @param pressure target endpoint pressure
    * @param unit pressure unit
    */
-  public void setTargetEndpointPressure(double pressure, String unit) {
+  public synchronized void setTargetEndpointPressure(double pressure, String unit) {
     double target = new PressureUnit(pressure, unit).getValue("bara");
     if (!Double.isFinite(target) || target <= 0) {
       throw new IllegalArgumentException("Endpoint pressure must be positive in bara");
@@ -497,7 +497,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
 
   /** {@inheritDoc} */
   @Override
-  public void run(UUID id) {
+  public synchronized void run(UUID id) {
     evaluated = false;
     hydraulicFailure = null;
     limitingElement = null;
@@ -534,7 +534,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
   }
 
   @Override
-  public void runTransient(double dt, UUID id) {
+  public synchronized void runTransient(double dt, UUID id) {
     if (getBranches().isEmpty()) {
       return;
     }
@@ -743,7 +743,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
    * @param id calculation identifier
    * @return pressure achieved at the endpoint (arrival if no facility pipeline, otherwise facility pipeline outlet)
    */
-  private double runWithEndpointPressure(double manifoldPressure, UUID id) {
+  private synchronized double runWithEndpointPressure(double manifoldPressure, UUID id) {
     endpointEvaluations++;
     lastTerminalManifoldPressure = manifoldPressure;
     runManifolds(id, true, manifoldPressure);
