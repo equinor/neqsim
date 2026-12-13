@@ -1718,6 +1718,7 @@ public final class UnsplitTransientSolver implements Serializable {
       double frozenActualChange;
       double singleColumnPredictedChange;
       String derivativeScaleProbe;
+      String updateGroupProbe;
       try (Linearization ignored = new Linearization(model, current)) {
         ResidualEvaluation frozenBase = evaluateResidual(previousState, previousPressure, state, pressure, cellAreas,
             timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
@@ -1733,13 +1734,16 @@ public final class UnsplitTransientSolver implements Serializable {
         derivativeScaleProbe = probeDerivativeScales(previousState, previousPressure, state, pressure, cellAreas,
             timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight, frozenBase, row, column,
             currentValue, appliedChange, finiteDifferenceIncrement);
+        updateGroupProbe = probeUpdateGroups(previousState, previousPressure, state, pressure, cellAreas, timeStep,
+            startTime, outletPressure, outletPressureFixed, model, timeWeight, frozenBase, row, jacobian, variableScale,
+            normalizedUpdate, rejectedStepLength);
       }
       double predictedChange = rejectedStepLength * jacobian[row][column] * normalizedUpdate[column];
       double releaseShift = unfrozenBase.residual[row] - current.residual[row];
       double unfrozenActualChange = unfrozenProbe.residual[row] - unfrozenBase.residual[row];
       return describeDominantColumnProbe(row, column, predictedChange, singleColumnPredictedChange, releaseShift,
           unfrozenActualChange, frozenActualChange, appliedChange, finiteDifferenceIncrement, Math.ulp(currentValue))
-          + derivativeScaleProbe;
+          + derivativeScaleProbe + updateGroupProbe;
     } catch (RuntimeException failure) {
       logger.debug("Dominant-column residual probe was unavailable", failure);
       return ", dominantColumnProbe=unavailable";
@@ -1837,6 +1841,121 @@ public final class UnsplitTransientSolver implements Serializable {
       message.append("factor=").append(scaleFactors[index]).append(", increment=").append(increments[index])
           .append(", forwardChange=").append(forwardChanges[index]).append(", backwardChange=")
           .append(backwardChanges[index]).append(", centeredPredictedChange=").append(centeredPredictedChanges[index]);
+    }
+    return message.append(']').toString();
+  }
+
+  /**
+   * Probe the complete rejected update by block-variable group under the retained linearization.
+   *
+   * <p>
+   * Each gas/oil/water mass, phase-momentum and pressure group is evaluated alone and with that group removed from the
+   * complete update. Comparing its isolated effect with its marginal effect in the complete update exposes cross-group
+   * nonlinear interaction without changing the nonlinear solve or its reported evaluation count.
+   * </p>
+   */
+  private String probeUpdateGroups(double[][] previousState, double[] previousPressure, double[][] state,
+      double[] pressure, double[] cellAreas, double timeStep, double startTime, double outletPressure,
+      boolean outletPressureFixed, Model model, double timeWeight, ResidualEvaluation frozenBase, int row,
+      double[][] jacobian, double[] variableScale, double[] normalizedUpdate, double rejectedStepLength) {
+    double[] predictedChanges = new double[BLOCK_SIZE];
+    double[] isolatedActualChanges = new double[BLOCK_SIZE];
+    double[] marginalActualChanges = new double[BLOCK_SIZE];
+    double[] interactionChanges = new double[BLOCK_SIZE];
+    try {
+      double[][] fullState = copyMatrixArray(state);
+      double[] fullPressure = pressure.clone();
+      applyUpdate(fullState, fullPressure, variableScale, normalizedUpdate, rejectedStepLength);
+      ResidualEvaluation full = evaluateResidual(previousState, previousPressure, fullState, fullPressure, cellAreas,
+          timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+      double fullActualChange = full.residual[row] - frozenBase.residual[row];
+      double fullPredictedChange = 0.0;
+      double isolatedSum = 0.0;
+      for (int variable = 0; variable < BLOCK_SIZE; variable++) {
+        double[][] isolatedState = copyMatrixArray(state);
+        double[] isolatedPressure = pressure.clone();
+        applySelectedUpdate(isolatedState, isolatedPressure, variableScale, normalizedUpdate, rejectedStepLength,
+            variable, true);
+        ResidualEvaluation isolated = evaluateResidual(previousState, previousPressure, isolatedState,
+            isolatedPressure, cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+
+        double[][] withoutState = copyMatrixArray(state);
+        double[] withoutPressure = pressure.clone();
+        applySelectedUpdate(withoutState, withoutPressure, variableScale, normalizedUpdate, rejectedStepLength,
+            variable, false);
+        ResidualEvaluation without = evaluateResidual(previousState, previousPressure, withoutState, withoutPressure,
+            cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+
+        for (int column = variable; column < normalizedUpdate.length; column += BLOCK_SIZE) {
+          predictedChanges[variable] +=
+              rejectedStepLength * jacobian[row][column] * normalizedUpdate[column];
+        }
+        fullPredictedChange += predictedChanges[variable];
+        isolatedActualChanges[variable] = isolated.residual[row] - frozenBase.residual[row];
+        isolatedSum += isolatedActualChanges[variable];
+        double withoutActualChange = without.residual[row] - frozenBase.residual[row];
+        marginalActualChanges[variable] = fullActualChange - withoutActualChange;
+        interactionChanges[variable] = marginalActualChanges[variable] - isolatedActualChanges[variable];
+      }
+      return describeUpdateGroupProbe(row, fullPredictedChange, fullActualChange, fullActualChange - isolatedSum,
+          predictedChanges, isolatedActualChanges, marginalActualChanges, interactionChanges);
+    } catch (RuntimeException failure) {
+      logger.debug("Rejected-update group probe was unavailable", failure);
+      return ", updateGroupProbe=unavailable";
+    }
+  }
+
+  /**
+   * Apply either one block-variable group or every group except it to a detached state.
+   */
+  private static void applySelectedUpdate(double[][] state, double[] pressure, double[] variableScale,
+      double[] normalizedUpdate, double stepLength, int selectedVariable, boolean selectedOnly) {
+    for (int cell = 0; cell < state.length; cell++) {
+      int offset = cell * BLOCK_SIZE;
+      for (int variable = 0; variable < BLOCK_SIZE; variable++) {
+        if ((variable == selectedVariable) != selectedOnly) {
+          continue;
+        }
+        double change = stepLength * variableScale[offset + variable] * normalizedUpdate[offset + variable];
+        if (variable < CONSERVATIVE_VARIABLE_COUNT) {
+          state[cell][variable] += change;
+        } else {
+          pressure[cell] += change;
+        }
+      }
+    }
+  }
+
+  /**
+   * Format rejected-update group interaction evidence.
+   *
+   * @param row residual row being probed
+   * @param fullPredictedChange complete linearized residual change
+   * @param fullActualChange complete frozen residual change
+   * @param totalCrossInteraction complete change minus the sum of isolated group changes
+   * @param predictedChanges linearized changes by block-variable group
+   * @param isolatedActualChanges frozen changes when each group is applied alone
+   * @param marginalActualChanges frozen marginal changes when each group is removed from the complete update
+   * @param interactionChanges marginal minus isolated changes for each group
+   * @return compact group-interaction description
+   */
+  static String describeUpdateGroupProbe(int row, double fullPredictedChange, double fullActualChange,
+      double totalCrossInteraction, double[] predictedChanges, double[] isolatedActualChanges,
+      double[] marginalActualChanges, double[] interactionChanges) {
+    int count = Math.min(BLOCK_SIZE, predictedChanges.length);
+    count = Math.min(count, isolatedActualChanges.length);
+    count = Math.min(count, marginalActualChanges.length);
+    count = Math.min(count, interactionChanges.length);
+    StringBuilder message = new StringBuilder(", updateGroupProbe=[row=");
+    appendRowIdentity(message, row);
+    message.append(", fullPredictedChange=").append(fullPredictedChange).append(", fullActualChange=")
+        .append(fullActualChange).append(", totalCrossInteraction=").append(totalCrossInteraction);
+    for (int variable = 0; variable < count; variable++) {
+      message.append("; group=").append(variableName(variable)).append(", predictedChange=")
+          .append(predictedChanges[variable]).append(", isolatedActualChange=")
+          .append(isolatedActualChanges[variable]).append(", marginalActualChange=")
+          .append(marginalActualChanges[variable]).append(", interactionChange=")
+          .append(interactionChanges[variable]);
     }
     return message.append(']').toString();
   }

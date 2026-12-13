@@ -815,6 +815,19 @@ class UnsplitTransientSolverTest {
     assertTrue(scaleProbe.contains("centeredPredictedChange=-2.1E-8"));
     assertTrue(scaleProbe.contains("factor=0.1, increment=1.0E-5"));
 
+    String groupProbe = UnsplitTransientSolver.describeUpdateGroupProbe(10, -1.0e-3, 2.0e-3, 1.5e-3,
+        new double[] {1.0e-4, 2.0e-4, 0.0, 3.0e-4, -1.5e-3, 0.0, -1.0e-4},
+        new double[] {2.0e-4, 3.0e-4, 0.0, 4.0e-4, -9.0e-4, 0.0, 5.0e-4},
+        new double[] {2.5e-4, 2.0e-4, 0.0, 6.0e-4, 8.0e-4, 0.0, 1.5e-4},
+        new double[] {5.0e-5, -1.0e-4, 0.0, 2.0e-4, 1.7e-3, 0.0, -3.5e-4});
+    assertTrue(groupProbe.contains("row=cell=1, variable=gasMomentum"));
+    assertTrue(groupProbe.contains("fullPredictedChange=-0.001, fullActualChange=0.002"));
+    assertTrue(groupProbe.contains("totalCrossInteraction=0.0015"));
+    assertTrue(groupProbe.contains(
+        "group=oilMomentum, predictedChange=-0.0015, isolatedActualChange=-9.0E-4, marginalActualChange=8.0E-4"));
+    assertTrue(groupProbe.contains("interactionChange=0.0017"));
+    assertTrue(groupProbe.contains("group=pressure, predictedChange=-1.0E-4"));
+
     double[] timeAcceptedPressure = {100.0, 200.0};
     double[] currentNewtonPressure = {110.0, 180.0};
     double[] rejectedTrialPressure = {112.0, 177.0};
