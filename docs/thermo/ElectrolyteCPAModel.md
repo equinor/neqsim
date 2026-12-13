@@ -29,6 +29,35 @@ system.createDatabase(true);
 system.setMixingRule(10);  // Required: CPA mixing rule with temperature/composition dependency
 ```
 
+### Opt-in sodium chloride joint fit
+
+For a single liquid at $298.15\,\mathrm{K}$ and $1\,\mathrm{bar}$ only, supply
+between $0.001$ and $6\,\mathrm{mol/kg}$ of salt per kilogram of water.
+This experimental calculation does not change system defaults or add a free-energy term.
+
+```java
+import neqsim.thermo.system.StatoilNaClJointFit;
+
+StatoilNaClJointFit result = StatoilNaClJointFit.calculate(1.0);
+double waterActivity = result.getWaterActivity();
+double gamma = result.getMeanIonicActivityCoefficient();
+double phi = result.getOsmoticCoefficient();
+double density = result.getEosDensity();
+```
+
+Density is untranslated EOS density in $\mathrm{kg/m^3}$. The molal mean ionic
+coefficient uses the fitted infinite-dilution reference, not the default one.
+Both ion diameters reached the lower fit bound of $0.88$ times their defaults;
+covolumes scale by $0.88^3$. Interaction shifts in native units are
+$+8.47891394\times10^{-5}$ for the ion pair and $-1.02257240\times10^{-5}$
+for each ion with water. Treat this as a calibration, not measured ion sizes.
+
+The fit used [Hamer and Wu, Table 16](https://doi.org/10.1063/1.3253108)
+and six [density estimates](https://advancedthermo.com/electrolytes/density_NaCl.html).
+The objective sums squared residuals in $\phi$, $\ln\gamma_\pm$ and density
+scaled by $0.002\,\mathrm{m^3/kg}$. The density targets are not independent
+validation. Do not use this calibration for mixed brines, reactions or flashes.
+
 ### Reaction species and mixing-rule initialization order
 
 `chemicalReactionInit()` can add species such as `H3O+`, `OH-`, `HCO3-`, and
