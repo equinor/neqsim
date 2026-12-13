@@ -753,7 +753,11 @@ Boundary values are linearly interpolated at integration boundaries, held over t
 interval, and held at the final value after the last knot. A trip is evaluated on the
 sample grid. The example's 63 bara demand first registers at 2 s and its inlet
 valve finishes closing at 4 s. Shorten the time step when studying response time.
-`data.time_seconds` includes the initial state and the requested final time.
+`data.time_seconds` starts at zero and ends at the requested duration. The supplied
+decimal values determine the integration intervals: 2.1 s at 0.3 s takes seven
+steps, while 2.15 s at 0.3 s keeps a final 0.05 s step. `data.totalSteps` counts
+integration intervals, not samples. The runner rejects a grid with more than
+10,000 intervals or with timestamps that are not distinct at double precision.
 
 ### Declaring control loops
 
