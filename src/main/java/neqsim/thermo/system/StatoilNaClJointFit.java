@@ -4,8 +4,8 @@ import neqsim.thermo.phase.PhaseElectrolyteCPAstatoil;
 import neqsim.thermo.phase.PhaseType;
 
 /**
- * Experimental sodium chloride activity and EOS density fit at 298.15 K and 1 bar.
- * Each calculation uses fresh single-phase systems; no fitted phase escapes to a flash.
+ * Experimental sodium chloride activity and EOS density fit at 298.15 K and 1 bar. Each calculation uses fresh
+ * single-phase systems; no fitted phase escapes to a flash.
  */
 public final class StatoilNaClJointFit {
   private static final double WATER_KG_PER_MOL = 0.018015;
@@ -58,8 +58,8 @@ public final class StatoilNaClJointFit {
   }
 
   private static PhaseElectrolyteCPAstatoil liquid(double molality, StatoilElectrolyteProfile profile) {
-    PhaseElectrolyteCPAstatoil phase = profile.liquid(StatoilElectrolyteProfile.Salt.SODIUM_CHLORIDE,
-        molality, 0, 0, 1.0);
+    PhaseElectrolyteCPAstatoil phase = profile.liquid(StatoilElectrolyteProfile.Salt.SODIUM_CHLORIDE, molality, 0, 0,
+        1.0);
     if (phase.getType() != PhaseType.AQUEOUS || !(phase.getMolarVolume() > 1.0 && phase.getMolarVolume() < 4.0)) {
       throw new IllegalStateException("Expected an aqueous liquid root at " + molality + " mol/kg");
     }
@@ -67,8 +67,8 @@ public final class StatoilNaClJointFit {
   }
 
   private static double logIonFactor(PhaseElectrolyteCPAstatoil phase) {
-    return Math.log(phase.getComponent(0).getx()) + 0.5 * (phase.getComponent(1).getLogFugacityCoefficient()
-        + phase.getComponent(2).getLogFugacityCoefficient());
+    return Math.log(phase.getComponent(0).getx())
+        + 0.5 * (phase.getComponent(1).getLogFugacityCoefficient() + phase.getComponent(2).getLogFugacityCoefficient());
   }
 
   /** @return water activity relative to pure liquid water */

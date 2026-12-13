@@ -46,8 +46,9 @@ class StatoilDielectricDerivativeTest {
     for (int i = 0; i < 4; i++) {
       ComponentModifiedFurstElectrolyteEos c = component(p, i);
       euler += c.getNumberOfMolesInPhase() * c.getSolventDiElectricConstantdn();
-      assertEquals((component(hot, i).getSolventDiElectricConstantdn()
-          - component(cold, i).getSolventDiElectricConstantdn()) / (2 * dt),
+      assertEquals(
+          (component(hot, i).getSolventDiElectricConstantdn() - component(cold, i).getSolventDiElectricConstantdn())
+              / (2 * dt),
           c.calcSolventdiElectricdndT(p, 4, T, 1.0), 1e-9);
       if (i >= 2) {
         assertEquals(0.0, c.getSolventDiElectricConstantdn(), 0.0);
@@ -58,8 +59,9 @@ class StatoilDielectricDerivativeTest {
       assertEquals((plus.getSolventDiElectricConstant() - minus.getSolventDiElectricConstant()) / (2 * dn),
           c.getSolventDiElectricConstantdn(), 2e-8);
       for (int j = 0; j < 4; j++) {
-        assertEquals((component(plus, j).getSolventDiElectricConstantdn()
-            - component(minus, j).getSolventDiElectricConstantdn()) / (2 * dn),
+        assertEquals(
+            (component(plus, j).getSolventDiElectricConstantdn() - component(minus, j).getSolventDiElectricConstantdn())
+                / (2 * dn),
             c.calcSolventdiElectricdndn(j, p, 4, T, 1.0), 1e-8);
       }
     }

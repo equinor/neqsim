@@ -19,8 +19,10 @@ class StatoilNaClJointFitTest {
         1e-8);
     PhaseInterface mixture = fit.liquid(Salt.MAGNESIUM_CHLORIDE, 3.2, 0.6, 0, 1.01);
     PhaseInterface water = fit.liquid(Salt.MAGNESIUM_CHLORIDE, 0, 0, 0, 1.01);
-    assertEquals(0.643182801, mixture.getComponent(0).getx() * Math.exp(mixture.getComponent(0)
-        .getLogFugacityCoefficient() - water.getComponent(0).getLogFugacityCoefficient()), 1e-7);
+    assertEquals(0.643182801,
+        mixture.getComponent(0).getx() * Math.exp(
+            mixture.getComponent(0).getLogFugacityCoefficient() - water.getComponent(0).getLogFugacityCoefficient()),
+        1e-7);
     assertThrows(IllegalArgumentException.class, () -> fit.liquid(Salt.SODIUM_CHLORIDE, 1, 0, 0.1, 1));
     assertThrows(IllegalArgumentException.class,
         () -> StatoilElectrolyteProfile.NACL_JOINT.liquid(Salt.POTASSIUM_CHLORIDE, 1, 0, 0, 1));

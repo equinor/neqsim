@@ -1,5 +1,6 @@
 package neqsim.thermo.system;
 
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.HashMap;
@@ -90,13 +91,16 @@ public enum StatoilElectrolyteProfile {
           }
         }
       }
-      try (ResultSet rows = db.getResultSet("SELECT COMP1,COMP2,WIJ_SHIFT FROM INTER_ECPA WHERE PROFILE='"
-          + name() + "'")) {
-        while (rows.next()) {
-          String pair = key(rows.getString(1), rows.getString(2));
-          double shift = rows.getDouble(3);
-          if (rows.wasNull() || !Double.isFinite(shift) || shifts.put(pair, shift) != null) {
-            throw new IllegalStateException("Invalid or duplicate interaction for " + pair);
+      try (PreparedStatement query = db.getConnection()
+          .prepareStatement("SELECT COMP1,COMP2,WIJ_SHIFT FROM INTER_ECPA WHERE PROFILE=?")) {
+        query.setString(1, name());
+        try (ResultSet rows = query.executeQuery()) {
+          while (rows.next()) {
+            String pair = key(rows.getString(1), rows.getString(2));
+            double shift = rows.getDouble(3);
+            if (rows.wasNull() || !Double.isFinite(shift) || shifts.put(pair, shift) != null) {
+              throw new IllegalStateException("Invalid or duplicate interaction for " + pair);
+            }
           }
         }
       }

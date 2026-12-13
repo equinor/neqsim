@@ -13,8 +13,8 @@ import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
 import neqsim.util.database.NeqSimDataBase;
 
 /**
- * Single-liquid calcite equilibrium at 298.15 K and 1 bar with a finite solid inventory and no gas exchange.
- * All inventories are moles per initial kilogram of water, not per litre of final solution.
+ * Single-liquid calcite equilibrium at 298.15 K and 1 bar with a finite solid inventory and no gas exchange. All
+ * inventories are moles per initial kilogram of water, not per litre of final solution.
  */
 public final class ClosedCalciteBrine {
   /** Optional neutral salt additions on the same water basis as the feed. */
@@ -36,8 +36,8 @@ public final class ClosedCalciteBrine {
   private final State endpoint;
 
   /**
-   * Speciate an electroneutral feed and equilibrate it with calcite. Sodium and chloride counterions
-   * are included automatically. Positive solid transfer denotes precipitation.
+   * Speciate an electroneutral feed and equilibrate it with calcite. Sodium and chloride counterions are included
+   * automatically. Positive solid transfer denotes precipitation.
    *
    * @param salt background sodium chloride
    * @param calcium calcium chloride
@@ -47,13 +47,14 @@ public final class ClosedCalciteBrine {
    * @throws IllegalArgumentException for invalid inventories
    * @throws IllegalStateException if aqueous or mineral equilibrium cannot be established
    */
-  public ClosedCalciteBrine(double salt, double calcium, double bicarbonate, double carbonDioxide, double initialSolid) {
+  public ClosedCalciteBrine(double salt, double calcium, double bicarbonate, double carbonDioxide,
+      double initialSolid) {
     this(salt, calcium, bicarbonate, carbonDioxide, initialSolid, 0.0, Collections.emptyMap());
   }
 
   /**
-   * Screen a mixed brine with MEG retained. Only calcite can exchange mass with the liquid.
-   * Mixed solvent results use water-referenced activities and are not calibrated solubilities.
+   * Screen a mixed brine with MEG retained. Only calcite can exchange mass with the liquid. Mixed solvent results use
+   * water-referenced activities and are not calibrated solubilities.
    *
    * @param salt sodium chloride in mol per initial kg water
    * @param calcium calcium chloride on the same basis
@@ -202,7 +203,7 @@ public final class ClosedCalciteBrine {
     }
     for (int step = 0; step < 60; step++) {
       double extent = 0.5 * (lower + upper);
-      if (extent == lower || extent == upper) {
+      if (!(extent > lower && extent < upper)) {
         break;
       }
       State trial = trial(name, extent);
@@ -265,9 +266,8 @@ public final class ClosedCalciteBrine {
     if (phase.getType() != PhaseType.AQUEOUS || !(reactions.getMaximumAbsoluteReactionLogResidual() < 1e-5)
         || !(Math.abs(reactions.getNormalizedReactivePhaseChargeResidual()) < 1e-8)
         || !(Math.abs(carbon + extent - bicarbonate - carbonDioxide) < 1e-9)
-        || !(Math.abs(ca + extent + calciumSulfate() - calcium) < 1e-9)
-        || !conserved(phase, "Ba++", ba) || !conserved(phase, "Sr++", sr)
-        || !conserved(phase, "SO4--", sulfateRemaining())) {
+        || !(Math.abs(ca + extent + calciumSulfate() - calcium) < 1e-9) || !conserved(phase, "Ba++", ba)
+        || !conserved(phase, "Sr++", sr) || !conserved(phase, "SO4--", sulfateRemaining())) {
       throw new IllegalStateException("Unbalanced aqueous state at calcite extent " + extent);
     }
     if (megFraction > 0.0) {

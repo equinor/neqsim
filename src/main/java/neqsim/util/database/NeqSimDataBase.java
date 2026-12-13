@@ -451,8 +451,9 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
         }
         update.executeBatch();
       }
-      try (ResultSet scales = database.getResultSet("SELECT NAME,ECPA_DIAMETER_SCALE FROM " + source
-          + " WHERE ECPA_DIAMETER_SCALE IS NOT NULL AND ECPA_DIAMETER_SCALE<>''");
+      try (
+          ResultSet scales = database.getResultSet("SELECT NAME,ECPA_DIAMETER_SCALE FROM " + source
+              + " WHERE ECPA_DIAMETER_SCALE IS NOT NULL AND ECPA_DIAMETER_SCALE<>''");
           java.sql.PreparedStatement update = database.getConnection()
               .prepareStatement("UPDATE COMP SET ECPA_DIAMETER_SCALE=? WHERE NAME=?")) {
         while (scales.next()) {
