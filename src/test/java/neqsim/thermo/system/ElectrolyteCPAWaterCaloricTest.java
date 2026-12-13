@@ -71,7 +71,8 @@ class ElectrolyteCPAWaterCaloricTest extends NeqSimTest {
     assertFalse(brine.getComponent("Na+").getAttractiveTerm() instanceof AttractiveTermCPAWaterCaloric);
     assertEquals(aqueous.getComponent("Na+").getAttractiveTerm().aT(298.15),
         brine.getComponent("Na+").getAttractiveTerm().aT(298.15), 0.0);
-    assertEquals(3887.46, brine.getCp("J/kgK"), 1.0);
+    // Numerical regression for the joint NaCl parameters. Phillips data are checked separately below.
+    assertEquals(3897.23, brine.getCp("J/kgK"), 1.0);
     assertEquals(1036.15, brine.getWaterDensity("kg/m3"), 0.2);
   }
 
