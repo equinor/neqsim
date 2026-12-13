@@ -585,7 +585,7 @@ def test_examples_and_schemas():
         if isinstance(examples, dict)
     )
     check(
-        "example catalog has 114 entries", example_count == 114, f"got {example_count}"
+        "example catalog has 117 entries", example_count == 117, f"got {example_count}"
     )
 
     tool_examples = example_catalog.get("tool", {})
@@ -606,7 +606,7 @@ def test_examples_and_schemas():
             if "_protocolError" in example or not isinstance(example, dict):
                 example_resource_errors.append(f"{category}/{name}")
     check(
-        "all 114 catalog examples resolve as JSON objects",
+        "all 117 catalog examples resolve as JSON objects",
         not example_resource_errors,
         f"invalid: {example_resource_errors}",
     )
@@ -1944,8 +1944,8 @@ def test_capabilities():
     guides = evidence.get("guides", {})
     limitations = evidence.get("knownLimitations", {})
     check(
-        "evidence inventory freezes 78 Java test classes",
-        tests.get("javaTestClassCount") == 82,
+        "evidence inventory freezes 83 Java test classes",
+        tests.get("javaTestClassCount") == 83,
         str(tests),
     )
     check(

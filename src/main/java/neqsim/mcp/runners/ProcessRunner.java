@@ -188,6 +188,11 @@ public class ProcessRunner {
       }
 
       ProcessSystem process = simResult.getProcessSystem();
+      List<Validator.Issue> pressureIssues = Validator.valvePressureIssues(process);
+      if (!pressureIssues.isEmpty()) {
+        Validator.Issue issue = pressureIssues.get(0);
+        return typedError(issue.code, issue.message, issue.remediation);
+      }
       String name = process != null ? process.getName() : "unknown";
       String reportJson = simResult.getReportJson();
 
@@ -285,6 +290,10 @@ public class ProcessRunner {
           refreshProcessReport(simObj, process);
         }
       }
+      for (Validator.Issue issue : Validator.valvePressureIssues(process)) {
+        validationIssues.add(issue.toJson());
+        provenance.addLimitation(issue.message);
+      }
       if (request.has("reliefCases")) {
         simObj.add("reliefCases", processReliefCases(request, process, null));
       }
@@ -336,8 +345,21 @@ public class ProcessRunner {
       validation = ApiEnvelope.validationStatus(false, "massBalance", summary);
       validation.add("issues", validationIssues != null ? validationIssues : new JsonArray());
     }
-    ApiEnvelope.applyStandardFields(simObj, "runProcess", provenance, validation,
-        ApiEnvelope.qualityGate(simulationFailed || balanceFailed ? "failed" : "passed", summary, true));
+    boolean pressureFailed = false;
+    if (validationIssues != null) {
+      for (JsonElement element : validationIssues) {
+        if (element.getAsJsonObject().has("code")
+            && "VALVE_PRESSURE_RISE".equals(element.getAsJsonObject().get("code").getAsString())) {
+          pressureFailed = true;
+          summary = element.getAsJsonObject().get("message").getAsString();
+          validation = ApiEnvelope.validationStatus(false, "valvePressure", summary);
+          validation.add("issues", validationIssues);
+          break;
+        }
+      }
+    }
+    ApiEnvelope.applyStandardFields(simObj, "runProcess", provenance, validation, ApiEnvelope
+        .qualityGate(simulationFailed || balanceFailed || pressureFailed ? "failed" : "passed", summary, true));
   }
 
   /**
@@ -1107,14 +1129,17 @@ public class ProcessRunner {
     for (String warning : buildResult.warnings) {
       provenance.addLimitation("Warning: " + warning);
     }
+    for (String area : buildResult.model.getProcessSystemNames()) {
+      for (Validator.Issue issue : Validator.valvePressureIssues(buildResult.model.get(area))) {
+        validationIssues.add(issue.withPrefix(area + ": ").toJson());
+      }
+    }
     addValidationIssueLimitations(provenance, validationIssues);
     addValidationIssues(result, validationIssues);
     result.add("provenance", GSON.toJsonTree(provenance));
     addProcessDefinition(result, exportCanonicalProcessModel(buildResult.model, normalizedJson));
     ensureProcessDataBlock(result);
-    ApiEnvelope.applyStandardFields(result, "runProcess", provenance,
-        buildProcessValidationBlock(preValidationPassed, validationIssues),
-        ApiEnvelope.qualityGate("passed", "ProcessModel simulation completed", true));
+    applyProcessValidation(result, provenance, preValidationPassed, validationIssues, false);
 
     FullProcessReport.attachIfRequested(request, result,
         FullProcessReport.wantsEquipment(request) ? new EquipmentList(buildResult.model) : null);
@@ -1310,6 +1335,13 @@ public class ProcessRunner {
 
     try {
       buildResult.model.run();
+      for (String area : buildResult.model.getProcessSystemNames()) {
+        List<Validator.Issue> pressureIssues = Validator.valvePressureIssues(buildResult.model.get(area));
+        if (!pressureIssues.isEmpty()) {
+          Validator.Issue issue = pressureIssues.get(0);
+          return typedError(issue.code, area + ": " + issue.message, issue.remediation);
+        }
+      }
       ProcessResult result = new ProcessResult("json-process-model", buildResult.model,
           buildResult.model.getReport_json(), buildResult.model.getProcessSystemNames());
       ApiEnvelope<ProcessResult> envelope = ApiEnvelope.success(result).withTool("runProcess");

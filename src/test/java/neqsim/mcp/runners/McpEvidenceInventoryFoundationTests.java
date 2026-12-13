@@ -122,14 +122,14 @@ class McpEvidenceInventoryFoundationTests {
     assertEquals("NOT_APPLICABLE_NON_NUMERICAL_SCHEMA_CATALOG", schema.get("benchmarkApplicability").getAsString());
     assertEquals(3, schema.get("contractEvidenceCount").getAsInt());
     assertEquals(3, schema.getAsJsonArray("contractEvidenceSources").size());
-    assertTrue(schema.get("evidenceBoundary").getAsString().contains("142 canonical"));
+    assertTrue(schema.get("evidenceBoundary").getAsString().contains("148 canonical"));
 
     JsonObject example = coverageRecords.getAsJsonObject("getExample");
     assertEquals("CONTRACT_TESTED", example.get("coverageStatus").getAsString());
     assertEquals("NOT_APPLICABLE_NON_NUMERICAL_EXAMPLE_CATALOG", example.get("benchmarkApplicability").getAsString());
     assertEquals(3, example.get("contractEvidenceCount").getAsInt());
     assertEquals(3, example.getAsJsonArray("contractEvidenceSources").size());
-    assertTrue(example.get("evidenceBoundary").getAsString().contains("114 catalog examples"));
+    assertTrue(example.get("evidenceBoundary").getAsString().contains("117 catalog examples"));
 
     JsonObject benchmarkTrust = coverageRecords.getAsJsonObject("getBenchmarkTrust");
     assertEquals("CONTRACT_TESTED", benchmarkTrust.get("coverageStatus").getAsString());

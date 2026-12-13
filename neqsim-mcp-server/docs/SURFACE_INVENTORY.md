@@ -18,11 +18,11 @@ Per-tool evidence counts and historical promotion records remain independent.
 | Resource templates | 7 | `resources/templates/list` | `NeqSimResources` MCP annotations |
 | Guided prompts | 9 | `prompts/list` | `NeqSimPrompts` MCP annotations |
 | Schema entries | 74 tools / 148 documents | `resources/read` | `SchemaCatalog` |
-| Example entries | 24 categories / 114 documents | `resources/read` | `ExampleCatalog` |
+| Example entries | 24 categories / 117 documents | `resources/read` | `ExampleCatalog` |
 | Tool implementations | 74 bindings / 62 classes | `getCapabilities.implementationInventory` | `McpImplementationInventory` |
 | Factory equipment | 207 types | `getCapabilities.implementationInventory` | `EquipmentFactory` |
 | Engineering report paths | 2 | `getCapabilities.implementationInventory` | `ReportRunner`, `TaskWorkflowBridge` |
-| MCP Java test classes | 82 | `getCapabilities.phase0EvidenceInventory` | `src/test/java/neqsim/mcp/**/*Test.java` |
+| MCP Java test classes | 83 | `getCapabilities.phase0EvidenceInventory` | `src/test/java/neqsim/mcp/**/*Test.java` |
 | MCP protocol scenarios | 102 | `getCapabilities.phase0EvidenceInventory` | `tests/protocol/test_mcp_server.py` |
 | Focused API protocol scenarios | 3 | `getCapabilities.phase0EvidenceInventory` | `tests/protocol/test_inspect_api_protocol.py` |
 | MCP guides | 8 | `getCapabilities.phase0EvidenceInventory` | Core guides, foundation traceability, fixtures, baseline harness, and campaign matrix |
@@ -57,7 +57,7 @@ regression reads all 148 documents and requires each to decode as a JSON Schema 
 top-level `properties` map. It also requires the schema catalog's URI fields to match the requested
 resource exactly, preventing stale or redirected catalog entries from passing silently.
 
-The example catalog contains 114 entries across 24 categories. Seventy-one are canonical
+The example catalog contains 117 entries across 24 categories. Seventy-four are canonical
 `tool/{schema_tool_name}` starters, and their names must exactly equal the schema catalog names.
 The regression reads every catalog entry through `neqsim://examples/{category}/{name}` and requires
 valid JSON objects. Domain examples remain representative inputs or contract-level starters; their
@@ -93,7 +93,7 @@ does not claim that an external Word/HTML artifact has been generated or enginee
 ## Tests, guides, and known limitations
 
 `getCapabilities.phase0EvidenceInventory` freezes the remaining source-evidence dimensions of the
-Phase 0 inventory. The exact current source contains 82 JUnit test classes under
+Phase 0 inventory. The exact current source contains 83 JUnit test classes under
 `src/test/java/neqsim/mcp`, 102 named scenarios in the primary real-STDIO JSON-RPC harness
 `neqsim-mcp-server/tests/protocol/test_mcp_server.py`, and three focused packaged-MCP API-inspection scenarios in
 `neqsim-mcp-server/tests/protocol/test_inspect_api_protocol.py`. The primary protocol regression independently
