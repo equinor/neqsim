@@ -200,6 +200,14 @@ SystemInterface fluid = EclipseFluidReadWrite.read("path/to/fluid.e300");
 // Returns a PR-EOS fluid with all components, properties, and BIPs set
 ```
 
+For portable process definitions that already hold authorized E300 bytes, use
+`EclipseFluidReadWrite.readForProcess(deckBytes)`. It parses UTF-8 directly
+without a temporary file or host-path access, applies the same strict mole-fraction
+rules as `readForProcess(path)`, and rejects inputs above 2 MiB or 256
+components. Keep the exact source bytes and checksum in the enclosing artifact.
+This API preserves E300 parameters; it does not translate EOS models or activate
+the separate PR `OMEGAB` opt-in.
+
 **Required E300 sections**: `CNAMES`, `TCRIT`, `PCRIT`, `ACF`, `MW`, `TBOIL`,
 `VCRIT`, `PARACHOR`, `BIC`, `ZI`.
 
@@ -1613,3 +1621,4 @@ When writing code examples for documentation (markdown guides, cookbook recipes,
      `configureLumping().model("standard").totalPseudoComponents(n).build()`
      instead, confirmed by a failing-then-passing JUnit assertion
      (2026-10-12, PR review on `#4303`).
+
