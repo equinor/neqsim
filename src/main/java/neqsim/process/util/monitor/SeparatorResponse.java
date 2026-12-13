@@ -101,7 +101,7 @@ public class SeparatorResponse extends BaseResponse {
      *
      * @param separator three-phase separator
      */
-    LiquidQuality(ThreePhaseSeparator separator) {
+    public LiquidQuality(ThreePhaseSeparator separator) {
       SystemInterface oilProduct = separator.getThermoSystem().hasPhaseType("oil")
           ? separator.getOilOutStream().getFluid()
           : null;

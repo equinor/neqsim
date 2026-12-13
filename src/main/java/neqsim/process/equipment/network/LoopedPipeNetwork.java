@@ -655,6 +655,18 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
 
     /** Explicit evidence for the last edge hydraulic evaluation. */
     private String hydraulicModelStatus = "NOT_RUN";
+    private String fallbackReason;
+
+    /**
+     * Give the hydraulic exception associated with the most recent model fallback.
+     *
+     * @return diagnostic for a fallback, otherwise null
+     */
+    public String getFallbackReason() {
+      return hydraulicModelStatus.contains("FALLBACK") || tubingModelStatus.contains("FALLBACK") ? fallbackReason
+          : null;
+    }
+
     private double[] elevationProfileDistanceM;
     private double[] elevationProfileM;
     private double[] ambientTemperatureProfileDistanceM;
@@ -2721,6 +2733,38 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
   // Solution state
   private List<NetworkLoop> loops;
   private int iterationCount = 0;
+
+  /** Sum over all hydraulic solves inside the current thermal or composition run. */
+  private transient long hydraulicIterations;
+
+  /**
+   * Count all hydraulic iterations including intermediate composition passes.
+   *
+   * @return number of iterations in the latest run
+   */
+  long hydraulicIterationsInRun() {
+    return hydraulicIterations;
+  }
+
+  /** Optional per-solve callback, excluded from persisted networks. */
+  private transient java.util.function.BooleanSupplier cancelled;
+
+  /**
+   * Set a cooperative cancellation check on a network owned by a background worker.
+   *
+   * @param check callback returning true when work must stop
+   */
+  void setCancellationCheck(java.util.function.BooleanSupplier check) {
+    cancelled = check;
+  }
+
+  /** Check between hydraulic and composition iterations without interrupting a flash. */
+  private void checkCancellation() {
+    if (cancelled != null && cancelled.getAsBoolean()) {
+      throw new java.util.concurrent.CancellationException("Network solve cancelled");
+    }
+  }
+
   private double maxResidual = 0.0;
   private boolean converged = false;
   private SystemInterface fluidTemplate;
@@ -5971,6 +6015,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     } catch (Exception ex) {
       logger.warn("Tubing correlation {} failed for {}, falling back to simplified model: {}", model, pipe.getName(),
           ex.getMessage());
+      pipe.fallbackReason = ex.toString();
       pipe.tubingModelStatus = "TUBING_" + model.name() + "_FALLBACK_SIMPLIFIED";
       return calculateHeadLossTubingSimplified(pipe, fluid);
     }
@@ -6363,6 +6408,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     } catch (Exception ex) {
       logger.warn("Beggs-Brill calculation failed for {}, falling back to Darcy-Weisbach: {}", pipe.getName(),
           ex.getMessage());
+      pipe.fallbackReason = ex.toString();
       pipe.hydraulicModelStatus = "BEGGS_BRILL_FALLBACK_DARCY";
       double fallbackHeadLoss = calculateHeadLossDarcyWeisbach(pipe, fluid);
       updateGenericEdgeThermodynamicState(pipe, fluid);
@@ -6455,6 +6501,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     } catch (Exception ex) {
       logger.warn("Profiled Beggs-Brill calculation failed for {}, falling back to unprofiled Darcy-Weisbach: {}",
           pipe.getName(), ex.getMessage());
+      pipe.fallbackReason = ex.toString();
       pipe.hydraulicModelStatus = "BEGGS_BRILL_FALLBACK_DARCY";
       double fallbackHeadLoss = calculateHeadLossDarcyWeisbach(pipe, fluid);
       updateGenericEdgeThermodynamicState(pipe, fluid);
@@ -7345,7 +7392,9 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     converged = false;
 
     while (iterationCount < maxIterations && !converged) {
+      checkCancellation();
       iterationCount++;
+      hydraulicIterations++;
       maxResidual = 0.0;
 
       // Update head losses for all pipes
@@ -7531,6 +7580,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
 
   @Override
   public void run(UUID id) {
+    hydraulicIterations = 0;
     converged = false;
     viscosityTemplate = null;
     for (NetworkPipe pipe : pipes.values()) {
@@ -7874,6 +7924,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     double finalComponentMassResidual = 0.0;
 
     for (int iteration = 1; iteration <= compositionMaxIterations; iteration++) {
+      checkCancellation();
       Map<String, SystemInterface> next = new LinkedHashMap<String, SystemInterface>(current);
       Map<String, NetworkMixingResult> iterationResults = new LinkedHashMap<String, NetworkMixingResult>();
       double maxCompositionResidual = 0.0;
@@ -10791,7 +10842,9 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     iterationCount = 0;
     converged = false;
     while (iterationCount < maxIterations && !converged) {
+      checkCancellation();
       iterationCount++;
+      hydraulicIterations++;
 
       // --- Step 1: Calculate h(Q) and dh/dQ for each element ---
       // For standard pipes: h = r*Q*|Q| and dh/dQ = 2*r*|Q|
@@ -11162,10 +11215,10 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       double totalFlowKgs = 0.0;
       for (NetworkPipe pipe : pipes.values()) {
         if (pipe.getToNode().equals(node.getName())) {
-          totalFlowKgs += Math.abs(pipe.getFlowRate());
+          totalFlowKgs += pipe.getFlowRate();
         }
         if (pipe.getFromNode().equals(node.getName())) {
-          totalFlowKgs -= Math.abs(pipe.getFlowRate());
+          totalFlowKgs -= pipe.getFlowRate();
         }
       }
       if (totalFlowKgs < 0) {

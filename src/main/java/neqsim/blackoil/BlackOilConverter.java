@@ -27,6 +27,8 @@ public class BlackOilConverter {
    */
   public static class Result {
     public BlackOilPVTTable pvt;
+    /** Limits of the live-oil/dry-gas approximation, including uncovered single-phase or condensate cases. */
+    public neqsim.pvtsimulation.util.BlackOilTableValidator.ValidationResult liveOilValidation;
     public SystemBlackOil blackOilSystem;
     public double rho_o_sc;
     public double rho_g_sc;
@@ -204,6 +206,10 @@ public class BlackOilConverter {
 
     Result out = new Result();
     out.pvt = pvt;
+    out.liveOilValidation = pvt.validateLiveOil();
+    if (retrograde) {
+      out.liveOilValidation.addError("Retrograde fluid requires vaporised-oil tables");
+    }
     out.blackOilSystem = sys;
     out.rho_o_sc = rho_o_sc;
     out.rho_g_sc = rho_g_sc;

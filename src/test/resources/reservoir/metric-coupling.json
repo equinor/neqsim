@@ -1,0 +1,108 @@
+{
+  "action": "exportReservoirCoupling",
+  "reservoirTemperature_C": 106,
+  "model": "SRK",
+  "components": {
+    "methane": 0.4,
+    "nC10": 0.235,
+    "ethane": 0.09,
+    "propane": 0.06,
+    "n-butane": 0.05,
+    "n-pentane": 0.04,
+    "n-hexane": 0.04,
+    "n-heptane": 0.075,
+    "CO2": 0.0099,
+    "water": 0.0001
+  },
+  "pressures_bara": [
+    20,
+    50,
+    100,
+    150,
+    200,
+    250,
+    300,
+    350,
+    400
+  ],
+  "waterPvt": {
+    "density_kg_m3": 1000,
+    "reference_bara": 100,
+    "Bw": 1.02,
+    "cw_per_bar": 4e-05,
+    "viscosity_cP": 0.5,
+    "cv_per_bar": 0
+  },
+  "producer": {
+    "name": "OP1",
+    "rate_Sm3d": 2500,
+    "bhpLimit_bara": 150,
+    "outletLimit_bara": 60,
+    "vfp": {
+      "action": "vfp",
+      "wellType": "oil",
+      "gasComposition": {
+        "methane": 0.9,
+        "ethane": 0.1
+      },
+      "liquidComposition": {
+        "n-heptane": 0.35,
+        "nC10": 0.65
+      },
+      "tvd_m": 2800,
+      "innerDiameter_m": 0.15,
+      "datumDepth_m": 2800,
+      "bottomholeTemperature_C": 106,
+      "wellheadTemperature_C": 70,
+      "axes": {
+        "rates_Sm3d": [
+          2000,
+          2500
+        ],
+        "outletPressures_bara": [
+          50,
+          60
+        ],
+        "waterRatios": [
+          0.1
+        ],
+        "gasRatios": [
+          170
+        ]
+      },
+      "flowline": {
+        "segments": [
+          {
+            "length_m": 8000,
+            "innerDiameter_m": 0.35
+          }
+        ]
+      }
+    }
+  },
+  "injector": {
+    "name": "WI1",
+    "rate_Sm3d": 2000,
+    "bhpLimit_bara": 350,
+    "outletLimit_bara": 60,
+    "vfp": {
+      "action": "vfp",
+      "wellType": "waterInjector",
+      "tableNumber": 2,
+      "tvd_m": 2800,
+      "innerDiameter_m": 0.15,
+      "wellheadTemperature_C": 30,
+      "bottomholeTemperature_C": 85,
+      "axes": {
+        "rates_Sm3d": [
+          1500,
+          2500
+        ],
+        "outletPressures_bara": [
+          50,
+          60
+        ]
+      }
+    }
+  }
+}
