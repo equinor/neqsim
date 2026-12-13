@@ -1876,8 +1876,8 @@ public final class UnsplitTransientSolver implements Serializable {
         double[] isolatedPressure = pressure.clone();
         applySelectedUpdate(isolatedState, isolatedPressure, variableScale, normalizedUpdate, rejectedStepLength,
             variable, true);
-        ResidualEvaluation isolated = evaluateResidual(previousState, previousPressure, isolatedState,
-            isolatedPressure, cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+        ResidualEvaluation isolated = evaluateResidual(previousState, previousPressure, isolatedState, isolatedPressure,
+            cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
 
         double[][] withoutState = copyMatrixArray(state);
         double[] withoutPressure = pressure.clone();
@@ -1887,8 +1887,7 @@ public final class UnsplitTransientSolver implements Serializable {
             cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
 
         for (int column = variable; column < normalizedUpdate.length; column += BLOCK_SIZE) {
-          predictedChanges[variable] +=
-              rejectedStepLength * jacobian[row][column] * normalizedUpdate[column];
+          predictedChanges[variable] += rejectedStepLength * jacobian[row][column] * normalizedUpdate[column];
         }
         fullPredictedChange += predictedChanges[variable];
         isolatedActualChanges[variable] = isolated.residual[row] - frozenBase.residual[row];
@@ -1952,9 +1951,8 @@ public final class UnsplitTransientSolver implements Serializable {
         .append(fullActualChange).append(", totalCrossInteraction=").append(totalCrossInteraction);
     for (int variable = 0; variable < count; variable++) {
       message.append("; group=").append(variableName(variable)).append(", predictedChange=")
-          .append(predictedChanges[variable]).append(", isolatedActualChange=")
-          .append(isolatedActualChanges[variable]).append(", marginalActualChange=")
-          .append(marginalActualChanges[variable]).append(", interactionChange=")
+          .append(predictedChanges[variable]).append(", isolatedActualChange=").append(isolatedActualChanges[variable])
+          .append(", marginalActualChange=").append(marginalActualChanges[variable]).append(", interactionChange=")
           .append(interactionChanges[variable]);
     }
     return message.append(']').toString();
