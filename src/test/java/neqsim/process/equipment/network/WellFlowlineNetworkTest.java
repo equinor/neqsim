@@ -308,7 +308,15 @@ class WellFlowlineNetworkTest {
     double rate = well.getOutletStream().getFlowRate("mole/sec");
     assertEquals(rate, choke.calculateMolarFlow(), 1e-6 * rate);
     choke.setPercentValveOpening(100.0);
+    well.setMinBottomHolePressure(119.9, "bara");
     process.run();
+    org.junit.jupiter.api.Assertions.assertFalse(network.solved());
+    org.junit.jupiter.api.Assertions.assertNull(network.getEndpointStream());
+    assertTrue(network.toJson().contains("hydraulic_failure"), network.toJson());
+
+    well.setMinBottomHolePressure(100.0, "bara");
+    process.run();
+    assertEquals(60.0, choke.getOutletStream().getPressure("bara"), 1e-8);
     assertTrue(network.solved(), network.toJson());
     assertEquals(wideOpenFlow, pipeline.getOutletStream().getFlowRate("MSm3/day"), 1e-6);
   }

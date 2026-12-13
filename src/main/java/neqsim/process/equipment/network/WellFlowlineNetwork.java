@@ -951,13 +951,15 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
   private void matchChokeFlow(Branch branch, UUID id) {
     WellFlow well = branch.well;
     ThrottlingValve choke = branch.choke;
-    double lower = choke.getOutletPressure();
+    double downstream = choke.getOutletPressure();
+    double lower = Math.max(downstream, well.getMinBottomHolePressure());
     double upper = well.getInletStream().getPressure("bara");
     limitingElement = choke.getName();
-    choke.getOutletStream().setPressure(lower, "bara");
+    choke.getOutletStream().setPressure(downstream, "bara");
     try {
       for (int i = 0; i < 50 && upper > lower; i++) {
-        double pressure = 0.5 * (lower + upper);
+        // A binding well limit can rule out a solution before bisection.
+        double pressure = i == 0 && lower > downstream ? lower : 0.5 * (lower + upper);
         well.setFlowingBottomHolePressure(pressure, "bara");
         well.run(id);
         double production = well.getOutletStream().getFlowRate("mole/sec");
