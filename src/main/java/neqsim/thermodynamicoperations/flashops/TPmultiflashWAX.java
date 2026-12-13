@@ -9,8 +9,8 @@ import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 
 /**
- * Multiphase TP flash with wax-phase stability analysis and phase-fraction iteration.
- * Direct callers must configure the wax phase before running this operation.
+ * Multiphase TP flash with wax-phase stability analysis and phase-fraction iteration. Direct callers must configure the
+ * wax phase before running this operation.
  *
  * @author Even Solbraa
  * @version $Id: $Id

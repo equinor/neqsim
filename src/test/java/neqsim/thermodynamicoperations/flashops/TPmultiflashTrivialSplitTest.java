@@ -11,11 +11,11 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /** Regression for duplicate feed slots in direct multiphase flashes (#5849). */
 class TPmultiflashTrivialSplitTest {
-  private static final String[] NAMES = {"nitrogen", "CO2", "methane", "ethane", "propane", "n-butane",
-      "n-pentane", "n-heptane", "nC10", "water", "mercury"};
+  private static final String[] NAMES = {"nitrogen", "CO2", "methane", "ethane", "propane", "n-butane", "n-pentane",
+      "n-heptane", "nC10", "water", "mercury"};
   private static final double[] Z = {0.0010813130808344801, 0.010761368252726326, 0.19149429244272534,
-      0.06491871675801977, 0.07198754395354022, 0.06808751493805126, 0.05321539395912294,
-      0.24697888154101316, 0.2844890467518643, 0.006985682806064915, 2.4551603749640023e-7};
+      0.06491871675801977, 0.07198754395354022, 0.06808751493805126, 0.05321539395912294, 0.24697888154101316,
+      0.2844890467518643, 0.006985682806064915, 2.4551603749640023e-7};
 
   @Test
   void freshAndWarmUmrReturnTheSameOil() {

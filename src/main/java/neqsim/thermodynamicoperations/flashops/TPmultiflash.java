@@ -28,10 +28,10 @@ import neqsim.thermo.system.SystemUMRPRUMCEos;
  * Multiphase stability analysis and phase-fraction refinement.
  *
  * <p>
- * For general TP equilibrium use {@link neqsim.thermodynamicoperations.ThermodynamicOperations#TPflash()}.
- * Direct {@link #run()} accepts initialized phases (including a fresh feed after init(0) and init(1)). It refines
- * the supplied phase map and removes identical neutral fluid feed slots. Stability analysis alone only searches for
- * additional phases and does not finalize the phase map.
+ * For general TP equilibrium use {@link neqsim.thermodynamicoperations.ThermodynamicOperations#TPflash()}. Direct
+ * {@link #run()} accepts initialized phases (including a fresh feed after init(0) and init(1)). It refines the supplied
+ * phase map and removes identical neutral fluid feed slots. Stability analysis alone only searches for additional
+ * phases and does not finalize the phase map.
  * </p>
  *
  * @author Even Solbraa
@@ -4051,8 +4051,8 @@ public class TPmultiflash extends TPflash {
   }
 
   /**
-   * Fresh slots can describe one root even when no new phase was found and the beta solve was skipped. Require
-   * matching molar volumes as well as feed compositions since distinct roots can share a composition.
+   * Fresh slots can describe one root even when no new phase was found and the beta solve was skipped. Require matching
+   * molar volumes as well as feed compositions since distinct roots can share a composition.
    */
   private void collapseDuplicateFeedPhases() {
     PhaseInterface first = system.getPhase(0);
