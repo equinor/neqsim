@@ -1942,7 +1942,7 @@ def test_capabilities():
     limitations = evidence.get("knownLimitations", {})
     check(
         "evidence inventory freezes 78 Java test classes",
-        tests.get("javaTestClassCount") == 79,
+        tests.get("javaTestClassCount") == 80,
         str(tests),
     )
     check(
@@ -2771,6 +2771,30 @@ def test_dynamic_separator():
         },
     )
     check("dynamic status=success", r.get("status") == "success", r.get("message", ""))
+
+    protected = {
+        "fluid": {"model": "SRK", "temperature": 300, "pressure": 60,
+                  "components": {"methane": 0.9, "nC10": 0.1}},
+        "process": [
+            {"type": "Stream", "name": "feed", "properties": {"flowRate": [1000, "kg/hr"]}},
+            {"type": "ESDValve", "name": "XV", "inlet": "feed",
+             "properties": {"strokeTime": 2, "outletPressure": 50}},
+            {"type": "Separator", "name": "V", "inlet": "XV.outlet"},
+        ],
+        "controlPhilosophy": {"recordEquipment": ["XV"]},
+        "highPressureTrip": {"stream": "feed", "setpoint_bara": 63, "esdValve": "XV"},
+    }
+    result = call_tool(
+        "runDynamic",
+        {"processJson": protected, "duration_seconds": 4.5, "timeStep_seconds": 1,
+         "boundarySchedule": {"stream": "feed", "time_seconds": [0, 2, 4],
+                              "pressure_bara": [60, 64, 60]}},
+    )
+    data = result.get("data", {})
+    trip = data.get("highPressureTrip", {})
+    check("dynamic high-pressure demand", trip.get("tripTime_seconds") == 2)
+    check("dynamic actual ESD closure", abs((trip.get("opening_percent") or [100])[-1]) < 1e-8)
+    check("dynamic equipment time grid", len(data.get("equipmentHistory", {}).get("XV", [])) == 6)
 
 
 # --- Bioprocess tools ---

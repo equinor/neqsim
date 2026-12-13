@@ -26,8 +26,8 @@ final class FullProcessReport {
   private static final Gson GSON = new GsonBuilder().serializeSpecialFloatingPointValues().create();
   private static final List<String> SECTIONS = Arrays.asList("processSystemName", "processModelName", "metadata",
       "status", "qualityGate", "validation", "warnings", "errors", "provenance", "areas", "convergenceSummary",
-      "convergenceReport", "report", "autoSizing", "antiSurgeSystems", "designReport", "utilizationSnapshot",
-      "bottleneckRanking", "processDefinition");
+      "convergenceReport", "report", "operatingReport", "reliefCases", "autoSizing", "antiSurgeSystems", "designReport",
+      "utilizationSnapshot", "bottleneckRanking", "processDefinition");
 
   /** Utility class. */
   private FullProcessReport() {

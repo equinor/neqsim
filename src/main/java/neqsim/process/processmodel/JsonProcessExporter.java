@@ -44,6 +44,13 @@ import neqsim.process.equipment.util.Adjuster;
 import neqsim.process.equipment.util.Calculator;
 import neqsim.process.equipment.util.Recycle;
 import neqsim.process.equipment.util.StreamTransition;
+import neqsim.process.equipment.valve.BlowdownValve;
+import neqsim.process.equipment.valve.ESDValve;
+import neqsim.process.equipment.valve.HIPPSValve;
+import neqsim.process.equipment.valve.PSDValve;
+import neqsim.process.equipment.valve.RuptureDisk;
+import neqsim.process.equipment.valve.SafetyReliefValve;
+import neqsim.process.equipment.valve.SafetyValve;
 import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.thermo.component.ComponentEos;
 import neqsim.thermo.component.ComponentInterface;
@@ -477,6 +484,30 @@ public class JsonProcessExporter {
    */
   public String getStreamReference(StreamInterface stream) {
     return streamRefMap.get(stream);
+  }
+
+  /**
+   * Indexes material ports using the same reference strings as a process export.
+   *
+   * @param process live process system
+   * @return stream references and their live streams
+   */
+  public static Map<String, StreamInterface> indexStreams(ProcessSystem process) {
+    JsonProcessExporter exporter = new JsonProcessExporter();
+    exporter.buildStreamRefMap(process.getUnitOperations());
+    exporter.registerExternalInletStreams(process.getUnitOperations());
+    return exporter.getReferencedStreams();
+  }
+
+  /**
+   * Returns the material streams named by the most recent export in reference order.
+   *
+   * @return stream references and their live streams
+   */
+  public Map<String, StreamInterface> getReferencedStreams() {
+    Map<String, StreamInterface> streams = new java.util.TreeMap<>();
+    streamRefMap.forEach((stream, ref) -> streams.put(ref, stream));
+    return streams;
   }
 
   /**
@@ -953,7 +984,9 @@ public class JsonProcessExporter {
       return "Compressor";
     }
     if (unit instanceof ThrottlingValve) {
-      return "ThrottlingValve";
+      return neqsim.process.equipment.EquipmentFactory.supportsEquipmentType(unit.getClass().getSimpleName())
+          ? unit.getClass().getSimpleName()
+          : "ThrottlingValve";
     }
     if (unit instanceof Cooler) {
       return "Cooler";
@@ -1157,12 +1190,19 @@ public class JsonProcessExporter {
       if (driver != null && driver.size() > 0) {
         props.add("driver", driver);
       }
+      if (comp.getTransientCalculationMode() != Compressor.TransientCalculationMode.MAP_FLOW_SOLVER) {
+        props.addProperty("transientCalculationMode", comp.getTransientCalculationMode().name());
+      }
+      if (comp.isSurgeControlMarginSet()) {
+        props.addProperty("surgeControlMargin", comp.getSurgeControlMargin());
+      }
       JsonObject antiSurge = exportAntiSurge(comp.getAntiSurge());
       if (antiSurge != null && antiSurge.size() > 0) {
         props.add("antiSurge", antiSurge);
       }
     } else if (unit instanceof ThrottlingValve) {
       ThrottlingValve valve = (ThrottlingValve) unit;
+      exportProtectionSettings(valve, props);
       double outP = valve.getOutletPressure();
       if (outP > 0) {
         props.addProperty("outletPressure", outP);
@@ -1377,6 +1417,63 @@ public class JsonProcessExporter {
     }
 
     return props.size() > 0 ? props : null;
+  }
+
+  /**
+   * Retains the native final-element configuration when a JSON process is replayed.
+   *
+   * @param valve process valve
+   * @param props exported valve properties
+   */
+  private void exportProtectionSettings(ThrottlingValve valve, JsonObject props) {
+    if (valve instanceof ESDValve) {
+      ESDValve device = (ESDValve) valve;
+      props.addProperty("strokeTime", device.getStrokeTime());
+      props.addProperty("failSafePosition", device.getFailSafePosition());
+      props.addProperty("actuatorAvailable", device.isActuatorAvailable());
+    } else if (valve instanceof BlowdownValve) {
+      BlowdownValve device = (BlowdownValve) valve;
+      props.addProperty("openingTime", device.getOpeningTime());
+    } else if (valve instanceof HIPPSValve) {
+      HIPPSValve device = (HIPPSValve) valve;
+      props.addProperty("closureTime", device.getClosureTime());
+      props.addProperty("votingLogic", device.getVotingLogic().name());
+      props.addProperty("actuatorAvailable", device.isActuatorAvailable());
+      props.addProperty("proofTestInterval", device.getProofTestInterval());
+      props.addProperty("tripEnabled", device.isTripEnabled());
+    } else if (valve instanceof PSDValve) {
+      PSDValve device = (PSDValve) valve;
+      props.addProperty("closureTime", device.getClosureTime());
+      props.addProperty("tripEnabled", device.isTripEnabled());
+    } else if (valve instanceof RuptureDisk) {
+      RuptureDisk device = (RuptureDisk) valve;
+      props.addProperty("burstPressure", device.getBurstPressure());
+      props.addProperty("fullOpenPressure", device.getFullOpenPressure());
+    } else if (valve instanceof SafetyValve) {
+      SafetyValve device = (SafetyValve) valve;
+      props.addProperty("pressureSpec", device.getPressureSpec());
+      props.addProperty("fullOpenPressure", device.getFullOpenPressure());
+      props.addProperty("blowdownPressure", device.getBlowdownPressure());
+    } else if (valve instanceof SafetyReliefValve) {
+      SafetyReliefValve device = (SafetyReliefValve) valve;
+      props.addProperty("setPressureBar", device.getSetPressureBar());
+      props.addProperty("ratedCv", device.getRatedCv());
+      props.addProperty("valveType", device.getValveType().name());
+      props.addProperty("openingLaw", device.getOpeningLaw().name());
+      props.addProperty("overpressureFrac", device.getOverpressureFrac());
+      props.addProperty("blowdownFrac", device.getBlowdownFrac());
+      props.addProperty("kd", device.getKd());
+      props.addProperty("kbMax", device.getKbMax());
+      props.addProperty("backpressureSensitivity", device.getBackpressureSensitivity());
+      props.addProperty("minStableOpenFrac", device.getMinStableOpenFrac());
+      props.addProperty("tauOpenSec", device.getTauOpenSec());
+      props.addProperty("tauCloseSec", device.getTauCloseSec());
+      props.addProperty("minOpenTimeSec", device.getMinOpenTimeSec());
+      props.addProperty("minCloseTimeSec", device.getMinCloseTimeSec());
+      props.addProperty("seatToleranceFraction", device.getSeatToleranceFraction());
+      props.addProperty("maxLiftRatePerSec", device.getMaxLiftRatePerSec());
+      props.addProperty("liftMotionAvailable", device.isLiftMotionAvailable());
+    }
   }
 
   /**

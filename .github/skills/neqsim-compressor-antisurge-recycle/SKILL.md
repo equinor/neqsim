@@ -3,7 +3,7 @@ name: neqsim-compressor-antisurge-recycle
 calculation_basis: "neqsim-java"
 version: "1.0.0"
 description: "Anti-surge recycle for centrifugal compressors in NeqSim: chart generation, AntiSurgeRecycleCalculator, dynamic AntiSurgeController, CompressorAntiSurgeApplication binding, MinimumSpeedRecycleControllerStructure split-range control, speed-solve convergence and recycle power/CO2 savings. USE WHEN: a task must protect a compressor from surge with a recycle loop, coordinate speed and recycle at minimum speed, or value avoided recycle."
-last_verified: "2026-11-07"
+last_verified: "2026-12-12"
 requires:
   python_packages: []
   java_packages:
@@ -13,6 +13,12 @@ requires:
 ---
 
 # Compressor Anti-Surge Recycle Setup
+
+For JSON studies use the same process definition with `runProcess` and inside
+`runDynamic.processJson`. Declare named PID loops and pressure protection in
+`controlPhilosophy`. Inspect actual valve travel, measured surge margin and
+controller command on the same time grid. See the
+[JSON separation and control example](../../../docs/integration/web_api_json_process_builder.md#dynamic-separation-anti-surge-control-and-pressure-protection).
 
 This skill explains how to protect a centrifugal compressor against surge in a
 NeqSim `ProcessSystem` by adding a recycle (spill-back) loop. It covers the

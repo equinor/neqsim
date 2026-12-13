@@ -21,6 +21,17 @@ import com.google.gson.JsonParser;
  */
 class DynamicRunnerTest {
 
+  /** Malformed JSON and a valid non-object document both retain the public parse-error code. */
+  @Test
+  void invalidRequestsReturnParseErrors() {
+    for (String input : new String[] {"{", "[]", "null"}) {
+      JsonObject result = JsonParser.parseString(DynamicRunner.run(input)).getAsJsonObject();
+      assertEquals("error", result.get("status").getAsString());
+      assertEquals("JSON_PARSE_ERROR",
+          result.getAsJsonArray("errors").get(0).getAsJsonObject().get("code").getAsString());
+    }
+  }
+
   /**
    * Minimal methane / n-decane separator with continuous feed, dynamically time-stepped. This is the canonical happy
    * path \u2014 the MCP server's runDynamic tool must succeed end-to-end.

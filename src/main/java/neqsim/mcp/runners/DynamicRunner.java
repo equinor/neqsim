@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import neqsim.mcp.model.ApiEnvelope;
 import neqsim.mcp.model.ResultProvenance;
@@ -57,7 +58,7 @@ public class DynamicRunner {
     JsonObject input;
     try {
       input = JsonParser.parseString(json).getAsJsonObject();
-    } catch (Exception e) {
+    } catch (JsonParseException | IllegalStateException e) {
       return errorJson("JSON_PARSE_ERROR", "Failed to parse JSON: " + e.getMessage(), "Ensure the JSON is well-formed");
     }
 
@@ -75,9 +76,12 @@ public class DynamicRunner {
           : input.get("processJson").getAsString();
       String normalizedProcessJson = ProcessRunner.normalizeProcessJson(processJsonStr);
 
-      String ssResult = ProcessRunner.run(normalizedProcessJson);
+      java.util.concurrent.atomic.AtomicReference<ProcessSystem> initialized = new java.util.concurrent.atomic.AtomicReference<>();
+      String ssResult = ProcessRunner.validateAndRun(normalizedProcessJson, initialized::set);
       JsonObject ssResponse = JsonParser.parseString(ssResult).getAsJsonObject();
-      if (!"success".equals(ssResponse.get("status").getAsString())) {
+      if (!"success".equals(ssResponse.get("status").getAsString())
+          || !ssResponse.getAsJsonObject("validation").get("valid").getAsBoolean()) {
+        ssResponse.addProperty("status", "error");
         ssResponse.addProperty("tool", "runDynamic");
         ssResponse.addProperty("upstreamTool", "runProcess");
         ApiEnvelope.applyStandardFields(ssResponse, "runDynamic", null,
@@ -87,8 +91,11 @@ public class DynamicRunner {
         return GSON.toJson(ssResponse);
       }
 
-      // Rebuild process for dynamic simulation
-      ProcessSystem process = ProcessSystem.fromJsonAndRun(normalizedProcessJson).getProcessSystem();
+      ProcessSystem process = initialized.get();
+      if (process == null) {
+        return errorJson("UNSUPPORTED_DYNAMIC_MODEL", "runDynamic requires a single process area",
+            "Provide a process array containing the connected transient equipment.");
+      }
 
       // --- Instrument with controllers ---
       double timeStep = input.has("timeStep_seconds") ? input.get("timeStep_seconds").getAsDouble() : 1.0;
@@ -118,11 +125,21 @@ public class DynamicRunner {
         }
       }
 
-      helper.instrumentAndControl();
+      if (!Double.isFinite(duration) || duration <= 0.0 || !Double.isFinite(timeStep) || timeStep <= 0.0
+          || Math.ceil(duration / timeStep) > 10000) {
+        return errorJson("INVALID_TIME_GRID", "Invalid duration or time step",
+            "Use positive finite values with at most 10000 integration steps.");
+      }
+      JsonObject definition = JsonParser.parseString(normalizedProcessJson).getAsJsonObject();
+      DynamicBoundaryScenario scenario = new DynamicBoundaryScenario(input, definition, process);
+      helper.instrumentAndControl(!definition.has("controlPhilosophy"));
+      DynamicControlPhilosophy philosophy = new DynamicControlPhilosophy(process, helper, definition);
+      scenario.sample(0.0);
+      philosophy.record();
 
       // --- Run transient ---
       int steps = (int) Math.ceil(duration / timeStep);
-      int maxSteps = Math.min(steps, 10000); // safety limit
+      double previousTime = 0.0;
 
       // Collect time-series for all transmitters
       java.util.Map<String, neqsim.process.measurementdevice.MeasurementDeviceInterface> transmitters = helper
@@ -143,9 +160,16 @@ public class DynamicRunner {
       }
 
       // Run transient steps
-      for (int step = 1; step <= maxSteps; step++) {
-        process.runTransient();
-        double t = step * timeStep;
+      for (int step = 1; step <= steps; step++) {
+        double t = Math.min(duration, step * timeStep);
+        java.util.UUID stepId = java.util.UUID.randomUUID();
+        process.runTransient(t - previousTime, stepId);
+        if (!stepId.equals(process.getCalculationIdentifier())) {
+          throw new IllegalStateException("Transient step was interrupted at " + previousTime + " s");
+        }
+        previousTime = t;
+        scenario.sample(t);
+        philosophy.record();
         timeArr.add(t);
         for (java.util.Map.Entry<String, neqsim.process.measurementdevice.MeasurementDeviceInterface> entry : transmitters
             .entrySet()) {
@@ -157,8 +181,10 @@ public class DynamicRunner {
       JsonObject data = new JsonObject();
       data.addProperty("duration_seconds", duration);
       data.addProperty("timeStep_seconds", timeStep);
-      data.addProperty("totalSteps", maxSteps);
+      data.addProperty("totalSteps", steps);
       data.add("time_seconds", timeArr);
+      scenario.addResults(data);
+      philosophy.addResults(data);
 
       JsonObject seriesObj = new JsonObject();
       for (java.util.Map.Entry<String, JsonArray> entry : series.entrySet()) {
@@ -199,7 +225,7 @@ public class DynamicRunner {
           ApiEnvelope.qualityGate("passed", "Dynamic simulation completed", true));
 
       return GSON.toJson(response);
-    } catch (Exception e) {
+    } catch (RuntimeException e) {
       String hint = "Ensure process is valid and converges in steady-state first";
       String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
       if (msg != null
