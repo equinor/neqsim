@@ -1185,3 +1185,20 @@ When matching a source fluid to a reference PC structure:
 | $\omega$ | Acentric factor | 0.2 - 1.5 |
 | $T_b$ | Normal boiling point | K |
 | $z$ | Mole fraction | 0 - 1 |
+
+## Selecting a split for a heavy tail
+
+| Distribution | TBP correlation | Interpretation |
+| --- | --- | --- |
+| Pedersen | PedersenPR or PedersenSRK | Check every generated cut. The standard coefficient set rejects a cut at or above 1120 g/mol. |
+| Whitson Gamma Model | PedersenPR or PedersenSRK | The same cut-level limit applies. Set the gamma lower mass parameter from the assay. The carbon label alone does not fix it. |
+| Either | Explicit Pedersen heavy-oil coefficient set | Unsupported even below the switch mass. Supply independently qualified critical properties instead. |
+
+For a C10 plus cut with C6 through C9 retained, select six plus groups.
+The first generated interval starts at C10. The PR regression covers a
+300 g/mol mean at 0.916 g/cm³. At 700 g/mol the heavy split can produce
+a cut beyond the supported range. The diagnostic identifies the active
+split, TBP correlation and failing mass. There is no validated density
+range implied by these two examples. Inspect mole and mass closure, group
+order and the last cut before comparing distributions. Do not truncate
+the tail simply to pass the guard.

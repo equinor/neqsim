@@ -725,3 +725,13 @@ and reconcile the complete set against the P&ID register. Keep every stream
 value labelled with its unit and case. Show dry, operating and test weights in
 separate fields, include their scope and basis, and preserve explicit holds.
 Present known subtotals with coverage counts whenever a project total is unavailable.
+
+## Study evidence
+
+Before calculation, ask for missing decision-critical limits and inputs. Record approved screening assumptions separately. Complete this table for each result.
+
+| Quantity and unit | Value or range | Source, page and date | Status | Used in fit | Check and residual |
+| --- | --- | --- | --- | --- | --- |
+| Input or observation | Value | Source | measured, assumed, tuned, fitted or checked | yes/no | signed error or unknown |
+
+Record actual NeqSim version, pinned workflow commit, input revision, tested cases, binding bounds, failed cases, unresolved checks and work excluded. A held-out observation must not be used in the fit. These procedures target 3.31.0 or newer. Manifest validation does not validate engineering predictions.
