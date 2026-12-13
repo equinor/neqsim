@@ -531,6 +531,15 @@ public class PlusFractionModel implements java.io.Serializable {
     public boolean characterizePlusFraction(TBPModelInterface TBPModel) {
       system.init(0);
 
+      // Align generated SCN labels with the measured plus cut, including laboratory suffixes.
+      String cut = system.getComponent(plusComponentNumber).getComponentName();
+      java.util.regex.Matcher label = java.util.regex.Pattern.compile("^[Cc]([0-9]+)").matcher(cut);
+      if (label.find()) {
+        int start = Integer.parseInt(label.group(1));
+        if (start < 1 || start >= lastPlusFractionNumber)
+          throw new IllegalArgumentException("Whitson cut outside configured range: " + cut);
+        firstPlusFractionNumber = start;
+      }
       // Auto-estimate alpha if enabled
       if (autoEstimateAlpha) {
         alfa = estimateAlpha(MPlus, densPlus);

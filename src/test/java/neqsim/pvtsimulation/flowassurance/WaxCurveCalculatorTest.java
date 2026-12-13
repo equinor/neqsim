@@ -123,6 +123,7 @@ class WaxCurveCalculatorTest {
     assertTrue(Double.isNaN(absent.getWaxAppearanceTemperatureC()));
     WaxCurveCalculator bracket = new SequenceCalculator(0.0, 0.2);
     bracket.setTemperatureRange(0, 1, 1);
+    bracket.setOnsetToleranceC(0);
     bracket.calculate();
     assertEquals(1.0 - 1e-8 / 0.2, bracket.getWaxAppearanceTemperatureC(), 1e-12);
   }
@@ -206,5 +207,21 @@ class WaxCurveCalculatorTest {
     assertEquals(10.0, fluid.getPressure());
     assertEquals(fractions[1], calculator.calculateAtMultiplePressures(new double[] {5}, temperatures[1]).get(5.0),
         1e-10);
+  }
+
+  /** Coarse and fine grids should locate the same bracketed onset between grid points. */
+  @Test
+  void refineBracket() {
+    WaxCurveCalculator calc = new WaxCurveCalculator(new SystemSrkEos(300, 10)) {
+      @Override
+      double evaluateWaxFraction(double temperatureC, double pressure) {
+        return temperatureC < 7.32 ? 0.1 : 0;
+      }
+    };
+    for (double step : new double[] {5, 2, 1}) {
+      calc.setTemperatureRange(0, 10, step);
+      calc.calculate();
+      assertEquals(7.32, calc.getWaxAppearanceTemperatureC(), 0.026);
+    }
   }
 }

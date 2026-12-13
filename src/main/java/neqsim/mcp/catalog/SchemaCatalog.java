@@ -1070,9 +1070,18 @@ public final class SchemaCatalog {
     properties.put("model", enumProp("Thermodynamic model", Arrays.asList("SRK", "PR", "CPA", "PCSAFT")));
     properties.put("analysis",
         enumProp("Analysis type",
-            Arrays.asList("hydrateRiskMap", "waxAppearance", "asphalteneStability", "CO2Corrosion", "scalePrediction",
-                "erosion", "pipelineCooldown", "emulsionViscosity", "demulsifierDoseOptimization",
+            Arrays.asList("hydrateRiskMap", "hydrateDose", "waxAppearance", "asphalteneStability", "CO2Corrosion",
+                "scalePrediction", "erosion", "pipelineCooldown", "emulsionViscosity", "demulsifierDoseOptimization",
                 "waterPhaseBoundaries")));
+    properties.put("inhibitor", stringProp("MEG, methanol or ethanol"));
+    properties.put("waterBasis", stringProp("hydrateDose requires freeWater"));
+    properties.put("waterKgPerHour", numberProp("Feed water rate"));
+    properties.put("maxKgPerKgWater", numberProp("Upper pure inhibitor limit per kg water"));
+    properties.put("requiredMargin_C", numberProp("Operating temperature minus hydrate temperature"));
+    properties.put("waxBasis", stringProp("live or stockOil"));
+    properties.put("waxModel", stringProp("Pedersen, Wilson, Won or Coutinho"));
+    properties.put("waxCalibration", objectProp("Candidates and weighted WAT or DSC observations"));
+    properties.put("sensitivityFraction", numberProp("Relative plus molar mass perturbation at fixed kij"));
     properties.put("mixingRule", stringProp("Model-specific mixing rule; waterPhaseBoundaries requires CPA rule 10"));
 
     Map<String, Object> components = new LinkedHashMap<String, Object>();
@@ -2542,6 +2551,18 @@ public final class SchemaCatalog {
     properties.put("tds_mgL", numberProp("Total dissolved solids [mg/L] (multiMineralScale)"));
     properties.put("activityModel", enumProp("Activity model (multiMineralScale)", Arrays.asList("DAVIES", "BDOT")));
     properties.put("waterFlow_LPerDay", numberProp("Produced-water flow [L/day] to report kg/day scale rates"));
+    properties.put("formationWater", objectProp("Formation analysis in mg/L including TDS"));
+    properties.put("injectionWater", objectProp("Injection analysis in mg/L including TDS"));
+    properties.put("profilePoints",
+        typedArraySchema("Local temperature_C, pressure_bara, pH or pCO2_bar, optional waterFlow_LPerDay"));
+    properties.put("inhibitorDose_mgL",
+        numberProp("Screen phosphonate at this dose without changing equilibrium precipitation"));
+    properties.put("sulfateBrineModel",
+        enumProp("Optional separate gypsum and anhydrite calculation", Arrays.asList("PITZER", "ELECTROLYTE_CPA")));
+    Map<String, Object> fractions = new LinkedHashMap<String, Object>();
+    fractions.put("type", "array");
+    fractions.put("items", numberProp("Injection-water volume fraction in [0,1]"));
+    properties.put("mixingFractions", fractions);
     properties.put("secondOrderPressure", boolProp("Second-order pressure correction (multiMineralScale)"));
     properties.put("co2_mol", numberProp("CO2 mole fraction in gas (mechanisticCorrosion); default 0.05"));
     properties.put("h2s_mol", numberProp("H2S mole fraction in gas (mechanisticCorrosion); default 0"));

@@ -48,4 +48,21 @@ public class ChemistryRunnerScaleTest {
     JsonObject data = result.getAsJsonObject("data");
     assertEquals("BDOT", data.getAsJsonObject("conditions").get("activityModel").getAsString());
   }
+
+  /** An unmixed zero-sulfate endpoint must remain distinct from the supersaturated mixture. */
+  @Test
+  void mixingProfile() {
+    String water = "{ca_mgL:1500,ba_mgL:80,sr_mgL:200,fe_mgL:0,mg_mgL:0,na_mgL:4000,hco3_mgL:120,so4_mgL:0,tds_mgL:15000}";
+    String request = "{analysis:'multiMineralScale',formationWater:" + water + ",injectionWater:"
+        + water.replace("so4_mgL:0", "so4_mgL:2700")
+        + ",mixingFractions:[0,0.3],profilePoints:[{temperature_C:20,pressure_bara:100,pH:6.5}],waterFlow_LPerDay:1000000,inhibitorDose_mgL:5}";
+    JsonObject response = JsonParser.parseString(ChemistryRunner.run(request)).getAsJsonObject();
+    assertEquals("success", response.get("status").getAsString(), response.toString());
+    com.google.gson.JsonArray rows = response.getAsJsonObject("data").getAsJsonArray("points");
+    assertEquals(2, rows.size());
+    assertTrue(rows.get(0).getAsJsonObject().getAsJsonObject("screening").getAsJsonObject("saturationIndices")
+        .getAsJsonObject("BaSO4_barite").get("ionAbsent").getAsBoolean());
+    assertTrue(rows.get(1).getAsJsonObject().getAsJsonObject("scaleRates_kgPerDay").get("BaSO4").getAsDouble() > 0);
+    assertTrue(rows.get(1).getAsJsonObject().getAsJsonObject("phosphonateScreen").has("BaSO4"));
+  }
 }
