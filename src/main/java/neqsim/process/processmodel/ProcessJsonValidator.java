@@ -157,6 +157,23 @@ public final class ProcessJsonValidator {
     }
   }
 
+  /**
+   * Checks default and named fluid definitions before building a process. Embedded E300 checks cover source
+   * exclusivity, shape, byte limit and checksum. Deck parsing remains the responsibility of the builder.
+   *
+   * @param root parsed process or area definition
+   * @return validation errors for the fluid definitions
+   */
+  public static ValidationReport validateFluidSources(JsonObject root) {
+    ValidationReport report = new ValidationReport();
+    if (root == null) {
+      report.addError("Missing process definition");
+    } else {
+      validateFluids(report, root, "root");
+    }
+    return report;
+  }
+
   /** Validates only the portable E300 envelope, leaving existing fluid fields backward compatible. */
   private static void validateFluids(ValidationReport report, JsonObject root, String context) {
     if (root.has("fluid")) {

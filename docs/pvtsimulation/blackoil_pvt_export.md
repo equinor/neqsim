@@ -185,6 +185,12 @@ Save the complete request as UTF-8 JSON. Reload and compare component
 names, mole fractions, interaction parameters and separator balances on
 the same engine revision. A measured surface water cut must be recombined
 on the specified gas and stock-tank basis before it can be used here.
-For PR change model to PR and mixingRule to classic. For a prepared E300
-fluid use e300FilePath instead of inline cuts and preserve the file digest
-with the model. An E300 file needs to be accessible to the executing host.
+For PR change model to PR and mixingRule to classic. A prepared E300 fluid
+can use a host-accessible `e300FilePath` or an [embedded E300
+deck](../process/process_json_export_and_e300_fluids.md#compact-embedded-e300-input).
+For an embedded deck, set `e300.text` and `e300.sha256` on the default or
+named fluid. Hash the exact UTF-8 bytes including line endings. Omit the
+path and any placeholder component map. MCP preflight checks the envelope
+and digest. The builder parses the deck when the process is built. Older
+runners that report `MISSING_COMPONENTS` for this form need the path route
+or an updated runner.

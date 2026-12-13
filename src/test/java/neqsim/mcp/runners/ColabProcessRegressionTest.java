@@ -15,7 +15,7 @@ import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.util.readwrite.EclipseFluidReadWrite;
 
 /**
- * Regression cases from NeqSim-Colab issues 231 and 234 through 236.
+ * Regression cases from NeqSim-Colab issues 231, 234 through 236 and 271.
  *
  * @author Even Solbraa
  * @version 1.0
@@ -88,6 +88,46 @@ class ColabProcessRegressionTest {
     assertFalse(graph.contains("style Feed "));
   }
 
+  private static final String PACKED_DECK = "METRIC\nNCOMPS\n3 /\nCNAMES\n'C1' 'C2' 'H2O' /\nTCRIT\n190.56 305.32 647.1 /\n"
+      + "PCRIT\n45.99 48.72 220.6 /\nACF\n0.011 0.099 0.344 /\nMW\n16.04 30.07 18.015 /\nZI\n0.8 0.15 0.05 /\n";
+
+  /** Check portable fluid validation and execution for default and named E300 sources. */
+  @Test
+  void embeddedDeck() {
+    JsonObject asset = new JsonObject();
+    asset.addProperty("text", PACKED_DECK);
+    asset.addProperty("sha256", "ec9a69bf87e20ecf7a00832002d98edc01f656350cb4499561eb92537ffe9c56");
+    JsonObject fluid = new JsonObject();
+    fluid.add("e300", asset);
+    JsonObject request = JsonParser.parseString(PROCESS).getAsJsonObject();
+    request.add("fluid", fluid);
+    request.getAsJsonArray("process").remove(3);
+    request.getAsJsonArray("process").remove(2);
+    for (boolean named : new boolean[] {false, true}) {
+      if (named) {
+        JsonObject fluids = new JsonObject();
+        fluids.add("oil", request.remove("fluid"));
+        request.add("fluids", fluids);
+        request.getAsJsonArray("process").get(0).getAsJsonObject().addProperty("fluidRef", "oil");
+      }
+      JsonObject response = JsonParser.parseString(ProcessRunner.run(request.toString())).getAsJsonObject();
+      assertEquals("success", response.get("status").getAsString(), response::toString);
+      asset.addProperty("text", PACKED_DECK + " ");
+      String invalid = Validator.validate(request.toString());
+      assertTrue(invalid.contains("INVALID_FLUID_SOURCE"), invalid);
+      assertTrue(invalid.contains("sha256"), invalid);
+      asset.addProperty("text", PACKED_DECK);
+      fluid.addProperty("e300FilePath", "must-not-open.e300");
+      String conflict = Validator.validate(request.toString());
+      assertTrue(conflict.contains("choose one E300 source"), conflict);
+      fluid.remove("e300FilePath");
+      asset.addProperty("extra", "unexpected");
+      String malformed = Validator.validate(request.toString());
+      assertTrue(malformed.contains("INVALID_FLUID_SOURCE"), malformed);
+      asset.remove("extra");
+    }
+  }
+
   /**
    * Checks packed records and invalid decks, including a warm cache.
    *
@@ -96,8 +136,7 @@ class ColabProcessRegressionTest {
    */
   @Test
   void packedDeck(@TempDir Path dir) throws Exception {
-    String deck = "METRIC\nNCOMPS\n3 /\nCNAMES\n'C1' 'C2' 'H2O' /\nTCRIT\n190.56 305.32 647.1 /\n"
-        + "PCRIT\n45.99 48.72 220.6 /\nACF\n0.011 0.099 0.344 /\nMW\n16.04 30.07 18.015 /\nZI\n0.8 0.15 0.05 /\n";
+    String deck = PACKED_DECK;
     Path file = Files.write(dir.resolve("packed.e300"), deck.getBytes(StandardCharsets.UTF_8));
     SystemInterface fluid = EclipseFluidReadWrite.readForProcess(file.toString());
     assertEquals(3, fluid.getNumberOfComponents());
