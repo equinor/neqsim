@@ -400,7 +400,6 @@ public class TubingPerformance extends TwoPortEquipment {
       fluid.setPressure(currentPressure, "bara");
       ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
       ops.TPflash();
-      fluid.initProperties();
 
       // Calculate pressure drop for this segment
       double dP = calculateSegmentPressureDrop(fluid, segmentLength);
@@ -522,6 +521,18 @@ public class TubingPerformance extends TwoPortEquipment {
    * @return pressure drop (bar)
    */
   private double calculateSegmentPressureDrop(SystemInterface fluid, double segmentLength) {
+    fluid.initProperties();
+    // Do not introduce fictitious liquid holdup in a gas column at low flow.
+    if (fluid.getNumberOfPhases() == 1 && (pressureDropCorrelation == PressureDropCorrelation.HAGEDORN_BROWN
+        || pressureDropCorrelation == PressureDropCorrelation.BEGGS_BRILL)) {
+      double density = fluid.getPhase(0).getDensity("kg/m3");
+      double velocity = fluid.getPhase(0).getVolume("m3") / (Math.PI * tubingDiameter * tubingDiameter / 4.0);
+      double reynolds = density * velocity * tubingDiameter / fluid.getPhase(0).getViscosity("kg/msec");
+      double friction = velocity > 0.0
+          ? calculateFrictionFactor(reynolds) * velocity * velocity / (2.0 * tubingDiameter)
+          : 0.0;
+      return density * segmentLength * (9.81 * Math.sin(Math.toRadians(inclination)) + friction) / 1.0e5;
+    }
     switch (pressureDropCorrelation) {
     case HAGEDORN_BROWN:
       return calculateHagedornBrownPressureDrop(fluid, segmentLength);
@@ -673,7 +684,7 @@ public class TubingPerformance extends TwoPortEquipment {
     double rhoM = rhoL * HL + rhoG * (1.0 - HL);
 
     // Hydrostatic
-    double dPhydro = rhoM * 9.81 * segmentLength / 1.0e5;
+    double dPhydro = rhoM * 9.81 * segmentLength * Math.sin(Math.toRadians(inclination)) / 1.0e5;
 
     // Friction
     double lambdaL = vSL / vM;
@@ -881,7 +892,6 @@ public class TubingPerformance extends TwoPortEquipment {
           testFluid.setTemperature(currentT, "K");
           testFluid.setPressure(currentP, "bara");
           ops.TPflash();
-          testFluid.initProperties();
 
           double dP = calculateSegmentPressureDrop(testFluid, segmentLength);
           currentP -= dP;
