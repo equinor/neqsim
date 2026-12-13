@@ -18,7 +18,9 @@ import neqsim.mcp.catalog.SchemaChecker;
 import neqsim.process.equipment.EquipmentFactory;
 import neqsim.process.equipment.util.StreamTransition;
 import neqsim.process.processmodel.JsonProcessBuilder;
+import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.processmodel.SimulationResult;
+import neqsim.process.util.report.ProcessValidator;
 
 /**
  * Pre-flight validator for NeqSim JSON inputs (flash or process definitions).
@@ -926,6 +928,21 @@ public class Validator {
     result.add("issues", issueArray);
 
     return GSON.toJson(result);
+  }
+
+  /**
+   * Checks valve pressure direction after solving the upstream equipment.
+   *
+   * @param process solved process
+   * @return errors for the public validation envelope
+   */
+  static List<Issue> valvePressureIssues(ProcessSystem process) {
+    List<Issue> issues = new ArrayList<>();
+    for (ProcessValidator.ValidationIssue issue : ProcessValidator.valvePressureIssues(process)) {
+      issues.add(Issue.error("VALVE_PRESSURE_RISE", issue.message,
+          "Lower the outlet pressure or use a pump or compressor for pressure gain"));
+    }
+    return issues;
   }
 
   /**
