@@ -18,6 +18,7 @@ import neqsim.mcp.catalog.SchemaChecker;
 import neqsim.process.equipment.EquipmentFactory;
 import neqsim.process.equipment.util.StreamTransition;
 import neqsim.process.processmodel.JsonProcessBuilder;
+import neqsim.process.processmodel.ProcessJsonValidator;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.processmodel.SimulationResult;
 import neqsim.process.util.report.ProcessValidator;
@@ -470,7 +471,15 @@ public class Validator {
    * @param externallyFedUnits unit names whose inlets are wired by interAreaLinks and may be unresolved locally
    */
   private static void validateProcessDefinition(JsonObject root, List<Issue> issues, Set<String> externallyFedUnits) {
-    // Fluid definition
+    // Use the same source checks as the process builder before probing any stream transitions.
+    ProcessJsonValidator.ValidationReport sources = ProcessJsonValidator.validateFluidSources(root);
+    if (!sources.isValid()) {
+      for (String error : sources.getErrors()) {
+        issues.add(Issue.error("INVALID_FLUID_SOURCE", error,
+            "Use a fluid object and only one E300 source. Check the digest against the exact UTF-8 deck text."));
+      }
+      return;
+    }
     if (root.has("fluid")) {
       validateFluidBlock(root.getAsJsonObject("fluid"), issues);
     } else if (!root.has("fluids")) {
@@ -771,8 +780,7 @@ public class Validator {
     }
 
     // A fluid may be defined by an inline components map, characterized
-    // (TBP/plus) pseudo-components, or a reference to an Eclipse E300 fluid
-    // file. JsonProcessBuilder resolves any of these, so accept them all here.
+    // (TBP/plus) pseudo-components, an E300 file or a verified embedded deck.
     if (fluidDef.has("components")) {
       double cuts = 0;
       try {
@@ -788,10 +796,10 @@ public class Validator {
         issues.add(Issue.error("INVALID_CUT", "Invalid petroleum cut", "Specify a moleFraction for each cut"));
       }
       validateComponents(fluidDef.getAsJsonObject("components"), issues, cuts);
-    } else if (!fluidDef.has("characterizedComponents") && !fluidDef.has("e300FilePath")) {
+    } else if (!fluidDef.has("characterizedComponents") && !fluidDef.has("e300FilePath") && !fluidDef.has("e300")) {
       issues.add(Issue.error("MISSING_COMPONENTS",
-          "Fluid block has no 'components', 'characterizedComponents' or 'e300FilePath'",
-          "Add a components map, characterizedComponents array, or an e300FilePath " + "to the fluid definition"));
+          "Fluid block has no 'components', 'characterizedComponents', 'e300FilePath' or 'e300'",
+          "Supply components, characterized components, an E300 path or a checksum-verified e300 object"));
     }
   }
 
