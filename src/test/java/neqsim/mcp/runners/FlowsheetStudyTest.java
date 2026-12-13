@@ -1,6 +1,7 @@
 package neqsim.mcp.runners;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.junit.jupiter.api.Test;
@@ -37,6 +38,73 @@ class FlowsheetStudyTest {
           JsonParser.parseString(FlowsheetStudy.run(input)).getAsJsonObject().get("status").getAsString());
     }
     assertThrows(IllegalArgumentException.class, () -> FlowsheetStudy.run(INPUT.replace("points:3", "points:257")));
+  }
+
+  private static final String COOLING = "{service:'cooling',medium:'water',supplyC:10,returnC:20,minApproachK:5,price:0.02}";
+
+  /**
+   * Evaluate three outlet settings for a methane-rich feed at 25 degrees Celsius.
+   *
+   * @param type Heater or Cooler
+   * @param lower lowest outlet temperature in degrees Celsius
+   * @param utility JSON definition or scalar price
+   * @return grid result
+   */
+  private static JsonObject thermalStudy(String type, int lower, String utility) {
+    String request = "{model:{fluid:{model:'SRK',temperature:298.15,pressure:20,mixingRule:'classic',"
+        + "components:{methane:0.95,CO2:0.05}},process:[{type:'Stream',name:'feed',properties:{flowRate:[1000,'kg/hr']}},"
+        + "{type:'" + type + "',name:'E',inlet:'feed',properties:{outletTemperature:[15,'C']}}]},"
+        + "variables:[{path:'E.outletTemperature',min:" + lower + ",max:" + (lower + 10) + ",points:3}],"
+        + "objective:[{path:'E',method:'dutyKW',priceKey:'water'}],utilities:{water:" + utility + "}}";
+    return JsonParser.parseString(FlowsheetStudy.run(request)).getAsJsonObject();
+  }
+
+  /** Reject a cold target, allow equality and retain both approaches and the priced duty. */
+  @Test
+  void coolingTerminals() {
+    JsonObject study = thermalStudy("Cooler", 10, COOLING);
+    assertTrue(study.has("best"), study.toString());
+    assertEquals("assumed", study.getAsJsonObject("utilities").get("status").getAsString());
+    com.google.gson.JsonArray rows = study.getAsJsonArray("history");
+    assertFalse(rows.get(0).getAsJsonObject().get("feasible").getAsBoolean());
+    JsonObject boundary = rows.get(1).getAsJsonObject();
+    assertTrue(boundary.get("feasible").getAsBoolean(), boundary.toString());
+    assertEquals("E", boundary.getAsJsonArray("activeConstraints").get(0).getAsString());
+    JsonObject term = boundary.getAsJsonArray("contributions").get(0).getAsJsonObject();
+    assertEquals(5, term.get("supplyApproachK").getAsDouble(), 1e-8);
+    assertEquals(5, term.get("returnApproachK").getAsDouble(), 1e-8);
+    assertEquals(0, term.get("approachSlackK").getAsDouble(), 1e-8);
+    assertTrue(term.get("value").getAsDouble() > 0);
+    assertEquals(term.get("value").getAsDouble() * 0.02, boundary.get("objective").getAsDouble(), 1e-10);
+    assertEquals("error",
+        thermalStudy("Cooler", 10, COOLING.replace("returnC:20", "returnC:22")).get("status").getAsString());
+  }
+
+  /** Check the reverse heat direction and reject inconsistent and incomplete utility records. */
+  @Test
+  void heatingTerminals() {
+    String steam = "{service:'heating',medium:'steam',supplyC:45,returnC:45,minApproachK:5,price:0.08}";
+    JsonObject study = thermalStudy("Heater", 35, steam);
+    assertTrue(study.has("best"), study.toString());
+    JsonObject row = study.getAsJsonArray("history").get(2).getAsJsonObject();
+    assertFalse(row.get("feasible").getAsBoolean());
+    assertEquals(-5, row.getAsJsonArray("contributions").get(0).getAsJsonObject().get("approachSlackK").getAsDouble(),
+        1e-8);
+    for (String invalid : new String[] {COOLING, steam.replace("returnC:45", "returnC:50"),
+        steam.replace("minApproachK:5", "minApproachK:-1"), steam.replace("supplyC:45,", "")}) {
+      assertEquals("error", thermalStudy("Heater", 35, invalid).get("status").getAsString());
+    }
+    assertEquals("success", thermalStudy("Heater", 35, "0.08").get("status").getAsString());
+  }
+
+  /** Thermal utilities cannot silently price compressor shaft work. */
+  @Test
+  void rejectsThermalPriceForShaftPower() {
+    JsonObject result = JsonParser.parseString(FlowsheetStudy.run(INPUT.replace("power:0.1", "power:" + COOLING)))
+        .getAsJsonObject();
+    assertEquals("error", result.get("status").getAsString());
+    assertTrue(result.getAsJsonArray("history").get(0).getAsJsonObject().get("error").getAsString()
+        .contains("requires dutyKW"));
   }
 
   /** Expand a 3 to 79 bara train and verify solved interstage losses, gas routing and final pressure. */
