@@ -97,6 +97,22 @@ JSON-RPC framing from the byte count. This exercises explicit client transfer. I
 qualify an external asset bundle, durable service, dynamic restart or
 specific chat host.
 
+## Opt-in project revisions
+
+The tenth STDIO scenario runs two sequential servers on a temporary private
+directory. The first saves a 1000 kg/hr feed and appends an edit to 1250 kg/hr.
+The second must reject the old handle, list revision 2, reopen both saved
+definitions, match their digests and solve each feed within 1e-6 kg/hr.
+Java tests additionally cover credential prefixes, identity issuers, stale
+writes, concurrent appends, quotas, altered checksums and external E300
+references. Trusted native archive tests round-trip the reconstituted
+single system and a two-area model through the Java .neqsim APIs.
+
+Run `python tests/protocol/benchmark_model_projects.py` from the packaged
+server module for first and warm save/open timings at 1000 and 10000 streams.
+The harness checks both revision endpoints byte for byte after restart.
+Timings include transport and storage and exclude startup and solving.
+
 ## Qualification boundary
 
 Inventory 1.19 promotes only the bounded software-contract classification of
@@ -111,7 +127,7 @@ does **not** establish:
 - thermodynamic or process-model numerical accuracy;
 - convergence adequacy, mass/energy closure, or facility fidelity;
 - validity of engineering conclusions obtained from a registered model;
-- persistence or durability across MCP server restarts;
+- survival of working handles, crash recovery or distributed storage guarantees;
 - correctness of an external identity provider or authorization policy;
 - multi-process or distributed cache coherence;
 - protection against every deployment-specific memory-pressure condition;

@@ -1163,11 +1163,15 @@ public class CapabilitiesRunner {
         "Send chunk, definitionSha256, totalChars and offset (initially 0). "
             + "Continue with uploadId and offset=nextOffset until complete or cancelImport with uploadId. "
             + "UTF-16 limits: 16384 per page and 2097152 total. Incomplete transfers expire after 10 minutes.");
+    handles.addProperty("projects",
+        "Optional server storage. saveProject with modelId and baseRevision. "
+            + "Append with projectId and expected projectRevision. listProjects shows latest revisions. "
+            + "openProject with projectId and projectRevision creates an independent working model. Definitions only.");
     handles.addProperty("handlePrefix", ModelRegistry.MODEL_ID_PREFIX);
     handles.addProperty("usage",
         "Pass the returned modelId wherever a tool expects processJson. Inline JSON still works; "
             + "a value is treated as a handle only when it starts with the handle prefix.");
-    handles.addProperty("scope", "Handles are visible only within the authenticated caller's tenant");
+    handles.addProperty("scope", "Handles and saved projects are scoped to the caller within a tenant");
     handles.add("acceptedBy",
         toJsonArray(Arrays.asList("runProcess", "validateInput", "listSimulationUnits", "listUnitVariables",
             "getSimulationVariable", "setSimulationVariable", "saveSimulationState", "diagnoseAutomation",

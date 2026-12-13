@@ -213,6 +213,23 @@ Cloning copies a definition and its external references. It does not copy
 reservoir files, simulation results or transient state. Delete the temporary
 handle when finished.
 
+### Reopen after restarting a server
+
+On a server with [project storage](MCP_CONTRACT.md#saved-projects) enabled,
+save the current working revision and keep the two identifiers in the reply.
+
+```json
+{"action":"saveProject","modelId":"model_a1b2c3d4e5f6a7b8","baseRevision":2}
+```
+
+After restarting on the same private volume, call `listProjects` to find the
+latest revisions. Pass `projectId` and the desired `projectRevision` to
+`openProject`. Run the returned `modelId` to calculate results. For an
+append, include the latest project ID and revision in the save command.
+External deck references require the portable E300 workflow.
+
+### Transfer between servers
+
 For a small model you can keep your original JSON and register it again.
 To save the current revision, including edits, use `export` before the
 session ends. A large `get` response may omit the definition.
@@ -809,8 +826,8 @@ reported by `getCapabilities` under `modelLifecycle.executionPolicy` and by
 | `neqsim.mcp.operationTimeoutSeconds` | `NEQSIM_MCP_OPERATION_TIMEOUT_SECONDS`   | 900 s                |
 | `neqsim.mcp.maxOperationsPerPrincipal` | `NEQSIM_MCP_MAX_OPERATIONS_PER_PRINCIPAL` | 5                    |
 
-State is in-process and does not survive a restart. For durable multi-instance
-execution, run one server instance per tenant behind the platform ingress.
+Working sessions and operations are in-process. Saved project definitions
+require the configured private volume and one server process per store.
 
 ### Hosting for remote MCP clients
 

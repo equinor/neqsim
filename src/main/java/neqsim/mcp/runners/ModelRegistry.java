@@ -36,8 +36,8 @@ import neqsim.process.processmodel.SimulationResult;
  * principal that registered it. A directory tenant is shared by every user of one organisation, so tenant alone is not
  * an isolation boundary — ownership is enforced on every read, revision, deletion, listing and internal resolution. A
  * handle owned by another principal is reported as unknown rather than as forbidden, so the registry cannot be used to
- * enumerate other users' models. Storage is in-memory: this is a working set for a running server, not a document
- * archive.
+ * enumerate other users' models. Working handles stay in memory. Explicit project actions can persist immutable JSON
+ * definitions in an operator-configured store.
  * </p>
  *
  * @author Even Solbraa
@@ -80,7 +80,7 @@ public final class ModelRegistry {
   public static String run(String json) {
     if (json == null || json.trim().isEmpty()) {
       return errorJson("MODEL_ERROR", "JSON input is null or empty",
-          "Provide a JSON object with an 'action' field: register, revise, patch, compare, clone, export, import, cancelImport, get, list, inspect, delete");
+          "Provide a JSON object with an 'action' field: register, revise, patch, compare, clone, export, import, cancelImport, saveProject, openProject, listProjects, get, list, inspect, delete");
     }
     try {
       JsonObject input = JsonParser.parseString(json).getAsJsonObject();
@@ -98,6 +98,17 @@ public final class ModelRegistry {
         return exportDefinition(input);
       } else if ("import".equals(action) || "cancelImport".equals(action)) {
         return ModelImportBuffer.receive(input);
+      } else if ("saveProject".equals(action)) {
+        ModelRecord source = lookup(input);
+        if (source == null) {
+          return unknownModelError(input);
+        }
+        if (pageNumber(input, "baseRevision", -1) != source.revision) {
+          return conflict();
+        }
+        return ModelProjectStore.execute(input, action, source.definition, source.name, source.version);
+      } else if ("openProject".equals(action) || "listProjects".equals(action)) {
+        return ModelProjectStore.execute(input, action, null, null, null);
       } else if ("get".equals(action)) {
         return get(input);
       } else if ("list".equals(action)) {
@@ -108,7 +119,7 @@ public final class ModelRegistry {
         return delete(input);
       }
       return errorJson("UNKNOWN_ACTION", "Unknown model action: " + action,
-          "Use: register, revise, patch, compare, clone, export, import, cancelImport, get, list, inspect, delete");
+          "Use: register, revise, patch, compare, clone, export, import, cancelImport, saveProject, openProject, listProjects, get, list, inspect, delete");
     } catch (Exception e) {
       return errorJson("MODEL_ERROR", e.getMessage(), "Check the JSON format and the 'action' field");
     }
@@ -297,6 +308,36 @@ public final class ModelRegistry {
           "Model already registered with identical content");
     }
     return unknownModelError(input);
+  }
+
+  /**
+   * Materializes a verified project definition as an independent, unsolved working model.
+   *
+   * @param definition exact stored JSON
+   * @param metadata verified project and revision metadata
+   * @return new working handle or an error without a partial model
+   */
+  static String openDefinition(String definition, JsonObject metadata) {
+    if (validateDefinition(definition) != null) {
+      return errorJson("INVALID_DEFINITION", "Invalid project definition", "Check the saved revision");
+    }
+    ModelRecord record = new ModelRecord();
+    record.modelId = MODEL_ID_PREFIX + UUID.randomUUID().toString();
+    record.name = metadata.get("name").getAsString();
+    record.version = metadata.get("version").getAsString();
+    record.definition = definition;
+    record.definitionSha256 = metadata.get("definitionSha256").getAsString();
+    record.tenant = currentTenant();
+    record.owner = currentOwner();
+    record.revision = 1;
+    record.createdAt = Instant.now().toString();
+    record.lastAccess = System.currentTimeMillis();
+    if (insert(record) != record) {
+      return limitError();
+    }
+    metadata.addProperty("modelId", record.modelId);
+    metadata.addProperty("revision", record.revision);
+    return envelope("openProject", metadata, "Opened an independent model. Run separately to obtain results.");
   }
 
   /**
@@ -843,7 +884,24 @@ public final class ModelRegistry {
    * @return true when the record exists and is owned by the caller within the caller's tenant
    */
   private static boolean isVisibleTo(ModelRecord record) {
-    return record != null && currentTenant().equals(record.tenant) && currentOwner().equals(record.owner);
+    return record != null && record.scope.equals(currentScope());
+  }
+
+  /**
+   * Qualifies a principal by issuer, tenant and full credential identity. The audit subject alone is insufficient
+   * because API keys can share a display prefix. Never expose the key material.
+   *
+   * @return internal scope digest
+   */
+  static String currentScope() {
+    McpRequestContext.Principal principal = McpRequestContext.current();
+    JsonArray identity = new JsonArray();
+    identity.add(principal.isAuthenticated());
+    identity.add(principal.getTenant());
+    identity.add(principal.getIssuer());
+    identity.add(principal.getSubject());
+    identity.add(principal.getCredential());
+    return contentHash(identity.toString());
   }
 
   /**
@@ -860,7 +918,7 @@ public final class ModelRegistry {
    * @return the scope-qualified storage key
    */
   private static String scopeKey(String modelId) {
-    return currentTenant() + SCOPE_SEPARATOR + currentOwner() + SCOPE_SEPARATOR + modelId;
+    return currentScope() + SCOPE_SEPARATOR + modelId;
   }
 
   /**
@@ -887,7 +945,7 @@ public final class ModelRegistry {
    * @throws IllegalArgumentException if the text contains unpaired surrogates
    * @throws IllegalStateException if SHA-256 is unavailable
    */
-  private static String contentHash(String definition) {
+  static String contentHash(String definition) {
     try {
       MessageDigest digest = MessageDigest.getInstance("SHA-256");
       // Reject unpaired surrogates instead of hashing replacement bytes that describe another model.
@@ -1030,6 +1088,9 @@ public final class ModelRegistry {
    * One registered model definition and its metadata.
    */
   private static final class ModelRecord {
+    /** Private identity of the transport principal that created this working model. */
+    private final String scope = currentScope();
+
     /** Stable content-derived handle. */
     private String modelId;
 

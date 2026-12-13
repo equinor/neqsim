@@ -25,7 +25,7 @@ final class ModelImportBuffer {
   /** Caller identity comes from the transport. */
   private final String tenant = McpRequestContext.current().getTenant();
   /** Subject within the tenant. */
-  private final String owner = McpRequestContext.currentSubject();
+  private final String owner = ModelRegistry.currentScope();
   /** Start of the fixed lifetime in monotonic nanoseconds. */
   private final long started = System.nanoTime();
   /** Digest fixed on the first page. */
@@ -133,7 +133,7 @@ final class ModelImportBuffer {
    * @return true for the originating subject and tenant
    */
   private boolean visible() {
-    return owner.equals(McpRequestContext.currentSubject()) && tenant.equals(McpRequestContext.current().getTenant());
+    return owner.equals(ModelRegistry.currentScope()) && tenant.equals(McpRequestContext.current().getTenant());
   }
 
   /**

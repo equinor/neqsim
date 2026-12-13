@@ -1,7 +1,7 @@
 ---
 name: neqsim-api-patterns
 description: "NeqSim Java/Python API patterns for fluids, flashes, process equipment and units. USE WHEN: selecting EOS/mixing-rule selection and property retrieval, including viscosity, thermal conductivity, binary/effective diffusion, gas-oil-water interfacial tension and black-oil PVT table conversion. Follow linked references for exact model selection, initialization and tested examples."
-last_verified: "2026-12-11"
+last_verified: "2026-12-13"
 ---
 
 # NeqSim API Patterns
@@ -1056,7 +1056,8 @@ print(plant.getMassBalanceReport())
 | Validation | `validateSetup()`, `validateAll()`, `getValidationReport()` |
 | Execution analysis | `getExecutionPartitionInfo()` |
 | Set convergence tolerance | `setTolerance(1e-4)` or individual `setFlowTolerance()` etc. |
-| Save/load model | `saveToNeqsim("file.neqsim")`, `loadFromNeqsim("file.neqsim")` |
+| Trusted native archive | `saveToNeqsim("file.neqsim")`, `loadFromNeqsim("file.neqsim")`. Never deserialize an untrusted archive. |
+| Reopen an MCP definition | When enabled, use `manageModel` with `saveProject` (modelId, baseRevision), then `openProject` (projectId, projectRevision) and solve the new handle. Transfer E300 decks through the portable case workflow. |
 | JSON report | `getReport_json()` |
 | Automation facade | `getAutomation()` returns `ProcessAutomation` (string-addressable variables) |
 | Lifecycle state | `ProcessModelState.fromProcessModel(plant)`, `.saveToFile()`, `.compare(v1, v2)` |
