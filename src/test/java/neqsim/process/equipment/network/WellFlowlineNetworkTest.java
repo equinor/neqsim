@@ -280,6 +280,7 @@ class WellFlowlineNetworkTest {
 
     ThrottlingValve choke = new ThrottlingValve("branch choke", well.getOutletStream());
     choke.setKv(15.0);
+    choke.setOutletPressure(60.0, "bara");
     choke.setPercentValveOpening(100.0);
 
     PipeBeggsAndBrills pipeline = new PipeBeggsAndBrills("branch pipeline", choke.getOutletStream());
@@ -293,14 +294,23 @@ class WellFlowlineNetworkTest {
     process.add(network);
     process.run();
 
+    assertTrue(network.solved(), network.toJson());
     double wideOpenFlow = pipeline.getOutletStream().getFlowRate("MSm3/day");
 
     choke.setPercentValveOpening(40.0);
     process.run();
 
+    assertTrue(network.solved(), network.toJson());
     double chokedFlow = pipeline.getOutletStream().getFlowRate("MSm3/day");
 
-    assertTrue(chokedFlow < wideOpenFlow);
+    assertTrue(chokedFlow > 0 && chokedFlow < wideOpenFlow);
+    assertEquals(60.0, choke.getOutletStream().getPressure("bara"), 1e-8);
+    double rate = well.getOutletStream().getFlowRate("mole/sec");
+    assertEquals(rate, choke.calculateMolarFlow(), 1e-6 * rate);
+    choke.setPercentValveOpening(100.0);
+    process.run();
+    assertTrue(network.solved(), network.toJson());
+    assertEquals(wideOpenFlow, pipeline.getOutletStream().getFlowRate("MSm3/day"), 1e-6);
   }
 
   @Test

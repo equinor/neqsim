@@ -679,7 +679,8 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
 
       for (Branch branch : manifold.getBranches()) {
         branch.getPipeline().getOutletStream().setPressure(manifoldPressure, "bara");
-        if (branch.getChoke() != null) {
+        if (branch.getChoke() != null
+            && (targetEndpointPressure != null || branch.getChoke().getOutletPressure() == 0)) {
           branch.getChoke().getOutletStream().setPressure(manifoldPressure, "bara");
         }
         if (!boundedInflow && propagateArrivalPressureToWells && !branch.getWell().isCalculatingOutletPressure()
@@ -869,7 +870,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
     // Step 2: Run all branches
     for (Branch branch : manifold.getBranches()) {
       if (forceFlowFromPressureSolve && targetEndpointPressure == null
-          && branch.getWell().isCalculatingOutletPressure()) {
+          && branch.getWell().isCalculatingOutletPressure() && branch.choke == null) {
         branch.getWell().solveFlowFromOutletPressure(true);
       }
       if (overridePressure && forcedPressure != null) {
@@ -883,6 +884,10 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
           throw new IllegalStateException("Bounded inflow requires an unchoked branch at the target manifold");
         }
         matchInflow(branch, forcedPressure, id);
+      } else if (forceFlowFromPressureSolve && targetEndpointPressure == null && branch.choke != null
+          && branch.choke.isValveKvSet() && branch.choke.getOutletPressure() > 0
+          && branch.well.isCalculatingOutletPressure()) {
+        matchChokeFlow(branch, id);
       } else {
         branch.run(id);
       }
@@ -912,7 +917,8 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
 
     for (Branch branch : manifold.getBranches()) {
       branch.getPipeline().getOutletStream().setPressure(manifoldPressure, "bara");
-      if (branch.getChoke() != null) {
+      if (branch.getChoke() != null
+          && (targetEndpointPressure != null || branch.getChoke().getOutletPressure() == 0)) {
         branch.getChoke().getOutletStream().setPressure(manifoldPressure, "bara");
       }
       if (!boundedInflow && propagateArrivalPressureToWells && !branch.getWell().isCalculatingOutletPressure()
@@ -934,6 +940,47 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
     if (manifold.getPipelineToNext() != null) {
       manifold.getPipelineToNext().setInletStream(manifold.getMixer().getOutletStream());
       // The receiving manifold runs this line once, after the upstream mixer is current.
+    }
+  }
+
+  /**
+   * Match production to a fixed downstream choke pressure without propagating manifold pressure through the valve.
+   *
+   * @param branch production branch with specified valve coefficient
+   * @param id calculation identifier
+   */
+  private void matchChokeFlow(Branch branch, UUID id) {
+    WellFlow well = branch.well;
+    ThrottlingValve choke = branch.choke;
+    double lower = choke.getOutletPressure();
+    double upper = well.getInletStream().getPressure("bara");
+    limitingElement = choke.getName();
+    choke.getOutletStream().setPressure(lower, "bara");
+    try {
+      for (int i = 0; i < 50 && upper > lower; i++) {
+        double pressure = 0.5 * (lower + upper);
+        well.setFlowingBottomHolePressure(pressure, "bara");
+        well.run(id);
+        double production = well.getOutletStream().getFlowRate("mole/sec");
+        double capacity = choke.calculateMolarFlow();
+        if (!Double.isFinite(capacity) || !Double.isFinite(production) || capacity < 0 || production < 0) {
+          break;
+        }
+        if (Math.abs(production - capacity) <= 1e-7 * Math.max(1.0, production)) {
+          choke.run(id);
+          limitingElement = branch.pipeline.getName();
+          branch.pipeline.run(id);
+          return;
+        }
+        if (production > capacity) {
+          lower = pressure;
+        } else {
+          upper = pressure;
+        }
+      }
+      throw new IllegalStateException("No balanced production rate for " + choke.getName());
+    } finally {
+      well.solveFlowFromOutletPressure(false);
     }
   }
 
