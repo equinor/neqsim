@@ -117,6 +117,22 @@ public class ProcessRunner {
     long startTime = System.currentTimeMillis();
     String normalizedJson = normalizeProcessJson(resolved);
 
+    if (solvedProcess == null && resolvedTrim.contains("\"nodes\"") && resolvedTrim.contains("\"elements\"")) {
+      try {
+        JsonObject input = JsonParser.parseString(resolvedTrim).getAsJsonObject();
+        if (input.has("nodes") && input.has("elements") && !input.has("process") && !input.has("areas")) {
+          JsonObject report = JsonParser
+              .parseString(neqsim.process.equipment.network.WellNetworkJsonSolver.solve(resolvedTrim))
+              .getAsJsonObject();
+          boolean ok = "success".equals(report.get("status").getAsString());
+          ApiEnvelope.applyStandardFields(report, "runProcess", null, null, ApiEnvelope
+              .qualityGate(ok ? "passed" : "failed", ok ? "Network converged" : "Network solve failed", true));
+          return GSON.toJson(report);
+        }
+      } catch (RuntimeException ex) {
+        return errorJson("NETWORK_INPUT_ERROR", ex.getMessage(), "Check the well-network example");
+      }
+    }
     // Pre-validate
     String validationJson = Validator.validate(normalizedJson);
     JsonObject validation = JsonParser.parseString(validationJson).getAsJsonObject();

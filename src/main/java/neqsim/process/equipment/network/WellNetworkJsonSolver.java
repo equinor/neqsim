@@ -259,7 +259,7 @@ public final class WellNetworkJsonSolver {
     String from = text(element, "from", where);
     String to = text(element, "to", where);
     NetworkPipe created;
-    if ("wellipr".equals(type)) {
+    if ("wellipr".equals(type) || "well_ipr".equals(type)) {
       if (element.has("productivityIndex_kg_s_bar2")) {
         created = network.addWellIPR(from, to, name, finiteNumber(element, "productivityIndex_kg_s_bar2") / 1.0e10,
             true);
@@ -383,9 +383,13 @@ public final class WellNetworkJsonSolver {
           + "settings.thermal or settings.compositional for a well-to-host temperature and composition profile.");
     }
 
+    Set<String> sources = new HashSet<>();
     JsonArray nodes = new JsonArray();
     for (JsonElement element : definition.getAsJsonArray("nodes")) {
       String name = element.getAsJsonObject().get("name").getAsString();
+      if ("source".equalsIgnoreCase(element.getAsJsonObject().get("type").getAsString())) {
+        sources.add(name);
+      }
       JsonObject node = new JsonObject();
       node.addProperty("name", name);
       node.addProperty("pressure_bara", network.getNodePressure(name));
@@ -398,6 +402,8 @@ public final class WellNetworkJsonSolver {
     result.add("nodes", nodes);
 
     double production = 0.0;
+    double inflow = 0.0;
+    boolean hasIpr = false;
     JsonArray elements = new JsonArray();
     for (JsonElement definitionElement : definition.getAsJsonArray("elements")) {
       String name = definitionElement.getAsJsonObject().get("name").getAsString();
@@ -412,6 +418,7 @@ public final class WellNetworkJsonSolver {
       element.addProperty("pressureDrop_bar", pipe.getHeadLoss() / 1.0e5);
       element.addProperty("flowRegime", pipe.getFlowRegime());
       if (type == NetworkElementType.WELL_IPR) {
+        hasIpr = true;
         production += pipe.getFlowRate();
         if (pipe.getFlowRate() < -1.0e-6) {
           element.addProperty("status", "CROSS_FLOW");
@@ -431,19 +438,73 @@ public final class WellNetworkJsonSolver {
         element.addProperty("status", pipe.getChokeModelStatus());
       } else {
         element.addProperty("status", pipe.getHydraulicModelStatus());
-        element.addProperty("velocity_m_s", pipe.getVelocity());
+
         element.addProperty("outletTemperature_C", pipe.getOutletTemperature() - KELVIN_OFFSET);
         if (String.valueOf(pipe.getHydraulicModelStatus()).contains("FALLBACK")) {
           warnings.add(
               "Pipe '" + name + "' fell back from its selected hydraulic model: " + pipe.getHydraulicModelStatus());
         }
       }
+      if (sources.contains(pipe.getFromNode())) {
+        inflow += pipe.getFlowRate();
+      }
+      if (sources.contains(pipe.getToNode())) {
+        inflow -= pipe.getFlowRate();
+      }
+      if (type == NetworkElementType.TUBING || type == NetworkElementType.PIPE) {
+        addVelocity(network, pipe, element, warnings);
+      }
       elements.add(element);
     }
     result.add("elements", elements);
-    result.addProperty("totalWellRate_kg_s", production);
+    result.addProperty("netSourceRate_kg_s", inflow);
+    result.addProperty("totalWellRate_kg_s", hasIpr ? production : inflow);
+    result.addProperty("wellRateBasis", hasIpr ? "signed IPR flow" : "net source flow");
     result.add("warnings", warnings);
     return result;
+  }
+
+  /**
+   * Report superficial mixture speed at actual upstream conditions, independent of solver caches.
+   *
+   * @param network solved network
+   * @param pipe pipe or tubing
+   * @param element element result
+   * @param warnings diagnostics
+   */
+  private static void addVelocity(LoopedPipeNetwork network, NetworkPipe pipe, JsonObject element, JsonArray warnings) {
+    String upstream = pipe.getFlowRate() < 0 ? pipe.getToNode() : pipe.getFromNode();
+    try {
+      SystemInterface fluid = network.getNodeFluid(upstream);
+      fluid = (fluid == null ? network.getFluidTemplate() : fluid).clone();
+      fluid.setPressure(network.getNodePressure(upstream), "bara");
+      fluid.setTemperature(elementTemperature(network, upstream));
+      new neqsim.thermodynamicoperations.ThermodynamicOperations(fluid).TPflash();
+      fluid.initPhysicalProperties();
+      double density = fluid.getDensity("kg/m3");
+      double speed = Math.abs(pipe.getFlowRate()) * 4.0 / (Math.PI * pipe.getDiameter() * pipe.getDiameter() * density);
+      if (Double.isFinite(speed) && density > 0.0) {
+        element.addProperty("velocity_m_s", speed);
+        element.addProperty("velocityBasisNode", upstream);
+        element.addProperty("mixtureDensity_kg_m3", density);
+        return;
+      }
+    } catch (RuntimeException ex) {
+      warnings.add("Upstream property calculation failed at " + upstream + ": " + ex.getMessage());
+    }
+    warnings.add("Velocity unavailable for " + element.get("name").getAsString());
+  }
+
+  /**
+   * Get the local temperature for a mixture speed estimate.
+   *
+   * @param network solved network
+   * @param name upstream node
+   * @return local temperature in K
+   */
+  private static double elementTemperature(LoopedPipeNetwork network, String name) {
+    SystemInterface local = network.getNodeFluid(name);
+    return local == null ? network.getNode(name).getTemperature() : local.getTemperature();
   }
 
   /**

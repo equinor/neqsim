@@ -320,7 +320,7 @@ public class SubseaProductionSystem implements Serializable {
   /**
    * Sets production rate per well.
    *
-   * @param rateSm3d rate in Sm3/day
+   * @param rateSm3d stream rate in gas-equivalent Sm3/day, not stock-tank oil rate
    * @return this for chaining
    */
   public SubseaProductionSystem setRatePerWell(double rateSm3d) {
@@ -654,7 +654,7 @@ public class SubseaProductionSystem implements Serializable {
 
       // Create subsea choke
       ThrottlingValve choke = new ThrottlingValve(wellName + " choke", tree.getOutletStream());
-      choke.setOutletPressure(wellheadPressureBara - 5.0, "bara"); // 5 bar choke dP
+      choke.setDeltaPressure(5.0, "bara"); // 5 bar choke dP
       subseaChokes.add(choke);
 
       SubseaJumper jumper = createJumper(wellName + " jumper", choke.getOutletStream());
@@ -710,7 +710,7 @@ public class SubseaProductionSystem implements Serializable {
 
         // Create subsea choke
         ThrottlingValve choke = new ThrottlingValve(wellName + " choke", tree.getOutletStream());
-        choke.setOutletPressure(wellheadPressureBara - 5.0, "bara");
+        choke.setDeltaPressure(5.0, "bara");
         subseaChokes.add(choke);
 
         SubseaJumper jumper = createJumper(wellName + " jumper", choke.getOutletStream());
@@ -774,7 +774,7 @@ public class SubseaProductionSystem implements Serializable {
 
       // Create choke
       ThrottlingValve choke = new ThrottlingValve(wellName + " choke", tree.getOutletStream());
-      choke.setOutletPressure(wellheadPressureBara - 5.0 - (i * 2.0), "bara");
+      choke.setDeltaPressure(5.0 + (i * 2.0), "bara");
       subseaChokes.add(choke);
 
       SubseaJumper jumper = createJumper(wellName + " jumper", choke.getOutletStream());
@@ -846,7 +846,7 @@ public class SubseaProductionSystem implements Serializable {
     pipe.setDiameter(flowlineDiameterInches * 0.0254); // Convert to meters
     pipe.setLength(lengthKm * 1000.0); // Convert to meters
     pipe.setInletElevation(-waterDepthM);
-    pipe.setOutletElevation(-waterDepthM); // Assuming flat seabed for simplicity
+    pipe.setOutletElevation(-waterDepthM); // Flat seabed, adiabatic line without heat loss
   }
 
   /**

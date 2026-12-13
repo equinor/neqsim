@@ -326,6 +326,7 @@ public final class SchemaCatalog {
 
     schema.put("x-streamReferencePorts", Arrays.asList("out", "outlet", "gasOut", "gas", "liquidOut", "liquid",
         "oilOut", "oil", "waterOut", "water", "split0", "split1", "splitStream_0", "splitStream_1", "hx0", "hx1"));
+    schema.put("x-wellNetworkSchema", "getSchema(well_network,input) for fluid, nodes and elements");
     schema.put("x-recommendedWorkflow", Arrays.asList("getCapabilities", "getSchema(run_process,input)",
         "getExample(process,...)", "validateInput", "runProcess", "inspect convergence and balance evidence"));
 
@@ -1524,9 +1525,9 @@ public final class SchemaCatalog {
 
     properties.put("reservoirTemperature_C", numberProp("Reservoir temperature (C)"));
     properties.put("reservoirPressure_bara", numberProp("Initial reservoir pressure (bara)"));
-    properties.put("gasVolume_Sm3", numberProp("Gas in place (Sm3)"));
-    properties.put("oilVolume_Sm3", numberProp("Oil in place (Sm3, 0 for gas only)"));
-    properties.put("waterVolume_Sm3", numberProp("Water volume (Sm3)"));
+    properties.put("gasVolume_Sm3", numberProp("Gas phase volume at reservoir conditions (m3)"));
+    properties.put("oilVolume_Sm3", numberProp("Oil phase volume at reservoir conditions (m3)"));
+    properties.put("waterVolume_Sm3", numberProp("Water phase volume at reservoir conditions (m3), requires water"));
     properties.put("simulationYears", intProp("Years to simulate"));
     properties.put("timeStepDays", intProp("Time step in days"));
 
@@ -1537,15 +1538,30 @@ public final class SchemaCatalog {
     prodItem.put("type", "object");
     Map<String, Object> prodProps = new LinkedHashMap<String, Object>();
     prodProps.put("name", stringProp("Well name"));
+    prodProps.put("type", stringProp("gas (default), oil, water, gasInjector or waterInjector"));
     Map<String, Object> fr = new LinkedHashMap<String, Object>();
     fr.put("type", "object");
+    fr.put("description", "value and unit. For liquids use kg/hr or stock-tank Sm3/day. Fixed initial mass basis.");
     prodProps.put("flowRate", fr);
     prodItem.put("properties", prodProps);
     producers.put("items", prodItem);
     properties.put("producers", producers);
 
     schema.put("properties", properties);
-    schema.put("required", Arrays.asList("components", "producers"));
+    properties.put("action", stringProp("Use vfp to generate VFPPROD instead of a material balance"));
+    properties.put("wellType", stringProp("gas (GAS/WGR/OGR) or oil (OIL/WCT/GOR)"));
+    properties.put("gasComposition", objectProp("Surface gas component mole amounts"));
+    properties.put("liquidComposition", objectProp("Stock-tank liquid component mole amounts"));
+    properties.put("survey", objectProp("md_m, tvd_m and innerDiameter_m arrays"));
+    properties.put("axes", objectProp("rates_Sm3d, outletPressures_bara, optional waterRatios and gasRatios"));
+    Map<String, Object> vfp = new LinkedHashMap<>();
+    vfp.put("required", Arrays.asList("action", "gasComposition", "axes"));
+    vfp.put("properties",
+        java.util.Collections.singletonMap("action", java.util.Collections.singletonMap("const", "vfp")));
+    Map<String, Object> tank = new LinkedHashMap<>();
+    tank.put("required", Arrays.asList("components"));
+    tank.put("not", java.util.Collections.singletonMap("required", Arrays.asList("action")));
+    schema.put("oneOf", Arrays.asList(tank, vfp));
 
     return GSON.toJson(schema);
   }
@@ -2827,6 +2843,29 @@ public final class SchemaCatalog {
     } else if ("run_norsok_s001_clause10_review".equals(toolName)) {
       return "input".equals(schemaType) ? norsokS001Clause10ReviewInputSchema()
           : norsokS001Clause10ReviewOutputSchema();
+    } else if ("well_network".equals(toolName)) {
+      return "input".equals(schemaType)
+          ? "{\"type\":\"object\",\"required\":[\"fluid\",\"nodes\",\"elements\"],\"properties\":{\"fluid\":{\"type\":\"obje"
+              + "ct\",\"required\":[\"components\"],\"properties\":{\"model\":{\"type\":\"string\"},\"components\":{\"type\":\""
+              + "object\",\"additionalProperties\":{\"type\":\"number\"}},\"temperature_C\":{\"type\":\"number\"},\"pressur"
+              + "e_bara\":{\"type\":\"number\"}}},\"nodes\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"required\":[\"na"
+              + "me\",\"type\"],\"properties\":{\"name\":{\"type\":\"string\"},\"type\":{\"enum\":[\"source\",\"junction\",\"sink"
+              + "\"]},\"pressure_bara\":{\"type\":\"number\"},\"rate_kg_hr\":{\"type\":\"number\"},\"elevation_m\":{\"type\":\""
+              + "number\"},\"temperature_C\":{\"type\":\"number\"}}},\"minItems\":1},\"elements\":{\"type\":\"array\",\"items"
+              + "\":{\"type\":\"object\",\"required\":[\"name\",\"type\",\"from\",\"to\"],\"properties\":{\"name\":{\"type\":\"stri"
+              + "ng\"},\"type\":{\"enum\":[\"pipe\",\"wellIPR\",\"well_ipr\",\"choke\",\"tubing\"]},\"length_m\":{\"type\":\"numb"
+              + "er\"},\"diameter_m\":{\"type\":\"number\"},\"kv\":{\"type\":\"number\"},\"opening_percent\":{\"type\":\"number"
+              + "\"},\"productivityIndex_kg_s_bar\":{\"type\":\"number\"},\"from\":{\"type\":\"string\"},\"to\":{\"type\":\"str"
+              + "ing\"}}},\"minItems\":1},\"settings\":{\"type\":\"object\",\"required\":[],\"properties\":{\"thermal\":{\"ty"
+              + "pe\":\"boolean\"},\"compositional\":{\"type\":\"boolean\"},\"maxIterations\":{\"type\":\"integer\",\"minimum"
+              + "\":1},\"tolerance_Pa\":{\"type\":\"number\"}}}}}"
+          : "{\"type\":\"object\",\"required\":[\"status\"],\"properties\":{\"status\":{\"type\":\"string\"},\"converged\":"
+              + "{\"type\":\"boolean\"},\"iterations\":{\"type\":\"number\"},\"maxResidual_Pa\":{\"type\":\"number\"},\"totalW"
+              + "ellRate_kg_s\":{\"type\":\"number\"},\"nodes\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"required\":"
+              + "[\"name\"],\"properties\":{\"name\":{\"type\":\"string\"},\"pressure_bara\":{\"type\":\"number\"},\"temperatu"
+              + "re_C\":{\"type\":\"number\"}}},\"minItems\":1},\"elements\":{\"type\":\"array\",\"items\":{\"type\":\"object\","
+              + "\"required\":[\"name\"],\"properties\":{\"name\":{\"type\":\"string\"},\"flow_kg_s\":{\"type\":\"number\"},\"ve"
+              + "locity_m_s\":{\"type\":\"number\"}}},\"minItems\":1}}}";
     } else if ("run_reservoir".equals(toolName)) {
       return "input".equals(schemaType) ? reservoirInputSchema() : genericToolOutputSchema(toolName);
     } else if ("run_field_economics".equals(toolName)) {
@@ -3013,8 +3052,42 @@ public final class SchemaCatalog {
       return GSON.toJson(schema);
     }
     if ("run_optimization".equals(toolName) || "check_product_specs".equals(toolName)) {
-      properties.put("studyJson",
-          objectProp("Single-area model with constraints, optional variables, objective and utilities"));
+      schema.put("description", "Single-area product checks or bounded Cartesian optimization, at most 256 trials");
+      Map<String, Object> study = objectProp("Supply constraints for readback or objective terms for a grid");
+      Map<String, Object> fields = new LinkedHashMap<>();
+      fields.put("model", objectProp("Single-area fluid and process definition"));
+      fields.put("utilities", objectProp("Prices keyed by objective priceKey, currency and cost basis"));
+      fields.put("algorithm", stringProp("grid"));
+      for (String key : Arrays.asList("variables", "constraints", "objective")) {
+        Map<String, Object> collection = new LinkedHashMap<>();
+        collection.put("type", "array");
+        Map<String, Object> item = objectProp("Study " + key);
+        Map<String, Object> spec = new LinkedHashMap<>();
+        spec.put("path", stringProp("Equipment or automation property path"));
+        if (!"objective".equals(key)) {
+          spec.put("min", numberProp("Lower bound"));
+          spec.put("max", numberProp("Upper bound"));
+        }
+        if ("variables".equals(key)) {
+          spec.put("points", intProp("Grid points from 2 to 256"));
+          item.put("required", Arrays.asList("path", "min", "max", "points"));
+        } else {
+          spec.put("method", stringProp("Measurement such as shaftKW or dischargeC"));
+          spec.put("unit", stringProp("Automation readback unit"));
+          spec.put("outletIndex", intProp("Zero-based outlet index"));
+          item.put("required", Arrays.asList("path"));
+        }
+        if ("objective".equals(key)) {
+          spec.put("weight", numberProp("Multiplier for minimization"));
+          spec.put("priceKey", stringProp("Utility price instead of weight"));
+        }
+        item.put("properties", spec);
+        collection.put("items", item);
+        fields.put(key, collection);
+      }
+      study.put("properties", fields);
+      study.put("required", Arrays.asList("model"));
+      properties.put("studyJson", study);
       schema.put("required", Arrays.asList("studyJson"));
       schema.put("properties", properties);
       return GSON.toJson(schema);

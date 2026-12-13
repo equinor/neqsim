@@ -1,6 +1,9 @@
 package neqsim.mcp.runners;
 
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
+import neqsim.process.equipment.reservoir.Well;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -57,6 +60,13 @@ public class ReservoirRunner {
     long startTime = System.currentTimeMillis();
 
     try {
+      if (input.has("action") && "vfp".equals(input.get("action").getAsString())) {
+        return VfpTableRunner.run(json);
+      }
+      if (input.has("action")) {
+        return errorJson("UNKNOWN_ACTION", "Unsupported reservoir action",
+            "Use vfp or omit action for material balance");
+      }
       // --- Create reservoir fluid ---
       if (!input.has("components")) {
         return errorJson("MISSING_COMPONENTS", "No 'components' specified",
@@ -69,6 +79,10 @@ public class ReservoirRunner {
       double oilVolume = input.has("oilVolume_Sm3") ? input.get("oilVolume_Sm3").getAsDouble() : 0;
       double waterVolume = input.has("waterVolume_Sm3") ? input.get("waterVolume_Sm3").getAsDouble() : 0;
 
+      if (waterVolume > 0 && !fluid.hasComponent("water")) {
+        return errorJson("MISSING_WATER", "Positive waterVolume_Sm3 requires water in components",
+            "Include water in the fluid basis or set waterVolume_Sm3 to zero");
+      }
       // --- Create reservoir ---
       SimpleReservoir reservoir = new SimpleReservoir("Reservoir");
       reservoir.setReservoirFluid(fluid, gasVolume, oilVolume, waterVolume);
@@ -83,21 +97,65 @@ public class ReservoirRunner {
       ProcessSystem process = new ProcessSystem();
       process.add(reservoir);
 
-      StreamInterface[] prodStreams = new StreamInterface[numProducers];
+      Well[] wells = new Well[numProducers];
+      String[] types = new String[numProducers];
+      Set<String> names = new HashSet<>();
       for (int i = 0; i < numProducers; i++) {
-        String name = producers != null && producers.get(i).getAsJsonObject().has("name")
-            ? producers.get(i).getAsJsonObject().get("name").getAsString()
-            : "Producer-" + (i + 1);
-        prodStreams[i] = reservoir.addGasProducer(name);
-        if (producers != null) {
-          JsonObject prod = producers.get(i).getAsJsonObject();
-          if (prod.has("flowRate")) {
-            JsonObject fr = prod.getAsJsonObject("flowRate");
-            prodStreams[i].setFlowRate(fr.get("value").getAsDouble(),
-                fr.has("unit") ? fr.get("unit").getAsString() : "MSm3/day");
-          }
+        JsonObject prod = producers == null ? new JsonObject() : producers.get(i).getAsJsonObject();
+        String name = prod.has("name") ? prod.get("name").getAsString() : "Producer-" + (i + 1);
+        if (!names.add(name) || name.trim().isEmpty()) {
+          throw new IllegalArgumentException("Well names must be unique and nonempty: " + name);
         }
-        process.add(prodStreams[i]);
+        String type = prod.has("type") ? prod.get("type").getAsString() : "gas";
+        types[i] = type;
+        String phase = type.startsWith("water") ? "aqueous" : type.startsWith("gas") ? "gas" : "oil";
+        if (!fluid.hasPhaseType(phase)) {
+          throw new IllegalArgumentException("Well " + name + " requires reservoir phase " + phase);
+        }
+        StreamInterface stream;
+        switch (type) {
+        case "oil":
+          stream = reservoir.addOilProducer(name);
+          break;
+        case "gas":
+          stream = reservoir.addGasProducer(name);
+          break;
+        case "water":
+          stream = reservoir.addWaterProducer(name);
+          break;
+        case "waterInjector":
+          stream = reservoir.addWaterInjector(name);
+          break;
+        case "gasInjector":
+          stream = reservoir.addGasInjector(name);
+          break;
+        default:
+          throw new IllegalArgumentException("Use gas, oil, water, gasInjector or waterInjector for " + name);
+        }
+        stream.setName(name);
+        wells[i] = new Well(name);
+        wells[i].setStream(stream);
+        if (prod.has("flowRate")) {
+          JsonObject fr = prod.getAsJsonObject("flowRate");
+          double rate = fr.get("value").getAsDouble();
+          if (!Double.isFinite(rate) || rate < 0) {
+            throw new IllegalArgumentException("Invalid rate for " + name);
+          }
+          if (!"gas".equals(phase) && !fr.has("unit")) {
+            throw new IllegalArgumentException("Specify flowRate.unit for " + name);
+          }
+          String unit = fr.has("unit") ? fr.get("unit").getAsString() : "MSm3/day";
+          if (!"gas".equals(phase) && ("Sm3/day".equals(unit) || "MSm3/day".equals(unit))) {
+            wells[i].setStandardPhaseRate(phase, rate * ("MSm3/day".equals(unit) ? 1.0e6 : 1.0));
+          } else if ("gas".equals(phase) || "kg/hr".equals(unit) || "kg/sec".equals(unit)) {
+            stream.setFlowRate(rate, unit);
+          } else {
+            throw new IllegalArgumentException("Use kg/hr, kg/sec, Sm3/day or MSm3/day for " + name);
+          }
+        } else if (!"gas".equals(type)) {
+          throw new IllegalArgumentException("Specify flowRate for " + name);
+        }
+        process.add(stream);
       }
 
       // --- Run initial steady state ---
@@ -105,9 +163,15 @@ public class ReservoirRunner {
 
       // --- Run transient if timeSteps specified ---
       JsonObject data = new JsonObject();
+      data.addProperty("volumeBasis", "Legacy *_Sm3 inputs are phase volumes in m3 at reservoir conditions");
+      data.addProperty("rateBasis",
+          "Initial settings, fixed mass basis. Reported phase rates at 15 C and 1.01325 bara");
       if (input.has("simulationYears") || input.has("timeSteps")) {
         int years = input.has("simulationYears") ? input.get("simulationYears").getAsInt() : 20;
         double dtDays = input.has("timeStepDays") ? input.get("timeStepDays").getAsDouble() : 30.0;
+        if (!Double.isFinite(dtDays) || dtDays <= 0 || years < 0 || years * 365.0 / dtDays > 100000) {
+          throw new IllegalArgumentException("Use positive timeStepDays and 0 to 100000 simulation steps");
+        }
         int steps = (int) (years * 365.0 / dtDays);
 
         JsonArray timeArr = new JsonArray();
@@ -148,9 +212,24 @@ public class ReservoirRunner {
       JsonArray prodResults = new JsonArray();
       for (int i = 0; i < numProducers; i++) {
         JsonObject pr = new JsonObject();
-        pr.addProperty("name", prodStreams[i].getName());
-        pr.addProperty("temperature_C", prodStreams[i].getTemperature() - 273.15);
-        pr.addProperty("pressure_bara", prodStreams[i].getPressure());
+        Well well = wells[i];
+        pr.addProperty("name", well.getName());
+        pr.addProperty("type", types[i]);
+        pr.addProperty("massRate_kg_hr", well.getStream().getFlowRate("kg/hr"));
+        double gas = well.getStdGasProduction() * 86400.0;
+        double oil = well.getStdOilProduction() * 86400.0;
+        double water = well.getStdWaterProduction() * 86400.0;
+        pr.addProperty("gas_Sm3_day", gas);
+        pr.addProperty("oil_Sm3_day", oil);
+        pr.addProperty("water_Sm3_day", water);
+        if (oil > 0) {
+          pr.addProperty("GOR_Sm3_Sm3", gas / oil);
+        }
+        if (water + oil > 0) {
+          pr.addProperty("waterCut", water / (water + oil));
+        }
+        pr.addProperty("temperature_C", well.getStream().getTemperature() - 273.15);
+        pr.addProperty("pressure_bara", well.getStream().getPressure());
         prodResults.add(pr);
       }
       data.add("producers", prodResults);

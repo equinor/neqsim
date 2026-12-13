@@ -273,7 +273,8 @@ public class NeqSimTools {
           + "OR an absolute path to a "
           + "readable UTF-8 .json file (name ending in .json, <= 25 MB) containing that JSON. "
           + "The JSON must include either 'fluid' with components and model plus a 'process' array, "
-          + "or top-level 'areas' containing named process-area JSON objects. "
+          + "top-level 'areas' containing named process-area JSON objects, or fluid, nodes and elements for a network. "
+          + "See getSchema(well_network,input) and getExample(category='well-network', name='two-wells'). "
           + "Use getExample(category='process', name='simple-separation') for a basic template or "
           + "name='mixer-splitter-recycle' for plural inlets, ports, forward references, and recycle wiring.") String processJson) {
     String policyBlocked = enforceToolAccess("runProcess");
@@ -1402,10 +1403,12 @@ public class NeqSimTools {
       annotations = @Tool.Annotations(title = "Run reservoir", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runReservoir(
-      @ToolArg(description = "JSON specification with: 'components' (composition map), "
+      @ToolArg(description = "For VFPPROD use action=vfp with gasComposition, optional liquidComposition, "
+          + "wellType, survey and axes. For material balance use JSON with: 'components' (composition map), "
           + "'model' (SRK/PR), 'reservoirTemperature_C', 'reservoirPressure_bara', "
           + "'gasVolume_Sm3', 'oilVolume_Sm3', 'waterVolume_Sm3', "
-          + "'producers' (array of {name, flowRate: {value, unit}}), "
+          + "volumes in reservoir m3, types gas (default), oil, water, waterInjector or gasInjector, "
+          + "'producers' (array of {name, type, flowRate: {value, unit}}), "
           + "'simulationYears' (optional), 'timeStepDays' (optional).") String reservoirJson) {
     String policyBlocked = enforceToolAccess("runReservoir");
     if (policyBlocked != null) {

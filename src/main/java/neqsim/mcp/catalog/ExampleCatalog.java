@@ -964,9 +964,9 @@ public final class ExampleCatalog {
    */
   public static List<String> getCategories() {
     return Collections.unmodifiableList(Arrays.asList("flash", "process", "validation", "batch", "property-table",
-        "phase-envelope", "pvt", "flow-assurance", "standards", "pipeline", "water-hammer", "root-cause", "reservoir",
-        "economics", "materials-review", "bioprocess", "open-drain-review", "process-safety-review", "session",
-        "visualization", "equipment-sizing", "comparison", "safety", "tool"));
+        "phase-envelope", "pvt", "flow-assurance", "standards", "pipeline", "water-hammer", "root-cause",
+        "well-network", "reservoir", "economics", "materials-review", "bioprocess", "open-drain-review",
+        "process-safety-review", "session", "visualization", "equipment-sizing", "comparison", "safety", "tool"));
   }
 
   /**
@@ -1006,6 +1006,8 @@ public final class ExampleCatalog {
       return Arrays.asList("norsok-s001-stid");
     } else if ("process-safety-review".equals(category)) {
       return Arrays.asList("norsok-s001-clause10");
+    } else if ("well-network".equals(category)) {
+      return Arrays.asList("two-wells", "tieback", "loop");
     } else if ("reservoir".equals(category)) {
       return Arrays.asList("gas-depletion");
     } else if ("economics".equals(category)) {
@@ -1207,6 +1209,36 @@ public final class ExampleCatalog {
       if ("norsok-s001-clause10".equals(name)) {
         return norsokS001Clause10ProcessSafetySystem();
       }
+    } else if ("well-network".equals(category)) {
+      if ("two-wells".equals(name)) {
+        return "{\"fluid\":{\"model\":\"SRK\",\"components\":{\"methane\":1.0},\"temperature_C\":30,\"pressure_bara\":80},"
+            + "\"nodes\":[{\"name\":\"A\",\"type\":\"source\",\"pressure_bara\":80},{\"name\":\"B\",\"type\":\"source\",\"pressu"
+            + "re_bara\":80},{\"name\":\"M\",\"type\":\"junction\"},{\"name\":\"host\",\"type\":\"sink\",\"pressure_bara\":70}"
+            + "],\"elements\":[{\"name\":\"jumperA\",\"type\":\"pipe\",\"length_m\":1000,\"diameter_m\":0.2,\"from\":\"A\",\"t"
+            + "o\":\"M\"},{\"name\":\"jumperB\",\"type\":\"pipe\",\"length_m\":1000,\"diameter_m\":0.2,\"from\":\"B\",\"to\":\"M\""
+            + "},{\"name\":\"line\",\"type\":\"pipe\",\"length_m\":3000,\"diameter_m\":0.2,\"from\":\"M\",\"to\":\"host\"}]}";
+      }
+      if ("tieback".equals(name)) {
+        return "{\"fluid\":{\"model\":\"SRK\",\"components\":{\"methane\":1.0},\"temperature_C\":30,\"pressure_bara\":80},"
+            + "\"nodes\":[{\"name\":\"A\",\"type\":\"source\",\"pressure_bara\":80},{\"name\":\"B\",\"type\":\"source\",\"pressu"
+            + "re_bara\":80},{\"name\":\"M\",\"type\":\"junction\"},{\"name\":\"host\",\"type\":\"sink\",\"pressure_bara\":70}"
+            + ",{\"name\":\"PLEM\",\"type\":\"junction\",\"elevation_m\":-100},{\"name\":\"base\",\"type\":\"junction\",\"elev"
+            + "ation_m\":-100}],\"elements\":[{\"name\":\"jumperA\",\"type\":\"pipe\",\"length_m\":1000,\"diameter_m\":0.2"
+            + ",\"from\":\"A\",\"to\":\"M\"},{\"name\":\"jumperB\",\"type\":\"pipe\",\"length_m\":1000,\"diameter_m\":0.2,\"from"
+            + "\":\"B\",\"to\":\"M\"},{\"name\":\"link\",\"type\":\"pipe\",\"length_m\":500,\"diameter_m\":0.2,\"from\":\"M\",\"to\""
+            + ":\"PLEM\"},{\"name\":\"line\",\"type\":\"pipe\",\"length_m\":8000,\"diameter_m\":0.2,\"from\":\"PLEM\",\"to\":\"b"
+            + "ase\"},{\"name\":\"riser\",\"type\":\"pipe\",\"length_m\":150,\"diameter_m\":0.2,\"from\":\"base\",\"to\":\"host"
+            + "\"}]}";
+      }
+      if ("loop".equals(name)) {
+        return "{\"fluid\":{\"model\":\"SRK\",\"components\":{\"methane\":1.0},\"temperature_C\":30,\"pressure_bara\":80},"
+            + "\"nodes\":[{\"name\":\"A\",\"type\":\"source\",\"pressure_bara\":80},{\"name\":\"B\",\"type\":\"source\",\"pressu"
+            + "re_bara\":80},{\"name\":\"M\",\"type\":\"junction\"},{\"name\":\"host\",\"type\":\"sink\",\"pressure_bara\":70}"
+            + "],\"elements\":[{\"name\":\"jumperA\",\"type\":\"pipe\",\"length_m\":1000,\"diameter_m\":0.2,\"from\":\"A\",\"t"
+            + "o\":\"M\"},{\"name\":\"jumperB\",\"type\":\"pipe\",\"length_m\":1000,\"diameter_m\":0.2,\"from\":\"B\",\"to\":\"M\""
+            + "},{\"name\":\"line\",\"type\":\"pipe\",\"length_m\":3000,\"diameter_m\":0.2,\"from\":\"M\",\"to\":\"host\"},{\"na"
+            + "me\":\"parallel\",\"type\":\"pipe\",\"length_m\":3500,\"diameter_m\":0.2,\"from\":\"M\",\"to\":\"host\"}]}";
+      }
     } else if ("reservoir".equals(category)) {
       if ("gas-depletion".equals(name)) {
         return reservoirDepletion();
@@ -1379,6 +1411,11 @@ public final class ExampleCatalog {
     Map<String, String> resExamples = new LinkedHashMap<String, String>();
     resExamples.put("gas-depletion", "Simple gas reservoir depletion (1 BCM) with a single producer over 20 years");
     catalog.put("reservoir", resExamples);
+    Map<String, String> networks = new LinkedHashMap<>();
+    networks.put("two-wells", "Two sources to a manifold and host");
+    networks.put("tieback", "Jumpers, PLEM, flowline and riser");
+    networks.put("loop", "Parallel export lines");
+    catalog.put("well-network", networks);
 
     // Economics examples
     Map<String, String> econExamples = new LinkedHashMap<String, String>();
