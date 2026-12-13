@@ -20,6 +20,7 @@ import neqsim.process.equipment.reservoir.InflowPerformance;
 import neqsim.process.equipment.reservoir.WellFlow;
 import neqsim.process.equipment.reservoir.WellSystem;
 import neqsim.process.equipment.stream.Stream;
+import neqsim.thermo.ThermodynamicConstantsInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 
@@ -132,6 +133,66 @@ class FieldWellNetworkCouplerTest {
     assertTrue(evidence.getInnerIterations() > 0);
     assertEquals(evidence.getAppliedRateKgS(), topology.getHydraulicNetwork().getPipe("branch").getFlowRate(), 1.0e-8);
     assertSame(well, topology.getBoundEquipment("producer"));
+  }
+
+  /** Equivalent linear PI units must retain tubing and outer-network pressure closure. */
+  @Test
+  void preservesLinearProductivityUnitsAndTubingClosureInCoupledNetwork() {
+    double standardProductivity = 500.0;
+    SystemInterface conversionFluid = gas(220.0);
+    double massProductivity = standardProductivity * conversionFluid.getMolarMass()
+        * ThermodynamicConstantsInterface.atm
+        / (ThermodynamicConstantsInterface.R * ThermodynamicConstantsInterface.standardStateTemperature * 24.0);
+    double[] productivities = {standardProductivity, massProductivity};
+    String[] productivityUnits = {"Sm3/day/bar", "kg/hr/bar"};
+
+    for (WellSystem.VLPSolverMode mode : new WellSystem.VLPSolverMode[] {WellSystem.VLPSolverMode.HAGEDORN_BROWN,
+        WellSystem.VLPSolverMode.BEGGS_BRILL}) {
+      WellResult[] evidence = new WellResult[productivities.length];
+      for (int unitIndex = 0; unitIndex < productivities.length; unitIndex++) {
+        FieldNetworkTopology topology = productionTopology();
+        Stream reservoir = new Stream("linear PI reservoir", gas(220.0));
+        reservoir.setFlowRate(0.05, "MSm3/day");
+        reservoir.run();
+        WellSystem well = new WellSystem("linear PI " + mode + " " + productivityUnits[unitIndex], reservoir);
+        well.setProductionIndex(productivities[unitIndex], productivityUnits[unitIndex]);
+        well.setTubingLength(1800.0, "m");
+        well.setTubingDiameter(0.12, "m");
+        well.setInclination(90.0);
+        well.setVLPSolverMode(mode);
+
+        FieldWellNetworkCoupler coupler = new FieldWellNetworkCoupler(topology);
+        coupler.setRelaxationFactor(0.6);
+        coupler.setTolerances(1.0e-5, 1.0e-4);
+        coupler.bindProductionWell("producer", well);
+        CouplingResult result = coupler.run();
+
+        assertTrue(result.isConverged(), mode + " " + productivityUnits[unitIndex] + ": " + result.getMessage());
+        assertTrue(topology.getHydraulicNetwork().isConverged());
+        assertEquals(0.0, result.getMassBalanceResidualKgS(), 1.0e-8);
+        assertTrue(result.getMaximumRateResidualKgS() <= 1.0e-5);
+        assertTrue(result.getMaximumPressureResidualBar() <= 1.0e-4);
+        evidence[unitIndex] = result.getWellResults().get(0);
+        assertEquals(WellStatus.FLOWING, evidence[unitIndex].getStatus());
+        assertTrue(evidence[unitIndex].isInnerConverged());
+        assertTrue(Math.abs(evidence[unitIndex].getInnerPressureResidualBar()) < 0.1);
+        assertTrue(evidence[unitIndex].getInnerIterations() > 0);
+        assertEquals(evidence[unitIndex].getNodePressureBara(), well.getWellheadPressure("bara"), 1.0e-8);
+        assertTrue(well.getBottomHolePressure("bara") > well.getWellheadPressure("bara") + 5.0);
+        assertEquals(well.getOperatingFlowRate("kg/hr"), well.getOutletStream().getFlowRate("kg/hr"), 1.0e-5);
+
+        double drawdownBar = 220.0 - well.getBottomHolePressure("bara");
+        if (unitIndex == 0) {
+          assertEquals(standardProductivity * drawdownBar, well.getOperatingFlowRate("Sm3/day"), 1.0e-3);
+        } else {
+          assertEquals(massProductivity * drawdownBar, well.getOperatingFlowRate("kg/hr"), 1.0e-3);
+        }
+      }
+
+      assertEquals(evidence[0].getNodePressureBara(), evidence[1].getNodePressureBara(), 1.0e-6);
+      assertEquals(evidence[0].getTargetRateKgS(), evidence[1].getTargetRateKgS(), 1.0e-8);
+      assertEquals(evidence[0].getAppliedRateKgS(), evidence[1].getAppliedRateKgS(), 1.0e-8);
+    }
   }
 
   /** Cold starts from different well-node pressures must converge to the same live operating point. */
