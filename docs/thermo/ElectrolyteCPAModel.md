@@ -766,6 +766,46 @@ int aq = system.getPhaseNumberOfPhase("aqueous");
 double pH = -Math.log10(system.getPhase(aq).getComponent("H3O+").getx() * 55.5);
 ```
 
+### Closed brine with optional monoethylene glycol (MEG)
+
+Use `ClosedCalciteBrine` for a single liquid at $25\,^\circ\mathrm{C}$ and $1\,\mathrm{bar}$
+with no gas exchange. Specify neutral salt, dissolved carbon dioxide and initial solid
+inventories in $\mathrm{mol/kg}$ of **initial water**. The MEG input is
+$m_{\mathrm{MEG}}/(m_{\mathrm{MEG}}+m_{\mathrm{water}})$ by mass, excluding salts.
+The calculation keeps MEG in the liquid instead of using the legacy scale check's water substitution.
+
+```java
+import java.util.EnumMap;
+import neqsim.thermodynamicoperations.flashops.saturationops.ClosedCalciteBrine;
+import neqsim.thermodynamicoperations.flashops.saturationops.ClosedCalciteBrine.Salt;
+
+EnumMap<Salt, Double> extra = new EnumMap<>(Salt.class);
+extra.put(Salt.POTASSIUM_CHLORIDE, 0.01);
+extra.put(Salt.MAGNESIUM_CHLORIDE, 0.01);
+extra.put(Salt.BARIUM_CHLORIDE, 1e-5);
+extra.put(Salt.STRONTIUM_CHLORIDE, 5e-4);
+extra.put(Salt.SODIUM_SULFATE, 0.01);
+// Sodium chloride, calcium chloride, sodium bicarbonate, dissolved CO2, solid calcite, MEG, extra salts
+ClosedCalciteBrine brine = new ClosedCalciteBrine(0.1, 0.003, 0.002, 0.001, 0, 0.30, extra);
+double initialPH = brine.getInitialPH();
+double precipitated = brine.getNetCalciteMoles(); // negative for dissolution
+double bariteSI = brine.getFinalSaturationIndices().get("BaSO4");
+```
+
+`getInitialSaturationIndices()` and `getFinalSaturationIndices()` report
+$\mathrm{SI}=\log_{10}(\mathrm{IAP}/K_{\mathrm{sp}})$ before and after **calcite only**
+equilibrates. Positive values indicate supersaturation. Absent ion pairs are omitted.
+The keys identify calcite (`CaCO3`), barite (`BaSO4`), celestite (`SrSO4`),
+gypsum (`CaSO4_G`, includes $a_w^2$) and anhydrite (`CaSO4_A`).
+Sulfates do not compete for dissolved ions in this screen. These are not deposition rates.
+Positive calcium chloride, bicarbonate and dissolved carbon dioxide are required.
+
+Mixed-solvent results are exploratory: native carbonate chemistry and mineral constants
+have not been calibrated here against mixed-solvent measurements. The model's water-based
+$\mathrm{pH}$ is not a calibrated mixed-solvent electrode reading. Relevant experiments:
+[calcite and carbonate chemistry](https://doi.org/10.2118/121562-PA) and
+[calcium sulfate phase stability](https://doi.org/10.2118/130697-MS).
+
 ### Molality carbonate chemistry and calcite screening
 
 For water-solvent brines with the water and carbonate reaction set, select
