@@ -876,7 +876,7 @@ public abstract class SystemThermo implements SystemInterface {
   @Override
   public void addPlusFraction(String componentName, double numberOfMoles, double molarMass, double density) {
     addTBPfraction(componentName, numberOfMoles, molarMass, density);
-    componentName = (componentName + "_" + "PC"); // getFluidName());
+    componentName = componentName.split("_PC")[0] + "_PC";
     // A later flash may activate an oil or other configured role that is currently inactive.
     for (int i = 0; i < getMaxNumberOfPhases(); i++) {
       // System.out.println("comp " + componentName);

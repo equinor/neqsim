@@ -451,7 +451,11 @@ question.
 |--------|---------|
 | `register` | Store a definition, return `modelId` and `revision` |
 | `revise` | Update the definition; handle stays stable, revision increments |
-| `get` | Return the stored definition |
+| `patch` | Preview or commit supported operating changes against a base revision |
+| `compare`, `clone` | Inspect recent changes or create an independent scenario |
+| `export`, `import` | Transfer exact definition text in checksum-verified pages |
+| `cancelImport` | Discard an incomplete upload |
+| `get` | Inspect a definition within the response budget |
 | `inspect` | List equipment and areas without running the model |
 | `list` | Show models visible to the caller |
 | `delete` | Remove a handle |
@@ -462,7 +466,10 @@ Accepting tools: `runProcess`, `validateInput`, `listSimulationUnits`,
 `getAdjustableParameters`, `runProcessLoop`.
 
 Registration is content-addressed, so registering the same definition twice
-returns the same handle. Inline JSON keeps working — a value is treated as a
+returns the same handle while the content matches. Handles expire on server
+restart. Save the current revision with `export` and transfer external assets
+separately. See the [transfer contract](https://github.com/equinor/neqsim/blob/master/neqsim-mcp-server/MCP_CONTRACT.md#paged-import)
+for offset, checksum and quota rules. Inline JSON keeps working — a value is treated as a
 handle only when it starts with `model_`.
 
 ---

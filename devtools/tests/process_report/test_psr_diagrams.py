@@ -548,3 +548,33 @@ def test_stream_diamond_size(built):
     ]
     assert sizes and min(sizes) >= 1.5
     assert pd.DIAMOND >= 5.6
+
+
+def test_single_colour_sheet(tmp_path):
+    from pathlib import Path
+
+    manifest = pd.build_pfd(_demo(), str(tmp_path), single_sheet=True,
+                            sheet_size="A1", colour=True, max_units_per_sheet=2)
+    assert len(manifest["sheets"]) == 1
+    svg = Path(manifest["sheets"][0]["svg"]).read_text(encoding="utf-8")
+    assert 'width="841mm" height="594mm"' in svg
+    for ink in ("#D55E00", "#009E73", "#0072B2"):
+        assert 'stroke="' + ink + '"' in svg
+        assert 'fill="' + ink + '"' in svg
+    assert "Mixed / unknown" in svg
+
+
+def test_linked_views(tmp_path):
+    from pathlib import Path
+    import math
+    data = _demo()
+    data["streams"][0]["results"]["A"]["vol_actual_m3_h"] = 360
+    register = {"equipment": [{"tag": "MIX-100", "moduleLength_m": 4,
+                                "moduleHeight_m": 2, "moduleWidth_m": 3}]}
+    man = pd.build_pfd(data, str(tmp_path), register=register, velocity=10)
+    layout = json.loads((tmp_path/"geometry.json").read_text())
+    assert layout["units_m"]["MIX-100"]["centreElevation"] == 1
+    assert "SEP-100" in layout["unplaced"]
+    assert math.isclose(layout["lines"][0]["bore_m"], math.sqrt(0.04/math.pi))
+    assert "MIX-100" in (tmp_path/"layout.svg").read_text()
+    assert 'data-stream="S001"' in Path(man["html"]).read_text()

@@ -235,6 +235,12 @@ and the `revision` number increments, so a report can cite exactly which version
 produced a result. Inline JSON keeps working; a value is only treated as a
 handle when it starts with `model_`.
 
+To reopen a model on a fresh server, save your original JSON or use
+`export` for the edited definition. Register the saved text with its
+`definitionSha256` on the destination. For large requests use
+[paged import](mcp_server_guide.md).
+Save E300 decks separately. Server handles and solved state expire on restart.
+
 ## Understanding Provenance
 
 Every response includes a `provenance` block:

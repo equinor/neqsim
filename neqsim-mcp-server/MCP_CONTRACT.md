@@ -408,15 +408,149 @@ re-parsing the flowsheet on every call.
 |--------|-------|--------|
 | `register` | `processJson` (JSON string **or** nested JSON object), optional `name`, `version` | `modelId`, `revision` |
 | `revise` | `modelId`, updated `processJson` | same `modelId`, incremented `revision` |
-| `get` | `modelId` | stored definition |
+| `patch` | `modelId`, integer `baseRevision`, `changes`, optional boolean `preview` | Before/after values and resulting revision |
+| `compare` | `modelId`, integer `fromRevision` | Net operating changes through the current revision |
+| `clone` | `modelId`, integer `fromRevision` | Separate scenario handle starting at revision 1 |
+| `import` | `offset`, `chunk`, `totalChars`, `definitionSha256`, continuation `uploadId` | `nextOffset` and `uploadId` until complete, then registered model metadata |
+| `cancelImport` | `uploadId` | discard incomplete upload |
+| `get` | `modelId` | parsed definition, subject to the response limit |
+| `export` | `modelId`, `baseRevision`, optional `maxChars`, continuation `offset` and `definitionSha256` | one page of exact definition text |
 | `inspect` | `modelId` | equipment and area inventory, without running the model |
 | `list` | — | models visible to the caller |
 | `delete` | `modelId` | handle removed |
 
+Patch accepts 1–100 replacements of existing properties. Each entry names
+`unit`, `property`, `value` and, only for multi-area definitions, the exact
+`area` key. Use the names in `process` or `process.equipment`. Each target
+may occur once. Only canonical `properties` fields are editable.
+
+| Equipment | Property | Accepted value |
+|---|---|---|
+| Stream | flowRate | Nonnegative [number, "kg/hr"] |
+| Stream | temperature, pressure | [number, "K" or "C"] above absolute zero, or positive [number, "bara"] |
+| ThrottlingValve, Compressor | outletPressure | Positive [number, "bara"] |
+| Heater, Cooler | outletTemperature | [number, "K" or "C"] above absolute zero |
+| Compressor | isentropicEfficiency | Fraction greater than zero and at most one |
+
+Keep the original units. Use `revise` for topology, fluids and other fields.
+Preview validates edits without mutating or solving. Omitting preview commits
+the entire batch unless an edit fails (`INVALID_PATCH`) or the base is stale
+(`REVISION_CONFLICT`). Preview and commit return the requested fields with
+`before` and `after`, without a copy of the flowsheet. Neither establishes
+physical feasibility. A successful update retires the previous
+solved state.
+
+### Comparing revisions and cloning a scenario
+
+`inspect` returns the inclusive range `earliestRevision` through `revision`.
+Pass exactly `action`, `modelId` and a positive integer `fromRevision`.
+Unknown or inaccessible handles return `UNKNOWN_MODEL`. Malformed revisions
+return `INVALID_REVISION`. A request outside the retained range returns
+`REVISION_UNAVAILABLE` and never a partial result.
+
+- `compare` returns the current revision and one entry per changed area,
+  unit and property in first-edit order. Repeated edits collapse to their
+  original and current values. A value restored to its starting point drops
+  out. Comparing the current revision with itself returns an empty array.
+- `clone` creates an independent handle for the requested operating point,
+  including the current revision. The result identifies `sourceModelId`
+  and `fromRevision`. Each call consumes a new slot in the same tenant's
+  100-model quota. Delete unused clones. A clone inherits the definition,
+  name and version label and starts with no cached solution or prior edits.
+  E300 file references still refer to the same external files. Keep those
+  files available and unchanged when replaying a scenario.
+
+Only the latest definition and a bounded suffix of committed patch receipts
+are kept in memory. The window holds at most 16 complete batches, 100 total
+field edits and 32 KiB of compact UTF-8 receipt arrays per model. Eviction
+removes whole oldest batches. A larger single batch can commit but clears
+the window. Full `revise` also clears it. Preview and rejected edits leave
+the range unchanged. Save required baselines and their assets separately
+before they expire or the server exits.
+
+### Saving a definition for another server
+
+A small inline model still needs only `processJson`. Use `get` for inspection.
+A large response can be truncated even with a successful status. For exact
+transfer, use `export` before the server exits.
+
+1. Read the current revision from registration, an edit receipt or `list`.
+   Send `{"action":"export","modelId":"model_example","baseRevision":2}`.
+2. Collect each decoded `chunk` once, in order. Until `complete` is true,
+   repeat the same request with `offset` equal to the previous `nextOffset`
+   and the first page's `definitionSha256`. Treat offsets as opaque integers.
+   `offset`, `nextOffset`, `totalChars` and `maxChars` count UTF-16 code units.
+   The first offset is zero. Pages never split a surrogate pair. The default
+   maximum is 8192 and permitted values are integers from 2 to 16384.
+3. Reject missing, truncated or inconsistent pages. Retry with a smaller
+   `maxChars` for a lower transport limit. Save the concatenated string
+   as UTF-8 without formatting or newline changes. Verify its lowercase
+   SHA-256 against `definitionSha256`. Keep the digest with the file in
+   authorized project storage.
+4. On the destination call `register` with the exact text as a **string**
+   in `processJson` and its `definitionSha256`. Use the returned handle
+   and revision. Use paged import below if the request would exceed the
+   destination limit. Registration without a digest still accepts objects.
+
+Unknown options and invalid ranges return `INVALID_EXPORT`. A changed
+revision returns `REVISION_CONFLICT`. A missing continuation digest,
+mismatched checksum or object in a verified registration returns
+`DEFINITION_MISMATCH`. Discard an incomplete transfer and start over.
+The digest checks integrity only. It cannot authenticate an untrusted file.
+
+The text is the stored definition, which may differ in formatting from a
+nested object submitted at registration. Export never opens files. Transfer
+authorized E300 assets separately and verify them before solving. A reference
+alone cannot reproduce an external deck. Handles, history, name and version
+labels, solved results and dynamic checkpoints are outside this transfer.
+No server-side durability or cross-client storage is implied.
+
+### Paged import
+
+Use the same authenticated destination server for the entire upload.
+Use `import` when verified registration would exceed the per-request
+budget. Send only the following fields in `modelJson`.
+
+| Field | Rule |
+|---|---|
+| `action` | `import` |
+| `offset` | Start with integer 0. Then echo the acknowledged `nextOffset`. |
+| `chunk` | Next string of 1–16,384 UTF-16 code units. Never split a Unicode character. |
+| `totalChars` | Fixed integer length of the full text in UTF-16 code units, at most 2,097,152. |
+| `definitionSha256` | Same lowercase SHA-256 of the complete UTF-8 text on every page. |
+| `uploadId` | Omit on the first page. Echo the server-issued ID on every subsequent page. |
+
+Account for escaping and JSON-RPC framing when choosing page size. A partial
+acknowledgement has `complete=false`, `uploadId` and `nextOffset`. The server
+does not expose a model until the final page passes checksum verification
+and normal registry validation. Require `complete=true`, the expected
+digest and a `modelId` before using that handle. An existing identical
+definition retains its revision. An edited handle with different content
+returns `MODEL_CONTENT_CONFLICT`. Registration does not run a simulation.
+
+Send `cancelImport` with only `uploadId` to discard a partial transfer.
+Incomplete uploads are limited to two per owner within a tenant, four per
+tenant and eight per server. Each expires ten minutes after its first page.
+The next import or cancellation reclaims expired buffers. Restart loses
+all staged data. Unauthenticated desktop callers share one anonymous scope.
+
+- `INVALID_IMPORT` rejects malformed pages. `IMPORT_CONFLICT` rejects an
+  unexpected offset, digest or total without appending anything.
+- `UPLOAD_LIMIT` means finish or cancel pending work before starting more.
+- `UNKNOWN_UPLOAD` covers expired, foreign, cancelled and consumed IDs.
+  A terminal page consumes the buffer even on checksum or validation failure.
+  If acknowledgement is lost, cancel any remaining partial transfer and start
+  at zero. Retrying identical content uses the normal registration rules.
+
+See [the executable transfer example](tests/protocol/test_model_registry_protocol.py)
+for independent hashing, page acknowledgements and verification after restart.
+
 Contract rules:
 
-- Handles are **content-addressed** — registering identical content returns the
-  existing handle, so registration is idempotent.
+- Handles issued by `register` are **content-addressed** — registering identical content returns the
+  existing handle while the definition still matches. If that handle has been
+  revised to different content, registration returns `MODEL_CONTENT_CONFLICT`
+  instead of handing back a model with different operating conditions.
 - `revise` keeps the handle stable and increments `revision`, giving results a
   revision to cite.
 - A value is treated as a handle only when it starts with `model_`. Inline JSON
