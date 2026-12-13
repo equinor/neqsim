@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.UUID;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import neqsim.process.ProcessElementInterface;
 import neqsim.process.controllerdevice.ControllerDeviceInterface;
 import neqsim.process.dynamics.TransientStateParticipant;
@@ -36,6 +37,7 @@ public class RatioControllerStructure extends ControlStructureBaseClass
    * @param controller feedback controller acting on the manipulated variable
    * @param ratioMeasurement measurement providing the base for the ratio
    */
+  @SuppressFBWarnings(value = "CT_CONSTRUCTOR_THROW", justification = "Mandatory live process bindings are validated before the structure can be registered or published")
   public RatioControllerStructure(ControllerDeviceInterface controller, MeasurementDeviceInterface ratioMeasurement) {
     this("Ratio Controller Structure", controller, ratioMeasurement);
   }
@@ -47,6 +49,8 @@ public class RatioControllerStructure extends ControlStructureBaseClass
    * @param controller feedback controller acting on the manipulated variable
    * @param ratioMeasurement measurement providing the base for the ratio
    */
+  @SuppressFBWarnings(value = {"CT_CONSTRUCTOR_THROW",
+      "EI_EXPOSE_REP2"}, justification = "The structure must retain the exact registered controller and measurement identities, and rejects missing mandatory bindings before publication")
   public RatioControllerStructure(String name, ControllerDeviceInterface controller,
       MeasurementDeviceInterface ratioMeasurement) {
     super(name);
@@ -191,6 +195,7 @@ public class RatioControllerStructure extends ControlStructureBaseClass
 
   /** {@inheritDoc} */
   @Override
+  @SuppressFBWarnings(value = "EI_EXPOSE_REP2", justification = "Rollback must restore the exact registered controller and measurement identities captured by the transaction")
   public void restoreTransientState(RatioControllerState snapshot) {
     if (snapshot == null) {
       throw new IllegalArgumentException("Ratio-control transient snapshot cannot be null");
