@@ -27,7 +27,7 @@ public class SimpleFlowLine extends TwoPortEquipment {
    * @param coefficient overall U in W/(m2 K), zero retains the adiabatic line
    * @param ambientC ambient temperature in Celsius
    */
-  public void configureHeatLoss(double coefficient, double ambientC) {
+  public synchronized void configureHeatLoss(double coefficient, double ambientC) {
     if (!Double.isFinite(coefficient) || coefficient < 0 || !Double.isFinite(ambientC) || ambientC <= -273.15) {
       throw new IllegalArgumentException("Specify nonnegative U and physical ambient temperature");
     }
@@ -140,7 +140,7 @@ public class SimpleFlowLine extends TwoPortEquipment {
 
   /** {@inheritDoc} */
   @Override
-  public void run(UUID id) {
+  public synchronized void run(UUID id) {
     if (heatTransferCoefficient > 0.0) {
       SystemInterface feed = getInletStream().getFluid();
       feed.init(3);
