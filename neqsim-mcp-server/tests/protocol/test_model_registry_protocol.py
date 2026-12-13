@@ -4,7 +4,7 @@ This dependency-free harness starts the packaged NeqSim MCP server over STDIO an
 qualifies the existing manageModel lifecycle plus handle reuse through canonical
 runProcess and automation-read routes. It is software-contract and transport
 evidence only: it does not validate process numerical accuracy, convergence
-quality, facility completeness, persistence across server restarts, external
+quality, facility completeness, crash recovery, external
 authorization, or plant authority.
 """
 
@@ -13,6 +13,7 @@ import hashlib
 import json
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -47,9 +48,15 @@ class McpClient:
             raise RuntimeError("MCP server closed stdout unexpectedly: " + stderr)
         return json.loads(line)
 
-    def start(self):
+    def start(self, project_directory=None):
+        command = ["java", "-jar", JAR]
+        if project_directory is not None:
+            command[1:1] = [
+                "-Dneqsim.mcp.projectDirectory=" + project_directory,
+                "-Dneqsim.mcp.allowAnonymousProjects=true",
+            ]
         self.proc = subprocess.Popen(
-            ["java", "-jar", JAR],
+            command,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -607,6 +614,60 @@ def test_definition_transfer(source):
         destination.close()
 
 
+def test_project_restart():
+    """Persist two operating points and reopen both after the original JVM exits."""
+    model = {
+        "fluid": {"model": "SRK", "components": {"methane": 1}, "temperature": 300, "pressure": 50},
+        "process": [{"type": "Stream", "name": "feed", "properties": {"flowRate": [1000, "kg/hr"]}}],
+    }
+    with tempfile.TemporaryDirectory() as directory:
+        source = McpClient()
+        try:
+            source.start(directory)
+            handle = register(source, model)
+            save = {"action": "saveProject", "modelId": handle, "baseRevision": 1}
+            first = payload(source.manage_model(save))
+            require(first.get("projectRevision") == 1, "First save failed", first)
+            edit = {
+                "action": "patch", "modelId": handle, "baseRevision": 1,
+                "changes": [{"unit": "feed", "property": "flowRate", "value": [1250, "kg/hr"]}],
+            }
+            changed = payload(source.manage_model(edit))
+            require(changed.get("revision") == 2, "Edit failed", changed)
+            save.update(baseRevision=2, projectId=first["projectId"], projectRevision=1)
+            second = payload(source.manage_model(save))
+            require(second.get("projectRevision") == 2, "Append failed", second)
+            stale = source.manage_model(save)
+            require(error_code(stale) == "PROJECT_CONFLICT", "Stale append accepted", stale)
+        finally:
+            source.close()
+        destination = McpClient()
+        try:
+            destination.start(directory)
+            missing = destination.manage_model({"action": "get", "modelId": handle})
+            require(error_code(missing) == "UNKNOWN_MODEL", "Working handle survived", missing)
+            projects = payload(destination.manage_model({"action": "listProjects"}))
+            require(projects.get("count") == 1 and projects["projects"][0]["projectId"] == second["projectId"]
+                    and projects["projects"][0]["projectRevision"] == 2, "Wrong project head after restart", projects)
+            for receipt, expected in [(second, 1250), (first, 1000)]:
+                request = {
+                    "action": "openProject", "projectId": receipt["projectId"],
+                    "projectRevision": receipt["projectRevision"],
+                }
+                opened = payload(destination.manage_model(request))
+                require(opened.get("revision") == 1 and opened["modelId"] != handle,
+                        "Open did not return a new working model", opened)
+                _, digest, _ = export_definition(destination, opened["modelId"], 1)
+                require(digest == receipt["definitionSha256"], "Stored text changed", opened)
+                result = destination.call_tool("runProcess", {"processJson": opened["modelId"]})
+                report = result.get("report") or payload(result).get("report", {})
+                flow = report["feed"]["conditions"]["overall"]["mass flow"]
+                require(flow["unit"] == "kg/hr" and abs(float(flow["value"]) - expected) < 1e-6,
+                        "Reopened flow differs", flow)
+        finally:
+            destination.close()
+
+
 def main():
     client = McpClient()
     model_id = None
@@ -629,7 +690,8 @@ def main():
                 client.manage_model({"action": "delete", "modelId": model_id})
         finally:
             client.close()
-    print("manageModel real-MCP qualification: 9/9 scenarios passed")
+    test_project_restart()
+    print("manageModel real-MCP qualification: 10/10 scenarios passed")
     return 0
 
 

@@ -1034,4 +1034,252 @@ class ModelRegistryTest {
     McpRequestContext.clear();
     assertEquals("UPLOAD_LIMIT", execute(first).get("code").getAsString());
   }
+
+  /** An audit hint is not an authentication boundary. */
+  @Test
+  void samePrefixCredentialsAndDifferentIssuersCannotShareModels() {
+    McpRequestContext.set(McpRequestContext.Principal.ofApiKey("shared01-first"));
+    String id = editableModel();
+    McpRequestContext.set(McpRequestContext.Principal.ofApiKey("shared01-second"));
+    assertThrows(IllegalArgumentException.class, () -> ModelRegistry.resolve(id));
+    assertEquals(id, editableModel());
+    McpRequestContext.set(McpRequestContext.Principal.ofClaims("alice", "t", Collections.<String>emptySet(), "a"));
+    editableModel();
+    McpRequestContext.set(McpRequestContext.Principal.ofClaims("alice", "t", Collections.<String>emptySet(), "b"));
+    assertThrows(IllegalArgumentException.class, () -> ModelRegistry.resolve(id));
+  }
+
+  /**
+   * Creates the first immutable project revision or appends to a known project.
+   *
+   * @param id working handle
+   * @param revision working revision
+   * @param project previous save receipt or null
+   * @return save command
+   */
+  private JsonObject projectSave(String id, int revision, JsonObject project) {
+    JsonObject request = exportRequest(id);
+    request.addProperty("action", "saveProject");
+    request.addProperty("baseRevision", revision);
+    if (project != null) {
+      request.add("projectId", project.get("projectId"));
+      request.add("projectRevision", project.get("projectRevision"));
+    }
+    return request;
+  }
+
+  /**
+   * Opens an exact project revision.
+   *
+   * @param receipt project metadata
+   * @return open command
+   */
+  private JsonObject projectOpen(JsonObject receipt) {
+    JsonObject request = new JsonObject();
+    request.addProperty("action", "openProject");
+    request.add("projectId", receipt.get("projectId"));
+    request.add("projectRevision", receipt.get("projectRevision"));
+    return request;
+  }
+
+  /**
+   * Checks working and durable version fences, independent reopens and stable native flow after trusted reload.
+   *
+   * @param directory isolated private directory
+   */
+  @Test
+  void projectRevisionsSurviveRestart(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) {
+    try (ProjectSettings settings = new ProjectSettings(directory)) {
+      McpRequestContext.set(McpRequestContext.Principal.ofApiKey("shared01-first"));
+      String id = editableModel();
+      String original = ModelRegistry.resolve(id);
+      JsonObject first = execute(projectSave(id, 1, null));
+      assertEquals("success", first.get("status").getAsString(), first.toString());
+      assertEquals(1, first.get("projectRevision").getAsInt());
+      execute(edit(id, 1250));
+      assertEquals("REVISION_CONFLICT", execute(projectSave(id, 1, first)).get("code").getAsString());
+      JsonObject second = execute(projectSave(id, 2, first));
+      assertEquals(2, second.get("projectRevision").getAsInt());
+      assertEquals("PROJECT_CONFLICT", execute(projectSave(id, 2, first)).get("code").getAsString());
+      ModelRegistry.resetForTests();
+      McpRequestContext.set(McpRequestContext.Principal.ofApiKey("shared01-second"));
+      assertEquals("UNKNOWN_PROJECT", execute(projectOpen(first)).get("code").getAsString());
+      JsonObject list = new JsonObject();
+      list.addProperty("action", "listProjects");
+      assertEquals(0, execute(list).get("count").getAsInt());
+      McpRequestContext.set(McpRequestContext.Principal.ofApiKey("shared01-first"));
+      assertEquals(second.get("projectRevision"),
+          execute(list).getAsJsonArray("projects").get(0).getAsJsonObject().get("projectRevision"));
+      String baseline = execute(projectOpen(first)).get("modelId").getAsString();
+      assertEquals(original, ModelRegistry.resolve(baseline));
+      String revised = execute(projectOpen(second)).get("modelId").getAsString();
+      assertNotEquals(baseline, revised);
+      ProcessSystem process = ModelRegistry.solvedProcess(revised);
+      assertEquals(1250.0, process.getUnit("feed").getFluid().getFlowRate("kg/hr"), 1e-6);
+      String archive = directory.resolve("trusted.neqsim").toString();
+      assertTrue(process.saveToNeqsim(archive));
+      ProcessSystem restored = ProcessSystem.loadFromNeqsim(archive);
+      assertEquals(1250.0, restored.getUnit("feed").getFluid().getFlowRate("kg/hr"), 1e-6);
+      execute(edit(baseline, 800));
+      String again = execute(projectOpen(first)).get("modelId").getAsString();
+      assertEquals(original, ModelRegistry.resolve(again));
+    }
+  }
+
+  /** Temporary operator settings for tests. Always restore the original environment. */
+  private static final class ProjectSettings implements AutoCloseable {
+    /** Prior directory. */
+    private final String directory;
+    /** Prior desktop opt-in. */
+    private final String anonymous;
+
+    /**
+     * Enables isolated project storage for authenticated callers only.
+     *
+     * @param path test directory
+     */
+    private ProjectSettings(java.nio.file.Path path) {
+      directory = System.setProperty("neqsim.mcp.projectDirectory", path.toString());
+      anonymous = System.setProperty("neqsim.mcp.allowAnonymousProjects", "false");
+    }
+
+    /** Restores both properties after the test. */
+    @Override
+    public void close() {
+      restore("neqsim.mcp.projectDirectory", directory);
+      restore("neqsim.mcp.allowAnonymousProjects", anonymous);
+    }
+
+    /**
+     * Restores an optional property.
+     *
+     * @param key property name
+     * @param value prior value
+     */
+    private static void restore(String key, String value) {
+      if (value == null) {
+        System.clearProperty(key);
+      } else {
+        System.setProperty(key, value);
+      }
+    }
+  }
+
+  /**
+   * Explicit configuration is required. Never touch a deck or accept a caller-supplied storage path.
+   *
+   * @param directory isolated private directory
+   */
+  @Test
+  void projectOptInAndAssets(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) {
+    try (ProjectSettings settings = new ProjectSettings(directory)) {
+      JsonObject list = new JsonObject();
+      list.addProperty("action", "listProjects");
+      assertEquals("PROJECTS_DISABLED", execute(list).get("code").getAsString());
+      McpRequestContext.set(McpRequestContext.Principal.ofApiKey("desktop-user"));
+      System.clearProperty("neqsim.mcp.projectDirectory");
+      assertEquals("PROJECTS_DISABLED", execute(list).get("code").getAsString());
+      System.setProperty("neqsim.mcp.projectDirectory", directory.toString());
+      JsonObject save = projectSave(editableModel(), 1, null);
+      save.addProperty("path", "../outside.neqsim");
+      assertEquals("INVALID_PROJECT", execute(save).get("code").getAsString());
+      String model = registerEditable(
+          "{\"areas\":{\"plant\":{\"process\":[],\"fluids\":{\"oil\":" + "{\"e300FilePath\":\"missing.e300\"}}}}}");
+      JsonObject error = execute(projectSave(model, 1, null));
+      assertEquals("EXTERNAL_ASSET_REQUIRED", error.get("code").getAsString());
+      assertTrue(!error.toString().contains("missing.e300"));
+      assertEquals(0, execute(list).get("count").getAsInt());
+    }
+  }
+
+  /**
+   * Saves and reconstructs a multi-area definition without losing either area or its operating point.
+   *
+   * @param directory isolated private directory
+   */
+  @Test
+  void multiAreaProjectAndTrustedArchive(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) {
+    try (ProjectSettings settings = new ProjectSettings(directory)) {
+      McpRequestContext.set(McpRequestContext.Principal.ofApiKey("multi-area"));
+      String area = ModelRegistry.resolve(editableModel());
+      String model = registerEditable(
+          "{\"areas\":{\"north\":" + area + ",\"south\":" + area.replace("1000", "800") + "}}");
+      JsonObject saved = execute(projectSave(model, 1, null));
+      ModelRegistry.resetForTests();
+      String handle = execute(projectOpen(saved)).get("modelId").getAsString();
+      neqsim.process.processmodel.ProcessModel loaded = neqsim.process.processmodel.ProcessModel
+          .fromJsonAndRun(ModelRegistry.resolve(handle));
+      assertEquals(2, loaded.getProcessSystemNames().size());
+      String filename = directory.resolve("trusted-multi.neqsim").toString();
+      assertTrue(loaded.saveToNeqsim(filename));
+      neqsim.process.processmodel.ProcessModel restored = neqsim.process.processmodel.ProcessModel
+          .loadFromNeqsim(filename);
+      for (neqsim.process.processmodel.ProcessModel result : new neqsim.process.processmodel.ProcessModel[] {loaded,
+          restored}) {
+        assertEquals(1000, result.get("north").getUnit("feed").getFluid().getFlowRate("kg/hr"), 1e-6);
+        assertEquals(800, result.get("south").getUnit("feed").getFluid().getFlowRate("kg/hr"), 1e-6);
+      }
+    }
+  }
+
+  /**
+   * Only one concurrent append may win. The other must not replace its snapshot.
+   *
+   * @param directory isolated private directory
+   * @throws Exception if an append worker fails
+   */
+  @Test
+  void projectAppendRace(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) throws Exception {
+    try (ProjectSettings settings = new ProjectSettings(directory)) {
+      System.setProperty("neqsim.mcp.allowAnonymousProjects", "true");
+      String id = editableModel();
+      JsonObject request = projectSave(id, 1, execute(projectSave(id, 1, null)));
+      ExecutorService pool = Executors.newFixedThreadPool(2);
+      try {
+        Callable<JsonObject> task = () -> execute(request);
+        Future<JsonObject> left = pool.submit(task);
+        Future<JsonObject> right = pool.submit(task);
+        JsonObject a = left.get();
+        JsonObject b = right.get();
+        assertNotEquals(a.has("projectRevision"), b.has("projectRevision"));
+        assertEquals("PROJECT_CONFLICT", (a.has("projectRevision") ? b : a).get("code").getAsString());
+      } finally {
+        pool.shutdownNow();
+      }
+    }
+  }
+
+  /**
+   * Rejects a modified definition before issuing a handle. Quotas never evict the oldest revision.
+   *
+   * @param directory isolated private directory
+   * @throws java.sql.SQLException if the controlled test mutation fails
+   */
+  @Test
+  void projectQuotaAndCorruption(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory)
+      throws java.sql.SQLException {
+    try (ProjectSettings settings = new ProjectSettings(directory)) {
+      McpRequestContext.set(McpRequestContext.Principal.ofApiKey("private-test"));
+      JsonObject request = projectSave(editableModel(), 1, null);
+      JsonObject first = execute(request);
+      for (int i = 1; i < 32; i++) {
+        assertTrue(execute(request).has("projectId"));
+      }
+      assertEquals("PROJECT_LIMIT", execute(request).get("code").getAsString());
+      assertTrue(execute(projectOpen(first)).has("modelId"));
+      try (
+          java.sql.Connection conn = java.sql.DriverManager
+              .getConnection("jdbc:h2:file:" + directory.resolve("models"));
+          java.sql.PreparedStatement update = conn
+              .prepareStatement("UPDATE model_revision_v1 SET sha256=? WHERE project_id=?")) {
+        update.setString(1, "damaged");
+        update.setString(2, first.get("projectId").getAsString());
+        assertEquals(1, update.executeUpdate());
+      }
+      ModelRegistry.resetForTests();
+      assertEquals("PROJECT_CORRUPT", execute(projectOpen(first)).get("code").getAsString());
+      assertEquals(0,
+          execute(JsonParser.parseString("{\"action\":\"list\"}").getAsJsonObject()).get("count").getAsInt());
+    }
+  }
 }

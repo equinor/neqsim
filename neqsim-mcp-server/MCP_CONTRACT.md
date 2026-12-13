@@ -413,6 +413,9 @@ re-parsing the flowsheet on every call.
 | `clone` | `modelId`, integer `fromRevision` | Separate scenario handle starting at revision 1 |
 | `import` | `offset`, `chunk`, `totalChars`, `definitionSha256`, continuation `uploadId` | `nextOffset` and `uploadId` until complete, then registered model metadata |
 | `cancelImport` | `uploadId` | discard incomplete upload |
+| `saveProject` | `modelId`, `baseRevision`, optionally `projectId` and `projectRevision` together | immutable saved revision |
+| `listProjects` | no other fields | latest metadata per visible project |
+| `openProject` | `projectId`, `projectRevision` | independent handle and saved metadata |
 | `get` | `modelId` | parsed definition, subject to the response limit |
 | `export` | `modelId`, `baseRevision`, optional `maxChars`, continuation `offset` and `definitionSha256` | one page of exact definition text |
 | `inspect` | `modelId` | equipment and area inventory, without running the model |
@@ -545,7 +548,57 @@ all staged data. Unauthenticated desktop callers share one anonymous scope.
 See [the executable transfer example](tests/protocol/test_model_registry_protocol.py)
 for independent hashing, page acknowledgements and verification after restart.
 
-Contract rules:
+### Saved projects
+
+Use this optional feature for a self-contained definition that must survive
+a normal restart of one server. For transfer between hosts use export and
+import. For E300 assets use the portable case workflow with explicit decks.
+A project cannot resolve a reference to a file on a previous machine.
+
+1. Call `saveProject` with the working handle and its current `baseRevision`.
+   Keep the server-issued `projectId`, integer `projectRevision` and
+   `definitionSha256`. A new project starts at 1.
+2. Edit the working model normally. To append, also pass `projectId` and
+   the latest `projectRevision` to `saveProject`. A stale working revision
+   returns `REVISION_CONFLICT`. A stale project head returns `PROJECT_CONFLICT`.
+   Review the newer definition before retrying. Successful saves never
+   overwrite earlier revisions.
+3. After restart, use `listProjects` as the same caller. Each entry gives
+   the latest saved revision, name, version and digest. Use `openProject`
+   with the ID and any saved revision number. Missing and foreign revisions
+   return `UNKNOWN_PROJECT`. An invalid checksum returns `PROJECT_CORRUPT`.
+4. Use the new `modelId` at working revision 1. Call `runProcess` to solve.
+   Opening twice gives independent scenarios. Deleting a working handle
+   leaves saved revisions intact. A project saves exact UTF-8 definition
+   text, name and version only. No patch history, results, control state,
+   transient checkpoint or native object archive is loaded.
+
+**Operator configuration**
+
+Project storage is disabled by default (`PROJECTS_DISABLED`). Supply the JVM
+property `-Dneqsim.mcp.projectDirectory=/absolute/private/directory` with an
+existing operator-owned directory on persistent storage. Restrict permissions
+to the server account. Use a dedicated directory outside all upload, state
+and shared file roots. Never allow client writes there. The embedded H2
+database uses the fixed basename `models`. Run one process per store. Protect
+the volume and its backups as sensitive data. A checksum detects corruption
+and cannot establish authorship. Back up or retire the database offline.
+
+Authenticated callers are scoped by tenant and credential identity, including
+issuer for token subjects. Rotating an API key changes its scope. For a private
+single-user desktop only, `-Dneqsim.mcp.allowAnonymousProjects=true` also
+enables one shared anonymous namespace. Leave this off on hosted services.
+No project command accepts a directory, owner, file path or connection string.
+
+The maximum definition is 4 MiB. Name and version are each at most 128 UTF-16
+units. Each owner has 32 projects, 128 total revisions and 32 MiB of logical
+definition bytes. The store permits 1024 revisions and 256 MiB in total.
+Database overhead is additional. `PROJECT_LIMIT` never evicts prior data.
+There is no remote purge. `PROJECT_STORE_ERROR` requires operator inspection.
+Any nested `e300FilePath` returns `EXTERNAL_ASSET_REQUIRED` without opening
+the file. Storage validation does not establish physical validity.
+
+### Working handle rules
 
 - Handles issued by `register` are **content-addressed** — registering identical content returns the
   existing handle while the definition still matches. If that handle has been
@@ -559,7 +612,7 @@ Contract rules:
 - Handles resolve only within the calling principal's tenant. An unknown or
   out-of-tenant handle returns an actionable error rather than silently falling
   through to a parse failure.
-- Storage is in-process. Handles do not survive a server restart.
+- Working handles are in-process. Only explicitly saved projects persist.
 
 Tools accepting a handle: `runProcess`, `validateInput`, `listSimulationUnits`,
 `listUnitVariables`, `getSimulationVariable`, `setSimulationVariable`,
@@ -585,7 +638,7 @@ Server state is scoped to that principal:
   own sessions.
 - **Streaming operations** can be polled, cancelled and listed only by their
   owner.
-- **Registered models** are visible only within their tenant.
+- **Registered models and saved projects** are scoped to the caller within the tenant.
 - **One-shot approvals** are bound to the principal they were granted for.
 - **Audit entries** record subject and tenant.
 

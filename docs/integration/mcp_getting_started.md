@@ -235,6 +235,11 @@ and the `revision` number increments, so a report can cite exactly which version
 produced a result. Inline JSON keeps working; a value is only treated as a
 handle when it starts with `model_`.
 
+For a server with project storage enabled, `saveProject` takes the working
+`modelId` and `baseRevision`. Keep the returned `projectId` and
+`projectRevision` for `openProject` after a restart. This restores the
+definition into a new handle. Run it again to obtain fresh results.
+
 To reopen a model on a fresh server, save your original JSON or use
 `export` for the edited definition. Register the saved text with its
 `definitionSha256` on the destination. For large requests use

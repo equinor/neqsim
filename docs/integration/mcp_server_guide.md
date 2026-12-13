@@ -455,6 +455,9 @@ question.
 | `compare`, `clone` | Inspect recent changes or create an independent scenario |
 | `export`, `import` | Transfer exact definition text in checksum-verified pages |
 | `cancelImport` | Discard an incomplete upload |
+| `saveProject` | Save a self-contained definition with modelId and baseRevision. Include projectId and current projectRevision to append. |
+| `listProjects` | Find the latest saved revision for each visible project |
+| `openProject` | Open projectId and projectRevision as an independent working handle |
 | `get` | Inspect a definition within the response budget |
 | `inspect` | List equipment and areas without running the model |
 | `list` | Show models visible to the caller |
@@ -467,7 +470,9 @@ Accepting tools: `runProcess`, `validateInput`, `listSimulationUnits`,
 
 Registration is content-addressed, so registering the same definition twice
 returns the same handle while the content matches. Handles expire on server
-restart. Save the current revision with `export` and transfer external assets
+restart. If the operator enables [project storage](https://github.com/equinor/neqsim/blob/master/neqsim-mcp-server/MCP_CONTRACT.md#saved-projects),
+use a project ID and revision to reopen on the same server volume. For other
+servers save the current revision with `export` and transfer external assets
 separately. See the [transfer contract](https://github.com/equinor/neqsim/blob/master/neqsim-mcp-server/MCP_CONTRACT.md#paged-import)
 for offset, checksum and quota rules. Inline JSON keeps working — a value is treated as a
 handle only when it starts with `model_`.

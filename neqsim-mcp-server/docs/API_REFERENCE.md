@@ -401,6 +401,9 @@ every question.
 | `export` | `modelId`, `baseRevision` | `maxChars`, then `offset` and `definitionSha256` | exact text page and digest |
 | `import` | `offset`, `totalChars`, `chunk`, `definitionSha256` | `uploadId` required after first page | acknowledgement, then handle |
 | `cancelImport` | `uploadId` | — | `cancelled` |
+| `saveProject` | `modelId`, `baseRevision` | `projectId` and `projectRevision` together for append | saved project metadata and digest |
+| `listProjects` | — | — | latest saved revision of each visible project |
+| `openProject` | `projectId`, `projectRevision` | — | new working handle at revision 1 |
 | `get` | `modelId` | — | parsed definition subject to response limits |
 | `inspect` | `modelId` | — | `equipment`, `areas`, `equipmentCount` |
 | `list` | — | — | `models` visible to the caller |
@@ -466,7 +469,8 @@ getAdjustableParameters("model_a1b2c3d4e5f6a7b8")
 - A value is treated as a handle only when it starts with `model_`; inline JSON
   keeps working unchanged.
 - Handles resolve only within the calling principal's tenant, and do not survive
-  a server restart.
+  a server restart. With [project storage](../MCP_CONTRACT.md#saved-projects) enabled,
+  reopen a saved revision to obtain a new handle.
 - Invalid definitions are rejected at registration (`INVALID_DEFINITION`) rather
   than at first run.
 
