@@ -94,6 +94,17 @@ public final class WellNetworkJsonSolver {
    * @return JSON text with status, convergence evidence, node states, element results and warnings
    */
   public static String solve(String definitionJson) {
+    return solveWithProgress(definitionJson, null);
+  }
+
+  /**
+   * Solve on the calling worker with a cancellation check between network iterations.
+   *
+   * @param definitionJson same network definition as solve
+   * @param cancelled optional callback returning true to stop
+   * @return serialized result including convergence status
+   */
+  public static String solveWithProgress(String definitionJson, java.util.function.BooleanSupplier cancelled) {
     JsonObject definition;
     try {
       definition = JsonParser.parseString(definitionJson).getAsJsonObject();
@@ -103,6 +114,7 @@ public final class WellNetworkJsonSolver {
     LoopedPipeNetwork network;
     try {
       network = build(definition);
+      network.setCancellationCheck(cancelled);
     } catch (RuntimeException ex) {
       return GSON.toJson(error("INVALID_DEFINITION", String.valueOf(ex.getMessage())));
     }

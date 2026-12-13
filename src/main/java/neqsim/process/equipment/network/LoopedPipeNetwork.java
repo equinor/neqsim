@@ -2733,6 +2733,26 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
   // Solution state
   private List<NetworkLoop> loops;
   private int iterationCount = 0;
+
+  /** Optional per-solve callback, excluded from persisted networks. */
+  private transient java.util.function.BooleanSupplier cancelled;
+
+  /**
+   * Set a cooperative cancellation check on a network owned by a background worker.
+   *
+   * @param check callback returning true when work must stop
+   */
+  void setCancellationCheck(java.util.function.BooleanSupplier check) {
+    cancelled = check;
+  }
+
+  /** Check between hydraulic and composition iterations without interrupting a flash. */
+  private void checkCancellation() {
+    if (cancelled != null && cancelled.getAsBoolean()) {
+      throw new java.util.concurrent.CancellationException("Network solve cancelled");
+    }
+  }
+
   private double maxResidual = 0.0;
   private boolean converged = false;
   private SystemInterface fluidTemplate;
@@ -7360,6 +7380,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     converged = false;
 
     while (iterationCount < maxIterations && !converged) {
+      checkCancellation();
       iterationCount++;
       maxResidual = 0.0;
 
@@ -7889,6 +7910,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     double finalComponentMassResidual = 0.0;
 
     for (int iteration = 1; iteration <= compositionMaxIterations; iteration++) {
+      checkCancellation();
       Map<String, SystemInterface> next = new LinkedHashMap<String, SystemInterface>(current);
       Map<String, NetworkMixingResult> iterationResults = new LinkedHashMap<String, NetworkMixingResult>();
       double maxCompositionResidual = 0.0;
@@ -10806,6 +10828,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     iterationCount = 0;
     converged = false;
     while (iterationCount < maxIterations && !converged) {
+      checkCancellation();
       iterationCount++;
 
       // --- Step 1: Calculate h(Q) and dh/dQ for each element ---

@@ -307,6 +307,8 @@ public final class SchemaCatalog {
     properties.put("highPressureTrip", trip);
     properties.put("reliefCases", typedArraySchema(
         "Process-linked runRelief cases. fireHeatInput requires vessel. gas requires a single-phase loadStream, relieving temperature_K, and either setPressure_bara or a SafetyReliefValve named in psv. For multi-area models specify area."));
+    properties.put("maxDischargeTemperature_C",
+        numberProp("Compressor warning threshold in the operating report, default 150 C"));
     properties.put("includeOperatingReport",
         boolProp("Return all material stream ports, phase and composition data, and equipment operating conditions."));
     properties.put("includeEquipmentList",

@@ -2009,12 +2009,12 @@ public class NeqSimTools {
       + "steps, or 1000 iterations; polls return at most 100 records. Operations are "
       + "principal-scoped, retained in process for 30 minutes, and not durable or distributed. "
       + "Results require independent engineering review. Actions: startParametricSweep, "
-      + "startDynamicStreaming, startMonteCarlo, pollResults, cancelOperation, listOperations.",
+      + "startWellNetwork, startDynamicStreaming, startMonteCarlo, pollResults, cancelOperation, listOperations.",
       inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Stream simulation", readOnlyHint = false,
           destructiveHint = true, idempotentHint = false, openWorldHint = false))
   public String streamSimulation(
-      @ToolArg(description = "JSON with action. Sweep: components, sweepVariable "
+      @ToolArg(description = "JSON with action. startWellNetwork takes a network object with fluid, nodes and elements. Sweep: components, sweepVariable "
           + "(temperature|pressure), from, to, points and documented units. Dynamic: processJson, "
           + "totalTime and timeStep. Monte Carlo: components, iterations and distribution "
           + "parameters. Poll: operationId and non-negative lastIndex. List reports active "

@@ -23,3 +23,13 @@ On SimpleReservoir oil and water production and water injection streams, Sm3/day
 Pass shutdown.json to runFlowAssurance. The short transient tests stage changes. Specify a project duration and sample interval for studies. Use depressurizeTo_bara for an imposed outlet pressure during shut-in. Omit hydrate_C for local flashes with an explicit wet feed and any inhibitor. Supply wax onset. Crossings depend on time resolution. Plot with `python devtools/flow_assurance_plots.py response.json history.png`.
 
 TwoFluidPipe.calculateHydrateCooldownTime() is the inlet screen in hours. getHydrateCooldownTime("h") uses the coldest flowing section after a run and requires a configured threshold. Positive infinity means the target cannot be reached by that cooling model. Neither screen predicts plug growth.
+
+## Produced water and recompression
+
+Set includeOperatingReport to true on runProcess. For a three-phase separator compare liquidQuality with separatorQuality on the liquid ports. Values in ppm by mass describe carried phases and exclude dissolved material. An ideal split with zero carryover cannot predict discharge compliance. Inspect retention in minutes against the screening minima. Set maxDischargeTemperature_C to the project limit (screening default 150 °C). Inspect dischargeCheck, suctionCheck and operatingReport.warnings. The pump margin subtracts factored required NPSH from available NPSH. Verify the vendor curve before use.
+
+## Long well networks
+
+Pass the saved nodes/elements definition under network with action=startWellNetwork to streamSimulation. Retain operationId and call pollResults on the same server and identity, starting at lastIndex=0. Use nextPollIndex on subsequent calls. iterationChecks counts hydraulic and composition iteration boundaries. The single final record in newResults has its own status, iterations, computationTime_ms and msPerIteration. Use it only when converged. cancelOperation requests a stop between iterations. A running flash can finish first. Estimate cost on the actual geometry and fluids because thermal iterations and phase changes preclude a fixed time per node.
+
+For chokes, kv is the full-open flow coefficient and opening_percent ranges from 0 to 100 (default 100). The default characteristic scales the coefficient linearly. Supply settings.thermal explicitly for reproducible temperature studies. A temperature_C on a source node enables thermal calculation if the flag is omitted.

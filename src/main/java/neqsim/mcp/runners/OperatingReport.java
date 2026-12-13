@@ -7,7 +7,10 @@ import com.google.gson.JsonObject;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.heatexchanger.Heater;
+import neqsim.process.equipment.pump.Pump;
 import neqsim.process.equipment.separator.Separator;
+import neqsim.process.equipment.separator.ThreePhaseSeparator;
+import neqsim.process.util.monitor.SeparatorResponse;
 import neqsim.process.equipment.splitter.Splitter;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.util.AntiSurgeCalculator;
@@ -40,20 +43,75 @@ final class OperatingReport {
   /**
    * Collects port and equipment results without rerunning equipment.
    *
+   * @param request original report options
    * @param process solved flowsheet
    * @param exporter exporter used on this final flowsheet
    * @return named stream and equipment results
    */
-  static JsonObject build(ProcessSystem process, JsonProcessExporter exporter) {
+  static JsonObject build(ProcessSystem process, JsonProcessExporter exporter, JsonObject request) {
     JsonObject report = new JsonObject();
     JsonObject streams = new JsonObject();
+    double limit = request.has("maxDischargeTemperature_C") ? request.get("maxDischargeTemperature_C").getAsDouble()
+        : 150.0;
+    Map<StreamInterface, JsonObject> ports = new java.util.IdentityHashMap<>();
+    JsonArray warnings = new JsonArray();
+    report.add("warnings", warnings);
     for (Map.Entry<String, StreamInterface> entry : exporter.getReferencedStreams().entrySet()) {
-      streams.add(entry.getKey(), streamState(entry.getValue()));
+      JsonObject row = streamState(entry.getValue());
+      streams.add(entry.getKey(), row);
+      ports.put(entry.getValue(), row);
     }
     report.add("streams", streams);
     JsonObject equipment = new JsonObject();
     for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
       JsonObject state = equipmentState(unit);
+      if (unit instanceof ThreePhaseSeparator) {
+        ThreePhaseSeparator sep = (ThreePhaseSeparator) unit;
+        SeparatorResponse.LiquidQuality quality = new SeparatorResponse.LiquidQuality(sep);
+        JsonObject liquid = new JsonObject();
+        liquid.addProperty("basis", quality.getBasis());
+        liquid.addProperty("oilInWaterPpmMass", quality.getOilInWaterPpmMass());
+        liquid.addProperty("waterInOilPpmMass", quality.getWaterInOilPpmMass());
+        liquid.addProperty("outletWaterCut", quality.getOutletWaterCut());
+        retention(liquid, "oil", sep.calcOilRetentionTime(), Separator.DEFAULT_MIN_OIL_RETENTION_TIME);
+        retention(liquid, "water", sep.calcWaterRetentionTime(), Separator.DEFAULT_MIN_WATER_RETENTION_TIME);
+        state.add("liquidQuality", liquid);
+        attach(ports, sep.getOilOutStream(), "separatorQuality", liquid);
+        attach(ports, sep.getWaterOutStream(), "separatorQuality", liquid);
+      } else if (unit instanceof Compressor) {
+        StreamInterface outlet = ((Compressor) unit).getOutletStream();
+        double temperature = outlet.getTemperature("C");
+        JsonObject check = new JsonObject();
+        check.addProperty("temperature_C", Double.isFinite(temperature) ? temperature : null);
+        check.addProperty("limit_C", limit);
+        if (!Double.isFinite(temperature) || temperature > limit) {
+          String reason = Double.isFinite(temperature) ? "High discharge temperature"
+              : "Discharge temperature unavailable";
+          check.addProperty("warning", reason);
+          warnings.add(unit.getName() + ": " + reason);
+        }
+        state.add("dischargeCheck", check);
+        attach(ports, outlet, "dischargeCheck", check);
+      } else if (unit instanceof Pump) {
+        Pump pump = (Pump) unit;
+        double available = pump.getNPSHAvailable();
+        double required = pump.getNPSHRequired();
+        double margin = available - pump.getNPSHMargin() * required;
+        boolean known = Double.isFinite(margin) && required > 0 && pump.getNPSHMargin() > 0;
+        JsonObject check = new JsonObject();
+        check.addProperty("available_m", Double.isFinite(available) ? available : null);
+        check.addProperty("required_m", Double.isFinite(required) ? required : null);
+        check.addProperty("factor", Double.isFinite(pump.getNPSHMargin()) ? pump.getNPSHMargin() : null);
+        check.addProperty("margin_m", known ? margin : null);
+        check.addProperty("basis", "Screening. Required NPSH may be estimated without a usable curve.");
+        if (!known || margin <= 0) {
+          String reason = known ? "Insufficient suction margin" : "Suction margin unavailable";
+          check.addProperty("warning", reason);
+          warnings.add(unit.getName() + ": " + reason);
+        }
+        state.add("suctionCheck", check);
+        attach(ports, pump.getInletStream(), "suctionCheck_" + unit.getName(), check);
+      }
       if (state.size() > 0) {
         equipment.add(unit.getName(), state);
       }
@@ -149,5 +207,36 @@ final class OperatingReport {
       row.addProperty("wettedArea_m2", separator.getWettedArea());
     }
     return row;
+  }
+
+  /**
+   * Link equipment checks to their reported port.
+   *
+   * @param ports stream table
+   * @param stream material port
+   * @param key check identifier
+   * @param check compact operating result
+   */
+  private static void attach(Map<StreamInterface, JsonObject> ports, StreamInterface stream, String key,
+      JsonObject check) {
+    if (ports.containsKey(stream)) {
+      ports.get(stream).add(key, check);
+    }
+  }
+
+  /**
+   * Report minutes and compare only finite positive-flow results.
+   *
+   * @param result quality record
+   * @param phase oil or water
+   * @param actual calculated minutes
+   * @param minimum reference minutes
+   */
+  private static void retention(JsonObject result, String phase, double actual, double minimum) {
+    result.addProperty(phase + "Minimum_min", minimum);
+    if (Double.isFinite(actual) && actual >= 0) {
+      result.addProperty(phase + "Retention_min", actual);
+      result.addProperty(phase + "MeetsMinimum", actual >= minimum);
+    }
   }
 }
