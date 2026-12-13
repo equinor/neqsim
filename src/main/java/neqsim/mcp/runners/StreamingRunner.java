@@ -158,7 +158,7 @@ public final class StreamingRunner {
         }
         try {
           String result = neqsim.process.equipment.network.WellNetworkJsonSolver.solveWithProgress(json, () -> {
-            op.iterationChecks++;
+            op.iterationChecks.incrementAndGet();
             return op.cancelled;
           });
           JsonObject row = JsonParser.parseString(result).getAsJsonObject();
@@ -562,7 +562,7 @@ public final class StreamingRunner {
     response.addProperty("status", "success");
     response.addProperty("operationStatus", op.status);
     if ("well_network".equals(op.type)) {
-      response.addProperty("iterationChecks", op.iterationChecks);
+      response.addProperty("iterationChecks", op.iterationChecks.get());
     }
     response.addProperty("completedSteps", op.completedSteps);
     response.addProperty("totalSteps", op.totalSteps);
@@ -968,7 +968,7 @@ public final class StreamingRunner {
     volatile boolean cancelled = false;
 
     /** Hydraulic and composition iteration boundaries visited by the network worker. */
-    volatile int iterationChecks;
+    final java.util.concurrent.atomic.AtomicInteger iterationChecks = new java.util.concurrent.atomic.AtomicInteger();
 
     /** Error message if failed. */
     volatile String errorMessage;

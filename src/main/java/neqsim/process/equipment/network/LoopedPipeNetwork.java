@@ -2742,7 +2742,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
    *
    * @return number of iterations in the latest run
    */
-  long hydraulicIterationsInRun() {
+  synchronized long hydraulicIterationsInRun() {
     return hydraulicIterations;
   }
 
@@ -7394,7 +7394,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     while (iterationCount < maxIterations && !converged) {
       checkCancellation();
       iterationCount++;
-      hydraulicIterations++;
+      countHydraulicIteration();
       maxResidual = 0.0;
 
       // Update head losses for all pipes
@@ -7580,7 +7580,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
 
   @Override
   public void run(UUID id) {
-    hydraulicIterations = 0;
+    resetHydraulicIterations();
     converged = false;
     viscosityTemplate = null;
     for (NetworkPipe pipe : pipes.values()) {
@@ -10844,7 +10844,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     while (iterationCount < maxIterations && !converged) {
       checkCancellation();
       iterationCount++;
-      hydraulicIterations++;
+      countHydraulicIteration();
 
       // --- Step 1: Calculate h(Q) and dh/dQ for each element ---
       // For standard pipes: h = r*Q*|Q| and dh/dQ = 2*r*|Q|
@@ -13035,5 +13035,13 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
    */
   public static List<NetworkValidationBenchmarks.BenchmarkResult> runValidationBenchmarks() {
     return NetworkValidationBenchmarks.runAllBenchmarks();
+  }
+
+  private synchronized void resetHydraulicIterations() {
+    hydraulicIterations = 0;
+  }
+
+  private synchronized void countHydraulicIteration() {
+    hydraulicIterations++;
   }
 }
