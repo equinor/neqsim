@@ -44,12 +44,20 @@ def measure(client, count, samples=20):
             require(response["changes"][0]["after"] == value, "Patch value mismatch", response)
             if i >= 3:
                 durations.append(elapsed)
+        comparison = {"action": "compare", "modelId": handle, "fromRevision": samples + 3}
+        compare_times = []
+        for _ in range(samples):
+            start = time.perf_counter()
+            diff = payload(client.manage_model(comparison))
+            compare_times.append((time.perf_counter() - start) * 1000)
+            require(diff["changes"][0]["after"] == value, "Incorrect historical delta", diff)
         model["process"][-1]["properties"]["flowRate"] = value
         full = size({"action": "revise", "modelId": handle, "processJson": model})
         return {
             "units": count,
             "samples": samples,
             "median_ms": round(statistics.median(durations), 3),
+            "compare_median_ms": round(statistics.median(compare_times), 3),
             "max_ms": round(max(durations), 3),
             "patch_bytes": size(request),
             "revise_bytes": full,

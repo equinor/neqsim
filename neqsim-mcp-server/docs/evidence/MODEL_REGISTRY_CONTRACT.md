@@ -63,15 +63,18 @@ move together.
 
 The eighth STDIO scenario previews a feed change from 1000 to 1250 kg/hr,
 checks the before/after receipt, commits once, rejects a stale retry and checks
-the flow reported by runProcess. The Java tests additionally exercise
+the flow reported by runProcess. It then compares with revision 1, solves a
+clone at 1000 kg/hr and checks that the original still reports the committed
+change. The Java tests additionally exercise
 concurrent writers, failed batches, scoped area selection, unit preservation
-and solved-state invalidation. These are registry checks. Run the focused
+solved-state invalidation, owner isolation, clone quotas and whole-batch
+history eviction by edit count, byte size and revision count. These are registry checks. Run the focused
 protocol harness against the newly built server before claiming packaged
 qualification for this extension.
 
 Use `tests/protocol/benchmark_model_patch.py` after packaging to measure warm
 editing time and compact JSON request bytes for 1000 and 10000 independent
-streams. This measures registry work and transport latency without a process
+streams. It measures comparison with the preceding revision separately. This measures registry work and transport latency without a process
 solve. It does not establish full facility simulation performance.
 
 ## Qualification boundary

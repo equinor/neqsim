@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -77,7 +78,7 @@ public final class ModelRegistry {
   public static String run(String json) {
     if (json == null || json.trim().isEmpty()) {
       return errorJson("MODEL_ERROR", "JSON input is null or empty",
-          "Provide a JSON object with an 'action' field: register, revise, patch, get, list, inspect, delete");
+          "Provide a JSON object with an 'action' field: register, revise, patch, compare, clone, get, list, inspect, delete");
     }
     try {
       JsonObject input = JsonParser.parseString(json).getAsJsonObject();
@@ -89,6 +90,8 @@ public final class ModelRegistry {
         return revise(input);
       } else if ("patch".equals(action)) {
         return patch(input);
+      } else if ("compare".equals(action) || "clone".equals(action)) {
+        return historical(input, action);
       } else if ("get".equals(action)) {
         return get(input);
       } else if ("list".equals(action)) {
@@ -99,7 +102,7 @@ public final class ModelRegistry {
         return delete(input);
       }
       return errorJson("UNKNOWN_ACTION", "Unknown model action: " + action,
-          "Use: register, revise, patch, get, list, inspect, delete");
+          "Use: register, revise, patch, compare, clone, get, list, inspect, delete");
     } catch (Exception e) {
       return errorJson("MODEL_ERROR", e.getMessage(), "Check the JSON format and the 'action' field");
     }
@@ -253,10 +256,6 @@ public final class ModelRegistry {
     }
 
     String tenant = currentTenant();
-    if (countForTenant(tenant) >= MAX_MODELS_PER_TENANT) {
-      return errorJson("MODEL_LIMIT", "Maximum registered model count reached (" + MAX_MODELS_PER_TENANT + ")",
-          "Delete unused models with manageModel(action='delete')");
-    }
 
     ModelRecord record = new ModelRecord();
     record.modelId = MODEL_ID_PREFIX + contentHash(definition);
@@ -269,7 +268,13 @@ public final class ModelRegistry {
     record.createdAt = Instant.now().toString();
     record.lastAccess = System.currentTimeMillis();
 
-    ModelRecord existing = MODELS.putIfAbsent(scopeKey(record.modelId), record);
+    ModelRecord existing = insert(record);
+    if (existing == null) {
+      return limitError();
+    }
+    if (existing == record) {
+      return modelResponse("register", record, "Model registered");
+    }
     if (isVisibleTo(existing)) {
       if (!existing.definition.equals(definition)) {
         return errorJson("MODEL_CONTENT_CONFLICT", "The original handle now contains another revision",
@@ -278,7 +283,87 @@ public final class ModelRegistry {
       // Identical content from the same principal is the same model; return the existing handle.
       return modelResponse("register", existing, "Model already registered with identical content");
     }
-    return modelResponse("register", record, "Model registered");
+    return unknownModelError(input);
+  }
+
+  /**
+   * Reserves a handle within the shared tenant budget. Only insertions increase the count.
+   *
+   * @param record candidate registration or scenario
+   * @return stored record, previous registration, or null at capacity
+   */
+  private static synchronized ModelRecord insert(ModelRecord record) {
+    String key = scopeKey(record.modelId);
+    ModelRecord existing = MODELS.get(key);
+    if (existing != null) {
+      return existing;
+    }
+    if (countForTenant(record.tenant) >= MAX_MODELS_PER_TENANT) {
+      return null;
+    }
+    MODELS.put(key, record);
+    return record;
+  }
+
+  /**
+   * Reports a full model registry.
+   *
+   * @return error response
+   */
+  private static String limitError() {
+    return errorJson("MODEL_LIMIT", "Maximum registered model count reached (" + MAX_MODELS_PER_TENANT + ")",
+        "Delete unused models with manageModel(action='delete')");
+  }
+
+  /**
+   * Compares against one immutable snapshot or forks an independent scenario at the requested revision.
+   *
+   * @param input handle and fromRevision
+   * @param action compare or clone
+   * @return compact net property changes or the new handle
+   */
+  private static String historical(JsonObject input, String action) {
+    ModelRecord source = lookup(input);
+    if (source == null) {
+      return unknownModelError(input);
+    }
+    if (input.size() != 3 || !input.has("fromRevision") || !input.get("fromRevision").isJsonPrimitive()
+        || !input.getAsJsonPrimitive("fromRevision").isNumber()
+        || !input.get("fromRevision").getAsString().matches("[1-9][0-9]{0,9}")) {
+      return errorJson("INVALID_REVISION", "Expected only action, modelId and positive integer fromRevision",
+          "Inspect the model to choose an available revision");
+    }
+    long from = input.get("fromRevision").getAsLong();
+    int earliest = source.history.earliest(source.revision);
+    if (from < earliest || from > source.revision) {
+      return errorJson("REVISION_UNAVAILABLE", "Available revisions: " + earliest + " through " + source.revision,
+          "Choose a retained revision or register a separately saved baseline");
+    }
+    int distance = source.revision - (int) from;
+    if ("compare".equals(action)) {
+      JsonObject diff = modelJson(source);
+      diff.addProperty("fromRevision", from);
+      diff.add("changes", source.history.compare(distance));
+      return envelope(action, diff, "Net operating changes through the reported revision. No simulation performed.");
+    }
+
+    ModelRecord branch = new ModelRecord();
+    branch.modelId = MODEL_ID_PREFIX + UUID.randomUUID().toString();
+    branch.name = source.name;
+    branch.tenant = source.tenant;
+    branch.owner = source.owner;
+    branch.version = source.version;
+    branch.createdAt = Instant.now().toString();
+    branch.lastAccess = System.currentTimeMillis();
+    branch.revision = 1;
+    branch.definition = source.history.restore(source.definition, distance);
+    if (insert(branch) != branch) {
+      return limitError();
+    }
+    JsonObject response = modelJson(branch);
+    response.addProperty("sourceModelId", source.modelId);
+    response.addProperty("fromRevision", from);
+    return envelope(action, response, "Independent model created. Run runProcess with its new modelId.");
   }
 
   /**
@@ -301,7 +386,8 @@ public final class ModelRegistry {
     if (validationError != null) {
       return errorJson("INVALID_DEFINITION", validationError, "Run validateInput on the revised definition");
     }
-    ModelRecord revised = publish(record, definition, optionalString(input, "version", record.version));
+    ModelRecord revised = publish(record, definition, optionalString(input, "version", record.version),
+        new ModelPatchHistory());
     return revised == null ? conflict()
         : modelResponse("revise", revised, "Model revised to revision " + revised.revision);
   }
@@ -335,7 +421,8 @@ public final class ModelRegistry {
     } catch (IllegalArgumentException e) {
       return errorJson("INVALID_PATCH", e.getMessage(), "Use existing typed properties with unchanged units");
     }
-    ModelRecord result = preview ? record : publish(record, candidate.serialize(), record.version);
+    ModelRecord result = preview ? record
+        : publish(record, candidate.serialize(), record.version, record.history.append(changes));
     if (result == null) {
       return conflict();
     }
@@ -353,9 +440,11 @@ public final class ModelRegistry {
    * @param original previously read record
    * @param definition replacement process JSON
    * @param version version label
+   * @param history operating edits retained for this exact snapshot
    * @return new record or null if another writer won
    */
-  private static ModelRecord publish(ModelRecord original, String definition, String version) {
+  private static ModelRecord publish(ModelRecord original, String definition, String version,
+      ModelPatchHistory history) {
     ModelRecord next = new ModelRecord();
     next.modelId = original.modelId;
     next.name = original.name;
@@ -365,6 +454,7 @@ public final class ModelRegistry {
     next.createdAt = original.createdAt;
     next.definition = definition;
     next.revision = original.revision + 1;
+    next.history = history;
     next.lastAccess = System.currentTimeMillis();
     next.useCount = original.useCount;
     String key = scopeKey(original.modelId);
@@ -731,6 +821,7 @@ public final class ModelRegistry {
     model.addProperty("name", record.name);
     model.addProperty("version", record.version);
     model.addProperty("revision", record.revision);
+    model.addProperty("earliestRevision", record.history.earliest(record.revision));
     model.addProperty("tenant", record.tenant);
     model.addProperty("owner", record.owner);
     model.addProperty("createdAt", record.createdAt);
@@ -830,7 +921,9 @@ public final class ModelRegistry {
     /** Caller-supplied version label. */
     private String version;
 
-    /** Monotonic revision counter incremented on each revise. */
+    /** Reversible changes for this exact model snapshot. */
+    private ModelPatchHistory history = new ModelPatchHistory();
+    /** Monotonic revision counter incremented on each revise or patch. */
     private int revision;
 
     /** Process definition JSON. */

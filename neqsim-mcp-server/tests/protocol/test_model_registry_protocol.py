@@ -347,6 +347,24 @@ def test_patch_operating_point(client):
         flow = report["feed"]["conditions"]["overall"]["mass flow"]
         require(flow["unit"] == "kg/hr" and abs(float(flow["value"]) - 1250) < 1e-6,
                 "Solve did not use revised flow", flow)
+        compare = {"action": "compare", "modelId": handle, "fromRevision": 1}
+        diff = payload(client.manage_model(compare))
+        require(diff.get("revision") == 2 and diff.get("changes") == changes,
+                "History did not retain the committed change", diff)
+        branch = payload(client.manage_model(dict(compare, action="clone")))
+        clone_id = branch.get("modelId")
+        require(clone_id and clone_id != handle and branch.get("revision") == 1,
+                "Expected independent model handle", branch)
+        try:
+            baseline = client.call_tool("runProcess", {"processJson": clone_id})
+            clone_report = baseline.get("report") or payload(baseline).get("report", {})
+            original = clone_report["feed"]["conditions"]["overall"]["mass flow"]
+            require(original["unit"] == "kg/hr" and abs(float(original["value"]) - 1000) < 1e-6,
+                    "Clone did not restore original operating point", original)
+            current = payload(client.manage_model(compare))
+            require(current.get("changes") == changes, "Clone changed source history", current)
+        finally:
+            client.manage_model({"action": "delete", "modelId": clone_id})
     finally:
         client.manage_model({"action": "delete", "modelId": handle})
 

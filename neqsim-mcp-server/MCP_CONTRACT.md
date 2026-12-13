@@ -409,6 +409,8 @@ re-parsing the flowsheet on every call.
 | `register` | `processJson` (JSON string **or** nested JSON object), optional `name`, `version` | `modelId`, `revision` |
 | `revise` | `modelId`, updated `processJson` | same `modelId`, incremented `revision` |
 | `patch` | `modelId`, integer `baseRevision`, `changes`, optional boolean `preview` | Before/after values and resulting revision |
+| `compare` | `modelId`, integer `fromRevision` | Net operating changes through the current revision |
+| `clone` | `modelId`, integer `fromRevision` | Separate scenario handle starting at revision 1 |
 | `get` | `modelId` | stored definition |
 | `inspect` | `modelId` | equipment and area inventory, without running the model |
 | `list` | — | models visible to the caller |
@@ -432,13 +434,40 @@ Preview validates edits without mutating or solving. Omitting preview commits
 the entire batch unless an edit fails (`INVALID_PATCH`) or the base is stale
 (`REVISION_CONFLICT`). Preview and commit return the requested fields with
 `before` and `after`, without a copy of the flowsheet. Neither establishes
-physical feasibility. The registry retains only the current definition.
-A successful update retires the previous solved state. Save a baseline via
-`get` if it must be retained.
+physical feasibility. A successful update retires the previous
+solved state.
+
+### Comparing revisions and cloning a scenario
+
+`inspect` returns the inclusive range `earliestRevision` through `revision`.
+Pass exactly `action`, `modelId` and a positive integer `fromRevision`.
+Unknown or inaccessible handles return `UNKNOWN_MODEL`. Malformed revisions
+return `INVALID_REVISION`. A request outside the retained range returns
+`REVISION_UNAVAILABLE` and never a partial result.
+
+- `compare` returns the current revision and one entry per changed area,
+  unit and property in first-edit order. Repeated edits collapse to their
+  original and current values. A value restored to its starting point drops
+  out. Comparing the current revision with itself returns an empty array.
+- `clone` creates an independent handle for the requested operating point,
+  including the current revision. The result identifies `sourceModelId`
+  and `fromRevision`. Each call consumes a new slot in the same tenant's
+  100-model quota. Delete unused clones. A clone inherits the definition,
+  name and version label and starts with no cached solution or prior edits.
+  E300 file references still refer to the same external files. Keep those
+  files available and unchanged when replaying a scenario.
+
+Only the latest definition and a bounded suffix of committed patch receipts
+are kept in memory. The window holds at most 16 complete batches, 100 total
+field edits and 32 KiB of compact UTF-8 receipt arrays per model. Eviction
+removes whole oldest batches. A larger single batch can commit but clears
+the window. Full `revise` also clears it. Preview and rejected edits leave
+the range unchanged. Save required baselines and their assets separately
+before they expire or the server exits.
 
 Contract rules:
 
-- Handles are **content-addressed** — registering identical content returns the
+- Handles issued by `register` are **content-addressed** — registering identical content returns the
   existing handle while the definition still matches. If that handle has been
   revised to different content, registration returns `MODEL_CONTENT_CONFLICT`
   instead of handing back a model with different operating conditions.

@@ -544,4 +544,172 @@ class ModelRegistryTest {
     }
     assertEquals(original, ModelRegistry.resolve(id));
   }
+
+  /**
+   * Reads a comparison or forks an earlier operating point through the public command.
+   *
+   * @param action compare or clone
+   * @param id owner-scoped model
+   * @param revision requested starting point
+   * @return registry response
+   */
+  private JsonObject historical(String action, String id, int revision) {
+    JsonObject request = new JsonObject();
+    request.addProperty("action", action);
+    request.addProperty("modelId", id);
+    request.addProperty("fromRevision", revision);
+    return execute(request);
+  }
+
+  /** Repeated targets coalesce, unchanged values disappear and a clone has its own solution cache. */
+  @Test
+  void compareAndCloneOperatingPoints() {
+    String id = editableModel();
+    assertEquals(2, execute(edit(id, 1250)).get("revision").getAsInt());
+    JsonObject request = edit(id, 1400);
+    request.addProperty("baseRevision", 2);
+    assertEquals(3, execute(request).get("revision").getAsInt());
+    ProcessSystem source = ModelRegistry.solvedProcess(id);
+    JsonObject diff = historical("compare", id, 1);
+    assertEquals("success", diff.get("status").getAsString(), diff.toString());
+    assertEquals(3, diff.get("revision").getAsInt());
+    assertEquals(1, diff.getAsJsonArray("changes").size());
+    JsonObject change = diff.getAsJsonArray("changes").get(0).getAsJsonObject();
+    assertEquals(1000, change.getAsJsonArray("before").get(0).getAsInt());
+    assertEquals(1400, change.getAsJsonArray("after").get(0).getAsInt());
+    assertEquals(0, historical("compare", id, 3).getAsJsonArray("changes").size());
+    JsonObject branch = historical("clone", id, 2);
+    String other = branch.get("modelId").getAsString();
+    assertNotEquals(id, other);
+    assertEquals(1, branch.get("revision").getAsInt());
+    assertEquals(1250, ModelRegistry.solvedProcess(other).getUnit("feed").getFluid().getFlowRate("kg/hr"), 1e-6);
+    assertEquals(2, execute(edit(other, 500)).get("revision").getAsInt());
+    assertSame(source, ModelRegistry.solvedProcess(id));
+    assertEquals(1400, source.getUnit("feed").getFluid().getFlowRate("kg/hr"), 1e-6);
+    request.addProperty("baseRevision", 3);
+    request.getAsJsonArray("changes").get(0).getAsJsonObject().getAsJsonArray("value").set(0,
+        JsonParser.parseString("1000"));
+    assertEquals(4, execute(request).get("revision").getAsInt());
+    assertEquals(0, historical("compare", id, 1).getAsJsonArray("changes").size());
+  }
+
+  /** Expiration, preview, full replacement and invalid requests must never yield partial history. */
+  @Test
+  void boundedOperatingHistory() {
+    String id = editableModel();
+    for (int i = 1; i <= 17; i++) {
+      JsonObject request = edit(id, 1000 + i);
+      request.addProperty("baseRevision", i);
+      assertEquals(i + 1, execute(request).get("revision").getAsInt());
+    }
+    assertEquals("REVISION_UNAVAILABLE", historical("compare", id, 1).get("code").getAsString());
+    assertEquals("REVISION_UNAVAILABLE", historical("clone", id, 19).get("code").getAsString());
+    assertEquals("INVALID_REVISION", historical("compare", id, 0).get("code").getAsString());
+    JsonObject preview = edit(id, 1300);
+    preview.addProperty("baseRevision", 18);
+    preview.addProperty("preview", true);
+    assertEquals(2, execute(preview).get("earliestRevision").getAsInt());
+    assertEquals(2, historical("compare", id, 2).get("earliestRevision").getAsInt());
+    JsonObject revise = new JsonObject();
+    revise.addProperty("action", "revise");
+    revise.addProperty("modelId", id);
+    revise.addProperty("processJson", PROCESS_JSON);
+    assertEquals(19, execute(revise).get("earliestRevision").getAsInt());
+    assertEquals("REVISION_UNAVAILABLE", historical("clone", id, 18).get("code").getAsString());
+    assertEquals("success", historical("clone", id, 19).get("status").getAsString());
+  }
+
+  /** Snapshot comparisons and clones honor owner isolation even within one tenant. */
+  @Test
+  void historyIsOwnerScoped() {
+    McpRequestContext
+        .set(McpRequestContext.Principal.ofClaims("alice", "shared", Collections.<String>emptySet(), null));
+    String id = editableModel();
+    execute(edit(id, 1250));
+    McpRequestContext.set(McpRequestContext.Principal.ofClaims("bob", "shared", Collections.<String>emptySet(), null));
+    for (String action : new String[] {"compare", "clone"}) {
+      JsonObject denied = historical(action, id, 1);
+      assertEquals("error", denied.get("status").getAsString());
+      assertTrue(!denied.has("changes"));
+    }
+  }
+
+  /** An area-qualified clone must preserve the E300 asset reference without returning it in the diff. */
+  @Test
+  void areaHistoryRetainsFluidReferences() {
+    String area = "{\"fluid\":{\"e300FilePath\":\"private.e300\"},\"process\":[{\"name\":\"feed\",\"type\":\"Stream\","
+        + "\"properties\":{\"flowRate\":[1000,\"kg/hr\"]}}]}";
+    String id = registerEditable("{\"areas\":{\"a\":" + area + ",\"b\":" + area + "}}");
+    JsonObject request = edit(id, 800);
+    JsonObject first = request.getAsJsonArray("changes").get(0).getAsJsonObject();
+    first.addProperty("area", "a");
+    JsonObject second = first.deepCopy();
+    second.addProperty("area", "b");
+    request.getAsJsonArray("changes").add(second);
+    assertEquals(2, execute(request).get("revision").getAsInt());
+    JsonObject diff = historical("compare", id, 1);
+    assertEquals(2, diff.getAsJsonArray("changes").size());
+    assertTrue(!diff.toString().contains("private.e300"));
+    String other = historical("clone", id, 1).get("modelId").getAsString();
+    JsonObject areas = JsonParser.parseString(ModelRegistry.resolve(other)).getAsJsonObject().getAsJsonObject("areas");
+    assertEquals(JsonParser.parseString(area), areas.get("a"));
+    assertEquals(JsonParser.parseString(area), areas.get("b"));
+  }
+
+  /** Quota applies to scenario handles, including clones of unchanged models. */
+  @Test
+  void scenarioQuotaDoesNotBlockDuplicateRegistration() {
+    String id = editableModel();
+    for (int i = 1; i < 100; i++) {
+      assertEquals("success", historical("clone", id, 1).get("status").getAsString());
+    }
+    assertEquals("MODEL_LIMIT", historical("clone", id, 1).get("code").getAsString());
+    assertEquals(id, editableModel());
+  }
+
+  /** Oversized receipts expire as a unit without changing the committed definition. */
+  @Test
+  void oversizedReceiptExpiresHistory() {
+    char[] letters = new char[33000];
+    java.util.Arrays.fill(letters, 'a');
+    String name = new String(letters);
+    String id = registerEditable("{\"process\":[{\"name\":\"" + name
+        + "\",\"type\":\"Stream\",\"properties\":{\"flowRate\":[1000,\"kg/hr\"]}}]}");
+    JsonObject request = edit(id, 1200);
+    request.getAsJsonArray("changes").get(0).getAsJsonObject().addProperty("unit", name);
+    assertEquals(2, execute(request).get("earliestRevision").getAsInt());
+    assertEquals("REVISION_UNAVAILABLE", historical("clone", id, 1).get("code").getAsString());
+    assertEquals("success", historical("clone", id, 2).get("status").getAsString());
+  }
+
+  /** Evict an entire previous batch when the next commit exhausts the field budget. */
+  @Test
+  void cumulativeFieldLimitRetainsOnlyCompleteBatches() {
+    JsonObject model = new JsonObject();
+    com.google.gson.JsonArray units = new com.google.gson.JsonArray();
+    model.add("process", units);
+    for (int i = 0; i < 100; i++) {
+      units.add(JsonParser.parseString(
+          "{\"type\":\"Stream\",\"name\":\"feed" + i + "\",\"properties\":{\"flowRate\":[1000,\"kg/hr\"]}}"));
+    }
+    String id = registerEditable(model.toString());
+    JsonObject first = edit(id, 1200);
+    first.getAsJsonArray("changes").get(0).getAsJsonObject().addProperty("unit", "feed0");
+    execute(first);
+    JsonObject batch = edit(id, 800);
+    batch.addProperty("baseRevision", 2);
+    batch.getAsJsonArray("changes").remove(0);
+    for (int i = 0; i < 100; i++) {
+      JsonObject item = edit(id, 800).getAsJsonArray("changes").get(0).getAsJsonObject();
+      item.addProperty("unit", "feed" + i);
+      batch.getAsJsonArray("changes").add(item);
+    }
+    assertEquals(2, execute(batch).get("earliestRevision").getAsInt());
+    assertEquals("REVISION_UNAVAILABLE", historical("compare", id, 1).get("code").getAsString());
+    assertEquals(100, historical("compare", id, 2).getAsJsonArray("changes").size());
+    String restored = historical("clone", id, 2).get("modelId").getAsString();
+    JsonObject feed = JsonParser.parseString(ModelRegistry.resolve(restored)).getAsJsonObject()
+        .getAsJsonArray("process").get(0).getAsJsonObject();
+    assertEquals(1200, feed.getAsJsonObject("properties").getAsJsonArray("flowRate").get(0).getAsInt());
+  }
 }
