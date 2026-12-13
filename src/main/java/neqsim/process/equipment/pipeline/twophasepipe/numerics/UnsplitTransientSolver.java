@@ -574,6 +574,8 @@ public final class UnsplitTransientSolver implements Serializable {
     double[][] state = copyMatrixArray(previousState);
     double[] pressure = previousPressure.clone();
     double[] variableScale = createVariableScale(previousState, previousPressure);
+    double[] jacobianIncrementOverrides = new double[variableScale.length];
+    double[] lastAdaptiveIncrements = new double[variableScale.length];
     CountingModel countedModel = new CountingModel(model);
     int iterations = 0;
     double minimumAcceptedStep = 1.0;
@@ -599,7 +601,11 @@ public final class UnsplitTransientSolver implements Serializable {
             outletPressure, outletPressureFixed, countedModel, timeWeight);
         residualNorm = maximumAbsolute(current.residual);
         jacobian = approximateJacobian(previousState, previousPressure, state, pressure, cellAreas, variableScale,
-            current, timeStep, startTime, outletPressure, outletPressureFixed, countedModel, timeWeight);
+            jacobianIncrementOverrides, current, timeStep, startTime, outletPressure, outletPressureFixed, countedModel,
+            timeWeight);
+      }
+      for (int column = 0; column < jacobianIncrementOverrides.length; column++) {
+        jacobianIncrementOverrides[column] = 0.0;
       }
 
       double[] rightHandSide = new double[current.residual.length];
@@ -676,6 +682,23 @@ public final class UnsplitTransientSolver implements Serializable {
                     lastRejectedStepLength, maximumAbsoluteIndex(trial.residual)),
                 dominantColumnProbe);
           }
+          int worstRow = maximumAbsoluteIndex(trial.residual);
+          int dominantColumn = dominantUpdateColumn(jacobian[worstRow], normalizedUpdate, lastRejectedStepLength);
+          double adaptiveIncrement = selectAdaptiveMomentumIncrement(previousState, previousPressure, state, pressure,
+              cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, countedModel, timeWeight, current,
+              worstRow, dominantColumn, variableScale);
+          if (dominantColumn >= 0 && Double.isFinite(adaptiveIncrement)
+              && adaptiveIncrement < 0.5 * finiteDifferenceIncrement(
+                  current.midpointState[dominantColumn / BLOCK_SIZE], dominantColumn % BLOCK_SIZE,
+                  variableScale[dominantColumn])
+              && (lastAdaptiveIncrements[dominantColumn] == 0.0
+                  || adaptiveIncrement < 0.5 * lastAdaptiveIncrements[dominantColumn])) {
+            jacobianIncrementOverrides[dominantColumn] = adaptiveIncrement;
+            lastAdaptiveIncrements[dominantColumn] = adaptiveIncrement;
+            logger.debug("Retrying Newton linearization with consistent centered momentum increment {} for column {}",
+                adaptiveIncrement, dominantColumn);
+            continue;
+          }
           terminationReason = TerminationReason.LINE_SEARCH_FAILED;
           break;
         }
@@ -692,6 +715,9 @@ public final class UnsplitTransientSolver implements Serializable {
       state = trialState;
       pressure = trialPressure;
       current = trial;
+      for (int column = 0; column < lastAdaptiveIncrements.length; column++) {
+        lastAdaptiveIncrements[column] = 0.0;
+      }
       refreshed = refreshActiveSet(previousState, previousPressure, state, pressure, cellAreas, timeStep, startTime,
           outletPressure, outletPressureFixed, countedModel, current, timeWeight);
       current = refreshed.evaluation;
@@ -1233,8 +1259,8 @@ public final class UnsplitTransientSolver implements Serializable {
       base = evaluateResidual(previousState, previousPressure, candidateState, candidatePressure, cellAreas, timeStep,
           startTime, outletPressure, outletPressureFixed, model, timeWeight);
       return approximateJacobian(previousState, previousPressure, candidateState, candidatePressure, cellAreas,
-          createVariableScale(previousState, previousPressure), base, timeStep, startTime, outletPressure,
-          outletPressureFixed, model, timeWeight);
+          createVariableScale(previousState, previousPressure), new double[previousState.length * BLOCK_SIZE], base,
+          timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
     }
   }
 
@@ -1337,8 +1363,9 @@ public final class UnsplitTransientSolver implements Serializable {
   }
 
   private double[][] approximateJacobian(double[][] previousState, double[] previousPressure, double[][] candidateState,
-      double[] candidatePressure, double[] cellAreas, double[] variableScale, ResidualEvaluation base, double timeStep,
-      double startTime, double outletPressure, boolean outletPressureFixed, Model model, double timeWeight) {
+      double[] candidatePressure, double[] cellAreas, double[] variableScale, double[] incrementOverrides,
+      ResidualEvaluation base, double timeStep, double startTime, double outletPressure, boolean outletPressureFixed,
+      Model model, double timeWeight) {
     int cellCount = previousState.length;
     int dimension = cellCount * BLOCK_SIZE;
     int colorCount = 2 * cellStencilHalfWidth + 1;
@@ -1352,7 +1379,8 @@ public final class UnsplitTransientSolver implements Serializable {
         double[] increments = new double[cellCount];
         for (int cell = color; cell < cellCount; cell += colorCount) {
           int column = cell * BLOCK_SIZE + variable;
-          double increment = finiteDifferenceIncrement(base.midpointState[cell], variable, variableScale[column]);
+          double increment = incrementOverrides[column] > 0.0 ? incrementOverrides[column]
+              : finiteDifferenceIncrement(base.midpointState[cell], variable, variableScale[column]);
           if (variable < CONSERVATIVE_VARIABLE_COUNT) {
             perturbedState[cell][variable] += increment;
             if (perturbedState[cell][variable] == candidateState[cell][variable]) {
@@ -1843,6 +1871,108 @@ public final class UnsplitTransientSolver implements Serializable {
           .append(backwardChanges[index]).append(", centeredPredictedChange=").append(centeredPredictedChanges[index]);
     }
     return message.append(']').toString();
+  }
+
+  /**
+   * Select a smaller momentum-column increment only after two centered scales agree and each is locally symmetric.
+   *
+   * <p>
+   * This fallback is evaluated only after an exhausted Newton line search. It leaves normally converging steps on the
+   * established colored forward-difference path and refuses a scale that is indistinguishable from residual round-off.
+   * </p>
+   */
+  private double selectAdaptiveMomentumIncrement(double[][] previousState, double[] previousPressure, double[][] state,
+      double[] pressure, double[] cellAreas, double timeStep, double startTime, double outletPressure,
+      boolean outletPressureFixed, Model model, double timeWeight, ResidualEvaluation current, int row, int column,
+      double[] variableScale) {
+    if (column < 0) {
+      return Double.NaN;
+    }
+    int cell = column / BLOCK_SIZE;
+    int variable = column % BLOCK_SIZE;
+    if (variable < PHASE_COUNT || variable >= CONSERVATIVE_VARIABLE_COUNT) {
+      return Double.NaN;
+    }
+    double baseIncrement = finiteDifferenceIncrement(current.midpointState[cell], variable, variableScale[column]);
+    double currentValue = state[cell][variable];
+    double minimumIncrement = 32.0 * Math.ulp(currentValue);
+    double[] factors = {1.0, 1.0e-1, 1.0e-2, 1.0e-3, 1.0e-4, 1.0e-5, 1.0e-6};
+    double[] increments = new double[factors.length];
+    double[] forwardChanges = new double[factors.length];
+    double[] backwardChanges = new double[factors.length];
+    try (Linearization ignored = new Linearization(model, current)) {
+      ResidualEvaluation frozenBase = evaluateResidual(previousState, previousPressure, state, pressure, cellAreas,
+          timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+      for (int index = 0; index < factors.length; index++) {
+        double increment = Math.max(baseIncrement * factors[index], minimumIncrement);
+        double[][] positiveState = copyMatrixArray(state);
+        double[] positivePressure = pressure.clone();
+        double[][] negativeState = copyMatrixArray(state);
+        double[] negativePressure = pressure.clone();
+        applyPhysicalColumnIncrement(positiveState, positivePressure, column, increment);
+        applyPhysicalColumnIncrement(negativeState, negativePressure, column, -increment);
+        double positiveValue = positiveState[cell][variable];
+        double negativeValue = negativeState[cell][variable];
+        increments[index] = 0.5 * (positiveValue - negativeValue);
+        ResidualEvaluation positive = evaluateResidual(previousState, previousPressure, positiveState, positivePressure,
+            cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+        ResidualEvaluation negative = evaluateResidual(previousState, previousPressure, negativeState, negativePressure,
+            cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+        forwardChanges[index] = positive.residual[row] - frozenBase.residual[row];
+        backwardChanges[index] = negative.residual[row] - frozenBase.residual[row];
+      }
+      return selectConsistentDerivativeIncrement(frozenBase.residual[row], increments, forwardChanges,
+          backwardChanges);
+    } catch (RuntimeException failure) {
+      logger.debug("Adaptive momentum derivative selection was unavailable", failure);
+      return Double.NaN;
+    }
+  }
+
+  /**
+   * Select the larger of two successive locally symmetric increments with agreeing centered derivatives.
+   *
+   * @param baseResidual frozen residual before either perturbation
+   * @param increments realized centered half-spans
+   * @param forwardChanges residual changes at positive increments
+   * @param backwardChanges residual changes at negative increments
+   * @return selected increment, or NaN when no two successive scales establish consistency
+   */
+  static double selectConsistentDerivativeIncrement(double baseResidual, double[] increments, double[] forwardChanges,
+      double[] backwardChanges) {
+    int count = Math.min(increments.length, forwardChanges.length);
+    count = Math.min(count, backwardChanges.length);
+    double residualNoise = 256.0 * Math.ulp(baseResidual);
+    double previousIncrement = Double.NaN;
+    double previousDerivative = Double.NaN;
+    for (int index = 0; index < count; index++) {
+      double increment = increments[index];
+      double forward = forwardChanges[index];
+      double backward = backwardChanges[index];
+      double amplitude = Math.max(Math.abs(forward), Math.abs(backward));
+      if (!(increment > 0.0) || !Double.isFinite(increment) || !(amplitude > residualNoise)) {
+        previousIncrement = Double.NaN;
+        previousDerivative = Double.NaN;
+        continue;
+      }
+      double symmetryDefect = Math.abs(forward + backward) / amplitude;
+      double derivative = (forward - backward) / (2.0 * increment);
+      if (!(symmetryDefect <= 5.0e-2) || !Double.isFinite(derivative)) {
+        previousIncrement = Double.NaN;
+        previousDerivative = Double.NaN;
+        continue;
+      }
+      if (Double.isFinite(previousDerivative)) {
+        double derivativeScale = Math.max(Math.abs(previousDerivative), Math.abs(derivative));
+        if (derivativeScale > 0.0
+            && Math.abs(derivative - previousDerivative) <= 1.0e-1 * derivativeScale) {
+          return previousIncrement;
+        }
+      }
+      previousIncrement = increment;
+      previousDerivative = derivative;
+    }
+    return Double.NaN;
   }
 
   /**
