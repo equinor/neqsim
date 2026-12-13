@@ -35,6 +35,34 @@ For a single liquid at $298.15\,\mathrm{K}$ and $1\,\mathrm{bar}$ only, supply
 between $0.001$ and $6\,\mathrm{mol/kg}$ of salt per kilogram of water.
 This experimental calculation does not change system defaults or add a free-energy term.
 
+`StatoilElectrolyteProfile.LEGACY` selects unadjusted parameters. The one-argument
+`StatoilNaClJointFit.calculate` keeps its original `NACL_JOINT` selection.
+Both fitted profiles read `COMP.ECPA_DIAMETER_SCALE` for monovalent ions. The dimensionless
+factor $f$ scales the native effective diameter by $f$ and the covolume by $f^3$;
+the physical component diameters are unchanged. `INTER_ECPA.csv` extends `INTER` with
+profile-specific additive shifts in native $W_{ij}$ units, including pairs that have
+no explicit `INTER` row. These shifts apply after native correlations, not instead of them.
+Custom databases need both fields and tables for the opt-in fits.
+
+```java
+import neqsim.thermo.system.StatoilElectrolyteProfile;
+import neqsim.thermo.system.StatoilElectrolyteProfile.Salt;
+import neqsim.thermo.system.StatoilNaClJointFit;
+
+StatoilNaClJointFit baseline = StatoilNaClJointFit.calculate(1.0, StatoilElectrolyteProfile.LEGACY);
+double density = StatoilElectrolyteProfile.EXPERIMENTAL_JOINT
+    .liquid(Salt.POTASSIUM_CHLORIDE, 1.0, 0.0, 0.30, 1.01).getDensity();
+```
+
+`EXPERIMENTAL_JOINT` is a separate research fit at $298.15\,\mathrm{K}$ for aqueous sodium
+chloride, potassium chloride with $0$–$40$ wt% MEG in salt-free solvent, and aqueous magnesium
+chloride with optional magnesium sulfate. Arguments after the salt are chloride salt and
+magnesium sulfate molalities per kilogram of solvent, MEG mass fraction and pressure in bar.
+Use freshly calculated liquid properties only, not a flash. The shared potassium and chloride
+MEG shifts are not independently determined. None of the 26 withheld
+[potassium chloride measurements](https://doi.org/10.1021/je900690d) at $40$ wt% MEG
+were reproduced within reported expanded uncertainty. Do not transfer the fit to scaling.
+
 ```java
 import neqsim.thermo.system.StatoilNaClJointFit;
 

@@ -6,8 +6,36 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.system.StatoilElectrolyteProfile.Salt;
 
 class StatoilNaClJointFitTest {
+  @Test
+  void reproducesMixedSolventRegressionWithoutChangingLegacy() {
+    StatoilElectrolyteProfile fit = StatoilElectrolyteProfile.EXPERIMENTAL_JOINT;
+    assertEquals(0.486514125, potassiumGamma(fit), 1e-7);
+    assertEquals(0.551930109, potassiumGamma(StatoilElectrolyteProfile.LEGACY), 1e-7);
+    assertEquals(defaultDensity(), StatoilNaClJointFit.calculate(1, StatoilElectrolyteProfile.LEGACY).getEosDensity(),
+        1e-8);
+    PhaseInterface mixture = fit.liquid(Salt.MAGNESIUM_CHLORIDE, 3.2, 0.6, 0, 1.01);
+    PhaseInterface water = fit.liquid(Salt.MAGNESIUM_CHLORIDE, 0, 0, 0, 1.01);
+    assertEquals(0.643182801, mixture.getComponent(0).getx() * Math.exp(mixture.getComponent(0)
+        .getLogFugacityCoefficient() - water.getComponent(0).getLogFugacityCoefficient()), 1e-7);
+    assertThrows(IllegalArgumentException.class, () -> fit.liquid(Salt.SODIUM_CHLORIDE, 1, 0, 0.1, 1));
+    assertThrows(IllegalArgumentException.class,
+        () -> StatoilElectrolyteProfile.NACL_JOINT.liquid(Salt.POTASSIUM_CHLORIDE, 1, 0, 0, 1));
+  }
+
+  private double potassiumGamma(StatoilElectrolyteProfile profile) {
+    return Math.exp(logFactor(profile, 1.2796) - 2 * logFactor(profile, 1e-8) + logFactor(profile, 4e-8));
+  }
+
+  private double logFactor(StatoilElectrolyteProfile profile, double m) {
+    PhaseInterface p = profile.liquid(Salt.POTASSIUM_CHLORIDE, m, 0, 0.4, 1.01);
+    return Math.log(p.getComponent(0).getx() + p.getComponent(1).getx())
+        + 0.5 * (p.getComponent(2).getLogFugacityCoefficient() + p.getComponent(3).getLogFugacityCoefficient());
+  }
+
   @Test
   void matchesJointFitOnWithheldHamerWuPointsAndDensityTargets() {
     double[] m = {0.01, 0.1, 0.5, 1, 2, 3, 4, 5, 6};

@@ -451,6 +451,17 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
         }
         update.executeBatch();
       }
+      try (ResultSet scales = database.getResultSet("SELECT NAME,ECPA_DIAMETER_SCALE FROM " + source
+          + " WHERE ECPA_DIAMETER_SCALE IS NOT NULL AND ECPA_DIAMETER_SCALE<>''");
+          java.sql.PreparedStatement update = database.getConnection()
+              .prepareStatement("UPDATE COMP SET ECPA_DIAMETER_SCALE=? WHERE NAME=?")) {
+        while (scales.next()) {
+          update.setString(1, scales.getString(2));
+          update.setString(2, scales.getString(1));
+          update.addBatch();
+        }
+        update.executeBatch();
+      }
       // Copy reviewed gas-phase formation data as a value/provenance pair. Never label an
       // unrelated extended-table placeholder as reviewed merely because the name matches.
       try (
@@ -560,6 +571,7 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
     try {
       updateTable("COMP");
       updateTable("INTER");
+      updateTable("INTER_ECPA");
       updateTable("element");
       updateTable("ISO6976constants");
       updateTable("ISO6976constants2016");

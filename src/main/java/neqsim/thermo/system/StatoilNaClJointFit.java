@@ -1,7 +1,5 @@
 package neqsim.thermo.system;
 
-import neqsim.thermo.component.ComponentElectrolyteCPA;
-import neqsim.thermo.mixingrule.ElectrolyteMixingRulesInterface;
 import neqsim.thermo.phase.PhaseElectrolyteCPAstatoil;
 import neqsim.thermo.phase.PhaseType;
 
@@ -11,21 +9,18 @@ import neqsim.thermo.phase.PhaseType;
  */
 public final class StatoilNaClJointFit {
   private static final double WATER_KG_PER_MOL = 0.018015;
-  private static final double DIAMETER_SCALE = 0.88;
-  private static final double PAIR_SHIFT = 8.47891393967942e-5;
-  private static final double WATER_SHIFT = -1.0225724036445778e-5;
 
   private final double waterActivity;
   private final double osmoticCoefficient;
   private final double meanIonicActivityCoefficient;
   private final double eosDensity;
 
-  private StatoilNaClJointFit(double molality) {
-    PhaseElectrolyteCPAstatoil solution = liquid(molality);
+  private StatoilNaClJointFit(double molality, StatoilElectrolyteProfile profile) {
+    PhaseElectrolyteCPAstatoil solution = liquid(molality, profile);
     double logWater = Math.log(solution.getComponent(0).getx()) + solution.getComponent(0).getLogFugacityCoefficient()
-        - liquid(0.0).getComponent(0).getLogFugacityCoefficient();
+        - liquid(0.0, profile).getComponent(0).getLogFugacityCoefficient();
     // Extrapolate in sqrt(m) using the same fitted interactions at both reference points.
-    double infiniteDilution = 2.0 * logIonFactor(liquid(1e-8)) - logIonFactor(liquid(4e-8));
+    double infiniteDilution = 2.0 * logIonFactor(liquid(1e-8, profile)) - logIonFactor(liquid(4e-8, profile));
     waterActivity = Math.exp(logWater);
     osmoticCoefficient = -logWater / (2.0 * WATER_KG_PER_MOL * molality);
     meanIonicActivityCoefficient = Math.exp(logIonFactor(solution) - infiniteDilution);
@@ -45,36 +40,26 @@ public final class StatoilNaClJointFit {
    * @throws IllegalArgumentException for molalities outside the fitted range
    */
   public static StatoilNaClJointFit calculate(double molality) {
+    return calculate(molality, StatoilElectrolyteProfile.NACL_JOINT);
+  }
+
+  /**
+   * Evaluate aqueous sodium chloride with the same profile in all reference states.
+   *
+   * @param molality salt molality in mol/kg water
+   * @param profile selected parameter set
+   * @return single-liquid properties
+   */
+  public static StatoilNaClJointFit calculate(double molality, StatoilElectrolyteProfile profile) {
     if (!(molality >= 0.001 && molality <= 6.0)) {
       throw new IllegalArgumentException("Sodium chloride molality must be in [0.001, 6] mol/kg");
     }
-    return new StatoilNaClJointFit(molality);
+    return new StatoilNaClJointFit(molality, java.util.Objects.requireNonNull(profile));
   }
 
-  private static PhaseElectrolyteCPAstatoil liquid(double molality) {
-    SystemElectrolyteCPAstatoil system = new SystemElectrolyteCPAstatoil(298.15, 1.0);
-    system.addComponent("water", 1.0 / WATER_KG_PER_MOL);
-    if (molality > 0.0) {
-      system.addComponent("Na+", molality);
-      system.addComponent("Cl-", molality);
-    }
-    system.setMixingRule(10);
-    system.init(0);
-    system.setNumberOfPhases(1);
-    system.setPhaseType(0, PhaseType.AQUEOUS);
-    system.init(1);
-    PhaseElectrolyteCPAstatoil phase = (PhaseElectrolyteCPAstatoil) system.getPhase(0);
-    if (molality > 0.0) {
-      ElectrolyteMixingRulesInterface rule = phase.getElectrolyteMixingRule();
-      for (int i = 1; i <= 2; i++) {
-        ComponentElectrolyteCPA ion = (ComponentElectrolyteCPA) phase.getComponent(i);
-        ion.setb(ion.getb() * Math.pow(DIAMETER_SCALE, 3));
-        ion.setLennardJonesMolecularDiameter(ion.getLennardJonesMolecularDiameter() * DIAMETER_SCALE);
-        rule.setWijParameter(0, i, rule.getWijParameter(0, i) + WATER_SHIFT);
-      }
-      rule.setWijParameter(1, 2, rule.getWijParameter(1, 2) + PAIR_SHIFT);
-      system.init(1);
-    }
+  private static PhaseElectrolyteCPAstatoil liquid(double molality, StatoilElectrolyteProfile profile) {
+    PhaseElectrolyteCPAstatoil phase = profile.liquid(StatoilElectrolyteProfile.Salt.SODIUM_CHLORIDE,
+        molality, 0, 0, 1.0);
     if (phase.getType() != PhaseType.AQUEOUS || !(phase.getMolarVolume() > 1.0 && phase.getMolarVolume() < 4.0)) {
       throw new IllegalStateException("Expected an aqueous liquid root at " + molality + " mol/kg");
     }
