@@ -9,6 +9,7 @@ authorization, or plant authority.
 """
 
 import copy
+import hashlib
 import json
 import subprocess
 import sys
@@ -509,6 +510,69 @@ def test_phase0_classification_is_promoted_atomically(client):
     )
 
 
+def export_definition(client, handle, revision):
+    """Collect the exact stored text. Always echo server offsets, even for non-BMP text."""
+    request = {"action": "export", "modelId": handle, "baseRevision": revision, "maxChars": 16384}
+    chunks = []
+    offset = 0
+    while True:
+        response = client.manage_model(request)
+        page = payload(response)
+        require(page.get("status") == "success" and not response.get("truncation"),
+                "Incomplete model export", response)
+        require(page["modelId"] == handle and page["revision"] == revision
+                and page["offset"] == offset, "Wrong model page", page)
+        if not chunks:
+            digest = request["definitionSha256"] = page["definitionSha256"]
+            total = page["totalChars"]
+        chunk = page["chunk"]
+        width = len(chunk.encode("utf-16-le")) // 2
+        offset = request["offset"] = offset + width
+        require(0 < width <= request["maxChars"] and page["nextOffset"] == offset <= total
+                and page["definitionSha256"] == digest and page["totalChars"] == total
+                and page["complete"] == (offset == total), "Inconsistent model page", page)
+        chunks.append(chunk)
+        if page["complete"]:
+            break
+    text = "".join(chunks)
+    require(hashlib.sha256(text.encode("utf-8")).hexdigest() == digest,
+            "Export failed checksum verification", handle)
+    return text, digest, len(chunks)
+
+
+def test_definition_transfer(source):
+    """Move a definition larger than the normal response budget to an empty server."""
+    model = {
+        "fluid": {"model": "SRK", "components": {"methane": 1}, "temperature": 300, "pressure": 50},
+        "process": [{"type": "Stream", "name": "feed", "properties": {"flowRate": [1250, "kg/hr"]}}],
+        "description": "Åsgard 😀 " + "<sample>" * 20000,
+    }
+    original = json.dumps(model, ensure_ascii=False) + "\r\n"
+    handle = register(source, original)
+    text, digest, pages = export_definition(source, handle, 1)
+    require(pages > 1 and text == original, "Definition changed during export", handle)
+    source.close()
+    destination = McpClient()
+    try:
+        destination.start()
+        missing = destination.manage_model({"action": "get", "modelId": handle})
+        require(error_code(missing) == "UNKNOWN_MODEL", "Expected a fresh registry", missing)
+        request = {"action": "register", "processJson": text.rstrip(), "definitionSha256": digest}
+        rejected = destination.manage_model(request)
+        require(error_code(rejected) == "DEFINITION_MISMATCH", "Accepted modified bytes", rejected)
+        request["processJson"] = text
+        loaded = payload(destination.manage_model(request))
+        require(loaded.get("revision") == 1 and loaded.get("modelId") == handle,
+                "Failed to re-register exported definition", loaded)
+        result = destination.call_tool("runProcess", {"processJson": loaded["modelId"]})
+        report = result.get("report") or payload(result).get("report", {})
+        flow = report["feed"]["conditions"]["overall"]["mass flow"]
+        require(flow["unit"] == "kg/hr" and abs(float(flow["value"]) - 1250) < 1e-6,
+                "Transferred model used wrong flow", flow)
+    finally:
+        destination.close()
+
+
 def main():
     client = McpClient()
     model_id = None
@@ -524,13 +588,14 @@ def main():
         test_phase0_classification_is_promoted_atomically(client)
         test_delete_invalidates_handle(client, model_id)
         model_id = None
+        test_definition_transfer(client)
     finally:
         try:
             if client.proc is not None and model_id is not None:
                 client.manage_model({"action": "delete", "modelId": model_id})
         finally:
             client.close()
-    print("manageModel real-MCP qualification: 8/8 scenarios passed")
+    print("manageModel real-MCP qualification: 9/9 scenarios passed")
     return 0
 
 

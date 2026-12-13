@@ -213,9 +213,22 @@ Cloning copies a definition and its external references. It does not copy
 reservoir files, simulation results or transient state. Delete the temporary
 handle when finished.
 
-Save the definition returned by `get` in approved storage before leaving the
-session. A handle does not persist across a server restart. See the
-[model contract](MCP_CONTRACT.md) for supported properties and limits.
+For a small model you can keep your original JSON and register it again.
+To save the current revision, including edits, use `export` before the
+session ends. A large `get` response may omit the definition.
+
+```json
+{"action":"export","modelId":"model_a1b2c3d4e5f6a7b8","baseRevision":2}
+```
+
+Join the returned `chunk` strings without changing whitespace. Until
+`complete`, repeat with `offset` set to `nextOffset` and the same
+`definitionSha256`. Verify the UTF-8 checksum and save both text and digest
+in approved storage. On a fresh server call `register` with the exact
+`processJson` string and `definitionSha256`. See the
+[transfer contract](MCP_CONTRACT.md#saving-a-definition-for-another-server)
+for limits. This transfers a definition only. Handles expire on restart.
+External E300 files need a separate authorized transfer.
 
 Models are scoped to the authenticated caller's tenant. Inline JSON keeps working
 unchanged — a value is treated as a handle only when it starts with `model_`.

@@ -712,4 +712,124 @@ class ModelRegistryTest {
         .getAsJsonArray("process").get(0).getAsJsonObject();
     assertEquals(1200, feed.getAsJsonObject("properties").getAsJsonArray("flowRate").get(0).getAsInt());
   }
+
+  /**
+   * Builds an export request for a current snapshot.
+   *
+   * @param id model handle
+   * @return first page request
+   */
+  private JsonObject exportRequest(String id) {
+    JsonObject request = new JsonObject();
+    request.addProperty("action", "export");
+    request.addProperty("modelId", id);
+    request.addProperty("baseRevision", 1);
+    return request;
+  }
+
+  /** Preserve exact text, including numeric spelling, whitespace, Unicode and external references. */
+  @Test
+  void definitionSurvivesPagedTransfer() {
+    String definition = " {\"areas\":{\"Å😀\":{\"fluid\":{\"e300FilePath\":\"field.e300\"},"
+        + "\"process\":[],\"value\":1.000e-9,\"optional\":null}}}\r\n";
+    JsonObject input = new JsonObject();
+    input.addProperty("action", "register");
+    input.addProperty("processJson", definition);
+    String id = execute(input).get("modelId").getAsString();
+    JsonObject request = exportRequest(id);
+    int split = definition.indexOf("😀") + 1;
+    request.addProperty("maxChars", split);
+    JsonObject page = execute(request);
+    assertEquals(split - 1, page.get("nextOffset").getAsInt());
+    String digest = page.get("definitionSha256").getAsString();
+    assertEquals(id, "model_" + digest.substring(0, 16));
+    request.addProperty("definitionSha256", digest);
+    request.addProperty("offset", split);
+    assertEquals("INVALID_EXPORT", execute(request).get("code").getAsString());
+    StringBuilder restored = new StringBuilder();
+    while (true) {
+      assertEquals(restored.length(), page.get("offset").getAsInt());
+      assertEquals(definition.length(), page.get("totalChars").getAsInt());
+      assertEquals(digest, page.get("definitionSha256").getAsString());
+      String chunk = page.get("chunk").getAsString();
+      assertTrue(chunk.length() > 0 && chunk.length() <= split);
+      restored.append(chunk);
+      assertEquals(restored.length(), page.get("nextOffset").getAsInt());
+      if (page.get("complete").getAsBoolean()) {
+        break;
+      }
+      request.add("offset", page.get("nextOffset"));
+      page = execute(request);
+    }
+    assertEquals(definition, restored.toString());
+    ModelRegistry.resetForTests();
+    input.addProperty("definitionSha256", digest);
+    input.addProperty("processJson", restored.toString().trim());
+    assertEquals("DEFINITION_MISMATCH", execute(input).get("code").getAsString());
+    input.add("processJson", JsonParser.parseString(definition));
+    assertEquals("DEFINITION_MISMATCH", execute(input).get("code").getAsString());
+    assertThrows(IllegalArgumentException.class, () -> ModelRegistry.resolve(id));
+    input.addProperty("processJson", restored.toString());
+    assertEquals(id, execute(input).get("modelId").getAsString());
+    assertEquals(definition, ModelRegistry.resolve(id));
+  }
+
+  /** Do not mix snapshots or accept a stale checksum after a patch. */
+  @Test
+  void transferPinsDefinitionAndRevision() {
+    String id = editableModel();
+    JsonObject request = exportRequest(id);
+    request.addProperty("maxChars", 10);
+    JsonObject page = execute(request);
+    request.add("offset", page.get("nextOffset"));
+    assertEquals("DEFINITION_MISMATCH", execute(request).get("code").getAsString());
+    request.add("definitionSha256", page.get("definitionSha256"));
+    assertEquals("success", execute(request).get("status").getAsString());
+    execute(edit(id, 1250));
+    assertEquals("REVISION_CONFLICT", execute(request).get("code").getAsString());
+    request.addProperty("baseRevision", 2);
+    assertEquals("DEFINITION_MISMATCH", execute(request).get("code").getAsString());
+    request.remove("offset");
+    request.remove("definitionSha256");
+    assertNotEquals(page.get("definitionSha256"), execute(request).get("definitionSha256"));
+  }
+
+  /** Invalid limits, typos and cross-owner handles must never expose partial contents. */
+  @Test
+  void exportRejectsInvalidPagesAndForeignModels() {
+    McpRequestContext
+        .set(McpRequestContext.Principal.ofClaims("alice", "shared", Collections.<String>emptySet(), null));
+    String id = editableModel();
+    for (String option : new String[] {"\"offset\":-1", "\"offset\":2147483648", "\"maxChars\":1", "\"maxChars\":16385",
+        "\"maxChars\":null", "\"maxChars\":2.1", "\"maxChars\":\"2\"", "\"offSet\":1", "\"baseRevision\":0",
+        "\"baseRevision\":true"}) {
+      JsonObject request = exportRequest(id);
+      JsonParser.parseString("{" + option + "}").getAsJsonObject().entrySet()
+          .forEach(entry -> request.add(entry.getKey(), entry.getValue()));
+      JsonObject rejected = execute(request);
+      assertEquals("INVALID_EXPORT", rejected.get("code").getAsString(), option);
+      assertTrue(!rejected.has("chunk"));
+    }
+    JsonObject missing = exportRequest(id);
+    missing.remove("baseRevision");
+    assertEquals("INVALID_EXPORT", execute(missing).get("code").getAsString());
+    McpRequestContext.set(McpRequestContext.Principal.ofClaims("bob", "shared", Collections.<String>emptySet(), null));
+    JsonObject denied = execute(exportRequest(id));
+    assertEquals("UNKNOWN_MODEL", denied.get("code").getAsString());
+    assertTrue(!denied.has("chunk") && !denied.has("definitionSha256"));
+  }
+
+  /** An unpaired surrogate cannot be replaced by a question mark when hashing an import. */
+  @Test
+  void transferRejectsInvalidUnicode() {
+    JsonObject input = new JsonObject();
+    input.addProperty("action", "register");
+    input.addProperty("processJson", "{\"process\":[],\"name\":\"?\"}");
+    String id = execute(input).get("modelId").getAsString();
+    input.add("definitionSha256", execute(exportRequest(id)).get("definitionSha256"));
+    ModelRegistry.resetForTests();
+    input.addProperty("processJson", "{\"process\":[],\"name\":\"" + (char) 0xd800 + "\"}");
+    assertEquals("error", execute(input).get("status").getAsString());
+    assertThrows(IllegalArgumentException.class, () -> ModelRegistry.resolve(id));
+  }
 }

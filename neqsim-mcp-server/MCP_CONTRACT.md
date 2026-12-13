@@ -411,7 +411,8 @@ re-parsing the flowsheet on every call.
 | `patch` | `modelId`, integer `baseRevision`, `changes`, optional boolean `preview` | Before/after values and resulting revision |
 | `compare` | `modelId`, integer `fromRevision` | Net operating changes through the current revision |
 | `clone` | `modelId`, integer `fromRevision` | Separate scenario handle starting at revision 1 |
-| `get` | `modelId` | stored definition |
+| `get` | `modelId` | parsed definition, subject to the response limit |
+| `export` | `modelId`, `baseRevision`, optional `maxChars`, continuation `offset` and `definitionSha256` | one page of exact definition text |
 | `inspect` | `modelId` | equipment and area inventory, without running the model |
 | `list` | — | models visible to the caller |
 | `delete` | `modelId` | handle removed |
@@ -464,6 +465,43 @@ removes whole oldest batches. A larger single batch can commit but clears
 the window. Full `revise` also clears it. Preview and rejected edits leave
 the range unchanged. Save required baselines and their assets separately
 before they expire or the server exits.
+
+### Saving a definition for another server
+
+A small inline model still needs only `processJson`. Use `get` for inspection.
+A large response can be truncated even with a successful status. For exact
+transfer, use `export` before the server exits.
+
+1. Read the current revision from registration, an edit receipt or `list`.
+   Send `{"action":"export","modelId":"model_example","baseRevision":2}`.
+2. Collect each decoded `chunk` once, in order. Until `complete` is true,
+   repeat the same request with `offset` equal to the previous `nextOffset`
+   and the first page's `definitionSha256`. Treat offsets as opaque integers.
+   `offset`, `nextOffset`, `totalChars` and `maxChars` count UTF-16 code units.
+   The first offset is zero. Pages never split a surrogate pair. The default
+   maximum is 8192 and permitted values are integers from 2 to 16384.
+3. Reject missing, truncated or inconsistent pages. Retry with a smaller
+   `maxChars` for a lower transport limit. Save the concatenated string
+   as UTF-8 without formatting or newline changes. Verify its lowercase
+   SHA-256 against `definitionSha256`. Keep the digest with the file in
+   authorized project storage.
+4. On the destination call `register` with the exact text as a **string**
+   in `processJson` and its `definitionSha256`. Use the returned handle
+   and revision. Import requires one request that fits the destination's
+   input limit. Normal registration without a digest still accepts objects.
+
+Unknown options and invalid ranges return `INVALID_EXPORT`. A changed
+revision returns `REVISION_CONFLICT`. A missing continuation digest,
+mismatched checksum or object in a verified registration returns
+`DEFINITION_MISMATCH`. Discard an incomplete transfer and start over.
+The digest checks integrity only. It cannot authenticate an untrusted file.
+
+The text is the stored definition, which may differ in formatting from a
+nested object submitted at registration. Export never opens files. Transfer
+authorized E300 assets separately and verify them before solving. A reference
+alone cannot reproduce an external deck. Handles, history, name and version
+labels, solved results and dynamic checkpoints are outside this transfer.
+No server-side durability or cross-client storage is implied.
 
 Contract rules:
 

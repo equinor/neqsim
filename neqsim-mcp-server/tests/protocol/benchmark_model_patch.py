@@ -9,7 +9,7 @@ import platform
 import statistics
 import time
 
-from test_model_registry_protocol import McpClient, payload, register, require
+from test_model_registry_protocol import McpClient, export_definition, payload, register, require
 
 
 def size(request):
@@ -53,7 +53,14 @@ def measure(client, count, samples=20):
             require(diff["changes"][0]["after"] == value, "Incorrect historical delta", diff)
         model["process"][-1]["properties"]["flowRate"] = value
         full = size({"action": "revise", "modelId": handle, "processJson": model})
+        start = time.perf_counter()
+        text, _, pages = export_definition(client, handle, samples + 4)
+        transfer_ms = (time.perf_counter() - start) * 1000
+        require(json.loads(text) == model, "Export changed the edited definition", handle)
         return {
+            "export_ms": round(transfer_ms, 3),
+            "export_pages": pages,
+            "export_bytes": len(text.encode("utf-8")),
             "units": count,
             "samples": samples,
             "median_ms": round(statistics.median(durations), 3),

@@ -1,5 +1,7 @@
 package neqsim.mcp.runners;
 
+import java.nio.CharBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -78,7 +80,7 @@ public final class ModelRegistry {
   public static String run(String json) {
     if (json == null || json.trim().isEmpty()) {
       return errorJson("MODEL_ERROR", "JSON input is null or empty",
-          "Provide a JSON object with an 'action' field: register, revise, patch, compare, clone, get, list, inspect, delete");
+          "Provide a JSON object with an 'action' field: register, revise, patch, compare, clone, export, get, list, inspect, delete");
     }
     try {
       JsonObject input = JsonParser.parseString(json).getAsJsonObject();
@@ -92,6 +94,8 @@ public final class ModelRegistry {
         return patch(input);
       } else if ("compare".equals(action) || "clone".equals(action)) {
         return historical(input, action);
+      } else if ("export".equals(action)) {
+        return exportDefinition(input);
       } else if ("get".equals(action)) {
         return get(input);
       } else if ("list".equals(action)) {
@@ -102,7 +106,7 @@ public final class ModelRegistry {
         return delete(input);
       }
       return errorJson("UNKNOWN_ACTION", "Unknown model action: " + action,
-          "Use: register, revise, patch, compare, clone, get, list, inspect, delete");
+          "Use: register, revise, patch, compare, clone, export, get, list, inspect, delete");
     } catch (Exception e) {
       return errorJson("MODEL_ERROR", e.getMessage(), "Check the JSON format and the 'action' field");
     }
@@ -258,7 +262,12 @@ public final class ModelRegistry {
     String tenant = currentTenant();
 
     ModelRecord record = new ModelRecord();
-    record.modelId = MODEL_ID_PREFIX + contentHash(definition);
+    record.definitionSha256 = contentHash(definition);
+    if (input.has("definitionSha256") && (!input.has("processJson") || !input.get("processJson").isJsonPrimitive()
+        || !input.getAsJsonPrimitive("processJson").isString() || !matchesDigest(input, record.definitionSha256))) {
+      return mismatch();
+    }
+    record.modelId = MODEL_ID_PREFIX + record.definitionSha256.substring(0, 16);
     record.name = optionalString(input, "name", "unnamed-model");
     record.version = optionalString(input, "version", "1.0.0");
     record.definition = definition;
@@ -476,6 +485,98 @@ public final class ModelRegistry {
   }
 
   /**
+   * Parses a bounded nonnegative integer without coercing strings or truncating decimals.
+   *
+   * @param input request
+   * @param field page parameter
+   * @param fallback default if omitted
+   * @return parameter value or -1 for invalid input
+   */
+  private static int pageNumber(JsonObject input, String field, int fallback) {
+    if (!input.has(field)) {
+      return fallback;
+    }
+    if (!input.get(field).isJsonPrimitive() || !input.getAsJsonPrimitive(field).isNumber()
+        || !input.get(field).getAsString().matches("[0-9]{1,10}")) {
+      return -1;
+    }
+    long value = input.get(field).getAsLong();
+    return value <= Integer.MAX_VALUE ? (int) value : -1;
+  }
+
+  /**
+   * Compares the caller's checksum with the exact UTF-8 definition digest.
+   *
+   * @param input request
+   * @param digest computed SHA-256
+   * @return true only for an exact string match
+   */
+  private static boolean matchesDigest(JsonObject input, String digest) {
+    return input.has("definitionSha256") && input.get("definitionSha256").isJsonPrimitive()
+        && input.getAsJsonPrimitive("definitionSha256").isString()
+        && digest.equals(input.get("definitionSha256").getAsString());
+  }
+
+  /**
+   * Reports a missing or inconsistent transfer checksum.
+   *
+   * @return error envelope
+   */
+  private static String mismatch() {
+    return errorJson("DEFINITION_MISMATCH", "Expected matching definitionSha256",
+        "Restart export from offset zero, then register the exact concatenated processJson string with its checksum");
+  }
+
+  /**
+   * Exports one bounded slice of a caller-visible definition without reparsing or resolving assets.
+   *
+   * @param input revision-pinned page request
+   * @return page and continuation metadata, or an error without any definition text
+   */
+  private static String exportDefinition(JsonObject input) {
+    ModelRecord record = lookup(input);
+    if (record == null) {
+      return unknownModelError(input);
+    }
+    int revision = pageNumber(input, "baseRevision", -1);
+    int offset = pageNumber(input, "offset", 0);
+    int limit = pageNumber(input, "maxChars", 8192);
+    if (!java.util.Arrays.asList("action", "modelId", "baseRevision", "offset", "maxChars", "definitionSha256")
+        .containsAll(input.keySet()) || revision < 1 || offset < 0 || limit < 2 || limit > 16384) {
+      return errorJson("INVALID_EXPORT", "Expected modelId, positive integer baseRevision and optional page fields",
+          "Use integer offset >= 0, maxChars from 2 to 16384 and definitionSha256 for subsequent pages");
+    }
+    if (record.revision != revision) {
+      return conflict();
+    }
+    String text = record.definition;
+    if (offset >= text.length() || Character.isLowSurrogate(text.charAt(offset))) {
+      return errorJson("INVALID_EXPORT", "Offset outside definition or inside a Unicode character",
+          "Pass the returned nextOffset unchanged until complete is true");
+    }
+    if (record.definitionSha256 == null) {
+      record.definitionSha256 = contentHash(text);
+    }
+    if ((offset != 0 || input.has("definitionSha256")) && !matchesDigest(input, record.definitionSha256)) {
+      return mismatch();
+    }
+    int end = offset + Math.min(limit, text.length() - offset);
+    if (end < text.length() && Character.isLowSurrogate(text.charAt(end))) {
+      end--;
+    }
+    JsonObject page = new JsonObject();
+    page.addProperty("modelId", record.modelId);
+    page.addProperty("revision", record.revision);
+    page.addProperty("definitionSha256", record.definitionSha256);
+    page.addProperty("offset", offset);
+    page.addProperty("nextOffset", end);
+    page.addProperty("totalChars", text.length());
+    page.addProperty("complete", end == text.length());
+    page.addProperty("chunk", text.substring(offset, end));
+    return envelope("export", page, "Definition text only. Save external assets separately.");
+  }
+
+  /**
    * Returns the stored definition for a model handle.
    *
    * @param input JSON with modelId
@@ -489,7 +590,8 @@ public final class ModelRegistry {
     record.lastAccess = System.currentTimeMillis();
     JsonObject response = modelJson(record);
     response.add("definition", JsonParser.parseString(record.definition));
-    return envelope("get", response, "Model definition returned");
+    return envelope("get", response,
+        "For lossless transfer or truncated responses, use export with modelId and baseRevision");
   }
 
   /**
@@ -774,20 +876,27 @@ public final class ModelRegistry {
   }
 
   /**
-   * Computes a short content hash so identical definitions map to the same handle.
+   * Computes the full digest. The first eight bytes retain the existing model handle format.
    *
    * @param definition the process definition
-   * @return a 16-character hexadecimal digest
+   * @return a 64-character hexadecimal digest
+   * @throws IllegalArgumentException if the text contains unpaired surrogates
+   * @throws IllegalStateException if SHA-256 is unavailable
    */
   private static String contentHash(String definition) {
     try {
       MessageDigest digest = MessageDigest.getInstance("SHA-256");
-      byte[] bytes = digest.digest(definition.getBytes(StandardCharsets.UTF_8));
-      StringBuilder hex = new StringBuilder();
-      for (int i = 0; i < 8; i++) {
-        hex.append(String.format("%02x", Byte.valueOf(bytes[i])));
+      // Reject unpaired surrogates instead of hashing replacement bytes that describe another model.
+      digest.update(StandardCharsets.UTF_8.newEncoder().encode(CharBuffer.wrap(definition)));
+      byte[] bytes = digest.digest();
+      StringBuilder hex = new StringBuilder(64);
+      for (byte value : bytes) {
+        hex.append(Character.forDigit((value & 0xff) >>> 4, 16));
+        hex.append(Character.forDigit(value & 0x0f, 16));
       }
       return hex.toString();
+    } catch (CharacterCodingException e) {
+      throw new IllegalArgumentException("Model definition contains invalid Unicode", e);
     } catch (NoSuchAlgorithmException e) {
       throw new IllegalStateException("SHA-256 is required for model handles", e);
     }
@@ -928,6 +1037,9 @@ public final class ModelRegistry {
 
     /** Process definition JSON. */
     private String definition;
+
+    /** Cached once per immutable definition. Revised and cloned records start without a digest. */
+    private volatile String definitionSha256;
 
     /** Tenant scope the model belongs to. */
     private String tenant;
