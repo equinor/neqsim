@@ -81,6 +81,13 @@ final class PipeShutdownStudy {
     data.add("inputs", input.deepCopy());
     JsonArray rows = new JsonArray();
     data.add("history", rows);
+    JsonArray crossings = new JsonArray();
+    for (int i = 0; i < sections; i++) {
+      JsonObject section = new JsonObject();
+      section.addProperty("sectionIndex", i);
+      crossings.add(section);
+    }
+    data.add("sectionCrossings", crossings);
     capture(pipe, data, "flowing", 0, hydrate, wax);
     pipe.setEnableCoupledPressureMomentum(true);
     pipe.closeInlet();
@@ -138,6 +145,12 @@ final class PipeShutdownStudy {
     double[] pressure = pipe.getPressureProfile();
     double[] temperature = pipe.getTemperatureProfile();
     double[] boundary = hydrate == null ? pipe.calculateHydrateProfileC() : null;
+    double[] holdup = pipe.getLiquidHoldupProfile();
+    JsonArray crossings = data.getAsJsonArray("sectionCrossings");
+    if (pressure.length != crossings.size() || temperature.length != pressure.length
+        || holdup.length != pressure.length) {
+      throw new IllegalStateException("Incomplete shutdown profile at " + time);
+    }
     JsonArray cells = new JsonArray();
     for (int i = 0; i < pressure.length; i++) {
       double t = temperature[i] - 273.15;
@@ -147,11 +160,21 @@ final class PipeShutdownStudy {
       JsonObject cell = new JsonObject();
       cell.addProperty("pressure_bara", pressure[i] / 1e5);
       cell.addProperty("temperature_C", t);
+      if (!(holdup[i] >= 0 && holdup[i] <= 1)) {
+        throw new IllegalStateException("Invalid liquid holdup at section " + i + " time " + time);
+      }
+      cell.addProperty("liquidHoldup", holdup[i]);
+      JsonObject section = crossings.get(i).getAsJsonObject();
       double h = hydrate == null ? boundary[i] : hydrate;
       cell.addProperty("hydrateMargin_C", t - h);
       cell.addProperty("waxMargin_C", t - wax);
       for (String key : new String[] {"hydrate", "wax"}) {
-        if (!data.has(key + "Crossing") && cell.get(key + "Margin_C").getAsDouble() <= 0) {
+        if (cell.get(key + "Margin_C").getAsDouble() > 0 || section.has(key + "Time_s")) {
+          continue;
+        }
+        section.addProperty(key + "Time_s", time);
+        section.addProperty(key + "Stage", stage);
+        if (!data.has(key + "Crossing")) {
           JsonObject crossing = new JsonObject();
           crossing.addProperty("time_s", time);
           crossing.addProperty("sectionIndex", i);

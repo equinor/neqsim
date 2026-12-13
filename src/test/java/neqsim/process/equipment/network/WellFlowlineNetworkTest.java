@@ -280,6 +280,7 @@ class WellFlowlineNetworkTest {
 
     ThrottlingValve choke = new ThrottlingValve("branch choke", well.getOutletStream());
     choke.setKv(15.0);
+    choke.setOutletPressure(60.0, "bara");
     choke.setPercentValveOpening(100.0);
 
     PipeBeggsAndBrills pipeline = new PipeBeggsAndBrills("branch pipeline", choke.getOutletStream());
@@ -293,14 +294,31 @@ class WellFlowlineNetworkTest {
     process.add(network);
     process.run();
 
+    assertTrue(network.solved(), network.toJson());
     double wideOpenFlow = pipeline.getOutletStream().getFlowRate("MSm3/day");
 
     choke.setPercentValveOpening(40.0);
     process.run();
 
+    assertTrue(network.solved(), network.toJson());
     double chokedFlow = pipeline.getOutletStream().getFlowRate("MSm3/day");
 
-    assertTrue(chokedFlow < wideOpenFlow);
+    assertTrue(chokedFlow > 0 && chokedFlow < wideOpenFlow);
+    assertEquals(60.0, choke.getOutletStream().getPressure("bara"), 1e-8);
+    double rate = well.getOutletStream().getFlowRate("mole/sec");
+    assertEquals(rate, choke.calculateMolarFlow(), 1e-6 * rate);
+    choke.setPercentValveOpening(100.0);
+    well.setMinBottomHolePressure(119.9, "bara");
+    process.run();
+    org.junit.jupiter.api.Assertions.assertFalse(network.solved());
+    org.junit.jupiter.api.Assertions.assertNull(network.getEndpointStream());
+    assertTrue(network.toJson().contains("hydraulic_failure"), network.toJson());
+
+    well.setMinBottomHolePressure(100.0, "bara");
+    process.run();
+    assertEquals(60.0, choke.getOutletStream().getPressure("bara"), 1e-8);
+    assertTrue(network.solved(), network.toJson());
+    assertEquals(wideOpenFlow, pipeline.getOutletStream().getFlowRate("MSm3/day"), 1e-6);
   }
 
   @Test
@@ -416,10 +434,17 @@ class WellFlowlineNetworkTest {
     double pressure = well.getBottomHolePressure();
     assertTrue(pressure > 80 && pressure < 120);
     assertEquals(1e-5 * (120 * 120 - pressure * pressure), network.getArrivalStream().getFlowRate("MSm3/day"), 1e-7);
+    network.setForceFlowFromPressureSolve(false);
+    org.junit.jupiter.api.Assertions.assertFalse(network.solved());
+    org.junit.jupiter.api.Assertions.assertNull(network.getEndpointStream());
+    network.setForceFlowFromPressureSolve(true);
     network.setTargetEndpointPressure(140, "bara");
     network.run();
     org.junit.jupiter.api.Assertions.assertFalse(network.solved());
     org.junit.jupiter.api.Assertions.assertNull(network.getEndpointStream());
     assertTrue(network.toJson().contains("riser"), network.toJson());
+    network.setTargetEndpointPressure(80, "bara");
+    assertTrue(network.toJson().contains("not_run"), network.toJson());
+    org.junit.jupiter.api.Assertions.assertNull(network.getTerminalManifoldPressure("bara"));
   }
 }

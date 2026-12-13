@@ -66,6 +66,23 @@ public class BlackOilConverter {
   }
 
   /**
+   * Convert live oil at 1.01325 bara and 288.15 K stock-tank conditions and require a valid dry-gas export table.
+   *
+   * @param eosFluid reservoir fluid
+   * @param temperatureK reservoir temperature in kelvin
+   * @param pressuresBara absolute pressure grid spanning the bubble point
+   * @return validated live-oil result
+   * @throws IllegalArgumentException for invalid inputs or a failed live-oil validation
+   */
+  public static Result convertLiveOil(SystemInterface eosFluid, double temperatureK, double[] pressuresBara) {
+    Result result = convert(eosFluid, temperatureK, pressuresBara, 1.01325, 288.15);
+    if (!result.liveOilValidation.isValid()) {
+      throw new IllegalArgumentException(result.liveOilValidation.getReport());
+    }
+    return result;
+  }
+
+  /**
    * Convert an EOS fluid using pressure before temperature for the stock-tank conditions.
    *
    * @param eosFluid a {@link neqsim.thermo.system.SystemInterface} object
@@ -207,6 +224,9 @@ public class BlackOilConverter {
     Result out = new Result();
     out.pvt = pvt;
     out.liveOilValidation = pvt.validateLiveOil();
+    if (!(rho_o_sc > rho_g_sc && rho_g_sc > 0 && Double.isFinite(rho_o_sc))) {
+      out.liveOilValidation.addError("Expected finite positive surface gas density below stock-tank oil density");
+    }
     if (retrograde) {
       out.liveOilValidation.addError("Retrograde fluid requires vaporised-oil tables");
     }

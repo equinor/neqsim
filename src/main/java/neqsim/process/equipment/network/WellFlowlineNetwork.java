@@ -182,6 +182,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
    */
   public ManifoldNode createManifold(String name) {
     ManifoldNode node = new ManifoldNode(name);
+    invalidateResults();
     manifolds.add(node);
     return node;
   }
@@ -228,6 +229,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
     Objects.requireNonNull(pipeline, "pipeline cannot be null");
     Objects.requireNonNull(manifold, "manifold cannot be null");
     Branch branch = new Branch(branchName, well, pipeline, choke);
+    invalidateResults();
     manifold.addBranch(branch);
     return branch;
   }
@@ -297,6 +299,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
    * @param pipeline configured {@link PipeBeggsAndBrills} representing the shared pipeline
    */
   public synchronized void setFacilityPipeline(PipeBeggsAndBrills pipeline) {
+    invalidateResults();
     this.facilityPipeline = pipeline;
     if (pipeline != null) {
       pipeline.setInletStream(getTailManifold().getMixer().getOutletStream());
@@ -316,6 +319,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
     ManifoldNode previousTail = getTailManifold();
     // Note: inlet stream connection is deferred until run() when outlet stream is guaranteed to
     // exist
+    invalidateResults();
     previousTail.setPipelineToNext(connectionPipeline);
 
     ManifoldNode newNode = new ManifoldNode(name);
@@ -337,6 +341,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
     Objects.requireNonNull(connectionPipeline, "connectionPipeline cannot be null");
     // Note: inlet stream connection is deferred until run() when outlet stream is guaranteed to
     // exist
+    invalidateResults();
     upstream.setPipelineToNext(connectionPipeline);
     downstream.addInboundPipeline(connectionPipeline);
   }
@@ -348,6 +353,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
    * @param propagate true to push arrival pressure back to wells
    */
   public synchronized void setPropagateArrivalPressureToWells(boolean propagate) {
+    invalidateResults();
     this.propagateArrivalPressureToWells = propagate;
   }
 
@@ -361,6 +367,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
    * @param enable true to force wells to solve for flow from pressure
    */
   public synchronized void setForceFlowFromPressureSolve(boolean enable) {
+    invalidateResults();
     if (boundedInflow && !enable) {
       for (Branch branch : getBranches()) {
         branch.well.solveFlowFromOutletPressure(false);
@@ -383,8 +390,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
     if (!Double.isFinite(target) || target <= 0) {
       throw new IllegalArgumentException("Endpoint pressure must be positive in bara");
     }
-    evaluated = false;
-    lastTerminalManifoldPressure = null;
+    invalidateResults();
     this.targetEndpointPressure = target;
     this.targetEndpointPressureUnit = unit;
   }
@@ -398,6 +404,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
     if (!Double.isFinite(tolerance) || tolerance <= 0) {
       throw new IllegalArgumentException("Pressure tolerance must be positive and finite");
     }
+    invalidateResults();
     this.iterationTolerance = tolerance;
   }
 
@@ -407,6 +414,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
    * @param maxIterations iteration cap
    */
   public synchronized void setMaxIterations(int maxIterations) {
+    invalidateResults();
     this.maxIterations = maxIterations;
   }
 
@@ -487,6 +495,16 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
     return targetEndpointPressure == null || end == null ? null : end.getPressure("bara") - targetEndpointPressure;
   }
 
+  /** Discard diagnostics and stream availability from the previous configuration or run. */
+  private synchronized void invalidateResults() {
+    evaluated = false;
+    hydraulicFailure = null;
+    limitingElement = null;
+    lastTerminalManifoldPressure = null;
+    endpointEvaluations = 0;
+    setCalculationIdentifier(null);
+  }
+
   /** {@inheritDoc} */
   @Override
   public synchronized boolean solved() {
@@ -498,11 +516,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
   /** {@inheritDoc} */
   @Override
   public synchronized void run(UUID id) {
-    evaluated = false;
-    hydraulicFailure = null;
-    limitingElement = null;
-    lastTerminalManifoldPressure = null;
-    endpointEvaluations = 0;
+    invalidateResults();
     if (getBranches().isEmpty()) {
       return;
     }
@@ -541,9 +555,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
     if (targetEndpointPressure != null) {
       run(id);
     } else {
-      evaluated = false;
-      hydraulicFailure = null;
-      limitingElement = null;
+      invalidateResults();
       for (ManifoldNode manifold : getReachableManifoldsInFlowOrder()) {
         for (Branch branch : manifold.getBranches()) {
           branch.runTransient(dt, id);
@@ -563,6 +575,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
       enforceManifoldPressures(id);
       evaluated = true;
       lastTerminalManifoldPressure = getArrivalStream().getPressure("bara");
+      setCalculationIdentifier(id);
     }
   }
 
@@ -666,10 +679,12 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
 
       for (Branch branch : manifold.getBranches()) {
         branch.getPipeline().getOutletStream().setPressure(manifoldPressure, "bara");
-        if (branch.getChoke() != null) {
+        if (branch.getChoke() != null
+            && (targetEndpointPressure != null || branch.getChoke().getOutletPressure() == 0)) {
           branch.getChoke().getOutletStream().setPressure(manifoldPressure, "bara");
         }
-        if (!boundedInflow && propagateArrivalPressureToWells && !branch.getWell().isCalculatingOutletPressure()) {
+        if (!boundedInflow && propagateArrivalPressureToWells && !branch.getWell().isCalculatingOutletPressure()
+            && branch.getChoke() == null) {
           branch.getWell().setOutletPressure(manifoldPressure, "bara");
         }
       }
@@ -854,8 +869,8 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
 
     // Step 2: Run all branches
     for (Branch branch : manifold.getBranches()) {
-      if (forceFlowFromPressureSolve && targetEndpointPressure == null
-          && branch.getWell().isCalculatingOutletPressure()) {
+      if (forceFlowFromPressureSolve && targetEndpointPressure == null && branch.getWell().isCalculatingOutletPressure()
+          && branch.choke == null) {
         branch.getWell().solveFlowFromOutletPressure(true);
       }
       if (overridePressure && forcedPressure != null) {
@@ -869,6 +884,10 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
           throw new IllegalStateException("Bounded inflow requires an unchoked branch at the target manifold");
         }
         matchInflow(branch, forcedPressure, id);
+      } else if (forceFlowFromPressureSolve && targetEndpointPressure == null && branch.choke != null
+          && branch.choke.isValveKvSet() && branch.choke.getOutletPressure() > 0
+          && branch.well.isCalculatingOutletPressure()) {
+        matchChokeFlow(branch, id);
       } else {
         branch.run(id);
       }
@@ -898,7 +917,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
 
     for (Branch branch : manifold.getBranches()) {
       branch.getPipeline().getOutletStream().setPressure(manifoldPressure, "bara");
-      if (branch.getChoke() != null) {
+      if (branch.getChoke() != null && (targetEndpointPressure != null || branch.getChoke().getOutletPressure() == 0)) {
         branch.getChoke().getOutletStream().setPressure(manifoldPressure, "bara");
       }
       if (!boundedInflow && propagateArrivalPressureToWells && !branch.getWell().isCalculatingOutletPressure()
@@ -920,6 +939,49 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
     if (manifold.getPipelineToNext() != null) {
       manifold.getPipelineToNext().setInletStream(manifold.getMixer().getOutletStream());
       // The receiving manifold runs this line once, after the upstream mixer is current.
+    }
+  }
+
+  /**
+   * Match production to a fixed downstream choke pressure without propagating manifold pressure through the valve.
+   *
+   * @param branch production branch with specified valve coefficient
+   * @param id calculation identifier
+   */
+  private void matchChokeFlow(Branch branch, UUID id) {
+    WellFlow well = branch.well;
+    ThrottlingValve choke = branch.choke;
+    double downstream = choke.getOutletPressure();
+    double lower = Math.max(downstream, well.getMinBottomHolePressure());
+    double upper = well.getInletStream().getPressure("bara");
+    limitingElement = choke.getName();
+    choke.getOutletStream().setPressure(downstream, "bara");
+    try {
+      for (int i = 0; i < 50 && upper > lower; i++) {
+        // A binding well limit can rule out a solution before bisection.
+        double pressure = i == 0 && lower > downstream ? lower : 0.5 * (lower + upper);
+        well.setFlowingBottomHolePressure(pressure, "bara");
+        well.run(id);
+        double production = well.getOutletStream().getFlowRate("mole/sec");
+        double capacity = choke.calculateMolarFlow();
+        if (!Double.isFinite(capacity) || !Double.isFinite(production) || capacity < 0 || production < 0) {
+          break;
+        }
+        if (Math.abs(production - capacity) <= 1e-7 * Math.max(1.0, production)) {
+          choke.run(id);
+          limitingElement = branch.pipeline.getName();
+          branch.pipeline.run(id);
+          return;
+        }
+        if (production > capacity) {
+          lower = pressure;
+        } else {
+          upper = pressure;
+        }
+      }
+      throw new IllegalStateException("No balanced production rate for " + choke.getName());
+    } finally {
+      well.solveFlowFromOutletPressure(false);
     }
   }
 

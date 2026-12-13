@@ -37,3 +37,24 @@ For chokes, kv is the full-open flow coefficient and opening_percent ranges from
 Use template, manifold and plem nodes as hydraulic junctions. Define header routing explicitly with edges. Close an individual well by setting its choke opening_percent to zero. With thermal calculation enabled, optional hydrate_C and wax_C on each element produce margins at the colder endpoint. These do not bound the minimum inside the pipe. Use a distributed study for local risk and cooldown.
 
 For a converged, positive-flow thermal sink on one shared fluid basis set exportArrivals to true. Read nodes[].arrivalProcess on that sink, append the topside train referencing Arrival, and submit to runProcess. Preserve both JSON inputs to replay the handoff. Review the new arrival after changing downstream pressure. The handoff is one-way.
+
+## Replaying and checking results
+
+For a live oil with the standard conditions above, use
+`BlackOilConverter.convertLiveOil(fluid, 379.15, pressuresBara)`. This uses the
+same checks as MCP and rejects unsuitable tables. For custom conditions use
+`BlackOilConverter.convert(fluid, temperatureK, pressuresBara, pressureStdBara, temperatureStdK)`
+and inspect `liveOilValidation` before export. The general converter also
+serves fluids outside the live-oil export domain.
+
+After changing network settings or connections, rerun before reading the
+endpoint. Check `solved()` and the reported pressure and mass residuals.
+When replaying annual rows, only use arrival results from the current solve.
+A shut-in or capacity-limited row has no calculated delivery temperature.
+
+For shutdown studies, inspect `history[].sections[].liquidHoldup` as a volume
+fraction. Each entry in `sectionCrossings` identifies a zero-based section.
+`hydrateTime_s` and `waxTime_s` are the first sampled nonpositive margins
+since the initial flowing state. The corresponding stage is recorded.
+An omitted time means no crossing was sampled. Holdup alone cannot establish
+the peak restart slug volume.
