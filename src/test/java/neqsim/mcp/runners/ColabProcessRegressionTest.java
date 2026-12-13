@@ -15,7 +15,7 @@ import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.util.readwrite.EclipseFluidReadWrite;
 
 /**
- * Regression cases from NeqSim-Colab issues 231, 234 through 236 and 271.
+ * Regression cases from NeqSim-Colab issues 231, 234 through 236, 271 and 306.
  *
  * @author Even Solbraa
  * @version 1.0
@@ -28,6 +28,58 @@ class ColabProcessRegressionTest {
       + "{'type':'ThrottlingValve','name':'LP valve','inlet':'HP separator.liquidOut',"
       + "'properties':{'outletPressure':[8,'bara']}},"
       + "{'type':'Separator','name':'LP separator','inlet':'LP valve.outlet'}]}";
+
+  private static final String COLLECTOR = "{'fluid':{'model':'SRK','components':{'nC10':1.0}},'process':["
+      + "{'type':'Stream','name':'LP oil','properties':{'flowRate':[1000,'kg/hr'],'pressure':[4,'bara']}},"
+      + "{'type':'Stream','name':'MP liquid','properties':{'flowRate':[300,'kg/hr'],'pressure':[20,'bara']}},"
+      + "{'type':'Stream','name':'HP liquid','properties':{'flowRate':[100,'kg/hr'],'pressure':[70,'bara']}},"
+      + "{'type':'Mixer','name':'collector','inlets':['LP oil','MP liquid','HP liquid']}]}";
+
+  /** Implicit letdown is visible on both API routes without failing the simulation. */
+  @Test
+  void mixerLetdownWarning() {
+    String input = COLLECTOR.replace('\'', '"');
+    JsonObject result = JsonParser.parseString(ProcessRunner.run(input)).getAsJsonObject();
+    assertEquals("success", result.get("status").getAsString(), result::toString);
+    assertEquals("passed", result.getAsJsonObject("qualityGate").get("verdict").getAsString());
+    assertEquals(1, result.getAsJsonArray("warnings").size());
+    String warning = result.getAsJsonArray("warnings").get(0).getAsString();
+    for (String expected : new String[] {"MIXER_PRESSURE_MISMATCH", "collector", "LP oil", "MP liquid", "HP liquid",
+        "4.0 bara", "20.0 bara", "70.0 bara", "letdown"}) {
+      assertTrue(warning.contains(expected), warning);
+    }
+    assertTrue(ProcessRunner.runTyped(input).getWarnings().contains(warning));
+  }
+
+  /** Qualify duplicate equipment names by process area in both response formats. */
+  @Test
+  void mixerAreaName() {
+    String input = ("{'areas':{'recovery':" + COLLECTOR + "}}").replace('\'', '"');
+    JsonObject result = JsonParser.parseString(ProcessRunner.run(input)).getAsJsonObject();
+    assertEquals("success", result.get("status").getAsString(), result::toString);
+    String warning = result.getAsJsonArray("warnings").get(0).getAsString();
+    assertTrue(warning.startsWith("recovery: MIXER_PRESSURE_MISMATCH"), warning);
+    assertTrue(ProcessRunner.runTyped(input).getWarnings().contains(warning));
+  }
+
+  /** Explicit pressure control replaces the default lowest-pressure rule. */
+  @Test
+  void specifiedHeaderPressure() {
+    String input = COLLECTOR.replace("'inlets'", "'properties':{'outletPressure':[4,'bara']},'inlets'").replace('\'',
+        '"');
+    JsonObject result = JsonParser.parseString(ProcessRunner.run(input)).getAsJsonObject();
+    assertEquals("success", result.get("status").getAsString(), result::toString);
+    assertFalse(result.toString().contains("MIXER_PRESSURE_MISMATCH"));
+  }
+
+  /** A spread at the default tolerance should not flag a pressure mismatch. */
+  @Test
+  void mixerWithinTolerance() {
+    String input = COLLECTOR.replace("[20,", "[4.5,").replace("[70,", "[4,").replace('\'', '"');
+    JsonObject result = JsonParser.parseString(ProcessRunner.run(input)).getAsJsonObject();
+    assertEquals("success", result.get("status").getAsString(), result::toString);
+    assertFalse(result.toString().contains("MIXER_PRESSURE_MISMATCH"));
+  }
 
   /** Checks the quality gate using actual pressures downstream of the separator. */
   @Test

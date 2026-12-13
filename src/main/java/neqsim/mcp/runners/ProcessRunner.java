@@ -23,6 +23,7 @@ import neqsim.process.equipment.compressor.CompressorAntiSurgeApplication.Commis
 import neqsim.process.equipment.compressor.CompressorAntiSurgeApplication.StageApplication;
 import neqsim.process.equipment.heatexchanger.Cooler;
 import neqsim.process.equipment.mixer.Mixer;
+import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.util.Recycle;
 import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.processmodel.JsonProcessBuilder;
@@ -166,6 +167,37 @@ public class ProcessRunner {
   }
 
   /**
+   * Expose the solved mixer's active-inlet check without treating intentional letdown as a build failure.
+   *
+   * @param process solved process
+   * @param prefix optional area name and separator
+   * @param warnings destination for non-blocking warnings
+   */
+  private static void warnMixerLetdown(ProcessSystem process, String prefix, Consumer<String> warnings) {
+    if (process == null) {
+      return;
+    }
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (!(unit instanceof Mixer)) {
+        continue;
+      }
+      Mixer mixer = (Mixer) unit;
+      if (!mixer.isPressureMismatch()) {
+        continue;
+      }
+      List<String> inlets = new ArrayList<>();
+      for (StreamInterface inlet : mixer.getInletStreams()) {
+        if (inlet.getFlowRate("kg/hr") > mixer.getMinimumFlow()) {
+          inlets.add(inlet.getName() + " (" + inlet.getPressure("bara") + " bara)");
+        }
+      }
+      warnings.accept(prefix + "MIXER_PRESSURE_MISMATCH: " + mixer.getName() + " mixes " + String.join(", ", inlets)
+          + " at the lowest inlet pressure of " + mixer.getMinInletPressure() + " bara (tolerance "
+          + mixer.getPressureMismatchTolerance() + " bar). Check upstream pressures or add explicit letdown valves.");
+    }
+  }
+
+  /**
    * Runs a process simulation and returns a typed result.
    *
    * <p>
@@ -227,6 +259,7 @@ public class ProcessRunner {
         envelope.addWarning(warning);
       }
 
+      warnMixerLetdown(process, "", envelope::addWarning);
       return envelope;
     } catch (Exception e) {
       return typedError("SIMULATION_ERROR", "Process simulation failed: " + e.getMessage(),
@@ -306,6 +339,13 @@ public class ProcessRunner {
           refreshProcessReport(simObj, process);
         }
       }
+      warnMixerLetdown(process, "", warning -> {
+        if (!simObj.has("warnings")) {
+          simObj.add("warnings", new JsonArray());
+        }
+        simObj.getAsJsonArray("warnings").add(warning);
+        provenance.addLimitation(warning);
+      });
       for (Validator.Issue issue : Validator.valvePressureIssues(process)) {
         validationIssues.add(issue.toJson());
         provenance.addLimitation(issue.message);
@@ -1083,6 +1123,9 @@ public class ProcessRunner {
     result.addProperty("areaCount", buildResult.model.size());
     result.add("areas", toJsonArray(buildResult.model.getProcessSystemNames()));
 
+    for (String area : buildResult.model.getProcessSystemNames()) {
+      warnMixerLetdown(buildResult.model.get(area), area + ": ", buildResult.warnings::add);
+    }
     if (!buildResult.warnings.isEmpty()) {
       JsonArray warnings = new JsonArray();
       for (String warning : buildResult.warnings) {
@@ -1353,6 +1396,7 @@ public class ProcessRunner {
     try {
       buildResult.model.run();
       for (String area : buildResult.model.getProcessSystemNames()) {
+        warnMixerLetdown(buildResult.model.get(area), area + ": ", buildResult.warnings::add);
         List<Validator.Issue> pressureIssues = Validator.valvePressureIssues(buildResult.model.get(area));
         if (!pressureIssues.isEmpty()) {
           Validator.Issue issue = pressureIssues.get(0);
