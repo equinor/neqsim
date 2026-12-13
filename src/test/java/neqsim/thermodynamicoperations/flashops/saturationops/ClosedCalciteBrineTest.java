@@ -62,6 +62,25 @@ class ClosedCalciteBrineTest {
   }
 
   @Test
+  void simultaneousMineralsShareCalciumAndSulfate() {
+    Map<Salt, Double> feed = salts();
+    feed.put(Salt.SODIUM_SULFATE, 0.05);
+    ClosedCalciteBrine brine = new ClosedCalciteBrine(0.1, 0.05, 0.002, 1e-5, 0, 0.30, feed, true);
+    Map<String, Double> amounts = brine.getFinalMineralMoles();
+    assertEquals(5, amounts.size());
+    for (String name : new String[] {"CaCO3", "CaSO4_G", "BaSO4", "SrSO4"}) {
+      assertTrue(amounts.get(name) > 0);
+      assertEquals(0, brine.getFinalSaturationIndices().get(name), 1e-7);
+    }
+    assertEquals(0.0, amounts.get("CaSO4_A"), 0.0);
+    assertTrue(brine.getFinalSaturationIndices().get("CaSO4_A") < 0);
+    assertTrue(amounts.get("CaSO4_G") + amounts.get("BaSO4") + amounts.get("SrSO4") < 0.05);
+    assertEquals(0.05, brine.getDissolvedCalciumMoles() + amounts.get("CaCO3") + amounts.get("CaSO4_G"), 1e-9);
+    assertEquals(0.00201, brine.getDissolvedCarbonMoles() + amounts.get("CaCO3"), 1e-9);
+    assertThrows(UnsupportedOperationException.class, () -> amounts.clear());
+  }
+
+  @Test
   void rejectsInvalidMixtures() {
     assertThrows(IllegalArgumentException.class, () -> new ClosedCalciteBrine(0.1, 0.003, 0.002, 0.001, 0, 1, salts()));
     Map<Salt, Double> invalid = salts();

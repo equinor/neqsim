@@ -820,7 +820,22 @@ $\mathrm{SI}=\log_{10}(\mathrm{IAP}/K_{\mathrm{sp}})$ before and after **calcite
 equilibrates. Positive values indicate supersaturation. Absent ion pairs are omitted.
 The keys identify calcite (`CaCO3`), barite (`BaSO4`), celestite (`SrSO4`),
 gypsum (`CaSO4_G`, includes $a_w^2$) and anhydrite (`CaSO4_A`).
-Sulfates do not compete for dissolved ions in this screen. These are not deposition rates.
+Sulfates do not compete for dissolved ions in this default screen. To enable competition,
+pass `true` as the last argument:
+
+```java
+ClosedCalciteBrine coupled = new ClosedCalciteBrine(0.1, 0.003, 0.002, 0.001, 0, 0.30, extra, true);
+double bariteMoles = coupled.getFinalMineralMoles().get("BaSO4");
+```
+
+The coupled mode starts without sulfate solids. It adjusts each mineral inventory by
+bisection, solving the liquid reactions after every transfer. Gypsum removes two water
+molecules per formula unit. Newly formed solids may redissolve as other minerals remove
+calcium or sulfate. The solver checks all enabled minerals against the same final liquid:
+$|\mathrm{SI}|\le 10^{-7}$ for solids present and $\mathrm{SI}\le 10^{-7}$ otherwise.
+It throws if convergence fails within 60 sweeps. `getFinalSolidMoles()` still reports
+calcite alone; `getFinalMineralMoles()` reports each enabled mineral in moles per initial
+kilogram of water. These are equilibrium inventories, not deposition rates.
 Positive calcium chloride, bicarbonate and dissolved carbon dioxide are required.
 
 Mixed-solvent results are exploratory: native carbonate chemistry and mineral constants

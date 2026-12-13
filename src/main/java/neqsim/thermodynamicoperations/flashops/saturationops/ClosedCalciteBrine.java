@@ -23,6 +23,7 @@ public final class ClosedCalciteBrine {
   }
 
   private static final double SI_TOLERANCE = 1e-7;
+  private final Map<String, Double> solids = new LinkedHashMap<>();
   private final Map<Salt, Double> additions = new EnumMap<>(Salt.class);
   private final Map<String, ScaleSaltEquilibrium> minerals = new LinkedHashMap<>();
   private final double megFraction;
@@ -64,6 +65,23 @@ public final class ClosedCalciteBrine {
    */
   public ClosedCalciteBrine(double salt, double calcium, double bicarbonate, double carbonDioxide, double initialSolid,
       double megFraction, Map<Salt, Double> extraSalts) {
+    this(salt, calcium, bicarbonate, carbonDioxide, initialSolid, megFraction, extraSalts, false);
+  }
+
+  /**
+   * Equilibrate calcite and optionally all applicable sulfates in one closed liquid.
+   *
+   * @param salt sodium chloride in mol per initial kg water
+   * @param calcium calcium chloride on the same basis
+   * @param bicarbonate sodium bicarbonate on the same basis
+   * @param carbonDioxide dissolved carbon dioxide on the same basis
+   * @param initialSolid initial calcite on the same basis; sulfates start solid-free
+   * @param megFraction salt-free initial MEG mass fraction
+   * @param extraSalts other salts in mol per initial kg water
+   * @param precipitateSulfates include sulfate minerals in the equilibrium constraints
+   */
+  public ClosedCalciteBrine(double salt, double calcium, double bicarbonate, double carbonDioxide, double initialSolid,
+      double megFraction, Map<Salt, Double> extraSalts, boolean precipitateSulfates) {
     for (double input : new double[] {salt, calcium, bicarbonate, carbonDioxide, initialSolid, megFraction}) {
       if (!Double.isFinite(input) || input < 0.0) {
         throw new IllegalArgumentException("Inventories must be finite and nonnegative");
@@ -103,25 +121,82 @@ public final class ClosedCalciteBrine {
       throw new IllegalStateException("Incomplete calcite and sulfate mineral database");
     }
     initial = speciate(0.0);
+    solids.put("CaCO3", initialSolid);
+    if (precipitateSulfates) {
+      for (String name : new String[] {"BaSO4", "SrSO4", "CaSO4_G", "CaSO4_A"}) {
+        if (initial.indices.containsKey(name)) {
+          solids.put(name, 0.0);
+        }
+      }
+    }
     endpoint = equilibrate();
   }
 
   private State equilibrate() {
-    if (Math.abs(initial.si) <= SI_TOLERANCE || (initial.si < 0.0 && initialSolid == 0.0)) {
-      return initial;
-    }
-    double lower = 0.0;
-    double upper = 0.0;
-    if (initial.si > 0.0) {
-      upper = Math.min(calcium, bicarbonate / 2.0);
-    } else {
-      lower = -Math.min(initialSolid, carbonDioxide + bicarbonate);
-      State dissolved = speciate(lower);
-      while (dissolved.si < -SI_TOLERANCE && -lower < initialSolid) {
-        lower = -Math.min(initialSolid, -2.0 * lower);
-        dissolved = speciate(lower);
+    State state = initial;
+    for (int sweep = 0; sweep < 60; sweep++) {
+      for (String name : solids.keySet()) {
+        if (!balanced(state, name)) {
+          state = adjust(state, name);
+        }
       }
-      if (dissolved.si <= SI_TOLERANCE) {
+      // Each transfer changes the chemical potentials of the other minerals.
+      boolean converged = true;
+      for (String name : solids.keySet()) {
+        converged &= balanced(state, name);
+      }
+      if (converged) {
+        return state;
+      }
+    }
+    throw new IllegalStateException("Mineral competition did not converge: " + state.indices);
+  }
+
+  private boolean balanced(State state, String name) {
+    double si = state.indices.get(name);
+    return si <= SI_TOLERANCE && (solids.get(name) == 0.0 || si >= -SI_TOLERANCE);
+  }
+
+  private double sulfateRemaining() {
+    return additions.getOrDefault(Salt.SODIUM_SULFATE, 0.0) - solids.getOrDefault("BaSO4", 0.0)
+        - solids.getOrDefault("SrSO4", 0.0) - calciumSulfate();
+  }
+
+  private double calciumSulfate() {
+    return solids.getOrDefault("CaSO4_G", 0.0) + solids.getOrDefault("CaSO4_A", 0.0);
+  }
+
+  private State trial(String name, double amount) {
+    solids.put(name, amount);
+    return speciate(solids.get("CaCO3") - initialSolid);
+  }
+
+  private State adjust(State state, String name) {
+    double current = solids.get(name);
+    double lower = current;
+    double upper = current;
+    if (state.indices.get(name) > 0.0) {
+      if ("CaCO3".equals(name)) {
+        upper += Math.min(calcium - state.extent - calciumSulfate(), bicarbonate / 2.0 - state.extent);
+      } else {
+        double metal = calcium - state.extent - calciumSulfate();
+        if ("BaSO4".equals(name)) {
+          metal = additions.get(Salt.BARIUM_CHLORIDE) - current;
+        } else if ("SrSO4".equals(name)) {
+          metal = additions.get(Salt.STRONTIUM_CHLORIDE) - current;
+        }
+        upper += Math.min(metal, sulfateRemaining());
+      }
+    } else {
+      double release = Math.min(current, carbonDioxide + bicarbonate);
+      lower = current - release;
+      State dissolved = trial(name, lower);
+      while (dissolved.indices.get(name) < -SI_TOLERANCE && lower > 0.0) {
+        release = Math.min(current, 2.0 * release);
+        lower = current - release;
+        dissolved = trial(name, lower);
+      }
+      if (dissolved.indices.get(name) <= SI_TOLERANCE) {
         return dissolved;
       }
     }
@@ -130,17 +205,18 @@ public final class ClosedCalciteBrine {
       if (extent == lower || extent == upper) {
         break;
       }
-      State trial = speciate(extent);
-      if (Math.abs(trial.si) <= SI_TOLERANCE) {
+      State trial = trial(name, extent);
+      double si = trial.indices.get(name);
+      if (Math.abs(si) <= SI_TOLERANCE) {
         return trial;
       }
-      if (trial.si > 0.0) {
+      if (si > 0.0) {
         lower = extent;
       } else {
         upper = extent;
       }
     }
-    throw new IllegalStateException("Calcite saturation not reached within the available feed inventory");
+    throw new IllegalStateException("Saturation not reached for " + name);
   }
 
   private State speciate(double extent) {
@@ -148,7 +224,7 @@ public final class ClosedCalciteBrine {
     fluid.setUseMolalCarbonateChemistry(true);
     // Precipitation consumes two bicarbonates and returns one carbon dioxide and one water.
     double formed = Math.max(0.0, extent);
-    fluid.addComponent("water", 1.0 / 0.018015 + formed);
+    fluid.addComponent("water", 1.0 / 0.018015 + formed - 2.0 * solids.getOrDefault("CaSO4_G", 0.0));
     if (megFraction > 0.0) {
       fluid.addComponent("MEG", megFraction / (1.0 - megFraction), "kg/sec");
     }
@@ -161,10 +237,12 @@ public final class ClosedCalciteBrine {
     fluid.addComponent("Cl-", salt + potassium + 2.0 * (calcium + magnesium + barium + strontium));
     addIfPresent(fluid, "K+", potassium);
     addIfPresent(fluid, "Mg++", magnesium);
-    addIfPresent(fluid, "Ba++", barium);
-    addIfPresent(fluid, "Sr++", strontium);
-    addIfPresent(fluid, "SO4--", sulfate);
-    fluid.addComponent("Ca++", calcium - extent);
+    double ba = barium - solids.getOrDefault("BaSO4", 0.0);
+    double sr = strontium - solids.getOrDefault("SrSO4", 0.0);
+    addIfPresent(fluid, "Ba++", ba);
+    addIfPresent(fluid, "Sr++", sr);
+    addIfPresent(fluid, "SO4--", sulfateRemaining());
+    fluid.addComponent("Ca++", calcium - extent - calciumSulfate());
     fluid.addComponent("HCO3-", bicarbonate - 2.0 * formed);
     fluid.addComponent("CO2", carbonDioxide + formed);
     if (extent < 0.0) {
@@ -187,7 +265,9 @@ public final class ClosedCalciteBrine {
     if (phase.getType() != PhaseType.AQUEOUS || !(reactions.getMaximumAbsoluteReactionLogResidual() < 1e-5)
         || !(Math.abs(reactions.getNormalizedReactivePhaseChargeResidual()) < 1e-8)
         || !(Math.abs(carbon + extent - bicarbonate - carbonDioxide) < 1e-9)
-        || !(Math.abs(ca + extent - calcium) < 1e-9)) {
+        || !(Math.abs(ca + extent + calciumSulfate() - calcium) < 1e-9)
+        || !conserved(phase, "Ba++", ba) || !conserved(phase, "Sr++", sr)
+        || !conserved(phase, "SO4--", sulfateRemaining())) {
       throw new IllegalStateException("Unbalanced aqueous state at calcite extent " + extent);
     }
     if (megFraction > 0.0) {
@@ -208,13 +288,20 @@ public final class ClosedCalciteBrine {
       }
     }
     double pH = phase.getpH();
-    if (!indices.containsKey("CaCO3") || !Double.isFinite(pH)) {
+    if (!indices.containsKey("CaCO3") || !indices.keySet().containsAll(solids.keySet()) || !Double.isFinite(pH)) {
       throw new IllegalStateException("Invalid pH or calcite saturation index");
     }
     return new State(pH, indices, extent, ca, carbon);
   }
 
+  private static boolean conserved(PhaseInterface phase, String name, double expected) {
+    return expected == 0.0 ? !phase.hasComponent(name) : Math.abs(moles(phase, name) - expected) < 1e-9;
+  }
+
   private static void addIfPresent(SystemElectrolyteCPAstatoil fluid, String name, double amount) {
+    if (amount < 0.0) {
+      throw new IllegalStateException("Negative dissolved inventory for " + name);
+    }
     if (amount > 0.0) {
       fluid.addComponent(name, amount);
     }
@@ -267,7 +354,7 @@ public final class ClosedCalciteBrine {
     return initial.indices;
   }
 
-  /** @return log10 saturation indices after calcite exchange, without sulfate precipitation */
+  /** @return final log10 saturation indices for the selected equilibrium mode */
   public Map<String, Double> getFinalSaturationIndices() {
     return endpoint.indices;
   }
@@ -277,9 +364,14 @@ public final class ClosedCalciteBrine {
     return endpoint.extent;
   }
 
-  /** @return final solid inventory in mol per initial kg water */
+  /** @return final inventories of enabled minerals in mol per initial kg water */
+  public Map<String, Double> getFinalMineralMoles() {
+    return Collections.unmodifiableMap(solids);
+  }
+
+  /** @return final calcite inventory in mol per initial kg water */
   public double getFinalSolidMoles() {
-    return initialSolid + endpoint.extent;
+    return solids.get("CaCO3");
   }
 
   /** @return final dissolved calcium in mol per initial kg water */
