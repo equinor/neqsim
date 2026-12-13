@@ -10,9 +10,9 @@ import org.apache.logging.log4j.Logger;
  * Methane number screening for methane-rich C1-C6 paraffinic LNG.
  *
  * <p>
- * Uses the atomic H/C regression and GB conversion in EP 3645831 B1, equations 1 and 3. The legacy selectors
- * are compatibility aliases. No EN 16726 or manufacturer certification is implied. Nitrogen and CO2 are excluded
- * from the hydrocarbon ratio. Hydrogen blends and unrecognised fuels are outside this model.
+ * Uses the atomic H/C regression and GB conversion in EP 3645831 B1, equations 1 and 3. The legacy selectors are
+ * compatibility aliases. No EN 16726 or manufacturer certification is implied. Nitrogen and CO2 are excluded from the
+ * hydrocarbon ratio. Hydrogen blends and unrecognised fuels are outside this model.
  * </p>
  *
  * @author NeqSim
