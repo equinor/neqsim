@@ -112,6 +112,7 @@ reservoir-wide representativeness.
 Under `fluid.characterization`, `plus_fraction_model` defaults to `Pedersen`.
 For a shifted gamma distribution use the exact selector and supply both inputs:
 
+<!-- parse -->
 ```yaml
 fluid:
   characterization:
