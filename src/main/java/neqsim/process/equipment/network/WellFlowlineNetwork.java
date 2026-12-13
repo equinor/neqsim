@@ -869,8 +869,8 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
 
     // Step 2: Run all branches
     for (Branch branch : manifold.getBranches()) {
-      if (forceFlowFromPressureSolve && targetEndpointPressure == null
-          && branch.getWell().isCalculatingOutletPressure() && branch.choke == null) {
+      if (forceFlowFromPressureSolve && targetEndpointPressure == null && branch.getWell().isCalculatingOutletPressure()
+          && branch.choke == null) {
         branch.getWell().solveFlowFromOutletPressure(true);
       }
       if (overridePressure && forcedPressure != null) {
@@ -917,8 +917,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
 
     for (Branch branch : manifold.getBranches()) {
       branch.getPipeline().getOutletStream().setPressure(manifoldPressure, "bara");
-      if (branch.getChoke() != null
-          && (targetEndpointPressure != null || branch.getChoke().getOutletPressure() == 0)) {
+      if (branch.getChoke() != null && (targetEndpointPressure != null || branch.getChoke().getOutletPressure() == 0)) {
         branch.getChoke().getOutletStream().setPressure(manifoldPressure, "bara");
       }
       if (!boundedInflow && propagateArrivalPressureToWells && !branch.getWell().isCalculatingOutletPressure()
