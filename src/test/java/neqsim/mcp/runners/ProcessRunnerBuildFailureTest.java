@@ -83,7 +83,8 @@ class ProcessRunnerBuildFailureTest {
   /** A unit that cannot be created, wired or configured must fail the run with a specific code. */
   @Test
   void reportsUnitsThatWereNotBuiltAsRequested() {
-    assertEquals("UNIT_NOT_CREATED", firstErrorCode(run(FLUID, "{'type':'SubseaWell','name':'FL','inlet':'feed'}")));
+    assertEquals("UNIT_NOT_CREATED",
+        firstErrorCode(run(FLUID, "{'type':'UnknownTestUnit','name':'FL','inlet':'feed'}")));
     assertEquals("INLET_NOT_WIRED",
         firstErrorCode(run(FLUID, "{'type':'LoopedPipeNetwork','name':'FL','inlet':'feed'}")));
     assertEquals("PROPERTY_NOT_APPLIED", firstErrorCode(run(FLUID, "{'type':'PipeBeggsAndBrills','name':'FL',"

@@ -18,6 +18,15 @@ public class SeparatorResponse extends BaseResponse {
   public LiquidQuality liquidQuality;
 
   /**
+   * Liquid quality for a three-phase separator, or null.
+   *
+   * @return liquid quality for a three-phase separator, or null
+   */
+  public LiquidQuality getLiquidQuality() {
+    return liquidQuality;
+  }
+
+  /**
    * Liquid outlet phase inventory at separator conditions. This is a model result, not a laboratory discharge test.
    *
    * @author NeqSim contributors
@@ -32,6 +41,42 @@ public class SeparatorResponse extends BaseResponse {
     public Double outletWaterCut;
     /** Interpretation for report consumers. */
     public String basis = "Outlet phase carryover only. Dissolved species excluded. Check entrainment assumptions.";
+
+    /**
+     * Oil in water in ppm by mass, or null if unavailable.
+     *
+     * @return oil in water in ppm by mass, or null if unavailable
+     */
+    public Double getOilInWaterPpmMass() {
+      return oilInWaterPpmMass;
+    }
+
+    /**
+     * Water in oil in ppm by mass, or null if unavailable.
+     *
+     * @return water in oil in ppm by mass, or null if unavailable
+     */
+    public Double getWaterInOilPpmMass() {
+      return waterInOilPpmMass;
+    }
+
+    /**
+     * Water fraction of outlet liquid volume, or null if unavailable.
+     *
+     * @return water fraction of outlet liquid volume, or null if unavailable
+     */
+    public Double getOutletWaterCut() {
+      return outletWaterCut;
+    }
+
+    /**
+     * Interpretation of the phase carryover values.
+     *
+     * @return interpretation of the phase carryover values
+     */
+    public String getBasis() {
+      return basis;
+    }
 
     /**
      * Get a phase inventory on a flowing product.
