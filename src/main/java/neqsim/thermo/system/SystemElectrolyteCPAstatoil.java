@@ -57,6 +57,18 @@ public class SystemElectrolyteCPAstatoil extends SystemFurstElectrolyteEos {
     this.useVolumeCorrection(true);
   }
 
+  /**
+   * Select the experimental nonreactive CO2 solubility fit for NaCl, KCl, CaCl2 and MgCl2 in water.
+   * See docs/thermo/ElectrolyteCPAModel.md for the transfer tests and limits.
+   *
+   * @param temperature temperature in K
+   * @param pressure total pressure in bara
+   * @return empty fluid with automatic CPA mixing rule selection
+   */
+  public static SystemElectrolyteCPAstatoil forCO2ChlorideBrine(double temperature, double pressure) {
+    return new SystemElectrolyteCPAstatoil(temperature, pressure, StatoilElectrolyteProfile.CO2_CHLORIDE);
+  }
+
   /** Select CPA interactions after the feed has been built, unless the caller selected a rule. */
   private void ensureCpaMixingRule() {
     if (getMixingRule() == null && getNumberOfComponents() > 0) {

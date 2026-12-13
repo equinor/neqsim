@@ -104,6 +104,92 @@ The objective sums squared residuals in $\phi$, $\ln\gamma_\pm$ and density
 scaled by $0.002\,\mathrm{m^3/kg}$. The density targets are not independent
 validation. These results do not qualify mixed brines, reactions or vapor-liquid equilibria.
 
+### Experimental CO₂ solubility in chloride brines
+
+Use the factory for nonreactive CO₂, water and explicit chloride salts. The
+ordinary constructor retains existing gas interactions. Include every ion
+in the feed and balance charge. No manual interaction parameters are needed.
+
+```java
+import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
+
+SystemElectrolyteCPAstatoil brine = SystemElectrolyteCPAstatoil.forCO2ChlorideBrine(323.15, 217.24);
+brine.addComponent("water", 1.0 / 0.01801528);
+brine.addComponent("Na+", 0.22 / (0.78 * 0.05844277));
+brine.addComponent("Cl-", 0.22 / (0.78 * 0.05844277));
+brine.addComponent("CO2", 5.0);
+new ThermodynamicOperations(brine).TPflash();
+brine.init(1);
+double x = brine.getPhase("aqueous").getComponent("CO2").getx();
+double saltFreeX = x / (x + brine.getPhase("aqueous").getComponent("water").getx());
+```
+
+This example specifies the feed. The comparison below additionally iterates
+the water feed to leave exactly one kilogram of water in the liquid. A
+constrained CO₂-rich root search checks molecular fugacities, ion confinement
+and component balances. It uses 5 mol CO₂ initially, increased to 15 and 25 mol
+for A18 and A23 respectively to keep a separate CO₂ reservoir in both models.
+
+**Calibration.** The liquid NaCl parameters remain fixed when sodium is present.
+This also scales the shared chloride diameter in mixed brines. Other liquid
+pairs retain native interactions. For each salt with cation charge z, the
+gas fit uses the neutral sum S = W₀(CO₂,cation) + z W₀(CO₂,Cl⁻).
+The cation term receives S [a + b (1/T − 1/298.15)] with T in kelvin.
+Fixing the chloride term defines the convention for allocating the fitted sum.
+Individual ion contributions cannot be identified from these measurements.
+The existing EOS handles pressure and temperature derivatives. No pressure
+offset or multiplier is applied to reported solubility.
+
+The regression uses 89 single-salt rows from
+[Mousavi, Chapoy and Burgass (2024)](https://doi.org/10.1002/ghg.2298)
+at 323.15, 373.15 and 423.15 K and 27.86–595.86 bara. Each row contributes
+one log-solubility residual with equal weight. A secant between native gas
+interaction multipliers 1 and 0.9 estimates the sensitivity, then a
+two-parameter linear least-squares solve estimates a and b for each salt.
+The tabulated errors use new nonlinear equilibrium calculations.
+
+| Salt | Training tables | a | b (K) | Mean absolute relative error, native → fitted |
+| --- | --- | ---: | ---: | ---: |
+| NaCl | A8–A9 | −0.23196915 | −108.13543 | 27.41% → 4.95% |
+| KCl | A11–A12 | −0.13613495 | 85.48115 | 10.42% → 4.12% |
+| CaCl₂ | A15–A17 | −0.93657454 | −87.02345 | 251.53% → 10.46% |
+| MgCl₂ | A20–A21 | −0.70692203 | 1.69729 | 133.43% → 5.43% |
+
+**Transfer.** The 109 rows below were excluded from regression. Tables in
+the same paper test different concentrations and mixtures. Kamps and Liu
+are independent sources.
+
+| Test set | Rows | Native error | Fitted error |
+| --- | ---: | ---: | ---: |
+| A10, 22 wt% NaCl | 6 | 68.17% | 6.55% |
+| A13, 22 wt% KCl | 7 | 5.63% | 17.21% |
+| A18, 23.4 wt% CaCl₂ | 11 | 1139.14% | 5.52% |
+| A22, 18 wt% MgCl₂ | 9 | 564.78% | 16.84% |
+| A23, 29 wt% MgCl₂ | 8 | 3399.26% | 213.39% |
+| A24, NaCl/KCl/CaCl₂/MgCl₂ | 18 | 140.74% | 10.64% |
+| [Kamps et al. (2007)](https://doi.org/10.1021/je060430q), KCl | 14 | 8.43% | 11.62% |
+| [Liu et al. (2021)](https://doi.org/10.3390/en14217222), dilute NaCl | 36 | 8.63% | 10.28% |
+
+The four-salt comparison represents one hydrated preparation only. Keep
+the native model for dilute NaCl and high KCl. Neither model is reliable
+for 29 wt% MgCl₂. These comparisons do not qualify reactive speciation,
+other gases, glycols, solids or hydrates. Temperature and pressure coverage
+does not imply accuracy between all combinations.
+
+Run `StatoilChlorideTransferTest` including slow tests to refit the coefficients
+and generate `target/statoil-chloride-transfer.csv`. Source units are
+salt-free mole percent for Mousavi, mol/kg water for Kamps and mol/kg
+solution including dissolved CO₂ for Liu. Source data and preparation
+notes are in `src/test/resources/data/chemistry_benchmarks`.
+
+**Liquid check.** In a separate comparison with
+[Rogers and Pitzer (1982), Table A-4](https://doi.org/10.1063/1.555660),
+the default binary NaCl density RMSE decreases from 69.42 to 20.15 kg/m³.
+All 27 tabulated states improve across 1, 3 and 5 mol/kg, 50, 100 and
+150 °C and 200, 400 and 600 bar. These are reference specific volumes
+converted to density. No gas parameters enter this comparison.
+
 ### Reaction species and mixing-rule initialization order
 
 `chemicalReactionInit()` can add species such as `H3O+`, `OH-`, `HCO3-`, and

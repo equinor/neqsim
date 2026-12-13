@@ -11,14 +11,16 @@ import neqsim.thermo.phase.PhaseElectrolyteCPAstatoil;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.util.database.NeqSimDataBase;
 
-/** Single-liquid parameter selections at 298.15 K. Never changes global mixing parameters. */
+/** Local liquid and gas parameter selections for Statoil electrolyte CPA. */
 public enum StatoilElectrolyteProfile {
   /** Original system parameters. */
   LEGACY,
   /** Binary sodium chloride calibration. */
   NACL_JOINT,
   /** Research fit including potassium chloride in water and MEG. */
-  EXPERIMENTAL_JOINT;
+  EXPERIMENTAL_JOINT,
+  /** Nonreactive CO2 solubility in chloride brines, selected through the system factory. */
+  CO2_CHLORIDE;
 
   /** A neutral formula-unit feed, not an arbitrary collection of free ions. */
   public enum Salt {
@@ -36,7 +38,7 @@ public enum StatoilElectrolyteProfile {
    * @return initialized aqueous phase
    */
   public PhaseElectrolyteCPAstatoil liquid(Salt salt, double molality, double sulfate, double meg, double pressure) {
-    if (salt == null || !(molality >= 0 && molality <= 6) || !(sulfate >= 0 && sulfate <= 6)
+    if (this == CO2_CHLORIDE || salt == null || !(molality >= 0 && molality <= 6) || !(sulfate >= 0 && sulfate <= 6)
         || !(meg >= 0 && meg <= 0.4) || !(pressure >= 1 && pressure <= 1.01)
         || (sulfate > 0 && salt != Salt.MAGNESIUM_CHLORIDE) || (meg > 0 && salt != Salt.POTASSIUM_CHLORIDE)
         || (this == NACL_JOINT && (salt != Salt.SODIUM_CHLORIDE || pressure != 1.0))) {
@@ -80,6 +82,10 @@ public enum StatoilElectrolyteProfile {
    * @param phase phase with native interactions already initialized
    */
   public void applyToNewRule(PhaseElectrolyteCPAstatoil phase) {
+    if (this == CO2_CHLORIDE) {
+      applyGasFit(phase);
+      return;
+    }
     Map<String, Double> scales = new HashMap<>();
     Map<String, Double> shifts = new HashMap<>();
     try (NeqSimDataBase db = new NeqSimDataBase()) {
@@ -112,6 +118,9 @@ public enum StatoilElectrolyteProfile {
     for (int i = 0; i < phase.getNumberOfComponents(); i++) {
       ComponentElectrolyteCPAstatoil ion = (ComponentElectrolyteCPAstatoil) phase.getComponent(i);
       String name = ion.getComponentName();
+      if (this == NACL_JOINT && !isNaClComponent(name)) {
+        continue;
+      }
       boolean monovalent = Math.abs(ion.getIonicCharge()) == 1;
       if (monovalent) {
         Double scale = scales.get(name);
@@ -121,6 +130,9 @@ public enum StatoilElectrolyteProfile {
         ion.setDiameterScale(scale);
       }
       for (int j = 0; j < i; j++) {
+        if (this == NACL_JOINT && !isNaClComponent(phase.getComponent(j).getComponentName())) {
+          continue;
+        }
         double charge = phase.getComponent(j).getIonicCharge();
         if ((charge == 0 && monovalent) || (ion.getIonicCharge() == 0 && Math.abs(charge) == 1)
             || charge * ion.getIonicCharge() < 0) {
@@ -133,5 +145,65 @@ public enum StatoilElectrolyteProfile {
         }
       }
     }
+  }
+
+  /**
+   * Identify the three species covered by the binary calibration.
+   *
+   * @param name component name
+   * @return true for water or a sodium chloride ion
+   */
+  private static boolean isNaClComponent(String name) {
+    return "water".equals(name) || "Na+".equals(name) || "Cl-".equals(name);
+  }
+
+  /**
+   * Fit the neutral salt sum while keeping the chloride term fixed. The native inverse-temperature form supplies
+   * temperature derivatives. Pressure enters only through the EOS.
+   *
+   * @param phase initialized native mixing rule and complete feed
+   */
+  private static void applyGasFit(PhaseElectrolyteCPAstatoil phase) {
+    if (!phase.hasComponent("CO2") || !phase.hasComponent("water") || !phase.hasComponent("Cl-")
+        || phase.getNumberOfComponents() < 4) {
+      throw new IllegalArgumentException("Expected water, CO2 and a chloride salt");
+    }
+    for (int i = 0; i < phase.getNumberOfComponents(); i++) {
+      String name = phase.getComponent(i).getComponentName();
+      if (!isNaClComponent(name) && !"CO2".equals(name) && !"K+".equals(name) && !"Ca++".equals(name)
+          && !"Mg++".equals(name)) {
+        throw new IllegalArgumentException("Unsupported CO2 chloride species: " + name);
+      }
+    }
+    if (phase.hasComponent("Na+")) {
+      NACL_JOINT.applyToNewRule(phase);
+    }
+    // Mousavi et al. (2024), DOI 10.1002/ghg.2298. See the transfer test for the training split.
+    adjustPair(phase, "Na+", -0.23196915, -108.13543);
+    adjustPair(phase, "K+", -0.13613495, 85.48115);
+    adjustPair(phase, "Ca++", -0.93657454, -87.02345);
+    adjustPair(phase, "Mg++", -0.70692203, 1.69729);
+  }
+
+  /**
+   * Apply a relative change to the neutral formula-unit interaction, with chloride as the fixed reference.
+   *
+   * @param phase phase at mixing-rule construction
+   * @param name cation name
+   * @param intercept dimensionless shift at 298.15 K
+   * @param slope coefficient of the inverse-temperature difference in K
+   */
+  private static void adjustPair(PhaseElectrolyteCPAstatoil phase, String name, double intercept, double slope) {
+    if (!phase.hasComponent(name)) {
+      return;
+    }
+    int gas = phase.getComponent("CO2").getComponentNumber();
+    int chloride = phase.getComponent("Cl-").getComponentNumber();
+    int ion = phase.getComponent(name).getComponentNumber();
+    double charge = phase.getComponent(ion).getIonicCharge();
+    ElectrolyteMixingRulesInterface rule = phase.getElectrolyteMixingRule();
+    double nativePair = rule.getWijParameter(gas, ion) + charge * rule.getWijParameter(gas, chloride);
+    rule.setWijParameter(gas, ion, rule.getWijParameter(gas, ion) + nativePair * intercept);
+    rule.setWijT1Parameter(gas, ion, rule.gettWijT1Parameter(gas, ion) + nativePair * slope);
   }
 }

@@ -117,7 +117,7 @@ public class PhaseElectrolyteCPAstatoil extends PhaseElectrolyteCPA {
     if (activeProfile != null) {
       // Rebuilding a clone for a different feed must leave the original interaction matrices intact.
       clonedPhase.mixSelect = mixSelect.clone();
-      clonedPhase.resetMixingRule(getMixingRuleType());
+      clonedPhase.mixRule = clonedPhase.mixSelect.resetMixingRule(mixingRuleType.getValue(), clonedPhase);
       clonedPhase.electrolyteMixingRule = clonedPhase.mixSelect.getElectrolyteMixingRule(clonedPhase);
       clonedPhase.refPhase = null;
     }
