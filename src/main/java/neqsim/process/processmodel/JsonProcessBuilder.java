@@ -1,5 +1,8 @@
 package neqsim.process.processmodel;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -891,9 +894,10 @@ public class JsonProcessBuilder {
    * Builds a fluid (SystemInterface) from a JSON definition.
    *
    * <p>
-   * With {@code "e300FilePath"} and a {@code "model"} containing {@code UMR} the fluid of the file is converted to
-   * UMR-PRU-MC for mercury studies; an optional {@code "mercuryContent": [value, "unit"]} gives the mercury content of
-   * the whole fluid, see {@link MercuryFluidConverter}.
+   * With {@code "e300FilePath"} or an embedded {@code "e300": {"text": ..., "sha256": ...}} and a {@code "model"}
+   * containing {@code UMR} the imported fluid is converted to UMR-PRU-MC for mercury studies; an optional
+   * {@code "mercuryContent": [value, "unit"]} gives the mercury content of the whole fluid, see
+   * {@link MercuryFluidConverter}.
    * </p>
    *
    * @param fluidDef the JSON object defining the fluid
@@ -906,25 +910,21 @@ public class JsonProcessBuilder {
 
       String model = fluidDef.has("model") ? fluidDef.get("model").getAsString().toUpperCase() : "SRK";
 
+      boolean embeddedE300 = fluidDef.has("e300");
+      boolean pathE300 = fluidDef.has("e300FilePath");
+      if (embeddedE300 && pathE300) {
+        throw new IllegalArgumentException("Choose one E300 source: e300 or e300FilePath");
+      }
+      boolean e300Source = embeddedE300 || pathE300;
       boolean inlineCuts = fluidDef.has("tbpFractions") || fluidDef.has("plusFraction");
-      if (inlineCuts && (fluidDef.has("e300FilePath") || fluidDef.has("characterizedComponents"))) {
+      if (inlineCuts && (e300Source || fluidDef.has("characterizedComponents"))) {
         throw new IllegalArgumentException("Choose one petroleum basis: E300, characterizedComponents or inline cuts");
       }
       SystemInterface fluid;
-      if (fluidDef.has("e300FilePath")) {
-        String e300FilePath = fluidDef.get("e300FilePath").getAsString();
-        fluid = EclipseFluidReadWrite.readForProcess(e300FilePath);
-        fluid.setTemperature(temperature, "K");
-        fluid.setPressure(pressure, "bara");
-        if (fluidDef.has("model") && model.contains("UMR")) {
-          // Mercury study: the characterized E300 fluid is carried over to UMR-PRU-MC.
-          if (fluidDef.has("mercuryContent")) {
-            JsonArray content = fluidDef.getAsJsonArray("mercuryContent");
-            fluid = MercuryFluidConverter.toUmrPruMc(fluid, content.get(0).getAsDouble(), content.get(1).getAsString());
-          } else {
-            fluid = MercuryFluidConverter.toUmrPruMc(fluid);
-          }
-        }
+      if (embeddedE300) {
+        fluid = readEmbeddedE300(fluidDef.get("e300"));
+      } else if (pathE300) {
+        fluid = EclipseFluidReadWrite.readForProcess(fluidDef.get("e300FilePath").getAsString());
       } else {
         fluid = createFluidByModel(model, temperature, pressure);
         if (fluid == null) {
@@ -934,8 +934,21 @@ public class JsonProcessBuilder {
         }
       }
 
+      if (e300Source) {
+        fluid.setTemperature(temperature, "K");
+        fluid.setPressure(pressure, "bara");
+        if (fluidDef.has("model") && model.contains("UMR")) {
+          if (fluidDef.has("mercuryContent")) {
+            JsonArray content = fluidDef.getAsJsonArray("mercuryContent");
+            fluid = MercuryFluidConverter.toUmrPruMc(fluid, content.get(0).getAsDouble(), content.get(1).getAsString());
+          } else {
+            fluid = MercuryFluidConverter.toUmrPruMc(fluid);
+          }
+        }
+      }
+
       // Add standard database components
-      if (!fluidDef.has("e300FilePath") && fluidDef.has("components")) {
+      if (!e300Source && fluidDef.has("components")) {
         JsonObject components = fluidDef.getAsJsonObject("components");
         for (Map.Entry<String, JsonElement> comp : components.entrySet()) {
           // Clamp tiny negative mole fractions (numerical noise) to zero so addComponent does not
@@ -953,7 +966,7 @@ public class JsonProcessBuilder {
       }
 
       // Add characterized (TBP/plus) components with full properties
-      if (!fluidDef.has("e300FilePath") && fluidDef.has("characterizedComponents")) {
+      if (!e300Source && fluidDef.has("characterizedComponents")) {
         JsonArray charComps = fluidDef.getAsJsonArray("characterizedComponents");
         for (int i = 0; i < charComps.size(); i++) {
           JsonObject cc = charComps.get(i).getAsJsonObject();
@@ -981,12 +994,12 @@ public class JsonProcessBuilder {
         }
       }
 
-      if (!fluidDef.has("e300FilePath") && fluidDef.has("componentProperties")) {
+      if (!e300Source && fluidDef.has("componentProperties")) {
         applyComponentProperties(fluid, fluidDef.getAsJsonArray("componentProperties"));
       }
 
       // Set mixing rule
-      if (!fluidDef.has("e300FilePath")) {
+      if (!e300Source) {
         String mixingRule = fluidDef.has("mixingRule") ? fluidDef.get("mixingRule").getAsString()
             : neqsim.thermo.mixingrule.EosMixingRuleType.defaultForModel(model).name();
         applyMixingRule(fluid, mixingRule);
@@ -997,7 +1010,7 @@ public class JsonProcessBuilder {
       }
 
       // Apply binary interaction parameters (BICs)
-      if (!fluidDef.has("e300FilePath") && fluidDef.has("binaryInteractionParameters")) {
+      if (!e300Source && fluidDef.has("binaryInteractionParameters")) {
         // Build a mapping from exported names to actual system names
         // addTBPfraction appends "_PC" to component names
         Map<String, String> nameMap = createComponentNameMap(fluid);
@@ -1106,6 +1119,43 @@ public class JsonProcessBuilder {
     } else {
       fluid.addTBPfraction(name, fraction, mass, density);
     }
+  }
+
+  /**
+   * Verifies and reads one self-contained E300 deck without opening a host path.
+   *
+   * @param value exact object containing UTF-8 text and its lowercase SHA-256
+   * @return imported process fluid
+   * @throws NoSuchAlgorithmException if SHA-256 is unavailable
+   */
+  private static SystemInterface readEmbeddedE300(JsonElement value) throws NoSuchAlgorithmException {
+    if (!value.isJsonObject()) {
+      throw new IllegalArgumentException("e300 must be an object with text and sha256");
+    }
+    JsonObject asset = value.getAsJsonObject();
+    if (asset.size() != 2 || !asset.has("text") || !asset.has("sha256")
+        || !asset.get("text").isJsonPrimitive() || !asset.get("text").getAsJsonPrimitive().isString()
+        || !asset.get("sha256").isJsonPrimitive() || !asset.get("sha256").getAsJsonPrimitive().isString()) {
+      throw new IllegalArgumentException("e300 requires exactly string fields text and sha256");
+    }
+    byte[] bytes = asset.get("text").getAsString().getBytes(StandardCharsets.UTF_8);
+    if (bytes.length == 0 || bytes.length > 2 * 1024 * 1024) {
+      throw new IllegalArgumentException("e300.text must contain 1 to 2097152 UTF-8 bytes");
+    }
+    String expected = asset.get("sha256").getAsString();
+    if (!expected.matches("[0-9a-f]{64}")) {
+      throw new IllegalArgumentException("e300.sha256 must be 64 lowercase hexadecimal characters");
+    }
+    byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
+    StringBuilder actual = new StringBuilder(64);
+    for (byte item : digest) {
+      actual.append(Character.forDigit((item >>> 4) & 0x0f, 16));
+      actual.append(Character.forDigit(item & 0x0f, 16));
+    }
+    if (!expected.contentEquals(actual)) {
+      throw new IllegalArgumentException("e300.sha256 does not match e300.text UTF-8 bytes");
+    }
+    return EclipseFluidReadWrite.readForProcess(bytes);
   }
 
   /**

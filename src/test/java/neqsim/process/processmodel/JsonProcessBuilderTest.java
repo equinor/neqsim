@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import org.junit.jupiter.api.Test;
 import com.google.gson.JsonObject;
 import neqsim.process.equipment.compressor.Compressor;
@@ -37,6 +38,24 @@ import neqsim.thermo.system.SystemSrkEos;
  * @author Even Solbraa
  */
 class JsonProcessBuilderTest {
+
+  private static String embeddedE300Deck() {
+    return "METRIC\n\nNCOMPS\n3 /\n\nEOS\nPR /\nPRLKCORR\n\n" + "CNAMES\nC1\nOilPseudo*\nC7plus /\n\n"
+        + "TCRIT\n190.560\n640.000\n700.000 /\n\n" + "PCRIT\n45.9900\n20.0000\n18.0000 /\n\n"
+        + "ACF\n0.011000\n0.720000\n0.850000 /\n\n" + "MW\n16.043\n180.000\n230.000 /\n\n"
+        + "PARACHOR\n77.000\n240.000\n290.000 /\n\n" + "SSHIFT\n0.000000\n0.045000\n0.055000 /\n\n"
+        + "ZI\n0.8000000000\n0.1500000000\n0.0500000000 /\n\n" + "BIC\n0.0200\n0.0250 0.0150 /\n";
+  }
+
+  private static String embeddedE300Sha256(String text) throws Exception {
+    byte[] digest = MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
+    StringBuilder result = new StringBuilder(64);
+    for (byte item : digest) {
+      result.append(Character.forDigit((item >>> 4) & 0x0f, 16));
+      result.append(Character.forDigit(item & 0x0f, 16));
+    }
+    return result.toString();
+  }
 
   @Test
   void testBuildSimpleStream() {
@@ -440,6 +459,44 @@ class JsonProcessBuilderTest {
     Stream feed = (Stream) result.getProcessSystem().getUnit("feed");
     assertEquals(3, feed.getFluid().getNumberOfComponents());
     assertEquals(50.0, feed.getFluid().getPressure(), 1e-12);
+  }
+
+  @Test
+  void testBuildWithChecksumVerifiedEmbeddedE300() throws Exception {
+    String deck = embeddedE300Deck();
+    JsonObject asset = new JsonObject();
+    asset.addProperty("text", deck);
+    asset.addProperty("sha256", embeddedE300Sha256(deck));
+    JsonObject fluid = new JsonObject();
+    fluid.addProperty("temperature", 310.15);
+    fluid.addProperty("pressure", 50.0);
+    fluid.add("e300", asset);
+    JsonObject root = new JsonObject();
+    root.add("fluid", fluid);
+    root.add("process", com.google.gson.JsonParser.parseString("[{\"type\":\"Stream\",\"name\":\"feed\"}]")
+        .getAsJsonArray());
+
+    SimulationResult result = new JsonProcessBuilder().build(root.toString());
+
+    assertTrue(result.isSuccess(), "Build should succeed: " + result);
+    Stream feed = (Stream) result.getProcessSystem().getUnit("feed");
+    assertEquals(3, feed.getFluid().getNumberOfComponents());
+    assertEquals(0.045, feed.getFluid().getPhase(0).getComponent(1).getVolumeCorrectionConst(), 1e-12);
+    assertEquals(50.0, feed.getFluid().getPressure("bara"), 1e-12);
+  }
+
+  @Test
+  void testEmbeddedE300RejectsChecksumMismatchAndCompetingPath() throws Exception {
+    String deck = embeddedE300Deck();
+    String json = "{\"fluid\":{\"e300\":{\"text\":" + new com.google.gson.Gson().toJson(deck)
+        + ",\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000000"
+        + "\"}},\"process\":[{\"type\":\"Stream\",\"name\":\"feed\"}]}";
+    assertFalse(new JsonProcessBuilder().build(json).isSuccess());
+
+    JsonObject root = com.google.gson.JsonParser.parseString(json).getAsJsonObject();
+    root.getAsJsonObject("fluid").addProperty("e300FilePath", "must-not-open.e300");
+    root.getAsJsonObject("fluid").getAsJsonObject("e300").addProperty("sha256", embeddedE300Sha256(deck));
+    assertFalse(new JsonProcessBuilder().build(root.toString()).isSuccess());
   }
 
   @Test

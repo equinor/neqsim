@@ -1189,6 +1189,17 @@ class ModelRegistryTest {
       assertEquals("EXTERNAL_ASSET_REQUIRED", error.get("code").getAsString());
       assertTrue(!error.toString().contains("missing.e300"));
       assertEquals(0, execute(list).get("count").getAsInt());
+
+      String definition = "{\"fluid\":{\"e300\":{\"text\":\"METRIC\\n\",\"sha256\":\""
+          + ModelRegistry.contentHash("METRIC\n")
+          + "\"}},\"process\":[{\"type\":\"Stream\",\"name\":\"feed\"}]}";
+      String portable = registerEditable(definition);
+      JsonObject saved = execute(projectSave(portable, 1, null));
+      assertEquals("success", saved.get("status").getAsString(), saved.toString());
+      ModelRegistry.resetForTests();
+      McpRequestContext.set(McpRequestContext.Principal.ofApiKey("desktop-user"));
+      String reopened = execute(projectOpen(saved)).get("modelId").getAsString();
+      assertEquals(definition, ModelRegistry.resolve(reopened));
     }
   }
 
