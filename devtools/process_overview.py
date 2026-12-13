@@ -1533,6 +1533,10 @@ def build_overview(
         if refs
         else L0
     )
+    if L.collapsed and not forced and len(data["equipment"]) > 1:
+        visible = [n for n in L.nodes.values() if n["kind"] in ("block", "unit")]
+        if len(visible) == 1 and visible[0]["kind"] == "block":
+            raise ValueError("Overview collapsed all equipment into one block. Split the area into sections or use process-report --single-sheet --sheet-size A1.")
     if refs and L.collapsed != collapsed:
         log(
             "note: layout with references needed %d collapsed sections"
