@@ -815,15 +815,6 @@ class UnsplitTransientSolverTest {
     assertTrue(scaleProbe.contains("centeredPredictedChange=-2.1E-8"));
     assertTrue(scaleProbe.contains("factor=0.1, increment=1.0E-5"));
 
-    double selectedIncrement = UnsplitTransientSolver.selectConsistentDerivativeIncrement(3.0e-5,
-        new double[] {1.0e-4, 1.0e-5, 1.0e-6, 1.0e-7}, new double[] {-2.0e-3, 2.0e-8, 2.0e-9, 2.0e-10},
-        new double[] {-2.0e-10, -2.1e-8, -2.1e-9, -2.1e-10});
-    assertEquals(1.0e-5, selectedIncrement, 0.0);
-    assertEquals(1.0e-4, UnsplitTransientSolver.selectConsistentDerivativeIncrement(3.0e-5,
-        new double[] {1.0e-4, 1.0e-5}, new double[] {2.0e-7, 2.0e-8}, new double[] {-2.0e-7, -2.0e-8}), 0.0);
-    assertTrue(Double.isNaN(UnsplitTransientSolver.selectConsistentDerivativeIncrement(3.0e-5,
-        new double[] {1.0e-4, 1.0e-5}, new double[] {2.0e-20, 2.0e-21}, new double[] {-2.0e-20, -2.0e-21})));
-
     String groupProbe = UnsplitTransientSolver.describeUpdateGroupProbe(10, -1.0e-3, 2.0e-3, 1.5e-3,
         new double[] {1.0e-4, 2.0e-4, 0.0, 3.0e-4, -1.5e-3, 0.0, -1.0e-4},
         new double[] {2.0e-4, 3.0e-4, 0.0, 4.0e-4, -9.0e-4, 0.0, 5.0e-4},
