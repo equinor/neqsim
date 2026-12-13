@@ -1,7 +1,7 @@
 ---
 name: neqsim-dynamic-simulation
 description: "Dynamic simulation guidance for NeqSim. USE WHEN: running transient simulations, modeling startup/shutdown, tuning PID controllers, analyzing pressure/level dynamics, performing blowdown/depressurization, or setting up measurement devices and control loops. Covers runTransient, DynamicProcessHelper, controller tuning, and dynamic equipment configuration."
-last_verified: "2026-12-12"
+last_verified: "2026-12-13"
 ---
 
 # Dynamic Simulation Guidance
@@ -130,7 +130,9 @@ Each timestep:
 1. Flowsheet-wide settings are applied. Each setter unit receives exactly one
    transient call, applying its specification and advancing its own clock once.
 2. Simulation time advances, then due events and field inputs are applied.
-3. Equipment updates, including its thermodynamic calculations, run in insertion
+3. Opt-in physical-step measurement devices are sampled once with the process UUID.
+   Their held values are reused by controllers, history, and alarm evaluation.
+4. Equipment updates, including its thermodynamic calculations, run in insertion
    order or dependency-aware graph levels when parallel transient execution is
    enabled. Setter units are excluded from these explicit, semi-implicit, and
    parallel equipment passes.
@@ -138,7 +140,11 @@ Each timestep:
    but its local clock advances once per non-null timestep calculation identifier.
    Reusing an identifier may refine a recycle without advancing physical time;
    use a new identifier for the next physical timestep.
-4. Standalone controllers run; controllers actually executed inside equipment
+5. Explicitly registered control structures run in registration order after
+   equipment and before standalone controllers. Duplicate registrations are
+   coalesced by object identity and the process UUID is passed through unchanged.
+6. Standalone controllers run; controllers actually executed inside equipment or
+   by a registered control structure
    retain their equipment-specific timing for compatibility. Execution is
    coalesced by object identity and the timestep calculation identifier. Merely
    attaching a controller to equipment that does not execute it must not suppress
@@ -147,7 +153,8 @@ Each timestep:
    idempotent, including semi-implicit equipment passes. Custom controllers
    integrated by equipment must implement the same identifier contract through
    `hasRunTransient(UUID)`.
-5. Measurement devices are sampled, alarms are evaluated, and history is stored.
+7. History and alarms consume the held sample when present; otherwise they use the
+   legacy direct measurement path.
 
 A non-null UUID therefore identifies **one physical timestep**, not an entire
 outer time-marching simulation. Refinements of that physical step reuse the
@@ -1323,6 +1330,15 @@ CompositionAnalyzer ax = new CompositionAnalyzer("AX-1", sweetGas, "methane",
 FlowRatioMeter rxn = new FlowRatioMeter("FR-1", recycleStream, feedStream,
     FlowRatioMeter.FlowBasis.MASS);
 ```
+
+For physical-step ratio control, enable sampling on the meter, bind it to a
+`ControllerDeviceBaseClass`, create `RatioControllerStructure(name, controller, meter)`,
+and register all three with `ProcessSystem`. The structure multiplies the held
+dimensionless sample by its configured ratio, sets the PID setpoint, and advances
+the PID with the same process UUID. Managed dependencies are included in transaction
+preflight once by identity. The concrete ratio structure supports exact rollback/replay
+and serialized continuation; cascade, feed-forward, override, split-range, and
+minimum-speed/recycle structures remain legacy/non-transactional until separately qualified.
 
 
 ### Use one physical pressure-, temperature- or flow-transmitter sample per control scan
