@@ -183,6 +183,10 @@ The current implementation includes:
   splits, profile provenance and caller-step refinement evidence. This is prescribed sensitivity
   input, not predictive crack/fracture dynamics; pipe elasticity and pressure coupling across the
   open break remain excluded.
+- The insulated ambient-film coupling advances the deterministic model evidence identity to
+  `real-gas-pipe-decompression:1.8.0`. Its focused 13 mm outer-diameter receipt independently reconstructs
+  $Re_D=4144.3662$, $Pr=0.70681445$ and $h_f=67.3351$ W/(m2 K), then checks live Churchill--Chu and
+  Churchill--Usagi values without promoting the `UNQUALIFIED` evidence boundary.
 - Immutable per-model evidence manifests now retain stable applicability and limitation codes,
   typed analytical/conservation/numerical/experimental references, and an explicit independent-
   evidence flag in schema-validated frames. Current built-in manifests truthfully remain
