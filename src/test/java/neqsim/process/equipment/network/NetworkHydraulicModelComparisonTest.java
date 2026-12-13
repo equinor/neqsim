@@ -568,6 +568,7 @@ class NetworkHydraulicModelComparisonTest {
     SystemInterface sourceFluid = carbonDioxideFluid(0.85, 293.15, 70.0);
     new ThermodynamicOperations(sourceFluid).TPflash();
     assertEquals(1, sourceFluid.getNumberOfPhases());
+    assertTrue(sourceFluid.hasPhaseType("gas"));
     SystemInterface coldFluid = sourceFluid.clone();
     coldFluid.setTemperature(283.15);
     coldFluid.setPressure(70.0);
@@ -597,9 +598,12 @@ class NetworkHydraulicModelComparisonTest {
     assertFalse(original.isConverged());
     assertProfilesPhysical(edge.getBeggsBrillProfiles());
     assertProfilesPhysical(edge.getTwoFluidProfiles());
-    assertEquals(0.0, edge.getBeggsBrillProfiles().getLiquidHoldup()[0], 0.0);
+    // Beggs-Brill averages both ends of each cell. Cooling can cause condensation in the first cell.
+    ModelProfiles beggsBrill = edge.getBeggsBrillProfiles();
+    assertEquals(0.5 * beggsBrill.getCellLengthM()[0], beggsBrill.getPositionM()[0], 1.0e-9);
+    assertTrue(beggsBrill.getTemperatureK()[0] < sourceFluid.getTemperature());
     assertEquals(0.0, edge.getTwoFluidProfiles().getLiquidHoldup()[0], 0.0);
-    assertTrue(max(edge.getBeggsBrillProfiles().getLiquidHoldup()) > 0.0,
+    assertTrue(max(beggsBrill.getLiquidHoldup()) > beggsBrill.getLiquidHoldup()[0],
         "holdup=" + Arrays.toString(edge.getBeggsBrillProfiles().getLiquidHoldup()) + " temperature="
             + Arrays.toString(edge.getBeggsBrillProfiles().getTemperatureK()) + " pressure="
             + Arrays.toString(edge.getBeggsBrillProfiles().getPressurePa()));
