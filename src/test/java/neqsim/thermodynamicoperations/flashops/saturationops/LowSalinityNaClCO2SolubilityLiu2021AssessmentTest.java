@@ -151,7 +151,7 @@ class LowSalinityNaClCO2SolubilityLiu2021AssessmentTest {
    * @param result model result on a final one-kilogram aqueous-water basis
    * @return dissolved CO2 moles per kilogram of aqueous solution including dissolved CO2 and salt
    */
-  private static double modelMolPerKgSolution(KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Result result) {
+  static double modelMolPerKgSolution(KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Result result) {
     double solutionMassKg = result.waterMassKg + result.naclMoles * NACL_MOLAR_MASS_KG_PER_MOL
         + result.co2Moles * CO2_MOLAR_MASS_KG_PER_MOL;
     return result.co2Moles / solutionMassKg;
@@ -176,7 +176,7 @@ class LowSalinityNaClCO2SolubilityLiu2021AssessmentTest {
    * @return source references in fixture order
    * @throws Exception if the fixture cannot be read or parsed
    */
-  private static List<SourceReference> loadReferences() throws Exception {
+  static List<SourceReference> loadReferences() throws Exception {
     InputStream stream = LowSalinityNaClCO2SolubilityLiu2021AssessmentTest.class.getResourceAsStream(RESOURCE);
     assertNotNull(stream, RESOURCE);
     List<SourceReference> references = new ArrayList<SourceReference>();
@@ -201,15 +201,15 @@ class LowSalinityNaClCO2SolubilityLiu2021AssessmentTest {
   }
 
   /** Source row and model-state mapping. */
-  private static final class SourceReference {
+  static final class SourceReference {
     private final String pointId;
     private final String saltType;
-    private final int salinityPpm;
+    final int salinityPpm;
     private final double naclMassFractionPercent;
     private final double temperatureK;
     private final double pressureAtm;
     private final double totalPressureMpa;
-    private final double sourceCo2MolPerKgSolution;
+    final double sourceCo2MolPerKgSolution;
 
     /**
      * Creates one immutable source reference.
@@ -240,7 +240,7 @@ class LowSalinityNaClCO2SolubilityLiu2021AssessmentTest {
      *
      * @return model reference with no experimental-accuracy field populated
      */
-    private KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference toModelReference() {
+    KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference toModelReference() {
       return new KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest.Reference(pointId, "Liu2021",
           naclMassFractionPercent, 0.0, 0.0, temperatureK, totalPressureMpa, 0.0, 0.0);
     }

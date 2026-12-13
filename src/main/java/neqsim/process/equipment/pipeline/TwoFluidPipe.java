@@ -14525,25 +14525,25 @@ public class TwoFluidPipe extends Pipeline {
   public String getThermalSummary() {
     StringBuilder sb = new StringBuilder();
     sb.append("Pipeline Thermal Configuration:\n");
-    sb.append(String.format("  Pipe ID: %.1f mm\n", diameter * 1000));
-    sb.append(String.format("  Wall thickness: %.1f mm\n", wallThickness * 1000));
-    sb.append(String.format("  Heat transfer enabled: %s\n", enableHeatTransfer));
+    sb.append(String.format("  Pipe ID: %.1f mm%n", diameter * 1000));
+    sb.append(String.format("  Wall thickness: %.1f mm%n", wallThickness * 1000));
+    sb.append(String.format("  Heat transfer enabled: %s%n", enableHeatTransfer));
 
     if (useMultilayerThermalModel && thermalCalculator != null) {
       sb.append("\nMulti-layer model enabled:\n");
-      sb.append(String.format("  Closed-flow inner HTC: %.1f W/(m²·K) (independent)\n",
+      sb.append(String.format("  Closed-flow inner HTC: %.1f W/(m²·K) (independent)%n",
           stagnantInnerHeatTransferCoefficient));
       sb.append(thermalCalculator.getSummary());
     } else {
-      sb.append(String.format("  U-value: %.2f W/(m²·K)\n", heatTransferCoefficient));
-      sb.append(String.format("  Insulation type: %s\n", insulationType));
-      sb.append(String.format("  Surface temperature: %.1f °C\n", surfaceTemperature - 273.15));
+      sb.append(String.format("  U-value: %.2f W/(m²·K)%n", heatTransferCoefficient));
+      sb.append(String.format("  Insulation type: %s%n", insulationType));
+      sb.append(String.format("  Surface temperature: %.1f °C%n", surfaceTemperature - 273.15));
     }
 
     if (hydrateFormationTemperature > 0) {
-      sb.append(String.format("\nHydrate formation temperature: %.1f °C\n", hydrateFormationTemperature - 273.15));
-      sb.append(String.format("Inlet cooldown to hydrate: %.1f hours\n", calculateHydrateCooldownTime()));
-      sb.append(String.format("Coldest section cooldown: %.1f hours\n", calculateColdestSectionHydrateCooldownTime()));
+      sb.append(String.format("%nHydrate formation temperature: %.1f °C%n", hydrateFormationTemperature - 273.15));
+      sb.append(String.format("Inlet cooldown to hydrate: %.1f hours%n", calculateHydrateCooldownTime()));
+      sb.append(String.format("Coldest section cooldown: %.1f hours%n", calculateColdestSectionHydrateCooldownTime()));
     } else {
       sb.append("Hydrate threshold unset. Risk has not been assessed.\n");
     }
