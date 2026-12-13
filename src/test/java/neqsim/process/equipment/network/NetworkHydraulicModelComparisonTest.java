@@ -550,10 +550,9 @@ class NetworkHydraulicModelComparisonTest {
     assertFalse(envelope.isReadyForQualificationReview());
     assertTrue(envelope.getAssessment("lean-production", PipeModelType.BEGGS_BRILL).getNonMonotonicQuantities()
         .contains(ProfileQuantity.LIQUID_HOLDUP));
-    assertTrue(envelope.getAssessment("liquid-rich-production", PipeModelType.BEGGS_BRILL)
-        .getNonMonotonicQuantities().contains(ProfileQuantity.TEMPERATURE));
-    assertTrue(envelope.getAssessment("co2-injection", PipeModelType.TWO_FLUID).getNonMonotonicQuantities()
-        .isEmpty());
+    assertTrue(envelope.getAssessment("liquid-rich-production", PipeModelType.BEGGS_BRILL).getNonMonotonicQuantities()
+        .contains(ProfileQuantity.TEMPERATURE));
+    assertTrue(envelope.getAssessment("co2-injection", PipeModelType.TWO_FLUID).getNonMonotonicQuantities().isEmpty());
     assertThrows(IllegalArgumentException.class,
         () -> new HydraulicMeshEnvelopeAssessment(Arrays.asList(assessments.get(0))));
 
@@ -876,8 +875,8 @@ class NetworkHydraulicModelComparisonTest {
    * Create fixed synthetic screening tolerances for the maintained composition cases.
    *
    * <p>
-   * These values bound the previously recorded 8/12/18 discrepancies. They are deliberately case-specific and keep
-   * the large production two-fluid holdup bands visible; they are not physical-accuracy tolerances.
+   * These values bound the previously recorded 8/12/18 discrepancies. They are deliberately case-specific and keep the
+   * large production two-fluid holdup bands visible; they are not physical-accuracy tolerances.
    * </p>
    *
    * @param caseIndex maintained case index: lean, liquid-rich or CO2 injection

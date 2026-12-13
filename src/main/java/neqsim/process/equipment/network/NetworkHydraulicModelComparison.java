@@ -345,8 +345,8 @@ public final class NetworkHydraulicModelComparison {
      *
      * <p>
      * The basis is retained in the returned receipt so results from different fluids or operating points cannot be
-     * pooled without their declared screening provenance. The basis remains a screening input; naming it does not
-     * make the result independently qualified.
+     * pooled without their declared screening provenance. The basis remains a screening input; naming it does not make
+     * the result independently qualified.
      * </p>
      *
      * @param coarseSegments coarsest segment count
@@ -889,8 +889,7 @@ public final class NetworkHydraulicModelComparison {
       if (assessments == null || assessments.isEmpty()) {
         throw new IllegalArgumentException("Hydraulic mesh envelope requires at least one engineering case");
       }
-      Map<String, Map<PipeModelType, HydraulicMeshBoundAssessment>> grouped =
-          new LinkedHashMap<String, Map<PipeModelType, HydraulicMeshBoundAssessment>>();
+      Map<String, Map<PipeModelType, HydraulicMeshBoundAssessment>> grouped = new LinkedHashMap<String, Map<PipeModelType, HydraulicMeshBoundAssessment>>();
       for (HydraulicMeshBoundAssessment assessment : assessments) {
         if (assessment == null) {
           throw new IllegalArgumentException("Hydraulic mesh envelope cannot contain a null assessment");
@@ -910,16 +909,15 @@ public final class NetworkHydraulicModelComparison {
               "Duplicate hydraulic mesh assessment for " + caseId + " and " + assessment.getModelType());
         }
       }
-      Map<String, Map<PipeModelType, HydraulicMeshBoundAssessment>> immutableCases =
-          new LinkedHashMap<String, Map<PipeModelType, HydraulicMeshBoundAssessment>>();
+      Map<String, Map<PipeModelType, HydraulicMeshBoundAssessment>> immutableCases = new LinkedHashMap<String, Map<PipeModelType, HydraulicMeshBoundAssessment>>();
       for (Map.Entry<String, Map<PipeModelType, HydraulicMeshBoundAssessment>> entry : grouped.entrySet()) {
         if (!entry.getValue().containsKey(PipeModelType.BEGGS_BRILL)
             || !entry.getValue().containsKey(PipeModelType.TWO_FLUID) || entry.getValue().size() != 2) {
           throw new IllegalArgumentException(
               "Hydraulic mesh envelope case " + entry.getKey() + " requires both multiphase models");
         }
-        immutableCases.put(entry.getKey(), Collections.unmodifiableMap(
-            new EnumMap<PipeModelType, HydraulicMeshBoundAssessment>(entry.getValue())));
+        immutableCases.put(entry.getKey(),
+            Collections.unmodifiableMap(new EnumMap<PipeModelType, HydraulicMeshBoundAssessment>(entry.getValue())));
       }
       cases = Collections.unmodifiableMap(immutableCases);
     }
