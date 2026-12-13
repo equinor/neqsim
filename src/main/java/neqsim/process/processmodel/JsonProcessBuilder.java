@@ -1133,9 +1133,9 @@ public class JsonProcessBuilder {
       throw new IllegalArgumentException("e300 must be an object with text and sha256");
     }
     JsonObject asset = value.getAsJsonObject();
-    if (asset.size() != 2 || !asset.has("text") || !asset.has("sha256")
-        || !asset.get("text").isJsonPrimitive() || !asset.get("text").getAsJsonPrimitive().isString()
-        || !asset.get("sha256").isJsonPrimitive() || !asset.get("sha256").getAsJsonPrimitive().isString()) {
+    if (asset.size() != 2 || !asset.has("text") || !asset.has("sha256") || !asset.get("text").isJsonPrimitive()
+        || !asset.get("text").getAsJsonPrimitive().isString() || !asset.get("sha256").isJsonPrimitive()
+        || !asset.get("sha256").getAsJsonPrimitive().isString()) {
       throw new IllegalArgumentException("e300 requires exactly string fields text and sha256");
     }
     byte[] bytes = asset.get("text").getAsString().getBytes(StandardCharsets.UTF_8);

@@ -188,9 +188,9 @@ public final class ProcessJsonValidator {
       return;
     }
     JsonObject asset = valueAsset.getAsJsonObject();
-    if (asset.size() != 2 || !asset.has("text") || !asset.has("sha256")
-        || !asset.get("text").isJsonPrimitive() || !asset.get("text").getAsJsonPrimitive().isString()
-        || !asset.get("sha256").isJsonPrimitive() || !asset.get("sha256").getAsJsonPrimitive().isString()) {
+    if (asset.size() != 2 || !asset.has("text") || !asset.has("sha256") || !asset.get("text").isJsonPrimitive()
+        || !asset.get("text").getAsJsonPrimitive().isString() || !asset.get("sha256").isJsonPrimitive()
+        || !asset.get("sha256").getAsJsonPrimitive().isString()) {
       report.addError(context + ".e300 requires exactly string fields text and sha256");
       return;
     }

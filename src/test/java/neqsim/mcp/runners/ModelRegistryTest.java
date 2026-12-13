@@ -1191,8 +1191,7 @@ class ModelRegistryTest {
       assertEquals(0, execute(list).get("count").getAsInt());
 
       String definition = "{\"fluid\":{\"e300\":{\"text\":\"METRIC\\n\",\"sha256\":\""
-          + ModelRegistry.contentHash("METRIC\n")
-          + "\"}},\"process\":[{\"type\":\"Stream\",\"name\":\"feed\"}]}";
+          + ModelRegistry.contentHash("METRIC\n") + "\"}},\"process\":[{\"type\":\"Stream\",\"name\":\"feed\"}]}";
       String portable = registerEditable(definition);
       JsonObject saved = execute(projectSave(portable, 1, null));
       assertEquals("success", saved.get("status").getAsString(), saved.toString());

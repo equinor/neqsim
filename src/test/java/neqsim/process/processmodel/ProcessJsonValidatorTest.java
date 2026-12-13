@@ -104,8 +104,8 @@ class ProcessJsonValidatorTest {
     fluid.add("e300", asset);
     JsonObject root = new JsonObject();
     root.add("fluid", fluid);
-    root.add("process", com.google.gson.JsonParser.parseString("[{\"type\":\"Stream\",\"name\":\"feed\"}]")
-        .getAsJsonArray());
+    root.add("process",
+        com.google.gson.JsonParser.parseString("[{\"type\":\"Stream\",\"name\":\"feed\"}]").getAsJsonArray());
 
     assertTrue(ProcessJsonValidator.validate(root.toString()).isValid());
 
