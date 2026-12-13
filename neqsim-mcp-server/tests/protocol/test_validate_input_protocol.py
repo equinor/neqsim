@@ -316,7 +316,7 @@ def test_phase0_contract_is_promoted(client):
     record = limitations.get("coverageRecords", {}).get("validateInput", {})
     require(
         limitations.get("contractTestedToolCount") == 50
-        and limitations.get("confirmedGapToolCount") == 1
+        and limitations.get("confirmedGapToolCount") == 4
         and limitations.get("contractPromotionCandidateCount") == 0
         and record.get("coverageStatus") == "CONTRACT_TESTED"
         and record.get("benchmarkApplicability")

@@ -184,7 +184,7 @@ def test_current_phase0_boundary(client):
     record = limitations.get("coverageRecords", {}).get("manageState", {})
     require(
         limitations.get("contractTestedToolCount") == 50
-        and limitations.get("confirmedGapToolCount") == 1
+        and limitations.get("confirmedGapToolCount") == 4
         and record.get("coverageStatus") == "CONTRACT_TESTED"
         and record.get("benchmarkApplicability")
         == "NOT_APPLICABLE_NON_NUMERICAL_LOCAL_STATE_PERSISTENCE_LIFECYCLE"

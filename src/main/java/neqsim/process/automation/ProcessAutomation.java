@@ -3473,6 +3473,16 @@ public class ProcessAutomation {
    * @return the number of separators whose gas-load capacity constraint was enabled
    */
   public int enableCapacityConstraints() {
+    return enableCapacityConstraints(false);
+  }
+
+  /**
+   * Prepares screening constraints while retaining explicitly enabled separator checks.
+   *
+   * @param preferDesignFlow avoid switching on extra gas-load checks when design gas flow is enabled
+   * @return number of separators configured
+   */
+  public int enableCapacityConstraints(boolean preferDesignFlow) {
     int separators = 0;
     for (String addr : getUnitList()) {
       ProcessEquipmentInterface u;
@@ -3485,7 +3495,15 @@ public class ProcessAutomation {
         if (u instanceof Separator) {
           // Creates + enables the Souders-Brown gas-load constraint, which is not part of
           // the generic default constraint set.
-          ((Separator) u).useGasCapacityConstraints();
+          Separator separator = (Separator) u;
+          neqsim.process.equipment.capacity.CapacityConstraint flow = separator.getCapacityConstraints()
+              .get("design gas volume flow");
+          if (!preferDesignFlow || flow == null || !flow.isEnabled() || !(flow.getDesignValue() > 0)
+              || !Double.isFinite(flow.getDesignValue())) {
+            separator.useGasCapacityConstraints();
+          } else {
+            separator.setCapacityAnalysisEnabled(true);
+          }
           separators++;
         } else if (u instanceof Compressor) {
           // Recreate constraints so surge/speed constraints stay DISABLED for chartless

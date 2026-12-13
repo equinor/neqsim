@@ -305,7 +305,7 @@ public final class SchemaCatalog {
     properties.put("includeEquipmentList",
         boolProp("Add the mechanical size, weight, cost and holds register to the downloadable report"));
     properties.put("equipmentListOptions", objectProp(
-        "Optional projectName, tags (model name to PFD tag), excludeUnits (model name to estimating reason), and packedColumns (physical tower name, tag, stages bottom to top, packingPreset, hetpM, designFloodFraction, endAllowanceM, designFlowFactor)"));
+        "Optional projectName, costBasis (cepci, year, locationFactor, location, currency, perUSD, status), tags (model name to PFD tag), excludeUnits (model name to estimating reason), and packedColumns (physical tower name, tag, stages bottom to top, packingPreset, hetpM, designFloodFraction, endAllowanceM, designFlowFactor)"));
     properties.put("includeFullReport", boolProp("Return a ZIP with offline HTML and full process results JSON"));
     properties.put("includeDrawio", boolProp("Return the editable process drawing only after strict layout review."));
     properties.put("name", stringProp("Optional ProcessSystem or ProcessModel name"));
@@ -2737,8 +2737,9 @@ public final class SchemaCatalog {
    * @return list of tool names
    */
   public static List<String> getToolNames() {
-    return Collections.unmodifiableList(Arrays.asList("run_flash", "run_process", "validate_input", "list_components",
-        "run_batch", "get_property_table", "get_phase_envelope", "get_capabilities", "run_pvt", "run_flow_assurance",
+    return Collections.unmodifiableList(Arrays.asList("run_flash", "run_process", "characterize_fluid",
+        "run_optimization", "check_product_specs", "validate_input", "list_components", "run_batch",
+        "get_property_table", "get_phase_envelope", "get_capabilities", "run_pvt", "run_flow_assurance",
         "run_chemistry", "calculate_standard", "run_pipeline", "run_water_hammer", "run_root_cause_analysis",
         "run_materials_review", "run_open_drain_review", "run_norsok_s001_clause10_review", "run_reservoir",
         "run_field_economics", "run_dynamic", "run_bioprocess", "size_equipment", "compare_processes", "manage_session",
@@ -2983,6 +2984,20 @@ public final class SchemaCatalog {
     schema.put("type", "object");
 
     Map<String, Object> properties = new LinkedHashMap<String, Object>();
+    if ("characterize_fluid".equals(toolName)) {
+      properties.put("reportJson",
+          objectProp("componentsMolPct, plus, optional tbp, temperatureC, groups, eos, optional lab and fit"));
+      schema.put("required", Arrays.asList("reportJson"));
+      schema.put("properties", properties);
+      return GSON.toJson(schema);
+    }
+    if ("run_optimization".equals(toolName) || "check_product_specs".equals(toolName)) {
+      properties.put("studyJson",
+          objectProp("Single-area model with constraints, optional variables, objective and utilities"));
+      schema.put("required", Arrays.asList("studyJson"));
+      schema.put("properties", properties);
+      return GSON.toJson(schema);
+    }
     properties.put("action", stringProp("Optional action selector for multi-mode tools"));
     properties.put("inputJson", stringProp("Serialized JSON payload accepted by string-based tools"));
     properties.put("processJson", objectProp("Process JSON definition when the tool operates on a model"));

@@ -232,9 +232,9 @@ engineering approval.
 
 `phase0EvidenceInventory` adds source-counted Java and real-protocol test inventories, eight MCP
 guide paths, acceptance fixtures and their bounded baseline contract, the campaign matrix, and a
-runtime reconciliation of `getBenchmarkTrust`. Its `complete` flag remains false: all 71 tools
+runtime reconciliation of `getBenchmarkTrust`. Its `complete` flag remains false: all 74 tools
 have coverage records, but only 20 have tool-specific trust pages; 50 generic-fallback tools have
-bounded `CONTRACT_TESTED` evidence and 1 remains `CONFIRMED_GAP`. Test presence is not test
+bounded `CONTRACT_TESTED` evidence and 4 remain `CONFIRMED_GAP`. Test presence is not test
 execution, and generic `TESTED` maturity is not a benchmark, accuracy,
 applicability, or no-limitations claim. The default 280 KiB transport response-size guard retains both
 `implementationInventory` and `phase0EvidenceInventory` when larger capability-catalog sections
@@ -786,3 +786,30 @@ provides a separate local MCP server for a moving outlet boundary, cross-grid
 comparison and blind scoring.
 
 In review mode the local server also exposes `restart_observation_evidence` when `NEQSIM_RESTART_OBSERVATIONS` identifies a predeclared event manifest. The response retains requested and paired sample counts, measurement origin, file hash, errors and numerical rejections for each matching policy run. Challenge mode exposes coarse model evidence only. The assessment groups receipts by event, steady-handoff protocol and compressor-chart hash as well as solver revision and equipment basis.
+
+## Experimental oil characterization
+
+Pass the [Volve input](../examples/volve-single-flash.json) as reportJson to
+characterizeFluid. The source is [PROLAB 93.104](https://manual.pvt.whitson.com/files/Volve-PVT-Data/01-PVT-data/1993-PROLAB-15-9-19SR-PL037.pdf),
+printed page 5, bottle TS-29-06. Use PR or SRK and Pedersen lumping.
+Light components and TBP and plus cuts must total 100 mol% within 0.05.
+Temperature is in °C, masses in g/mol and cut densities in g/cm³.
+The example assumes C6–C9 densities and eight groups. The report gives the
+C10+ mass of 320 g/mol. Omit fit to leave it fixed. Set massSource to
+measured only for a reported mass. Initial methane to plus-group kij
+defaults to zero.
+
+With fit present, a bounded two-variable Newton iteration rebuilds the fluid
+and recomputes the single flash for each perturbation. Acceptance requires
+absolute residuals below 0.01 bara and 0.01 standard m³/m³. Fitting this
+one bottle gives an effective mass of about 317.08 g/mol and kij 0.02851.
+The two matched targets do not establish predictive validity.
+
+At 15 °C and 1.01325 bara GOR uses corrected gas and oil volumes. Bo uses
+corrected bubble liquid volume over stock oil volume. Gas gravity uses a
+28.965 g/mol air basis. Holdouts include Bo (1.487 versus 1.505), bubble
+density (712 versus 701 kg/m³), stock oil density (887 versus 883 kg/m³)
+and gas gravity (0.882 versus 0.885). Flash composition errors are predicted
+minus observed mole percentage points after aggregating the plus groups.
+The result includes cut properties and an E300 deck with RTEMP. The regression
+test reimports that deck and compares bubble pressure and GOR.

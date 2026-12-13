@@ -120,6 +120,13 @@ final class FullProcessReport {
    * @param options validated report options
    */
   private static void applyEquipmentOptions(EquipmentList equipment, JsonObject options) {
+    if (options.has("costBasis")) {
+      JsonObject basis = options.getAsJsonObject("costBasis");
+      equipment.setCostBasis(basis.get("cepci").getAsDouble(), basis.get("year").getAsInt(),
+          basis.get("locationFactor").getAsDouble(),
+          basis.get("location").getAsString() + " (" + basis.get("status").getAsString() + ")");
+      equipment.setCurrency(basis.get("currency").getAsString(), basis.get("perUSD").getAsDouble());
+    }
     if (options.has("projectName")) {
       equipment.setProjectName(options.get("projectName").getAsString());
     }

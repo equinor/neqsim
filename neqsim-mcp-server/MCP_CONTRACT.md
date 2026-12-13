@@ -750,3 +750,10 @@ The `getBenchmarkTrust` tool returns per-tool validation metadata:
 - **Qualified:** Validated against reference data and suitable for governed use
 - **Engineering:** Generally applicable but with limited validation coverage
 - **Experimental:** Research-grade, not intended for production use
+
+## Experimental flowsheet studies
+
+The desktop experimental tier adds characterizeFluid, runOptimization and checkProductSpecs
+(74 tools overall). The two process tools take studyJson. They share one evaluator so a
+constraint can be checked on the same basis as the search. Neither has a
+qualified accuracy benchmark. See [screening examples](../devtools/process_capacity_basis.md).
