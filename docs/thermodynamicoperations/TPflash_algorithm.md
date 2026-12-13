@@ -323,7 +323,7 @@ The following flowchart shows the complete two-phase flash algorithm as implemen
 | `newtonLimit` | 12 | Switch to Newton-Raphson after 12 SSI iterations when derivatives are available |
 | Enhanced multiphase adaptation | 3-4 / 8-10 | Lower acceleration and Newton thresholds when enhanced stability checks are active and the SSI deviation is already small |
 | `maxNumberOfIterations` | 50 | Maximum iterations per convergence loop |
-| Convergence tolerance | 1e-10 | Deviation threshold for K-value convergence |
+| Convergence tolerance | 1e-10 | Update threshold for substitution and Newton steps |
 | Gibbs increase tolerance | 1e-8 | Relative increase that triggers K-reset |
 | Supplementary stability TPD limit | -1e-6 | Accept a converged amplified-K or composition-perturbation trial only when its reduced TPD exceeds that SSI solve's residual/step resolution and the trial composition is non-trivial |
 | Low-pressure heavy-tail stability retry | Unconstrained cubic-EOS VLE, `P < 50 bar`, at least four active hydrocarbon/inert components, `z_methane >= 0.5`, `sum(z_i; T_ci > T + 80 K) >= 0.01`, active `Delta T_c >= 300 K`, and both Wilson sums `> 2.4` | Run up to five tangent-plane trials, including heavy/light composition perturbations. Use a non-trivial negative-TPD trial to start a material-balanced Newton solve. Transfer K-values only from a distinct equilibrium with lower Gibbs energy, closed component balances, and log-fugacity residual below `1e-8`. |
@@ -489,6 +489,11 @@ public void accselerateSucsSubs() {
 }
 ```
 
+On an accepted accelerated step, `deviation` sums the absolute changes in log K
+relative to the K values in use before extrapolation. A vanishing extrapolation
+can result from cancellation, so the solver takes an ordinary substitution step
+to confirm convergence.
+
 ### 1.5 Second-Order Newton-Raphson Method
 
 For difficult systems or near-critical conditions, NeqSim employs a **second-order Newton-Raphson method** using fugacity derivatives.
@@ -510,6 +515,30 @@ $$J_{ij} = \frac{\partial f_i}{\partial u_j} = \frac{1}{\beta}\left(\frac{\delta
 **NeqSim Implementation:**
 
 See [SysNewtonRhapsonTPflash.java](https://github.com/equinor/neqsim/blob/master/src/main/java/neqsim/thermodynamicoperations/flashops/SysNewtonRhapsonTPflash.java) for the full implementation.
+
+**Trace components.** For neutral `SystemSrkEos` and `SystemPrEos` feeds with a
+positive mole fraction at or below 1e-6, the solver adds `1e-8 * max(1, abs(Jii))` to each
+diagonal entry independently. This keeps the inverse amount of a trace
+component from damping the bulk updates. Trial amounts must leave more than
+`1e-15 * z_i` of component i in each phase in units of total feed.
+Other feeds retain mean-diagonal damping and the absolute trial margin.
+
+**Checking the returned split.** For a synchronous, neutral `SystemSrkEos`
+or `SystemPrEos` fluid, use `new ThermodynamicOperations(fluid).TPflash(1e-12);`
+to request a maximum absolute interphase log-fugacity ratio of 1e-12.
+The argument must be finite and positive. The ordinary `TPflash()` uses
+an update threshold and skips this extra check. The boolean overload controls
+solid checking.
+
+A single phase has no interphase residual. For two phases at equal pressure,
+the checked overload refreshes the EOS properties and checks every positive
+feed component. Only a split outside tolerance triggers up to 20 additional
+safeguarded Newton steps. A rejected refinement restores the ordinary split
+and reports failure. Treat an `IllegalStateException` as an unconfirmed result.
+The check does not establish global stability or support more than two phases,
+chemical reactions, ions, solids, hydrates or wax.
+Direct calls to `TPflash.refineToFugacityTolerance(double)` enforce the same
+exact-model and phase-option restrictions, including for single-phase results.
 
 **Solver reuse.** `TPflash` caches this solver. Later Newton steps call
 `setSystem`, which refreshes the feed composition but keeps the unknowns

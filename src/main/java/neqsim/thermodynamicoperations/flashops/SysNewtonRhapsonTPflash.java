@@ -45,6 +45,9 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
   /** Cached feed compositions (constant during flash). */
   private double[] z;
 
+  /** True for neutral SRK or PR feeds with a positive trace at or below one mole ppm. */
+  private boolean scaleTraceAmounts;
+
   // Pre-allocated EJML matrices for zero-allocation Newton steps
   /** Jacobian matrix (Hessian of Q). */
   private DMatrixRMaj jacMatrix;
@@ -93,9 +96,7 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
 
     setu();
     z = new double[numberOfComponents];
-    for (int i = 0; i < numberOfComponents; i++) {
-      z[i] = system.getPhase(0).getComponent(i).getz();
-    }
+    refreshFeed();
   }
 
   /**
@@ -119,9 +120,21 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
     if (z == null || z.length != numberOfComponents) {
       z = new double[numberOfComponents];
     }
+    refreshFeed();
+  }
+
+  /**
+   * Refreshes the scaling decision with the feed, including when the same solver is reused.
+   */
+  private void refreshFeed() {
+    boolean hasTrace = false;
     for (int i = 0; i < numberOfComponents; i++) {
       z[i] = system.getPhase(0).getComponent(i).getz();
+      hasTrace |= z[i] > 0.0 && z[i] <= 1e-6;
     }
+    boolean cubic = system.getClass() == neqsim.thermo.system.SystemSrkEos.class
+        || system.getClass() == neqsim.thermo.system.SystemPrEos.class;
+    scaleTraceAmounts = hasTrace && cubic && !system.isChemicalSystem() && !system.hasIons();
   }
 
   /**
@@ -229,7 +242,9 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
   private boolean isFeasible(double[] uTrial) {
     double betaTrial = 0.0;
     for (int i = 0; i < numberOfComponents; i++) {
-      if (uTrial[i] < 1e-15 || uTrial[i] > z[i] - 1e-15) {
+      // A fixed absolute margin can exclude every feasible split of a trace component.
+      double margin = scaleTraceAmounts ? 1e-15 * z[i] : 1e-15;
+      if (uTrial[i] < margin || uTrial[i] > z[i] - margin) {
         return false;
       }
       betaTrial += uTrial[i];
@@ -341,14 +356,22 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
     double currentResidual = useResidualFallback ? CommonOps_DDRM.elementMaxAbs(fvecVector) : 0.0;
     setJac();
 
-    // Levenberg-Marquardt regularization for stability
-    double jacTrace = 0.0;
-    for (int i = 0; i < neq; i++) {
-      jacTrace += Math.abs(jacMatrix.get(i, i));
-    }
-    double lambda = 1e-8 * jacTrace / neq;
-    for (int i = 0; i < neq; i++) {
-      jacMatrix.set(i, i, jacMatrix.get(i, i) + lambda);
+    if (scaleTraceAmounts) {
+      // An inverse trace amount can dominate the mean and stall all bulk updates.
+      for (int i = 0; i < neq; i++) {
+        double diagonal = jacMatrix.get(i, i);
+        jacMatrix.set(i, i, diagonal + 1e-8 * Math.max(1.0, Math.abs(diagonal)));
+      }
+    } else {
+      // Levenberg-Marquardt regularization for stability
+      double jacTrace = 0.0;
+      for (int i = 0; i < neq; i++) {
+        jacTrace += Math.abs(jacMatrix.get(i, i));
+      }
+      double lambda = 1e-8 * jacTrace / neq;
+      for (int i = 0; i < neq; i++) {
+        jacMatrix.set(i, i, jacMatrix.get(i, i) + lambda);
+      }
     }
 
     // Solve J * dx = fvec using EJML (pre-allocated work buffer)

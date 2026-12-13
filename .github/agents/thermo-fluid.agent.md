@@ -251,6 +251,11 @@ physical dew side from the cricondentherm as described in `neqsim-phase-envelope
 
 ## Multi-Phase Flash Guidance
 - **Two-phase (gas + liquid):** Default behavior — use `TPflash()`
+- **Explicit residual requirement:** For synchronous neutral `SystemSrkEos` or `SystemPrEos`, use
+  `TPflash(double tolerance)` when a positive finite interphase log-fugacity bound is required.
+  Treat a failed refinement as unconfirmed even though the ordinary split is restored. This
+  option excludes reactions, ions, solids, hydrates, wax and more than two phases; it does not
+  establish global stability. See `neqsim-troubleshooting` and the TP flash algorithm guide.
 - **Three-phase (gas + oil + aqueous):** Set `fluid.setMultiPhaseCheck(true)` before flash
 - **Aqueous seeds:** A phase label or seed beta does not establish equilibrium. For discontinuous
   entropy near water dropout, check component balances and fugacity equality after phase seeding;
