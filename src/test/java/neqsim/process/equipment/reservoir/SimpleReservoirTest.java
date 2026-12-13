@@ -82,7 +82,8 @@ public class SimpleReservoirTest {
       Assertions.assertEquals(635949179.71 + 1.0e8, reservoirOps.getReservoirFluid().getVolume("m3"), 0.01);
     }
     Assertions.assertEquals(355.1750659997, reservoirOps.getReservoirFluid().getPressure("bara"), 0.1);
-    Assertions.assertEquals(11.698, reservoirOps.getWaterProdution("Sm3/day"), 0.1);
+    // Well.getStdWaterProduction uses density-corrected aqueous volume at 15 C and 1.01325 bara.
+    Assertions.assertEquals(10.0732, reservoirOps.getWaterProdution("Sm3/day"), 0.1);
 
     reservoirOps.setLowPressureLimit(52.0e5, "Pa");
     Assertions.assertEquals(52.0, reservoirOps.getLowPressureLimit("bara"), 0.1);
