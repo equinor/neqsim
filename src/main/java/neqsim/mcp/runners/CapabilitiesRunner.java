@@ -1137,6 +1137,8 @@ public class CapabilitiesRunner {
 
     JsonObject handles = new JsonObject();
     handles.addProperty("registerWith", "manageModel(action='register')");
+    handles.addProperty("patch", "manageModel(action='patch'): modelId, baseRevision, optional preview, "
+        + "changes[{unit, property, value, area (multi-area only)}]. Existing properties only, unchanged units.");
     handles.addProperty("handlePrefix", ModelRegistry.MODEL_ID_PREFIX);
     handles.addProperty("usage",
         "Pass the returned modelId wherever a tool expects processJson. Inline JSON still works; "

@@ -177,8 +177,34 @@ getAdjustableParameters("model_a1b2c3d4e5f6a7b8")
 This avoids re-sending and re-parsing a multi-kilobyte flowsheet on every question,
 keeps a chat session anchored to one model, and gives results a revision to cite.
 `manageModel(action='revise')` keeps the handle stable and increments the revision.
+To edit existing operating conditions, call `manageModel` with this `modelJson`
+after registering a model whose Stream named `feed` has
+`properties.flowRate: [1000, "kg/hr"]`. Use the actual modelId and revision.
+
+```json
+{
+  "action": "patch",
+  "modelId": "model_a1b2c3d4e5f6a7b8",
+  "baseRevision": 1,
+  "preview": true,
+  "changes": [
+    {"unit": "feed", "property": "flowRate", "value": [1250, "kg/hr"]}
+  ]
+}
+```
+
+Review `changes[].before` and `changes[].after`. Send the same request with
+`preview: false` to commit. The revision advances once for the batch. A stale
+revision fails with `REVISION_CONFLICT`. Inspect the latest definition before
+retrying. Call `runProcess` with the same handle to solve the changed model.
+Save the definition returned by `get` in approved storage before leaving the
+session. A handle does not persist across a server restart. See the
+[model contract](MCP_CONTRACT.md) for supported properties and limits.
+
 Models are scoped to the authenticated caller's tenant. Inline JSON keeps working
 unchanged — a value is treated as a handle only when it starts with `model_`.
+
+Run `python tests/protocol/benchmark_model_patch.py` from `neqsim-mcp-server` after packaging to measure warm registry edits on 1,000 and 10,000 synthetic streams. It reports compact request size and elapsed STDIO time, excluding simulation.
 
 ### Auto-Validation
 

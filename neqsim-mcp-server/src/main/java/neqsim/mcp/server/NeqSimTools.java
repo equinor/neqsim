@@ -2946,15 +2946,18 @@ public class NeqSimTools {
       + "getSimulationVariable, setSimulationVariable, saveSimulationState, getAdjustableParameters, "
       + "runProcessLoop, validateInput, diagnoseAutomation). Use this to keep a conversation anchored "
       + "to one model, avoid re-parsing large flowsheets, and cite a model revision in results. "
-      + "Actions: register, revise, get, list, inspect, delete.",
+      + "Actions: register, revise, patch, get, list, inspect, delete.",
       inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Manage model", readOnlyHint = false,
           destructiveHint = true, idempotentHint = false, openWorldHint = false))
   public String manageModel(
-      @ToolArg(description = "JSON with: 'action' (register|revise|get|list|inspect|delete). "
+      @ToolArg(description = "JSON with: 'action' (register|revise|patch|get|list|inspect|delete). "
           + "For register: 'processJson' (the process definition, as a JSON string or a nested JSON "
           + "object) plus optional 'name' and 'version'. "
           + "For revise: 'modelId' and the updated 'processJson'. "
+          + "For patch: modelId, baseRevision, optional preview boolean and 1-100 changes with "
+          + "unit, property, value and area for multi-area models. Keep existing property units. "
+          + "Preview returns before and after values. Run runProcess after committing. "
           + "For get/inspect/delete: 'modelId'.") String modelJson) {
     String policyBlocked = enforceToolAccess("manageModel");
     if (policyBlocked != null) {

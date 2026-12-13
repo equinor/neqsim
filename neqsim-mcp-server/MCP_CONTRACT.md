@@ -408,15 +408,40 @@ re-parsing the flowsheet on every call.
 |--------|-------|--------|
 | `register` | `processJson` (JSON string **or** nested JSON object), optional `name`, `version` | `modelId`, `revision` |
 | `revise` | `modelId`, updated `processJson` | same `modelId`, incremented `revision` |
+| `patch` | `modelId`, integer `baseRevision`, `changes`, optional boolean `preview` | Before/after values and resulting revision |
 | `get` | `modelId` | stored definition |
 | `inspect` | `modelId` | equipment and area inventory, without running the model |
 | `list` | — | models visible to the caller |
 | `delete` | `modelId` | handle removed |
 
+Patch accepts 1–100 replacements of existing properties. Each entry names
+`unit`, `property`, `value` and, only for multi-area definitions, the exact
+`area` key. Use the names in `process` or `process.equipment`. Each target
+may occur once. Only canonical `properties` fields are editable.
+
+| Equipment | Property | Accepted value |
+|---|---|---|
+| Stream | flowRate | Nonnegative [number, "kg/hr"] |
+| Stream | temperature, pressure | [number, "K" or "C"] above absolute zero, or positive [number, "bara"] |
+| ThrottlingValve, Compressor | outletPressure | Positive [number, "bara"] |
+| Heater, Cooler | outletTemperature | [number, "K" or "C"] above absolute zero |
+| Compressor | isentropicEfficiency | Fraction greater than zero and at most one |
+
+Keep the original units. Use `revise` for topology, fluids and other fields.
+Preview validates edits without mutating or solving. Omitting preview commits
+the entire batch unless an edit fails (`INVALID_PATCH`) or the base is stale
+(`REVISION_CONFLICT`). Preview and commit return the requested fields with
+`before` and `after`, without a copy of the flowsheet. Neither establishes
+physical feasibility. The registry retains only the current definition.
+A successful update retires the previous solved state. Save a baseline via
+`get` if it must be retained.
+
 Contract rules:
 
 - Handles are **content-addressed** — registering identical content returns the
-  existing handle, so registration is idempotent.
+  existing handle while the definition still matches. If that handle has been
+  revised to different content, registration returns `MODEL_CONTENT_CONFLICT`
+  instead of handing back a model with different operating conditions.
 - `revise` keeps the handle stable and increments `revision`, giving results a
   revision to cite.
 - A value is treated as a handle only when it starts with `model_`. Inline JSON

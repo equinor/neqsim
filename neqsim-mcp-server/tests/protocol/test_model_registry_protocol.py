@@ -316,6 +316,41 @@ def error_code(response):
     return None
 
 
+def test_patch_operating_point(client):
+    """Compare a proposed flow change, commit it once, then check the actual solve."""
+    definition = {
+        "fluid": {"model": "SRK", "components": {"methane": 1}, "temperature": 300, "pressure": 50},
+        "process": [{"type": "Stream", "name": "feed", "properties": {"flowRate": [1000, "kg/hr"]}}],
+    }
+    handle = register(client, definition)
+    try:
+        request = {
+            "action": "patch",
+            "modelId": handle,
+            "baseRevision": 1,
+            "preview": True,
+            "changes": [{"unit": "feed", "property": "flowRate", "value": [1250, "kg/hr"]}],
+        }
+        preview = payload(client.manage_model(request))
+        require(preview.get("revision") == 1, "Patch preview changed revision", preview)
+        changes = preview.get("changes", [])
+        require(len(changes) == 1 and changes[0]["before"] == [1000, "kg/hr"]
+                and changes[0]["after"] == [1250, "kg/hr"], "Invalid patch receipt", preview)
+        request["preview"] = False
+        committed = payload(client.manage_model(request))
+        require(committed.get("revision") == 2 and committed.get("changes") == changes,
+                "Patch failed to commit exactly once", committed)
+        stale = payload(client.manage_model(request))
+        require(stale.get("code") == "REVISION_CONFLICT", "Accepted a stale patch", stale)
+        result = client.call_tool("runProcess", {"processJson": handle})
+        report = result.get("report") or payload(result).get("report", {})
+        flow = report["feed"]["conditions"]["overall"]["mass flow"]
+        require(flow["unit"] == "kg/hr" and abs(float(flow["value"]) - 1250) < 1e-6,
+                "Solve did not use revised flow", flow)
+    finally:
+        client.manage_model({"action": "delete", "modelId": handle})
+
+
 def test_invalid_requests_fail_closed(client):
     invalid_definition = client.manage_model(
         {
@@ -466,6 +501,7 @@ def main():
         test_get_list_and_inspect(client, model_id)
         test_handle_drives_canonical_process_and_read_routes(client, model_id)
         test_revision_is_stable_and_visible(client, model_id, process_definition)
+        test_patch_operating_point(client)
         test_invalid_requests_fail_closed(client)
         test_phase0_classification_is_promoted_atomically(client)
         test_delete_invalidates_handle(client, model_id)
@@ -476,7 +512,7 @@ def main():
                 client.manage_model({"action": "delete", "modelId": model_id})
         finally:
             client.close()
-    print("manageModel real-MCP qualification: 7/7 scenarios passed")
+    print("manageModel real-MCP qualification: 8/8 scenarios passed")
     return 0
 
 

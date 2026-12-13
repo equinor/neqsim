@@ -36,7 +36,7 @@ This evidence reuses #2875 rather than adding a competing model/session layer.
 
 Merged PR #3325 added `test_model_registry_protocol.py`, which starts the exact
 packaged server over STDIO and obtains the canonical
-`process/simple-separation` fixture through MCP. It qualifies seven bounded
+`process/simple-separation` fixture through MCP. The original test covers seven bounded
 protocol scenarios:
 
 1. registration plus idempotent repeated registration;
@@ -58,6 +58,21 @@ under Java 21, this packaged transport harness, and the authoritative
 comprehensive MCP protocol regression. The primary protocol accounting also
 includes `manageModel`, so machine-readable inventory and protocol expectations
 move together.
+
+## Incremental operating-point edits
+
+The eighth STDIO scenario previews a feed change from 1000 to 1250 kg/hr,
+checks the before/after receipt, commits once, rejects a stale retry and checks
+the flow reported by runProcess. The Java tests additionally exercise
+concurrent writers, failed batches, scoped area selection, unit preservation
+and solved-state invalidation. These are registry checks. Run the focused
+protocol harness against the newly built server before claiming packaged
+qualification for this extension.
+
+Use `tests/protocol/benchmark_model_patch.py` after packaging to measure warm
+editing time and compact JSON request bytes for 1000 and 10000 independent
+streams. This measures registry work and transport latency without a process
+solve. It does not establish full facility simulation performance.
 
 ## Qualification boundary
 

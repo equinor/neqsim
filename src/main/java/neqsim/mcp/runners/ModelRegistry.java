@@ -77,7 +77,7 @@ public final class ModelRegistry {
   public static String run(String json) {
     if (json == null || json.trim().isEmpty()) {
       return errorJson("MODEL_ERROR", "JSON input is null or empty",
-          "Provide a JSON object with an 'action' field: register, revise, get, list, inspect, delete");
+          "Provide a JSON object with an 'action' field: register, revise, patch, get, list, inspect, delete");
     }
     try {
       JsonObject input = JsonParser.parseString(json).getAsJsonObject();
@@ -87,6 +87,8 @@ public final class ModelRegistry {
         return register(input);
       } else if ("revise".equals(action)) {
         return revise(input);
+      } else if ("patch".equals(action)) {
+        return patch(input);
       } else if ("get".equals(action)) {
         return get(input);
       } else if ("list".equals(action)) {
@@ -97,7 +99,7 @@ public final class ModelRegistry {
         return delete(input);
       }
       return errorJson("UNKNOWN_ACTION", "Unknown model action: " + action,
-          "Use: register, revise, get, list, inspect, delete");
+          "Use: register, revise, patch, get, list, inspect, delete");
     } catch (Exception e) {
       return errorJson("MODEL_ERROR", e.getMessage(), "Check the JSON format and the 'action' field");
     }
@@ -159,29 +161,33 @@ public final class ModelRegistry {
    * @throws IllegalStateException if the model fails to build or solve
    */
   public static ProcessSystem solvedProcess(String modelId) {
-    String definition = resolve(modelId);
+    // Pin the definition and its cache identity to one snapshot.
     String handle = modelId.trim();
     String key = scopeKey(handle);
     ModelRecord record = MODELS.get(key);
-    int revision = record != null ? record.revision : 0;
+    if (!isVisibleTo(record)) {
+      throw new IllegalArgumentException("Unknown model handle. Use manageModel to register it first.");
+    }
+    record.lastAccess = System.currentTimeMillis();
+    record.useCount++;
 
     SolvedModel cached = SOLVED.get(key);
-    if (cached != null && cached.revision == revision) {
+    if (cached != null && cached.source == record) {
       cached.lastAccess = System.currentTimeMillis();
       cached.hits++;
       return cached.process;
     }
 
-    SimulationResult result = ProcessSystem.fromJsonAndRun(definition);
+    SimulationResult result = ProcessSystem.fromJsonAndRun(record.definition);
     if (result.isError() || result.getProcessSystem() == null) {
       throw new IllegalStateException("Model '" + handle + "' failed to solve: " + result.getErrors());
     }
 
     SolvedModel solved = new SolvedModel();
     solved.process = result.getProcessSystem();
-    solved.revision = revision;
+    solved.source = record;
     solved.lastAccess = System.currentTimeMillis();
-    SOLVED.put(key, solved);
+    SOLVED.compute(key, (ignored, previous) -> MODELS.get(key) == record ? solved : previous);
     evictSolvedModels();
     return solved.process;
   }
@@ -263,12 +269,15 @@ public final class ModelRegistry {
     record.createdAt = Instant.now().toString();
     record.lastAccess = System.currentTimeMillis();
 
-    ModelRecord existing = MODELS.get(scopeKey(record.modelId));
+    ModelRecord existing = MODELS.putIfAbsent(scopeKey(record.modelId), record);
     if (isVisibleTo(existing)) {
+      if (!existing.definition.equals(definition)) {
+        return errorJson("MODEL_CONTENT_CONFLICT", "The original handle now contains another revision",
+            "Use get to inspect the current definition, or run the original JSON inline");
+      }
       // Identical content from the same principal is the same model; return the existing handle.
       return modelResponse("register", existing, "Model already registered with identical content");
     }
-    MODELS.put(scopeKey(record.modelId), record);
     return modelResponse("register", record, "Model registered");
   }
 
@@ -292,12 +301,88 @@ public final class ModelRegistry {
     if (validationError != null) {
       return errorJson("INVALID_DEFINITION", validationError, "Run validateInput on the revised definition");
     }
-    record.definition = definition;
-    record.revision++;
-    record.version = optionalString(input, "version", record.version);
-    record.lastAccess = System.currentTimeMillis();
-    invalidateSolved(record.modelId);
-    return modelResponse("revise", record, "Model revised to revision " + record.revision);
+    ModelRecord revised = publish(record, definition, optionalString(input, "version", record.version));
+    return revised == null ? conflict()
+        : modelResponse("revise", revised, "Model revised to revision " + revised.revision);
+  }
+
+  /**
+   * Previews or commits a batch of typed replacements against a specified revision.
+   *
+   * @param input command with modelId, baseRevision, changes and optional preview
+   * @return change receipt or a rejection without a partial edit
+   */
+  private static String patch(JsonObject input) {
+    ModelRecord record = lookup(input);
+    if (record == null) {
+      return unknownModelError(input);
+    }
+    if (!input.has("baseRevision") || !input.get("baseRevision").isJsonPrimitive()
+        || !input.getAsJsonPrimitive("baseRevision").isNumber()
+        || !input.get("baseRevision").getAsString().matches("[1-9][0-9]*") || input.has("preview")
+            && (!input.get("preview").isJsonPrimitive() || !input.getAsJsonPrimitive("preview").isBoolean())) {
+      return errorJson("INVALID_PATCH", "Expected a positive integer baseRevision and optional boolean preview",
+          "Use inspect to obtain the current revision");
+    }
+    if (!Integer.toString(record.revision).equals(input.get("baseRevision").getAsString())) {
+      return conflict();
+    }
+    boolean preview = input.has("preview") && input.get("preview").getAsBoolean();
+    ModelPropertyPatch candidate = new ModelPropertyPatch(record.definition);
+    JsonArray changes;
+    try {
+      changes = candidate.apply(input);
+    } catch (IllegalArgumentException e) {
+      return errorJson("INVALID_PATCH", e.getMessage(), "Use existing typed properties with unchanged units");
+    }
+    ModelRecord result = preview ? record : publish(record, candidate.serialize(), record.version);
+    if (result == null) {
+      return conflict();
+    }
+    JsonObject response = modelJson(result);
+    response.addProperty("baseRevision", record.revision);
+    response.addProperty("preview", preview);
+    response.add("changes", changes);
+    return envelope("patch", response, preview ? "Preview only. No simulation performed."
+        : "Definition updated. Run runProcess to check the new operating point.");
+  }
+
+  /**
+   * Atomically replaces a snapshot and invalidates its solved state without blocking a concurrent solve.
+   *
+   * @param original previously read record
+   * @param definition replacement process JSON
+   * @param version version label
+   * @return new record or null if another writer won
+   */
+  private static ModelRecord publish(ModelRecord original, String definition, String version) {
+    ModelRecord next = new ModelRecord();
+    next.modelId = original.modelId;
+    next.name = original.name;
+    next.tenant = original.tenant;
+    next.owner = original.owner;
+    next.version = version;
+    next.createdAt = original.createdAt;
+    next.definition = definition;
+    next.revision = original.revision + 1;
+    next.lastAccess = System.currentTimeMillis();
+    next.useCount = original.useCount;
+    String key = scopeKey(original.modelId);
+    if (!MODELS.replace(key, original, next)) {
+      return null;
+    }
+    SOLVED.computeIfPresent(key, (ignored, cached) -> cached.source == original ? null : cached);
+    return next;
+  }
+
+  /**
+   * Reports an obsolete snapshot without disclosing other model data.
+   *
+   * @return conflict envelope
+   */
+  private static String conflict() {
+    return errorJson("REVISION_CONFLICT", "Model changed or revision is stale",
+        "Inspect the current model and review the proposed edits before retrying");
   }
 
   /**
@@ -397,7 +482,9 @@ public final class ModelRegistry {
     if (record == null) {
       return unknownModelError(input);
     }
-    MODELS.remove(scopeKey(record.modelId));
+    if (!MODELS.remove(scopeKey(record.modelId), record)) {
+      return conflict();
+    }
     invalidateSolved(record.modelId);
     JsonObject response = new JsonObject();
     response.addProperty("modelId", record.modelId);
@@ -720,8 +807,8 @@ public final class ModelRegistry {
     /** The solved process system. */
     private ProcessSystem process;
 
-    /** Definition revision this solve corresponds to. */
-    private int revision;
+    /** Identity of the exact snapshot used in this solve. */
+    private ModelRecord source;
 
     /** Last access time in milliseconds. */
     private long lastAccess;

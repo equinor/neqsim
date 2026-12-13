@@ -8,6 +8,10 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Collections;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -350,5 +354,194 @@ class ModelRegistryTest {
     for (String field : new String[] {"equipment", "areas", "equipmentCount"}) {
       assertTrue(inspected.has(field), "Documented inspect field '" + field + "' missing: " + inspected);
     }
+  }
+
+  /**
+   * Registers canonical feed properties for small model edits.
+   *
+   * @return handle of a 1000 kg/h feed
+   */
+  private String editableModel() {
+    return registerEditable(
+        "{\"fluid\":{\"model\":\"SRK\",\"components\":{\"methane\":1},\"temperature\":300,\"pressure\":50},"
+            + "\"process\":[{\"type\":\"Stream\",\"name\":\"feed\",\"properties\":{\"flowRate\":[1000,\"kg/hr\"]}}]}");
+  }
+
+  /**
+   * Registers a definition using the public command.
+   *
+   * @param definition JSON document
+   * @return model identifier
+   */
+  private String registerEditable(String definition) {
+    JsonObject input = new JsonObject();
+    input.addProperty("action", "register");
+    input.add("processJson", JsonParser.parseString(definition));
+    return JsonParser.parseString(ModelRegistry.run(input.toString())).getAsJsonObject().get("modelId").getAsString();
+  }
+
+  /**
+   * Creates a revision-guarded edit for a feed.
+   *
+   * @param id model handle
+   * @param rate new flow in kg/h
+   * @return mutable request
+   */
+  private JsonObject edit(String id, double rate) {
+    JsonObject input = JsonParser.parseString("{\"action\":\"patch\",\"baseRevision\":1,\"changes\":["
+        + "{\"unit\":\"feed\",\"property\":\"flowRate\",\"value\":[" + rate + ",\"kg/hr\"]}]}").getAsJsonObject();
+    input.addProperty("modelId", id);
+    return input;
+  }
+
+  /**
+   * Runs one public command and returns the response.
+   *
+   * @param input request
+   * @return response
+   */
+  private JsonObject execute(JsonObject input) {
+    return JsonParser.parseString(ModelRegistry.run(input.toString())).getAsJsonObject();
+  }
+
+  /** Preview, commit and stale replay must preserve the right solve. */
+  @Test
+  void patchReusesOnlyUnchangedSolves() {
+    String id = editableModel();
+    ProcessSystem initial = ModelRegistry.solvedProcess(id);
+    assertEquals(1000.0, initial.getUnit("feed").getFluid().getFlowRate("kg/hr"), 1e-6);
+    JsonObject request = edit(id, 1250);
+    request.addProperty("preview", true);
+    JsonObject preview = execute(request);
+    assertEquals("success", preview.get("status").getAsString(), preview.toString());
+    assertEquals(1, preview.get("revision").getAsInt());
+    assertSame(initial, ModelRegistry.solvedProcess(id));
+    request.addProperty("preview", false);
+    JsonObject applied = execute(request);
+    assertEquals(2, applied.get("revision").getAsInt());
+    assertEquals(preview.get("changes"), applied.get("changes"));
+    JsonObject change = applied.getAsJsonArray("changes").get(0).getAsJsonObject();
+    assertEquals(1000, change.getAsJsonArray("before").get(0).getAsInt());
+    assertEquals(1250, change.getAsJsonArray("after").get(0).getAsInt());
+    ProcessSystem revised = ModelRegistry.solvedProcess(id);
+    assertNotSame(initial, revised);
+    assertEquals(1250.0, revised.getUnit("feed").getFluid().getFlowRate("kg/hr"), 1e-6);
+    assertEquals("REVISION_CONFLICT", execute(request).get("code").getAsString());
+    assertSame(revised, ModelRegistry.solvedProcess(id));
+  }
+
+  /** A failed batch cannot partly update a model, consume a revision or evict the cache. */
+  @Test
+  void patchRejectsAmbiguousAndInvalidChanges() {
+    String id = editableModel();
+    String original = ModelRegistry.resolve(id);
+    ProcessSystem solved = ModelRegistry.solvedProcess(id);
+    for (String invalid : new String[] {"{}",
+        "{\"unit\":\"missing\",\"property\":\"flowRate\",\"value\":[2,\"kg/hr\"]}",
+        "{\"unit\":\"feed\",\"property\":\"flowRate\",\"value\":[3,\"kg/hr\"]}"}) {
+      JsonObject batch = edit(id, 1200);
+      batch.getAsJsonArray("changes").add(JsonParser.parseString(invalid));
+      assertEquals("INVALID_PATCH", execute(batch).get("code").getAsString());
+    }
+    for (String invalid : new String[] {"[0,\"kg/sec\"]", "[true,\"kg/hr\"]", "1", "[1e999,\"kg/hr\"]",
+        "[-2,\"kg/hr\"]"}) {
+      JsonObject request = edit(id, 1200);
+      request.getAsJsonArray("changes").get(0).getAsJsonObject().add("value", JsonParser.parseString(invalid));
+      assertEquals("INVALID_PATCH", execute(request).get("code").getAsString());
+    }
+    JsonObject bad = edit(id, 1200);
+    bad.addProperty("preview", "true");
+    assertEquals("INVALID_PATCH", execute(bad).get("code").getAsString());
+    bad.remove("preview");
+    bad.remove("baseRevision");
+    assertEquals("INVALID_PATCH", execute(bad).get("code").getAsString());
+    assertEquals(original, ModelRegistry.resolve(id));
+    assertSame(solved, ModelRegistry.solvedProcess(id));
+    assertEquals(2, execute(edit(id, 1200)).get("revision").getAsInt());
+  }
+
+  /** Area selection is explicit and preserves E300 bindings and the other area. */
+  @Test
+  void patchScopesEditsToAreaAndOwner() {
+    String area = "{\"fluid\":{\"e300FilePath\":\"field.e300\"},\"process\":[{\"name\":\"feed\",\"type\":\"Stream\","
+        + "\"properties\":{\"flowRate\":[1000,\"kg/hr\"]}}]}";
+    String id = registerEditable("{\"areas\":{\"north\":" + area + ",\"south\":" + area + "}}");
+    JsonObject request = edit(id, 800);
+    assertEquals("INVALID_PATCH", execute(request).get("code").getAsString());
+    request.getAsJsonArray("changes").get(0).getAsJsonObject().addProperty("area", "north");
+    McpRequestContext
+        .set(McpRequestContext.Principal.ofClaims("other", "tenant-b", Collections.<String>emptySet(), null));
+    assertEquals("error", execute(request).get("status").getAsString());
+    McpRequestContext.clear();
+    assertEquals(2, execute(request).get("revision").getAsInt());
+    JsonObject areas = JsonParser.parseString(ModelRegistry.resolve(id)).getAsJsonObject().getAsJsonObject("areas");
+    assertEquals(JsonParser.parseString(area), areas.get("south"));
+    assertEquals("field.e300",
+        areas.getAsJsonObject("north").getAsJsonObject("fluid").get("e300FilePath").getAsString());
+  }
+
+  /**
+   * Only one writer may consume the same revision.
+   *
+   * @throws Exception if an asynchronous command fails
+   */
+  @Test
+  void concurrentPatchesHaveOneWinner() throws Exception {
+    String id = editableModel();
+    ExecutorService pool = Executors.newFixedThreadPool(2);
+    try {
+      Callable<String> writer = () -> execute(edit(id, 1100)).get("status").getAsString();
+      Future<String> first = pool.submit(writer);
+      Future<String> second = pool.submit(writer);
+      assertNotEquals(first.get(), second.get());
+      assertEquals("REVISION_CONFLICT", execute(edit(id, 1300)).get("code").getAsString());
+    } finally {
+      pool.shutdownNow();
+    }
+  }
+
+  /** Valid settings commit together, preserve connections and prevent stale content reuse. */
+  @Test
+  void patchOperatingTrainInOneRevision() {
+    String source = "{\"process\":["
+        + "{\"name\":\"feed\",\"type\":\"Stream\",\"properties\":{\"flowRate\":[1000,\"kg/hr\"]}},"
+        + "{\"name\":\"K\",\"type\":\"Compressor\",\"inlet\":\"feed\",\"properties\":{\"outletPressure\":[60,\"bara\"],"
+        + "\"isentropicEfficiency\":0.75}},{\"name\":\"cooler\",\"type\":\"Cooler\",\"inlet\":\"K.out\","
+        + "\"properties\":{\"outletTemperature\":[310,\"K\"]}}]}";
+    String id = registerEditable(source);
+    JsonObject request = edit(id, 1200);
+    request.getAsJsonArray("changes")
+        .add(JsonParser.parseString("{\"unit\":\"K\",\"property\":\"outletPressure\",\"value\":[65,\"bara\"]}"));
+    request.getAsJsonArray("changes")
+        .add(JsonParser.parseString("{\"unit\":\"K\",\"property\":\"isentropicEfficiency\",\"value\":0.8}"));
+    request.getAsJsonArray("changes")
+        .add(JsonParser.parseString("{\"unit\":\"cooler\",\"property\":\"outletTemperature\",\"value\":[305,\"K\"]}"));
+    JsonObject response = execute(request);
+    assertEquals(2, response.get("revision").getAsInt());
+    assertEquals(4, response.getAsJsonArray("changes").size());
+    JsonObject cooler = JsonParser.parseString(ModelRegistry.resolve(id)).getAsJsonObject().getAsJsonArray("process")
+        .get(2).getAsJsonObject();
+    assertEquals("K.out", cooler.get("inlet").getAsString());
+    assertEquals(305, cooler.getAsJsonObject("properties").getAsJsonArray("outletTemperature").get(0).getAsInt());
+    JsonObject again = new JsonObject();
+    again.addProperty("action", "register");
+    again.add("processJson", JsonParser.parseString(source));
+    assertEquals("MODEL_CONTENT_CONFLICT", execute(again).get("code").getAsString());
+  }
+
+  /** Unsupported changes cannot reinterpret a fluid, unit of measure or model scope. */
+  @Test
+  void rejectFluidEditsAndUnitConversions() {
+    String id = registerEditable("{\"process\":[{\"name\":\"feed\",\"type\":\"Stream\","
+        + "\"properties\":{\"temperature\":[300,\"K\"],\"composition\":{\"methane\":1}}}]}");
+    String original = ModelRegistry.resolve(id);
+    for (String property : new String[] {"temperature", "composition", "e300FilePath"}) {
+      JsonObject request = edit(id, 1000);
+      JsonObject change = request.getAsJsonArray("changes").get(0).getAsJsonObject();
+      change.addProperty("property", property);
+      change.add("value", JsonParser.parseString("[25,\"C\"]"));
+      assertEquals("INVALID_PATCH", execute(request).get("code").getAsString());
+    }
+    assertEquals(original, ModelRegistry.resolve(id));
   }
 }
