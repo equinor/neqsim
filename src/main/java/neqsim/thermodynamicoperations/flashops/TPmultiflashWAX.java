@@ -1,10 +1,10 @@
 package neqsim.thermodynamicoperations.flashops;
 
-import java.util.ArrayList;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.mathlib.linearalgebra.EjmlLinearAlgebra;
 import neqsim.mathlib.linearalgebra.LinearAlgebraOperations;
+import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 
@@ -252,156 +252,103 @@ public class TPmultiflashWAX extends TPflash {
    */
   @Override
   public void stabilityAnalysis() {
-    double[] logWi = new double[system.getPhase(0).getNumberOfComponents()];
-    double[][] Wi = new double[system.getPhase(0).getNumberOfComponents()][system.getPhase(0).getNumberOfComponents()];
-    double[] sumw = new double[system.getPhase(0).getNumberOfComponents()];
-    double err = 0;
-    double[] oldlogw = new double[system.getPhase(0).getNumberOfComponents()];
-    double[] d = new double[system.getPhase(0).getNumberOfComponents()];
-    double[][] x = new double[system.getPhase(0).getNumberOfComponents()][system.getPhase(0).getNumberOfComponents()];
-    tm = new double[system.getPhase(0).getNumberOfComponents()];
-
-    SystemInterface minimumGibbsEnergySystem;
-    ArrayList<SystemInterface> clonedSystem = new ArrayList<SystemInterface>(1);
-
+    int count = system.getPhase(0).getNumberOfComponents();
+    double[] logWi = new double[count];
+    double[] weights = new double[count];
+    double[] d = new double[count];
+    tm = new double[count];
     int waxphasenumber = 5;
-    minimumGibbsEnergySystem = system.clone();
-    // minimumGibbsEnergySystem.init(1);
-    for (int i = 0; i < system.getPhase(0).getNumberOfComponents(); i++) {
-      double numb = 0;
-      if (system.getPhase(0).getComponent(i).getx() < 1e-100) {
-        clonedSystem.add(null);
-        continue;
-      }
-      clonedSystem.add(system.clone());
-      // (clonedSystem.get(i)).init(0); commented out sept 2005, Even
-      // S.
-      for (int j = 0; j < system.getPhase(0).getNumberOfComponents(); j++) {
-        numb = i == j ? 1.0 : 1.0e-12;
-        if (system.getPhase(0).getComponent(j).getz() < 1e-100) {
-          numb = 0;
-        }
-        (clonedSystem.get(i)).getPhase(waxphasenumber).getComponent(j).setx(numb);
-      }
-      if (system.getPhase(0).getComponent(i).getIonicCharge() == 0) {
-        (clonedSystem.get(i)).init(1);
-      }
-    }
-
     lowestGibbsEnergyPhase = 0;
-    // logger.info("low gibbs phase " + lowestGibbsEnergyPhase);
-
-    for (int k = 0; k < minimumGibbsEnergySystem.getPhase(0).getNumberOfComponents(); k++) {
-      // sumz += minimumGibbsEnergySystem.getPhase(0).getComponent(k).getz();
-      for (int i = 0; i < minimumGibbsEnergySystem.getPhase(0).getNumberOfComponents(); i++) {
-        if (!((clonedSystem.get(k)) == null)) {
-          sumw[k] += (clonedSystem.get(k)).getPhase(waxphasenumber).getComponent(i).getx();
-        }
+    PhaseInterface reference = system.getPhases()[lowestGibbsEnergyPhase];
+    PhaseInterface feed = system.getPhase(0);
+    for (int i = 0; i < count; i++) {
+      if (feed.getComponent(i).getx() > 1e-100) {
+        d[i] = Math.log(reference.getComponent(i).getx()) + reference.getComponent(i).getLogFugacityCoefficient();
       }
-    }
-
-    for (int k = 0; k < minimumGibbsEnergySystem.getPhase(0).getNumberOfComponents(); k++) {
-      for (int i = 0; i < minimumGibbsEnergySystem.getPhase(0).getNumberOfComponents(); i++) {
-        if (!((clonedSystem.get(k)) == null) && system.getPhase(0).getComponent(k).getx() > 1e-100) {
-          (clonedSystem.get(k)).getPhase(waxphasenumber).getComponent(i)
-              .setx((clonedSystem.get(k)).getPhase(waxphasenumber).getComponent(i).getx() / sumw[k]);
-          // logger.info("x: " + (
-          // clonedSystem.get(k)).getPhase(0).getComponent(i).getx());
-        }
-      }
-
-      if (system.getPhase(0).getComponent(k).getx() > 1e-100) {
-        d[k] = Math.log(minimumGibbsEnergySystem.getPhases()[lowestGibbsEnergyPhase].getComponent(k).getx())
-            + minimumGibbsEnergySystem.getPhases()[lowestGibbsEnergyPhase].getComponent(k).getLogFugacityCoefficient();
-      }
-    }
-
-    for (int j = 0; j < minimumGibbsEnergySystem.getPhase(0).getNumberOfComponents(); j++) {
-      if (system.getPhase(0).getComponent(j).getz() > 1e-100) {
-        logWi[j] = 1.0;
-      } else {
-        logWi[j] = -10000.0;
-      }
+      logWi[i] = feed.getComponent(i).getz() > 1e-100 ? 1.0 : -10000.0;
     }
 
     int hydrocarbonTestCompNumb = 0;
     int lightTestCompNumb = 0;
     double Mmax = 0;
     double Mmin = 1e10;
-    for (int i = 0; i < minimumGibbsEnergySystem.getPhase(0).getNumberOfComponents(); i++) {
-      if (minimumGibbsEnergySystem.getPhase(0).getComponent(i).isHydrocarbon()) {
-        if ((minimumGibbsEnergySystem.getPhase(0).getComponent(i).getMolarMass()) > Mmax) {
-          Mmax = minimumGibbsEnergySystem.getPhase(0).getComponent(i).getMolarMass();
+    for (int i = 0; i < count; i++) {
+      if (feed.getComponent(i).isHydrocarbon()) {
+        if ((feed.getComponent(i).getMolarMass()) > Mmax) {
+          Mmax = feed.getComponent(i).getMolarMass();
         }
-        if ((minimumGibbsEnergySystem.getPhase(0).getComponent(i).getMolarMass()) < Mmin) {
-          Mmin = minimumGibbsEnergySystem.getPhase(0).getComponent(i).getMolarMass();
+        if ((feed.getComponent(i).getMolarMass()) < Mmin) {
+          Mmin = feed.getComponent(i).getMolarMass();
         }
       }
     }
-    for (int i = 0; i < minimumGibbsEnergySystem.getPhase(0).getNumberOfComponents(); i++) {
-      if (minimumGibbsEnergySystem.getPhase(0).getComponent(i).isHydrocarbon()) {
-        if (Math.abs((minimumGibbsEnergySystem.getPhase(0).getComponent(i).getMolarMass()) - Mmax) < 1e-5) {
+    for (int i = 0; i < count; i++) {
+      if (feed.getComponent(i).isHydrocarbon()) {
+        if (Math.abs((feed.getComponent(i).getMolarMass()) - Mmax) < 1e-5) {
           hydrocarbonTestCompNumb = i;
           // logger.info("CHECKING heavy component " + hydrocarbonTestCompNumb);
         }
       }
 
-      if (minimumGibbsEnergySystem.getPhase(0).getComponent(i).isHydrocarbon()) {
-        if (Math.abs((minimumGibbsEnergySystem.getPhase(0).getComponent(i).getMolarMass()) - Mmin) < 1e-5) {
+      if (feed.getComponent(i).isHydrocarbon()) {
+        if (Math.abs((feed.getComponent(i).getMolarMass()) - Mmin) < 1e-5) {
           lightTestCompNumb = i;
           // logger.info("CHECKING light component " + lightTestCompNumb);
         }
       }
     }
 
-    for (int j = system.getPhase(0).getNumberOfComponents() - 1; j >= 0; j--) {
-      if (minimumGibbsEnergySystem.getPhase(0).getComponent(j).getx() < 1e-100
-          || (minimumGibbsEnergySystem.getPhase(0).getComponent(j).getIonicCharge() != 0)
-          || (minimumGibbsEnergySystem.getPhase(0).getComponent(j).isHydrocarbon() && j != hydrocarbonTestCompNumb
-              && j != lightTestCompNumb)) {
+    for (int j = count - 1; j >= 0; j--) {
+      if (feed.getComponent(j).getx() < 1e-100 || feed.getComponent(j).getIonicCharge() != 0
+          || (feed.getComponent(j).isHydrocarbon() && j != hydrocarbonTestCompNumb && j != lightTestCompNumb)) {
         continue;
       }
-      // logger.info("STAB CHECK COMP " +
-      // system.getPhase(0).getComponent(j).getComponentName());
-      // if(minimumGibbsEnergySystem.getPhase(0).getComponent(j).isInert()) break;
+      // Only materialize trials that pass screening and are reached before the first instability.
+      SystemInterface trial = system.clone();
+      PhaseInterface wax = trial.getPhase(waxphasenumber);
+      for (int i = 0; i < count; i++) {
+        double seed = i == j ? 1.0 : 1.0e-12;
+        wax.getComponent(i).setx(feed.getComponent(i).getz() < 1e-100 ? 0.0 : seed);
+      }
+      trial.init(1);
+      if (feed.getComponent(j).getx() > 1e-100) {
+        double sum = 0.0;
+        for (int i = 0; i < count; i++) {
+          sum += wax.getComponent(i).getx();
+        }
+        for (int i = 0; i < count; i++) {
+          wax.getComponent(i).setx(wax.getComponent(i).getx() / sum);
+        }
+      }
+
+      double err;
       int iter = 0;
       do {
         iter++;
         err = 0;
-        (clonedSystem.get(j)).init(1, waxphasenumber);
-
-        for (int i = 0; i < system.getPhase(0).getNumberOfComponents(); i++) {
-          oldlogw[i] = logWi[i];
-          if (!Double.isInfinite(
-              Math.log((clonedSystem.get(j)).getPhase(waxphasenumber).getComponent(i).getLogFugacityCoefficient()))
-              && system.getPhase(0).getComponent(i).getx() > 1e-100) {
-            logWi[i] = d[i]
-                - Math.log((clonedSystem.get(j)).getPhase(waxphasenumber).getComponent(i).getFugacityCoefficient());
-            if ((clonedSystem.get(j)).getPhase(1).getComponent(i).getIonicCharge() != 0) {
+        trial.init(1, waxphasenumber);
+        double sum = 0.0;
+        for (int i = 0; i < count; i++) {
+          double previous = logWi[i];
+          if (!Double.isInfinite(Math.log(wax.getComponent(i).getLogFugacityCoefficient()))
+              && feed.getComponent(i).getx() > 1e-100) {
+            logWi[i] = d[i] - Math.log(wax.getComponent(i).getFugacityCoefficient());
+            if (trial.getPhase(1).getComponent(i).getIonicCharge() != 0) {
               logWi[i] = -1000.0;
             }
           }
-          err += Math.abs(logWi[i] - oldlogw[i]);
-          Wi[j][i] = safeExp(logWi[i]);
+          err += Math.abs(logWi[i] - previous);
+          weights[i] = safeExp(logWi[i]);
+          sum += weights[i];
         }
-        // logger.info("err: " + err);
-        sumw[j] = 0;
-
-        for (int i = 0; i < system.getPhase(0).getNumberOfComponents(); i++) {
-          sumw[j] += safeExp(logWi[i]);
-        }
-
-        for (int i = 0; i < system.getPhase(0).getNumberOfComponents(); i++) {
-          (clonedSystem.get(j)).getPhase(waxphasenumber).getComponent(i).setx(safeExp(logWi[i]) / sumw[j]);
+        for (int i = 0; i < count; i++) {
+          wax.getComponent(i).setx(weights[i] / sum);
         }
       } while (Math.abs(err) > 1e-9 && iter < 100);
 
       tm[j] = 1.0;
-
-      for (int i = 0; i < system.getPhase(1).getNumberOfComponents(); i++) {
-        tm[j] -= safeExp(logWi[i]);
-        x[j][i] = (clonedSystem.get(j)).getPhase(waxphasenumber).getComponent(i).getx();
-        // logger.info("txji: " + x[j][i]);
+      for (int i = 0; i < count; i++) {
+        tm[j] -= weights[i];
       }
       if (iter >= 99) {
         logger.info("iter > maxiter multiphase stability ");
@@ -409,22 +356,14 @@ public class TPmultiflashWAX extends TPflash {
         logger.info("tm: " + tm[j]);
       }
       if (tm[j] < -1e-8) {
-        break;
-      }
-    }
-
-    int unstabcomp = 0;
-    for (int k = system.getPhase(0).getNumberOfComponents() - 1; k >= 0; k--) {
-      if (tm[k] < -1e-8 && !(Double.isNaN(tm[k]))) {
         system.addPhase();
         system.setPhaseIndex(system.getNumberOfPhases() - 1, waxphasenumber);
-        unstabcomp = k;
-        for (int i = 0; i < system.getPhase(1).getNumberOfComponents(); i++) {
-          system.getPhase(system.getNumberOfPhases() - 1).getComponent(i).setx(x[k][i]);
+        PhaseInterface added = system.getPhase(system.getNumberOfPhases() - 1);
+        for (int i = 0; i < count; i++) {
+          added.getComponent(i).setx(wax.getComponent(i).getx());
         }
         multiPhaseTest = true;
-        system.setBeta(system.getNumberOfPhases() - 1, system.getPhase(0).getComponent(unstabcomp).getz());
-
+        system.setBeta(system.getNumberOfPhases() - 1, feed.getComponent(j).getz());
         system.init(1);
         system.normalizeBeta();
         return;
@@ -432,9 +371,6 @@ public class TPmultiflashWAX extends TPflash {
     }
 
     system.normalizeBeta();
-
-    logger.info("STABILITY ANALYSIS: ");
-    logger.info("tm1: " + tm[0] + "  tm2: " + tm[1]);
   }
 
   /**

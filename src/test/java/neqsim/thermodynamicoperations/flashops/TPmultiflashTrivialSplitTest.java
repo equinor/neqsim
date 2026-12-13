@@ -87,6 +87,36 @@ class TPmultiflashTrivialSplitTest {
   }
 
   @Test
+  void screenedWaxTrialsPreservePrecipitationAndDissolution() {
+    for (double temperature : new double[] {280.0, 350.0}) {
+      SystemInterface fluid = new SystemSrkEos(temperature, 10.0);
+      fluid.addComponent("methane", 0.08);
+      fluid.addComponent("n-heptane", 0.62);
+      fluid.addTBPfraction("C20", 0.2, 0.28, 0.82);
+      fluid.addTBPfraction("C30", 0.1, 0.42, 0.88);
+      fluid.getWaxModel().addTBPWax();
+      fluid.setMixingRule("classic");
+      fluid.addSolidComplexPhase("wax");
+      fluid.init(0);
+      new ThermodynamicOperations(fluid).TPflash();
+      fluid.setMultiphaseWaxCheck(true);
+      fluid.init(1);
+      new TPmultiflashWAX(fluid, true).run();
+
+      // Numerical regression against the original exhaustive clone setup at the same T and P.
+      assertEquals(temperature == 280.0, fluid.hasPhaseType(PhaseType.WAX));
+      if (temperature == 280.0) {
+        assertEquals(0.0587653783, fluid.getPhase("wax").getBeta(), 1.0e-7);
+      }
+      double total = 0.0;
+      for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
+        total += fluid.getBeta(i);
+      }
+      assertEquals(1.0, total, 1.0e-10);
+    }
+  }
+
+  @Test
   void retainsRealGasOilSplit() {
     SystemInterface fluid = new SystemSrkEos(300.0, 20.0);
     fluid.addComponent("methane", 0.5);
