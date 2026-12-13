@@ -1942,7 +1942,7 @@ def test_capabilities():
     limitations = evidence.get("knownLimitations", {})
     check(
         "evidence inventory freezes 78 Java test classes",
-        tests.get("javaTestClassCount") == 80,
+        tests.get("javaTestClassCount") == 81,
         str(tests),
     )
     check(
@@ -2795,6 +2795,38 @@ def test_dynamic_separator():
     check("dynamic high-pressure demand", trip.get("tripTime_seconds") == 2)
     check("dynamic actual ESD closure", abs((trip.get("opening_percent") or [100])[-1]) < 1e-8)
     check("dynamic equipment time grid", len(data.get("equipmentHistory", {}).get("XV", [])) == 6)
+
+    regular_grid = [0, 0.3, 0.6, 0.9, 1.2, 1.5, 1.8, 2.1]
+    for duration, expected_times in ((2.1, regular_grid), (2.15, [*regular_grid, 2.15])):
+        result = call_tool(
+            "runDynamic",
+            {
+                "processJson": protected,
+                "duration_seconds": duration,
+                "timeStep_seconds": 0.3,
+                "boundarySchedule": {
+                    "stream": "feed",
+                    "time_seconds": [0, 2, 4],
+                    "pressure_bara": [60, 64, 60],
+                },
+            },
+        )
+        data = result.get("data", {})
+        check(
+            f"dynamic decimal {duration} s intervals",
+            result.get("status") == "success"
+            and data.get("time_seconds") == expected_times
+            and data.get("totalSteps") == len(expected_times) - 1,
+            str(result.get("errors", [])),
+        )
+        transmitters = data.get("transmitters", {})
+        check(
+            f"dynamic decimal {duration} s aligned history",
+            len(data.get("equipmentHistory", {}).get("XV", [])) == len(expected_times)
+            and len(data.get("boundarySchedule", {}).get("pressure_bara", [])) == len(expected_times)
+            and bool(transmitters)
+            and all(len(tag["values"]) == len(expected_times) for tag in transmitters.values()),
+        )
 
 
 # --- Bioprocess tools ---
