@@ -23,6 +23,8 @@ class BlackOilConverterTest {
     BlackOilConverter.Result converted = BlackOilConverter.convert(oil, 379.15, grid, 1.01325, 288.15);
     assertTrue(converted.rho_g_sc > 0 && converted.rho_g_sc < 5);
     assertTrue(converted.pvt.Rs(100) > converted.pvt.Rs(20));
+    org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+        () -> BlackOilConverter.convertLiveOil(oil, 379.15, new double[] {20, 50}));
   }
 
   @Test

@@ -416,10 +416,17 @@ class WellFlowlineNetworkTest {
     double pressure = well.getBottomHolePressure();
     assertTrue(pressure > 80 && pressure < 120);
     assertEquals(1e-5 * (120 * 120 - pressure * pressure), network.getArrivalStream().getFlowRate("MSm3/day"), 1e-7);
+    network.setForceFlowFromPressureSolve(false);
+    org.junit.jupiter.api.Assertions.assertFalse(network.solved());
+    org.junit.jupiter.api.Assertions.assertNull(network.getEndpointStream());
+    network.setForceFlowFromPressureSolve(true);
     network.setTargetEndpointPressure(140, "bara");
     network.run();
     org.junit.jupiter.api.Assertions.assertFalse(network.solved());
     org.junit.jupiter.api.Assertions.assertNull(network.getEndpointStream());
     assertTrue(network.toJson().contains("riser"), network.toJson());
+    network.setTargetEndpointPressure(80, "bara");
+    assertTrue(network.toJson().contains("not_run"), network.toJson());
+    org.junit.jupiter.api.Assertions.assertNull(network.getTerminalManifoldPressure("bara"));
   }
 }

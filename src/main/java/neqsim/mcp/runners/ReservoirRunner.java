@@ -336,11 +336,8 @@ public class ReservoirRunner {
       pressures[i] = grid.get(i).getAsDouble();
     }
     SystemInterface fluid = createFluidFromInput(input);
-    neqsim.blackoil.BlackOilConverter.Result oil = neqsim.blackoil.BlackOilConverter.convert(fluid,
-        fluid.getTemperature(), pressures, 1.01325, 288.15);
-    if (!oil.liveOilValidation.isValid()) {
-      throw new IllegalArgumentException(oil.liveOilValidation.getReport());
-    }
+    neqsim.blackoil.BlackOilConverter.Result oil = neqsim.blackoil.BlackOilConverter.convertLiveOil(fluid,
+        fluid.getTemperature(), pressures);
     JsonObject water = input.getAsJsonObject("waterPvt");
     for (String key : new String[] {"density_kg_m3", "reference_bara", "Bw", "cw_per_bar", "viscosity_cP",
         "cv_per_bar"}) {

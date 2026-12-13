@@ -70,6 +70,14 @@ class ReservoirCouplingTest {
     assertEquals(60, first.get("arrival_bara").getAsDouble(), 0.05);
     assertEquals("infeasible", last.get("status").getAsString());
     assertTrue(last.get("pressureMargin_bar").getAsDouble() < 0);
+    JsonObject replay = JsonParser.parseString(forecast).getAsJsonObject();
+    first.addProperty("oil_Sm3d", 0);
+    replay.add("years", result.get("years"));
+    JsonObject repeated = JsonParser.parseString(ReservoirRunner.run(replay.toString())).getAsJsonObject();
+    JsonObject stopped = repeated.getAsJsonArray("years").get(0).getAsJsonObject();
+    assertEquals("shut_in", stopped.get("status").getAsString());
+    org.junit.jupiter.api.Assertions.assertFalse(stopped.has("arrival_bara"));
+    org.junit.jupiter.api.Assertions.assertFalse(stopped.has("pressureMargin_bar"));
     String subsea = fixture("subsea.json");
     JsonObject line = JsonParser.parseString(ReservoirRunner.run(subsea)).getAsJsonObject().getAsJsonObject("data")
         .getAsJsonArray("lines").get(0).getAsJsonObject();
@@ -90,8 +98,16 @@ class ReservoirCouplingTest {
     JsonObject data = result.getAsJsonObject("data");
     assertEquals(0, data.getAsJsonObject("waxCrossing").get("time_s").getAsDouble());
     assertEquals(5, data.getAsJsonArray("history").size());
+    assertEquals(5, data.getAsJsonArray("sectionCrossings").size());
+    JsonObject first = data.getAsJsonObject("waxCrossing");
+    JsonObject section = data.getAsJsonArray("sectionCrossings").get(first.get("sectionIndex").getAsInt())
+        .getAsJsonObject();
+    assertEquals(0, section.get("waxTime_s").getAsDouble());
+    assertEquals("flowing", section.get("waxStage").getAsString());
     JsonObject end = data.getAsJsonArray("history").get(4).getAsJsonObject();
     assertEquals("restart", end.get("stage").getAsString());
+    double fraction = end.getAsJsonArray("sections").get(0).getAsJsonObject().get("liquidHoldup").getAsDouble();
+    assertTrue(fraction >= 0 && fraction <= 1);
     assertEquals(0.4, end.get("time_s").getAsDouble(), 1e-8);
   }
 }

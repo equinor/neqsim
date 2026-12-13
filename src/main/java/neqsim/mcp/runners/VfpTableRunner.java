@@ -260,7 +260,7 @@ public class VfpTableRunner {
     double capacity = getDouble(input, "maxLiquid_Sm3d", Double.MAX_VALUE);
     JsonArray years = input.getAsJsonArray("years");
     if (years.size() < 1 || years.size() > 100 || wells < 1 || !(pi > 0 && host > 0 && capacity > 0)
-        || !Double.isFinite(pi + host)) {
+        || !Double.isFinite(pi + host) || !Double.isFinite(capacity)) {
       throw new IllegalArgumentException(
           "Supply 1-100 years, wellCount, positive oilPI_Sm3d_bar, host_bara and capacity");
     }
@@ -272,6 +272,11 @@ public class VfpTableRunner {
     int previous = Integer.MIN_VALUE;
     for (JsonElement step : years) {
       JsonObject row = step.getAsJsonObject().deepCopy();
+      // A previous response can be edited and replayed. Never reuse its hydraulic results.
+      for (String key : new String[] {"limitingElement", "diagnostic", "requiredWellhead_bara", "requiredBhp_bara",
+          "arrival_bara", "arrival_C", "pressureMargin_bar", "arrivalHydrateMargin_C", "arrivalWaxMargin_C"}) {
+        row.remove(key);
+      }
       int year = row.get("year").getAsInt();
       double rate = row.get("oil_Sm3d").getAsDouble();
       double pressure = row.get("reservoir_bara").getAsDouble();
