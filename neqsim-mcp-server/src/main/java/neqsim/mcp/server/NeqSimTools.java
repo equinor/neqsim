@@ -182,7 +182,7 @@ public class NeqSimTools {
   @Tool(description = "Characterize a PR or SRK lab oil with Pedersen TBP cuts, optional bounded GOR and bubble point fit and E300 export.",
       inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "characterizeFluid", readOnlyHint = true,
-          destructiveHint = false, idempotentHint = true, openWorldHint = true))
+          destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String characterizeFluid(@ToolArg(description = "Recombined mol%, TBP and plus cuts in g/mol and g/cm3, temperatureC, groups, eos, optional lab and fit") String reportJson) {
     String blocked = enforceToolAccess("characterizeFluid");
     if (blocked != null) {
