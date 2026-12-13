@@ -171,8 +171,13 @@ public class ComponentElectrolyteCPA extends ComponentModifiedFurstElectrolyteEo
 
   /** {@inheritDoc} */
   @Override
-  public void setb(double a) {
-    bCPA = a;
+  public void setb(double value) {
+    if (ionicCharge != 0 && !(Math.abs(aCPA) > 1e-6 && cpaon == 1)) {
+      // The ionic fallback in calcb() reads the inherited covolume, not bCPA.
+      super.setb(value);
+    } else {
+      bCPA = value;
+    }
   }
 
   /** {@inheritDoc} */

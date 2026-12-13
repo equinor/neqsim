@@ -15,25 +15,186 @@ The electrolyte CPA (Cubic Plus Association) model in NeqSim extends the standar
 
 ### SystemElectrolyteCPAstatoil (Recommended)
 
-The **Statoil (now Equinor) implementation** of the electrolyte CPA model:
+For 1 mol NaCl per kg water, add the species and flash directly.
 
 ```java
 import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
-SystemElectrolyteCPAstatoil system = new SystemElectrolyteCPAstatoil(298.15, 1.01325);
-system.addComponent("water", 55.5);
+SystemElectrolyteCPAstatoil system = new SystemElectrolyteCPAstatoil(298.15, 1.0);
+system.addComponent("water", 1.0 / 0.018015);
 system.addComponent("Na+", 1.0);
 system.addComponent("Cl-", 1.0);
-system.chemicalReactionInit();
-system.createDatabase(true);
-system.setMixingRule(10);  // Required: CPA mixing rule with temperature/composition dependency
+new ThermodynamicOperations(system).TPflash();
+system.init(1);
+double gamma = system.getPhase("aqueous").getMolalMeanIonicActivity(1, 2);
+double rho = system.getPhase("aqueous").getDensity();
 ```
+
+### Automatic sodium chloride joint fit
+
+The first initialization selects CPA rule 10 if no rule has been specified.
+For exactly water, sodium and chloride, rule 10 loads the NaCl calibration
+in every fluid phase. Ion-water reference states inherit the same parameters.
+Other species sets retain their native interactions. Rebuild the mixing rule
+after adding species, including reaction products. Explicit rules take precedence.
+
+Selection depends on species, so changes in temperature, pressure and concentration
+during a solve never switch parameter sets. The comparison below covers a single
+aqueous liquid at 298.15 K and 1 bar. Other conditions are extrapolations.
+The one-argument `StatoilNaClJointFit.calculate(molality)` convenience method
+covers 0.001 to 6 mol/kg at these conditions. Select `StatoilElectrolyteProfile.LEGACY`
+in that method to reproduce the unadjusted comparison.
+
+| Root mean square error | Native CPA parameters | New NaCl default |
+| --- | ---: | ---: |
+| Osmotic coefficient, 9 points | 0.09848 | 0.02974 |
+| Mean ionic activity coefficient, 9 points | 0.11264 | 0.02653 |
+| EOS density, 6 points (kg/m³) | 67.12 | 20.09 |
+
+Errors decrease overall. The native correlation is closer at some dilute points.
+At 6 mol/kg the fitted EOS density still falls about 40 kg/m³ below the target.
+
+Both fitted profiles read `COMP.ECPA_DIAMETER_SCALE` for monovalent ions. The dimensionless
+factor $f$ scales the native effective diameter by $f$ and the covolume by $f^3$;
+the physical component diameters are unchanged. `INTER_ECPA.csv` extends `INTER` with
+profile-specific additive shifts in native $W_{ij}$ units, including pairs that have
+no explicit `INTER` row. These shifts apply after native correlations, not instead of them.
+Custom databases must supply these data for the fitted species sets.
+
+```java
+import neqsim.thermo.system.StatoilElectrolyteProfile;
+import neqsim.thermo.system.StatoilElectrolyteProfile.Salt;
+import neqsim.thermo.system.StatoilNaClJointFit;
+
+StatoilNaClJointFit baseline = StatoilNaClJointFit.calculate(1.0, StatoilElectrolyteProfile.LEGACY);
+double density = StatoilElectrolyteProfile.EXPERIMENTAL_JOINT
+    .liquid(Salt.POTASSIUM_CHLORIDE, 1.0, 0.0, 0.30, 1.01).getDensity();
+```
+
+`EXPERIMENTAL_JOINT` is a separate research fit at $298.15\,\mathrm{K}$ for aqueous sodium
+chloride, potassium chloride with $0$–$40$ wt% MEG in salt-free solvent, and aqueous magnesium
+chloride with optional magnesium sulfate. Arguments after the salt are chloride salt and
+magnesium sulfate molalities per kilogram of solvent, MEG mass fraction and pressure in bar.
+Use freshly calculated liquid properties only, not a flash. The shared potassium and chloride
+MEG shifts are not independently determined. None of the 26 withheld
+[potassium chloride measurements](https://doi.org/10.1021/je900690d) at $40$ wt% MEG
+were reproduced within reported expanded uncertainty. Do not transfer the fit to scaling.
+
+```java
+import neqsim.thermo.system.StatoilNaClJointFit;
+
+StatoilNaClJointFit result = StatoilNaClJointFit.calculate(1.0);
+double waterActivity = result.getWaterActivity();
+double gamma = result.getMeanIonicActivityCoefficient();
+double phi = result.getOsmoticCoefficient();
+double density = result.getEosDensity();
+```
+
+Density is untranslated EOS density in $\mathrm{kg/m^3}$. The molal mean ionic
+coefficient in the helper extrapolates to infinite dilution. The phase API uses a finite trace amount.
+Both ion diameters reached the lower fit bound of $0.88$ times their defaults;
+covolumes scale by $0.88^3$. Interaction shifts in native units are
+$+8.47891394\times10^{-5}$ for the ion pair and $-1.02257240\times10^{-5}$
+for each ion with water. Treat this as a calibration, not measured ion sizes.
+
+The fit used [Hamer and Wu, Table 16](https://doi.org/10.1063/1.3253108)
+and six [density estimates](https://advancedthermo.com/electrolytes/density_NaCl.html).
+The objective sums squared residuals in $\phi$, $\ln\gamma_\pm$ and density
+scaled by $0.002\,\mathrm{m^3/kg}$. The density targets are not independent
+validation. These results do not qualify mixed brines, reactions or vapor-liquid equilibria.
+
+### Experimental CO₂ solubility in chloride brines
+
+Use the factory for nonreactive CO₂, water and explicit chloride salts. The
+ordinary constructor retains existing gas interactions. Include every ion
+in the feed and balance charge. No manual interaction parameters are needed.
+
+```java
+import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
+
+SystemElectrolyteCPAstatoil brine = SystemElectrolyteCPAstatoil.forCO2ChlorideBrine(323.15, 217.24);
+brine.addComponent("water", 1.0 / 0.01801528);
+brine.addComponent("Na+", 0.22 / (0.78 * 0.05844277));
+brine.addComponent("Cl-", 0.22 / (0.78 * 0.05844277));
+brine.addComponent("CO2", 5.0);
+new ThermodynamicOperations(brine).TPflash();
+brine.init(1);
+double x = brine.getPhase("aqueous").getComponent("CO2").getx();
+double saltFreeX = x / (x + brine.getPhase("aqueous").getComponent("water").getx());
+```
+
+This example specifies the feed. The comparison below additionally iterates
+the water feed to leave exactly one kilogram of water in the liquid. A
+constrained CO₂-rich root search checks molecular fugacities, ion confinement
+and component balances. It uses 5 mol CO₂ initially, increased to 15 and 25 mol
+for A18 and A23 respectively to keep a separate CO₂ reservoir in both models.
+
+**Calibration.** The liquid NaCl parameters remain fixed when sodium is present.
+This also scales the shared chloride diameter in mixed brines. Other liquid
+pairs retain native interactions. For each salt with cation charge z, the
+gas fit uses the neutral sum S = W₀(CO₂,cation) + z W₀(CO₂,Cl⁻).
+The cation term receives S [a + b (1/T − 1/298.15)] with T in kelvin.
+Fixing the chloride term defines the convention for allocating the fitted sum.
+Individual ion contributions cannot be identified from these measurements.
+The existing EOS handles pressure and temperature derivatives. No pressure
+offset or multiplier is applied to reported solubility.
+
+The regression uses 89 single-salt rows from
+[Mousavi, Chapoy and Burgass (2024)](https://doi.org/10.1002/ghg.2298)
+at 323.15, 373.15 and 423.15 K and 27.86–595.86 bara. Each row contributes
+one log-solubility residual with equal weight. A secant between native gas
+interaction multipliers 1 and 0.9 estimates the sensitivity, then a
+two-parameter linear least-squares solve estimates a and b for each salt.
+The tabulated errors use new nonlinear equilibrium calculations.
+
+| Salt | Training tables | a | b (K) | Mean absolute relative error, native → fitted |
+| --- | --- | ---: | ---: | ---: |
+| NaCl | A8–A9 | −0.23196915 | −108.13543 | 27.41% → 4.95% |
+| KCl | A11–A12 | −0.13613495 | 85.48115 | 10.42% → 4.12% |
+| CaCl₂ | A15–A17 | −0.93657454 | −87.02345 | 251.53% → 10.46% |
+| MgCl₂ | A20–A21 | −0.70692203 | 1.69729 | 133.43% → 5.43% |
+
+**Transfer.** The 109 rows below were excluded from regression. Tables in
+the same paper test different concentrations and mixtures. Kamps and Liu
+are independent sources.
+
+| Test set | Rows | Native error | Fitted error |
+| --- | ---: | ---: | ---: |
+| A10, 22 wt% NaCl | 6 | 68.16% | 6.55% |
+| A13, 22 wt% KCl | 7 | 5.63% | 17.21% |
+| A18, 23.4 wt% CaCl₂ | 11 | 1139.14% | 5.52% |
+| A22, 18 wt% MgCl₂ | 9 | 564.78% | 16.84% |
+| A23, 29 wt% MgCl₂ | 8 | 3399.26% | 213.39% |
+| A24, NaCl/KCl/CaCl₂/MgCl₂ | 18 | 140.73% | 10.64% |
+| [Kamps et al. (2007)](https://doi.org/10.1021/je060430q), KCl | 14 | 8.43% | 11.62% |
+| [Liu et al. (2021)](https://doi.org/10.3390/en14217222), dilute NaCl | 36 | 8.63% | 10.28% |
+
+The four-salt comparison represents one hydrated preparation only. Keep
+the native model for dilute NaCl and high KCl. Neither model is reliable
+for 29 wt% MgCl₂. These comparisons do not qualify reactive speciation,
+other gases, glycols, solids or hydrates. Temperature and pressure coverage
+does not imply accuracy between all combinations.
+
+Run `StatoilChlorideTransferTest` including slow tests to refit the coefficients
+and generate `target/statoil-chloride-transfer.csv`. Source units are
+salt-free mole percent for Mousavi, mol/kg water for Kamps and mol/kg
+solution including dissolved CO₂ for Liu. Source data and preparation
+notes are in `src/test/resources/data/chemistry_benchmarks`.
+
+**Liquid check.** In a separate comparison with
+[Rogers and Pitzer (1982), Table A-4](https://doi.org/10.1063/1.555660),
+the default binary NaCl density RMSE decreases from 69.42 to 20.15 kg/m³.
+All 27 tabulated states improve across 1, 3 and 5 mol/kg, 50, 100 and
+150 °C and 200, 400 and 600 bar. These are reference specific volumes
+converted to density. No gas parameters enter this comparison.
 
 ### Reaction species and mixing-rule initialization order
 
 `chemicalReactionInit()` can add species such as `H3O+`, `OH-`, `HCO3-`, and
 `CO3--`. Select the mixing rule **after** reaction initialization and
-`createDatabase(true)`, as in the example above. The interaction matrices must
+`createDatabase(true)`, for reactive systems. The interaction matrices must
 cover the final component set.
 
 If the rule was selected first and the component count subsequently changes,
@@ -80,7 +241,7 @@ parameters when stale state is rejected.
 
 Enable `setUseCaloricWaterAlpha(true)` on `SystemElectrolyteCPAstatoil` to apply
 the pure-water caloric calibration to the cubic water attraction. At 10 wt%
-NaCl and 25 °C, it reduced the heat-capacity error from 13.3% to 1.8%. For
+NaCl and 25 °C, it reduced the heat-capacity error from 13.4% to 1.4%. For
 aqueous NaCl or KCl density reporting, `getWaterDensity("kg/m3")` gives the
 empirical density benchmarked separately from the EOS density. See
 [CPA water caloric guidance](cpa_water_caloric.md#electrolyte-cpa-and-dissolved-salts)
@@ -97,8 +258,20 @@ Constructing an electrolyte CPA system no longer reassigns those shared ScRK
 defaults. Interleaving systems, adding ions later, cloning and serialization must
 therefore preserve each model's covolume identity.
 
+For a non-associating ion, `setb(value)` changes the active EOS covolume
+on that component only. Reinitialize the phase before reading properties.
+The setter does not change the molecular diameter. To retain the default
+relation $b \propto \sigma^3$ during a fit, scale the diameter by
+$(b_{\mathrm{new}}/b_{\mathrm{old}})^{1/3}$ separately. Calling
+`initFurstParam()` restores both values from the model correlation.
+
+For density regression, `phase.getDensity()` uses the EOS molar volume.
+For physical-property density, call `system.initPhysicalProperties()` after
+the latest state change, then use `phase.getDensity("kg/m3")`. The latter
+can include a volume correction; the two calls need not agree.
+
 With the default tables, Na+ covolume is approximately `2.58461732544` for ScRK
-and `3.87214760778` for CPA in NeqSim internal units. Earlier versions could give
+and `3.87214760778` for unscaled CPA in NeqSim internal units. The NaCl default multiplies the latter by 0.88³. Earlier versions could give
 the CPA value to ScRK solely because a CPA system had been constructed first.
 Removing that construction-order dependence can change affected ScRK results; it
 is not a new parameter fit or an estimate of fluid-property error.
@@ -443,15 +616,16 @@ $$\varepsilon_{mix} = \sum_i \phi_i \varepsilon_i$$
 
 Where $\phi_i$ is the volume fraction.
 
-- **Warning**: Composition derivatives are incomplete
-- May cause thermodynamic inconsistencies
+The Statoil implementation weights neutral components by $n_i V_{c,i}$, not by measured partial molar volumes.
 
 ### 3. LOOYENGA
 
 $$\varepsilon_{mix}^{1/3} = \sum_i \phi_i \varepsilon_i^{1/3}$$
 
-- Good for water-organic mixtures
-- **Warning**: Composition derivatives are incomplete
+Both alternative rules differentiate the same normalized critical-volume weights as the
+permittivity calculation. For Looyenga the first, second and mixed temperature and
+composition derivatives include the outer cube. Ions enter the separate packing correction.
+Reinitialize after changing the rule. Molar averaging remains the default.
 
 ## Thermodynamic Consistency
 
@@ -737,7 +911,7 @@ high-pressure drilling-fluid applicability.
 
 1. **Divalent anions (SO₄²⁻)**: Higher errors for 1:2 electrolytes like Na₂SO₄ (~20%)
 2. **High concentrations**: Accuracy decreases above ~2 mol/kg for some salts
-3. **VOLUME_AVERAGE/LOOYENGA mixing rules**: Incomplete composition derivatives
+3. **VOLUME_AVERAGE/LOOYENGA mixing rules**: Critical volumes approximate solvent volumes; validate against mixture data
 4. **Temperature range**: Parameters fitted at 25°C, extrapolation accuracy may vary
 
 ## Comparison: CPA vs Electrolyte CPA
@@ -788,6 +962,61 @@ ops.TPflash();
 int aq = system.getPhaseNumberOfPhase("aqueous");
 double pH = -Math.log10(system.getPhase(aq).getComponent("H3O+").getx() * 55.5);
 ```
+
+### Closed brine with optional monoethylene glycol (MEG)
+
+Use `ClosedCalciteBrine` for a single liquid at $25\,^\circ\mathrm{C}$ and $1\,\mathrm{bar}$
+with no gas exchange. Specify neutral salt, dissolved carbon dioxide and initial solid
+inventories in $\mathrm{mol/kg}$ of **initial water**. The MEG input is
+$m_{\mathrm{MEG}}/(m_{\mathrm{MEG}}+m_{\mathrm{water}})$ by mass, excluding salts.
+The calculation keeps MEG in the liquid instead of using the legacy scale check's water substitution.
+
+```java
+import java.util.EnumMap;
+import neqsim.thermodynamicoperations.flashops.saturationops.ClosedCalciteBrine;
+import neqsim.thermodynamicoperations.flashops.saturationops.ClosedCalciteBrine.Salt;
+
+EnumMap<Salt, Double> extra = new EnumMap<>(Salt.class);
+extra.put(Salt.POTASSIUM_CHLORIDE, 0.01);
+extra.put(Salt.MAGNESIUM_CHLORIDE, 0.01);
+extra.put(Salt.BARIUM_CHLORIDE, 1e-5);
+extra.put(Salt.STRONTIUM_CHLORIDE, 5e-4);
+extra.put(Salt.SODIUM_SULFATE, 0.01);
+// Sodium chloride, calcium chloride, sodium bicarbonate, dissolved CO2, solid calcite, MEG, extra salts
+ClosedCalciteBrine brine = new ClosedCalciteBrine(0.1, 0.003, 0.002, 0.001, 0, 0.30, extra);
+double initialPH = brine.getInitialPH();
+double precipitated = brine.getNetCalciteMoles(); // negative for dissolution
+double bariteSI = brine.getFinalSaturationIndices().get("BaSO4");
+```
+
+`getInitialSaturationIndices()` and `getFinalSaturationIndices()` report
+$\mathrm{SI}=\log_{10}(\mathrm{IAP}/K_{\mathrm{sp}})$ before and after **calcite only**
+equilibrates. Positive values indicate supersaturation. Absent ion pairs are omitted.
+The keys identify calcite (`CaCO3`), barite (`BaSO4`), celestite (`SrSO4`),
+gypsum (`CaSO4_G`, includes $a_w^2$) and anhydrite (`CaSO4_A`).
+Sulfates do not compete for dissolved ions in this default screen. To enable competition,
+pass `true` as the last argument:
+
+```java
+ClosedCalciteBrine coupled = new ClosedCalciteBrine(0.1, 0.003, 0.002, 0.001, 0, 0.30, extra, true);
+double bariteMoles = coupled.getFinalMineralMoles().get("BaSO4");
+```
+
+The coupled mode starts without sulfate solids. It adjusts each mineral inventory by
+bisection, solving the liquid reactions after every transfer. Gypsum removes two water
+molecules per formula unit. Newly formed solids may redissolve as other minerals remove
+calcium or sulfate. The solver checks all enabled minerals against the same final liquid:
+$|\mathrm{SI}|\le 10^{-7}$ for solids present and $\mathrm{SI}\le 10^{-7}$ otherwise.
+It throws if convergence fails within 60 sweeps. `getFinalSolidMoles()` still reports
+calcite alone; `getFinalMineralMoles()` reports each enabled mineral in moles per initial
+kilogram of water. These are equilibrium inventories, not deposition rates.
+Positive calcium chloride, bicarbonate and dissolved carbon dioxide are required.
+
+Mixed-solvent results are exploratory: native carbonate chemistry and mineral constants
+have not been calibrated here against mixed-solvent measurements. The model's water-based
+$\mathrm{pH}$ is not a calibrated mixed-solvent electrode reading. Relevant experiments:
+[calcite and carbonate chemistry](https://doi.org/10.2118/121562-PA) and
+[calcium sulfate phase stability](https://doi.org/10.2118/130697-MS).
 
 ### Molality carbonate chemistry and calcite screening
 

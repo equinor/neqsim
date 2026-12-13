@@ -34,16 +34,60 @@ public class SystemElectrolyteCPAstatoil extends SystemFurstElectrolyteEos {
    * @param P The pressure in unit bara (absolute pressure)
    */
   public SystemElectrolyteCPAstatoil(double T, double P) {
+    this(T, P, null);
+  }
+
+  /**
+   * Construct a fluid with automatic selection or a specific liquid calibration for comparison.
+   *
+   * @param T temperature in K
+   * @param P pressure in bara
+   * @param profile explicit liquid profile, or null for automatic selection
+   */
+  SystemElectrolyteCPAstatoil(double T, double P, StatoilElectrolyteProfile profile) {
     super(T, P);
     modelName = "Electrolyte-CPA-EOS-statoil";
     attractiveTermNumber = 15;
 
     for (int i = 0; i < numberOfPhases; i++) {
-      phaseArray[i] = new PhaseElectrolyteCPAstatoil();
+      phaseArray[i] = new PhaseElectrolyteCPAstatoil(profile);
       phaseArray[i].setTemperature(T);
       phaseArray[i].setPressure(P);
     }
     this.useVolumeCorrection(true);
+  }
+
+  /**
+   * Select the experimental nonreactive CO2 solubility fit for NaCl, KCl, CaCl2 and MgCl2 in water. See
+   * docs/thermo/ElectrolyteCPAModel.md for the transfer tests and limits.
+   *
+   * @param temperature temperature in K
+   * @param pressure total pressure in bara
+   * @return empty fluid with automatic CPA mixing rule selection
+   */
+  public static SystemElectrolyteCPAstatoil forCO2ChlorideBrine(double temperature, double pressure) {
+    return new SystemElectrolyteCPAstatoil(temperature, pressure, StatoilElectrolyteProfile.CO2_CHLORIDE);
+  }
+
+  /** Select CPA interactions after the feed has been built, unless the caller selected a rule. */
+  private void ensureCpaMixingRule() {
+    if (getMixingRule() == null && getNumberOfComponents() > 0) {
+      autoSelectMixingRule();
+    }
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void init(int initType) {
+    ensureCpaMixingRule();
+    super.init(initType);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void init(int initType, int phaseNumber) {
+    ensureCpaMixingRule();
+    super.init(initType, phaseNumber);
   }
 
   /**
