@@ -15,6 +15,13 @@ import neqsim.mcp.catalog.SchemaCatalog;
  * @version 1.0
  */
 class NetworkRouteTest {
+  /** Reject an incomplete topology before starting the hydraulic solve. */
+  @Test
+  void validateEmptyNetwork() {
+    String result = Validator.validate("{'fluid':{},'nodes':[],'elements':[]}");
+    assertTrue(result.contains("INVALID_WELL_NETWORK"), result);
+  }
+
   /** Run every network example through the server's public runner. */
   @Test
   void networkExamples() {
@@ -24,6 +31,8 @@ class NetworkRouteTest {
     }
     for (String name : new String[] {"two-wells", "tieback", "loop"}) {
       String json = ExampleCatalog.getExample("well-network", name);
+      JsonObject validation = JsonParser.parseString(Validator.validate(json)).getAsJsonObject();
+      assertTrue(validation.get("valid").getAsBoolean(), validation.toString());
       JsonObject result = JsonParser.parseString(ProcessRunner.validateAndRun(json)).getAsJsonObject();
       assertEquals("success", result.get("status").getAsString(), result.toString());
       assertTrue(result.get("totalWellRate_kg_s").getAsDouble() > 0);

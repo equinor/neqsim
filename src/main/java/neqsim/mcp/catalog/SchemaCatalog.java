@@ -348,6 +348,9 @@ public final class SchemaCatalog {
     Map<String, Object> processModelRequired = new LinkedHashMap<String, Object>();
     processModelRequired.put("required", Collections.singletonList("areas"));
     alternatives.add(processModelRequired);
+    Map<String, Object> networkRequired = new LinkedHashMap<>();
+    networkRequired.put("required", Arrays.asList("fluid", "nodes", "elements"));
+    alternatives.add(networkRequired);
     schema.put("anyOf", alternatives);
 
     return GSON.toJson(schema);

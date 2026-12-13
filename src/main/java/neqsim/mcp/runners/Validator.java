@@ -127,6 +127,13 @@ public class Validator {
       validateProcessModelDefinition(root, issues);
     } else if (isProcess) {
       validateProcessDefinition(root, issues);
+    } else if (root.has("nodes") || root.has("elements") && root.has("fluid")) {
+      try {
+        neqsim.process.equipment.network.WellNetworkJsonSolver.validateDefinition(root);
+      } catch (RuntimeException ex) {
+        issues.add(Issue.error("INVALID_WELL_NETWORK", String.valueOf(ex.getMessage()),
+            "Use getSchema(well_network,input) and getExample(well-network,two-wells)"));
+      }
     } else if (!root.has("components") && looksLikeProcessAttempt(root)) {
       issues.add(Issue.error("UNRECOGNIZED_INPUT_SHAPE",
           "Input has " + describeKeys(root) + " but neither a 'process' array (ProcessSystem), an 'areas' object "

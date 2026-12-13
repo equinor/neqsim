@@ -116,6 +116,16 @@ public final class WellNetworkJsonSolver {
   }
 
   /**
+   * Check the same network definition used by solve without starting an iterative hydraulic calculation.
+   *
+   * @param definition network object
+   * @throws IllegalArgumentException for unsupported or incomplete definitions
+   */
+  public static void validateDefinition(JsonObject definition) {
+    build(definition);
+  }
+
+  /**
    * Build the network from a parsed definition.
    *
    * @param definition parsed JSON definition
@@ -126,6 +136,10 @@ public final class WellNetworkJsonSolver {
     require(definition, "fluid", "definition");
     require(definition, "nodes", "definition");
     require(definition, "elements", "definition");
+    if (!definition.get("nodes").isJsonArray() || definition.getAsJsonArray("nodes").size() == 0
+        || !definition.get("elements").isJsonArray() || definition.getAsJsonArray("elements").size() == 0) {
+      throw new IllegalArgumentException("Expected nonempty nodes and elements arrays");
+    }
     String name = definition.has("name") ? definition.get("name").getAsString() : "well network";
     LoopedPipeNetwork network = new LoopedPipeNetwork(name);
     network.setFluidTemplate(createFluid(definition.getAsJsonObject("fluid")));
