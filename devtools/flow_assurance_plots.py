@@ -9,6 +9,32 @@ def plot(data, envelope=None):
     """Return a Matplotlib figure without interpolating across absent values."""
     from matplotlib import pyplot as plt
 
+    if "history" in data and "hydrateBasis" in data:
+        history = data["history"]
+        fig, axes = plt.subplots(4, 1, sharex=True, figsize=(10, 9), layout="constrained")
+        times = [row["time_s"] for row in history]
+        for ax, field, label in zip(
+            axes,
+            ("temperature_C", "pressure_bara", "hydrateMargin_C", "waxMargin_C"),
+            ("Temperature (°C)", "Pressure (bara)", "Hydrate margin (°C)", "Wax margin (°C)"),
+            strict=True,
+        ):
+            for index in range(len(history[0]["sections"])):
+                values = [row["sections"][index][field] for row in history]
+                ax.plot(times, values, label=f"Section {index}")
+            ax.axvline(data["inputs"]["shutIn_s"], color="grey", linestyle="--")
+            if "Margin" in field:
+                ax.axhline(0, color="firebrick", linestyle=":")
+                crossing = data.get(field.split("Margin")[0] + "Crossing")
+                if crossing:
+                    ax.axvline(crossing["time_s"], color="firebrick", linestyle=":")
+            ax.set_ylabel(label)
+            ax.grid(alpha=0.2)
+        axes[-1].set_xlabel("Elapsed time (s) · dashed line marks restart")
+        if len(history[0]["sections"]) <= 8:
+            axes[0].legend(loc="upper left", bbox_to_anchor=(1, 1))
+        return fig
+
     fig, ax = plt.subplots(figsize=(9, 5), layout="constrained")
     if "profile" in data:
         points = data["profile"]

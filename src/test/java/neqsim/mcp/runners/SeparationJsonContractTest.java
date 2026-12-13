@@ -269,4 +269,31 @@ class SeparationJsonContractTest {
     }
   }
 
+  /** Match solved phase quality, compressor and pump diagnostics across both report tables. */
+  @Test
+  void producedWaterOperatingLimits() {
+    String request = "{'includeOperatingReport':true,'maxDischargeTemperature_C':40,"
+        + "'fluid':{'model':'SRK','pressure':30,'temperature':300,'multiPhaseCheck':true,"
+        + "'components':{'methane':0.6,'water':0.2,'nC10':0.2}},'process':["
+        + "{'type':'Stream','name':'feed','properties':{'flowRate':[3000,'kg/hr']}},"
+        + "{'type':'ThreePhaseSeparator','name':'Sep','inlet':'feed','properties':{'internalDiameter':2,'separatorLength':4}},"
+        + "{'type':'Compressor','name':'K','inlet':'Sep.gasOut','properties':{'outletPressure':100}},"
+        + "{'type':'Pump','name':'P','inlet':'Sep.waterOut','properties':{'outletPressure':60}}]}";
+    request = JsonParser.parseString(request).toString();
+    JsonObject response = JsonParser.parseString(ProcessRunner.run(request)).getAsJsonObject();
+    assertEquals("success", response.get("status").getAsString(), response::toString);
+    JsonObject operating = response.getAsJsonObject("operatingReport");
+    JsonObject equipment = operating.getAsJsonObject("equipment");
+    JsonObject streams = operating.getAsJsonObject("streams");
+    JsonObject quality = equipment.getAsJsonObject("Sep").getAsJsonObject("liquidQuality");
+    assertEquals(quality, streams.getAsJsonObject("Sep.waterOut").get("separatorQuality"));
+    assertTrue(quality.has("oilInWaterPpmMass"));
+    assertTrue(quality.has("waterInOilPpmMass"));
+    assertTrue(quality.get("waterRetention_min").getAsDouble() > quality.get("waterMinimum_min").getAsDouble());
+    assertTrue(equipment.getAsJsonObject("K").getAsJsonObject("dischargeCheck").has("warning"));
+    assertTrue(streams.getAsJsonObject("P.outlet").has("pressure_bara"));
+    JsonObject suction = equipment.getAsJsonObject("P").getAsJsonObject("suctionCheck");
+    assertEquals(suction, streams.getAsJsonObject("Sep.waterOut").get("suctionCheck_P"));
+    assertTrue(suction.has("warning"));
+  }
 }

@@ -1,0 +1,17 @@
+{
+  "action": "subsea",
+  "components": {
+    "methane": 0.9,
+    "ethane": 0.1
+  },
+  "architecture": "DIRECT_TIEBACK",
+  "wellCount": 1,
+  "waterDepth_m": 300,
+  "gasEquivalentSm3dPerWell": 500000,
+  "wellhead_bara": 150,
+  "wellhead_C": 70,
+  "tieback_km": 8,
+  "seabed_C": 4,
+  "u_W_m2K": 5,
+  "diameter_in": 12
+}

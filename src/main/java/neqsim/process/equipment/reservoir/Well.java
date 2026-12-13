@@ -142,7 +142,8 @@ public class Well extends NamedBaseClass {
     ops.TPflash();
     double volume = 0;
     if (locStream.hasPhaseType("aqueous")) {
-      volume = locStream.getPhase("aqueous").getVolume("m3");
+      locStream.initProperties();
+      volume = locStream.getPhase("aqueous").getCorrectedVolume();
     }
     return volume;
   }

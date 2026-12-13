@@ -14,6 +14,7 @@ import neqsim.mcp.model.ResultProvenance;
 import neqsim.process.equipment.reservoir.SimpleReservoir;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.processmodel.ProcessSystem;
+import neqsim.process.fielddevelopment.subsea.SubseaProductionSystem;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemSrkEos;
@@ -60,12 +61,21 @@ public class ReservoirRunner {
     long startTime = System.currentTimeMillis();
 
     try {
+      if (input.has("action") && "productionForecast".equals(input.get("action").getAsString())) {
+        return GSON.toJson(VfpTableRunner.forecast(input));
+      }
+      if (input.has("action") && "subsea".equals(input.get("action").getAsString())) {
+        return subsea(input);
+      }
       if (input.has("action") && "vfp".equals(input.get("action").getAsString())) {
         return VfpTableRunner.run(json);
       }
+      if (input.has("action") && "exportReservoirCoupling".equals(input.get("action").getAsString())) {
+        return exportCoupling(input);
+      }
       if (input.has("action")) {
         return errorJson("UNKNOWN_ACTION", "Unsupported reservoir action",
-            "Use vfp or omit action for material balance");
+            "Use subsea, productionForecast, exportReservoirCoupling, vfp or omit action for material balance");
       }
       // --- Create reservoir fluid ---
       if (!input.has("components")) {
@@ -300,5 +310,159 @@ public class ReservoirRunner {
     errors.add(err);
     error.add("errors", errors);
     return GSON.toJson(error);
+  }
+
+  /**
+   * Export one live-oil PVT region and optional independent tubing and water injection definitions.
+   *
+   * @param input METRIC coupling request
+   * @return validated regional include files and basis
+   * @throws java.io.IOException if the generated include cannot be read
+   */
+  private static String exportCoupling(JsonObject input) throws java.io.IOException {
+    String model = input.has("model") ? input.get("model").getAsString() : "SRK";
+    if (!("SRK".equalsIgnoreCase(model) || "PR".equalsIgnoreCase(model))
+        || input.has("unitSystem") && !"METRIC".equals(input.get("unitSystem").getAsString())) {
+      throw new IllegalArgumentException("Use a METRIC SRK or PR oil");
+    }
+    JsonArray grid = input.getAsJsonArray("pressures_bara");
+    if (grid == null || grid.size() < 3 || grid.size() > 128 || !input.has("waterPvt")
+        || !input.has("reservoirTemperature_C") || !input.has("components")) {
+      throw new IllegalArgumentException(
+          "Supply components, reservoirTemperature_C, 3-128 pressures_bara and waterPvt");
+    }
+    double[] pressures = new double[grid.size()];
+    for (int i = 0; i < grid.size(); i++) {
+      pressures[i] = grid.get(i).getAsDouble();
+    }
+    SystemInterface fluid = createFluidFromInput(input);
+    neqsim.blackoil.BlackOilConverter.Result oil = neqsim.blackoil.BlackOilConverter.convert(fluid,
+        fluid.getTemperature(), pressures, 1.01325, 288.15);
+    if (!oil.liveOilValidation.isValid()) {
+      throw new IllegalArgumentException(oil.liveOilValidation.getReport());
+    }
+    JsonObject water = input.getAsJsonObject("waterPvt");
+    for (String key : new String[] {"density_kg_m3", "reference_bara", "Bw", "cw_per_bar", "viscosity_cP",
+        "cv_per_bar"}) {
+      if (!water.has(key)) {
+        throw new IllegalArgumentException("Missing waterPvt." + key);
+      }
+    }
+    String deck = oil.pvt.toEclipseDeck(oil.rho_o_sc, oil.rho_g_sc, water.get("density_kg_m3").getAsDouble(),
+        water.get("reference_bara").getAsDouble(), water.get("Bw").getAsDouble(), water.get("cw_per_bar").getAsDouble(),
+        water.get("viscosity_cP").getAsDouble() / 1000.0, water.get("cv_per_bar").getAsDouble());
+    neqsim.blackoil.io.EclipseBlackOilImporter.Result parsed = neqsim.blackoil.io.EclipseBlackOilImporter
+        .fromReader(new java.io.StringReader(deck));
+    if (Math.abs(parsed.bubblePoint - oil.bubblePoint) > 1e-7) {
+      throw new IllegalArgumentException("PVTO saturation pressure changed on readback");
+    }
+    for (double p : pressures) {
+      if (!(Math.abs(parsed.pvt.Rs(p) - oil.pvt.Rs(p)) < 1e-7 && Math.abs(parsed.pvt.Bo(p) - oil.pvt.Bo(p)) < 1e-7
+          && Math.abs(parsed.pvt.Bg(p) - oil.pvt.Bg(p)) < 1e-7 && Math.abs(parsed.pvt.mu_o(p) - oil.pvt.mu_o(p)) < 1e-10
+          && Math.abs(parsed.pvt.mu_g(p) - oil.pvt.mu_g(p)) < 1e-10)) {
+        throw new IllegalArgumentException("PVT mismatch on readback at " + p + " bara");
+      }
+    }
+    JsonObject data = new JsonObject();
+    data.addProperty("pvtInclude", deck);
+    data.addProperty("bubblePoint_bara", oil.bubblePoint);
+    data.addProperty("validation", oil.liveOilValidation.getReport());
+    data.addProperty("units", "METRIC, 1.01325 bara and 15 C standard conditions");
+    data.addProperty("warning",
+        "Dry gas approximation omits Rv. PVDG ends at bubble point. Check in the target simulator.");
+    data.add("basis", input.deepCopy());
+    for (String key : new String[] {"producer", "injector"}) {
+      if (input.has(key)) {
+        data.add(key, exportWell(input.getAsJsonObject(key), "injector".equals(key)));
+      }
+    }
+    JsonObject response = new JsonObject();
+    response.addProperty("status", "success");
+    response.add("data", data);
+    return GSON.toJson(response);
+  }
+
+  /**
+   * Combine a lift table with a named rate control and an explicit tubing or host pressure limit.
+   *
+   * @param spec well name, target, pressure limits and VFP definition
+   * @param injection true for a water injector
+   * @return schedule and VFP keyword text for one well
+   */
+  private static JsonObject exportWell(JsonObject spec, boolean injection) {
+    String name = spec.get("name").getAsString();
+    double rate = spec.get("rate_Sm3d").getAsDouble();
+    double bhp = spec.get("bhpLimit_bara").getAsDouble();
+    double thp = spec.get("outletLimit_bara").getAsDouble();
+    JsonObject vfp = spec.getAsJsonObject("vfp").deepCopy();
+    if (!name.matches("[a-zA-Z0-9_-]{1,8}") || !(rate > 0 && bhp > 0 && thp > 0) || !Double.isFinite(rate + bhp + thp)
+        || vfp.has("unitSystem") && !"METRIC".equals(vfp.get("unitSystem").getAsString())) {
+      throw new IllegalArgumentException("Use a short Eclipse well name, positive METRIC rate and pressure limits");
+    }
+    vfp.addProperty("wellType", injection ? "waterInjector" : "oil");
+    JsonObject result = JsonParser.parseString(VfpTableRunner.run(vfp.toString())).getAsJsonObject();
+    if (!"success".equals(result.get("status").getAsString())) {
+      throw new IllegalArgumentException("Failed lift table for " + name + ": " + result.get("errors"));
+    }
+    JsonObject data = result.getAsJsonObject("data");
+    JsonObject checks = injection ? data : data.getAsJsonObject("validation");
+    if (!(checks.get("deckRoundTripMaxAbsError_bara").getAsDouble() < 1e-6)
+        || !injection && checks.get("providerFailures").getAsInt() > 0) {
+      throw new IllegalArgumentException("Invalid lift table for " + name);
+    }
+    String keyword = injection ? "WCONINJE" : "WCONPROD";
+    String fields = injection ? " WATER OPEN RATE " + rate + " 1* " : " OPEN ORAT " + rate + " 4* ";
+    data.addProperty("control", keyword + "\n '" + name + "'" + fields + bhp + " " + thp + " "
+        + data.get("tableNumber").getAsInt() + " /\n/\n");
+    return data;
+  }
+
+  /**
+   * Run the generated SURF object model with named flowlines and screening cost.
+   *
+   * @param input layout and flow specification
+   * @return line conditions and model-level estimates
+   */
+  private static String subsea(JsonObject input) {
+    int count = input.get("wellCount").getAsInt();
+    double rate = input.get("gasEquivalentSm3dPerWell").getAsDouble();
+    double pressure = input.get("wellhead_bara").getAsDouble();
+    double length = input.get("tieback_km").getAsDouble();
+    if (count < 1 || count > 32 || !(rate > 0 && pressure > 5 && length > 0)
+        || !Double.isFinite(rate + pressure + length)) {
+      throw new IllegalArgumentException(
+          "Use 1-32 wells and positive rates, length and wellhead pressure above 5 bara");
+    }
+    SubseaProductionSystem surf = new SubseaProductionSystem("SURF")
+        .setArchitecture(SubseaProductionSystem.SubseaArchitecture.valueOf(input.get("architecture").getAsString()))
+        .setWellCount(count).setRatePerWell(rate).setWaterDepthM(input.get("waterDepth_m").getAsDouble())
+        .setWellheadConditions(pressure, input.get("wellhead_C").getAsDouble()).setTiebackDistanceKm(length)
+        .setSeabedTemperatureC(input.get("seabed_C").getAsDouble())
+        .setFlowlineHeatTransferCoefficient(input.get("u_W_m2K").getAsDouble())
+        .setFlowlineDiameterInches(input.get("diameter_in").getAsDouble())
+        .setReservoirFluid(createFluidFromInput(input));
+    surf.build();
+    surf.run();
+    JsonObject data = new JsonObject();
+    JsonArray lines = new JsonArray();
+    for (neqsim.process.equipment.subsea.SimpleFlowLine line : surf.getFlowlines()) {
+      JsonObject row = new JsonObject();
+      StreamInterface out = line.getOutletStream();
+      row.addProperty("name", line.getName());
+      row.addProperty("inlet_C", line.getInletStream().getTemperature("C"));
+      row.addProperty("outlet_C", out.getTemperature("C"));
+      row.addProperty("flow_kg_hr", out.getFlowRate("kg/hr"));
+      row.addProperty("pressure_bara", out.getPressure("bara"));
+      lines.add(row);
+    }
+    data.add("lines", lines);
+    boolean converged = surf.getProcessSystem().solved() && lines.size() > 0;
+    data.addProperty("converged", converged);
+    data.addProperty("subseaCapex_MUSD", surf.getResult().getTotalSubseaCapexMusd());
+    data.addProperty("basis", "Screening, gas-equivalent rates, constant inlet Cp. No DNV load cases evaluated.");
+    JsonObject response = new JsonObject();
+    response.addProperty("status", converged ? "success" : "not_converged");
+    response.add("data", data);
+    return GSON.toJson(response);
   }
 }
