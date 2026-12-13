@@ -227,6 +227,10 @@ class WellNetworkJsonSolverTest {
         .getAsJsonObject();
     JsonObject result = JsonParser.parseString(WellNetworkJsonSolver.solve(input.toString())).getAsJsonObject();
     assertEquals("success", result.get("status").getAsString(), result::toString);
+    long total = result.get("totalHydraulicIterations").getAsLong();
+    assertTrue(total >= result.get("iterations").getAsLong() && total > 0);
+    assertEquals(result.get("computationTime_ms").getAsDouble(), total * result.get("msPerIteration").getAsDouble(),
+        1e-6);
     JsonObject line = named(result.getAsJsonArray("elements"), "b");
     assertTrue(line.has("hydrateEndpointMargin_C"));
     JsonObject host = named(result.getAsJsonArray("nodes"), "host");

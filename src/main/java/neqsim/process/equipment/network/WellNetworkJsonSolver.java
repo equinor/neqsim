@@ -404,8 +404,10 @@ public final class WellNetworkJsonSolver {
     result.addProperty("massBalanceError", network.getMassBalanceError());
     result.addProperty("computationTime_ms", elapsedMs);
     result.addProperty("thermal", network.isThermalHydraulicsEnabled());
-    if (network.getIterationCount() > 0) {
-      result.addProperty("msPerIteration", (double) elapsedMs / network.getIterationCount());
+    long iterations = network.hydraulicIterationsInRun();
+    result.addProperty("totalHydraulicIterations", iterations);
+    if (iterations > 0) {
+      result.addProperty("msPerIteration", (double) elapsedMs / iterations);
     }
     Map<String, Double> densityByNode = new LinkedHashMap<>();
     if (!converged) {

@@ -2734,6 +2734,18 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
   private List<NetworkLoop> loops;
   private int iterationCount = 0;
 
+  /** Sum over all hydraulic solves inside the current thermal or composition run. */
+  private transient long hydraulicIterations;
+
+  /**
+   * Count all hydraulic iterations including intermediate composition passes.
+   *
+   * @return number of iterations in the latest run
+   */
+  long hydraulicIterationsInRun() {
+    return hydraulicIterations;
+  }
+
   /** Optional per-solve callback, excluded from persisted networks. */
   private transient java.util.function.BooleanSupplier cancelled;
 
@@ -7382,6 +7394,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     while (iterationCount < maxIterations && !converged) {
       checkCancellation();
       iterationCount++;
+      hydraulicIterations++;
       maxResidual = 0.0;
 
       // Update head losses for all pipes
@@ -7567,6 +7580,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
 
   @Override
   public void run(UUID id) {
+    hydraulicIterations = 0;
     converged = false;
     viscosityTemplate = null;
     for (NetworkPipe pipe : pipes.values()) {
@@ -10830,6 +10844,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     while (iterationCount < maxIterations && !converged) {
       checkCancellation();
       iterationCount++;
+      hydraulicIterations++;
 
       // --- Step 1: Calculate h(Q) and dh/dQ for each element ---
       // For standard pipes: h = r*Q*|Q| and dh/dQ = 2*r*|Q|
