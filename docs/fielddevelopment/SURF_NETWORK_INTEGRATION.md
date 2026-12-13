@@ -314,6 +314,25 @@ two-fluid holdup discrepancies, and the CO2-rich case does not exercise liquid a
 Independent field or commercial-simulator comparisons and additional phase-boundary operating
 conditions remain required.
 
+`HydraulicMeshToleranceBasis` now binds each complete five-quantity tolerance map to a stable
+case ID and a non-empty rationale. `HydraulicMeshEnvelopeAssessment` accepts exactly one
+Beggs-Brill and one two-fluid receipt for every named case, rejects duplicates or incomplete
+model pairs, and reports cases outside bounds separately from cases retaining non-monotonic
+quantities. Its conservative `isReadyForQualificationReview()` disposition requires every
+quantity to be inside its declared screen and no retained non-monotonic sequence. A named basis
+is provenance only; it does not represent approval or physical qualification.
+
+The maintained lean-production, liquid-rich-production and single-gas-phase CO2-injection
+fixtures now exercise that aggregate contract on the 8/12/18 meshes. Their fixed synthetic
+relative screens are 10% for pressure, temperature and phase velocities. Case/model-specific
+holdup screens are 5% / 80% for lean Beggs-Brill / two-fluid, 0.5% / 73% for liquid-rich
+Beggs-Brill / two-fluid, and an absolute 1e-12 bound for the zero-liquid CO2 case. All observed
+quantities lie inside those deliberately broad software screens, but the envelope remains
+blocked: lean Beggs-Brill retains non-monotonic holdup and liquid velocity, and liquid-rich
+Beggs-Brill retains non-monotonic temperature and holdup. The lean two-fluid 79.44% normalized
+holdup discrepancy is therefore bounded but not disguised. These values describe retained
+synthetic regression cases; they are not allowable project error bands.
+
 ### CO2-rich injection phase-boundary acceptance
 
 Phase transfer is a separate physical choice from hydraulic-model selection. A canonical
@@ -1688,8 +1707,10 @@ second transition detector or interpret a heuristic `OPTIMAL` status as operatin
    quantity-specific three-grid statuses without claiming unresolved sequences converged. The same-topology
    steady B&B/two-fluid comparison now also emits fail-closed three-grid statuses for production and injection
    routes. Its quantity-complete observed-bound receipt can screen declared relative/native-unit tolerances while
-   retaining unresolved B&B profiles and two-fluid pressure as non-monotonic blockers. Next use reviewed,
-   case-specific tolerance bases to broaden closure, fluid and operating-envelope coverage, refine or physically
+   retaining unresolved B&B profiles and two-fluid pressure as non-monotonic blockers. Named tolerance bases now
+   aggregate both models over the maintained lean, liquid-rich and CO2-rich composition cases and fail the envelope
+   disposition on retained non-monotonic sequences. Next replace the deliberately broad synthetic screens with
+   reviewed project/commercial case bases, broaden closure and phase-boundary operating coverage, refine or physically
    explain the retained non-monotonic sequences, and add independent field/commercial comparisons; only then
    consider asynchronous multirate boundary coupling. Enable dynamics only within the quantitatively
    tested scope.
