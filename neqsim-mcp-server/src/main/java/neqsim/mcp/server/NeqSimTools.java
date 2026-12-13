@@ -1403,7 +1403,9 @@ public class NeqSimTools {
       annotations = @Tool.Annotations(title = "Run reservoir", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runReservoir(
-      @ToolArg(description = "For VFPPROD use action=vfp with gasComposition, optional liquidComposition, "
+      @ToolArg(description = "Use action=subsea for SURF screening, productionForecast for annual targets. For METRIC live oil use action=exportReservoirCoupling with components, "
+          + "reservoirTemperature_C, pressures_bara, waterPvt and optional producer and injector controls. "
+          + "For VFPINJ use action=vfp and wellType=waterInjector. For VFPPROD use action=vfp with gasComposition, optional liquidComposition, "
           + "wellType, survey and axes. For material balance use JSON with: 'components' (composition map), "
           + "'model' (SRK/PR), 'reservoirTemperature_C', 'reservoirPressure_bara', "
           + "'gasVolume_Sm3', 'oilVolume_Sm3', 'waterVolume_Sm3', "

@@ -171,6 +171,10 @@ public final class WellNetworkJsonSolver {
       if (!nodeNames.add(nodeName)) {
         throw new IllegalArgumentException("Duplicate node name '" + nodeName + "'");
       }
+      if (!settings.has("thermal") && node.has("temperature_C")
+          && "source".equalsIgnoreCase(node.get("type").getAsString())) {
+        thermal = true;
+      }
       anyNodeFluid |= addNode(network, node, namedFluids);
     }
     for (JsonElement element : definition.getAsJsonArray("elements")) {
@@ -386,6 +390,11 @@ public final class WellNetworkJsonSolver {
     result.addProperty("tolerance_Pa", network.getTolerance());
     result.addProperty("massBalanceError", network.getMassBalanceError());
     result.addProperty("computationTime_ms", elapsedMs);
+    result.addProperty("thermal", network.isThermalHydraulicsEnabled());
+    if (network.getIterationCount() > 0) {
+      result.addProperty("msPerIteration", (double) elapsedMs / network.getIterationCount());
+    }
+    Map<String, Double> densityByNode = new LinkedHashMap<>();
     if (!converged) {
       warnings.add("The solver did not converge. The reported pressures and rates are the last iterate and are not "
           + "an operating point.");
@@ -466,10 +475,17 @@ public final class WellNetworkJsonSolver {
         inflow -= pipe.getFlowRate();
       }
       if (type == NetworkElementType.TUBING || type == NetworkElementType.PIPE) {
-        addVelocity(network, pipe, element, warnings);
+        addVelocity(network, pipe, element, warnings, densityByNode);
+        if (Double.isFinite(pipe.getLiquidHoldup()) && pipe.getLiquidHoldup() > 0.0 && pipe.getLiquidHoldup() <= 1.0) {
+          element.addProperty("liquidHoldup", pipe.getLiquidHoldup());
+        }
+      }
+      if (pipe.getFallbackReason() != null) {
+        element.addProperty("fallbackReason", pipe.getFallbackReason());
       }
       elements.add(element);
     }
+    result.addProperty("velocityDensityStates", densityByNode.size());
     result.add("elements", elements);
     result.addProperty("netSourceRate_kg_s", inflow);
     result.addProperty("totalWellRate_kg_s", hasIpr ? production : inflow);
@@ -485,17 +501,23 @@ public final class WellNetworkJsonSolver {
    * @param pipe pipe or tubing
    * @param element element result
    * @param warnings diagnostics
+   * @param densityByNode local cache for this converged or last-iterate snapshot only
    */
-  private static void addVelocity(LoopedPipeNetwork network, NetworkPipe pipe, JsonObject element, JsonArray warnings) {
+  private static void addVelocity(LoopedPipeNetwork network, NetworkPipe pipe, JsonObject element, JsonArray warnings,
+      Map<String, Double> densityByNode) {
     String upstream = pipe.getFlowRate() < 0 ? pipe.getToNode() : pipe.getFromNode();
     try {
-      SystemInterface fluid = network.getNodeFluid(upstream);
-      fluid = (fluid == null ? network.getFluidTemplate() : fluid).clone();
-      fluid.setPressure(network.getNodePressure(upstream), "bara");
-      fluid.setTemperature(elementTemperature(network, upstream));
-      new neqsim.thermodynamicoperations.ThermodynamicOperations(fluid).TPflash();
-      fluid.initPhysicalProperties();
-      double density = fluid.getDensity("kg/m3");
+      Double density = densityByNode.get(upstream);
+      if (density == null) {
+        SystemInterface fluid = network.getNodeFluid(upstream);
+        fluid = (fluid == null ? network.getFluidTemplate() : fluid).clone();
+        fluid.setPressure(network.getNodePressure(upstream), "bara");
+        fluid.setTemperature(elementTemperature(network, upstream));
+        new neqsim.thermodynamicoperations.ThermodynamicOperations(fluid).TPflash();
+        fluid.initPhysicalProperties();
+        density = fluid.getDensity("kg/m3");
+        densityByNode.put(upstream, density);
+      }
       double speed = Math.abs(pipe.getFlowRate()) * 4.0 / (Math.PI * pipe.getDiameter() * pipe.getDiameter() * density);
       if (Double.isFinite(speed) && density > 0.0) {
         element.addProperty("velocity_m_s", speed);

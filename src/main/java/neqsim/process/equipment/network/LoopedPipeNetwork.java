@@ -655,6 +655,18 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
 
     /** Explicit evidence for the last edge hydraulic evaluation. */
     private String hydraulicModelStatus = "NOT_RUN";
+    private String fallbackReason;
+
+    /**
+     * Give the hydraulic exception associated with the most recent model fallback.
+     *
+     * @return diagnostic for a fallback, otherwise null
+     */
+    public String getFallbackReason() {
+      return hydraulicModelStatus.contains("FALLBACK") || tubingModelStatus.contains("FALLBACK") ? fallbackReason
+          : null;
+    }
+
     private double[] elevationProfileDistanceM;
     private double[] elevationProfileM;
     private double[] ambientTemperatureProfileDistanceM;
@@ -5971,6 +5983,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     } catch (Exception ex) {
       logger.warn("Tubing correlation {} failed for {}, falling back to simplified model: {}", model, pipe.getName(),
           ex.getMessage());
+      pipe.fallbackReason = ex.toString();
       pipe.tubingModelStatus = "TUBING_" + model.name() + "_FALLBACK_SIMPLIFIED";
       return calculateHeadLossTubingSimplified(pipe, fluid);
     }
@@ -6363,6 +6376,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     } catch (Exception ex) {
       logger.warn("Beggs-Brill calculation failed for {}, falling back to Darcy-Weisbach: {}", pipe.getName(),
           ex.getMessage());
+      pipe.fallbackReason = ex.toString();
       pipe.hydraulicModelStatus = "BEGGS_BRILL_FALLBACK_DARCY";
       double fallbackHeadLoss = calculateHeadLossDarcyWeisbach(pipe, fluid);
       updateGenericEdgeThermodynamicState(pipe, fluid);
@@ -6455,6 +6469,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     } catch (Exception ex) {
       logger.warn("Profiled Beggs-Brill calculation failed for {}, falling back to unprofiled Darcy-Weisbach: {}",
           pipe.getName(), ex.getMessage());
+      pipe.fallbackReason = ex.toString();
       pipe.hydraulicModelStatus = "BEGGS_BRILL_FALLBACK_DARCY";
       double fallbackHeadLoss = calculateHeadLossDarcyWeisbach(pipe, fluid);
       updateGenericEdgeThermodynamicState(pipe, fluid);

@@ -1092,10 +1092,19 @@ public final class SchemaCatalog {
     properties.put("analysis",
         enumProp("Analysis type",
             Arrays.asList("hydrateRiskMap", "hydrateDose", "waxAppearance", "asphalteneStability", "CO2Corrosion",
-                "scalePrediction", "erosion", "pipelineCooldown", "emulsionViscosity", "demulsifierDoseOptimization",
-                "waterPhaseBoundaries")));
+                "scalePrediction", "erosion", "shutInRestart", "pipelineCooldown", "emulsionViscosity",
+                "demulsifierDoseOptimization", "waterPhaseBoundaries")));
     properties.put("inhibitor", stringProp("MEG, methanol or ethanol"));
     properties.put("waterBasis", stringProp("hydrateDose requires freeWater"));
+    properties.put("shutIn_s", numberProp("Closed inlet duration in seconds for shutInRestart"));
+    properties.put("restart_s", numberProp("Restart duration in seconds"));
+    properties.put("restart_kg_s", numberProp("Imposed restart mass flow"));
+    properties.put("restartPressure_bara", numberProp("Restart outlet boundary"));
+    properties.put("depressurizeTo_bara", numberProp("Optional lower outlet pressure during shut-in"));
+    properties.put("sample_s", numberProp("Time between section reports"));
+    properties.put("wax_C", numberProp("Specified wax onset for the transient screening case"));
+    properties.put("hydrate_C",
+        numberProp("Optional constant hydrate threshold. Omit to evaluate wet feed at local pressure."));
     properties.put("waterKgPerHour", numberProp("Feed water rate"));
     properties.put("maxKgPerKgWater", numberProp("Upper pure inhibitor limit per kg water"));
     properties.put("requiredMargin_C", numberProp("Operating temperature minus hydrate temperature"));
@@ -1568,20 +1577,41 @@ public final class SchemaCatalog {
     properties.put("producers", producers);
 
     schema.put("properties", properties);
-    properties.put("action", stringProp("Use vfp to generate VFPPROD instead of a material balance"));
+    properties.put("action", stringProp("vfp for lift tables or exportReservoirCoupling for METRIC PVT and controls"));
     properties.put("wellType", stringProp("gas (GAS/WGR/OGR) or oil (OIL/WCT/GOR)"));
     properties.put("gasComposition", objectProp("Surface gas component mole amounts"));
     properties.put("liquidComposition", objectProp("Stock-tank liquid component mole amounts"));
     properties.put("survey", objectProp("md_m, tvd_m and innerDiameter_m arrays"));
     properties.put("axes", objectProp("rates_Sm3d, outletPressures_bara, optional waterRatios and gasRatios"));
     Map<String, Object> vfp = new LinkedHashMap<>();
-    vfp.put("required", Arrays.asList("action", "gasComposition", "axes"));
+    properties.put("pressures_bara", Collections.singletonMap("type", "array"));
+    properties.put("waterPvt", objectProp("density_kg_m3, reference_bara, Bw, cw_per_bar, viscosity_cP, cv_per_bar"));
+    properties.put("producer", objectProp("Oil producer: name, rate_Sm3d, bhpLimit_bara, outletLimit_bara, vfp"));
+    properties.put("injector", objectProp("Water injector: name, rate_Sm3d, bhpLimit_bara, outletLimit_bara, vfp"));
+    properties.put("flowline", objectProp("segments with length_m, elevationChange_m and innerDiameter_m"));
+    Map<String, Object> coupling = new LinkedHashMap<>();
+    coupling.put("required",
+        Arrays.asList("action", "components", "reservoirTemperature_C", "pressures_bara", "waterPvt"));
+    coupling.put("properties",
+        Collections.singletonMap("action", Collections.singletonMap("const", "exportReservoirCoupling")));
+    vfp.put("required", Arrays.asList("action", "axes"));
     vfp.put("properties",
         java.util.Collections.singletonMap("action", java.util.Collections.singletonMap("const", "vfp")));
     Map<String, Object> tank = new LinkedHashMap<>();
     tank.put("required", Arrays.asList("components"));
     tank.put("not", java.util.Collections.singletonMap("required", Arrays.asList("action")));
-    schema.put("oneOf", Arrays.asList(tank, vfp));
+    Map<String, Object> forecast = new LinkedHashMap<>();
+    forecast.put("properties",
+        Collections.singletonMap("action", Collections.singletonMap("const", "productionForecast")));
+    forecast.put("required", Arrays.asList("action", "gasComposition", "liquidComposition", "flowline", "wellCount",
+        "oilPI_Sm3d_bar", "host_bara", "years"));
+    properties.put("years", typedArraySchema(
+        "Annual year, reservoir_bara, oil_Sm3d, waterCut, GOR, optional liftHead_bar, hydrate_C and wax_C"));
+    Map<String, Object> subsea = new LinkedHashMap<>();
+    subsea.put("properties", Collections.singletonMap("action", Collections.singletonMap("const", "subsea")));
+    subsea.put("required", Arrays.asList("action", "components", "architecture", "wellCount", "waterDepth_m",
+        "gasEquivalentSm3dPerWell", "wellhead_bara", "wellhead_C", "tieback_km", "seabed_C", "u_W_m2K", "diameter_in"));
+    schema.put("oneOf", Arrays.asList(tank, vfp, coupling, forecast, subsea));
 
     return GSON.toJson(schema);
   }

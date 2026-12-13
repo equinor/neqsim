@@ -119,7 +119,7 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * addOilProducer.
+   * Add an oil producer. Sm3/day uses flashed stock-tank oil. MSm3/day remains gas-equivalent.
    *
    * @param name a {@link java.lang.String} object
    * @return a {@link neqsim.process.equipment.stream.StreamInterface} object
@@ -127,7 +127,7 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
   public StreamInterface addOilProducer(String name) {
     Well newWell = new Well(name);
     oilProducer.add(newWell);
-    StreamInterface oilOutStream = new Stream("oilOutStream");
+    StreamInterface oilOutStream = Stream.liquidWellBoundary("oilOutStream", "oil");
     oilOutStream.setFluid(thermoSystem.phaseToSystem("oil"));
     oilOutStream.getFluid().setTotalFlowRate(1.0e-1, "kg/sec");
     newWell.setStream(oilOutStream);
@@ -135,7 +135,7 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * addWaterInjector.
+   * Add a water injector. Sm3/day uses the flashed aqueous volume at 15 C and 1.01325 bara.
    *
    * @param name a {@link java.lang.String} object
    * @return a {@link neqsim.process.equipment.stream.StreamInterface} object
@@ -143,7 +143,7 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
   public StreamInterface addWaterInjector(String name) {
     Well newWell = new Well(name);
     waterInjector.add(newWell);
-    StreamInterface waterInStream = new Stream("waterInStream");
+    StreamInterface waterInStream = Stream.liquidWellBoundary("waterInStream", "aqueous");
     waterInStream.setFluid(thermoSystem.phaseToSystem("aqueous"));
     // waterInStream.init(0);
     waterInStream.getFluid().setTotalFlowRate(1.0e-1, "kg/sec");
@@ -152,7 +152,7 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * addWaterProducer.
+   * Add a water producer. Sm3/day uses the flashed aqueous volume at 15 C and 1.01325 bara.
    *
    * @param name a {@link java.lang.String} object
    * @return a {@link neqsim.process.equipment.stream.StreamInterface} object
@@ -160,7 +160,7 @@ public class SimpleReservoir extends ProcessEquipmentBaseClass {
   public StreamInterface addWaterProducer(String name) {
     Well newWell = new Well(name);
     waterProducer.add(newWell);
-    StreamInterface waterOutStream = new Stream("waterOutStream");
+    StreamInterface waterOutStream = Stream.liquidWellBoundary("waterOutStream", "aqueous");
     waterOutStream.setFluid(thermoSystem.phaseToSystem("aqueous"));
     waterOutStream.getFluid().setTotalFlowRate(1.0e-1, "kg/sec");
     newWell.setStream(waterOutStream);

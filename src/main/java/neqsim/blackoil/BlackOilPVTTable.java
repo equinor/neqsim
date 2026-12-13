@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.ToDoubleFunction;
+import neqsim.pvtsimulation.util.BlackOilTableValidator;
 
 /**
  * Black-Oil PVT table with linear interpolation in pressure. Units (recommended): P: bar (or Pa, but be consistent
@@ -78,6 +79,91 @@ public class BlackOilPVTTable implements Serializable {
       throw new IllegalArgumentException("Empty PVT table");
     }
     this.bubblePointP = bubblePointP;
+  }
+
+  /**
+   * Check a live-oil table on the pressure grid actually stored, including a refined bubble point. The saturated and
+   * undersaturated branches have different Bo trends.
+   *
+   * @return validation report for dry-gas export
+   */
+  public BlackOilTableValidator.ValidationResult validateLiveOil() {
+    double[] p = recs.stream().mapToDouble(r -> r.p).toArray();
+    BlackOilTableValidator.ValidationResult result = BlackOilTableValidator.validate(p,
+        recs.stream().mapToDouble(r -> r.Bo).toArray(), recs.stream().mapToDouble(r -> r.Rs).toArray(),
+        recs.stream().mapToDouble(r -> r.Bg).toArray(), recs.stream().mapToDouble(r -> r.mu_o).toArray(),
+        recs.stream().mapToDouble(r -> r.mu_g).toArray());
+    if (!(p[0] < bubblePointP && bubblePointP < p[p.length - 1])
+        || java.util.Arrays.binarySearch(p, bubblePointP) < 0) {
+      result.addError("Include the bubble point and at least one pressure on each side in bara");
+    }
+    Record previous = null;
+    for (Record row : recs) {
+      if (!(row.p > 0 && row.Bo > 0 && row.Bg > 0 && row.Rs >= 0 && row.mu_o > 0 && row.mu_g > 0)
+          || !Double.isFinite(row.p + row.Bo + row.Bg + row.Rs + row.mu_o + row.mu_g)) {
+        result.addError("Invalid pressure, Rs, Bo, Bg or viscosity at " + row.p + " bara");
+      }
+      if (previous != null) {
+        if (row.p <= previous.p) {
+          result.addError("Duplicate pressure at " + row.p + " bara");
+        } else if (row.p <= bubblePointP) {
+          if (row.Rs <= previous.Rs || row.Bo < previous.Bo || row.Bg >= previous.Bg) {
+            result.addError("Expected rising Rs, nondecreasing Bo and falling Bg through saturation at " + row.p);
+          }
+        } else if (Math.abs(row.Rs - previous.Rs) > 1e-7 || row.Bo > previous.Bo + 1e-8) {
+          result.addError("Expected constant Rs and nonincreasing Bo above saturation at " + row.p);
+        }
+      }
+      previous = row;
+    }
+    return result;
+  }
+
+  /**
+   * Write a METRIC Eclipse PROPS include for live oil and dry gas. The final PVTO branch contains the actual
+   * undersaturated samples. PVDG stops at saturation because the converter holds the last gas point above it. Vaporised
+   * oil is explicitly neglected.
+   *
+   * @param oilDensity stock-tank oil density in kg/m3
+   * @param gasDensity surface gas density in kg/m3
+   * @param waterDensity water density at standard conditions in kg/m3
+   * @param waterPressure reference pressure in bara
+   * @param bw water formation volume factor at reference pressure
+   * @param cw water compressibility per bar
+   * @param waterViscosity water viscosity in Pa s
+   * @param cv water viscosibility per bar
+   * @return METRIC include text
+   */
+  public String toEclipseDeck(double oilDensity, double gasDensity, double waterDensity, double waterPressure,
+      double bw, double cw, double waterViscosity, double cv) {
+    BlackOilTableValidator.ValidationResult check = validateLiveOil();
+    if (!check.isValid()) {
+      throw new IllegalArgumentException(check.getReport());
+    }
+    if (!(oilDensity > gasDensity && gasDensity > 0 && waterDensity > 0 && waterPressure > 0 && bw > 0 && cw >= 0
+        && waterViscosity > 0)
+        || !Double.isFinite(oilDensity + gasDensity + waterDensity + waterPressure + bw + cw + waterViscosity + cv)) {
+      throw new IllegalArgumentException("Supply physical standard densities and a complete PVTW reference");
+    }
+    StringBuilder deck = new StringBuilder(
+        "-- METRIC live oil + dry gas screening. Rv omitted. Pressure in bara, viscosity in cP.\n");
+    deck.append("DENSITY\n ").append(oilDensity).append(' ').append(waterDensity).append(' ').append(gasDensity)
+        .append(" /\nPVTO\n");
+    for (Record row : recs) {
+      if (row.p <= bubblePointP) {
+        deck.append(row.Rs).append(' ');
+      }
+      deck.append(row.p).append(' ').append(row.Bo).append(' ').append(row.mu_o * 1000.0);
+      deck.append(row.p < bubblePointP ? " /\n" : "\n");
+    }
+    deck.append("/\n/\nPVDG\n");
+    for (Record row : recs) {
+      if (row.p <= bubblePointP) {
+        deck.append(row.p).append(' ').append(row.Bg).append(' ').append(row.mu_g * 1000.0).append('\n');
+      }
+    }
+    return deck.append("/\nPVTW\n ").append(waterPressure).append(' ').append(bw).append(' ').append(cw).append(' ')
+        .append(1000.0 * waterViscosity).append(' ').append(cv).append(" /\n").toString();
   }
 
   /**

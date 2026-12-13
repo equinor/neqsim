@@ -48,7 +48,7 @@ public class FlowAssuranceRunner {
 
   private static final List<String> SUPPORTED_ANALYSES = Collections.unmodifiableList(Arrays.asList("hydrateRiskMap",
       "hydrateDose", "waxAppearance", "asphalteneStability", "CO2Corrosion", "scalePrediction", "erosion",
-      "pipelineCooldown", "emulsionViscosity", "demulsifierDoseOptimization", "waterPhaseBoundaries"));
+      "pipelineCooldown", "shutInRestart", "emulsionViscosity", "demulsifierDoseOptimization", "waterPhaseBoundaries"));
 
   /**
    * Private constructor — all methods are static.
@@ -122,6 +122,9 @@ public class FlowAssuranceRunner {
         break;
       case "erosion":
         data = runErosion(input);
+        break;
+      case "shutInRestart":
+        data = PipeShutdownStudy.run(input, createFluidFromInput(input));
         break;
       case "pipelineCooldown":
         data = runPipelineCooldown(input);
