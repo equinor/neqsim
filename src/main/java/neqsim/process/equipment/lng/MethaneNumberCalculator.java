@@ -66,6 +66,7 @@ public class MethaneNumberCalculator implements Serializable {
   public double calculate(Map<String, Double> composition) {
     double molecules = 0.0;
     double carbon = 0.0;
+    boolean hasHeavierHydrocarbon = false;
     for (Map.Entry<String, Double> entry : composition.entrySet()) {
       double amount = entry.getValue();
       if (!Double.isFinite(amount) || amount < 0.0) {
@@ -102,13 +103,14 @@ public class MethaneNumberCalculator implements Serializable {
       default:
         throw new IllegalArgumentException("Unsupported fuel component for LNG H/C screen: " + entry.getKey());
       }
+      hasHeavierHydrocarbon |= atoms > 1;
       molecules += amount;
       carbon += atoms * amount;
     }
     if (carbon == 0.0) {
       throw new IllegalArgumentException("LNG screening requires hydrocarbons");
     }
-    if (carbon == molecules) {
+    if (!hasHeavierHydrocarbon) {
       return 100.0;
     }
     // Paraffins CnH(2n+2). Apply the conversion to MON, never to mole percentages.
