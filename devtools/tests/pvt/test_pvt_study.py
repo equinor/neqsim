@@ -13,6 +13,7 @@ HERE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(HERE))
 
 import pvt_data
+import pvt_report
 import pvt_study
 from pvt_data import PVTStudyError
 
@@ -20,6 +21,83 @@ from pvt_data import PVTStudyError
 @pytest.fixture
 def study():
     return pvt_study.load_study(HERE / "pvt_examples/oil.yaml")
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"plus_fraction_model": "Whitson"},
+        {"plus_fraction_model": "Pedersen"},
+        {"gamma_alpha": None},
+        {"gamma_alpha": True},
+        {"gamma_alpha": 0},
+        {"gamma_alpha": 1e20},
+        {"gamma_alpha": float("nan")},
+        {"gamma_eta_g_mol": float("inf")},
+        {"gamma_eta_g_mol": -1},
+        {"gamma_eta_g_mol": 200},
+        {"gamma_eta_g_mol": 201},
+        {"lumps": False},
+    ],
+)
+def test_invalid_plus_split_rejected_before_java(study, overrides):
+    settings = study["fluid"]["characterization"]
+    settings.update(
+        plus_fraction_model="Whitson Gamma Model", gamma_alpha=1.5, gamma_eta_g_mol=126
+    )
+    settings.update(overrides)
+    with pytest.raises(PVTStudyError):
+        pvt_data.validate_study(study)
+
+
+@pytest.mark.skipif(
+    os.environ.get("NEQSIM_PVT_TEST_JVM") != "1",
+    reason="set NEQSIM_PVT_TEST_JVM=1 for exact-source JVM integration",
+)
+def test_java_plus_split_selection_closure_and_reporting(study, monkeypatch):
+    ns, adapter = pvt_study._runtime()
+
+    def characterize():
+        prepared = pvt_data.validate_study(study)
+        fluid = pvt_study._build_fluid(ns, prepared)
+        pvt_study._characterize(fluid, adapter, prepared)
+        return prepared["characterization"]
+
+    settings = study["fluid"]["characterization"]
+    explicit = characterize()
+    settings.pop("plus_fraction_model")
+    assert characterize()["final_components"] == explicit["final_components"]
+    assert explicit["method"]["effective_model"] == "Standard Pedersen"
+    settings.update(
+        plus_fraction_model="Whitson Gamma Model", gamma_alpha=1.5, gamma_eta_g_mol=126
+    )
+    gamma = characterize()
+    assert gamma["final_components"] != explicit["final_components"]
+    assert gamma["method"]["effective_model"] == "Whitson Gamma"
+    assert gamma["method"]["gamma_beta_g_mol"] == pytest.approx((200 - 126) / 1.5)
+    assert gamma["method"]["generated_lumps"] == gamma["method"]["effective_lumps"]
+    assert abs(gamma["differences"]["mixture_molar_mass_kg_mol"]) < 1e-10
+    blocks = pvt_report.report_blocks({"characterization": gamma}, [])
+    audit = next(b for b in blocks if b.get("title") == "Characterization audit")
+    assert ("characterization.method.effective_model", "Whitson Gamma") in audit["rows"]
+    settings["gamma_alpha"] = 2
+    assert characterize()["final_components"] != gamma["final_components"]
+
+    capture = pvt_study._capture
+
+    def nonclosing_capture(adapter, fluid):
+        result = capture(adapter, fluid)
+        if not any(c["isPlusFraction"] for c in result["components"]):
+            # Preserve the whole-mixture mass to exercise the separate cut gate.
+            last = result["components"][-1]
+            first = result["components"][0]
+            last["molarMassKgPerMol"] += 1e-4 / last["moleFraction"]
+            first["molarMassKgPerMol"] -= 1e-4 / first["moleFraction"]
+        return result
+
+    monkeypatch.setattr(pvt_study, "_capture", nonclosing_capture)
+    with pytest.raises(PVTStudyError, match="cut mole or mass conservation"):
+        characterize()
 
 
 def test_units_absolute_pressure_and_temperature():
