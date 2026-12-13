@@ -988,8 +988,8 @@ public class WellSystem extends ProcessEquipmentBaseClass {
    */
   private double calculateVLP_BHP(double flowRate) {
     if (flowRate <= 0.0) {
-      if (flowRate == 0.0 && (vlpSolverMode == VLPSolverMode.HAGEDORN_BROWN
-          || vlpSolverMode == VLPSolverMode.BEGGS_BRILL)) {
+      if (flowRate == 0.0
+          && (vlpSolverMode == VLPSolverMode.HAGEDORN_BROWN || vlpSolverMode == VLPSolverMode.BEGGS_BRILL)) {
         return calculateVLP_BHP_Full(1e-6);
       }
       return targetWellheadPressure;
