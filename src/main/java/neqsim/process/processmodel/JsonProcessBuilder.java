@@ -907,7 +907,7 @@ public class JsonProcessBuilder {
       SystemInterface fluid;
       if (fluidDef.has("e300FilePath")) {
         String e300FilePath = fluidDef.get("e300FilePath").getAsString();
-        fluid = EclipseFluidReadWrite.read(e300FilePath);
+        fluid = EclipseFluidReadWrite.readForProcess(e300FilePath);
         fluid.setTemperature(temperature, "K");
         fluid.setPressure(pressure, "bara");
         if (fluidDef.has("model") && model.contains("UMR")) {
@@ -3055,7 +3055,9 @@ public class JsonProcessBuilder {
     } catch (NoSuchMethodException e) {
       warnings.add("Property '" + propName + "' not found on " + targetName + " (tried " + setterName + ")");
     } catch (Exception e) {
-      warnings.add("Error setting '" + propName + "' on " + targetName + ": " + e.getMessage());
+      Throwable cause = e instanceof java.lang.reflect.InvocationTargetException && e.getCause() != null ? e.getCause()
+          : e;
+      warnings.add("Error setting '" + propName + "' on " + targetName + ": " + cause);
     }
   }
 
