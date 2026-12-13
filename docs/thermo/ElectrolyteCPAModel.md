@@ -97,6 +97,18 @@ Constructing an electrolyte CPA system no longer reassigns those shared ScRK
 defaults. Interleaving systems, adding ions later, cloning and serialization must
 therefore preserve each model's covolume identity.
 
+For a non-associating ion, `setb(value)` changes the active EOS covolume
+on that component only. Reinitialize the phase before reading properties.
+The setter does not change the molecular diameter. To retain the default
+relation $b \propto \sigma^3$ during a fit, scale the diameter by
+$(b_{\mathrm{new}}/b_{\mathrm{old}})^{1/3}$ separately. Calling
+`initFurstParam()` restores both values from the model correlation.
+
+For density regression, `phase.getDensity()` uses the EOS molar volume.
+For physical-property density, call `system.initPhysicalProperties()` after
+the latest state change, then use `phase.getDensity("kg/m3")`. The latter
+can include a volume correction; the two calls need not agree.
+
 With the default tables, Na+ covolume is approximately `2.58461732544` for ScRK
 and `3.87214760778` for CPA in NeqSim internal units. Earlier versions could give
 the CPA value to ScRK solely because a CPA system had been constructed first.
