@@ -2946,15 +2946,26 @@ public class NeqSimTools {
       + "getSimulationVariable, setSimulationVariable, saveSimulationState, getAdjustableParameters, "
       + "runProcessLoop, validateInput, diagnoseAutomation). Use this to keep a conversation anchored "
       + "to one model, avoid re-parsing large flowsheets, and cite a model revision in results. "
-      + "Actions: register, revise, get, list, inspect, delete.",
+      + "Actions: register, revise, patch, compare, clone, export, import, cancelImport, get, list, inspect, delete.",
       inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Manage model", readOnlyHint = false,
           destructiveHint = true, idempotentHint = false, openWorldHint = false))
   public String manageModel(
-      @ToolArg(description = "JSON with: 'action' (register|revise|get|list|inspect|delete). "
+      @ToolArg(description = "JSON with: 'action' (register|revise|patch|compare|clone|export|import|cancelImport|get|list|inspect|delete). "
           + "For register: 'processJson' (the process definition, as a JSON string or a nested JSON "
           + "object) plus optional 'name' and 'version'. "
           + "For revise: 'modelId' and the updated 'processJson'. "
+          + "For patch: modelId, baseRevision, optional preview boolean and 1-100 changes with "
+          + "unit, property, value and area for multi-area models. Keep existing property units. "
+          + "Preview returns before and after values. Run runProcess after committing. "
+          + "For compare or clone: modelId and fromRevision between earliestRevision and revision. "
+          + "Compare returns net changes to the current revision. Clone creates a separate scenario at revision 1. "
+          + "For export: modelId and baseRevision. Concatenate chunk values until complete. "
+          + "Continue with offset=nextOffset and definitionSha256. Optional maxChars 2-16384. "
+          + "Register the exact saved processJson string with definitionSha256 to verify it. "
+          + "For import: chunk, totalChars, definitionSha256, offset (start at zero, then nextOffset) "
+          + "and uploadId after the first page. Use UTF-16 lengths, up to 16384 per page and 2097152 total. "
+          + "Use modelId only when complete. For cancelImport: uploadId. "
           + "For get/inspect/delete: 'modelId'.") String modelJson) {
     String policyBlocked = enforceToolAccess("manageModel");
     if (policyBlocked != null) {

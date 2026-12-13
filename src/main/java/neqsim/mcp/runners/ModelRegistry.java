@@ -1,5 +1,7 @@
 package neqsim.mcp.runners;
 
+import java.nio.CharBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -8,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -77,7 +80,7 @@ public final class ModelRegistry {
   public static String run(String json) {
     if (json == null || json.trim().isEmpty()) {
       return errorJson("MODEL_ERROR", "JSON input is null or empty",
-          "Provide a JSON object with an 'action' field: register, revise, get, list, inspect, delete");
+          "Provide a JSON object with an 'action' field: register, revise, patch, compare, clone, export, import, cancelImport, get, list, inspect, delete");
     }
     try {
       JsonObject input = JsonParser.parseString(json).getAsJsonObject();
@@ -87,6 +90,14 @@ public final class ModelRegistry {
         return register(input);
       } else if ("revise".equals(action)) {
         return revise(input);
+      } else if ("patch".equals(action)) {
+        return patch(input);
+      } else if ("compare".equals(action) || "clone".equals(action)) {
+        return historical(input, action);
+      } else if ("export".equals(action)) {
+        return exportDefinition(input);
+      } else if ("import".equals(action) || "cancelImport".equals(action)) {
+        return ModelImportBuffer.receive(input);
       } else if ("get".equals(action)) {
         return get(input);
       } else if ("list".equals(action)) {
@@ -97,7 +108,7 @@ public final class ModelRegistry {
         return delete(input);
       }
       return errorJson("UNKNOWN_ACTION", "Unknown model action: " + action,
-          "Use: register, revise, get, list, inspect, delete");
+          "Use: register, revise, patch, compare, clone, export, import, cancelImport, get, list, inspect, delete");
     } catch (Exception e) {
       return errorJson("MODEL_ERROR", e.getMessage(), "Check the JSON format and the 'action' field");
     }
@@ -159,29 +170,33 @@ public final class ModelRegistry {
    * @throws IllegalStateException if the model fails to build or solve
    */
   public static ProcessSystem solvedProcess(String modelId) {
-    String definition = resolve(modelId);
+    // Pin the definition and its cache identity to one snapshot.
     String handle = modelId.trim();
     String key = scopeKey(handle);
     ModelRecord record = MODELS.get(key);
-    int revision = record != null ? record.revision : 0;
+    if (!isVisibleTo(record)) {
+      throw new IllegalArgumentException("Unknown model handle. Use manageModel to register it first.");
+    }
+    record.lastAccess = System.currentTimeMillis();
+    record.useCount++;
 
     SolvedModel cached = SOLVED.get(key);
-    if (cached != null && cached.revision == revision) {
+    if (cached != null && cached.source == record) {
       cached.lastAccess = System.currentTimeMillis();
       cached.hits++;
       return cached.process;
     }
 
-    SimulationResult result = ProcessSystem.fromJsonAndRun(definition);
+    SimulationResult result = ProcessSystem.fromJsonAndRun(record.definition);
     if (result.isError() || result.getProcessSystem() == null) {
       throw new IllegalStateException("Model '" + handle + "' failed to solve: " + result.getErrors());
     }
 
     SolvedModel solved = new SolvedModel();
     solved.process = result.getProcessSystem();
-    solved.revision = revision;
+    solved.source = record;
     solved.lastAccess = System.currentTimeMillis();
-    SOLVED.put(key, solved);
+    SOLVED.compute(key, (ignored, previous) -> MODELS.get(key) == record ? solved : previous);
     evictSolvedModels();
     return solved.process;
   }
@@ -234,11 +249,19 @@ public final class ModelRegistry {
    * @param input JSON with processJson, and optional name and version
    * @return JSON with the assigned model id and revision
    */
-  private static String register(JsonObject input) {
+  static String register(JsonObject input) {
     String definition = extractDefinition(input);
     if (definition == null) {
       return errorJson("MISSING_DEFINITION", "No process definition supplied",
           "Provide 'processJson' as a JSON string or as a nested JSON object");
+    }
+    String tenant = currentTenant();
+
+    ModelRecord record = new ModelRecord();
+    record.definitionSha256 = contentHash(definition);
+    if (input.has("definitionSha256") && (!input.has("processJson") || !input.get("processJson").isJsonPrimitive()
+        || !input.getAsJsonPrimitive("processJson").isString() || !matchesDigest(input, record.definitionSha256))) {
+      return mismatch();
     }
     String validationError = validateDefinition(definition);
     if (validationError != null) {
@@ -246,14 +269,7 @@ public final class ModelRegistry {
           "Run validateInput on the definition, or use getExample(category='process') for a template");
     }
 
-    String tenant = currentTenant();
-    if (countForTenant(tenant) >= MAX_MODELS_PER_TENANT) {
-      return errorJson("MODEL_LIMIT", "Maximum registered model count reached (" + MAX_MODELS_PER_TENANT + ")",
-          "Delete unused models with manageModel(action='delete')");
-    }
-
-    ModelRecord record = new ModelRecord();
-    record.modelId = MODEL_ID_PREFIX + contentHash(definition);
+    record.modelId = MODEL_ID_PREFIX + record.definitionSha256.substring(0, 16);
     record.name = optionalString(input, "name", "unnamed-model");
     record.version = optionalString(input, "version", "1.0.0");
     record.definition = definition;
@@ -263,13 +279,104 @@ public final class ModelRegistry {
     record.createdAt = Instant.now().toString();
     record.lastAccess = System.currentTimeMillis();
 
-    ModelRecord existing = MODELS.get(scopeKey(record.modelId));
-    if (isVisibleTo(existing)) {
-      // Identical content from the same principal is the same model; return the existing handle.
-      return modelResponse("register", existing, "Model already registered with identical content");
+    ModelRecord existing = insert(record);
+    if (existing == null) {
+      return limitError();
     }
-    MODELS.put(scopeKey(record.modelId), record);
-    return modelResponse("register", record, "Model registered");
+    if (existing == record) {
+      return modelResponse(input.get("action").getAsString(), record, "Model registered");
+    }
+    if (isVisibleTo(existing)) {
+      if (!existing.definition.equals(definition)) {
+        return errorJson("MODEL_CONTENT_CONFLICT", "The original handle now contains another revision",
+            "Use get to inspect the current definition, or run the original JSON inline");
+      }
+      // A revision can restore the original text before its lazy digest has been computed.
+      existing.definitionSha256 = record.definitionSha256;
+      return modelResponse(input.get("action").getAsString(), existing,
+          "Model already registered with identical content");
+    }
+    return unknownModelError(input);
+  }
+
+  /**
+   * Reserves a handle within the shared tenant budget. Only insertions increase the count.
+   *
+   * @param record candidate registration or scenario
+   * @return stored record, previous registration, or null at capacity
+   */
+  private static synchronized ModelRecord insert(ModelRecord record) {
+    String key = scopeKey(record.modelId);
+    ModelRecord existing = MODELS.get(key);
+    if (existing != null) {
+      return existing;
+    }
+    if (countForTenant(record.tenant) >= MAX_MODELS_PER_TENANT) {
+      return null;
+    }
+    MODELS.put(key, record);
+    return record;
+  }
+
+  /**
+   * Reports a full model registry.
+   *
+   * @return error response
+   */
+  private static String limitError() {
+    return errorJson("MODEL_LIMIT", "Maximum registered model count reached (" + MAX_MODELS_PER_TENANT + ")",
+        "Delete unused models with manageModel(action='delete')");
+  }
+
+  /**
+   * Compares against one immutable snapshot or forks an independent scenario at the requested revision.
+   *
+   * @param input handle and fromRevision
+   * @param action compare or clone
+   * @return compact net property changes or the new handle
+   */
+  private static String historical(JsonObject input, String action) {
+    ModelRecord source = lookup(input);
+    if (source == null) {
+      return unknownModelError(input);
+    }
+    if (input.size() != 3 || !input.has("fromRevision") || !input.get("fromRevision").isJsonPrimitive()
+        || !input.getAsJsonPrimitive("fromRevision").isNumber()
+        || !input.get("fromRevision").getAsString().matches("[1-9][0-9]{0,9}")) {
+      return errorJson("INVALID_REVISION", "Expected only action, modelId and positive integer fromRevision",
+          "Inspect the model to choose an available revision");
+    }
+    long from = input.get("fromRevision").getAsLong();
+    int earliest = source.history.earliest(source.revision);
+    if (from < earliest || from > source.revision) {
+      return errorJson("REVISION_UNAVAILABLE", "Available revisions: " + earliest + " through " + source.revision,
+          "Choose a retained revision or register a separately saved baseline");
+    }
+    int distance = source.revision - (int) from;
+    if ("compare".equals(action)) {
+      JsonObject diff = modelJson(source);
+      diff.addProperty("fromRevision", from);
+      diff.add("changes", source.history.compare(distance));
+      return envelope(action, diff, "Net operating changes through the reported revision. No simulation performed.");
+    }
+
+    ModelRecord branch = new ModelRecord();
+    branch.modelId = MODEL_ID_PREFIX + UUID.randomUUID().toString();
+    branch.name = source.name;
+    branch.tenant = source.tenant;
+    branch.owner = source.owner;
+    branch.version = source.version;
+    branch.createdAt = Instant.now().toString();
+    branch.lastAccess = System.currentTimeMillis();
+    branch.revision = 1;
+    branch.definition = source.history.restore(source.definition, distance);
+    if (insert(branch) != branch) {
+      return limitError();
+    }
+    JsonObject response = modelJson(branch);
+    response.addProperty("sourceModelId", source.modelId);
+    response.addProperty("fromRevision", from);
+    return envelope(action, response, "Independent model created. Run runProcess with its new modelId.");
   }
 
   /**
@@ -292,12 +399,185 @@ public final class ModelRegistry {
     if (validationError != null) {
       return errorJson("INVALID_DEFINITION", validationError, "Run validateInput on the revised definition");
     }
-    record.definition = definition;
-    record.revision++;
-    record.version = optionalString(input, "version", record.version);
-    record.lastAccess = System.currentTimeMillis();
-    invalidateSolved(record.modelId);
-    return modelResponse("revise", record, "Model revised to revision " + record.revision);
+    ModelRecord revised = publish(record, definition, optionalString(input, "version", record.version),
+        new ModelPatchHistory());
+    return revised == null ? conflict()
+        : modelResponse("revise", revised, "Model revised to revision " + revised.revision);
+  }
+
+  /**
+   * Previews or commits a batch of typed replacements against a specified revision.
+   *
+   * @param input command with modelId, baseRevision, changes and optional preview
+   * @return change receipt or a rejection without a partial edit
+   */
+  private static String patch(JsonObject input) {
+    ModelRecord record = lookup(input);
+    if (record == null) {
+      return unknownModelError(input);
+    }
+    if (!input.has("baseRevision") || !input.get("baseRevision").isJsonPrimitive()
+        || !input.getAsJsonPrimitive("baseRevision").isNumber()
+        || !input.get("baseRevision").getAsString().matches("[1-9][0-9]*") || input.has("preview")
+            && (!input.get("preview").isJsonPrimitive() || !input.getAsJsonPrimitive("preview").isBoolean())) {
+      return errorJson("INVALID_PATCH", "Expected a positive integer baseRevision and optional boolean preview",
+          "Use inspect to obtain the current revision");
+    }
+    if (!Integer.toString(record.revision).equals(input.get("baseRevision").getAsString())) {
+      return conflict();
+    }
+    boolean preview = input.has("preview") && input.get("preview").getAsBoolean();
+    ModelPropertyPatch candidate = new ModelPropertyPatch(record.definition);
+    JsonArray changes;
+    try {
+      changes = candidate.apply(input);
+    } catch (IllegalArgumentException e) {
+      return errorJson("INVALID_PATCH", e.getMessage(), "Use existing typed properties with unchanged units");
+    }
+    ModelRecord result = preview ? record
+        : publish(record, candidate.serialize(), record.version, record.history.append(changes));
+    if (result == null) {
+      return conflict();
+    }
+    JsonObject response = modelJson(result);
+    response.addProperty("baseRevision", record.revision);
+    response.addProperty("preview", preview);
+    response.add("changes", changes);
+    return envelope("patch", response, preview ? "Preview only. No simulation performed."
+        : "Definition updated. Run runProcess to check the new operating point.");
+  }
+
+  /**
+   * Atomically replaces a snapshot and invalidates its solved state without blocking a concurrent solve.
+   *
+   * @param original previously read record
+   * @param definition replacement process JSON
+   * @param version version label
+   * @param history operating edits retained for this exact snapshot
+   * @return new record or null if another writer won
+   */
+  private static ModelRecord publish(ModelRecord original, String definition, String version,
+      ModelPatchHistory history) {
+    ModelRecord next = new ModelRecord();
+    next.modelId = original.modelId;
+    next.name = original.name;
+    next.tenant = original.tenant;
+    next.owner = original.owner;
+    next.version = version;
+    next.createdAt = original.createdAt;
+    next.definition = definition;
+    next.revision = original.revision + 1;
+    next.history = history;
+    next.lastAccess = System.currentTimeMillis();
+    next.useCount = original.useCount;
+    String key = scopeKey(original.modelId);
+    if (!MODELS.replace(key, original, next)) {
+      return null;
+    }
+    SOLVED.computeIfPresent(key, (ignored, cached) -> cached.source == original ? null : cached);
+    return next;
+  }
+
+  /**
+   * Reports an obsolete snapshot without disclosing other model data.
+   *
+   * @return conflict envelope
+   */
+  private static String conflict() {
+    return errorJson("REVISION_CONFLICT", "Model changed or revision is stale",
+        "Inspect the current model and review the proposed edits before retrying");
+  }
+
+  /**
+   * Parses a bounded nonnegative integer without coercing strings or truncating decimals.
+   *
+   * @param input request
+   * @param field page parameter
+   * @param fallback default if omitted
+   * @return parameter value or -1 for invalid input
+   */
+  static int pageNumber(JsonObject input, String field, int fallback) {
+    if (!input.has(field)) {
+      return fallback;
+    }
+    if (!input.get(field).isJsonPrimitive() || !input.getAsJsonPrimitive(field).isNumber()
+        || !input.get(field).getAsString().matches("[0-9]{1,10}")) {
+      return -1;
+    }
+    long value = input.get(field).getAsLong();
+    return value <= Integer.MAX_VALUE ? (int) value : -1;
+  }
+
+  /**
+   * Compares the caller's checksum with the exact UTF-8 definition digest.
+   *
+   * @param input request
+   * @param digest computed SHA-256
+   * @return true only for an exact string match
+   */
+  private static boolean matchesDigest(JsonObject input, String digest) {
+    return input.has("definitionSha256") && input.get("definitionSha256").isJsonPrimitive()
+        && input.getAsJsonPrimitive("definitionSha256").isString()
+        && digest.equals(input.get("definitionSha256").getAsString());
+  }
+
+  /**
+   * Reports a missing or inconsistent transfer checksum.
+   *
+   * @return error envelope
+   */
+  private static String mismatch() {
+    return errorJson("DEFINITION_MISMATCH", "Expected matching definitionSha256",
+        "Restart export from offset zero, then register the exact concatenated processJson string with its checksum");
+  }
+
+  /**
+   * Exports one bounded slice of a caller-visible definition without reparsing or resolving assets.
+   *
+   * @param input revision-pinned page request
+   * @return page and continuation metadata, or an error without any definition text
+   */
+  private static String exportDefinition(JsonObject input) {
+    ModelRecord record = lookup(input);
+    if (record == null) {
+      return unknownModelError(input);
+    }
+    int revision = pageNumber(input, "baseRevision", -1);
+    int offset = pageNumber(input, "offset", 0);
+    int limit = pageNumber(input, "maxChars", 8192);
+    if (!java.util.Arrays.asList("action", "modelId", "baseRevision", "offset", "maxChars", "definitionSha256")
+        .containsAll(input.keySet()) || revision < 1 || offset < 0 || limit < 2 || limit > 16384) {
+      return errorJson("INVALID_EXPORT", "Expected modelId, positive integer baseRevision and optional page fields",
+          "Use integer offset >= 0, maxChars from 2 to 16384 and definitionSha256 for subsequent pages");
+    }
+    if (record.revision != revision) {
+      return conflict();
+    }
+    String text = record.definition;
+    if (offset >= text.length() || Character.isLowSurrogate(text.charAt(offset))) {
+      return errorJson("INVALID_EXPORT", "Offset outside definition or inside a Unicode character",
+          "Pass the returned nextOffset unchanged until complete is true");
+    }
+    if (record.definitionSha256 == null) {
+      record.definitionSha256 = contentHash(text);
+    }
+    if ((offset != 0 || input.has("definitionSha256")) && !matchesDigest(input, record.definitionSha256)) {
+      return mismatch();
+    }
+    int end = offset + Math.min(limit, text.length() - offset);
+    if (end < text.length() && Character.isLowSurrogate(text.charAt(end))) {
+      end--;
+    }
+    JsonObject page = new JsonObject();
+    page.addProperty("modelId", record.modelId);
+    page.addProperty("revision", record.revision);
+    page.addProperty("definitionSha256", record.definitionSha256);
+    page.addProperty("offset", offset);
+    page.addProperty("nextOffset", end);
+    page.addProperty("totalChars", text.length());
+    page.addProperty("complete", end == text.length());
+    page.addProperty("chunk", text.substring(offset, end));
+    return envelope("export", page, "Definition text only. Save external assets separately.");
   }
 
   /**
@@ -314,7 +594,8 @@ public final class ModelRegistry {
     record.lastAccess = System.currentTimeMillis();
     JsonObject response = modelJson(record);
     response.add("definition", JsonParser.parseString(record.definition));
-    return envelope("get", response, "Model definition returned");
+    return envelope("get", response,
+        "For lossless transfer or truncated responses, use export with modelId and baseRevision");
   }
 
   /**
@@ -397,7 +678,9 @@ public final class ModelRegistry {
     if (record == null) {
       return unknownModelError(input);
     }
-    MODELS.remove(scopeKey(record.modelId));
+    if (!MODELS.remove(scopeKey(record.modelId), record)) {
+      return conflict();
+    }
     invalidateSolved(record.modelId);
     JsonObject response = new JsonObject();
     response.addProperty("modelId", record.modelId);
@@ -597,20 +880,27 @@ public final class ModelRegistry {
   }
 
   /**
-   * Computes a short content hash so identical definitions map to the same handle.
+   * Computes the full digest. The first eight bytes retain the existing model handle format.
    *
    * @param definition the process definition
-   * @return a 16-character hexadecimal digest
+   * @return a 64-character hexadecimal digest
+   * @throws IllegalArgumentException if the text contains unpaired surrogates
+   * @throws IllegalStateException if SHA-256 is unavailable
    */
   private static String contentHash(String definition) {
     try {
       MessageDigest digest = MessageDigest.getInstance("SHA-256");
-      byte[] bytes = digest.digest(definition.getBytes(StandardCharsets.UTF_8));
-      StringBuilder hex = new StringBuilder();
-      for (int i = 0; i < 8; i++) {
-        hex.append(String.format("%02x", Byte.valueOf(bytes[i])));
+      // Reject unpaired surrogates instead of hashing replacement bytes that describe another model.
+      digest.update(StandardCharsets.UTF_8.newEncoder().encode(CharBuffer.wrap(definition)));
+      byte[] bytes = digest.digest();
+      StringBuilder hex = new StringBuilder(64);
+      for (byte value : bytes) {
+        hex.append(Character.forDigit((value & 0xff) >>> 4, 16));
+        hex.append(Character.forDigit(value & 0x0f, 16));
       }
       return hex.toString();
+    } catch (CharacterCodingException e) {
+      throw new IllegalArgumentException("Model definition contains invalid Unicode", e);
     } catch (NoSuchAlgorithmException e) {
       throw new IllegalStateException("SHA-256 is required for model handles", e);
     }
@@ -644,6 +934,7 @@ public final class ModelRegistry {
     model.addProperty("name", record.name);
     model.addProperty("version", record.version);
     model.addProperty("revision", record.revision);
+    model.addProperty("earliestRevision", record.history.earliest(record.revision));
     model.addProperty("tenant", record.tenant);
     model.addProperty("owner", record.owner);
     model.addProperty("createdAt", record.createdAt);
@@ -661,6 +952,10 @@ public final class ModelRegistry {
    */
   private static String modelResponse(String action, ModelRecord record, String message) {
     JsonObject response = modelJson(record);
+    if ("import".equals(action)) {
+      response.addProperty("complete", true);
+      response.addProperty("definitionSha256", record.definitionSha256);
+    }
     response.addProperty("usage",
         "Pass '" + record.modelId + "' wherever a tool expects processJson to reuse this model without resending it");
     return envelope(action, response, message);
@@ -674,7 +969,7 @@ public final class ModelRegistry {
    * @param message human-readable summary
    * @return JSON response
    */
-  private static String envelope(String action, JsonObject payload, String message) {
+  static String envelope(String action, JsonObject payload, String message) {
     JsonObject response = payload.deepCopy();
     response.addProperty("status", "success");
     response.addProperty("action", action);
@@ -693,7 +988,7 @@ public final class ModelRegistry {
    * @param remediation suggested fix
    * @return JSON error response
    */
-  private static String errorJson(String code, String message, String remediation) {
+  static String errorJson(String code, String message, String remediation) {
     JsonObject error = new JsonObject();
     error.addProperty("status", "error");
     error.addProperty("code", code);
@@ -709,6 +1004,7 @@ public final class ModelRegistry {
    * Clears the registry. Test-only hook: storage is process-wide static state.
    */
   static void resetForTests() {
+    ModelImportBuffer.resetForTests();
     MODELS.clear();
     SOLVED.clear();
   }
@@ -720,8 +1016,8 @@ public final class ModelRegistry {
     /** The solved process system. */
     private ProcessSystem process;
 
-    /** Definition revision this solve corresponds to. */
-    private int revision;
+    /** Identity of the exact snapshot used in this solve. */
+    private ModelRecord source;
 
     /** Last access time in milliseconds. */
     private long lastAccess;
@@ -743,11 +1039,16 @@ public final class ModelRegistry {
     /** Caller-supplied version label. */
     private String version;
 
-    /** Monotonic revision counter incremented on each revise. */
+    /** Reversible changes for this exact model snapshot. */
+    private ModelPatchHistory history = new ModelPatchHistory();
+    /** Monotonic revision counter incremented on each revise or patch. */
     private int revision;
 
     /** Process definition JSON. */
     private String definition;
+
+    /** Cached once per immutable definition. Revised and cloned records start without a digest. */
+    private volatile String definitionSha256;
 
     /** Tenant scope the model belongs to. */
     private String tenant;

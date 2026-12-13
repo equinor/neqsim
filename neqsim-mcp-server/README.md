@@ -177,8 +177,66 @@ getAdjustableParameters("model_a1b2c3d4e5f6a7b8")
 This avoids re-sending and re-parsing a multi-kilobyte flowsheet on every question,
 keeps a chat session anchored to one model, and gives results a revision to cite.
 `manageModel(action='revise')` keeps the handle stable and increments the revision.
-Models are scoped to the authenticated caller's tenant. Inline JSON keeps working
+To edit existing operating conditions, call `manageModel` with this `modelJson`
+after registering a model whose Stream named `feed` has
+`properties.flowRate: [1000, "kg/hr"]`. Use the actual modelId and revision.
+
+```json
+{
+  "action": "patch",
+  "modelId": "model_a1b2c3d4e5f6a7b8",
+  "baseRevision": 1,
+  "preview": true,
+  "changes": [
+    {"unit": "feed", "property": "flowRate", "value": [1250, "kg/hr"]}
+  ]
+}
+```
+
+Review `changes[].before` and `changes[].after`. Send the same request with
+`preview: false` to commit. The revision advances once for the batch. A stale
+revision fails with `REVISION_CONFLICT`. Inspect the latest definition before
+retrying. Call `runProcess` with the same handle to solve the changed model.
+After committing the edit, compare with the original feed and run that
+baseline again under its own handle. Use the actual ID from registration.
+
+```jsonc
+manageModel({"action":"compare","modelId":"model_a1b2c3d4e5f6a7b8","fromRevision":1})
+// changes contains the feed flow before and after the edit.
+manageModel({"action":"clone","modelId":"model_a1b2c3d4e5f6a7b8","fromRevision":1})
+// Pass the NEW modelId to runProcess. The source stays at 1250 kg/hr.
+```
+
+Use `inspect` to find `earliestRevision` and `revision`. Comparison covers
+retained operating changes only. Full model replacement clears that history.
+Cloning copies a definition and its external references. It does not copy
+reservoir files, simulation results or transient state. Delete the temporary
+handle when finished.
+
+For a small model you can keep your original JSON and register it again.
+To save the current revision, including edits, use `export` before the
+session ends. A large `get` response may omit the definition.
+
+```json
+{"action":"export","modelId":"model_a1b2c3d4e5f6a7b8","baseRevision":2}
+```
+
+Join the returned `chunk` strings without changing whitespace. Until
+`complete`, repeat with `offset` set to `nextOffset` and the same
+`definitionSha256`. Verify the UTF-8 checksum and save both text and digest
+in approved storage. On a fresh server call `register` with the exact
+`processJson` string and `definitionSha256`. When one request is too large,
+send `import` pages with `chunk`, `totalChars`, `definitionSha256` and
+`offset` starting at zero. Continue with the returned `uploadId` and
+`nextOffset` until the server issues a `modelId`. See the
+[transfer contract](MCP_CONTRACT.md#saving-a-definition-for-another-server)
+for limits. This transfers a definition only. Handles expire on restart.
+External E300 files need a separate authorized transfer.
+
+Models are scoped to the owner within the authenticated caller's tenant. Inline JSON keeps working
 unchanged — a value is treated as a handle only when it starts with `model_`.
+
+Run `python tests/protocol/benchmark_model_patch.py` from `neqsim-mcp-server` after packaging to measure warm registry edits and comparisons on 1,000 and 10,000 synthetic streams. It reports compact request size and elapsed STDIO time, excluding simulation.
 
 ### Auto-Validation
 
