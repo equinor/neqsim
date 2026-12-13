@@ -1543,6 +1543,22 @@ if (Math.abs(system.getPhase(i).getDensity() - system.getPhase(j).getDensity()) 
 }
 ```
 
+**Fresh-feed duplicate cleanup:**
+
+The final direct-`TPmultiflash` guard is separate from the density and trace-phase cleanup
+above. It runs only for a neutral two-slot result whose slots have the same OIL, GAS, or
+AQUEOUS phase type. Both molar volumes must be finite and positive and agree within a relative
+`1e-12`; every component mole fraction must be finite, match the other slot exactly, and
+match its overall feed fraction within `1e-12 * x`. Chemical systems, ionic systems,
+solid-check paths, and multiphase-wax paths are excluded. A matching duplicate is collapsed to
+one phase, `beta` is restored to `1.0`, and the survivor is reinitialized from the conserved
+feed. Because a physical GAS/OIL split has different phase types, this guard retains it.
+
+Public callers should continue through `ThermodynamicOperations.TPflash()` and use
+`setMultiPhaseCheck(true)` when extra phases are required. Direct
+`new TPmultiflash(system).run()` use assumes initialized active phases and refines that
+supplied phase map; its stability analysis does not by itself finalize a public flash result.
+
 ### 3.4 Complete Multiphase Flash Workflow
 
 The complete workflow in `TPmultiflash.run()` is:
