@@ -293,15 +293,69 @@ public class SubseaWell extends TwoPortEquipment {
   private WellMechanicalDesign mechanicalDesign;
 
   /**
+   * Build an unwired unit for two-pass process loading.
+   *
+   * @param name equipment name
+   */
+  public SubseaWell(String name) {
+    super(name);
+    pipeline = new AdiabaticTwoPhasePipe(name + " pipeline");
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void setInletStream(StreamInterface stream) {
+    super.setInletStream(stream);
+    pipeline.setInletStream(stream);
+  }
+
+  /**
+   * Set length in an explicit unit.
+   *
+   * @param length hydraulic length
+   * @param unit length unit
+   */
+  public void setLength(double length, String unit) {
+    setLength(new neqsim.util.unit.LengthUnit(length, unit).getValue("m"));
+  }
+
+  /**
+   * Set the hydraulic length.
+   *
+   * @param length length in metres
+   */
+  public void setLength(double length) {
+    pipeline.setLength(length);
+  }
+
+  /**
+   * Set the inside diameter.
+   *
+   * @param diameter diameter in metres
+   */
+  public void setDiameter(double diameter) {
+    pipeline.setDiameter(diameter);
+  }
+
+  /**
+   * Set the inside diameter in a specified unit.
+   *
+   * @param diameter inside diameter
+   * @param unit length unit
+   */
+  public void setDiameter(double diameter, String unit) {
+    setDiameter(new neqsim.util.unit.LengthUnit(diameter, unit).getValue("m"));
+  }
+
+  /**
    * Constructor for SubseaWell.
    *
    * @param name Name of well
    * @param instream a {@link neqsim.process.equipment.stream.StreamInterface} object
    */
   public SubseaWell(String name, StreamInterface instream) {
-    super(name);
+    this(name);
     setInletStream(instream);
-    pipeline = new AdiabaticTwoPhasePipe("pipeline", instream);
   }
 
   /**

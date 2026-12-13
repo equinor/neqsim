@@ -211,6 +211,7 @@ public class PLEM extends ProcessEquipmentBaseClass {
 
     // Add to internal mixer
     internalMixer.addStream(stream);
+    outletStream = internalMixer.getOutletStream();
   }
 
   /** {@inheritDoc} */

@@ -2,6 +2,7 @@ package neqsim.process.util.monitor;
 
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.separator.ThreePhaseSeparator;
+import neqsim.thermo.system.SystemInterface;
 
 /**
  * SeparatorResponse class.
@@ -12,6 +13,66 @@ import neqsim.process.equipment.separator.ThreePhaseSeparator;
 public class SeparatorResponse extends BaseResponse {
   public Double gasLoadFactor;
   public StreamResponse feed, gas, liquid, oil, water;
+
+  /** Solved outlet phase carryover on a mass basis, excluding dissolved species. */
+  public LiquidQuality liquidQuality;
+
+  /**
+   * Liquid outlet phase inventory at separator conditions. This is a model result, not a laboratory discharge test.
+   *
+   * @author NeqSim contributors
+   * @version 1.0
+   */
+  public static class LiquidQuality {
+    /** Oil phase mass per million mass units of the produced water stream. */
+    public Double oilInWaterPpmMass;
+    /** Aqueous phase mass per million mass units of the oil product stream. */
+    public Double waterInOilPpmMass;
+    /** Water outlet volume divided by both liquid outlet volumes at operating conditions. */
+    public Double outletWaterCut;
+    /** Interpretation for report consumers. */
+    public String basis = "Outlet phase carryover only. Dissolved species excluded. Check entrainment assumptions.";
+
+    /**
+     * Get a phase inventory on a flowing product.
+     *
+     * @param fluid product stream fluid
+     * @param phase entrained phase
+     * @return ppm by mass or null for an unavailable product
+     */
+    private static Double phasePpm(SystemInterface fluid, String phase) {
+      if (fluid == null || !(fluid.getFlowRate("kg/hr") > 0.0)) {
+        return null;
+      }
+      if (!fluid.hasPhaseType(phase)) {
+        return 0.0;
+      }
+      double ppm = 1.0e6 * fluid.getWtFraction(fluid.getPhaseNumberOfPhase(phase));
+      return Double.isFinite(ppm) ? ppm : null;
+    }
+
+    /**
+     * Read current phase split without flashing or changing the product streams.
+     *
+     * @param separator three-phase separator
+     */
+    LiquidQuality(ThreePhaseSeparator separator) {
+      SystemInterface oilProduct = separator.getThermoSystem().hasPhaseType("oil")
+          ? separator.getOilOutStream().getFluid()
+          : null;
+      SystemInterface waterProduct = separator.getThermoSystem().hasPhaseType("aqueous")
+          ? separator.getWaterOutStream().getFluid()
+          : null;
+      oilInWaterPpmMass = phasePpm(waterProduct, "oil");
+      waterInOilPpmMass = phasePpm(oilProduct, "aqueous");
+      double oilRate = oilProduct == null ? 0.0 : oilProduct.getFlowRate("m3/hr");
+      double waterRate = waterProduct == null ? 0.0 : waterProduct.getFlowRate("m3/hr");
+      double total = oilRate + waterRate;
+      if (Double.isFinite(total) && total > 0.0 && oilRate >= 0 && waterRate >= 0) {
+        outletWaterCut = waterRate / total;
+      }
+    }
+  }
 
   // Performance metrics per Equinor TR3500 and API 12J
   public PerformanceMetrics performanceMetrics;
@@ -80,6 +141,7 @@ public class SeparatorResponse extends BaseResponse {
       gas = new StreamResponse(inputSeparator.getGasOutStream());
     }
 
+    liquidQuality = new LiquidQuality(inputSeparator);
     // Populate performance metrics
     populatePerformanceMetrics(inputSeparator);
   }

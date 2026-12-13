@@ -152,6 +152,9 @@ public class VfpTableRunner {
       validation.addProperty("extrapolatedPoints", result.getExtrapolatedCount());
       validation.addProperty("providerEvaluations", provider.getEvaluations());
       validation.addProperty("providerFailures", provider.getFailures());
+      if (provider.getLastFailure() != null) {
+        validation.addProperty("lastProviderFailure", provider.getLastFailure());
+      }
       if ("METRIC".equalsIgnoreCase(getString(input, "unitSystem", "METRIC"))) {
         validation.addProperty("deckRoundTripMaxAbsError_bara", roundTripError(deck, result));
       }

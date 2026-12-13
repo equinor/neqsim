@@ -49,6 +49,33 @@ public class Well extends NamedBaseClass {
   }
 
   /**
+   * Set the stream mass rate to deliver a specified stock-tank phase rate at 15 C and 1.01325 bara. Reapply after a
+   * composition change. Generic stream Sm3 units use the gas convention.
+   *
+   * @param phase gas, oil or aqueous
+   * @param rate standard cubic metres per day
+   */
+  public void setStandardPhaseRate(String phase, double rate) {
+    if (!Double.isFinite(rate) || rate < 0.0) {
+      throw new IllegalArgumentException("Expected a finite nonnegative rate in Sm3/day");
+    }
+    double volume;
+    if ("oil".equals(phase)) {
+      volume = getStdOilProduction();
+    } else if ("gas".equals(phase)) {
+      volume = getStdGasProduction();
+    } else if ("aqueous".equals(phase)) {
+      volume = getStdWaterProduction();
+    } else {
+      throw new IllegalArgumentException("Standard phase must be oil, gas or aqueous");
+    }
+    if (!(volume > 0) || !Double.isFinite(volume)) {
+      throw new IllegalArgumentException("No standard " + phase + " volume for well " + getName());
+    }
+    stream.setFlowRate(stream.getFlowRate("kg/hr") * rate / (86400.0 * volume), "kg/hr");
+  }
+
+  /**
    * getGOR.
    *
    * @return a double

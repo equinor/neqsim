@@ -64,13 +64,14 @@ public class BlackOilConverter {
   }
 
   /**
-   * convert.
+   * Convert an EOS fluid using pressure before temperature for the stock-tank conditions.
    *
    * @param eosFluid a {@link neqsim.thermo.system.SystemInterface} object
-   * @param Tref a double
-   * @param pGrid an array of double objects
-   * @param Pstd a double
-   * @param Tstd a double
+   * @param Tref reservoir temperature in kelvin
+   * @param pGrid distinct positive absolute pressures in bar
+   * @param Pstd standard pressure in bara, typically 1.01325
+   * @param Tstd standard temperature in kelvin, typically 288.15
+   * @throws IllegalArgumentException for invalid reference conditions or pressure grid
    * @return a {@link neqsim.blackoil.BlackOilConverter.Result} object
    */
   public static Result convert(SystemInterface eosFluid, double Tref, double[] pGrid, double Pstd, double Tstd) {
@@ -78,7 +79,17 @@ public class BlackOilConverter {
     if (pGrid == null || pGrid.length < 2) {
       throw new IllegalArgumentException("pGrid must have >= 2 points");
     }
+    if (!(Pstd > 0.0 && Tstd > 0.0 && Tref > 0.0) || !Double.isFinite(Pstd) || !Double.isFinite(Tstd)
+        || !Double.isFinite(Tref) || (Pstd > 100.0 && Tstd < 10.0)) {
+      throw new IllegalArgumentException("Check reference conditions: pass Pstd in bara BEFORE Tstd in kelvin"
+          + " (e.g. 1.01325, 288.15) and Tref in kelvin");
+    }
     double[] P = Arrays.stream(pGrid).sorted().toArray();
+    for (int i = 0; i < P.length; i++) {
+      if (!(P[i] > 0.0) || !Double.isFinite(P[i]) || (i > 0 && P[i] == P[i - 1])) {
+        throw new IllegalArgumentException("pGrid requires distinct finite positive pressures in bara");
+      }
+    }
 
     StdTotals stdTotals = computeStdTotalsFromWhole(eosFluid, Pstd, Tstd);
 
@@ -556,7 +567,7 @@ public class BlackOilConverter {
 
   private static boolean isMostlyWater(PhaseInterface p) {
     try {
-      if (p.getComponent("water") != null) {
+      if (p.hasComponent("water")) {
         double xw = p.getComponent("water").getx();
         if (xw > 0.8) {
           return true;
@@ -569,7 +580,7 @@ public class BlackOilConverter {
 
   private static double hydrocarbonFraction(PhaseInterface p) {
     try {
-      double xw = (p.getComponent("water") != null) ? p.getComponent("water").getx() : 0.0;
+      double xw = (p.hasComponent("water")) ? p.getComponent("water").getx() : 0.0;
       return Math.max(0.0, 1.0 - xw);
     } catch (Throwable t) {
       return 1.0;

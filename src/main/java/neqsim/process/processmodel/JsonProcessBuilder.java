@@ -27,6 +27,8 @@ import neqsim.process.equipment.heatexchanger.HeatExchanger;
 import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchanger2;
 import neqsim.process.equipment.heatexchanger.MultiStreamHeatExchangerInterface;
 import neqsim.process.equipment.manifold.Manifold;
+import neqsim.process.equipment.subsea.PLEM;
+import neqsim.process.equipment.subsea.SubseaManifold;
 import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.splitter.ComponentSplitter;
@@ -1258,6 +1260,20 @@ public class JsonProcessBuilder {
         equipment = createDistillationColumn(name, unitDef);
       } else {
         equipment = EquipmentFactory.createEquipment(name, type);
+        if (equipment instanceof PLEM && unitDef.has("properties")
+            && unitDef.getAsJsonObject("properties").has("numberOfSlots")) {
+          ((PLEM) equipment).setNumberOfSlots(unitDef.getAsJsonObject("properties").get("numberOfSlots").getAsInt());
+        }
+        if (equipment instanceof SubseaManifold && unitDef.has("properties")) {
+          JsonObject properties = unitDef.getAsJsonObject("properties");
+          SubseaManifold manifold = (SubseaManifold) equipment;
+          if (properties.has("numberOfSlots")) {
+            manifold.setNumberOfSlots(properties.get("numberOfSlots").getAsInt());
+          }
+          if (properties.has("hasTestHeader")) {
+            manifold.setHasTestHeader(properties.get("hasTestHeader").getAsBoolean());
+          }
+        }
       }
 
       if (equipment != null) {
@@ -1618,6 +1634,26 @@ public class JsonProcessBuilder {
       wireInletStream(equipment, stream);
     }
 
+    if (equipment instanceof SubseaManifold && unitDef.has("properties")
+        && unitDef.getAsJsonObject("properties").has("wellRouting")) {
+      SubseaManifold manifold = (SubseaManifold) equipment;
+      for (Map.Entry<String, JsonElement> route : unitDef.getAsJsonObject("properties").getAsJsonObject("wellRouting")
+          .entrySet()) {
+        String well = route.getKey();
+        String header = route.getValue().getAsString();
+        if (manifold.getInletStreams().stream().noneMatch(stream -> stream.getName().equals(well))) {
+          throw new IllegalArgumentException("Unknown inlet " + well + " on " + name);
+        }
+        if ("test".equals(header)) {
+          manifold.routeToTest(well);
+        } else if ("shut".equals(header)) {
+          manifold.shutInWell(well);
+        } else if (!"production".equals(header)) {
+          throw new IllegalArgumentException("Expected production, test or shut for " + well);
+        }
+      }
+    }
+
     // Apply all properties AFTER wiring (outlet stream now exists)
     if (equipment instanceof Recycle && unitDef.has("outlet")) {
       StreamInterface tearStream = resolveStreamReference(unitDef.get("outlet").getAsString());
@@ -1692,6 +1728,12 @@ public class JsonProcessBuilder {
       }
       if (equipment instanceof Calculator && (props.has("calculatorInputs") || props.has("calculatorOutput"))) {
         wireCalculator((Calculator) equipment, props);
+      }
+      if (equipment instanceof SubseaManifold) {
+        props = props.deepCopy();
+        props.remove("numberOfSlots");
+        props.remove("hasTestHeader");
+        props.remove("wellRouting");
       }
       applyProperties(equipment, props);
     }
@@ -2018,6 +2060,12 @@ public class JsonProcessBuilder {
       return null;
     }
 
+    if (unit instanceof SubseaManifold) {
+      if ("test".equals(port) || "production".equals(port) || "outlet".equals(port) || "out".equals(port)) {
+        return ((SubseaManifold) unit).bindHeader("test".equals(port));
+      }
+      return null;
+    }
     // If the unit is a Stream, return it directly
     if (unit instanceof StreamInterface) {
       return (StreamInterface) unit;
@@ -2116,6 +2164,14 @@ public class JsonProcessBuilder {
    * @param stream the inlet stream
    */
   private void wireInletStream(ProcessEquipmentInterface equipment, StreamInterface stream) {
+    if (equipment instanceof SubseaManifold) {
+      ((SubseaManifold) equipment).addWellStream(stream);
+      return;
+    }
+    if (equipment instanceof PLEM) {
+      ((PLEM) equipment).addInletStream(stream);
+      return;
+    }
     // Special handling for DistillationColumn — uses addFeedStream, not
     // setInletStream. Wire the feed onto the captured feed tray when known so
     // the feed enters the correct stage (UniSim feed stage); otherwise the

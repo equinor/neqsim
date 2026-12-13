@@ -5,6 +5,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import neqsim.process.equipment.ProcessEquipmentBaseClass;
 import neqsim.process.equipment.mixer.Mixer;
 import neqsim.process.equipment.pipeline.PipeBeggsAndBrills;
@@ -54,11 +57,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
       if (choke != null) {
         choke.run(id);
       }
-      try {
-        pipeline.run(id);
-      } catch (RuntimeException ex) {
-        pipeline.getOutletStream().setPressure(1.0, "bara");
-      }
+      pipeline.run(id);
     }
 
     /**
@@ -159,6 +158,11 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
   private double iterationTolerance = 1.0e-4;
   private int maxIterations = 20;
   private Double lastTerminalManifoldPressure;
+  private boolean boundedInflow;
+  private boolean evaluated;
+  private String limitingElement;
+  private String hydraulicFailure;
+  private int endpointEvaluations;
 
   /**
    * Create a new network wrapper.
@@ -351,10 +355,19 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
    * Automatically switch wells to solve for flow from outlet pressure when running with a specified target endpoint
    * pressure.
    *
+   * Explicitly enabling this mode requests a bounded bottom-hole pressure solve for direct unchoked branches with a
+   * terminal pressure target. Set false for a specified feed rate.
+   *
    * @param enable true to force wells to solve for flow from pressure
    */
   public void setForceFlowFromPressureSolve(boolean enable) {
+    if (boundedInflow && !enable) {
+      for (Branch branch : getBranches()) {
+        branch.well.solveFlowFromOutletPressure(false);
+      }
+    }
     this.forceFlowFromPressureSolve = enable;
+    this.boundedInflow = enable;
   }
 
   /**
@@ -366,7 +379,13 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
    * @param unit pressure unit
    */
   public void setTargetEndpointPressure(double pressure, String unit) {
-    this.targetEndpointPressure = new PressureUnit(pressure, unit).getValue("bara");
+    double target = new PressureUnit(pressure, unit).getValue("bara");
+    if (!Double.isFinite(target) || target <= 0) {
+      throw new IllegalArgumentException("Endpoint pressure must be positive in bara");
+    }
+    evaluated = false;
+    lastTerminalManifoldPressure = null;
+    this.targetEndpointPressure = target;
     this.targetEndpointPressureUnit = unit;
   }
 
@@ -376,6 +395,9 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
    * @param tolerance absolute pressure tolerance in bara
    */
   public void setIterationTolerance(double tolerance) {
+    if (!Double.isFinite(tolerance) || tolerance <= 0) {
+      throw new IllegalArgumentException("Pressure tolerance must be positive and finite");
+    }
     this.iterationTolerance = tolerance;
   }
 
@@ -425,20 +447,89 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
     return new PressureUnit(lastTerminalManifoldPressure, "bara").getValue(unit);
   }
 
+  /**
+   * Get a specific manifold pressure after a run.
+   *
+   * @param name exact manifold name
+   * @param unit pressure unit
+   * @return measured pressure or null for an unevaluated node
+   */
+  public Double getManifoldPressure(String name, String unit) {
+    for (ManifoldNode node : manifolds) {
+      if (node.getName().equals(name)) {
+        return evaluated && node.getMixer().getNumberOfInputStreams() > 0
+            ? node.getMixer().getOutletStream().getPressure(unit)
+            : null;
+      }
+    }
+    throw new IllegalArgumentException("Unknown manifold: " + name);
+  }
+
+  /**
+   * Get the actual endpoint after the optional facility pipeline.
+   *
+   * @return solved stream or null if no complete run is available
+   */
+  public StreamInterface getEndpointStream() {
+    if (!evaluated) {
+      return null;
+    }
+    return facilityPipeline == null ? getArrivalStream() : facilityPipeline.getOutletStream();
+  }
+
+  /**
+   * Report the residual of the final state, after pressure harmonization.
+   *
+   * @return calculated minus requested endpoint pressure in bar or null without a solved target
+   */
+  public Double getEndpointPressureResidualBar() {
+    StreamInterface end = getEndpointStream();
+    return targetEndpointPressure == null || end == null ? null : end.getPressure("bara") - targetEndpointPressure;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public boolean solved() {
+    Double residual = getEndpointPressureResidualBar();
+    return evaluated && hydraulicFailure == null
+        && (targetEndpointPressure == null || residual != null && Math.abs(residual) <= iterationTolerance);
+  }
+
+  /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
+    evaluated = false;
+    hydraulicFailure = null;
+    limitingElement = null;
+    lastTerminalManifoldPressure = null;
+    endpointEvaluations = 0;
     if (getBranches().isEmpty()) {
       return;
     }
-    if (targetEndpointPressure != null) {
-      iterateForEndpointPressure(id);
-    } else {
-      runManifolds(id, false, null);
-      if (facilityPipeline != null) {
-        facilityPipeline.setInletStream(getTailManifold().getMixer().getOutletStream());
-        facilityPipeline.run(id);
+    if (boundedInflow && targetEndpointPressure == null) {
+      throw new IllegalStateException("Set an endpoint pressure before requesting a bounded inflow solve");
+    }
+    try {
+      if (targetEndpointPressure != null) {
+        iterateForEndpointPressure(id);
+      } else {
+        runManifolds(id, false, null);
+        if (facilityPipeline != null) {
+          facilityPipeline.setInletStream(getTailManifold().getMixer().getOutletStream());
+        }
+        enforceManifoldPressures(id);
       }
-      enforceManifoldPressures(id);
+      evaluated = true;
+      if (targetEndpointPressure == null) {
+        lastTerminalManifoldPressure = getArrivalStream().getPressure("bara");
+      }
+      setCalculationIdentifier(id);
+    } catch (IllegalStateException failure) {
+      if (limitingElement == null) {
+        throw failure;
+      }
+      hydraulicFailure = failure.toString();
+      lastTerminalManifoldPressure = null;
     }
   }
 
@@ -448,8 +539,11 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
       return;
     }
     if (targetEndpointPressure != null) {
-      iterateForEndpointPressure(id);
+      run(id);
     } else {
+      evaluated = false;
+      hydraulicFailure = null;
+      limitingElement = null;
       for (ManifoldNode manifold : getReachableManifoldsInFlowOrder()) {
         for (Branch branch : manifold.getBranches()) {
           branch.runTransient(dt, id);
@@ -467,6 +561,8 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
         facilityPipeline.runTransient(dt, id);
       }
       enforceManifoldPressures(id);
+      evaluated = true;
+      lastTerminalManifoldPressure = getArrivalStream().getPressure("bara");
     }
   }
 
@@ -483,8 +579,75 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
     if (getBranches().isEmpty()) {
       return null;
     }
-    // Defer to the arrival mixer JSON for a concise snapshot of network outlet conditions.
-    return getTailManifold().getMixer().toJson();
+    JsonObject result = new JsonObject();
+    if (evaluated && getArrivalStream() != null) {
+      result = JsonParser.parseString(getTailManifold().getMixer().toJson()).getAsJsonObject();
+    }
+    result.addProperty("network", getName());
+    result.addProperty("converged", solved());
+    result.addProperty("endpointEvaluations", endpointEvaluations);
+    result.addProperty("targetPressure_bara", targetEndpointPressure);
+    if (hydraulicFailure != null) {
+      result.addProperty("status", "hydraulic_failure");
+      result.addProperty("limitingElement", limitingElement);
+      result.addProperty("reason", hydraulicFailure);
+      return result.toString();
+    }
+    if (!evaluated) {
+      result.addProperty("status", "not_run");
+      return result.toString();
+    }
+    result.addProperty("status", solved() ? "success" : "not_converged");
+    result.addProperty("pressureResidual_bar", getEndpointPressureResidualBar());
+    StreamInterface end = getEndpointStream();
+    result.addProperty("endpointPressure_bara", end.getPressure("bara"));
+    result.addProperty("endpointTemperature_C", end.getTemperature("C"));
+    result.addProperty("endpointFlow_kg_hr", end.getFlowRate("kg/hr"));
+    JsonArray nodes = new JsonArray();
+    double total = 0.0;
+    double hottest = Double.NEGATIVE_INFINITY;
+    for (ManifoldNode node : getReachableManifoldsInFlowOrder()) {
+      JsonObject manifold = new JsonObject();
+      manifold.addProperty("name", node.getName());
+      manifold.addProperty("pressure_bara", getManifoldPressure(node.getName(), "bara"));
+      JsonArray branches = new JsonArray();
+      for (Branch branch : node.getBranches()) {
+        JsonObject row = new JsonObject();
+        row.addProperty("name", branch.name);
+        row.addProperty("well", branch.well.getName());
+        StreamInterface well = branch.well.getOutletStream();
+        total += well.getFlowRate("kg/hr");
+        hottest = Math.max(hottest, branch.well.getInletStream().getTemperature("C"));
+        row.addProperty("flow_kg_hr", well.getFlowRate("kg/hr"));
+        row.addProperty("bottomHolePressure_bara", well.getPressure("bara"));
+        row.addProperty("pipe", branch.pipeline.getName());
+        row.addProperty("outletPressure_bara", branch.pipeline.getOutletStream().getPressure("bara"));
+        if (branch.choke != null) {
+          row.addProperty("choke", branch.choke.getName());
+          row.addProperty("chokePressure_bara", branch.choke.getOutletStream().getPressure("bara"));
+        }
+        branches.add(row);
+      }
+      manifold.add("branches", branches);
+      nodes.add(manifold);
+    }
+    result.add("manifolds", nodes);
+    result.addProperty("wellFlow_kg_hr", total);
+    result.addProperty("flowResidual_kg_hr", end.getFlowRate("kg/hr") - total);
+    result.addProperty("aboveHottestFeed", end.getTemperature("C") > hottest + 1.0e-6);
+    return result.toString();
+  }
+
+  /**
+   * Run a hydraulic element while retaining its identity if the calculation fails.
+   *
+   * @param pipe active line
+   * @param id calculation identifier
+   */
+  private void runPipe(PipeBeggsAndBrills pipe, UUID id) {
+    limitingElement = pipe.getName();
+    pipe.run(id);
+    limitingElement = null;
   }
 
   /**
@@ -506,7 +669,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
         if (branch.getChoke() != null) {
           branch.getChoke().getOutletStream().setPressure(manifoldPressure, "bara");
         }
-        if (propagateArrivalPressureToWells && !branch.getWell().isCalculatingOutletPressure()) {
+        if (!boundedInflow && propagateArrivalPressureToWells && !branch.getWell().isCalculatingOutletPressure()) {
           branch.getWell().setOutletPressure(manifoldPressure, "bara");
         }
       }
@@ -520,7 +683,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
     }
 
     if (facilityPipeline != null) {
-      facilityPipeline.run(id);
+      runPipe(facilityPipeline, id);
     }
   }
 
@@ -581,12 +744,13 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
    * @return pressure achieved at the endpoint (arrival if no facility pipeline, otherwise facility pipeline outlet)
    */
   private double runWithEndpointPressure(double manifoldPressure, UUID id) {
+    endpointEvaluations++;
     lastTerminalManifoldPressure = manifoldPressure;
     runManifolds(id, true, manifoldPressure);
 
     if (facilityPipeline != null) {
       facilityPipeline.setInletStream(getTailManifold().getMixer().getOutletStream());
-      facilityPipeline.run(id);
+      runPipe(facilityPipeline, id);
       return facilityPipeline.getOutletStream().getPressure("bara");
     }
 
@@ -609,6 +773,53 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
     }
   }
 
+  /**
+   * Bracket a direct branch solution between minimum flowing pressure and reservoir pressure. Excessive flow at low
+   * pressure may collapse the hydraulic profile. Never accept a failed trial.
+   *
+   * @param branch producing branch
+   * @param target terminal pressure in bara
+   * @param id calculation identifier
+   */
+  private void matchInflow(Branch branch, double target, UUID id) {
+    WellFlow well = branch.well;
+    double low = Math.max(0.1, well.getMinBottomHolePressure());
+    double high = well.getInletStream().getPressure("bara");
+    if (well.usesLiquidInflowPerformance() && !(well.getProducedMassPerStockTankVolume() > 0)) {
+      throw new IllegalStateException("Stock-tank inflow requires produced mass per stock-tank volume");
+    }
+    if (target >= high && branch.pipeline.getElevation() >= 0.0) {
+      throw new IllegalStateException("Target is at or above reservoir pressure for an ascending production branch");
+    }
+    for (int trial = 0; trial < 55 && high > low; trial++) {
+      double pressure = low + 0.5 * (high - low);
+      well.setFlowingBottomHolePressure(pressure, "bara");
+      well.run(id);
+      try {
+        branch.pipeline.run(id);
+      } catch (IllegalStateException ex) {
+        if (ex.getMessage() == null || !ex.getMessage().contains("Non-positive pipeline pressure")) {
+          throw ex;
+        }
+        low = pressure;
+        continue;
+      }
+      double residual = branch.pipeline.getOutletStream().getPressure("bara") - target;
+      if (!Double.isFinite(residual)) {
+        throw new IllegalStateException("Nonfinite branch pressure");
+      }
+      if (Math.abs(residual) <= iterationTolerance) {
+        return;
+      }
+      if (residual > 0) {
+        high = pressure;
+      } else {
+        low = pressure;
+      }
+    }
+    throw new IllegalStateException("No branch inflow solution at " + target + " bara within pressure bounds");
+  }
+
   private void runManifold(ManifoldNode manifold, UUID id, boolean overridePressure, Double forcedPressure) {
     // Step 1: Run all inbound pipelines and add their outlet streams to the mixer
     for (PipeBeggsAndBrills inbound : manifold.getInboundPipelines()) {
@@ -622,11 +833,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
           }
         }
       }
-      try {
-        inbound.run(id);
-      } catch (RuntimeException ex) {
-        inbound.getOutletStream().setPressure(1.0, "bara");
-      }
+      runPipe(inbound, id);
 
       // Add outlet stream to mixer if not already added
       StreamInterface inboundStream = inbound.getOutletStream();
@@ -646,7 +853,8 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
 
     // Step 2: Run all branches
     for (Branch branch : manifold.getBranches()) {
-      if (forceFlowFromPressureSolve && branch.getWell().isCalculatingOutletPressure()) {
+      if (forceFlowFromPressureSolve && targetEndpointPressure == null
+          && branch.getWell().isCalculatingOutletPressure()) {
         branch.getWell().solveFlowFromOutletPressure(true);
       }
       if (overridePressure && forcedPressure != null) {
@@ -654,19 +862,20 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
           branch.getChoke().setOutletPressure(forcedPressure, "bara");
         }
       }
-      branch.run(id);
-
-      double outletPressure = branch.getPipeline().getOutletStream().getPressure("bara");
-      double safePressure = forcedPressure != null ? forcedPressure : 1.0;
-      if (Double.isNaN(outletPressure) || outletPressure < 0.1) {
-        branch.getPipeline().getOutletStream().setPressure(safePressure, "bara");
-        if (branch.getChoke() != null) {
-          branch.getChoke().getOutletStream().setPressure(safePressure, "bara");
+      limitingElement = branch.pipeline.getName();
+      if (boundedInflow && targetEndpointPressure != null) {
+        if (!overridePressure || branch.choke != null) {
+          throw new IllegalStateException("Bounded inflow requires an unchoked branch at the target manifold");
         }
-        if (propagateArrivalPressureToWells && !branch.getWell().isCalculatingOutletPressure()) {
-          branch.getWell().setOutletPressure(safePressure, "bara");
-        }
+        matchInflow(branch, forcedPressure, id);
+      } else {
+        branch.run(id);
       }
+      double outletPressure = branch.pipeline.getOutletStream().getPressure("bara");
+      if (!Double.isFinite(outletPressure) || outletPressure <= 0) {
+        throw new IllegalStateException("Invalid pipeline outlet pressure " + outletPressure);
+      }
+      limitingElement = null;
     }
 
     // Step 3: Run mixer to combine all inbound and branch streams
@@ -691,7 +900,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
       if (branch.getChoke() != null) {
         branch.getChoke().getOutletStream().setPressure(manifoldPressure, "bara");
       }
-      if (propagateArrivalPressureToWells && !branch.getWell().isCalculatingOutletPressure()
+      if (!boundedInflow && propagateArrivalPressureToWells && !branch.getWell().isCalculatingOutletPressure()
           && branch.getChoke() == null) {
         branch.getWell().setOutletPressure(manifoldPressure, "bara");
       }
@@ -706,14 +915,10 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
       manifold.getMixer().run(id);
     }
 
-    // Step 6: Run pipelineToNext if it exists
+    // Wire the next line once the upstream mixer has a stream.
     if (manifold.getPipelineToNext() != null) {
       manifold.getPipelineToNext().setInletStream(manifold.getMixer().getOutletStream());
-      try {
-        manifold.getPipelineToNext().run(id);
-      } catch (RuntimeException ex) {
-        manifold.getPipelineToNext().getOutletStream().setPressure(1.0, "bara");
-      }
+      // The receiving manifold runs this line once, after the upstream mixer is current.
     }
   }
 

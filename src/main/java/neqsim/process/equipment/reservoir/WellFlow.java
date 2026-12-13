@@ -1313,7 +1313,7 @@ public class WellFlow extends TwoPortEquipment {
   /**
    * Setter for the field <code>wellProductionIndex</code>.
    *
-   * @param wellProductionIndex a double
+   * @param wellProductionIndex gas-equivalent MSm3/day per bar squared, using absolute pressures
    */
   public void setWellProductionIndex(double wellProductionIndex) {
     useWellProductionIndex = true;
@@ -1331,6 +1331,18 @@ public class WellFlow extends TwoPortEquipment {
   public void setOutletPressure(double pressure, String unit) {
     this.pressureOut = pressure;
     this.pressureUnit = unit;
+  }
+
+  /**
+   * Select pressure-driven production and set the flowing bottom-hole pressure together. Call run after setting the
+   * pressure. Use setInflowPerformance and setProducedMassPerStockTankVolume for an oil rate on a stock-tank basis.
+   *
+   * @param pressure absolute flowing pressure
+   * @param unit pressure unit
+   */
+  public void setFlowingBottomHolePressure(double pressure, String unit) {
+    setOutletPressure(pressure, unit);
+    solveFlowFromOutletPressure(true);
   }
 
   /**
@@ -1355,7 +1367,7 @@ public class WellFlow extends TwoPortEquipment {
   /**
    * Use Vogel inflow performance relationship.
    *
-   * @param qTest flow rate at test conditions (same unit as stream)
+   * @param qTest test rate in legacy gas-equivalent MSm3/day. For stock-tank liquid use setInflowPerformance.
    * @param pwfTest bottom-hole pressure at test conditions in bara
    * @param reservoirPressure reservoir pressure in bara
    */

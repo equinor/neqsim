@@ -14437,7 +14437,7 @@ public class TwoFluidPipe extends Pipeline {
   /**
    * Calculate the cooldown time of the coldest section to the hydrate formation temperature.
    *
-   * @return Cooldown time in hours, or infinity if the hydrate temperature is not set
+   * @return Cooldown time in hours, or infinity for an unset or unreachable threshold
    * @see #calculateColdestSectionCooldownTime(double, String)
    */
   public double calculateColdestSectionHydrateCooldownTime() {
@@ -14455,6 +14455,14 @@ public class TwoFluidPipe extends Pipeline {
    * @return Cooldown time in hours
    */
   private double calculateCooldownTimeFrom(double initialTemp, double targetK) {
+    if (targetK >= initialTemp) {
+      return 0.0;
+    }
+    double ambient = useMultilayerThermalModel && thermalCalculator != null ? thermalCalculator.getAmbientTemperature()
+        : surfaceTemperature;
+    if (targetK <= ambient) {
+      return Double.POSITIVE_INFINITY;
+    }
     if (useMultilayerThermalModel && thermalCalculator != null) {
       double configuredInnerHtc = thermalCalculator.getInnerHTC();
       thermalCalculator.setFluidTemperature(initialTemp);
@@ -14491,16 +14499,14 @@ public class TwoFluidPipe extends Pipeline {
     double dT0 = fluidTemp - ambientTemp;
     double dT_target = targetK - ambientTemp;
 
-    if (dT0 <= 0 || dT_target <= 0 || dT_target >= dT0) {
-      return 0.0;
-    }
-
     double cooldownSeconds = -tau * Math.log(dT_target / dT0);
     return cooldownSeconds / 3600.0;
   }
 
   /**
-   * Calculate cooldown time to hydrate formation temperature.
+   * Estimate inlet-based cooldown to hydrate formation. Use {@link #calculateColdestSectionHydrateCooldownTime()} for
+   * the flowing profile after a run. An already reached threshold gives zero hours. An unreachable target gives
+   * positive infinity.
    *
    * @return Cooldown time in hours, or infinity if hydrate temp not set
    */
@@ -14579,6 +14585,15 @@ public class TwoFluidPipe extends Pipeline {
     } else {
       throw new IllegalArgumentException("Unsupported unit: " + unit);
     }
+  }
+
+  /**
+   * Distinguish missing hydrate input from an assessed line with no flagged sections.
+   *
+   * @return true when a positive threshold in kelvin has been supplied
+   */
+  public boolean hasHydrateFormationTemperature() {
+    return hydrateFormationTemperature > 0.0;
   }
 
   /**
