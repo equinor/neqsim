@@ -14,7 +14,7 @@ import com.google.gson.JsonParser;
  */
 public final class McpEvidenceInventory {
 
-  private static final int JAVA_TEST_CLASS_COUNT = 81;
+  private static final int JAVA_TEST_CLASS_COUNT = 82;
   private static final int PROTOCOL_SCENARIO_COUNT = 102;
   private static final int FOCUSED_API_PROTOCOL_SCENARIO_COUNT = 3;
 
@@ -244,7 +244,7 @@ public final class McpEvidenceInventory {
         "CONTRACT_TESTED evidence: generateReport, bridgeTaskWorkflow, manageSecurity, setSimulationVariable, saveSimulationState, compareSimulationStates, generateVisualization, runPlugin, runCapability, composeWorkflow, solveTask, streamSimulation, composeMultiServerWorkflow, runRiskMatrix, runLOPA, runSIL, runBarrierRegister, runRelief, runOperationalStudy, compareProcesses, runProcessLoop, designUtilities, runChemistry, runFlareNetwork, runHazopScenario, runSafetySystemPerformance, runOpenDrainReview, runNorsokS001Clause10Review. Inventory 1.50 has no candidate.");
     limitations.addProperty("complete", genericTools.isEmpty());
     limitations.addProperty("gapBoundary",
-        "All 71 tools have coverage records; 50 are CONTRACT_TESTED and 1 remains CONFIRMED_GAP.");
+        "All 74 tools have coverage records. 50 are CONTRACT_TESTED and 4 remain CONFIRMED_GAP.");
     limitations.addProperty("resultBoundary",
         "Per-result provenance, convergence, warnings, assumptions, units, and limitations remain authoritative for an executed case");
     return limitations;

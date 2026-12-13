@@ -1,7 +1,7 @@
 """
 Comprehensive MCP Server Tests for NeqSim
 ==========================================
-Tests all 71 MCP tools through the real JSON-RPC protocol, verifying
+Tests all 74 MCP tools through the real JSON-RPC protocol, verifying
 correctness against known values from the NeqSim JUnit test suite.
 
 Tier 1 — Trusted Core (24 tools):
@@ -35,7 +35,7 @@ Tier 2 — Engineering Advanced (32 tools):
   - Parametric studies
     - Relief, LOPA, SIL, risk matrix, flare, HAZOP, barrier register, safety performance
 
-Tier 3 — Experimental (15 tools):
+Tier 3 — Experimental (18 tools):
   - Session management
   - Task solver, workflow composition
   - Report generation, visualization
@@ -301,7 +301,7 @@ def test_protocol():
     r = recv()
     tools = r.get("result", {}).get("tools", [])
     tool_names = sorted([t["name"] for t in tools])
-    check("71 tools registered", len(tools) == 71, f"got {len(tools)}: {tool_names}")
+    check("74 tools registered", len(tools) == 74, f"got {len(tools)}: {tool_names}")
 
     # Tier 1 — Trusted Core (24 tools)
     tier1 = [
@@ -393,8 +393,11 @@ def test_protocol():
         sil_description,
     )
 
-    # Tier 3 — Experimental (15 tools)
+    # Tier 3 — Experimental (18 tools)
     tier3 = [
+        "characterizeFluid",
+        "runOptimization",
+        "checkProductSpecs",
         "manageSession",
         "solveTask",
         "composeWorkflow",
@@ -527,8 +530,8 @@ def test_examples_and_schemas():
         schema_catalog.get("_protocolError", ""),
     )
     check(
-        "schema catalog has 71 tools",
-        len(schema_catalog) == 71,
+        "schema catalog has 74 tools",
+        len(schema_catalog) == 74,
         f"got {len(schema_catalog)}",
     )
 
@@ -555,12 +558,12 @@ def test_examples_and_schemas():
                 schema_resource_errors.append(f"{tool_name}/{schema_type}")
 
     check(
-        "all 142 catalog schema URIs are canonical",
+        "all 148 catalog schema URIs are canonical",
         not schema_uri_errors,
         "; ".join(schema_uri_errors),
     )
     check(
-        "all 142 catalog schemas resolve as JSON objects",
+        "all 148 catalog schemas resolve as JSON objects",
         not schema_resource_errors,
         f"invalid: {schema_resource_errors}",
     )
@@ -1872,13 +1875,13 @@ def test_capabilities():
         str(coverage),
     )
     check(
-        "capability coverage reports 71 published tools",
-        coverage.get("publishedToolCount") == 71,
+        "capability coverage reports 74 published tools",
+        coverage.get("publishedToolCount") == 74,
         str(coverage),
     )
     check(
-        "capability coverage reports 71 described tools",
-        coverage.get("describedToolCount") == 71,
+        "capability coverage reports 74 described tools",
+        coverage.get("describedToolCount") == 74,
         str(coverage),
     )
     check(
@@ -1895,13 +1898,13 @@ def test_capabilities():
         str(implementation),
     )
     check(
-        "implementation inventory binds 71 tools",
-        implementation.get("toolBindingCount") == 71 and len(bindings) == 71,
+        "implementation inventory binds 74 tools",
+        implementation.get("toolBindingCount") == 74 and len(bindings) == 74,
         str(implementation),
     )
     check(
-        "implementation inventory resolves 60 classes",
-        implementation.get("implementationClassCount") == 60,
+        "implementation inventory resolves 62 classes",
+        implementation.get("implementationClassCount") == 62,
         str(implementation),
     )
     equipment_types = implementation.get("supportedEquipmentTypes", [])
@@ -1942,7 +1945,7 @@ def test_capabilities():
     limitations = evidence.get("knownLimitations", {})
     check(
         "evidence inventory freezes 78 Java test classes",
-        tests.get("javaTestClassCount") == 81,
+        tests.get("javaTestClassCount") == 82,
         str(tests),
     )
     check(
@@ -2069,7 +2072,7 @@ def test_capabilities():
         "fifty bounded software contracts have direct evidence",
         evidence.get("inventoryVersion") == "1.50"
         and limitations.get("contractTestedToolCount") == 50
-        and limitations.get("confirmedGapToolCount") == 1
+        and limitations.get("confirmedGapToolCount") == 4
         and set(limitations.get("contractTestedTools", [])) == contract_tools
         and all(
             coverage_records.get(tool, {}).get("coverageStatus") == "CONTRACT_TESTED"
@@ -2455,10 +2458,10 @@ def test_capabilities():
     )
     check(
         "uncovered tool-specific trust remains an explicit Phase 0 gap",
-        limitations.get("publishedToolCount") == 71
+        limitations.get("publishedToolCount") == 74
         and limitations.get("explicitTrustToolCount") == 20
-        and limitations.get("genericTrustToolCount") == 51
-        and limitations.get("confirmedGapToolCount") == 1
+        and limitations.get("genericTrustToolCount") == 54
+        and limitations.get("confirmedGapToolCount") == 4
         and limitations.get("unsupportedConditionCount") == 0
         and limitations.get("complete") is False
         and evidence.get("complete") is False,

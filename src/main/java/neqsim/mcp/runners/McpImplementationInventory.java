@@ -169,6 +169,9 @@ public final class McpImplementationInventory {
 
     bind(implementations, "runFlash", "FlashRunner");
     bind(implementations, "runProcess", "ProcessRunner");
+    bind(implementations, "characterizeFluid", "FluidCharacterizationRunner");
+    bind(implementations, "runOptimization", "FlowsheetStudy");
+    bind(implementations, "checkProductSpecs", "FlowsheetStudy");
     bind(implementations, "validateInput", "Validator");
     bind(implementations, "searchComponents", "ComponentQuery");
     bind(implementations, "getExample", "neqsim.mcp.catalog.ExampleCatalog");

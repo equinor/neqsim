@@ -173,6 +173,81 @@ public class NeqSimTools {
   }
 
   /**
+   * Characterize a PR or SRK lab oil with Pedersen TBP cuts, optional bounded GOR and bubble point fit and E300 export.
+   *
+   * @param reportJson fluid characterization report
+   * @return characterized fluid and laboratory residuals
+   */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
+  @Tool(description = "Characterize a PR or SRK lab oil with Pedersen TBP cuts, optional bounded GOR and bubble point fit and E300 export.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
+      annotations = @Tool.Annotations(title = "characterizeFluid", readOnlyHint = true,
+          destructiveHint = false, idempotentHint = true, openWorldHint = true))
+  public String characterizeFluid(@ToolArg(description = "Recombined mol%, TBP and plus cuts in g/mol and g/cm3, temperatureC, groups, eos, optional lab and fit") String reportJson) {
+    String blocked = enforceToolAccess("characterizeFluid");
+    if (blocked != null) {
+      return blocked;
+    }
+    try {
+      return standardizeResponse("characterizeFluid", neqsim.mcp.runners.FluidCharacterizationRunner.run(reportJson), "general");
+    } catch (Exception ex) {
+      return errorJson("Invalid fluid characterization: " + ex.getMessage());
+    } finally {
+      McpRequestContext.clear();
+    }
+  }
+
+  /**
+   * Evaluate a process model with constraints [{path: unit name, outletIndex, method, optional min or max}]. Methods TVP37_8Bara, VPCR4_37_8Bara, CCT_C, CCB_bara, CO2_molPct, ISO6976_WI_MJ_m3_0_15, HCdew_C and waterDew_C. Dew points require pressureBara.
+   *
+   * @param studyJson single-area study definition
+   * @return screened points and feasibility
+   */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
+  @Tool(description = "Evaluate a process model with constraints [{path: unit name, outletIndex, method, optional min or max}]. Methods TVP37_8Bara, VPCR4_37_8Bara, CCT_C, CCB_bara, CO2_molPct, ISO6976_WI_MJ_m3_0_15, HCdew_C and waterDew_C. Dew points require pressureBara.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
+      annotations = @Tool.Annotations(title = "checkProductSpecs", readOnlyHint = true,
+          destructiveHint = false, idempotentHint = true, openWorldHint = true))
+  public String checkProductSpecs(@ToolArg(description = "JSON object containing model and study parameters") String studyJson) {
+    String blocked = enforceToolAccess("checkProductSpecs");
+    if (blocked != null) {
+      return blocked;
+    }
+    try {
+      return standardizeResponse("checkProductSpecs", neqsim.mcp.runners.FlowsheetStudy.run(studyJson), "general");
+    } catch (Exception ex) {
+      return errorJson("Invalid flowsheet study: " + ex.getMessage());
+    } finally {
+      McpRequestContext.clear();
+    }
+  }
+
+  /**
+   * Minimize weighted objective terms over a bounded grid. Supply model, variables [{path: unit.property, min, max, points}], objective [{path, method, weight or priceKey}], optional utilities and constraints. Use existing [value, unit] settings. Maximum 256 trials.
+   *
+   * @param studyJson single-area study definition
+   * @return screened points and feasibility
+   */
+  @ToolGuardrails(input = JsonArgumentGuardrail.class)
+  @Tool(description = "Minimize weighted objective terms over a bounded grid. Supply model, variables [{path: unit.property, min, max, points}], objective [{path, method, weight or priceKey}], optional utilities and constraints. Use existing [value, unit] settings. Maximum 256 trials.",
+      inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
+      annotations = @Tool.Annotations(title = "runOptimization", readOnlyHint = true,
+          destructiveHint = false, idempotentHint = true, openWorldHint = true))
+  public String runOptimization(@ToolArg(description = "JSON object containing model and study parameters") String studyJson) {
+    String blocked = enforceToolAccess("runOptimization");
+    if (blocked != null) {
+      return blocked;
+    }
+    try {
+      return standardizeResponse("runOptimization", neqsim.mcp.runners.FlowsheetStudy.run(studyJson), "general");
+    } catch (Exception ex) {
+      return errorJson("Invalid flowsheet study: " + ex.getMessage());
+    } finally {
+      McpRequestContext.clear();
+    }
+  }
+
+  /**
    * Run a process simulation from a JSON definition.
    *
    * @param processJson complete process definition as JSON

@@ -50,11 +50,11 @@ class McpEvidenceInventoryFoundationTests {
     JsonObject limitations = inventory.getAsJsonObject("knownLimitations");
     JsonObject coverageRecords = limitations.getAsJsonObject("coverageRecords");
 
-    assertEquals(71, limitations.get("publishedToolCount").getAsInt());
-    assertEquals(71, limitations.get("coverageRecordCount").getAsInt());
+    assertEquals(74, limitations.get("publishedToolCount").getAsInt());
+    assertEquals(74, limitations.get("coverageRecordCount").getAsInt());
     assertEquals(20, limitations.get("explicitCoverageRecordCount").getAsInt());
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
     assertEquals(50, limitations.getAsJsonArray("contractTestedTools").size());
     assertTrue(limitations.getAsJsonArray("contractTestedTools").toString().contains("getCapabilities"));
     assertTrue(limitations.getAsJsonArray("contractTestedTools").toString().contains("getSchema"));
@@ -98,7 +98,7 @@ class McpEvidenceInventoryFoundationTests {
     assertTrue(limitations.getAsJsonArray("contractTestedTools").toString().contains("runOperationalStudy"));
     assertTrue(limitations.getAsJsonArray("contractTestedTools").toString().contains("diagnoseAutomation"));
     assertTrue(limitations.getAsJsonArray("contractTestedTools").toString().contains("getAutomationLearningReport"));
-    assertEquals(71, coverageRecords.size());
+    assertEquals(74, coverageRecords.size());
     assertTrue(limitations.get("coverageComplete").getAsBoolean());
     assertFalse(limitations.get("scientificValidationComplete").getAsBoolean());
 
@@ -339,7 +339,7 @@ class McpEvidenceInventoryFoundationTests {
     assertTrue(progress.get("evidenceBoundary").getAsString().contains("real-protocol listActive"));
     assertTrue(progress.get("evidenceBoundary").getAsString().contains("does not validate"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
   @Test
@@ -362,7 +362,7 @@ class McpEvidenceInventoryFoundationTests {
     assertTrue(coverage.get("evidenceBoundary").getAsString().contains("physical fidelity"));
     assertTrue(limitations.get("promotionBoundary").getAsString().contains("generateReport"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
   @Test
@@ -385,7 +385,7 @@ class McpEvidenceInventoryFoundationTests {
     assertTrue(coverage.get("evidenceBoundary").getAsString().contains("plant authority"));
     assertTrue(limitations.get("promotionBoundary").getAsString().contains("generateReport"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
   @Test
@@ -418,7 +418,7 @@ class McpEvidenceInventoryFoundationTests {
     assertTrue(security.get("evidenceBoundary").getAsString().contains("plant authority"));
     assertTrue(limitations.get("promotionBoundary").getAsString().contains("manageSecurity"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
   @Test
@@ -447,7 +447,7 @@ class McpEvidenceInventoryFoundationTests {
     assertTrue(mutation.get("evidenceBoundary").getAsString().contains("plant or control authority"));
     assertTrue(limitations.get("promotionBoundary").getAsString().contains("setSimulationVariable"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
   @Test
@@ -477,7 +477,7 @@ class McpEvidenceInventoryFoundationTests {
     assertTrue(comparison.get("evidenceBoundary").getAsString().contains("plant or control authority"));
     assertTrue(limitations.get("promotionBoundary").getAsString().contains("saveSimulationState"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
   @Test
@@ -505,7 +505,7 @@ class McpEvidenceInventoryFoundationTests {
     assertTrue(visualization.get("evidenceBoundary").getAsString().contains("plant or control authority"));
     assertTrue(limitations.get("promotionBoundary").getAsString().contains("generateVisualization"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
   @Test
@@ -530,7 +530,7 @@ class McpEvidenceInventoryFoundationTests {
     assertTrue(plugin.get("evidenceBoundary").getAsString().contains("plant or control authority"));
     assertTrue(limitations.get("promotionBoundary").getAsString().contains("runPlugin"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
   @Test
@@ -557,7 +557,7 @@ class McpEvidenceInventoryFoundationTests {
     assertTrue(capability.get("evidenceBoundary").getAsString().contains("operating-system or process sandbox"));
     assertTrue(limitations.get("promotionBoundary").getAsString().contains("runCapability"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
   @Test
@@ -582,7 +582,7 @@ class McpEvidenceInventoryFoundationTests {
     assertTrue(task.get("evidenceBoundary").getAsString().contains("plant or control authority"));
     assertTrue(limitations.get("promotionBoundary").getAsString().contains("solveTask"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
   @Test
@@ -609,7 +609,7 @@ class McpEvidenceInventoryFoundationTests {
     assertTrue(streaming.get("evidenceBoundary").getAsString().contains("plant or control authority"));
     assertTrue(limitations.get("promotionBoundary").getAsString().contains("streamSimulation"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
   @Test
@@ -641,7 +641,7 @@ class McpEvidenceInventoryFoundationTests {
     assertTrue(composition.get("evidenceBoundary").getAsString().contains("accountable engineering approval"));
     assertTrue(limitations.get("promotionBoundary").getAsString().contains("composeMultiServerWorkflow"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
   @Test
@@ -671,7 +671,7 @@ class McpEvidenceInventoryFoundationTests {
     assertTrue(riskMatrix.get("evidenceBoundary").getAsString().contains("qualified safety-engineering review"));
     assertTrue(limitations.get("promotionBoundary").getAsString().contains("runRiskMatrix"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
   @Test
@@ -700,7 +700,7 @@ class McpEvidenceInventoryFoundationTests {
     assertTrue(lopa.get("evidenceBoundary").getAsString().contains("qualified process-safety review"));
     assertTrue(limitations.get("promotionBoundary").getAsString().contains("runLOPA"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
   @Test
@@ -730,7 +730,7 @@ class McpEvidenceInventoryFoundationTests {
     assertTrue(sil.get("evidenceBoundary").getAsString().contains("independent functional-safety assessment"));
     assertTrue(limitations.get("promotionBoundary").getAsString().contains("runSIL"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
   @Test
@@ -755,7 +755,7 @@ class McpEvidenceInventoryFoundationTests {
     assertTrue(workflow.get("evidenceBoundary").getAsString().contains("plant or control authority"));
     assertTrue(limitations.get("promotionBoundary").getAsString().contains("composeWorkflow"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
   @Test
@@ -790,7 +790,7 @@ class McpEvidenceInventoryFoundationTests {
     assertTrue(limitations.get("promotionBoundary").getAsString().contains("generateReport"));
     assertTrue(limitations.get("promotionBoundary").getAsString().contains("bridgeTaskWorkflow"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
   @Test
@@ -819,7 +819,7 @@ class McpEvidenceInventoryFoundationTests {
     assertTrue(coverage.get("evidenceBoundary").getAsString().contains("mass or energy conservation"));
     assertTrue(limitations.get("promotionBoundary").getAsString().contains("generateReport"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
   @Test
@@ -844,7 +844,7 @@ class McpEvidenceInventoryFoundationTests {
         .contains("tests/protocol/test_inspect_api_protocol.py"));
     assertTrue(coverage.get("evidenceBoundary").getAsString().contains("fail-closed non-NeqSim rejection"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
     assertEquals(3, tests.get("focusedApiProtocolScenarioCount").getAsInt());
     assertEquals("neqsim-mcp-server/tests/protocol/test_inspect_api_protocol.py",
         tests.get("focusedApiProtocolHarness").getAsString());
@@ -873,7 +873,7 @@ class McpEvidenceInventoryFoundationTests {
     assertTrue(coverage.get("evidenceBoundary").getAsString().contains("legal applicability"));
     assertTrue(limitations.get("promotionBoundary").getAsString().contains("CONTRACT_TESTED"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
   @Test
@@ -901,7 +901,7 @@ class McpEvidenceInventoryFoundationTests {
     assertTrue(coverage.get("evidenceBoundary").getAsString().contains("distributed cache coherence"));
     assertTrue(coverage.get("evidenceBoundary").getAsString().contains("mass or energy closure"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
   @Test
@@ -931,7 +931,7 @@ class McpEvidenceInventoryFoundationTests {
     assertTrue(coverage.get("evidenceBoundary").getAsString().contains("causal troubleshooting"));
     assertTrue(limitations.get("promotionBoundary").getAsString().contains("generateReport"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
   @Test
@@ -961,7 +961,7 @@ class McpEvidenceInventoryFoundationTests {
     assertTrue(coverage.get("evidenceBoundary").getAsString().contains("distributed durability"));
     assertTrue(limitations.get("promotionBoundary").getAsString().contains("generateReport"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
   @Test
@@ -987,7 +987,7 @@ class McpEvidenceInventoryFoundationTests {
     assertTrue(coverage.get("evidenceBoundary").getAsString().contains("case comparability"));
     assertTrue(limitations.get("promotionBoundary").getAsString().contains("compareProcesses"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
   @Test
@@ -1012,7 +1012,7 @@ class McpEvidenceInventoryFoundationTests {
     assertTrue(coverage.get("evidenceBoundary").getAsString().contains("does not identify hazards"));
     assertTrue(limitations.get("promotionBoundary").getAsString().contains("runBarrierRegister"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
   @Test
@@ -1034,7 +1034,7 @@ class McpEvidenceInventoryFoundationTests {
     assertTrue(coverage.get("evidenceBoundary").getAsString().contains("relief-scenario completeness"));
     assertTrue(limitations.get("promotionBoundary").getAsString().contains("runRelief"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
   @Test
@@ -1058,7 +1058,7 @@ class McpEvidenceInventoryFoundationTests {
     assertTrue(coverage.get("evidenceBoundary").getAsString().contains("no-plant-write"));
     assertTrue(limitations.get("promotionBoundary").getAsString().contains("runOperationalStudy"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
   @Test
@@ -1139,7 +1139,7 @@ class McpEvidenceInventoryFoundationTests {
         coverage.get("evidenceBoundary").getAsString().contains("does not establish global or local optimization"));
     assertTrue(limitations.get("promotionBoundary").getAsString().contains("runProcessLoop"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
   @Test
@@ -1162,7 +1162,7 @@ class McpEvidenceInventoryFoundationTests {
     assertTrue(coverage.get("evidenceBoundary").getAsString().contains("design-basis completeness"));
     assertTrue(limitations.get("promotionBoundary").getAsString().contains("designUtilities"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
   @Test
@@ -1186,7 +1186,7 @@ class McpEvidenceInventoryFoundationTests {
     assertTrue(coverage.get("evidenceBoundary").getAsString().contains("thermodynamic"));
     assertTrue(limitations.get("promotionBoundary").getAsString().contains("runChemistry"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
   @Test
@@ -1208,7 +1208,7 @@ class McpEvidenceInventoryFoundationTests {
     assertTrue(coverage.get("evidenceBoundary").getAsString().contains("standards or regulatory compliance"));
     assertTrue(limitations.get("promotionBoundary").getAsString().contains("runFlareNetwork"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
   @Test
@@ -1230,7 +1230,7 @@ class McpEvidenceInventoryFoundationTests {
     assertTrue(coverage.get("evidenceBoundary").getAsString().contains("hazard-identification"));
     assertTrue(limitations.get("promotionBoundary").getAsString().contains("runHazopScenario"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
   @Test
@@ -1253,7 +1253,7 @@ class McpEvidenceInventoryFoundationTests {
     assertTrue(coverage.get("evidenceBoundary").getAsString().contains("direct STID or tagreader connectivity"));
     assertTrue(limitations.get("promotionBoundary").getAsString().contains("runOpenDrainReview"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
   @Test
@@ -1279,7 +1279,7 @@ class McpEvidenceInventoryFoundationTests {
         coverage.get("evidenceBoundary").getAsString().contains("accountable engineering or process-safety approval"));
     assertTrue(limitations.get("promotionBoundary").getAsString().contains("runNorsokS001Clause10Review"));
     assertEquals(50, limitations.get("contractTestedToolCount").getAsInt());
-    assertEquals(1, limitations.get("confirmedGapToolCount").getAsInt());
+    assertEquals(4, limitations.get("confirmedGapToolCount").getAsInt());
   }
 
 }

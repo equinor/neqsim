@@ -195,6 +195,9 @@ public class EquipmentList {
   private final List<ProcessSystem> systems = new ArrayList<ProcessSystem>();
 
   /** Generated equipment items. */
+  private final List<Map<String, Object>> connections = new ArrayList<Map<String, Object>>();
+
+  /** Costed physical equipment. */
   private final List<EquipmentListItem> items = new ArrayList<EquipmentListItem>();
 
   /** Generated valve (bulk) items. */
@@ -837,6 +840,7 @@ public class EquipmentList {
         resolved.put(tower, resolveStages(tower));
       }
     }
+    connections.clear();
     items.clear();
     valves.clear();
     notListed.clear();
@@ -865,6 +869,22 @@ public class EquipmentList {
         MechanicalDesign scoped = tower == null ? scopedPackageDesign(unit) : null;
         Category category = scoped != null ? Category.PACKAGE : tower == null ? classify(unit) : Category.COLUMN;
         if (category == Category.EXCLUDED) {
+          String kind = unit.getClass().getSimpleName();
+          if (kind.contains("Mixer") || kind.contains("Splitter") || kind.contains("Pipe") || kind.contains("Header")) {
+            Map<String, Object> entry = new LinkedHashMap<String, Object>();
+            entry.put("name", unit.getName());
+            entry.put("area", area);
+            entry.put("type", kind);
+            entry.put("dataStatus", "Connectivity only, excluded from cost totals");
+            if (unit instanceof neqsim.process.equipment.pipeline.TwoFluidPipe) {
+              neqsim.process.equipment.pipeline.TwoFluidPipe pipe = (neqsim.process.equipment.pipeline.TwoFluidPipe) unit;
+              if (pipe.getDiameter() > 0 && Double.isFinite(pipe.getDiameter()))
+                entry.put("diameter_m", pipe.getDiameter());
+              if (pipe.getLength() > 0 && Double.isFinite(pipe.getLength()))
+                entry.put("length_m", pipe.getLength());
+            }
+            connections.add(entry);
+          }
           notListed.add(area + ": " + unit.getName() + " (" + unit.getClass().getSimpleName() + ")");
           continue;
         }
@@ -904,6 +924,10 @@ public class EquipmentList {
           item.dataStatus = item.size.isEmpty() ? "Incomplete process sizing" : "Process sizing only";
         } else if (scoped instanceof VendorModuleMechanicalDesign) {
           item.dataStatus = item.dryWeightTonnes > 0 ? "Reference sized - price open" : "Incomplete reference sizing";
+        }
+        if (item.reviewGeometry) {
+          item.dataStatus = "Needs review";
+          warnings.add(item.name + ": " + String.join(", ", item.holds));
         }
         item.typeCode = typeCodeOf(item, item.neqsimClass);
         if (category == Category.VALVE) {
@@ -1627,6 +1651,20 @@ public class EquipmentList {
       break;
     }
     finalizeEstimate(design, item);
+    if (design != null) {
+      item.moduleLengthM = design.getModuleLength();
+      item.moduleWidthM = design.getModuleWidth();
+      item.moduleHeightM = design.getModuleHeight();
+      if (item.category == Category.HEAT_EXCHANGER && item.moduleWidthM > 0 && item.moduleHeightM > 0
+          && design.getInnerDiameter() > Math.min(item.moduleWidthM, item.moduleHeightM)) {
+        item.holds.add("Check exchanger shell diameter against module width and height");
+        item.reviewGeometry = true;
+      }
+    }
+    if (item.innerDiameterMm > 0 && item.wallThicknessMm > 0.1 * item.innerDiameterMm) {
+      item.holds.add("Wall exceeds 10% of bore. Verify units and thickness basis");
+      item.reviewGeometry = true;
+    }
   }
 
   /**
@@ -1954,6 +1992,11 @@ public class EquipmentList {
     int actualTrays = trays;
     if (design instanceof DistillationColumnMechanicalDesign) {
       DistillationColumnMechanicalDesign dc = (DistillationColumnMechanicalDesign) design;
+      item.wallThicknessMm = dc.getColumnWallThickness();
+      if (dc.getColumnDiameter() <= 0.5) {
+        item.holds.add("Minimum column diameter. Verify vapour traffic and flooding basis");
+        item.reviewGeometry = true;
+      }
       if (dc.getActualTrays() > 0) {
         actualTrays = dc.getActualTrays();
       }
@@ -2092,6 +2135,14 @@ public class EquipmentList {
     double pOut = outlets.isEmpty() ? Double.NaN : outlets.get(0).getPressure("bara");
     if (item.category == Category.COMPRESSOR && unit instanceof Compressor) {
       Compressor k = (Compressor) unit;
+      if (pIn > 0 && pOut / pIn > 4) {
+        item.holds.add("Compressor ratio exceeds 4. Check stage count and intercooling");
+        item.reviewGeometry = true;
+      }
+      if (!outlets.isEmpty() && outlets.get(0).getTemperature("C") > 180) {
+        item.holds.add("Discharge exceeds 180 C screening threshold. Check vendor limits");
+        item.reviewGeometry = true;
+      }
       power = k.getPower() / 1000.0;
       boolean reciprocating = !Double.isNaN(flowIn) && flowIn < 300.0;
       item.equipmentType = reciprocating ? "Compressor, reciprocating" : "Compressor, centrifugal";
@@ -2786,6 +2837,7 @@ public class EquipmentList {
       list.add(item.toMap());
     }
     root.put("equipment", list);
+    root.put("connections", connections);
     List<Map<String, Object>> valveList = new ArrayList<Map<String, Object>>();
     for (EquipmentListItem item : valves) {
       valveList.add(item.toMap());

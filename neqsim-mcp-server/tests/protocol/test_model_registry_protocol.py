@@ -401,7 +401,7 @@ def test_phase0_classification_is_promoted_atomically(client):
     limitations = inventory.get("knownLimitations", {})
     require(
         limitations.get("contractTestedToolCount") == 50
-        and limitations.get("confirmedGapToolCount") == 1,
+        and limitations.get("confirmedGapToolCount") == 4,
         "manageModel promotion did not move trust accounting atomically",
         limitations,
     )

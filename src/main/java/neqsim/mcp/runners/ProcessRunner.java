@@ -363,7 +363,9 @@ public class ProcessRunner {
   private static void attachProcessDesignData(JsonObject response, ProcessSystem process) {
     response.add("designReport", parseJsonOrString(process.getDesignReportJson()));
     process.applyMechanicalDesignCapacityConstraints();
-    process.getAutomation().enableCapacityConstraints();
+    process.getAutomation().enableCapacityConstraints(true);
+    response.addProperty("capacityBasis",
+        "Enabled design gas volume flow where available, otherwise separator gas-load checks. Explicit checks remain active. Compressor power constraint is percent of available power.");
     response.add("utilizationSnapshot", parseJsonOrString(process.getAutomation().getUtilizationSnapshot()));
     response.add("bottleneckRanking",
         parseJsonOrString(process.getAutomation().getBottleneckRankingJson(process.getUnitOperations().size())));
@@ -1265,7 +1267,9 @@ public class ProcessRunner {
     designReport.add("areas", areas);
     response.add("designReport", designReport);
     model.applyMechanicalDesignCapacityConstraints();
-    model.getAutomation().enableCapacityConstraints();
+    model.getAutomation().enableCapacityConstraints(true);
+    response.addProperty("capacityBasis",
+        "Enabled design gas volume flow where available, otherwise separator gas-load checks. Explicit checks remain active. Compressor power constraint is percent of available power.");
     response.add("utilizationSnapshot", parseJsonOrString(model.getAutomation().getUtilizationSnapshot()));
     response.add("bottleneckRanking", parseJsonOrString(model.getAutomation().getBottleneckRankingJson(unitCount)));
   }

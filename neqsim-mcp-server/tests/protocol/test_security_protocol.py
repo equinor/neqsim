@@ -309,7 +309,7 @@ def test_phase0_inventory_promotes_security_contract(client):
     )
     require(
         limitations.get("contractTestedToolCount") == 50
-        and limitations.get("confirmedGapToolCount") == 1,
+        and limitations.get("confirmedGapToolCount") == 4,
         "security promotion accounting drifted",
         limitations,
     )
