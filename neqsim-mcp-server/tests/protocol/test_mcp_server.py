@@ -575,8 +575,8 @@ def test_examples_and_schemas():
         example_catalog.get("_protocolError", ""),
     )
     check(
-        "example catalog has 24 categories",
-        len(example_catalog) == 24,
+        "example catalog has 25 categories",
+        len(example_catalog) == 25,
         f"got {len(example_catalog)}",
     )
     example_count = sum(
@@ -585,7 +585,7 @@ def test_examples_and_schemas():
         if isinstance(examples, dict)
     )
     check(
-        "example catalog has 117 entries", example_count == 117, f"got {example_count}"
+        "example catalog has 120 entries", example_count == 120, f"got {example_count}"
     )
 
     tool_examples = example_catalog.get("tool", {})
@@ -606,7 +606,7 @@ def test_examples_and_schemas():
             if "_protocolError" in example or not isinstance(example, dict):
                 example_resource_errors.append(f"{category}/{name}")
     check(
-        "all 117 catalog examples resolve as JSON objects",
+        "all 120 catalog examples resolve as JSON objects",
         not example_resource_errors,
         f"invalid: {example_resource_errors}",
     )

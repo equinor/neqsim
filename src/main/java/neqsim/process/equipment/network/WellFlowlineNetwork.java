@@ -296,7 +296,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
    *
    * @param pipeline configured {@link PipeBeggsAndBrills} representing the shared pipeline
    */
-  public void setFacilityPipeline(PipeBeggsAndBrills pipeline) {
+  public synchronized void setFacilityPipeline(PipeBeggsAndBrills pipeline) {
     this.facilityPipeline = pipeline;
     if (pipeline != null) {
       pipeline.setInletStream(getTailManifold().getMixer().getOutletStream());
@@ -347,7 +347,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
    *
    * @param propagate true to push arrival pressure back to wells
    */
-  public void setPropagateArrivalPressureToWells(boolean propagate) {
+  public synchronized void setPropagateArrivalPressureToWells(boolean propagate) {
     this.propagateArrivalPressureToWells = propagate;
   }
 
@@ -360,7 +360,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
    *
    * @param enable true to force wells to solve for flow from pressure
    */
-  public void setForceFlowFromPressureSolve(boolean enable) {
+  public synchronized void setForceFlowFromPressureSolve(boolean enable) {
     if (boundedInflow && !enable) {
       for (Branch branch : getBranches()) {
         branch.well.solveFlowFromOutletPressure(false);
@@ -378,7 +378,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
    * @param pressure target endpoint pressure
    * @param unit pressure unit
    */
-  public void setTargetEndpointPressure(double pressure, String unit) {
+  public synchronized void setTargetEndpointPressure(double pressure, String unit) {
     double target = new PressureUnit(pressure, unit).getValue("bara");
     if (!Double.isFinite(target) || target <= 0) {
       throw new IllegalArgumentException("Endpoint pressure must be positive in bara");
@@ -394,7 +394,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
    *
    * @param tolerance absolute pressure tolerance in bara
    */
-  public void setIterationTolerance(double tolerance) {
+  public synchronized void setIterationTolerance(double tolerance) {
     if (!Double.isFinite(tolerance) || tolerance <= 0) {
       throw new IllegalArgumentException("Pressure tolerance must be positive and finite");
     }
@@ -406,7 +406,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
    *
    * @param maxIterations iteration cap
    */
-  public void setMaxIterations(int maxIterations) {
+  public synchronized void setMaxIterations(int maxIterations) {
     this.maxIterations = maxIterations;
   }
 
@@ -415,7 +415,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
    *
    * @return arrival stream
    */
-  public StreamInterface getArrivalStream() {
+  public synchronized StreamInterface getArrivalStream() {
     ManifoldNode tail = getTailManifold();
     if (tail == null) {
       return null;
@@ -440,7 +440,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
    * @param unit requested unit
    * @return terminal manifold pressure, or {@code null} if the network has not been run
    */
-  public Double getTerminalManifoldPressure(String unit) {
+  public synchronized Double getTerminalManifoldPressure(String unit) {
     if (lastTerminalManifoldPressure == null) {
       return null;
     }
@@ -454,7 +454,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
    * @param unit pressure unit
    * @return measured pressure or null for an unevaluated node
    */
-  public Double getManifoldPressure(String name, String unit) {
+  public synchronized Double getManifoldPressure(String name, String unit) {
     for (ManifoldNode node : manifolds) {
       if (node.getName().equals(name)) {
         return evaluated && node.getMixer().getNumberOfInputStreams() > 0
@@ -470,7 +470,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
    *
    * @return solved stream or null if no complete run is available
    */
-  public StreamInterface getEndpointStream() {
+  public synchronized StreamInterface getEndpointStream() {
     if (!evaluated) {
       return null;
     }
@@ -482,14 +482,14 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
    *
    * @return calculated minus requested endpoint pressure in bar or null without a solved target
    */
-  public Double getEndpointPressureResidualBar() {
+  public synchronized Double getEndpointPressureResidualBar() {
     StreamInterface end = getEndpointStream();
     return targetEndpointPressure == null || end == null ? null : end.getPressure("bara") - targetEndpointPressure;
   }
 
   /** {@inheritDoc} */
   @Override
-  public boolean solved() {
+  public synchronized boolean solved() {
     Double residual = getEndpointPressureResidualBar();
     return evaluated && hydraulicFailure == null
         && (targetEndpointPressure == null || residual != null && Math.abs(residual) <= iterationTolerance);
@@ -497,7 +497,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
 
   /** {@inheritDoc} */
   @Override
-  public void run(UUID id) {
+  public synchronized void run(UUID id) {
     evaluated = false;
     hydraulicFailure = null;
     limitingElement = null;
@@ -534,7 +534,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
   }
 
   @Override
-  public void runTransient(double dt, UUID id) {
+  public synchronized void runTransient(double dt, UUID id) {
     if (getBranches().isEmpty()) {
       return;
     }
@@ -575,7 +575,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
   }
 
   @Override
-  public String toJson() {
+  public synchronized String toJson() {
     if (getBranches().isEmpty()) {
       return null;
     }
@@ -644,7 +644,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
    * @param pipe active line
    * @param id calculation identifier
    */
-  private void runPipe(PipeBeggsAndBrills pipe, UUID id) {
+  private synchronized void runPipe(PipeBeggsAndBrills pipe, UUID id) {
     limitingElement = pipe.getName();
     pipe.run(id);
     limitingElement = null;
@@ -656,7 +656,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
    *
    * @param id calculation identifier
    */
-  private void enforceManifoldPressures(UUID id) {
+  private synchronized void enforceManifoldPressures(UUID id) {
     if (getBranches().isEmpty()) {
       return;
     }
@@ -693,7 +693,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
    *
    * @param id calculation identifier
    */
-  private void iterateForEndpointPressure(UUID id) {
+  private synchronized void iterateForEndpointPressure(UUID id) {
     double manifoldGuess = targetEndpointPressure;
     double achievedPressure = runWithEndpointPressure(manifoldGuess, id);
 
@@ -743,7 +743,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
    * @param id calculation identifier
    * @return pressure achieved at the endpoint (arrival if no facility pipeline, otherwise facility pipeline outlet)
    */
-  private double runWithEndpointPressure(double manifoldPressure, UUID id) {
+  private synchronized double runWithEndpointPressure(double manifoldPressure, UUID id) {
     endpointEvaluations++;
     lastTerminalManifoldPressure = manifoldPressure;
     runManifolds(id, true, manifoldPressure);
@@ -781,7 +781,7 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
    * @param target terminal pressure in bara
    * @param id calculation identifier
    */
-  private void matchInflow(Branch branch, double target, UUID id) {
+  private synchronized void matchInflow(Branch branch, double target, UUID id) {
     WellFlow well = branch.well;
     double low = Math.max(0.1, well.getMinBottomHolePressure());
     double high = well.getInletStream().getPressure("bara");
@@ -820,7 +820,8 @@ public class WellFlowlineNetwork extends ProcessEquipmentBaseClass {
     throw new IllegalStateException("No branch inflow solution at " + target + " bara within pressure bounds");
   }
 
-  private void runManifold(ManifoldNode manifold, UUID id, boolean overridePressure, Double forcedPressure) {
+  private synchronized void runManifold(ManifoldNode manifold, UUID id, boolean overridePressure,
+      Double forcedPressure) {
     // Step 1: Run all inbound pipelines and add their outlet streams to the mixer
     for (PipeBeggsAndBrills inbound : manifold.getInboundPipelines()) {
       // Wire inlet stream if it's a pipelineToNext from an upstream manifold

@@ -766,7 +766,20 @@ public class Validator {
     // (TBP/plus) pseudo-components, or a reference to an Eclipse E300 fluid
     // file. JsonProcessBuilder resolves any of these, so accept them all here.
     if (fluidDef.has("components")) {
-      validateComponents(fluidDef.getAsJsonObject("components"), issues);
+      double cuts = 0;
+      try {
+        if (fluidDef.has("tbpFractions")) {
+          for (JsonElement item : fluidDef.getAsJsonArray("tbpFractions")) {
+            cuts += item.getAsJsonObject().get("moleFraction").getAsDouble();
+          }
+        }
+        if (fluidDef.has("plusFraction")) {
+          cuts += fluidDef.getAsJsonObject("plusFraction").get("moleFraction").getAsDouble();
+        }
+      } catch (RuntimeException ex) {
+        issues.add(Issue.error("INVALID_CUT", "Invalid petroleum cut", "Specify a moleFraction for each cut"));
+      }
+      validateComponents(fluidDef.getAsJsonObject("components"), issues, cuts);
     } else if (!fluidDef.has("characterizedComponents") && !fluidDef.has("e300FilePath")) {
       issues.add(Issue.error("MISSING_COMPONENTS",
           "Fluid block has no 'components', 'characterizedComponents' or 'e300FilePath'",
@@ -842,22 +855,31 @@ public class Validator {
    * @param issues the issue list to populate
    */
   private static void validateComponents(JsonObject components, List<Issue> issues) {
+    validateComponents(components, issues, 0.0);
+  }
+
+  /**
+   * Check a composition including any independently characterized petroleum fractions.
+   *
+   * @param components named database components
+   * @param issues accumulated findings
+   * @param cuts sum of petroleum mole fractions
+   */
+  private static void validateComponents(JsonObject components, List<Issue> issues, double cuts) {
     if (components.entrySet().isEmpty()) {
       issues.add(Issue.error("EMPTY_COMPONENTS", "Components map is empty", "Provide at least one component"));
       return;
     }
 
-    double sum = 0.0;
+    double sum = cuts;
     for (Map.Entry<String, JsonElement> entry : components.entrySet()) {
       String name = entry.getKey();
 
       // Validate component name
       if (!ComponentQuery.isValid(name)) {
         String suggestion = ComponentQuery.closestMatch(name);
-        String msg = "Unknown component: '" + name + "'";
-        if (suggestion != null) {
-          msg += ". Did you mean '" + suggestion + "'?";
-        }
+        String hint = suggestion == null ? "" : ". Did you mean '" + suggestion + "'?";
+        String msg = "Unknown component: '" + name + "'" + hint;
         issues.add(Issue.error("UNKNOWN_COMPONENT", msg, "Use ComponentQuery.search() to find valid component names"));
       }
 
