@@ -26,7 +26,7 @@ rollover risk, quality KPI tracking, and multi-tank ship operations.
 | `LNGAgeingResult` | Snapshot of quality KPIs at each time step |
 | `TankGeometry` | Physical geometry for membrane, Moss, Type-C, SPB tanks |
 | `TankHeatTransferModel` | Multi-zone heat transfer: bottom, sidewalls, roof, cofferdam |
-| `MethaneNumberCalculator` | Methane Number via EN 16726, MWM, or simplified correlation |
+| `MethaneNumberCalculator` | Methane number from the hydrocarbon H/C ratio |
 | `LNGSloshingModel` | Sloshing mixing and BOG enhancement from sea state |
 
 ## Quick Start
@@ -175,27 +175,21 @@ the top 30%, sidewall heat distributed proportionally.
 
 ### Methane Number Calculation
 
-Three methods are available:
+Use the methane number as a screening estimate for methane-rich C1–C6 paraffinic LNG.
+The calculator uses the atomic hydrogen-to-carbon ratio of the hydrocarbons and
+[EP 3645831 B1, equations 1 and 3](https://patents.google.com/patent/EP3645831B1/en).
+Pure methane defines 100. A 95/5 mol% methane/ethane mixture gives 87.81 and a
+90/10 mol% methane/propane mixture gives 66.65. Nitrogen and CO₂ dilution is excluded.
+Hydrogen blends and other unsupported fuels raise an exception.
 
 ```java
 MethaneNumberCalculator calc = new MethaneNumberCalculator();
-
-// EN 16726 (European standard)
-calc.setMethod(MethaneNumberCalculator.Method.EN16726);
 double mn = calc.calculate(composition);
-
-// MWM (engine manufacturer method)
-calc.setMethod(MethaneNumberCalculator.Method.MWM);
-
-// Simplified (fast heuristic)
-calc.setMethod(MethaneNumberCalculator.Method.SIMPLIFIED);
-
-// All at once
-Map<String, Double> allMN = calc.calculateAll(composition);
-
-// Specification check
-boolean ok = calc.meetsSpecification(composition, 70.0);
 ```
+
+The deprecated `EN16726` and `MWM` selectors and the corresponding `calculateAll` keys
+return the same estimate as `SIMPLIFIED`. They provide no independent cross-check.
+Use a qualified method for contractual EN 16726 or engine acceptance decisions.
 
 ### Sloshing Model
 
@@ -314,7 +308,7 @@ scenario.addOperationalEvent(new OperationalEvent(
 | Density | kg/m³ | ISO 6578 (Klosek-McKinley) or GERG-2008 |
 | Wobbe Index | MJ/Sm³ | ISO 6976 |
 | Gross Calorific Value | MJ/Sm³ | ISO 6976 |
-| Methane Number | — | EN 16726, MWM, or simplified |
+| Methane Number | — | H/C screening estimate |
 | Boil-Off Rate | %/day | Mass loss / initial mass × 24 |
 | BOG mass flow | kg/hr | From VLE flash |
 | Heat ingress | kW | Multi-zone heat transfer |

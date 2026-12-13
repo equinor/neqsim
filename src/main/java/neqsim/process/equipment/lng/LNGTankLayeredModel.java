@@ -150,22 +150,7 @@ public class LNGTankLayeredModel implements Serializable {
     double molarMass = initSystem.getPhase(1).getMolarMass();
     double initialMoles = totalLiquidVolume * initialDensity / molarMass;
 
-    // Scale thermo system to correct number of moles
-    double currentMoles = initSystem.getTotalNumberOfMoles();
-    for (int i = 0; i < initSystem.getPhase(0).getNumberOfComponents(); i++) {
-      String name = initSystem.getPhase(0).getComponent(i).getComponentName();
-      double zi = initSystem.getPhase(0).getComponent(i).getz();
-      initSystem.addComponent(name, (initialMoles - currentMoles) * zi);
-    }
-
-    // Re-flash with correct composition and moles
-    initSystem.init(0);
-    ops = new ThermodynamicOperations(initSystem);
-    try {
-      ops.bubblePointTemperatureFlash();
-    } catch (Exception ex) {
-      logger.error("Failed re-flash after scaling", ex);
-    }
+    initSystem.setTotalNumberOfMoles(initialMoles);
     initSystem.init(0);
 
     // Create single layer
@@ -256,30 +241,27 @@ public class LNGTankLayeredModel implements Serializable {
     try {
       flashOps.bubblePointTemperatureFlash();
     } catch (Exception ex) {
-      logger.error("Bubble-point flash failed at step", ex);
+      throw new IllegalStateException("Bubble-point flash failed at step", ex);
     }
-    flashSystem.init(0);
+    // init(0) would overwrite both equilibrium compositions with the feed assay.
 
     // Extract vapor composition (following LNGship pattern)
     currentVaporComposition.clear();
-    double[] xgas = new double[flashSystem.getPhase(0).getNumberOfComponents()];
-    for (int i = 0; i < flashSystem.getPhase(0).getNumberOfComponents(); i++) {
-      String name = flashSystem.getPhase(0).getComponent(i).getComponentName();
-      double yi = flashSystem.getPhase(0).getComponent(i).getx();
+    for (int i = 0; i < flashSystem.getPhase("gas").getNumberOfComponents(); i++) {
+      String name = flashSystem.getPhase("gas").getComponent(i).getComponentName();
+      double yi = flashSystem.getPhase("gas").getComponent(i).getx();
       currentVaporComposition.put(name, yi);
-      xgas[i] = yi;
     }
 
     // 3. Calculate molar boil-off: BOG = Q / latentHeat (in moles per time step)
     double latentHeat = estimateLatentHeat(flashSystem);
-    double molarMass = flashSystem.getPhase(1).getMolarMass();
+    double molarMass = flashSystem.getPhase("gas").getMolarMass();
     double bogMassRate = 0.0;
     double bogMolesThisStep = 0.0;
 
     if (latentHeat > 0 && molarMass > 0) {
       double bogMassKgPerStep = heatIngressJoules / latentHeat;
       bogMolesThisStep = bogMassKgPerStep / molarMass;
-      bogMassRate = bogMassKgPerStep / timeStepHours; // kg/hr
 
       // Apply sloshing model if available, otherwise use constant factor
       double effectiveSloshing = sloshingMixingFactor;
@@ -288,37 +270,51 @@ public class LNGTankLayeredModel implements Serializable {
         effectiveSloshing = sloshingModel.calculateBOGEnhancement(1.0, fillFraction);
       }
       bogMolesThisStep *= effectiveSloshing;
+      if (bogMolesThisStep > 0) {
+        bogMassRate = bogMolesThisStep * molarMass / timeStepHours;
+      }
     }
 
     // 4. Remove boil-off from top layer (LNGship pattern: remove gas-composition-weighted moles)
-    if (bogMolesThisStep > 0 && bogMolesThisStep < topLayer.getTotalMoles()) {
+    if (bogMolesThisStep > 0) {
+      for (Map.Entry<String, Double> entry : currentVaporComposition.entrySet()) {
+        double available = topLayer.getTotalMoles() * topLayer.getComposition().getOrDefault(entry.getKey(), 0.0);
+        if (bogMolesThisStep >= topLayer.getTotalMoles() || bogMolesThisStep * entry.getValue() > available) {
+          throw new IllegalArgumentException("Boil-off exceeds layer inventory. Reduce the time step.");
+        }
+      }
       topLayer.removeVapor(bogMolesThisStep, currentVaporComposition);
     }
 
-    // 5. Distribute heat to layers
-    if (layers.size() == 1) {
-      double cpEstimate = estimateCp(flashSystem);
-      if (cpEstimate > 0) {
-        topLayer.addHeat(heatIngressJoules, cpEstimate);
-      }
-    } else {
-      distributeHeatToLayers(heatIngressJoules, flashSystem);
-    }
-
-    // 5b. Inter-layer diffusion (Fick's law mass transfer between adjacent layers)
+    // A saturated single layer spends the incoming heat on vaporisation.
     if (layers.size() > 1) {
+      distributeHeatToLayers(heatIngressJoules, flashSystem);
       applyInterLayerDiffusion(timeStepHours);
     }
 
-    // 6. Update bulk properties
-    updateBulkProperties();
-
-    // 7. Check for layer merging
     mergeSimilarLayers();
-
-    // 8. Build result snapshot
-    LNGAgeingResult result = buildResult(heatIngress, bogMassRate, bogMolesThisStep);
-    return result;
+    LNGTankLayer surface = layers.get(layers.size() - 1);
+    SystemInterface cargo = buildFlashSystem(surface);
+    try {
+      new ThermodynamicOperations(cargo).bubblePointTemperatureFlash();
+    } catch (Exception ex) {
+      throw new IllegalStateException("Cannot update remaining LNG after boil-off", ex);
+    }
+    // Quality calculations use the remaining cargo assay at its new bubble temperature.
+    cargo.init(0);
+    surface.setTemperature(cargo.getTemperature());
+    surface.setMolarMass(cargo.getMolarMass());
+    double density = useGERG2008 ? calculateGERG2008Density(surface) : 0.0;
+    if (!(density > 0.0)) {
+      Standard_ISO6578 standard = new Standard_ISO6578(cargo);
+      standard.calculate();
+      density = standard.getValue("density");
+    }
+    surface.setDensity(density);
+    surface.setVolume(surface.getMass() / density);
+    surface.setThermoSystem(cargo);
+    updateBulkProperties();
+    return buildResult(heatIngress, bogMassRate, bogMolesThisStep);
   }
 
   /**
@@ -587,28 +583,7 @@ public class LNGTankLayeredModel implements Serializable {
 
     try {
       LNGTankLayer topLayer = layers.get(layers.size() - 1);
-      SystemInterface qualitySystem = buildFlashSystem(topLayer);
-      qualitySystem.init(0);
-      ThermodynamicOperations ops = new ThermodynamicOperations(qualitySystem);
-      ops.bubblePointTemperatureFlash();
-      qualitySystem.init(0);
-
-      // Density calculation: GERG-2008 or ISO 6578
-      if (useGERG2008) {
-        double gergDensity = calculateGERG2008Density(topLayer);
-        if (gergDensity > 0) {
-          result.setDensity(gergDensity);
-        } else {
-          // Fall back to ISO 6578
-          Standard_ISO6578 densityStd = new Standard_ISO6578(qualitySystem);
-          densityStd.calculate();
-          result.setDensity(densityStd.getValue("density"));
-        }
-      } else {
-        Standard_ISO6578 densityStd = new Standard_ISO6578(qualitySystem);
-        densityStd.calculate();
-        result.setDensity(densityStd.getValue("density"));
-      }
+      SystemInterface qualitySystem = topLayer.getThermoSystem();
 
       // ISO 6976 quality
       standardISO6976.setThermoSystem(qualitySystem);
@@ -620,21 +595,9 @@ public class LNGTankLayeredModel implements Serializable {
       result.setGcvMass(standardISO6976.getValue("SuperiorCalorificValue") / 1000.0);
       standardISO6976.setReferenceType("volume");
 
-      // Methane Number — use calculator if available, otherwise simplified correlation
-      Map<String, Double> comp = topLayer.getComposition();
-      if (methaneNumberCalculator != null) {
-        result.setMethaneNumber(methaneNumberCalculator.calculate(comp));
-      } else {
-        double xC1 = comp.containsKey("methane") ? comp.get("methane") : 0;
-        double xC2 = comp.containsKey("ethane") ? comp.get("ethane") : 0;
-        double xC3 = comp.containsKey("propane") ? comp.get("propane") : 0;
-        double xN2 = comp.containsKey("nitrogen") ? comp.get("nitrogen") : 0;
-        double mn = 137.78 * xC1 - 29.948 * xC2 - 18.193 * xC3 - 167.06 * xN2;
-        if (mn < 0) {
-          mn = 0;
-        }
-        result.setMethaneNumber(mn);
-      }
+      MethaneNumberCalculator calculator = methaneNumberCalculator == null ? new MethaneNumberCalculator()
+          : methaneNumberCalculator;
+      result.setMethaneNumber(calculator.calculate(topLayer.getComposition()));
     } catch (Exception ex) {
       logger.warn("Failed to calculate quality KPIs", ex);
     }
@@ -671,8 +634,6 @@ public class LNGTankLayeredModel implements Serializable {
 
       if (gergSystem.hasPhaseType("oil")) {
         return gergSystem.getPhase("oil").getDensity("kg/m3");
-      } else if (gergSystem.getNumberOfPhases() > 0) {
-        return gergSystem.getPhase(0).getDensity("kg/m3");
       }
     } catch (Exception ex) {
       logger.debug("GERG-2008 density calculation failed, falling back to ISO 6578", ex);
