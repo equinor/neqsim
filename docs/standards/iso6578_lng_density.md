@@ -19,7 +19,7 @@ Check every input before calling the class:
 | Mixture molar mass | 16–30 g/mol, the ISO correction-table grid |
 | Composition | Normalized mole fractions |
 | Supported names | `methane`, `ethane`, `propane`, `i-butane`, `n-butane`, `i-pentane`/`iC5`, `n-pentane`, `n-hexane`, and `nitrogen` |
-| Phase | A representative single LNG liquid; the class reads phase 0 |
+| Phase | Use the hydrocarbon liquid (oil) after a flash. For an unflashed assay the class reads phase 0 when no oil phase is present |
 | Reported density | kg/m³, returned by `getValue("density")` |
 
 The class does not reject an out-of-range temperature, unsupported component, non-normalized
