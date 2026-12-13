@@ -394,9 +394,14 @@ every question.
 
 | Action | Required fields | Optional fields | Returns |
 |---|---|---|---|
-| `register` | `processJson` | `name`, `version` | `modelId`, `revision` |
+| `register` | `processJson` | `name`, `version`, `definitionSha256` for exact strings | `modelId`, `revision` |
 | `revise` | `modelId`, `processJson` | `version` | same `modelId`, incremented `revision` |
-| `get` | `modelId` | — | stored `definition` |
+| `patch` | `modelId`, `baseRevision`, `changes` | `preview` | before/after operating values |
+| `compare`, `clone` | `modelId`, `fromRevision` | — | net changes or independent handle |
+| `export` | `modelId`, `baseRevision` | `maxChars`, then `offset` and `definitionSha256` | exact text page and digest |
+| `import` | `offset`, `totalChars`, `chunk`, `definitionSha256` | `uploadId` required after first page | acknowledgement, then handle |
+| `cancelImport` | `uploadId` | — | `cancelled` |
+| `get` | `modelId` | — | parsed definition subject to response limits |
 | `inspect` | `modelId` | — | `equipment`, `areas`, `equipmentCount` |
 | `list` | — | — | `models` visible to the caller |
 | `delete` | `modelId` | — | `deleted` |
@@ -452,7 +457,11 @@ getAdjustableParameters("model_a1b2c3d4e5f6a7b8")
 **Behaviour notes:**
 
 - Registration is **content-addressed**: identical definitions return the same
-  handle, so re-registering is idempotent.
+  handle while its content still matches. If the handle was revised to
+  different content, registration fails with `MODEL_CONTENT_CONFLICT`.
+- Save the current definition with [export](../MCP_CONTRACT.md#saving-a-definition-for-another-server)
+  and use [paged import](../MCP_CONTRACT.md#paged-import) for a limited request
+  budget. Transfer E300 files separately. This does not restore solved state.
 - `revise` keeps the handle stable and increments `revision` — cite it in results.
 - A value is treated as a handle only when it starts with `model_`; inline JSON
   keeps working unchanged.

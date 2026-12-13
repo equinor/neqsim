@@ -36,7 +36,7 @@ This evidence reuses #2875 rather than adding a competing model/session layer.
 
 Merged PR #3325 added `test_model_registry_protocol.py`, which starts the exact
 packaged server over STDIO and obtains the canonical
-`process/simple-separation` fixture through MCP. It qualifies seven bounded
+`process/simple-separation` fixture through MCP. The original test covers seven bounded
 protocol scenarios:
 
 1. registration plus idempotent repeated registration;
@@ -58,6 +58,44 @@ under Java 21, this packaged transport harness, and the authoritative
 comprehensive MCP protocol regression. The primary protocol accounting also
 includes `manageModel`, so machine-readable inventory and protocol expectations
 move together.
+
+## Incremental operating-point edits
+
+The eighth STDIO scenario previews a feed change from 1000 to 1250 kg/hr,
+checks the before/after receipt, commits once, rejects a stale retry and checks
+the flow reported by runProcess. It then compares with revision 1, solves a
+clone at 1000 kg/hr and checks that the original still reports the committed
+change. The Java tests additionally exercise
+concurrent writers, failed batches, scoped area selection, unit preservation,
+solved-state invalidation, owner isolation, clone quotas and whole-batch
+history eviction by edit count, byte size and revision count. These are registry checks. Run the focused
+protocol harness against the newly built server before claiming packaged
+qualification for this extension.
+
+Use `tests/protocol/benchmark_model_patch.py` after packaging to measure warm
+editing time and compact JSON request bytes for 1000 and 10000 independent
+streams. It times comparison with the preceding revision separately.
+It also records one complete paged export, including client verification,
+with byte and page counts. These timings exclude the process solve. It does not establish full facility simulation performance.
+
+## Reopening a saved definition
+
+The ninth STDIO scenario exports a definition too large for a normal
+response, compares UTF-8 SHA-256 independently in Python, stops the source
+JVM and starts an empty destination. It checks that the original handle
+is unknown there and that removing trailing whitespace fails verification.
+It sends the original in pages of 4096 Python characters with each serialized
+`modelJson` under 16 KiB for this fixture. It verifies the re-exported text,
+repeats verified registration to check idempotence and checks the feed against
+1250 kg/hr with absolute tolerance 1e-6 kg/hr. The Java tests cover page
+boundaries, invalid Unicode, stale revisions, foreign owners and multi-area
+E300 references. They also exercise simultaneous last pages, fixed expiry,
+three levels of quotas, cancellation, corruption and reimport after a
+revision restores the exact original text. The benchmark records the
+largest serialized import argument and complete import time, excluding
+JSON-RPC framing from the byte count. This exercises explicit client transfer. It does not
+qualify an external asset bundle, durable service, dynamic restart or
+specific chat host.
 
 ## Qualification boundary
 

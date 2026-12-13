@@ -1137,6 +1137,16 @@ public class CapabilitiesRunner {
 
     JsonObject handles = new JsonObject();
     handles.addProperty("registerWith", "manageModel(action='register')");
+    handles.addProperty("patch", "manageModel(action='patch'): modelId, baseRevision, optional preview, "
+        + "changes[{unit, property, value, area (multi-area only)}]. Existing properties only, unchanged units.");
+    handles.addProperty("compare", "Net operating changes since fromRevision on modelId. See earliestRevision.");
+    handles.addProperty("clone", "Independent modelId from a retained fromRevision. Requires modelId. In memory only.");
+    handles.addProperty("export", "Use modelId and baseRevision. Save chunk values in order. Continue with "
+        + "offset=nextOffset and definitionSha256 until complete. Register exact processJson text with definitionSha256.");
+    handles.addProperty("import",
+        "Send chunk, definitionSha256, totalChars and offset (initially 0). "
+            + "Continue with uploadId and offset=nextOffset until complete or cancelImport with uploadId. "
+            + "UTF-16 limits: 16384 per page and 2097152 total. Incomplete transfers expire after 10 minutes.");
     handles.addProperty("handlePrefix", ModelRegistry.MODEL_ID_PREFIX);
     handles.addProperty("usage",
         "Pass the returned modelId wherever a tool expects processJson. Inline JSON still works; "

@@ -775,6 +775,12 @@ def run(args):
         )
         return 0
 
+    if getattr(args, "single_sheet", False):
+        basis["pfd_single_sheet"] = True
+    if getattr(args, "colour", False):
+        basis["pfd_colour"] = True
+    if getattr(args, "sheet_size", None):
+        basis["pfd_sheet_size"] = args.sheet_size
     summary = psr.run_pipeline(
         data,
         basis,
@@ -943,6 +949,9 @@ def build_parser():
         default=psr_extract.DEFAULT_STD_P_BARA,
         help="standard pressure in bara (default 1.01325)",
     )
+    p.add_argument("--single-sheet", action="store_true", help="Require one PFD sheet")
+    p.add_argument("--sheet-size", choices=["A3", "A2", "A1"], help="PFD paper format")
+    p.add_argument("--colour", action="store_true", help="Colour PFD streams by phase")
     p.add_argument("--quiet", action="store_true", help="print only errors")
     return p
 

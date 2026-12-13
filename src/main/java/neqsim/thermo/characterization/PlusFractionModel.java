@@ -155,11 +155,7 @@ public class PlusFractionModel implements java.io.Serializable {
 
           if (M < Mmin) {
             Mmin = M;
-            if (system.getPhase(0).getComponent(i).getComponentName().substring(3, 4).equals("_")) {
-              firstTBPNumber = Integer.valueOf(system.getPhase(0).getComponent(i).getComponentName().substring(1, 3));
-            } else {
-              firstTBPNumber = Integer.valueOf(system.getPhase(0).getComponent(i).getComponentName().substring(1, 2));
-            }
+            firstTBPNumber = carbonNumber(system.getPhase(0).getComponent(i).getComponentName());
           }
         }
       }
@@ -198,16 +194,12 @@ public class PlusFractionModel implements java.io.Serializable {
     @Override
     public boolean characterizePlusFraction(TBPModelInterface TBPModel) {
       system.init(0);
-      Integer firstPlusNumber = Integer.valueOf(0);
-      if (system.getPhase(0).getComponent(plusComponentNumber).getComponentName().substring(3, 4).equals("_")) {
-        firstPlusNumber = Integer
-            .valueOf(system.getPhase(0).getComponent(plusComponentNumber).getComponentName().substring(1, 3));
-      } else {
-        firstPlusNumber = Integer
-            .valueOf(system.getPhase(0).getComponent(plusComponentNumber).getComponentName().substring(1, 2));
-      }
-      if (firstPlusFractionNumber < firstPlusNumber.intValue()) {
-        firstPlusFractionNumber = firstPlusNumber.intValue();
+      int start = carbonNumber(system.getPhase(0).getComponent(plusComponentNumber).getComponentName());
+      firstPlusFractionNumber = Math.max(firstPlusFractionNumber, start);
+      if (firstPlusFractionNumber < 6 || firstPlusFractionNumber >= lastPlusFractionNumber
+          || firstPlusFractionNumber - 6 >= PVTsimMolarMass.length) {
+        throw new IllegalArgumentException(
+            "Pedersen carbon number outside the configured split range: " + firstPlusFractionNumber);
       }
 
       numberOfPlusPseudocomponents = lastPlusFractionNumber - firstPlusFractionNumber + 1;
@@ -737,5 +729,22 @@ public class PlusFractionModel implements java.io.Serializable {
       logger.warn("Plus fraction model '" + name + "' not recognized, defaulting to PedersenPlusModel");
       return new PedersenPlusModel();
     }
+  }
+
+  /**
+   * Reads the initial carbon number of a petroleum cut, ignoring suffixes such as +, _PC and ranges.
+   *
+   * @param name component name
+   * @return first carbon number
+   */
+  static int carbonNumber(String name) {
+    int end = 1;
+    while (end < name.length() && Character.isDigit(name.charAt(end))) {
+      end++;
+    }
+    if (end == 1 || Character.toUpperCase(name.charAt(0)) != 'C') {
+      throw new IllegalArgumentException("Expected a carbon cut such as C10+ but received " + name);
+    }
+    return Integer.parseInt(name.substring(1, end));
   }
 }

@@ -393,16 +393,16 @@ The lumping model has two key parameters:
 | Parameter | Method | What it Controls |
 |-----------|--------|------------------|
 | numberOfPseudoComponents | `setNumberOfPseudoComponents(n)` | **Total** number of pseudo-components (TBP + lumped) |
-| numberOfLumpedComponents | `setNumberOfLumpedComponents(n)` | Number of groups created from the **plus fraction only** |
+| numberOfLumpedComponents | `fluid.getCharacterization().getLumpingModel().setNumberOfLumpedComponents(n)` | Number of groups created from the **plus fraction only** |
 
-> ⚠️ **Deprecation Notice**: For `PVTlumpingModel`, the method `setNumberOfPseudoComponents()` is deprecated. Use `setNumberOfLumpedComponents()` or the fluent API `plusFractionGroups()` instead.
+> ⚠️ **Deprecation Notice**: For `PVTlumpingModel`, the method `setNumberOfPseudoComponents()` is deprecated. Use `getLumpingModel().setNumberOfLumpedComponents(n)` or the fluent API `plusFractionGroups()` instead.
 
 ### Recommended Method by Model
 
 | Model | Fluent API Method | Legacy Method |
 |-------|------------------|---------------|
 | `"standard"` | `totalPseudoComponents(n)` | `setNumberOfPseudoComponents(n)` |
-| `"PVTlumpingModel"` | `plusFractionGroups(n)` | `setNumberOfLumpedComponents(n)` |
+| `"PVTlumpingModel"` | `plusFractionGroups(n)` | `fluid.getCharacterization().getLumpingModel().setNumberOfLumpedComponents(n)` |
 | Custom grouping | `customBoundaries(...)` | `setCustomBoundaries(int[])` |
 
 ### Quick Reference
@@ -460,7 +460,7 @@ where:
 | `totalPseudoComponents(12)` | 12 - 4 = 8 lumped | 4 TBP + 8 lumped = **12 total** |
 | `totalPseudoComponents(5)` | 5 - 4 = 1 < 7 (default) → **override** | 4 + 7 = **11 total** (not 5!) |
 
-**Recommendation**: Use `plusFractionGroups()` or `setNumberOfLumpedComponents()` for `PVTlumpingModel` to avoid unexpected overrides.
+**Recommendation**: Use `plusFractionGroups()` or `getLumpingModel().setNumberOfLumpedComponents(n)` for `PVTlumpingModel` to avoid unexpected overrides.
 
 ---
 
@@ -1202,3 +1202,35 @@ split, TBP correlation and failing mass. There is no validated density
 range implied by these two examples. Inspect mole and mass closure, group
 order and the last cut before comparing distributions. Do not truncate
 the tail simply to pass the guard.
+
+## From a laboratory cut to an E300 deck
+
+Use the first carbon number of the plus cut. Pedersen accepts C7+, C10+,
+C10 and C10_PC. On releases with the old fixed-width parser use C10.
+The legacy group setter belongs to the lumping model, not Characterise.
+This reduced example uses illustrative mole amounts and assumed densities
+in g/cm³. Molar masses are kg/mol.
+
+```java
+SystemInterface fluid = new SystemPrEos(379.15, 275.0);
+fluid.addComponent("methane", 50.0);
+fluid.getCharacterization().setTBPModel("PedersenPR");
+fluid.addTBPfraction("C6", 2.0, 0.086, 0.68);
+fluid.addPlusFraction("C10+", 22.9, 0.300, 0.916);
+fluid.getCharacterization().setPlusFractionModel("Pedersen");
+fluid.getCharacterization().configureLumping()
+    .model("PVTlumpingModel").plusFractionGroups(6).build();
+fluid.getCharacterization().characterisePlusFraction();
+fluid.setMixingRule("classic");
+fluid.init(0);
+EclipseFluidReadWrite.write(fluid, "sample.e300", 106.0);
+SystemInterface restored = EclipseFluidReadWrite.read("sample.e300");
+```
+
+The third argument is reservoir temperature in °C for RTEMP. Omitting it
+writes 100 °C. Use toE300String(fluid, 106.0) for in-memory export.
+The writer strips the internal _PC suffix, so C10-17_PC becomes C10-17.
+Map the groups by range and order before comparing the lower triangle of
+BIC with the original interaction matrix. Verify composition, EOS, volume
+correction and bubble pressure at the same temperature after import.
+The deck preserves the characterized mixture, not a history of the fit.
