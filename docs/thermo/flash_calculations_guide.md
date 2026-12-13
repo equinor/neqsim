@@ -273,6 +273,21 @@ for i in range(fluid.getNumberOfPhases()):
 2. If `doMultiPhaseCheck()` is true, `TPmultiflash` is invoked
 3. `TPmultiflash` performs additional stability analysis against existing phases and adds/removes phases to seek a lower-Gibbs equilibrium
 
+For application code, keep the public `ThermodynamicOperations.TPflash()` call and enable
+`setMultiPhaseCheck(true)` when liquid-liquid or vapor-liquid-liquid equilibrium is required.
+Calling `new TPmultiflash(system).run()` directly is an expert/internal path: it expects
+initialized active phases and refines the supplied phase map. Stability analysis alone does not
+finalize that phase map.
+
+A direct neutral flash can otherwise finish with two fresh slots that describe the same
+homogeneous root. The final duplicate cleanup is deliberately narrower than ordinary
+trace-phase or density cleanup: it considers only two OIL, GAS, or AQUEOUS slots of the same
+type, requires finite positive molar volumes to match within a relative `1e-12`, and requires
+each phase composition to match exactly and reproduce the overall feed within `1e-12`.
+Chemical, ionic, solid-check, and wax-check systems are excluded. When all guards pass, the
+second slot is removed, the survivor receives `beta = 1.0`, and the full feed inventory is
+reinitialized. A genuine GAS/OIL split has different phase types and is retained.
+
 For an ordinary SRK or PR flash of a dry hydrocarbon/inert mixture with
 normalized, nonnegative overall mole fractions, a final single-phase result with
 component-balance error greater than `1e-10` is rechecked on a clone using a cold
