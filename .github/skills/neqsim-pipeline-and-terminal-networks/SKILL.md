@@ -106,6 +106,11 @@ profile and call `assessObservedFineGridBounds`. It applies
 `abs(delta) <= absoluteTolerance + relativeTolerance * normalizationScale`, lists quantities
 outside the declared bound and separately retains all `NON_MONOTONIC` quantities. Never report
 an in-bound non-monotonic result as converged, accurate or independently qualified.
+Bind reusable screens to `HydraulicMeshToleranceBasis` case IDs and aggregate exactly one
+Beggs-Brill plus one two-fluid receipt per case with `HydraulicMeshEnvelopeAssessment`. Treat
+`isReadyForQualificationReview()` as a conservative triage result only: it fails on any
+out-of-bound quantity or retained non-monotonic sequence, and does not turn a named basis into
+engineering approval.
 Inspect every status and mass-balance residual. Continue a localized 4/6/9 receipt with
 8/12/18 cells before treating one non-monotonic coarse sequence as resolved. On the maintained
 20 km production route, the finer sequence leaves Beggs-Brill holdup non-monotonic and a roughly
