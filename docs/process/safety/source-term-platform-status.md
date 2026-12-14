@@ -163,7 +163,8 @@ The current implementation includes:
   constant-property cylindrical insulation resistance, one finite-capacitance annular control volume or a
   bounded 2--20-node equal-volume radial insulation mesh. All solve the insulation-surface temperature with exact
   area conversion; the capacitive paths derive equal-volume placement, exact cylindrical logarithmic resistances
-  and stored energy from explicit SI properties.
+  and stored energy from explicit SI properties. The 2/4/8-node receipt demonstrates numerical
+  discretization convergence only; it is not an independent material or heat-transfer qualification.
   Fixed-property forced, natural and assisting/transverse mixed ambient correlations are rebuilt with the insulation
   outer diameter and use that solved surface temperature. Independent algebra checks, live provenance, conservative
   energy closure, CFL refinement and 2/4/8-node radial-refinement evidence cover these paths. These paths exclude
