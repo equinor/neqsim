@@ -134,7 +134,7 @@ Use the [maintained executable example and validation boundaries](../../../docs/
 and route the task to the [gas-quality agent](../../agents/gas-quality.agent.md).
 `Draft_ISO18453` remains the legacy contract path; new direct calculations use
 `Standard_ISO18453`. Keep hydrocarbon dew point and cricondentherm separate.
-For a specified pressure, use the [stream cooling boundary](../../../docs/standards/dew_point_standards.md#hydrocarbon-dew-point-on-cooling).
+For a specified pressure, use the [stream cooling boundary](../../../docs/standards/dew_point_standards.md).
 An unresolved boundary cannot establish compliance. Use the phase envelope to check the pressure range.
 
 ### DNV-RP-F109 implementation status

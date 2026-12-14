@@ -41,7 +41,7 @@ All classes in `neqsim.standards.gasquality`:
 | EN 16726 | `Standard_EN16726` | European gas quality |
 
 For a hydrocarbon dew point at a specified pressure, report the
-[onset of condensation on cooling](../../docs/standards/dew_point_standards.md#hydrocarbon-dew-point-on-cooling).
+[onset of condensation on cooling](../../docs/standards/dew_point_standards.md).
 Give the pressure and units. If the analyser cannot verify a root, report it as unresolved.
 Use an envelope for the maximum over pressures.
 
