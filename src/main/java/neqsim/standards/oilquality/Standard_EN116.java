@@ -78,22 +78,43 @@ public class Standard_EN116 extends neqsim.standards.Standard {
     super("Standard_EN116", "EN 116 - Estimated Cold Filter Plugging Point", thermoSystem);
   }
 
+  private String calculationMessage = "Not calculated";
+
+  /**
+   * Describes unavailable results from the latest calculation.
+   *
+   * @return diagnostic text, or an empty string when the calculation succeeded
+   */
+  public String getCalculationMessage() {
+    return calculationMessage;
+  }
+
   /** {@inheritDoc} */
   @Override
   public void calculate() {
+    calculationMessage = "";
+    cfppC = Double.NaN;
+    cloudPointC = Double.NaN;
     try {
       Standard_ASTM_D2500 d2500 = new Standard_ASTM_D2500(thermoSystem);
       d2500.calculate();
       cloudPointC = d2500.getValue("cloudPoint", "C");
 
-      if (Double.isNaN(cloudPointC)) {
-        logger.error("CFPP input unavailable (cloud point)");
+      if (!Double.isFinite(cloudPointC)) {
+        calculationMessage = "CFPP requires a cloud point. " + d2500.getCalculationMessage();
         return;
       }
 
-      cfppC = cloudPointC + offsetC;
+      double estimate = cloudPointC + offsetC;
+      if (Double.isFinite(estimate)) {
+        cfppC = estimate;
+      } else {
+        calculationMessage = "CFPP is not finite. Check the cloud point offset.";
+        logger.warn("{}", calculationMessage);
+      }
     } catch (Exception ex) {
-      logger.error("CFPP calculation failed: {}", ex.getMessage());
+      calculationMessage = "CFPP calculation failed: " + ex.getMessage();
+      logger.warn("{}", calculationMessage);
     }
   }
 

@@ -62,9 +62,22 @@ public class Standard_ASTM_D2500 extends neqsim.standards.Standard {
     super("Standard_ASTM_D2500", "ASTM D2500 - Cloud Point of Petroleum Products", thermoSystem);
   }
 
+  private String calculationMessage = "Not calculated";
+
+  /**
+   * Describes unavailable results from the latest calculation.
+   *
+   * @return diagnostic text, or an empty string when the calculation succeeded
+   */
+  public String getCalculationMessage() {
+    return calculationMessage;
+  }
+
   /** {@inheritDoc} */
   @Override
   public void calculate() {
+    calculationMessage = "";
+    cloudPointK = Double.NaN;
     try {
       SystemInterface fluid = thermoSystem.clone();
       fluid.setPressure(measurementPressure);
@@ -79,13 +92,17 @@ public class Standard_ASTM_D2500 extends neqsim.standards.Standard {
       try {
         ops.calcWAT();
         cloudPointK = fluid.getTemperature();
+        if (!Double.isFinite(cloudPointK)) {
+          cloudPointK = coolingApproach(fluid);
+        }
       } catch (Exception ex) {
         logger.debug("WAT calculation failed, trying cooling approach: {}", ex.getMessage());
         // Fall back to a cooling scan
         cloudPointK = coolingApproach(fluid);
       }
     } catch (Exception ex) {
-      logger.error("Cloud point calculation failed: {}", ex.getMessage());
+      calculationMessage = "Cloud point calculation failed: " + ex.getMessage();
+      logger.warn("{}", calculationMessage);
     }
   }
 
@@ -100,6 +117,7 @@ public class Standard_ASTM_D2500 extends neqsim.standards.Standard {
     double endTempC = -60.0;
     double stepC = 2.0;
 
+    int failedSteps = 0;
     for (double tempC = startTempC; tempC >= endTempC; tempC -= stepC) {
       try {
         SystemInterface fluid = originalFluid.clone();
@@ -130,9 +148,13 @@ public class Standard_ASTM_D2500 extends neqsim.standards.Standard {
           return 273.15 + (upper + lower) / 2.0;
         }
       } catch (Exception ex) {
+        failedSteps++;
         logger.debug("Flash failed at {} C: {}", tempC, ex.getMessage());
       }
     }
+    calculationMessage = "No cloud point from WAT or wax/solid detection between 80 and -60 C. "
+        + "Check the wax model and sample characterization. Failed cooling steps: " + failedSteps;
+    logger.warn("{}", calculationMessage);
     return Double.NaN;
   }
 

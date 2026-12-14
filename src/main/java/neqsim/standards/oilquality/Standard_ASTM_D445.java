@@ -2,6 +2,7 @@ package neqsim.standards.oilquality;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
@@ -81,9 +82,28 @@ public class Standard_ASTM_D445 extends neqsim.standards.Standard {
     super("Standard_ASTM_D445", "ASTM D445 - Kinematic Viscosity of Transparent and Opaque Liquids", thermoSystem);
   }
 
+  private String calculationMessage = "Not calculated";
+
+  /**
+   * Describes unavailable results from the latest calculation.
+   *
+   * @return diagnostic text, or an empty string when the calculation succeeded
+   */
+  public String getCalculationMessage() {
+    return calculationMessage;
+  }
+
   /** {@inheritDoc} */
   @Override
   public void calculate() {
+    calculationMessage = "";
+    kinematicViscosity40C = Double.NaN;
+    kinematicViscosity100C = Double.NaN;
+    dynamicViscosity40C = Double.NaN;
+    dynamicViscosity100C = Double.NaN;
+    density40C = Double.NaN;
+    density100C = Double.NaN;
+    viscosityIndex = Double.NaN;
     // Calculate viscosity at 40 C
     calculateAtTemperature(40.0, true);
 
@@ -109,46 +129,54 @@ public class Standard_ASTM_D445 extends neqsim.standards.Standard {
       fluid.setPressure(measurementPressure);
       ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
       ops.TPflash();
-      fluid.initPhysicalProperties("viscosity");
 
       // Find oil/liquid phase
       int liquidPhaseIndex = -1;
       for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
-        String phaseType = fluid.getPhase(i).getType().toString();
-        if ("oil".equals(phaseType) || "liquid".equals(phaseType)) {
+        PhaseType phaseType = fluid.getPhase(i).getType();
+        if (phaseType == PhaseType.OIL || phaseType == PhaseType.LIQUID) {
           liquidPhaseIndex = i;
           break;
         }
       }
 
-      if (liquidPhaseIndex < 0 && fluid.getNumberOfPhases() > 0) {
-        // Fall back to first phase if no liquid found (single phase)
-        liquidPhaseIndex = 0;
+      if (liquidPhaseIndex < 0) {
+        unavailable(temperatureC, "no oil phase at the test pressure");
+        return;
       }
 
-      if (liquidPhaseIndex >= 0) {
-        // Dynamic viscosity in Pa.s from NeqSim, convert to mPa.s (cP)
-        double dynVisc = fluid.getPhase(liquidPhaseIndex).getViscosity("kg/msec") * 1000.0;
-        // Density in kg/m3
-        double dens = fluid.getPhase(liquidPhaseIndex).getDensity("kg/m3");
-        // Kinematic viscosity = dynamic / density, convert to mm2/s
-        // dynVisc in mPa.s = 1e-3 Pa.s, density in kg/m3
-        // KV [mm2/s] = (dynVisc [mPa.s] / density [kg/m3]) * 1000
-        double kinVisc = (dynVisc / dens) * 1000.0;
-
-        if (is40C) {
-          dynamicViscosity40C = dynVisc;
-          density40C = dens;
-          kinematicViscosity40C = kinVisc;
-        } else {
-          dynamicViscosity100C = dynVisc;
-          density100C = dens;
-          kinematicViscosity100C = kinVisc;
-        }
+      // Viscosity initialization alone can leave density at zero on a newly flashed sample.
+      fluid.initPhysicalProperties("density");
+      fluid.initPhysicalProperties("viscosity");
+      double density = fluid.getPhase(liquidPhaseIndex).getDensity("kg/m3");
+      double viscosity = fluid.getPhase(liquidPhaseIndex).getViscosity("kg/msec") * 1000.0;
+      if (!Double.isFinite(density) || density <= 0.0 || !Double.isFinite(viscosity) || viscosity <= 0.0) {
+        unavailable(temperatureC, "density and dynamic viscosity must be finite and positive");
+        return;
+      }
+      double kinematic = (viscosity / density) * 1000.0;
+      if (!Double.isFinite(kinematic) || kinematic <= 0.0) {
+        unavailable(temperatureC, "invalid kinematic viscosity");
+        return;
+      }
+      if (is40C) {
+        dynamicViscosity40C = viscosity;
+        density40C = density;
+        kinematicViscosity40C = kinematic;
+      } else {
+        dynamicViscosity100C = viscosity;
+        density100C = density;
+        kinematicViscosity100C = kinematic;
       }
     } catch (Exception ex) {
-      logger.error("Viscosity calculation failed at {} C: {}", temperatureC, ex.getMessage());
+      unavailable(temperatureC, "flash or property initialization failed: " + ex.getMessage());
     }
+  }
+
+  private void unavailable(double temperatureC, String reason) {
+    String message = "D445 at " + temperatureC + " C: " + reason;
+    calculationMessage = calculationMessage.isEmpty() ? message : calculationMessage + "; " + message;
+    logger.warn("{}", message);
   }
 
   /**
@@ -251,7 +279,7 @@ public class Standard_ASTM_D445 extends neqsim.standards.Standard {
   /** {@inheritDoc} */
   @Override
   public boolean isOnSpec() {
-    return !Double.isNaN(kinematicViscosity40C);
+    return Double.isFinite(kinematicViscosity40C) && Double.isFinite(kinematicViscosity100C);
   }
 
   /**
