@@ -74,6 +74,8 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
   private static final double DEFAULT_TEMPERATURE_TOLERANCE = 2.0e-2;
   /** Recommended base mass balance tolerance for adaptive defaults. */
   private static final double DEFAULT_MASS_BALANCE_TOLERANCE = 1.6e-2;
+  /** Relative external closure required by default after side-draw products have been reconciled. */
+  private static final double DEFAULT_SIDE_DRAW_PRODUCT_TOLERANCE = 1.0e-6;
   /** Recommended base enthalpy balance tolerance for adaptive defaults. */
   private static final double DEFAULT_ENTHALPY_BALANCE_TOLERANCE = 1.6e-2;
   /** Default scaled MESH residual tolerance when residual gating is enabled. */
@@ -11667,7 +11669,8 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
   }
 
   /**
-   * Access the configured relative mass balance tolerance.
+   * Access the configured relative mass balance tolerance for tray convergence. With default tolerances, columns with
+   * side draws also require the final external product balance to close within 1 ppm of feed mass flow.
    *
    * @return mass balance tolerance
    */
@@ -13331,7 +13334,8 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
   }
 
   /**
-   * Set mass balance convergence tolerance.
+   * Set the relative mass balance convergence tolerance for both tray and external product balances. An explicit value
+   * replaces the default side-draw product closure threshold.
    *
    * @param tol the tolerance
    */
@@ -14176,6 +14180,18 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
     if (!residualConvergenceSatisfied()) {
       setLastSolveStatus(SolveStatus.FAILED, "Residual convergence gates were not satisfied");
       return;
+    }
+    // The adaptive tray tolerance can exceed 2%. Reconciliation cannot remove excess material
+    // already withdrawn in side products by reducing terminal component flows below zero.
+    // Check the public mass balance separately, without tightening the inner iteration tolerance.
+    if (!massBalanceToleranceCustomized && lastMassResidual > DEFAULT_SIDE_DRAW_PRODUCT_TOLERANCE
+        && hasActiveSideDrawFractions()) {
+      double productError = getExternalMassBalanceError();
+      if (!Double.isFinite(productError) || productError > DEFAULT_SIDE_DRAW_PRODUCT_TOLERANCE) {
+        setLastSolveStatus(SolveStatus.FAILED, "External side-draw product mass imbalance " + productError + " exceeds "
+            + DEFAULT_SIDE_DRAW_PRODUCT_TOLERANCE);
+        return;
+      }
     }
     if (productReconciled) {
       if (!isEffectiveMeshResidualToleranceEnforced()) {

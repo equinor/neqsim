@@ -1,6 +1,7 @@
 package neqsim.thermodynamicoperations.flashops;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
@@ -40,6 +41,29 @@ class TPflashIncipientPhaseStabilityTest {
   private static final double NORMALIZATION_TOLERANCE = 3.0e-12;
   private static final double MATERIAL_BALANCE_TOLERANCE = 1.0e-10;
   private static final double FUGACITY_TOLERANCE = 1.0e-8;
+
+  /**
+   * Keeps model selection in the thermodynamic system implementations and prevents accidental activation for
+   * unqualified EOS variants.
+   */
+  @Test
+  void directTpdSeedCapabilityIsModelOwned() {
+    SystemGERG2008Eos standardGerg = new SystemGERG2008Eos(300.0, 32.35);
+    assertTrue(standardGerg.supportsDirectTpdStabilitySeed());
+
+    SystemGERG2008Eos hydrogenGerg = new SystemGERG2008Eos(300.0, 32.35);
+    hydrogenGerg.useHydrogenEnhancedModel();
+    assertFalse(hydrogenGerg.supportsDirectTpdStabilitySeed());
+
+    SystemGERG2008Eos ammoniaGerg = new SystemGERG2008Eos(300.0, 32.35);
+    ammoniaGerg.useAmmoniaExtendedModel();
+    assertFalse(ammoniaGerg.supportsDirectTpdStabilitySeed());
+
+    assertTrue(new SystemEOSCGEos(288.15, 75.03).supportsDirectTpdStabilitySeed());
+    assertTrue(new SystemPrEos(298.55, 73.71).supportsDirectTpdStabilitySeed());
+    assertFalse(new SystemSrkEos(298.55, 73.71).supportsDirectTpdStabilitySeed());
+    assertFalse(new SystemUMRPRUMCEos(298.55, 73.71).supportsDirectTpdStabilitySeed());
+  }
 
   /**
    * Checks the GERG bubble sweep and EOS-CG bubble crossing reported in issue 5879.

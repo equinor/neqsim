@@ -674,7 +674,7 @@ def report_keywords(*groups):
 
 def plain_alt_text(text, limit=250):
     """Alt text: markup removed, whitespace collapsed, cut at a word boundary."""
-    cleaned = re.sub(r"[*`$]|\{fig:[^}]*\}", "", str(text or ""))
+    cleaned = re.sub(r"[*`$]|\{(?:fig|tab|eq|sec|cite):[^}]*\}", "", str(text or ""))
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
     if len(cleaned) <= limit:
         return cleaned

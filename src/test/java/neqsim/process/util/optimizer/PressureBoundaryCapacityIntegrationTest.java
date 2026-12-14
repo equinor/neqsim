@@ -66,6 +66,9 @@ public class PressureBoundaryCapacityIntegrationTest {
     List<OptimizationConstraint> constraints = (List<OptimizationConstraint>) factory.invoke(optimizer);
 
     assertConstraintPresent(constraints, "ExportCompressor_speed");
+    assertFalse(hasConstraint(constraints, "ExportCompressor_power"), "No power basis has been configured");
+    compressor.updatePowerConstraint(1500.0);
+    constraints = (List<OptimizationConstraint>) factory.invoke(optimizer);
     assertConstraintPresent(constraints, "ExportCompressor_power");
     assertConstraintPresent(constraints, "ExportCompressor_surgeMargin");
     assertConstraintPresent(constraints, "ExportCompressor_stonewallMargin");

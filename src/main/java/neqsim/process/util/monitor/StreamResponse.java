@@ -192,7 +192,14 @@ public class StreamResponse extends BaseResponse {
           logger.debug("RVP calculation failed: {}", ex.getMessage());
         }
       } else if (name.equals("gas")) {
-        Standard_ISO6976 standard = inputStream.getISO6976("volume", 15.0, 15.0);
+        // Only the vapour contributes to sales-gas quality and standard gas volume.
+        Standard_ISO6976 standard;
+        if (inputStream.getFluid().getNumberOfPhases() == 1) {
+          standard = inputStream.getISO6976("volume", 15.0, 15.0);
+        } else {
+          standard = new Standard_ISO6976(inputStream.getFluid().phaseToSystem(name), 15.0, 15.0, "volume");
+          standard.setReferenceState("real");
+        }
         standard.calculate();
         newdata.put("GCV (15/15)",
             new Value(Double.toString(standard.getValue("SuperiorCalorificValue") / 1e3), "MJ/Sm3 @15C,15C"));
@@ -204,7 +211,8 @@ public class StreamResponse extends BaseResponse {
                     .getFlowRate(neqsim.util.unit.Units.getSymbol("standard volume flow"))),
                 neqsim.util.unit.Units.getSymbol("standard volume flow")));
         newdata.put("relative density", new Value(Double.toString(standard.getValue("RelativeDensity")), "[-]"));
-        newdata.put("gas flow", new Value(Double.toString(inputStream.getFlowRate("Sm3/hr")), "Sm3/hr"));
+        newdata.put("gas flow",
+            new Value(Double.toString(inputStream.getFluid().getPhase(name).getFlowRate("Sm3/hr")), "Sm3/hr"));
       }
       properties.put(name, newdata);
     }

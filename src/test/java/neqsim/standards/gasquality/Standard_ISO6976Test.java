@@ -290,6 +290,79 @@ class Standard_ISO6976Test extends neqsim.NeqSimTest {
     Assertions.assertEquals(38959.473378, testStream.getGCV("volume", 15, 15) / 1e3, 1e-5);
   }
 
+  /** Dry gas for unit conversions independent of the order of the other tests. */
+  private Stream unitTestGas() {
+    SystemInterface gas = new SystemSrkEos(298.15, 20.0);
+    gas.addComponent("methane", 0.92);
+    gas.addComponent("ethane", 0.08);
+    gas.setMixingRule("classic");
+    gas.init(0);
+    return new Stream("export", gas);
+  }
+
+  @Test
+  void convertsVolumeEnergyAndPreservesLegacyBasis() {
+    Stream export = unitTestGas();
+    double joules = export.getGCV("volume", 15, 15);
+    assertEquals(40069207.66, joules, 0.1);
+    assertEquals(joules, export.getGCV("J/Sm3", 15, 15), 1e-6);
+    assertEquals(joules / 1000, export.getGCV("kJ/Sm3", 15, 15), 1e-9);
+    assertEquals(joules / 1e6, export.getGCV("MJ/Sm3", 15, 15), 1e-10);
+    assertEquals(joules / 3.6e6, export.getGCV("kWh/Sm3", 15, 15), 1e-10);
+    assertEquals(joules / 1e6, export.getGCV("MJ/Sm³", 15, 15), 1e-10);
+    assertEquals(export.getGCV("volume", 0, 25) / 1e6, export.getGCV("MJ/Nm3", 0, 25), 1e-10);
+    assertEquals(export.getWI("volume", 15, 15) / 1e6, export.getWI("MJ/Sm3", 15, 15), 1e-10);
+    assertEquals(export.getWI("volume", 20, 25) / 3.6e6, export.getWI("kWh/m3", 20, 25), 1e-10);
+    assertEquals(20.0, export.getFluid().getPressure(), 1e-10);
+    assertEquals(298.15, export.getFluid().getTemperature(), 1e-10);
+  }
+
+  @Test
+  void convertsMassAndMolarValuesUsingIsoDensityAndMolarMass() {
+    Stream export = unitTestGas();
+    Standard_ISO6976 iso = export.getISO6976("volume", 15, 15);
+    iso.calculate();
+    double kjPerKg = iso.getValue("GCV") / iso.getValue("DensityReal");
+    double kjPerMol = kjPerKg * iso.getValue("MolarMass") / 1000;
+    assertEquals(kjPerKg / 1000, export.getGCV("MJ/kg", 15, 15), 1e-10);
+    assertEquals(kjPerKg * 1000, export.getGCV("mass", 15, 15), 1e-6);
+    assertEquals(kjPerMol, export.getGCV("kJ/mol", 15, 15), 1e-10);
+    assertEquals(kjPerMol * 1000, export.getGCV("molar", 15, 15), 1e-6);
+  }
+
+  @Test
+  void rejectsUnsupportedUnitsAndConflictingReferenceConditions() {
+    Stream export = unitTestGas();
+    Assertions.assertThrows(IllegalArgumentException.class, () -> export.getGCV("MJ/Nm3", 15, 15));
+    Assertions.assertThrows(IllegalArgumentException.class, () -> export.getWI("MJ/Sm3", 0, 15));
+    Assertions.assertThrows(IllegalArgumentException.class, () -> export.getGCV("mJ/kg", 15, 15));
+    Assertions.assertThrows(IllegalArgumentException.class, () -> export.getGCV("MJ/litre", 15, 15));
+    Assertions.assertThrows(IllegalArgumentException.class, () -> export.getGCV(null, 15, 15));
+    Assertions.assertThrows(IllegalArgumentException.class, () -> export.getGCV("J/Sm3", 15, 1.01325));
+  }
+
+  @Test
+  void bothEditionsLabelTheSelectedBasisAndReference() {
+    SystemInterface gas = unitTestGas().getFluid();
+    for (Standard_ISO6976 iso : new Standard_ISO6976[] {new Standard_ISO6976(gas, 15, 15, "volume"),
+        new Standard_ISO6976_2016(gas, 15, 15, "volume")}) {
+      iso.calculate();
+      assertEquals("-", iso.getUnit("RelativeDensity"));
+      assertEquals("-", iso.getUnit("CompressionFactor"));
+      assertEquals("kg/m3", iso.getUnit("DensityReal"));
+      assertEquals("g/mol", iso.getUnit("MolarMass"));
+      assertEquals("kJ/Sm3", iso.getUnit("SuperiorCalorificValue"));
+      iso.setVolRefT(0.0);
+      assertEquals("kJ/Nm3", iso.getUnit("WI"));
+      iso.setVolRefT(20.0);
+      assertEquals("kJ/m3", iso.getUnit("GCV"));
+      iso.setReferenceType("mass");
+      assertEquals("kJ/kg", iso.getUnit("LCV"));
+      iso.setReferenceType("molar");
+      assertEquals("kJ/mol", iso.getUnit("GCV"));
+    }
+  }
+
   @Test
   @Disabled
   void testDisplay() {

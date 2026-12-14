@@ -7,7 +7,7 @@ Checks:
    .github/skills/, or is declared in .github/external-skill-refs.txt (or
    resolvable in a checked-out sibling *-skills repo)
 2. Every skill folder in .github/skills/ contains a SKILL.md file
-3. Every skill name referenced in copilot-instructions.md has a matching folder
+3. Skill references in AGENTS.md are checked against the same inventory
 4. Reports orphaned skill folders (exist but not referenced by any agent)
 5. Every skill has a USE WHEN clause in its frontmatter
 6. Every agent file (except README.md/router) references at least one skill
@@ -314,7 +314,6 @@ def main():
     root = find_repo_root()
     agents_dir = root / ".github" / "agents"
     skills_dir = root / ".github" / "skills"
-    copilot_instructions = root / ".github" / "copilot-instructions.md"
     agents_md = root / "AGENTS.md"
 
     strict = "--strict" in sys.argv
@@ -335,8 +334,6 @@ def main():
     md_files = []
     if agents_dir.is_dir():
         md_files.extend(agents_dir.glob("*.md"))
-    if copilot_instructions.exists():
-        md_files.append(copilot_instructions)
     if agents_md.exists():
         md_files.append(agents_md)
 

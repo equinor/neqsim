@@ -106,6 +106,10 @@ double wobbe = iso6976.getValue("SuperiorWobbeIndex");
 double relDensity = iso6976.getValue("RelativeDensity");
 ```
 
+Use the [ISO 6976 unit guide](../../docs/standards/iso6976_calorific_values.md#stream-convenience-method-summary)
+to label each result. Record both temperatures and the basis. Relative density is dimensionless.
+For legacy stream calls, `volume` returns J/m³ while the standard returns kJ/m³.
+
 ## Reference Conditions
 - Standard: 15°C, 1.01325 bara (most European)
 - Normal: 0°C, 1.01325 bara

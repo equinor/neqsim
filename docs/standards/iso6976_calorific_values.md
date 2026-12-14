@@ -483,11 +483,11 @@ euStd.setReferenceState("real");
 euStd.calculate();
 System.out.printf("GCV (25/0) = %.2f kJ/Nm3%n", euStd.getValue("GCV"));
 
-// US: both at 60 deg F = 15.55 deg C
+// Legacy 15.55 deg C reference, still per cubic metre
 Standard_ISO6976 usStd = new Standard_ISO6976(gas, 15.55, 15.55, "volume");
 usStd.setReferenceState("real");
 usStd.calculate();
-System.out.printf("GCV (60F)  = %.2f kJ/scf%n", usStd.getValue("GCV"));
+System.out.printf("GCV (15.55/15.55) = %.2f kJ/m3%n", usStd.getValue("GCV"));
 
 // Mass-based
 Standard_ISO6976 massStd = new Standard_ISO6976(gas, 15, 25, "mass");
@@ -523,7 +523,7 @@ Note: this uses default reference conditions (volume ref = 0 &deg;C, combustion 
 
 ## Usage from a Stream (Java)
 
-The `Stream` class provides convenience methods that internally create an
+The `Stream` class provides convenience methods that internally create a
 `Standard_ISO6976` object from the stream's fluid:
 
 ```java
@@ -577,13 +577,28 @@ double Z       = isoFromStream.getValue("CompressionFactor");
 |--------|---------------------|---------|
 | `GCV()` | volRef=0, combRef=15.55, volume, real | Superior calorific value [J/m$^3$] |
 | `LCV()` | volRef=0, combRef=15.55, volume, real | Inferior calorific value [J/m$^3$] |
-| `getGCV(type, volRefT, combRefT)` | User-specified | Superior calorific value [J/m$^3$] |
-| `getWI(type, volRefT, combRefT)` | User-specified | Superior Wobbe index [J/m$^3$] |
+| `getGCV(unit, volRefT, combRefT)` | User-specified | Superior calorific value in the requested unit |
+| `getWI(unit, volRefT, combRefT)` | User-specified | Superior Wobbe index in the requested unit |
 | `getISO6976(type, volRefT, combRefT)` | User-specified | Full `Standard_ISO6976` object |
 
-**Important:** The `getGCV()`, `getWI()`, `GCV()`, and `LCV()` methods return
-values in **J/m$^3$** (the internal `getValue()` returns kJ/m$^3$, then is
-multiplied by 1000). Divide by $10^3$ for kJ/m$^3$ or by $10^6$ for MJ/m$^3$.
+**Stream units and migration.** The two temperatures are the metering and combustion
+references in °C, in that order. Passing a pressure such as 1.01325 as the third
+argument raises an unsupported-temperature error. Use 15 and 15 for a 15/15 °C contract.
+
+For `getGCV` and `getWI`, the legacy names `volume`, `mass` and `molar` return J/m³,
+J/kg and J/mol. Explicit units combine `J`, `kJ`, `MJ` or `kWh` with `/m3`, `/Sm3`,
+`/Nm3`, `/kg` or `/mol`. The cubic metre also accepts the superscript ³.
+`Sm3` requires a 15 °C volume reference and `Nm3` requires 0 °C. Use `m3` for
+other supported metering temperatures. Unsupported units and mismatched references
+raise an error. Compare Wobbe indices on the same volume and combustion bases.
+
+Older builds could treat an explicit unit as a volume request and return J/m³.
+When requesting `MJ/Sm3` on a corrected build, remove any manual division by a million.
+The `volume` examples above remain compatible with both versions.
+
+For both ISO editions, `getUnit` describes the default `getValue` result. It reports
+kJ per selected basis for energy properties and `-` for relative density and
+compression factor. A separate `getValue` call requesting kWh does not change the default.
 
 ---
 

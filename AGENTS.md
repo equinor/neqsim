@@ -1,6 +1,7 @@
 # NeqSim — Agent Instructions
 
-> Read automatically by VS Code Copilot, OpenAI Codex, Claude Code and other agents.
+> Repository-wide guidance for coding agents that load `AGENTS.md`, including
+> OpenCode, Codex, VS Code Copilot Chat, and current Claude Code.
 > This file is kept short on purpose because it is resent on every model call.
 > **It is already in your context — do not `read_file` it.** Detail lives in:
 > - [docs/development/AGENT_REFERENCE.md](docs/development/AGENT_REFERENCE.md) — full
