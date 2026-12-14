@@ -3539,7 +3539,7 @@ public class ProductionOptimizer {
     if (!lowerFeasible && config.probeInteriorWindow) {
       double span = high - low;
       for (int divisions = 2; divisions <= 16 && bestResult == null && iteration < config.maxIterations
-          && span / (divisions / 2) > config.tolerance; divisions *= 2) {
+          && span / (divisions / 2.0) > config.tolerance; divisions *= 2) {
         double step = span / divisions;
         for (int index = 1; index < divisions && iteration < config.maxIterations; index += 2) {
           double rate = low + index * step;
