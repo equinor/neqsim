@@ -6,7 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.system.SystemEOSCGEos;
+import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermo.system.SystemUMRPRUMCEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -37,6 +40,65 @@ class TPflashIncipientPhaseStabilityTest {
   private static final double NORMALIZATION_TOLERANCE = 3.0e-12;
   private static final double MATERIAL_BALANCE_TOLERANCE = 1.0e-10;
   private static final double FUGACITY_TOLERANCE = 1.0e-8;
+
+  /**
+   * Checks the GERG bubble sweep and EOS-CG bubble crossing reported in issue 5879.
+   */
+  @Test
+  void defaultFlashRetainsIncipientVapor() {
+    assertBoundary(new SystemGERG2008Eos(300.0, 32.30), 0.504, 0.004457);
+    assertBoundary(new SystemGERG2008Eos(300.0, 32.35), 0.504, 0.002096);
+    assertBoundary(new SystemGERG2008Eos(300.0, 32.38), 0.504, 0.000674);
+    assertBoundary(new SystemGERG2008Eos(300.0, 32.42), 0.504, 0.0);
+    assertBoundary(new SystemEOSCGEos(288.15, 75.03), 0.945, 0.001232);
+    assertBoundary(new SystemEOSCGEos(288.15, 75.10), 0.945, 0.0);
+  }
+
+  /**
+   * Checks the GERG and PR dew crossings for the same gas at 73.71 bara.
+   */
+  @Test
+  void defaultFlashRetainsIncipientLiquid() {
+    assertBoundary(new SystemGERG2008Eos(298.55, 73.71), 0.95, 0.930132);
+    assertBoundary(new SystemGERG2008Eos(298.60, 73.71), 0.95, 0.946372);
+    assertBoundary(new SystemGERG2008Eos(298.90, 73.71), 0.95, 1.0);
+    assertBoundary(new SystemPrEos(298.55, 73.71), 0.95, 0.988073);
+    assertBoundary(new SystemPrEos(298.60, 73.71), 0.95, 1.0);
+  }
+
+  /**
+   * Identifies vapor by density since the ordering can change across a boundary.
+   *
+   * @param fluid fresh model at the requested state
+   * @param co2 carbon dioxide mole fraction
+   * @param vapor expected vapor fraction from issue 5879 or the corresponding multiphase calculation
+   */
+  private void assertBoundary(SystemInterface fluid, double co2, double vapor) {
+    double temperature = fluid.getTemperature();
+    double pressure = fluid.getPressure();
+    fluid.addComponent("CO2", co2);
+    if (co2 == 0.504) {
+      fluid.addComponent("i-pentane", 0.496);
+    } else if (co2 == 0.945) {
+      fluid.addComponent("nitrogen", 0.055);
+    } else {
+      fluid.addComponent("hydrogen", 0.02);
+      fluid.addComponent("nitrogen", 0.02);
+      fluid.addComponent("methane", 0.01);
+    }
+    fluid.setMixingRule("classic");
+    fluid.setMultiPhaseCheck(false);
+    flash(fluid);
+    String label = fluid.getModelName() + " " + temperature + " K " + pressure + " bara";
+    assertEquals(temperature, fluid.getTemperature(), 1.0e-10, label);
+    assertEquals(pressure, fluid.getPressure(), 1.0e-10, label);
+    assertEquals(vapor > 0.0 && vapor < 1.0 ? 2 : 1, fluid.getNumberOfPhases(), label);
+    assertClosedState(fluid, label);
+    if (fluid.getNumberOfPhases() == 2) {
+      int gas = fluid.getPhase(0).getDensity() < fluid.getPhase(1).getDensity() ? 0 : 1;
+      assertEquals(vapor, fluid.getBeta(gas), 5.0e-6, label);
+    }
+  }
 
   /**
    * The supplementary stability diagnostic must retain the closed incipient-vapour solution.
