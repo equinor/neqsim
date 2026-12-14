@@ -2559,8 +2559,8 @@ def test_run_capability_search_and_invoke():
 # --- PVT tools ---
 
 
-def test_pvt_saturation_pressure():
-    """Run a PVT saturation pressure experiment."""
+def test_pvt_experiments():
+    """Check saturation pressure and the schedules published for runPVT."""
     print("\n=== PVT: Saturation Pressure ===")
     r = call_tool(
         "runPVT",
@@ -2575,10 +2575,6 @@ def test_pvt_saturation_pressure():
         },
     )
     check("pvt satP status=success", r.get("status") == "success", r.get("message", ""))
-
-
-def test_pvt_example_schedules():
-    """Verify the packaged runner uses the schedules published by its resources."""
     print("\n=== PVT: Published experiment schedules ===")
     for name in ("cme-oil", "cvd", "separator-test", "swelling"):
         request = read_json_resource(f"neqsim://examples/pvt/{name}")
@@ -4094,8 +4090,7 @@ if __name__ == "__main__":
         test_run_capability_search_and_invoke()
 
         # ── Tier 2: Engineering Advanced tools ──
-        test_pvt_saturation_pressure()
-        test_pvt_example_schedules()
+        test_pvt_experiments()
         test_flow_assurance_hydrate()
         test_calculate_standard_iso6976()
         test_pipeline_single_phase_gas()
