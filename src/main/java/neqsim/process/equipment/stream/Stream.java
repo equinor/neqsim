@@ -1241,19 +1241,73 @@ public class Stream extends ProcessEquipmentBaseClass
   /** {@inheritDoc} */
   @Override
   public double getGCV(String unit, double refTVolume, double refTCombustion) {
-    Standard_ISO6976 standard = new Standard_ISO6976(getFluid().clone(), refTVolume, refTCombustion, unit);
-    standard.setReferenceState("real");
-    standard.calculate();
-    return standard.getValue("SuperiorCalorificValue") * 1.0e3;
+    return iso6976Energy("SuperiorCalorificValue", unit, refTVolume, refTCombustion);
   }
 
   /** {@inheritDoc} */
   @Override
   public double getWI(String unit, double refTVolume, double refTCombustion) {
-    Standard_ISO6976 standard = new Standard_ISO6976(getFluid().clone(), refTVolume, refTCombustion, unit);
-    standard.setReferenceState("real");
+    return iso6976Energy("SuperiorWobbeIndex", unit, refTVolume, refTCombustion);
+  }
+
+  /**
+   * ISO 6976 returns kJ per selected basis. Keep the historical basis names in joules and apply an explicit energy
+   * conversion only after the standard has calculated the requested basis.
+   */
+  private double iso6976Energy(String property, String unit, double refTVolume, double refTCombustion) {
+    String requested = unit == null ? "" : unit.trim().replace('³', '3');
+    if ("volume".equals(requested) || "mass".equals(requested) || "molar".equals(requested)) {
+      Standard_ISO6976 standard = getISO6976(requested, refTVolume, refTCombustion);
+      standard.calculate();
+      return standard.getValue(property) * 1000.0;
+    }
+    int slash = requested.indexOf('/');
+    if (slash <= 0) {
+      throw new IllegalArgumentException("Expected an ISO 6976 energy unit such as MJ/Sm3, got " + unit);
+    }
+    String denominator = requested.substring(slash + 1);
+    String basis;
+    switch (denominator) {
+    case "kg":
+      basis = "mass";
+      break;
+    case "mol":
+      basis = "molar";
+      break;
+    case "Sm3":
+    case "Nm3":
+    case "m3":
+      basis = "volume";
+      break;
+    default:
+      throw new IllegalArgumentException("Unsupported ISO 6976 basis in " + unit);
+    }
+    double factor;
+    switch (requested.substring(0, slash)) {
+    case "J":
+      factor = 1000.0;
+      break;
+    case "kJ":
+      factor = 1.0;
+      break;
+    case "MJ":
+      factor = 1.0e-3;
+      break;
+    case "kWh":
+      factor = 1.0 / 3600.0;
+      break;
+    default:
+      throw new IllegalArgumentException("Unsupported ISO 6976 energy unit in " + unit);
+    }
+    Standard_ISO6976 standard = getISO6976(basis, refTVolume, refTCombustion);
+    standard.checkReferenceCondition();
+    if (("Sm3".equals(denominator) && standard.getVolRefT() != 15.0)
+        || ("Nm3".equals(denominator) && standard.getVolRefT() != 0.0)) {
+      throw new IllegalArgumentException(
+          "Sm3 requires 15 degC and Nm3 requires 0 degC. Use m3 for other volume references.");
+    }
     standard.calculate();
-    return standard.getValue("SuperiorWobbeIndex") * 1.0e3;
+    return standard.getValue(property) * factor;
   }
 
   /** {@inheritDoc} */
