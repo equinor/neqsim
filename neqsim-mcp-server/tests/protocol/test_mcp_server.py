@@ -584,8 +584,11 @@ def test_examples_and_schemas():
         for examples in example_catalog.values()
         if isinstance(examples, dict)
     )
+    expected_examples = 123
     check(
-        "example catalog has 120 entries", example_count == 120, f"got {example_count}"
+        f"example catalog has {expected_examples} entries",
+        example_count == expected_examples,
+        f"got {example_count}",
     )
 
     tool_examples = example_catalog.get("tool", {})
@@ -606,7 +609,7 @@ def test_examples_and_schemas():
             if "_protocolError" in example or not isinstance(example, dict):
                 example_resource_errors.append(f"{category}/{name}")
     check(
-        "all 120 catalog examples resolve as JSON objects",
+        f"all {expected_examples} catalog examples resolve as JSON objects",
         not example_resource_errors,
         f"invalid: {example_resource_errors}",
     )
@@ -2574,6 +2577,44 @@ def test_pvt_saturation_pressure():
     check("pvt satP status=success", r.get("status") == "success", r.get("message", ""))
 
 
+def test_pvt_example_schedules():
+    """Verify the packaged runner uses the schedules published by its resources."""
+    print("\n=== PVT: Published experiment schedules ===")
+    for name in ("cme-oil", "cvd", "separator-test", "swelling"):
+        request = read_json_resource(f"neqsim://examples/pvt/{name}")
+        config = request.get("experimentConfig", {})
+        check(f"{name} has experimentConfig", bool(config), str(request))
+        if not config:
+            continue
+        result = call_tool("runPVT", request)
+        check(f"{name} succeeds", result.get("status") == "success", str(result))
+        data = result.get("data") or {}
+        if name == "swelling":
+            schedule = "cumulativeMolePercInjected"
+            expected = config[schedule]
+            column = "saturationPressures_bara"
+        elif name == "separator-test":
+            schedule = "pressures_bara"
+            expected = [stage["pressure_bara"] for stage in config["stages"]]
+            column = "GOR"
+        else:
+            schedule = "pressures_bara"
+            expected = config[schedule]
+            column = "relativeVolume"
+        check(
+            f"{name} preserves the requested {schedule}",
+            bool(expected) and data.get(schedule) == expected,
+            f"expected {expected}, got {data.get(schedule)}",
+        )
+        values = data.get(column) or []
+        check(
+            f"{name} returns one finite {column} per schedule point",
+            len(values) == len(expected)
+            and all(isinstance(v, (float, int)) and math.isfinite(v) for v in values),
+            str(values),
+        )
+
+
 # --- Flow assurance tools ---
 
 
@@ -4054,6 +4095,7 @@ if __name__ == "__main__":
 
         # ── Tier 2: Engineering Advanced tools ──
         test_pvt_saturation_pressure()
+        test_pvt_example_schedules()
         test_flow_assurance_hydrate()
         test_calculate_standard_iso6976()
         test_pipeline_single_phase_gas()
