@@ -27,6 +27,9 @@ public abstract class NonEquilibriumFluidBoundary
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(NonEquilibriumFluidBoundary.class);
 
+  /** Last segregated film solve, including both the Newton and flux fixed-point iterations. */
+  private boolean segregatedMassTransferConverged;
+
   protected int neq = 0;
   protected DMatrixRMaj dx;
   protected DMatrixRMaj Jac;
@@ -562,6 +565,7 @@ public abstract class NonEquilibriumFluidBoundary
       }
       // System.out.println("err " + err);
     } while ((err > 1.e-4 && iter < 100) || iter < 5);
+    segregatedMassTransferConverged = nanCount == 0 && err <= 1.e-4;
     calcFluxes();
   }
 
@@ -887,9 +891,19 @@ public abstract class NonEquilibriumFluidBoundary
     return nFlux.getData().clone();
   }
 
+  /**
+   * Check the segregated mass transfer calculation used by the steady vertical pipe march.
+   *
+   * @return true when the last Newton step and the total molar flux have converged
+   */
+  public boolean isSegregatedMassTransferConverged() {
+    return segregatedMassTransferConverged;
+  }
+
   /** {@inheritDoc} */
   @Override
   public void solve() {
+    segregatedMassTransferConverged = false;
     // interphaseSystem = bulkSystem.clone();
     initInterphaseSystem();
     init();
@@ -917,6 +931,8 @@ public abstract class NonEquilibriumFluidBoundary
         }
       } while (Math.abs(totalFlux) > 1e-30 && Math.abs((totalFluxOld - totalFlux) / totalFlux) > 1e-6
           && iterOuter < 50);
+      segregatedMassTransferConverged = segregatedMassTransferConverged && Double.isFinite(totalFlux)
+          && (Math.abs(totalFlux) <= 1e-30 || Math.abs(totalFluxOld - totalFlux) <= 1e-6 * Math.abs(totalFlux));
 
       if (heatTransferCalc) {
         this.heatTransSolve();

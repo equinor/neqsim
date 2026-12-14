@@ -1,7 +1,7 @@
 ---
 name: neqsim-flow-assurance
 description: "Flow assurance patterns for NeqSim. USE WHEN: predicting hydrate, wax, asphaltene, CO2/H2S corrosion (NORSOK M-506), mineral scale and brine mixing, valve scale drift and remediation, sulfur S8 deposition, metal-loss screening, pipeline hydraulics, DNV-RP-F109/F105/F104/F110/F114 screening, water hammer, slug flow, thermal analysis or inhibitor dosing. Code patterns plus the governing standards for every threat."
-last_verified: "2026-12-06"
+last_verified: "2026-12-14"
 ---
 
 # Flow Assurance Analysis with NeqSim
@@ -1269,6 +1269,16 @@ for (double qgMSm3d : gasRates) {
 > riser and a closed top the cells at the riser show velocity differences of about
 > 10 m/s within 5 s and pressure spikes after about 30 min: do not report
 > closed-riser-top pressures from the model.
+
+### Vertical gas lift with finite-rate mass transfer
+
+For a steady, straight upward leg with separate gas and oil flows, follow the
+[vertical gas-lift setup](../../../docs/fluidmechanics/TwoPhasePipeFlowModel.md#steady-vertical-gas-lift).
+Flash the reservoir stream before adding the injected gas. Keep the combined inlet phase split.
+Use `TwoPhasePipeFlowSystem` with the default solver, common temperature and bidirectional
+film transfer. Compare per-component transfer as well as pressure on two grids. The synthetic
+300 m case in `VerticalGasLiftTest` checks both transfer directions and conservation. Discard
+profiles on failure and report the assumed slip and film geometry to the flow-assurance agent.
 
 ### Gray (1974) Correlation — Gas / Gas-Condensate Vertical Wells
 
