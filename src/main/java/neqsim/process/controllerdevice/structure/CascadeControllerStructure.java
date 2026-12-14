@@ -39,8 +39,8 @@ public class CascadeControllerStructure extends ControlStructureBaseClass
    * @param primaryController outer loop controller
    * @param secondaryController inner loop controller
    */
-  @SuppressFBWarnings(value = {"CT_CONSTRUCTOR_THROW",
-      "EI_EXPOSE_REP2"}, justification = "The structure must retain the exact registered controller identities and rejects missing or aliased mandatory bindings before publication")
+  @SuppressFBWarnings(value = "CT_CONSTRUCTOR_THROW",
+      justification = "This convenience constructor delegates mandatory controller-binding validation to the named constructor")
   public CascadeControllerStructure(ControllerDeviceInterface primaryController,
       ControllerDeviceInterface secondaryController) {
     this("Cascade Controller Structure", primaryController, secondaryController);
