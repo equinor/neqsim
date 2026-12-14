@@ -13,6 +13,8 @@ compatibility repairs in the release preparation.
 
 ## Compatibility and migration
 
+- For `Stream.getGCV` and `Stream.getWI`, pass metering and combustion temperatures in °C. Replace a pressure passed as the third argument with the intended combustion temperature. To obtain MJ/Sm³ across versions, request `volume` at a 15 °C metering reference and divide the J/m³ result by 1,000,000. See the [ISO 6976 migration guide](../standards/iso6976_calorific_values.md#stream-convenience-method-summary).
+
 - The public and protected NeqSim binary API was compared with the published
   3.30.0 GitHub release JAR using japicmp. No binary incompatibilities were
   reported. This does not establish compatibility of every external integration.

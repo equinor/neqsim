@@ -365,14 +365,4 @@ public class Standard_ISO6976_2016 extends Standard_ISO6976 {
   public double getValue(String returnParameter) {
     return getValue(returnParameter, "");
   }
-
-  /** {@inheritDoc} */
-  @Override
-  public String getUnit(String returnParameter) {
-    if (returnParameter.equals("CompressionFactor")) {
-      return "-";
-    } else {
-      return energyUnit;
-    }
-  }
 }
