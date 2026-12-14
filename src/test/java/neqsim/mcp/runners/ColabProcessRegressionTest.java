@@ -29,10 +29,12 @@ class ColabProcessRegressionTest {
       + "'properties':{'outletPressure':[8,'bara']}},"
       + "{'type':'Separator','name':'LP separator','inlet':'LP valve.outlet'}]}";
 
-  private static final String COLLECTOR = "{'fluid':{'model':'SRK','components':{'nC10':1.0}},'process':["
+  private static final String COLLECTOR_FEEDS = "{'fluid':{'model':'SRK','components':{'nC10':1.0}},'process':["
       + "{'type':'Stream','name':'LP oil','properties':{'flowRate':[1000,'kg/hr'],'pressure':[4,'bara']}},"
       + "{'type':'Stream','name':'MP liquid','properties':{'flowRate':[300,'kg/hr'],'pressure':[20,'bara']}},"
-      + "{'type':'Stream','name':'HP liquid','properties':{'flowRate':[100,'kg/hr'],'pressure':[70,'bara']}},"
+      + "{'type':'Stream','name':'HP liquid','properties':{'flowRate':[100,'kg/hr'],'pressure':[70,'bara']}},";
+
+  private static final String COLLECTOR = COLLECTOR_FEEDS
       + "{'type':'Mixer','name':'collector','inlets':['LP oil','MP liquid','HP liquid']}]}";
 
   /** Implicit letdown is visible on both API routes without failing the simulation. */
@@ -48,6 +50,24 @@ class ColabProcessRegressionTest {
         "4.0 bara", "20.0 bara", "70.0 bara", "letdown"}) {
       assertTrue(warning.contains(expected), warning);
     }
+    assertTrue(ProcessRunner.runTyped(input).getWarnings().contains(warning));
+  }
+
+  /** Separator outlets share a Java name but need distinct process references in the warning. */
+  @Test
+  void collectorIdentifiesLiquidPorts() {
+    String input = (COLLECTOR_FEEDS.replace("'nC10':1.0", "'methane':0.5,'nC10':0.5")
+        + "{'type':'Separator','name':'LP separator','inlet':'LP oil'},"
+        + "{'type':'Separator','name':'MP scrubber','inlet':'MP liquid'},"
+        + "{'type':'Separator','name':'HP scrubber','inlet':'HP liquid'},"
+        + "{'type':'Mixer','name':'collector','inlets':['HP scrubber.liquidOut',"
+        + "'LP separator.liquidOut','MP scrubber.liquidOut']}]}").replace('\'', '"');
+    JsonObject result = JsonParser.parseString(ProcessRunner.run(input)).getAsJsonObject();
+    assertEquals("success", result.get("status").getAsString(), result::toString);
+    String warning = result.getAsJsonArray("warnings").get(0).getAsString();
+    assertTrue(warning.contains("HP scrubber.liquidOut (70.0 bara)"), warning);
+    assertTrue(warning.contains("LP separator.liquidOut (4.0 bara)"), warning);
+    assertTrue(warning.contains("MP scrubber.liquidOut (20.0 bara)"), warning);
     assertTrue(ProcessRunner.runTyped(input).getWarnings().contains(warning));
   }
 

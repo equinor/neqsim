@@ -9,7 +9,9 @@ variables if a complete artifact is too large.
 Check `warnings` for `MIXER_PRESSURE_MISMATCH`. A mixer without a specified
 outlet pressure uses the lowest active inlet pressure. If the spread exceeds
 the mixer tolerance (default 0.5 bar), the warning names the active streams
-and their pressures in bara. Confirm upstream pressure targets or model
+and their pressures in bara. For example, `MP scrubber.liquidOut (20.0 bara)`
+identifies the upstream vessel even when several outlets share the same
+internal stream name. Confirm upstream pressure targets or model
 the letdown valves explicitly. This warning leaves the calculation unchanged.
 
 For both single and multi-area runs the separator screening basis is enabled

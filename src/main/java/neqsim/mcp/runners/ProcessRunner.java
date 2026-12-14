@@ -1,6 +1,7 @@
 package neqsim.mcp.runners;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -177,6 +178,7 @@ public class ProcessRunner {
     if (process == null) {
       return;
     }
+    Map<StreamInterface, String> portNames = null;
     for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
       if (!(unit instanceof Mixer)) {
         continue;
@@ -185,10 +187,17 @@ public class ProcessRunner {
       if (!mixer.isPressureMismatch()) {
         continue;
       }
+      // Different separators may all call their outlet "liquidOutStream". Resolve by identity
+      // only when a warning is needed, once per process even if several mixers are affected.
+      if (portNames == null) {
+        Map<StreamInterface, String> names = new IdentityHashMap<>();
+        JsonProcessExporter.indexStreams(process).forEach((ref, stream) -> names.put(stream, ref));
+        portNames = names;
+      }
       List<String> inlets = new ArrayList<>();
       for (StreamInterface inlet : mixer.getInletStreams()) {
         if (inlet.getFlowRate("kg/hr") > mixer.getMinimumFlow()) {
-          inlets.add(inlet.getName() + " (" + inlet.getPressure("bara") + " bara)");
+          inlets.add(portNames.getOrDefault(inlet, inlet.getName()) + " (" + inlet.getPressure("bara") + " bara)");
         }
       }
       warnings.accept(prefix + "MIXER_PRESSURE_MISMATCH: " + mixer.getName() + " mixes " + String.join(", ", inlets)
