@@ -283,6 +283,10 @@ int numPhases = fluid.getNumberOfPhases();
 boolean hasGas = fluid.hasPhaseType("gas");
 ```
 
+For [component reference properties](../../../docs/thermo/reading_fluid_properties.md#pure-component-properties),
+`getNormalLiquidDensity()` returns g/cm³ and `getPC()` returns bara. Request
+`"kg/m3"` and `"Pa"` explicitly for SI calculations.
+
 ### Other Flash Types
 
 ```java
@@ -633,6 +637,10 @@ design.setEfficiencyModelEnabled(false);  // back to no-entrainment / manual set
 `Kmin ≤ K ≤ Kmax` → good performance band; `K > Kmax` → flooding / re-entrainment.
 
 ### Compressor
+
+The [polytropic method](../../../docs/process/equipment/compressors.md) defaults to
+`schultz`. Select `detailed` before studying the effect of `setNumberOfCompressorCalcSteps`.
+The step count alone leaves Schultz power unchanged.
 
 ```java
 Compressor comp = new Compressor("Comp", gasStream);

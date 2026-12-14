@@ -1,6 +1,6 @@
 ---
 name: thermo-fluid
-last_verified: "2026-12-12"
+last_verified: "2026-12-14"
 description: Creates NeqSim thermodynamic fluids, selects EOS and mixing rules (SRK, PR, CPA, Huron Vidal, NRTL), and runs flashes and PT phase envelopes. Handles oil characterization, polar systems, water-glycol freezing diagrams, multiphase checks, phase stability, dew/bubble curves and critical points. Selects physical-property models for density, viscosity, thermal conductivity, binary/effective diffusion and gas-oil-water interfacial tension, with phase guards and validation.
 required_skills:
 - neqsim-cooling-water
@@ -158,6 +158,10 @@ ops.bubblePointPressureFlash();
 ```
 
 ## Property Retrieval
+
+Keep [component reference values](../../docs/thermo/reading_fluid_properties.md#pure-component-properties)
+separate from flashed phase properties. For specific gravity, use `getNormalLiquidDensity("kg/m3")`
+with a water density in kg/m³. The no-argument getter returns g/cm³.
 For transport-model selection, binary/effective diffusion and gas-oil-water interfacial
 tension, read `neqsim-api-patterns` reference `references/physical-properties.md` and the
 linked tested property guides. Verify named phases, model applicability and units first;

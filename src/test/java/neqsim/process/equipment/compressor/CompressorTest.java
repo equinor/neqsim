@@ -106,6 +106,26 @@ class CompressorTest extends neqsim.NeqSimTest {
     // 4.67 MW");
   }
 
+  @Test
+  void fixedStepsAffectDetailedProfileButDoNotSelectTheMethod() {
+    compressor1.setPolytropicEfficiency(polytropicEff);
+    compressor1.setUsePolytropicCalc(true);
+    compressor1.setNumberOfCompressorCalcSteps(10);
+    processOps.run();
+    double schultzPower = compressor1.getPower();
+    Assertions.assertTrue(schultzPower > 0.0);
+    compressor1.setNumberOfCompressorCalcSteps(40);
+    processOps.run();
+    assertEquals("schultz", compressor1.getPolytropicMethod());
+    assertEquals(schultzPower, compressor1.getPower(), 1e-6);
+
+    compressor1.setPolytropicMethod("detailed");
+    compressor1.setNumberOfCompressorCalcSteps(10);
+    compressor1.getPropertyProfile().setActive(true);
+    processOps.run();
+    assertEquals(10, compressor1.getPropertyProfile().getFluid().size());
+  }
+
   /**
    * testCompressorRigorousMethod.
    */
