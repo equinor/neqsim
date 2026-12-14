@@ -818,6 +818,40 @@ stages to actual trays for cost ranking.
 `ShortcutDistillationColumn` provides Fenske-Underwood-Gilliland estimates. A rigorous column can
 use those estimates directly as a starting design.
 
+### Shortcut products and heat duties
+
+The shortcut assumes a **partial condenser** with a saturated vapor distillate at
+the condenser pressure and a saturated liquid bottoms product at the reboiler
+pressure. The two pressures default to the feed pressure. Component recoveries
+and the feed-based relative volatilities still determine the product split.
+
+For a distillate flow $D$ and operating reflux ratio $R$, the returned liquid
+flow is $L=RD$. A dew-point flash of the distillate gives the equilibrium
+reflux composition $x_i$. The incoming vapor is assumed saturated at the same
+pressure, with component rates $V_i=D_i+Lx_i$. Its dew temperature can differ
+from that of the distillate. With enthalpy rates in W and molar reflux enthalpy
+$h_L$ in J/mol, the balances are
+
+$
+Q_C = H_D + L h_L - H_V, \qquad
+Q_R = H_D + H_B - H_F - Q_C.
+$
+
+Here $H_F$ and $H_B$ are the feed and bottoms enthalpy rates. Negative duty
+means heat removal. For the 10 t/h SRK deethanizer in the shortcut regression,
+at 24 and 25 bara and 1.3 times minimum reflux, this gives about −0.371 MW
+of condenser duty and 0.867 MW of reboiler duty. Only the reflux condenses.
+Applying a latent heat to the entire overhead flow would also condense the
+vapor product.
+
+These screening estimates exclude heat loss, pressure loss across the condenser,
+subcooling and superheat. Each saturation calculation requires distinct roots and
+a sum of absolute component fugacity differences divided by pressure no larger
+than 1e-5. If a required state cannot be obtained, the shortcut reports failure
+and clears its products and duties. Check the
+pressure range and suitability of the two-phase model before using a shortcut
+to initialize a rigorous column.
+
 Use a finite reflux multiplier greater than one. The shortcut rejects invalid input with
 `IllegalArgumentException` and rejects non-representable Gilliland stages or feed-tray numbering
 with `IllegalStateException`. This includes operating reflux at or below its calculated minimum
