@@ -72,6 +72,7 @@ import hashlib
 import json
 import math
 import os
+import copy
 import re
 import shutil
 import sqlite3
@@ -87,6 +88,7 @@ try:
     from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT, WD_TABLE_ALIGNMENT
     from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK, WD_TAB_ALIGNMENT
     from docx.oxml import OxmlElement, parse_xml
+    from docx.text.run import Run
     from docx.oxml.ns import nsdecls, qn
     from docx.shared import Inches, Pt, RGBColor
     from docx.text.paragraph import Paragraph
@@ -314,6 +316,7 @@ REPORT_STRINGS = {
         "Figure": "Figur",
         "Table": "Tabell",
         "Equation": "Ligning",
+        "Section": "kapittel",
         # Sub-headings
         "Key results": "Hovedresultater",
         "Validation checks": "Valideringskontroller",
@@ -1210,6 +1213,10 @@ def _add_heading(doc, text, level=1, numbered=True):
     # in an otherwise clean report.
     heading.paragraph_format.keep_with_next = True
     heading.paragraph_format.page_break_before = False
+    if numbered:
+        _add_xref_heading_bookmark(
+            heading, text, level, _heading_numbering_active(doc, level)
+        )
     return heading
 
 
@@ -1292,8 +1299,7 @@ CLASSIFICATION = "Open"  # <-- "Open", "Internal", "Confidential"
 # If results.json exists, sections 5-6 are auto-populated.
 MANUAL_SECTIONS = {
     "executive_summary": (
-        "[Replace with a 3-5 sentence summary of the task, approach, "
-        "and key findings.]"
+        "[Replace with a 3-5 sentence summary of the task, approach, and key findings.]"
     ),
     "problem_description": (
         "[Describe the engineering question or task that was solved.]"
@@ -5141,7 +5147,9 @@ def print_consistency_report(issues):
             tag = (
                 " [CALC-FIX]"
                 if i.get("fix_type") == "calculation"
-                else " [TEXT-FIX]" if i.get("fix_type") == "text" else ""
+                else " [TEXT-FIX]"
+                if i.get("fix_type") == "text"
+                else ""
             )
             print("  [ERROR{}] {}".format(tag, i["message"]))
     if warnings:
@@ -5149,7 +5157,9 @@ def print_consistency_report(issues):
             tag = (
                 " [CALC-FIX]"
                 if i.get("fix_type") == "calculation"
-                else " [TEXT-FIX]" if i.get("fix_type") == "text" else ""
+                else " [TEXT-FIX]"
+                if i.get("fix_type") == "text"
+                else ""
             )
             print("  [WARNING{}] {}".format(tag, i["message"]))
     if infos and not errors and not warnings:
@@ -5980,7 +5990,7 @@ def _md_table_to_word(doc, table_lines):
 # maths, which is a separate results.json-driven code path) in one pass, so
 # the two kinds of markup can be interleaved in a single sentence.
 _INLINE_TOKEN_RE = re.compile(
-    r"(\*\*.+?\*\*|`[^`\n]+`|\{fig:[^}\s]+\}|\$(?!\$)[^$\n]+?\$(?!\$))"
+    r"(\*\*.+?\*\*|`[^`\n]+`|\{(?:fig|tab|eq|sec|cite):[^}\s]+\}|\[[A-Za-z0-9][\w.:/+-]*\]|\$(?!\$)[^$\n]+?\$(?!\$))"
 )
 _INLINE_MATH_CACHE = {}
 
@@ -6053,6 +6063,267 @@ def _add_figure_reference(paragraph, token):
     )
 
 
+# Live cross-references beyond figures.
+# Targets (table captions, equation numbers, numbered headings, reference list
+# entries) get a bookmark; prose markers become REF fields. Numbers are filled
+# in after the whole document is built, so a reference may precede its target.
+_XREF_PREFIX = {
+    "tab": "_RefTab_",
+    "eq": "_RefEq_",
+    "sec": "_RefSec_",
+    "cite": "_RefCite_",
+}
+_XREF_TOKEN_RE = re.compile(r"\{(tab|eq|sec|cite):([^}\s]+)\}")
+_XREF_CITE_RE = re.compile(r"\[([A-Za-z0-9][\w.:/+-]*)\]")
+_XREF_STATE = {
+    "targets": {},
+    "pending": [],
+    "bookmarks": set(),
+    "refs": set(),
+    "sec": [0, 0],
+    "eq_id": None,
+}
+_XREF_HTML = {"targets": {}}
+_XREF_TRANSLIT = str.maketrans({"\u00e6": "ae", "\u00f8": "o", "\u00e5": "a"})
+
+
+def _xref_slug(text):
+    """Normalised key for a target: no leading number, lower case, a-z0-9_."""
+    text = _MANUAL_HEADING_NUMBER.sub("", str(text or "")).lower()
+    return re.sub(r"[^a-z0-9]+", "_", text.translate(_XREF_TRANSLIT)).strip("_")
+
+
+def _xref_bookmark(kind, key):
+    """Hidden Word bookmark name (max 40 characters) for a target."""
+    name = _XREF_PREFIX[kind] + (_xref_slug(key) or "x")
+    if len(name) > 40:
+        digest = hashlib.md5(name.encode("utf-8")).hexdigest()[:6]
+        name = name[:33] + "_" + digest
+    return name
+
+
+def _xref_reset(results=None):
+    """Start a new document: forget targets and pending references."""
+    _XREF_STATE.update(targets={}, pending=[], bookmarks=set(), sec=[0, 0], eq_id=None)
+    if results is not None:
+        _XREF_STATE["refs"] = {
+            _xref_slug(ref.get("id"))
+            for ref in (results.get("references") or [])
+            if isinstance(ref, dict) and ref.get("id")
+        }
+
+
+def _xref_register(kind, keys, shown, switches="\\h"):
+    """Record a target; returns its bookmark name, or None when already taken."""
+    keys = [key for key in keys if key not in (None, "")]
+    if not keys:
+        return None
+    bookmark = _xref_bookmark(kind, keys[0])
+    if bookmark in _XREF_STATE["bookmarks"]:
+        return None
+    _XREF_STATE["bookmarks"].add(bookmark)
+    for key in keys:
+        _XREF_STATE["targets"].setdefault(
+            (kind, _xref_slug(key)), (bookmark, shown, switches)
+        )
+    return bookmark
+
+
+def _xref_find(targets, kind, key):
+    """Exact key match; a section also matches on the start of its title."""
+    slug = _xref_slug(key)
+    if (kind, slug) in targets:
+        return targets[(kind, slug)]
+    if kind == "sec" and slug:
+        for (other_kind, other), value in targets.items():
+            if other_kind == "sec" and other.startswith(slug):
+                return value
+    return None
+
+
+def _bookmark_start(paragraph, name):
+    bookmark_id = _BOOKMARK_IDS["next"]
+    _BOOKMARK_IDS["next"] += 1
+    paragraph._p.append(
+        parse_xml(
+            '<w:bookmarkStart {} w:id="{}" w:name="{}"/>'.format(
+                nsdecls("w"), bookmark_id, name
+            )
+        )
+    )
+    return bookmark_id
+
+
+def _bookmark_end(paragraph, bookmark_id):
+    paragraph._p.append(
+        parse_xml('<w:bookmarkEnd {} w:id="{}"/>'.format(nsdecls("w"), bookmark_id))
+    )
+
+
+def _add_deferred_ref(paragraph, kind, key):
+    """Insert a REF field whose bookmark and shown number are set at save time."""
+    if kind == "eq":
+        paragraph.add_run(_t("Equation") + " ")
+    elif kind == "sec":
+        paragraph.add_run(_t("Section") + " ")
+    begin = paragraph.add_run()
+    begin._r.append(
+        parse_xml('<w:fldChar {} w:fldCharType="begin"/>'.format(nsdecls("w")))
+    )
+    code = paragraph.add_run()
+    instr = parse_xml(
+        '<w:instrText {} xml:space="preserve"> REF {} \\h </w:instrText>'.format(
+            nsdecls("w"), _xref_bookmark(kind, key)
+        )
+    )
+    code._r.append(instr)
+    sep = paragraph.add_run()
+    sep._r.append(
+        parse_xml('<w:fldChar {} w:fldCharType="separate"/>'.format(nsdecls("w")))
+    )
+    shown = paragraph.add_run("?")
+    end = paragraph.add_run()
+    end._r.append(parse_xml('<w:fldChar {} w:fldCharType="end"/>'.format(nsdecls("w"))))
+    _XREF_STATE["pending"].append((instr, shown, kind, key))
+
+
+def _add_xref_token(paragraph, kind, keys):
+    """One or more comma-separated targets of one kind, e.g. {cite:a,b}."""
+    for index, key in enumerate(str(keys).split(",")):
+        if index:
+            paragraph.add_run(", ")
+        _add_deferred_ref(paragraph, kind, key.strip())
+
+
+def _finalize_word_xrefs():
+    """Point every pending REF at its bookmark and show the current number."""
+    missing = []
+    for instr, shown, kind, key in _XREF_STATE["pending"]:
+        hit = _xref_find(_XREF_STATE["targets"], kind, key)
+        if not hit:
+            shown.text = "{{{}:{}}}?".format(kind, key)
+            missing.append("{}:{}".format(kind, key))
+            continue
+        bookmark, text, switches = hit
+        instr.text = " REF {} {} ".format(bookmark, switches)
+        shown.text = text
+    if missing:
+        print(
+            "  Warning: unresolved cross-references: {}".format(
+                ", ".join(sorted(set(missing)))
+            )
+        )
+    _XREF_STATE.update(pending=[])
+
+
+def _add_xref_heading_bookmark(heading, text, level, template_numbered):
+    """Bookmark a numbered heading so {sec:...} can reference its number."""
+    if level not in (1, 2):
+        return
+    counter = _XREF_STATE["sec"]
+    if level == 1:
+        counter[0], counter[1] = counter[0] + 1, 0
+        number = str(counter[0])
+    else:
+        counter[1] += 1
+        number = "{}.{}".format(counter[0], counter[1])
+    match = _MANUAL_HEADING_NUMBER.match(text)
+    if template_numbered or not match or not heading.runs:
+        # Word owns the number: REF \r returns the paragraph number.
+        bookmark = _xref_register("sec", [text], number, "\\r \\h")
+        if not bookmark:
+            return
+        bookmark_id = _BOOKMARK_IDS["next"]
+        _BOOKMARK_IDS["next"] += 1
+        start = parse_xml(
+            '<w:bookmarkStart {} w:id="{}" w:name="{}"/>'.format(
+                nsdecls("w"), bookmark_id, bookmark
+            )
+        )
+        p_pr = heading._p.pPr
+        if p_pr is not None:
+            p_pr.addnext(start)
+        else:
+            heading._p.insert(0, start)
+        _bookmark_end(heading, bookmark_id)
+        return
+    # Manual number in the text: bookmark exactly the number, e.g. "3.2".
+    core = re.match(r"\d+(?:\.\d+)*", match.group(0)).group(0)
+    first = heading.runs[0]
+    if not first.text.lstrip().startswith(core):
+        return
+    bookmark = _xref_register("sec", [text], core)
+    if not bookmark:
+        return
+    rest = first.text.lstrip()[len(core) :]
+    number_run = copy.deepcopy(first._r)
+    first._r.addprevious(number_run)
+    Run(number_run, heading).text = core
+    first.text = rest
+    bookmark_id = _BOOKMARK_IDS["next"]
+    _BOOKMARK_IDS["next"] += 1
+    number_run.addprevious(
+        parse_xml(
+            '<w:bookmarkStart {} w:id="{}" w:name="{}"/>'.format(
+                nsdecls("w"), bookmark_id, bookmark
+            )
+        )
+    )
+    number_run.addnext(
+        parse_xml('<w:bookmarkEnd {} w:id="{}"/>'.format(nsdecls("w"), bookmark_id))
+    )
+
+
+def _add_equation_number(paragraph, label):
+    """Right-aligned "(n)" of a display equation, bookmarked for {eq:...}."""
+    paragraph.add_run("\t")
+    number = _SEQ_COUNTERS.get(_t("Equation"), 0) + 1
+    keys = [_XREF_STATE.get("eq_id"), label, "eq{}".format(number)]
+    _XREF_STATE["eq_id"] = None
+    bookmark = _xref_register("eq", keys, "({})".format(number))
+    bookmark_id = _bookmark_start(paragraph, bookmark) if bookmark else None
+    paragraph.add_run("(")
+    _add_seq_field(paragraph, _t("Equation"))
+    paragraph.add_run(")")
+    if bookmark_id is not None:
+        _bookmark_end(paragraph, bookmark_id)
+
+
+def _html_xref_register(kind, keys, anchor, shown):
+    for key in keys:
+        if key not in (None, ""):
+            _XREF_HTML["targets"].setdefault((kind, _xref_slug(key)), (anchor, shown))
+
+
+def _html_xref_placeholder(kind, keys):
+    links = []
+    prefix = {"eq": _t("Equation") + " ", "sec": _t("Section") + " "}.get(kind, "")
+    for key in str(keys).split(","):
+        links.append(
+            '{}<a class="xref" data-xref="{}:{}" href="#">?</a>'.format(
+                prefix, kind, _html_escape(key.strip())
+            )
+        )
+    return ", ".join(links)
+
+
+_HTML_XREF_PLACEHOLDER_RE = re.compile(
+    r'<a class="xref" data-xref="(tab|eq|sec|cite):([^"]*)" href="#">\?</a>'
+)
+
+
+def _finalize_html_xrefs(html):
+    """Turn placeholders into links once every HTML target is numbered."""
+
+    def link(match):
+        hit = _xref_find(_XREF_HTML["targets"], match.group(1), match.group(2))
+        if not hit:
+            return "{{{}:{}}}?".format(match.group(1), match.group(2))
+        return '<a class="xref" href="#{}">{}</a>'.format(hit[0], hit[1])
+
+    return _HTML_XREF_PLACEHOLDER_RE.sub(link, html)
+
+
 def _html_xrefs(text):
     """Replace {fig:name} markers with links to the figure anchors."""
     plan = _active_figure_plan()
@@ -6066,7 +6337,18 @@ def _html_xrefs(text):
             number, _t("Figure"), number
         )
 
-    return KIT.FIG_REF_RE.sub(link, str(text))
+    text = KIT.FIG_REF_RE.sub(link, str(text))
+    text = _XREF_TOKEN_RE.sub(
+        lambda m: _html_xref_placeholder(m.group(1), m.group(2)), text
+    )
+    return _XREF_CITE_RE.sub(
+        lambda m: (
+            _html_xref_placeholder("cite", m.group(1))
+            if _xref_slug(m.group(1)) in _XREF_STATE["refs"]
+            else m.group(0)
+        ),
+        text,
+    )
 
 
 def _append_omml(paragraph, latex_str):
@@ -6139,6 +6421,15 @@ def _add_bold_runs(paragraph, text):
             run.bold = True
         elif part.startswith("{fig:") and part.endswith("}"):
             _add_figure_reference(paragraph, part[5:-1])
+        elif _XREF_TOKEN_RE.fullmatch(part):
+            match = _XREF_TOKEN_RE.fullmatch(part)
+            _add_xref_token(paragraph, match.group(1), match.group(2))
+        elif (
+            part.startswith("[")
+            and part.endswith("]")
+            and _xref_slug(part[1:-1]) in _XREF_STATE["refs"]
+        ):
+            _add_xref_token(paragraph, "cite", part[1:-1])
         elif part.startswith("`") and part.endswith("`") and len(part) > 2:
             run = paragraph.add_run(part[1:-1])
             run.font.name = "Consolas"
@@ -6452,9 +6743,7 @@ def _add_display_equation(doc, image_path, label, max_width_in):
     paragraph.add_run("\t")
     paragraph.add_run().add_picture(image_path, width=Inches(width_in))
     first_number_run = len(paragraph.runs)
-    paragraph.add_run("\t(")
-    _add_seq_field(paragraph, _t("Equation"))
-    paragraph.add_run(")")
+    _add_equation_number(paragraph, label)
     # Word re-formats an updated field result from its field-code run, so every
     # run of the number (codes included) must carry the raise, not just the text.
     for run in paragraph.runs[first_number_run:]:
@@ -6561,7 +6850,7 @@ def _add_seq_field(paragraph, label):
 _SEQ_COUNTERS = {}
 
 
-def _add_caption(doc, label, text, keep_with_next=False, bookmark=None):
+def _add_caption(doc, label, text, keep_with_next=False, bookmark=None, xref_keys=None):
     """Add a numbered, styled caption that a list of figures/tables can collect.
 
     The number comes from a Word SEQ field, so inserting a figure renumbers the
@@ -6569,6 +6858,12 @@ def _add_caption(doc, label, text, keep_with_next=False, bookmark=None):
     A ``bookmark`` wraps "Figure N" so REF fields can cross-reference it.
     """
     text = _strip_caption_prefix(text)
+    if bookmark is None and label == _t("Table"):
+        bookmark = _xref_register(
+            "tab",
+            list(xref_keys or []) + [text],
+            "{} {}".format(label, _SEQ_COUNTERS.get(label, 0) + 1),
+        )
     try:
         paragraph = doc.add_paragraph(style="Caption")
     except KeyError:
@@ -7102,10 +7397,12 @@ def format_validation_html(results):
                 status.strip().upper(), ""
             )
         rows += f"<tr><td>{label}</td><td{css_class}>{status}</td></tr>\n"
-    return _html_table_caption(
-        _t("Validation checks")
-    ) + '<table class="validation-table"><thead><tr><th>{}</th>' "<th>{}</th></tr></thead><tbody>\n{}</tbody></table>".format(
-        _t("Check"), _t("Result"), rows
+    return (
+        _html_table_caption(_t("Validation checks"))
+        + '<table class="validation-table"><thead><tr><th>{}</th>'
+        "<th>{}</th></tr></thead><tbody>\n{}</tbody></table>".format(
+            _t("Check"), _t("Result"), rows
+        )
     )
 
 
@@ -7120,7 +7417,8 @@ def _results_table_html(rows, caption):
         body += "</tr>\n"
     extra_header = "<th>{}</th>".format(_t("Source")) if has_notes else ""
     return (
-        _html_table_caption(caption) + '<table class="results-table"><thead>'
+        _html_table_caption(caption)
+        + '<table class="results-table"><thead>'
         "<tr><th>{}</th><th>{}</th><th>{}</th>{}</tr>"
         "</thead><tbody>\n{}</tbody></table>".format(
             _t("Parameter"), _t("Value"), _t("Unit"), extra_header, body
@@ -7148,14 +7446,18 @@ def format_results_html(results, full=False):
 _HTML_TABLE_COUNTER = {"n": 0}
 
 
-def _html_table_caption(title):
+def _html_table_caption(title, xref_id=None):
     """Return a numbered table caption so HTML and Word agree on the numbering."""
     _HTML_TABLE_COUNTER["n"] += 1
     text = _strip_caption_prefix(title)
     label = "{} {}".format(_t("Table"), _HTML_TABLE_COUNTER["n"])
+    anchor = "tab-{}".format(_HTML_TABLE_COUNTER["n"])
+    _html_xref_register("tab", [xref_id, text], anchor, label)
     if text:
-        label = f"{label}: {text}"
-    return f'<p class="table-caption">{_html_escape(label)}</p>\n'
+        label = "{}: {}".format(label, text)
+    return '<p class="table-caption" id="{}">{}</p>\n'.format(
+        anchor, _html_escape(label)
+    )
 
 
 def format_custom_tables_html(results):
@@ -7170,7 +7472,7 @@ def format_custom_tables_html(results):
         data_rows = tbl.get("rows", [])
         if not headers or not data_rows:
             continue
-        h = _html_table_caption(title)
+        h = _html_table_caption(title, tbl.get("id"))
         h += '<table class="custom-table"><thead><tr>'
         for col in headers:
             h += f"<th>{col}</th>"
@@ -7199,15 +7501,14 @@ def format_references_html(results):
     if not refs:
         return ""
     h = '<ol class="reference-list">\n'
-    for ref in refs:
+    for index, ref in enumerate(refs, 1):
         ref_id = ref.get("id", "") if isinstance(ref, dict) else ""
         ref_text = _reference_text(ref)
-        if ref_id:
-            h += (
-                f'  <li id="ref-{ref_id}"><strong>[{ref_id}]</strong> {ref_text}</li>\n'
-            )
-        else:
-            h += f"  <li>{ref_text}</li>\n"
+        anchor = "ref-{}".format(index)
+        _html_xref_register("cite", [ref_id, str(index)], anchor, "[{}]".format(index))
+        h += '  <li id="{}"><strong>[{}]</strong> {}</li>\n'.format(
+            anchor, index, ref_text
+        )
     h += "</ol>"
     return h
 
@@ -7810,7 +8111,9 @@ def add_benchmark_word_table(doc, results):
                     run.font.color.rgb = RGBColor(0xDC, 0x35, 0x45)
 
 
-def add_word_table(doc, headers, data_rows, col_widths=None, caption=None):
+def add_word_table(
+    doc, headers, data_rows, col_widths=None, caption=None, xref_id=None
+):
     """Add a professionally styled table to a Word document.
 
     Args:
@@ -7833,7 +8136,9 @@ def add_word_table(doc, headers, data_rows, col_widths=None, caption=None):
     if landscape:
         _set_body_orientation(doc, landscape=True)
     if caption:
-        _add_caption(doc, _t("Table"), caption, keep_with_next=True)
+        _add_caption(
+            doc, _t("Table"), caption, keep_with_next=True, xref_keys=[xref_id]
+        )
     table = doc.add_table(rows=1, cols=ncols)
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
     _set_table_style(table)
@@ -8221,7 +8526,9 @@ def add_custom_word_tables(doc, results):
             continue
         # A data table titled with Heading 2 lands in the table of contents as
         # if it were a chapter; a numbered caption is what it actually is.
-        add_word_table(doc, headers, data_rows, caption=title or None)
+        add_word_table(
+            doc, headers, data_rows, caption=title or None, xref_id=tbl.get("id")
+        )
 
 
 # ── Analytical depth (the nine depth moves) ──────────────
@@ -8360,7 +8667,15 @@ def add_references_word(doc, results):
         fmt.left_indent = Inches(0.4)
         fmt.first_line_indent = Inches(-0.4)
         fmt.space_after = Pt(3)
-        para.add_run(f"[{index}]\t")
+        keys = [ref.get("id") if isinstance(ref, dict) else None, str(index)]
+        bookmark = _xref_register("cite", keys, "[{}]".format(index))
+        bookmark_id = _bookmark_start(para, bookmark) if bookmark else None
+        para.add_run("[")
+        _add_seq_field(para, "Ref")
+        para.add_run("]")
+        if bookmark_id is not None:
+            _bookmark_end(para, bookmark_id)
+        para.add_run("\t")
         _add_bold_runs(para, text)
 
 
@@ -9431,9 +9746,10 @@ def _clear_update_fields_flag(docx_path):
     import zipfile
 
     tmp_path = docx_path + ".tmp"
-    with zipfile.ZipFile(docx_path) as src, zipfile.ZipFile(
-        tmp_path, "w", zipfile.ZIP_DEFLATED
-    ) as dst:
+    with (
+        zipfile.ZipFile(docx_path) as src,
+        zipfile.ZipFile(tmp_path, "w", zipfile.ZIP_DEFLATED) as dst,
+    ):
         for item in src.infolist():
             data = src.read(item.filename)
             if item.filename == "word/settings.xml":
@@ -9656,15 +9972,14 @@ def _add_display_omml(doc, label, latex):
     except Exception:
         doc.element.body.remove(paragraph._p)
         return False
-    paragraph.add_run("\t(")
-    _add_seq_field(paragraph, _t("Equation"))
-    paragraph.add_run(")")
+    _add_equation_number(paragraph, label)
     return True
 
 
 def build_word_report(sections, results=None):
     """Build the Word document with cover page, TOC, numbered figures, and equations."""
     doc = _new_document()
+    _xref_reset(results)
     plan = get_figure_plan(results)
     _set_document_properties(doc, results)
 
@@ -9758,6 +10073,7 @@ def build_word_report(sections, results=None):
                     latex = eq.get("latex", "")
                     if not latex:
                         continue
+                    _XREF_STATE["eq_id"] = eq.get("id")
                     if _add_display_omml(doc, label, latex):
                         continue
                     eq_img_path = os.path.join(eq_img_dir, f"eq_{eq_idx}.png")
@@ -9780,6 +10096,7 @@ def build_word_report(sections, results=None):
 
 def _save_docx(doc, path):
     """Save a Word document, exiting with a clear message when it is open in Word."""
+    _finalize_word_xrefs()
     try:
         doc.save(path)
     except PermissionError:
@@ -9838,10 +10155,9 @@ def _build_task_block_html():
     if not TASK_STATEMENT:
         return ""
     return (
-        '<div class="task-statement">\n'
-        "    <h2>{}</h2>\n"
-        "    <p>{}</p>\n"
-        "</div>".format(_html_escape(_t("Task")), _html_escape(TASK_STATEMENT))
+        '<div class="task-statement">\n    <h2>{}</h2>\n    <p>{}</p>\n</div>'.format(
+            _html_escape(_t("Task")), _html_escape(TASK_STATEMENT)
+        )
     )
 
 
@@ -9866,6 +10182,10 @@ def _figure_html(fig_path, results, plan, alt_extra=""):
 def build_html_report(sections, results=None):
     """Build an HTML report with embedded figures, KaTeX equations, and navigation."""
     plan = get_figure_plan(results)
+    _XREF_HTML["targets"] = {}
+    _HTML_TABLE_COUNTER["n"] = 0
+    if results is not None:
+        _xref_reset(results)
 
     # Figures without a discussion stay in Results; discussed ones sit in Discussion
     figure_html = ""
@@ -9901,6 +10221,13 @@ def build_html_report(sections, results=None):
                     f'src="data:image/png;base64,{img_b64}" '
                     f'alt="{label}" style="display:none; max-width:90%;">'
                 )
+            _html_xref_register(
+                "eq",
+                [eq.get("id"), label, "eq{}".format(eq_idx)],
+                "eq-{}".format(eq_idx),
+                "({})".format(eq_idx),
+            )
+            equation_html += '<a id="eq-{}"></a>'.format(eq_idx)
             equation_html += f"""
             <div class="equation-block">
                 <div class="equation katex-eq">$${latex}$$</div>
@@ -9929,6 +10256,14 @@ def build_html_report(sections, results=None):
     section_html = ""
     for section in sections:
         section_id = section["heading"].lower().replace(" ", "-").replace(".", "")
+        _sec_number = _MANUAL_HEADING_NUMBER.match(section["heading"])
+        if _sec_number and not section.get("appendix"):
+            _html_xref_register(
+                "sec",
+                [section["heading"]],
+                section_id,
+                re.match(r"\d+(?:\.\d+)*", _sec_number.group(0)).group(0),
+            )
         nav_items += '    <li><a href="#{}">{}</a></li>\n'.format(
             section_id, section["heading"]
         )
@@ -10237,6 +10572,7 @@ def build_html_report(sections, results=None):
         katex_body_script=katex_body_script,
     )
 
+    html = _finalize_html_xrefs(html)
     with open(HTML_FILE, "w", encoding="utf-8") as f:
         f.write(html)
     print(f"HTML report saved: {HTML_FILE}")
@@ -10784,8 +11120,9 @@ def build_paper_html(sections, results=None):
     keywords_html = ""
     if PAPER_KEYWORDS:
         keywords_html = (
-            '<p class="keywords"><strong>Keywords:</strong> '
-            "<em>{}</em></p>\n".format(", ".join(PAPER_KEYWORDS))
+            '<p class="keywords"><strong>Keywords:</strong> <em>{}</em></p>\n'.format(
+                ", ".join(PAPER_KEYWORDS)
+            )
         )
 
     # Build figure HTML (reuse base64 embedding)
