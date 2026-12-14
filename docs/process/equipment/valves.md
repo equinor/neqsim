@@ -253,6 +253,21 @@ double targetOpening = valve.getTargetPercentValveOpening();
 For an on/off emergency function with a prescribed stroke time, use `ESDValve`.
 For blowdown activation logic, use `BlowdownValve`.
 
+## Transient safety valve lift
+
+With steady-state calculation disabled, `SafetyValve` opens linearly from
+the set pressure to full lift. When pressure falls, the model interpolates
+from the highest lift attained in this cycle to zero at the reseat pressure.
+A partial pressure recovery follows that same line until the previous peak.
+At reseat, the next cycle starts closed. Touching the set pressure without
+lifting does not start a closing cycle.
+
+For a simulated valve set at 60 bara, fully open at 66 bara with 7% blowdown,
+the reseat pressure is 55.8 bara. After full lift, the predicted openings at
+61 and 58 bara are 50.98% and 21.57%. These are values of the idealized
+characteristic. Actual lift, capacity and dynamic response require independent
+validation against the equipment data.
+
 ## Passive check-valve dispatch
 
 `CheckValve` uses the same ideal non-return gate for `run()`, `run(UUID)` and
