@@ -145,6 +145,18 @@ feed.setFlowRate(100.0, "m3/hr");       // Actual volume
 feed.run();
 ```
 
+### Actual volume at stream conditions
+
+For a temperature-and-pressure (TP) feed, set composition, mixing rule, temperature and pressure
+before specifying an actual rate such as `m3/hr` or `Am3/hr`. The stream uses the equilibrium
+bulk density at that state, including both phases of a split feed. An unsolved feed needs a
+reference flash. A solved feed can reuse its state. The rate fixes mass throughput at the time of
+assignment. If you change pressure or temperature later, set the actual rate again to hold it fixed.
+
+For example, 150 m³/h of liquid with a density of 667 kg/m³ corresponds to about 100,050 kg/h.
+Check both rates after `run()`. Standard gas volume (`Sm3/hr`) and ideal standard liquid volume
+(`idSm3/hr`) have different reference conditions. This TP conversion applies to the stream API.
+
 ### Zero throughput and restart
 
 For a fluid with an initialized phase state, `setFlowRate(0.0, unit)` clears the
