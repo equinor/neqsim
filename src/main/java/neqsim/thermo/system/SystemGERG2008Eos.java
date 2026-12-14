@@ -118,7 +118,7 @@ public class SystemGERG2008Eos extends SystemEos {
    *
    * <p>
    * Use {@link GERG2008Type#STANDARD} for the original GERG-2008 model, or {@link GERG2008Type#HYDROGEN_ENHANCED} for
-   * the GERG-2008-H2 model with improved hydrogen parameters from Beckmüller et al. (2022).
+   * the GERG-2008-H2 model with improved hydrogen parameters from Beckmüller et al. (2021).
    * </p>
    *
    * @param modelType the GERG model type to use
@@ -148,8 +148,7 @@ public class SystemGERG2008Eos extends SystemEos {
    * </p>
    *
    * <p>
-   * Reference: Beckmüller, R., Thol, M., Sampson, I., Lemmon, E.W., Span, R. (2022). "Extension of the equation of
-   * state for natural gases GERG-2008 with improved hydrogen parameters". Fluid Phase Equilibria, 557, 113411.
+   * Reference: Beckmüller et al., J. Phys. Chem. Ref. Data 50, 013102 (2021), doi:10.1063/5.0040533.
    * </p>
    */
   public void useHydrogenEnhancedModel() {

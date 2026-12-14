@@ -316,35 +316,20 @@ unlumped 130 g/mol fraction and the molar-mass match after lumping.
 
 ## 3. GERG-2008-H2 (Hydrogen Enhanced)
 
-**Full Name:** Extension of the equation of state for natural gases GERG-2008 with improved hydrogen parameters.
-**Authors:** R. Beckmüller, M. Thol, I. Sampson, E.W. Lemmon, R. Span (Ruhr-Universität Bochum, NIST).
+This option uses Tables 1–3 of [Beckmüller et al. (2021)](https://doi.org/10.1063/5.0040533).
+It combines the GERG pure-fluid equations for methane, nitrogen, carbon monoxide and carbon dioxide
+with Leachman normal hydrogen (33.145 K, 15.508 mol/L). Each of the four hydrogen binaries has
+its own reducing parameters and departure function. The supplementary parameter set requires
+different pure-fluid equations and is incompatible with this combination.
 
-### Application
-GERG-2008-H2 is an extension of GERG-2008 with **improved hydrogen binary interaction parameters**. This extension is particularly important for:
-- Hydrogen-rich natural gas blends (power-to-gas applications)
-- Hydrogen transport in existing natural gas pipelines
-- CO₂-H₂ mixtures in CCS with hydrogen
+Other pairs, including ethane and propane with hydrogen, retain their GERG binary parameters.
+Their calculated properties can still change because the hydrogen equation and critical point change.
+The hydrogen energy and entropy reference also changes, so use the same model on both sides of an energy balance.
 
-### Key Improvements
-The GERG-2008-H2 model includes:
-- Updated binary reducing parameters for hydrogen with methane, nitrogen, CO₂, and other hydrocarbons
-- **New departure function** for N₂-H₂ (Model 8)
-- **New departure function** for CO₂-H₂ (Model 9)
-- Extended validation range for hydrogen-containing mixtures
-
-### Expected Differences from GERG-2008
-
-| Binary System | Typical Density Difference |
-|---------------|---------------------------|
-| CH₄-H₂        | ~0.1-0.25%               |
-| N₂-H₂         | ~0.05-0.5%               |
-| CO₂-H₂        | ~1-1.5% (largest)        |
-| C₂H₆-H₂       | ~0.5-0.8%                |
-
-Differences increase with:
-- Higher hydrogen content
-- Higher pressure
-- Lower temperature
+The regression test checks pressure, heat capacity, speed of sound, enthalpy, entropy and Helmholtz
+energy at all 16 states in Table 12 (40 mol% hydrogen). For example, 60 mol% CO₂ and 40 mol% H₂
+at 400 K and 2000 mol/m³ give 6.489091224 MPa. Agreement with the paper verifies the implementation.
+Accuracy relative to standard GERG depends on composition, conditions and property.
 
 ### Usage in NeqSim
 
@@ -538,7 +523,7 @@ public final class EosCgExample {
 ## 6. Literature References
 
 1.  **GERG-2008:** Kunz, O., & Wagner, W. (2012). *The GERG-2008 Wide-Range Equation of State for Natural Gases and Other Mixtures: An Expansion of GERG-2004*. Journal of Chemical & Engineering Data, 57(11), 3032–3091.
-2.  **GERG-2008-H2:** Beckmüller, R., Thol, M., Sampson, I., Lemmon, E.W., & Span, R. (2022). *Extension of the equation of state for natural gases GERG-2008 with improved hydrogen parameters*. Fluid Phase Equilibria, 557, 113411.
+2.  **GERG-2008-H2:** Beckmüller, R., Thol, M., Bell, I.H., Lemmon, E.W., & Span, R. (2021). [New Equations of State for Binary Hydrogen Mixtures Containing Methane, Nitrogen, Carbon Monoxide, and Carbon Dioxide](https://doi.org/10.1063/5.0040533). J. Phys. Chem. Ref. Data, 50, 013102.
 3.  **EOS-CG:** Gernert, J., & Span, R. (2016). *EOS-CG: A Helmholtz energy equation of state for combustion gases and CCS mixtures*. The Journal of Chemical Thermodynamics, 93, 274–293.
 4.  **EOS-CG-2021:** Neumann, T., Herrig, S., Bell, I.H., Beckmüller, R., Lemmon, E.W., Thol, M., & Span, R. (2023). *EOS-CG-2021: A Mixture Model for the Calculation of Thermodynamic Properties of CCS Mixtures*. International Journal of Thermophysics, 44, 178.
 5.  **MDEA Pure-Fluid EOS:** Neumann, T., Baumhögger, E., Span, R., Vrabec, J., & Thol, M. (2022). *Thermodynamic Properties of Methyl Diethanolamine*. International Journal of Thermophysics, 43, 10.
