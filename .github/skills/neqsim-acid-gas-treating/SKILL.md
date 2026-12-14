@@ -220,6 +220,11 @@ psa.run();
 
 ## Validation / benchmarks
 
+- For dense CO₂ dehydration with `SimpleTEGAbsorber`, distinguish mass and mole fractions
+  when preparing lean glycol. Verify a glycol-rich phase and close water and TEG across
+  both outlets. See [dense gas and solvent composition](../../../docs/process/equipment/absorbers.md#dense-gas-and-solvent-composition).
+
+
 - Require sweet-gas acid-gas component fractions/rates below their sour-feed values and verify the
   captured material appears in rich solvent or the selected removal stream.
 - For a regenerator, require rich loading at least lean loading, positive CO2 in acid-gas overhead,

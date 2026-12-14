@@ -432,6 +432,20 @@ String report = tegAbsorber.validateContactorDesign();
 System.out.println(report);
 ```
 
+### Dense gas and solvent composition
+
+The contactor needs separate gas and solvent inventories. If the fast pressure–enthalpy
+flash returns only one phase, the absorber retries from the saved mixing state with
+phase stability enabled. A persistent single phase is rejected before water transfer.
+For two active phases, the Kremser fraction at absorption factor one is
+$N/(N+1)$ for $N$ theoretical stages.
+
+Check the solvent basis before comparing circulation rates. Adding 99 mol TEG and
+1 mol water gives 99 mol% TEG, about 99.88 wt%. For 99 wt% use amounts proportional
+to 99 divided by the molar mass of TEG and 1 divided by the molar mass of water.
+Check water and TEG across both outlets. A closed inventory does not establish
+the accuracy of predicted glycol solubility in dense CO₂.
+
 ### TEG Quality and Water Dew Point
 
 ```java
