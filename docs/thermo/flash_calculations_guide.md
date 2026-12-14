@@ -1125,6 +1125,14 @@ do not suppress exceptions or accept failed equilibrium calculations.
 void bubblePointTemperatureFlash()
 ```
 
+For a pure fluid, equal compositions and a K value of one cannot distinguish saturation
+from two copies of a single phase. The bubble and dew temperature calls check that the
+vapor molar volume exceeds the liquid molar volume and that both fugacities agree at
+the final temperature. If this check fails, the solver retries once from the Wilson
+estimate. An unresolved root is reported as a failed flash. For example, pure SRK
+propane at 30.63 bara gives about 351.34 K. A separate `bubblePointPressureFlash(false)`
+at that temperature should recover 30.63 bara.
+
 **Pressure flash (find P at given T):**
 ```java
 void bubblePointPressureFlash()
