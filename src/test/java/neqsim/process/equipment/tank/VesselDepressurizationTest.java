@@ -43,6 +43,22 @@ public class VesselDepressurizationTest {
   }
 
   @Test
+  void sparseMassHistoryStartsAtInitializationAndDoesNotIncludeUnrecordedSteps() {
+    VesselDepressurization vessel = new VesselDepressurization("sparse", createTestStream(300.0, 50.0));
+    vessel.setVolume(1.0);
+    vessel.setOrificeDiameter(0.01);
+    vessel.setBackPressure(1.0);
+    vessel.setCalculationType(VesselDepressurization.CalculationType.ISOTHERMAL);
+
+    VesselDepressurization.SimulationResult history = vessel.runSimulation(1.5, 0.5, 2);
+    assertEquals(2, history.getMass().size());
+    assertEquals(0.0, history.getTime().get(0), 1e-10);
+    assertEquals(1.0, history.getTime().get(1), 1e-10);
+    assertTrue(history.getMass().get(0) > history.getMass().get(1));
+    assertTrue(history.getMass().get(1) > vessel.getMass());
+  }
+
+  @Test
   void testConstructor() {
     Stream feed = createTestStream(300.0, 50.0);
     VesselDepressurization vessel = new VesselDepressurization("testVessel", feed);
@@ -595,12 +611,16 @@ public class VesselDepressurizationTest {
     vessel.setCalculationType(VesselDepressurization.CalculationType.ISOTHERMAL);
     vessel.run();
 
+    double initialMass = vessel.getMass();
     // Use new runSimulation API
     VesselDepressurization.SimulationResult result = vessel.runSimulation(10.0, 0.5);
 
     // Verify result object
     assertNotNull(result, "Result should not be null");
     assertTrue(result.size() > 1, "Should have multiple data points");
+    assertEquals(initialMass, result.getMass().get(0), 1e-10);
+    assertEquals(vessel.getMass(), result.getMass().get(result.size() - 1), 1e-10);
+    assertTrue(vessel.getMass() < initialMass);
     assertEquals(10.0, result.getEndTime(), 0.001, "End time should match");
     assertEquals(0.5, result.getTimeStep(), 0.001, "Time step should match");
 

@@ -1,7 +1,7 @@
 ---
 name: neqsim-api-patterns
 description: "NeqSim Java/Python API patterns for fluids, flashes, process equipment and units. USE WHEN: selecting EOS/mixing-rule selection and property retrieval, including viscosity, thermal conductivity, binary/effective diffusion, gas-oil-water interfacial tension and black-oil PVT table conversion. Follow linked references for exact model selection, initialization and tested examples."
-last_verified: "2026-12-13"
+last_verified: "2026-12-14"
 ---
 
 # NeqSim API Patterns
@@ -278,6 +278,10 @@ double gasCp = fluid.getPhase("gas").getCp("J/kgK");
 int numPhases = fluid.getNumberOfPhases();
 boolean hasGas = fluid.hasPhaseType("gas");
 ```
+
+For [component reference properties](../../../docs/thermo/reading_fluid_properties.md#pure-component-properties),
+`getNormalLiquidDensity()` returns g/cm³ and `getPC()` returns bara. Request
+`"kg/m3"` and `"Pa"` explicitly for SI calculations.
 
 ### Other Flash Types
 
@@ -628,6 +632,10 @@ design.setEfficiencyModelEnabled(false);  // back to no-entrainment / manual set
 `Kmin ≤ K ≤ Kmax` → good performance band; `K > Kmax` → flooding / re-entrainment.
 
 ### Compressor
+
+The [polytropic method](../../../docs/process/equipment/compressors.md) defaults to
+`schultz`. Select `detailed` before studying the effect of `setNumberOfCompressorCalcSteps`.
+The step count alone leaves Schultz power unchanged.
 
 ```java
 Compressor comp = new Compressor("Comp", gasStream);

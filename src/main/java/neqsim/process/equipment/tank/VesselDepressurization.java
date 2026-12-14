@@ -1458,9 +1458,11 @@ public class VesselDepressurization extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Gets the current mass in the vessel.
+   * Returns the current inventory. Read it after {@link #run(UUID)} for the initialized mass and after
+   * {@link #runSimulation(double, double)} for the remaining mass. The first entry of
+   * {@link SimulationResult#getMass()} retains the mass at the start of that simulation.
    *
-   * @return Mass [kg]
+   * @return current vessel mass in kg
    */
   public double getMass() {
     return thermoSystem.getTotalNumberOfMoles() * thermoSystem.getMolarMass();
@@ -2835,7 +2837,11 @@ public class VesselDepressurization extends ProcessEquipmentBaseClass {
       return temperature;
     }
 
-    /** @return Mass history [kg] */
+    /**
+     * Returns the initial inventory for this simulation followed by samples at the requested recording interval.
+     *
+     * @return recorded vessel masses in kg, starting at time zero
+     */
     public List<Double> getMass() {
       return mass;
     }

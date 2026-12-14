@@ -2,7 +2,7 @@
 name: neqsim-depressurization-mdmt
 version: "1.0.0"
 description: "Emergency depressurization (blowdown) per API 521 and MDMT assessment per ASME UCS-66 / API 579 / EN 13445 with a VU-flash transient model. USE WHEN: sizing a blowdown valve, producing a P-vs-time curve under fire or depressurization, checking MDMT against blowdown end-temperature, supplying relief/flare source terms, or separating blowdown from trapped-liquid rupture. Anchors on DepressurizationSimulator and MDMTCalculator."
-last_verified: "2026-11-21"
+last_verified: "2026-12-14"
 requires:
   java_packages:
     - neqsim.process.safety.depressurization
@@ -446,6 +446,9 @@ charging overpressure with relief-demand flag).
 - **Stress ratio = 1** — using 1.0 for stress ratio gives the most conservative
   MDMT. Operating-pressure stress ratio (0.30–0.40) usually relaxes MDMT by
   10–30 °C.
+- **[Vessel inventory](../../../docs/process/equipment/vessel_depressurization.md)** — on a fresh vessel,
+  `run()` initializes mass. After `runSimulation`, report the first mass sample as initial kg and
+  `vessel.getMass()` as current kg. A sparse history can omit the last time step.
 - **`VesselDepressurization` with gas/oil/water** (fixed 2026-11-21, `VesselDepressurizationMultiLiquidTest`):
   `runSimulation` now calls `run()` itself when it has not been called (before, the inventory was the
   feed's flow-rate moles and the pressure collapsed to about 0 bara in step 1). An initial liquid level
