@@ -1463,6 +1463,22 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
   public String getModelName();
 
   /**
+   * Reports whether this exact thermodynamic model has qualified direct tangent-plane seeding for incipient
+   * vapor-liquid equilibrium.
+   *
+   * <p>
+   * The default is deliberately conservative. A model implementation should return {@code true} only after its vapor-
+   * and liquid-root behavior has been qualified at both bubble and dew boundaries. Flash algorithms use this capability
+   * instead of model-name checks.
+   * </p>
+   *
+   * @return {@code true} when direct incipient-VLE tangent-plane seeding is qualified
+   */
+  public default boolean supportsDirectTpdStabilitySeed() {
+    return false;
+  }
+
+  /**
    * Returns the overall mole composition vector in unit mole fraction.
    *
    * @return an array of type double

@@ -865,8 +865,14 @@ public abstract class Flash extends BaseOperation {
     boolean useNonTrivialFiltering = shouldApplyEnhancedMultiPhaseCheck() || shouldRunAutomaticLLECheck();
     boolean checkVle = !useNonTrivialFiltering && !system.doMultiPhaseCheck() && !system.isChemicalSystem()
         && !solidCheck && !system.hasComponent("water") && system.hasComponent("CO2")
-        && ("GERG2008-EOS".equals(system.getModelName()) || "EOS-CG".equals(system.getModelName())
-            || "PR-EOS".equals(system.getModelName()));
+        && system.supportsDirectTpdStabilitySeed();
+    if (checkVle) {
+      // Try the Wilson direction with the larger Rachford-Rice endpoint excess first. A
+      // retained seed returns immediately, avoiding a second full stability iteration.
+      start = sumw[1] > sumw[0] ? 0 : 1;
+      end = 1 - start;
+      mult = end > start ? 1 : -1;
+    }
     boolean ascendingTrials = (useNonTrivialFiltering || checkVle) && mult > 0;
     for (int j = start; ascendingTrials ? j <= end : j >= end; j += mult) {
       for (int i = 0; i < clonedSystem.getPhases()[0].getNumberOfComponents(); i++) {
