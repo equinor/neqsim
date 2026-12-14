@@ -375,6 +375,11 @@ double hydrateT = wetGas.getTemperature() - 273.15;  // °C
 
 ## CO2 Solubility in Brine
 
+For produced water, check Na and Cl inventories and report the gas composition, salt basis and
+reaction setting. Verify salting-out magnitudes against independent data before estimating
+emissions. See the [mixed-gas NaCl example](../../../docs/thermo/ElectrolyteCPAModel.md#methane-and-co2-in-produced-water)
+for the limits of the default electrolyte CPA parameters.
+
 Important for CCS and EOR projects:
 
 ```java
