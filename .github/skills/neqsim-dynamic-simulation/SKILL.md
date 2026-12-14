@@ -1,7 +1,7 @@
 ---
 name: neqsim-dynamic-simulation
 description: "Dynamic simulation guidance for NeqSim. USE WHEN: running transient simulations, modeling startup/shutdown, tuning PID controllers, analyzing pressure/level dynamics, performing blowdown/depressurization, or setting up measurement devices and control loops. Covers runTransient, DynamicProcessHelper, controller tuning, and dynamic equipment configuration."
-last_verified: "2026-12-13"
+last_verified: "2026-12-14"
 ---
 
 # Dynamic Simulation Guidance
@@ -1337,8 +1337,18 @@ and register all three with `ProcessSystem`. The structure multiplies the held
 dimensionless sample by its configured ratio, sets the PID setpoint, and advances
 the PID with the same process UUID. Managed dependencies are included in transaction
 preflight once by identity. The concrete ratio structure supports exact rollback/replay
-and serialized continuation; cascade, feed-forward, override, split-range, and
-minimum-speed/recycle structures remain legacy/non-transactional until separately qualified.
+and serialized continuation.
+
+For physical-step cascade control, create
+`CascadeControllerStructure(name, outerController, innerController)` and register it with
+`ProcessSystem`. The outer response becomes the inner setpoint, and both controllers execute
+once with the same UUID before the standalone-controller scan. The structure exposes both
+controllers and their transmitters for identity-coalesced transaction preflight and supports
+exact rollback/replay and serialized continuation. Require distinct non-null controllers,
+finite responses, a positive finite timestep, and a new UUID for each accepted scan. This
+contract qualifies orchestration and state recovery, not tuning or safety integrity.
+Feed-forward, override, split-range, and minimum-speed/recycle structures remain
+legacy/non-transactional until separately qualified.
 
 
 ### Use one physical pressure-, temperature- or flow-transmitter sample per control scan
