@@ -6532,6 +6532,38 @@ public class Compressor extends TwoPortEquipment
   // ==================== CapacityConstrainedEquipment Interface Implementation
   // ====================
 
+  private static boolean validPowerBasis(double powerKW) {
+    return Double.isFinite(powerKW) && powerKW > 0.0;
+  }
+
+  private double mechanicalPowerBasisKW() {
+    return getMechanicalDesign() == null ? 0.0 : getMechanicalDesign().maxDesignPower;
+  }
+
+  private double availablePowerBasisKW() {
+    if (driver != null && driver.getRatedSpeed() > 0 && speed > 0) {
+      return driver.getMaxAvailablePowerAtSpeed(speed);
+    }
+    double design = mechanicalPowerBasisKW();
+    if (validPowerBasis(design)) {
+      return design;
+    }
+    return driver == null ? 0.0 : driver.getRatedPower() * 1.1;
+  }
+
+  private double ratedPowerBasisKW() {
+    return driver != null && validPowerBasis(driver.getRatedPower()) ? driver.getRatedPower()
+        : mechanicalPowerBasisKW();
+  }
+
+  private double shaftPowerPercent(double basisKW) {
+    if (!validPowerBasis(basisKW) || getThermoSystem() == null) {
+      return 0.0;
+    }
+    double duty = getPower("kW");
+    return duty > 0.0 ? (duty / basisKW) * 100.0 : 0.0;
+  }
+
   /**
    * Initializes default capacity constraints for this compressor.
    *
@@ -6601,63 +6633,18 @@ public class Compressor extends TwoPortEquipment
               .setValueSupplier(() -> this.speed).setEnabled(chartActive));
     }
 
-    // Power constraint - dynamically evaluates against speed-dependent max power
-    // from driver curve
-    // This shows the actual operating margin at current speed
-    addCapacityConstraint(StandardConstraintType.COMPRESSOR_POWER.createConstraint().setUnit("%").setDesignValue(100.0) // 100%
-        .setMaxValue(110.0) // 110% overload
-        .setWarningThreshold(0.9).setValueSupplier(() -> {
-          if (getThermoSystem() == null) {
-            return 0.0;
-          }
-          // Use kW to match maxDesignPower units
-          double currentPowerKW = this.getPower("kW");
-          if (currentPowerKW <= 0 || Double.isNaN(currentPowerKW)) {
-            return 0.0;
-          }
-          // Determine max power: driver speed-dependent > mechanical design > driver
-          // rated
-          double maxPowerLimitKW = 0.0;
-          if (driver != null && driver.getRatedSpeed() > 0 && this.speed > 0) {
-            // Use speed-dependent max power from driver curve
-            maxPowerLimitKW = driver.getMaxAvailablePowerAtSpeed(this.speed);
-          } else if (getMechanicalDesign().maxDesignPower > 0) {
-            maxPowerLimitKW = getMechanicalDesign().maxDesignPower;
-          } else if (driver != null && driver.getRatedPower() > 0) {
-            maxPowerLimitKW = driver.getRatedPower() * 1.1; // 10% overload margin
-          }
-          if (maxPowerLimitKW <= 0) {
-            return 0.0; // No limit defined
-          }
-          // Return utilization percentage (0-100+)
-          return (currentPowerKW / maxPowerLimitKW) * 100.0;
-        }));
+    // Read the live basis because mechanical design and driver ratings can change after initialization.
+    addCapacityConstraint(StandardConstraintType.COMPRESSOR_POWER.createConstraint().setUnit("%").setDesignValue(100.0)
+        .setMaxValue(110.0).setWarningThreshold(0.9)
+        .setDescription("Shaft power as % of available driver or mechanical design power (requires a positive limit)")
+        .setAvailabilitySupplier(() -> validPowerBasis(availablePowerBasisKW()))
+        .setValueSupplier(() -> shaftPowerPercent(availablePowerBasisKW())));
 
-    // Rated power constraint - compares against driver's rated power (for capacity
-    // planning)
-    // This shows utilization vs the full motor rating, regardless of current speed
     addCapacityConstraint(new CapacityConstraint("ratedPower", "%", CapacityConstraint.ConstraintType.DESIGN)
         .setDesignValue(100.0).setMaxValue(110.0).setWarningThreshold(0.9)
-        .setDescription("Power utilization vs driver rated power (capacity planning)").setValueSupplier(() -> {
-          if (getThermoSystem() == null) {
-            return 0.0;
-          }
-          double currentPowerKW = this.getPower("kW");
-          if (currentPowerKW <= 0 || Double.isNaN(currentPowerKW)) {
-            return 0.0;
-          }
-          // Use driver rated power or mechanical design power
-          double ratedPowerKW = 0.0;
-          if (driver != null && driver.getRatedPower() > 0) {
-            ratedPowerKW = driver.getRatedPower();
-          } else if (getMechanicalDesign().maxDesignPower > 0) {
-            ratedPowerKW = getMechanicalDesign().maxDesignPower;
-          }
-          if (ratedPowerKW <= 0) {
-            return 0.0;
-          }
-          return (currentPowerKW / ratedPowerKW) * 100.0;
-        }));
+        .setDescription("Shaft power as % of driver rating or mechanical design power (requires a positive rating)")
+        .setAvailabilitySupplier(() -> validPowerBasis(ratedPowerBasisKW()))
+        .setValueSupplier(() -> shaftPowerPercent(ratedPowerBasisKW())));
 
     // Surge margin constraint
     // The capacity abstraction expects the raw physical margin as current value and
