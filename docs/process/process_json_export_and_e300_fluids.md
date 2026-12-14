@@ -175,6 +175,70 @@ This avoids the common failure mode where every feed is rebuilt from the same de
 E300-characterized oils, it also ensures each stream keeps its own composition and component
 property snapshot.
 
+## PipeBeggsAndBrills thermal boundary units
+
+For a JSON-built `PipeBeggsAndBrills` line with heat loss, use
+`heatTransferMode: "SPECIFIED_U"` together with `ambientTemperature` and
+`heatTransferCoefficient`. The builder applies the heat-transfer mode after the individual
+thermal settings so that the requested mode remains active.
+
+<!-- pipe-thermal-json-example:start -->
+```json
+{
+  "fluid": {
+    "model": "SRK",
+    "components": {
+      "methane": 1.0
+    }
+  },
+  "process": [
+    {
+      "type": "Stream",
+      "name": "feed",
+      "properties": {
+        "temperature": [80.0, "C"],
+        "pressure": [60.0, "bara"],
+        "flowRate": [20000.0, "kg/hr"]
+      }
+    },
+    {
+      "type": "PipeBeggsAndBrills",
+      "name": "pipe",
+      "inlet": "feed",
+      "properties": {
+        "length": 5000.0,
+        "diameter": 0.3,
+        "numberOfIncrements": 10,
+        "heatTransferMode": "SPECIFIED_U",
+        "ambientTemperature": [4.0, "C"],
+        "heatTransferCoefficient": [3.0, "W/m2K"]
+      }
+    }
+  ]
+}
+```
+<!-- pipe-thermal-json-example:end -->
+
+The accepted thermal-unit forms are:
+
+| Property | Scalar form | Unit-pair form |
+|----------|-------------|----------------|
+| `ambientTemperature` | Kelvin | `[value, "K"]`, `[value, "C"]`, or `[value, "°C"]` |
+| `heatTransferCoefficient` | W/m²/K | `[value, "W/m2K"]` |
+| `heatTransferMode` | Not applicable | Enum name such as `"SPECIFIED_U"` |
+
+Do not set `outTemperature` or `outletTemperature` on `PipeBeggsAndBrills`.
+The pipe calculates its outlet temperature from its hydraulic and thermal model. The builder leaves
+either outlet-temperature property unapplied and returns a warning that directs the caller to
+`ambientTemperature` and `heatTransferCoefficient`. Unsupported thermal units are also returned
+as warnings. Inspect `SimulationResult.getWarnings()` (or the corresponding MCP response warnings)
+before accepting a run.
+
+The executable `PipeThermalUnitsTest` regression verifies that scalar
+`ambientTemperature: 277.15` and `heatTransferCoefficient: 3` reproduce the paired 4 °C and
+3 W/m²/K inputs above, that a higher heat-transfer coefficient increases cooling for the hot line,
+and that unsupported units and outlet-temperature specifications reach the caller as warnings.
+
 ## Multi-Area ProcessModel Export
 
 For platform-scale models, split the plant into separate `ProcessSystem` objects and combine them
