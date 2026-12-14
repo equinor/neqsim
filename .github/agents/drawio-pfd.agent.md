@@ -60,7 +60,8 @@ agents and skills, the diagram package `neqsim.process.processmodel.diagram`, an
    `neqsim pfd-check` must show no ERROR; render with the preview
    script (or `drawio_render.mjs` / the render workflow for real draw.io) and look at the PNGs: nozzle sides (gas top, oil
    side, water bottom), recycles, overlaps, reciprocal off-page connectors with equal stream numbers, legend,
-   title block, and stream tables against the simulation. `getWarnings()` must be empty or explained. Fix by
+   title block, and stream tables against the simulation. `getWarnings()` must be empty or explained. If no controllers were drawn, verify the model attachments or
+   use PROCESS for an intentionally uncontrolled drawing. Fix by
    changing the export settings or the model naming and re-export; do not hand-edit numbers. Loop until the
    quality report and pfd-check are clean or the defects left are explained (at most three re-exports).
    When the same defect would hit any model (a label clipped by its neighbour, a line routed through a symbol,

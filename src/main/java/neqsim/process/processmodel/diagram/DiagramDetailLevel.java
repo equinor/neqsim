@@ -27,7 +27,7 @@ public enum DiagramDetailLevel {
    * Shows:
    * </p>
    * <ul>
-   * <li>Equipment names and types</li>
+   * <li>Equipment and compression stages, with ordinary inline throttling valves folded into downstream blocks</li>
    * <li>Stream connections</li>
    * <li>Phase indicators (gas/liquid)</li>
    * </ul>
