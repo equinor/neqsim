@@ -174,9 +174,13 @@ boolean onSpec = d86.isOnSpec();
 
 ---
 
+## Checking unavailable oil-quality results
+
+After calling `calculate()` on D445, D2500, D97 or EN 116, read `getCalculationMessage()` for an explanation of unavailable results. Check each requested value for finiteness. A new calculation clears old results. A missing cloud point also prevents the EN 116 estimate. D97 reports when its cooling scan finds neither the viscosity threshold nor enough wax or solid. A missing endpoint does not establish that the sample is wax-free.
+
 ## ASTM D445 - Kinematic Viscosity
 
-Determines kinematic viscosity at 40 °C and 100 °C, and calculates the Viscosity Index (VI) per ASTM D2270.
+D445 flashes a copy of the sample at each test temperature and initializes both density and viscosity. No preliminary flash is required. Only the oil or liquid phase contributes. With no suitable phase or invalid properties, the affected result is `NaN`. The availability check `isOnSpec()` requires finite KV40 and KV100. The separate viscosity index can still be unavailable outside the correlation range.
 
 ### Parameters
 

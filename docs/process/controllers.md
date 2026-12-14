@@ -477,6 +477,30 @@ the refined pressure differs by less than 0.05 bar and PCV opening by less than 
 downstream pressure remains an algebraic boundary; this fixture does not establish a simultaneous plant-wide
 pressure-flow solve, compressor response, linepack, relief/depressuring sizing, alarm/trip margins or safety credit.
 
+### Reading a PI step response with automatic substeps
+
+A single `ProcessSystem.runTransient()` call can advance the plant through several shorter intervals.
+Check `getLastTransientSubstepCount()` and compare the controller's `getEventLog()` before and after the call.
+For a valve that evaluates its controller on each substep, the first event records the first requested opening.
+After the call, `getResponse()` reports the last request and `getPercentValveOpening()` reports the valve's
+actual position. Travel limits can clip an intermediate request even when the final position is inside the limits.
+
+For the default percent-of-span PI calculation with direct action, no dead band and integral time Ti > 0,
+the change in requested opening relative to the current valve position is
+`Kp × [(e − e_previous) + e × h / Ti]`. Here e is measurement minus set point as a percentage of transmitter
+span, and h is the elapsed time between controller events. Use the event interval for this calculation.
+
+In the [separator pressure example](https://github.com/EvenSol/NeqSim-Colab/blob/5dd2e9b381c11b13d5028849c6fca087063f1b3a/notebooks/process/process_control_with_neqsim.ipynb)
+a step from 5.0 to 4.6 bara on a 1–10 bara transmitter gives an initial error of 4.44 percentage points.
+With Kp = 174 and Ti = 16 s, the 2 s output interval contains six evaluations spaced about 0.333 s apart.
+Starting near 50% opening, the first request is about 839%, which the valve limits to 95%.
+The pressure then drops to about 4.968 bara. The proportional term becomes negative and outweighs the
+positive integral increment, so the second request falls to about 48.56%. The last request is about 60.93%.
+
+The net travel over 2 s can therefore shrink as gain increases. Compare the first request, intermediate
+clipping and final position separately when checking gain sensitivity. The number of substeps depends
+on the model and operating point. These example gains illustrate saturation and are not tuning guidance.
+
 ## Ratio-control physical-step orchestration
 
 Register a `RatioControllerStructure` explicitly when a held reference measurement must set a PID setpoint once per

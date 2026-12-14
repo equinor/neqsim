@@ -99,6 +99,10 @@ refuses to report success for a disconnected flowsheet. `runFlowAssurance` `hydr
 requires `water` in the composition; an unavailable hydrate temperature is returned as
 `RESULT_NOT_AVAILABLE`, never as `LOW` risk (`RiskLevel.UNKNOWN` in Java).
 
+On a failed forward `PipeBeggsAndBrills` run, check the `PROCESS_EXECUTION_FAILED` entry for
+`partialResults`. Report `failedIncrement` and `lastValidPressureBara` as diagnostics only.
+Keep the failed quality gate. See the [pressure trace fields](../../../docs/integration/mcp_server_guide.md#diagnosing-a-failed-pipe-pressure-calculation).
+
 ## EOS Selection Guide
 
 | Fluid Type | Java Class | Mixing Rule |
@@ -373,6 +377,7 @@ See [Unit Conversion Guide](../../../docs/util/unit_conversion.md).
 
 | Call | Returns | Trap |
 |------|---------|------|
+| `stream.getGCV("volume", 15, 15)` and `getWI` | **J/Sm³** | The last argument is combustion °C. For cross-version use, divide this legacy volume result by 1e6 for MJ/Sm³. Explicit MJ results on corrected builds need no further scaling. |
 | `Standard_ISO6976(sys, 15, 15, "volume").getValue("GCV")` | **kJ/Sm³** (~40 000) | Dividing by 1e6 gives a nonsense 0.04 MJ/Sm³ — divide by **1e3** |
 | `Standard_ISO6976(...).getValue("WI")` | **kJ/Sm³** | Same |
 | `Standard_ISO6976(...).getValue("GCV")` on a fluid never initialised | **0.0** (WI `NaN`) | Call `fluid.init(0)` after `setMixingRule`, before `calculate()`; `init(0)` alone is enough (tested 2026-11-26, 90 % CH4 / 10 % C2H6: 40 641 kJ/Sm³ GCV at 15/15) |
@@ -1629,4 +1634,3 @@ When writing code examples for documentation (markdown guides, cookbook recipes,
      `configureLumping().model("standard").totalPseudoComponents(n).build()`
      instead, confirmed by a failing-then-passing JUnit assertion
      (2026-10-12, PR review on `#4303`).
-

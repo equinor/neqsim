@@ -109,7 +109,10 @@ public enum DiagramStyle {
    * <li>Royal blue streams (#2980B9) with curved spline routing</li>
    * </ul>
    */
-  ASPEN_PLUS("Aspen Plus", "white", "#2980B9", false, true);
+  ASPEN_PLUS("Aspen Plus", "white", "#2980B9", false, true),
+
+  /** Monochrome process view with ISO 10628-inspired vector symbols in SVG. */
+  ISO_10628("ISO 10628-style", "white", "#222222", false, false);
 
   private final String displayName;
   private final String backgroundColor;
@@ -379,6 +382,8 @@ public enum DiagramStyle {
    */
   public String getSplineType() {
     switch (this) {
+    case ISO_10628:
+      return "polyline";
     case HYSYS:
       return "ortho"; // Right-angle routing (HYSYS default)
     case PROII:
@@ -493,6 +498,8 @@ public enum DiagramStyle {
    */
   public String getRecycleColor() {
     switch (this) {
+    case ISO_10628:
+      return "#222222";
     case HYSYS:
       return "#CC6600"; // Orange for recycles
     case PROII:

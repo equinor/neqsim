@@ -671,8 +671,8 @@ The massless layer has no heat capacity, contact resistance, moisture, aging, te
 conductivity or jacket model. It is a constant-property sensitivity and conservation boundary, not
 an insulation design or fire qualification.
 
-When insulation storage matters, the same boundary can retain one finite-capacitance
-annular control volume:
+When insulation storage matters, the same boundary can retain either one finite-capacitance
+annular control volume or an equal-volume radial mesh:
 
 ```java
 RealGasPipeDecompression.WallThermalBoundary capacitiveInsulatedWall =
@@ -683,6 +683,15 @@ RealGasPipeDecompression.WallThermalBoundary capacitiveInsulatedWall =
         .withDiffuseGrayRadiation(0.8, 0.35, 315.0)
         .withCapacitiveCylindricalInsulation(
             0.003, 0.04, 120.0, 1000.0, 330.0);
+
+RealGasPipeDecompression.WallThermalBoundary radialInsulatedWall =
+    RealGasPipeDecompression.WallThermalBoundary
+        .cylindricalTwoNodeWall(
+            0.005, 0.001, 7850.0, 500.0, 45.0,
+            80.0, 10.0, 330.0, 300.0)
+        .withDiffuseGrayRadiation(0.8, 0.35, 315.0)
+        .withRadiallyDiscretizedCylindricalInsulation(
+            0.003, 0.04, 120.0, 1000.0, 330.0, 4);
 ```
 
 The node radius is the equal-volume annular centroid,
@@ -707,14 +716,32 @@ balance algebraically. The insulation state is included in total stored energy, 
 the explicit thermal timestep bound, immutable profiles and frame provenance. Tests independently
 reconstruct geometry, both half-resistances, heat capacity and surface balance, close total energy,
 exercise both `ProcessSystem` and `ProcessModel`, validate emitted schemas, and compare three CFL
-levels. Frames identify the opt-in as
-`ONE_NODE_FINITE_CAPACITANCE_CONSTANT_PROPERTY_CYLINDRICAL_INSULATION` under
-`real-gas-pipe-decompression:1.8.0`; consumers must not interpret that deterministic identity as a
-material or facility qualification. One control volume is not radial-mesh convergence or independent qualification; properties
-remain fixed caller-supplied sensitivities and contact, moisture, aging, jacketing, fire, soil and seawater remain
-outside scope. The coupled regression independently reconstructs Churchill--Bernstein and Churchill--Chu at the
-insulation diameter, verifies the Churchill--Usagi cube combination, closes energy for massless and capacitive layers,
-retains three-level CFL refinement and emits schema-valid frames from both process containers.
+levels.
+
+For $N$ radial nodes, equal-volume boundaries and centroids are
+
+$$r_{j+1/2}^2=r_w^2+\frac{j+1}{N}(r_{ins}^2-r_w^2),\qquad
+r_j^2=\frac{r_{j-1/2}^2+r_{j+1/2}^2}{2}.$$
+
+Each node retains
+
+$$C''_j=\rho_{ins}c_{p,ins}\frac{r_{j+1/2}^2-r_{j-1/2}^2}{2r_w},$$
+
+and every steel-to-node, node-to-node and node-to-surface link uses the exact logarithmic
+cylindrical conductance between its adjacent radii. The public radial-node radii, capacities,
+interface conductances and per-cell temperature profiles are defensive copies. The flattened
+temperature profile remains cell-major and radial-minor; its length is axial cells times radial
+nodes. The configured node count is retained in provenance.
+
+The one-node API and its model/boundary identifiers remain unchanged. Multi-node frames identify,
+for example, `4_NODE_FINITE_CAPACITANCE_CONSTANT_PROPERTY_CYLINDRICAL_INSULATION` under
+`real-gas-pipe-decompression:1.9.0`. The focused receipt reconstructs the exact total cylindrical
+resistance and equal-volume capacities, closes total energy for 2, 4 and 8 nodes, and requires the
+environment heat result to converge under radial refinement. Schema-valid frames are emitted from
+both process containers. Consumers must not interpret the deterministic identity as material or
+facility qualification. Properties remain fixed caller-supplied sensitivities and contact,
+moisture, aging, jacketing, fire, soil and seawater remain outside scope. The steel wall itself
+remains a separate two-node model, not a converged radial wall mesh.
 
 Adiabatic and massless fixed-boundary modes allocate no wall-temperature nodes. Their post-step
 heat-rate reporting stays on the gas-boundary path and does not read capacitive wall state.
@@ -729,12 +756,12 @@ other paths retain
 prescribed coefficients. The two-node wall can add exact diffuse-gray exchange to large isothermal
 surroundings with explicit emissivity, a bounded scalar view factor, independent surroundings
 temperature, live coefficient/flux provenance and the same conservative refinement ledger. A
-separate adapter adds exact massless cylindrical insulation resistance or one
-finite-capacitance constant-property insulation control volume. No boundary
+separate adapter adds exact massless cylindrical insulation resistance, one finite-capacitance
+constant-property insulation control volume, or a bounded equal-volume radial insulation mesh. No boundary
 predicts material properties, external
 temperature, opposing-flow or orientation-general mixed convection, participating-media or spectral radiation,
 insulation contact/aging/moisture/jacketing, fire, soil/seawater transfer,
-higher-order insulation or wall radial conduction,
+higher-order wall radial conduction,
 vessel nozzle loss, internal vessel waves, phase separation, wall elasticity, a second rupture end,
 non-equilibrium multiphase transport, solids, or qualification. The vessel and every pipe cell must
 remain one equilibrium gas phase; otherwise the whole caller step fails closed.
@@ -856,6 +883,7 @@ flow physics and experimental qualification remain separate work in
 The numerical limit of the selected release model still applies. No facility qualification
 or independent safety/domain review is implied.
 \n### Receiving-pressure event provenance\n\n`inventoryPressureEquilibrationEvent` records whether the last successful transient call landed on the no-flow boundary. `inventoryReleaseDurationS` is the physical discharge duration within that caller timestep. Event trials use the same EOS, component removal and enthalpy balance as ordinary substeps; failed event location commits no state.\n
+
 
 
 
