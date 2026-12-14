@@ -1580,8 +1580,9 @@ public class EclipseFluidReadWrite {
    * @throws IOException if writing fails
    */
   public static void write(SystemInterface fluid, Path outputPath, double reservoirTempC) throws IOException {
+    double[] shifts = exportVolumeShifts(fluid);
     try (BufferedWriter writer = Files.newBufferedWriter(outputPath, StandardCharsets.UTF_8)) {
-      writeToWriter(fluid, writer, reservoirTempC);
+      writeToWriter(fluid, writer, reservoirTempC, shifts);
     }
   }
 
@@ -1598,9 +1599,12 @@ public class EclipseFluidReadWrite {
   /**
    * Convert a NeqSim fluid to Eclipse E300 format string.
    *
+   * Fresh TBP fluids with non-finite shifts are initialized on a copy before export.
+   *
    * @param fluid the fluid to export
    * @param reservoirTempC reservoir temperature in Celsius
    * @return E300 format content as string
+   * @throws IllegalArgumentException if an SSHIFT remains non-finite after initialization
    */
   public static String toE300String(SystemInterface fluid, double reservoirTempC) {
     StringBuilder sb = new StringBuilder();
@@ -1615,7 +1619,7 @@ public class EclipseFluidReadWrite {
         public void write(String str, int off, int len) {
           sb.append(str, off, off + len);
         }
-      }, reservoirTempC);
+      }, reservoirTempC, exportVolumeShifts(fluid));
     } catch (IOException e) {
       logger.error("Error converting fluid to E300 string: " + e.getMessage(), e);
     }
@@ -1628,10 +1632,11 @@ public class EclipseFluidReadWrite {
    * @param fluid the fluid to export
    * @param writer output writer
    * @param reservoirTempC reservoir temperature in Celsius
+   * @param shifts finite dimensionless component translations for both shift records
    * @throws IOException if writing fails
    */
-  private static void writeToWriter(SystemInterface fluid, java.io.Writer writer, double reservoirTempC)
-      throws IOException {
+  private static void writeToWriter(SystemInterface fluid, java.io.Writer writer, double reservoirTempC,
+      double[] shifts) throws IOException {
     int nComps = fluid.getNumberOfComponents();
     String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
 
@@ -1799,7 +1804,7 @@ public class EclipseFluidReadWrite {
     writer.write("-- Volume Translation\n");
     writer.write("SSHIFT\n");
     for (int i = 0; i < nComps; i++) {
-      writer.write(String.format(java.util.Locale.US, "   %.6f\n", getDimensionlessVolumeShift(fluid, i)));
+      writer.write(String.format(java.util.Locale.US, "   %.6f\n", shifts[i]));
     }
     writer.write("/\n");
 
@@ -1858,7 +1863,7 @@ public class EclipseFluidReadWrite {
     writer.write("-- Volume translation at surface conditions\n");
     writer.write("SSHIFTS\n");
     for (int i = 0; i < nComps; i++) {
-      writer.write(String.format(java.util.Locale.US, "   %.6f\n", getDimensionlessVolumeShift(fluid, i)));
+      writer.write(String.format(java.util.Locale.US, "   %.6f\n", shifts[i]));
     }
     writer.write("/\n");
 
@@ -1873,6 +1878,31 @@ public class EclipseFluidReadWrite {
       }
       writer.write(lbcLine.toString().trim() + " /\n");
     }
+  }
+
+  /**
+   * Resolve both shift records before opening the output file. Fresh TBP fractions may lack initialized cubic EOS
+   * parameters. Retry once on a copy so the export does not reset a caller's phase state.
+   *
+   * @param fluid source fluid
+   * @return one finite dimensionless shift per component
+   */
+  private static double[] exportVolumeShifts(SystemInterface fluid) {
+    double[] shifts = new double[fluid.getNumberOfComponents()];
+    SystemInterface source = fluid;
+    for (int i = 0; i < shifts.length; i++) {
+      shifts[i] = getDimensionlessVolumeShift(source, i);
+      if (!Double.isFinite(shifts[i]) && source == fluid) {
+        source = fluid.clone();
+        source.init(0);
+        shifts[i] = getDimensionlessVolumeShift(source, i);
+      }
+      if (!Double.isFinite(shifts[i])) {
+        throw new IllegalArgumentException(
+            "Non-finite SSHIFT for component " + fluid.getComponent(i).getComponentName());
+      }
+    }
+    return shifts;
   }
 
   /**
