@@ -21,8 +21,8 @@ import neqsim.thermo.system.SystemInterface;
  *
  * <p>
  * Run the same source in independent baseline and candidate JVMs. The standard cases guard the default GERG-2008 path;
- * the enhanced case measures the unavoidable cost of the additional hydrogen terms. Construction, cloning and
- * numerical validation are outside the timed interval. Timings are observations, never CI assertions.
+ * the enhanced case measures the unavoidable cost of the additional hydrogen terms. Construction, cloning and numerical
+ * validation are outside the timed interval. Timings are observations, never CI assertions.
  * </p>
  *
  * @author Even Solbraa
