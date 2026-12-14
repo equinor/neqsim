@@ -13,16 +13,18 @@ Use these models to solve the process before comparing candidate operating setti
 ## Public map queries
 
 `CompressorChart.polytropicEfficiency(flow,speed)` now delegates to the selected backend's
-actual efficiency calculation (percent) instead of returning 100. `checkSurge1(flow,head)`
-uses an active explicit head-based surge curve. `checkSurge2(flow,speed)` and
-`checkStoneWall(flow,speed)` compare with digitized minimum/maximum flow endpoints at the
-nearest map speed. Equality is not classified as outside the boundary; it is not an
-independent adequate surge-control margin either.
+actual efficiency calculation (percent). `checkSurge1(flow,head)` uses an active explicit
+head-based surge curve. For the standard `CompressorChart`, `checkSurge2(flow,speed)` and
+`checkStoneWall(flow,speed)` compare flow with the minimum and maximum digitized
+flows interpolated linearly between the two bracketing speeds. The paired heads use
+squared speed. Exact speed lines retain their data. A single line or a query outside
+the map uses the nearest available endpoint. Check speed bounds separately.
 
-Missing/nonfinite boundary evidence raises an exception rather than returning an unconditional
-false. Invalid coordinates are rejected. The digitized endpoints are screening bounds;
-only OEM data identifies a physical surge/choke boundary. Speed-based query methods can
-use a nearest curve outside the digitized speed range: inspect speed bounds separately.
+For example, minima of 5185 and 5833 m³/h at 8000 and 9000 rpm give 5509 m³/h
+at 8500 rpm. Equality is inside the map and provides no operating margin.
+Digitized endpoints are screening bounds. Use the OEM curve at the operating head
+to evaluate a physical surge limit. Missing boundary evidence in a limit check
+raises an exception.
 The lowercase `getStonewallFlowAtSpeed` dispatches to `getStoneWallFlowAtSpeed`, so the
 MW interpolation backend can supply the appropriate maximum-flow bound.
 
