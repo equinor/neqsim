@@ -160,7 +160,7 @@ class CubicAnalyticalRootPressureTest {
    * @param expectedRoots sorted expected roots including NaNs
    */
   private static void assertPublishedRoots(double c2, double c1, double c0, double... expectedRoots) {
-    double[] roots = PhaseEos.solveCubic(c2, c1, c0);
+    double[] roots = PhaseEos.solveMonicCubic(c2, c1, c0);
     Arrays.sort(roots);
 
     assertEquals(expectedRoots.length, roots.length);
