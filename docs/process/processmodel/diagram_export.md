@@ -271,7 +271,7 @@ The diagram system maps common NeqSim equipment types to built-in Graphviz shape
 
 ### Diagram Styles
 
-Four diagram styles are available to match different simulator conventions:
+Choose a diagram style to match the intended use:
 
 ```java
 import neqsim.process.processmodel.diagram.DiagramStyle;
@@ -286,8 +286,39 @@ exporter.setDiagramStyle(DiagramStyle.HYSYS);
 | `HYSYS` | HYSYS/UniSim style | Blue (#0066CC) | Light Cyan |
 | `PROII` | PRO/II style | Dark Blue (#003366) | White |
 | `ASPEN_PLUS` | Aspen Plus style | Blue (#0066FF) | Light Gray |
+| `ISO_10628` | Engineering SVG with catalogue symbols | Dark, dashed recycle highlights | White |
 
-### Equipment Symbols (PFD Standard)
+### Engineering SVG for notebooks
+
+Select `DiagramStyle.ISO_10628` on a solved process and render with Graphviz `dot` on PATH.
+The SVG uses NeqSim's own [ISO 10628-2](https://www.iso.org/standard/51841.html)-inspired vector catalogue.
+It is a simulation view. Review routing, operating data and symbol choices before engineering use.
+
+```python
+from IPython.display import SVG, display
+from neqsim import jneqsim
+
+diagram = jneqsim.process.processmodel.diagram
+exporter = plant.createDiagramExporter()
+exporter.setDiagramStyle(diagram.DiagramStyle.ISO_10628)
+exporter.setShowStreamValues(True)
+display(SVG(str(exporter.toSVG())))
+```
+
+In the [separation and compression notebook](https://github.com/EvenSol/NeqSim-Colab/blob/b2d892f4c5091181b45c16ab6a1cca986aa6230b/notebooks/process/process_flow_diagram.ipynb),
+use `pfd(plant, "ENGINEERING", style="ISO_10628").toSVG()` with a build containing this style.
+[Open the full-size example SVG](separation_graphviz.svg). For a crowded train, set `values=False` in the helper
+and present the stream data separately.
+
+The exporter orders gas takeoffs first, uses connectivity for ranks and omits the phase colour legend.
+Supported symbols include vertical and horizontal vessels, compressors, pumps, single-stream heaters and coolers,
+and control, check and shutdown valves. Multi-stream exchangers retain their port tables. Other units use
+labelled blocks or stream arrows. Graphviz routes polylines and may still introduce crossings on complex flowsheets.
+
+Use `toSVG()` or `exportSVG(path)` for the vector symbols. Plain DOT, PNG, PDF and unrecognised Graphviz SVG
+markup retain compact equipment codes. The default style remains `NEQSIM`.
+
+### Simulator equipment symbols
 
 Equipment symbols follow oil & gas PFD conventions:
 
@@ -386,7 +417,7 @@ process.exportDiagramPNG(Path.of("diagram.png"));
 ```java
 ProcessDiagramExporter exporter = new ProcessDiagramExporter(process)
     .setTitle("My Process")
-    .setDiagramStyle(DiagramStyle.HYSYS)  // NEQSIM, HYSYS, PROII, ASPEN_PLUS
+    .setDiagramStyle(DiagramStyle.HYSYS)  // NEQSIM, HYSYS, PROII, ASPEN_PLUS, ISO_10628
     .setDetailLevel(DiagramDetailLevel.ENGINEERING)
     .setVerticalLayout(false)   // LR layout (left-to-right flow) - default
     .setUseClusters(true)       // Group equipment by role
