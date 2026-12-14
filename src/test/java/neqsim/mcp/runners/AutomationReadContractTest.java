@@ -54,6 +54,28 @@ class AutomationReadContractTest {
   }
 
   @Test
+  void getVariableAcceptsProcessFileAndRejectsInvalidPaths(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+      throws java.io.IOException {
+    java.nio.file.Path file = dir.resolve("separation example.json");
+    java.nio.file.Files.write(file, PROCESS_JSON.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    String address = "HP Sep.gasOutStream.temperature";
+    JsonObject inline = parseSuccess(AutomationRunner.getVariable(PROCESS_JSON, address, "C"), "getSimulationVariable");
+    JsonObject stored = parseSuccess(AutomationRunner.getVariable(file.toString(), address, "C"),
+        "getSimulationVariable");
+    assertEquals(inline.getAsJsonObject("data").get("value").getAsDouble(),
+        stored.getAsJsonObject("data").get("value").getAsDouble(), 1e-8);
+
+    java.nio.file.Path wrongType = dir.resolve("process.txt");
+    java.nio.file.Files.copy(file, wrongType);
+    java.nio.file.Files.delete(file);
+    for (java.nio.file.Path path : new java.nio.file.Path[] {file, wrongType, dir}) {
+      String response = AutomationRunner.getVariable(path.toString(), address, "C");
+      assertTrue(response.contains("INPUT_ERROR"), response);
+      assertFalse(response.contains(path.toString()));
+    }
+  }
+
+  @Test
   void getSimulationVariableReturnsStandardEnvelopeWithoutClaimingNumericalQualification() {
     JsonObject response = parseSuccess(
         AutomationRunner.getVariable(PROCESS_JSON, "HP Sep.gasOutStream.temperature", "C"), "getSimulationVariable");
