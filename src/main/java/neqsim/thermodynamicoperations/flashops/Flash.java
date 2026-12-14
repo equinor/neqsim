@@ -92,6 +92,9 @@ public abstract class Flash extends BaseOperation {
   double[] deltalnK;
   double[] tm;
   double tmLimit = -1e-8;
+
+  /** Verified feed/trial ratios for use only if the established supplementary trials miss a split. */
+  private transient double[] incipientVleRatios;
   private static final double LOG_MIN_EXP = Math.log(Double.MIN_NORMAL);
   private static final double LOG_MAX_EXP = Math.log(Double.MAX_VALUE);
   private static final double SUPPLEMENTARY_TPD_NUMERICAL_FLOOR = -1.0e-6;
@@ -859,9 +862,12 @@ public abstract class Flash extends BaseOperation {
 
     // Enhanced/LLE contexts retain nontrivial tangent-plane results. A liquid reference visits
     // vapor then liquid in ascending index order; the descending comparison otherwise skips both.
-    // Keep legacy traversal paired with its existing tm-reset policy until separately qualified.
     boolean useNonTrivialFiltering = shouldApplyEnhancedMultiPhaseCheck() || shouldRunAutomaticLLECheck();
-    boolean ascendingTrials = useNonTrivialFiltering && mult > 0;
+    boolean checkVle = !useNonTrivialFiltering && !system.doMultiPhaseCheck() && !system.isChemicalSystem()
+        && !solidCheck && !system.hasComponent("water") && system.hasComponent("CO2")
+        && ("GERG2008-EOS".equals(system.getModelName()) || "EOS-CG".equals(system.getModelName())
+            || "PR-EOS".equals(system.getModelName()));
+    boolean ascendingTrials = (useNonTrivialFiltering || checkVle) && mult > 0;
     for (int j = start; ascendingTrials ? j <= end : j >= end; j += mult) {
       for (int i = 0; i < clonedSystem.getPhases()[0].getNumberOfComponents(); i++) {
         Wi[j][i] = clonedSystem.getPhase(j).getComponent(i).getx();
@@ -998,6 +1004,14 @@ public abstract class Flash extends BaseOperation {
         x[j][i] = clonedSystem.getPhase(j).getComponent(i).getx();
       }
 
+      if (checkVle) {
+        boolean candidate = tm[j] < SUPPLEMENTARY_TPD_NUMERICAL_FLOOR;
+        tm[j] = 0.0;
+        if (candidate && retainIncipientVleSeed(clonedSystem, j, d)) {
+          return;
+        }
+        continue;
+      }
       if (tm[j] < tmLimit && error[j] < 1e-6) {
         break;
       } else {
@@ -1056,6 +1070,43 @@ public abstract class Flash extends BaseOperation {
         }
       }
     }
+  }
+
+  /**
+   * Verifies the normalized tangent-plane distance directly, without assuming stationarity of the substitution iterate.
+   * Use the feed as the other phase and retain the fugacity ratio scale so Rachford-Rice starts inside the interval
+   * even near a dew point.
+   *
+   * @param trial working stability system
+   * @param phase trial phase index
+   * @param d feed log composition plus log fugacity coefficient
+   * @return true if a downhill trial with an interior split was retained
+   */
+  private boolean retainIncipientVleSeed(SystemInterface trial, int phase, double[] d) {
+    trial.init(1, phase);
+    double tpd = 0.0;
+    double sumK = 0.0;
+    double sumInverseK = 0.0;
+    double[] ratios = new double[d.length];
+    for (int i = 0; i < d.length; i++) {
+      double z = trial.getPhase(phase).getComponent(i).getz();
+      double x = trial.getPhase(phase).getComponent(i).getx();
+      double logPhi = trial.getPhase(phase).getComponent(i).getLogFugacityCoefficient();
+      if (z <= 0.0 || x <= 0.0) {
+        return false;
+      }
+      tpd += x * (Math.log(x) + logPhi - d[i]);
+      double logRatio = minGibsLogFugCoef[i] - logPhi;
+      ratios[i] = Math.exp(phase == 0 ? logRatio : -logRatio);
+      sumK += z * ratios[i];
+      sumInverseK += z / ratios[i];
+    }
+    if (!(tpd < SUPPLEMENTARY_TPD_NUMERICAL_FLOOR && sumK > 1.0 && sumInverseK > 1.0
+        && Double.isFinite(sumK + sumInverseK))) {
+      return false;
+    }
+    incipientVleRatios = ratios;
+    return true;
   }
 
   /**
@@ -1363,6 +1414,7 @@ public abstract class Flash extends BaseOperation {
    */
   public boolean stabilityCheck() {
     resetStabilityDiagnostics();
+    incipientVleRatios = null;
     boolean stable = false;
     lowestGibbsEnergyPhase = findLowestGibbsEnergyPhase();
     if (system.getPhase(lowestGibbsEnergyPhase).getNumberOfComponents() > 1) {
@@ -1419,6 +1471,14 @@ public abstract class Flash extends BaseOperation {
       // in that regime.
       if (!retryFoundInstability && doLLESupplementaryCheck && (tm[0] < 1.0 || tm[1] < 1.0 || ambiguousStability)) {
         retryFoundInstability = pureComponentStabilityTrials();
+      }
+      // Preserve previously successful roots and use the same rollback checks for the fallback.
+      if (!retryFoundInstability && incipientVleRatios != null) {
+        for (int i = 0; i < incipientVleRatios.length; i++) {
+          system.getPhase(0).getComponent(i).setK(incipientVleRatios[i]);
+          system.getPhase(1).getComponent(i).setK(incipientVleRatios[i]);
+        }
+        retryFoundInstability = true;
       }
       if (retryFoundInstability) {
         // Supplementary trial found instability. The trial-seeded K-values may
