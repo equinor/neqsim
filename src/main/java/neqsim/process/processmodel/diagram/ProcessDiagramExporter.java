@@ -153,11 +153,10 @@ public class ProcessDiagramExporter implements Serializable {
     // Graph attributes (always uses LR for configured left-to-right flow)
     appendGraphAttributes(sb);
 
-    // Rank groups for gravity-based layout
-    Map<Integer, List<ProcessNode>> rankGroups = groupNodesByRank(graph);
-
-    // Generate industry PFD layout: left-to-right with vertical phase zones
-    appendRankSubgraphs(sb, rankGroups, graph);
+    // Let connectivity determine ranks in the engineering view, even for names like "export cooler".
+    if (diagramStyle != DiagramStyle.ISO_10628) {
+      appendRankSubgraphs(sb, groupNodesByRank(graph), graph);
+    }
 
     // Generate clusters if enabled
     if (useClusters) {
@@ -175,15 +174,20 @@ public class ProcessDiagramExporter implements Serializable {
 
     // Generate edges
     sb.append("  // Stream Connections\n");
+    // Graphviz ordering=out uses declaration order. Route gas above the liquid train.
+    StringBuilder remaining = diagramStyle == DiagramStyle.ISO_10628 ? new StringBuilder() : sb;
     for (ProcessEdge edge : graph.getEdges()) {
       if (shouldIncludeEdge(edge)) {
-        appendEdge(sb, edge);
+        appendEdge(remaining != sb && isGasOutlet(edge) ? sb : remaining, edge);
       }
+    }
+    if (remaining != sb) {
+      sb.append(remaining);
     }
     sb.append("\n");
 
     // Legend
-    if (showLegend) {
+    if (showLegend && diagramStyle != DiagramStyle.ISO_10628) {
       appendLegend(sb);
     }
 
@@ -214,8 +218,9 @@ public class ProcessDiagramExporter implements Serializable {
     // Vertical stratification is handled via subgraphs and ordering
     sb.append("    rankdir=LR\n");
     sb.append("    splines=").append(diagramStyle.getSplineType()).append("\n");
-    sb.append("    nodesep=0.8\n");
-    sb.append("    ranksep=1.2\n"); // Increased for clearer horizontal separation
+    boolean engineering = diagramStyle == DiagramStyle.ISO_10628;
+    sb.append(engineering ? "    nodesep=1.2\n" : "    nodesep=0.8\n");
+    sb.append(engineering ? "    ranksep=0.75\n" : "    ranksep=1.2\n");
     sb.append("    fontname=\"").append(diagramStyle.getFontName()).append("\"\n");
     sb.append("    fontsize=12\n");
     sb.append("    label=\"").append(escapeString(title)).append("\"\n");
@@ -689,6 +694,17 @@ public class ProcessDiagramExporter implements Serializable {
 
     if (isCalculationEngine(equipment)) {
       appendCalculationEngineNode(sb, name, type);
+      return;
+    }
+
+    if (diagramStyle == DiagramStyle.ISO_10628 && equipment != null && !isPortedHeatExchanger(equipment)) {
+      String label = escapeString(name);
+      String attributes = GraphvizPfdSymbols.attributes(equipment, label);
+      if (attributes.isEmpty()) {
+        String shape = equipment instanceof StreamInterface ? "rarrow" : "box";
+        attributes = "shape=" + shape + ", label=\"" + escapeString(buildNodeLabel(equipment, name, type)) + "\"";
+      }
+      sb.append("  \"").append(label).append("\" [").append(attributes).append("];\n");
       return;
     }
 
@@ -1171,7 +1187,11 @@ public class ProcessDiagramExporter implements Serializable {
       sb.append(", arrowhead=open");
     } else if (isRecycle && highlightRecycles) {
       sb.append(", style=\"dashed,bold\", penwidth=").append(diagramStyle.getStreamWidth() + 0.5);
-      sb.append(", constraint=false"); // Allow recycles to go backwards
+      if (diagramStyle != DiagramStyle.ISO_10628) {
+        sb.append(", constraint=false"); // Allow recycles to go backwards
+      }
+    } else if (diagramStyle == DiagramStyle.ISO_10628) {
+      sb.append(", style=solid");
     } else if ("dashed".equals(phase.getLineStyle())) {
       sb.append(", style=dashed");
     } else if ("bold".equals(phase.getLineStyle())) {
@@ -1188,6 +1208,14 @@ public class ProcessDiagramExporter implements Serializable {
           sb.append(", label=\"").append(escapeString(label)).append("\"");
         }
       }
+    }
+
+    if (diagramStyle == DiagramStyle.ISO_10628) {
+      if (!isSignal) {
+        appendEngineeringPorts(sb, edge);
+      }
+      sb.append("];\n");
+      return;
     }
 
     // Port positioning for separator outlets - routes gas up, oil right, water down
@@ -1222,6 +1250,40 @@ public class ProcessDiagramExporter implements Serializable {
     }
 
     sb.append("];\n");
+  }
+
+  /**
+   * Identifies separator gas takeoffs for top-to-bottom branch ordering.
+   *
+   * @param edge process connection
+   * @return true for a gas takeoff
+   */
+  private boolean isGasOutlet(ProcessEdge edge) {
+    ProcessEquipmentInterface source = edge.getSource().getEquipment();
+    return edge.getStream() != null && isSeparator(source)
+        && layoutPolicy.classifySeparatorOutlet(source, edge.getStream()) == PFDLayoutPolicy.SeparatorOutlet.GAS_TOP;
+  }
+
+  /**
+   * Anchors streams on symbol boundaries while retaining explicit multi-stream exchanger endpoints.
+   *
+   * @param sb DOT output
+   * @param edge process connection
+   */
+  private void appendEngineeringPorts(StringBuilder sb, ProcessEdge edge) {
+    ProcessEquipmentInterface source = edge.getSource().getEquipment();
+    ProcessEquipmentInterface target = edge.getTarget().getEquipment();
+    if (source instanceof neqsim.process.equipment.util.Recycle) {
+      sb.append(", constraint=false, tailport=s, weight=0");
+    } else if (isSeparator(source) && edge.getStream() != null) {
+      String port = layoutPolicy.classifySeparatorOutlet(source, edge.getStream()).getPort();
+      sb.append(", tailport=").append(port).append("e".equals(port) ? ", weight=8" : ", weight=0");
+    } else if (!isPortedHeatExchanger(source)) {
+      sb.append(", tailport=e, weight=5");
+    }
+    if (!isPortedHeatExchanger(target)) {
+      sb.append(", headport=w");
+    }
   }
 
   /**
@@ -1615,6 +1677,10 @@ public class ProcessDiagramExporter implements Serializable {
         throw new IOException("Graphviz failed with exit code " + exitCode + ": " + output);
       }
 
+      if (diagramStyle == DiagramStyle.ISO_10628 && "svg".equals(format)) {
+        String svg = new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
+        Files.write(path, GraphvizPfdSymbols.decorate(svg).getBytes(StandardCharsets.UTF_8));
+      }
       logger.info("Exported {} diagram to: {}", format.toUpperCase(), path);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();

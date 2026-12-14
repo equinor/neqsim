@@ -2552,7 +2552,7 @@ public final class NativeEngineeringDiagramRenderer {
           anchor, false);
     }
 
-    private String toSvg() {
+    String toSvg() {
       StringBuilder result = new StringBuilder("    <");
       if ("rect".equals(type)) {
         result.append("rect x=\"").append(number(x)).append("\" y=\"").append(number(y)).append("\" width=\"")
