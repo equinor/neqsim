@@ -142,6 +142,15 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
         0.01, 0.005, boundary, cells, cfl);
   }
 
+  private static RealGasPipeDecompression radialGradientInsulatedWallPipe(int radialNodes, int cells, double cfl) {
+    RealGasPipeDecompression.WallThermalBoundary boundary = RealGasPipeDecompression.WallThermalBoundary
+        .cylindricalTwoNodeWall(0.005, 0.001, 7850.0, 500.0, 45.0, 80.0, 10.0, 360.0, 300.0)
+        .withDiffuseGrayRadiation(0.8, 0.35, 315.0)
+        .withRadiallyDiscretizedCylindricalInsulation(0.003, 0.04, 120.0, 1000.0, 330.0, radialNodes);
+    return new RealGasPipeDecompression("real-radial-gradient-insulated-wall-linepack", gas(20.0), 4.0, 0.005, 1.0,
+        101325.0, 0.01, 0.005, boundary, cells, cfl);
+  }
+
   private static RealGasPipeDecompression predictiveInsulatedAmbientWallPipe(int mode, boolean capacitive, int cells,
       double cfl) {
     RealGasPipeDecompression.WallThermalBoundary boundary;
@@ -1334,9 +1343,12 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
     assertEquals(expectedStoredEnergyJ, algebra.getCylindricalInsulationStoredEnergyJ(),
         expectedStoredEnergyJ * 1.0e-12);
     algebra.runTransient(0.02, UUID.randomUUID());
-    double[] radialTemperature = algebra.getCylindricalInsulationRadialTemperatureProfileK(0);
+
+    RealGasPipeDecompression gradient = radialGradientInsulatedWallPipe(radialNodes, 8, 0.20);
+    gradient.runTransient(0.02, UUID.randomUUID());
+    double[] radialTemperature = gradient.getCylindricalInsulationRadialTemperatureProfileK(0);
     for (int node = 1; node < radialTemperature.length; node++) {
-      assertTrue(radialTemperature[node - 1] >= radialTemperature[node]);
+      assertTrue(radialTemperature[node - 1] > radialTemperature[node]);
     }
     RealGasPipeDecompression copy = (RealGasPipeDecompression) algebra.copy();
     assertArrayEquals(algebra.getCylindricalInsulationTemperatureProfileK(),
