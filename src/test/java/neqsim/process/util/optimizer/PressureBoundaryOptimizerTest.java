@@ -1,13 +1,17 @@
 package neqsim.process.util.optimizer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import neqsim.process.equipment.capacity.CapacityConstraint;
 import neqsim.process.equipment.compressor.Compressor;
+import neqsim.process.equipment.compressor.CompressorChartGenerator;
+import neqsim.process.equipment.compressor.CompressorChartInterface;
 import neqsim.process.equipment.heatexchanger.Cooler;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.valve.ThrottlingValve;
@@ -340,5 +344,53 @@ public class PressureBoundaryOptimizerTest {
     logger.info("  Optimal rate: " + result.getOptimalRate() + " " + result.getRateUnit());
 
     assertNotNull(result, "Should return a result");
+  }
+
+  @Test
+  void recoversInteriorCompressorWindowAndReportsInfeasibleLowerEndpoint() {
+    setupCompressorProcess();
+    Compressor compressor = (Compressor) processWithCompressor.getUnit("Compressor");
+    compressor.setPolytropicEfficiency(0.76);
+    processWithCompressor.run();
+    CompressorChartGenerator generator = new CompressorChartGenerator(compressor);
+    generator.setChartType("interpolate and extrapolate");
+    generator.setImpellerDiameter(0.70);
+    generator.enableAdvancedCorrections(2);
+    CompressorChartInterface chart = generator.generateCompressorChart("normal curves", 7);
+    compressor.setCompressorChart(chart);
+    compressor.setMinimumSpeed(chart.getMinSpeedCurve());
+    compressor.setMaximumSpeed(chart.getMaxSpeedCurve());
+    compressor.setLimitSpeed(true);
+    compressor.setSolveSpeed(true);
+    compressor.reinitializeCapacityConstraints();
+    processWithCompressor.run();
+    double limit = 1.18 * compressor.getPower("kW");
+    CapacityConstraint driver = new CapacityConstraint("vendorDriverPower", "kW",
+        CapacityConstraint.ConstraintType.HARD).setDesignValue(limit).setMaxValue(limit)
+        .setSeverity(CapacityConstraint.ConstraintSeverity.HARD).setValueSupplier(() -> compressor.getPower("kW"));
+    compressor.addCapacityConstraint(driver);
+
+    PressureBoundaryOptimizer optimizer = new PressureBoundaryOptimizer(processWithCompressor, "Feed", "Export");
+    optimizer.setAutoConfigureCompressors(false);
+    optimizer.setMinFlowRate(12000.0);
+    optimizer.setMaxFlowRate(60000.0);
+    optimizer.setRateUnit("kg/hr");
+    optimizer.setMinSurgeMargin(0.15);
+    optimizer.setPressureTolerance(0.01);
+    optimizer.setTolerance(0.001);
+    optimizer.setMaxIterations(45);
+    OptimizationResult result = optimizer.findMaxFlowRate(48.0, 100.0, "bara");
+    assertTrue(result.isFeasible());
+    assertEquals(31545.0, result.getOptimalRate(), 100.0);
+    assertTrue(compressor.getPower("kW") <= limit);
+    assertTrue(compressor.getOperatingPointResult(0.01).getDistanceToSurge() >= 0.15);
+    assertEquals(100.0, compressor.getOutletStream().getPressure("bara"), 1.0);
+
+    driver.setMaxValue(1.0).setDesignValue(1.0);
+    OptimizationResult blocked = optimizer.findMaxFlowRate(48.0, 100.0, "bara");
+    assertFalse(blocked.isFeasible());
+    assertEquals(12000.0, blocked.getOptimalRate(), 0.001);
+    assertTrue(blocked.getConstraintStatuses().stream()
+        .anyMatch(status -> status.getName().endsWith("_vendorDriverPower") && status.getMargin() < 0.0));
   }
 }
