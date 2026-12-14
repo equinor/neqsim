@@ -810,3 +810,45 @@ The desktop experimental tier adds characterizeFluid, runOptimization and checkP
 (74 tools overall). The two process tools take studyJson. They share one evaluator so a
 constraint can be checked on the same basis as the search. Neither has a
 qualified accuracy benchmark. See [screening examples](../devtools/process_capacity_basis.md).
+
+## PVT experiment inputs and result rows
+
+Pass a JSON object as `pvtJson` to `runPVT`. Use `model`, a `components` mole-fraction map,
+`temperature_C`, `pressure_bara` and `experiment`. The two reservoir conditions default to
+100 °C and 100 bara. Legacy `temperature` and `pressure` accept values in K and bara or
+objects with value and unit. Use just one spelling for each condition.
+
+| Experiment | Fields inside `experimentConfig` | Example name for `getExample` with category `pvt` |
+| --- | --- | --- |
+| CME | `pressures_bara` in measurement order | `cme-oil` |
+| CVD | Strictly decreasing `pressures_bara` | `cvd` |
+| differentialLiberation | Strictly decreasing `pressures_bara` | |
+| viscosity | `pressures_bara` in measurement order | |
+| separatorTest | Nonempty `stages` in separation order. Each needs `pressure_bara` and either `temperature_C` or `temperature_K` | `separator-test` |
+| GOR | Same stage format, with independent flashes instead of sequential gas removal | |
+| swellingTest | `injectionGas` component map and `cumulativeMolePercInjected`, nondecreasing mole percentages relative to initial oil moles | `swelling` |
+| saturationPressure, saturationTemperature | Omit the configuration. Supply the fixed temperature or pressure at the top level | `saturation-pressure` |
+
+Specify each schedule once. Flat `pressures` and `pressures_bara` work alongside
+the legacy spellings `experimentConfig.pressures` and `experimentConfig.pressure_bara`
+as alternatives for the pressure array. A top-level `pressure_bara` is always the
+initial pressure. Flat `separatorConditions`, `injectionGas` and
+`cumulativeMolePercInjected` remain supported. The default CME, CVD and differential
+liberation grid has eight distinct points from 381.5 to 49.3 bara. Viscosity and
+GOR default to the initial conditions. For swelling, the runner disables the
+multiphase check on its own fluid for the oil bubble-point calculation. Do not
+use this route to establish stability against a second liquid.
+
+Read `data.pressures_bara` alongside each pressure scan or separator result.
+Stage temperatures are in `temperatures_K`. Swelling returns the injection
+schedule and `saturationPressures_bara`. The viscosity experiment reports cP
+(1 Pa s = 1000 cP), with nulls for absent phases. Earlier runner builds put
+unconverted Pa s values in the cP fields. Check the runner revision before
+comparing archived data.
+
+For CME, `viscosity` in Pa s and `isoThermalCompressibility` in 1/bar are
+single-phase columns. Multiphase rows contain JSON null. Use
+`oilViscosity_Pa_s` and `oilDensity_kg_m3` where oil is present.
+Legacy `density` reports phase zero, which may change identity. Liquid relative
+volume is a percentage and total relative volume is a ratio. Nonfinite array
+entries become null without shifting row positions. Do not treat null as zero.

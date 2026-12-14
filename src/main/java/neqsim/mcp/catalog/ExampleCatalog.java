@@ -276,6 +276,19 @@ public final class ExampleCatalog {
   // ========== PVT Examples ==========
 
   /**
+   * Builds a complete PVT example for a synthetic oil at 90 degrees Celsius.
+   *
+   * @param experiment supported experiment name
+   * @param config JSON settings for this experiment
+   * @return input for the PVT runner
+   */
+  private static String oilStudy(String experiment, String config) {
+    return "{\"model\":\"SRK\",\"temperature_C\":90,\"pressure_bara\":300,"
+        + "\"components\":{\"methane\":0.4,\"ethane\":0.1,\"propane\":0.1,\"n-heptane\":0.2,\"nC10\":0.2},"
+        + "\"experiment\":\"" + experiment + "\",\"experimentConfig\":" + config + "}";
+  }
+
+  /**
    * Returns a CME experiment example.
    *
    * @return JSON string for PVTRunner.run()
@@ -989,7 +1002,7 @@ public final class ExampleCatalog {
     } else if ("phase-envelope".equals(category)) {
       return Arrays.asList("natural-gas");
     } else if ("pvt".equals(category)) {
-      return Arrays.asList("cme-oil", "saturation-pressure");
+      return Arrays.asList("cme-oil", "saturation-pressure", "cvd", "swelling", "separator-test");
     } else if ("flow-assurance".equals(category)) {
       return Arrays.asList("hydrate-risk");
     } else if ("standards".equals(category)) {
@@ -1165,6 +1178,17 @@ public final class ExampleCatalog {
         return phaseEnvelopeNaturalGas();
       }
     } else if ("pvt".equals(category)) {
+      if ("cvd".equals(name)) {
+        return oilStudy("CVD", "{\"pressures_bara\":[400,250,100,50]}");
+      }
+      if ("swelling".equals(name)) {
+        return oilStudy("swellingTest",
+            "{\"injectionGas\":{\"methane\":0.9,\"ethane\":0.1},\"cumulativeMolePercInjected\":[0,10,20]}");
+      }
+      if ("separator-test".equals(name)) {
+        return oilStudy("separatorTest",
+            "{\"stages\":[{\"pressure_bara\":40,\"temperature_C\":45},{\"pressure_bara\":5,\"temperature_K\":300}]}");
+      }
       if ("cme-oil".equals(name)) {
         return pvtCME();
       }
@@ -1357,6 +1381,9 @@ public final class ExampleCatalog {
     Map<String, String> pvtExamples = new LinkedHashMap<String, String>();
     pvtExamples.put("cme-oil", "Constant Mass Expansion on a 4-component oil at 100C");
     pvtExamples.put("saturation-pressure", "Saturation pressure calculation using PR EOS");
+    pvtExamples.put("cvd", "Constant-volume depletion at four decreasing pressures");
+    pvtExamples.put("swelling", "Bubble pressure and volume during methane and ethane addition");
+    pvtExamples.put("separator-test", "Two-stage separation with stage pressures and temperatures");
     catalog.put("pvt", pvtExamples);
 
     // Flow assurance examples

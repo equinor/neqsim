@@ -1038,7 +1038,16 @@ public final class SchemaCatalog {
 
     Map<String, Object> config = new LinkedHashMap<String, Object>();
     config.put("type", "object");
-    config.put("description", "Experiment-specific configuration (pressures array, etc.)");
+    config.put("description", "Choose the settings for the requested experiment. Specify each field once.");
+    Map<String, Object> settings = new LinkedHashMap<String, Object>();
+    settings.put("pressures_bara", numberArraySchema("CME, CVD, differentialLiberation or viscosity. Positive absolute"
+        + " pressures in row order. Use strictly decreasing pressures for CVD and differentialLiberation."));
+    settings.put("stages", typedArraySchema("separatorTest or GOR. Each stage requires pressure_bara and exactly one"
+        + " of temperature_C or temperature_K."));
+    settings.put("injectionGas", objectProp("swellingTest injection gas composition by component"));
+    settings.put("cumulativeMolePercInjected", numberArraySchema(
+        "swellingTest cumulative mole percentages in" + " nondecreasing order, relative to original oil moles"));
+    config.put("properties", settings);
     properties.put("experimentConfig", config);
 
     schema.put("properties", properties);
