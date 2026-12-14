@@ -45,4 +45,23 @@ class CapacityConstraintCurrentValueTest {
     }
     assertEquals(1, calls.get());
   }
+
+  @Test
+  void detachedConstraintRequiresItsLiveCheckToBeRestored() throws Exception {
+    CapacityConstraint constraint = new CapacityConstraint("power").setAvailabilitySupplier(() -> true);
+    assertTrue(constraint.isEnabled());
+    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+    try (ObjectOutputStream output = new ObjectOutputStream(bytes)) {
+      output.writeObject(constraint);
+    }
+    try (ObjectInputStream input = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+      CapacityConstraint restored = (CapacityConstraint) input.readObject();
+      assertFalse(restored.isEnabled());
+      restored.setAvailabilitySupplier(() -> true);
+      assertTrue(restored.isEnabled());
+      restored.setEnabled(false);
+      restored.setAvailabilitySupplier(null);
+      assertFalse(restored.isEnabled());
+    }
+  }
 }
