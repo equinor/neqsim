@@ -258,6 +258,8 @@ Lessons from a multi-platform compressor-limit study (generic; verify against th
 - Use `getAftercooler()` on `CompressorTrain`; the earlier source Javadoc example calling `getCooler()` was corrected 2026-10.
 - Do not infer chart units from array names. Flow points are inlet actual m3/hr in `CompressorChartCalibrator.fitSurgeCurve`; head must match the chart head unit; verify map reader metadata and reference conditions.
 - `PumpApi610DesignCalculator` compares caller-supplied duty, BEP, NPSH, pressure, driver and mechanical evidence. It does not derive missing vendor data or certify API 610 compliance.
+- For a fixed-efficiency pump check `isRatedSpeedEstimated()` on its mechanical design after sizing. Supply the actual speed when known. Driver ratings are kW and pump capacity is W.
+- `PumpHydraulicsNpshCalculator.fromPump` uses inlet bubble pressure and zero extra flange corrections unless explicit suction data are supplied. Verify NPSHr independently.
 - NPSH margin is a screening result only when suction pressure, vapor pressure, static head, duty and NPSHr provenance are correct and use compatible units.
 - A turboexpander anchor-point map is only as good as its reference fluid and anchor provenance. Confirm power balance, shaft mode/speed limits, cold-end temperature and hydrate margin.
 - Compressor thermal/startup/shutdown models do not by themselves establish a stable controller or machine protection function; pair with dynamic process and anti-surge workflows as needed.
