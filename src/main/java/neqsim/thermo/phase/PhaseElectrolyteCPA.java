@@ -1461,22 +1461,12 @@ public class PhaseElectrolyteCPA extends PhaseModifiedFurstElectrolyteEos implem
       // BonVold) / BonV)));
     } while ((Math.abs((BonV - BonVold) / BonV) > 1.0e-10 || Double.isNaN(BonV)) && iterations < 100);
 
-    /*
-     * if (Math.abs(h) > 1e-8) { if (pt == 0) { molarVolume(pressure, temperature, A, B, 1); } else {
-     * molarVolume(pressure, temperature, A, B, 0); } return getMolarVolume(); }
-     */
-    // System.out.println("Z" + Z + " iterations " + iterations + " BonV " + BonV);
-    // System.out.println("pressure " + Z*R*temperature/getMolarVolume());
-    // System.out.println("volume " + getTotalVolume() + " molar volume " +
-    // getMolarVolume());
-    // if(iterations>=100) throw new util.exception.TooManyIterationsException();
-    // System.out.println("error in volume " +
-    // (-pressure+R*temperature/getMolarVolume()-R*temperature*dFdV())); // + "
-    // firstterm " + (R*temperature/molarVolume) + " second " +
-    // R*temperature*dFdV());
-    // System.out.println("BonV: " + BonV + " "+" itert: " + iterations +" " +h + "
-    // " +dh + " B
-    // " + Btemp + " gv" + gV() + " fv " + fv() + " fvv" + fVV());
+    // A dense trial can stall where no liquid root exists. Never rank that
+    // unconverged volume against a gas root. The gas retry is bounded because
+    // its own fallback cannot enter this non-gas branch.
+    if (pt != PhaseType.GAS && iterations >= 100 && (!Double.isFinite(h) || Math.abs(h) > 1.0e-9)) {
+      return molarVolume(pressure, temperature, A, B, PhaseType.GAS);
+    }
     if (Double.isNaN(getMolarVolume())) {
       throw new neqsim.util.exception.IsNaNException(this, "molarVolumeChangePhase", "Molar volume");
     }

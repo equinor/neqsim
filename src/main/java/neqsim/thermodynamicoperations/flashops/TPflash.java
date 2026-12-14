@@ -1725,7 +1725,7 @@ public class TPflash extends Flash {
    * </p>
    */
   private void refineIonicGasAqueousEndpoint() {
-    if (system.isChemicalSystem() || !system.hasIons() || system.getNumberOfPhases() != 2
+    if (system.isChemicalSystem() || !system.hasIonicInventory() || system.getNumberOfPhases() != 2
         || !system.hasPhaseType(PhaseType.GAS) || !system.hasPhaseType(PhaseType.AQUEOUS)) {
       return;
     }
@@ -4051,7 +4051,7 @@ public class TPflash extends Flash {
    * @return balanced state, or {@code null} when recovery is not applicable
    */
   private BalancedTwoPhaseState balancedReferenceBeforeMultiphaseCheck() {
-    if (system.getNumberOfPhases() != 2 || system.isChemicalSystem() || system.hasIons() || solidCheck
+    if (system.getNumberOfPhases() != 2 || system.isChemicalSystem() || system.hasIonicInventory() || solidCheck
         || system.doSolidPhaseCheck() || system.isMultiphaseWaxCheck() || !isBalancedEquilibriumCandidate(system)) {
       return null;
     }

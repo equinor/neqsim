@@ -145,7 +145,7 @@ public class TPmultiflash extends TPflash {
         // Stability trials can activate stored phases containing ions stripped from the feed.
         // Clear them on every molecular-basis update, before normalization dilutes the molecules.
         if (isIon(i) && overallFraction <= 1.0e-100) {
-          system.getPhase(k).getComponent(i).setx(1.0e-50);
+          system.getPhase(k).getComponent(i).setx(overallFraction == 0.0 ? 0.0 : 1.0e-50);
           continue;
         }
         if (overallFraction > 1e-100) {
@@ -3512,7 +3512,9 @@ public class TPmultiflash extends TPflash {
     // reaction-adjusted species inventory to the phase-fraction solve.
     double[] ionFreeOverallZ = null;
     double[] legacyIonicZ = null;
-    boolean hasIons = system.hasIons();
+    // Stripping replaces ionic fractions with numerical seeds. With no ionic inventory
+    // there is nothing to restore, and those seeds would become part of the feed.
+    boolean hasIons = system.isChemicalSystem() ? system.hasIons() : system.hasIonicInventory();
     boolean useIonFreeFlash = hasIons && (!system.isChemicalSystem() || isCoupledReactiveInventoryFlash());
 
     // Coupled and non-reactive electrolyte flashes stay on a normalized molecular basis until conservative
