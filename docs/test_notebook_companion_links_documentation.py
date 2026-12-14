@@ -112,7 +112,7 @@ def stored_status(notebook: dict) -> str:
 def test_maintained_workflows_have_guides_and_clean_notebooks() -> None:
     """Keep each maintained workflow tied to a guide and clean stored evidence."""
     rows = maintained_rows()
-    assert len(rows) == 8
+    assert len(rows) == 10
     for guide_name, notebook_name in rows:
         guide = (EXAMPLES_DIR / guide_name).resolve()
         notebook_path = REPOSITORY_ROOT / notebook_name

@@ -119,5 +119,13 @@ three accuracy; CFD for complex geometry. Corrosion, droplet and cavitation dama
 The older simplified [`ErosionPredictionCalculator`](../pvtsimulation/flowassurance/erosion_prediction.md)
 is not the DNV-RP-O501 component model.
 
+## Worked notebook
+
+[`sand_production_and_erosion_management.ipynb`](https://colab.research.google.com/github/equinor/neqsim/blob/master/examples/notebooks/sand_production_and_erosion_management.ipynb)
+runs the package from Python on a flashed well stream: screen retention by size bin, component and
+choke-gallery erosion, velocity and particle-size sensitivity, acceptable sand rate and sand-limited
+production rate, liquid-line transport, and probe and acoustic detector interpretation. All well data
+in the notebook are synthetic.
+
 Tests: `DnvO501ErosionModelTest` (reproduces the Sec. 4.7 worked example) and
 `SandTransportAndDetectorTest`. Skill: `neqsim-sand-management`; agent: `@sand-management`.

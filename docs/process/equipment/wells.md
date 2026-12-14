@@ -455,6 +455,15 @@ See [Integrated Production Modelling](../../fielddevelopment/INTEGRATED_PRODUCTI
 and [Production Well Networks](production_well_networks.md). A lift-gas rate by itself does not
 define the injection depth, gas composition, or a complete wellbore model.
 
+The notebook
+[`gas_lift_nodal_analysis_and_allocation.ipynb`](https://colab.research.google.com/github/equinor/neqsim/blob/master/examples/notebooks/gas_lift_nodal_analysis_and_allocation.ipynb)
+builds such a model from Python: `InflowPerformance.composite`, two `PipeBeggsAndBrills` tubing
+sections with the lift gas mixed in at the valve depth, a wellhead nodal solution, and performance
+curves from repeated nodal solutions. It allocates lift gas with `GasLiftOptimizer` and compares the
+result with an exhaustive search. A dead well has a kick-off gas rate, so its performance curve is
+not concave; check a slope-based allocation against a combinatorial search when lift gas is scarce.
+All well data in the notebook are synthetic.
+
 ## ESP
 
 Use `neqsim.process.equipment.pump.ESPPump` between explicit inlet and outlet wellbore sections.
