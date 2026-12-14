@@ -56,6 +56,7 @@ public class SystemGERG2008Eos extends SystemEos {
   public SystemGERG2008Eos(double T, double P, boolean checkForSolids) {
     super(T, P, checkForSolids);
     modelName = "GERG2008-EOS";
+    setDirectTpdStabilitySeedSupported(getClass() == SystemGERG2008Eos.class);
 
     for (int i = 0; i < numberOfPhases; i++) {
       phaseArray[i] = new PhaseGERG2008Eos();
@@ -125,6 +126,7 @@ public class SystemGERG2008Eos extends SystemEos {
    */
   public void setGergModelType(GERG2008Type modelType) {
     this.gergModelType = modelType;
+    setDirectTpdStabilitySeedSupported(getClass() == SystemGERG2008Eos.class && modelType == GERG2008Type.STANDARD);
     if (modelType == GERG2008Type.HYDROGEN_ENHANCED) {
       modelName = "GERG2008-H2-EOS";
     } else if (modelType == GERG2008Type.AMMONIA_EXTENDED) {

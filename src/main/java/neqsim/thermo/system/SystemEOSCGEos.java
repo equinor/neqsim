@@ -35,6 +35,7 @@ public class SystemEOSCGEos extends SystemEos {
   public SystemEOSCGEos(double T, double P, boolean checkForSolids) {
     super(T, P, checkForSolids);
     modelName = "EOS-CG";
+    setDirectTpdStabilitySeedSupported(getClass() == SystemEOSCGEos.class);
 
     for (int i = 0; i < numberOfPhases; i++) {
       phaseArray[i] = new PhaseEOSCGEos();
