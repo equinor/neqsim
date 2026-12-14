@@ -1725,7 +1725,8 @@ public class TPflash extends Flash {
    * </p>
    */
   private void refineIonicGasAqueousEndpoint() {
-    if (system.isChemicalSystem() || !system.hasIonicInventory() || system.getNumberOfPhases() != 2
+    // Even zero-mole ions require endpoint refinement to close the molecular component balances.
+    if (system.isChemicalSystem() || !system.hasIons() || system.getNumberOfPhases() != 2
         || !system.hasPhaseType(PhaseType.GAS) || !system.hasPhaseType(PhaseType.AQUEOUS)) {
       return;
     }
