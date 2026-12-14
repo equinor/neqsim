@@ -32,6 +32,7 @@ import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
 import neqsim.util.exception.InvalidInputException;
+import neqsim.util.unit.PressureUnit;
 
 /**
  * Stream class.
@@ -1234,7 +1235,7 @@ public class Stream extends ProcessEquipmentBaseClass
   @Override
   public double getHydrocarbonDewPoint(String temperatureUnit, double refpressure, String refPressureUnit) {
     HydrocarbonDewPointAnalyser dewPointAnalyser = new HydrocarbonDewPointAnalyser("dew point analyser", this);
-    dewPointAnalyser.setReferencePressure(refpressure);
+    dewPointAnalyser.setReferencePressure(PressureUnit.convert(refpressure, refPressureUnit, "bara"));
     return dewPointAnalyser.getMeasuredValue(temperatureUnit);
   }
 

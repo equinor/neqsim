@@ -1,5 +1,6 @@
 ---
 name: gas-quality
+last_verified: "2026-12-14"
 description: Calculates gas properties per industry standards — ISO 18453 (GERG-water water dew point), ISO 6976 (calorific value, Wobbe index, density), ISO 6578 (LNG custody transfer), AGA 3/7 (flow measurement), GPA 2145/2172 (physical constants), and European gas quality standards (EN 16723, EN 16726). Handles fiscal metering, sales gas specs, and quality compliance checking.
 required_skills:
 - neqsim-api-patterns
@@ -38,6 +39,11 @@ All classes in `neqsim.standards.gasquality`:
 | GPA 2172 | `Standard_GPA2172` | Gas analysis |
 | EN 16723 | `Standard_EN16723` | Natural gas and biomethane specs |
 | EN 16726 | `Standard_EN16726` | European gas quality |
+
+For a hydrocarbon dew point at a specified pressure, report the
+[onset of condensation on cooling](../../docs/standards/dew_point_standards.md#hydrocarbon-dew-point-on-cooling).
+Give the pressure and units. If the analyser cannot verify a root, report it as unresolved.
+Use an envelope for the maximum over pressures.
 
 For a named ISO 5167 calculation, prefer `Iso5167OrificeMeteringKernel` over `Standard_AGA3`.
 Supply upstream properties from the governing process condition, select gas/vapour service and the
