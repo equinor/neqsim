@@ -25,8 +25,7 @@ public enum GERG2008Type {
    * GERG-2008-H2 equation of state with improved hydrogen parameters.
    *
    * <p>
-   * Reference: Beckmüller, R., Thol, M., Sampson, I., Lemmon, E.W., Span, R. (2022). "Extension of the equation of
-   * state for natural gases GERG-2008 with improved hydrogen parameters". Fluid Phase Equilibria, 557, 113411.
+   * Reference: Beckmüller et al., J. Phys. Chem. Ref. Data 50, 013102 (2021), doi:10.1063/5.0040533.
    * </p>
    */
   HYDROGEN_ENHANCED("GERG-2008-H2", "GERG-2008 with improved hydrogen parameters"),
