@@ -7,6 +7,7 @@ import java.io.Serializable;
 import neqsim.process.equipment.pipeline.twophasepipe.TwoFluidConservationEquations;
 import neqsim.process.equipment.pipeline.twophasepipe.TwoFluidConservationEquations.TransactionalEvaluation;
 import neqsim.process.equipment.pipeline.twophasepipe.TwoFluidSection;
+import neqsim.process.equipment.pipeline.twophasepipe.closure.SlugForceBalance;
 
 /**
  * Transactional bridge between {@link UnsplitTransientSolver} and the two-fluid finite-volume operator.
@@ -365,10 +366,19 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
     }
     TwoFluidSection section = trial[cell];
     StringBuilder details = new StringBuilder("candidateRegime=").append(section.getFlowRegime())
-        .append(", candidateRegimeWeights=").append(section.getRegimeWeights()).append(", gasHoldup=")
-        .append(section.getGasHoldup()).append(", gasWallShear=").append(section.getGasWallShear())
-        .append(", interfacialShear=").append(section.getInterfacialShear()).append(", interfacialWidth=")
-        .append(section.getInterfacialWidth()).append(", gasMomentumRate=").append(transport.getRates()[cell][3]);
+        .append(", candidateRegimeWeights=").append(section.getRegimeWeights()).append(", candidateOilWaterRegime=")
+        .append(section.getOilWaterFlowRegime()).append(", gasPhasePresent=").append(state[cell][0] > 0.0)
+        .append(", oilPhasePresent=").append(state[cell][1] > 0.0).append(", waterPhasePresent=")
+        .append(state[cell][2] > 0.0).append(", slugContribution=").append(SlugForceBalance.applies(section))
+        .append(", conservativeSlugCoverage=").append(equations.hasConservativeSlugCoverage(section))
+        .append(", frictionSplitCoupled=")
+        .append(coupledFrictionCells != null && cell < coupledFrictionCells.length && coupledFrictionCells[cell])
+        .append(", inclinedCarryoverNumber=").append(section.getInclinedSectionGasCarryoverNumber())
+        .append(", inclinedLiquidFallback=").append(section.isInclinedSectionLiquidFallbackPotential())
+        .append(", gasHoldup=").append(section.getGasHoldup()).append(", gasWallShear=")
+        .append(section.getGasWallShear()).append(", interfacialShear=").append(section.getInterfacialShear())
+        .append(", interfacialWidth=").append(section.getInterfacialWidth()).append(", gasMomentumRate=")
+        .append(transport.getRates()[cell][3]);
     DirectionalPhaseFaceFlux[][] faces = transport.getDirectionalPhaseFaceFluxes();
     for (int face = Math.max(0, cell - 1); face <= cell && face < faces.length; face++) {
       DirectionalPhaseFaceFlux gas = faces[face][0];

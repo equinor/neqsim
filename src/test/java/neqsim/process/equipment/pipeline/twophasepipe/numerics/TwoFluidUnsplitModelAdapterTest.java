@@ -594,6 +594,16 @@ class TwoFluidUnsplitModelAdapterTest {
     String detail = adapter.describeRejectedTrial(candidate, beforePressure, 0.1, 4.0e6, true, 1);
 
     assertTrue(detail.contains("candidateRegime="));
+    assertTrue(detail.contains("candidateRegimeWeights="));
+    assertTrue(detail.contains("candidateOilWaterRegime="));
+    assertTrue(detail.contains("gasPhasePresent=true"));
+    assertTrue(detail.contains("oilPhasePresent=true"));
+    assertTrue(detail.contains("waterPhasePresent=true"));
+    assertTrue(detail.contains("slugContribution="));
+    assertTrue(detail.contains("conservativeSlugCoverage="));
+    assertTrue(detail.contains("frictionSplitCoupled="));
+    assertTrue(detail.contains("inclinedCarryoverNumber="));
+    assertTrue(detail.contains("inclinedLiquidFallback="));
     assertTrue(detail.contains("gasMomentumRate="));
     assertTrue(detail.contains("gasFace[0]: forwardMass="));
     assertTrue(detail.contains("gasAdvectiveRate="));

@@ -1862,6 +1862,7 @@ public final class UnsplitTransientSolver implements Serializable {
     double[] isolatedActualChanges = new double[BLOCK_SIZE];
     double[] marginalActualChanges = new double[BLOCK_SIZE];
     double[] interactionChanges = new double[BLOCK_SIZE];
+    String ownershipProbe = "";
     try {
       double[][] fullState = copyMatrixArray(state);
       double[] fullPressure = pressure.clone();
@@ -1878,6 +1879,10 @@ public final class UnsplitTransientSolver implements Serializable {
             variable, true);
         ResidualEvaluation isolated = evaluateResidual(previousState, previousPressure, isolatedState, isolatedPressure,
             cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+        if (variable == PHASE_COUNT) {
+          ownershipProbe = probeGasMomentumOwnership(model, frozenBase, isolated, timeStep, startTime, timeWeight,
+              outletPressure, outletPressureFixed, row);
+        }
 
         double[][] withoutState = copyMatrixArray(state);
         double[] withoutPressure = pressure.clone();
@@ -1897,10 +1902,39 @@ public final class UnsplitTransientSolver implements Serializable {
         interactionChanges[variable] = marginalActualChanges[variable] - isolatedActualChanges[variable];
       }
       return describeUpdateGroupProbe(row, fullPredictedChange, fullActualChange, fullActualChange - isolatedSum,
-          predictedChanges, isolatedActualChanges, marginalActualChanges, interactionChanges);
+          predictedChanges, isolatedActualChanges, marginalActualChanges, interactionChanges) + ownershipProbe;
     } catch (RuntimeException failure) {
       logger.debug("Rejected-update group probe was unavailable", failure);
       return ", updateGroupProbe=unavailable";
+    }
+  }
+
+  /**
+   * Compare closure and directional-face ownership before and after the isolated gas-momentum group update.
+   *
+   * <p>
+   * This failure-only probe uses the adapter's detached transactional diagnostic and therefore neither publishes a trial
+   * state nor changes the nonlinear model-evaluation count.
+   * </p>
+   */
+  private String probeGasMomentumOwnership(Model model, ResidualEvaluation base, ResidualEvaluation isolated,
+      double timeStep, double startTime, double timeWeight, double outletPressure, boolean outletPressureFixed,
+      int row) {
+    if (!(model instanceof TwoFluidUnsplitModelAdapter)) {
+      return "";
+    }
+    TwoFluidUnsplitModelAdapter adapter = (TwoFluidUnsplitModelAdapter) model;
+    int cell = row / BLOCK_SIZE;
+    double time = startTime + timeWeight * timeStep;
+    try {
+      String baseOwnership = adapter.describeRejectedTrial(base.midpointState, base.midpointPressure, time,
+          outletPressure, outletPressureFixed, cell);
+      String isolatedOwnership = adapter.describeRejectedTrial(isolated.midpointState, isolated.midpointPressure, time,
+          outletPressure, outletPressureFixed, cell);
+      return ", gasMomentumOwnershipProbe=[base={" + baseOwnership + "}; isolated={" + isolatedOwnership + "}]";
+    } catch (RuntimeException failure) {
+      logger.debug("Gas-momentum ownership probe was unavailable", failure);
+      return ", gasMomentumOwnershipProbe=unavailable";
     }
   }
 
