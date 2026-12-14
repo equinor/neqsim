@@ -156,7 +156,7 @@ Typical algorithmic improvements for flash papers:
 
 ## Implementation Rules
 
-- All code MUST compile with Java 8 (see copilot-instructions.md)
+- All code MUST compile with Java 8 (see `AGENTS.md`)
 - NEVER use `var`, `List.of()`, `String.repeat()`, or other Java 9+ features
 - Create changes on a named branch: `paper/tpflash-improvement-<variant>`
 - Write a JUnit 5 test for every algorithmic change

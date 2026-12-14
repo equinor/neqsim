@@ -686,7 +686,7 @@ Key patterns:
 
 | Aspect | Detail |
 |--------|--------|
-| Pattern | Mechanical Design section in `.github/copilot-instructions.md` |
+| Pattern | [Mechanical Design & Well Design](AGENT_REFERENCE.md#mechanical-design--well-design-mandatory) |
 | Design data | `src/main/resources/designdata/` |
 | AI agent | `@mechanical-design` |
 
@@ -810,7 +810,7 @@ The AI reads actual Java source files, so it:
 - Verifies method signatures before calling them (no hallucinated APIs)
 - Reads existing tests to match coding style
 - Checks `TASK_LOG.md` for prior solutions
-- Follows `copilot-instructions.md` rules (Java 8, JavaDoc, checkstyle)
+- Uses the rules in `AGENTS.md` (Java 8, JavaDoc, Checkstyle)
 - Can run `mvnw.cmd test` and read the output
 
 ### What the AI Cannot Do (Limitations)
@@ -1834,4 +1834,4 @@ gh pr create --title "Add [description]" --body "From task-solving workflow"
 | `docs/development/extending_thermodynamic_models.md` | Adding new EOS |
 | `docs/development/extending_physical_properties.md` | Adding property models |
 | `docs/development/jupyter_development_workflow.md` | Jupyter + Java dev loop |
-| `.github/copilot-instructions.md` | Full AI coding rules |
+| [AGENTS.md](../../AGENTS.md) | Shared agent instructions |

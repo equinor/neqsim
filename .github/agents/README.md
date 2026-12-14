@@ -550,8 +550,7 @@ See [agent-customization](https://code.visualstudio.com/docs/copilot/copilot-cus
 
 ## See Also
 
-- **[AGENTS.md](../../AGENTS.md)** - Agent instructions for external AI tools (OpenAI Codex, Claude)
-- **[copilot-instructions.md](../copilot-instructions.md)** - Global Copilot settings for this repo
+- **[AGENTS.md](../../AGENTS.md)** - Shared repository instructions for coding agents
 - **[TASK_SOLVING_GUIDE.md](../../docs/development/TASK_SOLVING_GUIDE.md)** - Full workflow documentation
 - **[CODE_PATTERNS.md](../../docs/development/CODE_PATTERNS.md)** - Copy-paste code starters
 
