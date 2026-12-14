@@ -1056,8 +1056,8 @@ double calciteSR = ops.getRelativeScalePotential("CaCO3");
 For carbonate brines with the molality option enabled, TP and PH flashes couple
 reaction-adjusted species inventories to phase equilibrium. The coupled path
 requires a dissolved ion outside the carbonate reactions, such as sodium or
-chloride. The default reaction data and salt-free CO₂–water feeds use the
-established electrolyte CPA flash. The regression checks Na, Cl, Ca, methane,
+chloride. Salt-free CO₂–water feeds use the established electrolyte CPA flash.
+The molality regression checks Na, Cl, Ca, methane,
 reactive C/H/O, and aqueous charge through the pressure drop with additional
 phase stability analysis both enabled and disabled.
 
@@ -1077,6 +1077,24 @@ classification on this case and gives the model spread in pH and saturation
 ratio. It is an aqueous speciation comparison at fixed states, with the gas
 partition and PH path supplied by NeqSim. The demonstrated envelope covers
 these synthetic carbonate states.
+
+### Gas over produced NaCl water with standard reactions
+
+With multiphase checking enabled, a gas–aqueous split containing water,
+NaCl, methane and CO₂, optionally with ethane or nitrogen, uses the coupled inventory
+during phase refinement. The final chemical solve retains the standard
+mole-fraction reaction data and pH convention. The same rule applies to
+`ProducedWaterFluidBuilder.addGasToWater` and a directly assembled feed.
+It excludes additional salts, H₂S, amines, other solvents and hydrate checks.
+
+For example, at 343.15 K and 60 bara the builder creates about 0.02904 mol
+of each salt ion per mole of 100 000 mg/L TDS brine. With 87% methane,
+3.5% CO₂ and 9.5% ethane by mole, the regression checks gas/brine mole
+ratios of 0.05 and 1.0 and repeats both with nitrogen in place of ethane.
+Compare the aqueous amount of each ion with its
+pre-flash amount. The gas should contain only numerical traces of either
+ion. Check inorganic carbon by summing CO₂, bicarbonate and carbonate
+across both phases. The balance test does not validate pH against measurements.
 
 ### Reactive gas, oil and chloride brine with MEG
 
