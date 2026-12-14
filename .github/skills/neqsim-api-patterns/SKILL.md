@@ -99,6 +99,10 @@ refuses to report success for a disconnected flowsheet. `runFlowAssurance` `hydr
 requires `water` in the composition; an unavailable hydrate temperature is returned as
 `RESULT_NOT_AVAILABLE`, never as `LOW` risk (`RiskLevel.UNKNOWN` in Java).
 
+On a failed forward `PipeBeggsAndBrills` run, check the `PROCESS_EXECUTION_FAILED` entry for
+`partialResults`. Report `failedIncrement` and `lastValidPressureBara` as diagnostics only.
+Keep the failed quality gate. See the [pressure trace fields](../../../docs/integration/mcp_server_guide.md#diagnosing-a-failed-pipe-pressure-calculation).
+
 ## EOS Selection Guide
 
 | Fluid Type | Java Class | Mixing Rule |
