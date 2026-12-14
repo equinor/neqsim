@@ -26,6 +26,28 @@ provides the EOS density used by this API. The physical-property getter `getDens
 may apply density corrections and is deliberately not used in this derivative. Turning physical
 volume correction on does not switch the acoustic calculation to a corrected-density model.
 
+### Pairing SRK gas density with sound speed
+
+For a single gas phase in `SystemSrkEos`, both `getSoundSpeed()` and
+`getPhase(0).getSoundSpeed()` use the untranslated cubic EOS volume. For calculations
+that need the same density basis, such as single-phase acoustic impedance, use
+`getMass("kg") / getVolume("m3")`, equivalently $pM/(ZRT)$ in SI units with
+`getZ()`. With Péneloux volume correction enabled, `getDensity("kg/m3")` includes a
+volume translation. Its isentropic derivative can give a different speed.
+
+For example, consider a gas containing 86 mol% methane, 7% ethane, 3% propane, 1%
+n-butane, 2% CO₂ and 1% nitrogen with classic mixing. For each row, flash two copies
+at the original entropy and pressures 0.5 bar above and below the stated pressure.
+The last two columns use the square root of 100,000 Pa divided by the density difference.
+
+| Temperature (K) | Pressure (bara) | `getSoundSpeed()` (m/s) | Speed from EOS density (m/s) | Speed from corrected density (m/s) |
+|---:|---:|---:|---:|---:|
+| 298.15 | 60 | 393.03 | 393.03 | 391.84 |
+| 273.15 | 120 | 409.37 | 409.37 | 405.94 |
+
+These comparisons apply to single-phase gas. When the number of phases changes, use
+the equilibrium diagnostics below to check the phase boundary and the derivative.
+
 The closure assumes common pressure, temperature and velocity, instantaneous phase equilibrium,
 and no chemical reaction, slip or finite-rate nucleation. The distinction between complete
 thermodynamic equilibrium and Wood's mechanical-equilibrium speed is also discussed by
