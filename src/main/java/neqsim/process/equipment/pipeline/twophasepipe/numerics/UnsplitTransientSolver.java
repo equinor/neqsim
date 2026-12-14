@@ -1913,8 +1913,8 @@ public final class UnsplitTransientSolver implements Serializable {
    * Compare closure and directional-face ownership before and after the isolated gas-momentum group update.
    *
    * <p>
-   * This failure-only probe uses the adapter's detached transactional diagnostic and therefore neither publishes a trial
-   * state nor changes the nonlinear model-evaluation count.
+   * This failure-only probe uses the adapter's detached transactional diagnostic and therefore neither publishes a
+   * trial state nor changes the nonlinear model-evaluation count.
    * </p>
    */
   private String probeGasMomentumOwnership(Model model, ResidualEvaluation base, ResidualEvaluation isolated,
