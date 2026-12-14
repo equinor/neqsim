@@ -865,6 +865,24 @@ Unknown names and ambiguous stereoisomer names remain errors. A spelling
 suggestion is advisory and is never substituted automatically. Do not replace a
 rejected name with a suggested component unless it is the intended molecule.
 
+### Diagnosing a failed pipe pressure calculation
+
+For a single-area `runProcess` call, a nonpositive or nonfinite trial pressure in a forward
+`PipeBeggsAndBrills` calculation keeps the status at `error` and the quality gate at `failed`.
+When the failed pipe and its pressure trace are available, look for `PROCESS_EXECUTION_FAILED`
+in `errors`. The entry names the unit and includes `partialResults` with the following fields.
+
+| Field | Meaning |
+|---|---|
+| `failedIncrement`, `totalIncrements` | First rejected step and configured number of steps |
+| `lastValidIncrement`, `lastValidPressureBara` | Final accepted point, with the inlet numbered zero |
+| `firstReportedIncrement`, `pressureBara` | Starting point and up to 32 consecutive accepted pressures ending at the last valid point |
+
+The rejected trial is excluded. Use these pressures only for diagnosis. They do not establish an
+outlet pressure or downstream conditions. Check the inlet state, rate, diameter and elevation,
+then rerun and check the effect of step size. The typed Java error carries the step and pressure
+in its message. Inverse boundary searches do not expose trial profiles as partial results.
+
 ### `runProcess` returns `UNIT_NOT_CREATED`, `INLET_NOT_WIRED` or `PROPERTY_NOT_APPLIED`
 
 A process whose units could not all be created, wired and configured is reported as an error, with

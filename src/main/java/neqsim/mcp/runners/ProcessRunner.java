@@ -24,6 +24,7 @@ import neqsim.process.equipment.compressor.CompressorAntiSurgeApplication.Commis
 import neqsim.process.equipment.compressor.CompressorAntiSurgeApplication.StageApplication;
 import neqsim.process.equipment.heatexchanger.Cooler;
 import neqsim.process.equipment.mixer.Mixer;
+import neqsim.process.equipment.pipeline.PipeBeggsAndBrills;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.util.Recycle;
 import neqsim.process.equipment.valve.ThrottlingValve;
@@ -304,6 +305,9 @@ public class ProcessRunner {
       JsonArray validationIssues, JsonObject request, Consumer<ProcessSystem> solvedProcess) {
     SimulationResult result = ProcessSystem.fromJsonAndRun(normalizedJson);
     SimulationResult.ErrorDetail blocking = firstBlockingBuildWarning(result);
+    if (blocking instanceof PipePressureFailure) {
+      return errorJson(java.util.Collections.singletonList(blocking), null);
+    }
     if (blocking != null) {
       return errorJson(blocking.getCode(), blocking.getMessage(), blocking.getRemediation());
     }
@@ -1921,6 +1925,83 @@ public class ProcessRunner {
     }
   }
 
+  /** A bounded diagnostic snapshot, independent of the failed pipe's mutable state. */
+  private static final class PipePressureFailure extends SimulationResult.ErrorDetail {
+    private static final int MAX_POINTS = 32;
+    private final int failedIncrement;
+    private final int totalIncrements;
+    private final double[] pressures;
+
+    private PipePressureFailure(String unit, String reason, int total, double[] profile) {
+      super("PROCESS_EXECUTION_FAILED",
+          reason + " in " + unit + " at increment " + (profile.length - 1) + " of " + total + ". Last valid pressure "
+              + profile[profile.length - 2] + " bara at increment " + (profile.length - 2) + ".",
+          unit, "Check inlet pressure, flow, diameter and elevation. Partial pressures are diagnostic only.");
+      failedIncrement = profile.length - 1;
+      totalIncrements = total;
+      pressures = java.util.Arrays.copyOfRange(profile, Math.max(0, failedIncrement - MAX_POINTS), failedIncrement);
+    }
+
+    @Override
+    public JsonObject toJsonObject() {
+      JsonObject error = super.toJsonObject();
+      JsonObject partial = new JsonObject();
+      partial.addProperty("failedIncrement", failedIncrement);
+      partial.addProperty("totalIncrements", totalIncrements);
+      partial.addProperty("lastValidIncrement", failedIncrement - 1);
+      partial.addProperty("lastValidPressureBara", pressures[pressures.length - 1]);
+      partial.addProperty("firstReportedIncrement", failedIncrement - pressures.length);
+      partial.add("pressureBara", GSON.toJsonTree(pressures));
+      error.add("partialResults", partial);
+      return error;
+    }
+  }
+
+  /**
+   * Recover the pressure prefix only for the failed forward calculation. The inlet is point zero, and the last profile
+   * entry is the rejected trial. Inverse solves can leave a probe profile that is not a physical result.
+   *
+   * @param process failed process
+   * @param fallback original execution warning
+   * @return the pressure diagnostic when available, otherwise the original warning
+   */
+  private static SimulationResult.ErrorDetail pipePressureFailure(ProcessSystem process,
+      SimulationResult.ErrorDetail fallback) {
+    if (process == null) {
+      return fallback;
+    }
+    String name = process.getRunStatus().getFailedUnitName();
+    String cause = process.getRunStatus().getFailedUnitError();
+    if (name == null || cause == null || !(cause.startsWith("Non-positive pipeline pressure:")
+        || cause.equals("Non-finite pipeline outlet pressure"))) {
+      return fallback;
+    }
+    ProcessEquipmentInterface unit = process.getUnit(name);
+    if (!(unit instanceof PipeBeggsAndBrills)) {
+      return fallback;
+    }
+    PipeBeggsAndBrills pipe = (PipeBeggsAndBrills) unit;
+    if (pipe.getCalculationMode() != PipeBeggsAndBrills.CalculationMode.CALCULATE_OUTLET_PRESSURE) {
+      return fallback;
+    }
+    double[] profile = pipe.getPressureProfile();
+    int failed = profile.length - 1;
+    if (failed < 1 || failed > pipe.getNumberOfIncrements()) {
+      return fallback;
+    }
+    for (int i = 0; i < failed; i++) {
+      if (!Double.isFinite(profile[i]) || profile[i] <= 0.0) {
+        return fallback;
+      }
+    }
+    if (Double.isFinite(profile[failed]) && profile[failed] > 0.0) {
+      return fallback;
+    }
+    String reason = Double.isFinite(profile[failed]) ? "Non-positive pipeline pressure"
+        : "Non-finite pipeline pressure";
+    return new PipePressureFailure(name, reason, pipe.getNumberOfIncrements(), profile);
+  }
+
   /**
    * Finds the first builder warning that means the flowsheet that ran is not the flowsheet that was requested.
    *
@@ -1961,7 +2042,7 @@ public class ProcessRunner {
             "Check the equipment specifications and retry the run.");
       }
     }
-    return executionFailure;
+    return executionFailure == null ? null : pipePressureFailure(result.getProcessSystem(), executionFailure);
   }
 
   /**
