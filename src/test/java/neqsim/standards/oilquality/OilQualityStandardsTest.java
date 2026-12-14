@@ -1,6 +1,7 @@
 package neqsim.standards.oilquality;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -1062,5 +1063,99 @@ public class OilQualityStandardsTest {
     assertTrue(fraction.isOnSpec(), "Should pass when salt content is below the max limit");
     fraction.setMaxSaltSpec(ptb - 0.1);
     assertTrue(!fraction.isOnSpec(), "Should fail when salt content exceeds the max limit");
+  }
+
+  private SystemInterface freshSample(String component) {
+    SystemInterface fluid = new SystemPrEos(313.15, 1.01325);
+    fluid.addComponent(component, 1.0);
+    fluid.setMixingRule("classic");
+    return fluid;
+  }
+
+  @Test
+  void freshDecaneMatchesIndependentlyFlashedDensityAndViscosity() {
+    SystemInterface fresh = freshSample("nC10");
+    Standard_ASTM_D445 standard = new Standard_ASTM_D445(fresh);
+    standard.calculate();
+    for (int temperature : new int[] {40, 100}) {
+      SystemInterface reference = freshSample("nC10");
+      reference.setTemperature(273.15 + temperature);
+      new ThermodynamicOperations(reference).TPflash();
+      reference.initProperties();
+      double density = reference.getPhase(0).getDensity("kg/m3");
+      double viscosity = reference.getPhase(0).getViscosity("kg/msec");
+      double result = standard.getValue("KV" + temperature);
+      assertTrue(Double.isFinite(result) && result > 0.0);
+      assertEquals(density, standard.getValue("density" + temperature + "C"), 1.0e-8);
+      assertEquals(viscosity * 1.0e6 / density, result, 1.0e-9);
+    }
+    assertTrue(standard.getCalculationMessage().isEmpty());
+    assertEquals(313.15, fresh.getTemperature(), 1.0e-10);
+    assertTrue(standard.isOnSpec());
+  }
+
+  @Test
+  void gasOnlySampleCannotReusePreviousViscosity() {
+    Standard_ASTM_D445 standard = new Standard_ASTM_D445(freshSample("nC10"));
+    standard.calculate();
+    standard.setThermoSystem(freshSample("methane"));
+    standard.calculate();
+    assertFalse(standard.isOnSpec());
+    assertTrue(Double.isNaN(standard.getValue("KV40")));
+    assertTrue(Double.isNaN(standard.getValue("KV100")));
+    assertTrue(Double.isNaN(standard.getValue("density40C")));
+    assertTrue(standard.getCalculationMessage().contains("no oil phase"));
+  }
+
+  @Test
+  void pourPointIsClearedWhenCoolingNoLongerFindsNonFlow() {
+    Standard_ASTM_D97 pour = new Standard_ASTM_D97(freshSample("nC10"));
+    pour.setNonFlowViscosityThreshold(0.001);
+    pour.calculate();
+    assertTrue(pour.isOnSpec());
+    pour.setNonFlowViscosityThreshold(20000.0);
+    pour.calculate();
+    assertFalse(pour.isOnSpec());
+    assertTrue(Double.isNaN(pour.getValue("pourPoint")));
+    assertTrue(pour.getCalculationMessage().contains("non-flow"));
+  }
+
+  @Test
+  void missingCloudPointIsExplainedAndCannotReuseEarlierCfpp() {
+    Standard_ASTM_D2500 cloud = new Standard_ASTM_D2500(freshSample("nC10"));
+    cloud.calculate();
+    assertFalse(cloud.isOnSpec());
+    assertTrue(Double.isNaN(cloud.getValue("cloudPoint")));
+    assertTrue(cloud.getCalculationMessage().contains("wax"));
+
+    Standard_EN116 filter = new Standard_EN116(createWaxyOil());
+    filter.calculate();
+    assertTrue(filter.isOnSpec());
+    assertTrue(filter.getCalculationMessage().isEmpty());
+    filter.setThermoSystem(freshSample("nC10"));
+    filter.calculate();
+    assertFalse(filter.isOnSpec());
+    assertTrue(Double.isNaN(filter.getValue("CFPP")));
+    assertTrue(filter.getCalculationMessage().contains("cloud point"));
+    assertTrue(filter.getCalculationMessage().contains("wax"));
+  }
+
+  @Test
+  void twoPhaseViscosityUsesOilRatherThanTheFirstPhase() {
+    SystemInterface feed = new SystemPrEos(333.15, 25.0);
+    feed.addComponent("methane", 0.8);
+    feed.addComponent("nC10", 0.2);
+    feed.setMixingRule("classic");
+    Standard_ASTM_D445 standard = new Standard_ASTM_D445(feed);
+    standard.calculate();
+    SystemInterface reference = feed.clone();
+    reference.setPressure(1.01325);
+    reference.setTemperature(313.15);
+    new ThermodynamicOperations(reference).TPflash();
+    reference.initProperties();
+    assertTrue(reference.hasPhaseType(PhaseType.OIL));
+    assertTrue(reference.hasPhaseType(PhaseType.GAS));
+    assertEquals(reference.getPhase("oil").getDensity("kg/m3"), standard.getValue("density40C"), 1.0e-8);
+    assertEquals(25.0, feed.getPressure(), 1.0e-10);
   }
 }
