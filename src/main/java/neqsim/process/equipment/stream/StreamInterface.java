@@ -273,12 +273,14 @@ public interface StreamInterface extends ProcessEquipmentInterface {
   public double LCV();
 
   /**
-   * Calculates the hydrocarbon dew point of the stream.
+   * Calculates the onset of hydrocarbon condensation on cooling at the specified pressure.
    *
    * @param temperatureUnit the unit of the temperature to be used (e.g., "C" for Celsius, "K" for Kelvin)
    * @param refpressure the reference pressure at which the dew point is to be calculated
    * @param refPressureUnit the unit of the reference pressure (e.g., "bar", "Pa")
    * @return the hydrocarbon dew point temperature in the specified temperature unit
+   * @throws IllegalStateException if a cooling boundary cannot be verified
+   * @throws IllegalArgumentException for an invalid pressure or unit
    */
   public double getHydrocarbonDewPoint(String temperatureUnit, double refpressure, String refPressureUnit);
 }

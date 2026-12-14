@@ -1,7 +1,7 @@
 ---
 name: neqsim-standards-lookup
 description: "Industry standards lookup and compliance tracking for NeqSim engineering tasks. USE WHEN: any engineering task requires standards compliance (API, ISO, NORSOK, DNV, ASME, EN, ASTM), ISO 18453 / GERG-water water dew point, risk assessment, or safety analysis. Provides equipment-to-standards mapping, calculation setup rules, database query patterns, results.json schema for standards_applied, and risk standards quick-reference."
-last_verified: "2026-12-06"
+last_verified: "2026-12-14"
 ---
 
 # NeqSim Standards Lookup
@@ -134,6 +134,8 @@ Use the [maintained executable example and validation boundaries](../../../docs/
 and route the task to the [gas-quality agent](../../agents/gas-quality.agent.md).
 `Draft_ISO18453` remains the legacy contract path; new direct calculations use
 `Standard_ISO18453`. Keep hydrocarbon dew point and cricondentherm separate.
+For a specified pressure, use the [stream cooling boundary](../../../docs/standards/dew_point_standards.md).
+An unresolved boundary cannot establish compliance. Use the phase envelope to check the pressure range.
 
 ### DNV-RP-F109 implementation status
 

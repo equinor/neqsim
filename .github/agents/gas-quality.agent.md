@@ -40,6 +40,11 @@ All classes in `neqsim.standards.gasquality`:
 | EN 16723 | `Standard_EN16723` | Natural gas and biomethane specs |
 | EN 16726 | `Standard_EN16726` | European gas quality |
 
+For a hydrocarbon dew point at a specified pressure, report the
+[onset of condensation on cooling](../../docs/standards/dew_point_standards.md).
+Give the pressure and units. If the analyser cannot verify a root, report it as unresolved.
+Use an envelope for the maximum over pressures.
+
 For a named ISO 5167 calculation, prefer `Iso5167OrificeMeteringKernel` over `Standard_AGA3`.
 Supply upstream properties from the governing process condition, select gas/vapour service and the
 actual tapping arrangement, and retain installation and uncertainty evidence outside the kernel.
