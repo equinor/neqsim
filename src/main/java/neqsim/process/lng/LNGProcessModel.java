@@ -137,9 +137,8 @@ public final class LNGProcessModel implements Serializable {
     double exchangerExergyDestructionKW = 0.0;
     for (LNGHeatExchanger exchanger : cryogenicHeatExchangers) {
       double candidate = exchanger.getMITA();
-      if (Double.isFinite(candidate) && candidate < mita) {
-        mita = candidate;
-      }
+      // An unreported exchanger approach prevents verification of the train minimum.
+      mita = Double.isFinite(candidate) ? Math.min(mita, candidate) : Double.NaN;
       double exergy = exchanger.getTotalExergyDestruction();
       if (Double.isFinite(exergy) && exergy > 0.0) {
         exchangerExergyDestructionKW += exergy;
@@ -655,6 +654,16 @@ public final class LNGProcessModel implements Serializable {
     /** @return minimum internal temperature approach in Celsius */
     public double getMinimumInternalTemperatureApproachC() {
       return minimumInternalTemperatureApproachC;
+    }
+
+    /**
+     * Check for a finite minimum approach without a temperature cross. A positive result does not establish recycle
+     * convergence or compliance with a specified design margin.
+     *
+     * @return true when the reported minimum approach is finite and nonnegative
+     */
+    public boolean isTemperatureApproachValid() {
+      return Double.isFinite(minimumInternalTemperatureApproachC) && minimumInternalTemperatureApproachC >= 0.0;
     }
 
     /** @return summed cryogenic-exchanger exergy destruction in kW */

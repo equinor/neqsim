@@ -411,7 +411,7 @@ public class LNGProcessBuilder {
   }
 
   /**
-   * Sets the refrigerant compressor suction pressure.
+   * Sets the SMR compressor suction pressure and the return JT valve outlet pressure.
    *
    * @param suctionPressureBara suction pressure in bara, greater than zero
    * @return this builder
@@ -423,7 +423,7 @@ public class LNGProcessBuilder {
   }
 
   /**
-   * Sets the refrigerant compressor discharge pressure.
+   * Sets the SMR compressor discharge pressure and the initial high-side pressure upstream of the JT valve.
    *
    * @param dischargePressureBara discharge pressure in bara, greater than zero
    * @return this builder
@@ -482,6 +482,9 @@ public class LNGProcessBuilder {
     context.process.setUseOptimizedExecution(false);
     double suctionPressure = resolveRefrigerantSuctionPressure(1.0);
     double dischargePressure = resolveRefrigerantDischargePressure(30.0);
+    if (!(dischargePressure > suctionPressure)) {
+      throw new IllegalArgumentException("SMR discharge pressure must exceed suction pressure");
+    }
     Stream mrSuction = createMixedRefrigerant(name + " MR suction",
         resolveRefrigerantComponents(new String[] {"nitrogen", "methane", "ethane", "propane"}),
         resolveRefrigerantFractions(new double[] {0.15, 0.75, 0.08, 0.02}), 20.0, suctionPressure,
@@ -497,8 +500,8 @@ public class LNGProcessBuilder {
     mche.addInStreamMSHE(mrTrain.outlet, "hot", null);
 
     ThrottlingValve mrValve = new ThrottlingValve(name + " MR JT valve", mche.getOutStream(1));
-    mrValve.setOutletPressure(1.0, "bara");
-    initializeExpansionInlet(mche.getOutStream(1), mrExpansionInletSeedTemperatureC, 30.0);
+    mrValve.setOutletPressure(suctionPressure, "bara");
+    initializeExpansionInlet(mche.getOutStream(1), mrExpansionInletSeedTemperatureC, dischargePressure);
     mrValve.run();
     initializeColdSideWarmStart(mrValve.getOutletStream(), mrExpansionInletSeedTemperatureC,
         mrValve.getOutletPressure());
