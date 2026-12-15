@@ -130,6 +130,9 @@ For pure phases backed by independent fundamental EOS models, compare molar chem
 
 ## Review checklist
 
+- Treat a nonfinite `getIdealGasGibbsEnergyOfFormation()` as missing thermochemistry.
+  Increasing the initialization level cannot supply missing database values.
+
 1. Identify every property read after the initialization call.
 2. Map each property to the minimum required level from source code, not assumption.
 3. Reject automated suggestions that raise the level without a demonstrated dependency.
