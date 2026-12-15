@@ -49,8 +49,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * </p>
  *
  * <pre>
- * H_L = exp[(C1 + C2*sin(theta) + C3*sin^2(theta) + C4*N_L^2) /
- *           (N_gv^C5 / (1 + N_Lv)^C6)]
+ * H_L = exp[(C1 + C2*sin(theta) + C3*sin^2(theta) + C4*N_L^2) * N_gv^C5 / N_Lv^C6]
  * </pre>
  *
  * <p>
@@ -299,6 +298,8 @@ public class PipeMukherjeeAndBrill extends Pipeline {
       double fGas = calcFrictionFactor(reGas);
       double dpFric = fGas * segLength * rhoG * vGas * vGas / (2.0 * diameter) / 1e5;
       double dpGrav = rhoG * GRAVITY * segElev / 1e5;
+      calculatedHoldup = 0.0;
+      liquidHoldup = calculatedHoldup;
       currentFlowPattern = FlowPattern.SINGLE_PHASE;
       return dpFric + dpGrav;
     } else {
@@ -309,6 +310,8 @@ public class PipeMukherjeeAndBrill extends Pipeline {
       double fLiq = calcFrictionFactor(reLiq);
       double dpFric = fLiq * segLength * rhoL * vLiq * vLiq / (2.0 * diameter) / 1e5;
       double dpGrav = rhoL * GRAVITY * segElev / 1e5;
+      calculatedHoldup = 1.0;
+      liquidHoldup = calculatedHoldup;
       currentFlowPattern = FlowPattern.SINGLE_PHASE;
       return dpFric + dpGrav;
     }
@@ -343,7 +346,7 @@ public class PipeMukherjeeAndBrill extends Pipeline {
     double nL = muL * Math.pow(GRAVITY / (rhoL * sigmaL * sigmaL * sigmaL), 0.25);
 
     // Liquid holdup
-    calculatedHoldup = calcLiquidHoldup(nLv, nGv, nL, theta, lambdaL);
+    calculatedHoldup = calcLiquidHoldup(nLv, nGv, nL, theta, currentFlowPattern);
     calculatedHoldup = Math.max(lambdaL, Math.min(1.0, calculatedHoldup));
     liquidHoldup = calculatedHoldup;
 
@@ -441,97 +444,54 @@ public class PipeMukherjeeAndBrill extends Pipeline {
    * @param nGv gas velocity number
    * @param nL liquid viscosity number
    * @param theta pipe inclination angle in radians
-   * @param lambdaL no-slip liquid fraction
+   * @param pattern local two-phase flow pattern
    * @return predicted liquid holdup (0 to 1)
    */
-  private double calcLiquidHoldup(double nLv, double nGv, double nL, double theta, double lambdaL) {
-    double sinT = Math.sin(theta);
-    double sinT2 = sinT * sinT;
+  static double calcLiquidHoldup(double nLv, double nGv, double nL, double theta, FlowPattern pattern) {
+    if (nLv <= 0.0) {
+      return 0.0;
+    }
+    if (nGv <= 0.0) {
+      return 1.0;
+    }
 
+    // Mukherjee and Brill (1985), J. Energy Resour. Technol. 107, p. 551,
+    // Table 1. Only downhill flow distinguishes stratified from other patterns.
     double c1;
     double c2;
     double c3;
     double c4;
     double c5;
     double c6;
-
-    if (theta >= 0) {
-      // Uphill flow coefficients
-      switch (currentFlowPattern) {
-      case STRATIFIED:
-        // Stratified rarely occurs uphill, use slug coefficients
-        c1 = -0.380113;
-        c2 = 0.129875;
-        c3 = -0.119788;
-        c4 = 2.343227;
-        c5 = 0.475686;
-        c6 = 0.288657;
-        break;
-      case ANNULAR:
-        c1 = -1.330282;
-        c2 = 4.808139;
-        c3 = 4.171584;
-        c4 = 56.262268;
-        c5 = 0.079951;
-        c6 = 0.504887;
-        break;
-      case BUBBLE:
-        c1 = -0.516644;
-        c2 = 0.789805;
-        c3 = 0.551627;
-        c4 = 15.519214;
-        c5 = 0.371771;
-        c6 = 0.393952;
-        break;
-      default: // SLUG
-        c1 = -0.380113;
-        c2 = 0.129875;
-        c3 = -0.119788;
-        c4 = 2.343227;
-        c5 = 0.475686;
-        c6 = 0.288657;
-        break;
-      }
+    if (theta >= 0.0) {
+      c1 = -0.380113;
+      c2 = 0.129875;
+      c3 = -0.119788;
+      c4 = 2.343227;
+      c5 = 0.475686;
+      c6 = 0.288657;
+    } else if (pattern == FlowPattern.STRATIFIED) {
+      c1 = -1.330282;
+      c2 = 4.808139;
+      c3 = 4.171584;
+      c4 = 56.262268;
+      c5 = 0.079951;
+      c6 = 0.504887;
     } else {
-      // Downhill flow coefficients
-      switch (currentFlowPattern) {
-      case STRATIFIED:
-        c1 = -1.330282;
-        c2 = 4.808139;
-        c3 = 4.171584;
-        c4 = 56.262268;
-        c5 = 0.079951;
-        c6 = 0.504887;
-        break;
-      case ANNULAR:
-        c1 = -0.516644;
-        c2 = 0.789805;
-        c3 = 0.551627;
-        c4 = 15.519214;
-        c5 = 0.371771;
-        c6 = 0.393952;
-        break;
-      default: // SLUG, BUBBLE
-        c1 = -0.380113;
-        c2 = 0.129875;
-        c3 = -0.119788;
-        c4 = 2.343227;
-        c5 = 0.475686;
-        c6 = 0.288657;
-        break;
-      }
+      c1 = -0.516644;
+      c2 = 0.789805;
+      c3 = 0.551627;
+      c4 = 15.519214;
+      c5 = 0.371771;
+      c6 = 0.393952;
     }
 
-    // Mukherjee-Brill holdup formula
-    double numerator = c1 + c2 * sinT + c3 * sinT2 + c4 * nL * nL;
-    double denom = Math.pow(nGv + 0.01, c5) / (Math.pow(1.0 + nLv, c6) + 1e-10);
-    double exponent = numerator / (denom + 1e-10);
-
-    // Limit exponent for numerical stability
-    exponent = Math.max(-5.0, Math.min(5.0, exponent));
-    double hl = Math.exp(exponent);
-
-    return Math.max(0.0, Math.min(1.0, hl));
+    // Equation (10). Increasing the gas velocity number makes the usual negative
+    // exponent more negative. Positive exponents would predict H_L above unity.
+    double sinT = Math.sin(theta);
+    double bracket = c1 + c2 * sinT + c3 * sinT * sinT + c4 * nL * nL;
+    double exponent = bracket * Math.pow(nGv, c5) / Math.pow(nLv, c6);
+    return Math.exp(Math.min(0.0, exponent));
   }
 
   /**

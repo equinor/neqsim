@@ -1,6 +1,6 @@
 ---
 name: flow-assurance
-last_verified: "2026-12-14"
+last_verified: "2026-12-15"
 description: "Performs flow assurance studies using NeqSim — hydrate formation temperature and margin, MEG/methanol inhibitor dosing for wet-gas export and subsea lines, wax appearance temperature, asphaltene stability, naphthenate and organic-acid soap precipitation, CO2/H2S corrosion, metal-loss, on-bottom stability, free-span, global-buckling and pipe-soil screening, pipeline pressure drop, slug flow and thermal-hydraulic analysis. Steady-state and transient pipe flow with heat transfer."
 required_skills:
 - neqsim-phase-envelope
@@ -184,6 +184,12 @@ Default parameters give a ranking, not quantities; report them as uncalibrated u
 `NaphthenateModelFitting`. See the `neqsim-flow-assurance` skill, section 3b.
 
 ## Pipeline Hydraulics
+
+For Mukherjee-Brill holdup, compare the final segment with the local gas and liquid
+velocity numbers. Horizontal and uphill flow share coefficients. Downhill flow
+uses separate stratified and non-stratified sets. In wet condensate with both
+oil and water present, this correlation uses gas and oil only. Treat the result
+as a two-phase screen. Beggs-Brill mixture viscosity profiles use cP.
 
 For a steady, source-free thermal `OnePhasePipeLine`, check the inlet and outlet
 mass rates and each cell's density times velocity times local area under mesh
