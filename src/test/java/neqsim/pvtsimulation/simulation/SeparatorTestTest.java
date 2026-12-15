@@ -4,7 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.ThermodynamicConstantsInterface;
+import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
@@ -40,6 +42,8 @@ public class SeparatorTestTest {
     tempSystem.createDatabase(true);
     tempSystem.setMixingRule(2);
 
+    // Preserve the original unshifted EOS reference for this characterized oil.
+    tempSystem.useVolumeCorrection(false);
     SeparatorTest sepSim = new SeparatorTest(tempSystem);
     double[] temps = {313.15, 313.15, 313.15, 313.15, 313.15, 313.15, 313.15};
     double[] pres = {500, 400, 200, 100, 50.0, 5.0, ThermodynamicConstantsInterface.referencePressure};
@@ -76,7 +80,77 @@ public class SeparatorTestTest {
     assertEquals(stockTank.getPhase("oil").getDensity("kg/m3"), test.getStockTankOilDensity(), 1e-6);
     assertEquals(stockTank.getPhase("gas").getMolarMass() * 1000.0 / ThermodynamicConstantsInterface.molarMassAir,
         test.getStockTankGasGravity(), 1e-9);
-    assertEquals(stage.getPhase("oil").getVolume() / stockTank.getPhase("oil").getVolume(), test.getBofactor()[0],
-        1e-8);
+    stage.initPhysicalProperties();
+    assertEquals(oilVolume(stage) / oilVolume(stockTank), test.getBofactor()[0], 1e-8);
+  }
+
+  private static double oilVolume(SystemInterface fluid) {
+    PhaseInterface oil = fluid.getPhase("oil");
+    return oil.getNumberOfMolesInPhase() * oil.getMolarMass() / oil.getDensity("kg/m3");
+  }
+
+  /** Recombined PR fluid from the four-stage reservoir GOR example (NeqSim-Colab #350). */
+  private static SystemInterface recombinedOil(boolean shift) {
+    SystemInterface fluid = new SystemPrEos(363.15, 300.0);
+    String[] names = {"nitrogen", "CO2", "methane", "ethane", "propane", "i-butane", "n-butane", "i-pentane",
+        "n-pentane", "n-hexane"};
+    double[] oil = {0, 0, 4, 1.5, 2, 1, 2.5, 1.5, 2, 4};
+    double[] gas = {0.5, 1.5, 78, 10, 6, 1, 2, 0.5, 0.5, 0};
+    for (int i = 0; i < names.length; i++) {
+      fluid.addComponent(names[i], oil[i] + 1.72189546 * gas[i]);
+    }
+    fluid.addTBPfraction("C7", 9, 0.096, 0.738);
+    fluid.addTBPfraction("C8", 9, 0.107, 0.765);
+    fluid.addTBPfraction("C9", 7.5, 0.121, 0.781);
+    fluid.addTBPfraction("C10-C14", 22, 0.165, 0.815);
+    fluid.addTBPfraction("C15-C19", 14, 0.235, 0.850);
+    fluid.addTBPfraction("C20-C29", 12, 0.330, 0.880);
+    fluid.addTBPfraction("C30+", 8, 0.520, 0.930);
+    fluid.setMixingRule(2);
+    fluid.useVolumeCorrection(shift);
+    return fluid;
+  }
+
+  @Test
+  void stageRatiosMatchMassAndStandardMoles() {
+    for (boolean shift : new boolean[] {true, false}) {
+      SystemInterface stage = recombinedOil(shift);
+      SeparatorTest test = new SeparatorTest(stage.clone());
+      double[] temperatures = {333.15, 323.15, 318.15, 288.15};
+      double[] pressures = {70, 20, 5, 1.01325};
+      test.setSeparatorConditions(temperatures, pressures);
+      test.runCalc();
+
+      double[] gas = new double[4];
+      double[] oil = new double[4];
+      for (int i = 0; i < pressures.length; i++) {
+        stage.setTemperature(temperatures[i]);
+        stage.setPressure(pressures[i]);
+        new ThermodynamicOperations(stage).TPflash();
+        stage.initPhysicalProperties();
+        gas[i] = stage.getPhase("gas").getNumberOfMolesInPhase() * ThermodynamicConstantsInterface.R * 288.15
+            / 101325.0;
+        oil[i] = oilVolume(stage);
+        stage = stage.phaseToSystem("oil");
+      }
+      for (int i = 0; i < pressures.length; i++) {
+        assertEquals(gas[i] / oil[3], test.getGOR()[i], 1e-5, "GOR at stage " + i);
+        assertEquals(oil[i] / oil[3], test.getBofactor()[i], 1e-7, "Bo at stage " + i);
+      }
+      assertEquals(shift ? 180.00005 : 172.85073, java.util.Arrays.stream(test.getGOR()).sum(), 0.002);
+    }
+  }
+
+  @Test
+  void liquidOnlyStageStillHasFormationVolumeFactor() {
+    SystemInterface feed = new SystemPrEos(288.15, 1.01325);
+    feed.addComponent("nC10", 1.0);
+    feed.setMixingRule(2);
+    SeparatorTest test = new SeparatorTest(feed);
+    test.setSeparatorConditions(new double[] {288.15}, new double[] {1.01325});
+    test.runCalc();
+    assertEquals(0.0, test.getGOR()[0]);
+    assertTrue(Double.isNaN(test.getGasGravity()[0]));
+    assertEquals(1.0, test.getBofactor()[0], 1e-9);
   }
 }

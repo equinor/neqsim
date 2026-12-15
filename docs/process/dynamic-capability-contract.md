@@ -159,9 +159,21 @@ preflight once by Java object identity.
 The concrete `RatioControllerStructure` is a covered participant. Its snapshot includes stable transaction identity,
 name/tag, controller and reference-measurement bindings, ratio, output, activity, and accepted UUID. It consumes the
 current held `TransientMeasurementDevice` sample when present, rejects non-finite ratio/input/setpoint/output values,
-and advances its controller with the same UUID. Subclasses and other control-structure families remain fail-closed until
-they provide complete snapshots and dependency declarations. Passing this gate proves scan, rollback, replay, and
-restart mechanics only; it does not qualify loop tuning or safety integrity.
+and advances its controller with the same UUID.
+
+The concrete `CascadeControllerStructure` is also covered. It executes the outer controller, transfers the finite outer
+response to the inner setpoint, and executes the inner controller with the same UUID. Its managed dependencies include
+both controllers and their non-null transmitters, coalesced once by Java identity. The snapshot preserves stable
+transaction identity, name/tag, exact controller bindings, output, activity, and accepted UUID; controller and sampled
+measurement snapshots are supplied by those managed dependencies. Null or aliased controller bindings, invalid time
+steps, and non-finite responses fail before structure completion. The analytical regression uses a held measurement of
+4.0, outer manual response 6.0, inner output initialized to 0.0, and inner PI parameters $K_p=2$,
+$T_i=10\ \mathrm{s}$ at 0.5 s: the first accepted scan has output -0.2 and dimensionless IAE 1.0, while the next has
+output -0.4 and IAE 2.0. Duplicate-UUID execution is idempotent, and rejected-step replay is bit-identical.
+
+Subclasses and other control-structure families remain fail-closed until they provide complete snapshots and dependency
+declarations. Passing this gate proves scan, rollback, replay, and restart mechanics only; it does not qualify loop
+tuning or safety integrity.
 
 This is an additive compatibility boundary. Legacy `runTransient(...)`, `reset()`, and the two-argument
 `runTransientAdaptive(dt, id)` retain their current behavior. Built-in equipment must adopt the participant contract

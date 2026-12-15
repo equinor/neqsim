@@ -72,8 +72,8 @@ public class AdsorptionBed extends TwoPortEquipment {
   /** Name of the solid adsorbent material (matches AdsorptionParameters.csv). */
   private String adsorbentMaterial = "AC";
 
-  /** Bulk density of the adsorbent packing (kg/m3). */
-  private double adsorbentBulkDensity = 500.0;
+  /** Particle density (kg/m3). Retain the historical field name for serialized beds. */
+  private volatile double adsorbentBulkDensity = 500.0;
 
   /** Particle diameter of the adsorbent pellets/beads (m). */
   private double particleDiameter = 0.003;
@@ -194,9 +194,9 @@ public class AdsorptionBed extends TwoPortEquipment {
     int numComp = system.getPhase(0).getNumberOfComponents();
 
     // Initialise the isotherm model
-    AdsorptionInterface model = getOrCreateIsothermModel(system);
+    AdsorptionInterface model = bindIsotherm(system);
     model.setSolidMaterial(adsorbentMaterial);
-    model.calcAdsorption(0);
+    calculateEquilibrium(model, 0);
 
     // Calculate bed NTU and efficiency
     double bedCrossSection = Math.PI / 4.0 * bedDiameter * bedDiameter;
@@ -276,7 +276,7 @@ public class AdsorptionBed extends TwoPortEquipment {
    * <li>Convective transport of gas through the cells (upwind scheme)</li>
    * <li>LDF mass transfer between gas and solid in each cell</li>
    * <li>Update solid loadings and gas concentrations</li>
-   * <li>Determine outlet composition from the last cell</li>
+   * <li>Integrate the last-cell convective flux over the step and publish its mean component rates</li>
    * </ol>
    *
    * @param dt time step size (seconds)
@@ -321,79 +321,31 @@ public class AdsorptionBed extends TwoPortEquipment {
     int subSteps = Math.max(1, (int) Math.ceil(dt / maxDt));
     double subDt = dt / subSteps;
 
-    for (int step = 0; step < subSteps; step++) {
-      // 1) Convective transport (upwind)
-      double[][] newGasConc = new double[numberOfCells][numComp];
-      for (int comp = 0; comp < numComp; comp++) {
-        // Cell 0 gets inlet concentration
-        double upstreamConc = desorptionMode ? 0.0 : inletConc[comp];
-        for (int cell = 0; cell < numberOfCells; cell++) {
-          double convFlux = interstitialVelocity * (upstreamConc - gasConcentation[cell][comp]) / cellLength;
-          newGasConc[cell][comp] = gasConcentation[cell][comp] + subDt * convFlux;
-          upstreamConc = gasConcentation[cell][comp];
-        }
-      }
-
-      // 2) LDF mass-transfer in each cell
-      for (int cell = 0; cell < numberOfCells; cell++) {
-        // Create a local thermo system for equilibrium calculation
-        SystemInterface localSystem = system.clone();
-        localSystem.init(0);
-
-        // During desorption, adjust local conditions to drive q* down
-        if (desorptionMode) {
-          if (desorptionPressure > 0) {
-            localSystem.setPressure(desorptionPressure);
-          } else {
-            // Default: atmospheric pressure for PSA-style desorption
-            localSystem.setPressure(1.01325);
-          }
-          if (desorptionTemperature > 0) {
-            localSystem.setTemperature(desorptionTemperature);
-          }
-        }
-
-        for (int comp = 0; comp < numComp; comp++) {
-          double moleFrac = newGasConc[cell][comp] / Math.max(sumArray(newGasConc[cell]), 1e-20);
-          localSystem.getPhase(0).getComponent(comp).setx(moleFrac);
-        }
-
-        AdsorptionInterface localModel = createIsothermModel(localSystem);
-        localModel.setSolidMaterial(adsorbentMaterial);
-        localModel.calcAdsorption(0);
-
-        for (int comp = 0; comp < numComp; comp++) {
-          double qStar = localModel.getSurfaceExcess(comp); // equilibrium loading
-                                                            // (mol/kg)
-          double qCurrent = solidLoading[cell][comp]; // current loading
-          double kLDFcomp = getKLDF(comp);
-
-          // Mass transfer: dq/dt = k_LDF * (q* - q)
-          // During desorption q* < q (lower pressure/higher temp), so dqdt < 0
-          double dqdt = kLDFcomp * (qStar - qCurrent);
-
-          // Update solid loading
-          solidLoading[cell][comp] += subDt * dqdt;
-          solidLoading[cell][comp] = Math.max(0.0, solidLoading[cell][comp]);
-
-          // Update gas concentration (mass balance in void space)
-          double molesTransferred = dqdt * cellAdsorbentMass; // mol/s
-          double concChange = molesTransferred / cellVoidVolume; // mol/m3/s
-          newGasConc[cell][comp] -= subDt * concChange;
-          newGasConc[cell][comp] = Math.max(0.0, newGasConc[cell][comp]);
-        }
-      }
-
-      gasConcentation = newGasConc;
+    if (!(dt > 0.0) || !Double.isFinite(dt)) {
+      throw new IllegalArgumentException("Transient bed time step must be finite and positive");
     }
-
-    // 3) Set outlet composition from the last cell
-    double[] outletConc = gasConcentation[numberOfCells - 1];
-    double totalOutletConc = sumArray(outletConc);
-    if (totalOutletConc > 1e-20) {
+    double massPerVoidVolume = cellAdsorbentMass / cellVoidVolume;
+    double[] meanOutletRates = new double[numComp];
+    double courant = subDt * interstitialVelocity / cellLength;
+    double volumetricFlow = superficialVelocity * bedCrossSection;
+    LangmuirCellBalance balance = prepareLangmuirBalance(subDt, massPerVoidVolume, gasDensityMol);
+    for (int step = 0; step < subSteps; step++) {
+      // Use the same upstream state on each side of a face, including the outlet.
       for (int comp = 0; comp < numComp; comp++) {
-        double moleFrac = outletConc[comp] / totalOutletConc;
-        system.getPhase(0).getComponent(comp).setx(Math.max(moleFrac, 1e-30));
+        double upstream = desorptionMode ? 0.0 : inletConc[comp];
+        for (int cell = 0; cell < numberOfCells; cell++) {
+          double previous = gasConcentation[cell][comp];
+          gasConcentation[cell][comp] = previous + courant * (upstream - previous);
+          upstream = previous;
+        }
+        meanOutletRates[comp] += volumetricFlow * upstream / subSteps;
+      }
+      for (int cell = 0; cell < numberOfCells; cell++) {
+        if (balance != null) {
+          balance.advance(gasConcentation[cell], solidLoading[cell]);
+        } else {
+          transferWithLocalIsotherm(gasConcentation[cell], solidLoading[cell], subDt, massPerVoidVolume);
+        }
       }
     }
 
@@ -406,16 +358,12 @@ public class AdsorptionBed extends TwoPortEquipment {
       }
     }
 
-    // 5) Check breakthrough
-    checkBreakthrough(inletConc, outletConc);
-
-    // 6) Flash and set outlet
-    system.init(0);
-    ThermodynamicOperations ops = new ThermodynamicOperations(system);
-    try {
-      ops.TPflash();
-    } catch (Exception e) {
-      logger.error("TP-flash failed during transient step: " + e.getMessage());
+    checkBreakthrough(inletConc, gasConcentation[numberOfCells - 1]);
+    // A phase-only x edit is lost when the stream flashes from its overall feed.
+    if (sumArray(meanOutletRates) > 0.0) {
+      system.setMolarFlowRates(meanOutletRates);
+    } else {
+      system.setEmptyFluid();
     }
     getOutletStream().setThermoSystem(system);
     getOutletStream().run(id);
@@ -423,6 +371,74 @@ public class AdsorptionBed extends TwoPortEquipment {
     elapsedTime += dt;
     increaseTime(dt);
     setCalculationIdentifier(id);
+  }
+
+  /**
+   * Prepare the isothermal cell coefficients once per external step. A fresh parameter load follows changes to the
+   * inlet state and adsorbent material without database lookups inside the axial loop.
+   *
+   * @param dt sub-step in seconds
+   * @param capacity kg of particles per cubic metre of void
+   * @param inletDensity inlet gas concentration in mol/m3
+   * @return implicit Langmuir update, or null for other isotherms
+   */
+  private LangmuirCellBalance prepareLangmuirBalance(double dt, double capacity, double inletDensity) {
+    if (isothermType != IsothermType.LANGMUIR && isothermType != IsothermType.EXTENDED_LANGMUIR) {
+      return null;
+    }
+    SystemInterface reference = localReference();
+    LangmuirAdsorption model = new LangmuirAdsorption(reference);
+    model.setSolidMaterial(adsorbentMaterial);
+    calculateEquilibrium(model, 0);
+    isothermModel = model;
+    return new LangmuirCellBalance(model, reference.getPressure() / inletDensity, reference.getTemperature(), kLDF, dt,
+        capacity, isothermType == IsothermType.EXTENDED_LANGMUIR);
+  }
+
+  /**
+   * Prepare an independent system at the selected adsorption or regeneration conditions.
+   *
+   * @return reference fluid for the cell isotherm
+   */
+  private SystemInterface localReference() {
+    SystemInterface local = system.clone();
+    local.init(0);
+    if (desorptionMode) {
+      local.setPressure(desorptionPressure > 0 ? desorptionPressure : 1.01325);
+      if (desorptionTemperature > 0) {
+        local.setTemperature(desorptionTemperature);
+      }
+    }
+    return local;
+  }
+
+  /**
+   * Exchange a single bounded inventory between phases for isotherms with an explicit equilibrium target.
+   *
+   * @param gas gas concentrations in mol/m3
+   * @param loading solid loadings in mol/kg
+   * @param dt sub-step in seconds
+   * @param capacity kg of particles per cubic metre of void
+   */
+  private void transferWithLocalIsotherm(double[] gas, double[] loading, double dt, double capacity) {
+    double total = sumArray(gas);
+    AdsorptionInterface model = null;
+    if (total > 0.0) {
+      SystemInterface local = localReference();
+      for (int i = 0; i < gas.length; i++) {
+        local.getPhase(0).getComponent(i).setx(gas[i] / total);
+      }
+      model = createIsothermModel(local);
+      model.setSolidMaterial(adsorbentMaterial);
+      model.calcAdsorption(0);
+    }
+    for (int i = 0; i < gas.length; i++) {
+      double target = model == null ? 0.0 : model.getSurfaceExcess(i);
+      double delta = dt * getKLDF(i) * (target - loading[i]);
+      double exchange = Math.min(gas[i] / capacity, Math.max(-loading[i], delta));
+      loading[i] += exchange;
+      gas[i] = Math.max(0.0, gas[i] - capacity * exchange);
+    }
   }
 
   // ----------------------------------------------------------------
@@ -467,9 +483,9 @@ public class AdsorptionBed extends TwoPortEquipment {
       initialiseTransientGrid();
     }
     SystemInterface refSystem = getInletStream().getThermoSystem().clone();
-    AdsorptionInterface model = getOrCreateIsothermModel(refSystem);
+    AdsorptionInterface model = bindIsotherm(refSystem);
     model.setSolidMaterial(adsorbentMaterial);
-    model.calcAdsorption(phaseNum);
+    calculateEquilibrium(model, phaseNum);
 
     int numComp = refSystem.getPhase(0).getNumberOfComponents();
     for (int cell = 0; cell < numberOfCells; cell++) {
@@ -616,16 +632,28 @@ public class AdsorptionBed extends TwoPortEquipment {
   // ----------------------------------------------------------------
 
   /**
-   * Get or create the isotherm model. Reuses the existing model if compatible, otherwise creates a new one.
+   * Bind the model to the current feed instead of retaining an earlier outlet after a stream update.
    *
-   * @param sys the thermodynamic system
-   * @return the adsorption model instance
+   * @param sys fluid at the current step
+   * @return configured model
    */
-  private AdsorptionInterface getOrCreateIsothermModel(SystemInterface sys) {
-    if (isothermModel == null) {
-      isothermModel = createIsothermModel(sys);
-    }
+  private AdsorptionInterface bindIsotherm(SystemInterface sys) {
+    isothermModel = createIsothermModel(sys);
     return isothermModel;
+  }
+
+  /**
+   * Apply the selected site competition convention consistently for steady flow, preload and transient steps.
+   *
+   * @param model isotherm configured for this feed
+   * @param phase phase index
+   */
+  private void calculateEquilibrium(AdsorptionInterface model, int phase) {
+    if (isothermType == IsothermType.EXTENDED_LANGMUIR) {
+      ((LangmuirAdsorption) model).calcExtendedLangmuir(phase);
+    } else {
+      model.calcAdsorption(phase);
+    }
   }
 
   /**
@@ -871,6 +899,8 @@ public class AdsorptionBed extends TwoPortEquipment {
     JsonObject adsorbent = new JsonObject();
     adsorbent.addProperty("material", adsorbentMaterial);
     adsorbent.addProperty("bulkDensity_kg_m3", adsorbentBulkDensity);
+    adsorbent.addProperty("particleDensity_kg_m3", adsorbentBulkDensity);
+    adsorbent.addProperty("packedBedDensity_kg_m3", (1.0 - voidFraction) * adsorbentBulkDensity);
     adsorbent.addProperty("totalMass_kg", getAdsorbentMass());
     json.add("adsorbent", adsorbent);
 
@@ -918,8 +948,8 @@ public class AdsorptionBed extends TwoPortEquipment {
           "Set adsorbent material: setAdsorbentMaterial(name)");
     }
     if (adsorbentBulkDensity <= 0) {
-      result.addError("adsorbent", "Bulk density must be positive",
-          "Set adsorbent bulk density: setAdsorbentBulkDensity(value)");
+      result.addError("adsorbent", "Particle density must be positive",
+          "Set adsorbent particle density with setAdsorbentParticleDensity(value)");
     }
 
     return result;
@@ -1005,20 +1035,39 @@ public class AdsorptionBed extends TwoPortEquipment {
   }
 
   /**
-   * Get the adsorbent bulk density.
+   * Historical alias for {@link #getAdsorbentParticleDensity()}.
    *
-   * @return bulk density in kg/m3
+   * @return particle density in kg/m3, excluding interparticle voids
    */
   public double getAdsorbentBulkDensity() {
+    return getAdsorbentParticleDensity();
+  }
+
+  /**
+   * Historical alias for {@link #setAdsorbentParticleDensity(double)}. Convert a measured packed-bed density to
+   * particle density by dividing it by one minus the interparticle void fraction.
+   *
+   * @param density particle density in kg/m3
+   */
+  public void setAdsorbentBulkDensity(double density) {
+    setAdsorbentParticleDensity(density);
+  }
+
+  /**
+   * Get the density used in bed inventory and working-capacity sizing.
+   *
+   * @return particle density in kg/m3
+   */
+  public double getAdsorbentParticleDensity() {
     return adsorbentBulkDensity;
   }
 
   /**
-   * Set the adsorbent bulk density.
+   * Set mass per particle envelope volume, including internal pores and excluding spaces between particles.
    *
-   * @param density bulk density in kg/m3
+   * @param density particle density in kg/m3
    */
-  public void setAdsorbentBulkDensity(double density) {
+  public void setAdsorbentParticleDensity(double density) {
     this.adsorbentBulkDensity = density;
   }
 

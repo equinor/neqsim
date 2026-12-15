@@ -31,17 +31,24 @@ The bed is a single-inlet, single-outlet equipment (`TwoPortEquipment`) that int
 | Void fraction | $\varepsilon$ | 0.35 | — | `setVoidFraction(double)` |
 | Particle diameter | $d_p$ | 0.003 | m | `setParticleDiameter(double)` |
 | Particle porosity | $\varepsilon_p$ | 0.40 | — | `setParticlePorosity(double)` |
-| Adsorbent bulk density | $\rho_b$ | 500 | kg/m$^3$ | `setAdsorbentBulkDensity(double)` |
+| Adsorbent particle density | $\rho_p$ | 500 | kg/m$^3$ | `setAdsorbentParticleDensity(double)` |
 | Adsorbent material | — | `"AC"` | — | `setAdsorbentMaterial(String)` |
 
 ### Derived Quantities
+
+Use particle envelope density, including internal pores. For a measured dry packed-bed density
+of 620 kg/m³ and interparticle void fraction 0.38, call
+`bed.setAdsorbentParticleDensity(620.0 / (1.0 - 0.38))`. This gives 1000 kg/m³ of particles.
+The historical `setAdsorbentBulkDensity` and `getAdsorbentBulkDensity` names retain their
+particle-density meaning for compatibility. Inventory and working-capacity sizing use the same basis.
+The JSON field `packedBedDensity_kg_m3` gives mass per full bed volume.
 
 $$
 A_{bed} = \frac{\pi}{4} D^2
 \qquad
 V_{bed} = A_{bed} \cdot L
 \qquad
-m_{ads} = V_{bed} \cdot (1 - \varepsilon) \cdot \rho_b
+m_{ads} = V_{bed} \cdot (1 - \varepsilon) \cdot \rho_p
 $$
 
 ---
@@ -116,7 +123,7 @@ Each cell has:
 - **Gas concentration** $C_i^{(k)}$ — moles of component $i$ per m$^3$ of gas in cell $k$
 - **Solid loading** $q_i^{(k)}$ — moles of component $i$ per kg of adsorbent in cell $k$
 - **Cell void volume**: $V_{void} = A_{bed} \cdot \Delta z \cdot \varepsilon$
-- **Cell adsorbent mass**: $m_{ads}^{cell} = A_{bed} \cdot \Delta z \cdot (1 - \varepsilon) \cdot \rho_b$
+- **Cell adsorbent mass**: $m_{ads}^{cell} = A_{bed} \cdot \Delta z \cdot (1 - \varepsilon) \cdot \rho_p$
 
 ### 3.2 CFL-Limited Sub-Stepping
 
@@ -167,23 +174,22 @@ where:
 | $q_i^{*,(k)}$ | Equilibrium loading from the isotherm at local conditions | mol/kg |
 | $q_i^{(k)}$ | Current solid loading in cell $k$ | mol/kg |
 
-The equilibrium loading $q_i^*$ is evaluated by creating a local thermodynamic system with the cell's gas-phase composition and (during desorption) the desorption pressure/temperature.
-
-**Solid update**:
-
-$$
-q_i^{(k)} \leftarrow q_i^{(k)} + \Delta t_{sub} \cdot \frac{dq_i}{dt}
-\qquad
-q_i^{(k)} = \max(0, q_i^{(k)})
-$$
-
-**Gas-phase mass balance** (moles transferred from gas to solid reduces gas concentration):
+For `LANGMUIR` the components have independent sites. Select `EXTENDED_LANGMUIR`
+for competition on preload, steady operation and transient steps. Both use a backward-Euler
+exchange after convection. With $A=m_{ads}^{cell}/V_{void}$, post-transport concentration $C_i$
+and $f_i=k_i \Delta t_{sub}/(1+k_i \Delta t_{sub})$, the update solves
 
 $$
-C_i^{(k)} \leftarrow C_i^{(k)} - \Delta t_{sub} \cdot \frac{dq_i/dt \cdot m_{ads}^{cell}}{V_{void}}
-\qquad
-C_i^{(k)} = \max(0, C_i^{(k)})
+q_i'=(1-f_i)q_i+f_i q_i^*(C'), \qquad C_i'+Aq_i'=C_i+Aq_i.
 $$
+
+The screening model approximates partial pressure as $P_{ref} C_i'/\rho_{mol,in}$
+using the inlet molar density and the selected adsorption or regeneration pressure.
+This recovers the feed partial pressures in a full cell and gives zero pressure in an empty cell.
+Independent sites give a quadratic. Competitive sites share one denominator, solved by bisection.
+Other isotherms retain an explicit local target and limit the exchange to the available gas or solid.
+The model assumes a fixed carrier velocity. Check grid and time-step sensitivity before using
+breakthrough times. It does not solve a transient pressure field or adsorption heat balance.
 
 ### 3.5 LDF Coefficient
 
@@ -237,13 +243,19 @@ bed.setDesorptionTemperature(423.15); // TSA: regenerate at 150°C
 
 ### 3.7 Outlet Composition
 
-After all sub-steps, the outlet stream composition is set from the **last cell** ($k = N-1$):
+The outlet reports the mean component flow over the external step. Each upwind sub-step
+exports gas from the last cell **before** its update. With constant volumetric flow $Q$ and
+equal sub-steps, the outlet rate is
 
 $$
-y_i^{out} = \frac{C_i^{(N-1)}}{\displaystyle\sum_j C_j^{(N-1)}}
+\dot n_i^{out} = \frac{Q}{N_{sub}}\sum_{s=1}^{N_{sub}} C_{i,s}^{(N-1)}.
 $$
 
-followed by a TP-flash to determine the outlet phase state.
+The stream flash uses these overall component rates. An initially empty bed can have zero
+outlet flow. Only interpret composition when flow is positive. For an instantaneous
+end-of-step reading use the final entry of `getConcentrationProfile(i)`.
+To check each component, integrate inlet and outlet rates over time and include both
+void gas and solid loading in the inventory change.
 
 ---
 
@@ -582,7 +594,7 @@ bed.setBedDiameter(1.5);
 bed.setBedLength(4.0);
 bed.setVoidFraction(0.38);
 bed.setAdsorbentMaterial("Zeolite 13X");
-bed.setAdsorbentBulkDensity(620.0);
+bed.setAdsorbentParticleDensity(620.0);
 bed.setParticleDiameter(0.002);
 bed.setIsothermType(IsothermType.LANGMUIR);
 bed.setKLDF(0.05);

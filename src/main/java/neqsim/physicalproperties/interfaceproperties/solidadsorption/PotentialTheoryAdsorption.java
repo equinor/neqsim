@@ -54,9 +54,22 @@ public class PotentialTheoryAdsorption implements AdsorptionInterface {
     deltaz = new double[system.getPhase(0).getNumberOfComponents()];
   }
 
+  /** Per-component generic fallback flags from the most recent parameter lookup. */
+  private boolean[] genericParameters;
+
+  /** {@inheritDoc} */
+  @Override
+  public boolean usedGenericParameters(int component) {
+    if (!calculated || genericParameters == null) {
+      throw new IllegalStateException("Calculate adsorption with database parameters before checking fallback");
+    }
+    return genericParameters[component];
+  }
+
   /** {@inheritDoc} */
   @Override
   public void setSolidMaterial(String solidM) {
+    genericParameters = null;
     solidMaterial = solidM;
     calculated = false;
   }
@@ -178,6 +191,8 @@ public class PotentialTheoryAdsorption implements AdsorptionInterface {
    * readDBParameters.
    */
   public void readDBParameters() {
+    calculated = false;
+    genericParameters = new boolean[system.getPhase(0).getNumberOfComponents()];
     for (int comp = 0; comp < system.getPhase(0).getNumberOfComponents(); comp++) {
       try (neqsim.util.database.NeqSimDataBase database = new neqsim.util.database.NeqSimDataBase();
           java.sql.ResultSet dataSet = database.getResultSet(("SELECT * FROM adsorptionparameters WHERE name='"
@@ -194,6 +209,7 @@ public class PotentialTheoryAdsorption implements AdsorptionInterface {
         logger.info("Component not found in adsorption DB " + system.getPhase(0).getComponent(comp).getComponentName()
             + " on solid " + solidMaterial);
         logger.info("using default parameters");
+        genericParameters[comp] = true;
         eps0[comp] = 7.2;
         beta[comp] = 2.0;
         z0[comp] = 3.2;

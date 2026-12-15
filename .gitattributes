@@ -33,3 +33,7 @@ mvnw text eol=lf
 
 # Preserve byte-exact, SHA-256-pinned upstream specification annotations.
 src/main/resources/dexpi/2.0.1/*.xml whitespace=-blank-at-eol
+
+# CI and release builds regenerate the engineering capability inventory. Collapse it in
+# GitHub reviews and summarize it in git diffs; `git diff --text` shows the changed rows.
+src/main/resources/neqsim/mcp/engineering-coverage.json linguist-generated=true -diff

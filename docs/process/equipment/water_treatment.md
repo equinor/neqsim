@@ -75,59 +75,46 @@ where:
 ```java
 import neqsim.process.equipment.watertreatment.Hydrocyclone;
 import neqsim.process.equipment.stream.Stream;
-import neqsim.thermo.system.SystemSrkEos;
+import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.thermo.system.SystemSrkCPAstatoil;
 
-// Create produced water stream
-SystemSrkEos water = new SystemSrkEos(323.15, 10.0);
-water.addComponent("water", 0.995);
-water.addComponent("n-heptane", 0.005);  // Oil phase
-water.setMixingRule("classic");
-
+SystemSrkCPAstatoil water = new SystemSrkCPAstatoil(343.15, 12.0);
+water.addComponent("water", 1.0);
+water.setMixingRule(10);
 Stream producedWater = new Stream("Produced Water", water);
-producedWater.setFlowRate(500.0, "m3/hr");
+producedWater.setFlowRate(250000.0, "kg/hr");
 producedWater.run();
 
-// Create hydrocyclone
 Hydrocyclone cyclone = new Hydrocyclone("HP Hydrocyclone", producedWater);
-cyclone.setD50Microns(12.0);
-cyclone.setRejectRatio(0.02);
-cyclone.setPressureDrop(2.0);
-cyclone.setOilRemovalEfficiency(0.95);
+cyclone.setInletOilConcentration(600.0);  // mg/L of dispersed oil
+cyclone.setPDR(1.8);
+cyclone.setPressureDropBar(8.0);
+cyclone.setNumberOfLiners(10);
 cyclone.run();
 
-// Get results
-System.out.println("Outlet OIW: " + cyclone.getOutletOilConcentrationMgL() + " mg/L");
-System.out.println("Recovered oil: " + cyclone.getRecoveredOilM3h() + " m³/h");
+StreamInterface treatedWater = cyclone.getLiquidOutStream();
+StreamInterface reject = cyclone.getRejectOutStream();
+double treatedOilMgL = cyclone.getOutletOilMgL();
+double rejectOilKgH = cyclone.getRemovedOilKgPerHour();
+double residualKgH = cyclone.getMassBalance("kg/hr");
 ```
 
-### Configuration Methods
+### Output streams and oil balance
 
-```java
-// Set d50 cut size in microns
-cyclone.setD50Microns(12.0);
+For a steady feed that stays single-phase aqueous across the pressure drop,
+`run()` diverts a mass fraction of `0.01 * PDR^1.5` to reject. At PDR 1.8
+the example sends 6,037.38 kg/h to reject and 243,962.62 kg/h to treatment.
+Both streams use the separator discharge pressure. The model does not solve
+the reject valve or its downstream pressure. The volume estimates
+`getRejectFlowM3h()` and `getOverflowFlowM3h()` use inlet conditions.
+Actual outlet volumes can differ with density.
 
-// Set reject ratio (oil-rich stream / feed)
-cyclone.setRejectRatio(0.02);
-
-// Set pressure drop across cyclone
-cyclone.setPressureDrop(2.0);
-
-// Set target oil removal efficiency
-cyclone.setOilRemovalEfficiency(0.95);
-
-// Set inlet oil concentration
-cyclone.setInletOilConcentration(1000.0);  // mg/L
-```
-
-### Output Streams
-
-```java
-// Treated water (underflow) - main outlet
-Stream treatedWater = (Stream) cyclone.getOutletStream();
-
-// Rejected oil-rich stream (overflow)
-Stream oilReject = (Stream) cyclone.getOilOutStream();
-```
+The oil concentration describes dispersed droplets. The reject oil rate in kg/h
+equals inlet oil load minus treated oil load, using mg/L times m³/h divided by
+1,000 for each load. The two streams carry the same thermodynamic composition.
+Do not add this oil load to the stream mass balance or assume that the model
+partitions a separate hydrocarbon phase. Multiphase feeds retain the separator
+products and a zero reject stream. Their reject estimates are screening values.
 
 ### Design Validation
 
@@ -157,7 +144,7 @@ System.out.println(summary);
 | Parameter | Default | Method | Description |
 |-----------|---------|--------|-------------|
 | d50 cut size | 12 μm | `setD50Microns()` | 50% removal droplet size |
-| Reject ratio | 2% | `setRejectRatio()` | Oil-rich stream fraction |
+| Reject ratio | PDR-dependent | `setPDR()` | `run()` recalculates the split from PDR |
 | Pressure drop | 2.0 bar | `setPressureDrop()` | Across cyclone |
 | Min dP | 2.0 bar | — | Minimum design dP (constant) |
 | Recommended dP | 5.0 bar | — | Recommended dP (constant) |
@@ -568,7 +555,7 @@ GasFlotationUnit igf = new GasFlotationUnit("IGF-100", pwStream);
 igf.setNumberOfStages(4);
 igf.setOilRemovalEfficiency(0.90);
 igf.setInletOilConcentration(200.0);  // mg/L
-igf.setWaterFlowRate(200.0);          // m3/h
+// Optional fixed design basis: igf.setWaterFlowRate(200.0); // m3/h
 
 // Wire into process
 ProcessSystem process = new ProcessSystem();
@@ -579,6 +566,18 @@ process.run();
 // Results
 System.out.println("Outlet OIW: " + igf.getOutletOilMgL() + " mg/L");
 ```
+
+### Water flow for flotation gas and reject estimates
+
+On each run, the unit sums the actual volumetric flow of the aqueous phases at their
+respective inlet conditions. Free gas and separate oil phases contribute no water flow.
+A connected feed without an aqueous phase therefore gives zero gas and reject demand.
+For a fixed rating, `setWaterFlowRate` overrides the stream calculation, including when
+the value is 100 m³/h. A standalone unit defaults to 100 m³/h.
+
+For example, 254.925 m³/h of water requires 25.493 actual m³/h of flotation gas at
+the default 10% ratio and gives a reject estimate of 5.099 m³/h per stage at 2%.
+These are design estimates. The unit does not remove that reject from the liquid stream.
 
 ### Per-Stage Efficiency
 

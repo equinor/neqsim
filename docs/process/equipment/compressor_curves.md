@@ -1776,6 +1776,11 @@ same compressor.
 | `getStoneWallFlowAtSpeed(speed)` | Get stone wall flow at given speed |
 | `getStoneWallHeadAtSpeed(speed)` | Get stone wall head at given speed |
 
+For the base `CompressorChart`, [speed-based map limits](compression_train_assessment.md#public-map-queries)
+interpolate endpoint flow against rpm and its corresponding head against rpm squared.
+Outside the map the nearest line is retained. To read an explicit surge curve at an
+operating head, use `getSurgeCurve().getSurgeFlow(head)`.
+
 ### SafeSplineSurgeCurve
 
 | Method | Description |
@@ -2071,6 +2076,12 @@ print(f"Polytropic head: {compressor.getPolytropicHead('kJ/kg'):.2f} kJ/kg")
 ---
 
 ## Automatic Curve Generation
+
+`Compressor.getChartFlowStatus()` compares the current inlet volume flow in actual m³/h
+and shaft speed with the chart limits. Use the same suction conditions for an explicit
+design point. After a pressure rise the discharge volume flow can fall below the lowest
+chart flow even at the design point. A status of `IN_RANGE` only establishes chart
+coverage. Check the surge and stonewall margins separately.
 
 When you don't have manufacturer performance data, NeqSim can **automatically generate realistic compressor curves** using the `CompressorChartGenerator` class and predefined curve templates.
 

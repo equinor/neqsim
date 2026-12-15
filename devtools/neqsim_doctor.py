@@ -1633,11 +1633,6 @@ def check_agent_files():
     for name, path in [
         ("AGENTS.md", os.path.join(PROJECT_ROOT, "AGENTS.md")),
         ("CONTEXT.md", os.path.join(PROJECT_ROOT, "CONTEXT.md")),
-        (
-            "copilot-instructions.md",
-            os.path.join(PROJECT_ROOT, ".github", "copilot-instructions.md"),
-        ),
-        ("CLAUDE.md", os.path.join(PROJECT_ROOT, "CLAUDE.md")),
     ]:
         _check(
             name,
@@ -1728,7 +1723,6 @@ def check_cross_tool_files():
     """Check that cross-tool agent config files exist."""
     print("\n--- Cross-Tool Config ---")
     files = (
-        ("CLAUDE.md", "Claude Code", "Create CLAUDE.md pointing to AGENTS.md"),
         ("AGENTS.md", "Cursor", "Restore AGENTS.md from the repository"),
         (".windsurfrules", "Windsurf", "Create .windsurfrules pointing to AGENTS.md"),
     )

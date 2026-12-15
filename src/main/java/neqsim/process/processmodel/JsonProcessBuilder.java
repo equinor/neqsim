@@ -2163,6 +2163,45 @@ public class JsonProcessBuilder {
   }
 
   /**
+   * Resolve splitter outlets without the generic first-outlet fallback. Forward references can be retried until the
+   * splitter has been wired and its outlet count is known.
+   *
+   * @param unit splitter or component splitter
+   * @param port lower-case outlet alias
+   * @param ref original reference for diagnostics
+   * @return the requested branch, or null if unavailable
+   */
+  private StreamInterface splitterOutlet(ProcessEquipmentInterface unit, String port, String ref) {
+    List<StreamInterface> outlets = unit.getOutletStreams();
+    if (unit.getInletStreams().isEmpty() || outlets.isEmpty()) {
+      return null;
+    }
+    if ("out".equals(port) || "outlet".equals(port) || "outstream".equals(port)) {
+      return outlets.get(0);
+    }
+    String prefix = port.startsWith("splitstream_") ? "splitstream_" : "split";
+    if (port.startsWith(prefix)) {
+      String suffix = port.substring(prefix.length());
+      if (suffix.matches("[0-9]+")) {
+        try {
+          int index = Integer.parseInt(suffix);
+          if (index < outlets.size()) {
+            return outlets.get(index);
+          }
+        } catch (NumberFormatException overflow) {
+          // An index outside the integer range is also an invalid port.
+        }
+      }
+    }
+    String message = "Invalid splitter port '" + ref + "' on " + unit.getName();
+    if (errors.stream().noneMatch(error -> message.equals(error.getMessage()))) {
+      errors.add(new SimulationResult.ErrorDetail("INVALID_SPLITTER_PORT", message, unit.getName(),
+          "Use " + unit.getName() + ".splitN with a zero-based index from 0 to " + (outlets.size() - 1)));
+    }
+    return null;
+  }
+
+  /**
    * Resolves a stream reference string to an actual StreamInterface.
    *
    * <p>
@@ -2195,6 +2234,9 @@ public class JsonProcessBuilder {
       return null;
     }
 
+    if (unit instanceof Splitter || unit instanceof ComponentSplitter) {
+      return splitterOutlet(unit, port, normalizedRef);
+    }
     if (unit instanceof SubseaManifold) {
       if ("test".equals(port) || "production".equals(port) || "outlet".equals(port) || "out".equals(port)) {
         return ((SubseaManifold) unit).bindHeader("test".equals(port));
@@ -2378,9 +2420,13 @@ public class JsonProcessBuilder {
     if (equipment instanceof Recycle) {
       applyRecycleProperties((Recycle) equipment, properties);
     }
-    if (equipment instanceof Compressor && properties.has("compressorChart")
-        && properties.get("compressorChart").isJsonObject()) {
-      applyCompressorChart((Compressor) equipment, properties.getAsJsonObject("compressorChart"));
+    if (properties.has("compressorChart")) {
+      if (equipment instanceof Compressor && properties.get("compressorChart").isJsonObject()) {
+        applyCompressorChart((Compressor) equipment, properties.getAsJsonObject("compressorChart"));
+      } else {
+        warnings
+            .add("Property 'compressorChart' on " + equipment.getName() + " requires a Compressor and a chart object.");
+      }
     }
     if (equipment instanceof Compressor && properties.has("antiSurge") && properties.get("antiSurge").isJsonObject()) {
       applyAntiSurge((Compressor) equipment, properties.getAsJsonObject("antiSurge"));
@@ -2496,6 +2542,15 @@ public class JsonProcessBuilder {
    */
   private void applyCompressorChart(Compressor compressor, JsonObject chartJson) {
     try {
+      List<String> chartKeys = java.util.Arrays.asList("chartType", "class", "headUnit", "useRealKappa",
+          "chartConditions", "speeds", "flows", "heads", "polytropicEfficiencies", "surgeCurve", "stoneWallCurve",
+          "useCompressorChart");
+      for (String key : chartJson.keySet()) {
+        if (!chartKeys.contains(key)) {
+          warnings.add("Unsupported property 'compressorChart." + key + "' on " + compressor.getName()
+              + " was ignored. Supply speeds, flows, heads and polytropicEfficiencies for a measured map.");
+        }
+      }
       if (chartJson.has("chartType")) {
         compressor.setCompressorChartType(chartJson.get("chartType").getAsString());
       }

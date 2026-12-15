@@ -110,7 +110,7 @@ public class Standard_ASTM_D4737 extends neqsim.standards.Standard {
 
       Standard_ASTM_D4052 d4052 = new Standard_ASTM_D4052(thermoSystem);
       d4052.calculate();
-      density15C = d4052.getValue("density");
+      density15C = d4052.getValue("density15C");
 
       if (Double.isNaN(t10C) || Double.isNaN(t50C) || Double.isNaN(t90C) || Double.isNaN(density15C)) {
         logger.error("Cetane index inputs unavailable (T10/T50/T90/density)");

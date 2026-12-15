@@ -81,6 +81,20 @@ Common state flashes exposed by the facade include:
 lightest phase. It is not a general molar vapour-fraction specification; inspect
 the resulting phase types before interpreting the fraction.
 
+## SAFT-VR Mie heat capacities
+
+For associating fluids, the temperature derivatives use the full reduced
+association Helmholtz energy with the site fractions solved at each perturbed
+temperature and fixed volume. The phase reuses the two trial states for the
+mixed derivative. The pressure and volume terms use SI volume internally.
+
+Check single-phase heat capacities against the constant-pressure enthalpy
+slope. At 300 K and 10 bara, the packaged water parameters give about
+66 J/(mol K), compared with about 75 J/(mol K) from IF97. Use the water
+reference formulation when accurate pure-water utility duties are required.
+Agreement with the model's enthalpy slope does not establish experimental
+accuracy for other associating fluids or mixtures.
+
 ## PS flash convergence
 
 `PSflash(S)`, the unit-qualified `PSflash(S, unit)` overload and `PSflash2(S)`

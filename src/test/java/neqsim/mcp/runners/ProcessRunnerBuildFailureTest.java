@@ -150,4 +150,71 @@ class ProcessRunnerBuildFailureTest {
     double outlet = response.getAsJsonObject("report").getAsJsonObject("FL").get("outletPressureBara").getAsDouble();
     assertTrue(outlet > 1.0 && outlet < 82.0, "outlet pressure " + outlet + " bara");
   }
+
+  /** Synthetic methane control with the tubing geometry from NeqSim-Colab #301. */
+  private String tubingCase(int increments, int rate, double diameter) {
+    return ("{'fluid':{'model':'SRK','temperature':363.15,'pressure':280.0,'mixingRule':'classic',"
+        + "'components':{'methane':1.0}},'process':[" + FEED.replace("180000.0", Integer.toString(rate))
+        + ",{'type':'PipeBeggsAndBrills','name':'tubing','inlet':'feed','properties':{'length':2800.0," + "'diameter':"
+        + diameter + ",'elevation':2500.0,'numberOfIncrements':" + increments + "}}]}").replace('\'', '"');
+  }
+
+  /** Only accepted pressures may appear in the diagnostic, and the quality gate must remain failed. */
+  @Test
+  void nonPositivePressureReportsLastGoodIncrement() {
+    String input = tubingCase(20, 180000, 0.1);
+    JsonObject response = JsonParser.parseString(ProcessRunner.run(input)).getAsJsonObject();
+    assertEquals("PROCESS_EXECUTION_FAILED", firstErrorCode(response));
+    assertTrue(!response.has("report"));
+    JsonObject error = response.getAsJsonArray("errors").get(0).getAsJsonObject();
+    assertTrue(error.get("message").getAsString().contains("Non-positive pipeline pressure"));
+    assertEquals("tubing", error.get("unit").getAsString());
+    JsonObject partial = error.getAsJsonObject("partialResults");
+    assertEquals(8, partial.get("failedIncrement").getAsInt());
+    assertEquals(20, partial.get("totalIncrements").getAsInt());
+    assertEquals(7, partial.get("lastValidIncrement").getAsInt());
+    assertEquals(4.40, partial.get("lastValidPressureBara").getAsDouble(), 0.1);
+    assertEquals(0, partial.get("firstReportedIncrement").getAsInt());
+    assertEquals(8, partial.getAsJsonArray("pressureBara").size());
+    for (com.google.gson.JsonElement value : partial.getAsJsonArray("pressureBara")) {
+      double pressure = value.getAsDouble();
+      assertTrue(Double.isFinite(pressure) && pressure > 0.0);
+    }
+    assertEquals(error.get("message").getAsString(), ProcessRunner.runTyped(input).getErrors().get(0).getMessage());
+  }
+
+  /** The inlet is the only available point when the first increment fails. */
+  @Test
+  void firstFailedIncrementRetainsOnlyInlet() {
+    JsonObject response = JsonParser.parseString(ProcessRunner.run(tubingCase(1, 180000, 0.1))).getAsJsonObject();
+    assertEquals("PROCESS_EXECUTION_FAILED", firstErrorCode(response));
+    JsonObject partial = response.getAsJsonArray("errors").get(0).getAsJsonObject().getAsJsonObject("partialResults");
+    assertEquals(1, partial.get("failedIncrement").getAsInt());
+    assertEquals(0, partial.get("lastValidIncrement").getAsInt());
+    assertEquals(1, partial.getAsJsonArray("pressureBara").size());
+    assertEquals(280.0, partial.get("lastValidPressureBara").getAsDouble(), 1.0e-6);
+  }
+
+  /** Bound the diagnostic size and preserve the original increment numbering. */
+  @Test
+  void longPressureTraceKeepsTheLastValidPoint() {
+    JsonObject response = JsonParser.parseString(ProcessRunner.run(tubingCase(160, 180000, 0.1))).getAsJsonObject();
+    assertEquals("PROCESS_EXECUTION_FAILED", firstErrorCode(response));
+    JsonObject partial = response.getAsJsonArray("errors").get(0).getAsJsonObject().getAsJsonObject("partialResults");
+    int failed = partial.get("failedIncrement").getAsInt();
+    assertTrue(failed > 32);
+    assertEquals(failed - 32, partial.get("firstReportedIncrement").getAsInt());
+    assertEquals(32, partial.getAsJsonArray("pressureBara").size());
+    assertEquals(partial.get("lastValidPressureBara").getAsDouble(),
+        partial.getAsJsonArray("pressureBara").get(31).getAsDouble(), 1.0e-9);
+  }
+
+  /** Feasible tubing still returns the normal outlet report. */
+  @Test
+  void feasibleTubingHasNoFailureDiagnostic() {
+    JsonObject response = JsonParser.parseString(ProcessRunner.run(tubingCase(20, 60000, 0.1))).getAsJsonObject();
+    assertEquals("success", response.get("status").getAsString());
+    assertEquals(188.29,
+        response.getAsJsonObject("report").getAsJsonObject("tubing").get("outletPressure").getAsDouble(), 0.2);
+  }
 }

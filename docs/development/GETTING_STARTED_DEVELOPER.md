@@ -318,7 +318,7 @@ solve engineering tasks.
 ```bash
 neqsim new-skill "my-topic"      # scaffold SKILL.md
 # Edit .github/skills/neqsim-my-topic/SKILL.md
-# Register in README + copilot-instructions.md
+# Register in .github/skills/README.md and in the agents that use it
 # Submit PR
 ```
 

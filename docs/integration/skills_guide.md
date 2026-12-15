@@ -265,17 +265,9 @@ Add a row to the Skill Index table:
 | `neqsim-my-topic` | Description of what the skill covers | agent1, agent2 |
 ```
 
-**2. Add to copilot-instructions.md** (`.github/copilot-instructions.md`):
+**2. Reference the skill from the agents that use it** (`.github/agents/`):
 
-Add a `<skill>` entry under the `<skills>` section:
-
-```xml
-<skill>
-<name>neqsim-my-topic</name>
-<description>Description. USE WHEN: trigger conditions.</description>
-<file>.github/skills/neqsim-my-topic/SKILL.md</file>
-</skill>
-```
+Add the skill name to the relevant agents' `required_skills` lists.
 
 ### Step 5: Submit a PR
 
@@ -712,7 +704,6 @@ There are several ways to make local skills available. They are listed from most
 |--------|-----------|------------------------|-------------|
 | **NeqSim install + export targets** (recommended) | Yes, when the target tool reads the export | Yes for generic and default VS Code user exports; workspace-scoped only with explicit `--vscode-scope workspace` | Low |
 | **VS Code User Prompt Files** | Yes, when referenced with `#` | Yes | Low |
-| **Workspace `.github/copilot-instructions.md`** | Yes, always in context | No, per-workspace only | Medium |
 | **Manual prompt reference** | No, must ask each time | Yes | None |
 
 ---
@@ -839,27 +830,7 @@ C:\Users\ESOL\AppData\Roaming\Code\User\prompts\
 
 ---
 
-### Method 3: Workspace-Level copilot-instructions.md
-
-If you want a local skill to be loaded automatically for every conversation in a specific workspace (without needing to type `#`), add it to the workspace's `.github/copilot-instructions.md`. This is useful for project-specific skills that every team member needs.
-
-> **Warning:** `.github/copilot-instructions.md` is typically committed to Git. If you add private skill references here, either add the skill file path to `.gitignore` or use a separate non-committed instructions file.
-
-Add a `<skill>` entry pointing to your local file:
-
-```xml
-<skill>
-<name>neqsim-my-local-skill</name>
-<description>My local skill for company-specific workflows. USE WHEN: task involves our plant data.</description>
-<file>C:\Users\ESOL\.neqsim\skills\neqsim-my-local-skill\SKILL.md</file>
-</skill>
-```
-
-The agent will see this skill in its available skills list and load it when the description matches the task.
-
----
-
-### Method 4: Manual Prompt Reference
+### Method 3: Manual Prompt Reference
 
 The simplest (but least convenient) approach — just tell the agent to read your skill file in the chat:
 

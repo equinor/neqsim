@@ -145,6 +145,16 @@ Common aliases accepted by the builder and validator:
 | Splitter/manifold | `Splitter.split0`, `Splitter.split1`, `Splitter.splitStream_0`, `Splitter.splitStream_1` |
 | Heat exchanger | `HX.outlet`, `HX.outlet0`, `HX.outlet1`, `HX.hx0`, `HX.hx1` |
 
+For a `Splitter` or `ComponentSplitter`, use zero-based `.splitN` or `.splitStream_N`.
+An explicit unknown or out-of-range port such as `Feed Splitter.1` fails the build
+with `INVALID_SPLITTER_PORT` before the process runs. A bare unit name or a generic
+outlet alias still selects branch zero. Check both branch rates before closing a recycle.
+
+Check build warnings for unsupported `compressorChart` keys such as `generate`
+or `template`. Provide the explicit speed lines with `speeds`, `flows`, `heads`
+and `polytropicEfficiencies`. Set `speed` or `solveSpeed` on the compressor
+properties, outside the chart object.
+
 ### Standalone sources and connected product streams
 
 A `Stream` without `inlet` or `inlets` is a standalone source. This assumes there is no

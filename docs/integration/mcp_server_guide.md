@@ -468,6 +468,16 @@ Accepting tools: `runProcess`, `validateInput`, `listSimulationUnits`,
 `saveSimulationState`, `diagnoseAutomation`, `getAutomationLearningReport`,
 `getAdjustableParameters`, `runProcessLoop`.
 
+For a single read, `getSimulationVariable` also accepts an absolute path to a readable
+UTF-8 `.json` process file on the server (up to 25 MB). A local client path is only
+usable when the server has access to that file. Prefer a registered model for reuse.
+
+To request a stream table without a ZIP, set `includeOperatingReport` to `true` inside
+the `runProcess` definition. Read `operatingReport.streams` by stream name. Check
+`truncation.omitted` since large tables can also exceed the response budget. For
+selected values use `manageSession` with `create` followed by `getValues` on the
+same session and close the session afterwards.
+
 Registration is content-addressed, so registering the same definition twice
 returns the same handle while the content matches. Handles expire on server
 restart. If the operator enables [project storage](https://github.com/equinor/neqsim/blob/master/neqsim-mcp-server/MCP_CONTRACT.md#saved-projects),
@@ -864,6 +874,24 @@ discover canonical database names.
 Unknown names and ambiguous stereoisomer names remain errors. A spelling
 suggestion is advisory and is never substituted automatically. Do not replace a
 rejected name with a suggested component unless it is the intended molecule.
+
+### Diagnosing a failed pipe pressure calculation
+
+For a single-area `runProcess` call, a nonpositive or nonfinite trial pressure in a forward
+`PipeBeggsAndBrills` calculation keeps the status at `error` and the quality gate at `failed`.
+When the failed pipe and its pressure trace are available, look for `PROCESS_EXECUTION_FAILED`
+in `errors`. The entry names the unit and includes `partialResults` with the following fields.
+
+| Field | Meaning |
+|---|---|
+| `failedIncrement`, `totalIncrements` | First rejected step and configured number of steps |
+| `lastValidIncrement`, `lastValidPressureBara` | Final accepted point, with the inlet numbered zero |
+| `firstReportedIncrement`, `pressureBara` | Starting point and up to 32 consecutive accepted pressures ending at the last valid point |
+
+The rejected trial is excluded. Use these pressures only for diagnosis. They do not establish an
+outlet pressure or downstream conditions. Check the inlet state, rate, diameter and elevation,
+then rerun and check the effect of step size. The typed Java error carries the step and pressure
+in its message. Inverse boundary searches do not expose trial profiles as partial results.
 
 ### `runProcess` returns `UNIT_NOT_CREATED`, `INLET_NOT_WIRED` or `PROPERTY_NOT_APPLIED`
 

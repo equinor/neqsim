@@ -3,6 +3,7 @@ package neqsim.thermodynamicoperations.flashops;
 import static neqsim.thermo.ThermodynamicModelSettings.phaseFractionMinimumLimit;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import neqsim.thermo.phase.PhaseCPAInterface;
 import neqsim.thermo.phase.PhaseGERG2008Eos;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
@@ -1217,6 +1218,13 @@ public class TPflash extends Flash {
     referenceSinglePhaseType = system.getPhase(minGibbsPhase).getType();
 
     if (system.getPhase(0).getNumberOfComponents() == 1 || system.getMaxNumberOfPhases() == 1) {
+      // Both CPA trials can converge to the same liquid. A Gibbs tie can then leave the
+      // gas trial selected. Keep its solved root for property updates until the next flash.
+      if (minGibbsPhase == 0 && !system.isForcePhaseTypes() && system.getPhase(0) instanceof PhaseCPAInterface
+          && (referenceSinglePhaseType == PhaseType.OIL || referenceSinglePhaseType == PhaseType.AQUEOUS)
+          && system.getPhase(1).getType() == referenceSinglePhaseType) {
+        system.setPhaseType(0, PhaseType.LIQUID);
+      }
       system.setNumberOfPhases(1);
       if (minGibbsPhase == 0) {
         system.setPhaseIndex(0, 0);

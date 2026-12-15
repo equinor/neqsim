@@ -1,7 +1,7 @@
 ---
 name: neqsim-produced-water-and-solids-separation
 description: "Guides agents through NeqSim produced-water treatment and solids separation. USE WHEN: users ask to screen produced-water oil removal, hydrocyclone or flotation performance, solids split/dewatering, filtration pressure drop, crystallization, liquid-liquid extraction, water degassing, or pipeline evaporation/dissolution. Anchors: ProducedWaterTreatmentTrain, Hydrocyclone, GasFlotationUnit, SolidsSeparator, Filter, Crystallizer, ProducedWaterDegassingSystem."
-last_verified: "2026-12-05"
+last_verified: "2026-12-15"
 ---
 
 # Produced Water and Solids Separation
@@ -101,6 +101,7 @@ For a mechanistic hydrocyclone case, use the water-treatment class with an inlet
 - `ProducedWaterTreatmentTrain.getOilInWaterMgL()` and `getOilInWaterPpm()` return **mg/L** and ppm respectively; the class documents them as numerically equivalent for water.
 - `getOverallEfficiency()` is a fraction from 0 to 1; `getRecoveredOilM3h()` is **m3/h**; `getAnnualOilDischargeTonnes(hours)` returns **tonnes** for the supplied annual operating hours.
 - `isDischargeCompliant()` checks the class's built-in `NCS_OIW_LIMIT_MGL` of 30 mg/L. Use `isCompliantWith(limitMgL)` for a different declared limit; do not present the built-in default as a project-specific permit.
+- For steady single-phase aqueous `watertreatment.Hydrocyclone` runs, connect `getLiquidOutStream()` and `getRejectOutStream()`. Check their combined mass against the inlet. Track dispersed oil independently with `getRemovedOilKgPerHour()` and the treated oil load on the inlet volume basis. Multiphase runs retain separator products. Validate cut size against liner data before using flow or pressure trends.
 - Water-treatment `Hydrocyclone.getD50Microns()` and `getEfficiencyForDropletSize(microns)` use **microns**; `getPressureDropBar()` is **bar**; capacity and reject-flow getters are **m3/h**; `getOutletOilMgL()` is **mg/L**.
 - `OilInWaterMonthlyComplianceMonitor.getWeightedAverageMgL()` is a water-volume-weighted **mg/L** result. Preserve sample volume and status, not only the mean.
 - `Filter.getDeltaP()` returns the internal pressure-drop value in **bar**. `setDeltaP(value, unit)` converts a differential-pressure unit to bar; filter curve methods take particle size in micrometres and flow in m3/hr as named by their parameters.

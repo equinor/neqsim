@@ -17,9 +17,9 @@ NeqSim's agentic system lets AI coding agents (Copilot, Claude Code, Cursor,
 Codex, Windsurf) solve thermodynamics and process engineering tasks using
 NeqSim's Java API. The system has three layers:
 
-1. **Global instructions** — `AGENTS.md`, `.github/copilot-instructions.md`,
-   `CONTEXT.md`. Read automatically by all agents. Define constraints (Java 8),
-   build commands, code patterns, and the task-solving workflow.
+1. **Repository instructions** — `AGENTS.md` defines constraints (Java 8),
+   build commands, code patterns, and the task-solving workflow for agents that
+   load it. `CONTEXT.md` provides a short repository overview.
 
 2. **Skills** — `.github/skills/*/SKILL.md`. Reusable domain knowledge loaded
    on demand. Each skill covers a specific engineering domain (flow assurance,
@@ -40,8 +40,8 @@ NeqSim's Java API. The system has three layers:
 - Task-solving workflow structure
 - Security and serialization constraints
 
-Changes require maintainer review. These files are read by every agent on every
-invocation — keep them lean.
+Changes require maintainer review. Keep `AGENTS.md` lean because compatible agents
+load it as standing guidance.
 
 ### Skills (core vs. community)
 
@@ -95,7 +95,7 @@ invocation — keep them lean.
 1. Use `neqsim new-skill "name"` to scaffold
 2. Fill in all sections — especially code patterns and common mistakes
 3. Test every code pattern against NeqSim's actual API
-4. Register in `.github/copilot-instructions.md` and `.github/skills/README.md`
+4. Register in `.github/skills/README.md` and reference it from the agents that use it
 5. One skill per PR — don't bundle unrelated skills
 
 ### For agents
@@ -103,15 +103,15 @@ invocation — keep them lean.
 1. Check that no existing agent covers the same scope
 2. Include YAML frontmatter: `name`, `description`, `argumentHint`
 3. Reference which skills the agent should load
-4. Add the agent to `copilot-instructions.md` agent list and `AGENTS.md`
+4. Add the agent to the index in `.github/agents/README.md`
 5. One agent per PR
 
 ### For global instructions
 
 1. Discuss changes in a GitHub issue first
-2. Keep additions minimal — these files are loaded on every invocation
+2. Keep additions minimal
 3. Verify against the actual codebase (method names, class paths, etc.)
-4. Changes here affect ALL agents — test broadly
+4. Verify changes in the harnesses that use `AGENTS.md`
 
 ### PR guidelines (same as OpenClaw)
 

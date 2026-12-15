@@ -141,6 +141,14 @@ Viscosity correlation for aqueous salt solutions using the Laliberté (2007) mod
     *   KBr (potassium bromide)
 *   **Reference**: M. Laliberté, *J. Chem. Eng. Data* 52 (2007), 321–335. [Article](https://doi.org/10.1021/je0604075), [correction](https://doi.org/10.1021/je700232s).
 
+For explicitly selected `SALT_WATER` or `Salt Water`, the brine viscosity
+calculation excludes dissolved hydrocarbons when they account for at most
+2% of the aqueous phase mass and the remainder is water and recognized salts.
+Water and salt fractions are normalized to their combined mass. The 2% limit
+is a screening rule, not an experimental validity range. Above that limit
+or without salt, use the general mixture result. This approximation neglects
+the direct viscosity effect of dissolved hydrocarbons.
+
 The supported NaCl route also recognizes `Na+` and `Cl-` as a 1:1 molar
 electrolyte pair and applies the NaCl correlation to their combined mass
 fraction. It does not interpret isolated or unbalanced ions as salt, nor does

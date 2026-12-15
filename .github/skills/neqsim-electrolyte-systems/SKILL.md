@@ -218,6 +218,12 @@ selected basis before interpreting calcite SR. The
 covers the 44 to 3 bara PH path, with PHREEQC comparisons at the flashed states.
 Use the default reaction data for sulfide or amine speciation.
 
+For [gas over produced NaCl water](../../../docs/thermo/ElectrolyteCPAModel.md#gas-over-produced-nacl-water-with-standard-reactions)
+with methane, CO₂ and optional ethane or nitrogen, keep multiphase checking enabled.
+The standard reaction data retain the mole-fraction pH convention. Compare
+each aqueous salt ion to its pre-flash moles and check inorganic carbon
+across both phases before using the result.
+
 Once the SI/SR is known, the **inhibitor** side (minimum inhibitor concentration, residual SI
 after treatment, chemical compatibility, and what a pH adjuster or H2S scavenger does to the
 brine) lives in `neqsim-production-chemistry`
@@ -374,6 +380,11 @@ double hydrateT = wetGas.getTemperature() - 273.15;  // °C
 ```
 
 ## CO2 Solubility in Brine
+
+For produced water, check Na and Cl inventories and report the gas composition, salt basis and
+reaction setting. Verify salting-out magnitudes against independent data before estimating
+emissions. See the [mixed-gas NaCl example](../../../docs/thermo/ElectrolyteCPAModel.md#methane-and-co2-in-produced-water)
+for the limits of the default electrolyte CPA parameters.
 
 Important for CCS and EOR projects:
 

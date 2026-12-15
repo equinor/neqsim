@@ -192,6 +192,57 @@ def test_html_has_anchors_xrefs_alt_text_and_offline_math(built):
     assert '<meta name="author" content="Test Author">' in html
 
 
+def test_tables_equations_sections_and_citations_are_live_cross_references(tmp_path):
+    pytest.importorskip("docx")
+    results = {
+        "key_results": {"p_bar": 50.0},
+        "executive_summary": (
+            "See {tab:pressure}, {eq:ideal}, {sec:conclusions}, [API521] and "
+            "{cite:API521,TURTON}. Missing {tab:nowhere}."
+        ),
+        "conclusions": "Done.",
+        "tables": [
+            {
+                "id": "pressure",
+                "title": "Pressure per case",
+                "headers": ["Case", "P"],
+                "rows": [["A", 50]],
+            },
+        ],
+        "equations": [{"id": "ideal", "label": "Ideal gas", "latex": "PV = nRT"}],
+        "references": [
+            {"id": "API521", "text": "API Standard 521, 2020."},
+            {"id": "TURTON", "text": "Turton et al., 2018."},
+        ],
+    }
+    task = _task(tmp_path, results)
+    run = subprocess.run(
+        [sys.executable, str(task / "step3_report" / "generate_report.py")],
+        cwd=str(task),
+        capture_output=True,
+        text=True,
+    )
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert "unresolved cross-references: tab:nowhere" in run.stdout
+    report = task / "step3_report"
+    xml = _document_xml(next(report.glob("*.docx")))
+    for bookmark in (
+        "_RefTab_pressure",
+        "_RefEq_ideal",
+        "_RefSec_conclusions_and_recommendations",
+        "_RefCite_api521",
+        "_RefCite_turton",
+    ):
+        assert 'w:name="{}"'.format(bookmark) in xml
+        assert re.search(r"instrText[^>]*> REF {} \\h".format(bookmark), xml)
+    assert len(re.findall(r"instrText[^>]*> REF _RefCite_api521 ", xml)) == 2
+    assert "SEQ Ref " in xml  # the reference list renumbers itself
+    html = next(report.glob("*.html")).read_text(encoding="utf-8")
+    assert 'href="#tab-' in html and 'href="#eq-1">(1)</a>' in html
+    assert 'href="#ref-1">[1]</a>' in html and 'href="#ref-2">[2]</a>' in html
+    assert "data-xref" not in html
+
+
 def test_unmarked_long_results_get_a_nudge(tmp_path):
     pytest.importorskip("docx")
     results = {

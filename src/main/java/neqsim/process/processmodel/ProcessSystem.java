@@ -7161,7 +7161,7 @@ public class ProcessSystem extends SimulationBaseClass {
       streamObj.addProperty("temperature_C", fluid.getTemperature("C"));
       streamObj.addProperty("pressure_bara", fluid.getPressure("bara"));
       streamObj.addProperty("massFlow_kg_hr", stream.getFlowRate("kg/hr"));
-      streamObj.addProperty("molarFlow_kmole_hr", fluid.getTotalNumberOfMoles() * 3600.0);
+      streamObj.addProperty("molarFlow_kmole_hr", fluid.getFlowRate("kmole/hr"));
 
       if (fluid.getNumberOfPhases() > 1) {
         streamObj.addProperty("vaporFraction", fluid.getBeta());

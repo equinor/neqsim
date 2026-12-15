@@ -991,6 +991,24 @@ separator.setDesignGasLoadFactor(0.10);  // Typical for horizontal separator
 separator.setDesignGasLoadFactor(0.07);  // Typical for vertical scrubber
 ```
 
+### Operating height and design area
+
+On a horizontal vessel, `setLiquidLevel(0.7)` places the liquid surface at 70% of the
+diameter. Gas flows through the circular segment above it (about 25.2% of the section).
+The gas load, allowable flow, capacity assessment and superficial velocity use that area.
+Without an explicit height, the design **area fraction** still sets the available gas
+area. A vertical vessel uses its full cross-section. Sizing inputs remain unchanged.
+
+For a horizontal three-phase vessel the operating height replaces NLL in oil retention.
+The normal interface (NIL) stays fixed unless the liquid surface drops below it. Water
+then occupies all remaining liquid, with zero oil holdup. Both calculations use the
+effective liquid length. With only one liquid present it occupies the entire liquid
+segment. These are steady rating calculations, not a dynamic interface prediction.
+
+`calcKValueAtHLL()` continues to evaluate the separate high-level design case. The
+`gasLoadFactor` and `kValue` constraints can still have different limits. Compare
+the actual K values at the same height before comparing utilisation percentages.
+
 ### Dry Gas Handling
 
 For dry gas or single-phase systems (e.g., gas scrubbers with no liquid), the gas load factor calculation uses a default liquid density of **1000 kg/m³**. This allows capacity calculations to work correctly even when no liquid phase is present:

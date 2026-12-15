@@ -392,9 +392,26 @@ public class SimpleTEGAbsorber extends SimpleAbsorber {
     double A = mixedStream.getThermoSystem().getPhase(solventPhaseIndex).getNumberOfMolesInPhase()
         / mixedStream.getThermoSystem().getPhase(gasPhaseIndex).getNumberOfMolesInPhase() / kwater;
     absorptionFactor = A;
-    absorptionEfficiency = (Math.pow(A, getNumberOfTheoreticalStages() + 1) - A)
-        / (Math.pow(A, getNumberOfTheoreticalStages() + 1) - 1.0);
+    absorptionEfficiency = kremserEfficiency(A, getNumberOfTheoreticalStages());
     return absorptionEfficiency;
+  }
+
+  /**
+   * Evaluate the Kremser removal fraction without cancellation at unit absorption factor or overflow at high A.
+   *
+   * @param factor absorption factor, L divided by K times G
+   * @param stages effective stage count, possibly fractional
+   * @return fraction of the removable solute transferred
+   */
+  static double kremserEfficiency(double factor, double stages) {
+    if (factor == 0.0 || stages == 0.0) {
+      return 0.0;
+    }
+    if (factor == 1.0) {
+      return stages / (stages + 1.0);
+    }
+    double exponent = -Math.abs(Math.log(factor));
+    return Math.min(factor, 1.0) * Math.expm1(stages * exponent) / Math.expm1((stages + 1.0) * exponent);
   }
 
   /**
@@ -483,12 +500,13 @@ public class SimpleTEGAbsorber extends SimpleAbsorber {
         double twoPhaseLiquidTeg = !failed && mixedStream.getThermoSystem().getNumberOfPhases() > 1
             ? tegWeightFraction(mixedStream.getThermoSystem().getPhase(1))
             : Double.NaN;
-        if (failed || !feedInventory.isActivePhaseSumConsistent(mixedStream.getThermoSystem())
+        // A PH solution can conserve every component yet collapse the contactor to one phase. Retry before
+        // calculating K or L/G because the unused phase slot can still expose stale component values.
+        if (failed || mixedStream.getThermoSystem().getNumberOfPhases() < 2
+            || !feedInventory.isActivePhaseSumConsistent(mixedStream.getThermoSystem())
             || twoPhaseLiquidTeg < GLYCOL_RICH_TEG_WEIGHT_FRACTION) {
-          logger.warn(
-              "SimpleTEGAbsorber '{}': two-phase PH flash failed closure, lost the material balance or lumped hydrocarbon "
-                  + "with the glycol; repeating it with a three-phase flash.",
-              getName());
+          logger.warn("SimpleTEGAbsorber '{}': two-phase PH flash lost a phase, failed closure or lumped hydrocarbon "
+              + "with glycol. Retrying with phase stability enabled.", getName());
           mixedStream.setThermoSystem(threePhaseStart);
           mixedStream.getThermoSystem().setMultiPhaseCheck(true);
           testOps = new ThermodynamicOperations(mixedStream.getThermoSystem());
@@ -501,6 +519,10 @@ public class SimpleTEGAbsorber extends SimpleAbsorber {
       feedInventory.requireUnchanged(mixedStream.getThermoSystem(), "PH flash");
       feedInventory.requireActivePhaseSum(mixedStream.getThermoSystem(), "PH flash phase recombination");
 
+      if (mixedStream.getThermoSystem().getNumberOfPhases() < 2) {
+        throw new ComponentInventoryException(
+            "SimpleTEGAbsorber requires separate gas and solvent inventories after the contactor PH flash");
+      }
       List<Integer> hydrocarbonLiquidPhases = classifyPhases(mixedStream.getThermoSystem());
       if (!hydrocarbonLiquidPhases.isEmpty()) {
         logger.warn(

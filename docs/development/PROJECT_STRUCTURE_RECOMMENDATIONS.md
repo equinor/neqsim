@@ -74,7 +74,6 @@ See individual script headers for usage details.
 ### Current State
 - **Issue**: 13 agents in `.github/agents/` with inconsistent naming
   - `process-model.agent.md` vs `processmodel.agent.md` (duplicates?)
-  - `AGENTS.md` and `.github/copilot-instructions.md` duplicate ~60% content
 
 ### Recommendations
 
@@ -102,28 +101,9 @@ Establish consistent naming: `<domain>.<action>.agent.md`
 ```
 
 #### C. Reduce Documentation Duplication
-**Current**: `AGENTS.md` (root) and `.github/copilot-instructions.md` share large sections
-
-**Recommendation**: Single-source principle
-1. Keep `AGENTS.md` as **external-facing** (for OpenAI Codex, Claude, standalone agents)
-2. Keep `.github/copilot-instructions.md` as **VS Code Copilot-specific** (tool restrictions, UI patterns)
-3. Extract shared content to `docs/development/AI_AGENT_REFERENCE.md`:
-   - Code patterns
-   - Java 8 compatibility rules
-   - API verification rules
-   - JavaDoc standards
-
-Then both files import the reference:
-```markdown
-<!-- In AGENTS.md -->
-## Code Patterns
-See [AI Agent Reference](docs/development/AI_AGENT_REFERENCE.md#code-patterns) for copy-paste starters.
-
-<!-- In .github/copilot-instructions.md -->
-<instructions>
-Include: docs/development/AI_AGENT_REFERENCE.md
-</instructions>
-```
+Keep shared repository instructions in [AGENTS.md](../../AGENTS.md). Use the
+[Agent Reference](AGENT_REFERENCE.md) for detailed code patterns, Java 8 compatibility,
+API verification, and JavaDoc standards.
 
 #### D. Agent Index File
 Create `.github/agents/README.md`:
@@ -720,8 +700,8 @@ Implement in this order for maximum impact:
 4. ✅ Reorganize `examples/notebooks/` into categorized folders
 
 ### Phase 3: Content Consolidation (Higher Risk)
-1. ✅ Extract shared content to `docs/development/AI_AGENT_REFERENCE.md`
-2. ✅ Update `AGENTS.md` and `.github/copilot-instructions.md` to reference it
+1. ✅ Extract detailed guidance to `docs/development/AGENT_REFERENCE.md`
+2. ✅ Link to it from `AGENTS.md`
 3. ✅ Audit and merge overlapping docs (wiki vs quickstart)
 
 ---

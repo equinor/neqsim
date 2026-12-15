@@ -286,4 +286,4 @@ platform cannot reproduce or certify a Windows-specific native failure.
 - `.config/checkstyle_neqsim.xml` — Checkstyle rules (Google style + overrides)
 - `.config/neqsim_formatter.xml` — Eclipse formatter profile used by Spotless
 - `neqsim-java8-rules` skill — forbidden Java 9+ features and JavaDoc requirements
-- `AGENTS.md` / `.github/copilot-instructions.md` — Spotless and JavaDoc mandates
+- `AGENTS.md` — Spotless and JavaDoc mandates

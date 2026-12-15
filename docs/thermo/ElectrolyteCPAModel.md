@@ -743,6 +743,39 @@ temperature coverage. Its transfer to other sodium salts has not been qualified.
 Explicit pair fits and user-set nitrogen gas–ion coefficients retain precedence.
 See [Chen and Trusler (2024), Table 9](https://doi.org/10.1016/j.ces.2024.120038).
 
+### Methane and CO2 in produced water
+
+**Check the magnitude before using this model for a gas inventory.** The default
+`SystemElectrolyteCPAstatoil` parameters have no verified fit to methane and CO2 solubility
+for the mixed-gas NaCl case below. A decreasing dissolved mole fraction alone does not establish
+accuracy. The nitrogen and CO2–KCl checks above do not validate this different gas and salt basis.
+
+[Produced-water notebook, Part D](https://github.com/EvenSol/NeqSim-Colab/blob/70566ecf7cb8a3062121d5b0b5db6eaad0b2142a/notebooks/process/producedwatertreatment.ipynb)
+gives a reproducible screening example. At 343.15 K and 60 bara, mix one mole of gas
+(87% methane, 3.5% CO2, 9.5% ethane by mole) with one mole of brine. Use
+`ProducedWaterFluidBuilder.createFromTDS` only for the water, Na+ and Cl- amounts.
+Add those components and the gas to a fresh electrolyte CPA system, enable multiphase
+checking and flash with mixing rule 10 **without** chemical reactions. Check each ion
+balance before comparing phase compositions.
+
+| Component | Fresh-water x/y | x/y at 250 g/L | Fraction retained | Apparent slope (kg/mol) |
+|---|---:|---:|---:|---:|
+| Methane | 0.000858 | 0.000571 | 0.666 | 0.0406 |
+| CO2 | 0.01085 | 0.00792 | 0.730 | 0.0302 |
+
+Here x/y is aqueous mole fraction divided by gas mole fraction. Fit the base-10 logarithm
+of the fresh-to-brine x/y ratio against aqueous NaCl molality (mol/kg water), using a free
+intercept and the six recipe concentrations 35, 70, 100, 150, 200 and 250 g/L. These
+slopes use a different concentration basis from the mol/L equation above. The ratios
+describe partitioning in a finite gas charge, not an experiment at fixed gas fugacity.
+
+These [core results](https://github.com/equinor/neqsim/commit/bd9b7d8cc00a91dc0035bb7b83d46a8ed56ef4d6)
+are model outputs. Compare with independent data at matched temperature, pressure,
+composition and salt basis before estimating degassing emissions. Track
+[methane qualification](https://github.com/equinor/neqsim/issues/5831) separately from
+[reactive flash ion balance](https://github.com/EvenSol/NeqSim-Colab/issues/342).
+Omitting reactions also omits aqueous CO2 speciation and cannot validate pH.
+
 ### Light gases in NaCl brine
 
 The electrolyte model uses pure-component relative permittivities in its solvent mixing rule.
@@ -1056,8 +1089,8 @@ double calciteSR = ops.getRelativeScalePotential("CaCO3");
 For carbonate brines with the molality option enabled, TP and PH flashes couple
 reaction-adjusted species inventories to phase equilibrium. The coupled path
 requires a dissolved ion outside the carbonate reactions, such as sodium or
-chloride. The default reaction data and salt-free CO₂–water feeds use the
-established electrolyte CPA flash. The regression checks Na, Cl, Ca, methane,
+chloride. Salt-free CO₂–water feeds use the established electrolyte CPA flash.
+The molality regression checks Na, Cl, Ca, methane,
 reactive C/H/O, and aqueous charge through the pressure drop with additional
 phase stability analysis both enabled and disabled.
 
@@ -1077,6 +1110,24 @@ classification on this case and gives the model spread in pH and saturation
 ratio. It is an aqueous speciation comparison at fixed states, with the gas
 partition and PH path supplied by NeqSim. The demonstrated envelope covers
 these synthetic carbonate states.
+
+### Gas over produced NaCl water with standard reactions
+
+With multiphase checking enabled, a gas–aqueous split containing water,
+NaCl, methane and CO₂, optionally with ethane or nitrogen, uses the coupled inventory
+during phase refinement. The final chemical solve retains the standard
+mole-fraction reaction data and pH convention. The same rule applies to
+`ProducedWaterFluidBuilder.addGasToWater` and a directly assembled feed.
+It excludes additional salts, H₂S, amines, other solvents and hydrate checks.
+
+For example, at 343.15 K and 60 bara the builder creates about 0.02904 mol
+of each salt ion per mole of 100 000 mg/L TDS brine. With 87% methane,
+3.5% CO₂ and 9.5% ethane by mole, the regression checks gas/brine mole
+ratios of 0.05 and 1.0 and repeats both with nitrogen in place of ethane.
+Compare the aqueous amount of each ion with its
+pre-flash amount. The gas should contain only numerical traces of either
+ion. Check inorganic carbon by summing CO₂, bicarbonate and carbonate
+across both phases. The balance test does not validate pH against measurements.
 
 ### Reactive gas, oil and chloride brine with MEG
 
@@ -1259,7 +1310,7 @@ for (int i = 0; i < system.getNumberOfPhases(); i++) {
 | 2024 | Refitted monovalent parameters to Robinson & Stokes | γ± error: 2.8% |
 | Dec 2024 | Refitted divalent cation parameters [6-9] | CaCl₂: 16%→7%, MgCl₂: 22%→10% |
 | Dec 2024 | Updated chemical equilibrium solver | Improved pH accuracy |
-| Dec 2024 | Added gas-ion parameters for C2-C5+, N₂, H₂S, H₂ | Correct salting-out for all gases |
+| Dec 2024 | Added gas-ion parameters for C2-C5+, N₂, H₂S, H₂ | Gas-specific qualification required |
 | Feb 2026 | Added OI-ion parameters for Hu-Lee-Sum compliance | Additive hydrate inhibition with combined inhibitors |
 | Jul 2026 | `getpH()` acid-gas dissociation fallback | Acidic in-situ pH for CO₂/H₂S water without `chemicalReactionInit()`; no more silent 7.0 |
 

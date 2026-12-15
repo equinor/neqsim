@@ -1580,8 +1580,9 @@ public class EclipseFluidReadWrite {
    * @throws IOException if writing fails
    */
   public static void write(SystemInterface fluid, Path outputPath, double reservoirTempC) throws IOException {
+    double[] shifts = exportVolumeShifts(fluid);
     try (BufferedWriter writer = Files.newBufferedWriter(outputPath, StandardCharsets.UTF_8)) {
-      writeToWriter(fluid, writer, reservoirTempC);
+      writeToWriter(fluid, writer, reservoirTempC, shifts);
     }
   }
 
@@ -1598,9 +1599,12 @@ public class EclipseFluidReadWrite {
   /**
    * Convert a NeqSim fluid to Eclipse E300 format string.
    *
+   * Fresh TBP fluids with non-finite shifts are initialized on a copy before export.
+   *
    * @param fluid the fluid to export
    * @param reservoirTempC reservoir temperature in Celsius
    * @return E300 format content as string
+   * @throws IllegalArgumentException if an SSHIFT remains non-finite after initialization
    */
   public static String toE300String(SystemInterface fluid, double reservoirTempC) {
     StringBuilder sb = new StringBuilder();
@@ -1615,7 +1619,7 @@ public class EclipseFluidReadWrite {
         public void write(String str, int off, int len) {
           sb.append(str, off, off + len);
         }
-      }, reservoirTempC);
+      }, reservoirTempC, exportVolumeShifts(fluid));
     } catch (IOException e) {
       logger.error("Error converting fluid to E300 string: " + e.getMessage(), e);
     }
@@ -1628,10 +1632,11 @@ public class EclipseFluidReadWrite {
    * @param fluid the fluid to export
    * @param writer output writer
    * @param reservoirTempC reservoir temperature in Celsius
+   * @param shifts finite dimensionless component translations for both shift records
    * @throws IOException if writing fails
    */
-  private static void writeToWriter(SystemInterface fluid, java.io.Writer writer, double reservoirTempC)
-      throws IOException {
+  private static void writeToWriter(SystemInterface fluid, java.io.Writer writer, double reservoirTempC,
+      double[] shifts) throws IOException {
     int nComps = fluid.getNumberOfComponents();
     String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
 
@@ -1669,7 +1674,7 @@ public class EclipseFluidReadWrite {
     // Reservoir temperature
     writer.write("-- Reservoir temperature (C)\n");
     writer.write("RTEMP\n");
-    writer.write(String.format(java.util.Locale.US, "    %.2f /\n", reservoirTempC));
+    writer.write(String.format(java.util.Locale.US, "    %.2f /", reservoirTempC) + "\n");
 
     // Standard conditions
     writer.write("-- Standard Conditions (C and bara)\n");
@@ -1689,7 +1694,7 @@ public class EclipseFluidReadWrite {
     writer.write("-- Tc (K)\n");
     writer.write("TCRIT\n");
     for (int i = 0; i < nComps; i++) {
-      writer.write(String.format(java.util.Locale.US, "   %.3f\n", fluid.getComponent(i).getTC()));
+      writer.write(String.format(java.util.Locale.US, "   %.3f", fluid.getComponent(i).getTC()) + "\n");
     }
     writer.write("/\n");
 
@@ -1697,7 +1702,7 @@ public class EclipseFluidReadWrite {
     writer.write("-- Pc (Bar)\n");
     writer.write("PCRIT\n");
     for (int i = 0; i < nComps; i++) {
-      writer.write(String.format(java.util.Locale.US, "   %.4f\n", fluid.getComponent(i).getPC()));
+      writer.write(String.format(java.util.Locale.US, "   %.4f", fluid.getComponent(i).getPC()) + "\n");
     }
     writer.write("/\n");
 
@@ -1705,7 +1710,7 @@ public class EclipseFluidReadWrite {
     writer.write("-- Omega\n");
     writer.write("ACF\n");
     for (int i = 0; i < nComps; i++) {
-      writer.write(String.format(java.util.Locale.US, "   %.5f\n", fluid.getComponent(i).getAcentricFactor()));
+      writer.write(String.format(java.util.Locale.US, "   %.5f", fluid.getComponent(i).getAcentricFactor()) + "\n");
     }
     writer.write("/\n");
 
@@ -1721,7 +1726,7 @@ public class EclipseFluidReadWrite {
           omegaAVal = ce.getOmegaAOverride();
         }
       }
-      writer.write(String.format(java.util.Locale.US, "     %.8f\n", omegaAVal));
+      writer.write(String.format(java.util.Locale.US, "     %.8f", omegaAVal) + "\n");
     }
     writer.write("/\n");
 
@@ -1742,7 +1747,7 @@ public class EclipseFluidReadWrite {
       if (hasPrOmegaBOverrides && fluid.getComponent(i) instanceof ComponentPR) {
         writer.write("     " + Double.toString(((ComponentPR) fluid.getComponent(i)).getOmegaB()) + "\n");
       } else {
-        writer.write(String.format(java.util.Locale.US, "     %.5f\n", omegaBDefault));
+        writer.write(String.format(java.util.Locale.US, "     %.5f", omegaBDefault) + "\n");
       }
     }
     writer.write("/\n");
@@ -1751,7 +1756,7 @@ public class EclipseFluidReadWrite {
     writer.write("-- Molecular Weight (g/mol)\n");
     writer.write("MW\n");
     for (int i = 0; i < nComps; i++) {
-      writer.write(String.format(java.util.Locale.US, "   %.4f\n", fluid.getComponent(i).getMolarMass() * 1000.0));
+      writer.write(String.format(java.util.Locale.US, "   %.4f", fluid.getComponent(i).getMolarMass() * 1000.0) + "\n");
     }
     writer.write("/\n");
 
@@ -1759,7 +1764,7 @@ public class EclipseFluidReadWrite {
     writer.write("-- Normal Boiling Point (K)\n");
     writer.write("TBOIL\n");
     for (int i = 0; i < nComps; i++) {
-      writer.write(String.format(java.util.Locale.US, "   %.3f\n", fluid.getComponent(i).getNormalBoilingPoint()));
+      writer.write(String.format(java.util.Locale.US, "   %.3f", fluid.getComponent(i).getNormalBoilingPoint()) + "\n");
     }
     writer.write("/\n");
 
@@ -1767,8 +1772,8 @@ public class EclipseFluidReadWrite {
     writer.write("-- Critical Volume (m3/kmol)\n");
     writer.write("VCRIT\n");
     for (int i = 0; i < nComps; i++) {
-      writer.write(String.format(java.util.Locale.US, "   %.6f\n",
-          fluid.getComponent(i).getCriticalVolume() / CM3_PER_MOL_PER_M3_PER_KMOL));
+      writer.write(String.format(java.util.Locale.US, "   %.6f",
+          fluid.getComponent(i).getCriticalVolume() / CM3_PER_MOL_PER_M3_PER_KMOL) + "\n");
     }
     writer.write("/\n");
 
@@ -1791,7 +1796,7 @@ public class EclipseFluidReadWrite {
       double vc = fluid.getComponent(i).getCriticalVolume() * 1.0e-6; // cm3/mol to m3/mol
       double tc = fluid.getComponent(i).getTC();
       double zcrit = pc * vc / (8.314 * tc);
-      writer.write(String.format(java.util.Locale.US, "   %.5f\n", zcrit));
+      writer.write(String.format(java.util.Locale.US, "   %.5f", zcrit) + "\n");
     }
     writer.write("/\n");
 
@@ -1799,7 +1804,7 @@ public class EclipseFluidReadWrite {
     writer.write("-- Volume Translation\n");
     writer.write("SSHIFT\n");
     for (int i = 0; i < nComps; i++) {
-      writer.write(String.format(java.util.Locale.US, "   %.6f\n", getDimensionlessVolumeShift(fluid, i)));
+      writer.write(String.format(java.util.Locale.US, "   %.6f", shifts[i]) + "\n");
     }
     writer.write("/\n");
 
@@ -1807,7 +1812,7 @@ public class EclipseFluidReadWrite {
     writer.write("-- Parachor\n");
     writer.write("PARACHOR\n");
     for (int i = 0; i < nComps; i++) {
-      writer.write(String.format(java.util.Locale.US, "   %.4f\n", fluid.getComponent(i).getParachorParameter()));
+      writer.write(String.format(java.util.Locale.US, "   %.4f", fluid.getComponent(i).getParachorParameter()) + "\n");
     }
     writer.write("/\n");
 
@@ -1819,7 +1824,7 @@ public class EclipseFluidReadWrite {
     for (int i = 0; i < nComps; i++) {
       double fraction = totalMoles > 0.0 ? fluid.getComponent(i).getNumberOfmoles() / totalMoles
           : fluid.getComponent(i).getz();
-      writer.write(String.format(java.util.Locale.US, "   %.10f\n", fraction));
+      writer.write(String.format(java.util.Locale.US, "   %.10f", fraction) + "\n");
     }
     writer.write("/\n");
 
@@ -1858,7 +1863,7 @@ public class EclipseFluidReadWrite {
     writer.write("-- Volume translation at surface conditions\n");
     writer.write("SSHIFTS\n");
     for (int i = 0; i < nComps; i++) {
-      writer.write(String.format(java.util.Locale.US, "   %.6f\n", getDimensionlessVolumeShift(fluid, i)));
+      writer.write(String.format(java.util.Locale.US, "   %.6f", shifts[i]) + "\n");
     }
     writer.write("/\n");
 
@@ -1873,6 +1878,31 @@ public class EclipseFluidReadWrite {
       }
       writer.write(lbcLine.toString().trim() + " /\n");
     }
+  }
+
+  /**
+   * Resolve both shift records before opening the output file. Fresh TBP fractions may lack initialized cubic EOS
+   * parameters. Retry once on a copy so the export does not reset a caller's phase state.
+   *
+   * @param fluid source fluid
+   * @return one finite dimensionless shift per component
+   */
+  private static double[] exportVolumeShifts(SystemInterface fluid) {
+    double[] shifts = new double[fluid.getNumberOfComponents()];
+    SystemInterface source = fluid;
+    for (int i = 0; i < shifts.length; i++) {
+      shifts[i] = getDimensionlessVolumeShift(source, i);
+      if (!Double.isFinite(shifts[i]) && source == fluid) {
+        source = fluid.clone();
+        source.init(0);
+        shifts[i] = getDimensionlessVolumeShift(source, i);
+      }
+      if (!Double.isFinite(shifts[i])) {
+        throw new IllegalArgumentException(
+            "Non-finite SSHIFT for component " + fluid.getComponent(i).getComponentName());
+      }
+    }
+    return shifts;
   }
 
   /**

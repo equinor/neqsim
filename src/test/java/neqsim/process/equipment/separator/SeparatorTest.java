@@ -569,4 +569,64 @@ class SeparatorTest extends neqsim.NeqSimTest {
     Assertions.assertEquals(SeparatorCapacityAssessment.Status.UNASSESSED, missingProvenance.getStatus());
     Assertions.assertFalse(missingProvenance.isFeasible());
   }
+
+  /** The operating level is a height fraction, whereas the design input is an area fraction. */
+  @Test
+  void horizontalRatingFollowsExplicitHeight() {
+    SystemInterface fluid = new neqsim.thermo.system.SystemSrkEos(343.15, 60.0);
+    fluid.addComponent("methane", 55.0);
+    fluid.addComponent("nC10", 20.0);
+    fluid.addComponent("water", 20.0);
+    fluid.setMixingRule(2);
+    fluid.setMultiPhaseCheck(true);
+    Stream feed = new Stream("wellstream", fluid);
+    feed.setFlowRate(400000.0, "kg/hr");
+    feed.run();
+    ThreePhaseSeparator vessel = new ThreePhaseSeparator("HP", feed);
+    vessel.setOrientation("horizontal");
+    vessel.setInternalDiameter(2.8);
+    vessel.setSeparatorLength(11.2);
+    vessel.setDesignLiquidLevelFraction(0.8);
+    vessel.run();
+    double area = Math.PI * 1.4 * 1.4;
+    double gas = vessel.getThermoSystem().getPhase("gas").getFlowRate("m3/sec");
+    double oil = vessel.getThermoSystem().getPhase("oil").getFlowRate("m3/hr") / 60.0;
+    double water = vessel.getThermoSystem().getPhase("aqueous").getFlowRate("m3/hr") / 60.0;
+    Assertions.assertEquals(gas / (0.2 * area), vessel.getGasSuperficialVelocity(), 1e-8);
+    Separator built = Separator.builder("Default area").inletStream(feed).diameter(2.8).length(11.2)
+        .designLiquidLevelFraction(0.8).build();
+    built.run();
+    Assertions.assertEquals(0.2 * area, built.gasAreaForRating(), 1e-9);
+    Separator.TransientState initial = vessel.captureTransientStepState();
+    double hllRating = vessel.calcKValueAtHLL();
+    double previousTime = 0.0;
+    for (double fraction : new double[] {0.3, 0.5, 0.7}) {
+      vessel.setLiquidLevel(fraction);
+      vessel.run();
+      double height = 2.8 * fraction;
+      double liquidArea = Separator.calcSegmentArea(2.8, height);
+      double gasArea = area - liquidArea;
+      Assertions.assertEquals(gas / gasArea, vessel.getGasSuperficialVelocity(), 1e-8);
+      Assertions.assertEquals(vessel.calcKValue(height), vessel.getGasLoadFactor(), 1e-9);
+      Assertions.assertEquals(gasArea, vessel.getCapacityAssessment("test").getGasAreaM2(), 1e-8);
+      Assertions.assertEquals(gasArea * vessel.getMaxAllowableGasVelocity(), vessel.getMaxAllowableGasFlowRate(), 1e-8);
+      Assertions.assertEquals(hllRating, vessel.calcKValueAtHLL(), 1e-9);
+      Assertions.assertTrue(vessel.calcOilRetentionTime() > previousTime);
+      previousTime = vessel.calcOilRetentionTime();
+      Assertions.assertEquals(liquidArea * 11.2 * 0.82, oil * previousTime + water * vessel.calcWaterRetentionTime(),
+          1e-6);
+    }
+    Assertions.assertEquals(hllRating, vessel.getGasLoadFactor(), 1e-9);
+    vessel.setLiquidLevel(0.10);
+    Assertions.assertEquals(0.0, vessel.calcOilRetentionTime(), 1e-10);
+    Assertions.assertEquals(Separator.calcSegmentArea(2.8, 0.28) * 11.2 * 0.82 / water, vessel.calcWaterRetentionTime(),
+        1e-7);
+    vessel.setLiquidLevel(0.0);
+    Assertions.assertEquals(0.0, vessel.calcWaterRetentionTime(), 1e-10);
+    vessel.restoreTransientStepState(initial);
+    Assertions.assertEquals(0.2 * area, vessel.gasAreaForRating(), 1e-9);
+    vessel.setOrientation("vertical");
+    vessel.setLiquidLevel(0.7);
+    Assertions.assertEquals(gas / area, vessel.getGasSuperficialVelocity(), 1e-8);
+  }
 }
