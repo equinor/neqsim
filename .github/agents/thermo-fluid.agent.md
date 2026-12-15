@@ -300,6 +300,13 @@ After creating or editing any `.java` file, run `./mvnw spotless:apply` (Windows
 `mvnw.cmd spotless:apply`) and `git add` the reformatted files — CI runs `spotless:check`
 and fails on any unformatted file. Never bypass with `git commit --no-verify`.
 
+## Steam cycles
+
+For pure-water PH and PS steps see [power generation](../skills/neqsim-power-generation/SKILL.md).
+Use mass-specific units explicitly, check the IF97 pressure range and verify entropy or
+enthalpy closure after initialization. Only interpret vapor fraction as quality
+when the vapor and liquid coexist.
+
 ## Water and seawater cooling
 
 Use [neqsim-cooling-water](../skills/neqsim-cooling-water/SKILL.md) for reference

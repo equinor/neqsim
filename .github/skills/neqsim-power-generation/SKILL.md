@@ -1,10 +1,16 @@
 ---
 name: neqsim-power-generation
 description: "Power generation patterns for NeqSim. USE WHEN: modeling gas turbines, steam turbines, HRSG, combined cycle systems, waste heat recovery, or calculating fuel gas consumption and thermal efficiency. Covers GasTurbine, SteamTurbine, HRSG, CombinedCycleSystem classes and heat integration with PinchAnalysis."
-last_verified: "2026-12-03"
+last_verified: "2026-12-15"
 ---
 
 # Power Generation with NeqSim
+
+For pure-water cycle calculations, use `SystemWaterIF97` with `PSflash` for
+the isentropic discharge and `PHflash` for the actual enthalpy target.
+Check the [steam-table limits](../../../docs/wiki/steam_tables_if97.md).
+For wet steam, verify the vapor phase before reporting `getBeta(0)` as quality.
+The thermo-fluid agent covers the reference state and unit checks.
 
 ## Integrated compression supplies
 

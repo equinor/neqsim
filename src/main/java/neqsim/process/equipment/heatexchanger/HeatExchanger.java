@@ -518,7 +518,17 @@ public class HeatExchanger extends Heater
       // systemOut1.setTemperature(inTemp1);
       outStream[streamToSet].setThermoSystem(systemOut0);
       outStream[streamToCalculate].setThermoSystem(systemOut1);
-      outStream[streamToSet].setTemperature(inStream[streamToCalculate].getTemperature() + sign * deltaT, "K");
+      // IF97 PH inversion rejects targets beyond the water tables. Keep the two trial endpoints
+      // inside the inlet span for a water-to-water approach specification. Preserve the legacy
+      // terminal-temperature convention for other models, including saline utility streams.
+      boolean waterPair = systemOut0.getClass() == neqsim.thermo.system.SystemWaterIF97.class
+          && systemOut1.getClass() == neqsim.thermo.system.SystemWaterIF97.class;
+      double inletSpan = Math.abs(inStream[0].getTemperature() - inStream[1].getTemperature());
+      if (waterPair && (!(deltaT >= 0.0) || deltaT > inletSpan)) {
+        throw new IllegalArgumentException("IF97 approach must be between zero and the inlet temperature difference");
+      }
+      double offset = sign * (waterPair ? -deltaT : deltaT);
+      outStream[streamToSet].setTemperature(inStream[streamToCalculate].getTemperature() + offset, "K");
       if (!outStream[streamToSet].getSpecification().equals("TP")) {
         outStream[streamToSet].runTPflash();
       }
@@ -527,8 +537,8 @@ public class HeatExchanger extends Heater
           - inStream[streamToSet].getThermoSystem().getEnthalpy();
       double C1 = capacityRate(streamToSet, dEntalphy1);
 
-      outStream[streamToCalculate]
-          .setTemperature(inStream[streamToSet].getThermoSystem().getTemperature() - sign * deltaT, "K");
+      outStream[streamToCalculate].setTemperature(inStream[streamToSet].getThermoSystem().getTemperature() - offset,
+          "K");
       if (!outStream[streamToCalculate].getSpecification().equals("TP")) {
         outStream[streamToCalculate].runTPflash();
       }
@@ -543,7 +553,9 @@ public class HeatExchanger extends Heater
         Cmax = C1;
       }
       double Cr = Cmin / Cmax;
-      if (Math.abs(dEntalphy1) < Math.abs(dEntalphy2)) {
+      // With a minimum terminal approach, the smaller feasible enthalpy change limits both
+      // sides. Fix its outlet and solve the opposite side from the first law.
+      if (waterPair ? Math.abs(dEntalphy1) > Math.abs(dEntalphy2) : Math.abs(dEntalphy1) < Math.abs(dEntalphy2)) {
         int streamCHange = streamToCalculate;
         streamToCalculate = streamToSet;
         streamToSet = streamCHange;
@@ -562,8 +574,12 @@ public class HeatExchanger extends Heater
       duty = dEntalphy;
       hotColdDutyBalance = 1.0;
 
-      UAvalue = dEntalphy / (outStream[streamToSet].getThermoSystem().getTemperature()
-          - inStream[streamToSet].getThermoSystem().getTemperature());
+      if (waterPair && deltaT == inletSpan) {
+        UAvalue = 0.0;
+      } else {
+        UAvalue = dEntalphy / (outStream[streamToSet].getThermoSystem().getTemperature()
+            - inStream[streamToSet].getThermoSystem().getTemperature());
+      }
     }
 
     updateLastState();

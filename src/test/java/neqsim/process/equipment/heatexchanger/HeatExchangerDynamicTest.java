@@ -612,6 +612,30 @@ class HeatExchangerDynamicTest {
     }
   }
 
+  @Test
+  void waterApproachUsesTheLimitingDutyInEitherDirection() {
+    for (boolean reverse : new boolean[] {false, true}) {
+      for (double coldRate : new double[] {0.6, 1.0, 1.5}) {
+        Stream hot = new Stream("hot", new SystemWaterIF97(353.15, 5.0));
+        Stream cold = new Stream("cold", new SystemWaterIF97(293.15, 3.0));
+        hot.setFlowRate(1.0, "kg/sec");
+        cold.setFlowRate(coldRate, "kg/sec");
+        hot.run();
+        cold.run();
+        HeatExchanger hx = new HeatExchanger("water", reverse ? cold : hot, reverse ? hot : cold);
+        hx.setDeltaT(5.0);
+        hx.run();
+        double hotOut = hx.getOutStream(reverse ? 1 : 0).getTemperature();
+        double coldOut = hx.getOutStream(reverse ? 0 : 1).getTemperature();
+        assertEquals(5.0, Math.min(hot.getTemperature() - coldOut, hotOut - cold.getTemperature()), 1.0e-6);
+        assertEquals(hot.getFluid().getEnthalpy() + cold.getFluid().getEnthalpy(),
+            hx.getOutStream(0).getFluid().getEnthalpy() + hx.getOutStream(1).getFluid().getEnthalpy(), 0.001);
+        hx.setDeltaT(65.0);
+        assertThrows(IllegalArgumentException.class, () -> hx.run());
+      }
+    }
+  }
+
   /** Allows finite observations after successful specified-outlet and approach-temperature steady transitions. */
   @Test
   void observesSpecifiedAndApproachSteadyModesAfterThermalOperation() {

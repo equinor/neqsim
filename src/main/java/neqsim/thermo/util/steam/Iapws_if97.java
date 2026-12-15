@@ -222,7 +222,19 @@ public final class Iapws_if97 {
    * @return specific volume in m^3/kg
    */
   public static double v_pt(double p, double T) {
-    if (isLiquid(p, T)) { // Region 1
+    return v_pt(p, T, isLiquid(p, T));
+  }
+
+  /**
+   * Evaluate a specified IF97 branch, including either endpoint at saturation.
+   *
+   * @param p pressure in MPa
+   * @param T temperature in K
+   * @param liquid true for Region 1, false for Region 2
+   * @return specific volume in m3/kg
+   */
+  public static double v_pt(double p, double T, boolean liquid) {
+    if (liquid) { // Region 1
       double pi = p / 16.53;
       double tau = 1386.0 / T;
       return R * T / p * pi * gamma1_pi(pi, tau) / 1000.0;
@@ -244,7 +256,19 @@ public final class Iapws_if97 {
    * @return enthalpy in kJ/kg
    */
   public static double h_pt(double p, double T) {
-    if (isLiquid(p, T)) { // Region 1
+    return h_pt(p, T, isLiquid(p, T));
+  }
+
+  /**
+   * Evaluate a specified IF97 branch, including either endpoint at saturation.
+   *
+   * @param p pressure in MPa
+   * @param T temperature in K
+   * @param liquid true for Region 1, false for Region 2
+   * @return specific enthalpy in kJ/kg
+   */
+  public static double h_pt(double p, double T, boolean liquid) {
+    if (liquid) { // Region 1
       double pi = p / 16.53;
       double tau = 1386.0 / T;
       return R * T * tau * gamma1_tau(pi, tau);
@@ -266,7 +290,19 @@ public final class Iapws_if97 {
    * @return entropy in kJ/kg/K
    */
   public static double s_pt(double p, double T) {
-    if (isLiquid(p, T)) { // Region 1
+    return s_pt(p, T, isLiquid(p, T));
+  }
+
+  /**
+   * Evaluate a specified IF97 branch, including either endpoint at saturation.
+   *
+   * @param p pressure in MPa
+   * @param T temperature in K
+   * @param liquid true for Region 1, false for Region 2
+   * @return specific entropy in kJ/(kg K)
+   */
+  public static double s_pt(double p, double T, boolean liquid) {
+    if (liquid) { // Region 1
       double pi = p / 16.53;
       double tau = 1386.0 / T;
       double g = gamma1(pi, tau);
@@ -292,7 +328,19 @@ public final class Iapws_if97 {
    * @return specific heat capacity in kJ/kg/K
    */
   public static double cp_pt(double p, double T) {
-    if (isLiquid(p, T)) {
+    return cp_pt(p, T, isLiquid(p, T));
+  }
+
+  /**
+   * Evaluate a specified IF97 branch, including either endpoint at saturation.
+   *
+   * @param p pressure in MPa
+   * @param T temperature in K
+   * @param liquid true for Region 1, false for Region 2
+   * @return specific isobaric heat capacity in kJ/(kg K)
+   */
+  public static double cp_pt(double p, double T, boolean liquid) {
+    if (liquid) {
       double pi = p / 16.53;
       double tau = 1386.0 / T;
       return -R * tau * tau * gamma1_tautau(pi, tau);
@@ -310,16 +358,28 @@ public final class Iapws_if97 {
    * @return specific isochoric heat capacity [kJ/(kg K)]
    */
   public static double cv_pt(double p, double T) {
-    if (isLiquid(p, T)) {
+    return cv_pt(p, T, isLiquid(p, T));
+  }
+
+  /**
+   * Evaluate a specified IF97 branch, including either endpoint at saturation.
+   *
+   * @param p pressure in MPa
+   * @param T temperature in K
+   * @param liquid true for Region 1, false for Region 2
+   * @return specific isochoric heat capacity in kJ/(kg K)
+   */
+  public static double cv_pt(double p, double T, boolean liquid) {
+    if (liquid) {
       double pi = p / 16.53;
       double tau = 1386.0 / T;
       double term = gamma1_pi(pi, tau) - tau * gamma1_pitau(pi, tau);
-      return cp_pt(p, T) + R * term * term / gamma1_pipi(pi, tau);
+      return cp_pt(p, T, liquid) + R * term * term / gamma1_pipi(pi, tau);
     }
     double pi = p;
     double tau = 540.0 / T;
     double term = 1.0 + pi * gammar_pi(pi, tau) - tau * pi * gammar_pitau(pi, tau);
-    return cp_pt(p, T) - R * term * term / (1.0 - pi * pi * gammar_pipi(pi, tau));
+    return cp_pt(p, T, liquid) - R * term * term / (1.0 - pi * pi * gammar_pipi(pi, tau));
   }
 
   /**
@@ -367,7 +427,19 @@ public final class Iapws_if97 {
    * @return speed of sound in m/s
    */
   public static double w_pt(double p, double T) {
-    if (isLiquid(p, T)) {
+    return w_pt(p, T, isLiquid(p, T));
+  }
+
+  /**
+   * Evaluate a specified IF97 branch, including either endpoint at saturation.
+   *
+   * @param p pressure in MPa
+   * @param T temperature in K
+   * @param liquid true for Region 1, false for Region 2
+   * @return specific sound speed in m/s
+   */
+  public static double w_pt(double p, double T, boolean liquid) {
+    if (liquid) {
       double pi = p / 16.53;
       double tau = 1386.0 / T;
       double gpi = gamma1_pi(pi, tau);
