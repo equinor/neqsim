@@ -514,8 +514,8 @@ $U_{j,j+1,o}=k_w/[r_o\ln(r_{j+1}/r_j)]$. Gas-film and environment heat enter onl
 last nodes, respectively, so every internal interface cancels exactly from total wall energy. The
 explicit stability bound includes both neighboring conductances for every node. Defensive APIs
 expose node radii, capacities, interface conductances and cell-major/radial-minor temperatures;
-provenance retains the same arrays and node count. The 2/4/8-node receipt demonstrates numerical
-radial convergence with exact total-energy closure. It does not validate the caller-supplied
+provenance retains the same arrays and node count. The 2/4/8/16-node receipt demonstrates monotone
+radial refinement and decreasing error against the finest mesh with exact total-energy closure. It does not validate the caller-supplied
 constant steel properties or prescribed films.
 
 For a bare pipe in steady ambient forced crossflow, the same two-node wall can predict both the

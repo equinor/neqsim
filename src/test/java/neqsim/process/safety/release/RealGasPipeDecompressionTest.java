@@ -733,7 +733,7 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
     assertThrows(IllegalArgumentException.class, () -> algebra.getWallRadialTemperatureProfileK(-1));
     assertThrows(IllegalArgumentException.class, () -> algebra.getWallRadialTemperatureProfileK(8));
 
-    int[] meshes = new int[] {2, 4, 8};
+    int[] meshes = new int[] {2, 4, 8, 16};
     double[] environmentHeat = new double[meshes.length];
     StringBuilder receipt = new StringBuilder(
         "radial_nodes,environment_heat_J,mean_inner_wall_temperature_K,mean_outer_wall_temperature_K,energy_residual_J\n");
@@ -752,7 +752,14 @@ class RealGasPipeDecompressionTest extends neqsim.NeqSimTest {
           .append(mean(pipe.getWallTemperatureProfileK())).append(',')
           .append(mean(pipe.getOuterWallTemperatureProfileK())).append(',').append(residual).append('\n');
     }
-    assertTrue(Math.abs(environmentHeat[2] - environmentHeat[1]) < Math.abs(environmentHeat[1] - environmentHeat[0]),
+    double fineMeshHeat = environmentHeat[3];
+    assertTrue(Math.abs(environmentHeat[2] - fineMeshHeat) < Math.abs(environmentHeat[1] - fineMeshHeat),
+        receipt.toString());
+    assertTrue(Math.abs(environmentHeat[1] - fineMeshHeat) < Math.abs(environmentHeat[0] - fineMeshHeat),
+        receipt.toString());
+    assertTrue((environmentHeat[1] - environmentHeat[0]) * (environmentHeat[2] - environmentHeat[1]) > 0.0,
+        receipt.toString());
+    assertTrue((environmentHeat[2] - environmentHeat[1]) * (environmentHeat[3] - environmentHeat[2]) > 0.0,
         receipt.toString());
     write("source-term-benchmarks", "real-gas-pipe-radial-wall-mesh-refinement.csv", receipt.toString());
   }
