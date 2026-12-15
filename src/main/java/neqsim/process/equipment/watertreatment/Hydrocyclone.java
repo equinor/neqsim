@@ -1,9 +1,13 @@
 package neqsim.process.equipment.watertreatment;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import neqsim.process.equipment.separator.Separator;
+import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.mechanicaldesign.watertreatment.HydrocycloneMechanicalDesign;
 import neqsim.thermo.system.SystemInterface;
@@ -173,6 +177,9 @@ public class Hydrocyclone extends Separator {
   /** Reject ratio - fraction of feed going to reject (oil-rich) outlet. */
   private double rejectRatio = 0.02;
 
+  /** Aqueous carrier sent to reject. Dispersed oil is tracked separately in mg/L. */
+  private StreamInterface rejectOutStream;
+
   /** Pressure drop across cyclone, inlet to clean water overflow (bar). */
   private double pressureDrop = 2.0;
 
@@ -236,7 +243,7 @@ public class Hydrocyclone extends Separator {
   // ---------------------------------------------------------------------------
 
   /** Calculated feed flow rate (m3/h). */
-  private double feedFlowM3h = 0.0;
+  private volatile double feedFlowM3h = 0.0;
 
   /** Calculated flow per liner (m3/h). */
   private double flowPerLinerM3h = 0.0;
@@ -669,18 +676,7 @@ public class Hydrocyclone extends Separator {
    */
   @Override
   public void autoSize() {
-    if (getInletStreams() != null && !getInletStreams().isEmpty()) {
-      StreamInterface inlet = getInletStreams().get(0);
-      if (inlet != null && inlet.getFluid() != null) {
-        SystemInterface fluid = inlet.getFluid();
-        try {
-          double volM3s = fluid.getVolume("m3");
-          feedFlowM3h = volM3s * 3600.0;
-        } catch (Exception ex) {
-          // Use default
-        }
-      }
-    }
+    calcFeedFlow();
 
     if (feedFlowM3h > 0.0) {
       calcNumberOfLiners(feedFlowM3h);
@@ -1035,10 +1031,20 @@ public class Hydrocyclone extends Separator {
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
+    SystemInterface previous = getThermoSystem();
     super.run(id);
+    if (!isActive()) {
+      feedFlowM3h = 0.0;
+      flowPerLinerM3h = 0.0;
+      capacityUtilization = 0.0;
+      propagateZeroFlow(id, rejectOutStream);
+      return;
+    }
 
     extractFluidProperties();
     calcFeedFlow();
+    rejectRatio = calcRejectRatioFromPDR();
+    splitAqueousCarrier(id, previous == getThermoSystem());
 
     if (numberOfLiners > 0 && feedFlowM3h > 0.0) {
       flowPerLinerM3h = feedFlowM3h / numberOfLiners;
@@ -1055,12 +1061,83 @@ public class Hydrocyclone extends Separator {
       oilRemovalEfficiency = Math.min(1.0, dsdEfficiency * pdrFactor);
     }
 
-    rejectRatio = calcRejectRatioFromPDR();
     outletOilMgL = inletOilMgL * (1.0 - oilRemovalEfficiency);
     capacityUtilization = getHydrocycloneCapacityUtilization();
     numberOfVessels = calcNumberOfVessels();
 
     setCalculationIdentifier(id);
+  }
+
+  /**
+   * Gets the reject carrier stream. Connect the feed first. Both liquid products use the separator outlet pressure.
+   *
+   * @return reject water stream, or null before the inlet is connected
+   */
+  public StreamInterface getRejectOutStream() {
+    List<StreamInterface> outlets = getOutletStreams();
+    return outlets.size() == 3 ? outlets.get(2) : null;
+  }
+
+  /**
+   * Lists the connected product ports in gas, treated liquid and reject order.
+   *
+   * @return unmodifiable list of live outlet streams
+   */
+  @Override
+  public List<StreamInterface> getOutletStreams() {
+    List<StreamInterface> outlets = new ArrayList<>(super.getOutletStreams());
+    if (outlets.size() == 2 && !getInletStreams().isEmpty()) {
+      if (rejectOutStream == null) {
+        rejectOutStream = new Stream(getName() + " reject", getInletStreams().get(0).getFluid().getEmptySystemClone());
+      }
+      outlets.add(rejectOutStream);
+    }
+    return Collections.unmodifiableList(outlets);
+  }
+
+  /**
+   * Splits the full separator state so a cached separator run cannot split the treated product twice. A separate
+   * hydrocarbon phase needs a partition model and retains the separator's original products.
+   *
+   * @param id calculation identifier
+   * @param reusedState whether the separator reused its previous flash
+   */
+  private void splitAqueousCarrier(UUID id, boolean reusedState) {
+    SystemInterface carrier = getThermoSystem();
+    SystemInterface feed = getFeedStream().getFluid();
+    if (!getCalculateSteadyState() || feed.getNumberOfPhases() != 1 || !feed.hasPhaseType("aqueous")
+        || carrier.getNumberOfPhases() != 1 || !carrier.hasPhaseType("aqueous")) {
+      propagateZeroFlow(id, rejectOutStream);
+      return;
+    }
+    double mass = carrier.getFlowRate("kg/hr");
+    StreamInterface treated = getLiquidOutStream();
+    StreamInterface reject = getRejectOutStream();
+    double rejectMass = mass * rejectRatio;
+    double treatedMass = mass - rejectMass;
+    if (reusedState && Math.abs(reject.getFlowRate("kg/hr") - rejectMass) <= rejectMass * 1.0e-12
+        && Math.abs(treated.getFlowRate("kg/hr") - treatedMass) <= treatedMass * 1.0e-12) {
+      treated.setCalculationIdentifier(id);
+      reject.setCalculationIdentifier(id);
+      return;
+    }
+    setCarrierProduct(treated, carrier, treatedMass, id);
+    setCarrierProduct(reject, carrier, rejectMass, id);
+  }
+
+  /**
+   * Updates a connected outlet without modifying the unscaled separator state.
+   *
+   * @param product destination stream
+   * @param carrier flashed water
+   * @param mass carrier mass flow in kg/h
+   * @param id calculation identifier
+   */
+  private void setCarrierProduct(StreamInterface product, SystemInterface carrier, double mass, UUID id) {
+    SystemInterface fluid = carrier.clone();
+    fluid.setTotalFlowRate(mass, "kg/hr");
+    product.setThermoSystem(fluid);
+    finalizePhaseOutlet(product, id);
   }
 
   /**
@@ -1106,8 +1183,15 @@ public class Hydrocyclone extends Separator {
     SystemInterface fluid = inlet.getFluid();
 
     try {
-      double volM3s = fluid.getVolume("m3");
-      feedFlowM3h = volM3s * 3600.0;
+      if (fluid.getNumberOfPhases() == 1 && fluid.hasPhaseType("aqueous")) {
+        double total = 0.0;
+        for (StreamInterface stream : getInletStreams()) {
+          total += stream.getFlowRate("m3/hr");
+        }
+        feedFlowM3h = total;
+      } else {
+        feedFlowM3h = fluid.getVolume("m3") * 3600.0;
+      }
     } catch (Exception ex) {
       // Keep previous value
     }
@@ -1154,14 +1238,13 @@ public class Hydrocyclone extends Separator {
   }
 
   /**
-   * Gets the oil mass removed per hour.
+   * Gets dispersed oil carried to reject by difference on the inlet volume basis. This includes oil in the diverted
+   * water. It is separate from the thermodynamic components.
    *
    * @return removed oil in kg/h
    */
   public double getRemovedOilKgPerHour() {
-    double removedConcentration = inletOilMgL - outletOilMgL;
-    double waterVolumeM3h = feedFlowM3h * (1.0 - rejectRatio);
-    return removedConcentration * waterVolumeM3h * 1000.0 * 1e-6;
+    return (inletOilMgL * feedFlowM3h - outletOilMgL * getOverflowFlowM3h()) * 1.0e-3;
   }
 
   /**
