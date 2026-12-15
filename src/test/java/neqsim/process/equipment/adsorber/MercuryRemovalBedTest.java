@@ -15,6 +15,7 @@ import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.mechanicaldesign.adsorber.MercuryRemovalMechanicalDesign;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermo.system.SystemSrkTwuCoonStatoilEos;
 
 /**
  * Tests for the MercuryRemovalBed unit operation.
@@ -143,6 +144,58 @@ public class MercuryRemovalBedTest {
     double efficiency = bed.getRemovalEfficiency();
     assertTrue(efficiency > 0.3, "Mercury removal efficiency should exceed 30%, got " + efficiency);
     assertTrue(efficiency <= 1.0, "Efficiency should not exceed 100%");
+  }
+
+  /** Check outlet mercury directly at high NTU, including explicit bypass and near-complete capture. */
+  @Test
+  void highNtuOutletFollowsKinetics() {
+    SystemInterface gas = new SystemSrkTwuCoonStatoilEos(303.15, 60.0);
+    gas.addComponent("nitrogen", 0.02);
+    gas.addComponent("CO2", 0.015);
+    gas.addComponent("methane", 0.89);
+    gas.addComponent("ethane", 0.055);
+    gas.addComponent("propane", 0.02);
+    gas.addComponent("mercury", 1.0e-8);
+    gas.createDatabase(true);
+    gas.setMixingRule(2);
+    Stream feed = new Stream("feed", gas);
+    feed.setFlowRate(100000.0, "kg/hr");
+    feed.run();
+    SystemInterface inlet = feed.getThermoSystem();
+    double mercury = inlet.getPhase(0).getComponent("mercury").getNumberOfmoles();
+    double volumeRate = inlet.getTotalNumberOfMoles() / inlet.getPhase(0).getDensity("mol/m3");
+    double rate = 0.5 * Math.exp(-25000.0 / 8.314 * (1.0 / inlet.getTemperature() - 1.0 / 298.15));
+    MercuryRemovalBed guard = new MercuryRemovalBed("guard", feed);
+    guard.setBedDiameter(2.0);
+    guard.setVoidFraction(0.4);
+    guard.setParticleDiameter(0.004);
+    guard.setReactionRateConstant(0.5);
+    guard.setActivationEnergy(25000.0);
+    guard.setReferenceTemperature(298.15);
+    for (double bypass : new double[] {0.0, 0.0001, 0.05}) {
+      guard.setBypassFraction(bypass);
+      for (double length : new double[] {5.0, 8.0, 10.0, 20.0, 40.0}) {
+        guard.setBedLength(length);
+        guard.run(UUID.randomUUID());
+        double expected = bypass + (1.0 - bypass) * Math.exp(-rate * 0.4 * Math.PI * length / volumeRate);
+        double outlet = guard.getOutletStream().getThermoSystem().getPhase(0).getComponent("mercury")
+            .getNumberOfmoles();
+        assertTrue(outlet >= 0.0);
+        assertEquals(expected, outlet / mercury, 1.0e-14, "Bed length " + length);
+        assertEquals(1.0 - expected, guard.getRemovalEfficiency(), 1.0e-14);
+      }
+    }
+    assertEquals(mercury, inlet.getPhase(0).getComponent("mercury").getNumberOfmoles(), 0.0);
+  }
+
+  /** An initially clean outlet cell only transmits bypassed mercury before the front arrives. */
+  @Test
+  void cleanTransientBedHasNoArtificialSlip() {
+    bed.setCalculateSteadyState(false);
+    bed.setNumberOfCells(20);
+    bed.setBypassFraction(1.0e-6);
+    bed.runTransient(0.001, UUID.randomUUID());
+    assertEquals(1.0 - 1.0e-6, bed.getRemovalEfficiency(), 1.0e-12);
   }
 
   /**

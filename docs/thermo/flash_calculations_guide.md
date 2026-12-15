@@ -467,6 +467,13 @@ When the maximum phase count is one, pure-fluid PH and PS flashes solve for temp
 in the permitted phase. The saturation calculation requires gas and liquid endpoints
 and applies when at least two phases are allowed.
 
+An initial temperature above the critical temperature can still lead to a two-phase
+target at subcritical pressure. If the standard PH iteration fails to converge, it
+rechecks whether a pure fluid can reach the specified enthalpy between its saturated
+liquid and vapor endpoints at that pressure. A recovered split must close the
+enthalpy balance to within 1e-8 times the larger of 1 J and the absolute target.
+Mixture convergence failures continue to propagate.
+
 Given pressure and total enthalpy, find temperature and phase split. Essential for:
 - Valve/throttling calculations (isenthalpic expansion)
 - Heat exchanger design
@@ -1115,7 +1122,11 @@ restart from a Wilson bubble-temperature estimate. Wilson values only initialize
 iteration; the selected EOS still determines the final equilibrium. A failed restart
 remains an error, so callers such as total condensers cannot silently use the trivial root.
 The non-derivative bubble-pressure solver similarly retries a trivial mixture root from
-half the Wilson pressure estimate. For nonreactive, water-free mixtures, the
+half the Wilson pressure estimate. For nonreactive SRK and PR mixtures close to
+critical conditions this can fall outside the two-root region. If that retry
+fails, the solver tries the full Wilson pressure once. A trivial dew-pressure
+root can likewise trigger one retry from the reciprocal Wilson sum. Both
+operations still require EOS convergence. For nonreactive, water-free mixtures, the
 non-derivative dew-temperature solver can retry from the Wilson temperature estimate
 and two nearby lower temperatures (95% and 90% of the estimate). These bounded retries
 do not suppress exceptions or accept failed equilibrium calculations.
@@ -1124,6 +1135,14 @@ do not suppress exceptions or accept failed equilibrium calculations.
 ```java
 void bubblePointTemperatureFlash()
 ```
+
+For a pure fluid, equal compositions and a K value of one cannot distinguish saturation
+from two copies of a single phase. The bubble and dew temperature calls check that the
+vapor molar volume exceeds the liquid molar volume and that both fugacities agree at
+the final temperature. If this check fails, the solver retries once from the Wilson
+estimate. An unresolved root is reported as a failed flash. For example, pure SRK
+propane at 30.63 bara gives about 351.34 K. A separate `bubblePointPressureFlash(false)`
+at that temperature should recover 30.63 bara.
 
 **Pressure flash (find P at given T):**
 ```java

@@ -1079,8 +1079,11 @@ public class PhaseElectrolyteCPA extends PhaseModifiedFurstElectrolyteEos implem
       double BonV2 = BonV * BonV;
       BonVold = BonV;
       h = BonV - Btemp / numberOfMolesInPhase * dFdV() - pressure * Btemp / (numberOfMolesInPhase * R * temperature);
-      dh = 1.0 + Btemp / (BonV2) * (Btemp / numberOfMolesInPhase * dFdVdV());
-      dhh = -2.0 * Btemp / (BonV2 * BonV) * (Btemp / numberOfMolesInPhase * dFdVdV())
+      // For b = B/V, the chain rule gives the same (B/n) F_VV term in h'(b) and h''(b).
+      // Reuse it only at this volume, after updating the association state.
+      double scaledFvv = Btemp / numberOfMolesInPhase * dFdVdV();
+      dh = 1.0 + Btemp / BonV2 * scaledFvv;
+      dhh = -2.0 * Btemp / (BonV2 * BonV) * scaledFvv
           - (Btemp * Btemp) / (BonV2 * BonV2) * (Btemp / numberOfMolesInPhase * dFdVdVdV());
 
       d1 = -h / dh;
@@ -1228,8 +1231,11 @@ public class PhaseElectrolyteCPA extends PhaseModifiedFurstElectrolyteEos implem
       double BonV2 = BonV * BonV;
       BonVold = BonV;
       h = BonV - Btemp / numberOfMolesInPhase * dFdV() - pressure * Btemp / (numberOfMolesInPhase * R * temperature);
-      dh = 1.0 + Btemp / (BonV2) * (Btemp / numberOfMolesInPhase * dFdVdV());
-      dhh = -2.0 * Btemp / (BonV2 * BonV) * (Btemp / numberOfMolesInPhase * dFdVdV())
+      // For b = B/V, the chain rule gives the same (B/n) F_VV term in h'(b) and h''(b).
+      // Reuse it only at this volume, after updating the association state.
+      double scaledFvv = Btemp / numberOfMolesInPhase * dFdVdV();
+      dh = 1.0 + Btemp / BonV2 * scaledFvv;
+      dhh = -2.0 * Btemp / (BonV2 * BonV) * scaledFvv
           - (Btemp * Btemp) / (BonV2 * BonV2) * (Btemp / numberOfMolesInPhase * dFdVdVdV());
 
       d1 = -h / dh;
@@ -1380,8 +1386,11 @@ public class PhaseElectrolyteCPA extends PhaseModifiedFurstElectrolyteEos implem
       double BonV2 = BonV * BonV;
       BonVold = BonV;
       h = BonV - Btemp / numberOfMolesInPhase * dFdV() - pressure * Btemp / (numberOfMolesInPhase * R * temperature);
-      dh = 1.0 + Btemp / (BonV2) * (Btemp / numberOfMolesInPhase * dFdVdV());
-      dhh = -2.0 * Btemp / (BonV2 * BonV) * (Btemp / numberOfMolesInPhase * dFdVdV())
+      // For b = B/V, the chain rule gives the same (B/n) F_VV term in h'(b) and h''(b).
+      // Reuse it only at this volume, after updating the association state.
+      double scaledFvv = Btemp / numberOfMolesInPhase * dFdVdV();
+      dh = 1.0 + Btemp / BonV2 * scaledFvv;
+      dhh = -2.0 * Btemp / (BonV2 * BonV) * scaledFvv
           - (Btemp * Btemp) / (BonV2 * BonV2) * (Btemp / numberOfMolesInPhase * dFdVdVdV());
 
       d1 = -h / dh;

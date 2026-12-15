@@ -33,6 +33,27 @@ public class PhaseSrkEos extends PhaseEos {
   /**
    * {@inheritDoc}
    *
+   * <p>
+   * For subcritical pure CO2, the generic volume-to-covolume cutoff can label the dense SRK root as gas. Classify the
+   * solved root using the unshifted SRK critical volume (Zc = 1/3). Keep the existing classification for mixtures,
+   * other components and models derived from this class.
+   * </p>
+   */
+  @Override
+  public void init(double totalNumberOfMoles, int numberOfComponents, int initType, PhaseType pt, double beta) {
+    super.init(totalNumberOfMoles, numberOfComponents, initType, pt, beta);
+    if (initType > 0 && numberOfComponents == 1 && getClass() == PhaseSrkEos.class && getType() == PhaseType.GAS
+        && "CO2".equals(componentArray[0].getName())) {
+      double tc = componentArray[0].getTC();
+      if (temperature < tc && molarVolume > 0.0 && molarVolume < R * tc / (3.0 * componentArray[0].getPC())) {
+        setType(PhaseType.OIL);
+      }
+    }
+  }
+
+  /**
+   * {@inheritDoc}
+   *
    * @throws IllegalStateException if a required part of the clone cannot be copied
    */
   @Override

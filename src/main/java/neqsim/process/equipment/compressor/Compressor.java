@@ -229,6 +229,9 @@ public class Compressor extends TwoPortEquipment
   private boolean surgeControlMarginSet = false;
   /** Calculated polytropic head. */
   private double polytropicHead = 0;
+
+  /** Other-mode result of the last gas compression, kept separate from the input for the next run. */
+  private transient volatile Double alternateEfficiency;
   /** Calculated fluid polytropic head. */
   private double polytropicFluidHead = 0;
   /** Calculated polytropic head expressed as a fluid column height. */
@@ -1518,6 +1521,7 @@ public class Compressor extends TwoPortEquipment
   @Override
   public void run(UUID id) {
     synchronized (operatingPointLock) {
+      alternateEfficiency = null;
       DoubleUnaryOperator targetPressureHead = speedReplayHead;
       speedReplayHead = null;
       speedSolveConverged = false;
@@ -2122,9 +2126,12 @@ public class Compressor extends TwoPortEquipment
         }
       }
 
-      if (usePolytropicCalc)
-
-      {
+      boolean reportGasPath = !usePowerForOutlet && !compressorChart.isUseCompressorChart() && !useGERG2008
+          && !useLeachman && !useVega && thermoSystem.getNumberOfPhases() == 1 && thermoSystem.hasPhaseType("gas");
+      double idealWork = 0.0;
+      double idealPVRatio = Double.NaN;
+      double inletPV = reportGasPath && !usePolytropicCalc ? presinn * thermoSystem.getVolume() : Double.NaN;
+      if (usePolytropicCalc) {
         double pressureRise = new neqsim.util.unit.PressureUnit(pressure, pressureUnit).getValue("bara") - presinn;
         // The differential work avoids subtracting almost equal isentropic enthalpies.
         // Scale by efficiency so that the associated temperature perturbation also remains small.
@@ -2202,7 +2209,10 @@ public class Compressor extends TwoPortEquipment
               thermoOps.PHflashVega(hout);
             }
           } else if (polytropicMethod.equals("detailed")) {
-            // TODO: add detailed output of compressor calculations
+            // The stepwise path changes entropy at every step. Its last PS step is not the overall ideal work.
+            if (reportGasPath && pressureRise > 0.0) {
+              idealWork = overallIsentropicWork(entropy, presinn + pressureRise);
+            }
             int numbersteps = numberOfCompressorCalcSteps;
             double dp = (pressure - getThermoSystem().getPressure()) / (1.0 * numbersteps);
             for (int i = 0; i < numbersteps; i++) {
@@ -2286,6 +2296,7 @@ public class Compressor extends TwoPortEquipment
               densOutIsentropic = getThermoSystem().getPhase(0).getDensity_Vega();
               enthalpyOutIsentropic = VegaProps[7] * getThermoSystem().getPhase(0).getNumberOfMolesInPhase();
             }
+            idealWork = enthalpyOutIsentropic - inletEnthalpy;
             double isenthalpicvolumeexponent = Math.log(getOutletPressure() / presinn)
                 / Math.log(densOutIsentropic / densInn);
             double nV = (1.0 + schultzX) / (1.0 / isenthalpicvolumeexponent * (1.0 / polytropicEfficiency + schultzX)
@@ -2333,6 +2344,7 @@ public class Compressor extends TwoPortEquipment
               densOutIsentropic = getThermoSystem().getPhase(0).getDensity_Vega();
               enthalpyOutIsentropic = VegaProps[7] * getThermoSystem().getPhase(0).getNumberOfMolesInPhase();
             }
+            idealWork = enthalpyOutIsentropic - inletEnthalpy;
             double isenthalpicvolumeexponent = Math.log(getOutletPressure() / presinn)
                 / Math.log(densOutIsentropic / densInn);
             // Calculate polytropic exponent from isentropic exponent and efficiency
@@ -2388,10 +2400,13 @@ public class Compressor extends TwoPortEquipment
         }
         double hout = hinn + dH;
         setIsentropicEfficiency((newEnt - hinn) / dH);
-        // TODO: the polytropic efficiency calculation here need to be corrected, it is
-        // always larger
-        // than isentropic efficiency
-        setPolytropicEfficiency(getIsentropicEfficiency());
+        if (reportGasPath && thermoSystem.getPressure() > presinn && thermoSystem.getNumberOfPhases() == 1
+            && thermoSystem.hasPhaseType("gas")) {
+          idealWork = newEnt - hinn;
+          idealPVRatio = thermoSystem.getPressure() * thermoSystem.getVolume() / inletPV;
+        } else {
+          setPolytropicEfficiency(getIsentropicEfficiency());
+        }
         dH = hout - hinn;
         thermoOps = new ThermodynamicOperations(getThermoSystem());
         runPHflashWithNaNRetry(thermoOps, hout);
@@ -2418,10 +2433,22 @@ public class Compressor extends TwoPortEquipment
       thermoSystem.initProperties();
       outStream.setThermoSystem(getThermoSystem());
 
-      polytropicFluidHead = getPower() / getThermoSystem().getFlowRate("kg/sec") / 1000.0 * getPolytropicEfficiency();
+      double actualWork = getPower();
+      if (reportGasPath && (idealWork > 0.0 || Double.isNaN(idealWork)) && actualWork > 0.0
+          && thermoSystem.getNumberOfPhases() == 1 && thermoSystem.hasPhaseType("gas")) {
+        double result = idealWork / actualWork;
+        if (!usePolytropicCalc) {
+          double actualPVRatio = thermoSystem.getPressure() * thermoSystem.getVolume() / inletPV;
+          result *= meanPVRatio(actualPVRatio) / meanPVRatio(idealPVRatio);
+        }
+        // Independent PS and PH solves can differ slightly at unit efficiency. Do not hide larger violations.
+        alternateEfficiency = result > 0.0 && result <= 1.0 + 1e-7 ? Math.min(result, 1.0) : Double.NaN;
+      }
+      polytropicFluidHead = actualWork / getThermoSystem().getFlowRate("kg/sec") / 1000.0 * getPolytropicEfficiency();
       polytropicHeadMeter = polytropicFluidHead * 1000.0 / 9.81;
       actualCompressionRatio = getThermoSystem().getPressure("bara") / presinn;
-      if (usePolytropicCalc && isPtcPolytropicMethod(polytropicMethod) && !compressorChart.isUseCompressorChart()) {
+      // A chart has its own head unit. All chart-free paths report the computed fluid head in kJ/kg.
+      if (!compressorChart.isUseCompressorChart()) {
         polytropicHead = polytropicFluidHead;
       }
 
@@ -2451,6 +2478,39 @@ public class Compressor extends TwoPortEquipment
       // Evaluate capacity constraints after run and log warnings for violated constraints
       evaluateCapacityConstraints();
     }
+  }
+
+  /**
+   * Evaluate the full pressure rise at the original entropy without changing the detailed path.
+   *
+   * @param entropy inlet entropy in J/K
+   * @param dischargePressure discharge pressure in bara
+   * @return ideal enthalpy rise in J, or NaN if unavailable
+   */
+  private double overallIsentropicWork(double entropy, double dischargePressure) {
+    try {
+      SystemInterface ideal = thermoSystem.clone();
+      ideal.setPressure(dischargePressure);
+      new ThermodynamicOperations(ideal).PSflash(entropy);
+      ideal.init(2);
+      double work = ideal.getEnthalpy() - inletEnthalpy;
+      return work > 0.0 && Double.isFinite(work) ? work : Double.NaN;
+    } catch (RuntimeException ex) {
+      logger.debug("Cannot evaluate isentropic reference for {}", getName(), ex);
+      return Double.NaN;
+    }
+  }
+
+  /**
+   * Logarithmic mean of inlet and discharge PV divided by inlet PV. The common pressure ratio cancels between the
+   * actual and ideal paths in the Schultz head correction.
+   *
+   * @param ratio discharge PV divided by inlet PV on a common molar basis
+   * @return dimensionless logarithmic mean, including its limit at unity
+   */
+  private static double meanPVRatio(double ratio) {
+    double change = ratio - 1.0;
+    return Math.abs(change) < 1e-8 ? 1.0 + 0.5 * change : change / Math.log1p(change);
   }
 
   /**
@@ -3127,12 +3187,14 @@ public class Compressor extends TwoPortEquipment
   /** {@inheritDoc} */
   @Override
   public double getIsentropicEfficiency() {
-    return isentropicEfficiency;
+    Double result = alternateEfficiency;
+    return usePolytropicCalc && result != null ? result : isentropicEfficiency;
   }
 
   /** {@inheritDoc} */
   @Override
   public void setIsentropicEfficiency(double isentropicEfficiency) {
+    alternateEfficiency = null;
     this.isentropicEfficiency = normalizeEfficiency(isentropicEfficiency, "isentropicEfficiency");
   }
 
@@ -3151,18 +3213,21 @@ public class Compressor extends TwoPortEquipment
    * @param usePolytropicCalc the usePolytropicCalc to set
    */
   public void setUsePolytropicCalc(boolean usePolytropicCalc) {
+    alternateEfficiency = null;
     this.usePolytropicCalc = usePolytropicCalc;
   }
 
   /** {@inheritDoc} */
   @Override
   public double getPolytropicEfficiency() {
-    return polytropicEfficiency;
+    Double result = alternateEfficiency;
+    return !usePolytropicCalc && result != null ? result : polytropicEfficiency;
   }
 
   /** {@inheritDoc} */
   @Override
   public void setPolytropicEfficiency(double polytropicEfficiency) {
+    alternateEfficiency = null;
     this.polytropicEfficiency = normalizeEfficiency(polytropicEfficiency, "polytropicEfficiency");
     // Record the clean (design) baseline so an attached deposit model degrades from a fixed
     // reference each run (non-compounding across repeated run() calls).
@@ -3238,10 +3303,12 @@ public class Compressor extends TwoPortEquipment
    * {@code "NO_CHART"} (when no chart is in use or no fluid is available)
    */
   public String getChartFlowStatus() {
-    if (compressorChart == null || !compressorChart.isUseCompressorChart() || getThermoSystem() == null) {
+    if (compressorChart == null || !compressorChart.isUseCompressorChart() || getInletStream() == null
+        || getInletStream().getThermoSystem() == null) {
       return "NO_CHART";
     }
-    double actualFlow = getThermoSystem().getFlowRate("m3/hr");
+    // The working fluid is at discharge conditions after run(). Chart coordinates are suction volumes.
+    double actualFlow = getInletStream().getFlowRate("m3/hr");
     return compressorChart.getFlowRangeStatus(actualFlow, getSpeed());
   }
 
@@ -4481,9 +4548,9 @@ public class Compressor extends TwoPortEquipment
   }
 
   /**
-   * Getter for the field <code>polytropicHead</code>.
+   * Return the calculated head in the active chart's unit, or kJ/kg without a chart.
    *
-   * @return a double
+   * @return polytropic head
    */
   public double getPolytropicHead() {
     return polytropicHead;

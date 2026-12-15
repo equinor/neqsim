@@ -1795,6 +1795,12 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
    * Legacy molar-phase-fraction weighted average of phase sound speeds.
    *
    * <p>
+   * For a single SRK gas phase, the speed uses the untranslated EOS volume. Use {@code getMass("kg") / getVolume("m3")}
+   * for the corresponding density. With volume correction enabled, {@code getDensity("kg/m3")} can include a Peneloux
+   * translation that the acoustic derivative excludes.
+   * </p>
+   *
+   * <p>
    * This is neither a homogeneous-equilibrium derivative nor a frozen-phase mixture acoustic model. For decompression
    * studies use {@link #calculateEquilibriumSoundSpeed()}.
    * </p>
@@ -3345,5 +3351,16 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
     }
 
     return result;
+  }
+
+  /**
+   * Optionally use a model's direct saturation relation to set a bubble point.
+   *
+   * @param fixedTemperature true to solve for pressure, false to solve for temperature
+   * @return true if the model initialized the bubble point, false to use the general solver without changing state
+   * @throws neqsim.util.exception.IsNaNException if the state is outside the supported range of the direct relation
+   */
+  default boolean tryDirectBubblePoint(boolean fixedTemperature) throws neqsim.util.exception.IsNaNException {
+    return false;
   }
 }

@@ -25,6 +25,15 @@ public class DewPointPressureFlash extends ConstantDutyTemperatureFlash {
   /** {@inheritDoc} */
   @Override
   public void run() {
+    run(true);
+  }
+
+  /**
+   * Solve the dew pressure, allowing one restart from a Wilson estimate on a trivial cubic root.
+   *
+   * @param allowRestart whether a restart is still available
+   */
+  private void run(boolean allowRestart) {
     setSuperCritical(false);
     if (system.getPhase(0).getNumberOfComponents() == 1) {
       ComponentInterface comp = system.getPhase(0).getComponent(0);
@@ -123,6 +132,14 @@ public class DewPointPressureFlash extends ConstantDutyTemperatureFlash {
     if (Math.abs(xtotal - 1.0) >= 1e-8 || !(compositionChange <= 1e-7) || !Double.isFinite(ktot)
         || ktot < 1e-3 && system.getPhase(0).getNumberOfComponents() > 1) {
       setSuperCritical(true);
+    }
+    if (allowRestart && cubic && isSuperCritical() && ktot < 1e-3) {
+      double guess = WilsonSaturationEstimate.dewPressure(system);
+      if (Double.isFinite(guess) && guess > 0.0) {
+        system.setPressure(guess);
+        run(false);
+        return;
+      }
     }
     if (!isSuperCritical()) {
       system.getPhase(1).normalize();

@@ -1,6 +1,9 @@
 package neqsim.thermodynamicoperations.flashops.saturationops;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.Test;
@@ -53,6 +56,45 @@ public class bubblePointTemperatureFlashTest {
     assertPureComponentBubblePoint("methane", 110.0, 112.0058529);
     assertPureComponentBubblePoint("nitrogen", 77.0, 77.4963520);
     assertPureComponentBubblePoint("propane", 230.0, 231.2682138);
+  }
+
+  /**
+   * Check the reported hot and cold starts against an independent pressure flash.
+   *
+   * @param name component name
+   * @param pressure requested pressure in bara
+   * @param start initial temperature in kelvin
+   * @param dew whether to use the dew point entry point
+   * @param expected approximate saturation temperature in kelvin
+   * @throws Exception if either saturation flash fails
+   */
+  @ParameterizedTest
+  @CsvSource({"propane,30.63,200,false,351.3", "propane,30.63,340,false,351.3", "n-heptane,12.42,400,false,486.0",
+      "n-heptane,12.42,480,false,486.0", "propane,21.34,200,false,332.84", "propane,25,200,true,340.71",
+      "propane,41,200,false,367.74"})
+  void pureTemperatureRequiresDistinctRoots(String name, double pressure, double start, boolean dew, double expected)
+      throws Exception {
+    SystemSrkEos fluid = new SystemSrkEos(start, pressure);
+    fluid.addComponent(name, 1.0);
+    fluid.setMixingRule("classic");
+    ThermodynamicOperations operations = new ThermodynamicOperations(fluid);
+    if (dew) {
+      operations.dewPointTemperatureFlash();
+    } else {
+      operations.bubblePointTemperatureFlash();
+    }
+
+    assertEquals(expected, fluid.getTemperature(), 0.5);
+    assertEquals(pressure, fluid.getPressure(), 1.0e-9);
+    fluid.initProperties();
+    assertTrue(fluid.getPhase(0).getDensity("kg/m3") < 0.99 * fluid.getPhase(1).getDensity("kg/m3"));
+    assertEquals(fluid.getPhase(0).getComponent(0).getFugacityCoefficient(),
+        fluid.getPhase(1).getComponent(0).getFugacityCoefficient(), 1.0e-6);
+    SystemSrkEos inverse = new SystemSrkEos(fluid.getTemperature(), 1.0);
+    inverse.addComponent(name, 1.0);
+    inverse.setMixingRule("classic");
+    new ThermodynamicOperations(inverse).bubblePointPressureFlash(false);
+    assertEquals(pressure, inverse.getPressure(), 1.0e-4);
   }
 
   private void assertPureComponentBubblePoint(String componentName, double initialTemperature,

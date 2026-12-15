@@ -511,7 +511,7 @@ public class OilQualityStandardsTest {
 
   @Test
   void testASTM_D4052_selectsOilPhaseForVolatileCrude() {
-    SystemInterface crude = new SystemPrEos(273.15 + 15.556, 1.01325);
+    SystemInterface crude = new SystemPrEos(288.15, 1.01325);
     crude.addComponent("methane", 0.005);
     crude.addComponent("ethane", 0.005);
     crude.addComponent("propane", 0.010);
@@ -538,8 +538,33 @@ public class OilQualityStandardsTest {
     Standard_ASTM_D4052 standard = new Standard_ASTM_D4052(crude);
     standard.calculate();
 
-    assertEquals(expectedOilDensity, standard.getValue("density"), 1.0e-8,
-        "ASTM D4052 must use the oil phase when volatile crude also forms gas");
+    assertEquals(expectedOilDensity, standard.getValue("density15C"), 1.0e-8,
+        "ASTM D4052 must use the oil phase at exactly 15 C when volatile crude also forms gas");
+    SystemInterface at60F = crude.clone();
+    at60F.setTemperature(273.15 + (60.0 - 32.0) * 5.0 / 9.0);
+    new ThermodynamicOperations(at60F).TPflash();
+    at60F.initPhysicalProperties("density");
+    double rho60F = at60F.getPhase(liquidPhaseType).getDensity("kg/m3");
+    assertTrue(expectedOilDensity > rho60F + 0.1);
+    assertEquals(rho60F, standard.getValue("density60F"), 1.0e-8);
+    assertEquals(rho60F, standard.getValue("density"), 1.0e-8);
+    assertEquals("kg/m3", standard.getUnit("density60F"));
+    assertEquals(rho60F * 0.062428, standard.getValue("density60F", "lb/ft3"), 1.0e-8);
+    assertEquals(expectedOilDensity / 1000.0, standard.getValue("density15C", "g/cm3"), 1.0e-8);
+    assertEquals(rho60F / 999.016, standard.getValue("SG"), 1.0e-10);
+    double api = 141.5 * 999.016 / rho60F - 131.5;
+    assertEquals(api, standard.getValue("API"), 1.0e-8);
+
+    standard.setReferenceTemperatureC(15.0);
+    standard.calculate();
+    assertEquals(expectedOilDensity, standard.getValue("density"), 1.0e-8);
+    standard.setReferenceTemperatureC(25.0);
+    standard.calculate();
+    assertTrue(standard.getValue("density") < rho60F);
+    assertEquals(expectedOilDensity, standard.getValue("density15C"), 1.0e-8);
+    assertEquals(rho60F, standard.getValue("density60F"), 1.0e-8);
+    assertEquals(api, standard.getValue("apiGravity"), 1.0e-8);
+    assertEquals(288.15, crude.getTemperature(), 1.0e-9);
     assertTrue(standard.getValue("API") > 10.0 && standard.getValue("API") < 60.0,
         "API gravity should be in a plausible crude-oil range");
   }
@@ -767,6 +792,9 @@ public class OilQualityStandardsTest {
     Standard_ASTM_D4737 standard = new Standard_ASTM_D4737(oil);
     standard.calculate();
 
+    Standard_ASTM_D4052 density = new Standard_ASTM_D4052(oil);
+    density.calculate();
+    assertEquals(density.getValue("density15C"), standard.getValue("density15C"), 1.0e-8);
     assertEquals(d86.getValue("T10", "C"), standard.getValue("T10"), 1.0e-6,
         "T10 should pass through from the internal D86 calculation");
     assertEquals(d86.getValue("T50", "C"), standard.getValue("T50"), 1.0e-6,
