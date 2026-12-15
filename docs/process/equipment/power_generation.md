@@ -143,6 +143,28 @@ System.out.println("Ideal air/fuel ratio: " + turbine.calcIdealAirFuelRatio());
 > The optional specified-efficiency and power-demand modes retain their separate
 > fuel-sizing convention and are not detailed-cycle performance predictions.
 
+### Exhaust inventory and heat rate
+
+Use both inlets for the balance. The default `combustion air` recipe includes CO₂
+and water. Its relative molar amounts are 0.78084 N₂, 0.20946 O₂, 0.033 CO₂
+and 0.1 H₂O before normalization. This mixture is enriched in CO₂ and water.
+It is unsuitable as a dry ambient air assumption. Read the actual inlet from
+`turbine.airStream` or supply the intended air composition before running.
+
+For complete methane combustion, subtract the air inlet CO₂ rate from the
+exhaust CO₂ rate to obtain the CO₂ formed from methane. Likewise the net water
+production is twice the methane molar rate. Compare exhaust mass with the sum
+of fuel and actual air mass rates. A dry 79/21 assumption based on nitrogen
+alone misses both incoming CO₂ and water.
+
+After a successful detailed run, `getThermalEfficiency()` gives the net shaft
+power divided by the same fuel LHV rate used by the combustor. For positive
+efficiency, `getHeatRate()` returns 3600 divided by that efficiency in kJ/kWh.
+Before a result is available in detailed mode these return zero and NaN.
+Use `getSpecifiedThermalEfficiency()` to read the input alone. It remains
+zero in detailed mode, so rerunning the turbine cannot activate a simple-cycle
+override. A positive specified efficiency or heat rate retains precedence.
+
 ---
 
 ## Steam Turbine

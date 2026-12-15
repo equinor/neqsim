@@ -662,7 +662,9 @@ class CompressorTest extends neqsim.NeqSimTest {
     double[] speedFractions = {1.2, 1.1, 1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2};
     for (double speedFraction : speedFractions) {
       comp.setSpeed(10000.0 * speedFraction);
-      inletStream.setFlowRate(80000.0, "kg/hr");
+      // The design inlet flow can stay inside the map throughout a speed-only sweep.
+      // Deliberately exercise the low-flow side at the highest speed.
+      inletStream.setFlowRate(speedFraction == 1.2 ? 40000.0 : 80000.0, "kg/hr");
       inletStream.run();
       try {
         comp.run();
@@ -673,6 +675,8 @@ class CompressorTest extends neqsim.NeqSimTest {
         continue;
       }
 
+      assertEquals(comp.getCompressorChart().getFlowRangeStatus(inletStream.getFlowRate("m3/hr"), comp.getSpeed()),
+          comp.getChartFlowStatus());
       boolean extrapolated = comp.isChartExtrapolated();
       double validated = comp.getValidatedDistanceToSurge();
       if (extrapolated) {

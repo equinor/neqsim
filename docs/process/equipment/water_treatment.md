@@ -568,7 +568,7 @@ GasFlotationUnit igf = new GasFlotationUnit("IGF-100", pwStream);
 igf.setNumberOfStages(4);
 igf.setOilRemovalEfficiency(0.90);
 igf.setInletOilConcentration(200.0);  // mg/L
-igf.setWaterFlowRate(200.0);          // m3/h
+// Optional fixed design basis: igf.setWaterFlowRate(200.0); // m3/h
 
 // Wire into process
 ProcessSystem process = new ProcessSystem();
@@ -579,6 +579,18 @@ process.run();
 // Results
 System.out.println("Outlet OIW: " + igf.getOutletOilMgL() + " mg/L");
 ```
+
+### Water flow for flotation gas and reject estimates
+
+On each run, the unit sums the actual volumetric flow of the aqueous phases at their
+respective inlet conditions. Free gas and separate oil phases contribute no water flow.
+A connected feed without an aqueous phase therefore gives zero gas and reject demand.
+For a fixed rating, `setWaterFlowRate` overrides the stream calculation, including when
+the value is 100 m³/h. A standalone unit defaults to 100 m³/h.
+
+For example, 254.925 m³/h of water requires 25.493 actual m³/h of flotation gas at
+the default 10% ratio and gives a reject estimate of 5.099 m³/h per stage at 2%.
+These are design estimates. The unit does not remove that reject from the liquid stream.
 
 ### Per-Stage Efficiency
 

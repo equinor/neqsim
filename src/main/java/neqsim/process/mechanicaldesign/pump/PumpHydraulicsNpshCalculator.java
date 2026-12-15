@@ -53,6 +53,7 @@ public class PumpHydraulicsNpshCalculator implements Serializable {
   private double suctionPressure = 3.0;
   /** Fluid vapour pressure in bar (absolute). */
   private double vaporPressure = 1.0;
+  private boolean suctionSpecified;
   /** Static suction head in m (positive for flooded suction). */
   private double staticHead = 2.0;
   /** Suction-line friction loss in m. */
@@ -109,6 +110,7 @@ public class PumpHydraulicsNpshCalculator implements Serializable {
       double frictionLossM, double npshRequiredM, double marginThresholdM) {
     this.suctionPressure = suctionPressureBara;
     this.vaporPressure = vaporPressureBara;
+    this.suctionSpecified = true;
     this.staticHead = staticHeadM;
     this.frictionLoss = frictionLossM;
     this.npshRequired = npshRequiredM;
@@ -121,11 +123,12 @@ public class PumpHydraulicsNpshCalculator implements Serializable {
    * <p>
    * Reads the volumetric flow, density and suction pressure from the pump inlet stream and derives the pump head from
    * the pressure rise across the pump (head = (p_out - p_in) &middot; 1e5 / (&rho; &middot; g)). When the pump exposes
-   * a positive isentropic efficiency it is used as the pump efficiency. The suction-side NPSH criteria (vapour
-   * pressure, static head, friction loss, required NPSH and margin threshold) are left unchanged so they can be
-   * configured separately via {@link #setSuctionConditions}.
+   * a positive isentropic efficiency it is used as the pump efficiency. The default inlet is the pump flange, with zero
+   * additional static head and friction loss. Vapour pressure is recalculated at each import unless supplied with
+   * {@link #setSuctionConditions}. Explicit vapour pressure and line corrections are retained.
    * </p>
    *
+   * @throws IllegalStateException if the vapour pressure cannot be calculated and none was supplied
    * @param pump the process pump supplying the duty point (must not be null and must have inlet and outlet streams)
    */
   public void fromPump(Pump pump) {
@@ -136,6 +139,15 @@ public class PumpHydraulicsNpshCalculator implements Serializable {
     StreamInterface outlet = pump.getOutletStream();
     if (inlet == null || outlet == null) {
       throw new IllegalArgumentException("pump must have inlet and outlet streams");
+    }
+    if (!suctionSpecified) {
+      double bubblePressure = pump.calculateInletVaporPressureBara();
+      if (!Double.isFinite(bubblePressure)) {
+        throw new IllegalStateException("Cannot determine inlet vapour pressure. Supply measured suction conditions.");
+      }
+      vaporPressure = bubblePressure;
+      staticHead = 0.0;
+      frictionLoss = 0.0;
     }
     SystemInterface fluid = inlet.getFluid();
     double rho = fluid.getDensity("kg/m3");

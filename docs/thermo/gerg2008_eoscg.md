@@ -84,6 +84,27 @@ and global phase stability require additional calculations.
 Density results are reused at identical states. The cache is isolated by model,
 thread and phase branch.
 
+#### Pure CO₂ on an SRK phase
+
+Calling `phase.getDensity_GERG2008()` on an SRK phase evaluates the GERG density
+at the current temperature, pressure and composition. The phase type selects the
+density branch. For example, pure CO₂ at 20 °C gives the following values after
+`TPflash()` and `initProperties()`:
+
+| Pressure (bara) | SRK type | SRK density (kg/m³) | GERG density (kg/m³) |
+| ---: | --- | ---: | ---: |
+| 55 | GAS | 170.43 | 172.93 |
+| 58 | OIL | 663.09 | 775.83 |
+| 60 | OIL | 673.70 | 782.51 |
+
+Here `OIL` denotes the nonaqueous liquid phase. Below the critical temperature,
+standard SRK classifies the solved pure CO₂ root using its unshifted critical
+molar volume $RT_c/(3P_c)$. The generic volume-to-covolume threshold can label
+this dense root as gas and send the GERG lookup to the low-density branch.
+
+Use a GERG flash when the equilibrium itself must follow GERG. The phase-level
+lookup inherits the SRK phase choice even where the two saturation curves differ.
+
 ### Fugacity derivatives
 
 The multi-fluid models have the form

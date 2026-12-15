@@ -1,17 +1,86 @@
 package neqsim.process.equipment.distillation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /**
  * Tests for ShortcutDistillationColumn (FUG method).
  */
 class ShortcutDistillationColumnTest {
+
+  /** Check the partial condenser by flashing its combined outlet independently at the product temperature. */
+  @Test
+  void deethanizerProductsAndHeatBalance() {
+    SystemInterface fluid = new SystemSrkEos(283.15, 25.0);
+    String[] names = {"methane", "ethane", "propane", "i-butane", "n-butane", "i-pentane", "n-pentane", "n-hexane"};
+    double[] fractions = {0.22, 0.34, 0.20, 0.08, 0.08, 0.03, 0.03, 0.02};
+    for (int i = 0; i < names.length; i++) {
+      fluid.addComponent(names[i], fractions[i]);
+    }
+    fluid.setMixingRule("classic");
+    Stream feed = new Stream("Feed", fluid);
+    feed.setFlowRate(10000.0, "kg/hr");
+    feed.run();
+    ShortcutDistillationColumn column = new ShortcutDistillationColumn("Deethanizer", feed);
+    column.setLightKey("ethane");
+    column.setHeavyKey("propane");
+    column.setLightKeyRecoveryDistillate(0.98);
+    column.setHeavyKeyRecoveryBottoms(0.98);
+    column.setRefluxRatioMultiplier(1.3);
+    column.setCondenserPressure(24.0);
+    column.setReboilerPressure(25.0);
+    column.run();
+    SystemInterface top = column.getDistillateStream().getFluid();
+    SystemInterface bottom = column.getBottomsStream().getFluid();
+    assertEquals(-19.925, top.getTemperature("C"), 0.1);
+    assertEquals(97.758, bottom.getTemperature("C"), 0.1);
+    assertEquals(24.0, top.getPressure(), 1.0e-9);
+    assertEquals(25.0, bottom.getPressure(), 1.0e-9);
+    assertTrue(top.getBeta() > 0.99999);
+    assertTrue(bottom.getBeta() < 1.0e-5);
+    double distillate = top.getTotalNumberOfMoles();
+    double reflux = column.getActualRefluxRatio() * distillate;
+    double[] combined = new double[names.length];
+    for (int i = 0; i < names.length; i++) {
+      double product = distillate * top.getComponent(i).getz();
+      assertEquals(feed.getFluid().getTotalNumberOfMoles() * fractions[i],
+          product + bottom.getTotalNumberOfMoles() * bottom.getComponent(i).getz(), 1.0e-6);
+      combined[i] = product + reflux * top.getPhase(1).getComponent(i).getx();
+    }
+    SystemInterface split = top.clone();
+    split.setMolarFlowRates(combined);
+    new ThermodynamicOperations(split).TPflash();
+    split.init(2);
+    assertEquals(distillate, split.getPhase("gas").getNumberOfMolesInPhase(), 1.0e-3);
+    assertEquals(reflux, split.getPhase("oil").getNumberOfMolesInPhase(), 1.0e-3);
+    assertEquals(-371225.0, column.getCondenserDuty(), 100.0);
+    assertEquals(top.getEnthalpy() + bottom.getEnthalpy(),
+        feed.getFluid().getEnthalpy() + column.getReboilerDuty() + column.getCondenserDuty(), 0.1);
+    assertEquals(10.0, feed.getTemperature("C"), 1.0e-8);
+
+    // Near-coincident roots at 42 bara previously passed the temperature step test.
+    column.setReboilerPressure(42.0);
+    assertThrows(IllegalStateException.class, column::run);
+    assertFalse(column.isSolved());
+    assertNull(column.getBottomsStream());
+    column.setReboilerPressure(25.0);
+    column.setCondenserPressure(500.0);
+    assertThrows(IllegalStateException.class, column::run);
+    assertFalse(column.isSolved());
+    assertNull(column.getDistillateStream());
+    assertNull(column.getBottomsStream());
+    assertEquals(0.0, column.getCondenserDuty(), 0.0);
+    assertEquals(0.0, column.getReboilerDuty(), 0.0);
+  }
 
   /** Executes the shortcut-column Java example in the process simulation guide. */
   @Test

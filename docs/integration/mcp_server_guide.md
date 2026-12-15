@@ -468,6 +468,16 @@ Accepting tools: `runProcess`, `validateInput`, `listSimulationUnits`,
 `saveSimulationState`, `diagnoseAutomation`, `getAutomationLearningReport`,
 `getAdjustableParameters`, `runProcessLoop`.
 
+For a single read, `getSimulationVariable` also accepts an absolute path to a readable
+UTF-8 `.json` process file on the server (up to 25 MB). A local client path is only
+usable when the server has access to that file. Prefer a registered model for reuse.
+
+To request a stream table without a ZIP, set `includeOperatingReport` to `true` inside
+the `runProcess` definition. Read `operatingReport.streams` by stream name. Check
+`truncation.omitted` since large tables can also exceed the response budget. For
+selected values use `manageSession` with `create` followed by `getValues` on the
+same session and close the session afterwards.
+
 Registration is content-addressed, so registering the same definition twice
 returns the same handle while the content matches. Handles expire on server
 restart. If the operator enables [project storage](https://github.com/equinor/neqsim/blob/master/neqsim-mcp-server/MCP_CONTRACT.md#saved-projects),

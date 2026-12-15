@@ -12,6 +12,7 @@ import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.mechanicaldesign.MechanicalDesign;
 import neqsim.process.mechanicaldesign.watertreatment.HydrocycloneMechanicalDesign;
 import neqsim.process.processmodel.ProcessSystem;
+import neqsim.thermo.system.SystemSrkCPAstatoil;
 import neqsim.thermo.system.SystemSrkEos;
 
 /**
@@ -413,6 +414,62 @@ public class WaterTreatmentEquipmentTest {
   // ============================================================================
   // ProcessSystem integration tests
   // ============================================================================
+
+  /** Water demand follows actual inlet volume on each run unless the design flow is specified. */
+  @Test
+  void flotationTracksInletAndRespectsDesignOverride() {
+    SystemSrkCPAstatoil fluid = new SystemSrkCPAstatoil(343.15, 12.0);
+    fluid.addComponent("water", 1.0);
+    fluid.setMixingRule(10);
+    Stream water = new Stream("Water", fluid);
+    water.setFlowRate(250000.0, "kg/hr");
+    water.run();
+    GasFlotationUnit unit = new GasFlotationUnit("Flotation", water);
+    unit.setInletOilConcentration(50.0);
+    unit.run();
+    double actual = water.getFlowRate("m3/hr");
+    assertEquals(254.925, actual, 0.1);
+    assertEquals(actual, unit.getWaterFlowRate(), 1.0e-6);
+    assertEquals(actual * 0.10, unit.getFlotationGasFlowRate(), 1.0e-6);
+    assertEquals(actual * 0.02, unit.getRejectFlowPerStage(), 1.0e-6);
+    assertEquals(actual * 0.08, unit.getTotalRejectFlow(), 1.0e-6);
+
+    water.setFlowRate(125000.0, "kg/hr");
+    water.run();
+    unit.run();
+    assertEquals(actual / 2.0, unit.getWaterFlowRate(), 1.0e-6);
+    assertEquals(actual * 0.05, unit.getFlotationGasFlowRate(), 1.0e-6);
+
+    unit.setWaterFlowRate(100.0);
+    unit.run();
+    assertEquals(100.0, unit.getWaterFlowRate(), 1.0e-9);
+    assertEquals(10.0, unit.getFlotationGasFlowRate(), 1.0e-9);
+    assertEquals(2.0, unit.getRejectFlowPerStage(), 1.0e-9);
+  }
+
+  /** Free gas is excluded and all water feeds contribute at their inlet conditions. */
+  @Test
+  void flotationCountsOnlyAqueousFlowAcrossFeeds() {
+    SystemSrkCPAstatoil fluid = new SystemSrkCPAstatoil(343.15, 12.0);
+    fluid.addComponent("water", 0.9);
+    fluid.addComponent("methane", 0.1);
+    fluid.setMixingRule(10);
+    fluid.setMultiPhaseCheck(true);
+    Stream first = new Stream("Feed A", fluid);
+    first.setFlowRate(250000.0, "kg/hr");
+    first.run();
+    Stream second = new Stream("Feed B", first.getFluid().clone());
+    second.setFlowRate(50000.0, "kg/hr");
+    second.run();
+    assertTrue(first.getFluid().hasPhaseType("gas"));
+    double aqueous = first.getFluid().getPhase("aqueous").getFlowRate("m3/hr")
+        + second.getFluid().getPhase("aqueous").getFlowRate("m3/hr");
+    GasFlotationUnit unit = new GasFlotationUnit("Flotation", first);
+    unit.addStream(second);
+    unit.run();
+    assertEquals(aqueous, unit.getWaterFlowRate(), 1.0e-6);
+    assertEquals(aqueous * 0.02, unit.getRejectFlowPerStage(), 1.0e-6);
+  }
 
   @Test
   public void testGasFlotationUnitInProcessSystem() {

@@ -276,7 +276,10 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   /**
    * Liquid level height in meters. Initialised to 50% of internal diameter during construction.
    */
-  protected double liquidLevel = 0.0;
+  protected volatile double liquidLevel = 0.0;
+
+  /** Explicit operating height takes precedence over design levels for horizontal rating. */
+  private volatile boolean operatingLevelSpecified;
 
   /** Minimum fraction of vessel volume reserved for gas headspace. */
   private static final double MIN_HEADSPACE_FRACTION = 0.05;
@@ -1191,6 +1194,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     inletStreamMixer.restoreTransientState(snapshot.mixerState);
     isInitTransient = snapshot.initTransient;
     liquidLevel = snapshot.liquidLevel;
+    operatingLevelSpecified = snapshot.operatingLevelSpecified;
     liquidVolume = snapshot.liquidVolume;
     gasVolume = snapshot.gasVolume;
     lastEnthalpy = snapshot.lastEnthalpy;
@@ -1323,6 +1327,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     private final Mixer.TransientState mixerState;
     private final boolean initTransient;
     private final double liquidLevel;
+    private final boolean operatingLevelSpecified;
     private final double liquidVolume;
     private final double gasVolume;
     private final double lastEnthalpy;
@@ -1361,6 +1366,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
       mixerState = source.inletStreamMixer.captureTransientState();
       initTransient = source.isInitTransient;
       liquidLevel = source.liquidLevel;
+      operatingLevelSpecified = source.operatingLevelSpecified;
       liquidVolume = source.liquidVolume;
       gasVolume = source.gasVolume;
       lastEnthalpy = source.lastEnthalpy;
@@ -2273,9 +2279,19 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     return false;
   }
 
-  /** {@inheritDoc} */
+  /**
+   * Sets operating liquid height as a fraction of the available height. For horizontal vessels this selects the
+   * operating gas area and retention volumes without changing the mechanical design levels.
+   *
+   * @param liquidlev fraction of diameter for a horizontal vessel or of length for a vertical vessel
+   */
   @Override
   public void setLiquidLevel(double liquidlev) {
+    initializeLiquidHeight(liquidlev);
+    operatingLevelSpecified = true;
+  }
+
+  private void initializeLiquidHeight(double liquidlev) {
     double maxHeight = getMaxLiquidHeight();
     if (maxHeight <= 0.0) {
       liquidLevel = 0.0;
@@ -2376,20 +2392,25 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   }
 
   /**
-   * getGasSuperficialVelocity. Uses design liquid level fraction to determine available gas area, independent of
-   * operating liquid level.
+   * Gas flow area for rating. An explicit operating height selects the circular segment above the liquid.
+   *
+   * @return available cross-sectional area in square metres
+   */
+  double gasAreaForRating() {
+    if ("horizontal".equals(orientation)) {
+      return operatingLevelSpecified ? calcGasAreaAboveLevel(liquidLevel)
+          : getSepCrossArea() * (1.0 - designLiquidLevelFraction);
+    }
+    return "vertical".equals(orientation) ? getSepCrossArea() : 0.0;
+  }
+
+  /**
+   * Gas superficial velocity at the explicit operating height or, by default, the design area fraction.
    *
    * @return gas superficial velocity [m/s]
    */
   public double getGasSuperficialVelocity() {
-    double gasArea;
-    if (orientation.equals("horizontal")) {
-      gasArea = getSepCrossArea() * (1.0 - designLiquidLevelFraction);
-    } else if (orientation.equals("vertical")) {
-      gasArea = getSepCrossArea();
-    } else {
-      return 0;
-    }
+    double gasArea = gasAreaForRating();
     if (gasArea <= 0) {
       return 0;
     }
@@ -2403,8 +2424,8 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    * {@code *GasScrubber} class or call {@link #setOrientation(String)} to silence this.
    */
   private void warnIfHorizontalOrientationNotSet() {
-    if (!gasLoadOrientationWarned && !orientationExplicitlySet && "horizontal".equals(orientation)
-        && designLiquidLevelFraction >= 0.5) {
+    if (!operatingLevelSpecified && !gasLoadOrientationWarned && !orientationExplicitlySet
+        && "horizontal".equals(orientation) && designLiquidLevelFraction >= 0.5) {
       gasLoadOrientationWarned = true;
       logger.warn(
           "getGasLoadFactor() on '{}' uses the default HORIZONTAL orientation with a {} design liquid level, "
@@ -2623,16 +2644,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    * @see #setOrientation(String)
    */
   public double getMaxAllowableGasFlowRate() {
-    double maxVelocity = getMaxAllowableGasVelocity();
-    double gasArea;
-    if (orientation.equals("horizontal")) {
-      // For horizontal, gas flows through upper section above design liquid level
-      gasArea = getSepCrossArea() * (1.0 - designLiquidLevelFraction);
-    } else {
-      // For vertical separators, gas flows through the full vessel cross-section.
-      gasArea = getSepCrossArea();
-    }
-    return maxVelocity * gasArea;
+    return getMaxAllowableGasVelocity() * gasAreaForRating();
   }
 
   /**
@@ -3724,8 +3736,8 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
    * Setter for the field <code>designLiquidLevelFraction</code>.
    *
    * <p>
-   * Only affects horizontal separators, where the gas area is derated by {@code (1 - designLiquidLevelFraction)}. A
-   * vertical separator uses the full cross-section for gas flow.
+   * Used for horizontal design sizing and as the rating basis until {@link #setLiquidLevel(double)} supplies an
+   * operating height. Vertical separators use the full cross-section for gas flow.
    * </p>
    *
    * @param designLiquidLevelFraction fraction of the cross-sectional area occupied by liquid at design conditions, in
@@ -5029,8 +5041,39 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   }
 
   /**
-   * Calculate oil retention time between NIL and NLL. Per API 12J and TR3500 SR-83381: Should be 3-5 minutes for light
-   * oils.
+   * Liquid height used for oil and water retention, in metres.
+   *
+   * @return explicit horizontal operating height or mechanical normal liquid level
+   */
+  private double retentionHeight() {
+    if (operatingLevelSpecified && "horizontal".equals(orientation)) {
+      return liquidLevel;
+    }
+    double nll = getMechanicalDesign().getNLL();
+    return nll > 0 ? nll : getInternalDiameter() * 0.50;
+  }
+
+  /**
+   * Water interface for retention calculations, bounded by the liquid surface.
+   *
+   * @return interface height in metres
+   */
+  private double retentionInterfaceHeight() {
+    double nil = getMechanicalDesign().getNIL();
+    if (operatingLevelSpecified && "horizontal".equals(orientation)) {
+      if (!thermoSystem.hasPhaseType("aqueous")) {
+        return 0.0;
+      }
+      if (!thermoSystem.hasPhaseType("oil")) {
+        return liquidLevel;
+      }
+      return Math.min(liquidLevel, nil > 0 ? nil : getInternalDiameter() * 0.20);
+    }
+    return nil > 0 ? nil : getInternalDiameter() * 0.20;
+  }
+
+  /**
+   * Calculate oil retention between the interface and liquid surface using the effective liquid length.
    *
    * @return oil retention time in minutes
    */
@@ -5039,21 +5082,14 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
       return Double.POSITIVE_INFINITY; // No oil - infinite retention
     }
 
-    double nll = getMechanicalDesign().getNLL();
-    double nil = getMechanicalDesign().getNIL();
+    double nll = retentionHeight();
+    double nil = retentionInterfaceHeight();
     double effLiquidLength = getMechanicalDesign().getEffectiveLengthLiquid();
-
-    if (nll <= 0) {
-      nll = getInternalDiameter() * 0.50;
-    }
-    if (nil <= 0) {
-      nil = getInternalDiameter() * 0.20;
-    }
     if (effLiquidLength <= 0) {
       effLiquidLength = getSeparatorLength() * 0.82;
     }
 
-    // Oil volume between NIL and NLL
+    // Oil volume above the interface
     double oilArea = calcSegmentArea(getInternalDiameter(), nll) - calcSegmentArea(getInternalDiameter(), nil);
     double oilVolume = oilArea * effLiquidLength; // m³
 
@@ -5069,7 +5105,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
   }
 
   /**
-   * Calculate water retention time below NIL. Per API 12J and TR3500 SR-83381: Should be 3-5 minutes for light oils.
+   * Calculate water retention below the interface using the effective liquid length.
    *
    * @return water retention time in minutes
    */
@@ -5078,17 +5114,13 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
       return Double.POSITIVE_INFINITY; // No water - infinite retention
     }
 
-    double nil = getMechanicalDesign().getNIL();
+    double nil = retentionInterfaceHeight();
     double effLiquidLength = getMechanicalDesign().getEffectiveLengthLiquid();
-
-    if (nil <= 0) {
-      nil = getInternalDiameter() * 0.20;
-    }
     if (effLiquidLength <= 0) {
       effLiquidLength = getSeparatorLength() * 0.82;
     }
 
-    // Water volume below NIL
+    // Water volume below the interface
     double waterArea = calcSegmentArea(getInternalDiameter(), nil);
     double waterVolume = waterArea * effLiquidLength; // m³
 
@@ -5510,7 +5542,7 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
       if (liquidLevel >= 0) {
         sep.setLiquidLevel(liquidLevel);
       } else {
-        sep.setLiquidLevel(designLiquidLevelFraction);
+        sep.initializeLiquidHeight(designLiquidLevelFraction);
       }
 
       sep.setDesignLiquidLevelFraction(designLiquidLevelFraction);

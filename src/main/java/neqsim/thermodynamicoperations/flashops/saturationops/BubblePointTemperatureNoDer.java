@@ -37,7 +37,7 @@ public class BubblePointTemperatureNoDer extends ConstantDutyTemperatureFlash {
   }
 
   /**
-   * Solve, with one bounded restart if a mixture collapses to the trivial K=1 root.
+   * Solve, with one bounded restart if the trial converges to a single root.
    *
    * @param allowRestart whether to retry from a Wilson bubble-temperature estimate
    */
@@ -58,12 +58,12 @@ public class BubblePointTemperatureNoDer extends ConstantDutyTemperatureFlash {
     system.setNumberOfPhases(2);
     system.setBeta(1, 1.0 - 1e-10);
     system.setBeta(0, 1e-10);
-    // need to fix this close to critical point
     if (system.getPhase(0).getNumberOfComponents() == 1
         && system.getPressure() < system.getPhase(0).getComponent(0).getPC()) {
       double tGuess = system.getPhase(0).getComponent(0).getAntoineVaporTemperature(system.getPressure());
       ComponentInterface comp = system.getPhase(0).getComponent(0);
-      if (Double.isNaN(tGuess) || tGuess < comp.getTriplePointTemperature() || tGuess >= comp.getTC()) {
+      if (!allowRestart || !Double.isFinite(tGuess) || tGuess < comp.getTriplePointTemperature()
+          || tGuess >= comp.getTC()) {
         tGuess = comp.getTC()
             / (1.0 - Math.log(system.getPressure() / comp.getPC()) / (5.373 * (1.0 + comp.getAcentricFactor())));
       }
@@ -164,6 +164,14 @@ public class BubblePointTemperatureNoDer extends ConstantDutyTemperatureFlash {
         component.setK(1.0);
       }
       system.init(1);
+      if (!hasPureEquilibrium()) {
+        // A single EOS root gives K = 1 at any temperature. Retry once from Wilson instead of Antoine.
+        if (allowRestart) {
+          run(false);
+          return;
+        }
+        setSuperCritical(true);
+      }
     }
     if (isSuperCritical()) {
       if (allowRestart && ktot < 1e-3 && system.getNumberOfComponents() > 1 && !system.isChemicalSystem()) {
@@ -174,6 +182,19 @@ public class BubblePointTemperatureNoDer extends ConstantDutyTemperatureFlash {
         }
       }
     }
+  }
+
+  /**
+   * Check both root separation and equilibrium at the temperature returned to the caller.
+   *
+   * @return true for distinct vapor and liquid roots with matching fugacities
+   */
+  private boolean hasPureEquilibrium() {
+    double vapor = system.getPhase(0).getMolarVolume();
+    double liquid = system.getPhase(1).getMolarVolume();
+    double logRatio = Math.log(system.getPhase(0).getComponent(0).getFugacityCoefficient())
+        - Math.log(system.getPhase(1).getComponent(0).getFugacityCoefficient());
+    return Double.isFinite(vapor) && liquid > 0.0 && vapor > liquid * (1.0 + 1.0e-7) && Math.abs(logRatio) < 1.0e-6;
   }
 
   /** {@inheritDoc} */

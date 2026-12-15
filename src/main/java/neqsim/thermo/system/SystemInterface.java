@@ -1795,6 +1795,12 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
    * Legacy molar-phase-fraction weighted average of phase sound speeds.
    *
    * <p>
+   * For a single SRK gas phase, the speed uses the untranslated EOS volume. Use {@code getMass("kg") / getVolume("m3")}
+   * for the corresponding density. With volume correction enabled, {@code getDensity("kg/m3")} can include a Peneloux
+   * translation that the acoustic derivative excludes.
+   * </p>
+   *
+   * <p>
    * This is neither a homogeneous-equilibrium derivative nor a frozen-phase mixture acoustic model. For decompression
    * studies use {@link #calculateEquilibriumSoundSpeed()}.
    * </p>

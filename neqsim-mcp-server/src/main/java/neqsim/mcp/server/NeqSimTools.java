@@ -263,6 +263,8 @@ public class NeqSimTools {
       + "interAreaLinks, and convergence settings. Before constructing unfamiliar JSON, call "
       + "getCapabilities, getSchema(run_process,input), and getExample. Set includeFullReport=true for an offline process report and includeEquipmentList=true for a professional mechanical and cost register in Excel, HTML and JSON. Then validateInput, run, "
       + "repair any diagnostics, and verify convergence plus mass/energy balance evidence. "
+      + "Set includeOperatingReport=true inside processJson to read operatingReport.streams without a ZIP. "
+      + "Check truncation.omitted for large results. "
       + "Set includeDrawio=true in the process definition for strictly checked editable process sheets.",
       inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run process", readOnlyHint = true,
@@ -498,7 +500,7 @@ public class NeqSimTools {
   /**
    * Read a specific simulation variable value by dot-notation address.
    *
-   * @param processJson complete process definition as JSON
+   * @param processJson inline JSON, registered modelId or absolute path to a process JSON file on the server
    * @param address dot-notation variable address
    * @param unit desired unit of measurement
    * @return JSON string with the variable value
@@ -512,7 +514,8 @@ public class NeqSimTools {
       annotations = @Tool.Annotations(title = "Get simulation variable", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String getSimulationVariable(
-      @ToolArg(description = "Complete process definition as JSON string, OR a modelId returned by manageModel(action=''register'') to reuse a registered model without resending it.") String processJson,
+      @ToolArg(description = "Complete process definition as JSON string, a modelId from manageModel(action='register'), "
+          + "or an absolute path to a readable UTF-8 .json process file on the server (<= 25 MB).") String processJson,
       @ToolArg(description = "Dot-notation variable address, e.g. "
           + "'HP Sep.gasOutStream.temperature' or 'Compressor.power'. "
           + "Use listUnitVariables to find valid addresses.") String address,
