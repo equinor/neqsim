@@ -1,7 +1,12 @@
 package neqsim.thermo.system;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import neqsim.util.exception.IsNaNException;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.util.steam.Iapws_if97;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -94,5 +99,73 @@ public class SystemWaterIF97Test {
     ops2.PHflash2(hLiq, 0);
     assertEquals(PhaseType.AQUEOUS, liq.getPhase(0).getType());
     assertEquals(300.0, liq.getTemperature(), 1e-6);
+  }
+
+  @ParameterizedTest
+  @ValueSource(doubles = {273.15, 298.15, 323.15, 373.15, 423.15, 473.15, 573.15, 623.15})
+  void bubblePointUsesRegionFour(double temperature) throws IsNaNException {
+    double pressure = 10.0 * Iapws_if97.psat_t(temperature);
+    SystemWaterIF97 water = new SystemWaterIF97(temperature, 1.0);
+    water.addComponent("water", 1.0);
+    ThermodynamicOperations ops = new ThermodynamicOperations(water);
+    ops.bubblePointPressureFlash(false);
+    assertEquals(pressure, water.getPressure(), 1e-10);
+    assertEquals(temperature, water.getTemperature(), 0.0);
+    assertLiquid(water);
+
+    water.setPressure(2.0);
+    ops.bubblePointPressureFlash(true);
+    assertEquals(pressure, water.getPressure(), 1e-10);
+    water.setPressure(3.0);
+    ops.bubblePointPressureFlash();
+    assertEquals(pressure, water.getPressure(), 1e-10);
+
+    water.setTemperature(450.0);
+    ops.bubblePointTemperatureFlash();
+    assertEquals(temperature, water.getTemperature(), 1e-9);
+    assertEquals(pressure, water.getPressure(), 1e-10);
+    assertLiquid(water);
+    water.setTemperature(temperature + 1e-5);
+    water.init(1);
+    assertEquals(PhaseType.GAS, water.getPhase(0).getType());
+  }
+
+  private static void assertLiquid(SystemInterface water) {
+    assertEquals(1, water.getNumberOfPhases());
+    assertEquals(PhaseType.AQUEOUS, water.getPhase(0).getType());
+    assertEquals(2.0, water.getPhase(0).getNumberOfMolesInPhase(), 1e-12);
+    assertEquals(1.0, water.getBeta(0), 1e-12);
+    double p = water.getPressure() / 10.0;
+    double t = water.getTemperature();
+    assertEquals(Iapws_if97.h_pt(p, t - 1e-7), water.getEnthalpy("kJ/kg"), 1e-5);
+  }
+
+  @Test
+  void bubblePointRejectsUnsupportedRegionsWithoutChangingState() {
+    for (double temperature : new double[] {273.0, 625.0, 650.0}) {
+      SystemWaterIF97 water = new SystemWaterIF97(temperature, 1.0);
+      assertThrows(IsNaNException.class, () -> new ThermodynamicOperations(water).bubblePointPressureFlash(false));
+      assertEquals(1.0, water.getPressure(), 0.0);
+    }
+    for (double pressure : new double[] {0.005, 170.0, 225.0}) {
+      SystemWaterIF97 water = new SystemWaterIF97(300.0, pressure);
+      assertThrows(IsNaNException.class, () -> new ThermodynamicOperations(water).bubblePointTemperatureFlash());
+      assertEquals(300.0, water.getTemperature(), 0.0);
+    }
+  }
+
+  @Test
+  void independentRegionFourValuesAndSeawaterExclusion() throws IsNaNException {
+    SystemWaterIF97 water = new SystemWaterIF97(500.0, 1.0);
+    ThermodynamicOperations ops = new ThermodynamicOperations(water);
+    ops.bubblePointPressureFlash();
+    assertEquals(26.3889776, water.getPressure(), 1e-7);
+    water.setPressure(10.0);
+    ops.bubblePointTemperatureFlash();
+    assertEquals(453.035632, water.getTemperature(), 1e-6);
+    SystemSeawater seawater = new SystemSeawater();
+    assertFalse(seawater.tryDirectBubblePoint(true));
+    assertFalse(seawater.tryDirectBubblePoint(false));
+    assertEquals(1.01325, seawater.getPressure(), 0.0);
   }
 }

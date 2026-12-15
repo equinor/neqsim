@@ -89,7 +89,7 @@ public class PhaseWaterIAPWS extends PhaseEos {
 
     // Keep phase publication consistent with the Region 1/2 boundary used by
     // Iapws_if97 for all property calculations.
-    if (temperature <= Iapws_if97.T4_p(pMPa)) {
+    if (Iapws_if97.isLiquid(pMPa, temperature)) {
       setType(PhaseType.AQUEOUS);
     } else {
       setType(PhaseType.GAS);
