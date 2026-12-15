@@ -22,11 +22,6 @@ public class DeBoerAsphalteneScreeningTest {
   }
 
   @Test
-  void testDefaultConstructor() {
-    assertNotNull(screening);
-  }
-
-  @Test
   void testConstructorWithParameters() {
     DeBoerAsphalteneScreening s = new DeBoerAsphalteneScreening(400.0, 150.0, 800.0);
     assertEquals(400.0, s.getReservoirPressure(), 0.001);

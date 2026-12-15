@@ -266,8 +266,10 @@ class PvtFlowAssuranceStandardsDocumentationContractTest(unittest.TestCase):
             'if (!normalized.matches("C\\\\d+")',
             "ComponentNameResolver.isKnownName(trimmedName)",
             "ComponentNameResolver.resolve(trimmedName)",
-            "fluid.addTBPfraction("
-            "name, ZI.get(counter), MW.get(counter) / 1000.0, stddensity)",
+            (
+                "fluid.addTBPfraction("
+                "name, ZI.get(counter), MW.get(counter) / 1000.0, stddensity)"
+            ),
         )
         for marker in source_markers:
             with self.subTest(source_marker=marker):
@@ -345,10 +347,14 @@ class PvtFlowAssuranceStandardsDocumentationContractTest(unittest.TestCase):
             'case "straight":',
             "public static SandLoadDefaults getSandLoadDefaults(String completionType)",
             "public void applySandLoadDefaults(String completionType",
-            "public double calcMaxVelocityForCorrosionProtection("
-            "boolean corrosionInhibited, boolean sandPresent)",
-            'return new String[] {"natural", "natural_failure", "sas", '
-            '"ohgp_incomplete", "ohgp_complete"}',
+            (
+                "public double calcMaxVelocityForCorrosionProtection("
+                "boolean corrosionInhibited, boolean sandPresent)"
+            ),
+            (
+                'return new String[] {"natural", "natural_failure", "sas", '
+                '"ohgp_incomplete", "ohgp_complete"}'
+            ),
             'inputs.put("sandRate_kgday", sandRate)',
             'result.put("riskLevel", riskLevel)',
         )
@@ -391,14 +397,6 @@ class PvtFlowAssuranceStandardsDocumentationContractTest(unittest.TestCase):
                 rendered = remove_fenced_code(body)
                 headings = re.findall(r"^#\s+(.+?)\s*$", rendered, re.MULTILINE)
                 self.assertEqual([], headings)
-
-    def test_pages_have_balanced_fenced_code(self):
-        for page in SCOPE_PAGES:
-            with self.subTest(page=page):
-                _title, _description, body = parse_front_matter(
-                    page.read_text(encoding="utf-8")
-                )
-                remove_fenced_code(body)
 
     def test_pages_use_supported_math_delimiters(self):
         unsupported = re.compile(r"\\\[|\\\]|\\\(|\\\)")

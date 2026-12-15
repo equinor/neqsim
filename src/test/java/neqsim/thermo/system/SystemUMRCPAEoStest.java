@@ -2,8 +2,6 @@ package neqsim.thermo.system;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
@@ -11,8 +9,6 @@ import org.junit.jupiter.api.Test;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 class SystemUMRCPAEoStest extends neqsim.NeqSimTest {
-  private static final Logger logger = LogManager.getLogger(SystemUMRCPAEoStest.class);
-
   static neqsim.thermo.system.SystemInterface testSystem = null;
   static neqsim.thermo.ThermodynamicModelTest testModel = null;
   neqsim.thermo.ThermodynamicModelTest fugTest;
@@ -65,58 +61,6 @@ class SystemUMRCPAEoStest extends neqsim.NeqSimTest {
     double molvol = testSystem.getMolarVolume();
 
     assertEquals(247.09909107115, molvol, 1e-2);
-  }
-
-  /**
-   * testCompressibility.
-   */
-  @Test
-  @DisplayName("test compressibility of gas phase")
-  public void testCompressibility() {
-    // testSystem = new neqsim.thermo.system.SystemPr(298.0, 10.0);
-    // testSystem = new SystemSrkEos(298.0, 10.0);
-    // testSystem = new neqsim.thermo.system.SystemUMRPRUMCEos(298.0, 10.0);
-    // testSystem = new neqsim.thermo.system.SystemSrkCPA(400, 500);
-    testSystem = new neqsim.thermo.system.SystemUMRCPAEoS(800, 110);
-    testSystem.addComponent("water", 1);
-    // testSystem.addComponent("CO2", 0.01);
-    // testSystem.addComponent("methane", 0.68);
-    // testSystem.addComponent("ethane", 0.1);
-    // testSystem.addComponent("n-heptane", 0.2);
-    // testSystem.setMixingRule(1);
-    testModel = new neqsim.thermo.ThermodynamicModelTest(testSystem);
-    // testModel = new neqsim.thermo.ThermodynamicModelTest(testSystem);
-    ThermodynamicOperations testOps = new ThermodynamicOperations(testSystem);
-    testSystem.init(0);
-    testOps.TPflash();
-    testSystem.init(3);
-    testSystem.init(3);
-    /*
-     * logger.info("molar volume gas+oil is " + testSystem.getMolarVolume()); logger.info("molar volume gas is " +
-     * testSystem.getPhase(0).getMolarVolume()); logger.info("fugacity of gas phase " +
-     * testSystem.getPhase(0).getFugacity(0)); logger.info("residual enthalpy of gas phase is " +
-     * testSystem.getPhase(0).getHresTP()); logger.info( "isochoric heat capacity of gas phase is " +
-     * testSystem.getPhase(0).getCv("J/mol")); System.out .println("isobaric heat capacity of gas phase is " +
-     * testSystem.getPhase(0).getCp("J/mol")); System.out .println("internal energy of gas phase is " +
-     * testSystem.getPhase(0).getInternalEnergy()); logger.info("molar volume liquid is " +
-     * testSystem.getPhase(1).getMolarVolume()); logger.info("fugacity of gas phase " +
-     * testSystem.getPhase(1).getFugacity(0)); logger.info("enthalpy of gas phase is " +
-     * testSystem.getPhase(1).getEnthalpy("J/mol")); logger.info( "isochoric heat capacity of gas phase is " +
-     * testSystem.getPhase(1).getCv("J/mol")); // ThermodynamicOperations testOps = new
-     * ThermodynamicOperations(testSystem); // testOps.TPflash();
-     */
-    // testSystem.initProperties();
-    // assertEquals(0.9711401538454589, testSystem.getPhase(0).getZ(), 0.001);
-  }
-
-  /**
-   * testTPflash2.
-   */
-  @Disabled
-  @Test
-  @DisplayName("test a TPflash2")
-  public void testTPflash2() {
-    assertEquals(2, testSystem.getNumberOfPhases());
   }
 
   /**

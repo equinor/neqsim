@@ -103,7 +103,7 @@ boolean within   = res.isWithinBudget();         // true
 These examples are exercised by the unit tests:
 
 ```bash
-./mvnw test -Dtest=Nog070SilCatalogueTest,Sts0131GateTest,EsdResponseTimeSimulatorTest
+./mvnw test '-Dtest=Nog070SilCatalogueTest,Sts0131GateTest,EsdResponseTimeSimulatorTest,DocSafetyComplianceExamplesTest#testEsdResponseTimeExample'
 ```
 
 ## Related Documentation
