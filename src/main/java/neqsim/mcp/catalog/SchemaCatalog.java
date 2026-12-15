@@ -56,8 +56,8 @@ public final class SchemaCatalog {
     // model
     Map<String, Object> model = new LinkedHashMap<String, Object>();
     model.put("type", "string");
-    model.put("description", "Thermodynamic model to use");
-    model.put("enum", Arrays.asList("SRK", "PR", "CPA", "GERG2008", "PCSAFT", "UMRPRU"));
+    model.put("description", "ECPA supports nonreactive TP and hydrateTP with water and charge-balanced ions.");
+    model.put("enum", Arrays.asList("SRK", "PR", "CPA", "ECPA", "GERG2008", "PCSAFT", "UMRPRU"));
     model.put("default", "SRK");
     properties.put("model", model);
 
@@ -91,8 +91,7 @@ public final class SchemaCatalog {
     // mixingRule
     Map<String, Object> mixingRule = new LinkedHashMap<String, Object>();
     mixingRule.put("type", "string");
-    mixingRule.put("description", "Mixing rule. Use 'classic' for SRK/PR, '10' for CPA.");
-    mixingRule.put("default", "classic");
+    mixingRule.put("description", "Model-specific default. Use 'classic' for SRK/PR and '10' for CPA or ECPA.");
     properties.put("mixingRule", mixingRule);
 
     // enthalpy, entropy, volume (optional for PH/PS/TV flashes)
@@ -152,7 +151,9 @@ public final class SchemaCatalog {
     Map<String, Object> fluid = new LinkedHashMap<String, Object>();
     fluid.put("type", "object");
     fluid.put("description", "Fluid properties, conditions, and compositions per phase. "
-        + "Contains 'properties', 'conditions', and 'composition' sub-objects.");
+        + "Contains 'properties', 'conditions', and 'composition' sub-objects. For ECPA, properties.aqueous includes "
+        + "waterActivity, activityCoefficient.<species>, molality.<ion> in mol/kg water and "
+        + "meanMolalActivityCoefficient.<cation>.<anion>.");
     properties.put("fluid", fluid);
 
     // errors

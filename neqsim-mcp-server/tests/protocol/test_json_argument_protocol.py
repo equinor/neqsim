@@ -129,6 +129,31 @@ def test_object_matches_string(client):
     )
 
 
+def test_ecpa_brine(client):
+    """Check tool argument mapping, aqueous values and hydrate temperature against the Java replay in #308."""
+    feed = {"methane": 0.9, "water": 0.1, "Na+": 0.0018015, "Cl-": 0.0018015}
+    arguments = dict(FLASH, eos="ECPA", components=feed, pressure=100.0)
+    for operation in ("TP", "hydrateTP"):
+        error, text = client.call("runFlash", dict(arguments, flashType=operation))
+        require(not error, "ECPA tool call failed", text[:500])
+        status, flash, fluid = phases(text)
+        require(status == "success" and flash["model"] == "ECPA", "ECPA flash failed", text[:500])
+        if operation == "TP":
+            water = fluid["properties"]["aqueous"]
+            require(
+                abs(float(water["waterActivity"]["value"]) - 0.96562) < 0.0001
+                and abs(float(water["molality.Na+"]["value"]) - 1.00304) < 0.0001,
+                "ECPA water activity or molality basis changed",
+                water,
+            )
+        else:
+            require(
+                abs(fluid["conditions"]["temperature_K"] - 283.45) < 0.03,
+                "ECPA hydrate temperature changed",
+                fluid["conditions"],
+            )
+
+
 def test_nested_definition_object(client):
     definition = {
         "fluid": {
@@ -269,6 +294,7 @@ def main():
     client = McpClient()
     tests = [
         ("object composition matches encoded string", test_object_matches_string),
+        ("electrolyte flash and hydrate boundary", test_ecpa_brine),
         ("nested object definition accepted", test_nested_definition_object),
         ("call without arguments member", test_omitted_arguments),
         ("schemas advertise object form", test_advertised_schemas),

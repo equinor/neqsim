@@ -28,6 +28,10 @@ before writing Python/Java. Only write code when the task needs a notebook,
 sweep, custom logic, or MCP cannot do the job. See `neqsim-api-patterns` skill §
 "MCP server vs. Python/Java API".
 
+For a nonreactive brine TP or hydrate boundary, `runFlash` accepts `eos="ECPA"`
+and explicit counterions. Use the neqsim-electrolyte-systems guidance for the
+aqueous activity keys and the water-mass basis. Keep reactive chemistry separate.
+
 ## Equation of State Selection Guide
 | Fluid Type | EOS Class | Mixing Rule |
 |-----------|-----------|-------------|
