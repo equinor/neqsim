@@ -345,6 +345,10 @@ only for a calorically perfect gas.
 For a single-phase gas with a specified discharge pressure, normal EOS properties
 and no chart or imposed power, call the efficiency getters after `run()`.
 The specified efficiency remains the input for its calculation mode.
+Without a chart, `getPolytropicHead()` returns the same kJ/kg value as
+`getPolytropicHead("kJ/kg")`, including with a property override. When using
+a chart, the no-argument getter follows the chart head unit. Request
+`"kJ/kg"` explicitly for comparisons across different chart units.
 
 - In isentropic mode, the reported polytropic head is a Schultz endpoint estimate.
   For $r=p_2 v_2/(p_1 v_1)$ and $r_s=p_2 v_{2s}/(p_1 v_1)$, use

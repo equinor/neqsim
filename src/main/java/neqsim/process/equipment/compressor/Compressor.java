@@ -2447,8 +2447,8 @@ public class Compressor extends TwoPortEquipment
       polytropicFluidHead = actualWork / getThermoSystem().getFlowRate("kg/sec") / 1000.0 * getPolytropicEfficiency();
       polytropicHeadMeter = polytropicFluidHead * 1000.0 / 9.81;
       actualCompressionRatio = getThermoSystem().getPressure("bara") / presinn;
-      if ((!usePolytropicCalc && alternateEfficiency != null) || (usePolytropicCalc
-          && isPtcPolytropicMethod(polytropicMethod) && !compressorChart.isUseCompressorChart())) {
+      // A chart has its own head unit. All chart-free paths report the computed fluid head in kJ/kg.
+      if (!compressorChart.isUseCompressorChart()) {
         polytropicHead = polytropicFluidHead;
       }
 
@@ -4546,9 +4546,9 @@ public class Compressor extends TwoPortEquipment
   }
 
   /**
-   * Getter for the field <code>polytropicHead</code>.
+   * Return the calculated head in the active chart's unit, or kJ/kg without a chart.
    *
-   * @return a double
+   * @return polytropic head
    */
   public double getPolytropicHead() {
     return polytropicHead;

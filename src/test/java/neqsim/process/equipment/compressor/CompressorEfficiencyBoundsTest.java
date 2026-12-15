@@ -122,6 +122,8 @@ class CompressorEfficiencyBoundsTest {
     for (String method : new String[] {"detailed", "schultz"}) {
       compressor.setPolytropicMethod(method);
       compressor.run();
+      assertTrue(compressor.getPolytropicHead() > 0.0);
+      assertEquals(compressor.getPolytropicHead("kJ/kg"), compressor.getPolytropicHead(), 0.0);
       assertEquals(idealWork / compressor.getPower(), compressor.getIsentropicEfficiency(), 1e-6);
       assertEquals(0.78, compressor.getPolytropicEfficiency(), 0.0);
       compressor.setPolytropicEfficiency(1.0);
