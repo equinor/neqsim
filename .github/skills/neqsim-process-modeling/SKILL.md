@@ -228,6 +228,11 @@ plant.setAutoRecycles(True)             # or let run()/runUntilConverged() do it
 
 ## Required Checks
 
+For a process-model agent reading several quantities from one solved state, pass
+`getSimulationVariable` a JSON array encoded as the address string. Use the
+[MCP guide](../../../docs/integration/mcp_server_guide.md) for units and limits.
+Check both the envelope and each reading before calculating balances.
+
 - Temperatures and pressures use explicit units in setters.
 - Fluids have a mixing rule before simulation.
 - Branching streams use cloned fluids or well-defined equipment outlet streams.

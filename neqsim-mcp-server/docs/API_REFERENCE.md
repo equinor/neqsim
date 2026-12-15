@@ -479,6 +479,12 @@ Accepting tools: `runProcess`, `validateInput`, `listSimulationUnits`,
 `saveSimulationState`, `diagnoseAutomation`, `getAutomationLearningReport`,
 `getAdjustableParameters`, `runProcessLoop`.
 
+`getSimulationVariable` accepts a single dot-notation address or a JSON array encoded
+as a string in `address`. Each of the 1–64 objects has an `address` and an optional
+`unit` overriding the call’s default. All rows use one solved model. Check `status`
+and `data.failedCount` before consuming `data.readings`. Failed rows have a code
+and no value. Successful rows retain their order even if another lookup fails.
+
 ---
 
 ## `validateInput` — Pre-flight Validation

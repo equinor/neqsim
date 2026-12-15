@@ -506,7 +506,7 @@ public class CapabilitiesRunner {
     addGenericToolCapability(tools, "listUnitVariables", "list_unit_variables", "automation",
         "List addressable variables for one process unit", "model-lifecycle");
     addGenericToolCapability(tools, "getSimulationVariable", "get_simulation_variable", "automation",
-        "Read a process variable by automation address", "model-lifecycle");
+        "Read one address or a JSON-text batch of up to 64 addresses from one solved process", "model-lifecycle");
     addGenericToolCapability(tools, "setSimulationVariable", "set_simulation_variable", "automation",
         "Set an input variable and rerun a process", "model-lifecycle");
     addGenericToolCapability(tools, "saveSimulationState", "save_simulation_state", "lifecycle",
