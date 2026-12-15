@@ -151,6 +151,14 @@ settings.setWettedPerimeterFraction(1.0);
 Use an explicit injected gas in phase 0 and an undersaturated continuous liquid in phase 1. For water-rich systems,
 prefer CPA or electrolyte CPA with validated gas-water interaction parameters.
 
+Ensure that first use of an explicit SRK-CPA phase initializes association
+sites without replacing its composition. For non-equilibrium gas dissolution,
+check phase inventories, water density and phase type after `init(3)`.
+Relabeling a vapor-like root as aqueous leaves its properties unchanged.
+For the example below, phase 0 contains 0.10 mol of carbon dioxide and phase 1
+contains 20 mol of water before integration. A global `init(0)` at this point
+would reset the explicit split. Check the water density before computing flux.
+
 ```java
 import neqsim.process.equipment.pipeline.evaporation.DispersedPhaseSlipModel;
 import neqsim.process.equipment.pipeline.evaporation.EvaporationProfilePoint;
@@ -169,8 +177,10 @@ inlet.initBeta();
 inlet.init_x_y();
 inlet.init(3);
 inlet.initPhysicalProperties();
-inlet.setPhaseType(1, PhaseType.AQUEOUS);
-inlet.getPhase(1).setType(PhaseType.AQUEOUS);
+if (inlet.getPhase(1).getType() != PhaseType.AQUEOUS
+    || Math.abs(inlet.getPhase(1).getDensity("kg/m3") - 1000.0) > 15.0) {
+  throw new IllegalStateException("Expected dense liquid water at 295.15 K and 50 bara");
+}
 
 PipelineEvaporationConfig settings = new PipelineEvaporationConfig();
 settings.setPipeLength(100.0);

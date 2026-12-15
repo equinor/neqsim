@@ -1,7 +1,7 @@
 ---
 name: neqsim-thermodynamic-initialization
 description: "Select and audit NeqSim thermodynamic initialization levels for correctness and performance. USE WHEN: implementing or reviewing flashes, phase stability, EOS root selection, process-equipment thermodynamics, property access, or performance changes involving init(...) or initProperties()."
-last_verified: "2026-11-26"
+last_verified: "2026-12-15"
 ---
 
 # NeqSim thermodynamic initialization
@@ -9,6 +9,11 @@ last_verified: "2026-11-26"
 Use this skill whenever implementing or reviewing flashes, phase stability, EOS root selection, process-equipment thermodynamics, property access, or performance changes involving `init(...)` or `initProperties()`.
 
 ## Core rule
+
+Ensure that first use of an explicit SRK-CPA phase initializes association
+sites without replacing its composition. For non-equilibrium gas dissolution,
+check phase inventories, water density and phase type after `init(3)`.
+Relabeling a vapor-like root as aqueous leaves its properties unchanged.
 
 Always use the lowest initialization level required by the quantities actually consumed:
 
