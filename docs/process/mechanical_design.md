@@ -161,6 +161,30 @@ requires recalculating the design before consuming its geometry or weights. The 
 pressure-code correlations and empirical weight estimates are unchanged; this consistency
 fix does not add fabrication details or code certification.
 
+### Auditing separator wall thickness
+
+Set the operating envelope explicitly before sizing. `calcDesign()` sizes a vessel for the
+duty and can replace the initial dimensions in the design result. Use
+`setFromExistingDesign(id, length, wall)` to import known dimensions in metres.
+A subsequent sizing pass can replace them.
+
+After sizing, read `wallThicknessBasis` in the separator's mechanical design `toJson()`
+response. It records the inputs at the time of calculation, even if settings change later.
+
+- `standard` names the selected pressure vessel standard. `pressureSource` is
+  `maxOperatingPressure`. The one-argument `PressureVesselDesignStandard.calcWallThickness`
+  passes this value directly as `pressureBar` to the differential pressure calculation.
+  It applies neither the design margin nor an external pressure correction. For example,
+  a report can show 66 bar for `maxDesignPressure` while the shell calculation uses 60 bar.
+- `innerDiameterM`, `allowableStressMPa`, `jointEfficiency` and `corrosionAllowanceMm`
+  record the final diameter, plate allowable, joint factor and allowance.
+- `wallThickness` in metres is the larger of `pressureThicknessM` (including the
+  corrosion allowance) and `minimumPracticalThicknessM`.
+
+A null basis means the reported shell has no matching calculation from the built-in
+standard. Examples include imported geometry and a manually changed wall thickness.
+Check the pressure convention and material data against project requirements before use.
+
 ### Gas-liquid contactor capacity
 
 The mechanical design attached to `PackedColumn`, `AbsorptionColumn`, `StrippingColumn`, and
