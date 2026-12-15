@@ -325,6 +325,23 @@ class TwoFluidUnsplitModelAdapterTest {
     smoothAdapter.evaluate(state, pressure, state, pressure, 0.1, Double.NaN, false);
     assertNull(smoothAdapter.getActiveFlowRegimes());
     assertNull(smoothAdapter.getCandidateFlowRegimes());
+
+    TwoFluidSection[] stratified = {section(0.0)};
+    stratified[0].setGasVelocity(0.2);
+    stratified[0].setLiquidVelocity(0.1);
+    stratified[0].setOilVelocity(0.1);
+    stratified[0].setWaterVelocity(0.1);
+    stratified[0].updateConservativeVariables();
+    stratified[0].setFlowRegime(FlowRegime.SLUG);
+    TwoFluidUnsplitModelAdapter boundedAdapter =
+        new TwoFluidUnsplitModelAdapter(isothermalEquations(), stratified, 10.0,
+            (cell, trialState, trialPressure, time) -> new double[] {40.0, 700.0, 1000.0}, 0.1);
+    boundedAdapter.evaluate(states(stratified), pressures(stratified), states(stratified), pressures(stratified), 0.1,
+        Double.NaN, false);
+    assertNotEquals(FlowRegime.DISPERSED_BUBBLE, boundedAdapter.getCandidateFlowRegimes()[0]);
+    assertFalse(boundedAdapter.updateActiveSet(states(stratified), pressures(stratified)),
+        "Non-target regime changes must remain on the freely evaluated closure");
+    assertEquals(boundedAdapter.getCandidateFlowRegimes()[0], boundedAdapter.getActiveFlowRegimes()[0]);
   }
 
   @Test

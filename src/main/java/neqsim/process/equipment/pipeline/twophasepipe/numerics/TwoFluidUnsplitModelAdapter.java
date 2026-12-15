@@ -26,8 +26,9 @@ import neqsim.process.equipment.pipeline.twophasepipe.closure.SlugForceBalance;
  * </p>
  *
  * <p>
- * When transient pressure interpolation is enabled, the adapter also owns a semismooth hard-regime active set. A hard
- * choice is retained through one Newton Jacobian and its line search while the free detector result is still recorded.
+ * When transient pressure interpolation is enabled, the adapter also owns the semismooth hard
+ * {@code SLUG}/{@code DISPERSED_BUBBLE} source-ownership active set. That choice is retained through one Newton
+ * Jacobian and its line search while the free detector result is still recorded.
  * The choice is refreshed only at the solver's accepted-iterate active-set boundary. Continuous regime weights remain
  * freely evaluated and the zero-interpolation route is unchanged.
  * </p>
@@ -311,8 +312,7 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
       throw new IllegalStateException("Candidate flow-regime count must match the active mesh");
     }
     for (int cell = 0; cell < activeFlowRegimes.length; cell++) {
-      if (activeFlowRegimes[cell] != candidateFlowRegimes[cell]
-          || activeRegimeBlended[cell] != candidateRegimeBlended[cell]) {
+      if (isSlugDispersedTransition(activeFlowRegimes[cell], candidateFlowRegimes[cell])) {
         changed = true;
       }
     }
@@ -339,15 +339,29 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
     return candidateFlowRegimes == null ? null : candidateFlowRegimes.clone();
   }
 
-  /** Build the hard-regime override, leaving continuously blended cells free. */
+  /** Build the hard-regime override, leaving other and continuously blended cells free. */
   private FlowRegime[] frozenFlowRegimes() {
     FlowRegime[] frozen = new FlowRegime[activeFlowRegimes.length];
     for (int cell = 0; cell < frozen.length; cell++) {
-      if (!activeRegimeBlended[cell]) {
+      if (!activeRegimeBlended[cell]
+          && (activeFlowRegimes[cell] == FlowRegime.SLUG
+              || activeFlowRegimes[cell] == FlowRegime.DISPERSED_BUBBLE)) {
         frozen[cell] = activeFlowRegimes[cell];
       }
     }
     return frozen;
+  }
+
+  /**
+   * Return whether two hard choices cross the qualified source-ownership boundary.
+   *
+   * @param first first regime, or null
+   * @param second second regime, or null
+   * @return true only for slug and dispersed-bubble in opposite order
+   */
+  private static boolean isSlugDispersedTransition(FlowRegime first, FlowRegime second) {
+    return first == FlowRegime.SLUG && second == FlowRegime.DISPERSED_BUBBLE
+        || first == FlowRegime.DISPERSED_BUBBLE && second == FlowRegime.SLUG;
   }
 
   @Override

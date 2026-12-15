@@ -1918,7 +1918,8 @@ public class TwoFluidConservationEquations implements Serializable {
    * Impose hard per-cell flow-regime choices for the next transactional evaluation.
    *
    * <p>
-   * A null array disables the override, and null entries leave individual cells on their freely classified regime.
+   * A null array disables the override, and null entries leave individual cells on their freely classified regime. An
+   * entry is imposed only when the free candidate crosses the hard slug/dispersed-bubble ownership boundary.
    * Continuous transition weights are intentionally never supplied here; they remain smooth closure inputs.
    * </p>
    *
@@ -3091,7 +3092,8 @@ public class TwoFluidConservationEquations implements Serializable {
       flowRegimeDetector.classify(sec);
       candidateFlowRegimes[cell] = sec.getFlowRegime();
       candidateRegimeBlended[cell] = sec.getRegimeWeights() != null;
-      if (frozenFlowRegimes != null && frozenFlowRegimes[cell] != null) {
+      if (frozenFlowRegimes != null
+          && isSlugDispersedTransition(frozenFlowRegimes[cell], candidateFlowRegimes[cell])) {
         sec.setFlowRegime(frozenFlowRegimes[cell]);
       }
       if (TwoFluidSection.isGasAgitatedLiquid(sec.getFlowRegime()) != wasGasAgitated) {
@@ -3125,6 +3127,19 @@ public class TwoFluidConservationEquations implements Serializable {
       sec.setInclinedSectionGasCarryoverNumber(gasCarryoverNumber);
       sec.setInclinedSectionLiquidFallbackPotential(gasCarryoverNumber < 1.0);
     }
+  }
+
+  /**
+   * Return whether two hard choices cross the mutually exclusive slug/dispersed-bubble source ownership boundary.
+   *
+   * @param first first regime, or null
+   * @param second second regime, or null
+   * @return true only for a slug to dispersed-bubble transition in either direction
+   */
+  private static boolean isSlugDispersedTransition(PipeSection.FlowRegime first,
+      PipeSection.FlowRegime second) {
+    return first == PipeSection.FlowRegime.SLUG && second == PipeSection.FlowRegime.DISPERSED_BUBBLE
+        || first == PipeSection.FlowRegime.DISPERSED_BUBBLE && second == PipeSection.FlowRegime.SLUG;
   }
 
   /**
