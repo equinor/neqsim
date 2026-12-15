@@ -473,7 +473,10 @@ UTF-8 `.json` process file on the server (up to 25 MB). A local client path is o
 usable when the server has access to that file. Prefer a registered model for reuse.
 
 To request a stream table without a ZIP, set `includeOperatingReport` to `true` inside
-the `runProcess` definition. Read `operatingReport.streams` by stream name. Check
+the `runProcess` definition. Read `operatingReport.streams` by stream name.
+When trimming, the server prefers this requested table to the automatic `report`.
+Both the top-level table and its copy under `data` count toward the byte limit.
+Requested drawing and ZIP downloads retain priority over the table. Check
 `truncation.omitted` since large tables can also exceed the response budget. For
 selected values use `manageSession` with `create` followed by `getValues` on the
 same session and close the session afterwards.
