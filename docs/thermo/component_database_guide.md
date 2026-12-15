@@ -1049,6 +1049,7 @@ names. The source CSV for the extended database can therefore differ from the ac
 | i-propanol | 2 | 293.15–333.15 | 1 bar, Moreau et al. | 0.03% |
 | ammonia | 3 | 200–360 | Saturated liquid, Monogenidou et al. | 0.94% |
 | H2O2 | 2 | 273.15–293.15 | Anhydrous liquid, atmospheric pressure | 1.42% |
+| n-heptane | 3 | 250–360 | Saturated liquid, Michailidou et al., Table 5 | 1.39% |
 
 The deviations summarize the selected checks below. They are not uncertainty estimates
 over the entire range. The database also uses the existing methanol coefficients for
@@ -1062,7 +1063,19 @@ To reproduce the coefficients, regress the natural log of the reference viscosit
 in mPa·s divided by NeqSim's pressure factor, `(1 + getViscosityPressureCorrection(i)) / 2`,
 at each reference temperature and absolute pressure. Use equal weights. Model 2 fits
 the intercept and inverse-temperature term. For model 3 include the linear temperature
-term, and include the quadratic term only for ammonia.
+term, and include the quadratic term for ammonia and n-heptane.
+
+- For n-heptane use all 12 saturated-liquid values at 10 K intervals in Table 5 of
+  [Michailidou et al. (2014), Reference Correlation of the Viscosity of n-Heptane
+  from the Triple Point to 600 K and up to 248 MPa](https://doi.org/10.1063/1.4875930).
+  Divide µPa·s by 1000 for mPa·s. For the pressure factor use the existing n-heptane
+  Antoine estimate in bar, $10^{5.040191-1678.1823/(T+251.953-273.15)}$.
+  The resulting four coefficients are a NeqSim fit, not the authors' full correlation.
+  The five checks in `PureLiquidViscosityDataTest` use separate Appendix 6
+  measurements at 298.30 K (1, 25, 50 bara) and 350.10 K (1, 25 bara).
+  The pressure correction is unchanged. At 350.10 K and 500 bara the prediction
+  is about 22% low. Use an independently validated method for high pressures
+  or outside the fitted temperature interval.
 
 - For acetone and 1-propanol, evaluate saturated-liquid PPDS9 at 5 K intervals across
   the indicated range, including both ends. Evaluate pressure at the same temperatures

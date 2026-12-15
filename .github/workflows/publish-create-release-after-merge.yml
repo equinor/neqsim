@@ -100,8 +100,11 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: 'maven'
-      - name: Build java 8 version of Neqsim ${{ needs.get_versions.outputs.version_8 }} with Maven, do not test
-        run: mvn -B package --file pomJava8.xml -DskipTests -Djacoco.skip=true -ntp
+      # Package an inventory that matches this commit; the generator is stdlib-only.
+      - name: Regenerate engineering capability inventory for this commit
+        run: python3 devtools/build_engineering_coverage.py
+      - name: Build and test the Java 8 release JAR
+        run: mvn -B package --file pomJava8.xml -Dtest=GeneralCapabilityRunnerTest -Djacoco.skip=true -ntp
       - name: Copy jar file to staging
         run: mkdir staging && cp target/neqsim*Java8.jar staging
       - uses: actions/upload-artifact@v7
@@ -125,8 +128,10 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
           cache: 'maven'
-      - name: Build java 17 version with Maven, do not test
-        run: mvn -B package --file pom.xml -DskipTests -Djacoco.skip=true -ntp
+      - name: Regenerate engineering capability inventory for this commit
+        run: python3 devtools/build_engineering_coverage.py
+      - name: Build and test the Java 17 release JAR
+        run: mvn -B package --file pom.xml -Dtest=GeneralCapabilityRunnerTest -Djacoco.skip=true -ntp
       - name: Copy jar file to staging
         run: mkdir staging && cp target/neqsim*.jar staging
       - uses: actions/upload-artifact@v7
@@ -150,12 +155,17 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
           cache: 'maven'
+      - name: Regenerate engineering capability inventory for this commit
+        run: python3 devtools/build_engineering_coverage.py
       - name: Install NeqSim core to local Maven repo, do not test
         run: mvn -B install -DskipTests -Dmaven.javadoc.skip=true -ntp
       - name: Build MCP server uber-jar
         run: |
           NEQSIM_VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
           cd neqsim-mcp-server && mvn -B package -Dneqsim.version="$NEQSIM_VERSION" -DskipTests -Dmaven.javadoc.skip=true -ntp
+      - name: Verify the packaged engineering capability inventory
+        working-directory: neqsim-mcp-server
+        run: python3 tests/protocol/test_capability_protocol.py
       - name: Run MCP JSON-RPC integration tests
         run: cd neqsim-mcp-server && python tests/protocol/test_mcp_server.py
       - name: Rename and checksum MCP jar

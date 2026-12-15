@@ -98,6 +98,42 @@ public class DiffusivityModelsTest {
     }
   }
 
+  /**
+   * Check the Wilke-Chang solvent input on the 10/90 molar mixture. The cP targets are rounded evaluations of the
+   * n-heptane fit documented in the component database guide, including the 10 bara pressure factor.
+   * PureLiquidViscosityDataTest separately checks measurements excluded from that fit.
+   */
+  @Test
+  void wilkeChangUsesHeptaneLiquidViscosity() {
+    SystemInterface oil = new SystemSrkEos(293.15, 10.0);
+    oil.addComponent("n-hexane", 0.1);
+    oil.addComponent("n-heptane", 0.9);
+    oil.setMixingRule("classic");
+    ThermodynamicOperations ops = new ThermodynamicOperations(oil);
+    double previous = 0.0;
+    double[] temperatures = {273.15, 293.15, 313.15};
+    double[] solventCp = {0.5266, 0.4151, 0.3362};
+    for (int k = 0; k < temperatures.length; k++) {
+      oil.setTemperature(temperatures[k]);
+      ops.TPflash();
+      PhysicalProperties properties = oil.getPhase("oil").getPhysicalProperties();
+      properties.setDiffusionCoefficientModel("Wilke-Chang");
+      oil.initPhysicalProperties();
+      assertEquals(solventCp[k], properties.getPureComponentViscosity(1), 0.001);
+
+      // Wilke and Chang (1955), Correlation of Diffusion Coefficients in Dilute Solutions,
+      // AIChE J. 1, 264-270, DOI 10.1002/aic.690010222.
+      // Check the limiting direction before the binary composition correction. The model uses the
+      // normal-density volume estimate (cm3/mol) and phi = 1 for n-heptane. Convert cm2/s to m2/s.
+      double volume = 86.177 / 0.664;
+      double expected = 7.4e-12 * Math.sqrt(100.205) * temperatures[k] / (solventCp[k] * Math.pow(volume, 0.6));
+      double binary = properties.getDiffusionCoefficient("n-hexane", "n-heptane");
+      assertTrue(binary > previous);
+      previous = binary;
+      assertEquals(expected, properties.diffusivityCalc.calcBinaryDiffusionCoefficient(0, 1, 0), expected * 0.005);
+    }
+  }
+
   /** Compare the pressure factor with an independent liquid flash on both sides of 10 bara. */
   @Test
   void liquidPressureCorrectionFollowsIsothermalCompression() {

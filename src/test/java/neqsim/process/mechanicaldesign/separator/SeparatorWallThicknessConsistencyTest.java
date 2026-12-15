@@ -3,6 +3,8 @@ package neqsim.process.mechanicaldesign.separator;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -43,8 +45,59 @@ class SeparatorWallThicknessConsistencyTest extends neqsim.NeqSimTest {
     return separator;
   }
 
+  /** The wall basis must explain the selected thickness even after the design inputs change. */
+  @Test
+  void jsonPreservesWallSizingInputs() {
+    SeparatorMechanicalDesign design = createSeparator(2.8, false, false).getMechanicalDesign();
+    design.setMaxOperationPressure(60.0);
+    design.setCorrosionAllowance(3.0);
+    design.calcDesign();
+    JsonObject report = JsonParser.parseString(design.toJson()).getAsJsonObject();
+    assertEquals(66.0, report.get("maxDesignPressure").getAsDouble(), 1e-9);
+    JsonObject basis = report.getAsJsonObject("wallThicknessBasis");
+    assertEquals("maxOperatingPressure", basis.get("pressureSource").getAsString());
+    assertEquals(60.0, basis.get("pressureBar").getAsDouble(), 1e-9);
+    assertEquals(design.getInnerDiameter(), basis.get("innerDiameterM").getAsDouble(), 1e-12);
+    assertEquals(design.getDesignStandard().get("pressure vessel design code").getStandardName(),
+        basis.get("standard").getAsString());
+    assertEquals(95.147650602, basis.get("allowableStressMPa").getAsDouble(), 1e-6);
+    assertEquals(1.0, basis.get("jointEfficiency").getAsDouble(), 1e-12);
+    assertEquals(3.0, basis.get("corrosionAllowanceMm").getAsDouble(), 1e-12);
+    // ASME VIII-1 UG-27(c)(1), cylindrical shell using inside diameter. Pressure in MPa, allowance in m.
+    double expected = 6.0 * design.getInnerDiameter() / (2.0 * 95.147650602 - 1.2 * 6.0) + 0.003;
+    assertEquals(expected, basis.get("pressureThicknessM").getAsDouble(), 1e-10);
+    assertEquals(expected, report.get("wallThickness").getAsDouble(), 1e-10);
+
+    design.setMaxOperationPressure(1.0);
+    design.setCorrosionAllowance(0.0);
+    assertEquals(basis, JsonParser.parseString(design.toJson()).getAsJsonObject().get("wallThicknessBasis"));
+    design.calcDesign();
+    JsonObject updated = JsonParser.parseString(design.toJson()).getAsJsonObject()
+        .getAsJsonObject("wallThicknessBasis");
+    assertEquals(1.0, updated.get("pressureBar").getAsDouble(), 1e-9);
+    assertTrue(updated.get("pressureThicknessM").getAsDouble() < design.getWallThickness());
+    assertEquals(design.getWallThickness(), updated.get("minimumPracticalThicknessM").getAsDouble(), 1e-12);
+  }
+
+  /** Imported or manually changed walls must never inherit a calculation from a previous vessel. */
+  @Test
+  void jsonDoesNotAttributeSpecifiedWallsToSizing() {
+    SeparatorMechanicalDesign design = createSeparator(2.8, false, false).getMechanicalDesign();
+    design.calcDesign();
+    design.setWallThickness(0.2);
+    assertTrue(JsonParser.parseString(design.toJson()).getAsJsonObject().get("wallThicknessBasis").isJsonNull());
+    design.calcDesign();
+    design.setFromExistingDesign(design.getInnerDiameter(), design.getTantanLength(), design.getWallThickness());
+    assertTrue(JsonParser.parseString(design.toJson()).getAsJsonObject().get("wallThicknessBasis").isJsonNull());
+  }
+
   private void assertCoherentDesign(Separator separator) {
     SeparatorMechanicalDesign design = separator.getMechanicalDesign();
+    JsonObject basis = JsonParser.parseString(design.toJson()).getAsJsonObject().getAsJsonObject("wallThicknessBasis");
+    assertEquals(design.getInnerDiameter(), basis.get("innerDiameterM").getAsDouble(), 1e-12);
+    assertEquals(design.getWallThickness(),
+        Math.max(basis.get("pressureThicknessM").getAsDouble(), basis.get("minimumPracticalThicknessM").getAsDouble()),
+        1e-12);
     double stress = ((MaterialPlateDesignStandard) design.getDesignStandard().get("material plate design codes"))
         .getDivisionClass();
     double efficiency = ((JointEfficiencyPlateStandard) design.getDesignStandard()

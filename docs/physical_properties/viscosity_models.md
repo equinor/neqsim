@@ -271,9 +271,12 @@ Uses component-specific polynomial coefficients from the database.
 **Class:** `Viscosity` (liquid), `GasViscosity` (gas)
 
 **Equation:**
-$$\ln(\eta) = A + \frac{B}{T} + C\ln(T) + DT$$
+$$\ln(\eta_0) = A + \frac{B}{T} + CT + DT^2$$
 
-where A, B, C, D are component-specific parameters from COMP database.
+For liquid model 3, $T$ is in K and $\eta_0$ is the numerical viscosity in
+mPa·s before the pressure correction. The four parameters are read from COMP.
+See the [pure-liquid viscosity fits](../thermo/component_database_guide.md#pure-liquid-viscosity-fits)
+for the n-heptane fit at 250–360 K and separate pressure checks.
 
 **Database columns:** `LIQVISC1`, `LIQVISC2`, `LIQVISC3`, `LIQVISC4`
 
