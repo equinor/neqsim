@@ -248,10 +248,15 @@ public class BubblePointPressureFlash extends ConstantDutyPressureFlash {
     if (isSuperCritical() && allowRestart && ktot < 1e-3 && system.getNumberOfComponents() > 1
         && !system.isChemicalSystem()) {
       // Start below the estimated bubble pressure to retain distinct vapor and liquid roots.
-      double guess = 0.5 * WilsonSaturationEstimate.bubblePressure(system);
+      double guess = WilsonSaturationEstimate.bubblePressure(system);
       if (Double.isFinite(guess) && guess > 0.0) {
-        system.setPressure(guess);
+        system.setPressure(0.5 * guess);
         run(false);
+        // Half the estimate can be below the two-root interval near a critical point.
+        if (cubic && isSuperCritical()) {
+          system.setPressure(guess);
+          run(false);
+        }
       }
     }
   }
