@@ -166,6 +166,8 @@ For transport-model selection, binary/effective diffusion and gas-oil-water inte
 tension, read `neqsim-api-patterns` reference `references/physical-properties.md` and the
 linked tested property guides. Verify named phases, model applicability and units first;
 do not assume a viscosity model also changes the EOS or that phase 1 is always oil.
+For Wilke-Chang verify the pure solvent input separately from the phase viscosity.
+Check the n-heptane fit and pressure limits in the component database guide.
 
 For aqueous viscosity, the default and `WATER` property families automatically apply the
 Laliberté correlation only to NaCl, including a balanced 1:1 `Na+`/`Cl-` pair. Other active

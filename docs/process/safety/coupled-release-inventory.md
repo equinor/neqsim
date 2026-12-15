@@ -499,6 +499,25 @@ split radii, radial conductance, node temperatures, total wall energy and enviro
 transactions. This is a two-node finite-volume screening model, not a converged radial mesh or an
 independent wall-temperature qualification.
 
+For explicit steel-wall radial refinement, select 2--20 equal-volume control volumes:
+
+```java
+RealGasPipeDecompression.WallThermalBoundary refinedWall =
+    RealGasPipeDecompression.WallThermalBoundary.cylindricalRadialWall(
+        0.15, 0.01, 7850.0, 500.0, 45.0,
+        80.0, 35.0, 330.0, 360.0, 4);
+```
+
+For $N$ nodes, the factory partitions $r_i^2\ldots r_o^2$ uniformly, places each node at its
+annular area centroid and derives every node capacity from its material volume. Adjacent nodes use
+$U_{j,j+1,o}=k_w/[r_o\ln(r_{j+1}/r_j)]$. Gas-film and environment heat enter only the first and
+last nodes, respectively, so every internal interface cancels exactly from total wall energy. The
+explicit stability bound includes both neighboring conductances for every node. Defensive APIs
+expose node radii, capacities, interface conductances and cell-major/radial-minor temperatures;
+provenance retains the same arrays and node count. The 2/4/8/16-node receipt demonstrates monotone
+radial refinement and decreasing error against the finest mesh with exact total-energy closure. It does not validate the caller-supplied
+constant steel properties or prescribed films.
+
 For a bare pipe in steady ambient forced crossflow, the same two-node wall can predict both the
 internal gas film and the external crossflow film:
 
@@ -735,21 +754,22 @@ nodes. The configured node count is retained in provenance.
 
 The one-node API and its model/boundary identifiers remain unchanged. Multi-node frames identify,
 for example, `4_NODE_FINITE_CAPACITANCE_CONSTANT_PROPERTY_CYLINDRICAL_INSULATION` under
-`real-gas-pipe-decompression:1.9.0`. The focused receipt reconstructs the exact total cylindrical
+`real-gas-pipe-decompression:1.10.0`. The focused receipt reconstructs the exact total cylindrical
 resistance and equal-volume capacities, closes total energy for 2, 4 and 8 nodes, and requires the
 environment heat result to converge under radial refinement. Schema-valid frames are emitted from
 both process containers. Consumers must not interpret the deterministic identity as material or
 facility qualification. Properties remain fixed caller-supplied sensitivities and contact,
-moisture, aging, jacketing, fire, soil and seawater remain outside scope. The steel wall itself
-remains a separate two-node model, not a converged radial wall mesh.
+moisture, aging, jacketing, fire, soil and seawater remain outside scope. The steel-wall mesh uses
+the same bounded 2--20-node finite-volume construction and remains a numerical sensitivity model,
+not independent material or wall-temperature qualification.
 
 Adiabatic and massless fixed-boundary modes allocate no wall-temperature nodes. Their post-step
 heat-rate reporting stays on the gas-boundary path and does not read capacitive wall state.
 
 This adds finite upstream storage, pressure feedback and optional distributed constant-$U$ wall
 heat exchange or a finite-capacitance wall. The cylindrical adapters derive capacity and area
-conversion from caller-supplied geometry/material properties; the two-node option additionally
-resolves one conservative radial temperature gradient. The opt-in internal smooth-tube and ambient
+conversion from caller-supplied geometry/material properties; the radial option additionally
+resolves a conservative 2--20-node radial temperature field. The opt-in internal smooth-tube and ambient
 forced-crossflow, natural-convection or assisting/transverse mixed-convection correlations predict
 bounded films from explicit properties;
 other paths retain
@@ -761,7 +781,6 @@ constant-property insulation control volume, or a bounded equal-volume radial in
 predicts material properties, external
 temperature, opposing-flow or orientation-general mixed convection, participating-media or spectral radiation,
 insulation contact/aging/moisture/jacketing, fire, soil/seawater transfer,
-higher-order wall radial conduction,
 vessel nozzle loss, internal vessel waves, phase separation, wall elasticity, a second rupture end,
 non-equilibrium multiphase transport, solids, or qualification. The vessel and every pipe cell must
 remain one equilibrium gas phase; otherwise the whole caller step fails closed.
@@ -883,6 +902,7 @@ flow physics and experimental qualification remain separate work in
 The numerical limit of the selected release model still applies. No facility qualification
 or independent safety/domain review is implied.
 \n### Receiving-pressure event provenance\n\n`inventoryPressureEquilibrationEvent` records whether the last successful transient call landed on the no-flow boundary. `inventoryReleaseDurationS` is the physical discharge duration within that caller timestep. Event trials use the same EOS, component removal and enthalpy balance as ordinary substeps; failed event location commits no state.\n
+
 
 
 

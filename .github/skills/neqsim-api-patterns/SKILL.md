@@ -147,6 +147,9 @@ use the classic mixing rule with it. Workflow: `neqsim-mercury-distribution-stud
 cubic for ω > 0.49. Use PR-LK when matching commercial simulator models that use
 this EOS label.
 
+**Liquid diffusion** — For Wilke-Chang, verify the pure solvent viscosity in cP
+and the fitted range before interpreting a binary diffusivity.
+
 **Aqueous salt viscosity:** default `WaterPhysicalProperties` automatically
 selects the Laliberté correlation only for NaCl, including a balanced 1:1
 `Na+`/`Cl-` pair. Other active solutes use the general liquid-mixture
