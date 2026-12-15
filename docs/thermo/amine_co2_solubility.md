@@ -151,17 +151,37 @@ Selected regression anchors (verified in
 ### Coupled MDEA flash
 
 For the standard eight-species CO2–water–MDEA system, `AmineSystem.runTPflash()`
-refines a gas–aqueous split by alternating aqueous speciation with a phase split
-at the updated overall species amounts. Ions remain in the aqueous phase.
+uses the gas and aqueous roots selected by the phase search. For an ordinary
+two-phase calculation, the MDEA solver takes over before repeated substitution
+at fixed species amounts. Multiphase requests retain the full phase search.
+
+The predictor holds the neutral activities and ionic activity coefficients
+fixed for one update. It solves electroneutrality for the hydronium change,
+then uses the carbon, amine and oxygen balances to update the species amounts.
+A bounded secant step accelerates CO2 transfer. Each phase split recalculates
+the fugacity coefficients and reaction residuals. Ions remain in the aqueous
+phase. If the prediction is unsuitable or fails to converge, the solver restores
+the feed and alternates full aqueous speciation with constrained phase splits.
+
 The returned two-phase state must satisfy both the neutral log fugacity
 tolerance (1e-8) and the reaction log residual tolerance (2e-6). Callers do
 not need to repeat the flash. If absorption consumes the gas, the solver checks
 an incipient vapor before accepting the aqueous state.
 
-`ReactiveAmineFlashTest` checks 313.15 K and 1.01325 bara at 50 wt% MDEA
-with loadings 0.4, 0.2 and 0.02 and at 30 wt% with loading 0.1 mol CO2/mol MDEA.
-These tests establish numerical closure. Experimental solubility accuracy,
-other amines, mixed acid gases and three-phase systems remain outside this check.
+`ReactiveAmineFlashTest` checks loadings on either side of gas disappearance,
+temperatures from 303.15 to 323.15 K and a pressure cycle from 1.01325 to 5 bara
+and back. These tests establish numerical closure. Experimental solubility
+accuracy, other amines, mixed acid gases and three-phase systems remain outside
+this check.
+
+To measure the median of 15 fresh flashes after eight warm-ups per case, run
+
+```bash
+./mvnw -Dtest=ReactiveAmineFlashTest -Dgroups=benchmark -DexcludedTestGroups=slow test
+```
+
+The timer includes property initialization in `runTPflash()` and excludes feed
+construction. The test checks equilibrium and feed conservation after each run.
 
 ---
 

@@ -14,6 +14,7 @@ import neqsim.thermo.system.ReactiveMegFlash;
 import neqsim.thermo.system.ReactiveElectrolyteCPAMMFlash;
 import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemThermo;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.exception.IsNaNException;
 import neqsim.util.exception.TooManyIterationsException;
@@ -1481,6 +1482,13 @@ public class TPflash extends Flash {
     }
     system.init(1);
 
+    // The standard MDEA endpoint already has an ordered gas and aqueous pair here. Iterating on the
+    // pre-reaction inventory would undo speciation at each substitution. Preserve the normal phase search
+    // for multiphase requests and defer their eligibility check until after phase ordering.
+    if (system.isChemicalSystem() && !system.doMultiPhaseCheck() && finishReactiveAmineFlash()) {
+      return;
+    }
+
     // Reduced acceleration interval for faster convergence
     int accelerateInterval = 5;
     int newtonLimit = 12;
@@ -1691,13 +1699,7 @@ public class TPflash extends Flash {
     restoreLowerGibbsReferenceAfterSinglePhaseCollapse(balancedWaterRichInput);
     normalizeQualifiedNeutralSinglePhaseEndpoint();
     polishQualifiedNeutralTwoPhaseEndpoint();
-    if (!solidCheck && ReactiveAmineFlash.appliesTo(system)) {
-      SystemInterface result = ReactiveAmineFlash.solve(system, () -> refineIonicGasAqueousEndpoint(true));
-      if (result != system) {
-        system.setTotalNumberOfMolesRaw(result.getTotalNumberOfMoles());
-        copyFlashStateFrom(result);
-        system.chemicalReactionInit();
-      }
+    if (finishReactiveAmineFlash()) {
       return;
     }
     refineIonicGasAqueousEndpoint(false);
@@ -1720,6 +1722,30 @@ public class TPflash extends Flash {
         logger.warn("Final chemical eq init failed: " + ex.getMessage());
       }
     }
+  }
+
+  /**
+   * Dispatch only the qualified reactive pair. A stable single liquid needs its reaction basis rebound after copying.
+   *
+   * @return true if the amine model completed the flash
+   */
+  private boolean finishReactiveAmineFlash() {
+    if (solidCheck || !ReactiveAmineFlash.appliesTo(system)) {
+      return false;
+    }
+    SystemInterface result = ReactiveAmineFlash.solve(system, () -> refineIonicGasAqueousEndpoint(true));
+    if (result == null) {
+      return false;
+    }
+    if (result != system) {
+      system.setTotalNumberOfMolesRaw(result.getTotalNumberOfMoles());
+      copyFlashStateFrom(result);
+      system.chemicalReactionInit();
+      // init(0) reactivates the second slot on the next flash. Its totals must match the absorbed feed.
+      ((SystemThermo) system)
+          .synchronizeSinglePhaseReactionComposition(system.getChemicalReactionOperations().getComponents());
+    }
+    return true;
   }
 
   /**
