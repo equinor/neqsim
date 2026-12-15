@@ -395,9 +395,8 @@ def step_agents(check_only=False):
 
     # Check cross-tool configs
     configs = {
-        "AGENTS.md": "Codex / Claude Code / generic",
+        "AGENTS.md": "Codex / Claude Code / Cursor / generic",
         "CLAUDE.md": "Claude Code",
-        ".cursorrules": "Cursor",
         ".windsurfrules": "Windsurf",
         ".github/copilot-instructions.md": "VS Code Copilot",
     }

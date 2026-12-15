@@ -1727,22 +1727,18 @@ def check_agent_files():
 def check_cross_tool_files():
     """Check that cross-tool agent config files exist."""
     print("\n--- Cross-Tool Config ---")
-    files = {
-        "CLAUDE.md": "Claude Code",
-        ".cursorrules": "Cursor",
-        ".windsurfrules": "Windsurf",
-    }
-    for filename, tool in files.items():
-        path = os.path.join(PROJECT_ROOT, filename)
+    files = (
+        ("CLAUDE.md", "Claude Code", "Create CLAUDE.md pointing to AGENTS.md"),
+        ("AGENTS.md", "Cursor", "Restore AGENTS.md from the repository"),
+        (".windsurfrules", "Windsurf", "Create .windsurfrules pointing to AGENTS.md"),
+    )
+    for filename, tool, fix_hint in files:
+        present = os.path.isfile(os.path.join(PROJECT_ROOT, filename))
         _check(
             f"{tool} config",
-            os.path.isfile(path),
-            (f"Found: {filename}" if os.path.isfile(path) else f"Missing: {filename}"),
-            fix_hint=(
-                f"Create {filename} pointing to AGENTS.md"
-                if not os.path.isfile(path)
-                else None
-            ),
+            present,
+            f"Found: {filename}" if present else f"Missing: {filename}",
+            fix_hint=fix_hint if not present else None,
         )
 
 

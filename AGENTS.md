@@ -1,6 +1,7 @@
 # NeqSim — Agent Instructions
 
-> Read automatically by VS Code Copilot, OpenAI Codex, Claude Code and other agents.
+> Read by VS Code Copilot, OpenAI Codex, Claude Code and other agents. Cursor Agent
+> loads this file from the project root.
 > This file is kept short on purpose because it is resent on every model call.
 > **It is already in your context — do not `read_file` it.** Detail lives in:
 > - [docs/development/AGENT_REFERENCE.md](docs/development/AGENT_REFERENCE.md) — full
