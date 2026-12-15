@@ -255,13 +255,12 @@ public class MercuryRemovalBed extends TwoPortEquipment {
 
     // NTU-based removal efficiency
     double ntu = kEff * gasResidenceTime * degradationFactor;
-    double efficiency = (1.0 - bypassFraction) * (1.0 - Math.exp(-ntu));
+    double efficiency = (1.0 - bypassFraction) * -Math.expm1(-ntu);
 
     // Remove mercury from the gas phase
     if (mercuryIndex >= 0) {
       double inletMoles = system.getPhase(0).getComponent(mercuryIndex).getNumberOfmoles();
       double molesRemoved = efficiency * inletMoles;
-      molesRemoved = Math.min(molesRemoved, inletMoles * 0.9999);
       if (molesRemoved > 1e-20) {
         system.addComponent(mercuryIndex, -molesRemoved);
       }
@@ -648,7 +647,9 @@ public class MercuryRemovalBed extends TwoPortEquipment {
   }
 
   /**
-   * Get the outlet mercury removal efficiency based on the most recent calculation.
+   * Get the outlet mercury removal efficiency based on the most recent calculation. The ideal model has no minimum
+   * outlet fraction. Use {@link #setBypassFraction(double)} to represent untreated gas. A result of one can reflect
+   * floating-point rounding at high NTU.
    *
    * @return removal efficiency (0 to 1), or -1 if not yet calculated
    */
@@ -740,10 +741,9 @@ public class MercuryRemovalBed extends TwoPortEquipment {
     if (mercuryIndex < 0 || inletConc <= 0) {
       return;
     }
-    double removalFraction = 1.0 - Math.min(outletConc / inletConc, 1.0);
+    double removalFraction = 1.0 - Math.max(0.0, Math.min(outletConc / inletConc, 1.0));
     double inletMoles = sys.getPhase(0).getComponent(mercuryIndex).getNumberOfmoles();
     double molesRemoved = removalFraction * inletMoles;
-    molesRemoved = Math.min(molesRemoved, inletMoles * 0.9999);
     if (molesRemoved > 1e-20) {
       sys.addComponent(mercuryIndex, -molesRemoved);
     }
