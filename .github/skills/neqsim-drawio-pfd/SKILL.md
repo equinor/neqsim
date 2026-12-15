@@ -237,3 +237,8 @@ reserve room for the label under each symbol.
   `neqsim-dexpi-conformance-validation` (DEXPI P&IDs). Docs: `docs/process/processmodel/drawio_pfd_export.md`.
 
 For MCP, set `includeDrawio` to true inside the `runProcess` definition. Read the per-sheet verdicts before using the compressed editable drawing. The server withholds XML on a failed or unavailable check.
+
+For a working copy, explicitly set both `includeDrawio` and `allowDrawioWarnings`
+to true. A WARN result is an editable review copy only. Keep the findings with
+the file. Correct them, repeat strict checking and inspect the rendered sheets
+before issue. FAIL and UNAVAILABLE still withhold the drawing.

@@ -245,6 +245,19 @@ own label, symbol, numbering and routing diagnostics. A failed layout returns
 returns `UNAVAILABLE`. Both cases withhold the drawing and preserve the calculation.
 Layout PASS covers automated geometry. Visually review the result before issue.
 
+For an editable working copy, also set `allowDrawioWarnings` to `true`. This
+option alone does not request a drawing. With both options enabled, a warning-only
+layout returns `drawio.status = WARN`, `reviewOnly = true` and gzip+base64
+`content` for `process-review.drawio`. Inspect `sheets[].findings` and
+`nativeReview`. The checker reports warnings separately in this mode. The native
+review permits only crossings and stream-number collisions. Line overlaps,
+other native defects, exporter warnings, checker errors, incomplete reviews
+and unsolved processes still withhold the entire file, including in multi-area
+models. Clean drawings keep their ordinary PASS response.
+
+A WARN file is for editing. Correct the findings, repeat the strict layout check
+and visually inspect all sheets before issuing the drawing.
+
 The optional check uses Python 3, included in the server Docker image. A standalone
 server may select an installed interpreter with `-Dneqsim.mcp.pfdPython=/path/to/python`.
 Ordinary process runs do not start the interpreter.
