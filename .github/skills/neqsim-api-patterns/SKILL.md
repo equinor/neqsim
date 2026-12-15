@@ -502,6 +502,11 @@ Physical dimensions, internals, and design parameters are configured through
 class handles process simulation (flash, entrainment); `SeparatorMechanicalDesign`
 owns the physical vessel design.
 
+Set the operating envelope before sizing. `calcDesign()` can resize the vessel.
+Read `wallThicknessBasis` in `design.toJson()` for the pressure and plate inputs used
+at the final diameter. A null value means the calculation basis is unavailable.
+See [Auditing separator wall thickness](../../../docs/process/mechanical_design.md#auditing-separator-wall-thickness).
+
 ```java
 // After process.run():
 sep.initMechanicalDesign();

@@ -19,6 +19,7 @@ import neqsim.process.equipment.separator.entrainment.SeparatorPerformanceCalcul
 import neqsim.process.equipment.separator.sectiontype.SeparatorSection;
 import neqsim.process.mechanicaldesign.MechanicalDesign;
 import neqsim.process.mechanicaldesign.data.ProcessDesignParameters;
+import neqsim.process.mechanicaldesign.designstandards.JointEfficiencyPlateStandard;
 import neqsim.process.mechanicaldesign.designstandards.MaterialPlateDesignStandard;
 import neqsim.process.mechanicaldesign.designstandards.PressureVesselDesignStandard;
 import neqsim.process.mechanicaldesign.designstandards.SeparatorDesignStandard;
@@ -34,6 +35,9 @@ import neqsim.thermo.system.SystemInterface;
 public class SeparatorMechanicalDesign extends MechanicalDesign {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
+  /** Basis for the last calculated wall, absent for imported geometry. */
+  private WallThicknessBasis wallThicknessBasis;
+
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(SeparatorMechanicalDesign.class);
   /**
@@ -260,6 +264,7 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
   /** {@inheritDoc} */
   @Override
   public void readDesignSpecifications() {
+    wallThicknessBasis = null;
     super.readDesignSpecifications();
     if (getDesignStandard().containsKey("material plate design codes")) {
       ((MaterialPlateDesignStandard) getDesignStandard().get("material plate design codes"))
@@ -494,12 +499,74 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
    * internals and module weights. Without a pressure-vessel standard, retains the specified wall thickness.
    */
   protected void updateWallThicknessForSizedDiameter() {
+    wallThicknessBasis = null;
     if (getDesignStandard().containsKey("pressure vessel design code")) {
-      wallThickness = ((PressureVesselDesignStandard) getDesignStandard().get("pressure vessel design code"))
-          .calcWallThickness(innerDiameter);
-      wallThickness = Math.max(wallThickness, minimumPracticalWallThickness(innerDiameter));
+      PressureVesselDesignStandard code = (PressureVesselDesignStandard) getDesignStandard()
+          .get("pressure vessel design code");
+      double pressureWall = code.calcWallThickness(innerDiameter);
+      double minimumWall = minimumPracticalWallThickness(innerDiameter);
+      wallThickness = Math.max(pressureWall, minimumWall);
+      // An override may use a different pressure or material model. Only describe the known implementation.
+      if (code.getClass() == PressureVesselDesignStandard.class) {
+        wallThicknessBasis = new WallThicknessBasis(code, "maxOperatingPressure", innerDiameter, pressureWall,
+            minimumWall);
+      }
     }
     outerDiameter = innerDiameter + 2.0 * wallThickness;
+  }
+
+  /**
+   * Returns the sizing snapshot only while it still describes the reported shell geometry.
+   *
+   * @return captured basis or null for a specified or subsequently modified shell
+   */
+  WallThicknessBasis getWallThicknessBasis() {
+    return wallThicknessBasis != null && wallThicknessBasis.innerDiameterM == innerDiameter && wallThickness == Math
+        .max(wallThicknessBasis.pressureThicknessM, wallThicknessBasis.minimumPracticalThicknessM) ? wallThicknessBasis
+            : null;
+  }
+
+  /**
+   * Inputs and competing wall thicknesses at the final diameter. The design standards are mutable, so a later JSON
+   * export cannot reliably reconstruct the calculation from their current settings.
+   */
+  static final class WallThicknessBasis implements java.io.Serializable {
+    private static final long serialVersionUID = 1L;
+    final String standard;
+    final String pressureSource;
+    final double pressureBar;
+    final double innerDiameterM;
+    final double allowableStressMPa;
+    final double jointEfficiency;
+    final double corrosionAllowanceMm;
+    final double pressureThicknessM;
+    final double minimumPracticalThicknessM;
+
+    /**
+     * Captures the values read by {@link PressureVesselDesignStandard#calcWallThickness(double)}. Its one-argument
+     * overload passes maximum operating pressure directly to the differential-pressure calculation.
+     *
+     * @param code pressure vessel standard used for this sizing pass
+     * @param pressureSource response field supplying pressure for this sizing path
+     * @param diameter sized inside diameter in metres
+     * @param pressureWall code result including corrosion allowance in metres
+     * @param minimumWall practical lower bound in metres
+     */
+    WallThicknessBasis(PressureVesselDesignStandard code, String pressureSource, double diameter, double pressureWall,
+        double minimumWall) {
+      MechanicalDesign design = code.getEquipment();
+      standard = code.getStandardName();
+      this.pressureSource = pressureSource;
+      pressureBar = design.getMaxOperationPressure();
+      innerDiameterM = diameter;
+      allowableStressMPa = ((MaterialPlateDesignStandard) design.getDesignStandard().get("material plate design codes"))
+          .getDivisionClass();
+      jointEfficiency = ((JointEfficiencyPlateStandard) design.getDesignStandard()
+          .get("plate Joint Efficiency design codes")).getJEFactor();
+      corrosionAllowanceMm = design.getCorrosionAllowance();
+      pressureThicknessM = pressureWall;
+      minimumPracticalThicknessM = minimumWall;
+    }
   }
 
   /**
@@ -524,6 +591,7 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
    * design specs have been read and any user overrides have been applied.
    */
   public void performSizingCalculations() {
+    wallThicknessBasis = null;
     Separator separator = (Separator) getProcessEquipment();
     separator.getThermoSystem().initPhysicalProperties();
 
@@ -1501,6 +1569,7 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
    * @param wallThick Wall thickness in meters
    */
   public void setFromExistingDesign(double id, double tanTanLength, double wallThick) {
+    wallThicknessBasis = null;
     this.innerDiameter = id;
     this.tantanLength = tanTanLength;
     this.wallThickness = wallThick;
