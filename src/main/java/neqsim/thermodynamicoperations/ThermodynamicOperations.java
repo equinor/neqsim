@@ -18,6 +18,8 @@ import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemProperties;
 import neqsim.thermo.system.SystemSAFTVRMie;
 import neqsim.thermo.system.SystemSoreideWhitson;
+import neqsim.thermo.system.SystemWaterIF97;
+import neqsim.thermodynamicoperations.flashops.WaterIF97Flash;
 import neqsim.thermodynamicoperations.flashops.CalcIonicComposition;
 import neqsim.thermodynamicoperations.flashops.CriticalPointFlash;
 import neqsim.thermodynamicoperations.flashops.OptimizedVUflash;
@@ -563,6 +565,8 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
     if (system instanceof neqsim.thermo.system.SystemSeawater) {
       operation = new neqsim.thermodynamicoperations.flashops.SeawaterPHflash(
           (neqsim.thermo.system.SystemSeawater) system, Hspec);
+    } else if (system instanceof SystemWaterIF97) {
+      operation = WaterIF97Flash.create((SystemWaterIF97) system, Hspec, false);
     } else if (isPureComponentWithinEnthalpyRange(Hspec)) {
       operation = new PHflashSingleComp(system, Hspec, type);
     } else {
@@ -587,7 +591,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * single-residual convergence; zero or negative keeps the standard PH flash
    */
   public void PHflash(double Hspec, int type, double singleResidualTolerance) {
-    if (system instanceof neqsim.thermo.system.SystemSeawater || isPureComponentWithinEnthalpyRange(Hspec)) {
+    if (system instanceof SystemWaterIF97 || isPureComponentWithinEnthalpyRange(Hspec)) {
       PHflash(Hspec, type);
       return;
     }
@@ -788,7 +792,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * @param type a int
    */
   public void PHflash2(double Hspec, int type) {
-    if (system instanceof neqsim.thermo.system.SystemSeawater) {
+    if (system instanceof SystemWaterIF97) {
       PHflash(Hspec, type);
       return;
     }
@@ -858,7 +862,9 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * @throws IllegalStateException if the equilibrium calculation cannot satisfy the specification
    */
   public void PSflash(double Sspec) {
-    if (system.getMaxNumberOfPhases() >= 2 && system.getPhase(0).getNumberOfComponents() == 1) {
+    if (system instanceof SystemWaterIF97 && !(system instanceof neqsim.thermo.system.SystemSeawater)) {
+      operation = WaterIF97Flash.create((SystemWaterIF97) system, Sspec, true);
+    } else if (system.getMaxNumberOfPhases() >= 2 && system.getPhase(0).getNumberOfComponents() == 1) {
       operation = new PSflashSingleComp(system, Sspec, 0);
     } else {
       operation = new PSFlash(system, Sspec, 0);
@@ -970,6 +976,10 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * @see #PSflash(double)
    */
   public void PSflash2(double Sspec) {
+    if (system instanceof SystemWaterIF97 && !(system instanceof neqsim.thermo.system.SystemSeawater)) {
+      PSflash(Sspec);
+      return;
+    }
     operation = new PSFlash(system, Sspec, 0);
     getOperation().run();
   }

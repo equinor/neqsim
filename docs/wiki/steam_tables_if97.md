@@ -7,6 +7,29 @@ description: "This page documents the basic equations implemented in `Iapws_if97
 
 This page documents the basic equations implemented in `Iapws_if97`.
 
+## Constant-pressure enthalpy and entropy flashes
+
+For a pure `SystemWaterIF97`, `PHflash` and `PSflash` invert the Region 1 liquid
+and Region 2 vapor property equations at fixed pressure. The pressure must
+have a Region 4 saturation temperature from 273.15 through 623.15 K
+(about 0.006112 to 165.292 bara). The maximum superheated temperature
+is 1073.15 K. Unsupported pressures and out-of-range targets raise an exception.
+
+A mass-specific target in `kJ/kg` or `kJ/kgK` uses the water molar mass even
+before the first TP flash. The overloads without units take total J or J/K.
+The constructor already supplies one mole of water.
+
+At saturation, the vapor quality is the fraction of the way from the liquid
+to the vapor endpoint in enthalpy or entropy. For wet steam both phases have
+the same temperature. Phase 0 is vapor and `getBeta(0)` is both the vapor mole
+and mass fraction. At either endpoint there is one phase, so inspect the
+phase type before interpreting its fraction.
+
+An isentropic expansion from 50 bara and 450 °C to 0.1 bara gives about
+45.81 °C, quality 0.82291 and 2160.27 kJ/kg. The regression compares with
+Python iapws 1.5.4 using the same inlet temperature and pressure.
+This pure-water path excludes seawater and does not calculate turbine efficiency.
+
 ## Pure water bubble points
 
 For `SystemWaterIF97`, all `bubblePointPressureFlash` overloads use Region 4 at the
