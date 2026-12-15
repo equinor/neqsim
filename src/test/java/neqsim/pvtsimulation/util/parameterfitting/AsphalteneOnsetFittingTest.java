@@ -176,40 +176,6 @@ public class AsphalteneOnsetFittingTest extends neqsim.NeqSimTest {
     assertEquals(2, fitter.getNumberOfDataPoints());
   }
 
-  @Test
-  @DisplayName("Test typical asphaltene parameter ranges")
-  void testTypicalParameterRanges() {
-    logger.info(StringUtils.repeat("=", 70));
-    logger.info("TYPICAL CPA PARAMETERS FOR ASPHALTENE");
-    logger.info(StringUtils.repeat("=", 70));
-
-    logger.info("Based on literature (Li & Firoozabadi, Vargas et al.):");
-
-    logger.info("Parameter                  | Typical Range      | Units");
-    logger.info("---------------------------|--------------------|---------");
-    logger.info("Molar Mass                 | 500 - 1500         | g/mol");
-    logger.info("Association Energy (ε/R)   | 2500 - 4500        | K");
-    logger.info("Association Volume (κ)     | 0.001 - 0.05       | -");
-    logger.info("Association Scheme         | 1A (single site)   | -");
-    logger.info("Critical Temperature (Tc)  | 700 - 900          | K");
-    logger.info("Critical Pressure (Pc)     | 5 - 15             | bar");
-    logger.info("Acentric Factor (ω)        | 1.0 - 2.0          | -");
-
-    logger.info("Starting guess recommendations:");
-    logger.info("  Light oils (>35 API):  ε/R = 3000 K, κ = 0.01");
-    logger.info("  Medium oils (25-35):   ε/R = 3500 K, κ = 0.005");
-    logger.info("  Heavy oils (<25 API):  ε/R = 4000 K, κ = 0.003");
-
-    // Verify these are reasonable for CPA
-    double epsilonR_min = 2500.0;
-    double epsilonR_max = 4500.0;
-    double kappa_min = 0.001;
-    double kappa_max = 0.05;
-
-    assertTrue(epsilonR_min < epsilonR_max);
-    assertTrue(kappa_min < kappa_max);
-  }
-
   private static SystemInterface cubicOil() {
     SystemInterface s = new SystemSrkEos(363.15, 400.0);
     s.addComponent("methane", 0.40);

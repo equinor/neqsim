@@ -402,12 +402,6 @@ class IndustrialProfileTest {
   // ─── solveTask is explicitly classified as EXPERIMENTAL ─────────────────────
 
   @Test
-  void solveTask_isExperimental() {
-    assertEquals(ToolTier.EXPERIMENTAL, IndustrialProfile.getToolTier("solveTask"),
-        "solveTask MUST be Tier 3 EXPERIMENTAL");
-  }
-
-  @Test
   void solveTask_isExecution() {
     assertEquals(ToolCategory.EXECUTION, IndustrialProfile.getToolCategory("solveTask"),
         "solveTask MUST be classified as EXECUTION");

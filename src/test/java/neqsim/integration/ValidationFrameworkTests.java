@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
-import neqsim.integration.ValidationFramework.CommonErrors;
 import neqsim.integration.ValidationFramework.ValidationError;
 import neqsim.integration.ValidationFramework.ValidationResult;
 import neqsim.thermo.system.SystemInterface;
@@ -78,18 +77,6 @@ public class ValidationFrameworkTests {
     String summary = result.getErrorsSummary();
 
     assertNotNull(summary, "Summary should not be null");
-  }
-
-  /**
-   * Test: CommonErrors constants are defined.
-   */
-  @Test
-  public void testCommonErrorsConstants() {
-    assertNotNull(CommonErrors.MIXING_RULE_NOT_SET);
-    assertNotNull(CommonErrors.NO_COMPONENTS);
-    assertNotNull(CommonErrors.FEED_STREAM_NOT_SET);
-    assertNotNull(CommonErrors.INVALID_TEMPERATURE);
-    assertNotNull(CommonErrors.INVALID_PRESSURE);
   }
 
   /**

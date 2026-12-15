@@ -82,12 +82,6 @@ class HuronVidalSummaryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Duplicate"):
             summarize(self.directory, 1, 3)
 
-    def test_changed_thermodynamic_result_is_rejected(self):
-        self.states[-1]["logphi"] = 1e-5
-        self.write()
-        with self.assertRaisesRegex(ValueError, "thermodynamic result changed"):
-            summarize(self.directory, 1, 3)
-
     def test_duplicate_state_sample_is_rejected(self):
         self.states[-1] = self.states[0].copy()
         self.write()

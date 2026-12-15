@@ -16,11 +16,6 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
 public class NeqSimDataBaseTest extends NeqSimTest {
   private static final Logger logger = LogManager.getLogger(NeqSimDataBaseTest.class);
 
-  @Test
-  void testHasComponent() {
-    assertTrue(neqsim.util.database.NeqSimDataBase.hasComponent("methane"), "Could not load component methane");
-  }
-
   /**
    * Verifies that the extended component database (COMP_EXT.csv) supplies a component that is not present in the
    * default component database (COMP.csv), and that a Peng-Robinson flash on that component produces physically
@@ -110,6 +105,7 @@ public class NeqSimDataBaseTest extends NeqSimTest {
 
   @Test
   void testReplaceTable() {
+    assertTrue(neqsim.util.database.NeqSimDataBase.hasComponent("methane"), "Could not load component methane");
     neqsim.util.database.NeqSimDataBase.replaceTable("COMP", "src/main/resources/data/COMP.csv");
     RuntimeException thrown = Assertions.assertThrows(RuntimeException.class,
         () -> neqsim.util.database.NeqSimDataBase.replaceTable("COMP", "file_does_not_exist.csv"));

@@ -2,7 +2,6 @@ package neqsim.standards.gasquality;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
@@ -51,16 +50,6 @@ public class Standard_ISO6578Test extends neqsim.NeqSimTest {
     standard.calculate();
     Assertions.assertEquals(0.30930700620842033, standard.getCorrFactor1());
     // testSystem.display();
-  }
-
-  @Test
-  @Disabled
-  void testDisplay() {
-    Standard_ISO6578 s = new Standard_ISO6578(null);
-    s.display("test");
-
-    s = new Standard_ISO6578(testSystem);
-    s.display("test");
   }
 
   /**

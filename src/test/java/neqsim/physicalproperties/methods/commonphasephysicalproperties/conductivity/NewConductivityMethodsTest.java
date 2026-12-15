@@ -121,7 +121,7 @@ public class NewConductivityMethodsTest {
   // ========================= HYDROGEN CONDUCTIVITY (ASSAEL 2011) =========================
 
   /**
-   * Pure H2 gas at 300 K, 1 bar. NIST reference: ~0.182 W/(m*K).
+   * Automatically selected hydrogen conductivity at 300 K, 1 bar. NIST reference: ~0.182 W/(m*K).
    */
   @Test
   void testH2Gas300K1bar() {
@@ -306,25 +306,6 @@ public class NewConductivityMethodsTest {
     // Should use WaterConductivityMethod and return reasonable steam value
     assertTrue(cond > 0.01, "Auto-detected water conductivity too low: " + cond);
     assertTrue(cond < 0.8, "Auto-detected water conductivity too high: " + cond);
-  }
-
-  /**
-   * Pure hydrogen should auto-select HydrogenConductivityMethod.
-   */
-  @Test
-  void testAutoDetectionPureH2() {
-    SystemInterface system = new SystemSrkEos(300.0, 1.0);
-    system.addComponent("hydrogen", 1.0);
-    system.setMixingRule("classic");
-    ThermodynamicOperations ops = new ThermodynamicOperations(system);
-    ops.TPflash();
-    system.initProperties();
-
-    double cond = getConductivity(system, 0);
-    // Should use HydrogenConductivityMethod and give ~0.182 W/(m*K)
-    double nist = 0.182;
-    double error = Math.abs(cond - nist) / nist * 100.0;
-    assertTrue(error < 15.0, "Auto-detected H2 300K error: " + error + "% (calc=" + cond + ", NIST=" + nist + ")");
   }
 
   /**

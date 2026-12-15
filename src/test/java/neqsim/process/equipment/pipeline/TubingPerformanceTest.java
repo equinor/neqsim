@@ -295,16 +295,6 @@ class TubingPerformanceTest {
   }
 
   @Test
-  void testCorrelationTypeEnum() {
-    // Verify all correlation types exist
-    assertNotNull(TubingPerformance.CorrelationType.BEGGS_BRILL);
-    assertNotNull(TubingPerformance.CorrelationType.HAGEDORN_BROWN);
-    assertNotNull(TubingPerformance.CorrelationType.GRAY);
-    assertNotNull(TubingPerformance.CorrelationType.HASAN_KABIR);
-    assertNotNull(TubingPerformance.CorrelationType.DUNS_ROS);
-  }
-
-  @Test
   void testTemperatureModelEnum() {
     // Verify all temperature models exist
     assertNotNull(TubingPerformance.TemperatureModel.ISOTHERMAL);

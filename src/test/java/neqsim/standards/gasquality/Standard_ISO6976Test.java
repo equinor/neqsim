@@ -5,7 +5,6 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.thermo.system.SystemInterface;
@@ -363,10 +362,4 @@ class Standard_ISO6976Test extends neqsim.NeqSimTest {
     }
   }
 
-  @Test
-  @Disabled
-  void testDisplay() {
-    Standard_ISO6976 s = new Standard_ISO6976(testSystem);
-    s.display("test");
-  }
 }

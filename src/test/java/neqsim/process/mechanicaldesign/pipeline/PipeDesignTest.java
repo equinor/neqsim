@@ -5,14 +5,6 @@ import org.junit.jupiter.api.Test;
 
 public class PipeDesignTest {
   @Test
-  void testErosionalVelocity() {
-  }
-
-  @Test
-  void testGaugeFromThickness() {
-  }
-
-  @Test
   void testNearestPipe() {
     PipeDesign pipedesing = new PipeDesign();
     Double Do = Double.valueOf(0.25);
@@ -58,7 +50,4 @@ public class PipeDesignTest {
     Assertions.assertEquals(nearestPipe[3], 0.01509, 0.0000001);
   }
 
-  @Test
-  void testThicknessFromGauge() {
-  }
 }

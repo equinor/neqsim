@@ -43,15 +43,6 @@ public class SurrogateModelRegistryTest {
   }
 
   @Test
-  void testRegisterModel() {
-    SurrogateModelRegistry.SurrogateModel model = input -> new double[] {input[0] * 2};
-
-    registry.register("test-model", model);
-
-    assertTrue(registry.hasModel("test-model"));
-  }
-
-  @Test
   void testGetModel() {
     SurrogateModelRegistry.SurrogateModel model = input -> new double[] {input[0] * 2};
     registry.register("test-model", model);
