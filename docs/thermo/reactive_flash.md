@@ -7,6 +7,19 @@ description: "Guide to the Modified RAND method for simultaneous chemical and ph
 
 The reactive flash solves **simultaneous chemical equilibrium (CE) and phase equilibrium (PE)** by minimizing the total Gibbs energy subject to element balance constraints. Unlike stoichiometric methods that require explicit reactions and equilibrium constants, this **non-stoichiometric approach** (Modified RAND method) only needs the elemental composition of each component — reactions are discovered automatically from the formula matrix.
 
+For a converged neutral `reactiveTPflash`, read amounts from the updated system.
+The modified RAND solver minimizes Gibbs energy subject to the feed element
+inventory. The total can change when the stoichiometric mole change is nonzero.
+Use the equilibrium total rather than multiplying final fractions by feed moles.
+Check `isConverged()` and `getFinalElementResidual()` before accepting a result.
+
+After acceptance, a small residual from the relaxed stopping criterion is
+corrected on the original element balances. The correction minimizes the sum
+of squared changes divided by each amount. It applies the same relative change
+to a species across all phases. A nonpositive correction factor or a remaining
+normalized element residual above 1e-8 rejects the update. The existing ionic
+path retains its own charge and element checks.
+
 **Key capabilities:**
 
 - Single-phase chemical equilibrium (gas-phase reactions, aqueous chemistry)

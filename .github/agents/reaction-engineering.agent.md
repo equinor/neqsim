@@ -1,5 +1,6 @@
 ---
 name: reaction-engineering
+last_verified: "2026-12-15"
 description: "Designs and simulates chemical reactors using NeqSim — equilibrium (GibbsReactor), kinetic PFR (PlugFlowReactor), CSTR (StirredTankReactor), and stoichiometric reactors. Handles reaction setup, catalyst configuration, conversion analysis, reactor sizing, and integration with upstream/downstream process equipment."
 required_skills:
 - neqsim-reaction-engineering
@@ -71,6 +72,11 @@ fluid.setMixingRule("classic");
 ```
 
 ### Step 3: Reactor Configuration
+
+For GibbsReactor, check solver convergence and element balance before reporting
+isothermal heat input as `-getPower("kW")`. For adiabatic operation check the
+formation-basis enthalpy residual separately. Use the neqsim-reaction-engineering
+guidance for reactive flash inventories.
 
 For GibbsReactor:
 ```java

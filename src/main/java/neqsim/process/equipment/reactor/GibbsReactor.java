@@ -148,9 +148,10 @@ public class GibbsReactor extends TwoPortEquipment {
   }
 
   /**
-   * Get the cumulative enthalpy of reaction (sum of dH for all iterations).
+   * For isothermal operation, return outlet minus feed enthalpy on the ideal-gas formation basis. Positive values
+   * require heat input. Adiabatic operation retains the iterative reaction-enthalpy diagnostic.
    *
-   * @return enthalpyOfReactions in kJ
+   * @return enthalpy rate in kW, or NaN for an unconverged or unsupported isothermal calculation
    */
   public double getEnthalpyOfReactions() {
     return enthalpyOfReactions;
@@ -166,7 +167,7 @@ public class GibbsReactor extends TwoPortEquipment {
   }
 
   /**
-   * Get the reactor power (default: W, negative enthalpyOfReactions*1000).
+   * Get power in W, positive for heat released and negative for heat supplied in isothermal operation.
    *
    * @return Power in Watts (W)
    */
@@ -1218,6 +1219,7 @@ public class GibbsReactor extends TwoPortEquipment {
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
+    enthalpyOfReactions = 0.0;
     // Ensure thread-local is initialized (handles deserialization case)
     ensureTempFugacitySystemInitialized();
     // Clear thread-local temp system to avoid cross-test contamination
@@ -1324,18 +1326,47 @@ public class GibbsReactor extends TwoPortEquipment {
     }
     calculateObjectiveFunctionValues(system);
 
-    solveGibbsEquilibrium();
+    boolean solved = solveGibbsEquilibrium();
 
     // The TP flash consumes bulk mole fractions. Reconcile these with the final
     // component inventories before the stream clones the working fluid.
     system.init_x_y();
     getOutletStream().run(id);
 
+    if (energyMode == EnergyMode.ISOTHERMAL) {
+      // Steady flow without shaft work: Q_in = H_out - H_in. Both streams need the same
+      // formation reference, including the sensible and residual contributions from their EOS.
+      // NeqSim streams carry mol/s, so getEnthalpy() is J/s and the stored difference is kW.
+      enthalpyOfReactions = solved
+          ? (formationEnthalpy(getOutletStream().getThermoSystem())
+              - formationEnthalpy(getInletStream().getThermoSystem())) / 1000.0
+          : Double.NaN;
+    }
+
     // Mass balance check at the end
     if (!getMassBalanceConverged()) {
       logger.debug(
           "WARNING: Mass balance not converged in GibbsReactor. Consider decreasing the iteration step (damping factor) for better closure.");
     }
+  }
+
+  /**
+   * Compute stream enthalpy on a formation basis without modifying the connected stream or double counting the
+   * reference term if the caller already enabled it.
+   *
+   * @param streamFluid feed or final outlet fluid
+   * @return enthalpy rate in W, or NaN when the model cannot supply formation enthalpies
+   */
+  private double formationEnthalpy(SystemInterface streamFluid) {
+    SystemInterface reference = streamFluid.clone();
+    try {
+      reference.setUseIdealGasEnthalpyOfFormation(true);
+    } catch (IllegalStateException unavailable) {
+      logger.warn("Cannot report Gibbs reactor heat duty: {}", unavailable.getMessage());
+      return Double.NaN;
+    }
+    reference.init(2);
+    return reference.getEnthalpy();
   }
 
   /**

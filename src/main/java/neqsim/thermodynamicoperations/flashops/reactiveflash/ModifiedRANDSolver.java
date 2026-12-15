@@ -463,8 +463,7 @@ public class ModifiedRANDSolver implements java.io.Serializable {
       }
 
       // Relaxed convergence for multi-phase reactive systems.
-      // Keep the established non-ionic tolerance, but require strict conservation
-      // when a charge row is part of the element constraints.
+      // The neutral inventory is reconciled once after the outer flash accepts a solution.
       if (np > 1 && maxE < 1.0e-4 && elemResid < elementTolerance) {
         converged = true;
         break;
@@ -596,6 +595,55 @@ public class ModifiedRANDSolver implements java.io.Serializable {
       logger.warn("ModifiedRANDSolver: did not converge after " + iterationsUsed + " iters, residual=" + finalResidual);
     }
     return converged;
+  }
+
+  /**
+   * Close the accepted neutral amounts on the original element balances before publishing. The relaxed multiphase
+   * stopping test permits a small but measurable inventory error. Minimize the weighted change sum(delta_n^2/n) subject
+   * to A delta_n = b - A n. Lagrange multipliers give delta_n = D A^T lambda, where D = diag(n), so the existing RAND
+   * matrix solves (A D A^T) lambda = b - A n. Apply the same relative correction to each phase for a species. This does
+   * not change the iteration or ionic path.
+   */
+  void publishNeutralAmounts() {
+    if (computeElementResidual() > TOL) {
+      double[][] matrix = new double[ne][ne];
+      double[] residual = b.clone();
+      for (int k = 0; k < ne; k++) {
+        for (int j = 0; j < np; j++) {
+          for (int i = 0; i < nc; i++) {
+            double atoms = A[k][i] * n[j][i];
+            residual[k] -= atoms;
+            for (int l = 0; l < ne; l++) {
+              matrix[k][l] += atoms * A[l][i];
+            }
+          }
+        }
+        // Same relative diagonal regularization as the iteration for dependent element rows.
+        matrix[k][k] += Math.max(1e-10 * matrix[k][k], 1e-14);
+      }
+      double[] delta = solveLinear(matrix, residual);
+      if (delta == null) {
+        throw new IllegalStateException("Singular element correction at reactive flash endpoint");
+      }
+      for (int i = 0; i < nc; i++) {
+        double factor = 1.0;
+        for (int k = 0; k < ne; k++) {
+          factor += A[k][i] * delta[k];
+        }
+        if (!(factor > 0.0) || !Double.isFinite(factor)) {
+          throw new IllegalStateException("Invalid element correction at reactive flash endpoint");
+        }
+        for (int j = 0; j < np; j++) {
+          n[j][i] *= factor;
+        }
+      }
+      recalcTotals();
+    }
+    finalElementResidual = computeElementResidual();
+    if (!Double.isFinite(finalElementResidual) || finalElementResidual > 1e-8) {
+      throw new IllegalStateException("Reactive flash failed to conserve neutral species elements");
+    }
+    updateSystem(true);
   }
 
   /**
@@ -985,8 +1033,18 @@ public class ModifiedRANDSolver implements java.io.Serializable {
    * Update the thermodynamic system from current mole fractions and phase fractions.
    */
   private void updateSystem() {
+    updateSystem(hasIonicSpecies);
+  }
+
+  /**
+   * Publish the accepted absolute RAND inventory. Neutral trial steps need only the phase fractions and compositions.
+   * For the final state the material balance requires N_i = sum_j n_ji, z_i = N_i/N and beta_j = N_j/N.
+   *
+   * @param publishAmounts true to synchronize the system, component and phase amounts before initialization
+   */
+  private void updateSystem(boolean publishAmounts) {
     double[] overallMoles = null;
-    if (hasIonicSpecies) {
+    if (publishAmounts) {
       overallMoles = new double[nc];
       for (int i = 0; i < nc; i++) {
         for (int j = 0; j < np; j++) {
@@ -999,12 +1057,12 @@ public class ModifiedRANDSolver implements java.io.Serializable {
       PhaseInterface ph = system.getPhase(j);
       for (int i = 0; i < nc; i++) {
         ph.getComponent(i).setx(x[j][i]);
-        if (hasIonicSpecies) {
+        if (publishAmounts) {
           ph.getComponent(i).setNumberOfmoles(overallMoles[i]);
           ph.getComponent(i).setz(overallMoles[i] / totalMoles);
         }
       }
-      if (hasIonicSpecies) {
+      if (publishAmounts) {
         system.setBeta(j, beta[j]);
       }
       ph.setBeta(beta[j]);

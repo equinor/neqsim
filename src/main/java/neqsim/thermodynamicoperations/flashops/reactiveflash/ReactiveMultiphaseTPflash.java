@@ -287,7 +287,10 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
           logger.debug("Phase-stable, solving single-phase CE");
           solveSinglePhaseChemicalEquilibrium();
           logger.debug("Single-phase CE done, converged=" + converged + " iters=" + totalIterations);
-          converged = true;
+          if (formulaMatrix.hasIonicSpecies()) {
+            // Preserve the established stability-based acceptance for the separate electrolyte path.
+            converged = true;
+          }
           return;
         }
         unstableTrials = stability.getUnstableTrialCompositions();
@@ -322,13 +325,23 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
           // Accept near-converged multi-phase solutions to prevent outer loop
           // from restarting and overshooting a good solution
           if (system.getNumberOfPhases() > 1 && randSolver.getFinalResidual() < 5.0e-3
-              && (!formulaMatrix.hasIonicSpecies() || randSolver.getFinalElementResidual() < 1.0e-8)) {
+              && randSolver.getFinalElementResidual() < 1.0e-8) {
             converged = true;
             logger.info("Accepted near-converged (residual=" + randSolver.getFinalResidual() + ")");
             break;
           }
         }
 
+        // Preserve the accepted overall inventory before dropping a vanishing phase changes the indices.
+        if (randConverged && !formulaMatrix.hasIonicSpecies() && system.getNumberOfPhases() > 1) {
+          for (int j = 0; j < system.getNumberOfPhases(); j++) {
+            if (system.getBeta(j) < MIN_PHASE_FRACTION) {
+              randSolver.publishNeutralAmounts();
+              equilibriumTotalMoles = randSolver.getTotalMoles();
+              break;
+            }
+          }
+        }
         // Step 4b: Remove phases with negligible fractions
         boolean phaseRemoved = removeNegligiblePhases();
         logger.debug("phaseRemoved=" + phaseRemoved + " np=" + system.getNumberOfPhases());
@@ -383,6 +396,10 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
         }
       }
 
+      // Stability trials can replace the current composition. Publish only once the outer loop accepts a state.
+      if (converged && solver != null && solver.getMoles().length == system.getNumberOfPhases()) {
+        publishNeutralInventory(solver);
+      }
       // Compute final Gibbs energy
       finalGibbsEnergy = computeGibbsEnergy();
 
@@ -394,6 +411,7 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
       }
 
     } catch (Exception ex) {
+      converged = false;
       logger.error("ReactiveMultiphaseTPflash failed: " + ex.getMessage(), ex);
     }
   }
@@ -694,6 +712,44 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
     totalIterations += ceSolver.getIterationsUsed();
     equilibriumTotalMoles = ceSolver.getTotalMoles();
     this.solver = ceSolver;
+    if (converged) {
+      publishNeutralInventory(ceSolver);
+    }
+  }
+
+  /**
+   * Synchronize a neutral solution only after acceptance. The ionic path already synchronizes every iterate. A single
+   * physical root can occur twice after the initial vapor/liquid trial. Coalesce only when both composition and
+   * compressibility coincide, keeping distinct liquid and vapor roots at saturation.
+   *
+   * @param accepted converged RAND solution before any change to phase indexing
+   */
+  private void publishNeutralInventory(ModifiedRANDSolver accepted) {
+    if (formulaMatrix.hasIonicSpecies()) {
+      return;
+    }
+    accepted.publishNeutralAmounts();
+    equilibriumTotalMoles = accepted.getTotalMoles();
+    if (system.getNumberOfPhases() != 2) {
+      return;
+    }
+    PhaseInterface first = system.getPhase(0);
+    PhaseInterface second = system.getPhase(1);
+    if (!Double.isFinite(first.getZ()) || !Double.isFinite(second.getZ())
+        || Math.abs(first.getZ() - second.getZ()) > 1e-8) {
+      return;
+    }
+    for (int i = 0; i < first.getNumberOfComponents(); i++) {
+      if (Math.abs(first.getComponent(i).getx() - second.getComponent(i).getx()) > 1e-8) {
+        return;
+      }
+    }
+    system.setNumberOfPhases(1);
+    system.setBeta(0, 1.0);
+    for (int i = 0; i < first.getNumberOfComponents(); i++) {
+      first.getComponent(i).setx(first.getComponent(i).getz());
+    }
+    system.init(1);
   }
 
   /**
