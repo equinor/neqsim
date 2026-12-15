@@ -324,6 +324,17 @@ public class OnePhaseFixedStaggeredGrid extends OnePhasePipeFlowSolver
   }
 
   /**
+   * A single velocity cannot represent the total mass flux of a multiphase inlet using the density of phase zero. In
+   * particular, the node's inventory update scales only phase zero, so reapplying the total rate there would add the
+   * other phases again on each iteration.
+   *
+   * @return true for a steady, single-phase thermal inlet
+   */
+  private boolean usesSinglePhaseContinuity() {
+    return !dynamic && solverType == 10 && pipe.getNode(0).getBulkSystem().getNumberOfPhases() == 1;
+  }
+
+  /**
    * Reconstruct the cell-centred velocity for a source-free single-phase steady energy solve. Mass conservation gives
    * rho_i A_i u_i = m_in. Averaging the staggered velocities instead mixes face densities and uses a different density
    * basis from onePhaseFlowNode.init(). Retain the staggered unknowns for the face balances and the accumulation terms
@@ -355,7 +366,7 @@ public class OnePhaseFixedStaggeredGrid extends OnePhasePipeFlowSolver
 
     for (int i = 0; i < numberOfNodes; i++) {
       double meanVelocity;
-      if (!dynamic && solverType == 10) {
+      if (usesSinglePhaseContinuity()) {
         meanVelocity = steadyCellVelocity(i);
       } else if (i == numberOfNodes - 1) {
         meanVelocity = pipe.getNode(i).getVelocityIn().doubleValue();
@@ -386,7 +397,7 @@ public class OnePhaseFixedStaggeredGrid extends OnePhasePipeFlowSolver
               / (pipe.getNode(i).getBulkSystem().getPhases()[0].getCp()
                   / pipe.getNode(i).getBulkSystem().getPhases()[0].getNumberOfMolesInPhase()
                   / pipe.getNode(i).getBulkSystem().getPhases()[0].getMolarMass()));
-      if (!dynamic && solverType == 10) {
+      if (usesSinglePhaseContinuity()) {
         // Refresh density at the new temperature before converting flux back to velocity.
         pipe.getNode(i).getBulkSystem().init(1);
         pipe.getNode(i).setVelocity(steadyCellVelocity(i));
@@ -572,7 +583,7 @@ public class OnePhaseFixedStaggeredGrid extends OnePhasePipeFlowSolver
     // The outlet has no downstream neighbour. Its unused east velocity is zero.
     // Averaging it with the west velocity halves the terminal convective flux and
     // makes the last momentum row increasingly inconsistent as dx decreases.
-    double outletVelocity = !dynamic && solverType == 10 ? pipe.getNode(i).getVelocityIn().doubleValue()
+    double outletVelocity = usesSinglePhaseContinuity() ? pipe.getNode(i).getVelocityIn().doubleValue()
         : (pipe.getNode(i).getVelocityIn().doubleValue() + pipe.getNode(i).getVelocityOut().doubleValue()) / 2.0;
     Fe = Ae * pipe.getNode(i).getBulkSystem().getPhases()[0].getDensity() * outletVelocity;
 
