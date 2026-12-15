@@ -1,12 +1,20 @@
 ---
 name: neqsim-electrolyte-systems
 description: "Electrolyte and brine chemistry guidance for NeqSim. USE WHEN: modeling produced water, scale prediction, CO2/H2S in aqueous systems, MEG/DEG injection, hydrate inhibitor dosing, or any system with ions, salts, or electrolytes. Covers SystemElectrolyteCPAstatoil setup, ion components, scale risk assessment, and brine handling patterns."
-last_verified: "2026-12-12"
+last_verified: "2026-12-15"
 ---
 
 # Electrolyte Systems Guide
 
 Guide for modeling electrolyte/brine systems in NeqSim.
+
+For a nonreactive MCP `runFlash` use `eos="ECPA"` with `TP` or `hydrateTP`,
+positive water and explicit charge-balanced ions. The tool selects rule 10 and
+multiphase checking. Read `data.fluid.properties.aqueous` with literal keys
+such as `molality.Na+` (mol/kg water), `waterActivity` and
+`meanMolalActivityCoefficient.Na+.Cl-`. Single-ion coefficients depend on the
+reference convention. Use the thermo-fluid agent and the MCP server guide for
+the input example. Reactive speciation still needs a separate workflow.
 
 ## When to Use Electrolyte Models
 
