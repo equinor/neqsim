@@ -335,15 +335,37 @@ double outletP = compressor.getOutletStream().getPressure("bara");
 
 ### Isentropic Efficiency
 
-$$\eta_{is} = \frac{H_{is}}{H_{actual}} = \frac{T_{2s} - T_1}{T_2 - T_1}$$
+For adiabatic compression, the overall isentropic efficiency is
+$\eta_{is}=(h_{2s}-h_1)/(h_2-h_1)$, where the reference discharge is at the
+outlet pressure and inlet entropy. A ratio of temperature rises is equivalent
+only for a calorically perfect gas.
 
 ### Polytropic Efficiency
 
-$$\eta_p = \frac{n-1}{n} \cdot \frac{k}{k-1}$$
+For a single-phase gas with a specified discharge pressure, normal EOS properties
+and no chart or imposed power, call the efficiency getters after `run()`.
+The specified efficiency remains the input for its calculation mode.
+Without a chart, `getPolytropicHead()` returns the same kJ/kg value as
+`getPolytropicHead("kJ/kg")`, including with a property override. When using
+a chart, the no-argument getter follows the chart head unit. Request
+`"kJ/kg"` explicitly for comparisons across different chart units.
 
-Where:
-- $n$ = polytropic exponent
-- $k$ = isentropic exponent (Cp/Cv)
+- In isentropic mode, the reported polytropic head is a Schultz endpoint estimate.
+  For $r=p_2 v_2/(p_1 v_1)$ and $r_s=p_2 v_{2s}/(p_1 v_1)$, use
+  $L(r)=(r-1)/\ln(r)$ with $L(1)=1$. The head is
+  $(h_{2s}-h_1)L(r)/L(r_s)$ and the polytropic efficiency is this head
+  divided by the actual enthalpy rise. This estimate can differ from fitting
+  the discharge temperature with a finite number of pressure steps.
+- In polytropic mode, `schultz` reuses the isentropic endpoint. The
+  `detailed` path uses one additional pressure-entropy flash on a copy of
+  the inlet for the overall efficiency. An unavailable detailed reference
+  returns NaN.
+
+Calculated efficiencies above unity by at most 1e-7 are rounded to one.
+Larger violations return NaN. Read the result before changing the mode or efficiencies. The calculated
+efficiency does not replace the setting used when switching modes.
+For charts, property overrides, multiphase feeds and other methods, use the
+selected mode's efficiency. The other getter can reflect a configuration value.
 
 ---
 

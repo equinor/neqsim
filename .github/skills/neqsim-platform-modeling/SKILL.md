@@ -1,7 +1,7 @@
 ---
 name: neqsim-platform-modeling
 description: "Production platform topside modeling patterns for NeqSim (FPSO, fixed, semi-sub). USE WHEN: building full topside models from design documents, P&IDs or operating data - TBP-fraction fluids, multi-stage separation with recycles, recompression with compressor curves and anti-surge, export/injection compression, oil stabilization, scrubber liquid recovery, iteration strategies and result extraction. Derived from 15+ NCS platform models."
-last_verified: "2026-07-04"
+last_verified: "2026-12-15"
 ---
 
 # NeqSim Production Platform Modeling
@@ -940,7 +940,12 @@ def get_separator_response(separator) -> dict:
 
 
 def get_compressor_response(compressor, asv_valve=None, curves=None) -> dict:
-    """Extract compressor state with anti-surge and curve data."""
+    """Read the solved state before changing modes or efficiencies.
+
+    For chart-free single-phase gas with ordinary EOS properties and specified
+    discharge pressure, isentropic runs report a Schultz endpoint estimate of
+    polytropic efficiency. For a vendor map use the chart-driven polytropic run.
+    """
     result = {
         "name": str(compressor.getName()),
         "suction_P_bara": float(compressor.getInletStream().getPressure("bara")),

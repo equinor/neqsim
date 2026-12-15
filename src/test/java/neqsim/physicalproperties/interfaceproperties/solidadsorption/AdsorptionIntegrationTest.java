@@ -1,6 +1,8 @@
 package neqsim.physicalproperties.interfaceproperties.solidadsorption;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -20,6 +22,59 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  */
 public class AdsorptionIntegrationTest {
   private static final Logger logger = LogManager.getLogger(AdsorptionIntegrationTest.class);
+
+  /** Matching the fallback constants in a manual fit does not imply a database lookup. */
+  @Test
+  void manualFitHasNoLookupInformation() {
+    SystemInterface gas = new SystemSrkEos(293.15, 10.0);
+    gas.addComponent("methane", 1.0);
+    gas.setMixingRule("classic");
+    new ThermodynamicOperations(gas).TPflash();
+    LangmuirAdsorption model = new LangmuirAdsorption(gas);
+    model.setQmax(0, 5.0);
+    model.setKLangmuir(0, 0.1);
+    model.setHeatOfAdsorption(0, -20000.0);
+    model.calcExtendedLangmuir(0);
+    assertThrows(IllegalStateException.class, () -> model.usedGenericParameters(0));
+  }
+
+  /** Check each lookup rather than guessing provenance from numerical parameter values. */
+  @Test
+  void flagsMissingPairsAndResetsOnMaterialChange() {
+    SystemInterface gas = new SystemSrkEos(293.15, 10.0);
+    gas.addComponent("CO2", 0.01);
+    gas.addComponent("methane", 0.95);
+    gas.addComponent("ethane", 0.04);
+    gas.setMixingRule("classic");
+    new ThermodynamicOperations(gas).TPflash();
+    gas.initPhysicalProperties();
+    LangmuirAdsorption langmuir = new LangmuirAdsorption(gas);
+    for (AdsorptionInterface model : new AdsorptionInterface[] {langmuir, new SipsAdsorption(gas),
+        new FreundlichAdsorption(gas), new BETAdsorption(gas), new PotentialTheoryAdsorption(gas)}) {
+      model.setSolidMaterial("Zeolite 4A");
+      assertThrows(IllegalStateException.class, () -> model.usedGenericParameters(0));
+      model.calcAdsorption(0);
+      assertFalse(model.usedGenericParameters(0));
+      assertFalse(model.usedGenericParameters(1));
+      assertTrue(model.usedGenericParameters(2));
+      assertThrows(IndexOutOfBoundsException.class, () -> model.usedGenericParameters(3));
+      model.setSolidMaterial("Zeolite 13X");
+      assertThrows(IllegalStateException.class, () -> model.usedGenericParameters(2));
+      model.calcAdsorption(0);
+      assertFalse(model.usedGenericParameters(2));
+    }
+    langmuir.setSolidMaterial("nonexistent material");
+    langmuir.calcExtendedLangmuir(0);
+    for (int i = 0; i < 3; i++) {
+      assertTrue(langmuir.usedGenericParameters(i));
+      assertEquals(5.0, langmuir.getQmax(i), 1e-12);
+      assertEquals(0.1, langmuir.getKLangmuir(i), 1e-12);
+      assertEquals(-20000.0, langmuir.getHeatOfAdsorption(i), 1e-12);
+    }
+    langmuir.setSolidMaterial("Zeolite 13X");
+    langmuir.calcExtendedLangmuir(0);
+    assertFalse(langmuir.usedGenericParameters(2));
+  }
 
   /**
    * Test CO2 capture on activated carbon scenario.

@@ -3334,4 +3334,15 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
 
     return result;
   }
+
+  /**
+   * Optionally use a model's direct saturation relation to set a bubble point.
+   *
+   * @param fixedTemperature true to solve for pressure, false to solve for temperature
+   * @return true if the model initialized the bubble point, false to use the general solver without changing state
+   * @throws neqsim.util.exception.IsNaNException if the state is outside the supported range of the direct relation
+   */
+  default boolean tryDirectBubblePoint(boolean fixedTemperature) throws neqsim.util.exception.IsNaNException {
+    return false;
+  }
 }

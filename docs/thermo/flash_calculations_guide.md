@@ -1343,6 +1343,13 @@ precipitating candidates with `UnsupportedOperationException` before adding a so
 phase. See the [sulfur precipitation guide](../chemicalreactions/sulfur_deposition_analysis.md#2-tpsolidflash--sulfur-solubility-and-precipitation)
 for a selected-S8 example and component-balance checks.
 
+For trace CO2 in LNG, explicitly select `setSolidPhaseCheck("CO2")`. Check
+the solid fraction against the feed inventory and compare fluid and solid CO2
+fugacities below the freezing onset. At ppm concentrations, even a small
+absolute error in composition can leave a large relative fugacity error.
+The scalar solve requires log-fugacity closure and continues bisecting while
+the bracket has a representable interior point, subject to the iteration limit.
+
 When precipitation leaves one fluid carrier phase, `SolidFlash1` solves the selected
 component fugacity equality with a bracketed scalar solve and obtains the fluid fraction
 from the non-solid component inventory. This path preserves every non-solid component and
