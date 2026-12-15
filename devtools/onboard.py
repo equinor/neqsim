@@ -395,8 +395,7 @@ def step_agents(check_only=False):
 
     # Check cross-tool configs
     configs = {
-        "AGENTS.md": "Shared agent instructions",
-        ".cursorrules": "Cursor",
+        "AGENTS.md": "Shared agent instructions (including Cursor)",
         ".windsurfrules": "Windsurf",
     }
     for filename, tool in configs.items():
