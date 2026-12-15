@@ -108,6 +108,12 @@ public class TwoFluidConservationEquations implements Serializable {
   private InterfacialFriction interfacialFriction;
   private FlowRegimeDetector flowRegimeDetector;
   private GeometryCalculator geometryCalc;
+  /** Hard per-cell regime choices imposed only for one transactional active-set evaluation. */
+  private transient PipeSection.FlowRegime[] frozenFlowRegimes;
+  /** Free regime selected before any transactional hard-regime override. */
+  private transient PipeSection.FlowRegime[] candidateFlowRegimes = new PipeSection.FlowRegime[0];
+  /** Whether the free selection used continuous regime weights in each cell. */
+  private transient boolean[] candidateRegimeBlended = new boolean[0];
   private EntrainmentDeposition entrainmentDeposition;
   private ThermodynamicCoupling thermodynamicCoupling;
 
@@ -1909,6 +1915,25 @@ public class TwoFluidConservationEquations implements Serializable {
   }
 
   /**
+   * Impose hard per-cell flow-regime choices for the next transactional evaluation.
+   *
+   * <p>
+   * A null array disables the override, and null entries leave individual cells on their freely classified regime.
+   * Continuous transition weights are intentionally never supplied here; they remain smooth closure inputs.
+   * </p>
+   *
+   * @param regimes hard choices in mesh order, with null entries for freely classified cells
+   */
+  public synchronized void setFrozenFlowRegimes(PipeSection.FlowRegime[] regimes) {
+    frozenFlowRegimes = regimes == null ? null : regimes.clone();
+  }
+
+  /** Clear the transactional hard-regime override. */
+  public synchronized void clearFrozenFlowRegimes() {
+    frozenFlowRegimes = null;
+  }
+
+  /**
    * Calculate the right-hand side (dU/dt) for all cells.
    *
    * <p>
@@ -2116,7 +2141,7 @@ public class TwoFluidConservationEquations implements Serializable {
           lastBoundaryPhaseMomentumFluxes, lastBoundaryPhasePressureForces, lastDirectionalPhaseFaceFluxes,
           lastPhaseMassSourcesPerLength, lastMomentumSourceForcesPerLength, lastPressureCouplingMomentumRatesPerLength,
           interfacePressure, gasFacePressureComponents, getLastStratifiedHydrostaticPressureForces(),
-          outletBackflowClamped);
+          outletBackflowClamped, candidateFlowRegimes, candidateRegimeBlended);
     } finally {
       saved.restore();
     }
@@ -2139,13 +2164,16 @@ public class TwoFluidConservationEquations implements Serializable {
     private final double[][] gasFacePressureComponents;
     private final double[][] stratifiedHydrostaticPressureForces;
     private final boolean outletBackflowClamped;
+    private final PipeSection.FlowRegime[] candidateFlowRegimes;
+    private final boolean[] candidateRegimeBlended;
 
     private TransactionalEvaluation(double[][] rates, MassBalanceRate massBalanceRate, double[][] phaseMassFaceFluxes,
         double[] energyFaceFluxes, double[][] boundaryPhaseMomentumFluxes, double[][] boundaryPhasePressureForces,
         DirectionalPhaseFaceFlux[][] directionalPhaseFaceFluxes, double[][] phaseMassSourcesPerLength,
         double[][] momentumSourceForcesPerLength, double[][] pressureCouplingMomentumRatesPerLength,
         double[] interfacePressures, double[][] gasFacePressureComponents,
-        double[][] stratifiedHydrostaticPressureForces, boolean outletBackflowClamped) {
+        double[][] stratifiedHydrostaticPressureForces, boolean outletBackflowClamped,
+        PipeSection.FlowRegime[] candidateFlowRegimes, boolean[] candidateRegimeBlended) {
       this.rates = copyMatrixArray(rates);
       this.massBalanceRate = massBalanceRate;
       this.phaseMassFaceFluxes = copyMatrixArray(phaseMassFaceFluxes);
@@ -2160,6 +2188,8 @@ public class TwoFluidConservationEquations implements Serializable {
       this.gasFacePressureComponents = copyMatrixArray(gasFacePressureComponents);
       this.stratifiedHydrostaticPressureForces = copyMatrixArray(stratifiedHydrostaticPressureForces);
       this.outletBackflowClamped = outletBackflowClamped;
+      this.candidateFlowRegimes = candidateFlowRegimes.clone();
+      this.candidateRegimeBlended = candidateRegimeBlended.clone();
     }
 
     /** @return conservative time derivatives, with seven columns per cell */
@@ -2197,7 +2227,22 @@ public class TwoFluidConservationEquations implements Serializable {
       return new TransactionalEvaluation(corrected, massBalanceRate, phaseMassFaceFluxes, energyFaceFluxes,
           boundaryPhaseMomentumFluxes, boundaryPhasePressureForces, directionalPhaseFaceFluxes,
           phaseMassSourcesPerLength, momentumSourceForcesPerLength, pressureCouplingMomentumRatesPerLength,
-          interfacePressures, gasFacePressureComponents, stratifiedHydrostaticPressureForces, outletBackflowClamped);
+          interfacePressures, gasFacePressureComponents, stratifiedHydrostaticPressureForces, outletBackflowClamped,
+          candidateFlowRegimes, candidateRegimeBlended);
+    }
+
+    /**
+     * @return defensive free flow-regime candidates in mesh order, before a transactional active-set override
+     */
+    public PipeSection.FlowRegime[] getCandidateFlowRegimes() {
+      return candidateFlowRegimes.clone();
+    }
+
+    /**
+     * @return defensive flags identifying free candidates that use continuous transition weights
+     */
+    public boolean[] getCandidateRegimeBlended() {
+      return candidateRegimeBlended.clone();
     }
 
     /** @return immutable external boundary and domain source rates in kg/s */
@@ -3031,16 +3076,27 @@ public class TwoFluidConservationEquations implements Serializable {
    * @param sections array of pipe sections to update
    */
   private void updateClosureRelations(TwoFluidSection[] sections) {
-    for (TwoFluidSection sec : sections) {
+    candidateFlowRegimes = new PipeSection.FlowRegime[sections.length];
+    candidateRegimeBlended = new boolean[sections.length];
+    if (frozenFlowRegimes != null && frozenFlowRegimes.length != sections.length) {
+      throw new IllegalStateException("Frozen flow-regime count must match the trial mesh");
+    }
+    for (int cell = 0; cell < sections.length; cell++) {
+      TwoFluidSection sec = sections[cell];
       boolean wasGasAgitated = TwoFluidSection.isGasAgitatedLiquid(sec.getFlowRegime());
       sec.updateThreePhaseProperties();
 
-      // Classify once so transient sources consume the same continuous transition
-      // weights as the steady hold-up calculation.
+      // Classify the free candidate first. The transactional active set may then retain a
+      // hard choice while Newton probes cross the detector boundary.
       flowRegimeDetector.classify(sec);
+      candidateFlowRegimes[cell] = sec.getFlowRegime();
+      candidateRegimeBlended[cell] = sec.getRegimeWeights() != null;
+      if (frozenFlowRegimes != null && frozenFlowRegimes[cell] != null) {
+        sec.setFlowRegime(frozenFlowRegimes[cell]);
+      }
       if (TwoFluidSection.isGasAgitatedLiquid(sec.getFlowRegime()) != wasGasAgitated) {
-        // The oil-water mixing scale depends on the gas-liquid regime just classified. Re-detect so the oil-water
-        // drag of this evaluation uses the regime its other closures use, not the previous one (#5046).
+        // The oil-water mixing scale depends on the final regime used by this evaluation. Re-detect so the oil-water
+        // drag uses the same active choice as the other closures (#5046).
         sec.updateThreePhaseProperties();
       }
       Map<PipeSection.FlowRegime, Double> regimeWeights = sec.getRegimeWeights();
