@@ -20,7 +20,9 @@ import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.capacity.EquipmentDesignData;
 import neqsim.process.equipment.compressor.AntiSurge;
 import neqsim.process.equipment.compressor.Compressor;
+import neqsim.process.equipment.compressor.CompressorChartGenerator;
 import neqsim.process.equipment.compressor.CompressorChartInterface;
+import neqsim.process.equipment.compressor.CompressorCurveTemplate;
 import neqsim.process.equipment.compressor.CompressorDriver;
 import neqsim.process.equipment.compressor.DriverType;
 import neqsim.process.equipment.compressor.SafeSplineStoneWallCurve;
@@ -120,6 +122,8 @@ public class JsonProcessBuilder {
 
   /** Warnings accumulated during build. */
   private final List<String> warnings = new ArrayList<>();
+  private final Map<String, JsonObject> pendingCharts = new LinkedHashMap<>();
+  private boolean autoRun;
 
   /**
    * Constructs a new JsonProcessBuilder.
@@ -172,6 +176,8 @@ public class JsonProcessBuilder {
   public SimulationResult buildFromJsonObject(JsonObject root, SystemInterface preBuiltFluid) {
     errors.clear();
     warnings.clear();
+    pendingCharts.clear();
+    autoRun = root.has("autoRun") && root.get("autoRun").getAsBoolean();
     transitions.clear();
     namedFluids.clear();
     namedEquipment.clear();
@@ -423,42 +429,10 @@ public class JsonProcessBuilder {
     }
 
     // Step 4: Optionally run
-    boolean autoRun = root.has("autoRun") && root.get("autoRun").getAsBoolean();
     if (autoRun) {
-      // A single process.run() iterates the internal recycle controller once.
-      // For flowsheets whose recycle tear streams are forward references
-      // (a recycle inlet produced by a downstream unit, wired in Pass 2),
-      // nested loops seeded at ~zero flow need several outer passes before
-      // they propagate real flow and converge — the same reason the reference
-      // notebooks loop run() when composing multi-area plants. Iterate a
-      // bounded number of outer passes and stop as soon as the process
-      // reports solved(). Each pass is guarded independently: a single unit
-      // that throws on an early pass (e.g. a loop-fed branch still seeded at
-      // zero flow) must not abort the whole run, otherwise later passes never
-      // get the chance to propagate flow into that branch and converge.
-      if (process.hasRecycles()) {
-        String lastRunError = null;
-        for (int pass = 0; pass < MAX_AUTORUN_PASSES; pass++) {
-          try {
-            process.run();
-            lastRunError = null;
-          } catch (Exception e) {
-            lastRunError = e.getMessage();
-          }
-          if (process.solved()) {
-            break;
-          }
-        }
-        if (lastRunError != null) {
-          warnings.add(
-              "process.run() threw on the final pass: " + lastRunError + " — partial results may still be available");
-        }
-      } else {
-        try {
-          process.run();
-        } catch (Exception e) {
-          warnings.add("process.run() threw: " + e.getMessage() + " — partial results may still be available");
-        }
+      boolean ran = runProcessPasses(process);
+      if (!pendingCharts.isEmpty()) {
+        generateScreeningCharts(process, root, ran);
       }
       for (StreamTransition transition : transitions) {
         String problem = transition.getMappingError();
@@ -481,6 +455,183 @@ public class JsonProcessBuilder {
     }
 
     return SimulationResult.success(process, null, warnings, metadata);
+  }
+
+  /**
+   * Run the bounded recycle loop for either the design duty or the mapped process. Forward references can start near
+   * zero. A later pass can recover once downstream units supply their recycle streams.
+   *
+   * @param process configured process
+   * @return true when the final pass returned without throwing
+   */
+  private boolean runProcessPasses(ProcessSystem process) {
+    if (!process.hasRecycles()) {
+      try {
+        process.run();
+        return true;
+      } catch (Exception e) {
+        warnings.add("process.run() threw: " + e.getMessage() + " — partial results may still be available");
+        return false;
+      }
+    }
+    String lastRunError = null;
+    for (int pass = 0; pass < MAX_AUTORUN_PASSES; pass++) {
+      try {
+        process.run();
+        lastRunError = null;
+      } catch (Exception e) {
+        lastRunError = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+      }
+      if (process.solved()) {
+        break;
+      }
+    }
+    if (lastRunError != null) {
+      warnings
+          .add("process.run() threw on the final pass: " + lastRunError + " — partial results may still be available");
+    }
+    return lastRunError == null;
+  }
+
+  /**
+   * The chart generator scales its reference curves using actual inlet volume and polytropic head. Obtain these from a
+   * solved duty before changing any map. All requested machines share one design run, including compressors downstream
+   * of other machines or recycle joins.
+   *
+   * @param process initialized equipment and connections
+   * @param root request containing execution options
+   * @param ran whether the final design pass returned without throwing
+   */
+  private void generateScreeningCharts(ProcessSystem process, JsonObject root, boolean ran) {
+    String unit = null;
+    try {
+      if (root.has("autoSizing") && root.get("autoSizing").isJsonObject()
+          && root.getAsJsonObject("autoSizing").has("enabled")
+          && root.getAsJsonObject("autoSizing").get("enabled").getAsBoolean()) {
+        throw new IllegalArgumentException("Disable global autoSizing when generating individual charts.");
+      }
+      if (!ran || !completedDuty(process)) {
+        throw new IllegalArgumentException("The design run did not converge.");
+      }
+      for (Map.Entry<String, JsonObject> request : pendingCharts.entrySet()) {
+        unit = request.getKey();
+        Compressor compressor = (Compressor) process.getUnit(unit);
+        generateScreeningChart(compressor, request.getValue());
+        warnings.add("Generated a screening compressor chart for " + unit + " from the operating point. "
+            + "Check map coverage and replace it with measured curves for equipment qualification.");
+      }
+      unit = null;
+      if (!runProcessPasses(process) || !completedDuty(process)) {
+        throw new IllegalArgumentException("The process did not converge with the generated compressor charts.");
+      }
+      for (String name : pendingCharts.keySet()) {
+        Compressor mapped = (Compressor) process.getUnit(name);
+        if (!mapped.isSpeedWithinRange()) {
+          warnings.add("Compressor " + name + " operates outside the generated speed lines. Check extrapolation.");
+        }
+      }
+    } catch (RuntimeException ex) {
+      errors.add(new SimulationResult.ErrorDetail("INVALID_COMPRESSOR_CHART",
+          "Cannot generate compressor chart" + (unit == null ? "" : " on " + unit) + ": " + ex.getMessage(), unit,
+          "Check the design duty, speed range and chart specification, or supply measured curves."));
+    }
+  }
+
+  /**
+   * Check both equipment convergence and the execution status before trusting a design point.
+   *
+   * @param process process after a run
+   * @return true only for a successful, completed and solved process
+   */
+  private boolean completedDuty(ProcessSystem process) {
+    return process.solved() && process.getRunStatus().isCompleted() && process.getRunStatus().isSuccess();
+  }
+
+  /**
+   * Anchor the map at the actual operating duty. Keep a separate requested shaft speed for off-design runs.
+   *
+   * @param compressor solved compressor before map attachment
+   * @param properties compressor properties including the generation request
+   */
+  private void generateScreeningChart(Compressor compressor, JsonObject properties) {
+    JsonObject chart = properties.getAsJsonObject("compressorChart");
+    double flow = compressor.getInletStream().getFlowRate("m3/hr");
+    double head = compressor.getPolytropicFluidHead();
+    double speed = compressor.getSpeed();
+    int count = 5;
+    String option = "normal curves";
+    String template = null;
+    if (chart.size() != 1) {
+      throw new IllegalArgumentException("Supply generate, template or explicit curves separately.");
+    }
+    if (chart.has("template")) {
+      if (!chart.get("template").isJsonPrimitive() || !chart.getAsJsonPrimitive("template").isString()) {
+        throw new IllegalArgumentException("The template must be a name.");
+      }
+      template = chart.get("template").getAsString().toUpperCase(java.util.Locale.ROOT);
+      if (!java.util.Arrays.asList(CompressorCurveTemplate.getAvailableTemplates()).contains(template)) {
+        throw new IllegalArgumentException("Unknown compressor chart template " + template);
+      }
+    } else {
+      if (!chart.get("generate").isJsonObject()) {
+        throw new IllegalArgumentException("Expected compressorChart.generate to be an object.");
+      }
+      JsonObject spec = chart.getAsJsonObject("generate");
+      for (String key : spec.keySet()) {
+        if (!spec.get(key).isJsonPrimitive()
+            || !java.util.Arrays.asList("designPoint", "ratedSpeed", "numberOfSpeeds", "option").contains(key)) {
+          throw new IllegalArgumentException("Unsupported key or value for compressorChart.generate." + key);
+        }
+      }
+      if (spec.has("designPoint") && !"operating".equals(spec.get("designPoint").getAsString())) {
+        throw new IllegalArgumentException("Only the operating designPoint is supported.");
+      }
+      if (spec.has("ratedSpeed")) {
+        if (!spec.getAsJsonPrimitive("ratedSpeed").isNumber()) {
+          throw new IllegalArgumentException("ratedSpeed must be numeric.");
+        }
+        speed = spec.get("ratedSpeed").getAsDouble();
+      }
+      if (spec.has("numberOfSpeeds")) {
+        if (!spec.getAsJsonPrimitive("numberOfSpeeds").isNumber()) {
+          throw new IllegalArgumentException("numberOfSpeeds must be an integer.");
+        }
+        try {
+          count = spec.get("numberOfSpeeds").getAsBigDecimal().intValueExact();
+        } catch (ArithmeticException invalidCount) {
+          throw new IllegalArgumentException("numberOfSpeeds must be an integer from 1 to 100.", invalidCount);
+        }
+      }
+      if (spec.has("option")) {
+        option = spec.get("option").getAsString();
+      }
+      if (!"normal curves".equals(option) && !"mid range".equals(option)) {
+        throw new IllegalArgumentException("Use normal curves or mid range.");
+      }
+    }
+    // Bound synthetic map allocation independently of the length of the JSON number.
+    if (count < 1 || count > 100 || !(speed > 0.0) || !Double.isFinite(speed)) {
+      throw new IllegalArgumentException("Provide positive ratedSpeed in rpm and 1 to 100 speed lines.");
+    }
+    if (speed < compressor.getMinimumSpeed() || speed > compressor.getMaximumSpeed()) {
+      throw new IllegalArgumentException("Rated speed is outside the configured compressor speed limits.");
+    }
+    if (!(flow > 0.0) || !Double.isFinite(flow) || !(head > 0.0) || !Double.isFinite(head)) {
+      throw new IllegalArgumentException("A positive inlet flow and polytropic head are required.");
+    }
+    CompressorChartGenerator generator = new CompressorChartGenerator(compressor)
+        .setChartType("interpolate and extrapolate");
+    if (template != null) {
+      compressor.setCompressorChart(generator.generateFromTemplate(template, count));
+    } else {
+      // The explicit design-point generator inserts the rated line even when uniform spacing
+      // would miss it. This avoids interpolation bias at the known duty.
+      compressor.setCompressorChart(generator.generateChartFromDesignPoint(speed, flow, head,
+          compressor.getPolytropicEfficiency(), option, count));
+      if (!properties.has("speed")) {
+        compressor.setSpeed(speed);
+      }
+    }
   }
 
   /**
@@ -2422,7 +2573,12 @@ public class JsonProcessBuilder {
     }
     if (properties.has("compressorChart")) {
       if (equipment instanceof Compressor && properties.get("compressorChart").isJsonObject()) {
-        applyCompressorChart((Compressor) equipment, properties.getAsJsonObject("compressorChart"));
+        JsonObject chart = properties.getAsJsonObject("compressorChart");
+        if (autoRun && (chart.has("generate") || chart.has("template"))) {
+          pendingCharts.put(equipment.getName(), properties);
+        } else {
+          applyCompressorChart((Compressor) equipment, chart);
+        }
       } else {
         warnings
             .add("Property 'compressorChart' on " + equipment.getName() + " requires a Compressor and a chart object.");

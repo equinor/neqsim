@@ -193,6 +193,9 @@ When the user asks for a process study report, design basis, stream tables or PF
 - Recompression: route every scrubber liquid to an appropriate pressure section or explicit terminal drain/product. Include physical letdown/pumping for pressure mismatch and account for its heat/work. Never use a TP setter to imply free pressure rise. Prefer automatic tears through mixer/manifold inlets; consult `neqsim-platform-modeling` and the model-build contract for initialization and validation.
 - Adjusters: `Adjuster("name")` → `setAdjustedVariable(equipment, "methodName")` → `setTargetVariable(stream, "methodName", targetValue)`
 - Distillation: `DistillationColumn("name", numTrays, hasReboiler, hasCondenser)` → `addFeedStream(stream, trayNumber)`
+- For screening in single-process JSON, request `compressorChart.generate` or a named
+  `compressorChart.template` with auto-run enabled. Check the exported speed lines and
+  pressure residual before reuse. See `docs/process/json_process_models_and_systems.md`.
 - Multiple compressor charts: a `Compressor` can hold several named performance maps in a `CompressorChartLibrary` and switch the active one with `compressor.selectChart("name")` (after `addChart(name, chart[, metadata])`). Use for vendor-expected vs as-tested vs field-fitted curves, revamp what-ifs, and digital twins. See `neqsim-api-patterns` and `docs/process/equipment/compressor_curves.md`.
 - Assemble equipment before solving; use staged initialization and bounded convergence for coupled models. A completed `run()` call is not evidence that recycles converged.
 - Clone fluids with `system.clone()` before branching to avoid shared-state bugs

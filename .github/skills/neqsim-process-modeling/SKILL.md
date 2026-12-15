@@ -122,6 +122,11 @@ For a `ProcessModel`, read `operatingReport[area].streams` for each named area.
 The table takes priority over the default report but can itself exceed the byte limit.
 Use `manageSession` with `getValues` for batched reads on the same solved process.
 
+For single-process `runProcess` screening, use per-compressor `compressorChart.generate`
+with `ratedSpeed` (rpm) and `numberOfSpeeds`, or select a named `template`.
+Keep global auto-sizing disabled. Verify duty, map coverage and the exported speed
+lines. Preserve screening provenance on replay and use qualified curves for rating.
+
 For MCP `runProcess` compressor protection, keep embedded compressor
 `antiSurge` as screening control only. Use root-level `antiSurgeSystems` when
 the model must bind `CompressorAntiSurgeApplication` to explicit named hot/cold
