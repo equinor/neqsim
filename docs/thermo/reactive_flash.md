@@ -488,7 +488,9 @@ When `SystemInterface.setUseIdealGasEnthalpyOfFormation(true)` is enabled before
 calculating the feed enthalpy, the PH solver uses that formation-referenced stream
 enthalpy directly. It does not add the formation inventory a second time. With the
 default legacy reference, the existing sensible-plus-formation correction remains
-in place. See [formation enthalpy references](reading_fluid_properties.md#formation-enthalpy-reference)
+in place. The initial correction uses the overall component amounts once. Trial
+phases can each contain the entire feed before the first reactive TP solve.
+Subsequent residuals use the resolved phase amounts. See [formation enthalpy references](reading_fluid_properties.md#formation-enthalpy-reference)
 for the 298.15 K convention, supported data and migration of numerical PH targets.
 
 **Convergence**: Typically 5-10 outer iterations for perturbations up to ±400 K, with sub-millikelvin temperature accuracy.
