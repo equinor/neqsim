@@ -372,9 +372,26 @@ public class BeggsAndBrillsPipeTest {
 
     Assertions.assertEquals(testSystem3.hasPhaseType("gas"), true);
 
-    Assertions.assertEquals(15.000000000083332, temperatureOut3, 1);
-    // Gravity changes the cooling/condensation path and therefore the integrated pressure loss.
-    Assertions.assertEquals(29.41778, pressureOut3, 1);
+    // At increment nine the pure ethane crosses into coexistence from a supercritical temperature.
+    // A constant-Cp fallback at this point used to lose the adiabatic energy balance.
+    neqsim.thermo.system.SystemInterface outlet = pipe3.getOutletStream().getFluid();
+    Assertions.assertEquals(0, pipe3.getAnalyticalTemperatureFallbackCount());
+    Assertions.assertEquals(2, outlet.getNumberOfPhases());
+    Assertions.assertEquals(-9.80665 * 1500.0, outlet.getEnthalpy("J/kg") - stream_3.getFluid().getEnthalpy("J/kg"),
+        0.02);
+    Assertions.assertEquals(0.85491, outlet.getBeta(), 0.001);
+    Assertions.assertEquals(-26.01225, temperatureOut3, 0.1);
+    Assertions.assertEquals(12.11468, pressureOut3, 0.1);
+    neqsim.thermo.system.SystemInterface inverse = new neqsim.thermo.system.SystemSrkEos(pipe3.getOutletTemperature(),
+        1.0);
+    inverse.addComponent("ethane", 1.0);
+    inverse.setMixingRule(2);
+    try {
+      new ThermodynamicOperations(inverse).bubblePointPressureFlash(false);
+    } catch (neqsim.util.exception.IsNaNException ex) {
+      Assertions.fail("Ethane outlet must have a saturation pressure", ex);
+    }
+    Assertions.assertEquals(pressureOut3, inverse.getPressure(), 1.0e-4);
   }
 
   @Test
