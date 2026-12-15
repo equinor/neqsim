@@ -4,7 +4,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import static neqsim.util.util.ArrayUtils.copyMatrixArray;
 
 import java.io.Serializable;
-import neqsim.process.equipment.pipeline.twophasepipe.PipeSection.FlowRegime;
 import neqsim.process.equipment.pipeline.twophasepipe.TwoFluidConservationEquations;
 import neqsim.process.equipment.pipeline.twophasepipe.TwoFluidConservationEquations.TransactionalEvaluation;
 import neqsim.process.equipment.pipeline.twophasepipe.TwoFluidSection;
@@ -23,14 +22,6 @@ import neqsim.process.equipment.pipeline.twophasepipe.closure.SlugForceBalance;
  * This adapter is intentionally not selected by {@code TwoFluidPipe.runTransient}. It establishes the evaluator
  * contract needed for subsequent pipe integration and severe-slugging qualification without changing a production
  * default.
- * </p>
- *
- * <p>
- * When transient pressure interpolation is enabled, the adapter also owns the semismooth hard
- * {@code SLUG}/{@code DISPERSED_BUBBLE} source-ownership active set. That choice is retained through one Newton
- * Jacobian and its line search while the free detector result is still recorded.
- * The choice is refreshed only at the solver's accepted-iterate active-set boundary. Continuous regime weights remain
- * freely evaluated and the zero-interpolation route is unchanged.
  * </p>
  */
 public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver.Model, Serializable {
@@ -98,11 +89,6 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
   private final ActiveSetController activeSetController;
   private final double pressureInterpolationTimeScale;
   private final boolean conservativeFrictionSplitEnabled;
-  private final boolean flowRegimeActiveSetEnabled;
-  private FlowRegime[] activeFlowRegimes;
-  private boolean[] activeRegimeBlended;
-  private FlowRegime[] candidateFlowRegimes;
-  private boolean[] candidateRegimeBlended;
   private double frictionTimeStep;
   private double[][][] frictionRelaxation;
   private boolean[] coupledFrictionCells;
@@ -278,15 +264,6 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
     this.activeSetController = activeSetController;
     this.pressureInterpolationTimeScale = pressureInterpolationTimeScale;
     this.conservativeFrictionSplitEnabled = conservativeFrictionSplitEnabled;
-    this.flowRegimeActiveSetEnabled = pressureInterpolationTimeScale > 0.0;
-    if (flowRegimeActiveSetEnabled) {
-      activeFlowRegimes = new FlowRegime[this.acceptedTemplates.length];
-      activeRegimeBlended = new boolean[this.acceptedTemplates.length];
-      for (int cell = 0; cell < this.acceptedTemplates.length; cell++) {
-        activeFlowRegimes[cell] = this.acceptedTemplates[cell].getFlowRegime();
-        activeRegimeBlended[cell] = this.acceptedTemplates[cell].getRegimeWeights() != null;
-      }
-    }
   }
 
   @Override
@@ -303,65 +280,7 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
   @Override
   public synchronized boolean updateActiveSet(double[][] state, double[] pressure) {
     validateShape(state, pressure, "active-set");
-    boolean changed = activeSetController.update(copyMatrixArray(state), pressure.clone());
-    if (!flowRegimeActiveSetEnabled || candidateFlowRegimes == null) {
-      return changed;
-    }
-    if (candidateFlowRegimes.length != activeFlowRegimes.length
-        || candidateRegimeBlended.length != activeRegimeBlended.length) {
-      throw new IllegalStateException("Candidate flow-regime count must match the active mesh");
-    }
-    for (int cell = 0; cell < activeFlowRegimes.length; cell++) {
-      if (isSlugDispersedTransition(activeFlowRegimes[cell], candidateFlowRegimes[cell])) {
-        changed = true;
-      }
-    }
-    activeFlowRegimes = candidateFlowRegimes.clone();
-    activeRegimeBlended = candidateRegimeBlended.clone();
-    return changed;
-  }
-
-  /**
-   * Return the retained hard-regime active choices for focused numerical contracts.
-   *
-   * @return defensive regimes in mesh order, or null when pressure interpolation is disabled
-   */
-  synchronized FlowRegime[] getActiveFlowRegimes() {
-    return activeFlowRegimes == null ? null : activeFlowRegimes.clone();
-  }
-
-  /**
-   * Return the free candidates from the latest transactional operator evaluation.
-   *
-   * @return defensive regimes in mesh order, or null before the first enabled evaluation
-   */
-  synchronized FlowRegime[] getCandidateFlowRegimes() {
-    return candidateFlowRegimes == null ? null : candidateFlowRegimes.clone();
-  }
-
-  /** Build the hard-regime override, leaving other and continuously blended cells free. */
-  private FlowRegime[] frozenFlowRegimes() {
-    FlowRegime[] frozen = new FlowRegime[activeFlowRegimes.length];
-    for (int cell = 0; cell < frozen.length; cell++) {
-      if (!activeRegimeBlended[cell]
-          && (activeFlowRegimes[cell] == FlowRegime.SLUG
-              || activeFlowRegimes[cell] == FlowRegime.DISPERSED_BUBBLE)) {
-        frozen[cell] = activeFlowRegimes[cell];
-      }
-    }
-    return frozen;
-  }
-
-  /**
-   * Return whether two hard choices cross the qualified source-ownership boundary.
-   *
-   * @param first first regime, or null
-   * @param second second regime, or null
-   * @return true only for slug and dispersed-bubble in opposite order
-   */
-  private static boolean isSlugDispersedTransition(FlowRegime first, FlowRegime second) {
-    return first == FlowRegime.SLUG && second == FlowRegime.DISPERSED_BUBBLE
-        || first == FlowRegime.DISPERSED_BUBBLE && second == FlowRegime.SLUG;
+    return activeSetController.update(copyMatrixArray(state), pressure.clone());
   }
 
   @Override
@@ -396,19 +315,11 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
         equations.setOutletBoundaryPressure(outletPressureFixed ? outletPressure : Double.NaN);
         equations.setPressureInterpolationTimeScale(pressureInterpolationTimeScale);
         equations.setConservativeFrictionEnabled(conservativeFrictionSplitEnabled);
-        if (flowRegimeActiveSetEnabled) {
-          equations.setFrozenFlowRegimes(frozenFlowRegimes());
-        }
         transport = equations.evaluateTransactional(trialSections, spatialStep);
-        if (flowRegimeActiveSetEnabled) {
-          candidateFlowRegimes = transport.getCandidateFlowRegimes();
-          candidateRegimeBlended = transport.getCandidateRegimeBlended();
-        }
         if (coupledFrictionCells != null) {
           transport = transport.withRateCorrections(frictionRateCorrection(state, transport.getRates()));
         }
       } finally {
-        equations.clearFrozenFlowRegimes();
         equations.setOutletBoundaryPressure(savedOutletPressure);
         equations.setPressureInterpolationTimeScale(savedInterpolationTimeScale);
         equations.setConservativeFrictionEnabled(savedConservativeFriction);
