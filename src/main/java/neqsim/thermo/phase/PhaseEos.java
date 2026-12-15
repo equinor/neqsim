@@ -641,7 +641,7 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
     // Solve f'(x) = 3*x^2 + 2*c2*x + c1 = 0. The radicand is 9*delta^2
     // in Nickalls (1993, p. 2). A strictly increasing cubic crosses zero once.
     // The four-ulp margins here and below are NeqSim screening heuristics.
-    double derivativeDiscriminant = Math.fma(c2, c2, -3.0 * c1);
+    double derivativeDiscriminant = c2 * c2 - 3.0 * c1;
     double derivativeScale = Math.abs(c2 * c2) + Math.abs(3.0 * c1);
     double derivativeAllowance = 4.0 * Math.ulp(derivativeScale);
     if (derivativeDiscriminant < -derivativeAllowance) {
@@ -653,12 +653,14 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
     double offset = Math.sqrt(derivativeDiscriminant);
     double left = (-c2 - offset) / 3.0;
     double right = (-c2 + offset) / 3.0;
-    double leftValue = evaluateMonicCubicFma(left, c2, c1, c0);
-    double rightValue = evaluateMonicCubicFma(right, c2, c1, c0);
+    double leftValue = evaluateMonicCubic(left, c2, c1, c0);
+    double rightValue = evaluateMonicCubic(right, c2, c1, c0);
     double leftAllowance = stationaryValueAllowance(left, c2, c1, c0);
     double rightAllowance = stationaryValueAllowance(right, c2, c1, c0);
     // Three crossings require the local maximum above zero and the minimum below.
-    // Fused Horner evaluation reduces rounding, but a near-zero value can still have the wrong sign.
+    // Horner's rule here rounds three additions and two products. Scale the sign check by
+    // the sum of absolute term magnitudes (Higham, section 5.1, eq. 5.3, cited above).
+    // If rounding could hide a crossing, return zero to request the exact discriminant.
     if (leftValue > leftAllowance && rightValue < -rightAllowance) {
       return 1;
     }
@@ -666,11 +668,6 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
       return -1;
     }
     return 0;
-  }
-
-  /** Evaluates the monic cubic using fused multiply-add operations. */
-  private static double evaluateMonicCubicFma(double z, double c2, double c1, double c0) {
-    return Math.fma(Math.fma(z + c2, z, c1), z, c0);
   }
 
   /** Conservative roundoff allowance for a stationary-value sign check. */
