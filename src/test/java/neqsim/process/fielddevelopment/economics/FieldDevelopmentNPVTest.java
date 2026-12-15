@@ -49,10 +49,6 @@ class FieldDevelopmentNPVTest {
   private static final double OPERATIONAL_COST_MNOK = 200.0;
   private static final double COST_PER_WELL_MNOK = 1000.0;
 
-  // Tax rates
-  private static final double CORPORATE_TAX_RATE = 0.22;
-  private static final double SPECIAL_TAX_RATE = 0.56;
-
   // Case 1: Subsea tieback
   private static final int REFERENCE_NUMBER_OF_WELLS = 6;
   private static final double MAX_GAS_PRODUCTION = 10.0; // MSm3/day
@@ -349,98 +345,4 @@ class FieldDevelopmentNPVTest {
     logger.info(result.getSummary());
   }
 
-  /**
-   * Test the full direct NPV calculation matching the notebook's calceconomy function. This implements the
-   * spreadsheet-style NPV calculation directly without CashFlowEngine to validate the approach used in the Python
-   * notebook.
-   */
-  @Test
-  void testDirectNPVCalculation() {
-    // Synthetic production data (MSm3/day gas production for each year)
-    double[] gasProductionRates = {10.0, 9.5, 9.0, 8.5, 8.0, 7.5, 7.0, 6.5, 5.5, 4.5, 3.5, 2.5, 2.0, 1.5, 1.0};
-    int productionYears = gasProductionRates.length;
-
-    // Yearly gas production in GSm3
-    double[] yearlyGasGSm3 = new double[productionYears];
-    for (int i = 0; i < productionYears; i++) {
-      yearlyGasGSm3[i] = gasProductionRates[i] * 365.0 * PRODUCTION_EFFICIENCY / 1000.0;
-    }
-
-    // CAPEX
-    double totalWellCost = 6 * COST_PER_WELL_MNOK;
-    double totalCost = STUDIES_COST_MNOK + TOPSIDE_COST_MNOK + SURF_COST_MNOK + totalWellCost;
-    double averageCostPerYear = totalCost / YEARS_DG3_TO_DG4;
-
-    // Build time series with 5 pre-production years
-    int totalYears = 5 + productionYears;
-    double[] revenue = new double[totalYears]; // MNOK
-    double[] capex = new double[totalYears]; // MNOK
-    double[] opex = new double[totalYears]; // MNOK
-    double[] tariff = new double[totalYears]; // MNOK
-
-    // CAPEX schedule (years 0-4 are pre-production)
-    capex[0] = PRE_DG3_COST_MNOK * 0.25;
-    capex[1] = PRE_DG3_COST_MNOK * 0.75;
-    capex[2] = averageCostPerYear;
-    capex[3] = averageCostPerYear;
-    capex[4] = averageCostPerYear;
-
-    // Revenue, OPEX, tariff during production years
-    for (int i = 0; i < productionYears; i++) {
-      int t = 5 + i;
-      revenue[t] = gasProductionRates[i] * GAS_PRICE_NOK_PER_SM3 * 365.0;
-      opex[t] = OPERATIONAL_COST_MNOK;
-      tariff[t] = yearlyGasGSm3[i] * 1000.0 * TARIFF_PRICE_NOK_PER_SM3;
-    }
-
-    // Calculate depreciation schedule (straight-line over 6 years per NCS rules)
-    double[] depreciation = new double[totalYears];
-    for (int capexYear = 0; capexYear < totalYears; capexYear++) {
-      if (capex[capexYear] > 0) {
-        double annualDep = capex[capexYear] / 6.0;
-        for (int d = 0; d < 6 && (capexYear + d) < totalYears; d++) {
-          depreciation[capexYear + d] += annualDep;
-        }
-      }
-    }
-
-    // NPV calculation (before and after tax)
-    double npvBeforeTax = 0.0;
-    double npvAfterTax = 0.0;
-    double totalRevenue = 0.0;
-    double totalCapex = 0.0;
-
-    for (int t = 0; t < totalYears; t++) {
-      double discountFactor = 1.0 / Math.pow(1 + DISCOUNT_RATE, t);
-
-      // Before-tax cash flow
-      double cashFlowBT = revenue[t] - capex[t] - opex[t] - tariff[t];
-      npvBeforeTax += cashFlowBT * discountFactor;
-      totalRevenue += revenue[t];
-      totalCapex += capex[t];
-
-      // Norwegian NCS tax calculation (allows negative tax = refund during investment)
-      // Corporate tax base: revenue - opex - tariff - depreciation
-      double corporateTaxBase = revenue[t] - opex[t] - tariff[t] - depreciation[t];
-      double corporateTax = corporateTaxBase * CORPORATE_TAX_RATE;
-
-      // Petroleum tax base: revenue - opex - tariff - depreciation - corporate tax
-      double petroleumTaxBase = revenue[t] - opex[t] - tariff[t] - depreciation[t] - corporateTax;
-      double petroleumTax = petroleumTaxBase * SPECIAL_TAX_RATE;
-
-      double cashFlowAT = revenue[t] - capex[t] - opex[t] - tariff[t] - corporateTax - petroleumTax;
-      npvAfterTax += cashFlowAT * discountFactor;
-    }
-
-    logger.info("=== Direct NPV Calculation ===");
-    logger.info(String.format("Total Revenue: %.0f MNOK (%.2f GNOK)", totalRevenue, totalRevenue / 1e3));
-    System.out.println(String.format("Total CAPEX: %.0f MNOK (%.2f GNOK)", totalCapex, totalCapex / 1e3));
-    logger.info(String.format("NPV before tax: %.0f MNOK (%.2f GNOK)", npvBeforeTax, npvBeforeTax / 1e3));
-    logger.info(String.format("NPV after tax: %.0f MNOK (%.2f GNOK)", npvAfterTax, npvAfterTax / 1e3));
-
-    // Assertions
-    assertTrue(totalRevenue > 0, "Total revenue should be positive");
-    assertTrue(npvBeforeTax > npvAfterTax, "NPV before tax should exceed NPV after tax");
-    assertTrue(npvBeforeTax > 0, "NPV before tax should be positive for profitable field");
-  }
 }

@@ -23,11 +23,6 @@ public class TimeIntegratorTest {
   }
 
   @Test
-  void testDefaultConstruction() {
-    assertNotNull(integrator);
-  }
-
-  @Test
   void testMethodConstruction() {
     TimeIntegrator rk4 = new TimeIntegrator(TimeIntegrator.Method.RK4);
     assertNotNull(rk4);

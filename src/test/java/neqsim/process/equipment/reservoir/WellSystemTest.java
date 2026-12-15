@@ -246,15 +246,6 @@ class WellSystemTest {
   }
 
   @Test
-  void testPressureDropCorrelationEnum() {
-    assertNotNull(TubingPerformance.PressureDropCorrelation.BEGGS_BRILL);
-    assertNotNull(TubingPerformance.PressureDropCorrelation.HAGEDORN_BROWN);
-    assertNotNull(TubingPerformance.PressureDropCorrelation.GRAY);
-    assertNotNull(TubingPerformance.PressureDropCorrelation.HASAN_KABIR);
-    assertNotNull(TubingPerformance.PressureDropCorrelation.DUNS_ROS);
-  }
-
-  @Test
   void testTemperatureModelEnum() {
     assertNotNull(TubingPerformance.TemperatureModel.ISOTHERMAL);
     assertNotNull(TubingPerformance.TemperatureModel.LINEAR_GRADIENT);

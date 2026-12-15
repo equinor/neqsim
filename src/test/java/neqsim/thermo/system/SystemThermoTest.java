@@ -3,7 +3,6 @@ package neqsim.thermo.system;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.ThermodynamicConstantsInterface;
@@ -122,15 +121,6 @@ class SystemThermoTest extends neqsim.NeqSimTest {
 
     assertEquals(ThermodynamicConstantsInterface.referencePressure, fluid.getPressure("bara"), 1e-4);
     assertEquals(0.0, fluid.getPressure("barg"), 1e-4);
-  }
-
-  @Test
-  @Disabled
-  void testDisplay() {
-    testSystem.display();
-
-    SystemEos s = new SystemPrEos();
-    s.display();
   }
 
   @Test

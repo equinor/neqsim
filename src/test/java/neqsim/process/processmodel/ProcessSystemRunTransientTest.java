@@ -41,14 +41,6 @@ public class ProcessSystemRunTransientTest extends neqsim.NeqSimTest {
     Assertions.assertEquals(name, p.getName());
   }
 
-  @Test
-  void testGetTime() {
-  }
-
-  @Test
-  void testGetTimeStep() {
-  }
-
   private SystemInterface getTestSystem() {
     neqsim.thermo.system.SystemInterface testSystem = new neqsim.thermo.system.SystemSrkEos((273.15 + 25.0), 10.00);
     testSystem.addComponent("methane", 0.900);

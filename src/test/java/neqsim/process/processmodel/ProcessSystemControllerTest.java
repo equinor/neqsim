@@ -2,7 +2,6 @@ package neqsim.process.processmodel;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import neqsim.process.controllerdevice.ControllerDeviceBaseClass;
@@ -23,21 +22,6 @@ public class ProcessSystemControllerTest extends neqsim.NeqSimTest {
   @BeforeEach
   public void setUp() {
     p = new ProcessSystem();
-  }
-
-  @Test
-  public void testGetName() {
-    String name = "TestProsess";
-    p.setName(name);
-    Assertions.assertEquals(name, p.getName());
-  }
-
-  @Test
-  void testGetTime() {
-  }
-
-  @Test
-  void testGetTimeStep() {
   }
 
   private SystemInterface getTestSystem() {
