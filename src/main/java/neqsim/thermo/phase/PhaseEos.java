@@ -412,9 +412,9 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
    * (1986), p. 6, sections 3 and 4 (procedure QDRTC).
    *
    * <p>
-   * A positive Cardano discriminant inside its existing roundoff allowance is classified from fused stationary-value
-   * evaluations. Only when those signs remain unresolved is the polynomial discriminant evaluated from the exact binary
-   * coefficients with {@link BigDecimal}. Clearly separated roots keep the established all-double path.
+   * Near zero, cancellation can flip the sign of Cardano's radicand in either direction. For a nonzero constant term,
+   * check the stationary values first. If their signs remain unresolved, compute the polynomial discriminant from the
+   * exact binary inputs with {@link BigDecimal}. The polynomial discriminant equals {@code -108 * disc}.
    *
    * @param c2 coefficient for x^2
    * @param c1 coefficient for x
@@ -422,30 +422,52 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
    * @return array containing real roots (non-real roots returned as NaN)
    */
   static double[] solveMonicCubic(double c2, double c1, double c0) {
+    // Nickalls (1993) writes f(x) = a*x^3 + b*x^2 + c*x + d.
+    // Here a = 1, b = c2, c = c1, and d = c0.
+    // Substitute x = z + x_N, where x_N = -b/(3*a) = -c2/3.
+    // Page 2 defines delta^2 = (b^2 - 3*a*c)/(9*a^2).
+    // Equation (2) on p. 3 gives g(z) = a*z^3 - 3*a*delta^2*z + y_N = 0.
+    // With a = 1, the linear coefficient is p = -3*delta^2 = (3*c1 - c2^2)/3
+    // and the constant term is yN = y_N = f(x_N) (footnote 10).
     double p = (3.0 * c1 - c2 * c2) / 3.0;
     double yN = (2.0 * c2 * c2 * c2 - 9.0 * c2 * c1 + 27.0 * c0) / 27.0;
+
+    // For a = 1, equation (3) on p. 4 gives the term sqrt(y_N^2 - h^2)/2.
+    // Moving 1/2 inside the square root gives the radicand (y_N^2 - h^2)/4.
+    // Since h^2 = 4*delta^6 and p = -3*delta^2, -h^2/4 = p^3/27.
     double yNSquaredTerm = yN * yN / 4.0;
     double pCubedTerm = p * p * p / 27.0;
+    // In exact arithmetic, yNSquaredTerm = y_N^2/4 and pCubedTerm = -h^2/4,
+    // so their sum is (y_N^2 - h^2)/4. It has the same sign as the geometric
+    // discriminant in Nickalls (1993, pp. 4-5): positive means one real root,
+    // negative means three distinct real roots, and zero means a repeated root.
     double disc = yNSquaredTerm + pCubedTerm;
     double xN = -c2 / 3.0;
     double[] roots = {Double.NaN, Double.NaN, Double.NaN};
 
+    // Cardano's square root is real when disc is zero or positive (Nickalls, equation 3).
     if (disc >= 0.0) {
       double sqrtDisc = Math.sqrt(disc);
       double u = Math.cbrt(-yN / 2.0 + sqrtDisc);
       double v = Math.cbrt(-yN / 2.0 - sqrtDisc);
       roots[0] = u + v + xN;
+      // Near a spinodal the two terms nearly cancel. Scale the allowance by the larger
+      // term before cancellation and recheck either sign within this band.
       double discAllowance = CUBIC_ROUNDOFF * Math.max(yNSquaredTerm, Math.abs(pCubedTerm));
       if (disc <= discAllowance) {
         return solveAmbiguousMonicCubic(c2, c1, c0);
       }
       if (c0 == 0.0) {
+        // The polynomial is exactly zero at x = 0, so zero is the only real root here.
         roots[0] = 0.0;
         return roots;
       }
       double root = roots[0];
+      // At a root, the terms of the original cubic cancel to give zero.
       double residual = evaluateMonicCubic(root, c2, c1, c0);
+      // Add up the sizes of the same terms with their signs removed, so they cannot cancel.
       double scale = evaluateMonicCubic(Math.abs(root), Math.abs(c2), Math.abs(c1), Math.abs(c0));
+      // Skip refinement if what is left over is tiny compared with that total.
       if (Double.isFinite(scale) && Math.abs(residual) <= CUBIC_ROUNDOFF * scale) {
         return roots;
       }
@@ -455,10 +477,15 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
       if (-disc <= CUBIC_ROUNDOFF * Math.max(yNSquaredTerm, Math.abs(pCubedTerm))) {
         return solveAmbiguousMonicCubic(c2, c1, c0);
       }
+      // A negative disc would need a complex square root. Use the cosine formula instead
+      // (Nickalls, equations 4 and 5).
       double r = Math.sqrt(-pCubedTerm);
+      // A negative disc means yNSquaredTerm < -pCubedTerm. Using the same pCubedTerm for r
+      // keeps |yN| <= 2*r and therefore the acos argument in [-1, 1].
       double acosArg = -yN / (2.0 * r);
       double phi = Math.acos(acosArg);
       double m = 2.0 * Math.cbrt(r);
+      // The angle phi / 3 gives the largest root in equation (5). Recover the other two below.
       roots[0] = m * Math.cos(phi / 3.0) + xN;
     }
 
@@ -474,6 +501,8 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
     }
     if (c0 == 0.0) {
       roots[0] = 0.0;
+      // Factor x out exactly. Apply Kahan's QDRTC sign choice (1986, p. 6) to
+      // x^2 + c2*x + c1, then use the product c1 to recover the smaller magnitude root.
       double quadraticDiscriminant = c2 * c2 - 4.0 * c1;
       if (quadraticDiscriminant >= 0.0) {
         double quadraticRoot = -0.5 * (c2 + Math.copySign(Math.sqrt(quadraticDiscriminant), c2));
@@ -491,6 +520,9 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
     double yN = (2.0 * c2 * c2 * c2 - 9.0 * c2 * c1 + 27.0 * c0) / 27.0;
     double disc = yN * yN / 4.0 + p * p * p / 27.0;
     double xN = -c2 / 3.0;
+    // From Nickalls (1993), eq. (2), the depressed cubic is z^3 + p*z + yN.
+    // Its polynomial discriminant is -4*p^3 - 27*yN^2 = -108*disc.
+    // A zero from the fast sign check means "undecided" until the exact test runs.
     int discriminantSign = classifyFromStationaryValues(c2, c1, c0);
     if (discriminantSign == 0) {
       ExactCubicClassification exact = classifyCubicExactly(c2, c1, c0);
@@ -502,6 +534,9 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
 
     if (discriminantSign < 0) {
       double sqrtDisc = Math.sqrt(Math.max(0.0, disc));
+      // Rearrange Cardano (Nickalls, eq. 3) to form the larger cube root first.
+      // Since u*v = -p/3, recover v by division. When p > 0 the terms have opposite
+      // signs, so use (u+v)*(u^2-u*v+v^2) = u^3+v^3 = -yN to avoid cancellation.
       double r = -yN / 2.0;
       double u = Math.copySign(Math.cbrt(Math.abs(r) + sqrtDisc), r);
       double v = u == 0.0 ? 0.0 : -p / (3.0 * u);
@@ -514,6 +549,8 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
       return roots;
     }
     if (discriminantSign == 0) {
+      // At tangency, z^3 - 3*delta^2*z + yN factors as (z-delta)^2*(z+2*delta)
+      // for yN = 2*delta^3. Reverse the signs for negative yN. At delta = 0 all roots coincide.
       double delta = Math.sqrt(Math.max(0.0, -p / 3.0));
       if (yN < 0.0) {
         roots[0] = xN + 2.0 * delta;
@@ -531,6 +568,9 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
       return roots;
     }
 
+    // Nickalls (1993), eqs. (4)-(5), with atan2 to retain the small sine near tangency.
+    // Expand cos(angle +/- 2*pi/3) as -cos(angle)/2 -/+ sqrt(3)*sin(angle)/2.
+    // Reflect phi about pi/2 for the upper pair. Keep these estimates if deflation fails.
     double magnitude = 2.0 * Math.sqrt(-p / 3.0);
     double phi = Math.atan2(Math.sqrt(Math.max(0.0, -disc)), -yN / 2.0);
     if (phi <= Math.PI / 2.0) {
@@ -556,12 +596,33 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
 
   /** Recovers the smaller real roots by backward deflation from the largest root. */
   private static void deflateCubicRoots(double c2, double c1, double c0, double[] roots) {
+    // Deflation uses a root r we've already found. Factoring out (x - r)
+    // drops the polynomial's degree from three to two, leaving a quadratic
+    // to solve for the remaining roots.
+    //
+    // In Nickalls (1993, section 3, p. 9), the first root is 4, so
+    // x^3 - 7*x^2 + 14*x - 8 = (x - 4)*(x^2 - 3*x + 2).
+    // Solving the quadratic gives 1 and 2. The first root, 4, stays in roots[0].
+    //
+    // At low pressure, undoing the shift in the trigonometric formula can lose
+    // the small liquid roots. Deflation finds them from the original coefficients.
     double largest = roots[0];
     if (Double.isFinite(largest) && largest != 0.0) {
+      // Kahan (1986, section 3, p. 6): factor out the first root X using
+      // C2 = -D/X and B1 = (C2 - C)/X, where X = largest, D = c0, and C = c1.
+      // Computing B1 from c1 avoids cancellation in c2 + largest at low pressure.
       double product = -c0 / largest;
       double linear = (product - c1) / largest;
+      // The remaining quadratic is x^2 + B*x + C = 0, with B = linear and C = product.
+      // Kahan (1986, section 4, p. 6, QDRTC) uses q = (-B/2)^2 - C.
+      // We use the full discriminant D = B^2 - 4*C = 4*q. In exact arithmetic,
+      // this gives the same sign test, and the 1/2 in the root formula gives sqrt(D)/2 = sqrt(q).
+      // Squaring B directly can preserve tiny values that would round away when
+      // squaring B/2, but it can also overflow sooner for large B.
       double quadraticDiscriminant = linear * linear - 4.0 * product;
       if (quadraticDiscriminant >= 0.0) {
+        // As in QDRTC, choose the sign that avoids cancellation for the first quadratic root,
+        // then use the product for the other.
         double quadraticRoot = -0.5 * (linear + Math.copySign(Math.sqrt(quadraticDiscriminant), linear));
         if (quadraticRoot != 0.0) {
           roots[1] = quadraticRoot;
@@ -577,6 +638,9 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
    * @return positive for three distinct real roots, negative for one real root, or zero when unresolved
    */
   private static int classifyFromStationaryValues(double c2, double c1, double c0) {
+    // Solve f'(x) = 3*x^2 + 2*c2*x + c1 = 0. The radicand is 9*delta^2
+    // in Nickalls (1993, p. 2). A strictly increasing cubic crosses zero once.
+    // The four-ulp margins here and below are NeqSim screening heuristics.
     double derivativeDiscriminant = Math.fma(c2, c2, -3.0 * c1);
     double derivativeScale = Math.abs(c2 * c2) + Math.abs(3.0 * c1);
     double derivativeAllowance = 4.0 * Math.ulp(derivativeScale);
@@ -593,6 +657,8 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
     double rightValue = evaluateMonicCubicFma(right, c2, c1, c0);
     double leftAllowance = stationaryValueAllowance(left, c2, c1, c0);
     double rightAllowance = stationaryValueAllowance(right, c2, c1, c0);
+    // Three crossings require the local maximum above zero and the minimum below.
+    // Fused Horner evaluation reduces rounding, but a near-zero value can still have the wrong sign.
     if (leftValue > leftAllowance && rightValue < -rightAllowance) {
       return 1;
     }
@@ -615,6 +681,10 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
 
   /** Evaluates the discriminant and depressed coefficients from the exact binary input coefficients. */
   private static ExactCubicClassification classifyCubicExactly(double c2, double c1, double c0) {
+    // BigDecimal(double) preserves the binary input, including its last bit.
+    // Expand -108*disc in the original coefficients (a,b,c) = (c2,c1,c0):
+    // a^2*b^2 - 4*b^3 - 4*a^3*c - 27*c^2 + 18*a*b*c.
+    // Only the later divisions for root estimates use DECIMAL128. The sign is exact.
     BigDecimal a = new BigDecimal(c2);
     BigDecimal b = new BigDecimal(c1);
     BigDecimal c = new BigDecimal(c0);
