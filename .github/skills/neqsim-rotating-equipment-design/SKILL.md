@@ -1,7 +1,7 @@
 ---
 name: neqsim-rotating-equipment-design
 description: "NeqSim rotating-equipment studies. USE WHEN: dry gas seal or seal gas conditioning troubleshooting, regulator JT condensation, primary vent leakage, buffer/separation gas, API 692/ISO 6368 scope, startup and standby margins, compressor vendor maps/trains, turboexpanders, pump NPSH/API 610 or mechanical screening. APIs: DryGasSealAnalyzer, SealGasSupplyConditioning, DryGasSealMonitor, LabyrinthSealFlowCalculator, CompressorThermalModel."
-last_verified: "2026-12-04"
+last_verified: "2026-12-15"
 ---
 
 # Rotating Equipment Design
@@ -211,6 +211,10 @@ Lessons from a multi-platform compressor-limit study (generic; verify against th
   "moves" with it is a bug and one that does not move is correct. Treat a factor `f` outside about 0.75-1.25 as a
   validity flag, not a result, and say which charts are informative before presenting a gas sensitivity. Nothing in
   `CompressorMapSimilarity` changes a chart silently; connecting it to a chart lookup is an explicit, opt-in step.
+- **Report the efficiency basis.** For chart-free, fixed discharge pressure and single-phase gas with
+  ordinary EOS properties, isentropic runs report a Schultz endpoint estimate for polytropic head.
+  In detailed or Schultz polytropic runs read the overall isentropic efficiency after the run.
+  Read results before changing modes. See [compressor efficiency relationships](../../../docs/process/equipment/compressors.md#efficiency-relationships).
 - **Effective efficiency absorbs losses.** Calibrating a polytropic efficiency on a measured discharge temperature
   folds heat loss, instrument offset, seal/bearing losses and (for a turboexpander-driven compressor) shaft-closure
   error into one number. It is a calibrated item, not a machine property: never score the discharge temperature as
