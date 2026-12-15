@@ -98,7 +98,9 @@ public class FreundlichAdsorption extends AbstractAdsorptionModel {
   /** {@inheritDoc} */
   @Override
   protected void loadParameters(int phaseNum) {
+    calculated = false;
     int numComp = system.getPhase(phaseNum).getNumberOfComponents();
+    genericParameters = new boolean[numComp];
 
     for (int comp = 0; comp < numComp; comp++) {
       String componentName = system.getPhase(phaseNum).getComponent(comp).getComponentName();
@@ -140,6 +142,7 @@ public class FreundlichAdsorption extends AbstractAdsorptionModel {
    * @param comp the component index
    */
   private void setDefaultParameters(int comp) {
+    genericParameters[comp] = true;
     kFreundlich[comp] = 2.0;
     nFreundlich[comp] = 2.0;
     tempRef[comp] = 298.15;
