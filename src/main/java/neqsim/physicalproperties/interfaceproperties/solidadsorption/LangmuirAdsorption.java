@@ -93,7 +93,9 @@ public class LangmuirAdsorption extends AbstractAdsorptionModel {
   /** {@inheritDoc} */
   @Override
   protected void loadParameters(int phaseNum) {
+    calculated = false;
     int numComp = system.getPhase(phaseNum).getNumberOfComponents();
+    genericParameters = new boolean[numComp];
 
     for (int comp = 0; comp < numComp; comp++) {
       String componentName = system.getPhase(phaseNum).getComponent(comp).getComponentName();
@@ -137,6 +139,7 @@ public class LangmuirAdsorption extends AbstractAdsorptionModel {
    * @param comp the component index
    */
   private void setDefaultParameters(int comp) {
+    genericParameters[comp] = true;
     qmax[comp] = 5.0;
     kLangmuir[comp] = 0.1;
     tempRef[comp] = 298.15;
