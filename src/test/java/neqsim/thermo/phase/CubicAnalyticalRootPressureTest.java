@@ -2,6 +2,7 @@ package neqsim.thermo.phase;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.math.BigDecimal;
 import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -149,6 +150,93 @@ class CubicAnalyticalRootPressureTest {
   void refinesSingleRealRootNearZeroWhenLinearApproximationIsInsufficient() {
     double root = 0x1.0p-34;
     assertPublishedRoots(-30.0 - root, 299.0 + 30.0 * root, -299.0 * root, root, Double.NaN, Double.NaN);
+  }
+
+  /**
+   * Checks the exact represented root count around ten SRK and PR spinodal boundaries.
+   *
+   * <p>
+   * Each boundary contributes 511 consecutive binary64 attraction parameters. The reference discriminant uses the exact
+   * binary coefficients, so the check distinguishes a numerical root-selection failure from a change in EOS parameters
+   * or model assumptions.
+   */
+  @Test
+  void retainsRepresentedEosRootsAcrossSpinodalBoundaries() {
+    int checked = 0;
+    for (boolean pr : new boolean[] {false, true}) {
+      for (double b : new double[] {0x1.0p-7, 0x1.0p-6, 0x1.0p-5, 0x1.0p-4, 0x1.0p-3}) {
+        double attraction = locateDiscriminantTransition(pr, b);
+        for (int i = 0; i < 255; i++) {
+          attraction = Math.nextDown(attraction);
+        }
+        for (int i = 0; i < 511; i++) {
+          if (i > 0) {
+            attraction = Math.nextUp(attraction);
+          }
+          double[] coefficients = eosCoefficients(pr, attraction, b);
+          int discriminantSign = exactDiscriminantSign(coefficients);
+          double[] roots = PhaseEos.solveMonicCubic(coefficients[0], coefficients[1], coefficients[2]);
+          long realRoots = Arrays.stream(roots).filter(Double::isFinite).count();
+          assertEquals(discriminantSign < 0 ? 1 : 3, realRoots, "represented polynomial root count");
+          for (double root : roots) {
+            if (Double.isFinite(root)) {
+              double residual = ((root + coefficients[0]) * root + coefficients[1]) * root + coefficients[2];
+              double scale = ((Math.abs(root) + Math.abs(coefficients[0])) * Math.abs(root) + Math.abs(coefficients[1]))
+                  * Math.abs(root) + Math.abs(coefficients[2]);
+              assertTrue(Math.abs(residual) <= 1.0e-11 * scale, "represented polynomial residual");
+            }
+          }
+          checked++;
+        }
+      }
+    }
+    assertEquals(5110, checked);
+  }
+
+  /** Finds the lower binary64 attraction coefficient adjacent to a discriminant sign change. */
+  private static double locateDiscriminantTransition(boolean pr, double b) {
+    double previousAttraction = 0.0;
+    int previousSign = exactDiscriminantSign(eosCoefficients(pr, previousAttraction, b));
+    for (int i = 1; i <= 20000; i++) {
+      double attraction = 2.0 * i / 20000.0;
+      int sign = exactDiscriminantSign(eosCoefficients(pr, attraction, b));
+      if (sign != previousSign) {
+        double lower = previousAttraction;
+        double upper = attraction;
+        for (int iteration = 0; iteration < 80; iteration++) {
+          double middle = 0.5 * (lower + upper);
+          if (exactDiscriminantSign(eosCoefficients(pr, middle, b)) == previousSign) {
+            lower = middle;
+          } else {
+            upper = middle;
+          }
+        }
+        return lower;
+      }
+      previousAttraction = attraction;
+      previousSign = sign;
+    }
+    throw new AssertionError("no discriminant transition");
+  }
+
+  /** Returns the SRK or PR compressibility-polynomial coefficients for reduced attraction and covolume. */
+  private static double[] eosCoefficients(boolean pr, double attraction, double b) {
+    if (pr) {
+      return new double[] {b - 1.0, attraction - 2.0 * b - 3.0 * b * b, b * b * (1.0 + b) - attraction * b};
+    }
+    return new double[] {-1.0, attraction - b - b * b, -attraction * b};
+  }
+
+  /** Returns the exact sign of the discriminant of the represented monic cubic. */
+  private static int exactDiscriminantSign(double[] coefficients) {
+    BigDecimal c2 = new BigDecimal(coefficients[0]);
+    BigDecimal c1 = new BigDecimal(coefficients[1]);
+    BigDecimal c0 = new BigDecimal(coefficients[2]);
+    BigDecimal c2Squared = c2.multiply(c2);
+    return c2Squared.multiply(c1.multiply(c1)).subtract(c1.multiply(c1).multiply(c1).multiply(BigDecimal.valueOf(4)))
+        .subtract(c2Squared.multiply(c2).multiply(c0).multiply(BigDecimal.valueOf(4)))
+        .subtract(c0.multiply(c0).multiply(BigDecimal.valueOf(27)))
+        .add(c2.multiply(c1).multiply(c0).multiply(BigDecimal.valueOf(18))).signum();
   }
 
   /**
