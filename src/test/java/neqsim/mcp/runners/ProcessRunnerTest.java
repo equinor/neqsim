@@ -423,6 +423,20 @@ class ProcessRunnerTest {
     assertFalse(root.has("report"), "a disconnected flowsheet must not produce a report");
   }
 
+  /** The area names in the operating report select the stream tables without requesting a downloadable report. */
+  @Test
+  void operatingReportExposesStreamTablesByAreaWithoutZip() {
+    JsonObject request = JsonParser.parseString(processModelJson()).getAsJsonObject();
+    request.addProperty("includeOperatingReport", true);
+    JsonObject result = JsonParser.parseString(ProcessRunner.validateAndRun(request.toString())).getAsJsonObject();
+    assertEquals("success", result.get("status").getAsString());
+    assertFalse(result.has("fullReport"));
+    JsonObject areas = result.getAsJsonObject("operatingReport");
+    assertTrue(areas.getAsJsonObject("separation").getAsJsonObject("streams").has("feed"));
+    assertTrue(areas.getAsJsonObject("compression").getAsJsonObject("streams").size() > 0);
+    assertEquals(areas, result.getAsJsonObject("data").get("operatingReport"));
+  }
+
   @Test
   void testRun_processModelAreas() {
     String result = ProcessRunner.run(processModelJson());
