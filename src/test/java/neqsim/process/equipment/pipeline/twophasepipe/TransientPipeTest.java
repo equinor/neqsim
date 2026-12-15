@@ -23,6 +23,66 @@ class TransientPipeTest {
   private static final Logger logger = LogManager.getLogger(TransientPipeTest.class);
 
   @Test
+  void noSlipInitializationConservesBothInletPhaseRates() {
+    for (double rate : new double[] {1.0, 5.0, 20.0}) {
+      TransientPipe pipe = horizontalCondensate(rate);
+      pipe.runTransient(0.0, java.util.UUID.randomUUID());
+      PipeSection first = pipe.getSections()[0];
+      SystemInterface flashed = pipe.getInletStream().getFluid();
+      double area = Math.PI * 0.20 * 0.20 / 4.0;
+      double gasRate = flashed.getPhase("gas").getFlowRate("kg/sec");
+      double liquidRate = flashed.getPhase("oil").getFlowRate("kg/sec");
+      assertEquals(rate, gasRate + liquidRate, 1e-8);
+      assertEquals(liquidRate, area * first.getLiquidHoldup() * first.getLiquidVelocity() * first.getLiquidDensity(),
+          1e-8);
+      assertEquals(gasRate, area * first.getGasHoldup() * first.getGasVelocity() * first.getGasDensity(), 1e-8);
+      assertEquals(first.getGasVelocity(), first.getLiquidVelocity(), 1e-8);
+      assertEquals(0.064, first.getLiquidHoldup(), 0.002);
+      assertEquals(flashed.getInterphaseProperties().getSurfaceTension(0, 1), first.getSurfaceTension(), 1e-12);
+    }
+  }
+
+  private TransientPipe horizontalCondensate(double rate) {
+    SystemInterface fluid = new SystemSrkEos(300.0, 50.0);
+    fluid.addComponent("methane", 0.8);
+    fluid.addComponent("n-pentane", 0.2);
+    fluid.setMixingRule("classic");
+    fluid.setMultiPhaseCheck(true);
+    Stream feed = new Stream("feed", fluid);
+    feed.setFlowRate(rate, "kg/sec");
+    feed.run();
+    TransientPipe pipe = new TransientPipe("pipe", feed);
+    pipe.setLength(1000.0);
+    pipe.setDiameter(0.20);
+    pipe.setRoughness(5e-5);
+    pipe.setNumberOfSections(50);
+    return pipe;
+  }
+
+  @Test
+  void horizontalCondensateRemainsForwardFlowingAtTwoCourantNumbers() {
+    for (double cfl : new double[] {0.5, 0.1}) {
+      TransientPipe pipe = horizontalCondensate(5.0);
+      pipe.setCflNumber(cfl);
+      pipe.runTransient(0.0, java.util.UUID.randomUUID());
+      double outlet = pipe.getPressureProfile()[49];
+      pipe.runTransient(10.0, java.util.UUID.randomUUID());
+      double[] pressure = pipe.getPressureProfile();
+      double[] velocity = pipe.getGasVelocityProfile();
+      assertEquals(outlet, pressure[49], 1.0);
+      assertTrue(pressure[0] > outlet);
+      for (int i = 0; i < pressure.length; i++) {
+        assertTrue(velocity[i] > 0.0 && velocity[i] < 5.0, "gas velocity at " + i);
+        assertEquals(50.0e5, pressure[i], 0.5e5, "pressure at " + i);
+        if (i > 0) {
+          // At 10 s this horizontal constant-feed case should have no alternating gradients.
+          assertTrue(pressure[i] <= pressure[i - 1] + 1.0, "pressure reversal at " + i);
+        }
+      }
+    }
+  }
+
+  @Test
   void testTransientPipeCreation() {
     TransientPipe pipe = new TransientPipe("TestPipe");
     assertEquals("TestPipe", pipe.getName());

@@ -1,6 +1,6 @@
 ---
 name: flow-assurance
-last_verified: "2026-12-14"
+last_verified: "2026-12-15"
 description: "Performs flow assurance studies using NeqSim — hydrate formation temperature and margin, MEG/methanol inhibitor dosing for wet-gas export and subsea lines, wax appearance temperature, asphaltene stability, naphthenate and organic-acid soap precipitation, CO2/H2S corrosion, metal-loss, on-bottom stability, free-span, global-buckling and pipe-soil screening, pipeline pressure drop, slug flow and thermal-hydraulic analysis. Steady-state and transient pipe flow with heat transfer."
 required_skills:
 - neqsim-phase-envelope
@@ -388,6 +388,12 @@ ops.calcPTphaseEnvelope();
 ```
 
 ## Thermal-Hydraulic Analysis
+
+For a constant-feed `TransientPipe` check, reconstruct each inlet phase mass rate
+from density, holdup, cross-sectional area and phase velocity at zero time.
+Inspect the full pressure and velocity profiles after advancing. The inherited
+`isSimulationValid()` check alone cannot establish numerical stability. Compare
+CFL 0.5 with 0.1. Values below 0.1 are clamped to 0.1.
 For pipelines with heat transfer to surroundings:
 - Set overall heat transfer coefficient
 - Account for seawater temperature profile

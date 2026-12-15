@@ -1,7 +1,7 @@
 ---
 name: neqsim-flow-assurance
 description: "Flow assurance patterns for NeqSim. USE WHEN: predicting hydrate, wax, asphaltene, CO2/H2S corrosion (NORSOK M-506), mineral scale and brine mixing, valve scale drift and remediation, sulfur S8 deposition, metal-loss screening, pipeline hydraulics, DNV-RP-F109/F105/F104/F110/F114 screening, water hammer, slug flow, thermal analysis or inhibitor dosing. Code patterns plus the governing standards for every threat."
-last_verified: "2026-12-14"
+last_verified: "2026-12-15"
 ---
 
 # Flow Assurance Analysis with NeqSim
@@ -2153,6 +2153,14 @@ impact; `neqsim-electrolyte-systems` for the aqueous-phase corrosivity of wet su
 | 5.5-inch tubing shows no feasible rate for a 1-3 MSm3/d gas-condensate well | Use 7-inch (ID 0.159 m) as the screening tubing and check the liquid-loading minimum before blaming the flowline |
 | A new tie-back looks feasible on its own line but is routed through a shared trunk | Compute the back-pressure the added rate puts on the trunk inlet and compare it with the choke dP of the existing wells (Trestakk: +23/+51/+93 bar for +1.5/+3/+5 kSm3/d on a 12-in trunk against 14-95 bar of headroom); beyond the headroom the existing wells are throttled out or a dedicated line is needed |
 | Trunk ID and host arrival pressure are unknown | Calibrate the arrival pressure to measured wellhead/choke data for each plausible ID (10 and 12 in), show both, and bracket the arrival pressure with the host PSD window instead of reporting one number |
+
+### TransientPipe initialization and stability
+
+For a constant-feed `TransientPipe` check, reconstruct each inlet phase mass rate
+from density, holdup, cross-sectional area and phase velocity at zero time.
+Inspect the full pressure and velocity profiles after advancing. The inherited
+`isSimulationValid()` check alone cannot establish numerical stability. Compare
+CFL 0.5 with 0.1. Values below 0.1 are clamped to 0.1.
 
 ### TwoFluidPipe static terrain initialization
 
