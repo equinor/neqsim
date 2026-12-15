@@ -14,6 +14,28 @@ fluid; the caller's fluid is not changed:
 - molar mass $M$
 - the real-gas isentropic exponent $\kappa = -\frac{C_p}{C_v}\frac{v}{p}\left(\frac{\partial p}{\partial v}\right)_T$
 
+## Choosing an engineering boundary
+
+Use one calculation per seal end or internal return path. The inlet is the
+upstream reservoir or supply cavity. Use the actual downstream cavity or
+receiver pressure. Compressor suction and discharge only apply if they really
+bound that path. Use **absolute** pressures for ratios. Convert plant gauge
+readings using the recorded atmospheric reference. A receiver at zero barg
+still has a positive absolute pressure.
+
+- A balance-piston return increases internal circulation. Include it in the
+  appropriate process balance once. It does not automatically become a vent.
+- Process-side seal-gas demand, primary face leakage and buffer gas are
+  different streams. A common supply meter may include more than one of them.
+- This calculator is independent of the mechanical-loss estimate on
+  `Compressor`. It never adjusts shaft power, efficiency, map flow or streams.
+  When a vendor map already includes internal losses, check the test boundary
+  before applying a correction.
+
+Use a representative gas composition and show the EOS, mixing rule and phase
+checks. Preserve the model name when comparing runs. A REFPROP, HEOS or
+GERG-2008 request cannot be relabelled as a cubic EOS calculation.
+
 ## Geometry
 
 `LabyrinthSealGeometry` holds the dimensions. Every setter takes a length unit (`"m"`, `"mm"`, `"inch"`, ...):
@@ -26,6 +48,10 @@ fluid; the caller's fluid is not changed:
 | $b$ | `setTipWidth` | Tooth tip width (must be smaller than $t$) |
 | $h$ | `setToothHeight` | Tooth height (informational) |
 | $n$ | `setNumberOfTeeth` | Number of throttling teeth |
+
+Enter **radial operating clearance**. If the drawing reports a diametral
+gap, divide by two once. Use thermal growth and wear data to define a range.
+A meter bore, a cavity length and a tooth pitch are different inputs.
 
 The leakage area is the annulus $A = \pi c (D + c)$.
 
@@ -103,6 +129,78 @@ For Neumann, `getCriticalMassFlowRate(unit)` is the largest flow at which no too
 choked, this value is found by a separate search on the first request (including from `toJson()`), which costs more
 flashes. If that search fails, the critical flow is `NaN` and the reason is added to `getValidityViolations()`.
 
+## Optional formulations
+
+The five method names, default Kearton selection and workbook equations above
+are preserved. Both switches apply to the corresponding entry of
+`calculateAllMethods()`. Save the original map and its warnings before
+switching. Recalculate after changing a switch. JSON identifies the selected
+Neumann flux law and reports the configured Martin–Vermes coefficient when used.
+
+### Local nozzle flux for Neumann
+
+Call `setUseIsentropicNozzle(true)` with `NEUMANN` for a compressible
+tooth sensitivity. With $y=p_{i+1}/p_i$ and $e=(\kappa_i-1)/\kappa_i$,
+
+$$\dot m=\mu_i C_{f,i} A\sqrt{p_i\rho_i}\,\Phi(y),\qquad \Phi^2=2y^{2/\kappa_i}\frac{1-y^e}{e}.$$
+
+Use Pa, kg/m³ and m² to obtain kg/s. This combines the local nozzle idea
+from Henri de Jong's 2026 labyrinth model with NeqSim's existing PH flashes
+and bracketed search. [Castelli et al. (2023)](https://doi.org/10.3390/app13126863)
+give the pressure-squared relationship in Eq. 6, the coefficient and carry-over
+in Eqs. 7–8 and the **ideal reference** nozzle in Eq. 11. Applying that
+reference flux to each tooth is a modelling choice. The exponent is frozen
+across each restriction. Gas properties are updated in the recovered
+cavity. The model does not solve a real-gas isentrope to the throat.
+
+The solver evaluates $1-y^e$ with `expm1` and uses $-\ln y$ for the
+limit of $(1-y^e)/e$ at $e=0$. The subsonic branch ends at
+$y_*=(2/(\kappa_i+1))^{\kappa_i/(\kappa_i-1)}$, with limit $\exp(-1/2)$
+as $\kappa_i$ approaches one. The implemented range
+$1\leq\kappa_i\leq2$ keeps the Chaplygin coefficient at or below unity.
+The first tooth has unity carry-over. The solver caches marches for a fixed
+geometry, inlet and law. Switching laws discards the cache. Return to the
+pressure-squared law with `setUseIsentropicNozzle(false)`.
+
+- `getFirstWetTooth()` is one-based. Zero means all recovered states in
+  the profile were single-phase gas. Minus one means there is no profile.
+  Check `hasLiquidAtInlet()` separately. The original law still reports
+  gas-phase results when wet. The nozzle option withholds wet-path leakage
+  and records a validity warning. A dry recovered state alone cannot rule
+  out condensation at a throat or in the receiver.
+- `getCriticalBackPressure("bara")` returns the limiting pressure after
+  the last tooth for Neumann, sharing the lazy critical-flow search. For
+  other methods or an unresolved limit it returns `NaN`. A failed limit
+  does not erase a successful operating flow. Check warnings again after
+  requesting a limit or exporting JSON.
+- Once choked, the profile can end **above** the receiver pressure. Evaluate
+  the downstream mixing or expansion separately before reporting receiver
+  temperature, phase split or actual volume. Using a throat density for
+  receiver volume can give a large error.
+
+### Martin pressure function with Vermes carry-over
+
+Use `setMartinVermesFlowCoefficient(K)` with `VERMES` for 3–34 teeth.
+Supply the **single-restriction** coefficient $0<K\leq1$ for the
+Reynolds number and tip-width/clearance ratio. Use measured data or a
+documented correlation. A whole-seal discharge coefficient would count
+losses twice. The method does not infer $K$ from an unverified thickness fit.
+
+$$\dot m=K\mu A\sqrt{p_0\rho_0}\sqrt{\frac{1-r^2}{n-\ln r}},\qquad r=p_n/p_0.$$
+
+Here $p_0$ is in Pa. The minus sign follows Castelli et al., Eqs. 2 and 4,
+and [Kwon and Ahn (2023)](https://doi.org/10.5293/kfma.2023.26.5.053),
+Eqs. 5–7. The workbook uses $n+\ln r$ and omits the separate coefficient.
+The original and optional equations give different results at the same
+pressure ratio. Use `clearMartinVermesFlowCoefficient()` to restore the
+workbook equation.
+
+The model uses the inlet gas density. It holds flow at the peak below the
+unique solution of $r_*^2[2(n-\ln r_*)+1]=1$, obtained by differentiating
+the squared pressure function. The ideal first-clearance sonic capacity
+also bounds the result. These extensions prevent falling flow at decreasing
+backpressure. The peak is a model limit, without a resolved sonic location.
+
 ## Validity range
 
 Range problems never throw; this is the same convention the differential-pressure flow meters use. Some
@@ -154,6 +252,20 @@ calc.calculate();
 double neumannKgPerHour = calc.getMassFlowRate("kg/hr");
 double[] toothPressuresBarg = calc.getToothPressures("barg");   // inlet, after tooth 1, ..., after tooth 5
 double[] toothTemperaturesC = calc.getToothTemperatures("C");
+
+calc.setUseIsentropicNozzle(true);
+calc.calculate();
+double nozzleKgPerHour = calc.getMassFlowRate("kg/hr");
+int firstWetTooth = calc.getFirstWetTooth();
+double limitingBara = calc.getCriticalBackPressure("bara");
+boolean validAfterLimitSearch = calc.isWithinValidityRange();
+calc.setUseIsentropicNozzle(false);
+
+calc.setMethod(LabyrinthFlowMethod.VERMES);
+calc.setMartinVermesFlowCoefficient(0.71); // illustrative sensitivity only
+calc.calculate();
+double martinKgPerHour = calc.getMassFlowRate("kg/hr");
+calc.clearMartinVermesFlowCoefficient();
 ```
 
 Other outputs:
@@ -199,10 +311,70 @@ The workbook returns errors in two situations where NeqSim gives a result:
 When water condenses at the inlet, NeqSim uses only the gas phase, while the workbook treats the fluid as single-phase
 gas. Neumann leakage is then 2 to 5 % lower.
 
+### Experimental comparison and model selection
+
+The following independent checks use stationary air. They compare the
+formulations at matched conditions. They do not establish a universal
+ordering for dense process gas. The comparison was made on 15 December 2026.
+
+**Pressure response.** Prasad et al. (1997), reproduced in
+[Kwon and Ahn, Table 1](https://doi.org/10.5293/kfma.2023.26.5.053),
+give 12 measured pressure pairs and flows. [The geometry in Fig. 2](https://doi.org/10.3390/app11093937)
+has three teeth, 0.36 mm radial clearance and 6 mm pitch. Use the pressure
+pairs directly because some printed ratios differ from their quotients.
+For ideal air with a common inlet temperature and $\kappa=1.4$, normalize
+each series of $\dot m/p_0$ by its last point and score the other eleven.
+Mean absolute percentage error in this **normalized response** was 6.39%
+for pressure-squared Neumann and 3.21% for the nozzle variant. For the
+Vermes pressure functions it was 8.00% for the workbook and 3.09% for
+Martin at constant $K$. This metric cancels a constant scale error and
+cannot establish absolute leakage or determine $K$.
+
+**Absolute flow.** [Anderson and San Andrés, TAMU TRC-SEAL-01-2013](https://rotorlab.tamu.edu/TRIBGROUP/Pubs_An_Seals_files/TRC-SEAL-01-13%20Anderson.pdf)
+give the dimensions, measured hot gaps and approximate flow in Tables 1,
+3 and 6 and Figs. 11 and 13. Use 353.5 and 101 kPa absolute, three stator
+teeth, 166.85 mm diameter, 3.5 mm pitch and 0.17 mm tip width. Hold these
+dimensions fixed and halve the measured diametral gaps. The comparison
+uses ideal air at 303 and 573 K, $R=287$ J/(kg K) and $\kappa=1.40$ and
+$1.38$ respectively. All flows are g/s.
+
+| Operating radial gap | Measured | Kearton | Neumann | Nozzle | Workbook Vermes | Martin–Vermes, $K=0.71$ |
+|---|---:|---:|---:|---:|---:|---:|
+| 0.254 mm, 30 °C | ≈65 | 72.63 | 75.50 | 66.41 | 109.45 | 69.33 |
+| 0.222 mm, 300 °C | ≈45 | 45.02 | 47.23 | 41.36 | 69.20 | 42.77 |
+
+The nozzle law improves the cold comparison and underpredicts the hot flow.
+The original Kearton value is close to the rounded hot measurement. The cold
+point is near the meter limit. Table 4 reports maximum flow uncertainty of
+3.7% and pressure-ratio uncertainty of 2.8%. The fixed $K$ above is a
+sensitivity, with no fit or transfer claim. `LabyrinthSealFormulationTest`
+checks the Neumann comparisons and direct Martin equation.
+
+### Applying results to a compressor
+
+1. Keep a baseline at common gas, temperature, absolute pressures and
+   clearance. Sweep the minimum, nominal and maximum operating gaps.
+2. Compare a calibrated branch meter at matched timestamps with the same
+   stream and reference conditions. Correct for purge, return and vent
+   branches. Record metering uncertainty, phase status, signed bias and
+   the worst error on independent points. Do not tune clearance and
+   discharge coefficient against a single reading.
+3. Treat rotation, preswirl, eccentricity, windage and wall heat as
+   unresolved unless independently quantified. [Xia et al. (2026)](https://doi.org/10.1155/ijae/7572790)
+   examine nonuniform clearance at large pressure ratios. A uniform gap
+   cannot resolve those local effects. For qualification, measure running
+   gap, pressure distribution, temperature, leakage and speed together,
+   as motivated by [Ribeiro et al. (2025)](https://doi.org/10.1063/5.0232454).
+4. For a future rotation model, verify torque and shaft work against
+   enthalpy rise independently of leakage. Validate at held-out speeds
+   and hot gaps before coupling to compressor power. For a property table,
+   compare with direct PH flashes near phase boundaries, fall back to the
+   EOS outside the validated grid and measure both setup and repeated costs.
+
 ## Limitations
 
 - These are empirical correlations for straight-through labyrinths with teeth on the stator. Expect a
-  spread of tens of percent between methods; use the spread as a measure of model uncertainty.
+  spread of tens of percent between methods. Treat spread as a sensitivity, without a statistical confidence level.
 - Rotation, eccentricity, stepped or interlocking geometry and honeycomb lands are not modelled.
 - Properties for the closed-form methods are evaluated at the inlet only. Neumann follows the isenthalpic expansion
   tooth by tooth.
@@ -212,4 +384,3 @@ gas. Neumann leakage is then 2 to 5 % lower.
 - [Dry gas seal condensation and conditioning](dry_gas_seal_conditioning)
 - [Seal support-system monitoring](dry_gas_seal_monitoring)
 - [Compressors](compressors)
-
