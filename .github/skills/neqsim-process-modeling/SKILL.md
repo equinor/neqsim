@@ -1,7 +1,7 @@
 ---
 name: neqsim-process-modeling
 description: "Process modeling and flowsheet construction patterns for NeqSim. USE WHEN: building executable NeqSim process simulations, ProcessSystem flowsheets, or runnable process models with streams, separators, compressors, heat exchangers, valves, pumps, distillation columns, recycles, adjusters, topology checks, result extraction, and engineering validation - for example a multi-stage gas compression train with intercooling, an HP/LP separation train, or a gas treatment unit."
-last_verified: "2026-11-21"
+last_verified: "2026-12-15"
 ---
 
 # NeqSim Process Modeling Skill
@@ -115,6 +115,11 @@ Source geometry and Cv from the line list, valve/choke datasheets, and instrumen
 index; maps from vendor curve sheets; limits from datasheets + piping class. For
 the governed enterprise checklist and readiness gates use
 `enterprise-process-model-build-verify` (`target_fidelity="optimization_ready"`).
+
+For a large MCP `runProcess` result, request `includeOperatingReport` in the process
+definition and check `truncation.omitted` before reading `operatingReport.streams`.
+The table takes priority over the default report but can itself exceed the byte limit.
+Use `manageSession` with `getValues` for batched reads on the same solved process.
 
 For MCP `runProcess` compressor protection, keep embedded compressor
 `antiSurge` as screening control only. Use root-level `antiSurgeSystems` when
