@@ -3920,7 +3920,6 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     }
 
     // Calculate per-pipe sand concentration and erosion
-    double pipeMaterialDensity = 7800.0; // kg/m3 carbon steel
     double particleDiameter = 0.0003; // m (300 micron default sand)
 
     for (NetworkPipe pipe : pipes.values()) {
@@ -4983,7 +4982,7 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
       }
       fluid.initProperties();
       double density = fluid.getDensity("kg/m3");
-      double viscosity = fluid.getViscosity("kg/msec");
+      fluid.getViscosity("kg/msec");
 
       for (NetworkPipe pipe : pipes.values()) {
         NetworkNode fromNode = nodes.get(pipe.getFromNode());
@@ -10136,7 +10135,6 @@ public class LoopedPipeNetwork extends ProcessEquipmentBaseClass {
     double[] pressures = new double[flowRates_kghr.length];
 
     // Save original state
-    Map<String, Double> origSourceFlows = new LinkedHashMap<>();
     Map<String, Double> origSourcePressures = new LinkedHashMap<>();
     for (NetworkNode node : nodes.values()) {
       if (node.getType() == NodeType.SOURCE) {

@@ -117,8 +117,8 @@ public class ReactiveMultiphaseTPflashTest {
     SystemInterface ref = system.clone();
     ThermodynamicOperations ops = new ThermodynamicOperations(ref);
     ops.TPflash();
-    double refBeta = ref.getBeta(0);
-    double refMethaneX0 = ref.getPhase(0).getComponent("methane").getx();
+    ref.getBeta(0);
+    ref.getPhase(0).getComponent("methane").getx();
 
     // Run the reactive flash
     ReactiveMultiphaseTPflash flash = new ReactiveMultiphaseTPflash(system);
@@ -246,7 +246,7 @@ public class ReactiveMultiphaseTPflashTest {
     FormulaMatrix fm = new FormulaMatrix(system);
     ModifiedRANDSolver solver = new ModifiedRANDSolver(system, fm);
 
-    boolean converged = solver.solve();
+    solver.solve();
 
     // Should converge (essentially becomes a standard flash problem)
     assertNotNull(solver.getMoleFractions(), "Mole fractions should not be null");
@@ -330,7 +330,7 @@ public class ReactiveMultiphaseTPflashTest {
     ops.TPflash();
 
     int refPhases = system2.getNumberOfPhases();
-    double refBeta0 = system2.getBeta(0);
+    system2.getBeta(0);
 
     // Reactive flash
     ReactiveMultiphaseTPflash reactiveFlash = new ReactiveMultiphaseTPflash(system1);

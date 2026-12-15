@@ -263,16 +263,6 @@ public class WellProductionAllocator implements Serializable {
    */
   private void allocateByWellTest(Map<String, Double> oilRates, Map<String, Double> gasRates,
       Map<String, Double> waterRates, Map<String, Double> uncertainties) {
-    double totalTestOil = 0;
-    double totalTestGas = 0;
-    double totalTestWater = 0;
-
-    for (WellData well : wells) {
-      totalTestOil += well.getTestOilRate();
-      totalTestGas += well.getTestGasRate();
-      totalTestWater += well.getTestWaterRate();
-    }
-
     for (WellData well : wells) {
       String name = well.getWellName();
       oilRates.put(name, well.getTestOilRate());

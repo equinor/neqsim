@@ -219,7 +219,7 @@ class ProcessOptimizationEngineTest {
 
   @Test
   void testFindBottleneckEquipment() {
-    String bottleneck = engine.findBottleneckEquipment();
+    engine.findBottleneckEquipment();
     // May or may not find a bottleneck depending on setup
     // Just verify it doesn't throw
   }

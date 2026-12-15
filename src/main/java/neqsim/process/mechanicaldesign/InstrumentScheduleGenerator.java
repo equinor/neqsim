@@ -263,7 +263,7 @@ public class InstrumentScheduleGenerator implements Serializable {
   private void instrumentSeparator(Separator sep) {
     String equipTag = sep.getName();
     StreamInterface gasOut = sep.getGasOutStream();
-    StreamInterface liqOut = sep.getLiquidOutStream();
+    sep.getLiquidOutStream();
 
     // Pressure transmitter on gas outlet
     if (gasOut != null && gasOut.getFluid() != null) {

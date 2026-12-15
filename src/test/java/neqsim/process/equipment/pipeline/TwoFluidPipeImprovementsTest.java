@@ -468,8 +468,7 @@ class TwoFluidPipeImprovementsTest {
       OilWaterFlowRegimeDetector detector = new OilWaterFlowRegimeDetector();
 
       // Horizontal pipe, moderate velocity, oil-continuous
-      OilWaterResult horizontal = detector.detect(0.15, 1.5, RHO_OIL, RHO_WATER, MU_OIL, MU_WATER, SIGMA_OW, DIAMETER,
-          0.0);
+      detector.detect(0.15, 1.5, RHO_OIL, RHO_WATER, MU_OIL, MU_WATER, SIGMA_OW, DIAMETER, 0.0);
 
       // Same conditions but steep uphill (5 degree)
       OilWaterResult uphill = detector.detect(0.15, 1.5, RHO_OIL, RHO_WATER, MU_OIL, MU_WATER, SIGMA_OW, DIAMETER,

@@ -220,7 +220,7 @@ class ESDBlowdownVerificationTest {
     runner.initializeSteadyState();
 
     double initialPressure = separator.getGasOutStream().getPressure("bara");
-    double initialFlareFlow = flare.getInletStream().getFlowRate("kg/hr");
+    flare.getInletStream().getFlowRate("kg/hr");
 
     // Run scenario WITHOUT activating ESD
     ProcessSafetyScenario normalScenario = ProcessSafetyScenario.builder("Normal Operation").build();

@@ -125,7 +125,6 @@ public class FlowRegimeDetector {
     double frMix = vmix / Math.sqrt(GRAVITY * pipeDiameter);
 
     // Weber number (gas phase)
-    double weG = rhoG * gasVelocity * gasVelocity * pipeDiameter / surfaceTension;
 
     // Lockhart-Martinelli parameter
     double x = calculateLockhartMartinelli(gasVelocity, liquidVelocity, pipeDiameter, rhoG, rhoL, muG, muL);
@@ -134,7 +133,6 @@ public class FlowRegimeDetector {
     double kuG = gasVelocity * Math.sqrt(rhoG) / Math.pow(GRAVITY * surfaceTension * (rhoL - rhoG), 0.25);
 
     // Inclination effects
-    double inclinationRad = Math.toRadians(inclination);
     boolean isUphill = inclination > 1.0;
     boolean isDownhill = inclination < -1.0;
     boolean isHorizontal = !isUphill && !isDownhill;

@@ -451,11 +451,11 @@ public class NewEquipmentCostEstimateTest {
     assertTrue(payback >= 0 || Double.isInfinite(payback), "Payback should be positive or infinite");
 
     // Test ROI calculation
-    double roi = costEst.calculateROI(5000000.0);
+    costEst.calculateROI(5000000.0);
     // ROI can be any value depending on costs
 
     // Test NPV calculation
-    double npv = costEst.calculateNPV(5000000.0, 0.10, 20);
+    costEst.calculateNPV(5000000.0, 0.10, 20);
     // NPV can be positive or negative
   }
 

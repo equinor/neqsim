@@ -129,7 +129,6 @@ public class SachdevaChokeFlowValidationTest {
 
       // Critical flow points have P2/P1 << 1 (atmosphere vs high pressure)
       int criticalCount = 0;
-      int subcriticalCount = 0;
 
       for (double[] point : testData) {
         double P1 = point[0];
@@ -138,8 +137,6 @@ public class SachdevaChokeFlowValidationTest {
 
         if (pressureRatio < 0.5) {
           criticalCount++;
-        } else {
-          subcriticalCount++;
         }
       }
 

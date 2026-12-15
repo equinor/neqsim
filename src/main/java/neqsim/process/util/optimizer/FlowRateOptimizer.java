@@ -614,7 +614,7 @@ public class FlowRateOptimizer implements Serializable {
       double pInHigh = outletPressure * 10.0; // Much higher
 
       // Evaluate bounds
-      double pOutAtLow = evaluateOutletPressureAtFlow(flowRate, flowRateUnit, pInLow, pressureUnit);
+      evaluateOutletPressureAtFlow(flowRate, flowRateUnit, pInLow, pressureUnit);
       double pOutAtHigh = evaluateOutletPressureAtFlow(flowRate, flowRateUnit, pInHigh, pressureUnit);
 
       // Expand high bound if needed

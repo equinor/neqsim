@@ -930,7 +930,6 @@ public class TPHydrateFlashTest {
     boolean hasHydrate = false;
     boolean hasAqueous = false;
     double gasBeta = 0.0;
-    double hydrateBeta = 0.0;
     double aqueousBeta = 0.0;
 
     for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
@@ -941,7 +940,7 @@ public class TPHydrateFlashTest {
       }
       if (fluid.getPhase(i).getType() == PhaseType.HYDRATE) {
         hasHydrate = true;
-        hydrateBeta = fluid.getBeta(i);
+        fluid.getBeta(i);
       }
       if (fluid.getPhase(i).getType() == PhaseType.AQUEOUS) {
         hasAqueous = true;

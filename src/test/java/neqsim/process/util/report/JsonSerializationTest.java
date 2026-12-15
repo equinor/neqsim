@@ -742,7 +742,7 @@ public class JsonSerializationTest {
     process.add(compressor);
     process.run();
 
-    String json = process.getReport_json();
+    process.getReport_json();
 
     // Verify equipment count matches
     int equipmentCount = process.getUnitOperations().size();

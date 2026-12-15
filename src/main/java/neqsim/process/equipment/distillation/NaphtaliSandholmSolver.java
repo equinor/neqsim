@@ -2125,13 +2125,9 @@ public class NaphtaliSandholmSolver {
    * @return true if converged
    */
   private boolean solveBubblePointMethod() {
-    int maxBPIter = 200;
-    double tTol = 0.05; // K convergence on temperature
     double dampT = 0.5; // damping factor for T updates
 
     logger.info("BP: starting Bubble Point method (N={} C={})", N, C);
-    long bpStart = System.nanoTime();
-    long maxBpTimeNs = 60L * 1_000_000_000L; // 60 second time limit for BP
 
     // Precompute Wilson K-value parameters from referenceSystem
     double[] Tc = new double[C];
@@ -2451,7 +2447,6 @@ public class NaphtaliSandholmSolver {
           }
         } else {
           // Fall back to Wilson dK/dT
-          double Pbar = P[j] / 1e5;
           double dsumKxdT = 0;
           for (int i = 0; i < C; i++) {
             double dKidT = K[j][i] * 5.37 * (1.0 + omega[i]) * Tc[i] / (T[j] * T[j]);
@@ -2811,7 +2806,6 @@ public class NaphtaliSandholmSolver {
     double[] bestHV = new double[N];
     saveDerivedThermodynamicState(bestK, bestVap, bestL, bestHL, bestHV);
     SystemInterface[] bestVaporSystems = lastVaporSystems.clone();
-    double bestMbErr = bpMbErr;
     double bestEnergyErr = bpEnergyErr;
 
     int maxIter = 500;
@@ -2843,7 +2837,6 @@ public class NaphtaliSandholmSolver {
     maxTrayTemp = maxTrayTemp + 20.0;
     // Use the BP top tray temperature as a reasonable floor
     double bpTopT = bpT[N - 1];
-    double bpBotT = bpT[0];
     minTrayTemp = Math.max(bpTopT - 30.0, 200.0);
     logger.info("SR: T bounds: min={}C max={}C", String.format("%.1f", minTrayTemp - 273.15),
         String.format("%.1f", maxTrayTemp - 273.15));
@@ -2998,7 +2991,6 @@ public class NaphtaliSandholmSolver {
       // Track best solution (minimize energy error while keeping mass OK)
       if (eErr < bestEnergyErr || (mbErr < 0.01 && eErr < bestEnergyErr * 1.05)) {
         bestEnergyErr = eErr;
-        bestMbErr = mbErr;
         saveTrayState(bestLiq, bestT, bestV);
         saveDerivedThermodynamicState(bestK, bestVap, bestL, bestHL, bestHV);
         System.arraycopy(lastVaporSystems, 0, bestVaporSystems, 0, N);

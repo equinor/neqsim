@@ -137,7 +137,7 @@ class DynamicImprovementsTest {
     SplitRangeControllerStructure sr = new SplitRangeControllerStructure(pid, 2);
     sr.runTransient(1.0);
 
-    double rawOutput = sr.getOutput();
+    sr.getOutput();
     // Both element outputs should be valid
     double el0 = sr.getOutput(0);
     double el1 = sr.getOutput(1);

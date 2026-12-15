@@ -2181,7 +2181,7 @@ public class VesselDepressurization extends ProcessEquipmentBaseClass {
    */
   private double calculateHeatRate() {
     // Update external HTC if auto-calculation is enabled
-    double hExternal = calculateExternalHeatTransferCoefficient();
+    calculateExternalHeatTransferCoefficient();
 
     double Q = 0.0;
 
@@ -2464,7 +2464,6 @@ public class VesselDepressurization extends ProcessEquipmentBaseClass {
     thermoSystem.init(1);
 
     // Calculate new density
-    double newDensity = newMass / volume;
 
     // Calculate heat transfer
     double Q = calculateHeatRate();
@@ -3866,7 +3865,7 @@ public class VesselDepressurization extends ProcessEquipmentBaseClass {
     }
 
     // MDMT assessment
-    double minFluidTemp = getMinimumTemperatureReached("C");
+    getMinimumTemperatureReached("C");
     double minWallTemp = getMinimumWallTemperatureReached("C");
     if (minWallTemp < -29) {
       risks.put("MDMT",

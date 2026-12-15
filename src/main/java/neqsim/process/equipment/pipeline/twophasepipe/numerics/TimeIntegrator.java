@@ -1241,7 +1241,6 @@ public class TimeIntegrator implements Serializable {
     dPrime[0] = d[0] / bDiag[0];
 
     for (int i = 1; i < n; i++) {
-      double m = a[i] / (bDiag[i] - a[i] * cPrime[i - 1]);
       cPrime[i] = (i < n - 1) ? c[i] / (bDiag[i] - a[i] * cPrime[i - 1]) : 0;
       dPrime[i] = (d[i] - a[i] * dPrime[i - 1]) / (bDiag[i] - a[i] * cPrime[i - 1]);
     }

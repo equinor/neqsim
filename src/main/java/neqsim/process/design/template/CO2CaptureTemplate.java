@@ -68,9 +68,6 @@ public class CO2CaptureTemplate implements ProcessTemplate {
   /** Default number of theoretical stages in absorber. */
   private static final int DEFAULT_ABSORBER_STAGES = 20;
 
-  /** Default number of theoretical stages in regenerator. */
-  private static final int DEFAULT_REGENERATOR_STAGES = 12;
-
   /** Default reboiler temperature in Celsius. */
   private static final double DEFAULT_REBOILER_TEMP_C = 120.0;
 
@@ -197,7 +194,6 @@ public class CO2CaptureTemplate implements ProcessTemplate {
     double leanAmineTemp = basis.getParameter("leanAmineTemperature", DEFAULT_LEAN_AMINE_TEMP_C);
     double co2RemovalTarget = basis.getParameter("co2RemovalTarget", 0.90);
     int absorberStages = (int) basis.getParameter("absorberStages", DEFAULT_ABSORBER_STAGES);
-    int regeneratorStages = (int) basis.getParameter("regeneratorStages", DEFAULT_REGENERATOR_STAGES);
 
     // Get flow rate
     double gasFlowRate = basis.getFeedFlowRate();

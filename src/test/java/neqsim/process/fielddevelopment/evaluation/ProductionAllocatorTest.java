@@ -103,8 +103,8 @@ public class ProductionAllocatorTest {
 
     Map<String, Double> massAlloc = allocator.allocateByMass();
     Map<String, Double> gasAlloc = allocator.allocateByGas();
-    Map<String, Double> oilAlloc = allocator.allocateByOil();
-    Map<String, Double> energyAlloc = allocator.allocateByEnergy();
+    allocator.allocateByOil();
+    allocator.allocateByEnergy();
 
     double massSum = 0;
     for (double v : massAlloc.values()) {

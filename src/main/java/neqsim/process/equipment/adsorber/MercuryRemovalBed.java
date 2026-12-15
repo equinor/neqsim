@@ -242,7 +242,6 @@ public class MercuryRemovalBed extends TwoPortEquipment {
 
     double bedCrossSection = Math.PI / 4.0 * bedDiameter * bedDiameter;
     double bedVolume = bedCrossSection * bedLength;
-    double sorbentMass = bedVolume * (1.0 - voidFraction) * sorbentBulkDensity;
 
     // Superficial velocity
     double gasDensityMol = system.getPhase(0).getDensity("mol/m3");

@@ -146,8 +146,6 @@ public class CombinedCycleSystem extends TwoPortEquipment implements CapacityCon
     hrsg.setEffectiveness(hrsgEffectiveness);
     hrsg.run(id);
 
-    double steamFlow = hrsg.getSteamFlowRate(); // kg/sec
-
     // Step 3: Steam turbine
     // Estimate steam turbine power from steam flow and enthalpy drop
     // Using the HRSG heat transferred and steam conditions

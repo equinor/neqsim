@@ -516,7 +516,7 @@ public class CompressorChartGeneratorTest {
     double[][] heads = chart.getHeads();
     double[][] effs = chart.getPolytropicEfficiencies();
     double[][] powers = chart.getPowers();
-    double[][] pressureRatios = chart.getPressureRatios();
+    chart.getPressureRatios();
     double density = chart.getReferenceDensity();
 
     // Check consistency at design point

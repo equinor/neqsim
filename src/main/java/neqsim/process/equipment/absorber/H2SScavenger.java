@@ -566,7 +566,6 @@ public class H2SScavenger extends TwoPortEquipment {
     outletH2SConcentration = outletH2SMolFrac * 1e6; // ppm
 
     // Remove H2S from system
-    double h2sMolesRemoved = h2sRemoved * 1000.0 / MW_H2S / 3600.0; // mol/s
     double currentH2SMoles = outletSystem.getComponent("H2S").getNumberOfmoles();
     double newH2SMoles = currentH2SMoles * (1.0 - h2sRemovalEfficiency);
 

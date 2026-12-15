@@ -70,8 +70,8 @@ public class ReliefValveSizingTest {
         setPressure, overpressure, backPressure, temperature, molecularWeight, Z, gamma, true, false);
 
     // Without balanced bellows (conventional)
-    ReliefValveSizing.PSVSizingResult resultConventional = ReliefValveSizing.calculateRequiredArea(massFlowRate,
-        setPressure, overpressure, backPressure, temperature, molecularWeight, Z, gamma, false, false);
+    ReliefValveSizing.calculateRequiredArea(massFlowRate, setPressure, overpressure, backPressure, temperature,
+        molecularWeight, Z, gamma, false, false);
 
     // Balanced bellows should have better Kb factor
     assertTrue(resultBalanced.getBackPressureCorrectionFactor() >= 0.9, "Balanced bellows should maintain capacity");

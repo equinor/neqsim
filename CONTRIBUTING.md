@@ -85,10 +85,11 @@ git commit -m "Apply Spotless formatting"
 
 ### Optional: automate it with pre-commit hooks
 
-To format automatically on every commit (and verify on push), install the local
+To format and check Java on every commit (and verify formatting on push), install the local
 [pre-commit](https://pre-commit.com/) hooks from `.pre-commit-config.yaml`:
 
 - `pre-commit` stage: `spotless:apply` (auto-format Java files on commit)
+- `pre-commit` stage: `pmd-unused-locals` (check both Java source sets when committing Java changes)
 - `pre-push` stage: `spotless:check` (verify formatting before push)
 
 ```bash
@@ -102,10 +103,10 @@ Run the hooks manually across the whole repository:
 pre-commit run --all-files
 ```
 
-> These hooks require `uv`, a local JDK, and Maven. Python devtools commands run through the
-> `devtools` project and its lockfile. Java formatting invokes the Maven wrapper through
-> `devtools/run_spotless.py`, which selects `mvnw.cmd` on Windows and `./mvnw` elsewhere, so the
-> hooks work on Windows, macOS, and Linux. They are **not** run by pre-commit.ci, which has no JVM —
+> The Python hooks require `uv` and use the `devtools` project and its lockfile. The Java hooks
+> use the Maven wrapper and a local JDK (Java 17 or newer for PMD). The PMD hook runs
+> `pmd:check` with one rule, without compiling Java or running tests. The Java hooks are
+> **not** run by pre-commit.ci, which has no JVM —
 > formatting is checked by the `Pre-commit checks` GitHub Action instead.
 
 The `uv` hooks use [a shared launcher](.github/hooks/run_uv.sh) because GUI Git clients
@@ -218,13 +219,9 @@ authoritative formatter, so run `spotless:apply` and `spotless:check` before pus
 
 ## Static analysis
 
-Checkstyle, SpotBugs, and PMD run as part of the Maven build to catch formatting and common coding issues. Before submitting a pull request, verify your changes with:
-
-```bash
-./mvnw checkstyle:check spotbugs:check pmd:check
-```
-
-These checks are configured not to fail the build by default, but contributions should address any reported problems.
+Run the [Code Health Maven commands](docs/development/CODE_HEALTH.md#run-the-checks)
+before submitting a pull request. CI uses the same native Checkstyle, PMD and
+SpotBugs goals for blocking rules and uploads broader reports for review.
 
 ## Project structure and package layout
 

@@ -2042,7 +2042,6 @@ public class TwoPhasePipeFlowSystem extends neqsim.fluidmechanics.flowsystem.two
    */
   public double[] getCumulativeEnergyLossProfile() {
     double[] loss = new double[getTotalNumberOfNodes()];
-    double cumulative = 0.0;
     double inletEnthalpy = flowNode[0].getBulkSystem().getEnthalpy();
 
     for (int i = 0; i < getTotalNumberOfNodes(); i++) {

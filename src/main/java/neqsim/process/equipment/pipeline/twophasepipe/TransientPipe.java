@@ -1523,7 +1523,6 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
     double massConc_G = Math.max(U[0], 1e-10);
     double massConc_L = Math.max(U[1], 1e-10);
     double momentum = U[2];
-    double totalEnergy = U[3];
 
     // Get current densities (will be updated by thermo)
     double rho_G = section.getGasDensity();

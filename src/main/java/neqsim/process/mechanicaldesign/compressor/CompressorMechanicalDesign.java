@@ -300,9 +300,9 @@ public class CompressorMechanicalDesign extends MechanicalDesign {
     super.calcDesign();
 
     // Get operating conditions
-    double suctionPressure = compressor.getInletStream().getPressure("bara");
+    compressor.getInletStream().getPressure("bara");
     double dischargePressure = compressor.getOutletStream().getPressure("bara");
-    double suctionTemperature = compressor.getInletStream().getTemperature("C");
+    compressor.getInletStream().getTemperature("C");
     double dischargeTemperature = compressor.getOutletStream().getTemperature("C");
     double massFlowRate = compressor.getInletStream().getFlowRate("kg/hr");
     double volumeFlowRate = compressor.getInletStream().getFlowRate("m3/hr");

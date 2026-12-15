@@ -499,10 +499,8 @@ public class GasLiftCalculator implements Serializable {
       valveNumber++;
 
       // Calculate valve depth based on available injection pressure
-      double pressureAtDepth;
       if (valveNumber == 1) {
         // First valve: unload from static conditions
-        pressureAtDepth = wellheadPressure + killFluidGradient * currentDepth;
         double availablePressure = surfaceInjPressure * safetyFactor;
 
         // Find depth where injection can overcome kill fluid

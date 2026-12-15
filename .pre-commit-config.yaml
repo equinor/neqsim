@@ -9,6 +9,13 @@ repos:
         pass_filenames: false
         stages: [pre-commit]
         verbose: false
+      - id: pmd-unused-locals
+        name: PMD Unused Java Locals
+        entry: bash ./mvnw -B -ntp -Pcode-health-source pmd:check
+        language: system
+        files: ^src/(main|test)/java/.*\.java$
+        pass_filenames: false
+        stages: [pre-commit]
       - id: ruff-devtools
         name: Ruff (Python devtools)
         entry: uv run --project devtools --locked --group lint ruff check

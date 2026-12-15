@@ -1490,7 +1490,6 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
     double h = fin.getFinHeight() - fin.getFinThickness();
     double t = fin.getFinThickness();
     double ls = fin.getStripLength();
-    double dh = fin.getHydraulicDiameter();
 
     // Dimensionless ratios
     double alpha = s / h;
@@ -1574,7 +1573,6 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
       double totalDP = 0.0;
       double jSum = 0.0;
       double fSum = 0.0;
-      int nPoints = effectiveZones + 1;
 
       // Assume core frontal area from core geometry if available, else 1 m2
       double aFrontal = 1.0;

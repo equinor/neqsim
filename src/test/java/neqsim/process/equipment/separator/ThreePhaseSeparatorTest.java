@@ -329,7 +329,7 @@ class ThreePhaseSeparatorTest {
     entrainSep2.run();
 
     // Gas outlet should have oil-origin components entrained
-    double gasOutMoles2 = entrainSep2.getGasOutStream().getFluid().getPhase("gas").getNumberOfMolesInPhase();
+    entrainSep2.getGasOutStream().getFluid().getPhase("gas").getNumberOfMolesInPhase();
     // Oil outlet should still have flow
     double oilOutMass2 = entrainSep2.getOilOutStream().getFlowRate("kg/hr");
     Assertions.assertTrue(oilOutMass2 > 0.0, "Oil outlet should have flow when gas is entrained into oil");

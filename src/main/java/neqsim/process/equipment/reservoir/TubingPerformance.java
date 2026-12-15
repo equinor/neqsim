@@ -588,7 +588,6 @@ public class TubingPerformance extends TwoPortEquipment {
     double rhoG = 50.0; // default gas density
     double muL = 0.001; // default liquid viscosity
     double muG = 0.00002; // default gas viscosity
-    double sigma = 0.03; // default surface tension
 
     if (fluid.hasPhaseType("oil")) {
       rhoL = fluid.getPhase("oil").getDensity("kg/m3");
@@ -696,8 +695,6 @@ public class TubingPerformance extends TwoPortEquipment {
 
     // Hagedorn-Brown holdup correlation (simplified)
     // Uses liquid velocity number and dimensionless groups
-    double NLv = vSL * Math.pow(rhoL / (9.81 * 0.03), 0.25); // liquid velocity number
-    double Nd = tubingDiameter * Math.pow(rhoL * 9.81 / 0.03, 0.5); // pipe diameter number
 
     // Empirical holdup (simplified)
     double HL = 0.1 + 0.6 * Math.exp(-0.5 * vSG / (vSL + 0.01));
@@ -779,7 +776,6 @@ public class TubingPerformance extends TwoPortEquipment {
     double rhoL = fluid.hasPhaseType("oil") ? fluid.getPhase("oil").getDensity("kg/m3") : 800.0;
     double rhoG = fluid.hasPhaseType("gas") ? fluid.getPhase("gas").getDensity("kg/m3") : 50.0;
     double muL = fluid.hasPhaseType("oil") ? fluid.getPhase("oil").getViscosity("kg/msec") : 0.001;
-    double sigma = 0.03; // Surface tension N/m
 
     double qL = fluid.hasPhaseType("oil") ? fluid.getPhase("oil").getVolume("m3") : 0.0;
     double qG = fluid.hasPhaseType("gas") ? fluid.getPhase("gas").getVolume("m3") : 0.0;

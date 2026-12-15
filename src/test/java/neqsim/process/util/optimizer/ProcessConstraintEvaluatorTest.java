@@ -101,7 +101,7 @@ class ProcessConstraintEvaluatorTest {
     assertNotNull(bottleneck);
 
     // Test feasibility
-    boolean feasible = result.isFeasible();
+    result.isFeasible();
     // Just verify it returns a value
 
     // Test violation count

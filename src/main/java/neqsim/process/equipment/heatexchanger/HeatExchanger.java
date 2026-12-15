@@ -6,8 +6,6 @@
 
 package neqsim.process.equipment.heatexchanger;
 
-import com.google.gson.GsonBuilder;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -17,6 +15,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
+import org.apache.commons.lang3.SerializationUtils;
+import com.google.gson.GsonBuilder;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import neqsim.mathlib.linearalgebra.EjmlLinearAlgebra;
 import neqsim.process.conditionmonitor.ConditionMonitorSpecifications;
 import neqsim.process.dynamics.TransientStateParticipant;
@@ -27,8 +28,8 @@ import neqsim.process.mechanicaldesign.heatexchanger.HeatExchangerMechanicalDesi
 import neqsim.process.ml.StateVector;
 import neqsim.process.ml.StateVectorProvider;
 import neqsim.process.util.monitor.HXResponse;
-import neqsim.process.util.report.ReportConfig.DetailLevel;
 import neqsim.process.util.report.ReportConfig;
+import neqsim.process.util.report.ReportConfig.DetailLevel;
 import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.mixingrule.EosMixingRulesInterface;
 import neqsim.thermo.phase.PhaseEosInterface;
@@ -36,7 +37,6 @@ import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSeawater;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
-import org.apache.commons.lang3.SerializationUtils;
 
 /**
  * HeatExchanger class.
@@ -535,7 +535,8 @@ public class HeatExchanger extends Heater
       outStream[streamToSet].run(id);
       double dEntalphy1 = outStream[streamToSet].getThermoSystem().getEnthalpy()
           - inStream[streamToSet].getThermoSystem().getEnthalpy();
-      double C1 = capacityRate(streamToSet, dEntalphy1);
+      // The capacity-rate calculation initializes the inlet properties for a zero temperature span.
+      capacityRate(streamToSet, dEntalphy1);
 
       outStream[streamToCalculate].setTemperature(inStream[streamToSet].getThermoSystem().getTemperature() - offset,
           "K");
@@ -545,14 +546,6 @@ public class HeatExchanger extends Heater
       outStream[streamToCalculate].run(id);
       double dEntalphy2 = outStream[streamToCalculate].getThermoSystem().getEnthalpy()
           - inStream[streamToCalculate].getThermoSystem().getEnthalpy();
-      double C2 = capacityRate(streamToCalculate, dEntalphy2);
-      double Cmin = C1;
-      double Cmax = C2;
-      if (C2 < C1) {
-        Cmin = C2;
-        Cmax = C1;
-      }
-      double Cr = Cmin / Cmax;
       // With a minimum terminal approach, the smaller feasible enthalpy change limits both
       // sides. Fix its outlet and solve the opposite side from the first law.
       if (waterPair ? Math.abs(dEntalphy1) > Math.abs(dEntalphy2) : Math.abs(dEntalphy1) < Math.abs(dEntalphy2)) {

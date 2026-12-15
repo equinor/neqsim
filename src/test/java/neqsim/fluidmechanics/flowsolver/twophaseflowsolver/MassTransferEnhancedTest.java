@@ -176,7 +176,6 @@ public class MassTransferEnhancedTest {
   public void testWaveEnhancementFactor() {
     // Parameters near K-H instability onset
     double gasVelocity = 5.0; // m/s
-    double liquidVelocity = 0.5; // m/s
     double gasDensity = 50.0; // kg/m³ (high pressure gas)
     double liquidDensity = 800.0; // kg/m³
     double surfaceTension = 0.02; // N/m
@@ -374,8 +373,6 @@ public class MassTransferEnhancedTest {
     // Solbraa (2002) experimental conditions
     double diameter = 0.2032; // 8 inches in meters
     double liquidHoldup = 0.25; // Typical stratified condition
-    double gasVelocity = 3.0; // m/s
-    double liquidVelocity = 0.3; // m/s
 
     // Calculate interfacial area using our correlation
     // Stratified smooth: a = 4*sqrt(alpha_L*(1-alpha_L))/D

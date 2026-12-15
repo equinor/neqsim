@@ -225,7 +225,7 @@ class PipeSectionTest {
     assertFalse(detector.isUseMinimumSlipCriterion());
     assertEquals(FlowRegimeDetector.DetectionMethod.MECHANISTIC, detector.getDetectionMethod());
 
-    FlowRegime mechanisticRegime = detector.detectFlowRegime(section);
+    detector.detectFlowRegime(section);
 
     // Enable minimum slip criterion
     detector.setUseMinimumSlipCriterion(true);

@@ -206,7 +206,6 @@ public class PhaseSrkCPAfullyImplicit extends PhaseSrkCPAs {
 
     // Best solution tracking (use if we get close but don't fully converge)
     double bestMaxResidual = Double.MAX_VALUE;
-    double bestZeta = zeta;
     double[] bestXsite = new double[ns];
     System.arraycopy(xSite, 0, bestXsite, 0, ns);
 
@@ -282,7 +281,6 @@ public class PhaseSrkCPAfullyImplicit extends PhaseSrkCPAs {
       // Track best solution found
       if (maxResidual < bestMaxResidual) {
         bestMaxResidual = maxResidual;
-        bestZeta = zeta;
         System.arraycopy(xSite, 0, bestXsite, 0, ns);
       }
 

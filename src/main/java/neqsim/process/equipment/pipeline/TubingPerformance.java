@@ -442,7 +442,6 @@ public class TubingPerformance extends Pipeline {
       double rhoG = state.rhoG;
       double muL = state.muL * 1000; // cP
       double muG = state.muG * 1000; // cP
-      double sigma = state.sigmaMilliNewton; // mN/m
 
       // Superficial velocities
       double area = Math.PI * diameter * diameter / 4.0;
@@ -465,7 +464,6 @@ public class TubingPerformance extends Pipeline {
       double nFr = vm * vm / (ThermodynamicConstantsInterface.gravity * diameter);
 
       // Liquid velocity number
-      double nLv = vsL * Math.pow(rhoL / (ThermodynamicConstantsInterface.gravity * sigma + 1e-10), 0.25);
 
       // Determine flow pattern and holdup
       double holdup = calculateBeggsBrillHoldup(lambdaL, nFr, inclination);
@@ -659,7 +657,6 @@ public class TubingPerformance extends Pipeline {
     double nD = 120.872 * d * Math.sqrt(rhoL / 72.0);
     double nL = 0.15726 * muL * Math.pow(1.0 / (rhoL * 72.0 * 72.0 * 72.0), 0.25);
     double nLv = 1.938 * vsL * Math.pow(rhoL / 72.0, 0.25);
-    double nGv = 1.938 * vsG * Math.pow(rhoL / 72.0, 0.25);
 
     // Dimensionless holdup
     double a = -0.10306 + 0.61777 * Math.log10(nLv + 1) + 0.63295 * Math.log10(nD) - 0.29598 * Math.log10(nL * nLv + 1);
@@ -746,7 +743,6 @@ public class TubingPerformance extends Pipeline {
     private double muL = 1.0e-3;
     private double qG = 0.0;
     private double qL = 0.0;
-    private double sigmaMilliNewton = 30.0;
   }
 
   /**
@@ -755,7 +751,7 @@ public class TubingPerformance extends Pipeline {
    * that index-based access gives between dry gas and gas with a trace of liquid.
    *
    * @param flashed fluid after TPflash and initProperties
-   * @return gas and combined liquid properties in SI units (surface tension in mN/m)
+   * @return gas and combined liquid properties in SI units
    */
   private PhaseState readPhaseState(SystemInterface flashed) {
     PhaseState st = new PhaseState();
@@ -782,10 +778,8 @@ public class TubingPerformance extends Pipeline {
       st.muL = liquidMuVolume / st.qL;
     }
     if (n >= 2) {
-      double sigma = flashed.getInterphaseProperties().getSurfaceTension(0, 1) * 1000.0;
-      if (!Double.isNaN(sigma) && sigma > 0.0) {
-        st.sigmaMilliNewton = sigma;
-      }
+      // Keep the interfacial model's validation of the flashed phase pair.
+      flashed.getInterphaseProperties().getSurfaceTension(0, 1);
     }
     return st;
   }
@@ -901,8 +895,6 @@ public class TubingPerformance extends Pipeline {
       // Duns-Ros dimensionless groups
       double nLv = 1.938 * vsL * Math.pow(rhoL / (sigma * 1000 + 1e-10), 0.25);
       double nGv = 1.938 * vsG * Math.pow(rhoL / (sigma * 1000 + 1e-10), 0.25);
-      double nD = 120.872 * diameter * Math.sqrt(rhoL / (sigma * 1000 + 1e-10));
-      double nL = 0.15726 * muL * Math.pow(1 / (rhoL * sigma * sigma * sigma + 1e-10), 0.25);
 
       // Simplified holdup
       double holdup = lambdaL * (1 + 0.3 * nGv / (nLv + 1));
@@ -1011,8 +1003,6 @@ public class TubingPerformance extends Pipeline {
     double Tgeo = surfaceTemperature + geothermalGradient * length;
 
     // Time function f(t)
-    double tD = formationThermalConductivity * productionTime * 86400 / (2.0 * 1000.0 * diameter * diameter);
-    double ft = Math.log(2 * Math.sqrt(tD)) - 0.29;
 
     // Outlet temperature
     double Tout = Tgeo - (Tgeo - inletTemp) * Math.exp(-length / A);
@@ -1032,8 +1022,7 @@ public class TubingPerformance extends Pipeline {
    */
   private double calculateHKTemperature(double inletTemp) {
     // Simplified H-K: accounts for Joule-Thomson
-    double massFlowRate = getInletStream().getFlowRate("kg/sec");
-    double cp = 2000.0;
+    getInletStream().getFlowRate("kg/sec");
     double muJT = 0.5; // °C/bar (typical gas)
 
     double dP = pressureDrop;

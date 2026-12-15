@@ -240,8 +240,7 @@ public class LNGAgeingScenario extends ProcessEquipmentBaseClass {
           .setRolloverRisk(rollover.getRiskLevel().ordinal() >= LNGRolloverDetector.RolloverRiskLevel.MEDIUM.ordinal());
 
       // BOG handling disposition
-      LNGBOGHandlingNetwork.BOGDisposition disposition = bogNetwork
-          .calculateDisposition(stepResult.getBogMassFlowRate());
+      bogNetwork.calculateDisposition(stepResult.getBogMassFlowRate());
 
       results.add(stepResult);
 

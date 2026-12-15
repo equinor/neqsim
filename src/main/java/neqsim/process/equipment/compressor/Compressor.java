@@ -1662,7 +1662,7 @@ public class Compressor extends TwoPortEquipment
         setOutletPressure(outpres);
       }
       if (isCalcPressureOut()) {
-        double actualFlowRate = thermoSystem.getFlowRate("m3/hr");
+        thermoSystem.getFlowRate("m3/hr");
         double z_inlet = thermoSystem.getZ();
         double MW = thermoSystem.getMolarMass();
         double efficiency = 0.8;

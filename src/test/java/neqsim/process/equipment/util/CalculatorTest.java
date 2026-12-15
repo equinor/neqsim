@@ -26,7 +26,8 @@ public class CalculatorTest {
     calculator.setCalculationMethod((inputs, output) -> {
       Stream in = (Stream) inputs.get(0);
       Stream out = (Stream) output;
-      double energy = in.LCV() * in.getFlowRate("Sm3/hr");
+      in.LCV();
+      in.getFlowRate("Sm3/hr");
       // Adjust temperature of output stream based on energy
       // For testing, we just set a specific temperature
       out.setTemperature(350.0, "K");
@@ -53,7 +54,8 @@ public class CalculatorTest {
     // No need to add input/output variables if we capture them in the lambda
 
     calculator.setCalculationMethod(() -> {
-      double energy = inletStream.LCV() * inletStream.getFlowRate("Sm3/hr");
+      inletStream.LCV();
+      inletStream.getFlowRate("Sm3/hr");
       // Adjust temperature of output stream based on energy
       // For testing, we just set a specific temperature
       outletStream.setTemperature(350.0, "K");

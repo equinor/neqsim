@@ -851,7 +851,6 @@ public class FieldProductionScheduler implements Serializable {
     // Gas revenue
     if (gasPrice > 0 && gasRate > 0) {
       double gasVolume = gasRate * days;
-      double mmBtu = gasVolume * 0.0353147; // Sm3 to MMBtu (approximate)
       if (gasPriceUnit.contains("MMBtu")) {
         revenue += gasVolume * gasPrice * 0.0353147;
       } else {

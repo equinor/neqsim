@@ -603,10 +603,6 @@ public class SulfurDepositionAnalyser extends TwoPortEquipment {
     corrosionAssessment.clear();
 
     SystemInterface sys = inlet.getThermoSystem();
-    double totalMoles = 0;
-    for (int i = 0; i < sys.getNumberOfComponents(); i++) {
-      totalMoles += sys.getComponent(i).getNumberOfmoles();
-    }
 
     // H2S partial pressure and corrosion severity per NACE MR0175
     double h2sMolFrac = 0.0;
@@ -892,7 +888,6 @@ public class SulfurDepositionAnalyser extends TwoPortEquipment {
     // Corrosion rate: CR = A * exp(-Ea/RT) * (pH2S)^n
     // Based on Sun & Nesic (2009): Ea ~ 20 kJ/mol, n ~ 0.5
     double eaFeS = 20000.0; // J/mol
-    double preExpFeS = 30.0; // mm/year (pre-exponential)
     double h2sMolFrac = 0.0;
     try {
       h2sMolFrac = sys.getComponent("H2S").getz();
@@ -1080,8 +1075,6 @@ public class SulfurDepositionAnalyser extends TwoPortEquipment {
 
       if (sigma > 1.0) {
         double lnSigma = Math.log(sigma);
-        double dGstar = 16.0 * Math.PI * Math.pow(gammaS8, 3) * Math.pow(volMolecularS8, 2)
-            / (3.0 * Math.pow(kB * tempK, 3) * Math.pow(lnSigma, 2));
         // This is dimensionless barrier dG*/(kBT)^3 -- correct form for nucleation
         double barrierKbT = 16.0 * Math.PI * Math.pow(gammaS8, 3) * Math.pow(volMolecularS8, 2)
             / (3.0 * kB * kB * kB * tempK * tempK * tempK * lnSigma * lnSigma);
@@ -1303,7 +1296,6 @@ public class SulfurDepositionAnalyser extends TwoPortEquipment {
       blockageRiskAssessment.put("sulfurMassDeposition_kgPerYear", sulfurMassFlowKgH * 8760.0);
 
       // Pipe geometry calculations
-      double pipeAreaM2 = Math.PI * pipeDiameterM * pipeDiameterM / 4.0;
       double pipeCircumM = Math.PI * pipeDiameterM;
       double rhoSolidS8 = 2070.0; // kg/m3 solid sulfur density
 
@@ -1486,7 +1478,7 @@ public class SulfurDepositionAnalyser extends TwoPortEquipment {
     double so2MolFrac = getComponentMolFrac(sys, "SO2");
     double co2MolFrac = getComponentMolFrac(sys, "CO2");
     double waterMolFrac = getComponentMolFrac(sys, "water");
-    double s8MolFrac = getComponentMolFrac(sys, "S8");
+    getComponentMolFrac(sys, "S8");
     double megMolFrac = getComponentMolFrac(sys, "MEG");
 
     // Heavy HC fraction (C3+) as proxy for "rich gas"

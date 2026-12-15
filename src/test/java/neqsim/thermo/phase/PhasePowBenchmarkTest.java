@@ -59,17 +59,14 @@ public class PhasePowBenchmarkTest {
     double b = 0.5;
     int loops = 1_000_000;
     double res = 0.0;
-    long start = System.nanoTime();
     for (int i = 0; i < loops; i++) {
       res += calcLngVV_old(t, b);
       res += calcLngVVV_old(t, b);
     }
-    long mid = System.nanoTime();
     for (int i = 0; i < loops; i++) {
       res += calcLngVV_new(t, b);
       res += calcLngVVV_new(t, b);
     }
-    long end = System.nanoTime();
     // logger.info("old implementation: " + (mid - start));
     // logger.info("new implementation: " + (end - mid));
     assertNotEquals(0.0, res);

@@ -362,7 +362,6 @@ class AsphalteneMultiMethodBenchmarkTest {
         .getLiteratureCases();
 
     int onsetFoundWithAPI = 0;
-    int onsetFoundWithoutAPI = 0;
 
     for (AsphalteneMultiMethodBenchmark.LiteratureCase lc : cases) {
       // Create fluid for this case
@@ -385,10 +384,6 @@ class AsphalteneMultiMethodBenchmarkTest {
       benchNoAPI.setInSituDensity(lc.inSituDensity);
       benchNoAPI.setMeasuredOnsetPressure(lc.measuredOnsetPressure);
       benchNoAPI.runAllMethods();
-      AsphalteneMultiMethodBenchmark.MethodResult fhNoAPI = benchNoAPI.getMethodResult("FloryHuggins");
-      if (fhNoAPI != null && !Double.isNaN(fhNoAPI.onsetPressure)) {
-        onsetFoundWithoutAPI++;
-      }
 
       // With API gravity configuration
       AsphalteneMultiMethodBenchmark benchWithAPI = new AsphalteneMultiMethodBenchmark(lc.reservoirPressure,

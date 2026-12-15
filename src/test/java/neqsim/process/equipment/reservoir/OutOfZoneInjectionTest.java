@@ -63,7 +63,7 @@ public class OutOfZoneInjectionTest {
 
     neqsim.process.equipment.stream.Stream stream = new neqsim.process.equipment.stream.Stream("test", fluid);
 
-    WellFlow wellflow = new WellFlow("test well");
+    new WellFlow("test well");
     WellFlow.ReservoirLayer layer = new WellFlow.ReservoirLayer("Test Layer", stream, 200.0, 1e-3);
     layer.setFracturePressure(350.0, "bara");
     layer.setBarrierStressContrast(20.0, "bar");

@@ -1039,7 +1039,7 @@ class ProcessDiagramExporterTest {
   @Test
   void testLayoutPolicyProcessPositionAndPhaseZone() {
     // Test the new ProcessPosition and PhaseZone enums
-    PFDLayoutPolicy policy = new PFDLayoutPolicy();
+    new PFDLayoutPolicy();
 
     // Test ProcessPosition enum values
     assertEquals(0, PFDLayoutPolicy.ProcessPosition.INLET.getHorizontalRank());

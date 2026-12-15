@@ -3970,9 +3970,9 @@ class LoopedPipeNetworkTest {
 
     // Run all post-processing
     Map<String, double[]> waterBalance = network.calculateWaterBalance();
-    Map<String, double[]> sandResults = network.calculateSandTransport();
-    Map<String, double[]> corrosionResults = network.calculateCorrosion();
-    Map<String, double[]> emissions = network.calculateEmissions();
+    network.calculateSandTransport();
+    network.calculateCorrosion();
+    network.calculateEmissions();
 
     assertFalse(waterBalance.isEmpty(), "Water balance should have entries");
     assertTrue(network.getTotalWaterProduction() > 0);
