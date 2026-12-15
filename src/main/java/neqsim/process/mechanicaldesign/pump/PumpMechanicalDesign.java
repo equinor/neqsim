@@ -140,6 +140,8 @@ public class PumpMechanicalDesign extends MechanicalDesign {
   /** Number of stages. */
   private int numberOfStages = 1;
 
+  private boolean ratedSpeedEstimated;
+
   /** Rated speed [rpm]. */
   private double ratedSpeed = 2950.0; // 50 Hz 2-pole motor
 
@@ -350,7 +352,9 @@ public class PumpMechanicalDesign extends MechanicalDesign {
 
     // Preserve the process-model shaft speed. Estimate only if it is unavailable.
     ratedSpeed = pump.getSpeed();
-    if (!(ratedSpeed > 0.0) && volumeFlowRate > 0.0 && pumpHead > 0.0) {
+    ratedSpeedEstimated = (!pump.hasDesignSpeedBasis() || !(ratedSpeed > 0.0)) && volumeFlowRate > 0.0
+        && pumpHead > 0.0;
+    if (ratedSpeedEstimated) {
       ratedSpeed = estimateOptimalSpeed(volumeFlowRate, pumpHead);
     }
 
@@ -412,7 +416,8 @@ public class PumpMechanicalDesign extends MechanicalDesign {
     minimumFlow = operatingRangeBasis * minContinuousFlowFraction;
     maximumFlow = operatingRangeBasis * maxContinuousFlowFraction;
     maxDesignVolumeFlow = maximumFlow;
-    maxDesignPower = driverPower;
+    // Driver selection uses kW. Pump capacity and the auto-sizing field use watts.
+    maxDesignPower = driverPower * 1000.0;
 
     configureAndRunApi610Assessment(suctionPressure, density);
   }
@@ -508,7 +513,7 @@ public class PumpMechanicalDesign extends MechanicalDesign {
     api610Assessment.setPumpType(api610PumpType,
         api610PumpTypeUserSpecified ? DataSource.PURCHASER_INPUT : DataSource.SCREENING_ESTIMATE);
     api610Assessment.setDutyPoint(ratedFlow, ratedHead, ratedSpeed, densityKgM3, absorbedPower);
-    api610Assessment.setDutyPointSource(DataSource.PROCESS_MODEL);
+    api610Assessment.setDutyPointSource(ratedSpeedEstimated ? DataSource.SCREENING_ESTIMATE : DataSource.PROCESS_MODEL);
     api610Assessment.setBepPoint(bepFlow, bepHead, bepDataSource);
     api610Assessment.setNpsh(npshAvailable, npshRequired, npshrDataSource);
     api610Assessment.setOperatingRegions(porLowFraction, porHighFraction, aorLowFraction, aorHighFraction);
@@ -523,7 +528,7 @@ public class PumpMechanicalDesign extends MechanicalDesign {
     double selectedDriver = api610Assessment.getSelectedDriverPowerKw();
     if (selectedDriver > 0.0) {
       driverPower = selectedDriver;
-      maxDesignPower = selectedDriver;
+      maxDesignPower = selectedDriver * 1000.0;
     }
   }
 
@@ -1001,6 +1006,15 @@ public class PumpMechanicalDesign extends MechanicalDesign {
    */
   public int getNumberOfStages() {
     return numberOfStages;
+  }
+
+  /**
+   * Identifies a preliminary motor speed selected from hydraulic duty.
+   *
+   * @return true if the rated speed was estimated
+   */
+  public boolean isRatedSpeedEstimated() {
+    return ratedSpeedEstimated;
   }
 
   /**

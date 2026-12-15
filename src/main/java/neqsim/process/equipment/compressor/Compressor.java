@@ -3303,10 +3303,12 @@ public class Compressor extends TwoPortEquipment
    * {@code "NO_CHART"} (when no chart is in use or no fluid is available)
    */
   public String getChartFlowStatus() {
-    if (compressorChart == null || !compressorChart.isUseCompressorChart() || getThermoSystem() == null) {
+    if (compressorChart == null || !compressorChart.isUseCompressorChart() || getInletStream() == null
+        || getInletStream().getThermoSystem() == null) {
       return "NO_CHART";
     }
-    double actualFlow = getThermoSystem().getFlowRate("m3/hr");
+    // The working fluid is at discharge conditions after run(). Chart coordinates are suction volumes.
+    double actualFlow = getInletStream().getFlowRate("m3/hr");
     return compressorChart.getFlowRangeStatus(actualFlow, getSpeed());
   }
 

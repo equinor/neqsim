@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import org.junit.jupiter.api.Test;
 import com.google.gson.JsonObject;
+import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.compressor.CompressorDriver;
 import neqsim.process.equipment.compressor.DriverType;
@@ -653,6 +654,49 @@ class JsonProcessBuilderTest {
     SimulationResult result = new JsonProcessBuilder().build(json);
     assertTrue(result.isSuccess(), "Build should succeed: " + result);
     assertNotNull(result.getProcessSystem().getUnit("splitter1"));
+  }
+
+  private SimulationResult splitterBranch(String port) {
+    String json = "{\"autoRun\":true,\"fluid\":{\"model\":\"SRK\",\"temperature\":298.15,\"pressure\":50.0,"
+        + "\"components\":{\"methane\":1.0}},\"process\":["
+        + "{\"type\":\"Stream\",\"name\":\"feed\",\"properties\":{\"flowRate\":[10000,\"kg/hr\"]}},"
+        + "{\"type\":\"Splitter\",\"name\":\"spl\",\"inlet\":\"feed\",\"properties\":{\"splitFactors\":[0.995,0.005]}},"
+        + "{\"type\":\"Heater\",\"name\":\"branch\",\"inlet\":\"spl." + port + "\","
+        + "\"properties\":{\"outTemperature\":[25,\"C\"]}}]}";
+    return new JsonProcessBuilder().build(json);
+  }
+
+  @Test
+  void invalidSplitterPortsAreNotRoutedToTheFirstOutlet() {
+    for (String port : new String[] {"0", "1", "split", "split-1", "split2", "splitStream_bad", "gas", "bad", ""}) {
+      SimulationResult result = splitterBranch(port);
+      assertTrue(result.isError(), port);
+      assertEquals("INVALID_SPLITTER_PORT", result.getErrors().get(0).getCode(), port);
+      assertTrue(result.getErrors().get(0).getMessage().contains("spl." + port));
+    }
+  }
+
+  @Test
+  void indexedAndLegacySplitterPortsKeepBranchFlows() {
+    for (String port : new String[] {"split0", "split1", "splitStream_1", "outlet"}) {
+      SimulationResult result = splitterBranch(port);
+      assertTrue(result.isSuccess(), port + result.getErrors());
+      Heater branch = (Heater) result.getProcessSystem().getUnit("branch");
+      assertEquals(port.endsWith("1") ? 50.0 : 9950.0, branch.getInletStream().getFlowRate("kg/hr"), 1e-5);
+    }
+  }
+
+  @Test
+  void unsupportedCompressorChartKeysAreVisible() {
+    String json = "{\"fluid\":{\"model\":\"SRK\",\"components\":{\"methane\":1.0}},\"process\":["
+        + "{\"type\":\"Stream\",\"name\":\"feed\"},"
+        + "{\"type\":\"Compressor\",\"name\":\"K1\",\"inlet\":\"feed\",\"properties\":{"
+        + "\"compressorChart\":{\"generate\":{\"ratedSpeed\":9000},\"template\":\"test\"},\"unknownSetting\":123}}]}";
+    SimulationResult result = new JsonProcessBuilder().build(json);
+    assertTrue(result.isSuccess(), result.getErrors().toString());
+    for (String key : new String[] {"compressorChart.generate", "compressorChart.template", "unknownSetting"}) {
+      assertTrue(result.getWarnings().stream().anyMatch(w -> w.contains(key) && w.contains("K1")), key);
+    }
   }
 
   @Test

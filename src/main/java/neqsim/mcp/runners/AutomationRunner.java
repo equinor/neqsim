@@ -186,7 +186,7 @@ public class AutomationRunner {
    * Runs a process from JSON and reads a specific variable value with self-healing. If the address is incorrect,
    * attempts fuzzy matching and auto-correction, returning suggestions in the response.
    *
-   * @param processJson the JSON process definition
+   * @param processJson inline process JSON, a registered model handle or an absolute server-side JSON file path
    * @param address the dot-notation variable address (e.g., "HP Sep.gasOutStream.temperature")
    * @param unit the desired unit of measurement (e.g., "C", "bara", "kg/hr")
    * @return JSON string with the variable value, auto-correction info, or diagnostic suggestions
@@ -199,7 +199,20 @@ public class AutomationRunner {
       return errorJson("getSimulationVariable", "INPUT_ERROR", "Variable address is null or empty");
     }
     try {
-      ProcessSystem process = solvedProcess(processJson);
+      String input = processJson.trim();
+      if (!ModelRegistry.isModelHandle(input) && !input.startsWith("{") && !input.startsWith("[")) {
+        if (!new java.io.File(input).isAbsolute()) {
+          return errorJson("getSimulationVariable", "INPUT_ERROR",
+              "Supply inline JSON, a modelId or an absolute .json path");
+        }
+        input = ProcessRunner.resolveJsonInput(input).trim();
+        if (!input.startsWith("{")) {
+          return errorJson("getSimulationVariable", "INPUT_ERROR",
+              "Expected a readable UTF-8 .json process object on the server (at most 25 MB)");
+        }
+        input = ProcessRunner.normalizeProcessJson(input);
+      }
+      ProcessSystem process = solvedProcess(input);
       ProcessAutomation auto = process.getAutomation();
 
       // Use safe accessor with self-healing

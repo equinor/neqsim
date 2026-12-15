@@ -682,4 +682,31 @@ public class CompressorChartGeneratorTest {
     assertEquals(designHead, headAtDesign, Math.abs(designHead) * 0.02,
         "Chart head at design point should match the design head");
   }
+
+  /** A pressure rise changes discharge volume, but map limits refer to suction conditions. */
+  @Test
+  void generatedMapStatusUsesTheInletAfterCompression() {
+    double q = inletStream.getFlowRate("m3/hr");
+    double rpm = compressor.getSpeed();
+    CompressorChartGenerator generator = new CompressorChartGenerator(compressor);
+    generator.setChartType("interpolate and extrapolate");
+    CompressorChartInterface map = generator.generateChartFromDesignPoint(rpm, q, 160.0, 0.80, "normal curves", 7);
+    compressor.setCompressorChart(map);
+    compressor.setSolveSpeed(false);
+    compressor.run();
+    assertEquals("IN_RANGE", map.getFlowRangeStatus(q, rpm));
+    assertEquals("EXTRAPOLATED_LOW_FLOW",
+        map.getFlowRangeStatus(compressor.getOutletStream().getFlowRate("m3/hr"), rpm));
+    assertEquals("IN_RANGE", compressor.getChartFlowStatus());
+    assertFalse(compressor.isChartExtrapolated());
+
+    for (double fraction : new double[] {0.2, 2.0}) {
+      inletStream.setFlowRate(10000.0 * fraction, "kg/hr");
+      inletStream.run();
+      String expected = fraction < 1.0 ? "EXTRAPOLATED_LOW_FLOW" : "EXTRAPOLATED_HIGH_FLOW";
+      assertEquals(expected, compressor.getChartFlowStatus());
+      assertTrue(compressor.isChartExtrapolated());
+      assertTrue(Double.isNaN(compressor.getValidatedDistanceToSurge()));
+    }
+  }
 }

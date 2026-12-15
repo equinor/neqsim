@@ -8,6 +8,7 @@ import com.google.gson.JsonObject;
 import neqsim.process.equipment.ProcessEquipmentBaseClass;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -29,7 +30,8 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  *
  * <p>
  * The user must specify the light key component, heavy key component, and desired recoveries or product compositions.
- * The column operates at the feed pressure.
+ * Products are saturated vapor from a partial condenser and saturated liquid from a reboiler. Their pressures default
+ * to the feed pressure. Duties are enthalpy-balance estimates without heat losses.
  * </p>
  *
  * @author NeqSim
@@ -82,10 +84,10 @@ public class ShortcutDistillationColumn extends ProcessEquipmentBaseClass implem
   private int feedTrayNumber = 0;
 
   /** Condenser duty in Watts. */
-  private double condenserDuty = 0.0;
+  private volatile double condenserDuty = 0.0;
 
   /** Reboiler duty in Watts. */
-  private double reboilerDuty = 0.0;
+  private volatile double reboilerDuty = 0.0;
 
   /** Relative volatility of light key to heavy key. */
   private double alphaLKHK = 0.0;
@@ -389,10 +391,13 @@ public class ShortcutDistillationColumn extends ProcessEquipmentBaseClass implem
     // ============================
     // 5. CONDENSER & REBOILER DUTY
     // ============================
-    computeDuties(feedFluid, rActual, zFeed, alpha, numComponents, lkIdx, hkIdx);
-
-    // Create output streams
-    createOutputStreams(feedFluid, zFeed, alpha, numComponents, lkIdx, hkIdx);
+    try {
+      calculateProductsAndDuties(feedFluid, alpha, numComponents, lkIdx, hkIdx);
+    } catch (RuntimeException failure) {
+      nActual = 0.0;
+      feedTrayNumber = 0;
+      throw failure;
+    }
 
     solved = true;
   }
@@ -608,50 +613,54 @@ public class ShortcutDistillationColumn extends ProcessEquipmentBaseClass implem
   }
 
   /**
-   * Compute condenser and reboiler duties.
+   * Flash a saturated product and require separate vapor and liquid roots.
    *
-   * @param feedFluid the feed fluid
-   * @param reflux actual reflux ratio
-   * @param zFeed feed composition
-   * @param alpha relative volatility array
-   * @param n number of components
-   * @param lkIdx light key index
-   * @param hkIdx heavy key index
+   * @param fluid product composition and pressure
+   * @param dew true for vapor, false for liquid
+   * @param location stream to identify if the flash fails
    */
-  private void computeDuties(SystemInterface feedFluid, double reflux, double[] zFeed, double[] alpha, int n, int lkIdx,
-      int hkIdx) {
-    double feedMoles = feedFluid.getTotalNumberOfMoles();
-    double[] distillateFractions = estimateDistillateFractions(alpha, n, lkIdx, hkIdx);
-    double totalDistillateFrac = 0.0;
-    for (int i = 0; i < n; i++) {
-      totalDistillateFrac += zFeed[i] * distillateFractions[i];
+  private void saturate(SystemInterface fluid, boolean dew, String location) {
+    ThermodynamicOperations operations = new ThermodynamicOperations(fluid);
+    try {
+      if (dew) {
+        operations.dewPointTemperatureFlash();
+      } else {
+        operations.bubblePointTemperatureFlash();
+      }
+      fluid.init(2);
+    } catch (neqsim.util.exception.IsNaNException | RuntimeException failure) {
+      throw new IllegalStateException(
+          "Cannot calculate " + location + " saturation at " + fluid.getPressure() + " bara for " + getName(), failure);
     }
-    totalDistillateFrac = Math.min(totalDistillateFrac, 0.999);
-    totalDistillateFrac = Math.max(totalDistillateFrac, 0.001);
-
-    double D = feedMoles * totalDistillateFrac;
-    double V = D * (reflux + 1.0);
-
-    // Estimate latent heat from feed enthalpy
-    double feedEnthalpy = feedFluid.getEnthalpy();
-    double avgHvap = 30000.0; // J/mol approximate
-
-    condenserDuty = -V * avgHvap;
-    reboilerDuty = -condenserDuty + feedEnthalpy * 0.01; // Approximate energy balance
+    if (fluid.getNumberOfPhases() != 2 || fluid.getPhase(0).getType() != PhaseType.GAS
+        || !(fluid.getPhase(0).getMolarVolume() > fluid.getPhase(1).getMolarVolume() * 1.000001)
+        || !Double.isFinite(fluid.getEnthalpy())) {
+      throw new IllegalStateException("Invalid " + location + " saturation state for " + getName());
+    }
+    // A temperature step can stagnate near coalescing roots before the phase fugacities match.
+    PhaseInterface gas = fluid.getPhase(0);
+    PhaseInterface liquid = fluid.getPhase(1);
+    double residual = 0.0;
+    for (int i = 0; i < fluid.getNumberOfComponents(); i++) {
+      residual += Math.abs(gas.getComponent(i).getx() * gas.getComponent(i).getFugacityCoefficient()
+          - liquid.getComponent(i).getx() * liquid.getComponent(i).getFugacityCoefficient());
+    }
+    if (!Double.isFinite(residual) || residual > 1.0e-5) {
+      throw new IllegalStateException("Unresolved " + location + " fugacity balance at " + fluid.getPressure()
+          + " bara for " + getName() + ", normalized residual " + residual);
+    }
   }
 
   /**
-   * Create output streams for distillate and bottoms.
+   * Balance a partial condenser with saturated inlet vapor, vapor product and equilibrium liquid reflux.
    *
-   * @param feedFluid feed fluid
-   * @param zFeed feed composition
+   * @param feedFluid flashed column feed
    * @param alpha relative volatility array
    * @param n number of components
    * @param lkIdx light key index
    * @param hkIdx heavy key index
    */
-  private void createOutputStreams(SystemInterface feedFluid, double[] zFeed, double[] alpha, int n, int lkIdx,
-      int hkIdx) {
+  private void calculateProductsAndDuties(SystemInterface feedFluid, double[] alpha, int n, int lkIdx, int hkIdx) {
     double[] feedComponentMoles = getComponentMoles(feedFluid);
     double[] distillateFractions = estimateDistillateFractions(alpha, n, lkIdx, hkIdx);
     double[] distComp = new double[n];
@@ -666,20 +675,37 @@ public class ShortcutDistillationColumn extends ProcessEquipmentBaseClass implem
     if (condenserPressure > 0) {
       distFluid.setPressure(condenserPressure);
     }
-    ThermodynamicOperations distOps = new ThermodynamicOperations(distFluid);
-    distOps.TPflash();
+    saturate(distFluid, true, "distillate");
     distFluid.initProperties();
-    distillateStream = new Stream(getName() + " distillate", distFluid);
 
     SystemInterface botFluid = feedFluid.clone();
     botFluid.setMolarFlowRates(botComp);
     if (reboilerPressure > 0) {
       botFluid.setPressure(reboilerPressure);
     }
-    ThermodynamicOperations botOps = new ThermodynamicOperations(botFluid);
-    botOps.TPflash();
+    saturate(botFluid, false, "bottoms");
     botFluid.initProperties();
+
+    // Combine the distillate and its incipient liquid at L/D = R to reconstruct the entering vapor.
+    double refluxFlow = rActual * distFluid.getTotalNumberOfMoles();
+    double[] vaporFlow = new double[n];
+    for (int i = 0; i < n; i++) {
+      vaporFlow[i] = distComp[i] + refluxFlow * distFluid.getPhase(1).getComponent(i).getx();
+    }
+    SystemInterface vapor = distFluid.clone();
+    vapor.setMolarFlowRates(vaporFlow);
+    saturate(vapor, true, "condenser inlet");
+    double refluxEnthalpy = refluxFlow * distFluid.getPhase(1).getEnthalpy("J/mol");
+    double cooling = distFluid.getEnthalpy() + refluxEnthalpy - vapor.getEnthalpy();
+    double heating = distFluid.getEnthalpy() + botFluid.getEnthalpy() - feedFluid.getEnthalpy() - cooling;
+    if (!Double.isFinite(cooling) || cooling > 0.0 || !Double.isFinite(heating)) {
+      throw new IllegalStateException("Invalid shortcut heat balance for " + getName());
+    }
+
+    distillateStream = new Stream(getName() + " distillate", distFluid);
     bottomsStream = new Stream(getName() + " bottoms", botFluid);
+    condenserDuty = cooling;
+    reboilerDuty = heating;
   }
 
   /**
