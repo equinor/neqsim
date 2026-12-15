@@ -1,7 +1,7 @@
 ---
 name: neqsim-api-patterns
 description: "NeqSim Java/Python API patterns for fluids, flashes, process equipment and units. USE WHEN: selecting EOS/mixing-rule selection and property retrieval, including viscosity, thermal conductivity, binary/effective diffusion, gas-oil-water interfacial tension and black-oil PVT table conversion. Follow linked references for exact model selection, initialization and tested examples."
-last_verified: "2026-12-14"
+last_verified: "2026-12-15"
 ---
 
 # NeqSim API Patterns
@@ -149,7 +149,10 @@ this EOS label.
 selects the Laliberté correlation only for NaCl, including a balanced 1:1
 `Na+`/`Cl-` pair. Other active solutes use the general liquid-mixture
 calculation. Explicit `SaltWaterPhysicalProperties` retains the legacy
-recognized-salt options; their validity ranges are not qualified here. This does not
+recognized-salt options. With up to 2 mass % dissolved hydrocarbons in an
+otherwise water and salt phase, explicit brine viscosity uses the normalized
+water and salt mass. This screening approximation ignores the direct
+hydrocarbon contribution. This does not
 qualify isolated ions or other dissociated electrolyte mixtures; do not treat
 the component database's repeated `LIQVISC` tuple as measured transport data.
 See [viscosity model scope](../../../docs/wiki/viscosity_models.md#13-salt-water-laliberté).

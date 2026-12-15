@@ -66,6 +66,17 @@ For reactive brine, add the feed species and call `chemicalReactionInit()` befor
 species are added and when the fluid is cloned or serialized. Toggle with
 `setUseCaloricWaterAlpha(false)`, then reflash and initialize properties.
 
+### Methane and neutral NaCl during pressure reduction
+
+With `SystemSrkCPAstatoil` and mixing rule 10, a methane-rich gas may contain
+no neutral NaCl even though the overall feed has active salt association sites.
+For an exactly zero site amount the SRK-CPA association matrix uses a limiting
+weight of 10⁻⁵⁰ times the phase amount to avoid a singular row. Positive trace
+amounts are unchanged. This numerical weight does not enter the component
+inventory or the site mass-action iteration. Verify the gas heat capacity,
+enthalpy balance and phase compositions after a PH flash. This check does
+not qualify neutral NaCl as a replacement for reactive electrolyte chemistry.
+
 ### Brine benchmarks
 
 NaCl results with the joint ion parameters at 25 °C and 1.01325 bara. The heat-capacity reference is the near-ambient
