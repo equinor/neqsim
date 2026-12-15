@@ -92,30 +92,31 @@ public class Water extends Viscosity {
   }
 
   /**
-   * Returns {@code true} if this looks like an aqueous salt solution that we can handle with Laliberté.
+   * Determine the mass basis for the Laliberté salt-water correlation.
    *
-   * @return true if this is an aqueous salt solution that can be handled with Laliberté
+   * @return the mass fraction retained in the brine basis, or zero to use the general model
    */
-  private boolean isAqueousSaltSolution() {
+  private double brineMassFraction() {
     int n = liquidPhase.getPhase().getNumberOfComponents();
     int waterIndex = indexOfWater();
     if (waterIndex < 0) {
-      return false;
+      return 0.0;
     }
 
     if (!hasBalancedNaClIonPair()) {
-      return false;
+      return 0.0;
     }
 
     // require at least some non-water mass fraction
     double ww = liquidPhase.getPhase().getWtFrac(waterIndex);
     double ws = 1.0 - ww;
     if (ws <= 1e-12) {
-      return false;
+      return 0.0;
     }
 
     // Check that (almost) all non-water mass is from recognized salts
     double covered = 0.0;
+    double hydrocarbons = 0.0;
     for (int i = 0; i < n; i++) {
       if (i == waterIndex) {
         continue;
@@ -126,19 +127,28 @@ public class Water extends Viscosity {
       }
       String key = canonicalSaltKey(component.getComponentName());
       if (automaticNaClOnly && !"NACL".equals(key) && !"SODIUMCHLORIDE".equals(key)) {
-        return false;
+        return 0.0;
       }
       // Neutral formula salts (e.g. CaCl2) are also classified as "ion" in the component database.
       // Keep their explicitly selected correlations, but reject unrecognized or unsupported charged species.
       if (!"NACL".equals(key) && (component.getIonicCharge() != 0.0 || (key == null && component.isIsIon()))) {
-        return false;
+        return 0.0;
       }
       if (key != null) {
         covered += liquidPhase.getPhase().getWtFrac(i);
+      } else if (component.isHydrocarbon()) {
+        hydrocarbons += liquidPhase.getPhase().getWtFrac(i);
       }
     }
-    // tolerate tiny amounts of other species (e.g., dissolved gases)
-    return covered >= 0.98 * ws;
+    // For explicit salt water, judge dissolved hydrocarbons against the entire phase. Comparing them
+    // with salt alone can switch correlations as the salt content changes at almost constant gas loading.
+    if (hydrocarbons > 0.0) {
+      if (hydrocarbons > 0.02 || covered <= 1e-12 || Math.abs(ww + covered + hydrocarbons - 1.0) > 1e-10) {
+        return 0.0;
+      }
+      return ww + covered;
+    }
+    return covered >= 0.98 * ws ? 1.0 : 0.0;
   }
 
   private int indexOfWater() {
@@ -251,14 +261,15 @@ public class Water extends Viscosity {
   @Override
   public double calcViscosity() {
     // Only use the special correlation for "salt water". Otherwise, use the default.
-    if (!isAqueousSaltSolution()) {
+    double brineMass = brineMassFraction();
+    if (brineMass <= 0.0) {
       return super.calcViscosity();
     }
 
     // 1) Get weight fractions and temperature
     int n = liquidPhase.getPhase().getNumberOfComponents();
     int iw = indexOfWater();
-    double ww = liquidPhase.getPhase().getWtFrac(iw);
+    double ww = liquidPhase.getPhase().getWtFrac(iw) / brineMass;
     double tempC = liquidPhase.getPhase().getTemperature() - 273.15;
 
     // 2) Pure water viscosity in mPa·s from NeqSim's component correlation
@@ -270,10 +281,10 @@ public class Water extends Viscosity {
     double etaMix_mPaS = Math.pow(etaW_mPaS, ww);
 
     for (int i = 0; i < n; i++) {
-      if (i == iw) {
+      if (i == iw || liquidPhase.getPhase().getComponent(i).isHydrocarbon()) {
         continue;
       }
-      double wi = liquidPhase.getPhase().getWtFrac(i);
+      double wi = liquidPhase.getPhase().getWtFrac(i) / brineMass;
       if (wi <= 0.0) {
         continue;
       }
