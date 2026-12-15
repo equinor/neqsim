@@ -5,6 +5,21 @@ description: "Comprehensive reference for NeqSim's Gibbs free energy minimisatio
 
 # GibbsReactor and GibbsReactorCO2 — Reference Documentation
 
+## Isothermal heat duty
+
+For a converged isothermal `GibbsReactor`, `getEnthalpyOfReactions()` is the
+outlet minus inlet enthalpy rate in kW. Both streams are evaluated on copies
+with the ideal-gas formation reference enabled. This includes the EOS residual
+enthalpy once and preserves the connected streams' reference settings.
+
+The existing `getPower()` convention gives heat **released** in W, so an
+endothermic reformer reports negative power. Use `-getPower("kW")` for the
+required heat input. An unconverged isothermal solve or an unavailable
+formation reference gives NaN. Check `hasConverged()` and
+`getElementMassBalanceConverged()` before using duty. In adiabatic mode
+the iterative reaction-enthalpy diagnostic is not an external heat duty.
+Check the formation-basis energy residual independently.
+
 ## 1. Overview
 
 NeqSim provides two reactor classes for computing **chemical equilibrium** via Gibbs free energy minimisation:
@@ -193,7 +208,7 @@ reactor.setEnergyMode("adiabatic");
 
 | Mode | Behaviour |
 |------|-----------|
-| `ISOTHERMAL` | Temperature fixed at inlet value; reactor reports heat duty |
+| `ISOTHERMAL` | Temperature fixed at inlet value. Reactor reports power released to the surroundings. |
 | `ADIABATIC` | Temperature adjusts to satisfy $H_\text{out} = H_\text{in}$; no external heat |
 
 #### Solver Parameters
@@ -327,7 +342,7 @@ The legacy methods remain unchanged for compatibility.
 ### 3.5 Results — Thermodynamic Quantities
 
 ```java
-double dH = reactor.getEnthalpyOfReactions();     // Cumulative ΔH (kJ)
+double dH = reactor.getEnthalpyOfReactions();     // Isothermal heat input (kW)
 double dT = reactor.getTemperatureChange();        // Cumulative ΔT (K, adiabatic mode)
 double power = reactor.getPower();                 // Power in W
 double powerKW = reactor.getPower("kW");           // Power in kW
