@@ -63,7 +63,7 @@ absent from this documentation. Treat that generated page as the single source o
 | Compressor Thermal Model | [Compressor thermal model and catalog](../../compressor_thermal_model) | Metal-node temperatures, catalog templates, steady and transient screening, and deposition inputs |
 | Compression Train Assessment | [compression_train_assessment.md](compression_train_assessment) | Off-design acoustic coordinates, map queries and constrained net-export energy comparison |
 | Seal Condensation and Conditioning | [dry_gas_seal_conditioning.md](dry_gas_seal_conditioning) | Sampled liquid-risk evidence, flow bases and separated-gas thermal duties |
-| Labyrinth Seal Leakage | [labyrinth_seal_leakage.md](labyrinth_seal_leakage) | Stodola, Egli, Vermes, Kearton and tooth-by-tooth Neumann leakage through straight-through labyrinths, any NeqSim fluid |
+| Labyrinth Seal Leakage | [labyrinth_seal_leakage.md](labyrinth_seal_leakage) | Straight-through seal leakage, tooth profiles, nozzle and Martin–Vermes options, choking, wet cavities and rig comparisons |
 | Compressor Curves | [compressor_curves.md](compressor_curves) | Performance maps, correction, interpolation, and envelopes |
 | Compressor Shaft | [compressor_shaft.md](compressor_shaft) | Multiple compressor bodies on a common-speed shaft |
 | Integrated Compression and Power | [integrated_compression_power.md](integrated_compression_power) | Match compressor duty to direct turbine, motor/VFD, or turbine-generator-motor supply |

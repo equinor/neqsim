@@ -1,7 +1,7 @@
 ---
 name: rotating-equipment
-description: "Models and assesses compressors, turboexpanders, pumps and drivers with NeqSim - vendor maps, compressor trains, anti-surge and recycle, dry gas seal systems and seal-gas conditioning troubleshooting, regulator JT condensation, primary vent leakage, buffer and separation gas, API 692 and ISO 6368 scope, startup and standby pressure margins, turboexpander maps, pump NPSH and mechanical screening."
-last_verified: "2026-11-18"
+description: "Models and assesses compressors, turboexpanders, pumps and drivers with NeqSim - vendor maps, compressor trains, anti-surge and recycle, labyrinth seal leakage and choking, dry gas seal systems and seal-gas conditioning troubleshooting, regulator JT condensation, primary vent leakage, buffer and separation gas, API 692 and ISO 6368 scope, startup and standby pressure margins, turboexpander maps, pump NPSH and mechanical screening."
+last_verified: "2026-12-15"
 required_skills:
 - neqsim-rotating-equipment-design
 - neqsim-compressor-antisurge-recycle
@@ -52,6 +52,22 @@ recycle calculation for a dynamic protection test. Distinguish supported rotor,
 thermal and pressure states from algebraic or fixed-boundary approximations.
 Hand the source-bound model and limits to `@control-system` and protection
 requirements to `@safety-depressuring`; independent P&ID review remains separate.
+
+## Labyrinth seal leakage and balance pistons
+
+Use the [labyrinth guide](../../docs/process/equipment/labyrinth_seal_leakage.md)
+and the labyrinth section of `neqsim-rotating-equipment-design`. Identify the two
+actual pressure taps, leakage destination, gas, operating clearance and tooth
+arrangement per end. Ask whether the supplied gap is radial or diametral.
+For each case compare the five baseline methods before any opt-in variants.
+Preserve the original results. Report the law, coefficient source, flow basis,
+first wet cavity, choking and model spread. Keep each invalid case visible.
+
+Only prefer a variant when independent measurements support it in that
+operating range. Check warm and cold clearance and an off-design pressure
+pair. A normalized pressure curve alone cannot qualify an absolute flow.
+Reconcile internal return, seal-gas consumption and vent loss separately.
+The calculator leaves compressor duty and process stream rates unchanged.
 
 ## Dry gas seal systems and troubleshooting
 
