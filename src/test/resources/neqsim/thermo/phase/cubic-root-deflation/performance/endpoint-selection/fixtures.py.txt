@@ -1,0 +1,174 @@
+"""Fixed coefficient grids, generated outside timing. Deltas use the exact stored binary inputs."""
+
+import csv
+import sys
+from collections import defaultdict
+from fractions import Fraction
+from math import inf, nextafter, sqrt, ulp
+from pathlib import Path
+from statistics import median
+
+import numpy as np
+from numpy.polynomial import Polynomial
+
+
+def coefficients(A, B, pr=True):
+    """Dimensionless A = aP/(RT)^2 and B = bP/(RT), matching the ordinary phase equations."""
+    # Match PhaseEos.selectCubicZ. Preserve arithmetic order and PR shape factors.
+    delta1, delta2 = (1 + sqrt(2), 1 - sqrt(2)) if pr else (1.0, 0.0)
+    e, f = delta1 + delta2, delta1 * delta2
+    return (
+        (e - 1) * B - 1,
+        A + f * B * B - e * B - e * B * B,
+        -f * B * B * (1 + B) - A * B,
+    )
+
+
+def discriminant(a, b, c):
+    # Standard monic polynomial discriminant = -108 times Cardano's radicand.
+    return (
+        a * a * b * b - 4 * b * b * b - 4 * a * a * a * c - 27 * c * c + 18 * a * b * c
+    )
+
+
+def delta(coeff):
+    """Return the exact discriminant for the represented binary64 coefficients."""
+    return discriminant(*map(Fraction.from_float, coeff))
+
+
+def boundaries():
+    """For each positive-volume transition, include the last sample below and 32 on each side."""
+    for B in [1 / 128, 1 / 64, 1 / 32, 1 / 16, 0.070, 0.075, 0.077, 0.0777, 0.07779]:
+        # Approximate only the initial bracket. All classification decisions below use exact signs.
+        crossings = discriminant(*coefficients(Polynomial([0.0, 1.0]), B)).roots()
+        assert len(crossings) == 3 and np.all(np.isreal(crossings))
+        width = min(np.diff(crossings)) / 5
+        for index in [1, 2]:
+            lo = float(crossings[index] - width)
+            hi = float(crossings[index] + width)
+            previous = delta(coefficients(lo, B)) < 0
+            assert previous != (delta(coefficients(hi, B)) < 0)
+            while nextafter(lo, inf) < hi:
+                mid = (lo + hi) / 2
+                if (delta(coefficients(mid, B)) < 0) == previous:
+                    lo = mid
+                else:
+                    hi = mid
+            for offset in range(-32, 33):
+                A = lo + offset * ulp(lo)
+                a, b, c = coefficients(A, B)
+                stationary = (-a + (-1 if index == 1 else 1) * sqrt(a * a - 3 * b)) / 3
+                assert stationary > B
+                yield a, b, c
+
+
+def ordinary(pr):
+    """35 reduced temperatures and 62 reduced pressures. Both branches use the same axes."""
+    # Propane acentric factor from Monroy-Loperena 2026, Appendix C.1,
+    # DOI 10.1016/j.nxcen.2026.100054. Synthetic dimensionless grid, no fluid-data validation.
+    omega = 0.152
+    if pr:
+        # Peng & Robinson (1976) Eqs. 17–18, DOI 10.1021/i160057a011.
+        oa, ob = 0.45724, 0.07780
+        k = 0.37464 + 1.54226 * omega - 0.26992 * omega**2
+    else:
+        # Soave (1972) Eqs. 13,15, DOI 10.1016/0009-2509(72)80096-4.
+        oa, ob = 0.42748, 0.08664
+        k = 0.480 + 1.574 * omega - 0.176 * omega**2
+    for tr in np.linspace(0.65, 1.60, 35):
+        for pratio in np.geomspace(0.001, 5, 62):
+            A = float(oa * (1 + k * (1 - sqrt(tr))) ** 2 * pratio / (tr * tr))
+            B = float(ob * pratio / tr)
+            yield coefficients(A, B, pr)
+
+
+def original_coefficients(A, B, pr):
+    """Retain the original regression's operation order near tangency."""
+    if pr:
+        return B - 1.0, A - 2.0 * B - 3.0 * B * B, B * B * (1.0 + B) - A * B
+    return -1.0, A - B - B * B, -A * B
+
+
+def original_grid():
+    # Follow CubicAnalyticalRootPressureTest.locateDiscriminantTransition at 474c1ca, preserving
+    # the exact algebraic order used by that regression. Its first sign change can be nonphysical.
+    for pr in [False, True]:
+        for j in range(7, 2, -1):
+            B = 2.0 ** (-j)
+
+            lower = 0.0
+            previous = delta(original_coefficients(lower, B, pr)) < 0
+            for step in range(1, 20001):
+                upper = 2.0 * step / 20000.0
+                if (delta(original_coefficients(upper, B, pr)) < 0) != previous:
+                    break
+                lower = upper
+            for _ in range(80):
+                middle = (lower + upper) / 2
+                if (delta(original_coefficients(middle, B, pr)) < 0) == previous:
+                    lower = middle
+                else:
+                    upper = middle
+            value = lower
+            for _ in range(255):
+                value = nextafter(value, -inf)
+            for _ in range(511):
+                yield original_coefficients(value, B, pr)
+                value = nextafter(value, inf)
+
+
+def generate():
+    grids = {
+        "ordinaryPR": ordinary(True),
+        "ordinarySRK": ordinary(False),
+        "originalGrid": original_grid(),
+        "boundaryPR": boundaries(),
+    }
+    for name, grid in grids.items():
+        with Path(name + ".csv").open("w", encoding="ascii") as stream:
+            for coeff in grid:
+                # Classic discriminant sign. A zero includes the repeated real roots with multiplicity.
+                print(*coeff, 1 if delta(coeff) < 0 else 3, sep=",", file=stream)
+
+
+def summarize():
+    """Compute medians per fresh JVM, then across JVMs. Preserve paired CPU ratios."""
+    data = defaultdict(dict)
+    for pair in range(1, 6):
+        for variant in ("before", "after"):
+            with Path(f"{variant}.{pair}.csv").open(encoding="utf-8") as stream:
+                samples = csv.DictReader(
+                    line for line in stream if not line.startswith("#")
+                )
+                grouped = defaultdict(list)
+                for row in samples:
+                    grouped[row["case"]].append(row)
+            for case, rows in grouped.items():
+                assert len(rows) == 11
+                assert len({row["checksum"] for row in rows}) == 1
+                stats = tuple(
+                    median(float(row[field]) for row in rows)
+                    for field in ("cpu_ns", "wall_ns", "bytes")
+                )
+                data[case][variant, pair] = (*stats, rows[0]["checksum"])
+    for case, values in data.items():
+        print(
+            case,
+            "identical checksums",
+            len({sample[3] for sample in values.values()}) == 1,
+        )
+        for label, index in (("CPU ns", 0), ("wall ns", 1), ("allocated B", 2)):
+            for variant in ("before", "after"):
+                result = median(values[variant, pair][index] for pair in range(1, 6))
+                print(f"  {label} {variant} {result:.2f}")
+        ratios = [
+            values["after", pair][0] / values["before", pair][0] for pair in range(1, 6)
+        ]
+        print("  Paired CPU ratios", [round(ratio, 3) for ratio in ratios])
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--summarize"]:
+        summarize()
+    else:
+        generate()

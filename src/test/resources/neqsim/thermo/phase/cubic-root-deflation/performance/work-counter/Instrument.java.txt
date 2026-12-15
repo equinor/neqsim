@@ -8,6 +8,8 @@ public class Instrument {
     MethodVisitor delegate=super.visitMethod(access,name,descriptor,signature,exceptions);int chosen=-1;
     switch(args[2]+"."+name){
      case "PhaseEos.molarVolume":chosen=1;break;case "PhaseEos.molarVolumeAnalytical":chosen=2;break;
+     // Both entry points use the same kernel. A phase request skips the diagnostic root array.
+     case "PhaseEos.selectCubicZ":
      case "PhaseEos.solveMonicCubic":
        chosen = 3;
        break;
