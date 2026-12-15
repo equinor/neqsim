@@ -3,9 +3,11 @@ package neqsim.process.equipment.watertreatment;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
@@ -292,6 +294,90 @@ public class WaterTreatmentEquipmentTest {
     assertTrue(sizing.containsKey("capacityUtilization"));
     assertTrue(sizing.containsKey("osparCompliant"));
     assertTrue(sizing.containsKey("turndownRatio"));
+  }
+
+  /** The reject fraction leaves the carrier stream and takes the residual dispersed oil with it. */
+  @Test
+  void hydrocycloneClosesCarrierAndDispersedOilBalances() {
+    SystemSrkCPAstatoil fluid = new SystemSrkCPAstatoil(343.15, 12.0);
+    fluid.addComponent("water", 1.0);
+    fluid.setMixingRule(10);
+    Stream water = new Stream("Water", fluid);
+    water.setFlowRate(250000.0, "kg/hr");
+    water.run();
+    Hydrocyclone unit = new Hydrocyclone("HC", water);
+    unit.setInletOilConcentration(600.0);
+    unit.setDv50Microns(20.0);
+    unit.setGeometricStdDev(2.0);
+    unit.setPressureDropBar(8.0);
+    unit.setPDR(1.8);
+    unit.setOilDensity(800.0);
+    unit.setNumberOfLiners(10);
+    StreamInterface reject = unit.getRejectOutStream();
+    unit.run();
+
+    double fraction = 0.01 * Math.pow(1.8, 1.5);
+    assertEquals(250000.0 * (1.0 - fraction), unit.getLiquidOutStream().getFlowRate("kg/hr"), 1.0e-5);
+    assertEquals(250000.0, water.getFlowRate("kg/hr"), 1.0e-5);
+    assertEquals(3, unit.getOutletStreams().size());
+    assertSame(unit.getGasOutStream(), unit.getOutletStreams().get(0));
+    assertSame(unit.getLiquidOutStream(), unit.getOutletStreams().get(1));
+    assertSame(reject, unit.getOutletStreams().get(2));
+    assertEquals(250000.0 * fraction, reject.getFlowRate("kg/hr"), 1.0e-5);
+    assertEquals(4.0, reject.getPressure("bara"), 1.0e-8);
+    assertEquals(water.getFlowRate("m3/hr") * fraction, unit.getRejectFlowM3h(), 1.0e-6);
+    assertEquals(0.0, unit.getMassBalance("kg/hr"), 1.0e-5);
+    assertEquals(600.0 * unit.getFeedFlowM3h() / 1000.0,
+        unit.getRemovedOilKgPerHour() + unit.getOutletOilMgL() * unit.getOverflowFlowM3h() / 1000.0, 1.0e-8);
+
+    UUID next = UUID.randomUUID();
+    unit.run(next);
+    assertEquals(next, reject.getCalculationIdentifier());
+    assertEquals(next, unit.getLiquidOutStream().getCalculationIdentifier());
+    assertEquals(250000.0 * (1.0 - fraction), unit.getLiquidOutStream().getFlowRate("kg/hr"), 1.0e-5);
+    unit.setPDR(1.0);
+    unit.run();
+    assertEquals(2500.0, reject.getFlowRate("kg/hr"), 1.0e-5);
+    assertEquals(0.0, unit.getMassBalance("kg/hr"), 1.0e-5);
+    water.setFlowRate(125000.0, "kg/hr");
+    water.run();
+    unit.run();
+    assertEquals(1250.0, reject.getFlowRate("kg/hr"), 1.0e-5);
+    assertEquals(123750.0, unit.getLiquidOutStream().getFlowRate("kg/hr"), 1.0e-5);
+
+    unit.setPressureDropBar(0.0);
+    unit.setOilRemovalEfficiency(0.0);
+    unit.run();
+    assertEquals(unit.getRejectFlowM3h(), reject.getFlowRate("m3/hr"), 1.0e-6);
+    assertEquals(unit.getOverflowFlowM3h(), unit.getLiquidOutStream().getFlowRate("m3/hr"), 1.0e-6);
+    assertEquals(600.0 * unit.getRejectFlowM3h() / 1000.0, unit.getRemovedOilKgPerHour(), 1.0e-8);
+
+    water.setFlowRate(0.0, "kg/hr");
+    water.run();
+    unit.run();
+    assertEquals(0.0, reject.getFlowRate("kg/hr"), 1.0e-6);
+    assertEquals(0.0, unit.getRejectFlowM3h(), 1.0e-6);
+  }
+
+  /** Gas-bearing feeds retain the separator phase outlets without a second split. */
+  @Test
+  void hydrocyclonePreservesMultiphaseProducts() {
+    SystemSrkCPAstatoil fluid = new SystemSrkCPAstatoil(343.15, 12.0);
+    fluid.addComponent("water", 0.9);
+    fluid.addComponent("methane", 0.1);
+    fluid.setMixingRule(10);
+    fluid.setMultiPhaseCheck(true);
+    Stream feed = new Stream("Two phases", fluid);
+    feed.setFlowRate(250000.0, "kg/hr");
+    feed.run();
+    Hydrocyclone unit = new Hydrocyclone("HC");
+    assertTrue(unit.getOutletStreams().isEmpty());
+    unit.setInletStream(feed);
+    unit.run();
+    assertTrue(unit.getGasOutStream().getFlowRate("kg/hr") > 0.0);
+    assertTrue(unit.getLiquidOutStream().getFlowRate("kg/hr") > 0.0);
+    assertEquals(0.0, unit.getRejectOutStream().getFlowRate("kg/hr"), 1.0e-6);
+    assertEquals(0.0, unit.getMassBalance("kg/hr"), 1.0e-5);
   }
 
   @Test

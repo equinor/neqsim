@@ -427,7 +427,17 @@ fluid.getPhase("gas").getPhysicalProperties().setDiffusionCoefficientModel("CSP"
 
 ### High Pressure
 
-Pressure-corrected liquid diffusion model for conditions where the standard low-pressure correlations break down.
+The model multiplies the base diffusivity (Hayduk–Minhas by default) by the
+ratio of liquid EOS density at 1 bara to liquid EOS density at operating
+pressure. Both densities use the same temperature and composition. A single
+phase initialization on a copy provides the reference for the whole matrix.
+The base correlation already uses viscosity inputs at operating conditions.
+
+The factor is at most one. At or below 1 bara or without a liquid reference
+root the model returns the base result. The reference root can be metastable.
+Check the factor with `getPressureCorrectionFactor()` and validate against
+data before using this screening estimate near a phase boundary. This correction
+does not change the separate pure-solvent viscosity used by Wilke–Chang.
 
 **Class:** `HighPressureDiffusivity`
 
