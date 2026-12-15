@@ -669,7 +669,7 @@ public class GibbsReactor extends TwoPortEquipment {
   private double dT = 0.0;
   private int tempUpdateIter = 0;
   double enthalpyOld = 0.0;
-  private double enthalpyOfReactions = 0.0;
+  private volatile double enthalpyOfReactions = 0.0;
   private double temperatureChange = 0.0;
   private double deltaNorm = 0.0;
 
@@ -3099,6 +3099,8 @@ public class GibbsReactor extends TwoPortEquipment {
       logger.info("Tikhonov regularization enabled: threshold={}, tau={}", regularizationThreshold, regularizationTau);
     }
 
+    // Accumulate locally so publishing the diagnostic is a single volatile write per iteration.
+    double accumulatedReactionEnthalpy = 0.0;
     for (int iteration = 1; iteration <= maxIterations; iteration++) {
       actualIterations = iteration;
 
@@ -3178,7 +3180,8 @@ public class GibbsReactor extends TwoPortEquipment {
               system.getTemperature());
           double dH;
           dH = outletEnthalpy - enthalpyOld;
-          enthalpyOfReactions += dH;
+          accumulatedReactionEnthalpy += dH;
+          enthalpyOfReactions = accumulatedReactionEnthalpy;
           enthalpyOld = outletEnthalpy;
           double T_out = system.getTemperature() - dH * 1000 / (system.getCp("J/K"));
           dT = Math.abs(T_out - system.getTemperature());

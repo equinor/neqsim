@@ -101,7 +101,7 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
   private double finalGibbsEnergy;
 
   /** Equilibrium total moles (may differ from 1 when reactions change total moles). */
-  private double equilibriumTotalMoles = 1.0;
+  private volatile double equilibriumTotalMoles = 1.0;
 
   /** Reference to the last solver used (transient, not serializable). */
   private transient ModifiedRANDSolver solver;
