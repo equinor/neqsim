@@ -63,11 +63,6 @@ public class FlowRegimeDetector implements Serializable {
   /** Blend inclined annular and slug closures across their gas-lift and optional film boundaries. */
   private boolean blendInclinedAnnularSlugTransitions;
 
-  /**
-   * Blend the Taitel-Barnea-Dukler turbulent-breakup and packing boundaries with the adjoining non-dispersed regime.
-   */
-  private boolean blendDispersedBubbleTransitions;
-
   /** Half-width of the Kelvin-Helmholtz blending band, as a fraction of the critical gas velocity. */
   private static final double KH_TRANSITION_BAND = 0.15;
 
@@ -76,12 +71,6 @@ public class FlowRegimeDetector implements Serializable {
 
   /** Half-width of the inclined annular gas-lift blend, as a fraction of its critical velocity. */
   private static final double ANNULAR_GAS_LIFT_TRANSITION_BAND = 0.15;
-
-  /** Half-width of the dispersed-bubble turbulent-breakup blend in critical-mixture-velocity ratio. */
-  private static final double DISPERSED_BUBBLE_VELOCITY_RATIO_BAND = 0.15;
-
-  /** Half-width of the dispersed-bubble packing blend in no-slip gas volume fraction. */
-  private static final double DISPERSED_BUBBLE_VOID_FRACTION_BAND = 0.08;
 
   /** Gas viscosity as a fraction of the liquid viscosity, used only when the section carries none. */
   private static final double DEGENERATE_GAS_VISCOSITY_FRACTION = 0.01;
@@ -238,33 +227,6 @@ public class FlowRegimeDetector implements Serializable {
     blendInclinedAnnularSlugTransitions = enable;
   }
 
-  /**
-   * Returns whether the dispersed-bubble transition owns a continuous, dimensionless closure blend.
-   *
-   * @return true when the opt-in turbulent-breakup and packing blend is active
-   */
-  public boolean isBlendDispersedBubbleTransitions() {
-    return blendDispersedBubbleTransitions;
-  }
-
-  /**
-   * Select continuous source ownership across the dispersed-bubble boundary.
-   *
-   * <p>
-   * The transition centre is the dimensionally homogeneous turbulent-breakup boundary of Taitel, Barnea and Dukler
-   * (1980), together with their no-slip gas packing limit of 0.52. The linear bands are a NeqSim numerical adaptation:
-   * they allocate closure forces continuously over dimensionless margins and do not alter phase inventory or transport.
-   * This option is disabled by default because it changes regime-source allocation and requires transient
-   * qualification.
-   * </p>
-   *
-   * @param enable true to blend the adjoining non-dispersed and dispersed-bubble closures
-   * @see <a href="https://doi.org/10.1002/aic.690260304">Taitel, Barnea and Dukler (1980)</a>
-   */
-  public void setBlendDispersedBubbleTransitions(boolean enable) {
-    blendDispersedBubbleTransitions = enable;
-  }
-
   /** Drift flux model for slip calculations. */
   private transient DriftFluxModel driftFluxModel;
 
@@ -376,22 +338,12 @@ public class FlowRegimeDetector implements Serializable {
     double mu_G = section.getGasViscosity();
     double sigma = section.getSurfaceTension();
 
-    boolean physicalDispersedBubbleTransition = blendDispersedBubbleTransitions
-        && detectionMethod == DetectionMethod.MECHANISTIC;
-    FlowRegime adjoiningRegime;
-    // The opt-in continuous transition owns dispersed-bubble selection. The legacy hard criterion remains unchanged
-    // when it is disabled.
+    // Use Barnea's unified model for inclined pipes
     if (Math.abs(theta) > Math.toRadians(10)) {
-      adjoiningRegime = detectInclinedFlowRegime(U_SL, U_SG, D, theta, rho_L, rho_G, mu_L, mu_G, sigma, alphaL,
-          !physicalDispersedBubbleTransition);
+      return detectInclinedFlowRegime(U_SL, U_SG, D, theta, rho_L, rho_G, mu_L, mu_G, sigma, alphaL);
     } else {
-      adjoiningRegime = detectHorizontalFlowRegime(U_SL, U_SG, D, theta, rho_L, rho_G, mu_L, mu_G, sigma,
-          !physicalDispersedBubbleTransition);
+      return detectHorizontalFlowRegime(U_SL, U_SG, D, theta, rho_L, rho_G, mu_L, mu_G, sigma);
     }
-    if (physicalDispersedBubbleTransition && dispersedBubbleTransitionShare(section) >= 0.5) {
-      return FlowRegime.DISPERSED_BUBBLE;
-    }
-    return adjoiningRegime;
   }
 
   /**
@@ -411,10 +363,7 @@ public class FlowRegimeDetector implements Serializable {
     FlowRegime regime = detectFlowRegime(oriented);
     section.setFlowRegime(regime);
 
-    Map<FlowRegime, Double> weights = dispersedBubbleRegimeWeights(oriented);
-    if (weights == null) {
-      weights = horizontalRegimeWeights(oriented, regime);
-    }
+    Map<FlowRegime, Double> weights = horizontalRegimeWeights(oriented, regime);
     if (weights == null) {
       weights = inclinedAnnularSlugWeights(oriented, regime);
     }
@@ -509,104 +458,6 @@ public class FlowRegimeDetector implements Serializable {
     weights.put(FlowRegime.ANNULAR, unstableShare * (1.0 - slugShare));
     weights.put(FlowRegime.SLUG, unstableShare * slugShare);
     return weights;
-  }
-
-  /**
-   * Fractional closure weights across the opt-in dispersed-bubble transition.
-   *
-   * <p>
-   * Taitel, Barnea and Dukler (1980), transition line B, gives the dimensionally homogeneous turbulent-breakup
-   * threshold {@code jCrit = 4 D^0.429 (sigma/rhoL)^0.089 nuL^-0.072 (g (rhoL-rhoG)/rhoL)^0.446}. Their upper no-slip
-   * gas packing fraction is 0.52. NeqSim ramps the two dimensionless margins independently and uses their minimum as
-   * the dispersed share, so either physical condition can remove the dispersed closure continuously. The 15%
-   * velocity-ratio and 0.08 void-fraction half-bands match the existing generic closure-transition scales; they are
-   * fixed model constants, not fitted to a replay.
-   * </p>
-   *
-   * @param section flow-oriented two-phase state
-   * @return adjoining/dispersed weights, or null below the turbulent-breakup band
-   * @see <a href="https://doi.org/10.1002/aic.690260304">Taitel, Barnea and Dukler (1980)</a>
-   */
-  private Map<FlowRegime, Double> dispersedBubbleRegimeWeights(PipeSection section) {
-    if (!blendDispersedBubbleTransitions || detectionMethod != DetectionMethod.MECHANISTIC) {
-      return null;
-    }
-    double dispersedShare = dispersedBubbleTransitionShare(section);
-    if (!(dispersedShare > 0.0) || dispersedShare >= 1.0) {
-      return null;
-    }
-    Map<FlowRegime, Double> weights = new EnumMap<FlowRegime, Double>(FlowRegime.class);
-    weights.put(detectAdjoiningRegime(section), 1.0 - dispersedShare);
-    weights.put(FlowRegime.DISPERSED_BUBBLE, dispersedShare);
-    return weights;
-  }
-
-  /** Detect the mechanistic neighbor while the dispersed-bubble branch is excluded. */
-  private FlowRegime detectAdjoiningRegime(PipeSection section) {
-    double liquidSuperficialVelocity = section.getSuperficialLiquidVelocity();
-    double gasSuperficialVelocity = section.getSuperficialGasVelocity();
-    double inclination = section.getInclination();
-    if (Math.abs(inclination) > Math.toRadians(10.0)) {
-      return detectInclinedFlowRegime(liquidSuperficialVelocity, gasSuperficialVelocity, section.getDiameter(),
-          inclination, section.getLiquidDensity(), section.getGasDensity(), section.getLiquidViscosity(),
-          section.getGasViscosity(), section.getSurfaceTension(), section.getLiquidHoldup(), false);
-    }
-    return detectHorizontalFlowRegime(liquidSuperficialVelocity, gasSuperficialVelocity, section.getDiameter(),
-        inclination, section.getLiquidDensity(), section.getGasDensity(), section.getLiquidViscosity(),
-        section.getGasViscosity(), section.getSurfaceTension(), false);
-  }
-
-  /**
-   * Return the continuous dispersed-bubble ownership fraction for deterministic qualification.
-   *
-   * @param section flow-oriented two-phase state
-   * @return dispersed closure share from zero to one
-   */
-  double dispersedBubbleTransitionShare(PipeSection section) {
-    double mixtureVelocity = section.getSuperficialLiquidVelocity() + section.getSuperficialGasVelocity();
-    if (!(mixtureVelocity > 0.0) || !Double.isFinite(mixtureVelocity)) {
-      return 0.0;
-    }
-    double criticalVelocity = dispersedBubbleCriticalMixtureVelocity(section.getDiameter(), section.getLiquidDensity(),
-        section.getGasDensity(), section.getLiquidViscosity(), section.getSurfaceTension());
-    if (!(criticalVelocity > 0.0) || !Double.isFinite(criticalVelocity)) {
-      return 0.0;
-    }
-    double breakupShare = rampWeight(mixtureVelocity / criticalVelocity, 1.0, DISPERSED_BUBBLE_VELOCITY_RATIO_BAND);
-    double noSlipGasFraction = section.getSuperficialGasVelocity() / mixtureVelocity;
-    double packingShare = 1.0
-        - rampWeight(noSlipGasFraction, BUBBLE_PACKING_VOID_FRACTION, DISPERSED_BUBBLE_VOID_FRACTION_BAND);
-    return Math.min(breakupShare, packingShare);
-  }
-
-  /**
-   * Evaluate the Taitel-Barnea-Dukler turbulent-breakup velocity in SI units.
-   *
-   * <p>
-   * {@code D} is in m, {@code sigma} in N/m, densities in kg/m3, and liquid kinematic viscosity {@code nuL = muL/rhoL}
-   * in m2/s. The resulting threshold is in m/s. The exponents sum to one in length and minus one in time.
-   * </p>
-   *
-   * @param diameter pipe internal diameter in m
-   * @param liquidDensity liquid density in kg/m3
-   * @param gasDensity gas density in kg/m3
-   * @param liquidViscosity dynamic liquid viscosity in Pa s
-   * @param surfaceTension gas-liquid surface tension in N/m
-   * @return critical mixture superficial velocity in m/s, or NaN for an invalid state
-   * @see <a href="https://doi.org/10.1002/aic.690260304">Taitel, Barnea and Dukler (1980), transition line B</a>
-   */
-  static double dispersedBubbleCriticalMixtureVelocity(double diameter, double liquidDensity, double gasDensity,
-      double liquidViscosity, double surfaceTension) {
-    double sigmaEffective = surfaceTension < 1.0e-6 ? DEFAULT_GAS_OIL_IFT : surfaceTension;
-    double densityDifference = liquidDensity - gasDensity;
-    if (!(diameter > 0.0) || !(liquidDensity > 0.0) || !(densityDifference > 0.0) || !(liquidViscosity > 0.0)
-        || !(sigmaEffective > 0.0)) {
-      return Double.NaN;
-    }
-    double kinematicViscosity = liquidViscosity / liquidDensity;
-    double buoyancyAcceleration = GRAVITY * densityDifference / liquidDensity;
-    return 4.0 * Math.pow(diameter, 0.429) * Math.pow(sigmaEffective / liquidDensity, 0.089)
-        * Math.pow(kinematicViscosity, -0.072) * Math.pow(buoyancyAcceleration, 0.446);
   }
 
   /**
@@ -742,7 +593,7 @@ public class FlowRegimeDetector implements Serializable {
    * @return Flow regime
    */
   private FlowRegime detectHorizontalFlowRegime(double U_SL, double U_SG, double D, double theta, double rho_L,
-      double rho_G, double mu_L, double mu_G, double sigma, boolean allowDispersedBubble) {
+      double rho_G, double mu_L, double mu_G, double sigma) {
     double U_M = U_SL + U_SG;
 
     // Dimensionless parameters
@@ -758,7 +609,7 @@ public class FlowRegimeDetector implements Serializable {
     // D: Stratified smooth to wavy
 
     // Check for dispersed bubble flow first (high liquid rate)
-    if (allowDispersedBubble && isDispersedBubble(U_SL, U_SG, D, rho_L, rho_G, sigma)) {
+    if (isDispersedBubble(U_SL, U_SG, D, rho_L, rho_G, sigma)) {
       return FlowRegime.DISPERSED_BUBBLE;
     }
 
@@ -813,11 +664,11 @@ public class FlowRegimeDetector implements Serializable {
    * @return Flow regime
    */
   private FlowRegime detectInclinedFlowRegime(double U_SL, double U_SG, double D, double theta, double rho_L,
-      double rho_G, double mu_L, double mu_G, double sigma, double liquidHoldup, boolean allowDispersedBubble) {
+      double rho_G, double mu_L, double mu_G, double sigma, double liquidHoldup) {
     boolean isUpward = theta > 0;
 
     // Check for dispersed bubble
-    if (allowDispersedBubble && isDispersedBubble(U_SL, U_SG, D, rho_L, rho_G, sigma)) {
+    if (isDispersedBubble(U_SL, U_SG, D, rho_L, rho_G, sigma)) {
       return FlowRegime.DISPERSED_BUBBLE;
     }
 

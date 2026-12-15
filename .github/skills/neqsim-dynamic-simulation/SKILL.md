@@ -1395,13 +1395,3 @@ Do not use it as proof of dry/wet fronts, terrain pools, refill or physical evap
 Dynamic parameters should come from data where data exists. `neqsim-dynamic-model-identification` (community skill; equinor/TimeSeriesAnalysis through pythonnet) identifies time constants, delays and PID tuning from historian windows. NeqSim `steady_gains` checks the identified gains, and `simulate_unit` replays the identified reduced model.
 
 Use reduced models for stable regimes with identifiable dominant dynamics. Use the native NeqSim dynamic equipment in this skill for inventory, phase redistribution, network hydraulics and slugging. Calling a steady process repeatedly does not make a transient model. Worked example: [NeqSim x TimeSeriesAnalysis notebook](https://colab.research.google.com/github/EvenSol/NeqSim-Colab/blob/master/notebooks/advanced_analytics/neqsim_timeseriesanalysis_large_process.ipynb).
-
-### Dispersed-bubble transition ownership
-
-When an unsplit pressure-coupled case crosses between slug and dispersed-bubble flow, use the
-opt-in `TwoFluidPipe.setBlendDispersedBubbleTransitions(true)` only with focused force-continuity,
-mesh/time-step, inventory and conservation evidence. The transition uses dimensionless
-Taitel-Barnea-Dukler turbulent-breakup and packing margins. Do not replace it with a frozen regime,
-a sign clamp, or case-fitted smoothing, and do not claim stable initialization from convergence
-alone.
-

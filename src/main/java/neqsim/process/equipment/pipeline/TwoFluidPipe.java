@@ -13855,28 +13855,6 @@ public class TwoFluidPipe extends Pipeline {
   }
 
   /**
-   * Blend the adjoining and dispersed-bubble closures across dimensionless turbulent-breakup and packing margins.
-   *
-   * <p>
-   * This opt-in uses the Taitel-Barnea-Dukler turbulent-breakup velocity and 0.52 no-slip gas packing limit as the
-   * physical transition centres. It changes only regime-source allocation; phase inventory and transport remain owned
-   * by the conservative equations. Disabled by default pending quantitative transient qualification.
-   * </p>
-   *
-   * @param enabled true to enable continuous dispersed-bubble source ownership
-   * @see FlowRegimeDetector#setBlendDispersedBubbleTransitions(boolean)
-   */
-  public synchronized void setBlendDispersedBubbleTransitions(boolean enabled) {
-    flowRegimeDetector.setBlendDispersedBubbleTransitions(enabled);
-    equations.getFlowRegimeDetector().setBlendDispersedBubbleTransitions(enabled);
-  }
-
-  /** @return whether continuous dispersed-bubble source ownership is enabled */
-  public synchronized boolean isBlendDispersedBubbleTransitions() {
-    return flowRegimeDetector.isBlendDispersedBubbleTransitions();
-  }
-
-  /**
    * Enable or disable full terrain tracking.
    *
    * <p>
