@@ -324,6 +324,22 @@ public class OnePhaseFixedStaggeredGrid extends OnePhasePipeFlowSolver
   }
 
   /**
+   * Reconstruct the cell-centred velocity for a source-free single-phase steady energy solve. Mass conservation gives
+   * rho_i A_i u_i = m_in. Averaging the staggered velocities instead mixes face densities and uses a different density
+   * basis from onePhaseFlowNode.init(). Retain the staggered unknowns for the face balances and the accumulation terms
+   * in transients.
+   *
+   * @param i cell index
+   * @return physical velocity in m/s
+   */
+  private double steadyCellVelocity(int i) {
+    pipe.getNode(i).getBulkSystem().initPhysicalProperties("density");
+    double density = pipe.getNode(i).getBulkSystem().getPhase(0).getPhysicalProperties().getDensity();
+    double massRate = pipe.getNode(0).getBulkSystem().getFlowRate("kg/sec");
+    return massRate / (density * pipe.getNode(i).getGeometry().getArea());
+  }
+
+  /**
    * initVelocity.
    *
    * @param iteration a int
@@ -338,8 +354,10 @@ public class OnePhaseFixedStaggeredGrid extends OnePhasePipeFlowSolver
     }
 
     for (int i = 0; i < numberOfNodes; i++) {
-      double meanVelocity = 0.0;
-      if (i == numberOfNodes - 1) {
+      double meanVelocity;
+      if (!dynamic && solverType == 10) {
+        meanVelocity = steadyCellVelocity(i);
+      } else if (i == numberOfNodes - 1) {
         meanVelocity = pipe.getNode(i).getVelocityIn().doubleValue();
       } else {
         meanVelocity = (pipe.getNode(i).getVelocityIn().doubleValue() + pipe.getNode(i).getVelocityOut().doubleValue())
@@ -368,6 +386,11 @@ public class OnePhaseFixedStaggeredGrid extends OnePhasePipeFlowSolver
               / (pipe.getNode(i).getBulkSystem().getPhases()[0].getCp()
                   / pipe.getNode(i).getBulkSystem().getPhases()[0].getNumberOfMolesInPhase()
                   / pipe.getNode(i).getBulkSystem().getPhases()[0].getMolarMass()));
+      if (!dynamic && solverType == 10) {
+        // Refresh density at the new temperature before converting flux back to velocity.
+        pipe.getNode(i).getBulkSystem().init(1);
+        pipe.getNode(i).setVelocity(steadyCellVelocity(i));
+      }
       pipe.getNode(i).init();
 
       // System.out.println("cp: " +
@@ -546,8 +569,12 @@ public class OnePhaseFixedStaggeredGrid extends OnePhasePipeFlowSolver
     Fw = Aw * pipe.getNode(i - 1).getBulkSystem().getPhases()[0].getDensity()
         * (pipe.getNode(i - 1).getVelocityIn().doubleValue() + pipe.getNode(i - 1).getVelocityOut().doubleValue())
         / 2.0;
-    Fe = Ae * pipe.getNode(i).getBulkSystem().getPhases()[0].getDensity()
-        * (pipe.getNode(i).getVelocityIn().doubleValue() + pipe.getNode(i).getVelocityOut().doubleValue()) / 2.0;
+    // The outlet has no downstream neighbour. Its unused east velocity is zero.
+    // Averaging it with the west velocity halves the terminal convective flux and
+    // makes the last momentum row increasingly inconsistent as dx decreases.
+    double outletVelocity = !dynamic && solverType == 10 ? pipe.getNode(i).getVelocityIn().doubleValue()
+        : (pipe.getNode(i).getVelocityIn().doubleValue() + pipe.getNode(i).getVelocityOut().doubleValue()) / 2.0;
+    Fe = Ae * pipe.getNode(i).getBulkSystem().getPhases()[0].getDensity() * outletVelocity;
 
     if (dynamic) {
       oldImpuls[i] = 1.0 / timeStep * oldMeanDensity * nodeLength * Amean;
