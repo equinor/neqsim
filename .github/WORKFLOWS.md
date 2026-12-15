@@ -60,12 +60,12 @@ JDK without that exclusion; a passing Linux run alone is insufficient evidence.
 
 | Workflow | Actions Display Name | Events | Responsibility and Side Effects |
 |---|---|---|---|
-| [publish-create-release-after-merge.yml](workflows/publish-create-release-after-merge.yml) | [Publish] Create Release After Merge | Push, manual | Builds release assets only when a default-branch push changes the core POM revision, or on manual dispatch; creates or updates GitHub releases, dispatches downstream publishers, and can notify the plugin marketplace. |
-| [publish-package-to-maven-central.yml](workflows/publish-package-to-maven-central.yml) | [Publish] Publish Package to Maven Central | Published release, manual | Signs and publishes Maven packages using release credentials. |
+| [publish-create-release-after-merge.yml](workflows/publish-create-release-after-merge.yml) | [Publish] Create Release After Merge | Push, manual | Builds release assets only when a default-branch push changes the core POM revision, or on manual dispatch. Regenerates and tests the engineering capability inventory, creates or updates GitHub releases, dispatches downstream publishers, and can notify the plugin marketplace. |
+| [publish-package-to-maven-central.yml](workflows/publish-package-to-maven-central.yml) | [Publish] Publish Package to Maven Central | Published release, manual | Regenerates and tests the engineering capability inventory, then signs and publishes Maven packages using release credentials. |
 | [publish-deploy-javadoc.yml](workflows/publish-deploy-javadoc.yml) | [Publish] Deploy Javadoc | Published release, manual | Deploys generated Javadoc to the Javadoc branch. |
-| [publish-neqsim-image.yml](workflows/publish-neqsim-image.yml) | [Publish] Publish NeqSim Image | Published release | Publishes the self-contained NeqSim runtime container. |
+| [publish-neqsim-image.yml](workflows/publish-neqsim-image.yml) | [Publish] Publish NeqSim Image | Published release | Regenerates and tests the engineering capability inventory before pushing the self-contained NeqSim runtime container. |
 | [publish-prebuild-dev-container.yml](workflows/publish-prebuild-dev-container.yml) | [Publish] Prebuild Dev Container | Push, schedule, manual | Publishes the developer toolchain container, distinct from the runtime image. |
-| [publish-build-mcp-server-release.yml](workflows/publish-build-mcp-server-release.yml) | [Publish] Build MCP Server Release | Push, published release, manual | Builds the MCP distribution; release/manual runs can publish its container. |
+| [publish-build-mcp-server-release.yml](workflows/publish-build-mcp-server-release.yml) | [Publish] Build MCP Server Release | Push, published release, manual | Regenerates the engineering capability inventory and tests it in the packaged MCP server; release/manual runs can publish its container. |
 
 Release dispatches use workflow filenames at the selected release tag. New tags
 must contain the renamed workflows. Historical tags retain their original workflow
@@ -84,6 +84,7 @@ requests publication. Manual dispatch remains available for releases and repairs
 | [ai-pvt-study-qualification.yml](workflows/ai-pvt-study-qualification.yml) | [AI] PVT Study Qualification | PR, master push, manual | Compiled-source forward proxy, strict oil and condensate CLI studies, and numerical holdout. |
 | [ai-skills-and-agents-lint.yml](workflows/ai-skills-and-agents-lint.yml) | [AI] Skills and Agents Lint | PR, push | Agent/skill structure, API references, and mapping consistency. |
 | [ai-engineering-capability-coverage.yml](workflows/ai-engineering-capability-coverage.yml) | [AI] Engineering Capability Coverage | PR, push | Rebuilds, validates and retains the engineering capability inventory as an artifact. A conditional step updates eligible same-repository PR branches; default-branch, fork and Dependabot runs never push. |
+| [ai-field-network-dexpi-qualification.yml](workflows/ai-field-network-dexpi-qualification.yml) | [AI] Field Network DEXPI Qualification | PR, push, manual | Builds the canonical mixed production/injection field from exact source, delivers its assessed BFD, runs NeqSim and pyDEXPI 2.1 validation on the exact DEXPI 2.0.1 Process XML, and retains strict native-layout evidence. |
 | [ai-mcp-protocol-qualification.yml](workflows/ai-mcp-protocol-qualification.yml) | [AI] MCP Protocol Qualification | PR, push | Packaged MCP protocol and capability contracts. |
 | [ai-agent-install-smoke-test.yml](workflows/ai-agent-install-smoke-test.yml) | [AI] Agent Install Smoke Test | PR, push, schedule, manual | Community agent installer smoke tests. |
 | [ai-task-quality-gate.yml](workflows/ai-task-quality-gate.yml) | [AI] Task Quality Gate | PR | Changed task result schemas and consistency checks. |

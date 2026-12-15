@@ -22,9 +22,11 @@ import org.junit.jupiter.api.Test;
 import neqsim.thermo.component.ComponentEosInterface;
 import neqsim.thermo.mixingrule.EosMixingRulesInterface;
 import neqsim.thermo.mixingrule.ElectrolyteMixingRulesInterface;
+import neqsim.thermo.phase.PhaseElectrolyteCPAstatoil;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseModifiedFurstElectrolyteEos;
 import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.system.StatoilElectrolyteProfile;
 import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -289,6 +291,53 @@ class KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest {
    */
   private static Result calculate(Reference reference, double co2FeedMoles, boolean constrainedPhaseSolver,
       double furstCo2IonScale, boolean cpaKCo2Enabled) {
+    return calculate(reference, co2FeedMoles, constrainedPhaseSolver, furstCo2IonScale, cpaKCo2Enabled, Model.NATIVE);
+  }
+
+  /**
+   * Compare the fitted and native gas interactions with identical water closure and root selection.
+   *
+   * @param reference measured state
+   * @param fitted use the chloride calibration
+   * @return validated result
+   */
+  static Result chlorideResult(Reference reference, boolean fitted) {
+    double inventory = "A23".equals(reference.sourceTable) ? 25.0 : "A18".equals(reference.sourceTable) ? 15.0 : 5.0;
+    return calculate(reference, inventory, true, 1.0, true, fitted ? Model.FITTED : Model.NATIVE);
+  }
+
+  /** Parameter selection for the transfer comparison and sensitivity calculation. */
+  private enum Model {
+    NATIVE, LIQUID_ONLY, FITTED
+  }
+
+  /**
+   * Evaluate the gas sensitivity with the NaCl liquid calibration held fixed.
+   *
+   * @param reference single-salt measured state
+   * @param scale multiplier applied to the native gas interaction
+   * @return dissolved CO2 in salt-free mole percent
+   */
+  static double calibrationProbe(Reference reference, double scale) {
+    boolean sodium = reference.naclMassFractionPercent > 0;
+    double inventory = sodium || reference.kclMassFractionPercent > 0 ? 10 : 5;
+    Model model = sodium ? Model.LIQUID_ONLY : Model.NATIVE;
+    return calculate(reference, inventory, true, scale, true, model).molecularMolePercent;
+  }
+
+  /**
+   * Calculate a state with a specified interaction model.
+   *
+   * @param reference source state
+   * @param co2FeedMoles initial CO2 inventory in mol
+   * @param constrainedPhaseSolver use constrained roots
+   * @param furstCo2IonScale scale for the native interactions
+   * @param cpaKCo2Enabled retain the K/CO2 CPA interaction
+   * @param model parameter selection
+   * @return validated flash diagnostics
+   */
+  private static Result calculate(Reference reference, double co2FeedMoles, boolean constrainedPhaseSolver,
+      double furstCo2IonScale, boolean cpaKCo2Enabled, Model model) {
     double saltFreeMassPercent = 100.0 - reference.totalSaltMassFractionPercent();
     double naclMoles = reference.naclMolalityMolPerKgWater;
     double kclMoles = reference.kclMolalityMolPerKgWater;
@@ -302,7 +351,7 @@ class KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest {
     }
     double totalPressureBara = 10.0 * reference.totalPressureMpa;
     Trial trial = flashWithAqueousWaterBasis(reference, totalPressureBara, co2FeedMoles, naclMoles, kclMoles,
-        cacl2Moles, mgcl2Moles, constrainedPhaseSolver, furstCo2IonScale, cpaKCo2Enabled);
+        cacl2Moles, mgcl2Moles, constrainedPhaseSolver, furstCo2IonScale, cpaKCo2Enabled, model);
     PhaseInterface aqueous = trial.aqueous;
 
     double waterMoles = aqueous.getComponent("water").getNumberOfMolesInPhase();
@@ -367,12 +416,13 @@ class KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest {
    * @param mgcl2Moles MgCl2 formula-unit inventory in mol
    * @param constrainedPhaseSolver whether to compare the explicit GAS/OIL root candidates
    * @param furstCo2IonScale dimensionless scale applied to CO2-ion Furst W0/W1/W2 terms
+   * @param model parameter selection
    * @param cpaKCo2Enabled whether the complete K+/CO2 CPA layer remains enabled
    * @return converged and validated state
    */
   private static Trial flashWithAqueousWaterBasis(Reference reference, double totalPressureBara, double co2FeedMoles,
       double naclMoles, double kclMoles, double cacl2Moles, double mgcl2Moles, boolean constrainedPhaseSolver,
-      double furstCo2IonScale, boolean cpaKCo2Enabled) {
+      double furstCo2IonScale, boolean cpaKCo2Enabled, Model model) {
     double waterFeedMoles = 1.0 / WATER_MOLAR_MASS_KG_PER_MOL;
     double co2Feed = co2FeedMoles;
     for (int iteration = 0; iteration < 20; iteration++) {
@@ -382,7 +432,7 @@ class KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest {
       SystemInterface fluid = null;
       for (int attempt = 0; attempt <= MAX_RESERVOIR_RETRIES; attempt++) {
         fluid = flashSystem(reference.temperatureK, totalPressureBara, co2Feed, waterFeedMoles, naclMoles, kclMoles,
-            cacl2Moles, mgcl2Moles, constrainedPhaseSolver, furstCo2IonScale, cpaKCo2Enabled);
+            cacl2Moles, mgcl2Moles, constrainedPhaseSolver, furstCo2IonScale, cpaKCo2Enabled, model);
         if (fluid.getNumberOfPhases() >= 2) {
           break;
         }
@@ -449,13 +499,16 @@ class KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest {
    * @param mgcl2Moles MgCl2 formula-unit inventory in mol
    * @param constrainedPhaseSolver whether to compare the explicit GAS/OIL root candidates
    * @param furstCo2IonScale dimensionless scale applied to CO2-ion Furst W0/W1/W2 terms
+   * @param model parameter selection
    * @param cpaKCo2Enabled whether the complete K+/CO2 CPA layer remains enabled
    * @return flashed system
    */
   private static SystemInterface flashSystem(double temperatureK, double pressureBara, double co2Moles,
       double waterMoles, double naclMoles, double kclMoles, double cacl2Moles, double mgcl2Moles,
-      boolean constrainedPhaseSolver, double furstCo2IonScale, boolean cpaKCo2Enabled) {
-    SystemInterface fluid = new SystemElectrolyteCPAstatoil(temperatureK, pressureBara);
+      boolean constrainedPhaseSolver, double furstCo2IonScale, boolean cpaKCo2Enabled, Model model) {
+    SystemInterface fluid = model == Model.FITTED
+        ? SystemElectrolyteCPAstatoil.forCO2ChlorideBrine(temperatureK, pressureBara)
+        : new SystemElectrolyteCPAstatoil(temperatureK, pressureBara);
     fluid.addComponent("CO2", co2Moles);
     fluid.addComponent("water", waterMoles);
     if (naclMoles > 0.0) {
@@ -475,6 +528,12 @@ class KClCO2SolubilityMousaviChapoyBurgass2024AssessmentTest {
       fluid.addComponent("Cl-", chlorideMoles);
     }
     fluid.setMixingRule(10);
+    if (model == Model.LIQUID_ONLY) {
+      fluid.init(0);
+      for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
+        StatoilElectrolyteProfile.NACL_JOINT.applyToNewRule((PhaseElectrolyteCPAstatoil) fluid.getPhase(i));
+      }
+    }
     if (furstCo2IonScale != 1.0 || !cpaKCo2Enabled) {
       fluid.init(0);
       if (furstCo2IonScale != 1.0) {

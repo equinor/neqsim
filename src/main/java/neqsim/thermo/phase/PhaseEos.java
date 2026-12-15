@@ -24,6 +24,12 @@ import neqsim.util.ExcludeFromJacocoGeneratedReport;
 public abstract class PhaseEos extends Phase implements PhaseEosInterface {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
+  /**
+   * Relative roundoff allowance for the cubic solver. The factor of 8 leaves room for rounding across several
+   * operations. Each check scales it to the quantities involved. This is a heuristic rather than a bound on the total
+   * error.
+   */
+  private static final double CUBIC_ROUNDOFF = 8.0 * Math.ulp(1.0);
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(PhaseEos.class);
 
@@ -355,7 +361,7 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
     double c1 = A + f * B * B - e * B - e * B * B;
     double c0 = -f * B * B * (1.0 + B) - A * B;
 
-    double[] roots = solveCubic(c2, c1, c0);
+    double[] roots = solveMonicCubic(c2, c1, c0);
     double z = Double.NaN;
     for (double r : roots) {
       if (Double.isFinite(r) && r > Math.max(0.0, B)) {
@@ -379,56 +385,125 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
   }
 
   /**
-   * Solve z^3 + c2*z^2 + c1*z + c0 = 0 using Cardano's largest root and stable quadratic deflation.
+   * Finds the real roots of the monic cubic {@code x^3 + c2*x^2 + c1*x + c0 = 0}.
    *
-   * @param c2 coefficient for z^2
-   * @param c1 coefficient for z
+   * <p>
+   * Computes the first root using Cardano's real cube-root formula or, when the square-root radicand is negative,
+   * Viète's trigonometric formula for the largest real root. A clearly positive radicand identifies a sole real root,
+   * which is checked against the unshifted polynomial before returning. See R. W. D. Nickalls,
+   * <a href="https://www.nickalls.org/dick/papers/maths/cubic1993.pdf">A new approach to solving the cubic: Cardan's
+   * solution revealed</a> (1993), equations (2) through (5), with {@code x_N = -c2/3}, {@code y_N = yN} and
+   * {@code delta^2 = -p/3}.
+   *
+   * <p>
+   * For a single root, the scaled residual is the relative backward error in
+   * <a href="https://arxiv.org/html/2001.05281v1#S2.E4">Tisseur and Van Barel, equation (2.4)</a>. The same sum of term
+   * magnitudes bounds roundoff in Horner's rule up to a roundoff factor (see
+   * <a href="https://epubs.siam.org/doi/10.1137/1.9780898718027">Higham, section 5.1, equation (5.3)</a>).
+   *
+   * <p>
+   * When additional real roots are possible, forms the remaining quadratic by backward deflation and recovers its real
+   * roots using the sign-selected quadratic formula and the root product. See W. Kahan,
+   * <a href="https://people.eecs.berkeley.edu/~wkahan/Math128/Cubic.pdf#page=6">To Solve a Real Cubic Equation</a>
+   * (1986), p. 6, sections 3 and 4 (procedure QDRTC).
+   *
+   * @param c2 coefficient for x^2
+   * @param c1 coefficient for x
    * @param c0 constant term
    * @return array containing real roots (non-real roots returned as NaN)
    */
-  private double[] solveCubic(double c2, double c1, double c0) {
-    double a = 1.0;
-    double b = c2;
-    double c = c1;
-    double d = c0;
+  static double[] solveMonicCubic(double c2, double c1, double c0) {
+    // Nickalls (1993) writes f(x) = a*x^3 + b*x^2 + c*x + d.
+    // Here a = 1, b = c2, c = c1, and d = c0.
+    // Substitute x = z + x_N, where x_N = -b/(3*a) = -c2/3.
+    // Page 2 defines delta^2 = (b^2 - 3*a*c)/(9*a^2).
+    // Equation (2) on p. 3 gives g(z) = a*z^3 - 3*a*delta^2*z + y_N = 0.
+    // With a = 1, the linear coefficient is p = -3*delta^2 = (3*c1 - c2^2)/3
+    // and the constant term is yN = y_N = f(x_N) (footnote 10).
+    double p = (3.0 * c1 - c2 * c2) / 3.0;
+    double yN = (2.0 * c2 * c2 * c2 - 9.0 * c2 * c1 + 27.0 * c0) / 27.0;
 
-    // Convert to depressed cubic t^3 + pt + q = 0
-    double p = (3.0 * a * c - b * b) / (3.0 * a * a);
-    double q = (2.0 * b * b * b - 9.0 * a * b * c + 27.0 * a * a * d) / (27.0 * a * a * a);
-    double disc = q * q / 4.0 + p * p * p / 27.0;
-    double[] roots = new double[3];
+    // For a = 1, equation (3) on p. 4 gives the term sqrt(y_N^2 - h^2)/2.
+    // Moving 1/2 inside the square root gives the radicand (y_N^2 - h^2)/4.
+    // Since h^2 = 4*delta^6 and p = -3*delta^2, -h^2/4 = p^3/27.
+    double yNSquaredTerm = yN * yN / 4.0;
+    double pCubedTerm = p * p * p / 27.0;
+    // In exact arithmetic, yNSquaredTerm = y_N^2/4 and pCubedTerm = -h^2/4,
+    // so their sum is (y_N^2 - h^2)/4. It has the same sign as the geometric
+    // discriminant in Nickalls (1993, pp. 4-5): positive means one real root,
+    // negative means three distinct real roots, and zero means a repeated root.
+    double disc = yNSquaredTerm + pCubedTerm;
+    double xN = -c2 / 3.0;
+    double[] roots = {Double.NaN, Double.NaN, Double.NaN};
 
-    if (disc >= 0) {
+    // Cardano's square root is real when disc is zero or positive (Nickalls, equation 3).
+    if (disc >= 0.0) {
       double sqrtDisc = Math.sqrt(disc);
-      double u = Math.cbrt(-q / 2.0 + sqrtDisc);
-      double v = Math.cbrt(-q / 2.0 - sqrtDisc);
-      roots[0] = u + v - b / (3.0 * a);
-      roots[1] = Double.NaN;
-      roots[2] = Double.NaN;
+      double u = Math.cbrt(-yN / 2.0 + sqrtDisc);
+      double v = Math.cbrt(-yN / 2.0 - sqrtDisc);
+      roots[0] = u + v + xN;
+      // Roundoff in two large, nearly cancelling terms can leave a small positive disc.
+      // Use the larger term's magnitude to set the allowance. If disc is within that
+      // allowance, keep checking the remaining quadratic for real roots.
+      if (disc > CUBIC_ROUNDOFF * Math.max(yNSquaredTerm, Math.abs(pCubedTerm))) {
+        if (c0 == 0.0) {
+          // The polynomial is exactly zero at x = 0, so zero is the only real root here.
+          roots[0] = 0.0;
+          return roots;
+        }
+
+        double root = roots[0];
+        // At a root, the terms of the original cubic cancel to give zero.
+        double residual = evaluateMonicCubic(root, c2, c1, c0);
+        // Add up the sizes of the same terms with their signs removed, so they cannot cancel.
+        double scale = evaluateMonicCubic(Math.abs(root), Math.abs(c2), Math.abs(c1), Math.abs(c0));
+        // Skip refinement if what is left over is tiny compared with that total.
+        if (Double.isFinite(scale) && Math.abs(residual) <= CUBIC_ROUNDOFF * scale) {
+          return roots;
+        }
+        roots[0] = refineSingleCubicRoot(c2, c1, c0, root, residual, scale);
+        return roots;
+      }
     } else {
-      double r = Math.sqrt(-p * p * p / 27.0);
-      double acosArg = -q / (2.0 * r);
-      // Clamp to [-1, 1] to guard against floating-point overshoot near disc=0
-      acosArg = Math.max(-1.0, Math.min(1.0, acosArg));
+      // A negative disc would need a complex square root. Use the cosine formula instead
+      // (Nickalls, equations 4 and 5).
+      double r = Math.sqrt(-pCubedTerm);
+      // A negative disc means yNSquaredTerm < -pCubedTerm. Using the same pCubedTerm for r
+      // keeps |yN| <= 2*r and therefore the acos argument in [-1, 1].
+      double acosArg = -yN / (2.0 * r);
       double phi = Math.acos(acosArg);
       double m = 2.0 * Math.cbrt(r);
-      roots[0] = m * Math.cos(phi / 3.0) - b / (3.0 * a);
-      // For phi in [0, pi], cos(phi/3) gives the largest root; recover the other two by deflation below.
-      roots[1] = Double.NaN;
-      roots[2] = Double.NaN;
+      // The angle phi / 3 gives the largest root in equation (5). Recover the other two below.
+      roots[0] = m * Math.cos(phi / 3.0) + xN;
     }
 
-    // At low pressure, subtracting b/(3a) from the trigonometric roots loses the small liquid roots.
-    // Deflate by the well-scaled largest root, deriving the quadratic coefficient from c1 rather than c2+z.
+    // Deflation uses a root r we've already found. Factoring out (x - r)
+    // drops the polynomial's degree from three to two, leaving a quadratic
+    // to solve for the remaining roots.
+    //
+    // In Nickalls (1993, section 3, p. 9), the first root is 4, so
+    // x^3 - 7*x^2 + 14*x - 8 = (x - 4)*(x^2 - 3*x + 2).
+    // Solving the quadratic gives 1 and 2. The first root, 4, stays in roots[0].
+    //
+    // At low pressure, undoing the shift in the trigonometric formula can lose
+    // the small liquid roots. Deflation finds them from the original coefficients.
     double largest = roots[0];
     if (Double.isFinite(largest) && largest != 0.0) {
+      // Kahan (1986, section 3, p. 6): factor out the first root X using
+      // C2 = -D/X and B1 = (C2 - C)/X, where X = largest, D = c0, and C = c1.
+      // Computing B1 from c1 avoids cancellation in c2 + largest at low pressure.
       double product = -c0 / largest;
       double linear = (product - c1) / largest;
+      // The remaining quadratic is x^2 + B*x + C = 0, with B = linear and C = product.
+      // Kahan (1986, section 4, p. 6, QDRTC) uses q = (-B/2)^2 - C.
+      // We use the full discriminant D = B^2 - 4*C = 4*q. In exact arithmetic,
+      // this gives the same sign test, and the 1/2 in the root formula gives sqrt(D)/2 = sqrt(q).
+      // Squaring B directly can preserve tiny values that would round away when
+      // squaring B/2, but it can also overflow sooner for large B.
       double quadraticDiscriminant = linear * linear - 4.0 * product;
-      roots[0] = largest;
-      roots[1] = Double.NaN;
-      roots[2] = Double.NaN;
       if (quadraticDiscriminant >= 0.0) {
+        // As in QDRTC, choose the sign that avoids cancellation for the first quadratic root,
+        // then use the product for the other.
         double quadraticRoot = -0.5 * (linear + Math.copySign(Math.sqrt(quadraticDiscriminant), linear));
         if (quadraticRoot != 0.0) {
           roots[1] = quadraticRoot;
@@ -437,6 +512,72 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
       }
     }
     return roots;
+  }
+
+  /**
+   * Evaluates the monic cubic {@code z^3 + c2*z^2 + c1*z + c0} using Horner's method.
+   *
+   * <p>
+   * Horner's method is a fast algorithm for evaluating a polynomial by rewriting it in nested form.
+   *
+   * @param z point at which to evaluate the cubic
+   * @param c2 quadratic coefficient
+   * @param c1 linear coefficient
+   * @param c0 constant term
+   * @return value of the cubic at {@code z}
+   */
+  private static double evaluateMonicCubic(double z, double c2, double c1, double c0) {
+    return ((z + c2) * z + c1) * z + c0;
+  }
+
+  /**
+   * Refines a sole real root without the cancellation introduced by shifting the cubic.
+   *
+   * <p>
+   * For evaluation of the original cubic and the Newton step, see W. Kahan,
+   * <a href="https://people.eecs.berkeley.edu/~wkahan/Math128/Cubic.pdf#page=4">To Solve a Real Cubic Equation</a>
+   * (1986), section 3, pp. 4–5.
+   *
+   * @param c2 quadratic coefficient of the monic cubic
+   * @param c1 linear coefficient of the monic cubic
+   * @param c0 constant coefficient of the monic cubic
+   * @param root first estimate from Cardano's formula
+   * @param residual value of the original cubic at the first estimate
+   * @param scale sum of the original cubic's term magnitudes at the first estimate
+   * @return the linear approximation or the best root estimate found by Newton refinement
+   */
+  private static double refineSingleCubicRoot(double c2, double c1, double c0, double root, double residual,
+      double scale) {
+    // Kahan, sections 8 and 9: use -c0/c1 when the higher-order terms are negligible.
+    double linearRoot = -c0 / c1;
+    double absLinearRoot = Math.abs(linearRoot);
+    double nonlinearRatio = (Math.abs(c2) + absLinearRoot) * absLinearRoot / Math.abs(c1);
+    if (nonlinearRatio <= CUBIC_ROUNDOFF) {
+      return linearRoot;
+    }
+
+    // Use Newton's method on the original cubic to improve Cardano's estimate
+    // (Kahan, 1986, section 3). Each step tries to bring the polynomial value
+    // closer to zero. Stop once it is close enough or a step fails to improve it.
+    // Cap the loop at eight steps to limit the work if convergence is slow.
+    for (int i = 0; i < 8; i++) {
+      if (!Double.isFinite(scale) || Math.abs(residual) <= CUBIC_ROUNDOFF * scale) {
+        break;
+      }
+      double derivative = (3.0 * root + 2.0 * c2) * root + c1;
+      if (!Double.isFinite(derivative) || derivative == 0.0) {
+        break;
+      }
+      double next = root - residual / derivative;
+      double nextResidual = evaluateMonicCubic(next, c2, c1, c0);
+      if (!(Math.abs(nextResidual) < Math.abs(residual))) {
+        break;
+      }
+      root = next;
+      residual = nextResidual;
+      scale = evaluateMonicCubic(Math.abs(root), Math.abs(c2), Math.abs(c1), Math.abs(c0));
+    }
+    return root;
   }
 
   /** {@inheritDoc} */

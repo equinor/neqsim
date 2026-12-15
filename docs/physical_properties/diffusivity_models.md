@@ -327,6 +327,13 @@ Classic correlation relating diffusion to solvent association and viscosity.
 
 **Class:** `WilkeChangDiffusivity`
 
+The limiting coefficient for solute $i$ in solvent $j$ uses
+`getPureComponentViscosity(j)` in cP. The method falls back to the phase viscosity
+converted from Pa·s to cP for missing or nonpositive inputs. A solvent lookup
+can differ from the bulk phase viscosity. Inspect both directions before
+interpreting the composition-corrected binary value. See the
+[n-heptane fit and verification range](../thermo/component_database_guide.md#pure-liquid-viscosity-fits).
+
 **Equation:**
 
 $$D_{ij}^0 = \frac{7.4 \times 10^{-8} (\phi_j M_j)^{0.5} T}{\eta_j \, V_i^{0.6}}$$
@@ -427,7 +434,17 @@ fluid.getPhase("gas").getPhysicalProperties().setDiffusionCoefficientModel("CSP"
 
 ### High Pressure
 
-Pressure-corrected liquid diffusion model for conditions where the standard low-pressure correlations break down.
+The model multiplies the base diffusivity (Hayduk–Minhas by default) by the
+ratio of liquid EOS density at 1 bara to liquid EOS density at operating
+pressure. Both densities use the same temperature and composition. A single
+phase initialization on a copy provides the reference for the whole matrix.
+The base correlation already uses viscosity inputs at operating conditions.
+
+The factor is at most one. At or below 1 bara or without a liquid reference
+root the model returns the base result. The reference root can be metastable.
+Check the factor with `getPressureCorrectionFactor()` and validate against
+data before using this screening estimate near a phase boundary. This correction
+does not change the separate pure-solvent viscosity used by Wilke–Chang.
 
 **Class:** `HighPressureDiffusivity`
 

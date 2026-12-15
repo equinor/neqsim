@@ -25,6 +25,29 @@ import neqsim.thermo.system.SystemInterface;
  */
 public interface PhaseInterface extends ThermodynamicConstantsInterface, Cloneable {
   /**
+   * Calculates half the sum of species molalities times squared ionic charges on a water-only reporting basis. The
+   * model's own solvent convention for activity calculations is unchanged.
+   *
+   * @return ionic strength in mol/kg water
+   * @throws IllegalArgumentException if water is missing
+   * @throws IllegalStateException if water mass or ionic inventories are invalid
+   */
+  default double getIonicStrengthPerKgWater() {
+    return AqueousIonBalance.calculate(this, true);
+  }
+
+  /**
+   * Calculates the signed excess of positive over negative charge using current phase inventories.
+   *
+   * @return net charge in mol of elementary charges per kg water
+   * @throws IllegalArgumentException if water is missing
+   * @throws IllegalStateException if water mass or ionic inventories are invalid
+   */
+  default double getChargeResidualPerKgWater() {
+    return AqueousIonBalance.calculate(this, false);
+  }
+
+  /**
    * Add component to component array and update moles variables.
    *
    * @param name Name of component.
@@ -122,7 +145,13 @@ public interface PhaseInterface extends ThermodynamicConstantsInterface, Cloneab
   public double getVolume();
 
   /**
-   * method to return fluid volume.
+   * method to return phase volume in a given unit, without the Peneloux volume correction.
+   *
+   * <p>
+   * This is the raw EOS volume, like {@link #getVolume()}. With volume correction enabled it is not consistent with
+   * {@code getDensity("kg/m3")}; use {@link #getCorrectedVolume()} (m3) for stock-tank volumes, GOR and formation
+   * volume factors.
+   * </p>
    *
    * @param unit Supported units are m3, litre
    * @return volume in specified unit

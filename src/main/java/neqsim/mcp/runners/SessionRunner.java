@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -124,19 +125,23 @@ public final class SessionRunner {
 
     if (input.has("processJson")) {
       // Create from full process JSON (like run_process)
-      String processJson = GSON.toJson(input.get("processJson"));
+      state.definition = input.get("processJson").isJsonPrimitive()
+          ? JsonParser.parseString(input.get("processJson").getAsString()).getAsJsonObject()
+          : input.getAsJsonObject("processJson");
+      String processJson = GSON.toJson(state.definition);
       SimulationResult result = ProcessSystem.fromJsonAndRun(processJson);
       if (result.isError()) {
         String errMsg = result.getErrors().isEmpty() ? "unknown error" : result.getErrors().get(0).getMessage();
         return errorJson("PROCESS_BUILD_ERROR", "Failed to build process: " + errMsg,
             "Check the processJson structure");
       }
+      state.buildWarnings = result.getWarnings();
       state.process = result.getProcessSystem();
       state.hasRun = true;
     } else if (input.has("fluid")) {
       // Create from fluid definition with optional first stream
       JsonObject fluidDef = input.getAsJsonObject("fluid");
-      state.fluidJson = GSON.toJson(fluidDef);
+      state.definition.add("fluid", fluidDef);
       state.process = new ProcessSystem();
       state.process.setName(name);
     }
@@ -174,20 +179,32 @@ public final class SessionRunner {
 
     // Build a mini process JSON with the existing fluid + all existing equipment + the new one
     JsonObject equipment = input.getAsJsonObject("equipment");
-    state.equipmentDefs.add(equipment);
-    state.hasRun = false;
-
-    // Rebuild and run the full process
-    String fullJson = buildFullProcessJson(state);
+    JsonObject candidate = state.definition.deepCopy();
+    if (!candidate.has("process")) {
+      candidate.add("process", new JsonArray());
+    }
+    candidate.getAsJsonArray("process").add(equipment);
+    String fullJson = GSON.toJson(candidate);
     SimulationResult result = ProcessSystem.fromJsonAndRun(fullJson);
     if (result.isError()) {
-      state.equipmentDefs.remove(state.equipmentDefs.size() - 1);
       String errMsg = result.getErrors().isEmpty() ? "unknown error" : result.getErrors().get(0).getMessage();
       return errorJson("EQUIPMENT_ADD_ERROR", "Failed to add equipment: " + errMsg,
           "Check equipment type, name, inlet reference, and properties");
     }
 
-    state.process = result.getProcessSystem();
+    ProcessSystem expanded = result.getProcessSystem();
+    if (!state.overrides.isEmpty()) {
+      for (Consumer<ProcessSystem> apply : state.overrides.values()) {
+        apply.accept(expanded);
+      }
+      expanded.getAutomation().run();
+      if (!expanded.getRunStatus().isSuccess()) {
+        return errorJson("EQUIPMENT_ADD_ERROR", "Updated flowsheet failed to solve", "Check the active setpoints");
+      }
+    }
+    state.buildWarnings = result.getWarnings();
+    state.definition = candidate;
+    state.process = expanded;
     state.hasRun = true;
     state.lastAccess = System.currentTimeMillis();
 
@@ -223,15 +240,14 @@ public final class SessionRunner {
 
     long startTime = System.currentTimeMillis();
 
-    // Rebuild and run the full process
-    String fullJson = buildFullProcessJson(state);
-    SimulationResult result = ProcessSystem.fromJsonAndRun(fullJson);
-    if (result.isError()) {
-      String errMsg = result.getErrors().isEmpty() ? "unknown error" : result.getErrors().get(0).getMessage();
-      return errorJson("RUN_ERROR", "Simulation failed: " + errMsg, "Check equipment connections and parameter values");
+    if (state.process == null) {
+      return errorJson("NO_PROCESS", "No process in session", "Add equipment first");
     }
-
-    state.process = result.getProcessSystem();
+    // Preserve setpoints applied through modify, setValues and evaluate.
+    state.process.getAutomation().run();
+    if (!state.process.getRunStatus().isSuccess()) {
+      return errorJson("RUN_ERROR", "Simulation failed", "Check equipment connections and parameter values");
+    }
     state.hasRun = true;
     state.runCount++;
     state.lastAccess = System.currentTimeMillis();
@@ -244,19 +260,14 @@ public final class SessionRunner {
     response.addProperty("computationTimeMs", System.currentTimeMillis() - startTime);
     response.addProperty("equipmentCount", state.process.size());
 
+    if (!state.buildWarnings.isEmpty()) {
+      response.add("warnings", GSON.toJsonTree(state.buildWarnings));
+    }
+
     // Full results
     String report = state.process.getReport_json();
     if (report != null && !report.isEmpty()) {
       response.add("results", JsonParser.parseString(report));
-    }
-
-    // Warnings from simulation result
-    if (result.hasWarnings()) {
-      JsonArray warnings = new JsonArray();
-      for (String w : result.getWarnings()) {
-        warnings.add(w);
-      }
-      response.add("warnings", warnings);
     }
 
     return GSON.toJson(response);
@@ -290,22 +301,9 @@ public final class SessionRunner {
       return errorJson("NO_PROCESS", "No process in session", "Add equipment first");
     }
 
-    // Rebuild process first to ensure it's current
-    String fullJson = buildFullProcessJson(state);
-    SimulationResult buildResult = ProcessSystem.fromJsonAndRun(fullJson);
-    if (buildResult.isError()) {
-      String errMsg = buildResult.getErrors().isEmpty() ? "unknown error" : buildResult.getErrors().get(0).getMessage();
-      return errorJson("REBUILD_ERROR", "Failed to rebuild process", errMsg);
-    }
-    state.process = buildResult.getProcessSystem();
-
     try {
-      neqsim.process.automation.ProcessAutomation auto = state.process.getAutomation();
-      if (unit.isEmpty()) {
-        auto.setVariableValue(address, value, "");
-      } else {
-        auto.setVariableValue(address, value, unit);
-      }
+      state.process.getAutomation().setVariableValue(address, value, unit);
+      state.remember(address, value, unit);
     } catch (Exception e) {
       return errorJson("SET_ERROR", "Failed to set " + address + ": " + e.getMessage(),
           "Check address format. Use getState to see available equipment and properties.");
@@ -314,7 +312,7 @@ public final class SessionRunner {
     state.lastAccess = System.currentTimeMillis();
 
     if (autoRun) {
-      state.process.run();
+      state.process.getAutomation().run();
       state.hasRun = true;
       state.runCount++;
     }
@@ -341,9 +339,8 @@ public final class SessionRunner {
   }
 
   /**
-   * Runs one closed-loop evaluation step against the cached, already-converged process in a session. Unlike
-   * {@link #modifyParameter(JsonObject)}, this does NOT rebuild the flowsheet from JSON; it applies a batch of
-   * setpoints in place and re-converges via
+   * Runs one closed-loop evaluation step against the cached process. It applies a batch of setpoints in place and
+   * re-converges via
    * {@link neqsim.process.automation.ProcessAutomation#evaluate(Map, String, List, String, int, double)}, making it the
    * cheap atomic step for agent optimization loops.
    *
@@ -387,7 +384,9 @@ public final class SessionRunner {
     response.addProperty("sessionId", state.sessionId);
     response.addProperty("ownerId", state.ownerId);
     response.addProperty("runCount", state.runCount);
-    response.add("evaluation", JsonParser.parseString(evalJson));
+    JsonObject evaluation = JsonParser.parseString(evalJson).getAsJsonObject();
+    parseDoubleMap(evaluation, "setpointsApplied").forEach((key, value) -> state.remember(key, value, spUnit));
+    response.add("evaluation", evaluation);
     return GSON.toJson(response);
   }
 
@@ -448,8 +447,18 @@ public final class SessionRunner {
     boolean runAfter = !input.has("runAfter") || input.get("runAfter").getAsBoolean();
 
     neqsim.process.automation.ProcessAutomation auto = state.process.getAutomation();
-    int set = auto.setValues(updates, unit, runAfter);
-    if (runAfter) {
+    int set = 0;
+    for (Map.Entry<String, Double> update : updates.entrySet()) {
+      String address = update.getKey();
+      double value = update.getValue();
+      if (auto.setValues(java.util.Collections.singletonMap(address, value), unit, false) == 1) {
+        state.remember(address, value, unit);
+        set++;
+      }
+    }
+    boolean ran = runAfter && set > 0;
+    if (ran) {
+      auto.run();
       state.hasRun = true;
       state.runCount++;
     }
@@ -460,8 +469,8 @@ public final class SessionRunner {
     response.addProperty("sessionId", state.sessionId);
     response.addProperty("requested", updates.size());
     response.addProperty("set", set);
-    response.addProperty("reRan", runAfter);
-    if (runAfter) {
+    response.addProperty("reRan", ran);
+    if (ran) {
       String report = state.process.getReport_json();
       if (report != null && !report.isEmpty()) {
         response.add("results", JsonParser.parseString(report));
@@ -666,30 +675,6 @@ public final class SessionRunner {
   // ═══════════════════════════════════════════════════════════════════════════
 
   /**
-   * Builds the full process JSON from session state.
-   *
-   * @param state the session state
-   * @return the full JSON string for ProcessSystem.fromJsonAndRun
-   */
-  private static String buildFullProcessJson(SessionState state) {
-    JsonObject fullJson = new JsonObject();
-
-    // Add fluid definition
-    if (state.fluidJson != null) {
-      fullJson.add("fluid", JsonParser.parseString(state.fluidJson));
-    }
-
-    // Add all equipment
-    JsonArray process = new JsonArray();
-    for (JsonObject eq : state.equipmentDefs) {
-      process.add(eq);
-    }
-    fullJson.add("process", process);
-
-    return GSON.toJson(fullJson);
-  }
-
-  /**
    * Gets the equipment list from a ProcessSystem.
    *
    * @param process the process system
@@ -825,11 +810,26 @@ public final class SessionRunner {
     /** The live process system. */
     ProcessSystem process;
 
-    /** The fluid JSON for rebuilding. */
-    String fluidJson;
+    /** Full construction input, including named fluids and other top-level options. */
+    JsonObject definition = new JsonObject();
 
-    /** Equipment definitions added incrementally. */
-    final List<JsonObject> equipmentDefs = new ArrayList<JsonObject>();
+    /** Construction warnings retained when running the live process. */
+    List<String> buildWarnings = new ArrayList<>();
+
+    /** Latest accepted writes, replayed only on structural changes. */
+    final Map<String, Consumer<ProcessSystem>> overrides = new LinkedHashMap<>();
+
+    /**
+     * Records a successful automation write without retaining the original process.
+     *
+     * @param address variable address
+     * @param value requested value
+     * @param unit engineering unit
+     */
+    void remember(String address, double value, String unit) {
+      overrides.remove(address);
+      overrides.put(address, target -> target.getAutomation().setVariableValue(address, value, unit));
+    }
 
     /** Whether the process has been run at least once. */
     boolean hasRun = false;

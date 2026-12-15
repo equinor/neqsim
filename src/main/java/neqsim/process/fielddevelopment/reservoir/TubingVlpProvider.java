@@ -34,6 +34,16 @@ public class TubingVlpProvider implements VlpProvider {
   private double toleranceBar = 0.02;
   private int evaluations = 0;
   private int failures = 0;
+  private String lastFailure;
+
+  /**
+   * Get the most recent failed evaluation diagnostic, retained across successful trials.
+   *
+   * @return failure detail or null before any failure
+   */
+  public String getLastFailure() {
+    return lastFailure;
+  }
 
   /**
    * Creates a provider for a well described by a survey.
@@ -159,11 +169,14 @@ public class TubingVlpProvider implements VlpProvider {
       SystemInterface fluid = fluidFactory.createWellStream(rate, waterRatio, gasRatio, alq);
       fluid.setTemperature(bottomholeTemperatureC, "C");
       double bhp = tubing.calculateInletPressureForOutlet(fluid, outletPressure, toleranceBar);
-      if (Double.isNaN(bhp)) {
+      if (!Double.isFinite(bhp) || bhp <= 0.0) {
+        lastFailure = "No positive finite tubing inlet pressure for outlet " + outletPressure + " bara at rate " + rate;
         failures++;
+        return Double.NaN;
       }
       return bhp;
     } catch (RuntimeException ex) {
+      lastFailure = ex.toString();
       failures++;
       logger.debug("VLP point rate {} outlet {} failed: {}", rate, outletPressure, ex.toString());
       return Double.NaN;

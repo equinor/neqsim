@@ -1,8 +1,10 @@
 package neqsim.mcp.runners;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -22,6 +24,8 @@ import neqsim.process.equipment.compressor.CompressorAntiSurgeApplication.Commis
 import neqsim.process.equipment.compressor.CompressorAntiSurgeApplication.StageApplication;
 import neqsim.process.equipment.heatexchanger.Cooler;
 import neqsim.process.equipment.mixer.Mixer;
+import neqsim.process.equipment.pipeline.PipeBeggsAndBrills;
+import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.util.Recycle;
 import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.process.processmodel.JsonProcessBuilder;
@@ -89,6 +93,17 @@ public class ProcessRunner {
    * @return a JSON string with validation issues and/or simulation results
    */
   public static String validateAndRun(String json) {
+    return validateAndRun(json, null);
+  }
+
+  /**
+   * Runs the public validation and sizing path, optionally retaining the live single-area process for transient use.
+   *
+   * @param json process request
+   * @param solvedProcess receiver for the live initialized flowsheet
+   * @return standard response envelope
+   */
+  static String validateAndRun(String json, Consumer<ProcessSystem> solvedProcess) {
     if (json == null || json.trim().isEmpty()) {
       return errorJson("INPUT_ERROR", "JSON input is null or empty",
           "Provide a valid JSON process definition with 'fluid' and 'process' blocks");
@@ -105,6 +120,22 @@ public class ProcessRunner {
     long startTime = System.currentTimeMillis();
     String normalizedJson = normalizeProcessJson(resolved);
 
+    if (solvedProcess == null && resolvedTrim.contains("\"nodes\"") && resolvedTrim.contains("\"elements\"")) {
+      try {
+        JsonObject input = JsonParser.parseString(resolvedTrim).getAsJsonObject();
+        if (input.has("nodes") && input.has("elements") && !input.has("process") && !input.has("areas")) {
+          JsonObject report = JsonParser
+              .parseString(neqsim.process.equipment.network.WellNetworkJsonSolver.solve(resolvedTrim))
+              .getAsJsonObject();
+          boolean ok = "success".equals(report.get("status").getAsString());
+          ApiEnvelope.applyStandardFields(report, "runProcess", null, null, ApiEnvelope
+              .qualityGate(ok ? "passed" : "failed", ok ? "Network converged" : "Network solve failed", true));
+          return GSON.toJson(report);
+        }
+      } catch (RuntimeException ex) {
+        return errorJson("NETWORK_INPUT_ERROR", ex.getMessage(), "Check the well-network example");
+      }
+    }
     // Pre-validate
     String validationJson = Validator.validate(normalizedJson);
     JsonObject validation = JsonParser.parseString(validationJson).getAsJsonObject();
@@ -128,12 +159,51 @@ public class ProcessRunner {
       if (definition.has("areas") && definition.get("areas").isJsonObject()) {
         return runProcessModel(normalizedJson, startTime, true, valIssues, definition);
       }
-      return runProcessSystem(normalizedJson, startTime, true, valIssues, definition);
+      return runProcessSystem(normalizedJson, startTime, true, valIssues, definition, solvedProcess);
     } catch (Exception e) {
       return errorJson("SIMULATION_ERROR", "Process simulation failed: " + e.getMessage(),
           "Retrieve getSchema(run_process,input) and a matching process example, then check plural 'inlets', "
               + "unit.port references, forward recycle references, named fluidRef values, and area/interAreaLinks wiring. "
               + "After repair, validateInput and rerun; inspect convergence warnings and balance evidence.");
+    }
+  }
+
+  /**
+   * Expose the solved mixer's active-inlet check without treating intentional letdown as a build failure.
+   *
+   * @param process solved process
+   * @param prefix optional area name and separator
+   * @param warnings destination for non-blocking warnings
+   */
+  private static void warnMixerLetdown(ProcessSystem process, String prefix, Consumer<String> warnings) {
+    if (process == null) {
+      return;
+    }
+    Map<StreamInterface, String> portNames = null;
+    for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
+      if (!(unit instanceof Mixer)) {
+        continue;
+      }
+      Mixer mixer = (Mixer) unit;
+      if (!mixer.isPressureMismatch()) {
+        continue;
+      }
+      // Different separators may all call their outlet "liquidOutStream". Resolve by identity
+      // only when a warning is needed, once per process even if several mixers are affected.
+      if (portNames == null) {
+        Map<StreamInterface, String> names = new IdentityHashMap<>();
+        JsonProcessExporter.indexStreams(process).forEach((ref, stream) -> names.put(stream, ref));
+        portNames = names;
+      }
+      List<String> inlets = new ArrayList<>();
+      for (StreamInterface inlet : mixer.getInletStreams()) {
+        if (inlet.getFlowRate("kg/hr") > mixer.getMinimumFlow()) {
+          inlets.add(portNames.getOrDefault(inlet, inlet.getName()) + " (" + inlet.getPressure("bara") + " bara)");
+        }
+      }
+      warnings.accept(prefix + "MIXER_PRESSURE_MISMATCH: " + mixer.getName() + " mixes " + String.join(", ", inlets)
+          + " at the lowest inlet pressure of " + mixer.getMinInletPressure() + " bara (tolerance "
+          + mixer.getPressureMismatchTolerance() + " bar). Check upstream pressures or add explicit letdown valves.");
     }
   }
 
@@ -170,7 +240,17 @@ public class ProcessRunner {
         return ApiEnvelope.<ProcessResult>errors(issues).withTool("runProcess");
       }
 
+      SimulationResult.ErrorDetail blocking = firstBlockingBuildWarning(simResult);
+      if (blocking != null) {
+        return typedError(blocking.getCode(), blocking.getMessage(), blocking.getRemediation());
+      }
+
       ProcessSystem process = simResult.getProcessSystem();
+      List<Validator.Issue> pressureIssues = Validator.valvePressureIssues(process);
+      if (!pressureIssues.isEmpty()) {
+        Validator.Issue issue = pressureIssues.get(0);
+        return typedError(issue.code, issue.message, issue.remediation);
+      }
       String name = process != null ? process.getName() : "unknown";
       String reportJson = simResult.getReportJson();
 
@@ -189,6 +269,7 @@ public class ProcessRunner {
         envelope.addWarning(warning);
       }
 
+      warnMixerLetdown(process, "", envelope::addWarning);
       return envelope;
     } catch (Exception e) {
       return typedError("SIMULATION_ERROR", "Process simulation failed: " + e.getMessage(),
@@ -217,23 +298,18 @@ public class ProcessRunner {
    * @param preValidationPassed true if {@link Validator} was already run successfully
    * @param validationIssues optional validation issues to include in the response
    * @param request normalized process request with optional output selection
+   * @param solvedProcess optional receiver for the initialized single-area process
    * @return JSON response containing simulation status, report, warnings, and provenance
    */
   private static String runProcessSystem(String normalizedJson, long startTime, boolean preValidationPassed,
-      JsonArray validationIssues, JsonObject request) {
+      JsonArray validationIssues, JsonObject request, Consumer<ProcessSystem> solvedProcess) {
     SimulationResult result = ProcessSystem.fromJsonAndRun(normalizedJson);
-    String unresolved = firstUnresolvedInletWarning(result);
-    if (unresolved != null) {
-      // The builder runs the disconnected flowsheet and only warns; for the tool that is a failed run.
-      return errorJson("UNRESOLVED_INLET", "Process ran with disconnected equipment: " + unresolved,
-          "Every 'inlet'/'inlets' entry must name a unit in the 'process' array (feeds are units of type "
-              + "'Stream') or a 'unitName.port' alias such as gasOut, liquidOut, out, splitStream_0. "
-              + "Call validateInput first; it lists the unresolved references and the defined unit names.");
+    SimulationResult.ErrorDetail blocking = firstBlockingBuildWarning(result);
+    if (blocking instanceof PipePressureFailure) {
+      return errorJson(java.util.Collections.singletonList(blocking), null);
     }
-    for (String warning : result.getWarnings()) {
-      if (!result.isError() && warning.startsWith("process.run() threw")) {
-        return errorJson("PROCESS_EXECUTION_FAILED", warning, "Check the equipment specifications and retry the run.");
-      }
+    if (blocking != null) {
+      return errorJson(blocking.getCode(), blocking.getMessage(), blocking.getRemediation());
     }
     String simJson = result.toJson();
 
@@ -276,12 +352,33 @@ public class ProcessRunner {
           refreshProcessReport(simObj, process);
         }
       }
+      warnMixerLetdown(process, "", warning -> {
+        if (!simObj.has("warnings")) {
+          simObj.add("warnings", new JsonArray());
+        }
+        simObj.getAsJsonArray("warnings").add(warning);
+        provenance.addLimitation(warning);
+      });
+      for (Validator.Issue issue : Validator.valvePressureIssues(process)) {
+        validationIssues.add(issue.toJson());
+        provenance.addLimitation(issue.message);
+      }
+      if (request.has("reliefCases")) {
+        simObj.add("reliefCases", processReliefCases(request, process, null));
+      }
       attachProcessDesignData(simObj, process);
       if (request.has("includeDrawio") && request.get("includeDrawio").getAsBoolean()) {
         simObj.add("drawio", ProcessDrawing.export(new DrawioPfdExporter(process),
             process.solved() && process.getRunStatus().isCompleted() && process.getRunStatus().isSuccess()));
       }
-      responseProcessJson = exportCanonicalProcess(process, normalizedJson);
+      JsonProcessExporter exporter = new JsonProcessExporter();
+      responseProcessJson = exportCanonicalProcess(exporter, process, normalizedJson);
+      if (solvedProcess != null) {
+        solvedProcess.accept(process);
+      }
+      if (OperatingReport.requested(request)) {
+        simObj.add("operatingReport", OperatingReport.build(process, exporter, request));
+      }
     }
     addValidationIssues(simObj, validationIssues);
     simObj.add("provenance", GSON.toJsonTree(provenance));
@@ -317,8 +414,21 @@ public class ProcessRunner {
       validation = ApiEnvelope.validationStatus(false, "massBalance", summary);
       validation.add("issues", validationIssues != null ? validationIssues : new JsonArray());
     }
-    ApiEnvelope.applyStandardFields(simObj, "runProcess", provenance, validation,
-        ApiEnvelope.qualityGate(simulationFailed || balanceFailed ? "failed" : "passed", summary, true));
+    boolean pressureFailed = false;
+    if (validationIssues != null) {
+      for (JsonElement element : validationIssues) {
+        if (element.getAsJsonObject().has("code")
+            && "VALVE_PRESSURE_RISE".equals(element.getAsJsonObject().get("code").getAsString())) {
+          pressureFailed = true;
+          summary = element.getAsJsonObject().get("message").getAsString();
+          validation = ApiEnvelope.validationStatus(false, "valvePressure", summary);
+          validation.add("issues", validationIssues);
+          break;
+        }
+      }
+    }
+    ApiEnvelope.applyStandardFields(simObj, "runProcess", provenance, validation, ApiEnvelope
+        .qualityGate(simulationFailed || balanceFailed || pressureFailed ? "failed" : "passed", summary, true));
   }
 
   /**
@@ -344,7 +454,9 @@ public class ProcessRunner {
   private static void attachProcessDesignData(JsonObject response, ProcessSystem process) {
     response.add("designReport", parseJsonOrString(process.getDesignReportJson()));
     process.applyMechanicalDesignCapacityConstraints();
-    process.getAutomation().enableCapacityConstraints();
+    process.getAutomation().enableCapacityConstraints(true);
+    response.addProperty("capacityBasis",
+        "Enabled design gas volume flow where available, otherwise separator gas-load checks. Explicit checks remain active. Compressor power constraint is percent of available power.");
     response.add("utilizationSnapshot", parseJsonOrString(process.getAutomation().getUtilizationSnapshot()));
     response.add("bottleneckRanking",
         parseJsonOrString(process.getAutomation().getBottleneckRankingJson(process.getUnitOperations().size())));
@@ -354,11 +466,13 @@ public class ProcessRunner {
    * Exports the live process and preserves request-level execution options that are not part of the flowsheet model.
    *
    * @param process live process system to export
+   * @param exporter exporter retaining the stream identities
    * @param requestJson normalized request JSON
    * @return canonical, replayable process JSON
    */
-  private static String exportCanonicalProcess(ProcessSystem process, String requestJson) {
-    JsonObject exported = JsonParser.parseString(new JsonProcessExporter().toJson(process)).getAsJsonObject();
+  private static String exportCanonicalProcess(JsonProcessExporter exporter, ProcessSystem process,
+      String requestJson) {
+    JsonObject exported = exporter.toJsonObject(process);
     JsonObject request = JsonParser.parseString(requestJson).getAsJsonObject();
     if (request.has("autoSizing")) {
       exported.add("autoSizing", request.get("autoSizing"));
@@ -366,7 +480,35 @@ public class ProcessRunner {
     if (request.has("antiSurgeSystems")) {
       exported.add("antiSurgeSystems", request.get("antiSurgeSystems"));
     }
+    for (String key : new String[] {"controlPhilosophy", "highPressureTrip", "includeOperatingReport",
+        "maxDischargeTemperature_C", "reliefCases"}) {
+      if (request.has(key)) {
+        exported.add(key, request.get(key));
+      }
+    }
     return GSON.toJson(exported);
+  }
+
+  /**
+   * Resolves relief screening inputs against the final solved area.
+   *
+   * @param request process request
+   * @param system single-area process, if applicable
+   * @param model multi-area process, if applicable
+   * @return case results in the supplied order
+   */
+  private static JsonArray processReliefCases(JsonObject request, ProcessSystem system, ProcessModel model) {
+    JsonArray results = new JsonArray();
+    for (JsonElement entry : request.getAsJsonArray("reliefCases")) {
+      JsonObject definition = entry.getAsJsonObject();
+      ProcessSystem area = model == null ? system : model.get(requireString(definition, "area"));
+      if (area == null || !area.solved() || !area.getRunStatus().isSuccess()
+          || SimulationResult.buildMassBalanceEvidence(area).get("failedUnitCount").getAsInt() != 0) {
+        throw new IllegalArgumentException("Relief case requires a solved, balanced process area");
+      }
+      results.add(ReliefRunner.fromProcess(area, definition));
+    }
+    return results;
   }
 
   /**
@@ -994,6 +1136,9 @@ public class ProcessRunner {
     result.addProperty("areaCount", buildResult.model.size());
     result.add("areas", toJsonArray(buildResult.model.getProcessSystemNames()));
 
+    for (String area : buildResult.model.getProcessSystemNames()) {
+      warnMixerLetdown(buildResult.model.get(area), area + ": ", buildResult.warnings::add);
+    }
     if (!buildResult.warnings.isEmpty()) {
       JsonArray warnings = new JsonArray();
       for (String warning : buildResult.warnings) {
@@ -1023,6 +1168,19 @@ public class ProcessRunner {
     if (antiSurgeSystems != null) {
       result.add("antiSurgeSystems", antiSurgeSystems);
     }
+    if (OperatingReport.requested(request)) {
+      JsonObject areas = new JsonObject();
+      for (String area : buildResult.model.getProcessSystemNames()) {
+        ProcessSystem system = buildResult.model.get(area);
+        JsonProcessExporter exporter = new JsonProcessExporter();
+        exporter.toJsonObject(system);
+        areas.add(area, OperatingReport.build(system, exporter, request));
+      }
+      result.add("operatingReport", areas);
+    }
+    if (request.has("reliefCases")) {
+      result.add("reliefCases", processReliefCases(request, null, buildResult.model));
+    }
     attachProcessModelDesignData(result, buildResult.model);
     if (request.has("includeDrawio") && request.get("includeDrawio").getAsBoolean()) {
       result.add("drawio",
@@ -1044,14 +1202,17 @@ public class ProcessRunner {
     for (String warning : buildResult.warnings) {
       provenance.addLimitation("Warning: " + warning);
     }
+    for (String area : buildResult.model.getProcessSystemNames()) {
+      for (Validator.Issue issue : Validator.valvePressureIssues(buildResult.model.get(area))) {
+        validationIssues.add(issue.withPrefix(area + ": ").toJson());
+      }
+    }
     addValidationIssueLimitations(provenance, validationIssues);
     addValidationIssues(result, validationIssues);
     result.add("provenance", GSON.toJsonTree(provenance));
     addProcessDefinition(result, exportCanonicalProcessModel(buildResult.model, normalizedJson));
     ensureProcessDataBlock(result);
-    ApiEnvelope.applyStandardFields(result, "runProcess", provenance,
-        buildProcessValidationBlock(preValidationPassed, validationIssues),
-        ApiEnvelope.qualityGate("passed", "ProcessModel simulation completed", true));
+    applyProcessValidation(result, provenance, preValidationPassed, validationIssues, false);
 
     FullProcessReport.attachIfRequested(request, result,
         FullProcessReport.wantsEquipment(request) ? new EquipmentList(buildResult.model) : null);
@@ -1204,7 +1365,9 @@ public class ProcessRunner {
     designReport.add("areas", areas);
     response.add("designReport", designReport);
     model.applyMechanicalDesignCapacityConstraints();
-    model.getAutomation().enableCapacityConstraints();
+    model.getAutomation().enableCapacityConstraints(true);
+    response.addProperty("capacityBasis",
+        "Enabled design gas volume flow where available, otherwise separator gas-load checks. Explicit checks remain active. Compressor power constraint is percent of available power.");
     response.add("utilizationSnapshot", parseJsonOrString(model.getAutomation().getUtilizationSnapshot()));
     response.add("bottleneckRanking", parseJsonOrString(model.getAutomation().getBottleneckRankingJson(unitCount)));
   }
@@ -1245,6 +1408,14 @@ public class ProcessRunner {
 
     try {
       buildResult.model.run();
+      for (String area : buildResult.model.getProcessSystemNames()) {
+        warnMixerLetdown(buildResult.model.get(area), area + ": ", buildResult.warnings::add);
+        List<Validator.Issue> pressureIssues = Validator.valvePressureIssues(buildResult.model.get(area));
+        if (!pressureIssues.isEmpty()) {
+          Validator.Issue issue = pressureIssues.get(0);
+          return typedError(issue.code, area + ": " + issue.message, issue.remediation);
+        }
+      }
       ProcessResult result = new ProcessResult("json-process-model", buildResult.model,
           buildResult.model.getReport_json(), buildResult.model.getProcessSystemNames());
       ApiEnvelope<ProcessResult> envelope = ApiEnvelope.success(result).withTool("runProcess");
@@ -1302,22 +1473,28 @@ public class ProcessRunner {
         }
         SimulationResult areaResult = new JsonProcessBuilder().build(entry.getValue().toString());
         if (areaResult.isSuccess() && areaResult.getProcessSystem() != null) {
-          result.model.add(areaName, areaResult.getProcessSystem());
-          for (String warning : areaResult.getWarnings()) {
-            result.warnings.add("Area '" + areaName + "': " + warning);
+          SimulationResult.ErrorDetail blocking = firstBlockingBuildWarning(areaResult);
+          if (blocking == null) {
+            result.model.add(areaName, areaResult.getProcessSystem());
+          } else {
+            result.errors.add(new SimulationResult.ErrorDetail(blocking.getCode(),
+                "Area '" + areaName + "': " + blocking.getMessage(), areaName, blocking.getRemediation()));
           }
         } else {
           for (SimulationResult.ErrorDetail error : areaResult.getErrors()) {
             result.errors.add(new SimulationResult.ErrorDetail(error.getCode(),
                 "Area '" + areaName + "': " + error.getMessage(), areaName, error.getRemediation()));
           }
-          for (String warning : areaResult.getWarnings()) {
-            result.warnings.add("Area '" + areaName + "': " + warning);
-          }
+        }
+        for (String warning : areaResult.getWarnings()) {
+          result.warnings.add("Area '" + areaName + "': " + warning);
         }
       }
       if (result.errors.isEmpty() && root.has("interAreaLinks") && root.get("interAreaLinks").isJsonArray()) {
-        result.warnings.addAll(result.model.applyInterAreaLinks(root.getAsJsonArray("interAreaLinks")));
+        for (String failure : result.model.applyInterAreaLinks(root.getAsJsonArray("interAreaLinks"))) {
+          result.errors.add(new SimulationResult.ErrorDetail("INLET_NOT_WIRED", failure, null,
+              "Check sourceArea, source, targetArea, targetUnit and targetInletIndex in interAreaLinks."));
+        }
       }
     } catch (Exception e) {
       result.errors.add(new SimulationResult.ErrorDetail("PROCESS_MODEL_PARSE_ERROR",
@@ -1482,7 +1659,7 @@ public class ProcessRunner {
           }
         }
         root.add("areas", normalizedAreas);
-        return GSON.toJson(root);
+        return root.toString();
       }
 
       if (root.has("fluid") && root.get("fluid").isJsonObject()) {
@@ -1527,7 +1704,7 @@ public class ProcessRunner {
         }
       }
 
-      return GSON.toJson(root);
+      return root.toString();
     } catch (Exception ignored) {
     }
     return json;
@@ -1614,9 +1791,9 @@ public class ProcessRunner {
       return;
     }
     JsonObject data = new JsonObject();
-    String[] fields = {"processSystemName", "processModelName", "areaCount", "areas", "report", "convergenceSummary",
-        "convergenceReport", "autoSizing", "designReport", "utilizationSnapshot", "bottleneckRanking",
-        "processDefinition", "pythonScript"};
+    String[] fields = {"processSystemName", "processModelName", "areaCount", "areas", "report", "operatingReport",
+        "reliefCases", "convergenceSummary", "convergenceReport", "autoSizing", "designReport", "utilizationSnapshot",
+        "bottleneckRanking", "processDefinition", "pythonScript"};
     for (String field : fields) {
       if (response.has(field)) {
         data.add(field, response.get(field));
@@ -1748,22 +1925,124 @@ public class ProcessRunner {
     }
   }
 
-  /**
-   * Finds the first builder warning that reports an inlet reference which could not be wired.
-   *
-   * @param result simulation result whose warnings are inspected
-   * @return the unresolved-inlet warning text, or null when every inlet was wired
-   */
-  private static String firstUnresolvedInletWarning(SimulationResult result) {
-    if (result == null || result.getWarnings() == null) {
-      return null;
+  /** A bounded diagnostic snapshot, independent of the failed pipe's mutable state. */
+  private static final class PipePressureFailure extends SimulationResult.ErrorDetail {
+    private static final int MAX_POINTS = 32;
+    private final int failedIncrement;
+    private final int totalIncrements;
+    private final double[] pressures;
+
+    private PipePressureFailure(String unit, String reason, int total, double[] profile) {
+      super("PROCESS_EXECUTION_FAILED",
+          reason + " in " + unit + " at increment " + (profile.length - 1) + " of " + total + ". Last valid pressure "
+              + profile[profile.length - 2] + " bara at increment " + (profile.length - 2) + ".",
+          unit, "Check inlet pressure, flow, diameter and elevation. Partial pressures are diagnostic only.");
+      failedIncrement = profile.length - 1;
+      totalIncrements = total;
+      pressures = java.util.Arrays.copyOfRange(profile, Math.max(0, failedIncrement - MAX_POINTS), failedIncrement);
     }
-    for (String warning : result.getWarnings()) {
-      if (warning != null && warning.startsWith("Unresolved inlet")) {
-        return warning;
+
+    @Override
+    public JsonObject toJsonObject() {
+      JsonObject error = super.toJsonObject();
+      JsonObject partial = new JsonObject();
+      partial.addProperty("failedIncrement", failedIncrement);
+      partial.addProperty("totalIncrements", totalIncrements);
+      partial.addProperty("lastValidIncrement", failedIncrement - 1);
+      partial.addProperty("lastValidPressureBara", pressures[pressures.length - 1]);
+      partial.addProperty("firstReportedIncrement", failedIncrement - pressures.length);
+      partial.add("pressureBara", GSON.toJsonTree(pressures));
+      error.add("partialResults", partial);
+      return error;
+    }
+  }
+
+  /**
+   * Recover the pressure prefix only for the failed forward calculation. The inlet is point zero, and the last profile
+   * entry is the rejected trial. Inverse solves can leave a probe profile that is not a physical result.
+   *
+   * @param process failed process
+   * @param fallback original execution warning
+   * @return the pressure diagnostic when available, otherwise the original warning
+   */
+  private static SimulationResult.ErrorDetail pipePressureFailure(ProcessSystem process,
+      SimulationResult.ErrorDetail fallback) {
+    if (process == null) {
+      return fallback;
+    }
+    String name = process.getRunStatus().getFailedUnitName();
+    String cause = process.getRunStatus().getFailedUnitError();
+    if (name == null || cause == null || !(cause.startsWith("Non-positive pipeline pressure:")
+        || cause.equals("Non-finite pipeline outlet pressure"))) {
+      return fallback;
+    }
+    ProcessEquipmentInterface unit = process.getUnit(name);
+    if (!(unit instanceof PipeBeggsAndBrills)) {
+      return fallback;
+    }
+    PipeBeggsAndBrills pipe = (PipeBeggsAndBrills) unit;
+    if (pipe.getCalculationMode() != PipeBeggsAndBrills.CalculationMode.CALCULATE_OUTLET_PRESSURE) {
+      return fallback;
+    }
+    double[] profile = pipe.getPressureProfile();
+    int failed = profile.length - 1;
+    if (failed < 1 || failed > pipe.getNumberOfIncrements()) {
+      return fallback;
+    }
+    for (int i = 0; i < failed; i++) {
+      if (!Double.isFinite(profile[i]) || profile[i] <= 0.0) {
+        return fallback;
       }
     }
-    return null;
+    if (Double.isFinite(profile[failed]) && profile[failed] > 0.0) {
+      return fallback;
+    }
+    String reason = Double.isFinite(profile[failed]) ? "Non-positive pipeline pressure"
+        : "Non-finite pipeline pressure";
+    return new PipePressureFailure(name, reason, pipe.getNumberOfIncrements(), profile);
+  }
+
+  /**
+   * Finds the first builder warning that means the flowsheet that ran is not the flowsheet that was requested.
+   *
+   * <p>
+   * The builder downgrades unit-creation, wiring and property problems to warnings so a partial flowsheet can still be
+   * inspected. For the tool these are failed runs: an unknown equipment type is dropped, an unwired unit never receives
+   * its feed, and a property that was not applied leaves a default such as zero pipe length.
+   * </p>
+   *
+   * @param result simulation result whose warnings are inspected
+   * @return the blocking diagnostic, or null if the build succeeded or already has a primary error
+   */
+  private static SimulationResult.ErrorDetail firstBlockingBuildWarning(SimulationResult result) {
+    if (result.isError()) {
+      return null;
+    }
+    SimulationResult.ErrorDetail executionFailure = null;
+    for (String warning : result.getWarnings()) {
+      if (warning.startsWith("Unresolved inlet")) {
+        return new SimulationResult.ErrorDetail("UNRESOLVED_INLET",
+            "Process ran with disconnected equipment: " + warning, null,
+            "Use a defined unit name or unit.port reference. Call validateInput to list unresolved inlets.");
+      }
+      if (warning.startsWith("[UNIT_ERROR]")) {
+        return new SimulationResult.ErrorDetail("UNIT_NOT_CREATED", warning, null,
+            "Use an equipment type from getSchema(run_process, input). For well networks use WellNetworkJsonSolver.solve.");
+      }
+      if (warning.startsWith("Cannot set inlet stream on") || warning.startsWith("Error wiring inlet")) {
+        return new SimulationResult.ErrorDetail("INLET_NOT_WIRED", warning, null,
+            "Check the inlet reference and use an equipment type that accepts a process inlet stream.");
+      }
+      if (warning.startsWith("Property '") || warning.startsWith("Error setting '")) {
+        return new SimulationResult.ErrorDetail("PROPERTY_NOT_APPLIED", warning, null,
+            "Check the property and setter with inspectApi. Supply the documented value and unit.");
+      }
+      if (executionFailure == null && warning.startsWith("process.run() threw")) {
+        executionFailure = new SimulationResult.ErrorDetail("PROCESS_EXECUTION_FAILED", warning, null,
+            "Check the equipment specifications and retry the run.");
+      }
+    }
+    return executionFailure == null ? null : pipePressureFailure(result.getProcessSystem(), executionFailure);
   }
 
   /**

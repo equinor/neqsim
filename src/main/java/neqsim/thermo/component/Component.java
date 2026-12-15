@@ -2518,7 +2518,7 @@ public abstract class Component implements ComponentInterface {
     return x * 1.0 / (phase.getMolarVolume() * 1e-5) / 1e3;
   }
 
-  // return mol/kg
+  // Legacy solution-mass basis; activity-model subclasses retain their own standard-state overrides.
   /** {@inheritDoc} */
   @Override
   public double getMolality(PhaseInterface phase) {

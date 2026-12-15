@@ -273,6 +273,21 @@ for i in range(fluid.getNumberOfPhases()):
 2. If `doMultiPhaseCheck()` is true, `TPmultiflash` is invoked
 3. `TPmultiflash` performs additional stability analysis against existing phases and adds/removes phases to seek a lower-Gibbs equilibrium
 
+For application code, keep the public `ThermodynamicOperations.TPflash()` call and enable
+`setMultiPhaseCheck(true)` when liquid-liquid or vapor-liquid-liquid equilibrium is required.
+Calling `new TPmultiflash(system).run()` directly is an expert/internal path: it expects
+initialized active phases and refines the supplied phase map. Stability analysis alone does not
+finalize that phase map.
+
+A direct neutral flash can otherwise finish with two fresh slots that describe the same
+homogeneous root. The final duplicate cleanup is deliberately narrower than ordinary
+trace-phase or density cleanup: it considers only two OIL, GAS, or AQUEOUS slots of the same
+type, requires finite positive molar volumes to match within a relative `1e-12`, and requires
+each phase composition to match exactly and reproduce the overall feed within `1e-12`.
+Chemical, ionic, solid-check, and wax-check systems are excluded. When all guards pass, the
+second slot is removed, the survivor receives `beta = 1.0`, and the full feed inventory is
+reinitialized. A genuine GAS/OIL split has different phase types and is retained.
+
 For an ordinary SRK or PR flash of a dry hydrocarbon/inert mixture with
 normalized, nonnegative overall mole fractions, a final single-phase result with
 component-balance error greater than `1e-10` is rechecked on a clone using a cold
@@ -451,6 +466,13 @@ fluid.initProperties();
 When the maximum phase count is one, pure-fluid PH and PS flashes solve for temperature
 in the permitted phase. The saturation calculation requires gas and liquid endpoints
 and applies when at least two phases are allowed.
+
+An initial temperature above the critical temperature can still lead to a two-phase
+target at subcritical pressure. If the standard PH iteration fails to converge, it
+rechecks whether a pure fluid can reach the specified enthalpy between its saturated
+liquid and vapor endpoints at that pressure. A recovered split must close the
+enthalpy balance to within 1e-8 times the larger of 1 J and the absolute target.
+Mixture convergence failures continue to propagate.
 
 Given pressure and total enthalpy, find temperature and phase split. Essential for:
 - Valve/throttling calculations (isenthalpic expansion)
@@ -1100,7 +1122,11 @@ restart from a Wilson bubble-temperature estimate. Wilson values only initialize
 iteration; the selected EOS still determines the final equilibrium. A failed restart
 remains an error, so callers such as total condensers cannot silently use the trivial root.
 The non-derivative bubble-pressure solver similarly retries a trivial mixture root from
-half the Wilson pressure estimate. For nonreactive, water-free mixtures, the
+half the Wilson pressure estimate. For nonreactive SRK and PR mixtures close to
+critical conditions this can fall outside the two-root region. If that retry
+fails, the solver tries the full Wilson pressure once. A trivial dew-pressure
+root can likewise trigger one retry from the reciprocal Wilson sum. Both
+operations still require EOS convergence. For nonreactive, water-free mixtures, the
 non-derivative dew-temperature solver can retry from the Wilson temperature estimate
 and two nearby lower temperatures (95% and 90% of the estimate). These bounded retries
 do not suppress exceptions or accept failed equilibrium calculations.
@@ -1109,6 +1135,14 @@ do not suppress exceptions or accept failed equilibrium calculations.
 ```java
 void bubblePointTemperatureFlash()
 ```
+
+For a pure fluid, equal compositions and a K value of one cannot distinguish saturation
+from two copies of a single phase. The bubble and dew temperature calls check that the
+vapor molar volume exceeds the liquid molar volume and that both fugacities agree at
+the final temperature. If this check fails, the solver retries once from the Wilson
+estimate. An unresolved root is reported as a failed flash. For example, pure SRK
+propane at 30.63 bara gives about 351.34 K. A separate `bubblePointPressureFlash(false)`
+at that temperature should recover 30.63 bara.
 
 **Pressure flash (find P at given T):**
 ```java
@@ -1308,6 +1342,13 @@ solver supports one pure solid alongside the fluid phases and rejects multiple
 precipitating candidates with `UnsupportedOperationException` before adding a solid
 phase. See the [sulfur precipitation guide](../chemicalreactions/sulfur_deposition_analysis.md#2-tpsolidflash--sulfur-solubility-and-precipitation)
 for a selected-S8 example and component-balance checks.
+
+For trace CO2 in LNG, explicitly select `setSolidPhaseCheck("CO2")`. Check
+the solid fraction against the feed inventory and compare fluid and solid CO2
+fugacities below the freezing onset. At ppm concentrations, even a small
+absolute error in composition can leave a large relative fugacity error.
+The scalar solve requires log-fugacity closure and continues bisecting while
+the bracket has a representable interior point, subject to the iteration limit.
 
 When precipitation leaves one fluid carrier phase, `SolidFlash1` solves the selected
 component fugacity equality with a bracketed scalar solve and obtains the fluid fraction

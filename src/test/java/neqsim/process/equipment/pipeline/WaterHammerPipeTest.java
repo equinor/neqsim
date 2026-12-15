@@ -2,6 +2,8 @@ package neqsim.process.equipment.pipeline;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import java.util.UUID;
@@ -344,5 +346,73 @@ public class WaterHammerPipeTest {
     double surgeBar = surgePa / 1e5;
     // Gas density ~50 kg/m3, c ~400, dv=10: dP ~ 200 kPa = 2 bar
     assertTrue(surgeBar > 0.5 && surgeBar < 10, "Gas surge should be 0.5-10 bar for 10 m/s, got: " + surgeBar);
+  }
+
+  /**
+   * Prepare the 50-cell closure example at a specified reservoir pressure.
+   *
+   * @param pressure absolute inlet pressure in bar
+   */
+  private void prepareClosure(double pressure) {
+    feed.setPressure(pressure, "bara");
+    feed.setFlowRate(140.0, "kg/sec");
+    feed.run();
+    pipe.setLength(1000.0);
+    pipe.setDiameter(0.30);
+    pipe.setWallThickness(0.010);
+    pipe.setNumberOfNodes(51);
+    pipe.setUpstreamBoundary("RESERVOIR");
+    pipe.setDownstreamBoundary("VALVE");
+    pipe.setValveOpening(1.0);
+    pipe.setWaveSpeed(1303.4);
+    pipe.setCourantNumber(1.0);
+    pipe.run(id);
+  }
+
+  /** Close the legacy valve over 0.1 s starting at 0.2 s. */
+  private void closeValve() {
+    double dt = pipe.getMaxStableTimeStep();
+    while (pipe.getCurrentTime() < 4.0) {
+      pipe.setValveOpening(Math.min(1.0, Math.max(0.0, 1.0 - (pipe.getCurrentTime() - 0.2) / 0.1)));
+      pipe.runTransient(dt, id);
+    }
+  }
+
+  /** Preserve an explicit wave speed in queries and detect a positive sub-saturation pressure without clipping. */
+  @Test
+  void reportsFirstLowWaterPressureAndResets() {
+    prepareClosure(24.95);
+    assertEquals(1303.4, pipe.calcEffectiveWaveSpeed(), 1.0e-10);
+    assertEquals(20.0 / pipe.getWaveSpeed(), pipe.getMaxStableTimeStep(), 1.0e-12);
+    assertEquals(3169.9, pipe.getWaterVaporPressurePa(), 1.0);
+    assertFalse(pipe.hasWaterVaporPressureCrossing());
+    closeValve();
+    assertTrue(pipe.hasWaterVaporPressureCrossing());
+    double time = pipe.getFirstWaterVaporPressureCrossingTime();
+    double position = pipe.getFirstWaterVaporPressureCrossingPosition();
+    assertTrue(time > 3.0 && time < 3.5);
+    assertTrue(position >= 950 && position <= 1000);
+    assertTrue(pipe.getMinPressure("bar") > 0.0 && pipe.getMinPressure("bar") < 0.032);
+    pipe.reset();
+    assertTrue(Double.isNaN(pipe.getFirstWaterVaporPressureCrossingTime()));
+    prepareClosure(25.0);
+    closeValve();
+    assertFalse(pipe.hasWaterVaporPressureCrossing());
+    assertTrue(Double.isNaN(pipe.getFirstWaterVaporPressureCrossingPosition()));
+    pipe.setWaveSpeed(-1.0);
+    pipe.setValveOpening(1.0);
+    pipe.run(id);
+    assertEquals(pipe.getWaveSpeed(), pipe.calcEffectiveWaveSpeed(), 1.0e-10);
+  }
+
+  /** A rejected trial identifies the invalid position without committing a false crossing. */
+  @Test
+  void rejectedTrialReportsPressureAndLocation() {
+    prepareClosure(22.0);
+    IllegalStateException failure = assertThrows(IllegalStateException.class, this::closeValve);
+    assertTrue(failure.getMessage().contains("below water vapor pressure"));
+    assertTrue(failure.getMessage().contains("x="));
+    assertTrue(failure.getMessage().contains("t="));
+    assertFalse(pipe.hasWaterVaporPressureCrossing());
   }
 }

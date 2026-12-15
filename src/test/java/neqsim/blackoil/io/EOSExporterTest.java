@@ -1,5 +1,6 @@
 package neqsim.blackoil.io;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -131,6 +132,80 @@ class EOSExporterTest {
     assertNotNull(result);
     assertTrue(result.contains("FIELD"), "Should indicate FIELD units");
     assertTrue(result.contains("Test export for validation"), "Should contain custom comment");
+  }
+
+  /**
+   * A user pressure grid that skips the bubble point must still give a saturated PVTO record at the bubble point, so
+   * the oil at its own solution GOR has an undersaturated branch.
+   */
+  @Test
+  void testUserGridPvtoContainsBubblePointRecord() {
+    EclipseEOSExporter.ExportConfig config = new EclipseEOSExporter.ExportConfig()
+        .setPressureGrid(new double[] {50.0, 100.0, 200.0});
+    String result = EclipseEOSExporter.toString(testPVTTable, 800.0, 1.2, 1000.0, config);
+
+    assertTrue(result.contains("\n  150.0000  150.0000  1.420000"),
+        "PVTO should hold the saturated record Rs 150 at the 150 bara bubble point:\n" + result);
+    assertTrue(result.contains("\n       200.0000  "), "The bubble-point record should carry an undersaturated branch");
+  }
+
+  /**
+   * A nearly coincident point above the bubble point must not suppress the saturated record. Points on both sides must
+   * not create duplicate pressure rows at the exported precision.
+   */
+  @Test
+  void testUserGridSnapsCoincidentPointsToBubblePoint() {
+    EclipseEOSExporter.ExportConfig exact = new EclipseEOSExporter.ExportConfig().setIncludeHeader(false)
+        .setPressureGrid(new double[] {50.0, 100.0, 150.0, 200.0});
+    String expected = EclipseEOSExporter.toString(testPVTTable, 800.0, 1.2, 1000.0, exact);
+
+    double[][] grids = {{50.0, 100.0, 150.0000001, 200.0}, {50.0, 100.0, 149.9999999, 200.0},
+        {50.0, 100.0, 149.9999999, 150.0000001, 200.0}};
+    for (double[] grid : grids) {
+      EclipseEOSExporter.ExportConfig config = new EclipseEOSExporter.ExportConfig().setIncludeHeader(false)
+          .setPressureGrid(grid);
+      assertEquals(expected, EclipseEOSExporter.toString(testPVTTable, 800.0, 1.2, 1000.0, config));
+    }
+  }
+
+  /**
+   * In both export unit systems, inserting the bubble point must not create duplicate printed pressure rows.
+   */
+  @Test
+  void testUserGridSnapsPointsAtExportPrecision() {
+    for (EclipseEOSExporter.Units units : EclipseEOSExporter.Units.values()) {
+      double delta = units == EclipseEOSExporter.Units.METRIC ? 1.0e-5 : 1.0e-6;
+      EclipseEOSExporter.ExportConfig exact = new EclipseEOSExporter.ExportConfig().setUnits(units)
+          .setIncludeHeader(false).setPressureGrid(new double[] {50.0, 100.0, 150.0, 200.0});
+      String expected = EclipseEOSExporter.toString(testPVTTable, 800.0, 1.2, 1000.0, exact);
+      double[][] grids = {{50.0, 100.0, 150.0 + delta, 200.0}, {50.0, 100.0, 150.0 - delta, 200.0},
+          {50.0, 100.0, 150.0 - delta, 150.0 + delta, 200.0}};
+      for (double[] grid : grids) {
+        EclipseEOSExporter.ExportConfig config = new EclipseEOSExporter.ExportConfig().setUnits(units)
+            .setIncludeHeader(false).setPressureGrid(grid);
+        assertEquals(expected, EclipseEOSExporter.toString(testPVTTable, 800.0, 1.2, 1000.0, config));
+      }
+    }
+  }
+
+  /**
+   * A grid endpoint indistinguishable from the bubble point at the export precision must retain the saturated row.
+   */
+  @Test
+  void testUserGridSnapsCoincidentEndpointsToBubblePoint() {
+    for (EclipseEOSExporter.Units units : EclipseEOSExporter.Units.values()) {
+      double delta = units == EclipseEOSExporter.Units.METRIC ? 1.0e-5 : 1.0e-6;
+      double[][] exactGrids = {{150.0, 200.0}, {100.0, 150.0}};
+      double[][] approximateGrids = {{150.0 + delta, 200.0}, {100.0, 150.0 - delta}};
+      for (int i = 0; i < exactGrids.length; i++) {
+        EclipseEOSExporter.ExportConfig exact = new EclipseEOSExporter.ExportConfig().setUnits(units)
+            .setIncludeHeader(false).setPressureGrid(exactGrids[i]);
+        EclipseEOSExporter.ExportConfig approximate = new EclipseEOSExporter.ExportConfig().setUnits(units)
+            .setIncludeHeader(false).setPressureGrid(approximateGrids[i]);
+        assertEquals(EclipseEOSExporter.toString(testPVTTable, 800.0, 1.2, 1000.0, exact),
+            EclipseEOSExporter.toString(testPVTTable, 800.0, 1.2, 1000.0, approximate));
+      }
+    }
   }
 
   @Test

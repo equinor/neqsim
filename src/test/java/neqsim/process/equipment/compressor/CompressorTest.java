@@ -106,6 +106,26 @@ class CompressorTest extends neqsim.NeqSimTest {
     // 4.67 MW");
   }
 
+  @Test
+  void fixedStepsAffectDetailedProfileButDoNotSelectTheMethod() {
+    compressor1.setPolytropicEfficiency(polytropicEff);
+    compressor1.setUsePolytropicCalc(true);
+    compressor1.setNumberOfCompressorCalcSteps(10);
+    processOps.run();
+    double schultzPower = compressor1.getPower();
+    Assertions.assertTrue(schultzPower > 0.0);
+    compressor1.setNumberOfCompressorCalcSteps(40);
+    processOps.run();
+    assertEquals("schultz", compressor1.getPolytropicMethod());
+    assertEquals(schultzPower, compressor1.getPower(), 1e-6);
+
+    compressor1.setPolytropicMethod("detailed");
+    compressor1.setNumberOfCompressorCalcSteps(10);
+    compressor1.getPropertyProfile().setActive(true);
+    processOps.run();
+    assertEquals(10, compressor1.getPropertyProfile().getFluid().size());
+  }
+
   /**
    * testCompressorRigorousMethod.
    */
@@ -642,7 +662,9 @@ class CompressorTest extends neqsim.NeqSimTest {
     double[] speedFractions = {1.2, 1.1, 1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2};
     for (double speedFraction : speedFractions) {
       comp.setSpeed(10000.0 * speedFraction);
-      inletStream.setFlowRate(80000.0, "kg/hr");
+      // The design inlet flow can stay inside the map throughout a speed-only sweep.
+      // Deliberately exercise the low-flow side at the highest speed.
+      inletStream.setFlowRate(speedFraction == 1.2 ? 40000.0 : 80000.0, "kg/hr");
       inletStream.run();
       try {
         comp.run();
@@ -653,6 +675,8 @@ class CompressorTest extends neqsim.NeqSimTest {
         continue;
       }
 
+      assertEquals(comp.getCompressorChart().getFlowRangeStatus(inletStream.getFlowRate("m3/hr"), comp.getSpeed()),
+          comp.getChartFlowStatus());
       boolean extrapolated = comp.isChartExtrapolated();
       double validated = comp.getValidatedDistanceToSurge();
       if (extrapolated) {

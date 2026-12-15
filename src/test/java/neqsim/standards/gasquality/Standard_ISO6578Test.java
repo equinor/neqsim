@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 public class Standard_ISO6578Test extends neqsim.NeqSimTest {
   SystemInterface testSystem;
@@ -60,5 +61,47 @@ public class Standard_ISO6578Test extends neqsim.NeqSimTest {
 
     s = new Standard_ISO6578(testSystem);
     s.display("test");
+  }
+
+  /**
+   * Verify that ethane increases saturated liquid density at the same pressure.
+   *
+   * @throws Exception if the bubble flash fails
+   */
+  @Test
+  void ethaneRaisesDensity() throws Exception {
+    double previous = 0.0;
+    for (double ethane : new double[] {0.0, 0.05, 0.10}) {
+      SystemInterface fluid = new SystemSrkEos(111.0, 1.013);
+      fluid.addComponent("methane", 1.0 - ethane);
+      if (ethane > 0.0) {
+        fluid.addComponent("ethane", ethane);
+      }
+      fluid.setMixingRule(2);
+      new ThermodynamicOperations(fluid).bubblePointTemperatureFlash();
+      Standard_ISO6578 standard = new Standard_ISO6578(fluid);
+      standard.calculate();
+      double density = standard.getValue("density");
+      Assertions.assertTrue(density > previous + 10.0);
+      previous = density;
+    }
+  }
+
+  /**
+   * A bubble flash should leave the LNG assay in the liquid and enrich nitrogen in the gas.
+   *
+   * @throws Exception if the bubble flash fails
+   */
+  @Test
+  void densityUsesLiquidAfterFlash() throws Exception {
+    testSystem.setMixingRule(2);
+    new ThermodynamicOperations(testSystem).bubblePointTemperatureFlash();
+    Standard_ISO6578 standard = new Standard_ISO6578(testSystem);
+    standard.calculate();
+    double density = standard.getValue("density");
+    Assertions.assertTrue(density > 440 && density < 470, "Liquid density was " + density);
+    testSystem.init(0);
+    standard.calculate();
+    Assertions.assertEquals(standard.getValue("density"), density, 0.01);
   }
 }

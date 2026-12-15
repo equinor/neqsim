@@ -318,6 +318,22 @@ def validate_all(
         )
     )
 
+    rises = []
+    for unit in data["equipment"]:
+        if unit["category"] == "valve":
+            for case, result in unit["results"].items():
+                drop = result.get("dp_bar")
+                if drop is not None and drop < -1e-6:
+                    rises.append(f"{unit['tag']} ({case}) pressure rise {-drop:g} bar")
+    checks.append(
+        _check(
+            "EQ-VALVE-DP",
+            "Valve outlet pressure does not exceed inlet pressure",
+            "FAIL" if rises else "PASS",
+            ", ".join(rises),
+        )
+    )
+
     generic = [u["tag"] for u in data["equipment"] if u["category"] == "other"]
     checks.append(
         _check(

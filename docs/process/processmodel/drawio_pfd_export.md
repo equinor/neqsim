@@ -153,6 +153,9 @@ exporter.setDetail(DrawioPfdExporter.Detail.SAFETY)          // PROCESS < CONTRO
 | `INSTRUMENTED` | Every measurement device of the process system (`process.add(transmitter)`): PT, PDT, TT, LT, FT, AT, gas and fire detectors, connected to the vessel or the line they measure |
 | `SAFETY` | Safety data on the equipment (PSV set pressure, HIPPS closure time; ESD, PSD, HIPPS and blowdown valves drawn as actuated valves) and the safety logic passed to `addSafetyLogic` as SIS interlock symbols with signal lines to every final element |
 
+If control loops are enabled and no controller bubbles appear anywhere in the drawing, `getWarnings()`
+reports this once per export. Check the controller attachments or select `PROCESS` for a process-only drawing.
+
 Anti-surge: bind each anti-surge valve with `asv.setController(new AntiSurgeController("UIC-4101", compressor, asv))`.
 From `CONTROL` up, the valve gets a UIC bubble (ISA 5.1: U = multivariable) with a dashed signal from the compressor.
 The return line is drawn back to the suction mixer above the main flow.

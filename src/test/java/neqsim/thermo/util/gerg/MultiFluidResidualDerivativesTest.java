@@ -140,7 +140,11 @@ class MultiFluidResidualDerivativesTest {
 
   @Test
   void gerg2008HydrogenVariant() {
-    checkNaturalGas("GERG-2008-H2", new GERG2008H2());
+    GERG2008H2 kernel = new GERG2008H2();
+    checkNaturalGas("GERG-2008-H2", kernel);
+    int[] fluid = {15, 1, 2, 3, 17};
+    double[] moles = {0.40, 0.25, 0.10, 0.15, 0.10};
+    check("GERG-2008-H2 all pairs", new Mixture(kernel.multiFluidKernel(), fluid, moles, 320.0, 8.0));
   }
 
   @Test

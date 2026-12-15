@@ -1,6 +1,6 @@
 ---
 name: thermo-fluid
-last_verified: "2026-12-09"
+last_verified: "2026-12-15"
 description: Creates NeqSim thermodynamic fluids, selects EOS and mixing rules (SRK, PR, CPA, Huron Vidal, NRTL), and runs flashes and PT phase envelopes. Handles oil characterization, polar systems, water-glycol freezing diagrams, multiphase checks, phase stability, dew/bubble curves and critical points. Selects physical-property models for density, viscosity, thermal conductivity, binary/effective diffusion and gas-oil-water interfacial tension, with phase guards and validation.
 required_skills:
 - neqsim-cooling-water
@@ -158,10 +158,16 @@ ops.bubblePointPressureFlash();
 ```
 
 ## Property Retrieval
+
+Keep [component reference values](../../docs/thermo/reading_fluid_properties.md#pure-component-properties)
+separate from flashed phase properties. For specific gravity, use `getNormalLiquidDensity("kg/m3")`
+with a water density in kg/m³. The no-argument getter returns g/cm³.
 For transport-model selection, binary/effective diffusion and gas-oil-water interfacial
 tension, read `neqsim-api-patterns` reference `references/physical-properties.md` and the
 linked tested property guides. Verify named phases, model applicability and units first;
 do not assume a viscosity model also changes the EOS or that phase 1 is always oil.
+For Wilke-Chang verify the pure solvent input separately from the phase viscosity.
+Check the n-heptane fit and pressure limits in the component database guide.
 
 For aqueous viscosity, the default and `WATER` property families automatically apply the
 Laliberté correlation only to NaCl, including a balanced 1:1 `Na+`/`Cl-` pair. Other active
@@ -211,6 +217,10 @@ For produced water, scale prediction, MEG/DEG injection, or any system with ions
 - For chloride brines of Na+, K+, Ca++ and Mg++ only, `SystemElectrolyteCPAMM` (mixing rule `10`) is 3–12× faster and closer to measured brine hydrate temperatures; not for sulfate, bicarbonate or reactive chemistry (`docs/thermo/electrolyte_cpa_mm.md`)
 - Add ions with their charge: `fluid.addComponent("Na+", 0.01)`, `fluid.addComponent("Cl-", 0.01)`
 - Enable multi-phase check for correct aqueous phase behavior
+- Report species concentrations with `getMolalityPerKgWater(aqueous)` or `getMolesPerKgSolution(aqueous)` as appropriate. Both use the actual phase inventory; retain legacy `getMolality()` inside activity/reaction models.
+- Inspect `SystemElectrolyteCPAMM.getReactiveEquilibriumQualification()` for reactive CPA-MM and `SystemPitzer.getGasSolubilityDiagnostic(gas)` for gas-brine references. Carry their unqualified status, missing rows, standard state and pressure-reference limitations into the result.
+- Reactive CPA-MM rejects failed conservation or equilibrium checks without replacing the caller's feed. Report the rejection, not the retained input as an equilibrium result; initialize reactions before the explicit `reactiveTPflash()` entry point.
+- For H2/CH4 brine comparisons, use the source bases and separate water-reference/salt-effect diagnostics in `docs/thermo/hydrogen_methane_brine_qualification.md`; a passing numerical flash does not qualify experimental accuracy.
 
 For Pitzer CO2/chloride hydrate work, read `docs/thermo/pitzer_hydrate_equilibrium.md`.
 The chloride helper requires caller-supplied missing zeta coefficients; explicit zeros remain
@@ -247,6 +257,11 @@ physical dew side from the cricondentherm as described in `neqsim-phase-envelope
 
 ## Multi-Phase Flash Guidance
 - **Two-phase (gas + liquid):** Default behavior — use `TPflash()`
+- **Explicit residual requirement:** For synchronous neutral `SystemSrkEos` or `SystemPrEos`, use
+  `TPflash(double tolerance)` when a positive finite interphase log-fugacity bound is required.
+  Treat a failed refinement as unconfirmed even though the ordinary split is restored. This
+  option excludes reactions, ions, solids, hydrates, wax and more than two phases; it does not
+  establish global stability. See `neqsim-troubleshooting` and the TP flash algorithm guide.
 - **Three-phase (gas + oil + aqueous):** Set `fluid.setMultiPhaseCheck(true)` before flash
 - **Aqueous seeds:** A phase label or seed beta does not establish equilibrium. For discontinuous
   entropy near water dropout, check component balances and fugacity equality after phase seeding;

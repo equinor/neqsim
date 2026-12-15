@@ -52,7 +52,8 @@
   "python.terminal.activateEnvironment": true,
   "python.analysis.exclude": [
     "devtools/.venv",
-    "**/target"
+    "**/target",
+    "devtools/build"
   ],
   "jupyter.notebookFileRoot": "${workspaceFolder}",
   // ─── Search Exclusions ───

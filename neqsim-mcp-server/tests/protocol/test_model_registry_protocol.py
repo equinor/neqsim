@@ -4,14 +4,16 @@ This dependency-free harness starts the packaged NeqSim MCP server over STDIO an
 qualifies the existing manageModel lifecycle plus handle reuse through canonical
 runProcess and automation-read routes. It is software-contract and transport
 evidence only: it does not validate process numerical accuracy, convergence
-quality, facility completeness, persistence across server restarts, external
+quality, facility completeness, crash recovery, external
 authorization, or plant authority.
 """
 
 import copy
+import hashlib
 import json
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -46,9 +48,15 @@ class McpClient:
             raise RuntimeError("MCP server closed stdout unexpectedly: " + stderr)
         return json.loads(line)
 
-    def start(self):
+    def start(self, project_directory=None):
+        command = ["java", "-jar", JAR]
+        if project_directory is not None:
+            command[1:1] = [
+                "-Dneqsim.mcp.projectDirectory=" + project_directory,
+                "-Dneqsim.mcp.allowAnonymousProjects=true",
+            ]
         self.proc = subprocess.Popen(
-            ["java", "-jar", JAR],
+            command,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -316,6 +324,59 @@ def error_code(response):
     return None
 
 
+def test_patch_operating_point(client):
+    """Compare a proposed flow change, commit it once, then check the actual solve."""
+    definition = {
+        "fluid": {"model": "SRK", "components": {"methane": 1}, "temperature": 300, "pressure": 50},
+        "process": [{"type": "Stream", "name": "feed", "properties": {"flowRate": [1000, "kg/hr"]}}],
+    }
+    handle = register(client, definition)
+    try:
+        request = {
+            "action": "patch",
+            "modelId": handle,
+            "baseRevision": 1,
+            "preview": True,
+            "changes": [{"unit": "feed", "property": "flowRate", "value": [1250, "kg/hr"]}],
+        }
+        preview = payload(client.manage_model(request))
+        require(preview.get("revision") == 1, "Patch preview changed revision", preview)
+        changes = preview.get("changes", [])
+        require(len(changes) == 1 and changes[0]["before"] == [1000, "kg/hr"]
+                and changes[0]["after"] == [1250, "kg/hr"], "Invalid patch receipt", preview)
+        request["preview"] = False
+        committed = payload(client.manage_model(request))
+        require(committed.get("revision") == 2 and committed.get("changes") == changes,
+                "Patch failed to commit exactly once", committed)
+        stale = payload(client.manage_model(request))
+        require(stale.get("code") == "REVISION_CONFLICT", "Accepted a stale patch", stale)
+        result = client.call_tool("runProcess", {"processJson": handle})
+        report = result.get("report") or payload(result).get("report", {})
+        flow = report["feed"]["conditions"]["overall"]["mass flow"]
+        require(flow["unit"] == "kg/hr" and abs(float(flow["value"]) - 1250) < 1e-6,
+                "Solve did not use revised flow", flow)
+        compare = {"action": "compare", "modelId": handle, "fromRevision": 1}
+        diff = payload(client.manage_model(compare))
+        require(diff.get("revision") == 2 and diff.get("changes") == changes,
+                "History did not retain the committed change", diff)
+        branch = payload(client.manage_model(dict(compare, action="clone")))
+        clone_id = branch.get("modelId")
+        require(clone_id and clone_id != handle and branch.get("revision") == 1,
+                "Expected independent model handle", branch)
+        try:
+            baseline = client.call_tool("runProcess", {"processJson": clone_id})
+            clone_report = baseline.get("report") or payload(baseline).get("report", {})
+            original = clone_report["feed"]["conditions"]["overall"]["mass flow"]
+            require(original["unit"] == "kg/hr" and abs(float(original["value"]) - 1000) < 1e-6,
+                    "Clone did not restore original operating point", original)
+            current = payload(client.manage_model(compare))
+            require(current.get("changes") == changes, "Clone changed source history", current)
+        finally:
+            client.manage_model({"action": "delete", "modelId": clone_id})
+    finally:
+        client.manage_model({"action": "delete", "modelId": handle})
+
+
 def test_invalid_requests_fail_closed(client):
     invalid_definition = client.manage_model(
         {
@@ -401,7 +462,7 @@ def test_phase0_classification_is_promoted_atomically(client):
     limitations = inventory.get("knownLimitations", {})
     require(
         limitations.get("contractTestedToolCount") == 50
-        and limitations.get("confirmedGapToolCount") == 1,
+        and limitations.get("confirmedGapToolCount") == 4,
         "manageModel promotion did not move trust accounting atomically",
         limitations,
     )
@@ -456,6 +517,157 @@ def test_phase0_classification_is_promoted_atomically(client):
     )
 
 
+def export_definition(client, handle, revision):
+    """Collect the exact stored text. Always echo server offsets, even for non-BMP text."""
+    request = {"action": "export", "modelId": handle, "baseRevision": revision, "maxChars": 16384}
+    chunks = []
+    offset = 0
+    while True:
+        response = client.manage_model(request)
+        page = payload(response)
+        require(page.get("status") == "success" and not response.get("truncation"),
+                "Incomplete model export", response)
+        require(page["modelId"] == handle and page["revision"] == revision
+                and page["offset"] == offset, "Wrong model page", page)
+        if not chunks:
+            digest = request["definitionSha256"] = page["definitionSha256"]
+            total = page["totalChars"]
+        chunk = page["chunk"]
+        width = len(chunk.encode("utf-16-le")) // 2
+        offset = request["offset"] = offset + width
+        require(0 < width <= request["maxChars"] and page["nextOffset"] == offset <= total
+                and page["definitionSha256"] == digest and page["totalChars"] == total
+                and page["complete"] == (offset == total), "Inconsistent model page", page)
+        chunks.append(chunk)
+        if page["complete"]:
+            break
+    text = "".join(chunks)
+    require(hashlib.sha256(text.encode("utf-8")).hexdigest() == digest,
+            "Export failed checksum verification", handle)
+    return text, digest, len(chunks)
+
+
+def import_definition(client, text, digest, page_size=4096):
+    """Send verified text as bounded pages and require an exact acknowledgement for each."""
+    total = len(text.encode("utf-16-le")) // 2
+    require(hashlib.sha256(text.encode("utf-8")).hexdigest() == digest,
+            "Refusing altered input", digest)
+    request = {"action": "import", "totalChars": total, "definitionSha256": digest}
+    offset = 0
+    largest = 0
+    # Slice Python code points, count UTF-16 units for the server. One code point can take two.
+    for start in range(0, len(text), page_size):
+        chunk = text[start:start + page_size]
+        request.update(offset=offset, chunk=chunk)
+        largest = max(largest, len(json.dumps(request).encode("utf-8")))
+        response = payload(client.manage_model(request))
+        require(response.get("status") == "success" and response.get("action") == "import",
+                "Page rejected", response)
+        offset += len(chunk.encode("utf-16-le")) // 2
+        if offset == total:
+            require(response.get("complete") is True and response.get("modelId")
+                    and response.get("definitionSha256") == digest,
+                    "Import did not commit the exact definition", response)
+            return response["modelId"], largest
+        require(response.get("complete") is False and "modelId" not in response
+                and response.get("nextOffset") == offset and response.get("uploadId")
+                and response["uploadId"] == request.get("uploadId", response["uploadId"]),
+                "Partial import issue", response)
+        request["uploadId"] = response["uploadId"]
+    raise AssertionError("Empty transfer")
+
+
+def test_definition_transfer(source):
+    """Move a definition larger than the normal response budget to an empty server."""
+    model = {
+        "fluid": {"model": "SRK", "components": {"methane": 1}, "temperature": 300, "pressure": 50},
+        "process": [{"type": "Stream", "name": "feed", "properties": {"flowRate": [1250, "kg/hr"]}}],
+        "description": "Åsgard 😀 " + "<sample>" * 20000,
+    }
+    original = json.dumps(model, ensure_ascii=False) + "\r\n"
+    handle = register(source, original)
+    text, digest, pages = export_definition(source, handle, 1)
+    require(pages > 1 and text == original, "Definition changed during export", handle)
+    source.close()
+    destination = McpClient()
+    try:
+        destination.start()
+        missing = destination.manage_model({"action": "get", "modelId": handle})
+        require(error_code(missing) == "UNKNOWN_MODEL", "Expected a fresh registry", missing)
+        request = {"action": "register", "processJson": text.rstrip(), "definitionSha256": digest}
+        rejected = destination.manage_model(request)
+        require(error_code(rejected) == "DEFINITION_MISMATCH", "Accepted modified bytes", rejected)
+        imported, largest = import_definition(destination, text, digest)
+        require(imported == handle and largest < 16384, "Unexpected import handle or page size", largest)
+        replay, saved_digest, _ = export_definition(destination, imported, 1)
+        require(replay == original and saved_digest == digest, "Fresh server changed text", imported)
+        request["processJson"] = text
+        loaded = payload(destination.manage_model(request))
+        require(loaded.get("revision") == 1 and loaded.get("modelId") == handle,
+                "Failed to re-register exported definition", loaded)
+        result = destination.call_tool("runProcess", {"processJson": imported})
+        report = result.get("report") or payload(result).get("report", {})
+        flow = report["feed"]["conditions"]["overall"]["mass flow"]
+        require(flow["unit"] == "kg/hr" and abs(float(flow["value"]) - 1250) < 1e-6,
+                "Transferred model used wrong flow", flow)
+    finally:
+        destination.close()
+
+
+def test_project_restart():
+    """Persist two operating points and reopen both after the original JVM exits."""
+    model = {
+        "fluid": {"model": "SRK", "components": {"methane": 1}, "temperature": 300, "pressure": 50},
+        "process": [{"type": "Stream", "name": "feed", "properties": {"flowRate": [1000, "kg/hr"]}}],
+    }
+    with tempfile.TemporaryDirectory() as directory:
+        source = McpClient()
+        try:
+            source.start(directory)
+            handle = register(source, model)
+            save = {"action": "saveProject", "modelId": handle, "baseRevision": 1}
+            first = payload(source.manage_model(save))
+            require(first.get("projectRevision") == 1, "First save failed", first)
+            edit = {
+                "action": "patch", "modelId": handle, "baseRevision": 1,
+                "changes": [{"unit": "feed", "property": "flowRate", "value": [1250, "kg/hr"]}],
+            }
+            changed = payload(source.manage_model(edit))
+            require(changed.get("revision") == 2, "Edit failed", changed)
+            save.update(baseRevision=2, projectId=first["projectId"], projectRevision=1)
+            second = payload(source.manage_model(save))
+            require(second.get("projectRevision") == 2, "Append failed", second)
+            stale = source.manage_model(save)
+            require(error_code(stale) == "PROJECT_CONFLICT", "Stale append accepted", stale)
+        finally:
+            source.close()
+        destination = McpClient()
+        try:
+            destination.start(directory)
+            missing = destination.manage_model({"action": "get", "modelId": handle})
+            require(error_code(missing) == "UNKNOWN_MODEL", "Working handle survived", missing)
+            projects = payload(destination.manage_model({"action": "listProjects"}))
+            require(projects.get("count") == 1 and projects["projects"][0]["projectId"] == second["projectId"]
+                    and projects["projects"][0]["projectRevision"] == 2, "Wrong project head after restart", projects)
+            for receipt, expected in [(second, 1250), (first, 1000)]:
+                request = {
+                    "action": "openProject", "projectId": receipt["projectId"],
+                    "projectRevision": receipt["projectRevision"],
+                }
+                opened = payload(destination.manage_model(request))
+                require(opened.get("revision") == 1 and opened["modelId"] != handle,
+                        "Open did not return a new working model", opened)
+                _, digest, _ = export_definition(destination, opened["modelId"], 1)
+                require(digest == receipt["definitionSha256"], "Stored text changed", opened)
+                result = destination.call_tool("runProcess", {"processJson": opened["modelId"]})
+                report = result.get("report") or payload(result).get("report", {})
+                flow = report["feed"]["conditions"]["overall"]["mass flow"]
+                require(flow["unit"] == "kg/hr" and abs(float(flow["value"]) - expected) < 1e-6,
+                        "Reopened flow differs", flow)
+        finally:
+            destination.close()
+
+
 def main():
     client = McpClient()
     model_id = None
@@ -466,17 +678,20 @@ def main():
         test_get_list_and_inspect(client, model_id)
         test_handle_drives_canonical_process_and_read_routes(client, model_id)
         test_revision_is_stable_and_visible(client, model_id, process_definition)
+        test_patch_operating_point(client)
         test_invalid_requests_fail_closed(client)
         test_phase0_classification_is_promoted_atomically(client)
         test_delete_invalidates_handle(client, model_id)
         model_id = None
+        test_definition_transfer(client)
     finally:
         try:
             if client.proc is not None and model_id is not None:
                 client.manage_model({"action": "delete", "modelId": model_id})
         finally:
             client.close()
-    print("manageModel real-MCP qualification: 7/7 scenarios passed")
+    test_project_restart()
+    print("manageModel real-MCP qualification: 10/10 scenarios passed")
     return 0
 
 

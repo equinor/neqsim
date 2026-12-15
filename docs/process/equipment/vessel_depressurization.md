@@ -592,6 +592,14 @@ If `run()` has not been called, `runSimulation` calls it first so that the feed 
 volume and liquid level. Without that step the inventory was the feed stream's flow-rate moles and the pressure
 collapsed to almost zero in the first time step.
 
+**Which mass should I read?** On a fresh vessel, `run()` initializes the inventory.
+Read `vessel.getMass()` then for the starting mass in kg. After `runSimulation(...)`
+the same getter reports the remaining inventory. The returned history preserves
+the starting value as `result.getMass().get(0)` in Java or `result.getMass()[0]`
+in Python. With a recording interval greater than one, the last saved sample
+can precede the final step. Use the vessel getter for the current value.
+For independent heat-transfer comparisons, start each case with a fresh vessel.
+
 ### Time Step Selection
 
 - Small time steps (dt = 0.5-10 s) required for numerical stability

@@ -66,20 +66,31 @@ For reactive brine, add the feed species and call `chemicalReactionInit()` befor
 species are added and when the fluid is cloned or serialized. Toggle with
 `setUseCaloricWaterAlpha(false)`, then reflash and initialize properties.
 
+### Methane and neutral NaCl during pressure reduction
+
+With `SystemSrkCPAstatoil` and mixing rule 10, a methane-rich gas may contain
+no neutral NaCl even though the overall feed has active salt association sites.
+For an exactly zero site amount the SRK-CPA association matrix uses a limiting
+weight of 10⁻⁵⁰ times the phase amount to avoid a singular row. Positive trace
+amounts are unchanged. This numerical weight does not enter the component
+inventory or the site mass-action iteration. Verify the gas heat capacity,
+enthalpy balance and phase compositions after a PH flash. This check does
+not qualify neutral NaCl as a replacement for reactive electrolyte chemistry.
+
 ### Brine benchmarks
 
-NaCl results at 25 °C and 1.01325 bara. The heat-capacity reference is the near-ambient
+NaCl results with the joint ion parameters at 25 °C and 1.01325 bara. The heat-capacity reference is the near-ambient
 saturation-pressure tabulation in Phillips et al.,
 [LBL-12810, Appendix I](https://escholarship.org/uc/item/788587qg), pp. 43 and 45.
 
 | NaCl in solution | Legacy Cp, kJ/(kg K) | Caloric Cp, kJ/(kg K) | Reference Cp, kJ/(kg K) |
 |---:|---:|---:|---:|
-| 2 wt% | 3.562 | 4.072 | 4.075 |
-| 5 wt% | 3.435 | 3.914 | 3.935 |
-| 10 wt% | 3.235 | 3.666 | 3.732 |
+| 2 wt% | 3.563 | 4.076 | 4.075 |
+| 5 wt% | 3.436 | 3.923 | 3.935 |
+| 10 wt% | 3.233 | 3.679 | 3.732 |
 
 - At 25 and 50 °C, all six NaCl Cp comparisons are within 3%. The 25–50 °C sensible
-  enthalpy increments are within 2.4%, using temperature differences on both sides to
+  enthalpy increments are within 3%, using temperature differences on both sides to
   cancel enthalpy reference offsets.
 - For 0.5 and 1 mol/kg KCl at 25 °C, the bulk Cp errors are below 2%. The test converts
   the apparent molar Cp data in [Partanen et al., Part 2](https://doi.org/10.1021/acs.jced.9b00373),
@@ -96,8 +107,8 @@ saturation-pressure tabulation in Phillips et al.,
   Laliberté–Cooper aqueous density route. It agrees within 0.15% with the
   [NaCl](https://advancedthermo.com/electrolytes/density_NaCl.html) and
   [KCl](https://advancedthermo.com/electrolytes/density_KCl.html) tables at the
-  tested molalities. The EOS-based `getDensity("kg/m3")` is still 4.7% low for
-  10 wt% NaCl. The empirical density is a separate reporting property and does
+  tested molalities. At 10 wt% NaCl, the untranslated EOS density from `getDensity()`
+  is 1059.7 kg/m³ with the caloric alpha. The empirical density is a separate reporting property and does
   not enter equilibrium, EOS volumes, or thermodynamic derivatives.
 - At 50 °C, 50.3 bara and 1 mol/kg NaCl, the opt-in predicts 0.598 mol CO₂ per
   kg water versus 0.650 ± 0.058 in

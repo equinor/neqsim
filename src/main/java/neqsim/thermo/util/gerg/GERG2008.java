@@ -949,6 +949,10 @@ public class GERG2008 {
     }
   }
 
+  /** Allows variants to set raw parameters before reducing weights are computed. */
+  void configureMixture() {
+  }
+
   // The following routine must be called once before any other routine.
   /**
    * SetupGERG.
@@ -1081,10 +1085,6 @@ public class GERG2008 {
 
     // Exponents in pure fluid equations
     for (int i = 1; i <= MaxFlds; ++i) {
-      if (Dc[i] > epsilon) {
-        Vc3[i] = 1 / Math.pow(Dc[i], o13) / 2;
-      }
-      Tc2[i] = Math.sqrt(Tc[i]);
       coik[i][1] = 0;
       doik[i][1] = 1;
       toik[i][1] = 0.25;
@@ -3286,6 +3286,13 @@ public class GERG2008 {
     btij[20][21] = 1;
     gtij[20][21] = 1; // He-Ar
 
+    configureMixture();
+    for (int i = 1; i <= MaxFlds; ++i) {
+      if (Dc[i] > epsilon) {
+        Vc3[i] = 1 / Math.pow(Dc[i], o13) / 2;
+      }
+      Tc2[i] = Math.sqrt(Tc[i]);
+    }
     for (int i = 1; i <= NcGERG; ++i) {
       bvij[i][i] = 1;
       btij[i][i] = 1;

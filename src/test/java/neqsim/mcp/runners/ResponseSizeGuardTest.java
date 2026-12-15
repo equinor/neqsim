@@ -135,8 +135,8 @@ class ResponseSizeGuardTest {
     assertEquals(originalEvidence, response.getAsJsonObject("data").getAsJsonObject("phase0EvidenceInventory"));
     JsonObject implementationInventory = response.getAsJsonObject("implementationInventory");
     assertTrue(implementationInventory.get("complete").getAsBoolean());
-    assertEquals(71, implementationInventory.get("toolBindingCount").getAsInt());
-    assertEquals(60, implementationInventory.get("implementationClassCount").getAsInt());
+    assertEquals(74, implementationInventory.get("toolBindingCount").getAsInt());
+    assertEquals(62, implementationInventory.get("implementationClassCount").getAsInt());
     assertEquals(originalImplementation.getAsJsonArray("supportedEquipmentTypes").size(),
         implementationInventory.get("equipmentTypeCount").getAsInt());
     assertEquals(2, implementationInventory.get("reportPathCount").getAsInt());
@@ -202,5 +202,19 @@ class ResponseSizeGuardTest {
     JsonObject reparsed = JsonParser.parseString(GSON.toJson(response)).getAsJsonObject();
     assertTrue(reparsed.has("truncation"));
     assertTrue("success".equals(reparsed.get("status").getAsString()));
+  }
+
+  /** Preserve both views of the primary result when the optional echoes exceed the budget. */
+  @Test
+  void removesEchoesBeforeResults() {
+    JsonObject response = new JsonObject();
+    response.addProperty("report", new String(new char[100000]).replace('\0', 'r'));
+    response.addProperty("pythonScript", new String(new char[35000]).replace('\0', 'p'));
+    response.addProperty("processDefinition", new String(new char[18000]).replace('\0', 'd'));
+    response.add("data", response.deepCopy());
+    assertTrue(ResponseSizeGuard.enforce(response, "runProcess"));
+    assertTrue(response.has("report"));
+    assertTrue(response.getAsJsonObject("data").has("report"));
+    assertFalse(response.has("processDefinition"));
   }
 }

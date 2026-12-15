@@ -1,7 +1,7 @@
 ---
 name: neqsim-api-patterns
 description: "NeqSim Java/Python API patterns for fluids, flashes, process equipment and units. USE WHEN: selecting EOS/mixing-rule selection and property retrieval, including viscosity, thermal conductivity, binary/effective diffusion, gas-oil-water interfacial tension and black-oil PVT table conversion. Follow linked references for exact model selection, initialization and tested examples."
-last_verified: "2026-12-09"
+last_verified: "2026-12-15"
 ---
 
 # NeqSim API Patterns
@@ -26,6 +26,8 @@ Java. Only drop to code when MCP genuinely cannot do the job. Concretely:
 1. **Curated tool exists** (`runFlash`, `runProcess`, `runPVT`, `getPhaseEnvelope`,
    `sizeEquipment`, `calculateStandard`, `runFlowAssurance`, `runBatch`, ...) →
    use it directly. Confirm field names with `getSchema`/`validateInput` first.
+   Pass structured arguments (`components`, `processJson`, `...Json`) as JSON
+   objects. Pass batch cases, optimization trials and readbacks as arrays. Encoded JSON strings also work.
 2. **No curated tool, but it might still be reachable** → use `runCapability`
    (`search` → `inspectApi` → invoke) before writing any code.
 3. **`runCapability` reports `inspect-only`, or the task needs loops/plotting/
@@ -97,6 +99,10 @@ refuses to report success for a disconnected flowsheet. `runFlowAssurance` `hydr
 requires `water` in the composition; an unavailable hydrate temperature is returned as
 `RESULT_NOT_AVAILABLE`, never as `LOW` risk (`RiskLevel.UNKNOWN` in Java).
 
+On a failed forward `PipeBeggsAndBrills` run, check the `PROCESS_EXECUTION_FAILED` entry for
+`partialResults`. Report `failedIncrement` and `lastValidPressureBara` as diagnostics only.
+Keep the failed quality gate. See the [pressure trace fields](../../../docs/integration/mcp_server_guide.md#diagnosing-a-failed-pipe-pressure-calculation).
+
 ## EOS Selection Guide
 
 | Fluid Type | Java Class | Mixing Rule |
@@ -139,11 +145,17 @@ use the classic mixing rule with it. Workflow: `neqsim-mercury-distribution-stud
 cubic for ω > 0.49. Use PR-LK when matching commercial simulator models that use
 this EOS label.
 
+**Liquid diffusion** — For Wilke-Chang, verify the pure solvent viscosity in cP
+and the fitted range before interpreting a binary diffusivity.
+
 **Aqueous salt viscosity:** default `WaterPhysicalProperties` automatically
 selects the Laliberté correlation only for NaCl, including a balanced 1:1
 `Na+`/`Cl-` pair. Other active solutes use the general liquid-mixture
 calculation. Explicit `SaltWaterPhysicalProperties` retains the legacy
-recognized-salt options; their validity ranges are not qualified here. This does not
+recognized-salt options. With up to 2 mass % dissolved hydrocarbons in an
+otherwise water and salt phase, explicit brine viscosity uses the normalized
+water and salt mass. This screening approximation ignores the direct
+hydrocarbon contribution. This does not
 qualify isolated ions or other dissociated electrolyte mixtures; do not treat
 the component database's repeated `LIQVISC` tuple as measured transport data.
 See [viscosity model scope](../../../docs/wiki/viscosity_models.md#13-salt-water-laliberté).
@@ -197,6 +209,14 @@ and binary interaction parameters:
 SystemInterface fluid = EclipseFluidReadWrite.read("path/to/fluid.e300");
 // Returns a PR-EOS fluid with all components, properties, and BIPs set
 ```
+
+For portable process definitions that already hold authorized E300 bytes, use
+`EclipseFluidReadWrite.readForProcess(deckBytes)`. It parses UTF-8 directly
+without a temporary file or host-path access, applies the same strict mole-fraction
+rules as `readForProcess(path)`, and rejects inputs above 2 MiB or 256
+components. Keep the exact source bytes and checksum in the enclosing artifact.
+This API preserves E300 parameters; it does not translate EOS models or activate
+the separate PR `OMEGAB` opt-in.
 
 **Required E300 sections**: `CNAMES`, `TCRIT`, `PCRIT`, `ACF`, `MW`, `TBOIL`,
 `VCRIT`, `PARACHOR`, `BIC`, `ZI`.
@@ -268,6 +288,10 @@ double gasCp = fluid.getPhase("gas").getCp("J/kgK");
 int numPhases = fluid.getNumberOfPhases();
 boolean hasGas = fluid.hasPhaseType("gas");
 ```
+
+For [component reference properties](../../../docs/thermo/reading_fluid_properties.md#pure-component-properties),
+`getNormalLiquidDensity()` returns g/cm³ and `getPC()` returns bara. Request
+`"kg/m3"` and `"Pa"` explicitly for SI calculations.
 
 ### Other Flash Types
 
@@ -341,6 +365,13 @@ between propagating uncertainty through the model and deciding not to.
 
 ## Unit Conventions
 
+Use the unit utilities directly for conversions; their pressure, temperature,
+length and time converters accept documented case aliases and reject unsupported
+units. Use difference conversions for pressure drops and temperature changes.
+Pressure and temperature conversions are rounded once (no round trip through Pa or K),
+so do not keep local conversion arithmetic to protect specification limits.
+See [Unit Conversion Guide](../../../docs/util/unit_conversion.md).
+
 | Quantity | Constructor default | Setter pattern |
 |----------|-------------------|----------------|
 | Temperature | **Kelvin** | `setTemperature(25.0, "C")` |
@@ -352,6 +383,7 @@ between propagating uncertainty through the model and deciding not to.
 
 | Call | Returns | Trap |
 |------|---------|------|
+| `stream.getGCV("volume", 15, 15)` and `getWI` | **J/Sm³** | The last argument is combustion °C. For cross-version use, divide this legacy volume result by 1e6 for MJ/Sm³. Explicit MJ results on corrected builds need no further scaling. |
 | `Standard_ISO6976(sys, 15, 15, "volume").getValue("GCV")` | **kJ/Sm³** (~40 000) | Dividing by 1e6 gives a nonsense 0.04 MJ/Sm³ — divide by **1e3** |
 | `Standard_ISO6976(...).getValue("WI")` | **kJ/Sm³** | Same |
 | `Standard_ISO6976(...).getValue("GCV")` on a fluid never initialised | **0.0** (WI `NaN`) | Call `fluid.init(0)` after `setMixingRule`, before `calculate()`; `init(0)` alone is enough (tested 2026-11-26, 90 % CH4 / 10 % C2H6: 40 641 kJ/Sm³ GCV at 15/15) |
@@ -611,6 +643,10 @@ design.setEfficiencyModelEnabled(false);  // back to no-entrainment / manual set
 `Kmin ≤ K ≤ Kmax` → good performance band; `K > Kmax` → flooding / re-entrainment.
 
 ### Compressor
+
+The [polytropic method](../../../docs/process/equipment/compressors.md) defaults to
+`schultz`. Select `detailed` before studying the effect of `setNumberOfCompressorCalcSteps`.
+The step count alone leaves Schultz power unchanged.
 
 ```java
 Compressor comp = new Compressor("Comp", gasStream);
@@ -1047,7 +1083,8 @@ print(plant.getMassBalanceReport())
 | Validation | `validateSetup()`, `validateAll()`, `getValidationReport()` |
 | Execution analysis | `getExecutionPartitionInfo()` |
 | Set convergence tolerance | `setTolerance(1e-4)` or individual `setFlowTolerance()` etc. |
-| Save/load model | `saveToNeqsim("file.neqsim")`, `loadFromNeqsim("file.neqsim")` |
+| Trusted native archive | `saveToNeqsim("file.neqsim")`, `loadFromNeqsim("file.neqsim")`. Never deserialize an untrusted archive. |
+| Reopen an MCP definition | When enabled, use `manageModel` with `saveProject` (modelId, baseRevision), then `openProject` (projectId, projectRevision) and solve the new handle. Transfer E300 decks through the portable case workflow. |
 | JSON report | `getReport_json()` |
 | Automation facade | `getAutomation()` returns `ProcessAutomation` (string-addressable variables) |
 | Lifecycle state | `ProcessModelState.fromProcessModel(plant)`, `.saveToFile()`, `.compare(v1, v2)` |

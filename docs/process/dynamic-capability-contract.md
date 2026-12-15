@@ -150,6 +150,31 @@ membership. Both blocks reject duplicate advancement for the same non-null physi
 continuation after rollback or Java serialization. Subclasses fail closed until they extend the snapshot for any
 additional mutable state.
 
+Registered process-level control structures execute after equipment and before standalone controllers. The process
+passes the same physical-step UUID to the structure and then suppresses a standalone controller scan when that
+controller reports the UUID as already accepted. Structure registration is opt-in; legacy direct structure calls and
+unregistered process behavior are unchanged. Managed dependencies exposed by the structure are included in transaction
+preflight once by Java object identity.
+
+The concrete `RatioControllerStructure` is a covered participant. Its snapshot includes stable transaction identity,
+name/tag, controller and reference-measurement bindings, ratio, output, activity, and accepted UUID. It consumes the
+current held `TransientMeasurementDevice` sample when present, rejects non-finite ratio/input/setpoint/output values,
+and advances its controller with the same UUID.
+
+The concrete `CascadeControllerStructure` is also covered. It executes the outer controller, transfers the finite outer
+response to the inner setpoint, and executes the inner controller with the same UUID. Its managed dependencies include
+both controllers and their non-null transmitters, coalesced once by Java identity. The snapshot preserves stable
+transaction identity, name/tag, exact controller bindings, output, activity, and accepted UUID; controller and sampled
+measurement snapshots are supplied by those managed dependencies. Null or aliased controller bindings, invalid time
+steps, and non-finite responses fail before structure completion. The analytical regression uses a held measurement of
+4.0, outer manual response 6.0, inner output initialized to 0.0, and inner PI parameters $K_p=2$,
+$T_i=10\ \mathrm{s}$ at 0.5 s: the first accepted scan has output -0.2 and dimensionless IAE 1.0, while the next has
+output -0.4 and IAE 2.0. Duplicate-UUID execution is idempotent, and rejected-step replay is bit-identical.
+
+Subclasses and other control-structure families remain fail-closed until they provide complete snapshots and dependency
+declarations. Passing this gate proves scan, rollback, replay, and restart mechanics only; it does not qualify loop
+tuning or safety integrity.
+
 This is an additive compatibility boundary. Legacy `runTransient(...)`, `reset()`, and the two-argument
 `runTransientAdaptive(dt, id)` retain their current behavior. Built-in equipment must adopt the participant contract
 family by family with inventory, controller, conservation, timestep, and replay evidence before transactional execution
@@ -827,10 +852,10 @@ fail-closed in-memory orchestration and deterministic replay only; it does not q
 side-effect compensation, safety action, virtual commissioning, OTS behavior or adaptive timestep rejection.
 
 
-## Opt-in physical pressure-, temperature- and flow-transmitter scans
+## Opt-in physical transmitter and flow-ratio scans
 
-A registered concrete `PressureTransmitter`, `TemperatureTransmitter` or `VolumeFlowTransmitter` can opt into one
-sample-and-hold update per physical transient step. The devices are disabled by default for compatibility. When enabled,
+A registered concrete `PressureTransmitter`, `TemperatureTransmitter`, `VolumeFlowTransmitter` or `FlowRatioMeter` can
+opt into one sample-and-hold update per physical transient step. The devices are disabled by default for compatibility. When enabled,
 `ProcessSystem` samples them after due events and INPUT field values have been applied and before equipment and controller
 execution. An equipment-owned or standalone controller, the measurement-history row and alarm evaluation then consume
 the same held value for that physical-step UUID.
@@ -841,6 +866,12 @@ first-order coefficient is `1 - exp(-dt/tau)` using the actual finite positive p
 Repeated sampling with the same physical-step UUID is idempotent. Rejected transactional/adaptive trials restore the
 held value, engineering unit, UUID, delay/filter/fault state and random-generator continuation before replay.
 
+For flow-ratio sampling, the selected `MASS`, `MOLE` or `VOLUME` basis is evaluated from both bound streams at the scan
+boundary. The accepted value is dimensionless and can be requested only as the empty unit, `1` or `dimensionless`.
+Both basis flows must be finite and the denominator must be positive; rejection occurs before the previous held value or
+its physical-step provenance is replaced. Disabled direct reads retain the historical NaN result for an invalid
+denominator and the one-second-per-read signal-modifier convention.
+
 For flow sampling, the configured unit is held together with frozen sample-instant equivalents in `kg/hr`, `m^3/hr`,
 `Nm^3/day` and `Sm^3/day`; actual- and standard-volume readings retain the configured phase number. A modified nonzero
 signal cannot be converted from a zero raw-flow basis and therefore fails explicitly. The public synthetic inlet chain
@@ -850,9 +881,9 @@ with 1440.835 kg/hr peak, 123 s settling, 10836.375 kg/hr-s IAE and 22.298 perce
 mass, component and relative enthalpy-rate residuals are respectively 2.274e-13 kg/hr, 3.553e-15 mol/s and 1.054e-14.
 Changing the scan from 1.0 s to 0.5 s changes the 60 s flow by 0.653 kg/hr and opening by 0.023 percentage points.
 
-Legacy direct `getMeasuredValue(...)` calls retain their prior behavior: pressure and temperature use the historical
-one-second-per-read modifier path, while flow remains an unmodified raw reading. Other instrument families remain on
-their existing paths until separately audited. The device must be registered in the process measurement list to
+Legacy direct `getMeasuredValue(...)` calls retain their prior behavior: pressure, temperature and flow ratio use the
+historical one-second-per-read modifier path, while flow remains an unmodified raw reading. Other instrument families
+remain on their existing paths until separately audited. The device must be registered in the process measurement list to
 participate in the shared scan. Sample delay is a discrete scan delay, not a continuous transport delay. The synthetic
 stuck-FT case demonstrates that a frozen sensor can hide more than 300 kg/hr of actual error; it is a failed-control
 limitation, not safeguarding credit. Noise, fault, process and tuning parameters remain study inputs. This contract does

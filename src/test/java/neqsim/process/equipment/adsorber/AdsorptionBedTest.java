@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import neqsim.physicalproperties.interfaceproperties.solidadsorption.IsothermType;
+import neqsim.physicalproperties.interfaceproperties.solidadsorption.LangmuirAdsorption;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermo.system.SystemInterface;
@@ -480,5 +481,140 @@ public class AdsorptionBedTest {
     double outletCO2 = outlet.getPhase(0).getComponent("CO2").getx();
     double inletCO2 = feedStream.getThermoSystem().getPhase(0).getComponent("CO2").getx();
     assertTrue(outletCO2 < inletCO2, "Zeolite 13X should reduce CO2 concentration");
+  }
+
+  /** The integrated outlet plus gas and solid inventories must equal each feed component. */
+  @Test
+  void conservativeBreakthroughAcrossGrids() {
+    double coarse = breakthrough(20, 2.0, IsothermType.LANGMUIR);
+    double fine = breakthrough(80, 1.0, IsothermType.LANGMUIR);
+    assertEquals(coarse, fine, 10.0);
+    assertTrue(breakthrough(20, 2.0, IsothermType.EXTENDED_LANGMUIR) > 0.0);
+  }
+
+  /**
+   * Run a clean bed through breakthrough and account for the full gas and solid inventories.
+   *
+   * @param cells axial cells
+   * @param dt external step in seconds
+   * @param type independent or competitive sites
+   * @return first time the outlet cell reaches half the feed CO2 concentration in seconds
+   */
+  private static double breakthrough(int cells, double dt, IsothermType type) {
+    SystemInterface gas = new SystemSrkEos(308.15, 50.0);
+    gas.addComponent("methane", 0.89);
+    gas.addComponent("CO2", 0.10);
+    gas.addComponent("nitrogen", 0.01);
+    gas.setMixingRule("classic");
+    Stream feed = new Stream("feed", gas);
+    feed.setFlowRate(5000.0, "kg/hr");
+    feed.run();
+    AdsorptionBed column = new AdsorptionBed("13X", feed);
+    column.setBedDiameter(1.0);
+    column.setBedLength(4.0);
+    column.setVoidFraction(0.38);
+    column.setAdsorbentMaterial("Zeolite 13X");
+    column.setAdsorbentParticleDensity(620.0);
+    column.setParticleDiameter(0.002);
+    column.setKLDF(0.02);
+    column.setNumberOfCells(cells);
+    column.setIsothermType(type);
+    column.setCalculateSteadyState(false);
+    StreamInterface outlet = column.getOutletStream();
+    double[] discharged = new double[3];
+    double half = 0.05 * feed.getFluid().getPhase(0).getDensity("mol/m3");
+    double time = -1.0;
+    for (int step = 1; step <= 1400 / dt; step++) {
+      column.runTransient(dt, UUID.randomUUID());
+      double rate = outlet.getFlowRate("mol/sec");
+      if (step == 1) {
+        assertEquals(0.0, rate, 1.0e-12);
+      }
+      for (int i = 0; i < discharged.length; i++) {
+        discharged[i] += dt * rate * outlet.getFluid().getComponent(i).getz();
+      }
+      if (time < 0 && column.getConcentrationProfile(1)[cells - 1] >= half) {
+        time = step * dt;
+      }
+      if (step * dt == 600 || step * dt == 1400) {
+        assertInventory(column, discharged, step * dt);
+        if (type == IsothermType.LANGMUIR && step * dt == 600) {
+          assertTrue(rate > 0.0);
+          assertTrue(outlet.getFluid().getComponent("CO2").getz() < 1.0e-6);
+        }
+      }
+    }
+    assertTrue(time > 0.0);
+    assertEquals(0.10, feed.getFluid().getComponent("CO2").getz(), 1.0e-12);
+    return time;
+  }
+
+  /**
+   * Sum the two inventories independently of the transfer solver.
+   *
+   * @param column loaded bed
+   * @param discharged cumulative component outlet amounts in mol
+   * @param elapsed elapsed time in seconds
+   */
+  private static void assertInventory(AdsorptionBed column, double[] discharged, double elapsed) {
+    StreamInterface feed = column.getInletStream();
+    double voidVolume = column.getVoidFraction() * column.getBedVolume() / column.getNumberOfCells();
+    for (int i = 0; i < discharged.length; i++) {
+      double fed = elapsed * feed.getFlowRate("mol/sec") * feed.getFluid().getComponent(i).getz();
+      double stored = column.getAverageLoading(i) * column.getAdsorbentMass();
+      for (double concentration : column.getConcentrationProfile(i)) {
+        assertTrue(concentration >= 0.0);
+        stored += concentration * voidVolume;
+      }
+      assertEquals(fed, stored + discharged[i], 1.0e-8 * fed);
+    }
+  }
+
+  /** Check shared sites against the standalone model on preload and on steady operation. */
+  @Test
+  void competitiveEquilibriumUsesOneDenominator() {
+    LangmuirAdsorption reference = new LangmuirAdsorption(feedStream.getFluid());
+    reference.setSolidMaterial("Zeolite 13X");
+    reference.calcExtendedLangmuir(0);
+    bed.setAdsorbentMaterial("Zeolite 13X");
+    bed.setIsothermType(IsothermType.EXTENDED_LANGMUIR);
+    bed.preloadBed(1.0, 0);
+    bed.run();
+    for (int i = 0; i < 3; i++) {
+      assertEquals(reference.getSurfaceExcess(i), bed.getAverageLoading(i), 1.0e-10);
+      assertEquals(reference.getSurfaceExcess(i), bed.getIsothermModel().getSurfaceExcess(i), 1.0e-10);
+    }
+  }
+
+  /** A packed density conversion must apply the interparticle void fraction exactly once. */
+  @Test
+  void particleDensityConvention() {
+    bed.setVoidFraction(0.38);
+    bed.setAdsorbentParticleDensity(620.0 / (1.0 - bed.getVoidFraction()));
+    assertEquals(620.0 * bed.getBedVolume(), bed.getAdsorbentMass(), 1.0e-9);
+    assertEquals(bed.getAdsorbentParticleDensity(), bed.getAdsorbentBulkDensity(), 0.0);
+  }
+
+  /** A rapid purge must not release more than the initial inventory, even at a large transfer coefficient. */
+  @Test
+  void purgeConservesPreload() {
+    bed.setNumberOfCells(5);
+    bed.setKLDF(100.0);
+    bed.setCalculateSteadyState(false);
+    bed.preloadBed(0.8, 0);
+    double initial = bed.getAverageLoading(1) * bed.getAdsorbentMass();
+    bed.setDesorptionMode(true);
+    double released = 0.0;
+    for (int i = 0; i < 25; i++) {
+      bed.runTransient(4.0, UUID.randomUUID());
+      StreamInterface outlet = bed.getOutletStream();
+      released += 4.0 * outlet.getFlowRate("mol/sec") * outlet.getFluid().getComponent(1).getz();
+    }
+    double retained = bed.getAverageLoading(1) * bed.getAdsorbentMass();
+    for (double concentration : bed.getConcentrationProfile(1)) {
+      retained += concentration * bed.getBedVolume() * bed.getVoidFraction() / bed.getNumberOfCells();
+    }
+    assertTrue(released > 0.0);
+    assertEquals(initial, retained + released, 1.0e-8 * initial);
   }
 }

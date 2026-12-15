@@ -266,12 +266,8 @@ public final class CO2BrinePhaseEquilibrium {
     double[] weights = new double[count];
     double distance = Double.NaN;
     for (int iteration = 0; iteration < 100; iteration++) {
-      if (iteration == 0) {
-        trial.init(1);
-      } else {
-        // Only the CO2-rich composition changes during this stability trial.
-        trial.init(1, 0);
-      }
+      // The fixed aqueous reference is a separate system. Only the trial root enters the tangent-plane distance.
+      trial.init(1, 0);
       double sum = 0.0;
       for (int component = 0; component < count; component++) {
         ComponentInterface species = trial.getPhase(0).getComponent(component);
@@ -303,7 +299,7 @@ public final class CO2BrinePhaseEquilibrium {
       }
       distance = -Math.log(sum);
       if (change < 1.0e-12) {
-        trial.init(1);
+        // An unstable trial is initialized at its final composition on entry to solveSplit.
         return distance;
       }
     }
@@ -345,6 +341,9 @@ public final class CO2BrinePhaseEquilibrium {
       }
       for (int step = 0; step < 80; step++) {
         double beta = 0.5 * (lower + upper);
+        if (beta <= lower || beta >= upper) {
+          break;
+        }
         if (rachfordRice(trial, ratios, beta) > 0.0) {
           lower = beta;
         } else {

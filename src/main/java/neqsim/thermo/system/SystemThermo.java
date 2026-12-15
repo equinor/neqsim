@@ -206,6 +206,9 @@ public abstract class SystemThermo implements SystemInterface {
   /** Name of the thermodynamic model. */
   protected String modelName = "Default";
 
+  /** Whether direct incipient-VLE tangent-plane seeding is qualified for this exact model. */
+  private boolean directTpdStabilitySeedSupported = false;
+
   /** Whether additional fluid phases are checked. */
   protected boolean multiPhaseCheck = false;
   /** Whether the enhanced multiphase check is enabled. */
@@ -876,7 +879,7 @@ public abstract class SystemThermo implements SystemInterface {
   @Override
   public void addPlusFraction(String componentName, double numberOfMoles, double molarMass, double density) {
     addTBPfraction(componentName, numberOfMoles, molarMass, density);
-    componentName = (componentName + "_" + "PC"); // getFluidName());
+    componentName = componentName.split("_PC")[0] + "_PC";
     // A later flash may activate an oil or other configured role that is currently inactive.
     for (int i = 0; i < getMaxNumberOfPhases(); i++) {
       // System.out.println("comp " + componentName);
@@ -3386,6 +3389,21 @@ public abstract class SystemThermo implements SystemInterface {
   @Override
   public String getModelName() {
     return modelName;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public final boolean supportsDirectTpdStabilitySeed() {
+    return directTpdStabilitySeedSupported;
+  }
+
+  /**
+   * Records whether the exact thermodynamic model has qualified direct incipient-VLE tangent-plane seeding.
+   *
+   * @param supported {@code true} only for a qualified model and parameterization
+   */
+  protected void setDirectTpdStabilitySeedSupported(boolean supported) {
+    directTpdStabilitySeedSupported = supported;
   }
 
   /** {@inheritDoc} */

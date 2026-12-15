@@ -23,20 +23,16 @@ At the first accepted step after enable, reset, explicit inventory
 initialization, or steady-state reevaluation, the policy takes the published
 vessel internal energy as the epoch baseline:
 
-\[
-U^*_0 = U_0.
-\]
+$$U^*_0 = U_0.$$
 
-For accepted physical step \(n\), it forms one target from the exact prior
+For accepted physical step $n$, it forms one target from the exact prior
 target and the same native boundary and heat rate already consumed by the
 separator:
 
-\[
-U^*_{n+1} = U^*_n + \Delta t_n
-\left(\dot H_{in,n} - \dot H_{gas,n} - \dot H_{liq,n} + \dot Q_n\right).
-\]
+$$U^*_{n+1} = U^*_n + \Delta t_n
+\left(\dot H_{in,n} - \dot H_{gas,n} - \dot H_{liq,n} + \dot Q_n\right).$$
 
-The existing single VU flash receives \(U^*_{n+1}\). Its accepted local
+The existing single VU flash receives $U^*_{n+1}$. Its accepted local
 numerical defect remains visible in the published inventory and optional
 `SeparatorTransientEnergyBalanceReport`, but that defect is not used as the
 next integration baseline. The policy adds no solver iteration, changes no VU
@@ -58,6 +54,14 @@ trajectory. Keep the tracker enabled when numerical evidence is required: it
 reports the local VU defect, published energy, cumulative debt, maximum debt,
 and non-VU correction separately. The independent ordered-boundary audit remains
 the acceptance oracle.
+
+`PidSeparatorControlStudy` independently samples the inlet and both outlet
+enthalpy rates before each physical step. Its energy oracle accumulates the net
+boundary transfers from zero, then adds the initial inventory energy once when
+evaluating the final balance. This avoids rounding every small transfer at the
+scale of the much larger vessel inventory. Compare the independently observed
+total with the native tracker using the declared absolute tolerance in joules;
+also require the separate relative energy, volume and component-balance checks.
 
 The public V101 fixture accepts `--conservative` and retains separate process
 response and energy verdicts. Recompute both tracker states at the frozen

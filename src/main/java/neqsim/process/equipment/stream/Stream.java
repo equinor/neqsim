@@ -32,6 +32,7 @@ import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
 import neqsim.util.exception.InvalidInputException;
+import neqsim.util.unit.PressureUnit;
 
 /**
  * Stream class.
@@ -55,6 +56,9 @@ public class Stream extends ProcessEquipmentBaseClass
 
   /** Stable transaction identity retained by Java serialization. */
   private String transientStateIdentity = UUID.randomUUID().toString();
+
+  /** Non-null only on a liquid reservoir boundary. */
+  private String standardLiquidPhase;
 
   /** Fingerprint of the fluid state used for the cached criconden envelope. */
   private transient long cachedCricondenInputSignature = Long.MIN_VALUE;
@@ -412,6 +416,7 @@ public class Stream extends ProcessEquipmentBaseClass
       throw new RuntimeException(new InvalidInputException(this, "clone", "name", "- Same name as in original object"));
     }
     Stream s = this.clone();
+    s.standardLiquidPhase = null;
     s.setName(name);
     return s;
   }
@@ -494,12 +499,129 @@ public class Stream extends ProcessEquipmentBaseClass
     return this.getFluid();
   }
 
+  /**
+   * Create a liquid well boundary. Unprefixed Sm3 rates refer to the specified phase at 15 C and 1.01325 bara. MSm3/day
+   * retains its legacy gas-equivalent meaning for gas IPRs. Ordinary process outlets cloned from this boundary retain
+   * the ordinary Stream convention.
+   *
+   * @param name stream name
+   * @param phase oil or aqueous
+   * @return liquid well boundary
+   */
+  public static Stream liquidWellBoundary(String name, String phase) {
+    if (!"oil".equals(phase) && !"aqueous".equals(phase)) {
+      throw new IllegalArgumentException("Expected oil or aqueous");
+    }
+    Stream boundary = new Stream(name);
+    boundary.standardLiquidPhase = phase;
+    return boundary;
+  }
+
+  /**
+   * Determine the interval of an unprefixed standard-volume rate.
+   *
+   * @param unit flow rate unit
+   * @return seconds per interval or zero for ordinary conversions
+   */
+  private static double liquidInterval(String unit) {
+    if ("Sm3/day".equals(unit)) {
+      return 86400.0;
+    }
+    if ("Sm3/hr".equals(unit)) {
+      return 3600.0;
+    }
+    if ("Sm3/min".equals(unit)) {
+      return 60.0;
+    }
+    return "Sm3/sec".equals(unit) ? 1.0 : 0.0;
+  }
+
+  /**
+   * Flash a positive reference flow without disturbing the live stream.
+   *
+   * @return stock-tank phase volume in m3 per kg of total well stream
+   */
+  private double standardLiquidYield() {
+    SystemInterface reference = getFluid().clone();
+    reference.setTotalFlowRate(1.0, "kg/sec");
+    reference.setTemperature(288.15);
+    reference.setPressure(1.01325);
+    new ThermodynamicOperations(reference).TPflash();
+    reference.initProperties();
+    if (!reference.hasPhaseType(standardLiquidPhase)) {
+      throw new IllegalStateException("No standard " + standardLiquidPhase + " phase in " + getName());
+    }
+    double yieldVolume = "aqueous".equals(standardLiquidPhase) ? reference.getPhase("aqueous").getCorrectedVolume()
+        : reference.getPhase(standardLiquidPhase).getVolume("m3");
+    if (!(yieldVolume > 0) || !Double.isFinite(yieldVolume)) {
+      throw new IllegalStateException("Invalid stock-tank liquid volume in " + getName());
+    }
+    return yieldVolume;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double getFlowRate(String unit) {
+    if (standardLiquidPhase != null && liquidInterval(unit) > 0) {
+      double mass = getFluid().getFlowRate("kg/sec");
+      return mass == 0 ? 0.0 : mass * standardLiquidYield() * liquidInterval(unit);
+    }
+    return getFluid().getFlowRate(unit);
+  }
+
+  /**
+   * Identifies actual volume units shared with the stream getter.
+   *
+   * @param unit flow unit
+   * @return true for volumes at stream conditions
+   */
+  private static boolean isActualVolumeRate(String unit) {
+    return "m3/sec".equals(unit) || "m3/min".equals(unit) || "m3/hr".equals(unit) || "m3/day".equals(unit)
+        || "Am3/sec".equals(unit) || "Am3/min".equals(unit) || "Am3/hr".equals(unit) || "Am3/day".equals(unit);
+  }
+
+  /**
+   * Converts an actual volume rate at the current TP specification before scaling resets the phase split. Reuse a
+   * solved state. Otherwise flash a separate positive reference so the live feed stays unchanged.
+   *
+   * @param fluid current stream fluid
+   * @param rate positive actual volume rate
+   * @param unit actual volume unit
+   * @param solved whether the current equilibrium state can be reused
+   * @return corresponding total mass flow in kg/sec
+   */
+  private double massRateForActualVolume(SystemInterface fluid, double rate, String unit, boolean solved) {
+    SystemInterface reference = fluid;
+    if (!solved || fluid.getFlowRate("kg/sec") <= 0.0) {
+      reference = fluid.clone();
+      reference.setTotalFlowRate(1.0, "kg/sec");
+      new ThermodynamicOperations(reference).TPflashForModel();
+    }
+    double volumeRate = reference.getFlowRate(unit);
+    if (!(volumeRate > 0.0) || !Double.isFinite(volumeRate)) {
+      throw new IllegalStateException("Invalid actual volume at stream conditions for " + getName());
+    }
+    return rate * (reference.getFlowRate("kg/sec") / volumeRate);
+  }
+
   /** {@inheritDoc} */
   @Override
   public void setFlowRate(double flowrate, String unit) {
-    SystemInterface fluid = getFluid();
-    if (!needRecalculation() && fluid.isInitialized() && flowrate == fluid.getFlowRate(unit)) {
+    if (standardLiquidPhase != null && liquidInterval(unit) > 0) {
+      if (flowrate < 0 || !Double.isFinite(flowrate)) {
+        throw new IllegalArgumentException("Expected a finite nonnegative liquid rate");
+      }
+      setFlowRate(flowrate == 0 ? 0 : flowrate / (liquidInterval(unit) * standardLiquidYield()), "kg/sec");
       return;
+    }
+    SystemInterface fluid = getFluid();
+    boolean solved = !needRecalculation() && fluid.isInitialized();
+    if (solved && flowrate == fluid.getFlowRate(unit)) {
+      return;
+    }
+    if (stream == null && flowrate > 0.0 && isActualVolumeRate(unit) && "TP".equals(getSpecification())) {
+      flowrate = massRateForActualVolume(fluid, flowrate, unit, solved);
+      unit = "kg/sec";
     }
     // setTotalFlowRate initializes phase information, even for a rate change below the
     // scalar cache tolerance. The resulting phase split must be flashed before reuse.
@@ -1153,26 +1275,80 @@ public class Stream extends ProcessEquipmentBaseClass
   @Override
   public double getHydrocarbonDewPoint(String temperatureUnit, double refpressure, String refPressureUnit) {
     HydrocarbonDewPointAnalyser dewPointAnalyser = new HydrocarbonDewPointAnalyser("dew point analyser", this);
-    dewPointAnalyser.setReferencePressure(refpressure);
+    dewPointAnalyser.setReferencePressure(PressureUnit.convert(refpressure, refPressureUnit, "bara"));
     return dewPointAnalyser.getMeasuredValue(temperatureUnit);
   }
 
   /** {@inheritDoc} */
   @Override
   public double getGCV(String unit, double refTVolume, double refTCombustion) {
-    Standard_ISO6976 standard = new Standard_ISO6976(getFluid().clone(), refTVolume, refTCombustion, unit);
-    standard.setReferenceState("real");
-    standard.calculate();
-    return standard.getValue("SuperiorCalorificValue") * 1.0e3;
+    return iso6976Energy("SuperiorCalorificValue", unit, refTVolume, refTCombustion);
   }
 
   /** {@inheritDoc} */
   @Override
   public double getWI(String unit, double refTVolume, double refTCombustion) {
-    Standard_ISO6976 standard = new Standard_ISO6976(getFluid().clone(), refTVolume, refTCombustion, unit);
-    standard.setReferenceState("real");
+    return iso6976Energy("SuperiorWobbeIndex", unit, refTVolume, refTCombustion);
+  }
+
+  /**
+   * ISO 6976 returns kJ per selected basis. Keep the historical basis names in joules and apply an explicit energy
+   * conversion only after the standard has calculated the requested basis.
+   */
+  private double iso6976Energy(String property, String unit, double refTVolume, double refTCombustion) {
+    String requested = unit == null ? "" : unit.trim().replace('³', '3');
+    if ("volume".equals(requested) || "mass".equals(requested) || "molar".equals(requested)) {
+      Standard_ISO6976 standard = getISO6976(requested, refTVolume, refTCombustion);
+      standard.calculate();
+      return standard.getValue(property) * 1000.0;
+    }
+    int slash = requested.indexOf('/');
+    if (slash <= 0) {
+      throw new IllegalArgumentException("Expected an ISO 6976 energy unit such as MJ/Sm3, got " + unit);
+    }
+    String denominator = requested.substring(slash + 1);
+    String basis;
+    switch (denominator) {
+    case "kg":
+      basis = "mass";
+      break;
+    case "mol":
+      basis = "molar";
+      break;
+    case "Sm3":
+    case "Nm3":
+    case "m3":
+      basis = "volume";
+      break;
+    default:
+      throw new IllegalArgumentException("Unsupported ISO 6976 basis in " + unit);
+    }
+    double factor;
+    switch (requested.substring(0, slash)) {
+    case "J":
+      factor = 1000.0;
+      break;
+    case "kJ":
+      factor = 1.0;
+      break;
+    case "MJ":
+      factor = 1.0e-3;
+      break;
+    case "kWh":
+      factor = 1.0 / 3600.0;
+      break;
+    default:
+      throw new IllegalArgumentException("Unsupported ISO 6976 energy unit in " + unit);
+    }
+    Standard_ISO6976 standard = getISO6976(basis, refTVolume, refTCombustion);
+    standard.checkReferenceCondition();
+    if (("Sm3".equals(denominator) && standard.getVolRefT() != 15.0)
+        || ("Nm3".equals(denominator) && standard.getVolRefT() != 0.0)) {
+      throw new IllegalArgumentException(
+          "Sm3 requires 15 degC and Nm3 requires 0 degC. Use m3 for other volume references.");
+    }
     standard.calculate();
-    return standard.getValue("SuperiorWobbeIndex") * 1.0e3;
+    return standard.getValue(property) * factor;
   }
 
   /** {@inheritDoc} */

@@ -246,6 +246,29 @@ $$q = PI\left(P_r^2-P_{wf}^2\right)$$
 Both pressures are absolute, in bara. `WellSystem.setProductionIndex` accepts a unit string
 and commonly uses **Sm3/day/bar²**; the numerical PI values differ by a factor of one million.
 
+`WellSystem.setProductionIndex(double, String)` distinguishes quadratic gas PI from linear
+standard-volume and mass PI. Use only the supported unit strings below:
+
+| Unit string | Inflow law and handling |
+| --- | --- |
+| `Sm3/day/bar2` or `Sm3/day/bar²` | Quadratic standard-volume law, $q = PI(P_r^2-P_{wf}^2)$ |
+| `bbl/day/psi2` | Same quadratic law, converted internally to `Sm3/day/bar2` |
+| `Sm3/day/bar` | Linear standard-volume law, $q = PI(P_r-P_{wf})$ |
+| `kg/hr/bar` | Linear mass law; conversion is deferred until the reservoir fluid is available and uses its current molar mass |
+
+An unsupported unit throws `IllegalArgumentException`. In particular, do not attach a squared
+pressure unit to a linear liquid or mass PI.
+
+For `HAGEDORN_BROWN` and `BEGGS_BRILL`, `WellSystem` closes the operating point by forwarding
+each candidate rate and bottom-hole pressure through `TubingPerformance` and comparing the
+calculated wellhead pressure with the requested wellhead pressure. The signed mismatch is
+available through `getOperatingPointResidual("bar")`; `isOperatingPointConverged()` becomes
+true only after its absolute value meets the pressure tolerance. Inclination is measured in
+degrees from horizontal, so a vertical well includes more hydrostatic head than a horizontal
+well with the same measured length. The executable regression replays both correlations for dry
+and rich gas and verifies the target wellhead pressure rather than accepting a narrow rate
+bracket alone.
+
 ```java
 import neqsim.process.equipment.reservoir.WellFlow;
 import neqsim.process.equipment.stream.Stream;
@@ -329,6 +352,8 @@ bottom-hole stream. The next example explicitly includes 3000 m of vertical tubi
 `WellSystem`, selecting `setPressureDropCorrelation` alone does not activate its full VLP solver;
 select the matching `setVLPSolverMode` as described in the well guide. Check the operating-point
 convergence flag and the physical pressure residual before accepting an integrated solution.
+Its pressure, temperature, production-time and tubing length, diameter and roughness inputs
+use the unit utilities; unsupported unit names are rejected. Pressure-drop units are converted as differences, without a gauge offset.
 
 In `neqsim.process.equipment.reservoir.TubingPerformance`, selecting `HASAN_KABIR_ENERGY`
 produces the same temperature profile as `RAMEY`. This calculation omits the Joule–Thomson

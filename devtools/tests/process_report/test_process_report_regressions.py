@@ -181,6 +181,14 @@ def test_dense_supporting_slide_is_blocked_before_export(tmp_path):
     assert not list(tmp_path.glob("overview_16x9_detail_*.pdf"))
 
 
+def test_single_block_without_details_is_blocked_before_export(tmp_path):
+    with pytest.raises(process_overview.OverviewError, match="one block"):
+        process_overview.build_overview(
+            dense_area_data(), str(tmp_path), presentation=False, detail_sheets="none"
+        )
+    assert not list(tmp_path.glob("overview_A3*.pdf"))
+
+
 def test_main_overviews_can_omit_support_but_keep_a3_details(tmp_path):
     manifest = process_overview.build_overview(
         dense_area_data(),

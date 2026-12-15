@@ -12,6 +12,41 @@ public class ComponentElectrolyteCPAstatoil extends ComponentElectrolyteCPA {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Zero denotes the native CPA diameter, including for older serialized fluids. */
+  private double diameterScale;
+
+  /**
+   * Select the effective ion size relative to the native CPA correlation.
+   *
+   * @param scale dimensionless diameter multiplier
+   */
+  public void setDiameterScale(double scale) {
+    if (!(scale > 0.0) || !Double.isFinite(scale)) {
+      throw new IllegalArgumentException("Invalid eCPA diameter scale");
+    }
+    diameterScale = scale;
+    initFurstParam();
+  }
+
+  /**
+   * Return the relative ion diameter for consistent reference states.
+   *
+   * @return dimensionless diameter multiplier
+   */
+  public double getDiameterScale() {
+    return diameterScale > 0.0 ? diameterScale : 1.0;
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public void initFurstParam() {
+    super.initFurstParam();
+    if (ionicCharge != 0 && diameterScale > 0.0) {
+      b *= diameterScale * diameterScale * diameterScale;
+      lennardJonesMolecularDiameter *= diameterScale;
+    }
+  }
+
   /**
    * Constructor for ComponentElectrolyteCPAstatoil.
    *

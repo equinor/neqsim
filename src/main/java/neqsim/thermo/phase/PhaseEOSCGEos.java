@@ -61,6 +61,18 @@ public class PhaseEOSCGEos extends PhaseGERG2008Eos {
     }
   }
 
+  /**
+   * {@inheritDoc}
+   *
+   * <p>
+   * The density of an EOS-CG phase is not solved with the GERG-2008 kernel, so the inherited root check solves its own.
+   * </p>
+   */
+  @Override
+  protected double solvedGergMolarDensity() {
+    return Double.NaN;
+  }
+
   /** {@inheritDoc} */
   @Override
   public double molarVolume(double pressure, double temperature, double attractionParameter, double covolumeParameter,

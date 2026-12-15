@@ -15,7 +15,7 @@ import neqsim.process.controllerdevice.ControllerDeviceInterface;
  * @author NeqSim
  * @version 1.0
  */
-public class SplitRangeControllerStructure implements ControlStructureInterface {
+public class SplitRangeControllerStructure extends ControlStructureBaseClass {
   private static final long serialVersionUID = 1000;
 
   private final ControllerDeviceInterface controller;

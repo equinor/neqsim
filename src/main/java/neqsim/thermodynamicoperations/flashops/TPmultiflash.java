@@ -19,13 +19,21 @@ import neqsim.chemicalreactions.chemicalreaction.ChemicalReactionDataSource;
 import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
 import neqsim.thermo.system.SystemFurstElectrolyteEos;
 import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemUMRPRUMCEos;
 
 /**
- * TPmultiflash class.
+ * Multiphase stability analysis and phase-fraction refinement.
+ *
+ * <p>
+ * For general TP equilibrium use {@link neqsim.thermodynamicoperations.ThermodynamicOperations#TPflash()}. Direct
+ * {@link #run()} accepts initialized phases (including a fresh feed after init(0) and init(1)). It refines the supplied
+ * phase map and removes identical neutral fluid feed slots. Stability analysis alone only searches for additional
+ * phases and does not finalize the phase map.
+ * </p>
  *
  * @author Even Solbraa
  * @version $Id: $Id
@@ -59,6 +67,8 @@ public class TPmultiflash extends TPflash {
   private static final int MAX_RERUN_DEPTH = 4;
   /** Exact reaction-adjusted overall species inventory during coupled phase/chemical equilibrium. */
   private transient double[] reactiveOverallMoles;
+  /** Keep the entry decision fixed while stability trials change the active phases and strip ions. */
+  private transient volatile boolean standardBrineInventory;
   /** Normalized reaction-adjusted species fractions used by the multiphase beta equations. */
   private transient double[] reactiveOverallFractions;
   /** True only while refining an existing split on the restored non-reactive ionic inventory. */
@@ -3240,7 +3250,8 @@ public class TPmultiflash extends TPflash {
    * @return true for a coupled reactive route
    */
   private boolean isCoupledReactiveInventoryFlash() {
-    return system.isChemicalSystem() && (system.getHydrateCheck() || supportsCoupledCarbonateFlash(system));
+    return system.isChemicalSystem()
+        && (standardBrineInventory || system.getHydrateCheck() || supportsCoupledCarbonateFlash(system));
   }
 
   /**
@@ -3494,6 +3505,9 @@ public class TPmultiflash extends TPflash {
     int aqueousPhaseNumber = 0;
     enhancedStabilityChecked = false;
     betaSolveStalled = false;
+    // Standard brines retain TPflash's final chemical refinement on the conserved phase split.
+    standardBrineInventory = system.getClass() == SystemElectrolyteCPAstatoil.class
+        && ((SystemElectrolyteCPAstatoil) system).supportsStandardBrineInventory();
     if (isCoupledReactiveInventoryFlash()) {
       initializeReactiveOverallInventory();
     }
@@ -4038,6 +4052,39 @@ public class TPmultiflash extends TPflash {
       restoreIonsToAqueousPhase(ionFreeOverallZ);
       refineRestoredNonReactiveIonicEquilibrium();
     }
+    if (!hasIons && system.getNumberOfPhases() == 2) {
+      collapseDuplicateFeedPhases();
+    }
+  }
+
+  /**
+   * Fresh slots can describe one root even when no new phase was found and the beta solve was skipped. Require matching
+   * molar volumes as well as feed compositions since distinct roots can share a composition.
+   */
+  private void collapseDuplicateFeedPhases() {
+    PhaseInterface first = system.getPhase(0);
+    PhaseInterface second = system.getPhase(1);
+    PhaseType type = first.getType();
+    if (type != second.getType() || (type != PhaseType.OIL && type != PhaseType.GAS && type != PhaseType.AQUEOUS)
+        || system.isChemicalSystem() || solidCheck || system.doSolidPhaseCheck() || system.isMultiphaseWaxCheck()) {
+      return;
+    }
+    double volume = first.getMolarVolume();
+    if (!Double.isFinite(volume) || volume <= 0.0
+        || !(Math.abs(volume - second.getMolarVolume()) <= 1.0e-12 * volume)) {
+      return;
+    }
+    for (int i = 0; i < first.getNumberOfComponents(); i++) {
+      ComponentInterface component = first.getComponent(i);
+      double x = component.getx();
+      if (!Double.isFinite(x) || x != second.getComponent(i).getx()
+          || !(Math.abs(x - component.getz()) <= 1.0e-12 * x)) {
+        return;
+      }
+    }
+    system.removePhaseKeepTotalComposition(1);
+    system.setBeta(0, 1.0);
+    system.init(1, 0);
   }
 
   /**

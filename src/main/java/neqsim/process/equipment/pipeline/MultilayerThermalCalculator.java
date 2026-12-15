@@ -760,7 +760,13 @@ public class MultilayerThermalCalculator implements Serializable {
     double dT0 = meanTemperature - ambientTemperature;
     double dT_target = targetTemperature - ambientTemperature;
 
-    if (dT0 <= 0 || dT_target <= 0 || dT_target >= dT0) {
+    if (targetTemperature >= fluidTemperature) {
+      return 0.0;
+    }
+    if (dT_target <= 0) {
+      return Double.POSITIVE_INFINITY;
+    }
+    if (dT_target >= dT0) {
       return 0.0;
     }
 

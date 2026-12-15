@@ -181,6 +181,23 @@ The LLM calls `runBatch`:
 }
 ```
 
+### Checking a process before reuse
+
+For a mutable flowsheet, call `manageSession` with `action: "create"` and the
+full `processJson`. Use the returned `sessionId` for `modify`, `setValues`,
+`evaluate` and `run`. These actions use the live process. Adding equipment
+rebuilds the saved definition and reapplies accepted setpoints.
+
+When importing `fluid.e300FilePath`, component names can be quoted and packed
+on one line, for example `'C1' 'C2' 'H2O' /`. Keep each keyword on its own
+line. The declared component count and required property arrays must agree.
+JSON imports require nonnegative ZI fractions summing to one within 0.00001.
+
+Check `qualityGate.verdict` after `runProcess`. A solved throttling valve
+raising pressure from 60 to 80 bara fails the gate with `VALVE_PRESSURE_RISE`
+even if all mass balances close. The process study report flags the same
+pressure rise under `EQ-VALVE-DP`.
+
 ### Pattern 6: Reuse One Model Across a Conversation
 
 > "Here's my separation train. What's the gas rate? ... Now raise the separator
@@ -217,6 +234,17 @@ Edit the model with `manageModel(action='revise')` — the handle stays the same
 and the `revision` number increments, so a report can cite exactly which version
 produced a result. Inline JSON keeps working; a value is only treated as a
 handle when it starts with `model_`.
+
+For a server with project storage enabled, `saveProject` takes the working
+`modelId` and `baseRevision`. Keep the returned `projectId` and
+`projectRevision` for `openProject` after a restart. This restores the
+definition into a new handle. Run it again to obtain fresh results.
+
+To reopen a model on a fresh server, save your original JSON or use
+`export` for the edited definition. Register the saved text with its
+`definitionSha256` on the destination. For large requests use
+[paged import](mcp_server_guide.md).
+Save E300 decks separately. Server handles and solved state expire on restart.
 
 ## Understanding Provenance
 

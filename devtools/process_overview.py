@@ -1680,6 +1680,15 @@ def build_overview(
             variants_p.append((filename, sc_s, "16:9 supporting slide: %s" % name))
             supporting.append(entry)
         layouts["16x9_supporting"] = supporting
+    # Validate supporting slides first so a failed detail reports its own layout error.
+    if L.collapsed and not forced and not refs and len(data["equipment"]) > 1:
+        visible = [n for n in L.nodes.values() if n["kind"] in ("block", "unit")]
+        if len(visible) == 1 and visible[0]["kind"] == "block":
+            raise OverviewError(
+                "Overview collapsed all equipment into one block without detail sheets. "
+                "Enable detail sheets, split the area into sections or use "
+                "process-report --single-sheet --sheet-size A1."
+            )
     # export
     for name, scene, label in variants:
         files[name] = _export(

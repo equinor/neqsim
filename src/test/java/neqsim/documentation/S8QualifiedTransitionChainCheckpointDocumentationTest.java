@@ -21,6 +21,8 @@ class S8QualifiedTransitionChainCheckpointDocumentationTest {
 
     assertTrue(content.contains("S8QualifiedTransitionChainCheckpoint"));
     assertTrue(content.contains("create(identifier, sequence, chain)"));
+    assertTrue(content.contains("createFromCompactChain(identifier, sequence, chain)"));
+    assertTrue(content.contains("verifyCompactChain"));
     assertTrue(content.contains("non-negative monotonically allocated sequence"));
     assertTrue(content.contains("constant time"));
     assertTrue(content.matches("(?s).*defensive\\s+copies.*"));

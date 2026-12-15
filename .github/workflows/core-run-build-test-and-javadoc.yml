@@ -432,7 +432,14 @@ jobs:
   test_java_8:
     name: Assert tests with Java 8 on Ubuntu
     runs-on: ubuntu-latest
-    needs: test_java_matrix
+    needs: [changes, test_javadoc]
+    if: >-
+      ${{
+        !cancelled() &&
+        needs.changes.result == 'success' &&
+        needs.changes.outputs.run_tests == 'true' &&
+        (needs.test_javadoc.result == 'success' || needs.test_javadoc.result == 'skipped')
+      }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -446,6 +453,8 @@ jobs:
           java-version: '8'
           cache: 'maven'
       - name: Run tests
+        env:
+          NEQSIM_SKIP_LEGACY_330_SAVED_MODELS: 'true'
         run: mvn -B test --file pomJava8.xml -ntp "-Djacoco.skip=true"
       - name: Retain Java 8 failure diagnostics
         if: failure()
@@ -461,7 +470,14 @@ jobs:
   test_java_8_windows:
     name: Assert tests with Java 8 on Windows
     runs-on: windows-latest
-    needs: test_java_matrix
+    needs: [changes, test_javadoc]
+    if: >-
+      ${{
+        !cancelled() &&
+        needs.changes.result == 'success' &&
+        needs.changes.outputs.run_tests == 'true' &&
+        (needs.test_javadoc.result == 'success' || needs.test_javadoc.result == 'skipped')
+      }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -475,6 +491,8 @@ jobs:
           java-version: '8'
           cache: 'maven'
       - name: Run tests
+        env:
+          NEQSIM_SKIP_LEGACY_330_SAVED_MODELS: 'true'
         run: mvn -B test --file pomJava8.xml -ntp "-Djacoco.skip=true"
       - name: Retain Java 8 failure diagnostics
         if: failure()

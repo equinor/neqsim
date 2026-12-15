@@ -196,6 +196,30 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
+   * Runs a synchronous neutral SRK or PR flash with a checked two-phase fugacity tolerance. Single-phase results
+   * require no interphase check. A failed refinement restores the ordinary split.
+   *
+   * @param tolerance positive finite bound on the maximum absolute log-fugacity ratio
+   * @throws IllegalArgumentException for invalid tolerances or unsupported systems
+   * @throws IllegalStateException for asynchronous use or an unconfirmed equilibrium
+   */
+  public void TPflash(double tolerance) {
+    if (!(tolerance > 0.0) || !Double.isFinite(tolerance)) {
+      throw new IllegalArgumentException("Fugacity tolerance must be finite and positive");
+    }
+    if (isRunAsThread()) {
+      throw new IllegalStateException("Residual checking requires synchronous TPflash");
+    }
+    if ((system.getClass() != neqsim.thermo.system.SystemSrkEos.class
+        && system.getClass() != neqsim.thermo.system.SystemPrEos.class) || system.isChemicalSystem() || system.hasIons()
+        || system.doSolidPhaseCheck() || system.isMultiphaseWaxCheck() || system.getHydrateCheck()) {
+      throw new IllegalArgumentException("Checked TPflash requires a neutral SRK or PR fluid without solids");
+    }
+    runTPflash(() -> new TPflash(system, false));
+    ((TPflash) operation).refineToFugacityTolerance(tolerance);
+  }
+
+  /**
    * Perform a temperature-pressure flash for a fluid whose model is supplied at runtime. Selects {@link #TPflashSAFT()}
    * for SAFT-VR Mie, {@link #TPflashSoreideWhitson()} for the exact Soreide-Whitson system type, or the standard solver
    * for other systems. Calls {@link #TPflash()} so that existing overrides continue to work.
@@ -234,7 +258,8 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    */
   private void runTPflash(Supplier<TPflash> flashFactory) {
     double flowRate = system.getTotalNumberOfMoles();
-    boolean normalizeFlow = flowRate < 1e-5 && !neqsim.thermo.system.ReactiveMegFlash.appliesTo(system);
+    boolean normalizeFlow = flowRate < 1e-5 && !neqsim.thermo.system.ReactiveMegFlash.appliesTo(system)
+        && !neqsim.thermo.system.ReactiveElectrolyteCPAMMFlash.appliesTo(system);
     if (normalizeFlow) {
       system.setTotalNumberOfMoles(1.0);
       system.init(1);
@@ -542,6 +567,8 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
       operation = new PHflashSingleComp(system, Hspec, type);
     } else {
       operation = new PHflash(system, Hspec, type);
+      runPHWithSaturationRecovery(Hspec, type);
+      return;
     }
     getOperation().run();
   }
@@ -565,7 +592,31 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
       return;
     }
     operation = new PHflash(system, Hspec, type, singleResidualTolerance);
-    getOperation().run();
+    runPHWithSaturationRecovery(Hspec, type);
+  }
+
+  /**
+   * Retry a failed single-phase iteration only if the terminal state admits a pure saturation split. An initial
+   * temperature above Tc can skip the original saturation check even when the PH target lies between the saturated
+   * liquid and vapor enthalpies at the specified pressure.
+   *
+   * @param Hspec specified total enthalpy in J
+   * @param type PH solver selection
+   */
+  private void runPHWithSaturationRecovery(double Hspec, int type) {
+    try {
+      getOperation().run();
+    } catch (PHflash.ConvergenceException failure) {
+      if (type != 0 || !isPureComponentWithinEnthalpyRange(Hspec)) {
+        throw failure;
+      }
+      operation = new PHflashSingleComp(system, Hspec, type);
+      getOperation().run();
+      double residual = system.getEnthalpy() - Hspec;
+      if (!Double.isFinite(residual) || Math.abs(residual) > 1.0e-8 * Math.max(1.0, Math.abs(Hspec))) {
+        throw failure;
+      }
+    }
   }
 
   /**
@@ -1368,6 +1419,9 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * @throws neqsim.util.exception.IsNaNException if any.
    */
   public void bubblePointTemperatureFlash() throws IsNaNException {
+    if (system.tryDirectBubblePoint(false)) {
+      return;
+    }
     ConstantDutyFlashInterface operation = new BubblePointTemperatureNoDer(system);
     operation.run();
     if (!Double.isFinite(system.getTemperature()) || system.getTemperature() <= 0.0 || operation.isSuperCritical()) {
@@ -2284,6 +2338,9 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * @throws neqsim.util.exception.IsNaNException if any.
    */
   public void bubblePointPressureFlash() throws IsNaNException {
+    if (system.tryDirectBubblePoint(true)) {
+      return;
+    }
     system.init(0);
     ConstantDutyFlashInterface operation = new BubblePointPressureFlash(system);
     system.setBeta(1, 1.0 - 1e-10);
@@ -2302,6 +2359,9 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * @throws neqsim.util.exception.IsNaNException if any.
    */
   public void bubblePointPressureFlash(boolean derivatives) throws IsNaNException {
+    if (system.tryDirectBubblePoint(true)) {
+      return;
+    }
     ConstantDutyFlashInterface operation = null;
     if (derivatives) {
       operation = new BubblePointPressureFlashDer(system);

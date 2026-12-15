@@ -21,9 +21,10 @@ gate for Java source, test and Maven changes, including PR repairs. It uses the
 locked Python devtools runner for report preparation and baseline comparisons.
 If the runner is unavailable locally, report the gate as pending CI, not passed.
 
-Use fresh reports, the exact workflow-pinned analysis runtime and the reviewed
-base-branch baseline. A missing report, runtime mismatch or new selected finding
-leaves the gate unresolved.
+Use fresh reports, Java 17 or newer and the reviewed base-branch baseline for
+local pre-publication checks. A missing report or new selected finding fails the
+local check. GitHub Actions runs the authoritative comparison on the exact
+workflow-pinned runtime; a local runtime mismatch is preliminary.
 
 ```bash
 uv run --project devtools --locked devtools/code_health.py --output target/code-health-source.json
@@ -95,8 +96,9 @@ Analyzer versions and the SpotBugs analysis JDK/runtime versions are recorded.
 GitHub Actions requires the SpotBugs runtime to match the reviewed baseline.
 Locally, a different runtime still compares findings but emits a warning and reports
 `preliminary` rather than `passed` when no new findings are found. A preliminary
-result exits successfully for local development but does not qualify the CI gate
-or the pre-publication check. Analyzer errors and new findings still fail locally.
+result exits successfully and satisfies the local runtime requirement before
+publication, but does not replace the authoritative GitHub Actions result. Analyzer
+errors and new findings still fail locally.
 Differences in findings can arise from the runtime, not source changes.
 Generate the reviewed baseline with the pinned CI runtime.
 JDK updates and analysis-input format changes also require an explicit baseline

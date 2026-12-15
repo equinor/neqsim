@@ -416,3 +416,15 @@ def test_report_text_is_free_of_file_and_tool_names_and_has_no_empty_result_sect
             if p.text.strip() and not p.style.name.startswith("Heading")
         ]
         assert sum(len(p.text.split()) for p in following) >= 8, title
+
+
+def test_valve_pressure_rise_fails_report(demo_data, inputs):
+    basis, standards = inputs
+    data = copy.deepcopy(demo_data)
+    valve = next(u for u in data["equipment"] if u["category"] == "valve")
+    valve["results"]["B"]["dp_bar"] = -20.0
+    balances = psr_balances.compute_balances(data)
+    report = psr_validate.validate_all(data, basis, standards, balances, None)
+    check = next(c for c in report["checks"] if c["id"] == "EQ-VALVE-DP")
+    assert check["status"] == "FAIL"
+    assert valve["tag"] in check["detail"]

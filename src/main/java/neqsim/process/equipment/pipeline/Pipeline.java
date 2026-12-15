@@ -1574,6 +1574,11 @@ public class Pipeline extends TwoPortEquipment
    * </p>
    */
   protected void initializeCapacityConstraints() {
+    if (getMechanicalDesign() == null) {
+      // Pipe models that do not create their mechanical design in the constructor, such as the two-fluid pipe, are
+      // otherwise unusable in capacity and utilization reporting.
+      initMechanicalDesign();
+    }
     // Velocity constraint (SOFT limit - erosional is a guideline) - disabled by
     // default
     addCapacityConstraint(new neqsim.process.equipment.capacity.CapacityConstraint("velocity", "m/s",

@@ -37,6 +37,7 @@ NeqSim supports two E300-related JSON modes.
 
 | Mode | JSON field | Best use | Portability |
 |------|------------|----------|-------------|
+| Embedded source deck | `fluid.e300.text` plus `fluid.e300.sha256` | Exact E300 replay, saved projects and explicit client transfer | Portable and preserves the source deck |
 | Path-based import | `fluid.e300FilePath` | Local builder jobs where the E300 file is available on disk | Depends on local file path |
 | Self-contained export | `componentProperties`, `useVolumeCorrection`, BIPs | MCP, APIs, task artifacts, and model exchange | Portable JSON, no E300 file needed |
 
@@ -132,6 +133,12 @@ Expected fluid fields include:
 }
 ```
 
+MCP checks the composition sum across `components` and the mole fractions in
+`characterizedComponents`. In this example, methane contributes 0.35 and C7
+contributes 0.65. The methane entry in `componentProperties` describes the
+same methane and adds no moles. Use the original `tbpFractions` and
+`plusFraction` only when the cuts still need characterization.
+
 The builder applies `componentProperties` after recreating the base fluid. This is what preserves
 E300-like pseudo-component and volume-correction behavior without needing `e300FilePath`.
 
@@ -167,6 +174,70 @@ exporter gives explicit stream units their own named fluid reference:
 This avoids the common failure mode where every feed is rebuilt from the same default fluid. For
 E300-characterized oils, it also ensures each stream keeps its own composition and component
 property snapshot.
+
+## PipeBeggsAndBrills thermal boundary units
+
+For a JSON-built `PipeBeggsAndBrills` line with heat loss, use
+`heatTransferMode: "SPECIFIED_U"` together with `ambientTemperature` and
+`heatTransferCoefficient`. The builder applies the heat-transfer mode after the individual
+thermal settings so that the requested mode remains active.
+
+<!-- pipe-thermal-json-example:start -->
+```json
+{
+  "fluid": {
+    "model": "SRK",
+    "components": {
+      "methane": 1.0
+    }
+  },
+  "process": [
+    {
+      "type": "Stream",
+      "name": "feed",
+      "properties": {
+        "temperature": [80.0, "C"],
+        "pressure": [60.0, "bara"],
+        "flowRate": [20000.0, "kg/hr"]
+      }
+    },
+    {
+      "type": "PipeBeggsAndBrills",
+      "name": "pipe",
+      "inlet": "feed",
+      "properties": {
+        "length": 5000.0,
+        "diameter": 0.3,
+        "numberOfIncrements": 10,
+        "heatTransferMode": "SPECIFIED_U",
+        "ambientTemperature": [4.0, "C"],
+        "heatTransferCoefficient": [3.0, "W/m2K"]
+      }
+    }
+  ]
+}
+```
+<!-- pipe-thermal-json-example:end -->
+
+The accepted thermal-unit forms are:
+
+| Property | Scalar form | Unit-pair form |
+|----------|-------------|----------------|
+| `ambientTemperature` | Kelvin | `[value, "K"]`, `[value, "C"]`, or `[value, "°C"]` |
+| `heatTransferCoefficient` | W/m²/K | `[value, "W/m2K"]` |
+| `heatTransferMode` | Not applicable | Enum name such as `"SPECIFIED_U"` |
+
+Do not set `outTemperature` or `outletTemperature` on `PipeBeggsAndBrills`.
+The pipe calculates its outlet temperature from its hydraulic and thermal model. The builder leaves
+either outlet-temperature property unapplied and returns a warning that directs the caller to
+`ambientTemperature` and `heatTransferCoefficient`. Unsupported thermal units are also returned
+as warnings. Inspect `SimulationResult.getWarnings()` (or the corresponding MCP response warnings)
+before accepting a run.
+
+The executable `PipeThermalUnitsTest` regression verifies that scalar
+`ambientTemperature: 277.15` and `heatTransferCoefficient: 3` reproduce the paired 4 °C and
+3 W/m²/K inputs above, that a higher heat-transfer coefficient increases cooling for the hot line,
+and that unsupported units and outlet-temperature specifications reach the caller as warnings.
 
 ## Multi-Area ProcessModel Export
 
@@ -233,6 +304,43 @@ MCP runs process JSON through `ProcessRunner.run(json)`. The response has two se
 For multi-area models, treat `status: success` as a successful execution, not as proof of final
 convergence. Check `provenance.converged` and `convergenceSummary` before accepting the run.
 
+## Compact Embedded E300 Input
+
+Use one `e300` object when the original deck must travel with the process definition:
+
+```json
+{
+  "fluid": {
+    "temperature": [80, "C"],
+    "pressure": [50, "bara"],
+    "e300": {
+      "text": "METRIC\nNCOMPS\n...\n",
+      "sha256": "64-lowercase-hex-digits-over-the-UTF-8-text"
+    }
+  },
+  "process": [{"type": "Stream", "name": "feed"}]
+}
+```
+
+The builder verifies the checksum before parsing and calls the same strict E300
+reader as `e300FilePath`. The reader limits the UTF-8 deck to 2 MiB and 256
+components. The object accepts exactly `text` and `sha256`, so an asset cannot
+silently select an encoding, path or conversion. Do not combine `e300` with
+`e300FilePath`. Named entries under `fluids` use the same shape.
+
+An embedded deck is an ordinary part of the process definition. Therefore an
+operator-enabled MCP project store can save and reopen it in a fresh server
+without access to the original path. The checksum detects accidental changes;
+it does not authenticate the deck. Model selection still comes from the deck.
+Supplying `model` does not replace its EOS except for the existing, explicit
+UMR mercury-conversion route.
+
+Compact clients may keep the editable equipment and conditions in JSON or an
+equivalent declarative XML view and compile either view to this canonical JSON
+shape. XML transport must preserve the exact deck UTF-8 bytes and checksum; the
+core process runner consumes canonical JSON and does not treat DEXPI XML as this
+compact process format.
+
 ## When to Use `e300FilePath`
 
 Use `e300FilePath` only when the JSON consumer can access the same E300 file path:
@@ -250,8 +358,9 @@ Use `e300FilePath` only when the JSON consumer can access the same E300 file pat
 ```
 
 This mode is useful for local jobs and interactive debugging. It is less suitable for MCP or web
-APIs because the server may not have that file. For portable artifacts, export the already-loaded
-model and rely on `componentProperties` instead.
+APIs because the server may not have that file. For portable artifacts, use the embedded `e300`
+object when exact source-deck replay is required, or export the already-loaded model and rely on
+`componentProperties` when a resolved property snapshot is the intended contract.
 
 ## Troubleshooting
 

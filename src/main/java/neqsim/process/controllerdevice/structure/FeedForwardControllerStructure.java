@@ -9,7 +9,7 @@ import neqsim.process.measurementdevice.MeasurementDeviceInterface;
  *
  * @author esol
  */
-public class FeedForwardControllerStructure implements ControlStructureInterface {
+public class FeedForwardControllerStructure extends ControlStructureBaseClass {
   private static final long serialVersionUID = 1000;
 
   private final ControllerDeviceInterface feedbackController;

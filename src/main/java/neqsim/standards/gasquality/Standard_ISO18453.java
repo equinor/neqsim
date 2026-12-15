@@ -5,6 +5,7 @@ import org.apache.logging.log4j.Logger;
 import neqsim.thermo.system.SystemGERGwaterEos;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.util.unit.TemperatureUnit;
 
 /**
  * Implementation of ISO 18453 - Natural gas - Correlation between water content and water dew point.
@@ -128,10 +129,10 @@ public class Standard_ISO18453 extends neqsim.standards.Standard {
   public double getValue(String returnParameter, String returnUnit) {
     if ("dewPointTemperature".equals(returnParameter)) {
       if ("K".equals(returnUnit)) {
-        return dewPointTemperature + 273.15;
+        return TemperatureUnit.convert(dewPointTemperature, "C", "K");
       }
       if ("F".equals(returnUnit)) {
-        return dewPointTemperature * 9.0 / 5.0 + 32.0;
+        return TemperatureUnit.convert(dewPointTemperature, "C", "F");
       }
     }
     return dewPointTemperature;

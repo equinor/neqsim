@@ -80,6 +80,8 @@ public class PidSeparatorControlStudyTest extends NeqSimTest {
     RefinementResult comparison = PidSeparatorControlStudy.compareRefinement(coarse, refined,
         new RefinementLimits(0.20, 0.20, 0.01, 0.01, 1.0));
 
+    assertTrue(coarse.getChecks().get("TRACKER_ORACLE_DIFFERENCE").isPassed(), coarse.toJson());
+    assertTrue(refined.getChecks().get("TRACKER_ORACLE_DIFFERENCE").isPassed(), refined.toJson());
     logger.info("DYN-C034 refinement {}", comparison.toMap());
     assertTrue(comparison.isPassed(), comparison.toMap().toString());
     assertTrue(

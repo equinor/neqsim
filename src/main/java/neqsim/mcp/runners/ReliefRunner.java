@@ -5,6 +5,10 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.nio.charset.StandardCharsets;
+import neqsim.process.equipment.separator.Separator;
+import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.process.processmodel.JsonProcessExporter;
+import neqsim.process.processmodel.ProcessSystem;
 import neqsim.process.util.fire.ReliefValveSizing;
 import neqsim.process.util.fire.ReliefValveSizing.LiquidPSVSizingResult;
 import neqsim.process.util.fire.ReliefValveSizing.PSVSizingResult;
@@ -69,6 +73,64 @@ public final class ReliefRunner {
     } catch (Exception e) {
       return errorJson("Relief sizing failed: " + e.getMessage());
     }
+  }
+
+  /**
+   * Evaluates a named fire exposure or blocked-gas-outlet screening using a solved process.
+   *
+   * @param process solved area containing the load stream or vessel
+   * @param definition relief case specification
+   * @return relief tool result including the input source and derived value
+   */
+  static JsonObject fromProcess(ProcessSystem process, JsonObject definition) {
+    JsonObject input = definition.deepCopy();
+    String kind = input.get("case").getAsString();
+    String source;
+    String field;
+    double value;
+    if ("fireHeatInput".equals(kind)) {
+      source = input.get("vessel").getAsString();
+      if (!(process.getUnit(source) instanceof Separator)) {
+        throw new IllegalArgumentException("Unknown relief vessel: " + source);
+      }
+      field = "wettedArea_m2";
+      value = ((Separator) process.getUnit(source)).getWettedArea();
+    } else if ("gas".equals(kind)) {
+      source = input.get("loadStream").getAsString();
+      StreamInterface stream = JsonProcessExporter.indexStreams(process).get(source);
+      if (stream == null || stream.getFluid() == null || stream.getFluid().getNumberOfPhases() != 1
+          || !stream.getFluid().hasPhaseType("gas")) {
+        throw new IllegalArgumentException("Relief loadStream must resolve to a single-phase gas stream: " + source);
+      }
+      if (input.has("psv")) {
+        String valve = input.get("psv").getAsString();
+        if (!(process.getUnit(valve) instanceof neqsim.process.equipment.valve.SafetyReliefValve)
+            || input.has("setPressure_bara")) {
+          throw new IllegalArgumentException("psv must name a SafetyReliefValve and supplies setPressure_bara");
+        }
+        input.addProperty("setPressure_bara",
+            ((neqsim.process.equipment.valve.SafetyReliefValve) process.getUnit(valve)).getSetPressureBar());
+      }
+      field = "massFlowRate_kg_s";
+      value = stream.getFlowRate("kg/sec");
+      if (input.has("molecularWeight_kg_mol")) {
+        throw new IllegalArgumentException("Gas molecular weight comes from loadStream");
+      }
+      input.addProperty("molecularWeight_kg_mol", stream.getFluid().getMolarMass());
+    } else {
+      throw new IllegalArgumentException("Process-linked relief case must be fireHeatInput or gas");
+    }
+    if (input.has(field)) {
+      throw new IllegalArgumentException("Process-derived field also supplied: " + field);
+    }
+    input.addProperty(field, value);
+    JsonObject result = JsonParser.parseString(run(input.toString())).getAsJsonObject();
+    if (!"success".equals(result.get("status").getAsString())) {
+      throw new IllegalArgumentException("Invalid process-linked relief case: " + result);
+    }
+    result.addProperty("source", source);
+    result.add("sizingInput", input);
+    return result;
   }
 
   /**

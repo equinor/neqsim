@@ -36,6 +36,10 @@ jobs:
           java-version: '21'
           cache: 'maven'
 
+      # Package an inventory that matches this commit; the generator is stdlib-only.
+      - name: Regenerate engineering capability inventory for this commit
+        run: python3 devtools/build_engineering_coverage.py
+
       - name: Install NeqSim core to local Maven repo
         run: mvn -B install -DskipTests -Dmaven.javadoc.skip=true -ntp
 
@@ -43,6 +47,10 @@ jobs:
         run: |
           NEQSIM_VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
           cd neqsim-mcp-server && mvn -B package -Dneqsim.version="$NEQSIM_VERSION" -DskipTests -Dmaven.javadoc.skip=true -ntp
+
+      - name: Verify the packaged engineering capability inventory
+        working-directory: neqsim-mcp-server
+        run: python3 tests/protocol/test_capability_protocol.py
 
       - name: Run MCP JSON-RPC integration tests
         run: cd neqsim-mcp-server && python tests/protocol/test_mcp_server.py

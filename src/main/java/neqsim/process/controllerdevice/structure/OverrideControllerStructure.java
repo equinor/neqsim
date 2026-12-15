@@ -15,7 +15,7 @@ import neqsim.process.controllerdevice.ControllerDeviceInterface;
  * @author NeqSim
  * @version 1.0
  */
-public class OverrideControllerStructure implements ControlStructureInterface {
+public class OverrideControllerStructure extends ControlStructureBaseClass {
   private static final long serialVersionUID = 1000;
 
   /**

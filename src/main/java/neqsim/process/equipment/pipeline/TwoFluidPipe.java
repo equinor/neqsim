@@ -30,6 +30,7 @@ import neqsim.process.equipment.pipeline.twophasepipe.HydrocarbonPoolTransfer;
 import neqsim.process.equipment.pipeline.twophasepipe.TwoFluidConservationEquations;
 import neqsim.process.equipment.pipeline.twophasepipe.TwoFluidSection;
 import neqsim.process.equipment.pipeline.twophasepipe.closure.BubbleSizeClosure;
+import neqsim.process.equipment.pipeline.twophasepipe.closure.InterfacialFriction.BubbleDragModel;
 import neqsim.process.equipment.pipeline.twophasepipe.closure.InterfacialFriction;
 import neqsim.process.equipment.pipeline.twophasepipe.closure.OilWaterFlowRegimeDetector.OilWaterFlowRegime;
 import neqsim.process.equipment.pipeline.twophasepipe.closure.SlugForceBalance;
@@ -11983,8 +11984,8 @@ public class TwoFluidPipe extends Pipeline {
    *
    * <p>
    * The treatment is opt-in because the corrected closure is not yet quantitatively validated by the public Tengesdal
-   * severe-slugging benchmark. Enabling it selects the dimensionally correct Schiller-Naumann force and the local
-   * implicit source solve together.
+   * severe-slugging benchmark. Enabling it selects the configured bubble force (Schiller-Naumann by default) and the
+   * local implicit source solve together.
    * </p>
    *
    * @param enable true to use the local stiff source solve
@@ -12000,6 +12001,20 @@ public class TwoFluidPipe extends Pipeline {
    */
   public boolean isStiffBubbleDragEnabled() {
     return equations.isStiffBubbleDragEnabled();
+  }
+
+  /**
+   * Select a correlation for the corrected bubble force. Enable stiff bubble drag separately to activate it.
+   *
+   * @param model drag correlation for bubble and dispersed-bubble regimes
+   */
+  public void setBubbleDragModel(BubbleDragModel model) {
+    equations.getInterfacialFriction().setBubbleDragModel(model);
+  }
+
+  /** @return configured correlation for the stiff dispersed-bubble source */
+  public BubbleDragModel getBubbleDragModel() {
+    return equations.getInterfacialFriction().getBubbleDragModel();
   }
 
   /**
@@ -14422,7 +14437,7 @@ public class TwoFluidPipe extends Pipeline {
   /**
    * Calculate the cooldown time of the coldest section to the hydrate formation temperature.
    *
-   * @return Cooldown time in hours, or infinity if the hydrate temperature is not set
+   * @return Cooldown time in hours, or infinity for an unset or unreachable threshold
    * @see #calculateColdestSectionCooldownTime(double, String)
    */
   public double calculateColdestSectionHydrateCooldownTime() {
@@ -14440,6 +14455,14 @@ public class TwoFluidPipe extends Pipeline {
    * @return Cooldown time in hours
    */
   private double calculateCooldownTimeFrom(double initialTemp, double targetK) {
+    if (targetK >= initialTemp) {
+      return 0.0;
+    }
+    double ambient = useMultilayerThermalModel && thermalCalculator != null ? thermalCalculator.getAmbientTemperature()
+        : surfaceTemperature;
+    if (targetK <= ambient) {
+      return Double.POSITIVE_INFINITY;
+    }
     if (useMultilayerThermalModel && thermalCalculator != null) {
       double configuredInnerHtc = thermalCalculator.getInnerHTC();
       thermalCalculator.setFluidTemperature(initialTemp);
@@ -14476,16 +14499,14 @@ public class TwoFluidPipe extends Pipeline {
     double dT0 = fluidTemp - ambientTemp;
     double dT_target = targetK - ambientTemp;
 
-    if (dT0 <= 0 || dT_target <= 0 || dT_target >= dT0) {
-      return 0.0;
-    }
-
     double cooldownSeconds = -tau * Math.log(dT_target / dT0);
     return cooldownSeconds / 3600.0;
   }
 
   /**
-   * Calculate cooldown time to hydrate formation temperature.
+   * Estimate inlet-based cooldown to hydrate formation. Use {@link #calculateColdestSectionHydrateCooldownTime()} for
+   * the flowing profile after a run. An already reached threshold gives zero hours. An unreachable target gives
+   * positive infinity.
    *
    * @return Cooldown time in hours, or infinity if hydrate temp not set
    */
@@ -14504,24 +14525,30 @@ public class TwoFluidPipe extends Pipeline {
   public String getThermalSummary() {
     StringBuilder sb = new StringBuilder();
     sb.append("Pipeline Thermal Configuration:\n");
-    sb.append(String.format("  Pipe ID: %.1f mm\n", diameter * 1000));
-    sb.append(String.format("  Wall thickness: %.1f mm\n", wallThickness * 1000));
-    sb.append(String.format("  Heat transfer enabled: %s\n", enableHeatTransfer));
+    sb.append(String.format("  Pipe ID: %.1f mm%n", diameter * 1000));
+    sb.append(String.format("  Wall thickness: %.1f mm%n", wallThickness * 1000));
+    sb.append(String.format("  Heat transfer enabled: %s%n", enableHeatTransfer));
 
     if (useMultilayerThermalModel && thermalCalculator != null) {
       sb.append("\nMulti-layer model enabled:\n");
-      sb.append(String.format("  Closed-flow inner HTC: %.1f W/(m²·K) (independent)\n",
+      sb.append(String.format("  Closed-flow inner HTC: %.1f W/(m²·K) (independent)%n",
           stagnantInnerHeatTransferCoefficient));
       sb.append(thermalCalculator.getSummary());
     } else {
-      sb.append(String.format("  U-value: %.2f W/(m²·K)\n", heatTransferCoefficient));
-      sb.append(String.format("  Insulation type: %s\n", insulationType));
-      sb.append(String.format("  Surface temperature: %.1f °C\n", surfaceTemperature - 273.15));
+      sb.append(String.format("  U-value: %.2f W/(m²·K)%n", heatTransferCoefficient));
+      sb.append(String.format("  Insulation type: %s%n", insulationType));
+      sb.append(String.format("  Surface temperature: %.1f °C%n", surfaceTemperature - 273.15));
     }
 
     if (hydrateFormationTemperature > 0) {
-      sb.append(String.format("\nHydrate formation temperature: %.1f °C\n", hydrateFormationTemperature - 273.15));
-      sb.append(String.format("Cooldown time to hydrate: %.1f hours\n", calculateHydrateCooldownTime()));
+      sb.append(String.format("%nHydrate formation temperature: %.1f °C%n", hydrateFormationTemperature - 273.15));
+      sb.append(String.format("Inlet cooldown to hydrate: %.1f hours%n", calculateHydrateCooldownTime()));
+      sb.append(String.format("Coldest section cooldown: %.1f hours%n", calculateColdestSectionHydrateCooldownTime()));
+    } else {
+      sb.append("Hydrate threshold unset. Risk has not been assessed.\n");
+    }
+    if (!(waxAppearanceTemperature > 0)) {
+      sb.append("Wax threshold unset. Risk has not been assessed.\n");
     }
 
     return sb.toString();
@@ -14567,11 +14594,80 @@ public class TwoFluidPipe extends Pipeline {
   }
 
   /**
+   * Distinguish missing hydrate input from an assessed line with no flagged sections.
+   *
+   * @return true when a positive threshold in kelvin has been supplied
+   */
+  public boolean hasHydrateFormationTemperature() {
+    return hydrateFormationTemperature > 0.0;
+  }
+
+  /**
+   * Estimate cooldown from the coldest flowing section using the configured hydrate threshold. Positive infinity means
+   * unreachable under the selected heat-loss model.
+   *
+   * @param unit h, min or s
+   * @return time from the coldest section, or the inlet before a run
+   */
+  public double getHydrateCooldownTime(String unit) {
+    if (!hasHydrateFormationTemperature()) {
+      throw new IllegalStateException("Hydrate formation temperature is unset");
+    }
+    double hours = calculateColdestSectionHydrateCooldownTime();
+    if ("h".equals(unit)) {
+      return hours;
+    }
+    if ("min".equals(unit)) {
+      return hours * 60;
+    }
+    if ("s".equals(unit)) {
+      return hours * 3600;
+    }
+    throw new IllegalArgumentException("Expected h, min or s");
+  }
+
+  /**
+   * Evaluate local hydrate temperatures using the inlet composition, including dissolved inhibitor, at each section
+   * pressure. The calculation leaves the live fluid and risk threshold unchanged.
+   *
+   * @return formation temperatures in Celsius, in section order
+   */
+  public double[] calculateHydrateProfileC() {
+    double[] pressure = getPressureProfile();
+    double[] temperature = getTemperatureProfile();
+    if (pressure.length == 0 || pressure.length != temperature.length
+        || !getInletStream().getFluid().hasComponent("water")) {
+      throw new IllegalStateException(
+          "Run a pipe with an explicit water component before checking hydrate equilibrium");
+    }
+    neqsim.pvtsimulation.flowassurance.HydrateRiskMapper mapper = new neqsim.pvtsimulation.flowassurance.HydrateRiskMapper(
+        getInletStream().getFluid());
+    for (int i = 0; i < pressure.length; i++) {
+      mapper.addProfilePoint(i * length / pressure.length / 1000.0, pressure[i] / 1e5, temperature[i] - 273.15);
+    }
+    double[] result = new double[pressure.length];
+    int index = 0;
+    for (neqsim.pvtsimulation.flowassurance.HydrateRiskMapper.RiskPoint point : mapper.calculate().getPoints()) {
+      if (!Double.isFinite(point.hydrateTemperatureC)) {
+        throw new IllegalStateException("Hydrate boundary unresolved at section " + index);
+      }
+      result[index++] = point.hydrateTemperatureC;
+    }
+    if (index != pressure.length) {
+      throw new IllegalStateException("Incomplete hydrate profile");
+    }
+    return result;
+  }
+
+  /**
    * Get hydrate formation temperature.
    *
    * @return Hydrate formation temperature [K], or 0 if not set
    */
   public double getHydrateFormationTemperature() {
+    if (!(hydrateFormationTemperature > 0)) {
+      logger.warn("{}: hydrateFormationTemperature unset. Zero kelvin is a sentinel and risk is unassessed", getName());
+    }
     return hydrateFormationTemperature;
   }
 
@@ -14597,6 +14693,9 @@ public class TwoFluidPipe extends Pipeline {
    * @return Wax appearance temperature [K], or 0 if not set
    */
   public double getWaxAppearanceTemperature() {
+    if (!(waxAppearanceTemperature > 0)) {
+      logger.warn("{}: waxAppearanceTemperature unset. Zero kelvin is a sentinel and risk is unassessed", getName());
+    }
     return waxAppearanceTemperature;
   }
 

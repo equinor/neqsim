@@ -89,8 +89,6 @@ To format automatically on every commit (and verify on push), install the local
 [pre-commit](https://pre-commit.com/) hooks from `.pre-commit-config.yaml`:
 
 - `pre-commit` stage: `spotless:apply` (auto-format Java files on commit)
-- `pre-commit` stage: regenerate engineering capability coverage when related
-   Java, catalog, skill, or agent files change (`uv run --project devtools --locked devtools/build_engineering_coverage.py`)
 - `pre-push` stage: `spotless:check` (verify formatting before push)
 
 ```bash

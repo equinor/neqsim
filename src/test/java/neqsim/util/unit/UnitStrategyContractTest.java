@@ -113,6 +113,54 @@ class UnitStrategyContractTest {
     assertEquals(273.15, TemperatureUnit.convert(0.0, "C", "K"), 1.0e-12);
   }
 
+  /** Case aliases work through both constructors and conversion entry points. */
+  @Test
+  void engineeringUnitCaseAliases() {
+    assertEquals(1.0, PressureUnit.convert(100.0, "KPA", "BAR"), 1.0e-12);
+    assertEquals(1.0, PressureUnit.convertDifference(1.0, "BARG", "bar"), 1.0e-12);
+    assertEquals(1.0e6, PressureUnit.convert(1.0, "MPa", "Pa"), 1.0e-6);
+    for (String invalid : new String[] {"mPa", "mpa", "MPA", "Mpa", "mPA"}) {
+      assertThrows(IllegalArgumentException.class, () -> PressureUnit.convert(1.0, invalid, "Pa"));
+      assertThrows(IllegalArgumentException.class, () -> PressureUnit.convertDifference(1.0, invalid, "Pa"));
+    }
+    assertEquals(273.15, new TemperatureUnit(0.0, "degC").getValue("k"), 1.0e-12);
+    assertEquals(10.0, TemperatureUnit.convertDifference(18.0, "f", "degc"), 1.0e-12);
+    assertEquals(3600.0, TimeUnit.convert(1.0, "HR", "s"), 1.0e-12);
+    assertEquals(1000.0, LengthUnit.convert(1.0, "KM", "m"), 1.0e-12);
+    assertEquals(1609.344, LengthUnit.convert(1.0, "Mile", "m"), 1.0e-12);
+    for (String invalid : new String[] {"Mm", "MM", "mM"}) {
+      assertThrows(IllegalArgumentException.class, () -> LengthUnit.convert(1.0, invalid, "m"));
+    }
+    new PressureUnit(1.0, "Pa").validateAllowedUnit("KPA");
+    new TemperatureUnit(1.0, "K").validateAllowedUnit("degC");
+    new TimeUnit(1.0, "s").validateAllowedUnit("HR");
+    new LengthUnit(1.0, "m").validateAllowedUnit("KM");
+    assertThrows(IllegalArgumentException.class, () -> new PressureUnit(1.0, "Pa").validateAllowedUnit("mPa"));
+    assertThrows(IllegalArgumentException.class, () -> new LengthUnit(1.0, "m").validateAllowedUnit("Mm"));
+  }
+
+  /** Identity conversions preserve the exact value without applying temperature offsets. */
+  @Test
+  void temperatureIdentityPreservesNativeValues() {
+    assertEquals(0.1, TemperatureUnit.convert(0.1, "C", "degc"), 0.0);
+    assertEquals(-0.0, TemperatureUnit.convert(-0.0, "F", "f"));
+    assertThrows(IllegalArgumentException.class, () -> TemperatureUnit.convert(1.0, "invalid", "invalid"));
+  }
+
+  /** A limit given in another unit compares exactly: conversions are not rounded twice through the SI unit. */
+  @Test
+  void conversionsAreRoundedOnce() {
+    assertEquals(257.0, PressureUnit.convert(2.57, "bara", "kPa"), 0.0);
+    assertEquals(2.57, PressureUnit.convert(257.0, "kPa", "bara"), 0.0);
+    double pressure = Math.nextUp(1.38);
+    assertEquals(pressure, new PressureUnit(pressure, "barg").getValue("BARG"), 0.0);
+    assertEquals(pressure - 1.01325, PressureUnit.convert(pressure, "bara", "barg"), 0.0);
+    assertEquals(pressure + 1.01325, PressureUnit.convert(pressure, "barg", "bar"), 0.0);
+    assertEquals((35.0 - 32.0) * 5.0 / 9.0, TemperatureUnit.convert(35.0, "F", "C"), 0.0);
+    assertEquals(0.1 * 9.0 / 5.0 + 32.0, new TemperatureUnit(0.1, "C").getValue("F"), 0.0);
+    assertEquals(0.1, new TemperatureUnit(0.1, "C").getValue("degC"), 0.0);
+  }
+
   /** Verify old public scale methods retain their original, different reference units. */
   @Test
   @SuppressWarnings("deprecation")

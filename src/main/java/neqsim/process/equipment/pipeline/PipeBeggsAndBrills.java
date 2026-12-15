@@ -979,6 +979,38 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
     }
   }
 
+  /** {@inheritDoc} */
+  @Override
+  public void setAmbientTemperature(double temperature) {
+    super.setAmbientTemperature(temperature);
+    constantSurfaceTemperature = temperature;
+  }
+
+  /**
+   * Set the surrounding temperature used by the pipe energy balance.
+   *
+   * @param temperature ambient temperature
+   * @param unit temperature unit (K, C, F or R)
+   */
+  public void setAmbientTemperature(double temperature, String unit) {
+    setAmbientTemperature(neqsim.util.unit.TemperatureUnit.convert(temperature, unit, "K"));
+  }
+
+  /**
+   * Set the overall heat transfer coefficient and select specified U.
+   *
+   * @param coefficient overall heat transfer coefficient
+   * @param unit W/m2K or W/(m2 K)
+   * @throws IllegalArgumentException for an unsupported unit
+   */
+  public void setHeatTransferCoefficient(double coefficient, String unit) {
+    String key = unit.trim().replace("²", "2").replace(" ", "").replace("·", "");
+    if (!"W/m2K".equals(key) && !"W/(m2K)".equals(key) && !"W/m2/K".equals(key)) {
+      throw new IllegalArgumentException("Unsupported heat transfer coefficient unit: " + unit);
+    }
+    setHeatTransferCoefficient(coefficient);
+  }
+
   /**
    * Setter for the field <code>constantSurfaceTemperature</code>.
    *

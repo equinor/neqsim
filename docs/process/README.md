@@ -50,6 +50,13 @@ This documentation is organized into the following sections:
 | [neqsim-studio.md](neqsim-studio) | **NeqSim Studio (Python)** — newcomer-friendly process builder: natural language, templates, guided wizard, edit-by-chat, recipe gallery |
 | [processmodel/](processmodel/) | ProcessSystem and flowsheet management |
 | [energy_streams.md](energy_streams) | **Energy streams** — typed heat, shaft-work, and electrical ports, unit-aware duties, graph ordering, and energy-driven equipment |
+| [thermal_utility_quality.md](thermal_utility_quality) | **Thermal utility quality and exergy** — temperature feasibility, Carnot factors, reversible-work quality, and utility selection |
+| [thermal_utility_hydraulics.md](thermal_utility_hydraulics) | **Thermal utility header hydraulics** — circulation flow, velocity, pressure loss, pump power, and capacity screening |
+| [converter_load_efficiency_curves.md](converter_load_efficiency_curves) | **Converter load-efficiency curves** — part-load performance for generators, transformers, and prime movers |
+| [energy_dispatch.md](energy_dispatch) | **Energy network dispatch** — deterministic priority, minimum-cost, and minimum-emissions merit order |
+| [energy_time_series.md](energy_time_series) | **Energy time-series simulation** — chronological profiles, transient execution, and integrated operational KPIs |
+| [energy_unit_commitment.md](energy_unit_commitment) | **Energy unit commitment** — startup, minimum load, ramps, minimum up/down time, cost, and emissions |
+| [offshore_energy_reference_case.md](offshore_energy_reference_case) | **Offshore energy reference case** — fixed-KPI 24-hour wind and gas-turbine benchmark |
 | [json_process_models_and_systems.md](json_process_models_and_systems) | **Process JSON builder input** — schema, validation, stream wiring, ports, supported equipment, and ProcessModel areas |
 | [process_json_export_and_e300_fluids.md](process_json_export_and_e300_fluids) | **Process JSON model export** — portable ProcessSystem and ProcessModel JSON from live models, including E300-equivalent component properties and volume correction |
 | [simulation-hooks-and-events.md](simulation-hooks-and-events) | **Lifecycle hooks, event bus, auto-validation** for ProcessSystem and ProcessModel |

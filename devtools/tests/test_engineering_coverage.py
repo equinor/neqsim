@@ -80,13 +80,27 @@ def test_unregistered_api_is_visible_and_changes_digest(source_tree):
     assert after["apis"][1]["disposition"] == "review_required"
 
 
-def test_existing_api_change_invalidates_digest(source_tree):
+def test_edits_inside_existing_type_leave_inventory_unchanged(source_tree):
     before = coverage.build(source_tree)
     path = source_tree / "src/main/java/neqsim/thermo/Example.java"
     path.write_text(
-        "package neqsim.thermo; public class Example { public double added() {return 1;} }"
+        "package neqsim.thermo; public class Example { public static double "
+        "calculate(double value) { return 2 * value; } public double added() {return 1;} }"
     )
-    assert coverage.build(source_tree)["catalogDigest"] != before["catalogDigest"]
+    assert coverage.build(source_tree) == before
+
+
+def test_check_detects_stale_inventory_without_rewriting(source_tree, monkeypatch):
+    monkeypatch.setattr(coverage, "ROOT", source_tree)
+    assert coverage.main([]) == 0
+    inventory = source_tree / coverage.OUTPUT
+    original_inventory = inventory.read_bytes()
+    assert coverage.main(["--check"]) == 0
+
+    path = source_tree / "src/main/java/neqsim/thermo/NewModel.java"
+    path.write_text("package neqsim.thermo; public class NewModel {}")
+    assert coverage.main(["--check"]) == 1
+    assert inventory.read_bytes() == original_inventory
 
 
 def test_comments_literals_and_nested_types_do_not_inflate_inventory(source_tree):

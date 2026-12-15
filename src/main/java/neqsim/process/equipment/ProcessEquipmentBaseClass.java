@@ -1328,7 +1328,7 @@ public abstract class ProcessEquipmentBaseClass extends SimulationBaseClass
   public Map<String, Double> getUtilizationSummary() {
     ensureCapacityConstraintsInitialized();
     Map<String, Double> summary = new java.util.LinkedHashMap<String, Double>();
-    for (Map.Entry<String, CapacityConstraint> entry : capacityConstraints.entrySet()) {
+    for (Map.Entry<String, CapacityConstraint> entry : getCapacityConstraints().entrySet()) {
       CapacityConstraint c = entry.getValue();
       if (c.isEnabled()) {
         summary.put(entry.getKey(), c.getUtilization() * 100.0);
@@ -1351,7 +1351,7 @@ public abstract class ProcessEquipmentBaseClass extends SimulationBaseClass
     ensureCapacityConstraintsInitialized();
     StringBuilder sb = new StringBuilder();
     sb.append("Capacity constraints for ").append(getName()).append(":\n");
-    for (Map.Entry<String, CapacityConstraint> entry : capacityConstraints.entrySet()) {
+    for (Map.Entry<String, CapacityConstraint> entry : getCapacityConstraints().entrySet()) {
       CapacityConstraint c = entry.getValue();
       if (c.isEnabled()) {
         sb.append("  ").append(entry.getKey());

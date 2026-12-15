@@ -292,6 +292,11 @@ public class ScalePredictionCalculator implements Serializable {
    * Calculates saturation indices for all scale types.
    */
   public void calculate() {
+    for (double concentration : new double[] {calciumMgL, bariumMgL, strontiumMgL, ironMgL, magnesiumMgL, sodiumMgL,
+        sulphateMgL, bicarbonateMgL, tdsMgL}) {
+      if (!Double.isFinite(concentration) || concentration < 0)
+        throw new IllegalArgumentException("Concentrations must be finite and nonnegative");
+    }
     // Ionic strength
     double ionicStrength = estimateIonicStrength();
 
@@ -373,6 +378,17 @@ public class ScalePredictionCalculator implements Serializable {
     freeSO4MolL = cSO4;
     freeCO3MolL = cCO3;
 
+    // log10(0) is minus infinity. Preserve the distinction from failed speciation.
+    if (bariumMgL == 0 || sulphateMgL == 0)
+      siBaSO4 = Double.NEGATIVE_INFINITY;
+    if (strontiumMgL == 0 || sulphateMgL == 0)
+      siSrSO4 = Double.NEGATIVE_INFINITY;
+    if (calciumMgL == 0 || sulphateMgL == 0)
+      siCaSO4 = Double.NEGATIVE_INFINITY;
+    if (calciumMgL == 0 || bicarbonateMgL == 0)
+      siCaCO3 = Double.NEGATIVE_INFINITY;
+    if (ironMgL == 0 || bicarbonateMgL == 0)
+      siFeCO3 = Double.NEGATIVE_INFINITY;
     calculated = true;
   }
 
@@ -1008,7 +1024,7 @@ public class ScalePredictionCalculator implements Serializable {
   /**
    * Returns the BaSO4 saturation index.
    *
-   * @return SI value; positive means scaling tendency, NaN if barium not present
+   * @return SI value; positive means scaling tendency, negative infinity if a required ion is absent
    */
   public double getBaSO4SaturationIndex() {
     if (!calculated) {
@@ -1020,7 +1036,7 @@ public class ScalePredictionCalculator implements Serializable {
   /**
    * Returns the SrSO4 saturation index.
    *
-   * @return SI value; positive means scaling tendency, NaN if strontium not present
+   * @return SI value; positive means scaling tendency, negative infinity if a required ion is absent
    */
   public double getSrSO4SaturationIndex() {
     if (!calculated) {
@@ -1044,7 +1060,7 @@ public class ScalePredictionCalculator implements Serializable {
   /**
    * Returns the FeCO3 saturation index.
    *
-   * @return SI value; positive means scaling tendency, NaN if iron not present
+   * @return SI value; positive means scaling tendency, negative infinity if a required ion is absent
    */
   public double getFeCO3SaturationIndex() {
     if (!calculated) {
@@ -1166,8 +1182,35 @@ public class ScalePredictionCalculator implements Serializable {
    */
   private void addSI(Map<String, Object> map, String name, double si) {
     Map<String, Object> entry = new LinkedHashMap<String, Object>();
-    entry.put("SI", Double.isNaN(si) ? "N/A" : si);
+    boolean absent = si == Double.NEGATIVE_INFINITY;
+    entry.put("ionAbsent", absent);
+    if (absent)
+      entry.put("warning",
+          "A required ion has zero analytical concentration. SI approaches minus infinity. Verify zero versus unmeasured.");
+    entry.put("SI", Double.isFinite(si) ? si : "N/A");
     entry.put("tendency", Double.isNaN(si) ? "N/A" : (si > 0.5 ? "High" : (si > 0 ? "Moderate" : "None")));
     map.put(name, entry);
+  }
+
+  /**
+   * Extracts measured species inventories in mg/L of solution from a solved aqueous phase. Missing species are omitted,
+   * not inferred. Free species do not include dissolved complexes.
+   *
+   * @param stream solved process water stream
+   * @return species concentrations keyed by NeqSim component name
+   */
+  public static Map<String, Double> aqueousSpeciesMgL(neqsim.process.equipment.stream.StreamInterface stream) {
+    if (!stream.getFluid().hasPhaseType("aqueous"))
+      throw new IllegalArgumentException("No aqueous phase");
+    neqsim.thermo.phase.PhaseInterface phase = stream.getFluid().getPhase("aqueous");
+    double litres = phase.getCorrectedVolume() * 1000;
+    if (!Double.isFinite(litres) || litres <= 0)
+      throw new IllegalArgumentException("Missing aqueous volume");
+    Map<String, Double> values = new LinkedHashMap<String, Double>();
+    for (int i = 0; i < phase.getNumberOfComponents(); i++) {
+      neqsim.thermo.component.ComponentInterface species = phase.getComponent(i);
+      values.put(species.getComponentName(), species.getNumberOfMolesInPhase() * species.getMolarMass() * 1e6 / litres);
+    }
+    return values;
   }
 }

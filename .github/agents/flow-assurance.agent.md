@@ -1,5 +1,6 @@
 ---
 name: flow-assurance
+last_verified: "2026-12-14"
 description: "Performs flow assurance studies using NeqSim — hydrate formation temperature and margin, MEG/methanol inhibitor dosing for wet-gas export and subsea lines, wax appearance temperature, asphaltene stability, naphthenate and organic-acid soap precipitation, CO2/H2S corrosion, metal-loss, on-bottom stability, free-span, global-buckling and pipe-soil screening, pipeline pressure drop, slug flow and thermal-hydraulic analysis. Steady-state and transient pipe flow with heat transfer."
 required_skills:
 - neqsim-phase-envelope
@@ -231,6 +232,11 @@ The evidence matrix now includes analytical interior hydrostatic well-balancing 
 including signed pressure work and transaction-safe diagnostics. Route that row only for static numerical
 initialization checks. It does not change the handoff requirement for a stationary two-density pool, terrain drainage,
 shutdown/restart, severe slugging, dynamic pigging, or field/commercial qualification.
+
+For steady vertical gas lift with a prescribed injection rate, see
+[finite-rate gas lift](../skills/neqsim-flow-assurance/SKILL.md#vertical-gas-lift-with-finite-rate-mass-transfer).
+Report the phase-specific inlet, tubing ID and rise, pressure, holdup, signed component transfer
+and changes on grid refinement. Use measured data to qualify the assumed slip and film area.
 
 For retrograde condensation during shutdown, depressurisation, hold and restart of long gas or
 gas-condensate lines, route `CompositionalLinePackPipe` with `RetrogradeDewPointScanner` and

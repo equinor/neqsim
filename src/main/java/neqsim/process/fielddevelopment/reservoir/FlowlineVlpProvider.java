@@ -39,6 +39,17 @@ public class FlowlineVlpProvider implements VlpProvider {
   private int incrementsPerSegment = 10;
   private int pipeRuns = 0;
   private int failures = 0;
+  private String lastFailure;
+
+  /**
+   * Get the most recent failed evaluation diagnostic, retained across successful trials.
+   *
+   * @return failure detail or null before any failure
+   */
+  public String getLastFailure() {
+    return lastFailure;
+  }
+
   private double lastOutletTemperatureC = Double.NaN;
 
   /**
@@ -187,6 +198,7 @@ public class FlowlineVlpProvider implements VlpProvider {
       throw new IllegalStateException("Add at least one segment before using the flowline model");
     }
     pipeRuns++;
+    lastOutletTemperatureC = Double.NaN;
     try {
       SystemInterface fluid = fluidFactory.createWellStream(rate, waterRatio, gasRatio, alq);
       Stream feed = new Stream("flowline inlet", fluid);
@@ -212,6 +224,7 @@ public class FlowlineVlpProvider implements VlpProvider {
         current = pipe.getOutletStream();
         double p = current.getPressure("bara");
         if (Double.isNaN(p) || Double.isInfinite(p) || p <= 0.0) {
+          lastFailure = "Nonpositive or nonfinite outlet pressure at segment " + (i + 1);
           failures++;
           return Double.NaN;
         }
@@ -219,6 +232,7 @@ public class FlowlineVlpProvider implements VlpProvider {
       lastOutletTemperatureC = current.getTemperature("C");
       return current.getPressure("bara");
     } catch (RuntimeException ex) {
+      lastFailure = ex.toString();
       failures++;
       logger.debug("Flowline point rate {} inlet {} failed: {}", rate, inletPressure, ex.toString());
       return Double.NaN;
@@ -228,6 +242,30 @@ public class FlowlineVlpProvider implements VlpProvider {
   /** {@inheritDoc} */
   @Override
   public double bottomHolePressure(double rate, double outletPressure, double waterRatio, double gasRatio, double alq) {
-    return inverse.bottomHolePressure(rate, outletPressure, waterRatio, gasRatio, alq);
+    int before = failures;
+    double pressure = inverse.bottomHolePressure(rate, outletPressure, waterRatio, gasRatio, alq);
+    if (!Double.isFinite(pressure) && before == failures) {
+      lastFailure = "No inverse pressure solution within inlet bounds for outlet " + outletPressure + " bara";
+      failures++;
+    }
+    return pressure;
+  }
+
+  /**
+   * Build a bottom-hole to host lift provider. Invert the tieback first, then use that wellhead pressure as the tubing
+   * boundary. The table outlet pressure axis now represents the host.
+   *
+   * @param tubing configured tubing with the same surface rate and ratio definitions
+   * @return composite provider
+   */
+  public VlpProvider withTubing(VlpProvider tubing) {
+    java.util.Objects.requireNonNull(tubing);
+    return (rate, host, waterRatio, gasRatio, alq) -> {
+      double head = bottomHolePressure(rate, host, waterRatio, gasRatio, alq);
+      if (!Double.isFinite(head) || head <= 0) {
+        return Double.NaN;
+      }
+      return tubing.bottomHolePressure(rate, head, waterRatio, gasRatio, alq);
+    };
   }
 }

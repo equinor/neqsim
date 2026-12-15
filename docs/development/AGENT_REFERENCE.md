@@ -3,8 +3,8 @@ title: NeqSim Agent Reference
 description: "Full reference for AI coding agents working on NeqSim: task-solving workflow, results.json schema, Automation API and closed-loop optimization patterns, process and mechanical-design code patterns, key paths, skills table, Java 8, JavaDoc HTML5, logging, Spotless, Jekyll front matter, KaTeX and documentation-link rules."
 ---
 
-The always-loaded agent files (`AGENTS.md`, `.github/copilot-instructions.md`) keep only
-the rules every agent needs on every turn. This page holds the detail they point to.
+The repository's `AGENTS.md` holds the shared rules coding agents need on every turn.
+This page holds the detail it points to.
 **Do not read it end to end** - search for the heading or term you need and read that
 section only. Domain detail lives in the skills under `.github/skills/`.
 
@@ -1589,7 +1589,7 @@ JavaDoc HTML. Run `./mvnw javadoc:javadoc`
 to verify.
 
 
-## Part B - Coding and documentation rules (formerly the full .github/copilot-instructions.md)
+## Part B - Coding and documentation rules
 
 ﻿# NeqSim AI Guidance for Coding Agents
 
@@ -1704,7 +1704,7 @@ git add <the reformatted files>
 - **Package and Update Python**: When the user says "package and update python" or similar, run these commands:
   ```powershell
   .\mvnw.cmd package -DskipTests
-   Copy-Item -Path "C:\Users\ESOL\Documents\GitHub\neqsim\target\neqsim-3.30.0.jar" -Destination "C:\Users\ESOL\AppData\Roaming\Python\Python312\site-packages\neqsim\lib\" -Force
+   Copy-Item -Path "C:\Users\ESOL\Documents\GitHub\neqsim\target\neqsim-3.31.0.jar" -Destination "C:\Users\ESOL\AppData\Roaming\Python\Python312\site-packages\neqsim\lib\" -Force
   ```
   This builds the NeqSim JAR and copies it to the Python neqsim package for immediate use. Note: the runtime loads `lib/*` (flat), so copy the JAR directly into `neqsim\lib\`, not a `java11`/`java8` subfolder.
 

@@ -125,9 +125,9 @@ class CapabilitiesRunnerTest {
     JsonObject bindings = inventory.getAsJsonObject("toolImplementationBindings");
 
     assertTrue(inventory.get("complete").getAsBoolean());
-    assertEquals(71, inventory.get("toolBindingCount").getAsInt());
-    assertEquals(60, inventory.get("implementationClassCount").getAsInt());
-    assertEquals(71, bindings.size());
+    assertEquals(74, inventory.get("toolBindingCount").getAsInt());
+    assertEquals(62, inventory.get("implementationClassCount").getAsInt());
+    assertEquals(74, bindings.size());
     assertEquals(IndustrialProfile.getAllKnownTools(), McpImplementationInventory.getToolImplementations().keySet());
     assertEquals(0, inventory.getAsJsonArray("missingToolBindings").size());
     assertEquals(0, inventory.getAsJsonArray("mismatchedCapabilityBindings").size());
@@ -168,7 +168,7 @@ class CapabilitiesRunnerTest {
     JsonObject inventory = root.getAsJsonObject("phase0EvidenceInventory");
 
     JsonObject tests = inventory.getAsJsonObject("tests");
-    assertEquals(78, tests.get("javaTestClassCount").getAsInt());
+    assertEquals(85, tests.get("javaTestClassCount").getAsInt());
     assertEquals(102, tests.get("protocolScenarioCount").getAsInt());
 
     JsonObject guides = inventory.getAsJsonObject("guides");
@@ -176,15 +176,15 @@ class CapabilitiesRunnerTest {
     assertEquals(8, guides.getAsJsonArray("entries").size());
 
     JsonObject limitations = inventory.getAsJsonObject("knownLimitations");
-    assertEquals(71, limitations.get("publishedToolCount").getAsInt());
+    assertEquals(74, limitations.get("publishedToolCount").getAsInt());
     assertEquals(20, limitations.get("explicitTrustToolCount").getAsInt());
-    assertEquals(51, limitations.get("genericTrustToolCount").getAsInt());
+    assertEquals(54, limitations.get("genericTrustToolCount").getAsInt());
     assertEquals(64, limitations.get("knownLimitationCount").getAsInt());
     assertEquals(0, limitations.get("unsupportedConditionCount").getAsInt());
     assertEquals(30, limitations.get("validationCaseCount").getAsInt());
     assertEquals(5, limitations.get("verifiedValidationCaseCount").getAsInt());
     assertEquals(20, limitations.getAsJsonArray("explicitTrustTools").size());
-    assertEquals(51, limitations.getAsJsonArray("genericTrustTools").size());
+    assertEquals(54, limitations.getAsJsonArray("genericTrustTools").size());
     assertFalse(limitations.get("complete").getAsBoolean());
     assertFalse(inventory.get("complete").getAsBoolean());
   }

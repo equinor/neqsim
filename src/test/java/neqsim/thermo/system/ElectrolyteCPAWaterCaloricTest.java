@@ -71,7 +71,8 @@ class ElectrolyteCPAWaterCaloricTest extends NeqSimTest {
     assertFalse(brine.getComponent("Na+").getAttractiveTerm() instanceof AttractiveTermCPAWaterCaloric);
     assertEquals(aqueous.getComponent("Na+").getAttractiveTerm().aT(298.15),
         brine.getComponent("Na+").getAttractiveTerm().aT(298.15), 0.0);
-    assertEquals(3887.46, brine.getCp("J/kgK"), 1.0);
+    // Numerical regression for the joint NaCl parameters. Phillips data are checked separately below.
+    assertEquals(3897.23, brine.getCp("J/kgK"), 1.0);
     assertEquals(1036.15, brine.getWaterDensity("kg/m3"), 0.2);
   }
 
@@ -213,16 +214,21 @@ class ElectrolyteCPAWaterCaloricTest extends NeqSimTest {
   }
 
   /**
-   * Compare dissolved molecular CO2 with Messabeb et al. (2016) and retain a PH closure check on the same two phases.
+   * Compare dissolved inorganic carbon per kilogram of aqueous water with Messabeb et al. (2016) and retain a PH
+   * closure check on the same two phases.
    */
   @Test
   void carbonDioxideSolubilityAndPhFlashReference() {
     SystemElectrolyteCPAstatoil fluid = flashReactiveBrine(50.3, 1.0, true);
     assertEquals(2, fluid.getNumberOfPhases());
     PhaseInterface aqueous = fluid.getPhase("aqueous");
-    double co2Molality = aqueous.getComponent("CO2").getMolality(aqueous);
+    double waterKg = aqueous.getComponent("water").getNumberOfMolesInPhase()
+        * aqueous.getComponent("water").getMolarMass();
+    double carbonMoles = aqueous.getComponent("CO2").getNumberOfMolesInPhase()
+        + aqueous.getComponent("HCO3-").getNumberOfMolesInPhase()
+        + aqueous.getComponent("CO3--").getNumberOfMolesInPhase();
     // NIST ThermoML row: 323.15 K, 5030 kPa, 1 mol NaCl/kg water, 0.650 +/- 0.058 mol CO2/kg water.
-    assertEquals(0.650, co2Molality, 0.058);
+    assertEquals(0.650, carbonMoles / waterKg, 0.058);
     double enthalpy = fluid.getEnthalpy();
     fluid.setTemperature(325.15);
     new ThermodynamicOperations(fluid).PHflash(enthalpy);

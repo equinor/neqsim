@@ -56,6 +56,32 @@ stages of the Safety Shutdown campaign. A single-line pressure envelope does not
 stress, support impact, SIL or proof-test coverage. The inlet phase check is not a transient
 cavitation detector; inspect the pressure envelope against the fluid's phase limits separately.
 
+### Pure water pressure screen
+
+For a single-component liquid water inlet from 273.16 K to below the critical temperature,
+`WaterHammerPipe` evaluates `HumidAir.saturationPressureWater` at the frozen inlet
+temperature. It checks the initial state and every accepted acoustic substep. The first
+face or cell centre below saturation in downstream order triggers a warning and records
+a sample time and position. Pressure stays unclipped.
+
+- `getWaterVaporPressurePa()` returns the absolute threshold in Pa. NaN means the screen
+  is unavailable, including for mixtures and non-water fluids.
+- `hasWaterVaporPressureCrossing()` flags the first accepted crossing.
+  `getFirstWaterVaporPressureCrossingTime()` gives seconds and
+  `getFirstWaterVaporPressureCrossingPosition()` gives metres from the inlet.
+  The coordinates are NaN before a crossing. Reset or reinitialize to clear them.
+- Nonpositive trial pressures still reject the interval. The exception identifies the
+  trial time, position and pressure. Rejected trials do not enter the accepted history.
+
+A crossing marks a limit of the single-phase model. Do not interpret the later waveform
+as a prediction of cavity growth, collapse or column separation. A missing crossing
+does not establish that cavitation is absent between grid samples.
+
+Both `calcEffectiveWaveSpeed()` and `getWaveSpeed()` honor a positive override.
+For the automatic Korteweg estimate, call `setWaveSpeed(-1.0)` and reinitialize.
+For example, 51 nodes give 50 cells. With 1000 m length, Courant number 1 and
+1303.4 m/s, the stable time step is 20/1303.4 s.
+
 ## Overview
 
 NeqSim provides water hammer and liquid hammer screening through the `WaterHammerPipe`

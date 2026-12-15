@@ -35,6 +35,28 @@ def write_notebook(path: Path, title: str, documentation_metadata=None) -> None:
 
 
 class ConvertNotebooksTest(unittest.TestCase):
+    def test_partial_execution_notice_tracks_saved_counts(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "Example.ipynb"
+            write_notebook(path, "Example")
+            notebook = json.loads(path.read_text(encoding="utf-8"))
+            notebook["cells"].extend(
+                {"cell_type": "code", "source": [], "outputs": []} for _ in range(2)
+            )
+            for counts, expected_partial in [
+                ((None, None), False),
+                ((0, None), True),
+                ((1, 2), False),
+            ]:
+                with self.subTest(counts=counts):
+                    for cell, count in zip(notebook["cells"][1:], counts):
+                        cell["execution_count"] = count
+                    path.write_text(json.dumps(notebook), encoding="utf-8")
+                    page = notebook_to_markdown(path)
+                    self.assertEqual(expected_partial, "**Execution status:** Partial" in page)
+                    if expected_partial:
+                        self.assertIn("1 of 2 code cells retain execution counts", page)
+
     def test_conversion_preserves_hand_maintained_risk_guide(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             examples = Path(temp_dir)
@@ -231,7 +253,15 @@ class ConvertNotebooksTest(unittest.TestCase):
                 generated_content,
             )
             self.assertIn(
-                "field-life depletion, well and flowline hydraulics",
+                "Partially executed reservoir-to-market process-equipment",
+                generated_content,
+            )
+            self.assertIn(
+                "rerun all cells against current master before relying",
+                generated_content,
+            )
+            self.assertNotIn(
+                "Executed reservoir-to-market process-equipment",
                 generated_content,
             )
             self.assertNotIn(f"# {title}", generated_content)

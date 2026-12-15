@@ -229,6 +229,9 @@ public class Compressor extends TwoPortEquipment
   private boolean surgeControlMarginSet = false;
   /** Calculated polytropic head. */
   private double polytropicHead = 0;
+
+  /** Other-mode result of the last gas compression, kept separate from the input for the next run. */
+  private transient volatile Double alternateEfficiency;
   /** Calculated fluid polytropic head. */
   private double polytropicFluidHead = 0;
   /** Calculated polytropic head expressed as a fluid column height. */
@@ -1518,6 +1521,7 @@ public class Compressor extends TwoPortEquipment
   @Override
   public void run(UUID id) {
     synchronized (operatingPointLock) {
+      alternateEfficiency = null;
       DoubleUnaryOperator targetPressureHead = speedReplayHead;
       speedReplayHead = null;
       speedSolveConverged = false;
@@ -2122,9 +2126,12 @@ public class Compressor extends TwoPortEquipment
         }
       }
 
-      if (usePolytropicCalc)
-
-      {
+      boolean reportGasPath = !usePowerForOutlet && !compressorChart.isUseCompressorChart() && !useGERG2008
+          && !useLeachman && !useVega && thermoSystem.getNumberOfPhases() == 1 && thermoSystem.hasPhaseType("gas");
+      double idealWork = 0.0;
+      double idealPVRatio = Double.NaN;
+      double inletPV = reportGasPath && !usePolytropicCalc ? presinn * thermoSystem.getVolume() : Double.NaN;
+      if (usePolytropicCalc) {
         double pressureRise = new neqsim.util.unit.PressureUnit(pressure, pressureUnit).getValue("bara") - presinn;
         // The differential work avoids subtracting almost equal isentropic enthalpies.
         // Scale by efficiency so that the associated temperature perturbation also remains small.
@@ -2202,7 +2209,10 @@ public class Compressor extends TwoPortEquipment
               thermoOps.PHflashVega(hout);
             }
           } else if (polytropicMethod.equals("detailed")) {
-            // TODO: add detailed output of compressor calculations
+            // The stepwise path changes entropy at every step. Its last PS step is not the overall ideal work.
+            if (reportGasPath && pressureRise > 0.0) {
+              idealWork = overallIsentropicWork(entropy, presinn + pressureRise);
+            }
             int numbersteps = numberOfCompressorCalcSteps;
             double dp = (pressure - getThermoSystem().getPressure()) / (1.0 * numbersteps);
             for (int i = 0; i < numbersteps; i++) {
@@ -2286,6 +2296,7 @@ public class Compressor extends TwoPortEquipment
               densOutIsentropic = getThermoSystem().getPhase(0).getDensity_Vega();
               enthalpyOutIsentropic = VegaProps[7] * getThermoSystem().getPhase(0).getNumberOfMolesInPhase();
             }
+            idealWork = enthalpyOutIsentropic - inletEnthalpy;
             double isenthalpicvolumeexponent = Math.log(getOutletPressure() / presinn)
                 / Math.log(densOutIsentropic / densInn);
             double nV = (1.0 + schultzX) / (1.0 / isenthalpicvolumeexponent * (1.0 / polytropicEfficiency + schultzX)
@@ -2333,6 +2344,7 @@ public class Compressor extends TwoPortEquipment
               densOutIsentropic = getThermoSystem().getPhase(0).getDensity_Vega();
               enthalpyOutIsentropic = VegaProps[7] * getThermoSystem().getPhase(0).getNumberOfMolesInPhase();
             }
+            idealWork = enthalpyOutIsentropic - inletEnthalpy;
             double isenthalpicvolumeexponent = Math.log(getOutletPressure() / presinn)
                 / Math.log(densOutIsentropic / densInn);
             // Calculate polytropic exponent from isentropic exponent and efficiency
@@ -2388,10 +2400,13 @@ public class Compressor extends TwoPortEquipment
         }
         double hout = hinn + dH;
         setIsentropicEfficiency((newEnt - hinn) / dH);
-        // TODO: the polytropic efficiency calculation here need to be corrected, it is
-        // always larger
-        // than isentropic efficiency
-        setPolytropicEfficiency(getIsentropicEfficiency());
+        if (reportGasPath && thermoSystem.getPressure() > presinn && thermoSystem.getNumberOfPhases() == 1
+            && thermoSystem.hasPhaseType("gas")) {
+          idealWork = newEnt - hinn;
+          idealPVRatio = thermoSystem.getPressure() * thermoSystem.getVolume() / inletPV;
+        } else {
+          setPolytropicEfficiency(getIsentropicEfficiency());
+        }
         dH = hout - hinn;
         thermoOps = new ThermodynamicOperations(getThermoSystem());
         runPHflashWithNaNRetry(thermoOps, hout);
@@ -2418,10 +2433,22 @@ public class Compressor extends TwoPortEquipment
       thermoSystem.initProperties();
       outStream.setThermoSystem(getThermoSystem());
 
-      polytropicFluidHead = getPower() / getThermoSystem().getFlowRate("kg/sec") / 1000.0 * getPolytropicEfficiency();
+      double actualWork = getPower();
+      if (reportGasPath && (idealWork > 0.0 || Double.isNaN(idealWork)) && actualWork > 0.0
+          && thermoSystem.getNumberOfPhases() == 1 && thermoSystem.hasPhaseType("gas")) {
+        double result = idealWork / actualWork;
+        if (!usePolytropicCalc) {
+          double actualPVRatio = thermoSystem.getPressure() * thermoSystem.getVolume() / inletPV;
+          result *= meanPVRatio(actualPVRatio) / meanPVRatio(idealPVRatio);
+        }
+        // Independent PS and PH solves can differ slightly at unit efficiency. Do not hide larger violations.
+        alternateEfficiency = result > 0.0 && result <= 1.0 + 1e-7 ? Math.min(result, 1.0) : Double.NaN;
+      }
+      polytropicFluidHead = actualWork / getThermoSystem().getFlowRate("kg/sec") / 1000.0 * getPolytropicEfficiency();
       polytropicHeadMeter = polytropicFluidHead * 1000.0 / 9.81;
       actualCompressionRatio = getThermoSystem().getPressure("bara") / presinn;
-      if (usePolytropicCalc && isPtcPolytropicMethod(polytropicMethod) && !compressorChart.isUseCompressorChart()) {
+      // A chart has its own head unit. All chart-free paths report the computed fluid head in kJ/kg.
+      if (!compressorChart.isUseCompressorChart()) {
         polytropicHead = polytropicFluidHead;
       }
 
@@ -2451,6 +2478,39 @@ public class Compressor extends TwoPortEquipment
       // Evaluate capacity constraints after run and log warnings for violated constraints
       evaluateCapacityConstraints();
     }
+  }
+
+  /**
+   * Evaluate the full pressure rise at the original entropy without changing the detailed path.
+   *
+   * @param entropy inlet entropy in J/K
+   * @param dischargePressure discharge pressure in bara
+   * @return ideal enthalpy rise in J, or NaN if unavailable
+   */
+  private double overallIsentropicWork(double entropy, double dischargePressure) {
+    try {
+      SystemInterface ideal = thermoSystem.clone();
+      ideal.setPressure(dischargePressure);
+      new ThermodynamicOperations(ideal).PSflash(entropy);
+      ideal.init(2);
+      double work = ideal.getEnthalpy() - inletEnthalpy;
+      return work > 0.0 && Double.isFinite(work) ? work : Double.NaN;
+    } catch (RuntimeException ex) {
+      logger.debug("Cannot evaluate isentropic reference for {}", getName(), ex);
+      return Double.NaN;
+    }
+  }
+
+  /**
+   * Logarithmic mean of inlet and discharge PV divided by inlet PV. The common pressure ratio cancels between the
+   * actual and ideal paths in the Schultz head correction.
+   *
+   * @param ratio discharge PV divided by inlet PV on a common molar basis
+   * @return dimensionless logarithmic mean, including its limit at unity
+   */
+  private static double meanPVRatio(double ratio) {
+    double change = ratio - 1.0;
+    return Math.abs(change) < 1e-8 ? 1.0 + 0.5 * change : change / Math.log1p(change);
   }
 
   /**
@@ -2890,6 +2950,10 @@ public class Compressor extends TwoPortEquipment
         guessFlow = inStream.getFluid().getFlowRate("m3/hr");
       }
 
+      if (!getCompressorChart().isUseCompressorChart() && getCompressorChart().getSpeeds() == null) {
+        throw new IllegalStateException("Compressor '" + getName()
+            + "' requires a speed map for MAP_FLOW_SOLVER. Supply compressorChart curves or select transientCalculationMode QUASI_STEADY.");
+      }
       double actualFlowRateNew = getCompressorChart().getFlow(head, getSpeed(), guessFlow);
       if (actualFlowRateNew < 0.0 || Double.isNaN(actualFlowRateNew)) {
         logger.error("actual flow rate is negative or NaN and would lead to failure of calculation: actual flow rate "
@@ -3123,12 +3187,14 @@ public class Compressor extends TwoPortEquipment
   /** {@inheritDoc} */
   @Override
   public double getIsentropicEfficiency() {
-    return isentropicEfficiency;
+    Double result = alternateEfficiency;
+    return usePolytropicCalc && result != null ? result : isentropicEfficiency;
   }
 
   /** {@inheritDoc} */
   @Override
   public void setIsentropicEfficiency(double isentropicEfficiency) {
+    alternateEfficiency = null;
     this.isentropicEfficiency = normalizeEfficiency(isentropicEfficiency, "isentropicEfficiency");
   }
 
@@ -3147,18 +3213,21 @@ public class Compressor extends TwoPortEquipment
    * @param usePolytropicCalc the usePolytropicCalc to set
    */
   public void setUsePolytropicCalc(boolean usePolytropicCalc) {
+    alternateEfficiency = null;
     this.usePolytropicCalc = usePolytropicCalc;
   }
 
   /** {@inheritDoc} */
   @Override
   public double getPolytropicEfficiency() {
-    return polytropicEfficiency;
+    Double result = alternateEfficiency;
+    return !usePolytropicCalc && result != null ? result : polytropicEfficiency;
   }
 
   /** {@inheritDoc} */
   @Override
   public void setPolytropicEfficiency(double polytropicEfficiency) {
+    alternateEfficiency = null;
     this.polytropicEfficiency = normalizeEfficiency(polytropicEfficiency, "polytropicEfficiency");
     // Record the clean (design) baseline so an attached deposit model degrades from a fixed
     // reference each run (non-compounding across repeated run() calls).
@@ -3234,10 +3303,12 @@ public class Compressor extends TwoPortEquipment
    * {@code "NO_CHART"} (when no chart is in use or no fluid is available)
    */
   public String getChartFlowStatus() {
-    if (compressorChart == null || !compressorChart.isUseCompressorChart() || getThermoSystem() == null) {
+    if (compressorChart == null || !compressorChart.isUseCompressorChart() || getInletStream() == null
+        || getInletStream().getThermoSystem() == null) {
       return "NO_CHART";
     }
-    double actualFlow = getThermoSystem().getFlowRate("m3/hr");
+    // The working fluid is at discharge conditions after run(). Chart coordinates are suction volumes.
+    double actualFlow = getInletStream().getFlowRate("m3/hr");
     return compressorChart.getFlowRangeStatus(actualFlow, getSpeed());
   }
 
@@ -4477,9 +4548,9 @@ public class Compressor extends TwoPortEquipment
   }
 
   /**
-   * Getter for the field <code>polytropicHead</code>.
+   * Return the calculated head in the active chart's unit, or kJ/kg without a chart.
    *
-   * @return a double
+   * @return polytropic head
    */
   public double getPolytropicHead() {
     return polytropicHead;
@@ -4589,18 +4660,21 @@ public class Compressor extends TwoPortEquipment
   }
 
   /**
-   * Getter for the field <code>numberOfCompressorCalcSteps</code>.
+   * Returns the fixed step count configured for the {@code detailed} polytropic method.
    *
-   * @return the number of calculation steps in compressor
+   * @return configured number of pressure increments
    */
   public int getNumberOfCompressorCalcSteps() {
     return numberOfCompressorCalcSteps;
   }
 
   /**
-   * Setter for the field <code>numberOfCompressorCalcSteps</code>.
+   * Sets the fixed number of equal pressure increments for the {@code detailed} polytropic method. This setting does
+   * not switch methods or change the default {@code schultz} calculation. For {@code sandberg_colby_multistep}, use
+   * {@link #setPolytropicInitialSteps(int)} instead.
    *
-   * @param numberOfCompressorCalcSteps a int
+   * @param numberOfCompressorCalcSteps number of pressure increments for {@code detailed} (default 40)
+   * @see #setPolytropicMethod(String)
    */
   public void setNumberOfCompressorCalcSteps(int numberOfCompressorCalcSteps) {
     this.numberOfCompressorCalcSteps = numberOfCompressorCalcSteps;
@@ -6528,6 +6602,38 @@ public class Compressor extends TwoPortEquipment
   // ==================== CapacityConstrainedEquipment Interface Implementation
   // ====================
 
+  private static boolean validPowerBasis(double powerKW) {
+    return Double.isFinite(powerKW) && powerKW > 0.0;
+  }
+
+  private double mechanicalPowerBasisKW() {
+    return getMechanicalDesign() == null ? 0.0 : getMechanicalDesign().maxDesignPower;
+  }
+
+  private double availablePowerBasisKW() {
+    if (driver != null && driver.getRatedSpeed() > 0 && speed > 0) {
+      return driver.getMaxAvailablePowerAtSpeed(speed);
+    }
+    double design = mechanicalPowerBasisKW();
+    if (validPowerBasis(design)) {
+      return design;
+    }
+    return driver == null ? 0.0 : driver.getRatedPower() * 1.1;
+  }
+
+  private double ratedPowerBasisKW() {
+    return driver != null && validPowerBasis(driver.getRatedPower()) ? driver.getRatedPower()
+        : mechanicalPowerBasisKW();
+  }
+
+  private double shaftPowerPercent(double basisKW) {
+    if (!validPowerBasis(basisKW) || getThermoSystem() == null) {
+      return 0.0;
+    }
+    double duty = getPower("kW");
+    return duty > 0.0 ? (duty / basisKW) * 100.0 : 0.0;
+  }
+
   /**
    * Initializes default capacity constraints for this compressor.
    *
@@ -6597,63 +6703,18 @@ public class Compressor extends TwoPortEquipment
               .setValueSupplier(() -> this.speed).setEnabled(chartActive));
     }
 
-    // Power constraint - dynamically evaluates against speed-dependent max power
-    // from driver curve
-    // This shows the actual operating margin at current speed
-    addCapacityConstraint(StandardConstraintType.COMPRESSOR_POWER.createConstraint().setUnit("%").setDesignValue(100.0) // 100%
-        .setMaxValue(110.0) // 110% overload
-        .setWarningThreshold(0.9).setValueSupplier(() -> {
-          if (getThermoSystem() == null) {
-            return 0.0;
-          }
-          // Use kW to match maxDesignPower units
-          double currentPowerKW = this.getPower("kW");
-          if (currentPowerKW <= 0 || Double.isNaN(currentPowerKW)) {
-            return 0.0;
-          }
-          // Determine max power: driver speed-dependent > mechanical design > driver
-          // rated
-          double maxPowerLimitKW = 0.0;
-          if (driver != null && driver.getRatedSpeed() > 0 && this.speed > 0) {
-            // Use speed-dependent max power from driver curve
-            maxPowerLimitKW = driver.getMaxAvailablePowerAtSpeed(this.speed);
-          } else if (getMechanicalDesign().maxDesignPower > 0) {
-            maxPowerLimitKW = getMechanicalDesign().maxDesignPower;
-          } else if (driver != null && driver.getRatedPower() > 0) {
-            maxPowerLimitKW = driver.getRatedPower() * 1.1; // 10% overload margin
-          }
-          if (maxPowerLimitKW <= 0) {
-            return 0.0; // No limit defined
-          }
-          // Return utilization percentage (0-100+)
-          return (currentPowerKW / maxPowerLimitKW) * 100.0;
-        }));
+    // Read the live basis because mechanical design and driver ratings can change after initialization.
+    addCapacityConstraint(StandardConstraintType.COMPRESSOR_POWER.createConstraint().setUnit("%").setDesignValue(100.0)
+        .setMaxValue(110.0).setWarningThreshold(0.9)
+        .setDescription("Shaft power as % of available driver or mechanical design power (requires a positive limit)")
+        .setAvailabilitySupplier(() -> validPowerBasis(availablePowerBasisKW()))
+        .setValueSupplier(() -> shaftPowerPercent(availablePowerBasisKW())));
 
-    // Rated power constraint - compares against driver's rated power (for capacity
-    // planning)
-    // This shows utilization vs the full motor rating, regardless of current speed
     addCapacityConstraint(new CapacityConstraint("ratedPower", "%", CapacityConstraint.ConstraintType.DESIGN)
         .setDesignValue(100.0).setMaxValue(110.0).setWarningThreshold(0.9)
-        .setDescription("Power utilization vs driver rated power (capacity planning)").setValueSupplier(() -> {
-          if (getThermoSystem() == null) {
-            return 0.0;
-          }
-          double currentPowerKW = this.getPower("kW");
-          if (currentPowerKW <= 0 || Double.isNaN(currentPowerKW)) {
-            return 0.0;
-          }
-          // Use driver rated power or mechanical design power
-          double ratedPowerKW = 0.0;
-          if (driver != null && driver.getRatedPower() > 0) {
-            ratedPowerKW = driver.getRatedPower();
-          } else if (getMechanicalDesign().maxDesignPower > 0) {
-            ratedPowerKW = getMechanicalDesign().maxDesignPower;
-          }
-          if (ratedPowerKW <= 0) {
-            return 0.0;
-          }
-          return (currentPowerKW / ratedPowerKW) * 100.0;
-        }));
+        .setDescription("Shaft power as % of driver rating or mechanical design power (requires a positive rating)")
+        .setAvailabilitySupplier(() -> validPowerBasis(ratedPowerBasisKW()))
+        .setValueSupplier(() -> shaftPowerPercent(ratedPowerBasisKW())));
 
     // Surge margin constraint
     // The capacity abstraction expects the raw physical margin as current value and
@@ -7760,7 +7821,7 @@ public class Compressor extends TwoPortEquipment
     }
 
     /**
-     * Sets the number of calculation steps for polytropic calculations.
+     * Sets the fixed step count for {@code detailed}. The default {@code schultz} method ignores this count.
      *
      * @param steps number of steps (default is 40)
      * @return this builder for chaining

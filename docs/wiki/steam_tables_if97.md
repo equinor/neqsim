@@ -7,6 +7,19 @@ description: "This page documents the basic equations implemented in `Iapws_if97
 
 This page documents the basic equations implemented in `Iapws_if97`.
 
+## Pure water bubble points
+
+For `SystemWaterIF97`, all `bubblePointPressureFlash` overloads use Region 4 at the
+specified temperature in K and return pressure in bara. The inverse
+`bubblePointTemperatureFlash()` takes bara and returns K. The underlying
+`psat_t` and `tsat_p` functions use MPa.
+
+The compact model initializes one saturated liquid phase with the full water
+inventory. It supports 273.15 to 623.15 K and the corresponding saturation pressures.
+Above this range, saturated liquid requires Region 3. Outside the supported range
+the flash raises `IsNaNException`. This pure-water calculation does not apply to
+`SystemSeawater` or determine steam quality.
+
 ## Saturation equations
 
 For the saturation line (Region 4) the following equations are used:

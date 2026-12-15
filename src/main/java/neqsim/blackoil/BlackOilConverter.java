@@ -27,6 +27,8 @@ public class BlackOilConverter {
    */
   public static class Result {
     public BlackOilPVTTable pvt;
+    /** Limits of the live-oil/dry-gas approximation, including uncovered single-phase or condensate cases. */
+    public neqsim.pvtsimulation.util.BlackOilTableValidator.ValidationResult liveOilValidation;
     public SystemBlackOil blackOilSystem;
     public double rho_o_sc;
     public double rho_g_sc;
@@ -64,13 +66,31 @@ public class BlackOilConverter {
   }
 
   /**
-   * convert.
+   * Convert live oil at 1.01325 bara and 288.15 K stock-tank conditions and require a valid dry-gas export table.
+   *
+   * @param eosFluid reservoir fluid
+   * @param temperatureK reservoir temperature in kelvin
+   * @param pressuresBara absolute pressure grid spanning the bubble point
+   * @return validated live-oil result
+   * @throws IllegalArgumentException for invalid inputs or a failed live-oil validation
+   */
+  public static Result convertLiveOil(SystemInterface eosFluid, double temperatureK, double[] pressuresBara) {
+    Result result = convert(eosFluid, temperatureK, pressuresBara, 1.01325, 288.15);
+    if (!result.liveOilValidation.isValid()) {
+      throw new IllegalArgumentException(result.liveOilValidation.getReport());
+    }
+    return result;
+  }
+
+  /**
+   * Convert an EOS fluid using pressure before temperature for the stock-tank conditions.
    *
    * @param eosFluid a {@link neqsim.thermo.system.SystemInterface} object
-   * @param Tref a double
-   * @param pGrid an array of double objects
-   * @param Pstd a double
-   * @param Tstd a double
+   * @param Tref reservoir temperature in kelvin
+   * @param pGrid distinct positive absolute pressures in bar
+   * @param Pstd standard pressure in bara, typically 1.01325
+   * @param Tstd standard temperature in kelvin, typically 288.15
+   * @throws IllegalArgumentException for invalid reference conditions or pressure grid
    * @return a {@link neqsim.blackoil.BlackOilConverter.Result} object
    */
   public static Result convert(SystemInterface eosFluid, double Tref, double[] pGrid, double Pstd, double Tstd) {
@@ -78,7 +98,17 @@ public class BlackOilConverter {
     if (pGrid == null || pGrid.length < 2) {
       throw new IllegalArgumentException("pGrid must have >= 2 points");
     }
+    if (!(Pstd > 0.0 && Tstd > 0.0 && Tref > 0.0) || !Double.isFinite(Pstd) || !Double.isFinite(Tstd)
+        || !Double.isFinite(Tref) || (Pstd > 100.0 && Tstd < 10.0)) {
+      throw new IllegalArgumentException("Check reference conditions: pass Pstd in bara BEFORE Tstd in kelvin"
+          + " (e.g. 1.01325, 288.15) and Tref in kelvin");
+    }
     double[] P = Arrays.stream(pGrid).sorted().toArray();
+    for (int i = 0; i < P.length; i++) {
+      if (!(P[i] > 0.0) || !Double.isFinite(P[i]) || (i > 0 && P[i] == P[i - 1])) {
+        throw new IllegalArgumentException("pGrid requires distinct finite positive pressures in bara");
+      }
+    }
 
     StdTotals stdTotals = computeStdTotalsFromWhole(eosFluid, Pstd, Tstd);
 
@@ -193,6 +223,13 @@ public class BlackOilConverter {
 
     Result out = new Result();
     out.pvt = pvt;
+    out.liveOilValidation = pvt.validateLiveOil();
+    if (!(rho_o_sc > rho_g_sc && rho_g_sc > 0 && Double.isFinite(rho_o_sc))) {
+      out.liveOilValidation.addError("Expected finite positive surface gas density below stock-tank oil density");
+    }
+    if (retrograde) {
+      out.liveOilValidation.addError("Retrograde fluid requires vaporised-oil tables");
+    }
     out.blackOilSystem = sys;
     out.rho_o_sc = rho_o_sc;
     out.rho_g_sc = rho_g_sc;
@@ -556,7 +593,7 @@ public class BlackOilConverter {
 
   private static boolean isMostlyWater(PhaseInterface p) {
     try {
-      if (p.getComponent("water") != null) {
+      if (p.hasComponent("water")) {
         double xw = p.getComponent("water").getx();
         if (xw > 0.8) {
           return true;
@@ -569,7 +606,7 @@ public class BlackOilConverter {
 
   private static double hydrocarbonFraction(PhaseInterface p) {
     try {
-      double xw = (p.getComponent("water") != null) ? p.getComponent("water").getx() : 0.0;
+      double xw = (p.hasComponent("water")) ? p.getComponent("water").getx() : 0.0;
       return Math.max(0.0, 1.0 - xw);
     } catch (Throwable t) {
       return 1.0;

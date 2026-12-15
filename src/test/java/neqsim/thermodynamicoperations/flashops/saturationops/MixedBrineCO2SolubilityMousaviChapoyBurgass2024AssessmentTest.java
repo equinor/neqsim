@@ -241,6 +241,22 @@ class MixedBrineCO2SolubilityMousaviChapoyBurgass2024AssessmentTest {
   }
 
   /**
+   * Reuse the exact hydrated preparation for blind transfer checks.
+   *
+   * @return all Table A24 measurements on a final-water basis
+   * @throws Exception if the source cannot be read
+   */
+  static List<Reference> exactReferences() throws Exception {
+    PreparedBrine recipe = PreparedBrine.fromSourcePreparation();
+    recipe.assertSourceReconciliation();
+    List<Reference> references = new ArrayList<>();
+    for (ReferenceRow row : loadReferences()) {
+      references.add(row.toExplicitReference(recipe));
+    }
+    return references;
+  }
+
+  /**
    * One factual Table A24 row.
    *
    * @author OpenAI

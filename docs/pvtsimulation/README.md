@@ -140,6 +140,10 @@ Javadocs before building an automated regression workflow.
 ## Related documentation
 
 - [Process-scale troubleshooting](process_scale_troubleshooting) — route station evidence through a solved process and bracket the first supersaturated wet location.
+- [Mineral-scale formation and management](mineral_scale_formation) — carbonate and sulfate mechanisms, saturation indices, seawater mixing, temperature effects, and inhibitor strategy.
+- [Scale-prediction API reference](scale_prediction_api) — empirical, EOS-based, solid-solution, compatibility, flowline-profile, and mass-calculation interfaces.
+- [High-salinity scale and production-chemical validation](mineral_scale_chemical_treatment_validation) — Pitzer activity, coupled precipitation, pH stabilizer, scavenger, and root-cause-analysis boundaries.
+- [pH stabilization and corrosion control](ph_stabilization_corrosion) — FeCO3 protection, hydrate-inhibitor interaction, and coupled scale/corrosion thermodynamics.
 - [PVT laboratory-test guide](pvt_lab_tests)
 - [Phase-envelope guide](phase_envelope_guide)
 - [Gas pseudopressure and pseudocritical-property screening](gas_pseudopressure_pseudocritical) — SI units, Standing/Sutton/Piper correlations, Wichert-Aziz correction, and screening boundaries.

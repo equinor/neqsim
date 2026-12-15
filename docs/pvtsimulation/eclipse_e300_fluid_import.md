@@ -502,6 +502,34 @@ The reader overloads select additional import behavior:
 | Add water with a custom interaction value | `EclipseFluidReadWrite.read(path, true, 0.45)` |
 | Add a pseudo-component suffix | `EclipseFluidReadWrite.read(path, "_well1")` |
 | Replicate the slate for named fluids | `EclipseFluidReadWrite.read(path, fluidNames)` |
+| Strict process import from a path | `EclipseFluidReadWrite.readForProcess(path)` |
+| Strict process import from UTF-8 bytes | `EclipseFluidReadWrite.readForProcess(deckBytes)` |
+
+### Portable process input without a host path
+
+Use the byte-array overload when an uploaded, embedded, or previously saved E300
+asset must be replayed without access to its original directory. Pass the UTF-8 deck bytes directly to
+`EclipseFluidReadWrite.readForProcess(deckBytes)`.
+
+The byte and path process overloads use the same parser and require `ZI` to be
+finite, non-negative mole fractions summing to one within `1e-5`. Process
+imports accept at most 256 components. The byte overload additionally requires
+valid UTF-8 and accepts at most 2 MiB. It clones the supplied bytes before
+parsing, does not create or open a host file, and does not add the result to the
+path cache. These bounds belong to the untrusted process-input contract. The
+legacy `read(...)` APIs retain their established composition and file behavior.
+
+This overload preserves the same EOS selection, component order, pseudo-component
+properties, BIPs, shifts and supported viscosity settings as
+`readForProcess(path)`. It does not enable the opt-in PR `OMEGAB` behavior or
+perform model conversion. Compare thermodynamic outputs at relevant conditions
+before treating a transferred deck as independently qualified.
+
+`JsonProcessBuilder` exposes this boundary as
+`"e300":{"text":"...","sha256":"..."}` inside a `fluid` or named
+`fluids` entry. The checksum is calculated over the decoded JSON string's UTF-8
+bytes and is verified before parsing. See
+[Process JSON Export and E300 Fluid Characterization](../process/process_json_export_and_e300_fluids.md#compact-embedded-e300-input).
 
 ### Python API (neqsim-python)
 
@@ -836,6 +864,8 @@ prediction-fidelity evidence.
 | `read(String inputFile, String pseudoNameIn)`                            | Read with pseudo-name suffix                |
 | `read(String inputFile, String pseudoNameIn, boolean addWater)`          | Read with suffix and water                  |
 | `read(String inputFile, String[] fluidNames)`                            | Read multi-fluid model                      |
+| `readForProcess(String inputFile)`                                      | Strict process import from a file path      |
+| `readForProcess(byte[] deckBytes)`                                      | Strict bounded import from UTF-8 bytes      |
 | `setComposition(SystemInterface fluid, String inputFile)`                | Update composition from file                |
 | `write(SystemInterface fluid, String outputFile)`                        | Write to E300 format                        |
 | `write(SystemInterface fluid, String outputFile, double reservoirTempC)` | Write with reservoir temperature            |
@@ -852,3 +882,4 @@ prediction-fidelity evidence.
 ## See Also
 
 - [JSON Fluid Format](json_fluid_format.md) — equivalent JSON-based format with named BIC pairs, structured component definitions, and E300 interconversion support
+

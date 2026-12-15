@@ -40,7 +40,7 @@ The `WellFlow` class models reservoir-to-wellbore inflow using several IPR model
 
 #### 1. Production Index (Darcy Flow)
 
-For single-phase or undersaturated liquid flow:
+For a quadratic gas production index:
 
 ```
 q = PI × (P_res² - P_wf²)
@@ -49,7 +49,7 @@ q = PI × (P_res² - P_wf²)
 ```java
 WellFlow well = new WellFlow("producer");
 well.setInletStream(reservoirStream);
-well.setWellProductionIndex(1.5e-6); // Sm³/day/bar²
+well.setWellProductionIndex(1.5e-6); // MSm³/day/bar²
 well.setOutletPressure(150.0, "bara");
 well.solveFlowFromOutletPressure(true);
 well.run();
@@ -280,6 +280,30 @@ double drawdown = well.getDrawdown("bar");
 System.out.println("Operating point: " + flowRate + " Sm³/day at " + bhp + " bara BHP");
 System.out.println("Drawdown: " + drawdown + " bar");
 ```
+
+### Production-index units
+
+`WellSystem.setProductionIndex(double, String)` uses the unit string to select the inflow law:
+
+| Unit string | Inflow law and handling |
+| --- | --- |
+| `Sm3/day/bar2` or `Sm3/day/bar²` | Quadratic standard-volume law, $q = PI(P_r^2-P_{wf}^2)$ |
+| `bbl/day/psi2` | Same quadratic law, converted internally to `Sm3/day/bar2` |
+| `Sm3/day/bar` | Linear standard-volume law, $q = PI(P_r-P_{wf})$ |
+| `kg/hr/bar` | Linear mass law; converted after the reservoir fluid is supplied using its current molar mass |
+
+Unsupported units throw `IllegalArgumentException`. Do not use a squared-pressure unit for a
+linear liquid or mass productivity index.
+
+### Full-correlation closure
+
+In `HAGEDORN_BROWN` and `BEGGS_BRILL` modes, the solver forward-integrates each candidate rate
+and bottom-hole pressure through `TubingPerformance`. Its residual is the calculated wellhead
+pressure minus the requested wellhead pressure. `isOperatingPointConverged()` is true only when
+the absolute pressure residual satisfies the configured tolerance; inspect the signed value with
+`getOperatingPointResidual("bar")`. Inclination is in degrees from horizontal, and the regression
+suite replays horizontal and vertical dry- and rich-gas cases through standalone tubing to verify
+the requested wellhead pressure.
 
 ### IPR Models Available
 
@@ -686,13 +710,13 @@ System.out.println("Zone C: " + zoneFlows[2] + " MSm³/day");
 
 | Method                            | Description                |
 | --------------------------------- | -------------------------- |
-| `setReservoirPressure(p, unit)` | Set reservoir pressure     |
-| `setProductivityIndex(pi)`      | Set well PI                |
-| `setWellheadPressure(p, unit)`  | Set tubing outlet pressure |
-| `setIprModel(model)`            | Select IPR model           |
-| `setVlpCorrelation(corr)`       | Select VLP correlation     |
-| `getOperatingFlowRate(unit)`    | Get operating flow rate    |
-| `getOperatingBHP(unit)`         | Get operating BHP          |
+| `setReservoirPressure(p, unit)` | Set reservoir pressure       |
+| `setProductionIndex(pi, unit)`  | Set PI value, units, and law |
+| `setWellheadPressure(p, unit)`  | Set tubing outlet pressure   |
+| `setIPRModel(model)`            | Select IPR model             |
+| `setVLPSolverMode(mode)`        | Select VLP solver mode       |
+| `getOperatingFlowRate(unit)`    | Get operating flow rate      |
+| `getBottomHolePressure(unit)`   | Get operating BHP            |
 | `generateIPRCurve(min, max, n)` | Generate IPR curve         |
 | `generateVLPCurve(rates)`       | Generate VLP curve         |
 

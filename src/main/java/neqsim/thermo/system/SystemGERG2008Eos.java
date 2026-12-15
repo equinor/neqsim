@@ -56,6 +56,7 @@ public class SystemGERG2008Eos extends SystemEos {
   public SystemGERG2008Eos(double T, double P, boolean checkForSolids) {
     super(T, P, checkForSolids);
     modelName = "GERG2008-EOS";
+    setDirectTpdStabilitySeedSupported(getClass() == SystemGERG2008Eos.class);
 
     for (int i = 0; i < numberOfPhases; i++) {
       phaseArray[i] = new PhaseGERG2008Eos();
@@ -118,13 +119,14 @@ public class SystemGERG2008Eos extends SystemEos {
    *
    * <p>
    * Use {@link GERG2008Type#STANDARD} for the original GERG-2008 model, or {@link GERG2008Type#HYDROGEN_ENHANCED} for
-   * the GERG-2008-H2 model with improved hydrogen parameters from Beckmüller et al. (2022).
+   * the GERG-2008-H2 model with improved hydrogen parameters from Beckmüller et al. (2021).
    * </p>
    *
    * @param modelType the GERG model type to use
    */
   public void setGergModelType(GERG2008Type modelType) {
     this.gergModelType = modelType;
+    setDirectTpdStabilitySeedSupported(getClass() == SystemGERG2008Eos.class && modelType == GERG2008Type.STANDARD);
     if (modelType == GERG2008Type.HYDROGEN_ENHANCED) {
       modelName = "GERG2008-H2-EOS";
     } else if (modelType == GERG2008Type.AMMONIA_EXTENDED) {
@@ -148,8 +150,7 @@ public class SystemGERG2008Eos extends SystemEos {
    * </p>
    *
    * <p>
-   * Reference: Beckmüller, R., Thol, M., Sampson, I., Lemmon, E.W., Span, R. (2022). "Extension of the equation of
-   * state for natural gases GERG-2008 with improved hydrogen parameters". Fluid Phase Equilibria, 557, 113411.
+   * Reference: Beckmüller et al., J. Phys. Chem. Ref. Data 50, 013102 (2021), doi:10.1063/5.0040533.
    * </p>
    */
   public void useHydrogenEnhancedModel() {

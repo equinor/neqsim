@@ -1,7 +1,7 @@
 ---
 name: neqsim-lng-liquefaction
 description: "LNG liquefaction modelling in NeqSim. USE WHEN: building or sizing a liquefaction plant (SMR, DMR, C3MR, nitrogen expander), calibrating a mixed refrigerant, computing liquefaction specific energy or power, scaling to trains, choosing gas-turbine against electric drive and the resulting carbon intensity, or sizing LNG storage and cargo loading. Covers LNGProcessBuilder, LNGProcessModel, specific-energy validation and phase-state checks."
-last_verified: "2026-11-26"
+last_verified: "2026-12-14"
 ---
 
 # LNG liquefaction with NeqSim
@@ -50,9 +50,13 @@ Inspect `src/main/java/neqsim/process/lng/LNGProcessBuilder.java` and the execut
   fluid/flow/T/P setters. Set the cold-end target with
   `setTargetLiquefactionTemperature(double)` in °C, and the product pressure with
   `setProductPressure(double)` in bara.
-- Set refrigerant composition (mole fractions), suction/discharge pressures in
+- For SMR, set refrigerant composition (mole fractions), suction/discharge pressures in
   bara and cooling temperature in °C. `setRefrigerantCirculationRatio(double)`
   is **refrigerant mass flow/feed mass flow**, not a molar circulation ratio.
+- For SMR, recheck the actual compressor suction after recycle. The JT return uses the
+  requested suction pressure. Other cycles retain their own pressure settings.
+  Reject a missing or crossed approach with `result.isTemperatureApproachValid()`.
+  Check process convergence and the required approach margin separately.
 - Call public `build()` to obtain an `LNGProcessModel`. Individual cycle builders
   such as `buildSMR()` are private implementation methods. There is no string
   constructor, `setLngTemperature` or `setLngPressure` API.
@@ -79,9 +83,10 @@ screening check, not a calibration dataset or proof of a valid design. Do not
 accept the first in-band candidate while ignoring infeasibility or independent
 benchmarks. Retain the objective, bounds, failed cases and benchmark evidence.
 
-For the current source-backed synthetic SMR example and its acceptance checks,
+For the synthetic SMR energy screen at 1 bara suction and 45 bara discharge,
 use `LNGProcessBuilderRefrigerantTest.calibratedRefrigerantLandsInsideThePublishedBand`
-and `circulationRatioChangesCompressorPower`. This verifies those cases only.
+and `pressureSelectionSurvivesRecycle` for the separate 4 bara pressure check.
+These tests do not establish plant calibration or recycle convergence.
 
 ## Scaling to a plant
 

@@ -477,6 +477,132 @@ the refined pressure differs by less than 0.05 bar and PCV opening by less than 
 downstream pressure remains an algebraic boundary; this fixture does not establish a simultaneous plant-wide
 pressure-flow solve, compressor response, linepack, relief/depressuring sizing, alarm/trip margins or safety credit.
 
+### Reading a PI step response with automatic substeps
+
+A single `ProcessSystem.runTransient()` call can advance the plant through several shorter intervals.
+Check `getLastTransientSubstepCount()` and compare the controller's `getEventLog()` before and after the call.
+For a valve that evaluates its controller on each substep, the first event records the first requested opening.
+After the call, `getResponse()` reports the last request and `getPercentValveOpening()` reports the valve's
+actual position. Travel limits can clip an intermediate request even when the final position is inside the limits.
+
+For the default percent-of-span PI calculation with direct action, no dead band and integral time Ti > 0,
+the change in requested opening relative to the current valve position is
+`Kp × [(e − e_previous) + e × h / Ti]`. Here e is measurement minus set point as a percentage of transmitter
+span, and h is the elapsed time between controller events. Use the event interval for this calculation.
+
+In the [separator pressure example](https://github.com/EvenSol/NeqSim-Colab/blob/5dd2e9b381c11b13d5028849c6fca087063f1b3a/notebooks/process/process_control_with_neqsim.ipynb)
+a step from 5.0 to 4.6 bara on a 1–10 bara transmitter gives an initial error of 4.44 percentage points.
+With Kp = 174 and Ti = 16 s, the 2 s output interval contains six evaluations spaced about 0.333 s apart.
+Starting near 50% opening, the first request is about 839%, which the valve limits to 95%.
+The pressure then drops to about 4.968 bara. The proportional term becomes negative and outweighs the
+positive integral increment, so the second request falls to about 48.56%. The last request is about 60.93%.
+
+The net travel over 2 s can therefore shrink as gain increases. Compare the first request, intermediate
+clipping and final position separately when checking gain sensitivity. The number of substeps depends
+on the model and operating point. These example gains illustrate saturation and are not tuning guidance.
+
+## Ratio-control physical-step orchestration
+
+Register a `RatioControllerStructure` explicitly when a held reference measurement must set a PID setpoint once per
+physical step. `ProcessSystem` runs registered control structures after equipment and before the standalone-controller
+phase. It passes the process UUID unchanged, coalesces duplicate structure registrations by object identity, and skips a
+standalone controller that the structure already advanced with that UUID.
+
+```java
+import java.util.UUID;
+import neqsim.process.controllerdevice.ControllerDeviceBaseClass;
+import neqsim.process.controllerdevice.structure.RatioControllerStructure;
+import neqsim.process.equipment.stream.Stream;
+import neqsim.process.measurementdevice.FlowRatioMeter;
+import neqsim.process.processmodel.ProcessSystem;
+import neqsim.thermo.system.SystemSrkEos;
+
+public class RatioControlExample {
+  private static Stream feed(String name, double rate) {
+    SystemSrkEos gas = new SystemSrkEos(298.15, 10.0);
+    gas.addComponent("methane", 1.0);
+    gas.setMixingRule("classic");
+    Stream stream = new Stream(name, gas);
+    stream.setFlowRate(rate, "kg/hr");
+    stream.run();
+    return stream;
+  }
+
+  public static void main(String[] args) {
+    Stream numerator = feed("Numerator", 800.0);
+    Stream denominator = feed("Denominator", 200.0);
+    ProcessSystem process = new ProcessSystem("Ratio control");
+    UUID physicalStepId = UUID.randomUUID();
+    FlowRatioMeter reference = new FlowRatioMeter(
+        "FIT-201", numerator, denominator, FlowRatioMeter.FlowBasis.MASS);
+    reference.setTransientSamplingEnabled(true);
+
+    ControllerDeviceBaseClass ratioController = new ControllerDeviceBaseClass("RIC-201");
+    ratioController.setTransmitter(reference);
+    ratioController.setUnit("dimensionless");
+    ratioController.setControllerParameters(1.0, 10.0, 0.0);
+
+    RatioControllerStructure ratio =
+        new RatioControllerStructure("RATIO-201", ratioController, reference);
+    ratio.setRatio(1.5);
+
+    process.add(reference);
+    process.add(ratioController);
+    process.add(ratio);
+    process.runTransient(1.0, physicalStepId);
+    assert Math.abs(reference.getTransientSample("dimensionless") - 4.0) < 1e-10;
+    assert Math.abs(ratioController.getControllerSetPoint() - 6.0) < 1e-10;
+    assert ratioController.getEventLog().size() == 1;
+
+    process.runTransient(1.0, physicalStepId);
+    assert ratioController.getEventLog().size() == 1;
+  }
+}
+```
+
+When the reference implements `TransientMeasurementDevice` and holds the current UUID, the structure uses that held
+value; otherwise it preserves the legacy direct-read path. Invalid UUIDs, non-positive/non-finite time steps, non-finite
+ratio inputs, setpoints, or controller outputs fail before the structure publishes completion. Reusing the same UUID
+does not advance the ratio structure or PID twice.
+
+The public regression uses a measured numerator/denominator ratio of 4.0 and multiplier 1.5, so the expected PID
+setpoint is exactly 6.0 on mass (`kg/hr`), molar (`mole/sec`), and actual-volume (`m3/hr`) bases. A separate 0.5 s scan
+with linear drift of 0.2 unit/s requires one shared held value of 4.1 in the structure, PID event log, and process
+history, a setpoint of 6.15, and dimensionless IAE of 1.025 for that scan. It also requires exact rollback/replay,
+serialization continuation, and one PID event for a duplicated UUID.
+
+The ratio structure and its managed measurement/controller dependencies participate in transaction preflight once by
+Java object identity even when only the structure is explicitly registered. Its snapshot preserves name/tag, bindings,
+ratio, output, active state, and last physical-step UUID. Other built-in control structures keep their legacy direct
+execution, but remain fail-closed for transactional use until their own mutable state and dependencies are qualified.
+This orchestration evidence does not qualify tuning, valve/actuator behavior, alarm/trip margins, SIL, voting,
+independence, or a safety function.
+
+### Physical-step cascade control
+
+Register a `CascadeControllerStructure` when an outer controller's response is the setpoint of an inner controller.
+For the UUID-aware path, `ProcessSystem` executes the outer controller, transfers its finite response to the inner
+setpoint, and executes the inner controller with the same non-null physical-step UUID. The later standalone-controller
+scan recognizes both accepted UUIDs and does not integrate either controller twice. Reusing the UUID is idempotent;
+each accepted physical step requires a new UUID.
+
+The concrete cascade structure exposes both controllers and their transmitters as managed dependencies. Transaction
+preflight coalesces shared objects by Java identity, and rollback restores the structure identity, name/tag, exact
+controller bindings, output, active state, accepted UUID, both controller memories, and sampled transmitter state.
+Java serialization preserves the same bindings and continuation. Null or aliased controller bindings, invalid time
+steps, and non-finite outer or inner responses fail before the structure publishes completion. The original no-UUID
+entry point remains available with its historical direct-execution behavior.
+
+The public quantitative regression holds the shared dimensionless measurement at 4.0, holds the outer controller in
+manual at 6.0, initializes the inner output to 0.0, and configures the inner PI with $K_p=2$,
+$T_i=10\ \mathrm{s}$ and a 0.5 s scan. The first accepted scan therefore transfers a setpoint of 6.0, produces an
+inner output of -0.2 and accumulates dimensionless IAE of 1.0. The next accepted scan continues to -0.4 and IAE 2.0.
+Duplicate-UUID execution leaves those values unchanged, while
+transaction rollback/replay is bit-identical. This qualifies scheduling and state recovery for the concrete cascade
+structure; it does not qualify tuning, sensor/actuator dynamics, valve fail action, alarm/trip margins, SIL, voting,
+independence, or a safety function. Feed-forward, override, split-range, and minimum-speed/recycle structures remain
+legacy and fail closed for transactional use until separately qualified.
+
 ## Native Dynamic Control Blocks
 
 `TransferFunctionBlock` supplies first-order lag, lead-lag, dead-time, and second-order signal

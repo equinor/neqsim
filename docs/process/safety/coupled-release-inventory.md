@@ -499,6 +499,25 @@ split radii, radial conductance, node temperatures, total wall energy and enviro
 transactions. This is a two-node finite-volume screening model, not a converged radial mesh or an
 independent wall-temperature qualification.
 
+For explicit steel-wall radial refinement, select 2--20 equal-volume control volumes:
+
+```java
+RealGasPipeDecompression.WallThermalBoundary refinedWall =
+    RealGasPipeDecompression.WallThermalBoundary.cylindricalRadialWall(
+        0.15, 0.01, 7850.0, 500.0, 45.0,
+        80.0, 35.0, 330.0, 360.0, 4);
+```
+
+For $N$ nodes, the factory partitions $r_i^2\ldots r_o^2$ uniformly, places each node at its
+annular area centroid and derives every node capacity from its material volume. Adjacent nodes use
+$U_{j,j+1,o}=k_w/[r_o\ln(r_{j+1}/r_j)]$. Gas-film and environment heat enter only the first and
+last nodes, respectively, so every internal interface cancels exactly from total wall energy. The
+explicit stability bound includes both neighboring conductances for every node. Defensive APIs
+expose node radii, capacities, interface conductances and cell-major/radial-minor temperatures;
+provenance retains the same arrays and node count. The 2/4/8/16-node receipt demonstrates monotone
+radial refinement and decreasing error against the finest mesh with exact total-energy closure. It does not validate the caller-supplied
+constant steel properties or prescribed films.
+
 For a bare pipe in steady ambient forced crossflow, the same two-node wall can predict both the
 internal gas film and the external crossflow film:
 
@@ -527,8 +546,9 @@ The implementation fails closed unless $Re_DPr_e\geq0.2$, $Re_D\leq10^7$ and
 $0.2\leq Pr_e\leq1000$. Properties are not silently estimated: the caller supplies them at a
 declared evaluation temperature, which is retained with velocity, dimensionless groups, correlation
 identity and predicted outer-area coefficient in frame provenance. The coefficient remains fixed
-during a transient; the instantaneous heat rate still follows the live outer-wall temperature.
-This boundary excludes natural convection, radiation, insulation, axial wind, fire, soil, seawater
+during a transient; the instantaneous heat rate still follows the live emitting-surface temperature.
+When cylindrical insulation is added, the immutable correlation is rebuilt with the insulation outer diameter.
+This boundary excludes natural convection, radiation, axial wind, fire, soil, seawater
 and temperature-dependent external properties. It is correlation implementation and conservation
 evidence, not independent ambient thermal qualification.
 
@@ -558,7 +578,8 @@ $$Nu_D=\left[0.60+\frac{0.387Ra_D^{1/6}}
 
 The implementation fails closed unless $0.2\leq Pr_e\leq1000$ and $Ra_D\leq10^{12}$.
 The property basis is immutable, while $Ra_D$, $Nu_D$ and $h_o$ are recomputed during every
-conservative substep from the live outer-wall temperature. Frames retain the explicit SI inputs and
+conservative substep from the live emitting-surface temperature. If cylindrical insulation is added,
+the correlation diameter and live temperature move to the insulation outer surface. Frames retain the explicit SI inputs and
 current coefficient/dimensionless-number ranges. This is a bare horizontal cylinder with quiescent
 bulk ambient fluid; mixed/forced convection, radiation and temperature-dependent properties are not
 combined by this factory. Its algebra, conservation and refinement evidence do not constitute
@@ -580,7 +601,8 @@ RealGasPipeDecompression.WallThermalBoundary mixedWall =
 $$h_{mix}^3=h_f^3+h_n^3$$
 
 The forced contribution remains fixed at the declared property basis; the natural contribution and
-the combined coefficient are recomputed from every live outer-wall temperature. Both constituent
+the combined coefficient are recomputed from every live emitting-surface temperature. Adding cylindrical insulation
+rebuilds both constituent correlations with the insulation outer diameter. Both constituent
 validity envelopes apply and any violation fails the caller step closed. Frames retain the forced,
 natural and combined coefficient receipts, the exponent, SI property inputs and correlation
 identities. `getAmbientMixedConvectionCoefficientProfileWPerM2K()` returns a defensive live profile.
@@ -630,8 +652,9 @@ spectral/selective surface, geometry-derived or directional view-factor field, s
 load, fire exposure or temperature-dependent emissivity is predicted. Algebra, conservation and refinement evidence do
 not constitute independent thermal qualification.
 
-For a prescribed external film, the same two-node wall can add a massless cylindrical insulation
-resistance. Radiation, when enabled, acts on the insulation surface:
+The same two-node wall can add a massless cylindrical insulation resistance. Prescribed films are preserved;
+bounded fixed-property forced, natural and mixed ambient correlations are rebuilt with the insulation outer diameter.
+Radiation, when enabled, also acts on the insulation surface:
 
 ```java
 RealGasPipeDecompression.WallThermalBoundary insulatedWall =
@@ -659,30 +682,105 @@ The solver brackets $T_s$ between the steel-wall, ambient and radiation-surround
 then commits the conduction flux to the existing wall/environment energy transaction. Frames retain
 thickness, conductivity, outer diameter and area, conductance, and live surface-temperature range.
 `getCylindricalInsulationSurfaceTemperatureProfileK()` exposes a defensive profile. The API fails
-closed for a non-two-node wall, duplicate insulation, nonpositive inputs, and predictive outer-film
-factories because their correlation diameter would have to be rebuilt for the insulated surface.
-The layer has no heat capacity, contact resistance, moisture, aging, temperature-dependent
+closed for a non-two-node wall, duplicate insulation and nonpositive inputs. Predictive outer-film
+factories retain their explicit SI property basis, recompute diameter-based groups for $D_{ins}=2r_{ins}$ and use
+the solved $T_s$ for every natural or mixed-convection evaluation. Frames declare
+`pipeAmbientConvectionSurface=INSULATION_OUTER_SURFACE` and the exact correlation diameter.
+The massless layer has no heat capacity, contact resistance, moisture, aging, temperature-dependent
 conductivity or jacket model. It is a constant-property sensitivity and conservation boundary, not
 an insulation design or fire qualification.
+
+When insulation storage matters, the same boundary can retain either one finite-capacitance
+annular control volume or an equal-volume radial mesh:
+
+```java
+RealGasPipeDecompression.WallThermalBoundary capacitiveInsulatedWall =
+    RealGasPipeDecompression.WallThermalBoundary
+        .cylindricalTwoNodeWall(
+            0.005, 0.001, 7850.0, 500.0, 45.0,
+            80.0, 10.0, 330.0, 300.0)
+        .withDiffuseGrayRadiation(0.8, 0.35, 315.0)
+        .withCapacitiveCylindricalInsulation(
+            0.003, 0.04, 120.0, 1000.0, 330.0);
+
+RealGasPipeDecompression.WallThermalBoundary radialInsulatedWall =
+    RealGasPipeDecompression.WallThermalBoundary
+        .cylindricalTwoNodeWall(
+            0.005, 0.001, 7850.0, 500.0, 45.0,
+            80.0, 10.0, 330.0, 300.0)
+        .withDiffuseGrayRadiation(0.8, 0.35, 315.0)
+        .withRadiallyDiscretizedCylindricalInsulation(
+            0.003, 0.04, 120.0, 1000.0, 330.0, 4);
+```
+
+The node radius is the equal-volume annular centroid,
+
+$$r_c=\sqrt{\frac{r_w^2+r_{ins}^2}{2}},$$
+
+and exact cylindrical half-resistances give
+
+$$G_{in}=\frac{k_{ins}}{r_w\ln(r_c/r_w)},\qquad
+G_{out}=\frac{k_{ins}}{r_w\ln(r_{ins}/r_c)}.$$
+
+The insulation heat capacity on the steel outer-area basis is
+
+$$C''_{ins}=\rho_{ins}c_{p,ins}\frac{r_{ins}^2-r_w^2}{2r_w},$$
+
+and the conservative node transaction is
+
+$$C''_{ins}\frac{dT_c}{dt}=G_{in}(T_w-T_c)+G_{out}(T_s-T_c).$$
+
+The massless outer surface $T_s$ still closes the prescribed convection and optional radiation
+balance algebraically. The insulation state is included in total stored energy, positivity checks,
+the explicit thermal timestep bound, immutable profiles and frame provenance. Tests independently
+reconstruct geometry, both half-resistances, heat capacity and surface balance, close total energy,
+exercise both `ProcessSystem` and `ProcessModel`, validate emitted schemas, and compare three CFL
+levels.
+
+For $N$ radial nodes, equal-volume boundaries and centroids are
+
+$$r_{j+1/2}^2=r_w^2+\frac{j+1}{N}(r_{ins}^2-r_w^2),\qquad
+r_j^2=\frac{r_{j-1/2}^2+r_{j+1/2}^2}{2}.$$
+
+Each node retains
+
+$$C''_j=\rho_{ins}c_{p,ins}\frac{r_{j+1/2}^2-r_{j-1/2}^2}{2r_w},$$
+
+and every steel-to-node, node-to-node and node-to-surface link uses the exact logarithmic
+cylindrical conductance between its adjacent radii. The public radial-node radii, capacities,
+interface conductances and per-cell temperature profiles are defensive copies. The flattened
+temperature profile remains cell-major and radial-minor; its length is axial cells times radial
+nodes. The configured node count is retained in provenance.
+
+The one-node API and its model/boundary identifiers remain unchanged. Multi-node frames identify,
+for example, `4_NODE_FINITE_CAPACITANCE_CONSTANT_PROPERTY_CYLINDRICAL_INSULATION` under
+`real-gas-pipe-decompression:1.10.0`. The focused receipt reconstructs the exact total cylindrical
+resistance and equal-volume capacities, closes total energy for 2, 4 and 8 nodes, and requires the
+environment heat result to converge under radial refinement. Schema-valid frames are emitted from
+both process containers. Consumers must not interpret the deterministic identity as material or
+facility qualification. Properties remain fixed caller-supplied sensitivities and contact,
+moisture, aging, jacketing, fire, soil and seawater remain outside scope. The steel-wall mesh uses
+the same bounded 2--20-node finite-volume construction and remains a numerical sensitivity model,
+not independent material or wall-temperature qualification.
 
 Adiabatic and massless fixed-boundary modes allocate no wall-temperature nodes. Their post-step
 heat-rate reporting stays on the gas-boundary path and does not read capacitive wall state.
 
 This adds finite upstream storage, pressure feedback and optional distributed constant-$U$ wall
 heat exchange or a finite-capacitance wall. The cylindrical adapters derive capacity and area
-conversion from caller-supplied geometry/material properties; the two-node option additionally
-resolves one conservative radial temperature gradient. The opt-in internal smooth-tube and ambient
+conversion from caller-supplied geometry/material properties; the radial option additionally
+resolves a conservative 2--20-node radial temperature field. The opt-in internal smooth-tube and ambient
 forced-crossflow, natural-convection or assisting/transverse mixed-convection correlations predict
 bounded films from explicit properties;
 other paths retain
 prescribed coefficients. The two-node wall can add exact diffuse-gray exchange to large isothermal
 surroundings with explicit emissivity, a bounded scalar view factor, independent surroundings
 temperature, live coefficient/flux provenance and the same conservative refinement ledger. A
-separate prescribed-film adapter adds exact massless cylindrical insulation resistance. No boundary
+separate adapter adds exact massless cylindrical insulation resistance, one finite-capacitance
+constant-property insulation control volume, or a bounded equal-volume radial insulation mesh. No boundary
 predicts material properties, external
 temperature, opposing-flow or orientation-general mixed convection, participating-media or spectral radiation,
-insulation heat capacity/aging/moisture, predictive insulated-surface convection, fire, soil/seawater transfer,
-higher-order radial conduction,
+insulation contact/aging/moisture/jacketing, fire, soil/seawater transfer,
 vessel nozzle loss, internal vessel waves, phase separation, wall elasticity, a second rupture end,
 non-equilibrium multiphase transport, solids, or qualification. The vessel and every pipe cell must
 remain one equilibrium gas phase; otherwise the whole caller step fails closed.
@@ -804,6 +902,11 @@ flow physics and experimental qualification remain separate work in
 The numerical limit of the selected release model still applies. No facility qualification
 or independent safety/domain review is implied.
 \n### Receiving-pressure event provenance\n\n`inventoryPressureEquilibrationEvent` records whether the last successful transient call landed on the no-flow boundary. `inventoryReleaseDurationS` is the physical discharge duration within that caller timestep. Event trials use the same EOS, component removal and enthalpy balance as ordinary substeps; failed event location commits no state.\n
+
+
+
+
+
 
 
 

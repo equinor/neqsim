@@ -1,10 +1,13 @@
 package neqsim.thermodynamicoperations.flashops.reactiveflash;
 
 import java.util.List;
+import java.util.function.Consumer;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.system.ReactiveMegFlash;
+import neqsim.thermo.system.ReactiveElectrolyteCPAMMFlash;
+import neqsim.thermo.system.SystemElectrolyteCPAMM;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.BaseOperation;
 
@@ -140,17 +143,30 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
   /** {@inheritDoc} */
   @Override
   public void run() {
-    if (ReactiveMegFlash.appliesTo(system)) {
+    if (system instanceof SystemElectrolyteCPAMM && !system.isChemicalSystem()) {
+      converged = false;
+      throw new IllegalStateException("Reactive CPA-MM flash requires initialized reactions. Call "
+          + "chemicalReactionInit(), createDatabase(true), and setMixingRule(...) before reactiveTPflash(). "
+          + "Automatic reaction discovery cannot bypass the transactional acceptance boundary.");
+    }
+    if (ReactiveMegFlash.appliesTo(system) || ReactiveElectrolyteCPAMMFlash.appliesTo(system)) {
       SystemInterface feed = system;
+      boolean cpamm = ReactiveElectrolyteCPAMMFlash.appliesTo(feed);
       try {
         converged = false;
-        ReactiveMegFlash.solve(feed, candidate -> {
+        Consumer<SystemInterface> candidateSolver = candidate -> {
           system = candidate;
           run();
           if (!converged) {
-            throw new IllegalStateException("Reactive electrolyte-CPA MEG flash did not converge");
+            throw new IllegalStateException(cpamm ? "Reactive CPA-MM flash did not converge"
+                : "Reactive electrolyte-CPA MEG flash did not converge");
           }
-        });
+        };
+        if (cpamm) {
+          ReactiveElectrolyteCPAMMFlash.solve(feed, candidateSolver);
+        } else {
+          ReactiveMegFlash.solve(feed, candidateSolver);
+        }
       } catch (RuntimeException failure) {
         converged = false;
         throw failure;

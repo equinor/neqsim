@@ -326,7 +326,7 @@ def test_phase0_inventory_is_promoted_atomically(client):
     )
     require(
         limitations.get("contractTestedToolCount") == 50
-        and limitations.get("confirmedGapToolCount") == 1
+        and limitations.get("confirmedGapToolCount") == 4
         and limitations.get("contractPromotionCandidateCount") == 0,
         "promotion inventory accounting drifted",
         limitations,

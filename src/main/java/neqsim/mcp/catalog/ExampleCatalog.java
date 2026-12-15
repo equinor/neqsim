@@ -276,6 +276,19 @@ public final class ExampleCatalog {
   // ========== PVT Examples ==========
 
   /**
+   * Builds a complete PVT example for a synthetic oil at 90 degrees Celsius.
+   *
+   * @param experiment supported experiment name
+   * @param config JSON settings for this experiment
+   * @return input for the PVT runner
+   */
+  private static String oilStudy(String experiment, String config) {
+    return "{\"model\":\"SRK\",\"temperature_C\":90,\"pressure_bara\":300,"
+        + "\"components\":{\"methane\":0.4,\"ethane\":0.1,\"propane\":0.1,\"n-heptane\":0.2,\"nC10\":0.2},"
+        + "\"experiment\":\"" + experiment + "\",\"experimentConfig\":" + config + "}";
+  }
+
+  /**
    * Returns a CME experiment example.
    *
    * @return JSON string for PVTRunner.run()
@@ -964,9 +977,9 @@ public final class ExampleCatalog {
    */
   public static List<String> getCategories() {
     return Collections.unmodifiableList(Arrays.asList("flash", "process", "validation", "batch", "property-table",
-        "phase-envelope", "pvt", "flow-assurance", "standards", "pipeline", "water-hammer", "root-cause", "reservoir",
-        "economics", "materials-review", "bioprocess", "open-drain-review", "process-safety-review", "session",
-        "visualization", "equipment-sizing", "comparison", "safety", "tool"));
+        "phase-envelope", "pvt", "flow-assurance", "standards", "pipeline", "water-hammer", "root-cause",
+        "well-network", "reservoir", "economics", "materials-review", "bioprocess", "open-drain-review",
+        "process-safety-review", "session", "visualization", "equipment-sizing", "comparison", "safety", "tool"));
   }
 
   /**
@@ -989,7 +1002,7 @@ public final class ExampleCatalog {
     } else if ("phase-envelope".equals(category)) {
       return Arrays.asList("natural-gas");
     } else if ("pvt".equals(category)) {
-      return Arrays.asList("cme-oil", "saturation-pressure");
+      return Arrays.asList("cme-oil", "saturation-pressure", "cvd", "swelling", "separator-test");
     } else if ("flow-assurance".equals(category)) {
       return Arrays.asList("hydrate-risk");
     } else if ("standards".equals(category)) {
@@ -1006,6 +1019,8 @@ public final class ExampleCatalog {
       return Arrays.asList("norsok-s001-stid");
     } else if ("process-safety-review".equals(category)) {
       return Arrays.asList("norsok-s001-clause10");
+    } else if ("well-network".equals(category)) {
+      return Arrays.asList("two-wells", "tieback", "loop");
     } else if ("reservoir".equals(category)) {
       return Arrays.asList("gas-depletion");
     } else if ("economics".equals(category)) {
@@ -1163,6 +1178,17 @@ public final class ExampleCatalog {
         return phaseEnvelopeNaturalGas();
       }
     } else if ("pvt".equals(category)) {
+      if ("cvd".equals(name)) {
+        return oilStudy("CVD", "{\"pressures_bara\":[400,250,100,50]}");
+      }
+      if ("swelling".equals(name)) {
+        return oilStudy("swellingTest",
+            "{\"injectionGas\":{\"methane\":0.9,\"ethane\":0.1},\"cumulativeMolePercInjected\":[0,10,20]}");
+      }
+      if ("separator-test".equals(name)) {
+        return oilStudy("separatorTest",
+            "{\"stages\":[{\"pressure_bara\":40,\"temperature_C\":45},{\"pressure_bara\":5,\"temperature_K\":300}]}");
+      }
       if ("cme-oil".equals(name)) {
         return pvtCME();
       }
@@ -1206,6 +1232,36 @@ public final class ExampleCatalog {
     } else if ("process-safety-review".equals(category)) {
       if ("norsok-s001-clause10".equals(name)) {
         return norsokS001Clause10ProcessSafetySystem();
+      }
+    } else if ("well-network".equals(category)) {
+      if ("two-wells".equals(name)) {
+        return "{\"fluid\":{\"model\":\"SRK\",\"components\":{\"methane\":1.0},\"temperature_C\":30,\"pressure_bara\":80},"
+            + "\"nodes\":[{\"name\":\"A\",\"type\":\"source\",\"pressure_bara\":80},{\"name\":\"B\",\"type\":\"source\",\"pressu"
+            + "re_bara\":80},{\"name\":\"M\",\"type\":\"junction\"},{\"name\":\"host\",\"type\":\"sink\",\"pressure_bara\":70}"
+            + "],\"elements\":[{\"name\":\"jumperA\",\"type\":\"pipe\",\"length_m\":1000,\"diameter_m\":0.2,\"from\":\"A\",\"t"
+            + "o\":\"M\"},{\"name\":\"jumperB\",\"type\":\"pipe\",\"length_m\":1000,\"diameter_m\":0.2,\"from\":\"B\",\"to\":\"M\""
+            + "},{\"name\":\"line\",\"type\":\"pipe\",\"length_m\":3000,\"diameter_m\":0.2,\"from\":\"M\",\"to\":\"host\"}]}";
+      }
+      if ("tieback".equals(name)) {
+        return "{\"fluid\":{\"model\":\"SRK\",\"components\":{\"methane\":1.0},\"temperature_C\":30,\"pressure_bara\":80},"
+            + "\"nodes\":[{\"name\":\"A\",\"type\":\"source\",\"pressure_bara\":80},{\"name\":\"B\",\"type\":\"source\",\"pressu"
+            + "re_bara\":80},{\"name\":\"M\",\"type\":\"junction\"},{\"name\":\"host\",\"type\":\"sink\",\"pressure_bara\":70}"
+            + ",{\"name\":\"PLEM\",\"type\":\"junction\",\"elevation_m\":-100},{\"name\":\"base\",\"type\":\"junction\",\"elev"
+            + "ation_m\":-100}],\"elements\":[{\"name\":\"jumperA\",\"type\":\"pipe\",\"length_m\":1000,\"diameter_m\":0.2"
+            + ",\"from\":\"A\",\"to\":\"M\"},{\"name\":\"jumperB\",\"type\":\"pipe\",\"length_m\":1000,\"diameter_m\":0.2,\"from"
+            + "\":\"B\",\"to\":\"M\"},{\"name\":\"link\",\"type\":\"pipe\",\"length_m\":500,\"diameter_m\":0.2,\"from\":\"M\",\"to\""
+            + ":\"PLEM\"},{\"name\":\"line\",\"type\":\"pipe\",\"length_m\":8000,\"diameter_m\":0.2,\"from\":\"PLEM\",\"to\":\"b"
+            + "ase\"},{\"name\":\"riser\",\"type\":\"pipe\",\"length_m\":150,\"diameter_m\":0.2,\"from\":\"base\",\"to\":\"host"
+            + "\"}]}";
+      }
+      if ("loop".equals(name)) {
+        return "{\"fluid\":{\"model\":\"SRK\",\"components\":{\"methane\":1.0},\"temperature_C\":30,\"pressure_bara\":80},"
+            + "\"nodes\":[{\"name\":\"A\",\"type\":\"source\",\"pressure_bara\":80},{\"name\":\"B\",\"type\":\"source\",\"pressu"
+            + "re_bara\":80},{\"name\":\"M\",\"type\":\"junction\"},{\"name\":\"host\",\"type\":\"sink\",\"pressure_bara\":70}"
+            + "],\"elements\":[{\"name\":\"jumperA\",\"type\":\"pipe\",\"length_m\":1000,\"diameter_m\":0.2,\"from\":\"A\",\"t"
+            + "o\":\"M\"},{\"name\":\"jumperB\",\"type\":\"pipe\",\"length_m\":1000,\"diameter_m\":0.2,\"from\":\"B\",\"to\":\"M\""
+            + "},{\"name\":\"line\",\"type\":\"pipe\",\"length_m\":3000,\"diameter_m\":0.2,\"from\":\"M\",\"to\":\"host\"},{\"na"
+            + "me\":\"parallel\",\"type\":\"pipe\",\"length_m\":3500,\"diameter_m\":0.2,\"from\":\"M\",\"to\":\"host\"}]}";
       }
     } else if ("reservoir".equals(category)) {
       if ("gas-depletion".equals(name)) {
@@ -1325,6 +1381,9 @@ public final class ExampleCatalog {
     Map<String, String> pvtExamples = new LinkedHashMap<String, String>();
     pvtExamples.put("cme-oil", "Constant Mass Expansion on a 4-component oil at 100C");
     pvtExamples.put("saturation-pressure", "Saturation pressure calculation using PR EOS");
+    pvtExamples.put("cvd", "Constant-volume depletion at four decreasing pressures");
+    pvtExamples.put("swelling", "Bubble pressure and volume during methane and ethane addition");
+    pvtExamples.put("separator-test", "Two-stage separation with stage pressures and temperatures");
     catalog.put("pvt", pvtExamples);
 
     // Flow assurance examples
@@ -1379,6 +1438,11 @@ public final class ExampleCatalog {
     Map<String, String> resExamples = new LinkedHashMap<String, String>();
     resExamples.put("gas-depletion", "Simple gas reservoir depletion (1 BCM) with a single producer over 20 years");
     catalog.put("reservoir", resExamples);
+    Map<String, String> networks = new LinkedHashMap<>();
+    networks.put("two-wells", "Two sources to a manifold and host");
+    networks.put("tieback", "Jumpers, PLEM, flowline and riser");
+    networks.put("loop", "Parallel export lines");
+    catalog.put("well-network", networks);
 
     // Economics examples
     Map<String, String> econExamples = new LinkedHashMap<String, String>();

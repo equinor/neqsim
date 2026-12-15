@@ -56,7 +56,7 @@ public final class Dexpi201ProcessModelWriter {
    * @return official-schema, supported-model, and material-topology assessment
    * @throws IOException if serialization or validation fails
    */
-  public static Dexpi20ProcessTopologyAssessment.Report writeAndAssess(EngineeringGraph graph, File file,
+  public static Dexpi20ProcessTopologyAssessment.Report writeAndAssessGraph(EngineeringGraph graph, File file,
       Dexpi20PlantExportMetadata metadata) throws IOException {
     if (graph == null || file == null || metadata == null) {
       throw new IllegalArgumentException("graph, file and metadata must not be null");

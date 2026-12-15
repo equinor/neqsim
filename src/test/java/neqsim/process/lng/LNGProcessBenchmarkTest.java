@@ -24,6 +24,7 @@ class LNGProcessBenchmarkTest {
 
     LNGProcessBenchmark.Assessment assessment = LNGProcessBenchmark.assess(cycle, result);
 
+    assertTrue(result.isTemperatureApproachValid());
     assertTrue(assessment.isWithinRange());
     assertEquals(0.0, assessment.getSpecificEnergyDeviation(), 1.0e-12);
     assertTrue(assessment.getMessages().isEmpty());
@@ -42,6 +43,16 @@ class LNGProcessBenchmarkTest {
     assertFalse(assessment.isYieldWithinRange());
     assertFalse(assessment.isTemperatureApproachValid());
     assertEquals(4, assessment.getMessages().size());
+  }
+
+  /** A missing minimum is not evidence that every exchanger avoided a temperature cross. */
+  @Test
+  void missingApproachFailsScreening() {
+    LNGProcessModel.Result result = new LNGProcessModel.Result("missing", LNGProcessCycle.SMR, 20000.0, 19000.0, 0.95,
+        0.152, 5000.0, 0.0, 5000.0, 0.26, -160.0, 1.2, 450.0, Double.NaN, 1200.0, 100.0, 0.0);
+    assertFalse(result.isTemperatureApproachValid());
+    assertFalse(result.assessBenchmark().isTemperatureApproachValid());
+    assertFalse(result.assessBenchmark().isWithinRange());
   }
 
   @Test

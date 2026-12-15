@@ -201,4 +201,37 @@ class FlowAssuranceRunnerTest {
     assertTrue(
         obj.getAsJsonObject("data").getAsJsonObject("lastRecommendation").get("setpointDosePpm").getAsDouble() > 0.0);
   }
+
+  /** Verify mass basis, aqueous partition and a positive bounded dose. */
+  @Test
+  void dose() {
+    String input = "{analysis:'hydrateDose',components:{methane:0.9,water:0.1},pressure_bara:60,temperature_C:10,requiredMargin_C:2,waterBasis:'freeWater',waterKgPerHour:100,maxKgPerKgWater:0.5,inhibitor:'MEG'}";
+    JsonObject response = JsonParser.parseString(FlowAssuranceRunner.run(input)).getAsJsonObject();
+    assertEquals("success", response.get("status").getAsString(), response.toString());
+    JsonObject data = response.getAsJsonObject("data");
+    assertTrue(data.get("margin_C").getAsDouble() >= 2);
+    assertTrue(data.get("aqueousWtPct").getAsDouble() > 0);
+    assertEquals(100 * data.get("kgPerKgWater").getAsDouble(), data.get("injectionKgPerHour").getAsDouble(), 1e-7);
+    assertEquals("error", JsonParser.parseString(FlowAssuranceRunner.run(input.replace("freeWater", "unknown")))
+        .getAsJsonObject().get("status").getAsString());
+  }
+
+  /** Check an independent stock-oil station and calibration using synthetic observations. */
+  @Test
+  void stockWax() {
+    String base = "{analysis:'waxAppearance',model:'SRK',waxModel:'Coutinho',waxBasis:'stockOil',pressure_bara:1,components:{methane:6.78},tbpFractions:[{name:'C19',moleFraction:10.13,molarMass_kg_mol:0.170,density_g_cm3:0.7814}],plusFraction:{name:'C20',moleFraction:10.62,molarMass_kg_mol:0.381,density_g_cm3:0.85087},temperatureRange:{startC:-10,endC:90,stepC:10},";
+    JsonObject result = JsonParser
+        .parseString(FlowAssuranceRunner
+            .run(base + "profilePoints:[{km:1,pressure_bara:1,temperature_C:20}],sensitivityFraction:0.05}"))
+        .getAsJsonObject();
+    assertEquals("success", result.get("status").getAsString(), result.toString());
+    JsonObject data = result.getAsJsonObject("data");
+    assertTrue(data.getAsJsonArray("profile").get(0).getAsJsonObject().get("waxMassFraction").getAsDouble() > 0.024);
+    assertEquals(2, data.getAsJsonArray("sensitivityFixedKij").size());
+    JsonObject fit = JsonParser.parseString(FlowAssuranceRunner.run(base
+        + "waxCalibration:{wat_C:62,watSigma_C:1,candidates:[{tripleFactor:0.99}],fractions:[{temperature_C:20,massFraction:0.05,sigma:0.01}]}}"))
+        .getAsJsonObject();
+    assertEquals("success", fit.get("status").getAsString(), fit.toString());
+    assertEquals(2, fit.getAsJsonObject("data").getAsJsonArray("calibrationHistory").size());
+  }
 }

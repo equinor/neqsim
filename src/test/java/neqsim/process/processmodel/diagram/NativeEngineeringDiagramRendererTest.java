@@ -89,6 +89,29 @@ class NativeEngineeringDiagramRendererTest {
     assertArrayEquals(first.getPdf(), second.getPdf());
   }
 
+  /** Places disconnected production and injection trains in shared source and sink layers. */
+  @Test
+  void alignsDisconnectedAutomaticBfdTrainsByTopologyLayer() {
+    EngineeringDiagramDocumentSet documents = EngineeringDiagramDocumentSet.fromGraph(disconnectedBfdGraph(),
+        "BFD-DISCONNECTED-LAYERS", "Production and injection field BFD", ContentProfile.BFD);
+    NativeEngineeringDiagramRenderer.Result result = new NativeEngineeringDiagramRenderer(documents,
+        NativeEngineeringDiagramRenderer.RoutingMode.FIXED_PORT_ORTHOGONAL).render();
+    String svg = result.getSvgBySheetId().values().iterator().next();
+
+    double injectionSourceX = textCoordinateForSemanticId(svg, "equipment:a-injection-source", "x");
+    double productionSourceX = textCoordinateForSemanticId(svg, "equipment:c-production-source", "x");
+    double injectionSinkX = textCoordinateForSemanticId(svg, "equipment:b-injection-sink", "x");
+    double productionSinkX = textCoordinateForSemanticId(svg, "equipment:d-production-sink", "x");
+    assertEquals(injectionSourceX, productionSourceX, 0.0001, "all feeds must share the left topology layer");
+    assertEquals(injectionSinkX, productionSinkX, 0.0001, "all receivers must share the right topology layer");
+    assertTrue(injectionSourceX < injectionSinkX);
+    assertEquals(textCoordinateForSemanticId(svg, "equipment:a-injection-source", "y"),
+        textCoordinateForSemanticId(svg, "equipment:b-injection-sink", "y"), 0.0001);
+    assertEquals(textCoordinateForSemanticId(svg, "equipment:c-production-source", "y"),
+        textCoordinateForSemanticId(svg, "equipment:d-production-sink", "y"), 0.0001);
+    assertTrue(result.isComplete(), result.getDiagnostics().toString());
+  }
+
   @Test
   void fixedPortPdfKeepsTheDeclaredPaperFontSize() {
     EngineeringDiagramDocumentSet documents = EngineeringDiagramDocumentSet.fromGraph(fixedPortRoutingGraph(),
@@ -724,6 +747,36 @@ class NativeEngineeringDiagramRendererTest {
     graph.addNode(endpointNode("nozzle:production-out", "equipment:z-production", "OUTLET"));
     graph.addNode(endpointNode("nozzle:host-in", "equipment:a-host", "INLET"));
     graph.addNode(connectionNode("connection:production-riser", "nozzle:production-out", "nozzle:host-in",
+        "Production gathering", "Host reception", false));
+    return graph;
+  }
+
+  /**
+   * Builds two disconnected material trains sharing one controlled BFD sheet.
+   *
+   * @return unpinned canonical BFD graph
+   */
+  private static EngineeringGraph disconnectedBfdGraph() {
+    EngineeringGraph graph = new EngineeringGraph("DISCONNECTED-BFD-LAYERS", "A");
+    graph.addNode(new EngineeringNode("equipment:a-injection-source", EngineeringNode.Kind.EQUIPMENT, "INJ-SOURCE",
+        "Injection supply").putProperty("equipmentName", "Injection supply")
+        .putProperty("projectionKind", "MATERIAL_BLOCK"));
+    graph.addNode(
+        new EngineeringNode("equipment:b-injection-sink", EngineeringNode.Kind.EQUIPMENT, "INJ-SINK", "Injection wells")
+            .putProperty("equipmentName", "Injection wells").putProperty("projectionKind", "MATERIAL_BLOCK"));
+    graph.addNode(new EngineeringNode("equipment:c-production-source", EngineeringNode.Kind.EQUIPMENT, "PROD-SOURCE",
+        "Production gathering").putProperty("equipmentName", "Production gathering")
+        .putProperty("projectionKind", "MATERIAL_BLOCK"));
+    graph.addNode(new EngineeringNode("equipment:d-production-sink", EngineeringNode.Kind.EQUIPMENT, "PROD-SINK",
+        "Host reception").putProperty("equipmentName", "Host reception")
+        .putProperty("projectionKind", "MATERIAL_BLOCK"));
+    graph.addNode(endpointNode("nozzle:injection-source-out", "equipment:a-injection-source", "OUTLET"));
+    graph.addNode(endpointNode("nozzle:injection-sink-in", "equipment:b-injection-sink", "INLET"));
+    graph.addNode(endpointNode("nozzle:production-source-out", "equipment:c-production-source", "OUTLET"));
+    graph.addNode(endpointNode("nozzle:production-sink-in", "equipment:d-production-sink", "INLET"));
+    graph.addNode(connectionNode("connection:injection", "nozzle:injection-source-out", "nozzle:injection-sink-in",
+        "Injection supply", "Injection wells", false));
+    graph.addNode(connectionNode("connection:production", "nozzle:production-source-out", "nozzle:production-sink-in",
         "Production gathering", "Host reception", false));
     return graph;
   }

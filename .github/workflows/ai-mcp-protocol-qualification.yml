@@ -121,6 +121,12 @@ jobs:
       - name: Run focused real-MCP visualization qualification
         run: cd neqsim-mcp-server && python tests/protocol/test_visualization_protocol.py
 
+      - name: Run focused real-MCP JSON-argument qualification
+        run: cd neqsim-mcp-server && python tests/protocol/test_json_argument_protocol.py
+
+      - name: Run focused real-MCP client-hint qualification
+        run: cd neqsim-mcp-server && python tests/protocol/test_client_hints_protocol.py
+
       - name: Run focused real-MCP process-local plugin qualification
         run: cd neqsim-mcp-server && python tests/protocol/test_plugin_protocol.py
 
