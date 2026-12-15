@@ -159,6 +159,9 @@ ops.bubblePointPressureFlash();
 
 ## Property Retrieval
 
+Check that `getIdealGasGibbsEnergyOfFormation()` is finite before calculating equilibrium
+constants. Confirm enthalpy provenance separately with `hasIdealGasEnthalpyOfFormation()`.
+
 Keep [component reference values](../../docs/thermo/reading_fluid_properties.md#pure-component-properties)
 separate from flashed phase properties. For specific gravity, use `getNormalLiquidDensity("kg/m3")`
 with a water density in kg/m³. The no-argument getter returns g/cm³.

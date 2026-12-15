@@ -7,9 +7,38 @@ import java.sql.ResultSet;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.component.ComponentSrk;
+import neqsim.thermo.system.SystemPrEos;
 
 /** Reviewed values and provenance must survive both database loading routes. */
 class FormationEnthalpyDatabaseTest {
+  private void assertFormicAcidFormationReference() {
+    SystemPrEos fluid = new SystemPrEos(298.15, 1.0);
+    fluid.addComponent("formic acid", 1.0);
+    fluid.setMixingRule("classic");
+    fluid.init(0);
+    ComponentInterface acid = fluid.getComponent("formic acid");
+    assertEquals("NIST-Guthrie-1974-C64186", acid.getFormationEnthalpySource());
+    assertTrue(acid.hasIdealGasEnthalpyOfFormation());
+    fluid.setUseIdealGasEnthalpyOfFormation(true);
+    assertEquals(-378600.0, acid.getHID(298.15, true), 1.0e-8);
+    // NIST WebBook, HCOOH(g) from graphite + H2(g) + O2(g). See component_database_guide.md.
+    double entropyOfFormation = acid.getIdealGasAbsoluteEntropy() - (5.6 + 130.680 + 205.152);
+    double gibbs = acid.getIdealGasGibbsEnergyOfFormation();
+    assertEquals(-351000.0, gibbs, 1.0e-8);
+    assertEquals(acid.getIdealGasEnthalpyOfFormation() - 298.15 * entropyOfFormation, gibbs, 100.0);
+    assertEquals(gibbs, acid.getGibbsEnergyOfFormation(), 1.0e-8);
+  }
+
+  @Test
+  void missingGasGibbsEnergyIsDistinctFromAnElementalReference() {
+    ComponentInterface unknown = new ComponentSrk("hydrochloric acid", 1.0, 1.0, 0);
+    assertTrue(Double.isNaN(unknown.getIdealGasGibbsEnergyOfFormation()));
+    for (String gas : new String[] {"hydrogen", "nitrogen", "oxygen", "chlorine", "argon", "neon", "helium"}) {
+      assertEquals(0.0, new ComponentSrk(gas, 1.0, 1.0, 0).getIdealGasGibbsEnergyOfFormation(), 0.0, gas);
+    }
+    assertEquals(-50460.0, new ComponentSrk("methane", 1.0, 1.0, 0).getIdealGasGibbsEnergyOfFormation(), 0.0);
+  }
+
   @Test
   void standardAndExtendedDatabasesAgreeOnReviewedFormationData() throws Exception {
     try {
@@ -26,8 +55,9 @@ class FormationEnthalpyDatabaseTest {
             assertEquals(rows.getString("FORMATIONENTHALPYSOURCE"), component.getFormationEnthalpySource());
             reviewed++;
           }
-          assertEquals(14, reviewed);
+          assertEquals(15, reviewed);
         }
+        assertFormicAcidFormationReference();
         assertEquals(0.0, new ComponentSrk("helium", 1.0, 1.0, 0).getHID(298.15, true), 1.0e-8);
         assertEquals(-241826.4, new ComponentSrk("water", 1.0, 1.0, 0).getHID(298.15, true), 1.0e-8);
         // Glycerol gas, NIST WebBook citing Bastos et al. (1988); issue #4069.

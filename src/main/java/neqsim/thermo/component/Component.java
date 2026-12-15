@@ -882,7 +882,15 @@ public abstract class Component implements ComponentInterface {
   /** {@inheritDoc} */
   @Override
   public final double getIdealGasGibbsEnergyOfFormation() {
-    return idealGasGibbsEnergyOfFormation;
+    // COMP uses zero for missing values as well as for elements in their standard states.
+    // Identify the reference gases by CAS so aliases work. Sulfur vapor, for example, is
+    // not the reference state of sulfur at 298.15 K. Keep legacy reaction potentials separate.
+    if ("1333-74-0".equals(CASnumber) || "7727-37-9".equals(CASnumber) || "7782-44-7".equals(CASnumber)
+        || "7782-50-5".equals(CASnumber) || "7440-37-1".equals(CASnumber) || "7440-01-9".equals(CASnumber)
+        || "7440-59-7".equals(CASnumber)) {
+      return 0.0;
+    }
+    return idealGasGibbsEnergyOfFormation == 0.0 ? Double.NaN : idealGasGibbsEnergyOfFormation;
   }
 
   /** {@inheritDoc} */

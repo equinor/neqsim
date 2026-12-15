@@ -480,6 +480,7 @@ Cp continues to use NeqSim's existing polynomial, not the Shomate correlation.
 
 | Component | Formation enthalpy at 298.15 K (kJ/mol) | Source |
 |---|---:|---|
+| formic acid | -378.600 | [Guthrie 1974](https://webbook.nist.gov/cgi/cbook.cgi?ID=C64186&Mask=1) |
 | methane | -74.87310 | [Chase 1998](https://webbook.nist.gov/cgi/cbook.cgi?ID=C74828&Mask=1) |
 | CO2 | -393.5224 | [Chase 1998](https://webbook.nist.gov/cgi/cbook.cgi?ID=C124389&Mask=1) |
 | water (ideal gas) | -241.8264 | [Chase 1998](https://webbook.nist.gov/cgi/cbook.cgi?ID=C7732185&Mask=1) |
@@ -502,6 +503,24 @@ components. Older custom databases without the column continue to work in
 legacy mode; they cannot silently opt into formation-based enthalpy.
 
 Blank provenance does not mean that formation enthalpy is physically zero.
+
+#### Formic acid and missing Gibbs energies
+
+For HCOOH(g) at 298.15 K, the [WebBook gas data](https://webbook.nist.gov/cgi/cbook.cgi?ID=C64186&Mask=1)
+include the Guthrie formation enthalpy above and Millikan's entropy of 248.70 J/(mol K).
+The stored Gibbs energy is a **derived estimate**. For formation from one mole each of
+[graphite](https://webbook.nist.gov/cgi/cbook.cgi?ID=C7782425&Mask=2),
+[H2](https://webbook.nist.gov/cgi/cbook.cgi?ID=C1333740&Mask=1) and
+[O2](https://webbook.nist.gov/cgi/cbook.cgi?Name=O2&cTG=on),
+use ΔfS° ≈ 248.70 − 5.6 − 130.680 − 205.152 J/(mol K).
+Then ΔfG° = ΔfH° − TΔfS° ≈ −351 kJ/mol. The rounding reflects the spread in
+reported enthalpies and the precision of the entropy inputs. This is a gas reference,
+independent of liquid association parameters.
+
+Check `Double.isFinite(component.getIdealGasGibbsEnergyOfFormation())` before using
+the result. An unassigned zero now gives NaN. The recognized elemental gases H2, N2,
+O2, Cl2, Ar, Ne and He return zero by definition. The legacy reaction-potential accessor
+`getGibbsEnergyOfFormation()` continues to return the database field.
 It means the entry has not been reviewed for this gas-phase reference. Supply
 a finite value with `setIdealGasEnthalpyOfFormation(value)` on each phase's
 component before enabling the system option, or add a sourced database entry.

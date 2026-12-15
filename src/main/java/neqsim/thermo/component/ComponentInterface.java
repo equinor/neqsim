@@ -736,9 +736,10 @@ public interface ComponentInterface extends ThermodynamicConstantsInterface, Clo
   public void addMolesChemReac(double dn, double totdn);
 
   /**
-   * getIdealGasGibbsEnergyOfFormation.
+   * Returns the ideal-gas Gibbs energy of formation at 298.15 K. Check availability before computing equilibrium
+   * constants. A nonzero database entry alone does not imply reviewed provenance.
    *
-   * @return a double
+   * @return J/mol, zero for recognized elemental reference gases, or NaN for a missing zero placeholder
    */
   public double getIdealGasGibbsEnergyOfFormation();
 
