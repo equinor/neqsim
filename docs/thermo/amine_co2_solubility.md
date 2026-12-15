@@ -148,6 +148,21 @@ Selected regression anchors (verified in
 > result is never substituted with zero partial pressure; check that the returned
 > value is finite before using it. Use `getCO2PartialPressure()` for design work.
 
+### Coupled MDEA flash
+
+For the standard eight-species CO2–water–MDEA system, `AmineSystem.runTPflash()`
+refines a gas–aqueous split by alternating aqueous speciation with a phase split
+at the updated overall species amounts. Ions remain in the aqueous phase.
+The returned two-phase state must satisfy both the neutral log fugacity
+tolerance (1e-8) and the reaction log residual tolerance (2e-6). Callers do
+not need to repeat the flash. If absorption consumes the gas, the solver checks
+an incipient vapor before accepting the aqueous state.
+
+`ReactiveAmineFlashTest` checks 313.15 K and 1.01325 bara at 50 wt% MDEA
+with loadings 0.4, 0.2 and 0.02 and at 30 wt% with loading 0.1 mol CO2/mol MDEA.
+These tests establish numerical closure. Experimental solubility accuracy,
+other amines, mixed acid gases and three-phase systems remain outside this check.
+
 ---
 
 ## References

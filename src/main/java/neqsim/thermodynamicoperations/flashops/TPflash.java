@@ -9,6 +9,7 @@ import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.EosGeFlashModel;
 import neqsim.thermo.system.HybridEosGeFlashModel;
+import neqsim.thermo.system.ReactiveAmineFlash;
 import neqsim.thermo.system.ReactiveMegFlash;
 import neqsim.thermo.system.ReactiveElectrolyteCPAMMFlash;
 import neqsim.thermo.system.SystemGERG2008Eos;
@@ -1690,7 +1691,16 @@ public class TPflash extends Flash {
     restoreLowerGibbsReferenceAfterSinglePhaseCollapse(balancedWaterRichInput);
     normalizeQualifiedNeutralSinglePhaseEndpoint();
     polishQualifiedNeutralTwoPhaseEndpoint();
-    refineIonicGasAqueousEndpoint();
+    if (!solidCheck && ReactiveAmineFlash.appliesTo(system)) {
+      SystemInterface result = ReactiveAmineFlash.solve(system, () -> refineIonicGasAqueousEndpoint(true));
+      if (result != system) {
+        system.setTotalNumberOfMolesRaw(result.getTotalNumberOfMoles());
+        copyFlashStateFrom(result);
+        system.chemicalReactionInit();
+      }
+      return;
+    }
+    refineIonicGasAqueousEndpoint(false);
     rescueWaterRichMissingAqueousPhase();
 
     // Preserve the coupled inventory for reactive hydrate and carbonate multiphase endpoints.
@@ -1713,7 +1723,7 @@ public class TPflash extends Flash {
   }
 
   /**
-   * Restores constrained material balance and fugacity equilibrium for a non-reactive ionic GAS+AQUEOUS endpoint.
+   * Restores constrained material balance and fugacity equilibrium for an ionic GAS+AQUEOUS endpoint.
    *
    * <p>
    * Ionic components are physically restricted to the aqueous phase. Treating their phase compositions as ordinary
@@ -1723,11 +1733,14 @@ public class TPflash extends Flash {
    * fugacity coefficients. A safeguarded bisection keeps beta inside its physical interval, while successive
    * substitution updates the molecular K-values.
    * </p>
+   *
+   * @param reactive true when projecting a new reaction-adjusted inventory inside the coupled solve
+   * @return true when a balanced gas and aqueous split was found
    */
-  private void refineIonicGasAqueousEndpoint() {
-    if (system.isChemicalSystem() || !system.hasIons() || system.getNumberOfPhases() != 2
+  private boolean refineIonicGasAqueousEndpoint(boolean reactive) {
+    if ((!reactive && system.isChemicalSystem()) || !system.hasIons() || system.getNumberOfPhases() != 2
         || !system.hasPhaseType(PhaseType.GAS) || !system.hasPhaseType(PhaseType.AQUEOUS)) {
-      return;
+      return false;
     }
 
     int gasPhase = system.getPhaseNumberOfPhase("gas");
@@ -1827,7 +1840,7 @@ public class TPflash extends Flash {
     double gibbsTolerance = Math.max(1.0e-8, Math.abs(originalGibbsEnergy) * 1.0e-12);
     if (failed || !converged || !isValidIonicGasAqueousEndpoint(gasPhase, aqueousPhase)
         || !Double.isFinite(refinedGibbsEnergy)
-        || (originalInventoryValid && refinedGibbsEnergy > originalGibbsEnergy + gibbsTolerance)) {
+        || (!reactive && originalInventoryValid && refinedGibbsEnergy > originalGibbsEnergy + gibbsTolerance)) {
       for (int phase = 0; phase < 2; phase++) {
         system.setBeta(phase, originalBeta[phase]);
         for (int component = 0; component < componentCount; component++) {
@@ -1839,8 +1852,13 @@ public class TPflash extends Flash {
       } catch (Exception ex) {
         logger.warn("Ionic endpoint rollback init failed: " + ex.getMessage());
       }
+      if (reactive) {
+        return false;
+      }
       logger.warn("Rejected non-converged or invalid ionic GAS+AQUEOUS endpoint refinement");
+      return false;
     }
+    return true;
   }
 
   /**
