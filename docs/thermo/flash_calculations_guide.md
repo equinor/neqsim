@@ -1122,7 +1122,11 @@ restart from a Wilson bubble-temperature estimate. Wilson values only initialize
 iteration; the selected EOS still determines the final equilibrium. A failed restart
 remains an error, so callers such as total condensers cannot silently use the trivial root.
 The non-derivative bubble-pressure solver similarly retries a trivial mixture root from
-half the Wilson pressure estimate. For nonreactive, water-free mixtures, the
+half the Wilson pressure estimate. For nonreactive SRK and PR mixtures close to
+critical conditions this can fall outside the two-root region. If that retry
+fails, the solver tries the full Wilson pressure once. A trivial dew-pressure
+root can likewise trigger one retry from the reciprocal Wilson sum. Both
+operations still require EOS convergence. For nonreactive, water-free mixtures, the
 non-derivative dew-temperature solver can retry from the Wilson temperature estimate
 and two nearby lower temperatures (95% and 90% of the estimate). These bounded retries
 do not suppress exceptions or accept failed equilibrium calculations.

@@ -103,4 +103,42 @@ class MixtureSaturationPressureTest {
     fluid.setMixingRule("classic");
     return fluid;
   }
+
+  @ParameterizedTest
+  @CsvSource({"true,true,29.832946", "true,false,29.755304", "false,true,29.651406", "false,false,29.574048"})
+  void propaneRichPressure(boolean srk, boolean bubble, double expected) throws IsNaNException {
+    for (double initial : new double[] {1.0, 10.0, 25.0, 29.0, 30.0, 35.0}) {
+      SystemInterface fluid = srk ? new SystemSrkEos(350.0, initial) : new SystemPrEos(350.0, initial);
+      fluid.addComponent("propane", 0.999);
+      fluid.addComponent("n-pentane", 0.001);
+      fluid.setMixingRule("classic");
+      ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
+      if (bubble) {
+        ops.bubblePointPressureFlash(false);
+      } else {
+        ops.dewPointPressureFlash();
+      }
+      assertEquals(expected, fluid.getPressure(), 1e-5);
+      assertTrue(fluid.getBeta(bubble ? 1 : 0) > 0.999999);
+      assertTrue(fluid.getPhase(0).getMolarVolume() > 1.1 * fluid.getPhase(1).getMolarVolume());
+      for (int i = 0; i < 2; i++) {
+        double vapor = fluid.getPhase(0).getComponent(i).getx()
+            * fluid.getPhase(0).getComponent(i).getFugacityCoefficient();
+        double liquid = fluid.getPhase(1).getComponent(i).getx()
+            * fluid.getPhase(1).getComponent(i).getFugacityCoefficient();
+        assertEquals(0.0, Math.log(vapor / liquid), 2e-6);
+      }
+    }
+  }
+
+  @Test
+  void pressureRestartDoesNotAcceptSupercriticalTrivialRoot() {
+    SystemInterface fluid = new SystemSrkEos(600.0, 10.0);
+    fluid.addComponent("propane", 0.999);
+    fluid.addComponent("n-pentane", 0.001);
+    fluid.setMixingRule("classic");
+    assertThrows(IsNaNException.class,
+        () -> new ThermodynamicOperations(fluid.clone()).bubblePointPressureFlash(false));
+    assertThrows(IsNaNException.class, () -> new ThermodynamicOperations(fluid.clone()).dewPointPressureFlash());
+  }
 }
