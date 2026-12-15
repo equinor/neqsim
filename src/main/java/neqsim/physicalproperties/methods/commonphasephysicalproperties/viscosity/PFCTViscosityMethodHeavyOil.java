@@ -2,8 +2,10 @@ package neqsim.physicalproperties.methods.commonphasephysicalproperties.viscosit
 
 import java.io.IOException;
 import java.io.ObjectInputStream;
+import neqsim.physicalproperties.methods.commonphasephysicalproperties.PFCTReferencePhase;
 import neqsim.physicalproperties.system.PhysicalProperties;
 import neqsim.thermo.ThermodynamicConstantsInterface;
+import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 
@@ -113,10 +115,7 @@ public class PFCTViscosityMethodHeavyOil extends Viscosity {
         .setPressure(phase.getPhase().getPressure() * referenceSystem.getPhase(0).getComponent(0).getPC() / PCmix);
     referenceSystem.init(1);
 
-    // todo: mixing phasetype and phase index?
-    // double molDens = 1.0 /
-    // referenceSystem.getPhase(phaseTypeNumb).getMolarVolume() * 100.0;
-    double molDens = 1.0 / referenceSystem.getLowestGibbsEnergyPhase().getMolarVolume() * 100.0;
+    double molDens = 1.0 / PFCTReferencePhase.select(phase, referenceSystem).getMolarVolume() * 100.0;
     double critMolDens = 10.15; // 1.0/referenceSystem.getPhase(0).getComponent(0).getCriticalVolume();
     double redDens = molDens / critMolDens;
 
@@ -269,16 +268,14 @@ public class PFCTViscosityMethodHeavyOil extends Viscosity {
     referenceSystem.init(1);
     // referenceSystem.display();
 
-    // todo: mixing phasetype and phase index?
-    // double molDens = 1.0 /
-    // referenceSystem.getPhase(phaseTypeNumb).getMolarVolume() * 100.0;
-    double molDens = 1.0 / referenceSystem.getLowestGibbsEnergyPhase().getMolarVolume() * 100.0; // mol/dm^3
+    PhaseInterface referencePhase = PFCTReferencePhase.select(phase, referenceSystem);
+    double molDens = 1.0 / referencePhase.getMolarVolume() * 100.0; // mol/dm^3
     // System.out.println("mol dens " + molDens);
     double critMolDens = 10.15; // 1.0/referenceSystem.getPhase(0).getComponent(0).getCriticalVolume();
     double redMolDens = (molDens - critMolDens) / critMolDens;
     // System.out.println("gv1 " +GVcoef[0]);
 
-    molDens = referenceSystem.getLowestGibbsEnergyPhase().getDensity() * 1e-3;
+    molDens = referencePhase.getDensity() * 1e-3;
 
     double viscRefO = GVcoef[0] * Math.pow(temp, -1.0) + GVcoef[1] * Math.pow(temp, -2.0 / 3.0)
         + GVcoef[2] * Math.pow(temp, -1.0 / 3.0) + GVcoef[3] + GVcoef[4] * Math.pow(temp, 1.0 / 3.0)

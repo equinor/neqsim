@@ -52,6 +52,13 @@ The Pedersen Corresponding States method uses methane as a reference fluid with 
 
 **Class:** `PFCTConductivityMethodMod86`
 
+For a pure subcritical hydrocarbon with the standard SRK equation of state, PFCT
+uses the denser methane root when the solved molar volume is below the SRK
+critical volume. The scaled methane state can cross saturation before the target
+fluid boils. For example, at 20 bara propane retains liquid conductivity and
+viscosity at 53 °C, even if its phase label reads `gas`. The root selection
+does not change the flash or the phase label.
+
 **Principle:**
 Uses corresponding states with methane as reference:
 
@@ -290,13 +297,22 @@ See the [method audit](method_alignment_audit) for frozen equation values and ex
 |-------------|-------------------|-------|
 | Petroleum mixtures | PFCT | Corresponding states with MW correction |
 | Low-density gas | Chung | Dilute-gas contribution |
-| Dense gas or liquid | Chung-dense | Includes density-dependent contribution |
+| Dense gas | Chung-dense | Includes density-dependent contribution |
+| Liquid hydrocarbons | PFCT | Check against liquid data for the fluid and state |
 | Simple liquid mixtures | polynom | Uses database parameters |
 | Pure CO₂ | CO2Model | Rejects mixtures; validate extrapolation |
 | Wide P-T range | PFCT | Robust extrapolation |
 | Polar systems | Chung | Includes polar corrections |
 
 Additional implemented keys are `friction theory`, `WaterModel`, and `H2Model`.
+
+**Liquid hydrocarbon warning.** Check `Chung-dense` and `friction theory` against
+independent liquid data before using them for heat-transfer calculations. For
+liquid n-heptane at 300 K and 10 bara with SRK, the two conductivity models give
+0.0392 and 0.7382 W/(m·K), respectively. PFCT gives 0.1121 W/(m·K), compared
+with the 0.1232 W/(m·K) saturated-liquid benchmark used by the conductivity tests.
+This benchmark is an approximate comparison at 10 bara. These differences
+concern conductivity only. Neither alternative model warns at runtime for this case.
 They are specialized models and should be selected only with a composition and phase appropriate
 to the underlying correlation.
 
