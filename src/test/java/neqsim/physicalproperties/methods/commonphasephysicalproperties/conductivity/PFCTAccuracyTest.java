@@ -295,4 +295,42 @@ public class PFCTAccuracyTest {
       assertEquals(nist, lambda, nist * 0.30, "CH4 high-T at " + c[0] + "K: PFCT=" + lambda + " vs NIST=" + nist);
     }
   }
+
+  /** Verify both default and explicitly selected PFCT models across the 20 bara propane boiling point. */
+  @Test
+  void propaneTransportFollowsTheSolvedVolumeAcrossBoiling() {
+    // SRK bubble point at 20 bara is about 56.57 C. Branch identity comes from density, not the phase label.
+    double previousK = Double.NaN;
+    double previousMu = Double.NaN;
+    for (double celsius : new double[] {50.0, 52.0, 53.0, 54.0, 55.0, 56.0, 56.5, 57.0}) {
+      SystemInterface system = new SystemSrkEos(celsius + 273.15, 20.0);
+      system.addComponent("propane", 1.0);
+      system.setMixingRule("classic");
+      new ThermodynamicOperations(system).TPflash();
+      system.initProperties();
+      assertEquals(1, system.getNumberOfPhases());
+      double density = system.getPhase(0).getDensity("kg/m3");
+      double k = system.getPhase(0).getThermalConductivity("W/mK");
+      double mu = system.getPhase(0).getViscosity("cP");
+      String state = "Propane at " + celsius + " C, density " + density + " kg/m3";
+      system.getPhase(0).getPhysicalProperties().setViscosityModel("PFCT");
+      system.getPhase(0).initPhysicalProperties();
+      assertEquals(mu, system.getPhase(0).getViscosity("cP"), 0.001, state + " explicit PFCT");
+      if (celsius == 57.0) {
+        assertTrue(density > 40.0 && density < 50.0, state);
+        assertEquals(0.028, k, 0.003, state);
+        assertEquals(0.0106, mu, 0.002, state);
+      } else {
+        assertTrue(density > 390.0 && density < 430.0, state);
+        assertEquals(0.073, k, 0.007, state);
+        assertEquals(0.060, mu, 0.008, state);
+        if (Double.isFinite(previousK)) {
+          assertEquals(previousK, k, 0.003, state);
+          assertEquals(previousMu, mu, 0.004, state);
+        }
+        previousK = k;
+        previousMu = mu;
+      }
+    }
+  }
 }
