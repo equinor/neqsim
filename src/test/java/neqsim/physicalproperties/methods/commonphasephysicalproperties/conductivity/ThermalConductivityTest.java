@@ -3,6 +3,7 @@ package neqsim.physicalproperties.methods.commonphasephysicalproperties.conducti
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import neqsim.physicalproperties.system.PhysicalProperties;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPrEos;
 import neqsim.thermo.system.SystemSrkEos;
@@ -18,6 +19,39 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * </p>
  */
 public class ThermalConductivityTest {
+
+  /**
+   * Liquid n-heptane exposes a model limitation even when the value is finite. Selecting another model or inspecting a
+   * gas must not carry an earlier warning forward.
+   */
+  @Test
+  void liquidConductivityWarningFollowsSelection() {
+    SystemInterface liquid = new SystemSrkEos(300.0, 10.0);
+    liquid.addComponent("n-heptane", 1.0);
+    liquid.setMixingRule("classic");
+    new ThermodynamicOperations(liquid).TPflash();
+    liquid.initProperties();
+    PhysicalProperties oil = liquid.getPhase("oil").getPhysicalProperties();
+
+    SystemInterface vapor = new SystemSrkEos(300.0, 1.0);
+    vapor.addComponent("methane", 1.0);
+    vapor.setMixingRule("classic");
+    new ThermodynamicOperations(vapor).TPflash();
+    vapor.initProperties();
+    PhysicalProperties gas = vapor.getPhase("gas").getPhysicalProperties();
+
+    for (String model : new String[] {"Chung-dense", "friction theory"}) {
+      switchAndRecalc(liquid, "oil", model);
+      double value = oil.getConductivity();
+      assertTrue(oil.getConductivityModelWarning().contains(model));
+      assertTrue(oil.getConductivityModelWarning().contains("liquid"));
+      assertEquals(value, oil.getConductivity(), 0.0);
+      switchAndRecalc(vapor, "gas", model);
+      assertTrue(gas.getConductivityModelWarning().isEmpty());
+      switchAndRecalc(liquid, "oil", "PFCT");
+      assertTrue(oil.getConductivityModelWarning().isEmpty());
+    }
+  }
 
   /**
    * Helper: set conductivity model and recalculate physical properties.

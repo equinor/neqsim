@@ -188,6 +188,7 @@ Then read properties:
 - `fluid.getDensity("kg/m3")`, `fluid.getMolarMass("kg/mol")`, `fluid.getZ()`
 - `fluid.getPhase("gas").getDensity("kg/m3")`, `fluid.getPhase("oil").getViscosity("kg/msec")`
 - `fluid.getPhase("gas").getThermalConductivity("W/mK")`, `fluid.getPhase("gas").getCp("J/kgK")`
+- For liquid hydrocarbon conductivity, inspect `phase.getPhysicalProperties().getConductivityModelWarning()` after the flash and report any need for independent validation.
 - `fluid.getNumberOfPhases()`, `fluid.hasPhaseType("gas")`
 - Phase envelope: `ops.calcPTphaseEnvelope()`
 
