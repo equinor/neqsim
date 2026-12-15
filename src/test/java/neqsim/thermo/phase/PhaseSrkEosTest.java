@@ -5,6 +5,10 @@ import org.apache.logging.log4j.Logger;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 public class PhaseSrkEosTest {
   private static final Logger logger = LogManager.getLogger(PhaseSrkEosTest.class);
@@ -14,6 +18,86 @@ public class PhaseSrkEosTest {
   @BeforeEach
   void setUp() {
     p = new PhaseSrkEos();
+  }
+
+  /**
+   * Verify both root labels and the phase-specific GERG lookup in the pure CO2 pressure sweep.
+   *
+   * @param temperature temperature in K
+   * @param pressure pressure in bara
+   * @param expected expected SRK phase type
+   * @param srkDensity expected SRK density in kg/m3
+   * @param gergDensity expected density on the corresponding GERG branch in kg/m3
+   */
+  @ParameterizedTest
+  @CsvSource({"287.45,55,OIL,742.859,837.080", "287.45,58,OIL,751.707,842.466", "293.15,55,GAS,170.432,172.930",
+      "293.15,57.5,GAS,191.566,196.606", "293.15,58,OIL,663.092,775.832", "293.15,59,OIL,668.555,779.260",
+      "293.15,60,OIL,673.696,782.509", "293.15,61,OIL,678.559,785.599", "293.15,62.5,OIL,685.409,789.974",
+      "293.15,70,OIL,714.005,808.453"})
+  void carbonDioxideRootSurvivesInitialization(double temperature, double pressure, PhaseType expected,
+      double srkDensity, double gergDensity) {
+    SystemSrkEos fluid = new SystemSrkEos(temperature, pressure);
+    fluid.addComponent("CO2", 1.0);
+    fluid.setMixingRule("classic");
+    new ThermodynamicOperations(fluid).TPflash();
+    Assertions.assertEquals(1, fluid.getNumberOfPhases());
+    Assertions.assertEquals(expected, fluid.getPhase(0).getType());
+    double z = fluid.getZ();
+    double phi = fluid.getPhase(0).getComponent(0).getFugacityCoefficient();
+    fluid.initThermoProperties();
+    Assertions.assertEquals(expected, fluid.getPhase(0).getType());
+    fluid.initProperties();
+    PhaseInterface phase = fluid.getPhase(0);
+    Assertions.assertEquals(expected, phase.getType());
+    Assertions.assertEquals(z, fluid.getZ(), 1.0e-8);
+    Assertions.assertEquals(phi, phase.getComponent(0).getFugacityCoefficient(), 1.0e-8);
+    Assertions.assertEquals(pressure, ((PhaseEosInterface) phase).calcPressure(), 1.0e-6);
+    Assertions.assertEquals(srkDensity, fluid.getDensity("kg/m3"), 0.02);
+    Assertions.assertEquals(gergDensity, phase.getDensity_GERG2008(), 0.02);
+  }
+
+  /**
+   * Compare against the SRK coexistence curve instead of prescribing a fixed pressure cutoff.
+   *
+   * @throws Exception if the independent pressure flash fails
+   */
+  @Test
+  void pureCarbonDioxideStraddlesSaturation() throws Exception {
+    for (double temperature : new double[] {260.0, 293.15, 304.0}) {
+      SystemSrkEos saturation = new SystemSrkEos(temperature, 1.0);
+      saturation.addComponent("CO2", 1.0);
+      saturation.setMixingRule("classic");
+      new ThermodynamicOperations(saturation).bubblePointPressureFlash(false);
+      for (double factor : new double[] {0.9999, 1.0001}) {
+        SystemSrkEos sample = new SystemSrkEos(temperature, saturation.getPressure() * factor);
+        sample.addComponent("CO2", 1.0);
+        sample.setMixingRule("classic");
+        new ThermodynamicOperations(sample).TPflash();
+        sample.initProperties();
+        Assertions.assertEquals(1, sample.getNumberOfPhases());
+        Assertions.assertEquals(factor < 1.0 ? PhaseType.GAS : PhaseType.OIL, sample.getPhase(0).getType());
+      }
+    }
+  }
+
+  /** Check that a previously dense fluid can return to the vapor branch and leave the subcritical region. */
+  @Test
+  void carbonDioxideRootFollowsStateChanges() {
+    SystemSrkEos fluid = new SystemSrkEos(293.15, 60.0);
+    fluid.addComponent("CO2", 1.0);
+    fluid.setMixingRule("classic");
+    ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
+    for (double pressure : new double[] {60.0, 55.0, 70.0, 55.0}) {
+      fluid.setPressure(pressure);
+      ops.TPflash();
+      fluid.initProperties();
+      Assertions.assertEquals(pressure == 55.0 ? PhaseType.GAS : PhaseType.OIL, fluid.getPhase(0).getType());
+    }
+    fluid.setTemperature(310.0);
+    fluid.setPressure(95.0);
+    ops.TPflash();
+    fluid.initProperties();
+    Assertions.assertEquals(PhaseType.GAS, fluid.getPhase(0).getType());
   }
 
   @Test
