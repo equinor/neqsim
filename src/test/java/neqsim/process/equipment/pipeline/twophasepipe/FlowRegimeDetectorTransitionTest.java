@@ -14,8 +14,8 @@ import neqsim.process.equipment.pipeline.twophasepipe.closure.SlugForceBalance;
  * Qualification of continuous dispersed-bubble source ownership.
  *
  * <p>
- * Reference: Taitel, Barnea and Dukler (1980), transition line B and the 0.52 no-slip gas packing
- * limit, AIChE Journal 26, 345-354.
+ * Reference: Taitel, Barnea and Dukler (1980), transition line B and the 0.52 no-slip gas packing limit, AIChE Journal
+ * 26, 345-354.
  *
  * @see <a href="https://doi.org/10.1002/aic.690260304">Taitel, Barnea and Dukler (1980)</a>
  * </p>
@@ -33,8 +33,7 @@ class FlowRegimeDetectorTransitionTest {
     FlowRegimeDetector detector = new FlowRegimeDetector();
     detector.setBlendDispersedBubbleTransitions(true);
     double criticalVelocity = FlowRegimeDetector.dispersedBubbleCriticalMixtureVelocity(DIAMETER_M,
-        LIQUID_DENSITY_KG_PER_M3, GAS_DENSITY_KG_PER_M3, LIQUID_VISCOSITY_PA_S,
-        SURFACE_TENSION_N_PER_M);
+        LIQUID_DENSITY_KG_PER_M3, GAS_DENSITY_KG_PER_M3, LIQUID_VISCOSITY_PA_S, SURFACE_TENSION_N_PER_M);
 
     TwoFluidSection lower = sectionAtMixtureVelocity(criticalVelocity * (1.0 - 1.0e-6));
     TwoFluidSection centre = sectionAtMixtureVelocity(criticalVelocity);
@@ -54,10 +53,8 @@ class FlowRegimeDetectorTransitionTest {
     SlugForceBalance.Forces centreForces = balance.evaluate(centre);
     SlugForceBalance.Forces upperForces = balance.evaluate(upper);
     assertMidpointContinuous(lowerForces.gasWall + lowerForces.liquidWall,
-        centreForces.gasWall + centreForces.liquidWall,
-        upperForces.gasWall + upperForces.liquidWall);
-    assertMidpointContinuous(lowerForces.interfaceForce, centreForces.interfaceForce,
-        upperForces.interfaceForce);
+        centreForces.gasWall + centreForces.liquidWall, upperForces.gasWall + upperForces.liquidWall);
+    assertMidpointContinuous(lowerForces.interfaceForce, centreForces.interfaceForce, upperForces.interfaceForce);
   }
 
   @Test
@@ -65,8 +62,7 @@ class FlowRegimeDetectorTransitionTest {
     FlowRegimeDetector detector = new FlowRegimeDetector();
     detector.setBlendDispersedBubbleTransitions(true);
     double criticalVelocity = FlowRegimeDetector.dispersedBubbleCriticalMixtureVelocity(DIAMETER_M,
-        LIQUID_DENSITY_KG_PER_M3, GAS_DENSITY_KG_PER_M3, LIQUID_VISCOSITY_PA_S,
-        SURFACE_TENSION_N_PER_M);
+        LIQUID_DENSITY_KG_PER_M3, GAS_DENSITY_KG_PER_M3, LIQUID_VISCOSITY_PA_S, SURFACE_TENSION_N_PER_M);
 
     TwoFluidSection belowBand = sectionAtMixtureVelocity(0.84 * criticalVelocity);
     TwoFluidSection aboveBand = sectionAtMixtureVelocity(1.16 * criticalVelocity);

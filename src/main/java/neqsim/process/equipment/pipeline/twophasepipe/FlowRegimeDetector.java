@@ -254,7 +254,8 @@ public class FlowRegimeDetector implements Serializable {
    * The transition centre is the dimensionally homogeneous turbulent-breakup boundary of Taitel, Barnea and Dukler
    * (1980), together with their no-slip gas packing limit of 0.52. The linear bands are a NeqSim numerical adaptation:
    * they allocate closure forces continuously over dimensionless margins and do not alter phase inventory or transport.
-   * This option is disabled by default because it changes regime-source allocation and requires transient qualification.
+   * This option is disabled by default because it changes regime-source allocation and requires transient
+   * qualification.
    * </p>
    *
    * @param enable true to blend the adjoining non-dispersed and dispersed-bubble closures
@@ -375,8 +376,8 @@ public class FlowRegimeDetector implements Serializable {
     double mu_G = section.getGasViscosity();
     double sigma = section.getSurfaceTension();
 
-    boolean physicalDispersedBubbleTransition =
-        blendDispersedBubbleTransitions && detectionMethod == DetectionMethod.MECHANISTIC;
+    boolean physicalDispersedBubbleTransition = blendDispersedBubbleTransitions
+        && detectionMethod == DetectionMethod.MECHANISTIC;
     FlowRegime adjoiningRegime;
     // The opt-in continuous transition owns dispersed-bubble selection. The legacy hard criterion remains unchanged
     // when it is disabled.
@@ -515,12 +516,11 @@ public class FlowRegimeDetector implements Serializable {
    *
    * <p>
    * Taitel, Barnea and Dukler (1980), transition line B, gives the dimensionally homogeneous turbulent-breakup
-   * threshold
-   * {@code jCrit = 4 D^0.429 (sigma/rhoL)^0.089 nuL^-0.072 (g (rhoL-rhoG)/rhoL)^0.446}. Their upper no-slip gas
-   * packing fraction is 0.52. NeqSim ramps the two dimensionless margins independently and uses their minimum as the
-   * dispersed share, so either physical condition can remove the dispersed closure continuously. The 15% velocity-ratio
-   * and 0.08 void-fraction half-bands match the existing generic closure-transition scales; they are fixed model
-   * constants, not fitted to a replay.
+   * threshold {@code jCrit = 4 D^0.429 (sigma/rhoL)^0.089 nuL^-0.072 (g (rhoL-rhoG)/rhoL)^0.446}. Their upper no-slip
+   * gas packing fraction is 0.52. NeqSim ramps the two dimensionless margins independently and uses their minimum as
+   * the dispersed share, so either physical condition can remove the dispersed closure continuously. The 15%
+   * velocity-ratio and 0.08 void-fraction half-bands match the existing generic closure-transition scales; they are
+   * fixed model constants, not fitted to a replay.
    * </p>
    *
    * @param section flow-oriented two-phase state
@@ -567,14 +567,12 @@ public class FlowRegimeDetector implements Serializable {
     if (!(mixtureVelocity > 0.0) || !Double.isFinite(mixtureVelocity)) {
       return 0.0;
     }
-    double criticalVelocity =
-        dispersedBubbleCriticalMixtureVelocity(section.getDiameter(), section.getLiquidDensity(),
-            section.getGasDensity(), section.getLiquidViscosity(), section.getSurfaceTension());
+    double criticalVelocity = dispersedBubbleCriticalMixtureVelocity(section.getDiameter(), section.getLiquidDensity(),
+        section.getGasDensity(), section.getLiquidViscosity(), section.getSurfaceTension());
     if (!(criticalVelocity > 0.0) || !Double.isFinite(criticalVelocity)) {
       return 0.0;
     }
-    double breakupShare =
-        rampWeight(mixtureVelocity / criticalVelocity, 1.0, DISPERSED_BUBBLE_VELOCITY_RATIO_BAND);
+    double breakupShare = rampWeight(mixtureVelocity / criticalVelocity, 1.0, DISPERSED_BUBBLE_VELOCITY_RATIO_BAND);
     double noSlipGasFraction = section.getSuperficialGasVelocity() / mixtureVelocity;
     double packingShare = 1.0
         - rampWeight(noSlipGasFraction, BUBBLE_PACKING_VOID_FRACTION, DISPERSED_BUBBLE_VOID_FRACTION_BAND);
@@ -815,8 +813,7 @@ public class FlowRegimeDetector implements Serializable {
    * @return Flow regime
    */
   private FlowRegime detectInclinedFlowRegime(double U_SL, double U_SG, double D, double theta, double rho_L,
-      double rho_G, double mu_L, double mu_G, double sigma, double liquidHoldup,
-      boolean allowDispersedBubble) {
+      double rho_G, double mu_L, double mu_G, double sigma, double liquidHoldup, boolean allowDispersedBubble) {
     boolean isUpward = theta > 0;
 
     // Check for dispersed bubble
