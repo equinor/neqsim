@@ -1020,6 +1020,14 @@ for speed in [2500, 3750, 5000, 6000]:
 
 ## Mechanical Losses and Seal Gas
 
+For a balance piston or a process-side restriction, use the
+[labyrinth seal leakage calculation](labyrinth_seal_leakage) with the actual
+gas, operating radial clearance and cavity pressures. The mechanical-loss
+estimate in `CompressorMechanicalLosses` does not solve tooth geometry.
+A separate seal calculation leaves compressor mass flow and power unchanged.
+Route an internal return explicitly when closing a process balance. Keep
+primary face leakage, secondary vent gas and external seal supply separate.
+
 NeqSim supports modeling of compressor mechanical losses and seal gas consumption per **API 617** (bearings) and **API 692** (dry gas seals).
 
 ### Overview

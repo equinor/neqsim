@@ -222,7 +222,37 @@ thermal conductivities, heat capacities, compressibility factors, and compositio
 | `eos` | string | Yes | Equation of state model |
 | `flashType` | string | Yes | Flash type algorithm |
 
-**Supported EOS models:** `SRK`, `PR`, `CPA`, `GERG2008`, `PCSAFT`, `UMRPRU`
+**Supported EOS models:** `SRK`, `PR`, `CPA`, `GERG2008`, `PCSAFT`, `UMRPRU`, `ECPA`
+
+Use `eos: "ECPA"` (`model: "ECPA"` in the runner JSON) for nonreactive `TP` and
+`hydrateTP` flashes with water. This selects `SystemElectrolyteCPAstatoil`, rule 10
+and multiphase checking. Supply explicit, charge-balanced ions on the same molar
+basis as water and gas. For example, these tool arguments add about 1 mol NaCl
+per kilogram of feed water.
+
+```json
+{
+  "components": {"methane": 0.9, "water": 0.1, "Na+": 0.0018015, "Cl-": 0.0018015},
+  "temperature": 20, "temperatureUnit": "C", "pressure": 100, "pressureUnit": "bara",
+  "eos": "ECPA", "flashType": "TP"
+}
+```
+
+Read the following literal keys in `data.fluid.properties.aqueous`. Each entry
+has a `value` and a `unit`. For multiple aqueous phases use `aqueous[i]` with the
+zero-based phase index in `data.flash.phases`.
+
+| Property | Meaning |
+|---|---|
+| `waterActivity` | Water mole fraction times `activityCoefficient.water`, relative to pure water |
+| `activityCoefficient.Na+`, `activityCoefficient.Cl-` | Single-ion mole-fraction coefficients at infinite-dilution reference in water, convention dependent |
+| `meanMolalActivityCoefficient.Na+.Cl-` | Mean molal coefficient for the ion pair |
+| `molality.Na+`, `molality.Cl-` | Moles per kg of water remaining in the aqueous phase |
+
+For the hydrate boundary, change `flashType` to `hydrateTP` and read
+`data.fluid.conditions.temperature_K`. The calculation requires a hydrate guest.
+The result describes the model boundary. It does not establish salt precipitation,
+reactive speciation, or experimental accuracy for a particular brine.
 
 **Supported flash types:** `TP`, `PH`, `PS`, `TV`, `dewPointT`, `dewPointP`, `bubblePointT`, `bubblePointP`, `hydrateTP`
 
@@ -473,7 +503,9 @@ UTF-8 `.json` process file on the server (up to 25 MB). A local client path is o
 usable when the server has access to that file. Prefer a registered model for reuse.
 
 To request a stream table without a ZIP, set `includeOperatingReport` to `true` inside
-the `runProcess` definition. Read `operatingReport.streams` by stream name.
+the `runProcess` definition. Read `operatingReport.streams` by stream name for a single
+system. For a `ProcessModel`, select the area first, for example
+`operatingReport["separation"].streams["feed"]`.
 When trimming, the server prefers this requested table to the automatic `report`.
 Both the top-level table and its copy under `data` count toward the byte limit.
 Requested drawing and ZIP downloads retain priority over the table. Check

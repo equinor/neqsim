@@ -28,6 +28,10 @@ before writing Python/Java. Only write code when the task needs a notebook,
 sweep, custom logic, or MCP cannot do the job. See `neqsim-api-patterns` skill §
 "MCP server vs. Python/Java API".
 
+For a nonreactive brine TP or hydrate boundary, `runFlash` accepts `eos="ECPA"`
+and explicit counterions. Use the neqsim-electrolyte-systems guidance for the
+aqueous activity keys and the water-mass basis. Keep reactive chemistry separate.
+
 ## Equation of State Selection Guide
 | Fluid Type | EOS Class | Mixing Rule |
 |-----------|-----------|-------------|
@@ -158,6 +162,9 @@ ops.bubblePointPressureFlash();
 ```
 
 ## Property Retrieval
+
+Check that `getIdealGasGibbsEnergyOfFormation()` is finite before calculating equilibrium
+constants. Confirm enthalpy provenance separately with `hasIdealGasEnthalpyOfFormation()`.
 
 Keep [component reference values](../../docs/thermo/reading_fluid_properties.md#pure-component-properties)
 separate from flashed phase properties. For specific gravity, use `getNormalLiquidDensity("kg/m3")`
@@ -292,6 +299,13 @@ to confirm it passes. See `neqsim-api-patterns` skill § "Documentation Code Ver
 After creating or editing any `.java` file, run `./mvnw spotless:apply` (Windows:
 `mvnw.cmd spotless:apply`) and `git add` the reformatted files — CI runs `spotless:check`
 and fails on any unformatted file. Never bypass with `git commit --no-verify`.
+
+## Steam cycles
+
+For pure-water PH and PS steps see [power generation](../skills/neqsim-power-generation/SKILL.md).
+Use mass-specific units explicitly, check the IF97 pressure range and verify entropy or
+enthalpy closure after initialization. Only interpret vapor fraction as quality
+when the vapor and liquid coexist.
 
 ## Water and seawater cooling
 

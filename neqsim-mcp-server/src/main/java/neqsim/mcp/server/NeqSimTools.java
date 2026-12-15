@@ -136,7 +136,9 @@ public class NeqSimTools {
       @ToolArg(description = "Equation of state: SRK (Soave-Redlich-Kwong, general purpose), "
           + "PR (Peng-Robinson), CPA (CPA-SRK for associating fluids like water/methanol/glycol), "
           + "GERG2008 (high-accuracy natural gas), PCSAFT (PC-SAFT), "
-          + "UMRPRU (UMR-PRU with Mathias-Copeman)") String eos,
+          + "UMRPRU (UMR-PRU with Mathias-Copeman), ECPA (nonreactive TP or hydrateTP only, "
+          + "water and charge-balanced ions such as Na+ and Cl-, rule 10). "
+          + "See fluid.properties.aqueous for activities and molality per kg water.") String eos,
       @ToolArg(description = "Flash type: TP (temperature-pressure, most common), "
           + "PH (pressure-enthalpy), PS (pressure-entropy), " + "TV (temperature-volume), "
           + "dewPointT (dew point T at given P), dewPointP (dew point P at given T), "

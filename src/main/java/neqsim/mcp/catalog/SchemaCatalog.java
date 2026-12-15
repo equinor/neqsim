@@ -29,6 +29,11 @@ import com.google.gson.GsonBuilder;
  */
 public final class SchemaCatalog {
 
+  /** Keep the request and response schemas consistent for clients that discover only one direction. */
+  private static final String OPERATING_REPORT_GUIDE = "Set includeOperatingReport=true in processJson for a stream table without a ZIP. "
+      + "Read operatingReport.streams by stream name for a single system or operatingReport[area].streams for each named area. "
+      + "Check truncation.omitted if the response exceeds the byte limit.";
+
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
   /**
@@ -56,8 +61,8 @@ public final class SchemaCatalog {
     // model
     Map<String, Object> model = new LinkedHashMap<String, Object>();
     model.put("type", "string");
-    model.put("description", "Thermodynamic model to use");
-    model.put("enum", Arrays.asList("SRK", "PR", "CPA", "GERG2008", "PCSAFT", "UMRPRU"));
+    model.put("description", "ECPA supports nonreactive TP and hydrateTP with water and charge-balanced ions.");
+    model.put("enum", Arrays.asList("SRK", "PR", "CPA", "ECPA", "GERG2008", "PCSAFT", "UMRPRU"));
     model.put("default", "SRK");
     properties.put("model", model);
 
@@ -91,8 +96,7 @@ public final class SchemaCatalog {
     // mixingRule
     Map<String, Object> mixingRule = new LinkedHashMap<String, Object>();
     mixingRule.put("type", "string");
-    mixingRule.put("description", "Mixing rule. Use 'classic' for SRK/PR, '10' for CPA.");
-    mixingRule.put("default", "classic");
+    mixingRule.put("description", "Model-specific default. Use 'classic' for SRK/PR and '10' for CPA or ECPA.");
     properties.put("mixingRule", mixingRule);
 
     // enthalpy, entropy, volume (optional for PH/PS/TV flashes)
@@ -152,7 +156,9 @@ public final class SchemaCatalog {
     Map<String, Object> fluid = new LinkedHashMap<String, Object>();
     fluid.put("type", "object");
     fluid.put("description", "Fluid properties, conditions, and compositions per phase. "
-        + "Contains 'properties', 'conditions', and 'composition' sub-objects.");
+        + "Contains 'properties', 'conditions', and 'composition' sub-objects. For ECPA, properties.aqueous includes "
+        + "waterActivity, activityCoefficient.<species>, molality.<ion> in mol/kg water and "
+        + "meanMolalActivityCoefficient.<cation>.<anion>.");
     properties.put("fluid", fluid);
 
     // errors
@@ -310,7 +316,8 @@ public final class SchemaCatalog {
     properties.put("maxDischargeTemperature_C",
         numberProp("Compressor warning threshold in the operating report, default 150 C"));
     properties.put("includeOperatingReport",
-        boolProp("Return all material stream ports, phase and composition data, and equipment operating conditions."));
+        boolProp("Return all material stream ports, phase and composition data, and equipment operating conditions. "
+            + OPERATING_REPORT_GUIDE));
     properties.put("includeEquipmentList",
         boolProp("Add the mechanical size, weight, cost and holds register to the downloadable report"));
     properties.put("equipmentListOptions", objectProp(
@@ -398,7 +405,8 @@ public final class SchemaCatalog {
     report.put("description", "Per-equipment simulation results with stream properties");
     properties.put("report", report);
     properties.put("operatingReport",
-        objectProp("Final stream and equipment operating conditions, grouped by area for a ProcessModel"));
+        objectProp("Final stream and equipment operating conditions, grouped by area for a ProcessModel. "
+            + OPERATING_REPORT_GUIDE));
     properties.put("reliefCases", typedArraySchema("Process-bound relief screening results in request order"));
     properties.put("drawio", objectProp("Optional strict drawing review: status PASS, FAIL or UNAVAILABLE, "
         + "per-sheet results, and gzip+base64 XML content only on PASS."));

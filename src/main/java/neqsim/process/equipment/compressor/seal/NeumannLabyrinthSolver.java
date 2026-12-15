@@ -31,12 +31,13 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * </pre>
  *
  * <p>
- * The flow coefficient depends on {@code p_{i+1}}, so each tooth is solved for its pressure ratio with a bracketed
- * Brent search between the critical ratio and 1, where the residual increases monotonically. The state after each tooth
- * is an exact PH flash of the inlet gas at the inlet enthalpy. A tooth chokes when {@code p_{i+1}} would fall below
- * {@code p_i (2/(k_i + 1))^(k_i/(k_i - 1))}. The leakage is the flow for which the pressure after the last tooth equals
- * the outlet pressure (Brent root search). When that pressure cannot be reached without a tooth choking, the leakage is
- * the largest flow at which no tooth chokes (the choked flow).
+ * The optional nozzle formulation replaces only the pressure-squared term. See
+ * {@link #nozzlePressureRatio(double, double)}. The flow coefficient depends on {@code p_{i+1}}, so each tooth is
+ * solved for its pressure ratio with a bracketed Brent search between the critical ratio and 1, where the residual
+ * increases monotonically. The state after each tooth is an exact PH flash of the inlet gas at the inlet enthalpy. A
+ * tooth chokes when {@code p_{i+1}} would fall below {@code p_i (2/(k_i + 1))^(k_i/(k_i - 1))}. The leakage is the flow
+ * for which the pressure after the last tooth equals the outlet pressure (Brent root search). When that pressure cannot
+ * be reached without a tooth choking, the leakage is the largest flow at which no tooth chokes (the choked flow).
  * </p>
  *
  * <p>
@@ -73,6 +74,8 @@ final class NeumannLabyrinthSolver {
   private final int teeth;
   private final double carryOverRest;
   private final IsenthalpicFlash flash;
+  /** Fixed for the lifetime of this solver so the flow alone remains a sufficient march cache key. */
+  private final boolean useIsentropicNozzle;
   private final Map<Double, March> cache = new LinkedHashMap<Double, March>(64, 0.75f, true) {
     private static final long serialVersionUID = 1L;
 
@@ -107,6 +110,22 @@ final class NeumannLabyrinthSolver {
    */
   NeumannLabyrinthSolver(SystemInterface inletGas, double inletDensity, double inletKappa,
       LabyrinthSealGeometry geometry, IsenthalpicFlash flash) {
+    this(inletGas, inletDensity, inletKappa, geometry, flash, false);
+  }
+
+  /**
+   * Fixes the tooth law for the lifetime of the march cache.
+   *
+   * @param inletGas flashed inlet gas
+   * @param inletDensity inlet density in kg/m3
+   * @param inletKappa inlet isentropic exponent
+   * @param geometry validated geometry
+   * @param flash recovered cavity state at the inlet enthalpy
+   * @param useIsentropicNozzle true for local nozzle flux, false for the pressure-squared law
+   */
+  NeumannLabyrinthSolver(SystemInterface inletGas, double inletDensity, double inletKappa,
+      LabyrinthSealGeometry geometry, IsenthalpicFlash flash, boolean useIsentropicNozzle) {
+    this.useIsentropicNozzle = useIsentropicNozzle;
     this.flash = flash;
     this.inletPressurePa = inletGas.getPressure() * 1.0e5;
     this.inletTemperatureK = inletGas.getTemperature();
@@ -126,7 +145,7 @@ final class NeumannLabyrinthSolver {
      *
      * @param pressurePa pressure in Pa
      * @param warmStartK initial temperature guess in K
-     * @return {temperature K, gas density kg/m3, gas real-gas isentropic exponent}
+     * @return {temperature K, gas density kg/m3, gas real-gas isentropic exponent, phase count}
      * @throws RuntimeException when the state cannot be determined
      */
     double[] state(double pressurePa, double warmStartK);
@@ -160,6 +179,8 @@ final class NeumannLabyrinthSolver {
     final double[] density;
     /** Real-gas isentropic exponent at the inlet and after each tooth. */
     final double[] kappa;
+    /** One-based index of the first multiphase recovery, zero when the gas stays dry. */
+    int firstWetTooth;
     /** True when a tooth chokes at this flow; the profile then stops at that tooth. */
     boolean choked;
     /** Failure message when a tooth solve or a flash failed, null otherwise. */
@@ -254,7 +275,8 @@ final class NeumannLabyrinthSolver {
       double flux = massFlow / (carryOver * area);
       double ratio;
       try {
-        ratio = toothPressureRatio(k, flux * flux / (upstream * m.density[i]));
+        double load = flux * flux / (upstream * m.density[i]);
+        ratio = useIsentropicNozzle ? nozzlePressureRatio(k, load) : toothPressureRatio(k, load);
       } catch (RuntimeException ex) {
         logger.debug("Tooth pressure solve failed at tooth {}", i + 1, ex);
         m.failure = String.format(Locale.ROOT, "NEUMANN: tooth pressure solve failed at tooth %d (%s)", i + 1,
@@ -273,6 +295,10 @@ final class NeumannLabyrinthSolver {
         m.temperatureK[i + 1] = state[0];
         m.density[i + 1] = state[1];
         m.kappa[i + 1] = state[2];
+        // A rejected trial may be wetter than the operating point. Record this on the march, never globally.
+        if (state.length > 3 && state[3] > 1.0 && m.firstWetTooth == 0) {
+          m.firstWetTooth = i + 1;
+        }
       } catch (RuntimeException ex) {
         logger.debug("Isenthalpic flash failed after tooth {}", i + 1, ex);
         m.failure = String.format(Locale.ROOT, "NEUMANN: isenthalpic flash failed after tooth %d at %.6g bara (%s)",
@@ -290,7 +316,50 @@ final class NeumannLabyrinthSolver {
    * @return critical (choking) pressure ratio
    */
   private static double criticalPressureRatio(double k) {
+    if (Math.abs(k - 1.0) < 1.0e-6) {
+      // The limiting log pressure ratio is -1/2. Avoid rounding 2/(k+1) to unity before exponentiation.
+      return k == 1.0 ? Math.exp(-0.5) : Math.exp(-k * Math.log1p(0.5 * (k - 1.0)) / (k - 1.0));
+    }
     return Math.pow(2.0 / (k + 1.0), k / (k - 1.0));
+  }
+
+  /**
+   * Inverts the subsonic branch of the Saint-Venant-Wantzel nozzle flux. See Castelli et al. (2023), Experimental
+   * Assessment of Correlative Approaches for the Prediction of Leakage Flow through Labyrinth Seals,
+   * <a href="https://doi.org/10.3390/app13126863">Eqs. 7, 8 and 11</a>. Applying their ideal reference flux at each
+   * tooth with a frozen local real-gas exponent, density and Chaplygin coefficient follows Henri de Jong's 2026
+   * labyrinth model. It is an engineering approximation distinct from the paper's Eq. 6.
+   *
+   * <p>
+   * The ideal flux and coefficient both increase as the ratio falls to critical. On this branch beta reaches (k-1)/2 at
+   * most. Keeping beta at or below 1/2 bounds the coefficient by unity and gives a unique root. The following cavity
+   * recovers the inlet stagnation enthalpy by PH flash.
+   * </p>
+   *
+   * @param k frozen upstream isentropic exponent
+   * @param load squared mass flux divided by upstream pressure and density, after carry-over
+   * @return subsonic pressure ratio, or NaN if the trial flow reaches sonic capacity
+   * @throws IllegalArgumentException if the exponent is outside the supported gas range
+   */
+  static double nozzlePressureRatio(final double k, final double load) {
+    if (!(k >= 1.0 && k <= 2.0)) {
+      throw new IllegalArgumentException("local nozzle requires 1 <= kappa <= 2, got " + k);
+    }
+    final double exponent = (k - 1.0) / k;
+    UnivariateFunction residual = ratio -> {
+      double logRatio = Math.log(ratio);
+      double beta = Math.expm1(-exponent * logRatio);
+      double cd = Math.PI / (Math.PI + 2.0 - 5.0 * beta + 2.0 * beta * beta);
+      // Factor out r^(2/k). expm1 avoids subtracting nearly equal powers at small pressure drops or k near 1.
+      double expansion = exponent == 0.0 ? -logRatio : -Math.expm1(exponent * logRatio) / exponent;
+      double phiSquared = 2.0 * Math.exp(2.0 * logRatio / k) * expansion;
+      return load - cd * cd * phiSquared;
+    };
+    double critical = criticalPressureRatio(k);
+    if (residual.value(critical) >= 0.0) {
+      return Double.NaN;
+    }
+    return new BrentSolver(TOOTH_RATIO_ACCURACY).solve(MAX_TOOTH_EVALUATIONS, residual, critical, 1.0);
   }
 
   /**
@@ -338,7 +407,7 @@ final class NeumannLabyrinthSolver {
    * @param useGergFlash true to try the dedicated GERG-2008 PH flash first
    * @param pressurePa pressure in Pa
    * @param warmStartK initial temperature guess in K
-   * @return {temperature K, gas density kg/m3, gas real-gas isentropic exponent}
+   * @return {temperature K, gas density kg/m3, gas real-gas isentropic exponent, phase count}
    * @throws IllegalStateException if the inlet enthalpy is not reached or no gas phase remains
    */
   private static double[] isenthalpicState(SystemInterface inletGas, double inletEnthalpy, boolean useGergFlash,
@@ -371,7 +440,7 @@ final class NeumannLabyrinthSolver {
       throw new IllegalStateException("no gas phase after isenthalpic expansion");
     }
     PhaseInterface gas = state.getPhase("gas");
-    double[] result = {state.getTemperature(), gas.getDensity("kg/m3"), gas.getKappa()};
+    double[] result = {state.getTemperature(), gas.getDensity("kg/m3"), gas.getKappa(), state.getNumberOfPhases()};
     for (double value : result) {
       if (!(value > 0.0) || Double.isInfinite(value)) {
         throw new IllegalStateException("non-physical state " + Arrays.toString(result));

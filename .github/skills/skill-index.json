@@ -2771,6 +2771,15 @@
   "neqsim-utility-design",
   "process-study-report"
  ],
+ "labyrinth seal leakage": [
+  "neqsim-rotating-equipment-design"
+ ],
+ "balance piston clearance": [
+  "neqsim-rotating-equipment-design"
+ ],
+ "LabyrinthSealFlowCalculator": [
+  "neqsim-rotating-equipment-design"
+ ],
  "dry gas seal": [
   "neqsim-rotating-equipment-design"
  ],
