@@ -223,13 +223,21 @@ The VI indicates how much viscosity changes with temperature:
 
 ## ASTM D4052 - Density and API Gravity
 
-Determines density at 15.556 °C (60 °F), specific gravity, API gravity, and classifies the oil.
+Use `density15C` for the oil density at 15.00 °C and `density60F` for the density at
+60 °F (15.555… °C). Each state uses a separate flash at the measurement pressure,
+which defaults to 1.01325 bara. The `density` key follows `setReferenceTemperatureC`
+and defaults to 60 °F. Recalculate after changing a setting.
+
+SG and API gravity always use the 60 °F oil density and the 60 °F water reference
+of 999.016 kg/m³. The D4737 cetane calculation uses the 15 °C oil density.
 
 ### Parameters
 
 | Parameter | Description | Unit |
 |-----------|-------------|------|
-| `density` | Density at 60 °F | kg/m3 |
+| `density` | Density at the configured temperature (default 60 °F) | kg/m3 |
+| `density15C` | Density at 15.00 °C | kg/m3 |
+| `density60F` | Density at 60 °F | kg/m3 |
 | `specificGravity` | SG relative to water at 60 °F | dimensionless |
 | `API` / `apiGravity` | API gravity | °API |
 

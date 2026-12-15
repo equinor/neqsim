@@ -47,7 +47,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * Standard_ASTM_D4052 standard = new Standard_ASTM_D4052(oilFluid);
  * standard.calculate();
  * double apiGravity = standard.getValue("API");
- * double density15C = standard.getValue("density");
+ * double density15C = standard.getValue("density15C");
  * String classification = standard.getOilClassification();
  * }
  * </pre>
@@ -64,22 +64,31 @@ public class Standard_ASTM_D4052 extends neqsim.standards.Standard {
   private static final Logger logger = LogManager.getLogger(Standard_ASTM_D4052.class);
 
   /** Density of oil at 15 C in kg/m3. */
-  private double density15C = Double.NaN;
+  private volatile double density15C = Double.NaN;
+
+  /** Density at exactly 60 F in kg/m3. */
+  private volatile double density60F = Double.NaN;
+
+  /** Density at the configured measurement temperature in kg/m3. */
+  private volatile double referenceDensity = Double.NaN;
 
   /** Specific gravity at 60 F (15.56 C) relative to water at 60 F. */
-  private double specificGravity60F = Double.NaN;
+  private volatile double specificGravity60F = Double.NaN;
 
   /** API gravity in degrees API. */
-  private double apiGravity = Double.NaN;
+  private volatile double apiGravity = Double.NaN;
 
   /** Density of water at 15.56 C (60 F) in kg/m3. */
   private static final double WATER_DENSITY_60F = 999.016;
 
-  /** Reference temperature for API gravity in Celsius (60 F). */
-  private double referenceTemperatureC = 15.556;
+  /** Exact Celsius conversion of 60 F. */
+  private static final double SIXTY_F_IN_C = (60.0 - 32.0) * 5.0 / 9.0;
+
+  /** Reference temperature for the configurable density result. */
+  private volatile double referenceTemperatureC = SIXTY_F_IN_C;
 
   /** Measurement pressure in bara (standard atmospheric). */
-  private double measurementPressure = 1.01325;
+  private volatile double measurementPressure = 1.01325;
 
   /**
    * Constructor for Standard_ASTM_D4052.
@@ -93,9 +102,29 @@ public class Standard_ASTM_D4052 extends neqsim.standards.Standard {
   /** {@inheritDoc} */
   @Override
   public void calculate() {
+    density15C = oilDensityAt(15.0);
+    density60F = oilDensityAt(SIXTY_F_IN_C);
+    if (Double.compare(referenceTemperatureC, SIXTY_F_IN_C) == 0) {
+      referenceDensity = density60F;
+    } else if (Double.compare(referenceTemperatureC, 15.0) == 0) {
+      referenceDensity = density15C;
+    } else {
+      referenceDensity = oilDensityAt(referenceTemperatureC);
+    }
+    specificGravity60F = density60F / WATER_DENSITY_60F;
+    apiGravity = 141.5 / specificGravity60F - 131.5;
+  }
+
+  /**
+   * Flash an independent copy at the requested temperature and the configured measurement pressure.
+   *
+   * @param temperatureC temperature in Celsius
+   * @return oil density in kg/m3, or NaN if the calculation fails
+   */
+  private double oilDensityAt(double temperatureC) {
     try {
       SystemInterface fluid = thermoSystem.clone();
-      fluid.setTemperature(273.15 + referenceTemperatureC);
+      fluid.setTemperature(273.15 + temperatureC);
       fluid.setPressure(measurementPressure);
 
       ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
@@ -117,13 +146,12 @@ public class Standard_ASTM_D4052 extends neqsim.standards.Standard {
       }
 
       if (liquidPhaseIndex >= 0) {
-        density15C = fluid.getPhase(liquidPhaseIndex).getDensity("kg/m3");
-        specificGravity60F = density15C / WATER_DENSITY_60F;
-        apiGravity = (141.5 / specificGravity60F) - 131.5;
+        return fluid.getPhase(liquidPhaseIndex).getDensity("kg/m3");
       }
     } catch (Exception ex) {
-      logger.error("Density calculation at 15 C failed: {}", ex.getMessage());
+      logger.error("Density calculation at {} C failed: {}", temperatureC, ex.getMessage());
     }
+    return Double.NaN;
   }
 
   /** {@inheritDoc} */
@@ -131,8 +159,11 @@ public class Standard_ASTM_D4052 extends neqsim.standards.Standard {
   public double getValue(String returnParameter) {
     switch (returnParameter) {
     case "density":
+      return referenceDensity;
     case "density15C":
       return density15C;
+    case "density60F":
+      return density60F;
     case "SG":
     case "specificGravity":
       return specificGravity60F;
@@ -148,7 +179,8 @@ public class Standard_ASTM_D4052 extends neqsim.standards.Standard {
   /** {@inheritDoc} */
   @Override
   public double getValue(String returnParameter, String returnUnit) {
-    if ("density".equals(returnParameter) || "density15C".equals(returnParameter)) {
+    if ("density".equals(returnParameter) || "density15C".equals(returnParameter)
+        || "density60F".equals(returnParameter)) {
       double densityKgM3 = getValue(returnParameter);
       if (Double.isNaN(densityKgM3)) {
         return Double.NaN;
@@ -169,6 +201,7 @@ public class Standard_ASTM_D4052 extends neqsim.standards.Standard {
     switch (returnParameter) {
     case "density":
     case "density15C":
+    case "density60F":
       return "kg/m3";
     case "SG":
     case "specificGravity":
@@ -227,7 +260,8 @@ public class Standard_ASTM_D4052 extends neqsim.standards.Standard {
   }
 
   /**
-   * Sets the reference temperature for density measurement. Default is 15.556 C (60 F).
+   * Sets the temperature for the density key, defaulting to 60 F. The density15C and density60F keys retain their fixed
+   * temperatures. Specific gravity and API gravity always use 60 F.
    *
    * @param temperatureC reference temperature in Celsius
    */
