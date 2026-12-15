@@ -3118,7 +3118,8 @@ public final class RealGasPipeDecompression extends ProcessEquipmentBaseClass im
           wallRadialNodes == 0 ? null : wallNodeRadiiM,
           wallRadialNodes == 0 ? null : wallNodeArealHeatCapacitiesJPerM2K,
           wallRadialNodes == 0 ? null : wallInterfaceConductancesWPerM2K, thickness, conductivity, outerDiameter,
-          ReleaseFlowRequest.positive(conductance, "insulationConductanceWPerM2K"), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+          ReleaseFlowRequest.positive(conductance, "insulationConductanceWPerM2K"), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, null,
+          null, null);
     }
 
     /**
