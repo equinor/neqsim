@@ -136,8 +136,12 @@ and [Huntington (2020), cases SC AW and SC AU](https://doi.org/10.13140/RG.2.2.2
 `setPolytropicInitialSteps(...)` sets the initial count for
 `sandberg_colby_multistep` (default 10). Models that previously set
 `setNumberOfCompressorCalcSteps(...)` for multistep should move that value to
-the new setting. The existing setter controls the fixed count for `detailed`
-(default 40).
+the new setting. The fixed count (default 40) applies only to `detailed`.
+Changing it alone leaves the default `schultz` power unchanged. For a step
+sensitivity study, enable polytropic calculation, select
+`setPolytropicMethod("detailed")` and vary `setNumberOfCompressorCalcSteps(...)`
+at fixed inlet state, outlet pressure and efficiency.
+
 `setPolytropicIntegrationTolerance(...)` sets the refinement tolerance
 (default `1e-5`). Unknown method names raise `IllegalArgumentException`.
 

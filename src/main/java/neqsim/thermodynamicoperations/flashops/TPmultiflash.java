@@ -19,6 +19,7 @@ import neqsim.chemicalreactions.chemicalreaction.ChemicalReactionDataSource;
 import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
 import neqsim.thermo.system.SystemFurstElectrolyteEos;
 import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
@@ -66,6 +67,8 @@ public class TPmultiflash extends TPflash {
   private static final int MAX_RERUN_DEPTH = 4;
   /** Exact reaction-adjusted overall species inventory during coupled phase/chemical equilibrium. */
   private transient double[] reactiveOverallMoles;
+  /** Keep the entry decision fixed while stability trials change the active phases and strip ions. */
+  private transient volatile boolean standardBrineInventory;
   /** Normalized reaction-adjusted species fractions used by the multiphase beta equations. */
   private transient double[] reactiveOverallFractions;
   /** True only while refining an existing split on the restored non-reactive ionic inventory. */
@@ -3247,7 +3250,8 @@ public class TPmultiflash extends TPflash {
    * @return true for a coupled reactive route
    */
   private boolean isCoupledReactiveInventoryFlash() {
-    return system.isChemicalSystem() && (system.getHydrateCheck() || supportsCoupledCarbonateFlash(system));
+    return system.isChemicalSystem()
+        && (standardBrineInventory || system.getHydrateCheck() || supportsCoupledCarbonateFlash(system));
   }
 
   /**
@@ -3501,6 +3505,9 @@ public class TPmultiflash extends TPflash {
     int aqueousPhaseNumber = 0;
     enhancedStabilityChecked = false;
     betaSolveStalled = false;
+    // Standard brines retain TPflash's final chemical refinement on the conserved phase split.
+    standardBrineInventory = system.getClass() == SystemElectrolyteCPAstatoil.class
+        && ((SystemElectrolyteCPAstatoil) system).supportsStandardBrineInventory();
     if (isCoupledReactiveInventoryFlash()) {
       initializeReactiveOverallInventory();
     }

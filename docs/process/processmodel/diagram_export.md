@@ -374,8 +374,10 @@ exporter.setShowControlEquipment(false);
 Three detail levels are available:
 
 ### CONCEPTUAL
-- Clean, simplified diagrams
-- Equipment names and connections only
+- A cooler feeding a two-phase separator whose gas outlet feeds one compressor appears as a single compression stage. Its tooltip lists the three units. Shared gas outlets and branched cooler outlets stay explicit.
+- A single-inlet, single-outlet throttling valve on a forward material path folds into the following unit. Terminal and recycle valves stay visible.
+- External connections, including scrubber liquid outlets and recycles, keep their direction. Grouped diagrams use connectivity for layout instead of equipment-level ranks and clusters.
+- Use ENGINEERING or DEBUG to inspect individual units. The [draw.io exporter](drawio_pfd_export.md) has separate detail settings.
 - No process conditions
 - Ideal for teaching, AI agents, documentation
 

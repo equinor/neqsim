@@ -2,6 +2,7 @@ package neqsim.process.ml.examples;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Random;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.valve.ThrottlingValve;
@@ -53,7 +54,8 @@ import neqsim.thermo.system.SystemSrkEos;
  * env = SeparatorGymEnv()
  * env.setMaxEpisodeSteps(500)
  *
- * obs, info = env.reset().observation, env.reset().info
+ * start = env.reset(42, None)
+ * obs, info = start.observation, start.info
  * done = False
  * while not done:
  *     action = policy.predict(np.array(obs))
@@ -68,6 +70,9 @@ import neqsim.thermo.system.SystemSrkEos;
  */
 public class SeparatorGymEnv extends GymEnvironment {
   private static final long serialVersionUID = 1000L;
+
+  /** Episode draws belong to this environment. Legacy serialized instances may have no generator. */
+  private Random random = new Random();
 
   private ProcessSystem process;
   private Stream feed;
@@ -138,11 +143,33 @@ public class SeparatorGymEnv extends GymEnvironment {
     process.add(gasOut);
   }
 
+  /**
+   * Restarts both initial state sampling and subsequent feed disturbances for deterministic replay.
+   *
+   * @param seed episode seed
+   */
+  @Override
+  protected void setSeed(long seed) {
+    generator().setSeed(seed);
+  }
+
+  /**
+   * Obtains the environment generator, including after reading an older serialized environment.
+   *
+   * @return the local random generator
+   */
+  private Random generator() {
+    if (random == null) {
+      random = new Random();
+    }
+    return random;
+  }
+
   @Override
   protected double[] resetInternal(Map<String, Object> options) {
     // Reset to random initial state
-    liquidLevel = 0.3 + Math.random() * 0.4; // [0.3, 0.7]
-    valvePosition = 0.4 + Math.random() * 0.2; // [0.4, 0.6]
+    liquidLevel = 0.3 + generator().nextDouble() * 0.4; // [0.3, 0.7]
+    valvePosition = 0.4 + generator().nextDouble() * 0.2; // [0.4, 0.6]
 
     // Randomize setpoint if options provided
     if (options != null && options.containsKey("setpoint")) {
@@ -152,9 +179,9 @@ public class SeparatorGymEnv extends GymEnvironment {
     }
 
     // Randomize feed conditions
-    double feedFlow = 80.0 + Math.random() * 40.0;
+    double feedFlow = 80.0 + generator().nextDouble() * 40.0;
     feed.setFlowRate(feedFlow, "kg/hr");
-    double temp = minTemp + Math.random() * (maxTemp - minTemp);
+    double temp = minTemp + generator().nextDouble() * (maxTemp - minTemp);
     feed.setTemperature(temp, "K");
 
     // Run initial simulation
@@ -180,8 +207,8 @@ public class SeparatorGymEnv extends GymEnvironment {
     liquidLevel = Math.max(0.0, Math.min(1.0, liquidLevel + levelChange));
 
     // Add some feed variability
-    if (Math.random() < 0.1) {
-      double newFeed = feed.getFluid().getFlowRate("kg/hr") * (0.9 + Math.random() * 0.2);
+    if (generator().nextDouble() < 0.1) {
+      double newFeed = feed.getFluid().getFlowRate("kg/hr") * (0.9 + generator().nextDouble() * 0.2);
       feed.setFlowRate(Math.max(50.0, Math.min(150.0, newFeed)), "kg/hr");
     }
 

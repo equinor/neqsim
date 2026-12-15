@@ -4593,18 +4593,21 @@ public class Compressor extends TwoPortEquipment
   }
 
   /**
-   * Getter for the field <code>numberOfCompressorCalcSteps</code>.
+   * Returns the fixed step count configured for the {@code detailed} polytropic method.
    *
-   * @return the number of calculation steps in compressor
+   * @return configured number of pressure increments
    */
   public int getNumberOfCompressorCalcSteps() {
     return numberOfCompressorCalcSteps;
   }
 
   /**
-   * Setter for the field <code>numberOfCompressorCalcSteps</code>.
+   * Sets the fixed number of equal pressure increments for the {@code detailed} polytropic method. This setting does
+   * not switch methods or change the default {@code schultz} calculation. For {@code sandberg_colby_multistep}, use
+   * {@link #setPolytropicInitialSteps(int)} instead.
    *
-   * @param numberOfCompressorCalcSteps a int
+   * @param numberOfCompressorCalcSteps number of pressure increments for {@code detailed} (default 40)
+   * @see #setPolytropicMethod(String)
    */
   public void setNumberOfCompressorCalcSteps(int numberOfCompressorCalcSteps) {
     this.numberOfCompressorCalcSteps = numberOfCompressorCalcSteps;
@@ -7751,7 +7754,7 @@ public class Compressor extends TwoPortEquipment
     }
 
     /**
-     * Sets the number of calculation steps for polytropic calculations.
+     * Sets the fixed step count for {@code detailed}. The default {@code schultz} method ignores this count.
      *
      * @param steps number of steps (default is 40)
      * @return this builder for chaining

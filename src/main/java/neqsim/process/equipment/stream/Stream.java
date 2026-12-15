@@ -569,6 +569,41 @@ public class Stream extends ProcessEquipmentBaseClass
     return getFluid().getFlowRate(unit);
   }
 
+  /**
+   * Identifies actual volume units shared with the stream getter.
+   *
+   * @param unit flow unit
+   * @return true for volumes at stream conditions
+   */
+  private static boolean isActualVolumeRate(String unit) {
+    return "m3/sec".equals(unit) || "m3/min".equals(unit) || "m3/hr".equals(unit) || "m3/day".equals(unit)
+        || "Am3/sec".equals(unit) || "Am3/min".equals(unit) || "Am3/hr".equals(unit) || "Am3/day".equals(unit);
+  }
+
+  /**
+   * Converts an actual volume rate at the current TP specification before scaling resets the phase split. Reuse a
+   * solved state. Otherwise flash a separate positive reference so the live feed stays unchanged.
+   *
+   * @param fluid current stream fluid
+   * @param rate positive actual volume rate
+   * @param unit actual volume unit
+   * @param solved whether the current equilibrium state can be reused
+   * @return corresponding total mass flow in kg/sec
+   */
+  private double massRateForActualVolume(SystemInterface fluid, double rate, String unit, boolean solved) {
+    SystemInterface reference = fluid;
+    if (!solved || fluid.getFlowRate("kg/sec") <= 0.0) {
+      reference = fluid.clone();
+      reference.setTotalFlowRate(1.0, "kg/sec");
+      new ThermodynamicOperations(reference).TPflashForModel();
+    }
+    double volumeRate = reference.getFlowRate(unit);
+    if (!(volumeRate > 0.0) || !Double.isFinite(volumeRate)) {
+      throw new IllegalStateException("Invalid actual volume at stream conditions for " + getName());
+    }
+    return rate * (reference.getFlowRate("kg/sec") / volumeRate);
+  }
+
   /** {@inheritDoc} */
   @Override
   public void setFlowRate(double flowrate, String unit) {
@@ -580,8 +615,13 @@ public class Stream extends ProcessEquipmentBaseClass
       return;
     }
     SystemInterface fluid = getFluid();
-    if (!needRecalculation() && fluid.isInitialized() && flowrate == fluid.getFlowRate(unit)) {
+    boolean solved = !needRecalculation() && fluid.isInitialized();
+    if (solved && flowrate == fluid.getFlowRate(unit)) {
       return;
+    }
+    if (stream == null && flowrate > 0.0 && isActualVolumeRate(unit) && "TP".equals(getSpecification())) {
+      flowrate = massRateForActualVolume(fluid, flowrate, unit, solved);
+      unit = "kg/sec";
     }
     // setTotalFlowRate initializes phase information, even for a rate change below the
     // scalar cache tolerance. The resulting phase split must be flashed before reuse.

@@ -578,6 +578,31 @@ execution, but remain fail-closed for transactional use until their own mutable 
 This orchestration evidence does not qualify tuning, valve/actuator behavior, alarm/trip margins, SIL, voting,
 independence, or a safety function.
 
+### Physical-step cascade control
+
+Register a `CascadeControllerStructure` when an outer controller's response is the setpoint of an inner controller.
+For the UUID-aware path, `ProcessSystem` executes the outer controller, transfers its finite response to the inner
+setpoint, and executes the inner controller with the same non-null physical-step UUID. The later standalone-controller
+scan recognizes both accepted UUIDs and does not integrate either controller twice. Reusing the UUID is idempotent;
+each accepted physical step requires a new UUID.
+
+The concrete cascade structure exposes both controllers and their transmitters as managed dependencies. Transaction
+preflight coalesces shared objects by Java identity, and rollback restores the structure identity, name/tag, exact
+controller bindings, output, active state, accepted UUID, both controller memories, and sampled transmitter state.
+Java serialization preserves the same bindings and continuation. Null or aliased controller bindings, invalid time
+steps, and non-finite outer or inner responses fail before the structure publishes completion. The original no-UUID
+entry point remains available with its historical direct-execution behavior.
+
+The public quantitative regression holds the shared dimensionless measurement at 4.0, holds the outer controller in
+manual at 6.0, initializes the inner output to 0.0, and configures the inner PI with $K_p=2$,
+$T_i=10\ \mathrm{s}$ and a 0.5 s scan. The first accepted scan therefore transfers a setpoint of 6.0, produces an
+inner output of -0.2 and accumulates dimensionless IAE of 1.0. The next accepted scan continues to -0.4 and IAE 2.0.
+Duplicate-UUID execution leaves those values unchanged, while
+transaction rollback/replay is bit-identical. This qualifies scheduling and state recovery for the concrete cascade
+structure; it does not qualify tuning, sensor/actuator dynamics, valve fail action, alarm/trip margins, SIL, voting,
+independence, or a safety function. Feed-forward, override, split-range, and minimum-speed/recycle structures remain
+legacy and fail closed for transactional use until separately qualified.
+
 ## Native Dynamic Control Blocks
 
 `TransferFunctionBlock` supplies first-order lag, lead-lag, dead-time, and second-order signal

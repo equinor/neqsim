@@ -1,5 +1,6 @@
 package neqsim.process.ml;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -326,6 +327,36 @@ class RLIntegrationTest {
     assertFalse(Double.isNaN(state.getValue("outlet_pressure")));
     assertFalse(Double.isNaN(state.getValue("power")));
     assertTrue(state.getValue("outlet_pressure") > state.getValue("inlet_pressure"));
+  }
+
+  /** A seed must reproduce both the initial draw and later feed disturbances, even on a reused process. */
+  @Test
+  void seededSeparatorEpisodesReplay() {
+    SeparatorGymEnv first = new SeparatorGymEnv();
+    SeparatorGymEnv other = new SeparatorGymEnv();
+    double[] initial = first.reset(7L, null).observation;
+    assertArrayEquals(initial, other.reset(7L, null).observation, 1e-12);
+    boolean disturbed = false;
+    for (int step = 0; step < 12; step++) {
+      double[] action = {step % 2 == 0 ? 0.03 : -0.03};
+      GymEnvironment.StepResult left = first.step(action);
+      GymEnvironment.StepResult right = other.step(action);
+      assertArrayEquals(left.observation, right.observation, 1e-12);
+      assertEquals(left.reward, right.reward, 1e-12);
+      assertEquals(left.terminated, right.terminated);
+      assertEquals(left.truncated, right.truncated);
+      disturbed |= Math.abs(initial[3] - left.observation[3]) > 1e-6;
+      if (left.terminated || left.truncated) {
+        break;
+      }
+    }
+    assertTrue(disturbed, "Exercise a random feed disturbance");
+    assertArrayEquals(initial, first.reset(7L, null).observation, 1e-12);
+    assertTrue(Math.abs(initial[0] - first.reset(101L, null).observation[0]) > 1e-6);
+    double[] continued = first.reset().observation;
+    other.reset(101L, null);
+    assertArrayEquals(continued, other.reset().observation, 1e-12);
+    assertTrue(Math.abs(continued[0] - other.reset(101L, null).observation[0]) > 1e-6);
   }
 
   @Test
