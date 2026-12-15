@@ -118,6 +118,7 @@ the governed enterprise checklist and readiness gates use
 
 For a large MCP `runProcess` result, request `includeOperatingReport` in the process
 definition and check `truncation.omitted` before reading `operatingReport.streams`.
+For a `ProcessModel`, read `operatingReport[area].streams` for each named area.
 The table takes priority over the default report but can itself exceed the byte limit.
 Use `manageSession` with `getValues` for batched reads on the same solved process.
 

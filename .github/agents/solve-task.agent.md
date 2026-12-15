@@ -51,7 +51,8 @@ Then run `<python> -m neqsim_cli --show-task-root` if the toolkit is available.
 | `neqsim` CLI unavailable in every form | **Chat-only** | Compute through the NeqSim MCP tools (`runFlash`, `runProcess`, `runPVT`, ...). Create the task folder by hand from the layout below, keep `results.json` + assumptions, skip runner/report steps and say so. Offer the one-line fix: `pip install "neqsim-dev-setup @ git+https://github.com/equinor/neqsim.git#subdirectory=devtools"`. |
 
 For large `runProcess` cases set `includeOperatingReport` in the process definition.
-Check `truncation.omitted` before using `operatingReport.streams`. If the table was
+Check `truncation.omitted` before using `operatingReport.streams` for a single system
+or `operatingReport[area].streams` for each named area in a `ProcessModel`. If the table was
 omitted, use batched `manageSession` reads or request downloads separately.
 
 If `runProcess` reports a failed pipe increment, keep the run marked failed. Use the
