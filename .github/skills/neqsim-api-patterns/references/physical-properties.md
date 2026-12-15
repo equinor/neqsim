@@ -46,6 +46,9 @@ release; do not assume that source-checkout scripts are installed toolkit module
 6. Distinguish Maxwell-Stefan binary coefficients from Fick and effective
    coefficients. Follow the guide's required effective-coefficient calculation
    step and component indexing; they are not interchangeable diffusivities.
+   For Wilke-Chang check the pure solvent viscosity in cP and any fallback to
+   bulk viscosity. The n-heptane solvent fit covers 250–360 K. Consult the
+   component database guide for its pressure limitations.
 7. For three phases, evaluate each physically present interface separately.
    Keep gas-oil, gas-aqueous and oil-aqueous pairs, model selection and units in
    the result. Density differences alone do not qualify the tension model.
