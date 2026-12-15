@@ -1388,6 +1388,7 @@ public final class DrawioPfdExporter {
     }
     connectBoundaries(outs, ins);
     int logical = 0;
+    boolean drewControllers = false;
     for (Area area : areas) {
       for (Link link : area.links) {
         link.logical = ++logical;
@@ -1405,7 +1406,9 @@ public final class DrawioPfdExporter {
         addInstruments(area);
       }
       if (showControlLoops) {
+        int before = area.nodes.size();
         addControlLoops(area);
+        drewControllers |= area.nodes.size() > before;
       }
       if (showSafetySystems) {
         addSafetyLogicNodes(area);
@@ -1420,6 +1423,9 @@ public final class DrawioPfdExporter {
           improveSheet(sheet);
         }
       }
+    }
+    if (showControlLoops && !drewControllers) {
+      warnings.add("No controllers were drawn. Check the controllers attached to the displayed equipment.");
     }
     List<String[]> pages = new ArrayList<String[]>();
     int page = multiArea && includeOverview ? 1 : 0;

@@ -1,32 +1,17 @@
 package neqsim.physicalproperties.methods.liquidphysicalproperties.diffusivity;
 
 import neqsim.physicalproperties.system.PhysicalProperties;
+import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.StateOfMatter;
 
 /**
  * High-pressure corrected diffusivity model for liquid systems.
  *
  * <p>
- * This model applies pressure corrections to low-pressure diffusion coefficients using the Mathur-Thodos correlation.
- * It is essential for accurate predictions at reservoir conditions (pressures &gt; 100 bar).
+ * Scale the base diffusivity by the ratio of the reference and operating liquid densities at fixed composition and
+ * temperature. The base model already receives the operating viscosity inputs. This density-only scaling is a screening
+ * estimate and requires a liquid root at the reference pressure.
  * </p>
- *
- * <p>
- * The correction is based on the principle that D*η/T is approximately constant along an isotherm:
- * </p>
- *
- * <pre>
- * D(P) = D(P₀) * (ρ₀/ρ) * (η₀/η)
- * </pre>
- *
- * <p>
- * References:
- * </p>
- * <ul>
- * <li>Mathur, G.P. and Thodos, G. (1965). "The self-diffusivity of substances in the gaseous and liquid states." AIChE
- * J., 11, 613-616.</li>
- * <li>Riazi, M.R. and Whitson, C.H. (1993). "Estimating diffusion coefficients of dense fluids." Ind. Eng. Chem. Res.,
- * 32, 3081-3088.</li>
- * </ul>
  *
  * @author Even Solbraa
  * @version 1.0
@@ -37,9 +22,6 @@ public class HighPressureDiffusivity extends Diffusivity {
 
   /** Reference pressure for low-pressure correlation [bar]. */
   private static final double P_REF = 1.0;
-
-  /** Pressure threshold above which correction is applied [bar]. */
-  private static final double P_THRESHOLD = 10.0;
 
   /** Base diffusivity model for low-pressure calculations. */
   private Diffusivity baseDiffusivityModel;
@@ -75,100 +57,46 @@ public class HighPressureDiffusivity extends Diffusivity {
     this.baseDiffusivityModel = baseModel;
   }
 
-  /**
-   * Calculate the reduced density for the mixture.
-   *
-   * @return reduced density (ρ/ρc)
-   */
-  private double getReducedDensity() {
-    double rho = liquidPhase.getPhase().getDensity(); // kg/m³
-
-    // Estimate pseudo-critical density from mixing rules
-    double rhoCritMix = 0.0;
-    for (int i = 0; i < liquidPhase.getPhase().getNumberOfComponents(); i++) {
-      double xi = liquidPhase.getPhase().getComponent(i).getx();
-      double Vc = liquidPhase.getPhase().getComponent(i).getCriticalVolume(); // m³/mol
-      double M = liquidPhase.getPhase().getComponent(i).getMolarMass(); // kg/mol
-      if (Vc > 0 && M > 0) {
-        double rhoCi = M / Vc;
-        rhoCritMix += xi * rhoCi;
-      }
+  /** {@inheritDoc} */
+  @Override
+  public void setPhase(PhysicalProperties properties) {
+    super.setPhase(properties);
+    // The superclass constructor calls setPhase before the base model is constructed.
+    if (baseDiffusivityModel != null) {
+      baseDiffusivityModel.setPhase(properties);
     }
+  }
 
-    if (rhoCritMix <= 0) {
-      return 1.0; // Fallback
-    }
-
-    return rho / rhoCritMix;
+  /** {@inheritDoc} */
+  @Override
+  public HighPressureDiffusivity clone() {
+    HighPressureDiffusivity copy = (HighPressureDiffusivity) super.clone();
+    copy.baseDiffusivityModel = baseDiffusivityModel.clone();
+    return copy;
   }
 
   /**
-   * Calculate the reduced temperature for the mixture.
+   * Compare EOS densities along the same liquid branch. A flash at the reference pressure could separate the mixture
+   * and change the solvent composition, so initialize only the cloned phase.
    *
-   * @return reduced temperature (T/Tc)
-   */
-  private double getReducedTemperature() {
-    double T = liquidPhase.getPhase().getTemperature();
-
-    // Kay's mixing rule for pseudo-critical temperature
-    double TcMix = 0.0;
-    for (int i = 0; i < liquidPhase.getPhase().getNumberOfComponents(); i++) {
-      double xi = liquidPhase.getPhase().getComponent(i).getx();
-      double Tci = liquidPhase.getPhase().getComponent(i).getTC();
-      TcMix += xi * Tci;
-    }
-
-    if (TcMix <= 0) {
-      return 1.0; // Fallback
-    }
-
-    return T / TcMix;
-  }
-
-  /**
-   * Calculate pressure correction factor using Mathur-Thodos approach.
-   *
-   * <p>
-   * The correction is based on: D(P)/D(P0) = (η0/η) * (ρ0/ρ) ≈ f(Tr, ρr)
-   * </p>
-   *
-   * @return pressure correction factor
+   * @return reference to operating density ratio, or unity without a comparable low-pressure liquid
    */
   private double calculatePressureCorrectionFactor() {
-    double P = liquidPhase.getPhase().getPressure();
-
-    // No correction needed at low pressure
-    if (P < P_THRESHOLD) {
+    PhaseInterface phase = liquidPhase.getPhase();
+    if (phase.getPressure() <= P_REF || !StateOfMatter.isLiquid(phase.getType())) {
       return 1.0;
     }
-
-    double Tr = getReducedTemperature();
-    double rhoR = getReducedDensity();
-
-    // Riazi-Whitson correlation for dense fluids
-    // D*η/T = constant along isotherm -> D(P)/D(P0) ≈ (ρ0/ρ)^a * (η0/η)^b
-    // Simplified: correction ≈ exp(-c * (ρr - ρr0))
-
-    double rhoR0 = 0.3; // Reference reduced density at low pressure
-    double a = 1.0; // Density exponent
-    double b = 0.8; // Viscosity effect implicit in density correlation
-
-    if (rhoR < rhoR0) {
+    PhaseInterface reference = phase.clone();
+    reference.setPressure(P_REF);
+    reference.init(phase.getNumberOfMolesInPhase(), phase.getNumberOfComponents(), 1, phase.getType(), 1.0);
+    if (!StateOfMatter.isLiquid(reference.getType())) {
       return 1.0;
     }
-
-    // Empirical correction based on reduced density increase
-    double correction = Math.pow(rhoR0 / rhoR, a);
-
-    // Additional temperature correction for subcritical conditions
-    if (Tr < 1.0) {
-      correction *= Math.pow(Tr, 0.3);
+    double ratio = reference.getDensity() / phase.getDensity();
+    if (!(ratio > 0.0) || !Double.isFinite(ratio)) {
+      throw new IllegalStateException("Invalid liquid density ratio for high-pressure diffusivity");
     }
-
-    // Ensure correction is reasonable (0.1 to 1.0)
-    correction = Math.max(0.1, Math.min(1.0, correction));
-
-    return correction;
+    return Math.min(1.0, ratio);
   }
 
   /** {@inheritDoc} */

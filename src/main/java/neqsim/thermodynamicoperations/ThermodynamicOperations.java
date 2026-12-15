@@ -567,6 +567,8 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
       operation = new PHflashSingleComp(system, Hspec, type);
     } else {
       operation = new PHflash(system, Hspec, type);
+      runPHWithSaturationRecovery(Hspec, type);
+      return;
     }
     getOperation().run();
   }
@@ -590,7 +592,31 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
       return;
     }
     operation = new PHflash(system, Hspec, type, singleResidualTolerance);
-    getOperation().run();
+    runPHWithSaturationRecovery(Hspec, type);
+  }
+
+  /**
+   * Retry a failed single-phase iteration only if the terminal state admits a pure saturation split. An initial
+   * temperature above Tc can skip the original saturation check even when the PH target lies between the saturated
+   * liquid and vapor enthalpies at the specified pressure.
+   *
+   * @param Hspec specified total enthalpy in J
+   * @param type PH solver selection
+   */
+  private void runPHWithSaturationRecovery(double Hspec, int type) {
+    try {
+      getOperation().run();
+    } catch (PHflash.ConvergenceException failure) {
+      if (type != 0 || !isPureComponentWithinEnthalpyRange(Hspec)) {
+        throw failure;
+      }
+      operation = new PHflashSingleComp(system, Hspec, type);
+      getOperation().run();
+      double residual = system.getEnthalpy() - Hspec;
+      if (!Double.isFinite(residual) || Math.abs(residual) > 1.0e-8 * Math.max(1.0, Math.abs(Hspec))) {
+        throw failure;
+      }
+    }
   }
 
   /**
@@ -1393,6 +1419,9 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * @throws neqsim.util.exception.IsNaNException if any.
    */
   public void bubblePointTemperatureFlash() throws IsNaNException {
+    if (system.tryDirectBubblePoint(false)) {
+      return;
+    }
     ConstantDutyFlashInterface operation = new BubblePointTemperatureNoDer(system);
     operation.run();
     if (!Double.isFinite(system.getTemperature()) || system.getTemperature() <= 0.0 || operation.isSuperCritical()) {
@@ -2309,6 +2338,9 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * @throws neqsim.util.exception.IsNaNException if any.
    */
   public void bubblePointPressureFlash() throws IsNaNException {
+    if (system.tryDirectBubblePoint(true)) {
+      return;
+    }
     system.init(0);
     ConstantDutyFlashInterface operation = new BubblePointPressureFlash(system);
     system.setBeta(1, 1.0 - 1e-10);
@@ -2327,6 +2359,9 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    * @throws neqsim.util.exception.IsNaNException if any.
    */
   public void bubblePointPressureFlash(boolean derivatives) throws IsNaNException {
+    if (system.tryDirectBubblePoint(true)) {
+      return;
+    }
     ConstantDutyFlashInterface operation = null;
     if (derivatives) {
       operation = new BubblePointPressureFlashDer(system);

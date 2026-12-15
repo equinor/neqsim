@@ -2,6 +2,7 @@ package neqsim.physicalproperties.methods.commonphasephysicalproperties.viscosit
 
 import java.io.IOException;
 import java.io.ObjectInputStream;
+import neqsim.physicalproperties.methods.commonphasephysicalproperties.PFCTReferencePhase;
 import neqsim.physicalproperties.system.PhysicalProperties;
 import neqsim.thermo.ThermodynamicConstantsInterface;
 import neqsim.thermo.system.SystemInterface;
@@ -101,7 +102,7 @@ public class PFCTViscosityMethodMod86 extends Viscosity {
         .setPressure(phase.getPhase().getPressure() * referenceSystem.getPhase(0).getComponent(0).getPC() / PCmix);
     referenceSystem.init(1);
 
-    double molDens = 1.0 / referenceSystem.getLowestGibbsEnergyPhase().getMolarVolume() * 100.0;
+    double molDens = 1.0 / PFCTReferencePhase.select(phase, referenceSystem).getMolarVolume() * 100.0;
     double critMolDens = 10.15; // 1.0/referenceSystem.getPhase(0).getComponent(0).getCriticalVolume();
     double redDens = molDens / critMolDens;
 
@@ -219,7 +220,7 @@ public class PFCTViscosityMethodMod86 extends Viscosity {
     referenceSystem.setTemperature(temp);
     referenceSystem.setPressure(pres);
     referenceSystem.init(1);
-    double molDens = referenceSystem.getLowestGibbsEnergyPhase().getDensity() * 1e-3; // [kg/L]
+    double molDens = PFCTReferencePhase.select(phase, referenceSystem).getDensity() * 1e-3; // [kg/L]
     double critMolDens = 162.66e-3; // [kg/L] (Source: NIST)
     double redMolDens = (molDens - critMolDens) / critMolDens;
 

@@ -112,6 +112,7 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
   private double molarFlow = 10.0;
   /** Pump speed in rpm. */
   private double speed = 1000.0;
+  private volatile boolean speedSpecified;
   /** Minimum inlet mass flow in kg/hr for a pump calculation. */
   private double minimumFlow = 1e-20;
 
@@ -1031,6 +1032,16 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
    */
   public void setSpeed(double speed) {
     this.speed = speed;
+    speedSpecified = true;
+  }
+
+  /**
+   * Checks for a speed provided by the process model.
+   *
+   * @return true for a specified, controlled or chart-based speed
+   */
+  public boolean hasDesignSpeedBasis() {
+    return speedSpecified || speed != 1000.0 || hasController || (pumpChart != null && pumpChart.isUsePumpChart());
   }
 
   /**
@@ -1328,6 +1339,23 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
   }
 
   /**
+   * Calculates the bubble pressure on an isolated copy of the inlet at its current temperature.
+   *
+   * @return inlet vapour pressure in bara, or NaN when unavailable
+   */
+  public double calculateInletVaporPressureBara() {
+    try {
+      SystemInterface liquid = inStream.getThermoSystem().clone();
+      new ThermodynamicOperations(liquid).bubblePointPressureFlash(false);
+      double bubblePressure = liquid.getPressure("bara");
+      return Double.isFinite(bubblePressure) && bubblePressure > 0.0 ? bubblePressure : Double.NaN;
+    } catch (Exception e) {
+      logger.warn("Could not calculate vapor pressure for NPSH calculation: {}", e.getMessage());
+      return Double.NaN;
+    }
+  }
+
+  /**
    * Calculate the Net Positive Suction Head Available (NPSHa) at the pump inlet.
    *
    * <p>
@@ -1346,21 +1374,7 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
     try {
       inStream.getThermoSystem().init(3);
       double pressureSuction = inStream.getPressure("Pa");
-      double temperature = inStream.getTemperature("K");
-
-      // Calculate vapor pressure at inlet temperature
-      SystemInterface tempSystem = inStream.getThermoSystem().clone();
-      tempSystem.setTemperature(temperature);
-      ThermodynamicOperations thermoOps = new ThermodynamicOperations(tempSystem);
-      try {
-        thermoOps.bubblePointPressureFlash(false);
-      } catch (Exception e) {
-        // Missing vapour-pressure evidence must not be interpreted as a safe NPSH margin.
-        logger.warn("Could not calculate vapor pressure for NPSH calculation: {}", e.getMessage());
-        return Double.NaN;
-      }
-      double pressureVapor = tempSystem.getPressure("Pa");
-
+      double pressureVapor = calculateInletVaporPressureBara() * 1.0e5;
       double density = inStream.getThermoSystem().getDensity("kg/m3");
 
       // Calculate velocity from flow rate and pipe diameter if available
@@ -1575,6 +1589,10 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
 
     if (mechanicalDesign != null) {
       sb.append("\n--- Design Limits ---\n");
+      if (mechanicalDesign.isRatedSpeedEstimated()) {
+        sb.append("Estimated rated speed: ").append(String.format("%.0f RPM", mechanicalDesign.getRatedSpeed()))
+            .append("\n");
+      }
       sb.append("Max Design Power: ").append(String.format("%.2f kW", mechanicalDesign.maxDesignPower / 1000.0))
           .append("\n");
       sb.append("Max Design Flow: ").append(String.format("%.2f m3/hr", mechanicalDesign.getMaxDesignVolumeFlow()))
@@ -1617,6 +1635,9 @@ public class Pump extends TwoPortEquipment implements PumpInterface,
 
     if (mechanicalDesign != null) {
       java.util.Map<String, Object> limits = new java.util.LinkedHashMap<>();
+      if (mechanicalDesign.isRatedSpeedEstimated()) {
+        limits.put("estimatedRatedSpeed_rpm", mechanicalDesign.getRatedSpeed());
+      }
       limits.put("maxDesignPower_kW", mechanicalDesign.maxDesignPower / 1000.0);
       limits.put("maxDesignFlow_m3hr", mechanicalDesign.getMaxDesignVolumeFlow());
       report.put("designLimits", limits);

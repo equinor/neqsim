@@ -1,7 +1,7 @@
 ---
 name: neqsim-mercury-distribution-study
 description: "Run a mercury distribution study on a NeqSim process: convert the E300 study fluid to UMR-PRU-MC with MercuryFluidConverter, rebuild the process, hold back free mercury in separators and report every stream with MercuryProcessAnalyzer. USE WHEN: asked where mercury ends up in gas, oil and water, the mercury content of products, or where free liquid or solid mercury forms in separation, recompression, chilling or dew point control."
-last_verified: "2026-11-20"
+last_verified: "2026-12-15"
 ---
 
 # Mercury distribution study on a process
@@ -135,6 +135,10 @@ A JSON process uses `"model": "UMRPRU"` with `"e300FilePath"` and
   the E300 run.
 
 ## Limits
+
+- For `MercuryRemovalBed`, model untreated gas with `setBypassFraction(f)`.
+  Report the bypass and outlet mercury. The ideal model has no minimum slip
+  and can round to complete removal at very high NTU.
 
 - Elemental mercury only. No ionic or organic mercury, mercury sulphide, or uptake
   on steel walls.

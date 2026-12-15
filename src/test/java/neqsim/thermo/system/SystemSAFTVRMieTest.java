@@ -3912,4 +3912,47 @@ public class SystemSAFTVRMieTest {
       }
     }
   }
+
+  private static SystemInterface caloricState(String component, double temperature) {
+    SystemInterface fluid = new SystemSAFTVRMie(temperature, 10.0);
+    fluid.addComponent(component, 1.0);
+    fluid.setMixingRule("classic");
+    new ThermodynamicOperations(fluid).TPflash();
+    fluid.initProperties();
+    return fluid;
+  }
+
+  @Test
+  void liquidHeatCapacityMatchesIsobaricEnthalpySlope() {
+    for (String component : new String[] {"water", "n-hexane"}) {
+      for (double temperature : new double[] {300.0, 350.0}) {
+        SystemInterface fluid = caloricState(component, temperature);
+        double cp = fluid.getCp("J/molK");
+        double slope = caloricState(component, temperature + 0.5).getEnthalpy("J")
+            - caloricState(component, temperature - 0.5).getEnthalpy("J");
+        assertEquals(slope, cp, 0.05, component + " at " + temperature);
+        if ("water".equals(component)) {
+          assertTrue(cp > 60.0 && cp < 80.0, "liquid water heat capacity: " + cp);
+        }
+      }
+    }
+  }
+
+  @Test
+  void waterHeatingAndRepeatInitialization() {
+    SystemInterface water = caloricState("water", 300.0);
+    double inlet = water.getEnthalpy("J");
+    double cp = water.getCp("J/molK");
+    for (double temperature : new double[] {450.0, 300.0}) {
+      water.setTemperature(temperature);
+      new ThermodynamicOperations(water).TPflash();
+      water.initProperties();
+      if (temperature > 400.0) {
+        assertEquals(10761.0, water.getEnthalpy("J") - inlet, 5.0);
+      } else {
+        assertEquals(cp, water.getCp("J/molK"), 0.02);
+        assertEquals(inlet, water.getEnthalpy("J"), 0.02);
+      }
+    }
+  }
 }

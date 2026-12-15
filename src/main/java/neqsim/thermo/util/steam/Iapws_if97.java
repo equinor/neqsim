@@ -222,8 +222,7 @@ public final class Iapws_if97 {
    * @return specific volume in m^3/kg
    */
   public static double v_pt(double p, double T) {
-    double ts = T4_p(p);
-    if (T <= ts) { // Region 1
+    if (isLiquid(p, T)) { // Region 1
       double pi = p / 16.53;
       double tau = 1386.0 / T;
       return R * T / p * pi * gamma1_pi(pi, tau) / 1000.0;
@@ -245,8 +244,7 @@ public final class Iapws_if97 {
    * @return enthalpy in kJ/kg
    */
   public static double h_pt(double p, double T) {
-    double ts = T4_p(p);
-    if (T <= ts) { // Region 1
+    if (isLiquid(p, T)) { // Region 1
       double pi = p / 16.53;
       double tau = 1386.0 / T;
       return R * T * tau * gamma1_tau(pi, tau);
@@ -268,8 +266,7 @@ public final class Iapws_if97 {
    * @return entropy in kJ/kg/K
    */
   public static double s_pt(double p, double T) {
-    double ts = T4_p(p);
-    if (T <= ts) { // Region 1
+    if (isLiquid(p, T)) { // Region 1
       double pi = p / 16.53;
       double tau = 1386.0 / T;
       double g = gamma1(pi, tau);
@@ -295,8 +292,7 @@ public final class Iapws_if97 {
    * @return specific heat capacity in kJ/kg/K
    */
   public static double cp_pt(double p, double T) {
-    double ts = T4_p(p);
-    if (T <= ts) {
+    if (isLiquid(p, T)) {
       double pi = p / 16.53;
       double tau = 1386.0 / T;
       return -R * tau * tau * gamma1_tautau(pi, tau);
@@ -314,7 +310,7 @@ public final class Iapws_if97 {
    * @return specific isochoric heat capacity [kJ/(kg K)]
    */
   public static double cv_pt(double p, double T) {
-    if (T <= T4_p(p)) {
+    if (isLiquid(p, T)) {
       double pi = p / 16.53;
       double tau = 1386.0 / T;
       double term = gamma1_pi(pi, tau) - tau * gamma1_pitau(pi, tau);
@@ -371,8 +367,7 @@ public final class Iapws_if97 {
    * @return speed of sound in m/s
    */
   public static double w_pt(double p, double T) {
-    double ts = T4_p(p);
-    if (T <= ts) {
+    if (isLiquid(p, T)) {
       double pi = p / 16.53;
       double tau = 1386.0 / T;
       double gpi = gamma1_pi(pi, tau);
@@ -416,5 +411,16 @@ public final class Iapws_if97 {
    */
   public static double psat_t(double T) {
     return p4_T(T);
+  }
+
+  /**
+   * Select the liquid branch at saturation, allowing for roundoff in the inverse Region 4 equation.
+   *
+   * @param p pressure in MPa
+   * @param T temperature in K
+   * @return true on the liquid side of the Region 1/2 boundary
+   */
+  public static boolean isLiquid(double p, double T) {
+    return T <= T4_p(p) + 1e-9;
   }
 }

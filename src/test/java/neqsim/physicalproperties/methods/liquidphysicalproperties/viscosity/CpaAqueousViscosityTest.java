@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import neqsim.physicalproperties.system.PhysicalProperties;
+import neqsim.physicalproperties.system.PhysicalPropertyModel;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPrEos;
@@ -123,6 +124,68 @@ class CpaAqueousViscosityTest {
     assertEquals(fallback, saltWater.calcViscosity(), 1.0e-12);
     phase.setMoleFractions(new double[] {0.98, 0.01, 0.01});
     assertEquals(balanced, saltWater.calcViscosity(), 1.0e-12);
+  }
+
+  /**
+   * Flash the reported aqueous phase with and without the hydrocarbon feed.
+   *
+   * @param saltFraction NaCl mass fraction on the water plus NaCl basis
+   * @param gas whether to include methane and n-heptane
+   * @return aqueous viscosity in cP
+   */
+  private double explicitBrineViscosity(double saltFraction, boolean gas) {
+    SystemInterface fluid = new SystemSrkCPAstatoil(293.15, 50.0);
+    if (gas) {
+      fluid.addComponent("methane", 5.0);
+      fluid.addComponent("n-heptane", 1.0);
+    }
+    fluid.addComponent("water", 1000.0 / 18.01528);
+    fluid.addComponent("NaCl", saltFraction / (1.0 - saltFraction) * 1000.0 / 58.44277);
+    fluid.setMixingRule(10);
+    fluid.setMultiPhaseCheck(true);
+    fluid.setPhysicalPropertyModel(PhysicalPropertyModel.SALT_WATER);
+    new ThermodynamicOperations(fluid).TPflash();
+    fluid.initProperties();
+    PhaseInterface aqueous = fluid.getPhase("aqueous");
+    if (gas) {
+      assertTrue(aqueous.getComponent("methane").getx() > 0.0001);
+    }
+    return aqueous.getViscosity("cP");
+  }
+
+  /** Trace hydrocarbons should not cause a viscosity switch when salt crosses 98% of the solute mass. */
+  @Test
+  void dissolvedGasDoesNotSwitchExplicitBrineCorrelation() {
+    double previous = explicitBrineViscosity(0.0, true);
+    for (double salt : new double[] {0.02, 0.04, 0.05, 0.055, 0.06, 0.08, 0.10}) {
+      double viscosity = explicitBrineViscosity(salt, true);
+      assertTrue(viscosity > previous, "NaCl mass fraction " + salt);
+      assertEquals(explicitBrineViscosity(salt, false), viscosity, 0.002, "NaCl mass fraction " + salt);
+      previous = viscosity;
+    }
+  }
+
+  /** Explicit brine screening must not extend automatic selection or cover hydrocarbon-rich blends. */
+  @Test
+  void hydrocarbonScreenIsRestrictedToExplicitDiluteCases() {
+    SystemInterface fluid = new SystemSrkCPAstatoil(293.15, 50.0);
+    fluid.addComponent("water", 0.99);
+    fluid.addComponent("NaCl", 0.009);
+    fluid.addComponent("methane", 0.001);
+    fluid.setMixingRule(10);
+    new ThermodynamicOperations(fluid).TPflash();
+    fluid.initProperties();
+    PhaseInterface phase = fluid.getPhase("aqueous");
+    PhysicalProperties properties = phase.getPhysicalProperties();
+    Water automatic = new Water(properties, true);
+    Water explicit = new Water(properties);
+    Viscosity general = new Viscosity(properties);
+    phase.setMoleFractions(new double[] {0.99, 0.009, 0.001});
+    assertEquals(general.calcViscosity(), automatic.calcViscosity(), 1e-12);
+    assertTrue(explicit.calcViscosity() > automatic.calcViscosity());
+    phase.setMoleFractions(new double[] {0.95, 0.01, 0.04});
+    assertTrue(phase.getWtFrac(2) > 0.02);
+    assertEquals(general.calcViscosity(), explicit.calcViscosity(), 1e-12);
   }
 
   /** Automatic NaCl routing ignores inactive slots but does not extrapolate to active unsupported solutes. */

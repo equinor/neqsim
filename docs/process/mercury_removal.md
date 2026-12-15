@@ -95,7 +95,13 @@ In steady state, the bed is treated as a single NTU unit:
 
 $$\eta = (1 - f_{bypass}) \cdot (1 - e^{-NTU})$$
 
-where $NTU = k_{eff} \cdot \tau_{res} \cdot F_{deg}$ with $\tau_{res}$ being the gas residence time in the void volume, and $F_{deg}$ the degradation factor.
+The steady-state outlet fraction is the bypass fraction plus the treated
+fraction times $e^{-NTU}$. Neither steady nor transient operation imposes a
+minimum slip. To model untreated gas, set `setBypassFraction(f)` explicitly.
+At very high NTU the computed removal may round to one. This is an ideal
+kinetic estimate, not a guarantee of outlet purity or sorbent life.
+
+Here $NTU = k_{eff} \cdot \tau_{res} \cdot F_{deg}$ with $\tau_{res}$ being the gas residence time in the void volume, and $F_{deg}$ the degradation factor.
 
 ### Transient Mode
 

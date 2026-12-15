@@ -39,6 +39,21 @@ double minimumApproach = result.getMinimumInternalTemperatureApproachC();
 LNGProcessBenchmark.Assessment benchmark = result.assessBenchmark();
 ```
 
+Check `result.isTemperatureApproachValid()` before using specific energy. A negative or
+unavailable minimum internal temperature approach fails this check and the benchmark
+screen. Check the requested minimum design margin separately and verify
+`model.getProcessSystem().solved()` before treating a screening result as converged.
+
+### SMR loop pressures
+
+For SMR, `setRefrigerantSuctionPressure` sets both the compressor suction and the JT
+return pressure. `setRefrigerantDischargePressure` sets the compressor discharge
+and the initial expansion-inlet pressure. Both use bara. Defaults remain 1 and 30
+bara, respectively. Discharge must exceed suction. Rerun cases that previously
+requested a different suction pressure because the return valve used to impose
+1 bara. These two settings apply to SMR. The other templates retain their own
+cycle pressures.
+
 ### Compare one and three propane levels
 
 Use `setPropanePrecoolingLevels(3)` on a C3MR builder. The default of one uses the

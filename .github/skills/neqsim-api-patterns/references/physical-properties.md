@@ -58,6 +58,13 @@ or a successful flash is only a sanity check. Check repeat runs, changed state,
 nearby conditions, phase appearance/disappearance and two-/three-phase cases
 when applicable. Do not mask invalid values, silent fallbacks or missing phases.
 
+When checking pure SRK hydrocarbons near boiling, compare density, conductivity
+and viscosity on both sides of saturation. The phase label alone can be misleading.
+See `PFCTAccuracyTest` for propane at 20 bara. For liquid n-heptane at 300 K and
+10 bara, the 2026-12-15 comparison in the conductivity guide found that PFCT
+was closest to the saturated-liquid benchmark. Verify `Chung-dense` and
+`friction theory` conductivity independently before using them for liquids.
+
 For PFCT compatibility changes, run `PFCTLegacySerializationTest` and
 `NeqSimXtreamLegacyCompatibilityTest`: saved models predating CSP tuning must
 recover unity factors in all three variants, preserve existing tuning, and remain
