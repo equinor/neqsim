@@ -316,7 +316,10 @@ public final class SchemaCatalog {
     properties.put("equipmentListOptions", objectProp(
         "Optional projectName, costBasis (cepci, year, locationFactor, location, currency, perUSD, status), tags (model name to PFD tag), excludeUnits (model name to estimating reason), and packedColumns (physical tower name, tag, stages bottom to top, packingPreset, hetpM, designFloodFraction, endAllowanceM, designFlowFactor)"));
     properties.put("includeFullReport", boolProp("Return a ZIP with offline HTML and full process results JSON"));
-    properties.put("includeDrawio", boolProp("Return the editable process drawing only after strict layout review."));
+    properties.put("includeDrawio",
+        boolProp("Request an editable process drawing. Strict layout review is the default."));
+    properties.put("allowDrawioWarnings", boolProp("With includeDrawio, allow a review-only copy for warning-only "
+        + "layouts. Defaults to false. Blocking defects still withhold XML."));
     properties.put("name", stringProp("Optional ProcessSystem or ProcessModel name"));
     Map<String, Object> maxIterations = new LinkedHashMap<String, Object>();
     maxIterations.put("type", "integer");
@@ -400,8 +403,9 @@ public final class SchemaCatalog {
     properties.put("operatingReport",
         objectProp("Final stream and equipment operating conditions, grouped by area for a ProcessModel"));
     properties.put("reliefCases", typedArraySchema("Process-bound relief screening results in request order"));
-    properties.put("drawio", objectProp("Optional strict drawing review: status PASS, FAIL or UNAVAILABLE, "
-        + "per-sheet results, and gzip+base64 XML content only on PASS."));
+    properties.put("drawio",
+        objectProp("Optional drawing review with per-sheet results. PASS includes gzip+base64 XML. "
+            + "Opt-in WARN includes reviewOnly=true and draft XML. FAIL and UNAVAILABLE withhold XML."));
     properties.put("fullReport", objectProp(
         "Optional base64 ZIP artifact with status, fileName, mediaType, encoding and content. Inspect status before decoding."));
 

@@ -265,7 +265,8 @@ public class NeqSimTools {
       + "repair any diagnostics, and verify convergence plus mass/energy balance evidence. "
       + "Set includeOperatingReport=true inside processJson to read operatingReport.streams without a ZIP. "
       + "Check truncation.omitted for large results. "
-      + "Set includeDrawio=true in the process definition for strictly checked editable process sheets.",
+      + "Set includeDrawio=true for strict editable sheets. Add allowDrawioWarnings=true to permit "
+      + "a WARN review copy. FAIL and UNAVAILABLE withhold XML.",
       inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run process", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = true))
