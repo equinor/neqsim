@@ -98,6 +98,60 @@ public class DiffusivityModelsTest {
     }
   }
 
+  /** Compare the pressure factor with an independent liquid flash on both sides of 10 bara. */
+  @Test
+  void liquidPressureCorrectionFollowsIsothermalCompression() {
+    SystemInterface oil = new SystemSrkEos(298.15, 1.0);
+    oil.addComponent("n-hexane", 0.1);
+    oil.addComponent("n-heptane", 0.9);
+    oil.setMixingRule("classic");
+    ThermodynamicOperations ops = new ThermodynamicOperations(oil);
+    ops.TPflash();
+    double referenceDensity = oil.getPhase("oil").getDensity();
+    for (double pressure : new double[] {1.0, 9.99, 10.0, 10.01, 100.0, 200.0, 10.0}) {
+      oil.setPressure(pressure);
+      ops.TPflash();
+      PhysicalProperties properties = oil.getPhase("oil").getPhysicalProperties();
+      properties.setDiffusionCoefficientModel("Hayduk-Minhas");
+      oil.initPhysicalProperties();
+      double base = properties.getDiffusionCoefficient("n-hexane", "n-heptane");
+      double density = oil.getPhase("oil").getDensity();
+      double expected = referenceDensity / density;
+      properties.setDiffusionCoefficientModel("High Pressure");
+      oil.initPhysicalProperties();
+      double corrected = properties.getDiffusionCoefficient("n-hexane", "n-heptane");
+      assertEquals(expected, corrected / base, 1e-8, "Liquid diffusion factor at " + pressure + " bara");
+      assertTrue(corrected > 0.9 * base && corrected <= base);
+      assertEquals(pressure, oil.getPhase("oil").getPressure(), 1e-10);
+      assertEquals(density, oil.getPhase("oil").getDensity(), 1e-8);
+      assertEquals(0.9, oil.getPhase("oil").getComponent(1).getx(), 1e-10);
+    }
+  }
+
+  /** Verify that rebinding a copied model uses the new solvent properties and leaves the original intact. */
+  @Test
+  void clonedPressureModelKeepsItsOwnBaseCorrelation() {
+    SystemInterface oil = new SystemSrkEos(298.15, 10.0);
+    oil.addComponent("n-hexane", 0.1);
+    oil.addComponent("n-heptane", 0.9);
+    oil.setMixingRule("classic");
+    new ThermodynamicOperations(oil).TPflash();
+    oil.initPhysicalProperties();
+    HighPressureDiffusivity model = new HighPressureDiffusivity(oil.getPhase("oil").getPhysicalProperties());
+    double original = model.calcBinaryDiffusionCoefficient(0, 1, 0);
+    SystemInterface hot = oil.clone();
+    hot.setTemperature(320.0);
+    hot.setPressure(100.0);
+    new ThermodynamicOperations(hot).TPflash();
+    hot.initPhysicalProperties();
+    PhysicalProperties properties = hot.getPhase("oil").getPhysicalProperties();
+    HighPressureDiffusivity copy = model.clone();
+    copy.setPhase(properties);
+    double expected = new HighPressureDiffusivity(properties).calcBinaryDiffusionCoefficient(0, 1, 0);
+    assertEquals(expected, copy.calcBinaryDiffusionCoefficient(0, 1, 0), 1e-18);
+    assertEquals(original, model.calcBinaryDiffusionCoefficient(0, 1, 0), 1e-18);
+  }
+
   @Test
   void testHighPressureDiffusivity() {
     ThermodynamicOperations ops = new ThermodynamicOperations(highPressureSystem);

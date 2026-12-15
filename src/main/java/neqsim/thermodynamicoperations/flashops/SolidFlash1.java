@@ -550,13 +550,11 @@ public class SolidFlash1 extends TPflash {
     if (upperMoleFraction <= lowerMoleFraction) {
       throw new IllegalStateException("Selected solid inventory is below the one-fluid equilibrium resolution");
     }
-    if (solveSingleFluidRoot(preferredCarrierRoot, lowerMoleFraction, upperMoleFraction, solidFeedFraction,
-        compositionTolerance)) {
+    if (solveSingleFluidRoot(preferredCarrierRoot, lowerMoleFraction, upperMoleFraction, solidFeedFraction)) {
       return;
     }
     PhaseType alternativeCarrierRoot = preferredCarrierRoot == PhaseType.GAS ? PhaseType.LIQUID : PhaseType.GAS;
-    if (solveSingleFluidRoot(alternativeCarrierRoot, lowerMoleFraction, upperMoleFraction, solidFeedFraction,
-        compositionTolerance)) {
+    if (solveSingleFluidRoot(alternativeCarrierRoot, lowerMoleFraction, upperMoleFraction, solidFeedFraction)) {
       return;
     }
     throw new IllegalStateException("Single-fluid solid equilibrium is not bracketed on a gas or liquid carrier root");
@@ -569,11 +567,10 @@ public class SolidFlash1 extends TPflash {
    * @param lowerMoleFraction lower selected-component mole fraction
    * @param upperMoleFraction upper selected-component mole fraction
    * @param solidFeedFraction selected-component overall mole fraction
-   * @param compositionTolerance absolute mole-fraction convergence tolerance
    * @return true if a continuous root was found and applied
    */
   private boolean solveSingleFluidRoot(PhaseType carrierRootType, double lowerMoleFraction, double upperMoleFraction,
-      double solidFeedFraction, double compositionTolerance) {
+      double solidFeedFraction) {
     double previousMoleFraction = Double.NaN;
     double previousResidual = Double.NaN;
     for (int sample = 0; sample <= SINGLE_FLUID_BRACKET_SAMPLES; sample++) {
@@ -590,7 +587,7 @@ public class SolidFlash1 extends TPflash {
       }
       if (Double.isFinite(previousResidual) && previousResidual * residual < 0.0) {
         return solveSingleFluidBracket(carrierRootType, previousMoleFraction, moleFraction, previousResidual,
-            solidFeedFraction, compositionTolerance);
+            solidFeedFraction);
       }
       previousMoleFraction = moleFraction;
       previousResidual = residual;
@@ -606,11 +603,10 @@ public class SolidFlash1 extends TPflash {
    * @param upperMoleFraction upper bracket composition
    * @param lowerResidual residual at the lower bracket
    * @param solidFeedFraction selected-component overall mole fraction
-   * @param compositionTolerance absolute mole-fraction convergence tolerance
    * @return true if the bracket converged to the fugacity tolerance
    */
   private boolean solveSingleFluidBracket(PhaseType carrierRootType, double lowerMoleFraction, double upperMoleFraction,
-      double lowerResidual, double solidFeedFraction, double compositionTolerance) {
+      double lowerResidual, double solidFeedFraction) {
     final int maxIterations = 100;
     for (int iteration = 0; iteration < maxIterations; iteration++) {
       double middleMoleFraction = 0.5 * (lowerMoleFraction + upperMoleFraction);
@@ -621,7 +617,9 @@ public class SolidFlash1 extends TPflash {
       if (Math.abs(middleResidual) <= SINGLE_FLUID_FUGACITY_TOLERANCE) {
         return true;
       }
-      if (upperMoleFraction - lowerMoleFraction <= compositionTolerance) {
+      // At trace concentrations a narrow absolute interval can still span a large log-fugacity residual.
+      // Stop only when there is no representable interior point left.
+      if (middleMoleFraction <= lowerMoleFraction || middleMoleFraction >= upperMoleFraction) {
         return false;
       }
       if (lowerResidual * middleResidual <= 0.0) {
