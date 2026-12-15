@@ -3,6 +3,8 @@ package neqsim.process.equipment.watertreatment;
 import java.util.UUID;
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.system.SystemInterface;
 
 /**
  * Gas flotation unit for produced water treatment.
@@ -63,7 +65,10 @@ public class GasFlotationUnit extends Separator {
   private String flotationGasType = "fuel_gas";
 
   /** Water flow rate in m3/h. */
-  private double waterFlowRateM3h = 100.0;
+  private volatile double waterFlowRateM3h = 100.0;
+
+  /** An explicit design basis takes precedence over the connected aqueous flow. */
+  private volatile boolean waterFlowRateSpecified;
 
   /** Inlet oil concentration in mg/L. */
   private double inletOilMgL = 200.0;
@@ -179,20 +184,21 @@ public class GasFlotationUnit extends Separator {
   }
 
   /**
-   * Sets the water flow rate.
+   * Sets a fixed water flow rate for gas and reject calculations, overriding the connected streams.
    *
    * @param flowRateM3h flow rate in m3/h
    */
-  public void setWaterFlowRate(double flowRateM3h) {
+  public synchronized void setWaterFlowRate(double flowRateM3h) {
     this.waterFlowRateM3h = flowRateM3h;
+    waterFlowRateSpecified = true;
   }
 
   /**
-   * Gets the water flow rate.
+   * Gets the specified water flow rate or the aqueous inlet flow from the most recent run.
    *
    * @return flow rate in m3/h
    */
-  public double getWaterFlowRate() {
+  public synchronized double getWaterFlowRate() {
     return waterFlowRateM3h;
   }
 
@@ -233,7 +239,7 @@ public class GasFlotationUnit extends Separator {
    * @return minimum gas flow rate in Am3/h
    */
   public double calcMinimumGasFlowRate() {
-    flotationGasFlowRateM3h = waterFlowRateM3h * minGasVolumeFractionPct / 100.0;
+    flotationGasFlowRateM3h = getWaterFlowRate() * minGasVolumeFractionPct / 100.0;
     return flotationGasFlowRateM3h;
   }
 
@@ -256,7 +262,7 @@ public class GasFlotationUnit extends Separator {
    * @return reject flow per stage in m3/h
    */
   public double calcRejectFlowPerStage() {
-    rejectFlowPerStageM3h = waterFlowRateM3h * minRejectFractionPerStage;
+    rejectFlowPerStageM3h = getWaterFlowRate() * minRejectFractionPerStage;
     return rejectFlowPerStageM3h;
   }
 
@@ -287,6 +293,22 @@ public class GasFlotationUnit extends Separator {
   public void run(UUID id) {
     if (!getInletStreams().isEmpty()) {
       super.run(id);
+      if (!waterFlowRateSpecified) {
+        double aqueousFlow = 0.0;
+        for (StreamInterface inlet : getInletStreams()) {
+          SystemInterface fluid = inlet.getFluid();
+          for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
+            if (fluid.getPhase(i).getType() == PhaseType.AQUEOUS) {
+              aqueousFlow += fluid.getPhase(i).getFlowRate("m3/hr");
+            }
+          }
+        }
+        synchronized (this) {
+          if (!waterFlowRateSpecified) {
+            waterFlowRateM3h = aqueousFlow;
+          }
+        }
+      }
     }
 
     // Calculate performance
@@ -326,7 +348,7 @@ public class GasFlotationUnit extends Separator {
     sb.append(String.format("Flotation gas type: %s\n", flotationGasType));
     sb.append(String.format("Overall efficiency: %.1f%%\n", oilRemovalEfficiency * 100.0));
     sb.append(String.format("Per-stage efficiency: %.1f%%\n", perStageEfficiency * 100.0));
-    sb.append(String.format("Water flow: %.1f m3/h\n", waterFlowRateM3h));
+    sb.append(String.format("Water flow: %.1f m3/h\n", getWaterFlowRate()));
     sb.append(
         String.format("Min gas flow: %.1f Am3/h (%.0f Avol%%)\n", flotationGasFlowRateM3h, minGasVolumeFractionPct));
     sb.append(String.format("Min gas overpressure: %.1f bar above water\n", minGasOverpressureBar));
