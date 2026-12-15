@@ -4536,3 +4536,27 @@ not yet numerically or experimentally qualified for severe-slug predictions.
 
 The [vertical-well qualification](twofluid_vertical_well_qualification.md) provides the complete
 synthetic input, executable replay, conservation evidence and limits of this transient case.
+
+## Opt-in continuous dispersed-bubble transition ownership
+
+`TwoFluidPipe.setBlendDispersedBubbleTransitions(true)` replaces the point switch between the
+adjoining mechanistic regime and `DISPERSED_BUBBLE` with continuous wall and interfacial-force
+weights. The physical centres are the turbulent-breakup mixture-velocity boundary and the 0.52
+no-slip gas packing limit from Taitel, Barnea and Dukler (1980), transition line B,
+[doi:10.1002/aic.690260304](https://doi.org/10.1002/aic.690260304).
+
+The critical mixture superficial velocity is evaluated in SI units as
+
+$$j_{\mathrm{crit}}=4D^{0.429}\left(\frac{\sigma}{\rho_L}\right)^{0.089}\nu_L^{-0.072}\left(\frac{g(\rho_L-\rho_G)}{\rho_L}\right)^{0.446}$$
+
+where $D$ is pipe diameter (m), $\sigma$ is gas-liquid surface tension (N/m), $\rho_L$ and
+$\rho_G$ are densities (kg/m³), and $\nu_L$ is liquid kinematic viscosity (m²/s). The
+velocity-ratio half-band is 0.15 and the no-slip gas-fraction half-band is 0.08. These fixed
+dimensionless widths are a NeqSim numerical source-allocation adaptation, not parameters fitted to
+the Tengesdal replay. The dispersed share is the smaller of the two ramps, so either breakup or
+packing can remove dispersed-bubble source ownership continuously.
+
+The option defaults to false. It does not smear phase inventory, alter conservative face transport,
+or qualify a severe-slug limit cycle by itself. Use it only with mesh/time-step, conservation and
+public-benchmark evidence; an enforced regime sign or a converged initialization alone is not a
+qualification.

@@ -2562,3 +2562,12 @@ A supporting 100 s run with the outer reporting/advance interval reduced from 0.
 43.369 to 58.071 kPa. This sensitivity is further evidence that the optional model is
 not yet numerically or experimentally qualified for severe-slug predictions.
 
+## Continuous slug/dispersed-bubble source ownership
+
+For pressure-coupled transients that cross the dispersed-bubble boundary, enable
+`pipe.setBlendDispersedBubbleTransitions(true)`. This opt-in blends wall and interfacial forces
+across the dimensionless Taitel-Barnea-Dukler (1980) turbulent-breakup and 0.52 packing margins;
+mass, energy and face transport remain conservative. The option is disabled by default and needs
+the same mesh, time-step, conservation and public-replay qualification as the rest of the unsplit
+solver. See `docs/process/TWOFLUIDPIPE_MODEL.md` for the SI equation, provenance and limitations.
+
