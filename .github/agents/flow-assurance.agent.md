@@ -184,6 +184,12 @@ Default parameters give a ranking, not quantities; report them as uncalibrated u
 `NaphthenateModelFitting`. See the `neqsim-flow-assurance` skill, section 3b.
 
 ## Pipeline Hydraulics
+
+For a steady, source-free thermal `OnePhasePipeLine`, check the inlet and outlet
+mass rates and each cell's density times velocity times local area under mesh
+refinement. Cell velocities use the physical density at the local pressure and
+temperature. Staggered face velocities serve the finite-volume equations.
+During transients, include inventory change in the mass balance.
 ```java
 // Simple adiabatic pipe
 AdiabaticPipe pipe = new AdiabaticPipe("pipeline", feedStream);
