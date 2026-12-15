@@ -30,6 +30,12 @@ An isentropic expansion from 50 bara and 450 °C to 0.1 bara gives about
 Python iapws 1.5.4 using the same inlet temperature and pressure.
 This pure-water path excludes seawater and does not calculate turbine efficiency.
 
+For a heat exchanger with two pure `SystemWaterIF97` streams, `setDeltaT` specifies
+the minimum terminal approach in kelvin. The two trial outlets stay within the
+inlet temperature span. The smaller absolute enthalpy change determines the duty,
+and the other side uses a PH flash. A requested approach larger than the span
+cannot be met. This convention applies to the pure-water pair only.
+
 ## Pure water bubble points
 
 For `SystemWaterIF97`, all `bubblePointPressureFlash` overloads use Region 4 at the
