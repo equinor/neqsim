@@ -3,8 +3,8 @@
 
 Source mentions are discovery evidence, never proof of execution or qualification.
 The denominator is public top-level Java source types, not engineering operations.
-CI rebuilds the inventory; --check is an optional local freshness check.
-Regenerate after changing sources, skills or registrations, including after merges.
+CI regenerates the inventory on pull requests and before release packaging, so
+routine changes need no local run; --check is an optional local freshness check.
 """
 
 import argparse
@@ -55,7 +55,6 @@ def java_types(root):
             "id": name,
             "kind": declaration.group(1),
             "source": path.relative_to(root).as_posix(),
-            "sourceDigest": hashlib.sha256(source.encode()).hexdigest(),
             "domain": name.split(".")[1],
             "skills": [],
             "agents": [],
@@ -262,7 +261,12 @@ def build(root):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true")
+    parser.add_argument(
+        "--check", action="store_true", help="report stale output without writing it"
+    )
+    parser.add_argument(
+        "--json", action="store_true", help="also print the full summary as JSON"
+    )
     args = parser.parse_args(argv)
     data = build(ROOT)
     # One API per line keeps regeneration diffs reviewable across domain PRs. The summary and
@@ -283,16 +287,25 @@ def main(argv=None):
     )
     rendered += "\n  ]\n}\n"
     path = ROOT / OUTPUT
-    if args.check:
-        if not path.exists() or path.read_text() != rendered:
-            print(
-                "Engineering coverage is stale; run uv run --project devtools --locked devtools/build_engineering_coverage.py"
-            )
-            return 1
-    else:
+    current = path.exists() and path.read_text(encoding="utf-8") == rendered
+    if args.check and not current:
+        print(
+            "Engineering coverage is stale; run uv run --project devtools --locked devtools/build_engineering_coverage.py"
+        )
+        return 1
+    if not current:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(rendered, encoding="utf-8")
-    print(json.dumps(data["summary"], indent=2))
+    summary = data["summary"]
+    state = "is current" if current else "updated"
+    print(
+        f"Engineering coverage {state}: {summary['publicTypes']} public types, "
+        f"{summary['registeredCapabilities']} capabilities, "
+        f"{summary['supportedOperations']} supported operations, "
+        f"{summary['reviewRequired']} review required"
+    )
+    if args.json:
+        print(json.dumps(summary, indent=2))
     return 0
 
 
