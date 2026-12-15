@@ -437,6 +437,144 @@ class ProcessRunnerTest {
     assertEquals(areas, result.getAsJsonObject("data").get("operatingReport"));
   }
 
+  /** A 31-unit chain should fit without trimming, with every outlet still identifiable. */
+  @Test
+  void compactLongTrainRetainsEveryTemperature() {
+    JsonObject request = JsonParser.parseString(ExampleCatalog.processSimpleSeparation()).getAsJsonObject();
+    JsonArray units = request.getAsJsonArray("process");
+    units.remove(1);
+    String inlet = "feed";
+    for (int i = 1; i <= 30; i++) {
+      JsonObject heater = new JsonObject();
+      heater.addProperty("type", "Heater");
+      heater.addProperty("name", "H" + i);
+      heater.addProperty("inlet", inlet);
+      JsonArray temperature = new JsonArray();
+      temperature.add(298.15 + i);
+      temperature.add("K");
+      JsonObject properties = new JsonObject();
+      properties.add("outTemperature", temperature);
+      heater.add("properties", properties);
+      units.add(heater);
+      inlet = "H" + i;
+    }
+    request.addProperty("includeStreamSummary", true);
+    JsonObject response = JsonParser.parseString(ProcessRunner.validateAndRun(request.toString())).getAsJsonObject();
+    ResponseSizeGuard.enforce(response, "runProcess");
+    assertFalse(response.has("truncation"));
+    JsonObject streams = response.getAsJsonObject("operatingReport").getAsJsonObject("streams");
+    assertEquals(31, streams.size(), streams.keySet().toString());
+    for (int i = 1; i <= 30; i++) {
+      JsonObject row = streams.getAsJsonObject("H" + i + ".outlet");
+      assertEquals(298.15 + i, row.get("temperature_K").getAsDouble(), 1e-6);
+      assertEquals(10000.0, row.get("massFlow_kg_h").getAsDouble(), 1e-6);
+    }
+  }
+
+  /** Verify final stream properties, duty signs and validation before and after transport selection. */
+  @Test
+  void compactStreamSummaryUsesSolvedPortsAndPreservesValidation() {
+    JsonObject request = JsonParser.parseString(ExampleCatalog.processCompressionWithCooling()).getAsJsonObject();
+    request.addProperty("includeStreamSummary", true);
+    JsonObject result = JsonParser.parseString(ProcessRunner.validateAndRun(request.toString())).getAsJsonObject();
+    assertEquals("success", result.get("status").getAsString(), result.toString());
+    // Automatic validation and explicit downloads consume the full result before transport projection.
+    assertTrue(result.has("report"));
+    JsonObject failed = result.deepCopy();
+    failed.getAsJsonObject("qualityGate").addProperty("verdict", "failed");
+    ResponseSizeGuard.enforce(failed, "runProcess");
+    assertTrue(failed.has("report"));
+    JsonObject validation = result.getAsJsonObject("validation").deepCopy();
+    ResponseSizeGuard.enforce(result, "runProcess");
+    assertEquals(validation, result.get("validation"));
+    assertFalse(result.has("truncation"));
+    for (JsonObject view : new JsonObject[] {result, result.getAsJsonObject("data")}) {
+      assertFalse(view.has("report"));
+      assertFalse(view.has("designReport"));
+      assertFalse(view.has("processDefinition"));
+      assertFalse(view.has("pythonScript"));
+      JsonObject summary = view.getAsJsonObject("operatingReport");
+      JsonObject feed = summary.getAsJsonObject("streams").getAsJsonObject("feed");
+      assertEquals(1.0, feed.get("vaporMoleFraction").getAsDouble(), 1e-8);
+      assertEquals(5000.0, feed.get("massFlow_kg_h").getAsDouble(), 1e-6);
+      assertEquals(298.15, feed.get("temperature_K").getAsDouble(), 1e-6);
+      assertEquals(10.0, feed.get("pressure_bara").getAsDouble(), 1e-6);
+      assertFalse(feed.has("moleFractions"));
+      assertFalse(feed.has("phases"));
+      JsonObject equipment = summary.getAsJsonObject("equipment");
+      assertTrue(equipment.getAsJsonObject("1st Stage").get("power_kW").getAsDouble() > 0.0);
+      assertTrue(equipment.getAsJsonObject("Intercooler").get("duty_kW").getAsDouble() < 0.0);
+    }
+  }
+
+  /** Compare the gas split to the independent outlet molar flows. */
+  @Test
+  void compactFractionUsesTheGasPhaseEvenWhenTheFirstPhaseIsLiquid() {
+    JsonObject request = JsonParser.parseString(ExampleCatalog.processSimpleSeparation()).getAsJsonObject();
+    JsonObject mixture = new JsonObject();
+    mixture.addProperty("methane", 0.6);
+    mixture.addProperty("n-heptane", 0.4);
+    request.getAsJsonObject("fluid").add("components", mixture);
+    request.addProperty("includeStreamSummary", true);
+    JsonObject response = JsonParser.parseString(ProcessRunner.run(request.toString())).getAsJsonObject();
+    JsonObject streams = response.getAsJsonObject("operatingReport").getAsJsonObject("streams");
+    double fraction = streams.getAsJsonObject("feed").get("vaporMoleFraction").getAsDouble();
+    assertTrue(fraction > 0 && fraction < 1, streams.toString());
+    JsonObject gas = streams.getAsJsonObject("HP Sep.gasOut");
+    JsonObject liquid = streams.getAsJsonObject("HP Sep.liquidOut");
+    assertEquals(1.0, gas.get("vaporMoleFraction").getAsDouble(), 1e-9);
+    assertEquals(0.0, liquid.get("vaporMoleFraction").getAsDouble(), 1e-9);
+    assertEquals(gas.get("molarFlow_mol_s").getAsDouble(),
+        fraction * streams.getAsJsonObject("feed").get("molarFlow_mol_s").getAsDouble(), 1e-6);
+  }
+
+  /** Check area namespaces and explicit design report selection. */
+  @Test
+  void compactAreaTablesCanKeepDesignReport() {
+    JsonObject request = JsonParser.parseString(processModelJson()).getAsJsonObject();
+    request.addProperty("includeStreamSummary", true);
+    request.addProperty("includeDesignReport", true);
+    JsonObject response = JsonParser.parseString(ProcessRunner.run(request.toString())).getAsJsonObject();
+    ResponseSizeGuard.enforce(response, "runProcess");
+    assertTrue(response.has("designReport"));
+    assertFalse(response.has("report"));
+    JsonObject areas = response.getAsJsonObject("operatingReport");
+    assertEquals(areas, response.getAsJsonObject("data").get("operatingReport"));
+    assertTrue(areas.getAsJsonObject("separation").getAsJsonObject("streams").getAsJsonObject("feed")
+        .has("vaporMoleFraction"));
+    assertTrue(areas.getAsJsonObject("compression").getAsJsonObject("equipment").getAsJsonObject("Comp").get("power_kW")
+        .getAsDouble() > 0);
+  }
+
+  /** Check legacy output, explicit suppression and conflicting or malformed requests. */
+  @Test
+  void detailedTablesKeepLegacyDefaultsAndCanOmitDesign() {
+    JsonObject request = JsonParser.parseString(ExampleCatalog.processSimpleSeparation()).getAsJsonObject();
+    request.addProperty("includeOperatingReport", true);
+    for (boolean legacy : new boolean[] {true, false}) {
+      if (!legacy) {
+        request.addProperty("includeDesignReport", false);
+      }
+      JsonObject response = JsonParser.parseString(ProcessRunner.run(request.toString())).getAsJsonObject();
+      ResponseSizeGuard.enforce(response, "runProcess");
+      assertEquals(legacy, response.has("designReport"));
+      assertEquals(legacy, response.getAsJsonObject("data").has("designReport"));
+      assertTrue(response.has("report"));
+      assertTrue(response.getAsJsonObject("operatingReport").getAsJsonObject("streams").getAsJsonObject("feed")
+          .has("moleFractions"));
+    }
+    request.addProperty("includeStreamSummary", true);
+    assertEquals("error",
+        JsonParser.parseString(ProcessRunner.run(request.toString())).getAsJsonObject().get("status").getAsString());
+    request.remove("includeOperatingReport");
+    for (String key : new String[] {"includeDesignReport", "includeStreamSummary"}) {
+      request.addProperty(key, "yes");
+      assertEquals("error",
+          JsonParser.parseString(ProcessRunner.run(request.toString())).getAsJsonObject().get("status").getAsString());
+      request.remove(key);
+    }
+  }
+
   @Test
   void testRun_processModelAreas() {
     String result = ProcessRunner.run(processModelJson());

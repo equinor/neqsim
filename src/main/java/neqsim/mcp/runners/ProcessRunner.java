@@ -483,7 +483,7 @@ public class ProcessRunner {
       exported.add("antiSurgeSystems", request.get("antiSurgeSystems"));
     }
     for (String key : new String[] {"controlPhilosophy", "highPressureTrip", "includeOperatingReport",
-        "maxDischargeTemperature_C", "reliefCases"}) {
+        "includeStreamSummary", "includeDesignReport", "maxDischargeTemperature_C", "reliefCases"}) {
       if (request.has(key)) {
         exported.add(key, request.get(key));
       }

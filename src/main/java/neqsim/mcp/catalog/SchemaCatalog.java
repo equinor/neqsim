@@ -31,6 +31,7 @@ public final class SchemaCatalog {
 
   /** Keep the request and response schemas consistent for clients that discover only one direction. */
   private static final String OPERATING_REPORT_GUIDE = "Set includeOperatingReport=true in processJson for a stream table without a ZIP. "
+      + "Alternatively, set includeStreamSummary=true for compact rows with vaporMoleFraction and no composition arrays. "
       + "Read operatingReport.streams by stream name for a single system or operatingReport[area].streams for each named area. "
       + "Check truncation.omitted if the response exceeds the byte limit.";
 
@@ -315,6 +316,10 @@ public final class SchemaCatalog {
         "Process-linked runRelief cases. fireHeatInput requires vessel. gas requires a single-phase loadStream, relieving temperature_K, and either setPressure_bara or a SafetyReliefValve named in psv. For multi-area models specify area."));
     properties.put("maxDischargeTemperature_C",
         numberProp("Compressor warning threshold in the operating report, default 150 C"));
+    properties.put("includeStreamSummary", boolProp(
+        "Compact alternative to includeOperatingReport with flow, pressure, temperature, vapor mole fraction, shaft power and heater duty. Omits inline report, processDefinition and pythonScript."));
+    properties.put("includeDesignReport",
+        boolProp("Include the inline design report. Defaults to false for compact summaries and true otherwise."));
     properties.put("includeOperatingReport",
         boolProp("Return all material stream ports, phase and composition data, and equipment operating conditions. "
             + OPERATING_REPORT_GUIDE));

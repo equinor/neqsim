@@ -116,6 +116,11 @@ index; maps from vendor curve sheets; limits from datasheets + piping class. For
 the governed enterprise checklist and readiness gates use
 `enterprise-process-model-build-verify` (`target_fidelity="optimization_ready"`).
 
+For MCP `runProcess` balances without composition arrays, set `includeStreamSummary`
+instead of `includeOperatingReport`. Read the same stream keys and check
+`truncation.omitted`. Request `includeDesignReport` explicitly in compact mode.
+See the [MCP guide](../../../docs/integration/mcp_server_guide.md).
+
 For a large MCP `runProcess` result, request `includeOperatingReport` in the process
 definition and check `truncation.omitted` before reading `operatingReport.streams`.
 For a `ProcessModel`, read `operatingReport[area].streams` for each named area.

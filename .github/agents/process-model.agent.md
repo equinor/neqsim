@@ -181,6 +181,10 @@ before building and select the relevant
 
 When the user asks for a process study report, design basis, stream tables or PFD/BFD drawings of an accepted model, hand the solved model to `@process-study-report` (command `neqsim process-report`; skill `process-study-report`: `psr_extract` -> balances -> diagrams -> Word report -> validation).
 
+For an MCP stream balance, follow the [report options](../../docs/integration/mcp_server_guide.md).
+Choose `includeStreamSummary` for pressure, temperature, rates and gas fraction,
+or `includeOperatingReport` when component fractions are needed.
+
 ## Output Format
 - **Java**: runnable `main()` method, Java 8 compatible (NO `var`, `List.of()`, `String.repeat()`, or any Java 9+ syntax). All types explicitly declared.
 - **Python (Jupyter or runner scripts inside this repo)**: use `devtools/neqsim_dev_setup.py`, `neqsim_init(...)`, and `ns.*` / `ns.JClass(...)` so the simulation uses workspace Java classes from `target/classes`.

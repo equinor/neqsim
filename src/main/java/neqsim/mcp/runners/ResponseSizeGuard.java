@@ -80,13 +80,16 @@ public final class ResponseSizeGuard {
   }
 
   /**
-   * Trims a response in place when it exceeds the configured limit.
+   * Selects the requested inline process fields, then trims a response in place when it exceeds the configured limit.
    *
    * @param response the response object to inspect and possibly trim
    * @param toolName the MCP tool that produced the response
-   * @return true when the response was trimmed
+   * @return true when the byte limit required trimming after field selection
    */
   public static boolean enforce(JsonObject response, String toolName) {
+    if (response != null && "runProcess".equals(toolName)) {
+      OperatingReport.selectInlineFields(response);
+    }
     if (response == null || MAX_BYTES <= 0) {
       return false;
     }
