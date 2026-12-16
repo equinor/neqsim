@@ -1,7 +1,7 @@
 ---
 name: neqsim-produced-water-and-solids-separation
 description: "Guides agents through NeqSim produced-water treatment and solids separation. USE WHEN: users ask to screen produced-water oil removal, hydrocyclone or flotation performance, solids split/dewatering, filtration pressure drop, crystallization, liquid-liquid extraction, water degassing, or pipeline evaporation/dissolution. Anchors: ProducedWaterTreatmentTrain, Hydrocyclone, GasFlotationUnit, SolidsSeparator, Filter, Crystallizer, ProducedWaterDegassingSystem."
-last_verified: "2026-12-15"
+last_verified: "2026-12-16"
 ---
 
 # Produced Water and Solids Separation
@@ -109,7 +109,7 @@ For a mechanistic hydrocyclone case, use the water-treatment class with an inlet
 
 ## Gotchas
 
-- `ProducedWaterDegassingSystem.setTunedInteractionParameters(true)` throws before changing state. Use defaults (`false`); legacy serialized true flags also fail at `build()` and both `run()` entry points. The old constants were never applied and do not define a validated model. `setSalinity` stores metadata only. Do not claim field accuracy, salt effects, or reporting qualification for this screening builder. See [the supported-model guide](../../../docs/process/equipment/util/produced_water_degassing.md) and `ProducedWaterDegassingTuningTest` / `ProducedWaterDegassingDocumentationTest`.
+- `ProducedWaterDegassingSystem.setTunedInteractionParameters(true)` throws before changing state. Use defaults (`false`); legacy serialized true flags also fail at `build()` and both `run()` entry points. The old constants were never applied and do not define a validated model. `setSalinity` stores metadata only for fixed loading. For two-phase gas/brine screening use `setEquilibriumGasContact(molGasPerMolWater)` with a stated dry gas feed, NaCl basis and water flow. The Søreide–Whitson contact retains only the aqueous inventory. Keep lab GWR independent. Do not claim field accuracy or reporting qualification. See [the supported-model guide](../../../docs/process/equipment/util/produced_water_degassing.md) and `ProducedWaterDegassingTuningTest` / `ProducedWaterDegassingDocumentationTest`.
 
 - The stage train computes sequential remaining concentration as `Cout = Cin * (1 - efficiency)` and expects each efficiency in **0-1**, not percent. It uses a default oil density of 850 kg/m3 for recovered-oil estimates.
 - The train's `getOverallEfficiency()` divides by inlet OiW. A zero inlet concentration can yield `NaN`; set a positive, measured inlet basis and guard zero before reporting efficiency.
