@@ -1190,6 +1190,57 @@ void dewPointTemperatureFlash(boolean derivatives)
 void dewPointPressureFlash()
 ```
 
+#### Selecting the upper dew pressure of a dry gas condensate
+
+An isotherm can cross the dew curve twice. During depletion from high pressure,
+the first liquid appears at the **upper** crossing. The initial pressure passed
+to `dewPointPressureFlash()` does not select the nearest crossing. For the
+[80 °C SRK example](https://github.com/EvenSol/NeqSim-Colab/issues/417), a start
+at 119 bara returns the lower crossing near 25.004 bara. On NeqSim 3.31.0 a
+start at 140 bara raises an exception even though two crossings exist.
+
+For the upper crossing, set the temperature on the fluid itself and use the
+checked saturation search below. It works on a clone and requires no depletion
+schedule or gas withdrawal. The pressure is in bara and the temperature in K.
+
+```python
+from neqsim import jneqsim
+
+gas = jneqsim.thermo.system.SystemSrkEos(353.15, 140.0)
+fractions = {
+    "nitrogen": 0.010, "CO2": 0.020, "methane": 0.760, "ethane": 0.080,
+    "propane": 0.050, "i-butane": 0.015, "n-butane": 0.020, "i-pentane": 0.010,
+    "n-pentane": 0.010, "n-hexane": 0.010, "n-heptane": 0.008, "n-octane": 0.007,
+}
+for name, fraction in fractions.items():
+    gas.addComponent(name, fraction)
+gas.setMixingRule("classic")
+gas.init(0)
+
+cell = jneqsim.pvtsimulation.simulation.ConstantVolumeDepletion(gas.clone())
+cell.setRefineSaturationConditions(True)
+cell.calcSaturationConditions()
+upper_bara = cell.getSaturationPressure()
+assert abs(upper_bara - 120.292) < 0.01
+
+# Independent phase checks for this mixture, just inside and outside the envelope.
+for pressure, expected in [(120.29, {"gas", "oil"}), (120.30, {"gas"})]:
+    sample = gas.clone()
+    sample.setPressure(pressure, "bara")
+    jneqsim.thermodynamicoperations.ThermodynamicOperations(sample).TPflash()
+    phases = {str(sample.getPhase(i).getType()).lower()
+              for i in range(sample.getNumberOfPhases())}
+    assert phases == expected
+```
+
+The [CVD refinement](../pvtsimulation/depletion_pvt_generation.md) checks a
+gas/oil-to-gas bracket and the incipient phase equilibrium. Its 10 bar scan can
+miss a narrow two-phase interval. Use only for dry mixtures with a distinct
+upper gas boundary below 1000 bara. If refinement fails, inspect the phase
+envelope and phase identities before assigning a dew pressure. A failed scan
+alone cannot rule out a dew point.
+
+
 **Example:**
 ```java
 // Natural gas dew point
