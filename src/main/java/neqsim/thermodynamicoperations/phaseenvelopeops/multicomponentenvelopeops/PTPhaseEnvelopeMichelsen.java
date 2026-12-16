@@ -112,6 +112,8 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
 
   /** True if a configured trace limit prevented completion. */
   private volatile boolean reachedTraceLimit = false;
+  /** True only when the caller requested the initial dew branch and the trace turned back. */
+  private volatile boolean stoppedAtDewTurn;
 
   // --- Results: dynamic storage ---
   private ArrayList<Double> dewPointTemperatures = new ArrayList<Double>();
@@ -244,7 +246,27 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
   @Override
   public void run() {
     clearResults();
-    traceEnvelope();
+    traceEnvelope(false);
+  }
+
+  /**
+   * Trace as in {@link #run()}, optionally ending the first dew pass at a joint temperature and pressure minimum. In
+   * that case only the initial segment is retained and no global extrema are reported.
+   *
+   * @throws IllegalStateException if no point converges or a pressure or point limit truncates the trace
+   */
+  public void runUntilDewTurn() {
+    clearResults();
+    traceEnvelope(true);
+  }
+
+  /**
+   * Whether the last trace retained only the initial dew branch at a joint minimum.
+   *
+   * @return true for this partial result. A false result alone does not establish closure.
+   */
+  public boolean isStoppedAtDewTurn() {
+    return stoppedAtDewTurn;
   }
 
   /**
@@ -267,6 +289,7 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
   /** Clear previous results so a failed repeat cannot expose an earlier envelope or extrema. */
   private void clearResults() {
     reachedTraceLimit = false;
+    stoppedAtDewTurn = false;
     dewPointTemperatures.clear();
     dewPointPressures.clear();
     bubblePointTemperatures.clear();
@@ -288,8 +311,12 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
     buildOutputArrays();
   }
 
-  /** Trace the phase envelope after model-specific calculation state has been configured. */
-  private void traceEnvelope() {
+  /**
+   * Trace the phase envelope after model-specific calculation state has been configured.
+   *
+   * @param stopAtDewTurn whether to stop at a joint minimum on the initial dew branch
+   */
+  private void traceEnvelope(boolean stopAtDewTurn) {
     // isDewPhase determines which list receives each traced point.
     // When starting from dew side (bubblePointFirst=false, phaseFraction~1),
     // points go to dew lists. At CP, they switch to bubble lists.
@@ -456,6 +483,16 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
           addCriticalPoint(criticalT, criticalP, true, nonLinSolver.getCriticalJumpFraction());
         }
 
+        // A reversal in the PT projection of Michelsen continuation does not establish K = 1 or loss of stability.
+        // Only the opt-in trace stops here. Keep the previous converged point and discard the confirming step.
+        if (stopAtDewTurn && pass == 0 && isDewPhase && criticalPoints.isEmpty() && !reachedTraceLimit
+            && isDewTurn(currentT, currentP)) {
+          stoppedAtDewTurn = true;
+          invalidateExtrema();
+          buildOutputArrays();
+          return;
+        }
+
         // === Stalled trace ===
         // A corrector that only converges for vanishing steps makes no progress; the opposite pass covers the rest.
         if (Math.abs(currentT - previousT) < STALL_STEP && Math.abs(currentP - previousP) < STALL_STEP) {
@@ -535,13 +572,37 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
   }
 
   /**
+   * Check for two descending coordinates followed by two ascending coordinates at the same dew point. A pressure or
+   * temperature extremum alone is a normal feature of a gas envelope.
+   *
+   * @param temperature next converged temperature in K
+   * @param pressure next converged pressure in bara
+   * @return true if the preceding sample is a strict minimum in both coordinates
+   */
+  private boolean isDewTurn(double temperature, double pressure) {
+    int last = dewPointTemperatures.size() - 1;
+    return last > 0 && temperature > dewPointTemperatures.get(last) && pressure > dewPointPressures.get(last)
+        && dewPointTemperatures.get(last) < dewPointTemperatures.get(last - 1)
+        && dewPointPressures.get(last) < dewPointPressures.get(last - 1);
+  }
+
+  /** Withhold both the global extrema and their associated compositions on an incomplete trace. */
+  private void invalidateExtrema() {
+    for (double[] values : new double[][] {cricondenBar, cricondenTherm, cricondenBarX, cricondenBarY, cricondenThermX,
+        cricondenThermY}) {
+      java.util.Arrays.fill(values, Double.NaN);
+    }
+  }
+
+  /**
    * Check whether the phase envelope is closed, meaning both dew and bubble branches have been successfully traced with
    * at least 3 points each.
    *
    * @return true if both branches have at least 3 points
    */
   public boolean isEnvelopeClosed() {
-    return !reachedTraceLimit && java.util.Arrays.stream(dewTempArray).filter(Double::isFinite).count() >= 3
+    return !stoppedAtDewTurn && !reachedTraceLimit
+        && java.util.Arrays.stream(dewTempArray).filter(Double::isFinite).count() >= 3
         && java.util.Arrays.stream(bubTempArray).filter(Double::isFinite).count() >= 3;
   }
 
@@ -1514,7 +1575,7 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
    * @return critical temperature in Kelvin
    */
   public double getCriticalTemperature() {
-    return system.getTC();
+    return stoppedAtDewTurn ? Double.NaN : system.getTC();
   }
 
   /**
@@ -1523,7 +1584,7 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
    * @return critical pressure in bara
    */
   public double getCriticalPressure() {
-    return system.getPC();
+    return stoppedAtDewTurn ? Double.NaN : system.getPC();
   }
 
   // ==================== OperationInterface implementation ====================
@@ -1622,7 +1683,7 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
       if (!criticalPoints.isEmpty()) {
         return criticalPoints.get(0);
       }
-      return new double[] {system.getTC(), system.getPC()};
+      return new double[] {getCriticalTemperature(), getCriticalPressure()};
     }
     if (name.equals("criticalPoint2")) {
       if (criticalPoints.size() >= 2) {

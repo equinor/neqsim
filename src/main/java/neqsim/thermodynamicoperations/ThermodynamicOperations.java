@@ -2611,6 +2611,21 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   // operation.run();
   // }
   /**
+   * Trace from the dew side on a private copy, stopping if both temperature and pressure turn upward together before a
+   * critical crossing. This synchronous alternative to {@link #calcPTphaseEnvelope()} lets gas quality studies retain
+   * the initial dew branch when continuation folds back toward high pressure.
+   *
+   * @return tracer whose {@link PTPhaseEnvelopeMichelsen#isStoppedAtDewTurn()} flags a partial dew branch
+   * @throws IllegalStateException if no point converges or a trace limit is reached
+   */
+  public PTPhaseEnvelopeMichelsen calcPTphaseEnvelopeUntilDewTurn() {
+    PTPhaseEnvelopeMichelsen tracer = new PTPhaseEnvelopeMichelsen(system.clone(), fileName, 1.0 - 1e-10, 1.0, false);
+    operation = tracer;
+    tracer.runUntilDewTurn();
+    return tracer;
+  }
+
+  /**
    * calcPTphaseEnvelope.
    */
   public void calcPTphaseEnvelope() {
