@@ -512,7 +512,9 @@ public class NeqSimTools {
   @Tool(description = "Run a process simulation and read a specific variable value "
       + "using dot-notation addressing. Example addresses: "
       + "'HP Sep.gasOutStream.temperature', 'Compressor.power', "
-      + "'Feed.flowRate'. Use listUnitVariables to discover valid addresses.",
+      + "'Feed.flowRate'. Use listUnitVariables to discover valid addresses. "
+      + "For one solved snapshot send address as JSON text containing 1-64 objects with address "
+      + "and optional unit. Check status and data.readings for individual errors.",
       inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Get simulation variable", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
@@ -521,7 +523,8 @@ public class NeqSimTools {
           + "or an absolute path to a readable UTF-8 .json process file on the server (<= 25 MB).") String processJson,
       @ToolArg(description = "Dot-notation variable address, e.g. "
           + "'HP Sep.gasOutStream.temperature' or 'Compressor.power'. "
-          + "Use listUnitVariables to find valid addresses.") String address,
+          + "For a batch, pass JSON array text such as [{\"address\":\"Feed.pressure\",\"unit\":\"bara\"}]. "
+          + "Each item defaults to the unit argument.") String address,
       @ToolArg(description = "Desired unit of measurement: "
           + "Temperature: C, K, F | Pressure: bara, barg, Pa, kPa, MPa, psi | "
           + "Flow: kg/hr, m3/hr, MSm3/day | Power: kW, MW, hp") String unit) {
@@ -531,7 +534,7 @@ public class NeqSimTools {
     }
     try {
       return standardizeResponse("getSimulationVariable",
-          AutomationRunner.getVariable(resolveModel(processJson), address, unit), "general");
+          AutomationRunner.getVariable(processJson, address, unit), "general");
     } catch (Exception e) {
       return errorJson("Failed to get variable: " + e.getMessage());
     } finally {

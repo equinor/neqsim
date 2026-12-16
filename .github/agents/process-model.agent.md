@@ -187,6 +187,10 @@ When the user asks for a process study report, design basis, stream tables or PF
 - **Published external/Colab examples only**: the installed `neqsim` package gateway may be used when the notebook is intentionally demonstrating the released package rather than local workspace changes.
 
 ## Key NeqSim Patterns
+
+For selective MCP readback, use `listUnitVariables` and group up to 64 addresses
+in one `getSimulationVariable` call. Follow the batch example in the
+[MCP guide](../../docs/integration/mcp_server_guide.md) and check each row before use.
 - Equipment constructors: `new Separator("name", inletStream)` or `new Compressor("name", gasStream)`
 - Outlet streams: `separator.getGasOutStream()`, `separator.getLiquidOutStream()`, `compressor.getOutletStream()`
 - Recycles: prefer `makeRecycles()` / `setAutoRecycles(true)` for supported mixer/manifold loops. Use explicit tears only when required, with documented physical routing and convergence evidence.

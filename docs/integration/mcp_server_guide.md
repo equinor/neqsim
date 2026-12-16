@@ -498,9 +498,32 @@ Accepting tools: `runProcess`, `validateInput`, `listSimulationUnits`,
 `saveSimulationState`, `diagnoseAutomation`, `getAutomationLearningReport`,
 `getAdjustableParameters`, `runProcessLoop`.
 
-For a single read, `getSimulationVariable` also accepts an absolute path to a readable
+For scalar and batch reads, `getSimulationVariable` also accepts an absolute path to a readable
 UTF-8 `.json` process file on the server (up to 25 MB). A local client path is only
 usable when the server has access to that file. Prefer a registered model for reuse.
+
+`getSimulationVariable` accepts a single dot-notation address or a JSON array encoded
+as a string in `address`. Each of the 1–64 objects has an `address` and an optional
+`unit` overriding the call’s default. All rows use one solved model. Check `status`
+and `data.failedCount` before consuming `data.readings`. Failed rows have a code
+and no value. Successful rows retain their order even if another lookup fails.
+
+For example, use `unit` = `C` and pass this text as the `address` argument
+with the simple-separation example.
+
+```json
+[
+  {"address": "HP Sep.gasOutStream.temperature"},
+  {"address": "HP Sep.gasOutStream.pressure", "unit": "bara"},
+  {"address": "HP Sep.gasOutStream.temperature", "unit": "K"}
+]
+```
+
+Discover names with `listUnitVariables`. Batch reads skip fuzzy correction and
+keep repeated addresses. `requestedUnit` records the supplied unit. Use the
+documented basis for fixed-unit properties. Invalid request shapes fail before
+solving. Limit the array text to 32,768 characters, each address to 256 and
+each unit to 32. Split larger requests and reuse a registered model ID.
 
 To request a stream table without a ZIP, set `includeOperatingReport` to `true` inside
 the `runProcess` definition. Read `operatingReport.streams` by stream name for a single

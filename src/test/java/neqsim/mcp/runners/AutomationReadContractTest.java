@@ -87,6 +87,51 @@ class AutomationReadContractTest {
   }
 
   @Test
+  void batchReadsPreserveOrderUnitsAndDuplicates(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+      throws java.io.IOException {
+    String address = "HP Sep.gasOutStream.temperature";
+    String batch = "[{\"address\":\"HP Sep.gasOutStream.temperature\"},"
+        + "{\"address\":\"HP Sep.gasOutStream.pressure\",\"unit\":\"bara\"},"
+        + "{\"address\":\"HP Sep.gasOutStream.temperature\",\"unit\":\"K\"}]";
+    java.nio.file.Path file = dir.resolve("plant.json");
+    java.nio.file.Files.write(file, PROCESS_JSON.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    double celsius = parseSuccess(AutomationRunner.getVariable(PROCESS_JSON, address, "C"), "getSimulationVariable")
+        .get("value").getAsDouble();
+    for (String input : new String[] {PROCESS_JSON, file.toString()}) {
+      JsonObject result = parseSuccess(AutomationRunner.getVariable(input, batch, "C"), "getSimulationVariable");
+      JsonArray rows = result.getAsJsonObject("data").getAsJsonArray("readings");
+      assertEquals(3, rows.size());
+      assertEquals(celsius, rows.get(0).getAsJsonObject().get("value").getAsDouble(), 1e-8);
+      assertEquals("bara", rows.get(1).getAsJsonObject().get("requestedUnit").getAsString());
+      assertTrue(rows.get(1).getAsJsonObject().get("value").getAsDouble() > 0);
+      assertEquals(celsius + 273.15, rows.get(2).getAsJsonObject().get("value").getAsDouble(), 1e-8);
+    }
+  }
+
+  @Test
+  void invalidBatchFailsBeforeModelLookup() {
+    String row = "{\"address\":\"feed.pressure\"}";
+    for (String batch : new String[] {"[]", "[{bad}]", "[true]", "[{\"address\":2}]", "[{\"address\":\"  \"}]",
+        "[{\"address\":\"feed.pressure\",\"unit\":null}]", "[{\"address\":\"feed.pressure\",\"units\":\"K\"}]",
+        "[" + String.join(",", java.util.Collections.nCopies(65, row)) + "]"}) {
+      assertInputError(AutomationRunner.getVariable("{}", batch, "bara"), "getSimulationVariable");
+    }
+  }
+
+  @Test
+  void failedBatchReadingRetainsValidRowsAndFailsTheEnvelope() {
+    String batch = "[{\"address\":\"Missing Unit.pressure\"},{\"address\":\"HP Sep.gasOutStream.pressure\"}]";
+    JsonObject response = JsonParser.parseString(AutomationRunner.getVariable(PROCESS_JSON, batch, "bara"))
+        .getAsJsonObject();
+    assertEquals("error", response.get("status").getAsString());
+    JsonArray rows = response.getAsJsonObject("data").getAsJsonArray("readings");
+    assertEquals("error", rows.get(0).getAsJsonObject().get("status").getAsString());
+    assertFalse(rows.get(0).getAsJsonObject().has("value"));
+    assertEquals("success", rows.get(1).getAsJsonObject().get("status").getAsString());
+    assertTrue(rows.get(1).getAsJsonObject().get("value").getAsDouble() > 0);
+  }
+
+  @Test
   void diagnoseAutomationReturnsStructuredAdvisoryEvidence() {
     String failedAddress = "Missing Unit.temperature";
     JsonObject response = JsonParser.parseString(AutomationRunner.diagnose(PROCESS_JSON, failedAddress, "get"))

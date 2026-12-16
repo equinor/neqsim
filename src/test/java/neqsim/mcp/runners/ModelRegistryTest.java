@@ -245,6 +245,25 @@ class ModelRegistryTest {
     assertNotEquals(first, second);
   }
 
+  @Test
+  void batchResolvesOneSnapshotForAllReadings() {
+    String modelId = registerStandardModel();
+    ProcessSystem snapshot = ModelRegistry.solvedProcess(modelId);
+    double feedPressure = ((neqsim.process.equipment.stream.StreamInterface) snapshot.getUnit("feed"))
+        .getPressure("bara");
+    assertTrue(feedPressure > 0.0);
+    String row = "{\"address\":\"feed.pressure\"}";
+    String batch = "[" + String.join(",", java.util.Collections.nCopies(64, row)) + "]";
+    JsonObject response = JsonParser.parseString(AutomationRunner.getVariable(modelId, batch, "bara"))
+        .getAsJsonObject();
+    assertEquals("success", response.get("status").getAsString());
+    assertEquals(1, ModelRegistry.solvedHits(modelId));
+    assertEquals(64, response.getAsJsonObject("data").getAsJsonArray("readings").size());
+    for (com.google.gson.JsonElement reading : response.getAsJsonObject("data").getAsJsonArray("readings")) {
+      assertEquals(feedPressure, reading.getAsJsonObject().get("value").getAsDouble(), 1e-8);
+    }
+  }
+
   /**
    * Reads through a handle must reuse a single solve. Rebuilding and re-solving on every read costs seconds to minutes
    * on a plant-sized model, which is what makes an interactive session unusable.

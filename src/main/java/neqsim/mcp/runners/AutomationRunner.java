@@ -34,6 +34,8 @@ import neqsim.process.processmodel.lifecycle.ProcessSystemState;
  */
 public class AutomationRunner {
 
+  private static final Gson BATCH_JSON = new GsonBuilder().setStrictness(com.google.gson.Strictness.STRICT).create();
+
   private static final Gson GSON = new GsonBuilder().setPrettyPrinting().serializeSpecialFloatingPointValues().create();
 
   /**
@@ -183,11 +185,96 @@ public class AutomationRunner {
   }
 
   /**
+   * Validate the entire read plan before resolving a model or running a simulation. Bound the mirrored response as well
+   * as the work. A batch contains only addresses and optional units.
+   *
+   * @param text JSON array of read requests
+   * @param defaultUnit unit when a row has no override
+   * @return validated requests in input order, or null for malformed input
+   */
+  private static JsonArray parseReadBatch(String text, String defaultUnit) {
+    if (text.length() > 32768) {
+      return null;
+    }
+    JsonArray requests;
+    try {
+      requests = BATCH_JSON.fromJson(text, JsonArray.class);
+    } catch (com.google.gson.JsonParseException invalid) {
+      return null;
+    }
+    if (requests == null || requests.size() == 0 || requests.size() > 64) {
+      return null;
+    }
+    for (JsonElement item : requests) {
+      if (!item.isJsonObject()) {
+        return null;
+      }
+      JsonObject request = item.getAsJsonObject();
+      if (!request.has("unit")) {
+        request.addProperty("unit", defaultUnit);
+      }
+      if (request.size() != 2 || !validReadField(request.get("address"), 256)
+          || !validReadField(request.get("unit"), 32)) {
+        return null;
+      }
+    }
+    return requests;
+  }
+
+  private static boolean validReadField(JsonElement field, int limit) {
+    return field != null && field.isJsonPrimitive() && field.getAsJsonPrimitive().isString()
+        && field.getAsString().length() <= limit && !field.getAsString().trim().isEmpty();
+  }
+
+  /**
+   * Read every requested quantity from the same solved snapshot. Use direct lookup so a misspelled tag cannot silently
+   * substitute another stream in a material balance.
+   *
+   * @param auto automation facade for the solved process
+   * @param requests validated addresses and units
+   * @return standard response with one result per request, including failed lookups
+   */
+  private static String readBatch(ProcessAutomation auto, JsonArray requests) {
+    JsonObject result = new JsonObject();
+    JsonArray readings = new JsonArray();
+    int failures = 0;
+    for (JsonElement item : requests) {
+      JsonObject row = item.getAsJsonObject();
+      // Some properties have fixed units. Record the request without claiming a conversion.
+      row.add("requestedUnit", row.remove("unit"));
+      readings.add(row);
+      try {
+        double value = auto.getVariableValue(row.get("address").getAsString(), row.get("requestedUnit").getAsString());
+        if (Double.isFinite(value)) {
+          row.addProperty("status", "success");
+          row.addProperty("value", value);
+          continue;
+        }
+        row.addProperty("code", "NON_FINITE_VALUE");
+      } catch (IllegalArgumentException invalid) {
+        row.addProperty("code", "INVALID_ADDRESS_OR_UNIT");
+      } catch (RuntimeException unavailable) {
+        row.addProperty("code", "READ_FAILED");
+      }
+      row.addProperty("status", "error");
+      failures++;
+    }
+    result.add("readings", readings);
+    result.addProperty("failedCount", failures);
+    if (failures > 0) {
+      result.addProperty("status", "error");
+      result.addProperty("code", "BATCH_READ_FAILED");
+      result.addProperty("message", failures + " variable reads failed. Check addresses with listUnitVariables.");
+    }
+    return standardResponse(result, "getSimulationVariable", "automation batch read", "Variable reads completed");
+  }
+
+  /**
    * Runs a process from JSON and reads a specific variable value with self-healing. If the address is incorrect,
    * attempts fuzzy matching and auto-correction, returning suggestions in the response.
    *
    * @param processJson inline process JSON, a registered model handle or an absolute server-side JSON file path
-   * @param address the dot-notation variable address (e.g., "HP Sep.gasOutStream.temperature")
+   * @param address one dot-notation address or a JSON array of 1-64 exact address and unit requests
    * @param unit the desired unit of measurement (e.g., "C", "bara", "kg/hr")
    * @return JSON string with the variable value, auto-correction info, or diagnostic suggestions
    */
@@ -197,6 +284,15 @@ public class AutomationRunner {
     }
     if (address == null || address.trim().isEmpty()) {
       return errorJson("getSimulationVariable", "INPUT_ERROR", "Variable address is null or empty");
+    }
+    JsonArray batch = null;
+    String trimmed = address.trim();
+    if (trimmed.startsWith("[") && (trimmed.endsWith("]") || trimmed.startsWith("[{"))) {
+      batch = parseReadBatch(trimmed, unit);
+      if (batch == null) {
+        return errorJson("getSimulationVariable", "INPUT_ERROR",
+            "Expected 1-64 objects with an address and optional unit. Supply a default unit for omitted units.");
+      }
     }
     try {
       String input = processJson.trim();
@@ -214,6 +310,10 @@ public class AutomationRunner {
       }
       ProcessSystem process = solvedProcess(input);
       ProcessAutomation auto = process.getAutomation();
+
+      if (batch != null) {
+        return readBatch(auto, batch);
+      }
 
       // Use safe accessor with self-healing
       return standardResponse(auto.getVariableValueSafe(address, unit), "getSimulationVariable",

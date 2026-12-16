@@ -150,7 +150,7 @@ Each tool has documented accuracy bounds and clear error behavior.
 | `manageIndustrialProfile`     | ADVISORY    | Deployment profile management                                   |
 | `listSimulationUnits`         | ADVISORY    | List addressable units in a process                             |
 | `listUnitVariables`           | ADVISORY    | List INPUT/OUTPUT variables for a unit                          |
-| `getSimulationVariable`       | ADVISORY    | Read a variable by string address                               |
+| `getSimulationVariable`       | ADVISORY    | Read one address or a batch on one solved model                |
 | `compareSimulationStates`     | ADVISORY    | Diff two process state snapshots                                |
 | `diagnoseAutomation`          | ADVISORY    | Self-healing diagnostics for automation addresses               |
 | `getAutomationLearningReport` | ADVISORY    | Automation correction and failure history                       |
@@ -476,7 +476,7 @@ Write operations (`setSimulationVariable`, `saveSimulationState`) are
 | ------------------------------- | ---------------------------------------------------------- |
 | `listSimulationUnits`         | List all addressable equipment in a process                |
 | `listUnitVariables`           | List all variables (INPUT/OUTPUT) for a unit               |
-| `getSimulationVariable`       | Read a variable by dot-notation address                    |
+| `getSimulationVariable`       | Read one address or a batch on one solved model           |
 | `setSimulationVariable`       | Set an INPUT variable and re-run the process               |
 | `saveSimulationState`         | Save a complete process state as a JSON snapshot           |
 | `compareSimulationStates`     | Diff two state snapshots to find what changed              |
