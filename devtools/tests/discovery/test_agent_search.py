@@ -130,8 +130,7 @@ class CrossRepoDedupTest(unittest.TestCase):
 class InstalledAgentsRootTest(unittest.TestCase):
     """Locks in the fix for agents installed only via `neqsim agent install`
     (~/.neqsim/agents), which previously required the *-agents repos to be
-    cloned as siblings and were otherwise invisible to this search — see
-    CHANGELOG_AGENT_NOTES.md."""
+    cloned as siblings and were otherwise invisible to this search."""
 
     def test_installed_only_agent_is_indexed_by_default(self):
         with tempfile.TemporaryDirectory() as tmp:
