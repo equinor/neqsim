@@ -446,7 +446,7 @@ public class NeqSimTools {
    */
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run a process simulation and list all addressable equipment units. "
-      + "Returns unit names and types for use with listUnitVariables, "
+      + "Reuses the solved snapshot for a registered model. Returns unit names and types for listUnitVariables, "
       + "getSimulationVariable, and setSimulationVariable tools.",
       inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "List simulation units", readOnlyHint = true,
@@ -459,7 +459,7 @@ public class NeqSimTools {
       return policyBlocked;
     }
     try {
-      return standardizeResponse("listSimulationUnits", AutomationRunner.listUnits(resolveModel(processJson)),
+      return standardizeResponse("listSimulationUnits", AutomationRunner.listUnits(processJson),
           "general");
     } catch (Exception e) {
       return errorJson("Failed to list units: " + e.getMessage());
@@ -479,7 +479,7 @@ public class NeqSimTools {
   @Tool(description = "Run a process simulation and list all variables for a specific "
       + "equipment unit. Each variable has an address (for reading/writing), type "
       + "(INPUT = writable, OUTPUT = read-only), default unit, and description. "
-      + "Use listSimulationUnits first to discover available unit names.",
+      + "Use listSimulationUnits first. Pass the same modelId to reuse the solved snapshot.",
       inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "List unit variables", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
@@ -494,7 +494,7 @@ public class NeqSimTools {
     }
     try {
       return standardizeResponse("listUnitVariables",
-          AutomationRunner.listVariables(resolveModel(processJson), unitName), "general");
+          AutomationRunner.listVariables(processJson, unitName), "general");
     } catch (Exception e) {
       return errorJson("Failed to list variables: " + e.getMessage());
     } finally {

@@ -837,14 +837,51 @@ configured tolerance.
 
 | VLP Solver Mode | Description | Speed | Accuracy |
 | --------------- | ----------- | ----- | -------- |
-| SIMPLIFIED | Hydrostatic + friction correlation | Fastest | Approximate |
+| SIMPLIFIED | Two flashes with homogeneous density and rough-pipe friction | Fast | Screening |
 | BEGGS_BRILL | Beggs & Brill empirical correlation | Medium | Good for general use |
 | HAGEDORN_BROWN | Hagedorn-Brown for vertical wells | Medium | Good for oil wells |
 | GRAY | Gray correlation for gas wells | Medium | Good for gas wells |
 | HASAN_KABIR | Mechanistic model | Slow | High accuracy |
 | DUNS_ROS | Duns & Ros correlation | Medium | Good for gas-liquid |
-| DRIFT_FLUX | Accounts for phase slip velocity | Medium | Better for high GOR |
+| DRIFT_FLUX | Two flashes with a slip correction to hydrostatic head | Fast | Bubbly-flow screening |
 | TWO_FLUID | Separate gas/liquid momentum | Slowest | Highest accuracy |
+
+### Gas-well pressure and rate checks
+
+For positive rates, `SIMPLIFIED` and `DRIFT_FLUX` convert Sm³/day to mass flux using the inlet
+composition. Both use the tube diameter and wall roughness in the Darcy friction factor.
+They first estimate midpoint pressure from the wellhead, then use midpoint properties over the
+whole tubing length. Both flashes use the mean of the supplied bottom-hole and wellhead temperatures.
+
+For a gas phase alone, the local approximation is $\rho = k p$ with pressure in Pa. With distance
+$s$ measured down the tubing, mass flux $G$, diameter $D$ and Darcy factor $f$, this gives
+
+$
+\frac{d(p^2)}{ds} = 2 k g \sin(\theta) p^2 + \frac{fG^2}{Dk}.
+$
+
+For a liquid or mixed sample the fast models use a constant-density pressure increment.
+With gas and liquid present, `DRIFT_FLUX` uses the gas volume fraction to obtain superficial gas
+velocity and applies slip to the hydrostatic term. Its distribution coefficient of 1.2 and assumed
+surface tension of 0.02 N/m are screening inputs. A single phase needs no slip correction.
+A midpoint approximation can miss condensation near the wellhead. Check important points with a
+segmented model, especially near phase changes or for high gas fractions with trace liquid.
+
+For the [vertical SRK example](https://github.com/EvenSol/NeqSim-Colab/issues/423), the fast
+operating rate is about 2.462 MSm³/day versus 2.464 MSm³/day from the full Gray calculation.
+At 3.25 MSm³/day the fast estimate is 228.04 bara. Its Gray replay gives about 51.63 bara
+against a target of 50 bara. Agreement at the operating point does not establish closure
+across a whole lift table.
+
+To generate a table with the **reservoir package** `TubingPerformance`, pass the target in bara
+even when output pressure units differ. For example, on a configured tubing object use
+`tubing.generateVLPCurve(rates, "Sm3/day", "bara", 50.0)`. The separate pipeline package has
+a different API. The reservoir solver brackets a root of the forward pressure residual, then
+uses secant steps with periodic bisection. It requires an absolute residual below 0.01 bar
+and excludes the 1 bara pressure floor. The search ceiling is 1000 bara. A non-finite BHP in
+row 1 means the target was unresolved. Row 2 contains the requested pressure, so check row 1
+and replay the forward model before exporting the table. A single phase uses gravity and
+Darcy friction for every correlation, including dense states labelled as liquid.
 
 The `TWO_FLUID` VLP calculation retains the reservoir fluid's reference inventory while
 evaluating density and transport properties. The requested production rate enters the

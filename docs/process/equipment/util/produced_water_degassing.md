@@ -10,18 +10,73 @@ Use it for screening with an explicit calculation basis and independent validati
 
 ## Thermodynamic model and limitations
 
-The builder uses `SystemSrkCPAstatoil`, mixing rule 10, multiphase checking, and the
+By default the builder uses `SystemSrkCPAstatoil`, mixing rule 10, multiphase checking, and the
 current NeqSim database interaction parameters. Water is initially 95 mol%; the
 specified gas fractions distribute the remaining 5 mol%. This is an assumed
 loading, not a fit to a measured gas-water ratio (GWR). Flow in m3/hr is converted
 to mass using an assumed water density of 1000 kg/m3.
 
-`setSalinity` currently stores reporting metadata only: it does not add NaCl,
+In this default mode `setSalinity` stores reporting metadata only: it does not add NaCl,
 change interaction parameters, or implement salting out. The gas composition,
 water flow, temperature, and stage pressures remain separate inputs. This
 convenience builder does not accept or modify a caller-owned fluid. For a
 separately characterized fluid, assemble `Stream`, `Heater`, and
 `ThreePhaseSeparator` equipment directly and validate that model independently.
+
+### Equilibrating produced water with a gas feed
+
+For a dry contact gas with known composition, use
+`setEquilibriumGasContact(molGasPerMolWater)`. This selects the
+[Søreide–Whitson model](../../../thermo/SoreideWhitsonModel.md) with mixing
+rule 11 and the Burgoyne–Nielsen coupled-equilibrium refit
+(`BURGOYNE_NIELSEN_2026`). It is a separate two-phase gas/brine calculation.
+Use it only where no separate oil phase, solids or reactive speciation are needed.
+
+The ratio describes the **gas supplied to the contact**, in moles per mole
+of incoming H₂O. Use the actual gas supply when available. The composition
+passed to `setDissolvedGasComposition` now describes that dry gas feed.
+It must sum to one. A finite contact can change the gas composition. Neither
+the contacting gas nor the liquid is forced to have a fixed gas fraction.
+
+```python
+from neqsim import jneqsim
+
+model = jneqsim.process.equipment.util.ProducedWaterDegassingSystem("pw")
+model.setWaterFlowRate(250.0, "m3/hr")
+model.setWaterTemperature(70.0, "C")
+model.setInletPressure(60.0, "bara")
+model.setDegasserPressure(4.0, "bara")
+model.setCFUPressure(1.5, "bara")
+model.setCaissonPressure(1.01325, "bara")
+model.setDissolvedGasComposition(["methane", "CO2", "ethane"], [0.87, 0.035, 0.095])
+model.setEquilibriumGasContact(1.0)  # illustrative mol gas per mol H2O
+
+for salt in [0.0, 3.5, 10.0, 20.0]:
+    model.setSalinity(salt, "wt%")
+    model.run()
+    print(salt, model.getTotalMethaneEmissionRate("kg/hr"))
+```
+
+The example gives about 162, 138, 99 and 52 kg/h methane respectively.
+These are model regression values for this composition and contact ratio.
+Check representative data and the applicable gas–water parameter ranges
+before interpreting a trend for another fluid.
+
+Salinity is NaCl mass percent of initial gas-free brine. For water mass
+$m_w$ in kg and salt mass fraction $w$, use $m_w w/(1-w)$ kg of NaCl and
+0.05844 kg/mol. The model passes salt as a salinity parameter. It does not
+track ions or include a separate salt component in the material balance.
+The contact must yield gas and aqueous phases in equilibrium. Only the
+aqueous inventory enters the degasser. The model rescales that inventory
+and its salt parameter together to deliver the requested H₂O mass rate.
+In contrast, the legacy mode applies the nominal rate to the **whole**
+feed. Use `useFixedGasLoading()` to restore that mode.
+
+The validation GWR sums the three wet gas outlets in ideal standard m³/h
+at 15 °C and 1.01325 bara and divides by the nominal water flow in m³/h
+(1000 kg/m³). Previous versions treated mol/s as mol/h and used a 0 °C
+molar volume. Compare only lab results on the same basis. The supplied lab
+GWR remains independent of the inlet calculation.
 
 ### Optional tuning is unsupported
 
@@ -110,7 +165,9 @@ not regulatory compliance or a complete uncertainty budget.
 | `setCaissonPressure(double, String)` | Third-stage pressure |
 | `setDissolvedGasComposition(String[], double[])` | Gas component names and mole fractions |
 | `setDissolvedGasComposition(Map<String, Double>)` | Copies the supplied gas composition |
-| `setSalinity(double, String)` | Stores metadata in wt%, ppm, or molal; no thermodynamic salt effect |
+| `setSalinity(double, String)` | NaCl in wt%, ppm or molal. Affects only equilibrium contact |
+| `setEquilibriumGasContact(double)` | Select finite gas contact, mol dry gas per mol water |
+| `useFixedGasLoading()` | Restore the original fixed gas fraction |
 | `setTunedInteractionParameters(boolean)` | `false`: database model; `true`: throws |
 | `setLabGWR(double)` | Comparison GWR in Sm3 gas per Sm3 water |
 | `setLabGasComposition(Map<String, Double>)` | Copies lab gas mole fractions for comparison |
@@ -123,8 +180,8 @@ not regulatory compliance or a complete uncertainty budget.
 | `getEmissionsReport()` / `getMethodComparisonReport()` | Text reports after running |
 | `getValidationResults()` / `toMap()` | Comparison metrics / results suitable for JSON serialization |
 
-After changing configuration on a previously built model, call `build()` again
-before `run()`; the convenience runner only builds when the process is absent.
+Changing flow, temperature, pressure, composition, loading mode or salinity
+invalidates the train. The next run rebuilds it from the new configuration.
 Stage temperatures follow the heater/flash calculations; inlet temperature is
 not an independent temperature setpoint for every stage.
 

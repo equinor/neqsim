@@ -519,7 +519,20 @@ with the simple-separation example.
 ]
 ```
 
-Discover names with `listUnitVariables`. Batch reads skip fuzzy correction and
+Use the same registered `modelId` as `processJson` for `listSimulationUnits`,
+`listUnitVariables` and `getSimulationVariable`. Sequential calls reuse the solved
+flowsheet while it remains cached for the same caller and revision. A revision
+invalidates the solve. Discover the addresses again if equipment or outlets change.
+Inline definitions still run independently on each call.
+
+Use the exact `address` and `defaultUnit` returned by `listUnitVariables`. For
+example, a two-phase separator exposes `HP Sep.liquidOutStream.flowRate`.
+A three-phase separator exposes `HP Sep.oilOutStream.flowRate` and
+`HP Sep.waterOutStream.flowRate`. The oil row can be named `HP Sep.liquidOut`
+in the compact report. A report label or JSON connection such as `HP Sep.oil`
+is not a variable address.
+
+Batch reads skip fuzzy correction and
 keep repeated addresses. `requestedUnit` records the supplied unit. Use the
 documented basis for fixed-unit properties. Invalid request shapes fail before
 solving. Limit the array text to 32,768 characters, each address to 256 and

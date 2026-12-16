@@ -378,51 +378,7 @@ public class TubingPerformance extends TwoPortEquipment {
     depthProfile = new double[numberOfSegments + 1];
     holdupProfile = new double[numberOfSegments + 1];
 
-    double segmentLength = tubingLength / numberOfSegments;
-    double currentPressure = bottomHolePressure;
-    double currentTemp = bhTemp;
-
-    pressureProfile[0] = currentPressure;
-    temperatureProfile[0] = currentTemp;
-    depthProfile[0] = tubingLength;
-
-    // Integrate from bottom to top
-    for (int i = 1; i <= numberOfSegments; i++) {
-      double depth = tubingLength - i * segmentLength;
-      depthProfile[i] = depth;
-
-      // Calculate temperature at this depth
-      currentTemp = calculateTemperatureAtDepth(depth, bhTemp);
-      temperatureProfile[i] = currentTemp;
-
-      // Update fluid conditions
-      fluid.setTemperature(currentTemp, "K");
-      fluid.setPressure(currentPressure, "bara");
-      ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-      ops.TPflash();
-
-      // Calculate pressure drop for this segment
-      double dP = calculateSegmentPressureDrop(fluid, segmentLength);
-      currentPressure -= dP;
-
-      if (currentPressure < 1.0) {
-        currentPressure = 1.0; // Minimum pressure limit
-        logger.warn("Pressure dropped below 1 bara at depth {} m", depth);
-      }
-
-      pressureProfile[i] = currentPressure;
-
-      // Store holdup if available
-      if (fluid.hasPhaseType("gas") && fluid.hasPhaseType("oil")) {
-        holdupProfile[i] = fluid.getPhase("oil").getBeta();
-      } else if (fluid.hasPhaseType("oil")) {
-        holdupProfile[i] = 1.0;
-      } else {
-        holdupProfile[i] = 0.0;
-      }
-    }
-
-    wellheadPressure = currentPressure;
+    wellheadPressure = march(fluid, bhTemp, true);
     totalPressureDrop = bottomHolePressure - wellheadPressure;
 
     // Set outlet stream conditions
@@ -439,13 +395,82 @@ public class TubingPerformance extends TwoPortEquipment {
   }
 
   /**
+   * Use the same segment integration for forward runs and inverse pressure trials.
+   *
+   * @param fluid independent bottom-hole sample
+   * @param bhTemp bottom-hole temperature in K
+   * @param record whether to update forward profiles and log pressure clipping
+   * @return predicted wellhead pressure in bara
+   */
+  private double march(SystemInterface fluid, double bhTemp, boolean record) {
+    double segmentLength = tubingLength / numberOfSegments;
+    double currentPressure = fluid.getPressure("bara");
+    ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
+    double currentTemp = bhTemp;
+    double heatCapacityRate = 0.0;
+    if (temperatureModel == TemperatureModel.RAMEY || temperatureModel == TemperatureModel.HASAN_KABIR_ENERGY) {
+      // The Ramey relaxation length belongs to this rate and inlet state, not to a different curve point.
+      fluid.initThermoProperties();
+      heatCapacityRate = fluid.getFlowRate("kg/sec") * fluid.getCp("J/kgK");
+    }
+
+    if (record) {
+      pressureProfile[0] = currentPressure;
+      temperatureProfile[0] = currentTemp;
+      depthProfile[0] = tubingLength;
+    }
+
+    // Integrate from bottom to top
+    for (int i = 1; i <= numberOfSegments; i++) {
+      double depth = tubingLength - i * segmentLength;
+
+      // Calculate temperature at this depth
+      currentTemp = calculateTemperatureAtDepth(depth, bhTemp, heatCapacityRate);
+
+      // Update fluid conditions
+      fluid.setTemperature(currentTemp, "K");
+      fluid.setPressure(currentPressure, "bara");
+      ops.TPflash();
+
+      // Calculate pressure drop for this segment
+      double dP = calculateSegmentPressureDrop(fluid, segmentLength);
+      currentPressure -= dP;
+
+      if (currentPressure < 1.0) {
+        currentPressure = 1.0; // Minimum pressure limit
+        if (record) {
+          logger.warn("Pressure dropped below 1 bara at depth {} m", depth);
+        }
+      }
+
+      if (!record) {
+        continue;
+      }
+      depthProfile[i] = depth;
+      temperatureProfile[i] = currentTemp;
+      pressureProfile[i] = currentPressure;
+
+      // Store holdup if available
+      if (fluid.hasPhaseType("gas") && fluid.hasPhaseType("oil")) {
+        holdupProfile[i] = fluid.getPhase("oil").getBeta();
+      } else if (fluid.hasPhaseType("oil")) {
+        holdupProfile[i] = 1.0;
+      } else {
+        holdupProfile[i] = 0.0;
+      }
+    }
+    return currentPressure;
+  }
+
+  /**
    * Calculate temperature at a given depth using the selected temperature model.
    *
    * @param depth current depth (m from surface, 0 = surface)
    * @param bhTemp bottom-hole temperature (K)
+   * @param heatCapacityRate inlet mass flow times specific heat in W/K for the Ramey model
    * @return temperature at depth (K)
    */
-  private double calculateTemperatureAtDepth(double depth, double bhTemp) {
+  private double calculateTemperatureAtDepth(double depth, double bhTemp, double heatCapacityRate) {
     switch (temperatureModel) {
     case ISOTHERMAL:
       return bhTemp;
@@ -456,11 +481,11 @@ public class TubingPerformance extends TwoPortEquipment {
       return wellheadTemperature + fraction * (bhTemp - wellheadTemperature);
 
     case RAMEY:
-      return calculateRameyTemperature(depth, bhTemp);
+      return calculateRameyTemperature(depth, bhTemp, heatCapacityRate);
 
     case HASAN_KABIR_ENERGY:
       // Simplified energy balance (full implementation requires coupling with flow)
-      return calculateRameyTemperature(depth, bhTemp);
+      return calculateRameyTemperature(depth, bhTemp, heatCapacityRate);
 
     default:
       return bhTemp;
@@ -480,9 +505,10 @@ public class TubingPerformance extends TwoPortEquipment {
    *
    * @param depth depth from surface (m)
    * @param bhTemp bottom-hole temperature (K)
+   * @param heatCapacityRate inlet mass flow times specific heat in W/K for the Ramey model
    * @return temperature at depth (K)
    */
-  private double calculateRameyTemperature(double depth, double bhTemp) {
+  private double calculateRameyTemperature(double depth, double bhTemp, double heatCapacityRate) {
     // Surface temperature
     double Ts = wellheadTemperature;
 
@@ -492,10 +518,8 @@ public class TubingPerformance extends TwoPortEquipment {
     // Relaxation distance parameter
     // A = (mass flow rate * Cp) / (2 * pi * r * U)
     // Simplified: use empirical value based on typical well parameters
-    double massFlowRate = getInletStream().getFlowRate("kg/sec");
-    double cp = getInletStream().getThermoSystem().getCp("J/kgK");
     double wellRadius = tubingDiameter / 2.0 + 0.02; // tubing + cement
-    double A = (massFlowRate * cp) / (2.0 * Math.PI * wellRadius * overallHeatTransferCoeff);
+    double A = heatCapacityRate / (2.0 * Math.PI * wellRadius * overallHeatTransferCoeff);
 
     if (A < 1.0) {
       A = 100.0; // Default relaxation distance for low flow
@@ -522,9 +546,9 @@ public class TubingPerformance extends TwoPortEquipment {
    */
   private double calculateSegmentPressureDrop(SystemInterface fluid, double segmentLength) {
     fluid.initProperties();
-    // Do not introduce fictitious liquid holdup in a gas column at low flow.
-    if (fluid.getNumberOfPhases() == 1 && (pressureDropCorrelation == PressureDropCorrelation.HAGEDORN_BROWN
-        || pressureDropCorrelation == PressureDropCorrelation.BEGGS_BRILL)) {
+    // Slip correlations need two phases. A dense single phase may be labelled oil, leaving Gray
+    // with zero gas Reynolds number. Use its actual properties regardless of the phase label.
+    if (fluid.getNumberOfPhases() == 1) {
       double density = fluid.getPhase(0).getDensity("kg/m3");
       double velocity = fluid.getPhase(0).getVolume("m3") / (Math.PI * tubingDiameter * tubingDiameter / 4.0);
       double reynolds = density * velocity * tubingDiameter / fluid.getPhase(0).getViscosity("kg/msec");
@@ -847,7 +871,8 @@ public class TubingPerformance extends TwoPortEquipment {
   }
 
   /**
-   * Generate a VLP curve for a specified wellhead pressure.
+   * Generate a VLP curve for a specified wellhead pressure. Unresolved bottom-hole pressures are NaN. The target must
+   * exceed the 1 bara forward pressure floor. The search stops at 1000 bara.
    *
    * @param flowRates array of flow rates to evaluate
    * @param flowUnit flow rate unit
@@ -863,65 +888,90 @@ public class TubingPerformance extends TwoPortEquipment {
     SystemInterface baseFluid = getInletStream().getThermoSystem().clone();
 
     for (int i = 0; i < flowRates.length; i++) {
-      // Create temporary stream at this flow rate
-      SystemInterface testFluid = baseFluid.clone();
-
-      // Convert flow rate and set
-      double flowSm3Day = convertFlowRate(flowRates[i], flowUnit, "Sm3/day");
-
-      // Iterate to find BHP that gives target WHP
-      double bhpGuess = targetWHP + 50.0; // Initial guess
-      double tolerance = 0.1; // bara
-
-      for (int iter = 0; iter < 50; iter++) {
-        testFluid.setPressure(bhpGuess, "bara");
-        testFluid.setTotalFlowRate(flowSm3Day / 86400.0, "Sm3/sec");
-        ThermodynamicOperations ops = new ThermodynamicOperations(testFluid);
-        ops.TPflash();
-        testFluid.initProperties();
-
-        // Calculate pressure drop
-        double totalDP = 0.0;
-        double segmentLength = tubingLength / numberOfSegments;
-        double currentP = bhpGuess;
-        double currentT = bottomHoleTemperature;
-
-        for (int s = 1; s <= numberOfSegments; s++) {
-          double depth = tubingLength - s * segmentLength;
-          currentT = calculateTemperatureAtDepth(depth, bottomHoleTemperature);
-          testFluid.setTemperature(currentT, "K");
-          testFluid.setPressure(currentP, "bara");
-          ops.TPflash();
-
-          double dP = calculateSegmentPressureDrop(testFluid, segmentLength);
-          currentP -= dP;
-          if (currentP < 1.0) {
-            currentP = 1.0;
-          }
-        }
-
-        double calculatedWHP = currentP;
-
-        if (Math.abs(calculatedWHP - targetWHP) < tolerance) {
-          break;
-        }
-
-        // Adjust BHP guess
-        bhpGuess += (targetWHP - calculatedWHP);
-        if (bhpGuess < targetWHP) {
-          bhpGuess = targetWHP + 10.0;
-        }
-        if (bhpGuess > 1000.0) {
-          bhpGuess = 1000.0;
-        }
-      }
-
+      double rate = standardGasRate(flowRates[i], flowUnit);
+      double requiredBhp = requiredPressure(baseFluid, rate, targetWHP);
       vlpFlowRates[i] = flowRates[i];
-      vlpBottomHolePressures[i] = PressureUnit.convert(bhpGuess, "bara", pressureUnit);
+      vlpBottomHolePressures[i] = PressureUnit.convert(requiredBhp, "bara", pressureUnit);
       vlpWellheadPressures[i] = PressureUnit.convert(targetWHP, "bara", pressureUnit);
     }
 
     return new double[][] {vlpFlowRates, vlpBottomHolePressures, vlpWellheadPressures};
+  }
+
+  /**
+   * Bracket the forward pressure residual and safeguard the secant step by bisection. A pressure interval collapsing at
+   * a phase transition is not proof that the target has been reached.
+   *
+   * @param inlet inlet template, unchanged by the trials
+   * @param rate standard flow in Sm3/day
+   * @param target requested wellhead pressure in bara
+   * @return verified bottom-hole pressure in bara, or NaN when unresolved
+   */
+  private double requiredPressure(SystemInterface inlet, double rate, double target) {
+    if (!Double.isFinite(rate) || rate < 0.0 || !(target > 1.0 && target <= 1000.0) || numberOfSegments < 1) {
+      return Double.NaN;
+    }
+    SystemInterface sample = inlet.clone();
+    // Approach shut-in from the flowing side to retain fluid composition and hydrostatic head.
+    sample.setTotalFlowRate(Math.max(rate, 1e-6) / 86400.0, "Sm3/sec");
+    double low = inclination >= 0.0 ? target : 1.0;
+    double high = Math.min(1000.0, target + 50.0);
+    double tolerance = Math.min(0.01, (target - 1.0) / 2.0);
+    double lower = trialPressure(sample, low) - target;
+    if (Math.abs(lower) < tolerance) {
+      return low;
+    }
+    double upper = trialPressure(sample, high) - target;
+    while (upper < 0.0 && high < 1000.0) {
+      low = high;
+      lower = upper;
+      high = Math.min(1000.0, high * 1.5);
+      upper = trialPressure(sample, high) - target;
+    }
+    if (!Double.isFinite(lower) || !Double.isFinite(upper) || lower > 0.0 || upper < 0.0) {
+      return Double.NaN;
+    }
+    if (Math.abs(upper) < tolerance) {
+      return high;
+    }
+    for (int i = 0; i < 40; i++) {
+      double fraction = -lower / (upper - lower);
+      if (i % 4 == 3) {
+        fraction = 0.5;
+      }
+      double trial = low + fraction * (high - low);
+      double residual = trialPressure(sample, trial) - target;
+      if (!Double.isFinite(residual)) {
+        return Double.NaN;
+      }
+      if (Math.abs(residual) < tolerance) {
+        return trial;
+      }
+      if (residual < 0.0) {
+        lower = residual;
+        low = trial;
+      } else {
+        upper = residual;
+        high = trial;
+      }
+    }
+    return Double.NaN;
+  }
+
+  /**
+   * Start each inverse trial from an independent copy so a previous phase split cannot bias the next trial.
+   *
+   * @param template rate-scaled inlet
+   * @param pressure trial bottom-hole pressure in bara
+   * @return calculated wellhead pressure in bara
+   */
+  private double trialPressure(SystemInterface template, double pressure) {
+    SystemInterface fluid = template.clone();
+    fluid.setPressure(pressure, "bara");
+    double temperature = bottomHoleTemperature > 0.0 ? bottomHoleTemperature : fluid.getTemperature("K");
+    fluid.setTemperature(temperature, "K");
+    new ThermodynamicOperations(fluid).TPflash();
+    return march(fluid, temperature, false);
   }
 
   /**
@@ -1024,38 +1074,26 @@ public class TubingPerformance extends TwoPortEquipment {
     return 0.0;
   }
 
-  private double convertFlowRate(double value, String fromUnit, String toUnit) {
-    // Convert to Sm3/day first
-    double sm3day = value;
-    switch (fromUnit.toLowerCase()) {
+  /**
+   * Convert a curve input to the standard gas rate used to scale a trial fluid.
+   *
+   * @param value requested rate
+   * @param unit input rate unit
+   * @return standard gas rate in Sm3/day
+   */
+  private double standardGasRate(double value, String unit) {
+    switch (unit.toLowerCase(java.util.Locale.ROOT)) {
     case "bbl/day":
-      sm3day = value * 0.158987;
-      break;
+      return value * 0.158987;
     case "kg/sec":
-      sm3day = value * 86400 / 800; // Approximate
-      break;
+      return neqsim.util.unit.RateUnit.convert(value, "kg/sec", "Sm3/day",
+          getInletStream().getThermoSystem().getMolarMass(), 0.0, 0.0);
     case "mscf/day":
-      sm3day = value * 28.3168;
-      break;
+      return value * 28.3168;
     case "msm3/day":
-      sm3day = value * 1.0e6;
-      break;
+      return value * 1.0e6;
     default:
-      break;
-    }
-
-    // Convert to target unit
-    switch (toUnit.toLowerCase()) {
-    case "bbl/day":
-      return sm3day / 0.158987;
-    case "kg/sec":
-      return sm3day * 800 / 86400;
-    case "mscf/day":
-      return sm3day / 28.3168;
-    case "msm3/day":
-      return sm3day / 1.0e6;
-    default:
-      return sm3day;
+      return value;
     }
   }
 

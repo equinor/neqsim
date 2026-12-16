@@ -264,6 +264,33 @@ class ModelRegistryTest {
     }
   }
 
+  /** Discovery and exact reads should share a solve, while a revision must discard the old port inventory. */
+  @Test
+  void discoverThenReadRegisteredSeparator() {
+    String modelId = registerStandardModel();
+    AutomationRunner.listUnits(modelId);
+    String response = AutomationRunner.listVariables(modelId, "sep");
+    assertTrue(response.contains("sep.gasOutStream.pressure"), response);
+    assertTrue(response.contains("sep.liquidOutStream.flowRate"), response);
+    assertEquals(1, ModelRegistry.solvedHits(modelId));
+
+    String batch = "[{\"address\":\"sep.gasOutStream.pressure\"}]";
+    JsonObject result = JsonParser.parseString(AutomationRunner.getVariable(modelId, batch, "bara")).getAsJsonObject();
+    assertEquals("success", result.get("status").getAsString());
+    assertEquals(2, ModelRegistry.solvedHits(modelId));
+
+    JsonObject revise = new JsonObject();
+    revise.addProperty("action", "revise");
+    revise.addProperty("modelId", modelId);
+    revise.add("processJson", JsonParser.parseString(PROCESS_JSON.replace("\"sep\"", "\"new drum\"")));
+    ModelRegistry.run(revise.toString());
+    String revised = AutomationRunner.listVariables(modelId, "new drum");
+    assertTrue(revised.contains("new drum.gasOutStream.pressure"), revised);
+    assertEquals(0, ModelRegistry.solvedHits(modelId));
+    assertTrue(AutomationRunner.listUnits(modelId).contains("new drum"));
+    assertEquals(1, ModelRegistry.solvedHits(modelId));
+  }
+
   /**
    * Reads through a handle must reuse a single solve. Rebuilding and re-solving on every read costs seconds to minutes
    * on a plant-sized model, which is what makes an interactive session unusable.
