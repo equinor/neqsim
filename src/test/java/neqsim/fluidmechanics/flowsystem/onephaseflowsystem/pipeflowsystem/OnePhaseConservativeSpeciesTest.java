@@ -78,15 +78,9 @@ class OnePhaseConservativeSpeciesTest extends neqsim.NeqSimTest {
     PipeFlowSystem repeated = runCompositionStep(40, 30.0, 2.5);
     PipeFlowSystem nearby = createInitializedPipe(40, 15000.0, 1.25);
 
-    OnePhaseFlowConvergenceReport firstFlow = first.getConvergenceReport();
+    verifyLowFlowConservation(first);
+    verifyLowFlowConservation(repeated);
     OnePhaseSpeciesConservationReport firstSpecies = first.getSpeciesConservationReport();
-    assertTrue(firstFlow.isConverged(), firstFlow.getMessage());
-    assertTrue(firstFlow.isNonlinearMetricEquationResidual(), firstFlow.getMessage());
-    assertTrue(firstFlow.getMaximumScaledMassEquationResidual() <= 1.0e-10, firstFlow.getMessage());
-    assertTrue(firstFlow.getMaximumScaledMomentumEquationResidual() <= 1.0e-10, firstFlow.getMessage());
-    assertTrue(firstSpecies.isConverged(), firstSpecies.getMessage());
-    assertTrue(firstSpecies.getMaximumRelativeInventoryResidual() < 1.0e-8, firstSpecies.getMessage());
-    assertTrue(firstSpecies.getMaximumThermodynamicMassFractionError() <= 1.0e-10, firstSpecies.getMessage());
     // Independent Java 8 CI runs differed by two ulps in the final inventory.
     // Keep this comparison at roundoff scale, independently of the conservation gates above.
     assertRepeatabilityWithinRoundoff(firstSpecies.getFinalInventoryKg(),
@@ -105,6 +99,29 @@ class OnePhaseConservativeSpeciesTest extends neqsim.NeqSimTest {
     }
   }
 
+  private static void verifyLowFlowConservation(PipeFlowSystem pipe) {
+    OnePhaseFlowConvergenceReport flow = pipe.getConvergenceReport();
+    OnePhaseSpeciesConservationReport species = pipe.getSpeciesConservationReport();
+    assertTrue(flow.isConverged(), flow.getMessage());
+    assertTrue(flow.isNonlinearMetricEquationResidual(), flow.getMessage());
+    assertTrue(flow.getMaximumScaledMassEquationResidual() <= 1.0e-10, flow.getMessage());
+    assertTrue(flow.getMaximumScaledMomentumEquationResidual() <= 1.0e-10, flow.getMessage());
+    assertTrue(species.isConverged(), species.getMessage());
+    assertTrue(species.getMaximumRelativeInventoryResidual() < 1.0e-8, species.getMessage());
+    assertTrue(species.getMaximumThermodynamicMassFractionError() <= 1.0e-10, species.getMessage());
+  }
+
+  /** Same cell on Temurin 8u514 with different compilation tiers, nine local ULPs apart. */
+  @Test
+  void lowFlowProfileChecksObservedRoundoffWithoutRelaxingInventory() {
+    double methane = 0.9158325333763536;
+    double repeated = 0.9158325333763526;
+    assertBinaryProfileRepeatability(new double[][] {{methane}, {1.0 - methane}},
+        new double[][] {{repeated}, {1.0 - repeated}});
+    assertThrows(AssertionError.class,
+        () -> assertRepeatabilityWithinRoundoff(new double[] {methane}, new double[] {repeated}));
+  }
+
   /** Nitrogen is the remainder after solving for methane. Its ULP is smaller than a methane ULP in this case. */
   @Test
   void binaryProfileComparisonPreservesIndependentRoundoffAndCompositionClosure() {
@@ -113,7 +130,9 @@ class OnePhaseConservativeSpeciesTest extends neqsim.NeqSimTest {
     double methane = 1.0 - firstNitrogen;
     double[][] first = {{methane}, {firstNitrogen}};
     assertBinaryProfileRepeatability(first, new double[][] {{1.0 - repeatedNitrogen}, {repeatedNitrogen}});
-    double outsideBudget = methane + 9.0 * Math.ulp(methane);
+    double boundary = methane + 8.0 * Math.ulp(1.0);
+    assertBinaryProfileRepeatability(first, new double[][] {{boundary}, {1.0 - boundary}});
+    double outsideBudget = Math.nextUp(boundary);
     assertThrows(AssertionError.class,
         () -> assertBinaryProfileRepeatability(first, new double[][] {{outsideBudget}, {1.0 - outsideBudget}}));
     assertThrows(AssertionError.class,
@@ -611,8 +630,16 @@ class OnePhaseConservativeSpeciesTest extends neqsim.NeqSimTest {
    * @param repeated repeated run's component-by-cell mass fractions
    */
   private static void assertBinaryProfileRepeatability(double[][] first, double[][] repeated) {
-    assertRepeatabilityWithinRoundoff(first[0], repeated[0]);
+    assertEquals(first[0].length, repeated[0].length);
+    assertEquals(first[0].length, first[1].length);
+    assertEquals(first[0].length, repeated[1].length);
+    // Mass fractions are normalized to a unit sum. Use eight ULPs of that
+    // scale (1.78e-15 absolute) for the independently solved methane field.
+    // Inventory in kg retains its own per-value budget. Nitrogen must close exactly.
     for (int cell = 0; cell < first[0].length; cell++) {
+      assertTrue(first[0][cell] >= 0.0 && first[0][cell] <= 1.0);
+      assertTrue(repeated[0][cell] >= 0.0 && repeated[0][cell] <= 1.0);
+      assertEquals(first[0][cell], repeated[0][cell], 8.0 * Math.ulp(1.0), "Methane repeatability at cell " + cell);
       assertEquals(1.0 - first[0][cell], first[1][cell], 0.0, "First run nitrogen closure at cell " + cell);
       assertEquals(1.0 - repeated[0][cell], repeated[1][cell], 0.0, "Repeated run nitrogen closure at cell " + cell);
     }

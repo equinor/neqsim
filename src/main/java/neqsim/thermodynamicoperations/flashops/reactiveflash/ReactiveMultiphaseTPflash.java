@@ -719,8 +719,9 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
 
   /**
    * Synchronize a neutral solution only after acceptance. The ionic path already synchronizes every iterate. A single
-   * physical root can occur twice after the initial vapor/liquid trial. Coalesce only when both composition and
-   * compressibility coincide, keeping distinct liquid and vapor roots at saturation.
+   * physical root can occur twice after the initial vapor/liquid trial. Remove a vanishing phase using the outer loop
+   * threshold. Coalesce two finite phases only when both composition and compressibility coincide, keeping distinct
+   * liquid and vapor roots at saturation.
    *
    * @param accepted converged RAND solution before any change to phase indexing
    */
@@ -733,23 +734,42 @@ public class ReactiveMultiphaseTPflash extends BaseOperation {
     if (system.getNumberOfPhases() != 2) {
       return;
     }
-    PhaseInterface first = system.getPhase(0);
-    PhaseInterface second = system.getPhase(1);
+    // Near-converged RAND solutions can leave the outer loop before its phase
+    // removal step. Use the accepted betas here, after correcting the inventory.
+    // The surviving phase must inherit the overall amounts, including trace species.
+    if (system.getBeta(0) < MIN_PHASE_FRACTION) {
+      system.removePhaseKeepTotalComposition(0);
+    } else if (system.getBeta(1) < MIN_PHASE_FRACTION || sameNeutralRoot(system.getPhase(0), system.getPhase(1))) {
+      system.removePhaseKeepTotalComposition(1);
+    } else {
+      return;
+    }
+    system.setBeta(0, 1.0);
+    PhaseInterface survivor = system.getPhase(0);
+    for (int i = 0; i < survivor.getNumberOfComponents(); i++) {
+      survivor.getComponent(i).setx(survivor.getComponent(i).getz());
+    }
+    system.init(1);
+  }
+
+  /**
+   * Distinguish a duplicated root from two finite phases at saturation.
+   *
+   * @param first first accepted phase
+   * @param second second accepted phase
+   * @return true when compressibility and all mole fractions agree
+   */
+  private boolean sameNeutralRoot(PhaseInterface first, PhaseInterface second) {
     if (!Double.isFinite(first.getZ()) || !Double.isFinite(second.getZ())
         || Math.abs(first.getZ() - second.getZ()) > 1e-8) {
-      return;
+      return false;
     }
     for (int i = 0; i < first.getNumberOfComponents(); i++) {
       if (Math.abs(first.getComponent(i).getx() - second.getComponent(i).getx()) > 1e-8) {
-        return;
+        return false;
       }
     }
-    system.setNumberOfPhases(1);
-    system.setBeta(0, 1.0);
-    for (int i = 0; i < first.getNumberOfComponents(); i++) {
-      first.getComponent(i).setx(first.getComponent(i).getz());
-    }
-    system.init(1);
+    return true;
   }
 
   /**
