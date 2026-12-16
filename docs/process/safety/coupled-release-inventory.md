@@ -663,32 +663,39 @@ RealGasPipeDecompression.WallThermalBoundary insulatedWall =
             0.005, 0.001, 7850.0, 500.0, 45.0,
             80.0, 10.0, 330.0, 300.0)
         .withDiffuseGrayRadiation(0.8, 0.35, 315.0)
-        .withCylindricalInsulation(0.003, 0.04);
+        .withCylindricalInsulation(0.003, 0.04, 0.01);
 ```
 
 With insulation enabled, the public live radiation coefficient and heat-flux profiles use the
 insulation outer-surface area basis. The conservative steel-wall energy ledger applies the
 cylindrical outer-to-steel area ratio internally; callers must not apply that ratio a second time.
 
-On the steel outer-area basis, the exact cylindrical insulation conductance is
+On the steel outer-area basis, the exact cylindrical insulation resistance and optional
+steel-to-insulation contact resistance are
 
-$$G_{ins}=\frac{k_{ins}}{r_w\ln(r_{ins}/r_w)}$$
+$$R''_{ins}=\frac{r_w\ln(r_{ins}/r_w)}{k_{ins}},\qquad R''_c\ge 0,$$
+
+so the effective conductance is
+
+$$G_{eff}=\frac{1}{R''_c+R''_{ins}}.$$
 
 and the massless surface temperature $T_s$ is the unique root of
 
-$$G_{ins}(T_s-T_w)=\frac{r_{ins}}{r_w}\left[h_o(T_e-T_s)+\varepsilon F\sigma(T_{sur}^4-T_s^4)\right].$$
+$$G_{eff}(T_s-T_w)=\frac{r_{ins}}{r_w}\left[h_o(T_e-T_s)+\varepsilon F\sigma(T_{sur}^4-T_s^4)\right].$$
 
 The solver brackets $T_s$ between the steel-wall, ambient and radiation-surroundings temperatures,
 then commits the conduction flux to the existing wall/environment energy transaction. Frames retain
-thickness, conductivity, outer diameter and area, conductance, and live surface-temperature range.
+thickness, conductivity, outer diameter and area, effective conductance, contact resistance, and live
+surface-temperature range.
 `getCylindricalInsulationSurfaceTemperatureProfileK()` exposes a defensive profile. The API fails
 closed for a non-two-node wall, duplicate insulation and nonpositive inputs. Predictive outer-film
 factories retain their explicit SI property basis, recompute diameter-based groups for $D_{ins}=2r_{ins}$ and use
 the solved $T_s$ for every natural or mixed-convection evaluation. Frames declare
 `pipeAmbientConvectionSurface=INSULATION_OUTER_SURFACE` and the exact correlation diameter.
-The massless layer has no heat capacity, contact resistance, moisture, aging, temperature-dependent
-conductivity or jacket model. It is a constant-property sensitivity and conservation boundary, not
-an insulation design or fire qualification.
+The massless layer has no heat capacity, moisture, aging, temperature-dependent conductivity or jacket model.
+The contact resistance is an explicit nonnegative sensitivity on the steel outer-area basis; it is not predicted
+from contact pressure, roughness, gaps, thermal cycling or installation quality. This is a constant-property
+sensitivity and conservation boundary, not an insulation design or fire qualification.
 
 When insulation storage matters, the same boundary can retain either one finite-capacitance
 annular control volume or an equal-volume radial mesh:
@@ -701,7 +708,7 @@ RealGasPipeDecompression.WallThermalBoundary capacitiveInsulatedWall =
             80.0, 10.0, 330.0, 300.0)
         .withDiffuseGrayRadiation(0.8, 0.35, 315.0)
         .withCapacitiveCylindricalInsulation(
-            0.003, 0.04, 120.0, 1000.0, 330.0);
+            0.003, 0.04, 120.0, 1000.0, 330.0, 0.01);
 
 RealGasPipeDecompression.WallThermalBoundary radialInsulatedWall =
     RealGasPipeDecompression.WallThermalBoundary
@@ -710,7 +717,7 @@ RealGasPipeDecompression.WallThermalBoundary radialInsulatedWall =
             80.0, 10.0, 330.0, 300.0)
         .withDiffuseGrayRadiation(0.8, 0.35, 315.0)
         .withRadiallyDiscretizedCylindricalInsulation(
-            0.003, 0.04, 120.0, 1000.0, 330.0, 4);
+            0.003, 0.04, 120.0, 1000.0, 330.0, 4, 0.01);
 ```
 
 The node radius is the equal-volume annular centroid,
@@ -719,7 +726,7 @@ $$r_c=\sqrt{\frac{r_w^2+r_{ins}^2}{2}},$$
 
 and exact cylindrical half-resistances give
 
-$$G_{in}=\frac{k_{ins}}{r_w\ln(r_c/r_w)},\qquad
+$$G_{in}=\left[R''_c+\frac{r_w\ln(r_c/r_w)}{k_{ins}}\right]^{-1},\qquad
 G_{out}=\frac{k_{ins}}{r_w\ln(r_{ins}/r_c)}.$$
 
 The insulation heat capacity on the steel outer-area basis is
@@ -747,19 +754,23 @@ Each node retains
 $$C''_j=\rho_{ins}c_{p,ins}\frac{r_{j+1/2}^2-r_{j-1/2}^2}{2r_w},$$
 
 and every steel-to-node, node-to-node and node-to-surface link uses the exact logarithmic
-cylindrical conductance between its adjacent radii. The public radial-node radii, capacities,
+cylindrical conductance between its adjacent radii. The optional contact resistance is placed only in
+series with the steel-to-first-node link, so internal insulation links are unchanged. The public
+radial-node radii, capacities,
 interface conductances and per-cell temperature profiles are defensive copies. The flattened
 temperature profile remains cell-major and radial-minor; its length is axial cells times radial
 nodes. The configured node count is retained in provenance.
 
 The one-node API and its model/boundary identifiers remain unchanged. Multi-node frames identify,
 for example, `4_NODE_FINITE_CAPACITANCE_CONSTANT_PROPERTY_CYLINDRICAL_INSULATION` under
-`real-gas-pipe-decompression:1.10.0`. The focused receipt reconstructs the exact total cylindrical
+`real-gas-pipe-decompression:1.11.0`. The focused receipts reconstruct the exact total cylindrical
 resistance and equal-volume capacities, closes total energy for 2, 4 and 8 nodes, and requires the
-environment heat result to converge under radial refinement. Schema-valid frames are emitted from
+environment heat result to converge under radial refinement. They also reconstruct the series contact resistance
+for the massless, one-node and four-node paths, close energy, retain immutable copies and reject negative resistance.
+Schema-valid frames are emitted from
 both process containers. Consumers must not interpret the deterministic identity as material or
-facility qualification. Properties remain fixed caller-supplied sensitivities and contact,
-moisture, aging, jacketing, fire, soil and seawater remain outside scope. The steel-wall mesh uses
+facility qualification. Properties and contact resistance remain fixed caller-supplied sensitivities; predictive
+contact, moisture, aging, jacketing, fire, soil and seawater remain outside scope. The steel-wall mesh uses
 the same bounded 2--20-node finite-volume construction and remains a numerical sensitivity model,
 not independent material or wall-temperature qualification.
 
@@ -777,10 +788,11 @@ prescribed coefficients. The two-node wall can add exact diffuse-gray exchange t
 surroundings with explicit emissivity, a bounded scalar view factor, independent surroundings
 temperature, live coefficient/flux provenance and the same conservative refinement ledger. A
 separate adapter adds exact massless cylindrical insulation resistance, one finite-capacitance
-constant-property insulation control volume, or a bounded equal-volume radial insulation mesh. No boundary
+constant-property insulation control volume, or a bounded equal-volume radial insulation mesh. Each path accepts an
+optional area-specific steel-to-insulation contact resistance in series with the insulation. No boundary
 predicts material properties, external
 temperature, opposing-flow or orientation-general mixed convection, participating-media or spectral radiation,
-insulation contact/aging/moisture/jacketing, fire, soil/seawater transfer,
+predictive insulation contact pressure/roughness/gap behavior, aging/moisture/jacketing, fire, soil/seawater transfer,
 vessel nozzle loss, internal vessel waves, phase separation, wall elasticity, a second rupture end,
 non-equilibrium multiphase transport, solids, or qualification. The vessel and every pipe cell must
 remain one equilibrium gas phase; otherwise the whole caller step fails closed.
@@ -901,15 +913,11 @@ flow physics and experimental qualification remain separate work in
 [#3860](https://github.com/equinor/neqsim/issues/3860).
 The numerical limit of the selected release model still applies. No facility qualification
 or independent safety/domain review is implied.
-\n### Receiving-pressure event provenance\n\n`inventoryPressureEquilibrationEvent` records whether the last successful transient call landed on the no-flow boundary. `inventoryReleaseDurationS` is the physical discharge duration within that caller timestep. Event trials use the same EOS, component removal and enthalpy balance as ordinary substeps; failed event location commits no state.\n
 
+### Receiving-pressure event provenance
 
-
-
-
-
-
-
-
-
+`inventoryPressureEquilibrationEvent` records whether the last successful transient call landed on
+the no-flow boundary. `inventoryReleaseDurationS` is the physical discharge duration within that
+caller timestep. Event trials use the same EOS, component removal and enthalpy balance as ordinary
+substeps; failed event location commits no state.
 
