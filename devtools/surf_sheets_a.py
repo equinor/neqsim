@@ -1,6 +1,7 @@
 """Layout, network, process and profile sheets of the SURF drawing package (A3 landscape)."""
 
 import math
+from collections import deque
 
 import fa_draw
 import surf_design
@@ -101,9 +102,22 @@ def _kp_marks(sh, ds, pm):
         ),
         None,
     )
-    trunk = next((r for r in lines.values() if r["kind"] == "trunkline"), None)
-    if not (riser and trunk):
-        return
+    # KP is measured back from the host. Only mark the continuous pair
+    # whose specified direction and chainage match that convention.
+    if not riser or D.concept_nodes(ds, ref)[riser["to"]]["kind"] != "host":
+        return False
+    trunk = next(
+        (
+            r
+            for r in lines.values()
+            if r["kind"] == "trunkline"
+            and r["service"] == "production"
+            and r["to"] == riser["from"]
+        ),
+        None,
+    )
+    if not trunk:
+        return False
     g = geom[trunk["id"]]
     ch = g["chainage_m"]
     scale = trunk["installed_length_m"] / ch[-1]
@@ -123,6 +137,7 @@ def _kp_marks(sh, ds, pm):
                 sh.add(K.line(x, y - 1.6, x, y + 1.6, sw=0.4))
                 sh.text(x, y - 3.6, "KP %d" % km, 2.3, "middle", fill=GREY)
                 break
+    return True
 
 
 def field_plan(sh, ds, rs, ctx):
@@ -139,11 +154,17 @@ def field_plan(sh, ds, rs, ctx):
     rect_a = (22.0, 52.0, 400.0, 104.0)
     pm_a = D.PlanMap(D.bbox_of(allp, 150.0), rect_a)
     tpl = [(n["x_m"], n["y_m"]) for n in nodes.values() if n.get("structure")]
-    bb = D.bbox_of(tpl, 260.0)
+    wells = [
+        (n["x_m"], n["y_m"]) for n in nodes.values() if n["kind"].endswith("_well")
+    ]
+    # A concept may combine template wells and outlying satellites. Both
+    # must fit the same detail map, even when a template is present.
+    bb = D.bbox_of(tpl + wells or allp, 260.0)
     rect_b = (22.0, 132.0, 400.0, 206.0)
     pm_b = D.PlanMap(bb, rect_b)
-    den_a, den_b = int(round(pm_a.scale_denominator, -2)), int(
-        round(pm_b.scale_denominator, -2)
+    den_a, den_b = (
+        int(round(pm_a.scale_denominator, -2)),
+        int(round(pm_b.scale_denominator, -2)),
     )
     sh.scale_text = (
         "overall 1:%s, detail 1:%s (equal x and y); symbols not to scale"
@@ -168,7 +189,8 @@ def field_plan(sh, ds, rs, ctx):
     sh.text(
         22.0,
         120.0,
-        "TEMPLATE AREA DETAIL 1:%s" % format(den_b, ",d").replace(",", " "),
+        "%s DETAIL 1:%s"
+        % ("TEMPLATE AREA" if tpl else "FIELD", format(den_b, ",d").replace(",", " ")),
         2.8,
         bold=True,
     )
@@ -187,11 +209,13 @@ def field_plan(sh, ds, rs, ctx):
         ds,
         pm_a,
         (rect_a[0] - 2, rect_a[1] - 12, rect_a[2] + 2, rect_a[3] + 14),
-        lambda r: r["kind"] == "trunkline"
-        or (
-            r["service"] == "injection"
-            and r["kind"] == "flowline"
-            and r["installed_length_m"] > 8000
+        lambda r: (
+            r["kind"] == "trunkline"
+            or (
+                r["service"] == "injection"
+                and r["kind"] == "flowline"
+                and r["installed_length_m"] > 8000
+            )
         ),
     )
     _plan_lines(
@@ -206,19 +230,27 @@ def field_plan(sh, ds, rs, ctx):
     host = next(n for n in nodes.values() if n["kind"] == "host")
     hx, hy = pm_a.pt(host["x_m"], host["y_m"])
     prev = (hx, hy + 16.0)
-    for t in umb["terminations"]:
+    for i, t in enumerate(umb["terminations"]):
         n = nodes[t["node"]]
         px, py = pm_a.pt(n["x_m"], n["y_m"])
         D.polyline(sh, [prev, (px - 4.0, py + 16.0)], D.COLORS["umbilical"], 0.5, "dot")
+        if i == 0:
+            # Centre on the first leg in sheet coordinates. The local grid
+            # origin is arbitrary and the label can be wider than the leg.
+            label = (
+                "UMBILICAL (functional connection only, length from the specification)"
+            )
+            half = K.text_w(label, 2.5) / 2.0
+            mid = (hx + px - 4.0) / 2.0
+            sh.text(
+                max(rect_a[0] + half, min(mid, rect_a[2] - half)),
+                hy + 24.0,
+                label,
+                2.5,
+                "middle",
+                fill=D.COLORS["umbilical"],
+            )
         prev = (px - 4.0, py + 16.0)
-    sh.text(
-        pm_a.pt(5200.0, host["y_m"])[0],
-        hy + 24.0,
-        "UMBILICAL (functional connection only: route not defined, length from the specification)",
-        2.5,
-        "middle",
-        fill=D.COLORS["umbilical"],
-    )
     for n in nodes.values():
         if n["kind"] in ("plem", "plet", "host", "injection_source"):
             x, y = pm_a.pt(n["x_m"], n["y_m"])
@@ -272,48 +304,103 @@ def field_plan(sh, ds, rs, ctx):
             ):
                 px, py = pm_b.pt(n["x_m"], n["y_m"])
                 D.symbol(sh, n["kind"], px, py, 1.4)
-            if n.get("structure") == st["id"] and n["kind"] in (
-                "production_well",
-                "injection_well",
-            ):
-                px, py = pm_b.pt(n["x_m"], n["y_m"])
-                sh.add(K.circle(px, py, 0.9, fill=INK, sw=0.2))
+    # Template wells are identified in the footprint caption. For a satellite,
+    # put its ID on the side away from its jumper, directly on the detail map.
+    neighbours = {}
+    for line in lines.values():
+        a, b = line["from"], line["to"]
+        neighbours.setdefault(a, nodes[b])
+        neighbours.setdefault(b, nodes[a])
     for n in nodes.values():
+        if n["kind"].endswith("_well"):
+            x, y = pm_b.pt(n["x_m"], n["y_m"])
+            color = D.COLORS[n["service"]]
+            sh.add(K.circle(x, y, 0.9, fill=color, sw=0.2))
+            sh.raw_box((x - 0.9, y - 0.9, x + 0.9, y + 0.9), "well", aid=n["id"])
+            if not n.get("structure"):
+                other = neighbours.get(n["id"], n)
+                right = n["x_m"] >= other["x_m"]
+                width = 4.0 + K.text_w(n["id"], 2.5, True)
+                if x + width > rect_b[2] or x - width < rect_b[0]:
+                    right = x - width < rect_b[0]
+                dx = 4.0 if right else -4.0
+                above = n["y_m"] >= other["y_m"]
+                if y - 7.0 < rect_b[1] or y + 7.0 > rect_b[3]:
+                    above = y + 7.0 > rect_b[3]
+                dy = -4.0 if above else 4.0
+                sh.add(K.line(x, y, x + dx, y + dy, stroke=color, sw=0.3))
+                sh.text(
+                    x + dx,
+                    y + dy + (2.5 if dy > 0 else -0.6),
+                    n["id"],
+                    2.5,
+                    "start" if right else "end",
+                    bold=True,
+                    fill=color,
+                )
         if n["kind"] not in ("plem", "plet", "host", "injection_source"):
             sh.items.append(
                 {"type": "asset", "id": n["id"], "kind": n["kind"], "tag": n["tag"]}
             )
-    _kp_marks(sh, ds, pm_a)
+    has_kp = _kp_marks(sh, ds, pm_a)
     D.north_arrow(sh, 396.0, 188.0)
     D.scale_bar(sh, 30.0, 112.0, pm_a, 2000.0)
     D.scale_bar(sh, 330.0, 214.0, pm_b, 500.0)
-    sh.text(
-        240.0,
-        112.0,
-        "KP = kilometres of production route from the host inlet (riser then trunk)",
-        2.4,
-        fill=GREY,
+    if has_kp:
+        sh.text(
+            240.0,
+            112.0,
+            "KP = kilometres of production route from the host inlet (riser then trunk)",
+            2.4,
+            fill=GREY,
+        )
+    sh.legend.append(("line", D.COLORS["production"], "solid", "production line"))
+    if any(line["service"] == "injection" for line in lines.values()):
+        sh.legend.append(("line", D.COLORS["injection"], "dash", "injection line"))
+    sh.legend.append(("line", D.COLORS["umbilical"], "dot", "umbilical (functional)"))
+    if ds["structures"]:
+        sh.legend.append(
+            ("marker", "square", False, "template footprint (to scale in the detail)")
+        )
+    sh.legend.append(
+        ("marker", "diamond", False, "PLEM / PLET / host symbols (exaggerated)")
     )
-    sh.legend += [
-        ("line", D.COLORS["production"], "solid", "production flowline, jumper, riser"),
-        ("line", D.COLORS["injection"], "dash", "injection flowline, jumper, riser"),
-        ("line", D.COLORS["umbilical"], "dot", "umbilical (functional)"),
-        ("marker", "square", False, "template footprint (to scale in the detail)"),
-        ("marker", "diamond", False, "PLEM / PLET / host symbols (exaggerated)"),
-    ]
     sh.notes += [
         "Plan view of the reference concept from the canonical dataset; line coordinates are the specification route points (synthetic, not surveyed).",
-        "The umbilical is drawn as a functional connection between the host and the template terminations; its route and cross-section are not defined.",
+        "The umbilical is drawn as a functional connection between the host and the subsea terminations; its route and cross-section are not defined.",
         "Symbols are exaggerated for legibility; positions are accurate only for line geometry and template footprints at the stated scales.",
     ]
 
 
 def _levels(edges_dir, nodes):
-    lvl = {n: 0 for n in nodes}
-    for _ in range(len(nodes)):
-        for a, b in edges_dir:
-            lvl[b] = max(lvl[b], lvl[a] + 1)
-    return lvl
+    """Layer the forward graph, keeping ring closures for drawing only."""
+    outgoing = {n: [] for n in nodes}
+    for a, b in edges_dir:
+        outgoing[a].append(b)
+    active, visited, ordered = set(), set(), []
+
+    def visit(node):
+        visited.add(node)
+        active.add(node)
+        for target in outgoing[node]:
+            # Requiring a ring closure to advance a layer would keep
+            # increasing ranks and compress the entire ring against the host.
+            if target in active:
+                continue
+            if target not in visited:
+                visit(target)
+            ordered.append((node, target))
+        active.remove(node)
+
+    # Visit the supply side of a ring before considering internal junctions.
+    targets = {b for _, b in edges_dir}
+    for node in sorted(nodes, key=lambda n: n in targets):
+        if node not in visited:
+            visit(node)
+    levels = dict.fromkeys(nodes, 0)
+    for a, b in reversed(ordered):
+        levels[b] = max(levels[b], levels[a] + 1)
+    return levels
 
 
 def graph_layout(ds, concept, domain, x_rng, y_rng):
@@ -322,7 +409,39 @@ def graph_layout(ds, concept, domain, x_rng, y_rng):
         k: n for k, n in D.concept_nodes(ds, concept).items() if n["service"] == domain
     }
     lines = D.service_edges(ds, concept, domain)
-    lvl = _levels([(r["from"], r["to"]) for r in lines], nodes)
+    edges = [(r["from"], r["to"]) for r in lines]
+    start_kind, end_kind = (
+        ("production_well", "host")
+        if domain == "production"
+        else ("injection_source", "injection_well")
+    )
+    starts = {n for n, r in nodes.items() if r["kind"] == start_kind}
+    ends = {n for n, r in nodes.items() if r["kind"] == end_kind}
+    if (
+        set(nodes) - {b for _, b in edges} != starts
+        or set(nodes) - {a for a, _ in edges} != ends
+    ):
+        # Signed edges can face either way. For layout only, rank nodes
+        # towards the host or away from the source using undirected hops.
+        # Keep the original lines, arrows and sign convention in draw_graph.
+        adjacent = {n: [] for n in nodes}
+        for a, b in edges:
+            adjacent[a].append(b)
+            adjacent[b].append(a)
+        queue = deque(ends if domain == "production" else starts)
+        distance = dict.fromkeys(queue, 0)
+        while queue:
+            node = queue.popleft()
+            for neighbour in adjacent[node]:
+                if neighbour not in distance:
+                    distance[neighbour] = distance[node] + 1
+                    queue.append(neighbour)
+        sign = -1 if domain == "production" else 1
+        edges = [
+            (b, a) if sign * (distance[b] - distance[a]) < 0 else (a, b)
+            for a, b in edges
+        ]
+    lvl = _levels(edges, nodes)
     top = max(lvl.values()) or 1
     ys = {}
     order = sorted(nodes, key=lambda n: (lvl[n], nodes[n].get("structure") or "", n))
@@ -346,19 +465,48 @@ def draw_graph(sh, ds, rs, ctx, domain, y_rng, overlay, case=None, x_rng=(30.0, 
     out_count = {}
     for r in lines:
         out_count[r["from"]] = out_count.get(r["from"], 0) + 1
+    drawn = {}
     for r in lines:
+        pair = (r["from"], r["to"])
+        parallel = drawn.get(pair, 0)
+        drawn[pair] = parallel + 1
         (x1, y1), (x2, y2) = pos[r["from"]], pos[r["to"]]
         color = D.COLORS[domain]
         branch = abs(y1 - y2) > 0.1
         xm = (x1 + 16.0 if out_count[r["from"]] > 1 else x2 - 14.0) if branch else None
-        pts = (
-            [(x1 + 4.5, y1), (xm, y1), (xm, y2), (x2 - 4.5, y2)]
-            if xm
-            else [(x1 + 4.5, y1), (x2 - 4.5, y2)]
-        )
+        if x2 < x1:
+            # Route the closing leg below the nodes, with its own label
+            # and arrow, instead of covering the forward legs of the ring.
+            lane_y = y_rng[1] + (10.0 if overlay else 6.0)
+            pts = [
+                (x1 - 3.0, y1 + 2.0),
+                (x1 - 10.0, y1 + 6.0),
+                (x1 - 10.0, lane_y),
+                (x2 + 10.0, lane_y),
+                (x2 + 10.0, y2 + 6.0),
+                (x2 + 3.0, y2 + 2.0),
+            ]
+        elif parallel:
+            # Leave the first connection in place. Additional parallel pipes
+            # need separate horizontal spans for the tag, size and flow labels.
+            # Offset upwards first to leave space for a ring closure below.
+            offset = 12.0 * ((parallel + 1) // 2)
+            lane_y = min(y1, y2) - offset if parallel % 2 else max(y1, y2) + offset
+            side = -1 if parallel % 2 else 1
+            pts = [
+                (x1 + 3.0, y1 + side * 2.0),
+                (x1 + 10.0, lane_y),
+                (x2 - 10.0, lane_y),
+                (x2 - 3.0, y2 + side * 2.0),
+            ]
+        elif xm:
+            pts = [(x1 + 4.5, y1), (xm, y1), (xm, y2), (x2 - 4.5, y2)]
+        else:
+            pts = [(x1 + 4.5, y1), (x2 - 4.5, y2)]
         D.polyline(sh, pts, color, 0.8)
         ex, ey = pts[-2]
-        sh.add(K.arrowhead(x2 - 4.5, y2, (x2 - 4.5) - ex, y2 - ey))
+        tip_x, tip_y = pts[-1]
+        sh.add(K.arrowhead(tip_x, tip_y, tip_x - ex, tip_y - ey))
         sh.items.append(
             {
                 "type": "line",
@@ -397,7 +545,14 @@ def draw_graph(sh, ds, rs, ctx, domain, y_rng, overlay, case=None, x_rng=(30.0, 
             else None
         )
         if seg and seg[0] > 18.0 and (r["installed_length_m"] > 150.0 or not overlay):
-            cx = (seg[1][0] + seg[2][0]) / 2.0
+            left, right = sorted((seg[1][0], seg[2][0]))
+            # A long jumper can pass a manifold in an intermediate column.
+            # Keep its label in the first clear span beside the producer.
+            if nodes[r["from"]]["kind"] == "production_well" and x1 < x2:
+                right = min(
+                    (x for x, _ in pos.values() if left < x < right), default=right
+                )
+            cx = (left + right) / 2.0
             cy = seg[1][1]
             sh.text(
                 cx, cy - 4.4, "%s (%s)" % (r["tag"], r["id"]), 2.5, "middle", bold=True
@@ -450,9 +605,8 @@ def network_schematic(sh, ds, rs, ctx):
     ref = ds["reference_concept"]
     sh.text(22.0, 31.0, "PRODUCTION NETWORK (concept %s)" % ref, 3.0, bold=True)
     pos_p = draw_graph(sh, ds, rs, ctx, "production", (50.0, 120.0), False)
-    sh.text(22.0, 134.0, "INJECTION NETWORK", 3.0, bold=True)
-    pos_i = draw_graph(sh, ds, rs, ctx, "injection", (150.0, 205.0), False)
-    host = pos_p["HOST-IN"]
+    nodes = D.concept_nodes(ds, ref)
+    host = next(pos_p[n] for n in pos_p if nodes[n]["kind"] == "host")
     D.polyline(
         sh, [(host[0] - 14.0, 36.0), (host[0] - 14.0, 124.0)], "#666", 0.4, "longdash"
     )
@@ -464,32 +618,41 @@ def network_schematic(sh, ds, rs, ctx):
         "end",
         fill="#444",
     )
-    srcx = pos_i["INJ-SRC"][0]
-    D.polyline(
-        sh, [(srcx + 12.0, 140.0), (srcx + 12.0, 212.0)], "#666", 0.4, "longdash"
-    )
-    sh.text(
-        srcx + 14.0,
-        143.0,
-        "BATTERY LIMIT 1: injection water supply (pressure specified)",
-        2.4,
-        fill="#444",
-    )
-    # pump symbol on the injection chain
+    if D.service_edges(ds, ref, "injection"):
+        sh.text(22.0, 134.0, "INJECTION NETWORK", 3.0, bold=True)
+        pos_i = draw_graph(sh, ds, rs, ctx, "injection", (150.0, 205.0), False)
+        srcx = next(
+            pos_i[n][0] for n in pos_i if nodes[n]["kind"] == "injection_source"
+        )
+        D.polyline(
+            sh, [(srcx + 12.0, 140.0), (srcx + 12.0, 212.0)], "#666", 0.4, "longdash"
+        )
+        sh.text(
+            srcx + 14.0,
+            143.0,
+            "BATTERY LIMIT 1: injection water supply (pressure specified)",
+            2.4,
+            fill="#444",
+        )
+    else:
+        sh.text(22.0, 134.0, "No injection service in this concept.", 3.0)
     sh.legend += [
         (
             "line",
             D.COLORS["production"],
             "solid",
-            "production line (arrow = modelled flow direction)",
+            "production line (arrow = positive flow direction)",
         ),
-        ("line", D.COLORS["injection"], "solid", "injection line"),
-        ("marker", "diamond", False, "well / manifold / PLEM / PLET / host symbols"),
     ]
+    if D.service_edges(ds, ref, "injection"):
+        sh.legend.append(("line", D.COLORS["injection"], "solid", "injection line"))
+    sh.legend.append(
+        ("marker", "diamond", False, "well / manifold / PLEM / PLET / host symbols")
+    )
     sh.notes += [
         "Connectivity is read from the generated NeqSim topology (FieldNetworkTopology over LoopedPipeNetwork); each tag and size is the canonical dataset value.",
         "Production chokes, isolation valves and instrumentation are not modelled and are not shown; see the functional sheets for omitted systems.",
-        "The two services are separate hydraulic domains of the same canonical identity registry (different fluids).",
+        "Each specified service has a separate hydraulic domain.",
     ]
 
 
@@ -569,7 +732,7 @@ def process_sheet(sh, ds, rs, ctx, domain):
         D.fit(sh, 274.0, 149.6 + i * 5.4, "- " + o, 129.0, 2.4)
     sh.raw_box((272.0, 140.0, 406.0, 180.0), "box")
     sh.legend += [
-        ("line", D.COLORS[domain], "solid", "modelled line with flow direction"),
+        ("line", D.COLORS[domain], "solid", "arrow = positive flow direction"),
         (
             "marker",
             "circle",
@@ -601,15 +764,22 @@ def _paths(ds, concept, domain, start_kinds, end_kind):
             (r["id"], r["to"], r["installed_length_m"])
         )
     paths = []
+    # Only the current route is off limits. Parallel legs and other wells
+    # may reach the same junction after this branch has been explored.
+    active = set()
 
     def dfs(node, acc, total):
         if nodes[node]["kind"] == end_kind:
             paths.append((total, list(acc)))
             return
+        active.add(node)
         for eid, nxt, ln in out_edges.get(node, []):
+            if nxt in active:
+                continue
             acc.append(eid)
             dfs(nxt, acc, total + ln)
             acc.pop()
+        active.remove(node)
 
     for n in nodes.values():
         if n["kind"] in start_kinds and n["service"] == domain:
@@ -617,17 +787,32 @@ def _paths(ds, concept, domain, start_kinds, end_kind):
     return sorted(paths, key=lambda t: -t[0])
 
 
+def profile_route(ds, concept, domain):
+    """Return the ordered edge IDs and a description shared by the drawing and report."""
+    if domain == "production":
+        paths = _paths(ds, concept, domain, ("production_well",), "host")
+    else:
+        paths = _paths(ds, concept, domain, ("injection_source",), "injection_well")
+    if paths and paths[0][0] > 0:
+        return paths[0][1], "longest directed %s path" % domain
+
+    # Connectivity is undirected. Reversing an edge just to join a profile
+    # would also require reversing its chainage and the solved state arrays.
+    # Show a named physical line instead, excluding zero-length pump edges.
+    lines = [r for r in D.concept_edges(ds, concept).values() if r["service"] == domain]
+    if not lines:
+        return [], "no physical %s line" % domain
+    line = max(lines, key=lambda r: r["installed_length_m"])
+    return [line["id"]], "longest %s line (no directed end-to-end route)" % domain
+
+
 def profile_sheet(sh, ds, rs, ctx, domain):
-    """DWG-05/06: longitudinal profile of the longest path of one service with aligned pressure, temperature and (production) velocity panels."""
+    """DWG-05/06: aligned elevation, pressure, temperature and production velocity panels."""
     ref = ds["reference_concept"]
     geom, lines = ds["geometry"][ref], D.concept_edges(ds, ref)
-    if domain == "production":
-        paths = _paths(ds, ref, "production", ("production_well",), "host")
-    else:
-        paths = _paths(ds, ref, "injection", ("injection_source",), "injection_well")
-    total, path = paths[0]
+    path, description = profile_route(ds, ref, domain)
     rec_key = "production" if domain == "production" else "injection"
-    _chain, offs = [], {}
+    offs = {}
     cur = 0.0
     for eid in path:
         offs[eid] = cur
@@ -641,8 +826,8 @@ def profile_sheet(sh, ds, rs, ctx, domain):
     sh.text(
         22.0,
         31.0,
-        "Path %s (longest %s path; chainage measured in the flow direction from the first node of the path)"
-        % (" > ".join(path), domain),
+        "%s along the %s. Chainage follows the specified line orientation."
+        % (" > ".join(path), description),
         2.8,
         bold=True,
     )
@@ -880,7 +1065,7 @@ def profile_sheet(sh, ds, rs, ctx, domain):
         )
     sh.notes += [
         "Profiles are extracted once from the solved cases of the reference concept; the same chainage runs through all panels.",
-        "Hydraulic and thermal profiles are steady-state screening results (Beggs and Brill multiphase); the seabed profile is synthetic, not surveyed.",
+        "Hydraulic and thermal profiles are steady-state screening results. The seabed profile is synthetic.",
         "Horizontal scale is the chainage axis; the vertical scale of each panel is stated by its axis and is exaggerated.",
     ]
     for eid in path:

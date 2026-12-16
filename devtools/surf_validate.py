@@ -114,22 +114,23 @@ def check_data(ds):
             "; ".join(b[1] for b in bad_status[:3]),
         )
     )
-    relevant = {ds["reference_concept"], ds["selected_concept"]}
-    hand_bad = [
-        ("%s %s" % (cid, h["id"]))
-        for cid, hs in ds["hand_checks"].items()
+    hand = [
+        (cid, check)
+        for cid, checks in ds["hand_checks"].items()
         if cid in relevant
-        for h in hs
-        if h["status"] != "PASS"
+        for check in checks
     ]
+    hand_bad = ["%s %s" % (cid, h["id"]) for cid, h in hand if h["status"] != "PASS"]
     out.append(
         _check(
             "V-HAND",
-            "Hydrostatic, friction, thermal and mass-closure hand checks agree with the solved values",
-            "FAIL" if hand_bad else "PASS",
-            "%d checks; failed: %s"
+            "Recorded hand checks for the reference and selected concepts",
+            "FAIL" if hand_bad or not hand else "PASS",
+            "%d checks, %d hydraulic and %d thermal. Failed checks: %s"
             % (
-                sum(len(v) for v in ds["hand_checks"].values()),
+                len(hand),
+                sum(h["id"].startswith("HC-HYDRO-") for _, h in hand),
+                sum(h["id"].startswith("HC-THERMAL-") for _, h in hand),
                 ", ".join(hand_bad) or "none",
             ),
         )
@@ -153,22 +154,35 @@ def check_data(ds):
         _check(
             "V-COOLDOWN",
             "Lumped cooldown time agrees with the independent RK4 integration",
-            "FAIL" if rk else "PASS",
-            ", ".join(rk),
+            "FAIL" if rk else ("PASS" if ds["cooldown_checks"] else "WARN"),
+            (
+                ", ".join(rk)
+                if ds["cooldown_checks"]
+                else "No cooldown comparison available"
+            ),
         )
     )
-    fw = [c for c in ds.get("fluid_checks", []) if c["status"] != "PASS"]
+    fluid_checks = ds.get("fluid_checks", [])
+    warnings = []
+    for check in fluid_checks:
+        if check["status"] != "PASS":
+            name = check["description"].split(" against")[0]
+            dev = check["deviation"]
+            warnings.append(
+                "%s unavailable" % name
+                if dev is None
+                else "%s deviates %.1f%%" % (name, 100 * dev)
+            )
     out.append(
         _check(
             "V-FLUID",
-            "SRK pure-water properties against tabulated water",
-            "WARN" if fw else "PASS",
-            "; ".join(
-                "%s deviates %.1f%%"
-                % (c["description"].split(" against")[0], 100 * c["deviation"])
-                for c in fw
-            )
-            or "",
+            "Injection properties compared with tabulated water",
+            "WARN" if warnings else ("PASS" if fluid_checks else "INFO"),
+            (
+                ", ".join(warnings)
+                if fluid_checks
+                else "No water property comparison recorded"
+            ),
         )
     )
     dim = [
