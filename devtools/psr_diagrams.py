@@ -509,6 +509,11 @@ class _Sym:
                 return [-0.25 * self.h if ranks[0] == 0 else 0.25 * self.h]
             top = self.h / 2.0 - 2.5
             return [-top + i * (2 * top) / (m - 1) for i in range(m)]
+        if self.key == "exchanger" and m > 1:
+            # two-stream exchanger: spread the hot and cold side ports over the shell height so that they do not
+            # crowd (pfd-check PORT_CROWDED needs > 5.1 units; PORT_PITCH alone gives 4.5)
+            top = max(self.h / 2.0 - 2.5, (m - 1) * PORT_PITCH / 2.0 + 0.8)
+            return [-top + i * (2 * top) / (m - 1) for i in range(m)]
         if m == 1:
             return [0.0]
         return [(i - (m - 1) / 2.0) * PORT_PITCH for i in range(m)]
@@ -764,7 +769,11 @@ def make_symbol(category, java_class="", scale=1.0, n_in=1, n_out=1):
     if cat == "cooler":
         return _Sym("cooler", 14 * s, 14 * s, "circle", "cooling utility")
     if cat == "exchanger":
-        return _Sym("exchanger", 18 * s, max(12 * s, need), "rect", "utility side")
+        # Both sides connected (two process streams in): no generic utility interface is drawn, the second side is
+        # a real stream on the sheet.
+        two_stream = n_in >= 2
+        h = max(12 * s, need + (2.0 if two_stream else 0.0))
+        return _Sym("exchanger", 18 * s, h, "rect", None if two_stream else "utility side")
     if cat == "valve":
         return _Sym("valve", 10 * s, max(7 * s, need if nmax > 1 else 0), "valve")
     if cat == "mixer":
