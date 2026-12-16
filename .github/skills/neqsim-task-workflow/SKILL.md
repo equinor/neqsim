@@ -188,7 +188,7 @@ checks before writing Step 1 content:
      Continuous Improvement Rule).
 3. **NeqSim codebase review (ALWAYS).** Before writing custom code, review the
    NeqSim codebase to find existing functionality that solves the task:
-   - Consult `neqsim-capability-map` and `CHANGELOG_AGENT_NOTES.md`, then use
+   - Consult `neqsim-capability-map`, then use
      `semantic_search` / `grep_search` / `file_search` over
      `src/main/java/neqsim/` for the relevant classes (equipment, EOS,
      standards, mechanical design).
@@ -240,7 +240,7 @@ checks before writing Step 1 content:
        --json --out step1_scope_and_research/agent_plan.json
    ```
 
-     Then search `CHANGELOG_AGENT_NOTES.md`, `src/main/java/neqsim/`, neighboring
+     Then search `src/main/java/neqsim/`, neighboring
      JUnit tests, and the locally resolved NeqSim dependency/JAR for the required
      equipment, thermodynamics, standards, safety, mechanical-design, and utility
      functionality. Verify constructors, method signatures, units, limitations,
@@ -665,7 +665,6 @@ notebooks:
 
 6b. **Gather background knowledge** for the task:
    - Search the NeqSim codebase for existing classes/methods relevant to the task
-   - Check `CHANGELOG_AGENT_NOTES.md` for any recent API changes affecting this task
    - Use web search if available for engineering reference data
    - **Retrieve vendor documents** if the task references specific equipment tags.
      Load the enterprise skill `enterprise-stid-document-retrieval` (when installed) for document retrieval patterns:

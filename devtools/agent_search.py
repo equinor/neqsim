@@ -181,7 +181,7 @@ def _discover_roots(
     # enterprise *-agents repos above happen to be cloned as siblings. Without this
     # root, any agent installed only via the CLI catalog (the normal, documented way
     # to obtain community/private agents) is invisible to this search even though it
-    # is fully installed and already invocable — see CHANGELOG_AGENT_NOTES.md.
+    # is fully installed and already invocable.
     roots.append((_installed_agents_root(), "installed", "*/AGENT.md", True))
     # 5) agents shipped inside installed Agent Plugins packages
     roots.extend(_plugin_agent_roots())
