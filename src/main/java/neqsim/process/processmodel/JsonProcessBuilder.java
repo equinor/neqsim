@@ -1584,7 +1584,9 @@ public class JsonProcessBuilder {
         // a near-zero flow so recycle loops build up from ~0 and converge on the
         // outer auto-run passes instead of starting at the full default-fluid
         // flow, which can make cross-connected loops diverge (runaway flow).
-        if (equipment instanceof Recycle && defaultFluid != null) {
+        // With an explicit outlet, wait for the named stream. A consumer wired to a temporary
+        // guess would retain that object even after the recycle starts updating the real stream.
+        if (equipment instanceof Recycle && defaultFluid != null && !unitDef.has("outlet")) {
           SystemInterface guessFluid = defaultFluid.clone();
           StreamInterface guessStream = new Stream(name + "_guess", guessFluid);
           try {
@@ -1716,6 +1718,12 @@ public class JsonProcessBuilder {
    * @param unitDef the JSON definition
    */
   private void reportUnwiredUnit(String name, JsonObject unitDef) {
+    ProcessEquipmentInterface unit = namedEquipment.get(name);
+    if (unit instanceof Recycle && unitDef.has("outlet") && ((Recycle) unit).getOutletStream() == null) {
+      errors.add(new SimulationResult.ErrorDetail("INVALID_RECYCLE_OUTLET",
+          "Cannot resolve recycle outlet '" + unitDef.get("outlet").getAsString() + "' for '" + name + "'", name,
+          "Name an existing tear stream or omit outlet to use the default fluid guess"));
+    }
     if (unitDef.has("inlets")) {
       JsonArray inletsArr = unitDef.getAsJsonArray("inlets");
       for (JsonElement inletElem : inletsArr) {
@@ -1844,6 +1852,16 @@ public class JsonProcessBuilder {
       return false;
     }
 
+    // Resolve the tear before the inlet. The inlet may depend on a mixer that needs this very
+    // outlet to close the loop. Do not reattach inlets or reset the tear on later wiring passes.
+    if (equipment instanceof Recycle && unitDef.has("outlet") && ((Recycle) equipment).getOutletStream() == null) {
+      StreamInterface tearStream = resolveStreamReference(unitDef.get("outlet").getAsString());
+      if (tearStream == null) {
+        return false;
+      }
+      ((Recycle) equipment).setOutletStream(tearStream);
+    }
+
     if (unitDef.has("inlets")) {
       JsonArray inletsArr = unitDef.getAsJsonArray("inlets");
       List<StreamInterface> resolved = new ArrayList<>();
@@ -1941,13 +1959,6 @@ public class JsonProcessBuilder {
     }
 
     // Apply all properties AFTER wiring (outlet stream now exists)
-    if (equipment instanceof Recycle && unitDef.has("outlet")) {
-      StreamInterface tearStream = resolveStreamReference(unitDef.get("outlet").getAsString());
-      if (tearStream == null) {
-        return false;
-      }
-      ((Recycle) equipment).setOutletStream(tearStream);
-    }
     if (unitDef.has("properties")) {
       JsonObject props = unitDef.getAsJsonObject("properties");
       // Handle split factors specially (Splitter needs inlet stream first)

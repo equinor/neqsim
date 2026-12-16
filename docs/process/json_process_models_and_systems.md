@@ -370,6 +370,18 @@ stored tabular power points, but the builder accepts `kW`, `MW`, or `W` in `powe
 }
 ```
 
+**Recycle outlet wiring.** A tear stream carries the initial guess for a recycle loop. For example,
+with a stream named `tear` and a recycle named `rcy`, set `"outlet": "tear"` on the recycle.
+The upstream mixer can use either `"inlets": ["feed", "rcy.outlet"]` or
+`"inlets": ["feed", "tear"]`. Both refer to the same stream, even when the mixer appears
+first. Use only one of these references per return path. An unresolved explicit outlet raises
+`INVALID_RECYCLE_OUTLET` before simulation. Omit `outlet` to seed the loop from the default
+fluid at near-zero flow.
+
+Check the external mass balance as well as convergence. With a 10,000 kg/h fresh feed and 0.5%
+of the mixed flow returned, a lossless loop should circulate 10,000 / 0.995 = 10,050.25 kg/h
+and send 10,000 kg/h to product. Use `split1` for the second branch of a 99.5/0.5% splitter.
+
 ### 4.1 Optional explicit `connections` metadata
 
 You can include a root-level `connections` array to persist explicit topology metadata.
