@@ -1,7 +1,7 @@
 ---
 name: neqsim-thermodynamic-initialization
 description: "Select and audit NeqSim thermodynamic initialization levels for correctness and performance. USE WHEN: implementing or reviewing flashes, phase stability, EOS root selection, process-equipment thermodynamics, property access, or performance changes involving init(...) or initProperties()."
-last_verified: "2026-12-15"
+last_verified: "2026-12-16"
 ---
 
 # NeqSim thermodynamic initialization
@@ -149,6 +149,10 @@ For pure phases backed by independent fundamental EOS models, compare molar chem
 9. A phase left at init level 1 by a TP flash has its caloric derivatives refreshed lazily by `Phase.getEnthalpy/getEntropy/getCp/getCv`, but only as a safety net: call the proper init explicitly, which is cheaper and what the rule checks.
 
 ## Audit guidance
+
+For homogeneous reactive equilibrium, initialize with `init(0)` before setting
+both phase counts to one. Verify the active phase count after `reactiveTPflash()`
+and sum component amounts over the published phases for the element balance.
 
 Search production code for `init(2)` and `init(3)`. Prioritize calls inside iterative flashes, recycle loops, tray/column iteration, transient flow cells, and frequently executed unit operations. Do not bulk-replace them. Handle one bounded call path at a time, prove that downstream consumers need only a lower level, add regression coverage, and measure the benefit before opening a PR.
 
