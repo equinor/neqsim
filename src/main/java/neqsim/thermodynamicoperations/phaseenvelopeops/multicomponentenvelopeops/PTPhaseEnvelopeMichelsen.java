@@ -245,7 +245,6 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
    */
   @Override
   public void run() {
-    clearResults();
     traceEnvelope(false);
   }
 
@@ -256,7 +255,6 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
    * @throws IllegalStateException if no point converges or a pressure or point limit truncates the trace
    */
   public void runUntilDewTurn() {
-    clearResults();
     traceEnvelope(true);
   }
 
@@ -316,7 +314,9 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
    *
    * @param stopAtDewTurn whether to stop at a joint minimum on the initial dew branch
    */
-  private void traceEnvelope(boolean stopAtDewTurn) {
+  private synchronized void traceEnvelope(boolean stopAtDewTurn) {
+    // Both entry points reuse the same solver state and output lists. Reset them under the same lock as both passes.
+    clearResults();
     // isDewPhase determines which list receives each traced point.
     // When starting from dew side (bubblePointFirst=false, phaseFraction~1),
     // points go to dew lists. At CP, they switch to bubble lists.
