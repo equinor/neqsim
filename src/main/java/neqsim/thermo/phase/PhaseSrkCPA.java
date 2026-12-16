@@ -249,7 +249,10 @@ public class PhaseSrkCPA extends PhaseSrkEos implements PhaseCPAInterface {
   public void init(double totalNumberOfMoles, int numberOfComponents, int initType, PhaseType pt, double beta) {
     boolean changedAssosiationStatus = false;
 
-    if (initType == 0) {
+    // Explicit non-equilibrium phases can enter directly at init(1..3). Build the
+    // association sites before calcDelta on first use. Calling system.init(0) here
+    // would replace the imposed phase compositions with the feed composition.
+    if (initType == 0 || activeAccosComp == null || activeAccosComp.length != numberOfComponents) {
       activeAccosComp = new int[numberOfComponents];
       for (int i = 0; i < numberOfComponents; i++) {
         if (PhaseCPAInterface.hasNegligibleAssociation(componentArray[i], totalNumberOfMoles)) {

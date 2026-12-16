@@ -46,6 +46,11 @@ aqueous activity keys and the water-mass basis. Keep reactive chemistry separate
 | Volume-corrected SRK | `SystemSrkEosvolcor` | `"classic"` |
 
 ## Required Fluid Setup Sequence
+
+Ensure that first use of an explicit SRK-CPA phase initializes association
+sites without replacing its composition. For non-equilibrium gas dissolution,
+check phase inventories, water density and phase type after `init(3)`.
+Relabeling a vapor-like root as aqueous leaves its properties unchanged.
 1. `new SystemSrkEos(T_kelvin, P_bara)` — temperature in KELVIN, pressure in bara
 2. `addComponent("methane", moleFraction)` for each component
 3. `setMixingRule("classic")` — NEVER skip this

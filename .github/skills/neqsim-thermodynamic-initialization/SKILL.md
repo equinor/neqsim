@@ -10,6 +10,11 @@ Use this skill whenever implementing or reviewing flashes, phase stability, EOS 
 
 ## Core rule
 
+Ensure that first use of an explicit SRK-CPA phase initializes association
+sites without replacing its composition. For non-equilibrium gas dissolution,
+check phase inventories, water density and phase type after `init(3)`.
+Relabeling a vapor-like root as aqueous leaves its properties unchanged.
+
 Always use the lowest initialization level required by the quantities actually consumed:
 
 | Level | Use for |
