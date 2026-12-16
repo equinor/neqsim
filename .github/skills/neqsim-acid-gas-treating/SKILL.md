@@ -1,7 +1,7 @@
 ---
 name: neqsim-acid-gas-treating
 description: "Guides NeqSim agents through acid-gas and contaminant removal with SimpleAmineAbsorber, SimpleAmineRegenerator, SystemKentEisenberg, SystemDesmukhMather, RateBasedAbsorber, MembraneSeparator, and PressureSwingAdsorptionBed. USE WHEN: screening CO2/H2S sweetening, setting up amine absorption and regeneration, comparing reactive amine thermodynamics, estimating H2S scavenger demand, or comparing membrane, adsorption, and staged-column alternatives."
-last_verified: "2026-12-14"
+last_verified: "2026-12-16"
 ---
 
 # Acid-Gas Treating with NeqSim
@@ -222,7 +222,10 @@ psa.run();
 
 - For dense CO₂ dehydration with `SimpleTEGAbsorber`, distinguish mass and mole fractions
   when preparing lean glycol. Verify a glycol-rich phase and close water and TEG across
-  both outlets. See [dense gas and solvent composition](../../../docs/process/equipment/absorbers.md#dense-gas-and-solvent-composition).
+  both outlets. Check Fs using gas-phase volume only and the gas load using rich
+  glycol density even when condensate shares either outlet. After each run, use
+  only positive finite equilibrium dew points for quality checks. See the
+  [TEG contactor guide](../../../docs/process/equipment/absorbers.md#simple-teg-absorber).
 
 
 - Require sweet-gas acid-gas component fractions/rates below their sour-feed values and verify the

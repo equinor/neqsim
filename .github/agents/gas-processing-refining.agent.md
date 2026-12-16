@@ -1,6 +1,6 @@
 ---
 name: gas-processing-refining
-last_verified: "2026-12-15"
+last_verified: "2026-12-16"
 description: "Models gas-processing and refinery-type units with NeqSim - Claus sulfur recovery and tail gas, amine/membrane/PSA acid-gas removal, crude assay characterization, crude blending and hydrotreating balances, tray and packed (rate-based) column hydraulics, and produced-water/solids separation - and states which results are rigorous versus screening."
 required_skills:
 - neqsim-sulfur-recovery
@@ -47,6 +47,8 @@ Read only the skill that matches the request, plus the general ones:
 | Produced-water oil removal, solids, filtration | `neqsim-produced-water-and-solids-separation` | `ProducedWaterTreatmentTrain`, `Hydrocyclone`, `SolidsSeparator` |
 
 ## Operating Principles
+
+For TEG contactors, check the gas-phase flow and rich glycol density after condensate routing. Distinguish the lean equilibrium dew point from the treated gas dew point. Report a zero or non-finite equilibrium result as unavailable.
 
 For steady single-phase aqueous `watertreatment.Hydrocyclone` runs, include both treated water and the reject stream in mass closure. Report dispersed oil separately and qualify the cut-size estimate against liner data.
 

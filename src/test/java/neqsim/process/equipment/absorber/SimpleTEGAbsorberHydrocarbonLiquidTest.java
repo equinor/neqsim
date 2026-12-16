@@ -11,6 +11,8 @@ import neqsim.NeqSimTest;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.util.StreamSaturatorUtil;
+import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkCPAstatoil;
 
@@ -188,6 +190,51 @@ class SimpleTEGAbsorberHydrocarbonLiquidTest extends NeqSimTest {
     assertEquals(1, absorber.getGasOutStream().getThermoSystem().getNumberOfPhases(),
         "the gas outlet carries no hydrocarbon liquid when it is routed to the rich solvent");
     assertTrue(absorber.getLiquidOutStream().getThermoSystem().getNumberOfPhases() >= 2);
+    assertBalances(absorber);
+  }
+
+  /** Checks the gas-only capacity basis with condensate sharing the treated gas outlet. */
+  @Test
+  void condensateVolumeDoesNotCountTowardGasCapacity() {
+    SimpleTEGAbsorber absorber = runCase(3.0, 29.75, 0.9992, SimpleTEGAbsorber.HydrocarbonLiquidRouting.GAS_OUTLET);
+    SystemInterface outlet = absorber.getGasOutStream().getFluid();
+    assertTrue(outlet.hasPhaseType(PhaseType.OIL));
+    PhaseInterface gas = outlet.getPhase("gas");
+    double density = gas.getDensity("kg/m3");
+    double gasVolume = gas.getFlowRate("kg/sec") / density;
+    double totalVolume = outlet.getFlowRate("m3/sec");
+    assertTrue(totalVolume > gasVolume);
+    double velocity = gasVolume / (Math.PI * 3.1 * 3.1 / 4.0);
+    double fs = velocity * Math.sqrt(density);
+    double limit = absorber.getMaxAllowableFsFactor();
+    double minimumDiameter = 3.1 * Math.sqrt(fs / limit);
+    assertEquals(fs, absorber.getFsFactor(), 1.0e-10);
+    assertEquals(fs / limit, absorber.getFsFactorUtilization(), 1.0e-10);
+    assertEquals(minimumDiameter, absorber.getMinimumDiameterForFsLimit(), 1.0e-10);
+    double richDensity = absorber.getSolventOutStream().getFluid().getPhase("aqueous").getDensity("kg/m3");
+    assertEquals(fs / Math.sqrt(richDensity - density), absorber.getGasLoadFactor(), 1.0e-10);
+
+    // The two volume bases predict opposite pass/fail decisions between their limiting diameters.
+    absorber.setInternalDiameter(minimumDiameter * (1.0 + Math.sqrt(totalVolume / gasVolume)) / 2.0);
+    assertTrue(absorber.isFsFactorWithinDesignLimit());
+    absorber.setInternalDiameter(0.99 * minimumDiameter);
+    assertFalse(absorber.isFsFactorWithinDesignLimit());
+    assertBalances(absorber);
+  }
+
+  /** Checks the density term when oil and glycol leave together. */
+  @Test
+  void gasLoadUsesRichGlycolDensityWithOilInSolventOutlet() {
+    SimpleTEGAbsorber absorber = runCase(3.0, 29.75, 0.9992,
+        SimpleTEGAbsorber.HydrocarbonLiquidRouting.RICH_SOLVENT_OUTLET);
+    SystemInterface rich = absorber.getSolventOutStream().getFluid();
+    assertTrue(rich.hasPhaseType(PhaseType.OIL));
+    assertTrue(rich.hasPhaseType(PhaseType.AQUEOUS));
+    PhaseInterface gas = absorber.getGasOutStream().getFluid().getPhase("gas");
+    double gasDensity = gas.getDensity("kg/m3");
+    double richDensity = rich.getPhase("aqueous").getDensity("kg/m3");
+    double velocity = gas.getFlowRate("m3/sec") / (Math.PI * 3.1 * 3.1 / 4.0);
+    assertEquals(velocity * Math.sqrt(gasDensity / (richDensity - gasDensity)), absorber.getGasLoadFactor(), 1.0e-10);
     assertBalances(absorber);
   }
 

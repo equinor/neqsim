@@ -432,6 +432,12 @@ String report = tegAbsorber.validateContactorDesign();
 System.out.println(report);
 ```
 
+Use the **gas phase** of the treated outlet for both the actual volume rate and gas
+density. Oil routed to this outlet contributes to the material balance but is
+excluded from the superficial gas velocity. For the Souders–Brown gas load,
+the liquid density comes from the phase richest in TEG at the rich-solvent
+outlet. That phase can follow an oil phase when condensate leaves with the solvent.
+
 ### Dense gas and solvent composition
 
 The contactor needs separate gas and solvent inventories. If the fast pressure–enthalpy
@@ -448,10 +454,21 @@ the accuracy of predicted glycol solubility in dense CO₂.
 
 ### TEG Quality and Water Dew Point
 
+Run the contactor after changing either feed. The equilibrium limit uses the Kremser
+estimate of the gas water mole fraction in equilibrium with lean glycol, the
+contactor's dry gas composition and its pressure. The water dew-point flash uses a
+pure condensed water reference. This is a screening estimate. The actual treated
+gas water content also depends on stage efficiency and circulation.
+
+The getter returns `0.0` without a solvent stream and `NaN` when the equilibrium
+state is unavailable or the flash fails. Both cases fail the quality-margin check.
+
 ```java
 // Check equilibrium water dew point from lean TEG stream
 double dewPointK = tegAbsorber.getLeanTEGEquilibriumWaterDewPoint();
-System.out.println("Lean TEG equilibrium water dew point: " + (dewPointK - 273.15) + " °C");
+if (Double.isFinite(dewPointK) && dewPointK > 0.0) {
+    System.out.println("Lean TEG equilibrium water dew point = " + (dewPointK - 273.15) + " °C");
+}
 
 // Check if TEG quality margin is adequate (target dew point in °C, margin in °C)
 boolean adequate = tegAbsorber.hasAdequateTEGQualityMargin(-18.0, 10.0);
@@ -461,12 +478,13 @@ boolean adequate = tegAbsorber.hasAdequateTEGQualityMargin(-18.0, 10.0);
 
 | Method | Description |
 |--------|-------------|
-| `getFsFactor()` | Current Fs-factor from gas outlet stream |
+| `getFsFactor()` | Fs-factor based on the outlet gas phase |
+| `getGasLoadFactor()` | Souders–Brown gas load (m/s) using gas and rich glycol phase densities |
 | `getMaxAllowableFsFactor()` | Design limit (default 3.0) |
 | `isFsFactorWithinDesignLimit()` | Check if Fs is below limit |
 | `getFsFactorUtilization()` | Fraction of capacity used (0-1) |
 | `getMinimumDiameterForFsLimit()` | Minimum diameter at current gas load |
-| `getLeanTEGEquilibriumWaterDewPoint()` | Equilibrium water dew point (K) from lean TEG stream |
+| `getLeanTEGEquilibriumWaterDewPoint()` | Equilibrium gas water dew point (K) for the last contactor run |
 | `hasAdequateTEGQualityMargin(double, double)` | Check target dew point (°C) vs margin (°C) |
 | `validateContactorDesign()` | Full text validation report |
 
