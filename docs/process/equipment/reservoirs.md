@@ -66,33 +66,69 @@ ProcessEquipmentBaseClass
 
 ```java
 import neqsim.process.equipment.reservoir.SimpleReservoir;
-import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemPrEos;
+import neqsim.process.equipment.stream.StreamInterface;
 
-// Create reservoir fluid
-SystemInterface reservoirFluid = new SystemSrkEos(373.0, 250.0);  // 100°C, 250 bar
-reservoirFluid.addComponent("methane", 50.0);
-reservoirFluid.addComponent("ethane", 5.0);
-reservoirFluid.addComponent("propane", 3.0);
-reservoirFluid.addComponent("n-heptane", 40.0);
-reservoirFluid.addComponent("water", 2.0);
-reservoirFluid.setMixingRule("classic");
+// Volatile oil with a gas cap and water at 90 °C and 180 bara
+SystemInterface reservoirFluid = new SystemPrEos(363.15, 180.0);
+String[] components = {"water", "nitrogen", "CO2", "methane", "ethane", "propane", "i-butane",
+    "n-butane", "i-pentane", "n-pentane", "n-hexane", "n-heptane", "n-nonane", "nC10"};
+double[] amounts = {3, 0.5, 1, 60, 8, 5, 2, 2, 1, 1, 2, 5, 5, 4.5};
+for (int i = 0; i < components.length; i++) {
+    reservoirFluid.addComponent(components[i], amounts[i]);
+}
+reservoirFluid.setMixingRule(2);
+reservoirFluid.setMultiPhaseCheck(true);
+new neqsim.thermodynamicoperations.ThermodynamicOperations(reservoirFluid).TPflash();
 
 // Create reservoir
 SimpleReservoir reservoir = new SimpleReservoir("North Sea Field");
-reservoir.setReservoirFluid(reservoirFluid);
-reservoir.setGasVolume(1.0e9, "Sm3");      // Initial gas volume
-reservoir.setOilVolume(100.0e6, "Sm3");     // Initial oil volume
-reservoir.setWaterVolume(50.0e6, "m3");     // Initial water volume
+reservoir.setReservoirFluid(reservoirFluid, 2.0e6, 20.0e6, 5.0e6);
 ```
+
+### Tank volume and voidage replacement
+
+Pass **gas, oil and water volumes in uncorrected EOS m³ at reservoir temperature and pressure**, in that
+order. The tank scales each phase present after the initial flash to its requested volume and holds the
+total EOS volume fixed during depletion. Use `getPhase("aqueous").getVolume("m3")` on the reservoir
+fluid to check the initial water volume. Standard volumes (Sm³) refer to a different temperature and pressure.
+
+With volume translation enabled, mass divided by density and stream rates in m³/day use the corrected
+volume. The correction differs by phase. For example, the Peng–Robinson case in
+[LiquidWellRateTest](../../../src/test/java/neqsim/process/equipment/reservoir/LiquidWellRateTest.java)
+has 5.00 million EOS m³ of water but about 4.34 million m³ from mass and density at 90 °C and 180 bara.
+Matching corrected production and injection rates can therefore raise the tank pressure.
+
+To replace the withdrawn EOS volume, evaluate all flowing fluids at tank conditions. For a stream
+on a mol/s basis, `getFluid().getVolume("m3")` gives the EOS volume flowing per second. Scale a positive
+injector mass rate by the ratio of outgoing to incoming EOS volumes at each step. This example assumes
+one oil and one gas producer, an aqueous injector and no other wells.
+
+```java
+StreamInterface oil = reservoir.addOilProducer("OP");
+StreamInterface gas = reservoir.addGasProducer("GP");
+StreamInterface water = reservoir.addWaterInjector("WI");
+oil.setFlowRate(600.0, "m3/day");
+gas.setFlowRate(0.1, "MSm3/day");
+water.setFlowRate(1.0, "m3/day");
+reservoir.run();
+for (int month = 0; month < 36; month++) {
+    double voidage = oil.getFluid().getVolume("m3") + gas.getFluid().getVolume("m3");
+    double ratio = voidage / water.getFluid().getVolume("m3");
+    water.setFlowRate(water.getFlowRate("kg/sec") * ratio, "kg/sec");
+    reservoir.runTransient(30.4375 * 86400.0);
+}
+```
+
+This keeps the pressure at 180 bara in the isothermal regression case. Other mixtures can change
+pressure on mixing or phase redistribution even when the incoming and outgoing volumes match.
 
 ### Key Methods
 
 | Method | Description |
 |--------|-------------|
-| `setReservoirFluid(SystemInterface)` | Set reservoir fluid composition |
-| `setGasVolume(double, String)` | Set initial gas volume |
-| `setOilVolume(double, String)` | Set initial oil volume |
-| `setWaterVolume(double, String)` | Set initial water volume |
+| `setReservoirFluid(SystemInterface, double, double, double)` | Set fluid and gas, oil, water volumes in reservoir EOS m³ |
 | `addGasProducer(String)` | Add gas production well |
 | `addOilProducer(String)` | Add oil production well |
 | `addWaterProducer(String)` | Add water production well |
@@ -100,8 +136,9 @@ reservoir.setWaterVolume(50.0e6, "m3");     // Initial water volume
 | `addWaterInjector(String)` | Add water injection well |
 | `getGasInPlace(String)` | Get remaining gas in place |
 | `getOilInPlace(String)` | Get remaining oil in place |
-| `getPressure()` | Get current reservoir pressure |
-| `run()` | Execute material balance update |
+| `getReservoirFluid().getPressure("bara")` | Get current reservoir pressure |
+| `run()` | Update well streams |
+| `runTransient(double)` | Advance the material balance by the specified seconds |
 
 ### Adding Wells
 
@@ -179,24 +216,23 @@ fluid.addComponent("n-heptane", 30.0);
 fluid.setMixingRule("classic");
 
 SimpleReservoir reservoir = new SimpleReservoir("Test Reservoir");
-reservoir.setReservoirFluid(fluid);
-reservoir.setGasVolume(5.0e9, "Sm3");   // 5 GSm³
-reservoir.setOilVolume(50.0e6, "Sm3");  // 50 MSm³
+reservoir.setReservoirFluid(fluid, 50.0e6, 20.0e6, 0.0);
 
 // Add producer
 StreamInterface gasOut = reservoir.addGasProducer("GP-1");
 reservoir.getGasProducer(0).getStream().setFlowRate(5.0, "MSm3/day");
 
 // Simulate 10 years of production
-double dt = 1.0;  // day
+reservoir.run();
+double dt = 86400.0;  // seconds per day
 for (int day = 0; day < 3650; day++) {
-    reservoir.run();
+    reservoir.runTransient(dt);
     
     // Log every month
     if (day % 30 == 0) {
         double year = day / 365.0;
         double gasInPlace = reservoir.getGasInPlace("GSm3");
-        double pressure = reservoir.getPressure();
+        double pressure = reservoir.getReservoirFluid().getPressure("bara");
         
         System.out.printf("Year %.1f: GIP=%.2f GSm³, P=%.1f bara%n", 
                           year, gasInPlace, pressure);
@@ -209,11 +245,8 @@ for (int day = 0; day < 3650; day++) {
 ```java
 // Create oil reservoir
 SimpleReservoir oilField = new SimpleReservoir("Oil Field");
-oilField.setReservoirFluid(oilFluid);
-oilField.setOilVolume(200.0e6, "Sm3");
-oilField.setGasVolume(20.0e9, "Sm3");
-oilField.setWaterVolume(100.0e6, "m3");
-oilField.setLowPressureLimit(100.0);  // Minimum reservoir pressure
+oilField.setReservoirFluid(oilFluid, 20.0e6, 200.0e6, 100.0e6);
+oilField.setLowPressureLimit(100.0, "bara");  // Minimum reservoir pressure
 
 // Production wells
 StreamInterface oil1 = oilField.addOilProducer("OP-1");
@@ -228,7 +261,7 @@ oilField.getOilProducer(0).getStream().setFlowRate(5000, "bbl/day");
 oilField.getOilProducer(1).getStream().setFlowRate(4000, "bbl/day");
 oilField.getGasProducer(0).getStream().setFlowRate(1.0, "MSm3/day");
 
-// Water injection for voidage replacement
+// Fixed water injection rate, independent of the EOS voidage
 oilField.getWaterInjector(0).getStream().setFlowRate(6000, "bbl/day");
 
 // Run simulation
@@ -242,8 +275,8 @@ import neqsim.process.processmodel.ProcessSystem;
 
 // Create reservoir
 SimpleReservoir reservoir = new SimpleReservoir("Field A");
-reservoir.setReservoirFluid(reservoirFluid);
-reservoir.setOilVolume(100.0e6, "Sm3");
+reservoir.setReservoirFluid(reservoirFluid, 2.0e6, 100.0e6, 5.0e6);
+double initialOOIP = reservoir.getOilInPlace("Sm3");
 
 // Add producer
 StreamInterface wellStream = reservoir.addOilProducer("OP-1");
@@ -270,7 +303,6 @@ facility.add(compressor);
 facility.run();
 
 // Check OOIP recovery
-double initialOOIP = 100.0e6;
 double remainingOil = reservoir.getOilInPlace("MSm3") * 1e6;
 double recovery = (initialOOIP - remainingOil) / initialOOIP * 100;
 System.out.println("Oil recovery: " + recovery + " %");
