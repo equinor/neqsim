@@ -625,6 +625,12 @@ as a string in `address`. Each of the 1–64 objects has an `address` and an opt
 and `data.failedCount` before consuming `data.readings`. Failed rows have a code
 and no value. Successful rows retain their order even if another lookup fails.
 
+Use the same registered `modelId` as `processJson` for `listSimulationUnits`,
+`listUnitVariables` and `getSimulationVariable`. Sequential calls reuse the solved
+flowsheet while it remains cached for the same caller and revision. A revision
+invalidates the solve. Discover the addresses again if equipment or outlets change.
+Inline definitions still run independently on each call.
+
 ### Caller Identity and State Scoping (v1.8)
 
 Credentials are never accepted as tool arguments. The transport resolves the
