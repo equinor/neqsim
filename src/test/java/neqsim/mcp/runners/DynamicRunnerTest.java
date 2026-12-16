@@ -68,6 +68,45 @@ class DynamicRunnerTest {
   }
 
   /**
+   * A registered process definition is reusable by the dynamic runner without resending the full
+   * JSON. This is the same principal-scoped model handle accepted by {@code runProcess}.
+   */
+  @Test
+  void testRun_registeredModelHandle() {
+    ModelRegistry.resetForTests();
+    try {
+      String processJson = "{"
+          + "\"fluid\": {\"model\": \"SRK\", \"temperature\": 298.15, \"pressure\": 50.0,"
+          + "  \"mixingRule\": \"classic\","
+          + "  \"components\": {\"methane\": 0.9, \"nC10\": 0.1}},"
+          + "\"process\": ["
+          + "  {\"type\": \"Stream\", \"name\": \"feed\","
+          + "   \"properties\": {\"flowRate\": [1000.0, \"kg/hr\"]}},"
+          + "  {\"type\": \"Separator\", \"name\": \"HP Sep\", \"inlet\": \"feed\"}"
+          + "]}";
+
+      JsonObject registration = new JsonObject();
+      registration.addProperty("action", "register");
+      registration.add("processJson", JsonParser.parseString(processJson));
+      JsonObject registered =
+          JsonParser.parseString(ModelRegistry.run(registration.toString())).getAsJsonObject();
+      assertEquals("success", registered.get("status").getAsString(), registered.toString());
+
+      JsonObject input = new JsonObject();
+      input.addProperty("processJson", registered.get("modelId").getAsString());
+      input.addProperty("duration_seconds", 2.0);
+      input.addProperty("timeStep_seconds", 1.0);
+
+      JsonObject result = JsonParser.parseString(DynamicRunner.run(input.toString())).getAsJsonObject();
+      assertEquals("success", result.get("status").getAsString(), result.toString());
+      assertEquals(2, result.getAsJsonObject("data").get("totalSteps").getAsInt());
+      assertTrue(result.getAsJsonObject("data").getAsJsonObject("transmitters").has("PT-HP Sep"));
+    } finally {
+      ModelRegistry.resetForTests();
+    }
+  }
+
+  /**
    * Regression for the gasOutStream NPE: a separator without an inlet must not produce a raw NullPointerException. The
    * runner must surface a clear, actionable diagnostic instead.
    */
