@@ -214,6 +214,14 @@ evidence) and are rendered in Appendix G.
 
 ## Diagrams
 
+### Phase-specific vessel outlets
+
+Use the same convention for separators, knockout drums, scrubbers, absorbers and distillation columns. Gas leaves the top vertically, the heaviest liquid leaves the bottom vertically and lighter liquid draws leave the side. A single liquid outlet is a bottom draw. Keep actual side products distinct from overhead and bottoms. These are schematic conventions, not mechanical nozzle specifications.
+
+For extracted JSON, equipment may provide `outlet_phases`, a map from stream ID to `gas`, `oil`, `liquid` or `aqueous`. Preserve these roles for zero-flow products. Use comparable liquid densities from the same operating case when available. Otherwise check the aqueous-bottom assumption against the fluid basis. Identify unresolved ports explicitly and check them against the process definition before issue.
+
+Inspect the first segment of each path and the associated `ports.out` coordinates in the PFD layout spec. Trace every line to its consumer or boundary in the SVG/PDF, including return streams and off-sheet connectors. Check that the tag and equipment data clear the nozzles and that separate streams never share an unmarked junction.
+
 **Gate:** every BFD/PFD sheet must pass `neqsim pfd-check` (skill `neqsim-pfd-layout-review`, agent `pfd-layout-review`)
 before issue. `process_study_report.build_diagrams` runs it and writes `diagrams/layout_review/summary.json`
 (`diagrams.layout_review` in the run summary); FAIL sheets are fixed in the layout inputs and regenerated, WARN sheets

@@ -283,6 +283,26 @@ def discover_topology(process):
         rec["outlet_streams"] = [
             stream_number(reg.get(resolve(o)), width) for o in unit["_outs"]
         ]
+        # Preserve nozzle identity even when an empty product has no phase data.
+        # Match registered objects only: never add an outlet or depend on its name.
+        if rec["category"] in ("separator", "column"):
+            roles = {}
+            for phase, getter in (
+                ("gas", "getGasOutStream"),
+                ("oil", "getOilOutStream"),
+                ("aqueous", "getWaterOutStream"),
+                ("liquid", "getLiquidOutStream"),
+                ("liquid", "getSolventOutStream"),
+            ):
+                product = _try(unit["_obj"], [getter])
+                if product is not None:
+                    index = reg.get(resolve(product))
+                    if index is not None:
+                        sid = stream_number(index, width)
+                        if sid in rec["outlet_streams"]:
+                            roles.setdefault(sid, phase)
+            if roles:
+                rec["outlet_phases"] = roles
         rec["_obj"] = unit["_obj"]
         units.append(rec)
 
