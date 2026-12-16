@@ -107,11 +107,11 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
   // --- State tracking ---
   /** True while adding points to dew lists; false for bubble lists. */
   private volatile boolean isDewPhase = true;
-  /** Starting component index for Wilson estimate. */
-  private int speceq = 0;
 
   /** True if a configured trace limit prevented completion. */
   private volatile boolean reachedTraceLimit = false;
+  /** True only when the caller requested the initial dew branch and the trace turned back. */
+  private volatile boolean stoppedAtDewTurn;
 
   // --- Results: dynamic storage ---
   private ArrayList<Double> dewPointTemperatures = new ArrayList<Double>();
@@ -243,8 +243,26 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
    */
   @Override
   public void run() {
-    clearResults();
-    traceEnvelope();
+    traceEnvelope(false);
+  }
+
+  /**
+   * Trace as in {@link #run()}, optionally ending the first dew pass at a joint temperature and pressure minimum. In
+   * that case only the initial segment is retained and no global extrema are reported.
+   *
+   * @throws IllegalStateException if no point converges or a pressure or point limit truncates the trace
+   */
+  public void runUntilDewTurn() {
+    traceEnvelope(true);
+  }
+
+  /**
+   * Whether the last trace retained only the initial dew branch at a joint minimum.
+   *
+   * @return true for this partial result. A false result alone does not establish closure.
+   */
+  public boolean isStoppedAtDewTurn() {
+    return stoppedAtDewTurn;
   }
 
   /**
@@ -267,6 +285,7 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
   /** Clear previous results so a failed repeat cannot expose an earlier envelope or extrema. */
   private void clearResults() {
     reachedTraceLimit = false;
+    stoppedAtDewTurn = false;
     dewPointTemperatures.clear();
     dewPointPressures.clear();
     bubblePointTemperatures.clear();
@@ -288,12 +307,21 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
     buildOutputArrays();
   }
 
-  /** Trace the phase envelope after model-specific calculation state has been configured. */
-  private void traceEnvelope() {
+  /**
+   * Trace the phase envelope after model-specific calculation state has been configured.
+   *
+   * @param stopAtDewTurn whether to stop at a joint minimum on the initial dew branch
+   */
+  private void traceEnvelope(boolean stopAtDewTurn) {
+    clearResults();
+    // A restart reverses the phase split for this trace only. Keep the configured starting side for later runs.
+    double beta = phaseFraction;
+    boolean startFromBubble = bubblePointFirst;
+    int referenceComponent = 0;
     // isDewPhase determines which list receives each traced point.
-    // When starting from dew side (bubblePointFirst=false, phaseFraction~1),
+    // When starting from dew side (startFromBubble=false, beta~1),
     // points go to dew lists. At CP, they switch to bubble lists.
-    isDewPhase = !bubblePointFirst;
+    isDewPhase = !startFromBubble;
 
     boolean needRestart = false;
 
@@ -318,9 +346,9 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
         allocateCricondenCompositions();
 
         // Flip conditions for second pass
-        phaseFraction = 1.0 - phaseFraction;
-        bubblePointFirst = !bubblePointFirst;
-        isDewPhase = !bubblePointFirst;
+        beta = 1.0 - beta;
+        startFromBubble = !startFromBubble;
+        isDewPhase = !startFromBubble;
 
         // Insert NaN "break" markers so plotters do not draw a straight line
         // from the last first-pass point to the first second-pass point
@@ -329,11 +357,11 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
         addBranchBreak();
 
         // Reset K-values using Wilson correlation
-        resetKValuesWithWilson();
+        resetKValuesWithWilson(beta, referenceComponent);
       }
 
       // === Standard initialization ===
-      speceq = 0;
+      referenceComponent = 0;
       system.init(0);
       if (pass == 0 && filterZeroFractionComponents()) {
         system.init(0);
@@ -344,21 +372,21 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
           continue;
         }
         if (system.getPhase(0).getComponent(i).getIonicCharge() == 0) {
-          if (bubblePointFirst
-              && system.getPhase(0).getComponent(speceq).getTC() > system.getPhase(0).getComponent(i).getTC()) {
-            speceq = system.getPhase(0).getComponent(i).getComponentNumber();
+          if (startFromBubble && system.getPhase(0).getComponent(referenceComponent).getTC() > system.getPhase(0)
+              .getComponent(i).getTC()) {
+            referenceComponent = system.getPhase(0).getComponent(i).getComponentNumber();
           }
-          if (!bubblePointFirst
-              && system.getPhase(0).getComponent(speceq).getTC() < system.getPhase(0).getComponent(i).getTC()) {
-            speceq = system.getPhase(0).getComponent(i).getComponentNumber();
+          if (!startFromBubble && system.getPhase(0).getComponent(referenceComponent).getTC() < system.getPhase(0)
+              .getComponent(i).getTC()) {
+            referenceComponent = system.getPhase(0).getComponent(i).getComponentNumber();
           }
         }
       }
 
       // Estimate initial temperature using Wilson correlation
-      double temp = tempKWilson(phaseFraction, lowPres);
+      double temp = tempKWilson(beta, lowPres);
       if (Double.isNaN(temp)) {
-        temp = system.getPhase(0).getComponent(speceq).getTC() - 20.0;
+        temp = system.getPhase(0).getComponent(referenceComponent).getTC() - 20.0;
       }
       system.setTemperature(temp);
       system.setPressure(lowPres);
@@ -370,7 +398,7 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
         try {
           // A failed saturation flash may leave pressure non-finite; restore the retry state.
           system.setPressure(lowPres);
-          if (phaseFraction < 0.5) {
+          if (beta < 0.5) {
             temp += attempt * FIRST_POINT_STEP;
             system.setTemperature(temp);
             testOps.bubblePointTemperatureFlash();
@@ -390,14 +418,14 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
         }
       }
       if (!firstPointConverged) {
-        logger.warn("Could not converge first envelope point for pass={}, beta={}", pass, phaseFraction);
+        logger.warn("Could not converge first envelope point for pass={}, beta={}", pass, beta);
         needRestart = pass == 0;
         continue;
       }
 
       // Set up for continuation
       logger.debug("Phase envelope seed: pass={}, T={} K, P={} bara", pass, temp, lowPres);
-      system.setBeta(phaseFraction);
+      system.setBeta(beta);
       system.setPressure(lowPres);
       system.setTemperature(temp);
 
@@ -454,6 +482,16 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
             break;
           }
           addCriticalPoint(criticalT, criticalP, true, nonLinSolver.getCriticalJumpFraction());
+        }
+
+        // A reversal in the PT projection of Michelsen continuation does not establish K = 1 or loss of stability.
+        // Only the opt-in trace stops here. Keep the previous converged point and discard the confirming step.
+        if (stopAtDewTurn && pass == 0 && isDewPhase && criticalPoints.isEmpty() && !reachedTraceLimit
+            && isDewTurn(currentT, currentP)) {
+          stoppedAtDewTurn = true;
+          invalidateExtrema();
+          buildOutputArrays();
+          return;
         }
 
         // === Stalled trace ===
@@ -535,13 +573,37 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
   }
 
   /**
+   * Check for two descending coordinates followed by two ascending coordinates at the same dew point. A pressure or
+   * temperature extremum alone is a normal feature of a gas envelope.
+   *
+   * @param temperature next converged temperature in K
+   * @param pressure next converged pressure in bara
+   * @return true if the preceding sample is a strict minimum in both coordinates
+   */
+  private boolean isDewTurn(double temperature, double pressure) {
+    int last = dewPointTemperatures.size() - 1;
+    return last > 0 && temperature > dewPointTemperatures.get(last) && pressure > dewPointPressures.get(last)
+        && dewPointTemperatures.get(last) < dewPointTemperatures.get(last - 1)
+        && dewPointPressures.get(last) < dewPointPressures.get(last - 1);
+  }
+
+  /** Withhold both the global extrema and their associated compositions on an incomplete trace. */
+  private void invalidateExtrema() {
+    for (double[] values : new double[][] {cricondenBar, cricondenTherm, cricondenBarX, cricondenBarY, cricondenThermX,
+        cricondenThermY}) {
+      java.util.Arrays.fill(values, Double.NaN);
+    }
+  }
+
+  /**
    * Check whether the phase envelope is closed, meaning both dew and bubble branches have been successfully traced with
    * at least 3 points each.
    *
    * @return true if both branches have at least 3 points
    */
   public boolean isEnvelopeClosed() {
-    return !reachedTraceLimit && java.util.Arrays.stream(dewTempArray).filter(Double::isFinite).count() >= 3
+    return !stoppedAtDewTurn && !reachedTraceLimit
+        && java.util.Arrays.stream(dewTempArray).filter(Double::isFinite).count() >= 3
         && java.util.Arrays.stream(bubTempArray).filter(Double::isFinite).count() >= 3;
   }
 
@@ -925,11 +987,14 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
   /**
    * Reset K-values on the system using the Wilson correlation at the configured low pressure. Called before the restart
    * pass to ensure fresh initial estimates after a crash.
+   *
+   * @param beta vapor fraction for the restart
+   * @param referenceComponent component selected in the first pass for the temperature fallback
    */
-  private void resetKValuesWithWilson() {
-    double restartTemp = tempKWilson(phaseFraction, lowPres);
+  private void resetKValuesWithWilson(double beta, int referenceComponent) {
+    double restartTemp = tempKWilson(beta, lowPres);
     if (Double.isNaN(restartTemp)) {
-      restartTemp = system.getPhase(0).getComponent(speceq).getTC() - 20.0;
+      restartTemp = system.getPhase(0).getComponent(referenceComponent).getTC() - 20.0;
     }
     for (int ic = 0; ic < system.getPhase(0).getNumberOfComponents(); ic++) {
       double Kwil = system.getPhase(0).getComponent(ic).getPC() / lowPres
@@ -1514,7 +1579,7 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
    * @return critical temperature in Kelvin
    */
   public double getCriticalTemperature() {
-    return system.getTC();
+    return stoppedAtDewTurn ? Double.NaN : system.getTC();
   }
 
   /**
@@ -1523,7 +1588,7 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
    * @return critical pressure in bara
    */
   public double getCriticalPressure() {
-    return system.getPC();
+    return stoppedAtDewTurn ? Double.NaN : system.getPC();
   }
 
   // ==================== OperationInterface implementation ====================
@@ -1622,7 +1687,7 @@ public class PTPhaseEnvelopeMichelsen extends BaseOperation {
       if (!criticalPoints.isEmpty()) {
         return criticalPoints.get(0);
       }
-      return new double[] {system.getTC(), system.getPC()};
+      return new double[] {getCriticalTemperature(), getCriticalPressure()};
     }
     if (name.equals("criticalPoint2")) {
       if (criticalPoints.size() >= 2) {
