@@ -1251,7 +1251,9 @@ public class TPflash extends Flash {
     for (int i = 0; i < system.getPhase(0).getNumberOfComponents(); i++) {
       // Every tangent-plane trial uses ln(z_i) + ln(phi_i), including the amplified-K retry.
       // Leaving a zero here would give an absent species the chemical potential of unit mole fraction.
-      double feedFraction = system.getPhase(minGibbsPhase).getComponent(i).getz();
+      // The overall composition is canonical on phase slot zero. A reacting calculation can
+      // update that inventory while another cached root still carries stale z values.
+      double feedFraction = system.getPhase(0).getComponent(i).getz();
       minGibsPhaseLogZ[i] = Math.log(Math.max(feedFraction, Double.MIN_NORMAL));
       minGibsLogFugCoef[i] = system.getPhase(minGibbsPhase).getComponent(i).getLogFugacityCoefficient();
     }
