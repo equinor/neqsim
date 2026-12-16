@@ -6,7 +6,9 @@
 
 package neqsim.thermo.phase;
 
+import neqsim.thermo.component.ComponentEosInterface;
 import neqsim.thermo.component.ComponentSrk;
+import neqsim.thermo.mixingrule.EosMixingRuleType;
 
 /**
  * PhaseSrkEos class.
@@ -49,12 +51,69 @@ public class PhaseSrkEos extends PhaseEos {
    */
   @Override
   boolean isSubcriticalLiquidRoot(double volumeOverB) {
-    // Exclude derived models such as CPA. Use cached A = n^2 a and B = n b without further mixing-rule calls.
-    // This branch criterion is qualified for dry VLE. A water-bearing system can have
-    // two dense phases with different roles. Retain its existing gas/aqueous root policy.
-    return volumeOverB < CRITICAL_VOLUME_OVER_B && getClass() == PhaseSrkEos.class
-        && getA() > CRITICAL_ATTRACTION * getB() * numberOfMolesInPhase * R * temperature
-        && (!hasComponent("water", false) || getComponent("water").getz() == 0.0);
+    if (!(volumeOverB < CRITICAL_VOLUME_OVER_B) || getClass() != PhaseSrkEos.class) {
+      return false;
+    }
+    double attractionScale = getB() * numberOfMolesInPhase * R * temperature;
+    if (!(getA() > CRITICAL_ATTRACTION * attractionScale) && !isDenseMixtureBranch(volumeOverB, attractionScale)) {
+      return false;
+    }
+    // A real water inventory can introduce two distinct dense liquids. An empty component slot cannot.
+    return !hasComponent("water", false) || getComponent("water").getz() == 0.0;
+  }
+
+  /**
+   * Identify the dense side when composition fluctuations destabilize a mixture even though its fixed-composition SRK
+   * isotherm is monotone. See Heidemann and Khalil (1980), "The calculation of critical points",
+   * <a href="https://doi.org/10.1002/aic.690260510">AIChE J. 26, 769-779</a>, for the fixed-T,V Helmholtz stability
+   * matrix. The following single-direction test is a NeqSim adaptation.
+   *
+   * <p>
+   * Consider expansion at fixed composition to the volume where the majority component alone has its pure SRK critical
+   * molar density, V* = n_i b_i x_c. A negative diagonal of the Helmholtz matrix there proves an unstable intermediate
+   * state. The solved volume must lie on the denser side. A nonnegative diagonal is inconclusive and leaves the default
+   * label unchanged. This test only labels the root. The TP stability calculation decides whether the feed actually
+   * splits.
+   * </p>
+   *
+   * @param volumeOverB unshifted phase volume divided by total covolume B
+   * @param attractionScale n B R T in the units of the extensive attraction parameter A
+   * @return true if a majority-component fluctuation identifies the dense branch
+   */
+  private boolean isDenseMixtureBranch(double volumeOverB, double attractionScale) {
+    // Only the classical quadratic attraction and linear covolume have the derivatives used below.
+    if (numberOfComponents < 2 || mixingRuleType != EosMixingRuleType.CLASSIC || mixRule.getBmixType() != 0) {
+      return false;
+    }
+    for (int i = 0; i < numberOfComponents; i++) {
+      ComponentEosInterface component = (ComponentEosInterface) componentArray[i];
+      double fraction = component.getx();
+      if (fraction <= 0.5) {
+        continue;
+      }
+      if (fraction >= 1.0 || temperature >= component.getTC()) {
+        return false;
+      }
+      double relativeCovolume = component.getBi() * numberOfMolesInPhase / getB();
+      double referenceVolume = CRITICAL_VOLUME_OVER_B * fraction * relativeCovolume;
+      if (!(referenceVolume > volumeOverB)) {
+        return false;
+      }
+      // At constant V*, differentiate sum(n_j ln n_j) - n ln(V* - B) - A ln(1+B/V*)/(BRT) twice in n_i.
+      // Here B_i=b_i, B_ii=0 and A_ii=2a_i(T). ComponentEos.Finit already supplied B_i and A_i.
+      // Scaling the diagonal by n gives a dimensionless, flow-independent curvature.
+      double packing = relativeCovolume / (referenceVolume - 1.0);
+      double logTerm = Math.log1p(1.0 / referenceVolume);
+      double inverse = 1.0 / (1.0 + referenceVolume);
+      double difference = logTerm - inverse;
+      double pureAttraction = component.getaT() * numberOfMolesInPhase * numberOfMolesInPhase / attractionScale;
+      double gradient = component.getAi() * numberOfMolesInPhase / attractionScale;
+      double curvature = 1.0 / fraction + packing * (2.0 + packing) - 2.0 * logTerm * pureAttraction
+          + 2.0 * difference * relativeCovolume * gradient
+          - (2.0 * difference - inverse * inverse) * relativeCovolume * relativeCovolume * getA() / attractionScale;
+      return curvature < 0.0;
+    }
+    return false;
   }
 
   /**

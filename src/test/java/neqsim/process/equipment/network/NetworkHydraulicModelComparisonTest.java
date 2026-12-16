@@ -438,8 +438,8 @@ class NetworkHydraulicModelComparisonTest {
   }
 
   /**
-   * Create the high-pressure CO2 route. The gas-only mesh screen uses 288.15 K ambient to stay above the
-   * fixed-composition SRK label change near 285 K. The colder case tests that transition separately.
+   * Create the high-pressure CO2 route. With 288.15 K ambient, the local fluid stays above the diagnostic mixture label
+   * change near 290 K. The colder case tests that transition separately.
    *
    * @param ambientTemperatureK flowline ambient temperature in K
    * @return injection topology at 160 bara and 303.15 K with 85 mol% CO2

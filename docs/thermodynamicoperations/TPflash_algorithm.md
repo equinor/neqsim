@@ -565,11 +565,27 @@ amounts falls to $10^{-10}$ or less, the safeguarded step also checks
 the maximum absolute log-fugacity ratio using the accepted trial's cached
 fugacities. Both measures must meet the stopping tolerance.
 
+For a split initialized by the direct stability trial, the relative
+regularization of the active Hessian follows the squared maximum absolute
+log-fugacity residual, bounded between `1e-12` and `1e-8`. This allows smaller
+corrections to the vapor fraction near the phase boundary. When both the
+predicted Armijo decrease and the observed energy change are within eight
+units in the last place of the current reduced Gibbs energy, the trial must
+decrease the maximum log-fugacity residual.
+
 At 301.48 K and 80 bara, classic SRK gives a vapor mole fraction
 of 0.38858652 for a dry feed of 96 mol% CO₂, 1.5 mol% nitrogen, 1.5 mol%
 hydrogen and 1 mol% methane. The regression compares fresh and reverse
 pressure sweeps from 79.6 to 80.5 bara with an independent numerical solve
 of the same equilibrium equations at three pressures.
+
+The same feed has a calculated bubble pressure of 80.953811 bara at 301.48 K.
+At 80.94 bara a 1,000 kg/h stream yields about 7.015 kg/h of gas. At 80.96 bara
+the remaining liquid leaves through the liquid outlet. At 301.55 and 301.60 K
+the gas rates at 80.94 bara are 6.492 and 2.874 kg/h, respectively. The tests
+compare against a separate log-K and Rachford–Rice solve with the same EOS.
+These checks cover numerical consistency. See [dense SRK roots](../thermo/mathematical_models.md#dense-roots-in-standard-srk)
+for the single-phase labelling convention.
 
 **Other Newton steps.** The ordinary iteration retains its fixed-weight trial
 comparison and endpoint recovery. When all eight trials fail, it can take
@@ -656,9 +672,16 @@ $$\text{tm} = 1 - \sum_{i=1}^{N_c} W_i$$
 instability even before the trial reaches a stationary point. For eligible dry
 gas–oil trials and dry CO₂ feeds, the default flash can retain such a trial
 when the model supports direct seeding. Standard SRK qualifies at both the
-bubble and dew boundaries. The screening estimate and the normalized TPD must
-both be below `-1e-8`. Only candidates passing the screen require a fresh
-fugacity evaluation. The separate amplified-K iteration retains its `-1e-6`
+bubble and dew boundaries. A zero water entry leaves the dry path eligible.
+The ordinary screening estimate must be below `-1e-8`. A slow, distinct trial
+can stop short of a shallow minimum with a slightly positive estimate.
+After more than two acceleration intervals, a square-root-weighted residual
+norm $r<10^{-3}$, an estimate below $10r^2$ and an L1 composition distance
+from the feed above $10r$ allow two bounded extrapolations of the log
+weights. The second step updates the dominant-mode estimate from the
+observed response. These are numerical work limits for the additional
+search. In all cases the normalized TPD with fresh fugacities must be
+below `-1e-8`. The separate amplified-K iteration retains its `-1e-6`
 threshold on the reduced estimate.
 
 For a vapor trial, $K_i=\phi_i(\mathbf z)/\phi_i(\mathbf w)$.

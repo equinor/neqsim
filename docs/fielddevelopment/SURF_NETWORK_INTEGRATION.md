@@ -339,7 +339,7 @@ synthetic regression cases; they are not allowable project error bands.
 At 160 bara and 303.15 K, the 0.85 CO2 / 0.15 methane injection stream also runs on the
 18-cell flowline with 277.15 K ambient temperature. Fresh SRK flashes at the local pressure and
 temperature of every cell in both models return one phase. The diagnostic label changes from
-gas to oil as the stream cools through roughly 285 K. Beggs-Brill assigns the local volume to
+gas to oil as the stream cools through roughly 290 K with classic SRK. Beggs-Brill assigns the local volume to
 that labelled phase, whereas the two-fluid model with phase transfer disabled retains the inlet
 inventory. A change in plotted holdup on this path does not establish vapour–liquid coexistence.
 

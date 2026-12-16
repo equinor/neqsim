@@ -7,6 +7,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import neqsim.thermo.ThermodynamicConstantsInterface;
+import neqsim.thermo.component.ComponentEosInterface;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
@@ -57,6 +59,73 @@ public class PhaseSrkEosTest {
     fluid.init(1, 0);
     Assertions.assertTrue(phase.getMolarVolume() < denseVolume);
     Assertions.assertEquals(PhaseType.GAS, phase.getType());
+  }
+
+  /**
+   * Check the single-phase label against a centered difference of the Helmholtz energy. The majority component is
+   * deliberately in the third slot. Both states have a single mechanical root with a monotone SRK isotherm.
+   *
+   * @param temperature temperature in K
+   * @param expected diagnostic type from the sign of the reference-volume curvature
+   */
+  @ParameterizedTest
+  @CsvSource({"301.60,OIL", "302.00,GAS"})
+  void majorityComponentCurvatureLabelsDenseMixture(double temperature, PhaseType expected) {
+    SystemSrkEos fluid = new SystemSrkEos(temperature, 80.96);
+    fluid.addComponent("nitrogen", 0.015);
+    fluid.addComponent("hydrogen", 0.015);
+    fluid.addComponent("CO2", 0.96);
+    fluid.addComponent("methane", 0.01);
+    fluid.setMixingRule("classic");
+    fluid.init(0);
+    fluid.init(1);
+    PhaseSrkEos phase = (PhaseSrkEos) fluid.getPhase(0);
+    double step = 1.0e-4;
+    double curvature = (referenceHelmholtz(phase, step) + referenceHelmholtz(phase, -step)
+        - 2.0 * referenceHelmholtz(phase, 0.0)) / (step * step);
+    Assertions.assertTrue(expected == PhaseType.OIL ? curvature < -1.0e-4 : curvature > 1.0e-4);
+    Assertions.assertEquals(expected, phase.getType());
+    fluid.initProperties();
+    Assertions.assertEquals(expected, fluid.getPhase(0).getType());
+
+    // The dry branch test must not classify a water-bearing mixture from a hydrocarbon trial.
+    fluid.addComponent("water", 1.0e-7);
+    fluid.setMixingRule("classic");
+    fluid.init(0);
+    fluid.init(1, 0);
+    Assertions.assertEquals(PhaseType.GAS, fluid.getPhase(0).getType());
+  }
+
+  /**
+   * Rebuild the classic SRK Helmholtz energy per RT for a one-mole reference, omitting terms linear in mole amounts.
+   * Hold V* = n_CO2 b_CO2 / (cbrt(2) - 1) fixed while varying CO2. This checks the adaptation of the fixed-T,V
+   * stability matrix in Heidemann and Khalil (1980), doi:10.1002/aic.690260510, without using mixing derivatives.
+   *
+   * @param phase initialized mixture at the unperturbed composition
+   * @param increment change in CO2 moles
+   * @return Helmholtz energy divided by RT, up to affine terms
+   */
+  private static double referenceHelmholtz(PhaseSrkEos phase, double increment) {
+    ComponentEosInterface co2 = (ComponentEosInterface) phase.getComponent(2);
+    double volume = co2.getx() * co2.getb() / (Math.cbrt(2.0) - 1.0);
+    double covolume = 0.0;
+    double attraction = 0.0;
+    double ideal = 0.0;
+    for (int i = 0; i < phase.getNumberOfComponents(); i++) {
+      ComponentEosInterface first = (ComponentEosInterface) phase.getComponent(i);
+      double ni = first.getx() + (i == 2 ? increment : 0.0);
+      ideal += ni * Math.log(ni);
+      covolume += ni * first.getb();
+      for (int j = 0; j < phase.getNumberOfComponents(); j++) {
+        ComponentEosInterface second = (ComponentEosInterface) phase.getComponent(j);
+        double nj = second.getx() + (j == 2 ? increment : 0.0);
+        double interaction = phase.getMixingRule().getBinaryInteractionParameter(i, j);
+        attraction += ni * nj * Math.sqrt(first.getaT() * second.getaT()) * (1.0 - interaction);
+      }
+    }
+    double rt = ThermodynamicConstantsInterface.R * phase.getTemperature();
+    return ideal - (1.0 + increment) * Math.log(volume - covolume)
+        - attraction * Math.log1p(covolume / volume) / (covolume * rt);
   }
 
   /**

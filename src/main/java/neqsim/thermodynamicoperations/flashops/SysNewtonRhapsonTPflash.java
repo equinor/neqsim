@@ -441,7 +441,8 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
 
     double qCurrent = computeQ(uVector);
     setfvec();
-    double currentResidual = useResidualFallback ? CommonOps_DDRM.elementMaxAbs(fvecVector) : 0.0;
+    boolean compareResidualAtRoundoff = useResidualFallback || directVle;
+    double currentResidual = compareResidualAtRoundoff ? CommonOps_DDRM.elementMaxAbs(fvecVector) : 0.0;
     setJac();
 
     if (scaleTraceAmounts) {
@@ -461,7 +462,13 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
           activeComponents++;
         }
       }
-      double lambda = 1e-8 * jacTrace / activeComponents;
+      // At the edge of a phase envelope the trace is dominated by the vanishing phase. Its
+      // stiff modes must not suppress the soft phase-fraction correction near convergence.
+      // NeqSim adaptation: scale with the squared log-fugacity residual, like the local Gibbs
+      // error, between the original 1e-8 and a 1e-12 floor for nearly singular systems. The
+      // line search still checks the direction and the trial, including when the damping falls.
+      double damping = directVle ? Math.max(1.0e-12, Math.min(1.0e-8, currentResidual * currentResidual)) : 1.0e-8;
+      double lambda = damping * jacTrace / activeComponents;
       for (int i = 0; i < neq; i++) {
         jacMatrix.set(i, i, jacMatrix.get(i, i) + lambda);
       }
@@ -490,7 +497,7 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
     double alpha = 1.0;
     double c1 = 1e-4;
     int maxBacktrack = 8;
-    double gibbsRoundoff = useResidualFallback ? 8.0 * Math.ulp(qCurrent) : 0.0;
+    double gibbsRoundoff = compareResidualAtRoundoff ? 8.0 * Math.ulp(qCurrent) : 0.0;
     boolean accepted = false;
     for (int bt = 0; bt < maxBacktrack; bt++) {
       for (int i = 0; i < numberOfComponents; i++) {
@@ -507,7 +514,9 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
           double requiredDecrease = c1 * alpha * slope;
           accepted = qTrial <= qCurrent - requiredDecrease;
           // Near equilibrium Q changes quadratically, while fugacity residuals change linearly.
-          if (useResidualFallback && slope > 0.0 && requiredDecrease <= gibbsRoundoff
+          // For direct seeds, break an eight-ulp Gibbs tie using the same residual test as the
+          // endpoint solver. A rejected step still returns to substitution, never convergence.
+          if (compareResidualAtRoundoff && slope > 0.0 && requiredDecrease <= gibbsRoundoff
               && Math.abs(qTrial - qCurrent) <= gibbsRoundoff) {
             setfvec();
             accepted = CommonOps_DDRM.elementMaxAbs(fvecVector) < currentResidual;

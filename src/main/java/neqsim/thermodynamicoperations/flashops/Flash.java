@@ -865,7 +865,8 @@ public abstract class Flash extends BaseOperation {
     // Keep the existing dry CO2 trials. A resolved gas and oil trial pair can also expose
     // incipient VLE in a CO2-free feed. Avoid extra trials for ordinary gas-only states.
     boolean checkVle = !useNonTrivialFiltering && !system.doMultiPhaseCheck() && !system.isChemicalSystem()
-        && !solidCheck && system.supportsDirectTpdStabilitySeed() && !system.hasComponent("water")
+        && !solidCheck && system.supportsDirectTpdStabilitySeed()
+        && (!system.hasComponent("water") || system.getPhase(0).getComponent("water").getz() == 0.0)
         && !system.isForcePhaseTypes() && system.allowPhaseShift() && (system.hasComponent("CO2")
             || (system.getPhase(0).getType() == PhaseType.GAS && system.getPhase(1).getType() == PhaseType.OIL));
     for (int component = 0; component < d.length; component++) {
@@ -1023,6 +1024,13 @@ public abstract class Flash extends BaseOperation {
         // 1 - sum(W) is only a screening estimate. Verify the normalized TPD before
         // retaining any seed, including the interval missed by the coarser SSI cutoff.
         boolean candidate = tm[j] < tmLimit;
+        // A slow trial can stop with 1 - sum(W) slightly positive while the stationary TPD is negative.
+        // Near stationarity the energy error is quadratic in the residual. Allow one decade for a flat
+        // mode. This budgets two bounded corrections without changing the physical acceptance tests.
+        if (!candidate && !secondOrderStabilityAnalysis && iterations > 2 * accelerateInterval && fNorm < 1.0e-3
+            && tm[j] < 10.0 * fNorm * fNorm) {
+          candidate = refineMarginalVleTrial(clonedSystem, j, d, logWi, deltalogWi, Wi[j], fNorm);
+        }
         tm[j] = 0.0;
         if (candidate && retainIncipientVleSeed(clonedSystem, j, d)) {
           return;
@@ -1087,6 +1095,88 @@ public abstract class Flash extends BaseOperation {
         }
       }
     }
+  }
+
+  /**
+   * Refines a marginal stability trial in log weights before the normalized TPD check.
+   *
+   * <p>
+   * This is a bounded adaptation of dominant eigenvalue acceleration for successive substitution (Michelsen, 1982, "The
+   * isothermal flash problem. Part I. Stability", doi:10.1016/0378-3812(82)85001-2). For a contracting mode, successive
+   * increments satisfy deltaNext = lambda * deltaPrevious. Least-squares projection estimates lambda and the remaining
+   * geometric sum is deltaNext / (1 - lambda). The existing trial work arrays are reused.
+   * </p>
+   *
+   * @param trial working stability system
+   * @param phase trial phase index
+   * @param d feed log composition plus log fugacity coefficient
+   * @param logWeights current unnormalized log weights
+   * @param delta previous log-weight increment, overwritten with the new increment
+   * @param weights trial weight workspace
+   * @param residual norm of the last square-root-weighted stationarity residual
+   * @return true if the extrapolated trial is ready for independent stability verification
+   */
+  private boolean refineMarginalVleTrial(SystemInterface trial, int phase, double[] d, double[] logWeights,
+      double[] delta, double[] weights, double residual) {
+    // Skip trials whose composition is already close to the feed on the scale of the last
+    // substitution. This factor of ten limits the work spent resolving nearly trivial trials.
+    double distance = 0.0;
+    for (int i = 0; i < d.length; i++) {
+      ComponentInterface component = trial.getPhase(phase).getComponent(i);
+      distance += Math.abs(component.getx() - component.getz());
+    }
+    if (!(distance > 10.0 * residual)) {
+      return false;
+    }
+    trial.init(1, phase);
+    double projection = 0.0;
+    double normSquared = 0.0;
+    for (int i = 0; i < d.length; i++) {
+      ComponentInterface component = trial.getPhase(phase).getComponent(i);
+      if (component.getz() == 0.0) {
+        delta[i] = 0.0;
+        continue;
+      }
+      double increment = d[i] - component.getLogFugacityCoefficient() - logWeights[i];
+      projection += increment * delta[i];
+      normSquared += delta[i] * delta[i];
+      delta[i] = increment;
+    }
+    if (!(projection > 0.0 && projection < normSquared)) {
+      return false;
+    }
+    // Cap the extrapolation by the original iteration budget when the estimated mode approaches unity.
+    double factor = Math.min(50.0, normSquared / (normSquared - projection));
+    for (int i = 0; i < d.length; i++) {
+      weights[i] = safeExp(logWeights[i] + factor * delta[i]);
+    }
+    normalizeStabilityTrial(trial.getPhase(phase), weights);
+    // Evaluate a fresh substitution at the extrapolated composition. The geometric estimate
+    // alone can undershoot a flat minimum near the bubble or dew point.
+    trial.init(1, phase);
+    // With a step f times the first increment, the projected ratio r of the new increment
+    // to the first one is approximately 1 - f(1 - lambda). Thus f/(1-r) estimates the
+    // remaining acceleration. Take the plain substitution if the projection is unreliable.
+    double correlation = 0.0;
+    double stepSquared = 0.0;
+    for (int i = 0; i < d.length; i++) {
+      ComponentInterface component = trial.getPhase(phase).getComponent(i);
+      logWeights[i] += factor * delta[i];
+      weights[i] = component.getz() == 0.0 ? 0.0 : d[i] - component.getLogFugacityCoefficient() - logWeights[i];
+      correlation += weights[i] * delta[i];
+      stepSquared += delta[i] * delta[i];
+    }
+    if (correlation >= 0.0 && correlation < stepSquared) {
+      factor = Math.min(50.0, factor * stepSquared / (stepSquared - correlation));
+    } else {
+      factor = 1.0;
+    }
+    for (int i = 0; i < d.length; i++) {
+      weights[i] = trial.getPhase(phase).getComponent(i).getz() == 0.0 ? 0.0
+          : safeExp(logWeights[i] + factor * weights[i]);
+    }
+    normalizeStabilityTrial(trial.getPhase(phase), weights);
+    return true;
   }
 
   /**
