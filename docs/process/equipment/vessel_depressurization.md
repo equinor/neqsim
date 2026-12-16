@@ -743,22 +743,25 @@ warning to confirm that the equation of state is valid for the pressure range. F
 bara initial state with 1.2 bara back pressure is valid, while a 750 bara initial state with the same
 back pressure remains valid but produces the high-pressure warning.
 
-### Orifice Sizing (API 521)
+### Orifice sizing and sensitivity
+
+Use absolute pressures throughout. From 85 bara to 7.913 bara, the pressure reduction is
+`1.0 - 7.913 / 85.0` (90.69%). Passing `7.913 / 85.0` as the reduction instead targets 77.087 bara.
+For a configured discharge vessel at 85 bara with back pressure below 7.913 bara, the two
+sizing calls below specify the same endpoint.
 
 ```java
-// Find orifice diameter for target blowdown time
-double d = vessel.calculateRequiredOrificeDiameter(
-    900.0,   // target time [s]
-    0.5      // pressure reduction fraction (50%)
-);
+double byPressure = vessel.calculateRequiredOrificeDiameterForPressure(900.0, 7.913);
+double byReduction = vessel.calculateRequiredOrificeDiameter(900.0, 1.0 - 7.913 / 85.0);
+double[] seconds = vessel.runOrificeSensitivity(new double[] {0.030, 0.050}, 7.913);
 ```
 
-### Orifice Sensitivity
-
-```java
-double[] sizes = {0.005, 0.010, 0.015, 0.020, 0.025};
-vessel.runOrificeSensitivity(sizes, 2.0);  // time to reach 2 bar for each
-```
+Trials use independent copies of the current state, initializing the inventory if needed. Sizing
+bisects between 1 and 200 mm to a bracket width of 0.1 mm and returns a tested diameter in metres.
+It throws if the 200 mm trial misses the deadline. Sensitivity returns -1 for each trial that misses
+the target within 7200 seconds. Both use one-second steps, with a shorter final step for a fractional
+sizing deadline. Check the selected diameter in a fresh forward simulation with smaller time steps
+and the intended heat-transfer settings. This comparison tests model consistency only.
 
 ### Static Factory Methods
 
