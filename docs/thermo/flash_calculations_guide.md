@@ -474,6 +474,18 @@ liquid and vapor endpoints at that pressure. A recovered split must close the
 enthalpy balance to within 1e-8 times the larger of 1 J and the absolute target.
 Mixture convergence failures continue to propagate.
 
+**Produced-water letdown.** Entrained oil and dissolved gas can separate from
+water as pressure falls. For a gas, oil and water feed, enable
+`fluid.setMultiPhaseCheck(true)` before the inlet TP flash, calculate the inlet
+enthalpy on that basis, then set the outlet pressure and run the PH flash.
+
+After a two-phase convergence failure with multiphase checking off, the
+standard solver can check a copy at the last trial temperature and pressure.
+If the TP flash finds gas, oil and aqueous phases, the exception includes
+the setting above. The original residual and phase policy are preserved.
+This diagnostic does not establish a converged PH result. Successful PH
+flashes incur no extra equilibrium calculation.
+
 Given pressure and total enthalpy, find temperature and phase split. Essential for:
 - Valve/throttling calculations (isenthalpic expansion)
 - Heat exchanger design
