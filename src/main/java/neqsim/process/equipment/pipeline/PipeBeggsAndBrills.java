@@ -1576,6 +1576,7 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
     }
     hydrostaticPressureDrop = mixtureDensity * 32.2 * elevation; // 32.2 - g
 
+    liquidHoldup = El;
     liquidHoldupProfile.add(El);
 
     return hydrostaticPressureDrop;
@@ -3700,7 +3701,7 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
   /**
    * Getter for the field <code>mixtureViscosityProfile</code>.
    *
-   * @return list of mixture viscosity
+   * @return no-slip mixture viscosity by segment in cP (mPa s)
    */
   public List<Double> getMixtureViscosityProfile() {
     return new ArrayList<>(mixtureViscosityProfile);
@@ -3825,10 +3826,10 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
   }
 
   /**
-   * getSegmentMixtureViscosity.
+   * Get the no-slip mixture viscosity.
    *
    * @param index segment number
-   * @return Double
+   * @return viscosity in cP (mPa s)
    */
   public Double getSegmentMixtureViscosity(int index) {
     if (index >= 0 && index < mixtureViscosityProfile.size()) {

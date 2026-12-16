@@ -66,10 +66,10 @@ The current `getSurfaceTension(int, int, String unit)` implementation does not c
 the value: it returns the same N/m result for every unit string. Do not use that overload
 for unit conversion.
 
-Phase numbers are flash results, not stable labels. Resolve them from phase names and
-pass the gas phase first for gas-oil and gas-aqueous calculations. The lower-level
-dispatcher recognizes the ordered pairs gas-oil and gas-aqueous; reversing either pair
-routes to the liquid-liquid model.
+Resolve phase numbers from names after each flash. Indexed tension lookups accept
+either order for gas-oil, gas-aqueous and oil-aqueous. The dispatcher puts gas first
+and oil before water for the underlying models. Named model configuration still
+uses the ordered pairs below.
 
 ```java
 if (!fluid.hasPhaseType("gas") || !fluid.hasPhaseType("oil")) {
@@ -258,7 +258,7 @@ an accuracy check.
 
 ## Three-phase calculations
 
-Resolve all three phase numbers by name and preserve the dispatcher order:
+Resolve all three phase numbers by name.
 
 ```java
 if (!(fluid.hasPhaseType("gas")
@@ -276,7 +276,7 @@ double gasWater = fluid.getInterphaseProperties().getSurfaceTension(gas, aqueous
 double oilWater = fluid.getInterphaseProperties().getSurfaceTension(oil, aqueous);
 ```
 
-Do not enumerate arbitrary `i, j` combinations and assume dispatch is symmetric.
+Only query distinct, active phases.
 
 The numerical regressions exercise every named model and model sets 0-5 with both
 SRK and PR, independent gas-oil, gas-water and oil-water fluids, and all three
@@ -318,7 +318,7 @@ for model equations and parameter APIs.
 ## Engineering validation checklist
 
 - Confirm the flash produced the intended phases at every state.
-- Resolve phase numbers from phase names; preserve gas-first and oil-aqueous ordering.
+- Resolve active phase numbers by name. Use ordered names for model configuration.
 - Record the exact model name or numbered model set and its parameter provenance.
 - Treat the API result as N/m and convert explicitly for reports.
 - Reject `NaN`, infinite, or negative results before downstream use.
