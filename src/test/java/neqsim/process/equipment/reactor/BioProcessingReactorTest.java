@@ -1,9 +1,10 @@
 package neqsim.process.equipment.reactor;
 
-import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assertions;
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 import neqsim.process.equipment.stream.EnergyBus;
 import neqsim.process.equipment.stream.EnergyPortMode;
 import neqsim.process.equipment.stream.EnergyStream;
@@ -21,21 +22,22 @@ import neqsim.util.database.NeqSimDataBase;
  * @author NeqSim team
  * @version 1.0
  */
+@Isolated("Switches the shared COMP table for the duration of this class")
 public class BioProcessingReactorTest {
 
   /**
-   * Enable extended component database before each test.
+   * Load the extended component table once. Each test creates its own fluid and leaves the table unchanged.
    */
-  @BeforeEach
-  public void setUp() {
+  @BeforeAll
+  public static void setUp() {
     NeqSimDataBase.useExtendedComponentDatabase(true);
   }
 
   /**
-   * Reset to default database after each test.
+   * Restore the standard component table for subsequent test classes.
    */
-  @AfterEach
-  public void tearDown() {
+  @AfterAll
+  public static void tearDown() {
     NeqSimDataBase.useExtendedComponentDatabase(false);
   }
 

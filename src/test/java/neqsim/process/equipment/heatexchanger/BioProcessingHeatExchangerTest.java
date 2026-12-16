@@ -1,10 +1,11 @@
 package neqsim.process.equipment.heatexchanger;
 
-import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Assertions;
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
@@ -18,21 +19,22 @@ import neqsim.util.database.NeqSimDataBase;
  * @version 1.0
  */
 @Tag("slow")
+@Isolated("Switches the shared COMP table for the duration of this class")
 public class BioProcessingHeatExchangerTest {
 
   /**
-   * Enable extended component database before each test.
+   * Load the extended component table once. Each test creates its own fluid and leaves the table unchanged.
    */
-  @BeforeEach
-  public void setUp() {
+  @BeforeAll
+  public static void setUp() {
     NeqSimDataBase.useExtendedComponentDatabase(true);
   }
 
   /**
-   * Reset to default database after each test.
+   * Restore the standard component table for subsequent test classes.
    */
-  @AfterEach
-  public void tearDown() {
+  @AfterAll
+  public static void tearDown() {
     NeqSimDataBase.useExtendedComponentDatabase(false);
   }
 
