@@ -561,6 +561,12 @@ m.calculateArnOnsetPH(); m.calculateCalciumSoapOnsetPH();
 
 ## 4. Pipeline Hydraulics
 
+For a steady, source-free thermal `OnePhasePipeLine`, check the inlet and outlet
+mass rates and each cell's density times velocity times local area under mesh
+refinement. Cell velocities use the physical density at the local pressure and
+temperature. Staggered face velocities serve the finite-volume equations.
+During transients, include inventory change in the mass balance.
+
 ### Retrograde condensation in long gas lines (shutdown, depressurisation, restart)
 
 For a rich gas line taken below its cricondenbar (settle-out, blowdown, hold, packing, restart) use

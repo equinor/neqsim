@@ -157,7 +157,7 @@ public class Validator {
    * @param issues validation findings
    */
   private static void validateReportOptions(JsonObject root, List<Issue> issues) {
-    for (String key : Arrays.asList("includeFullReport", "includeEquipmentList", "includeDrawio",
+    for (String key : Arrays.asList("includeFullReport", "includeEquipmentList", "includeDrawio", "allowDrawioWarnings",
         "includeOperatingReport")) {
       if (root.has(key) && !(root.get(key).isJsonPrimitive() && root.getAsJsonPrimitive(key).isBoolean())) {
         issues.add(Issue.error("INVALID_REPORT_OPTION", key + " must be boolean", "Use true or false."));

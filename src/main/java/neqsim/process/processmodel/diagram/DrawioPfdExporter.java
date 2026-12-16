@@ -1222,6 +1222,26 @@ public final class DrawioPfdExporter {
   }
 
   /**
+   * Tests whether an editable review copy would contain anything beyond crossings and stream-number collisions. Unknown
+   * defects block export. This does not replace the strict {@link #hasLayoutDefects()} check or the external sheet
+   * review.
+   *
+   * @return true for blocking geometry on any process sheet
+   */
+  public boolean hasBlockingLayoutDefects() {
+    for (Area area : areas) {
+      for (Sheet sheet : area.sheets) {
+        for (String defect : sheet.defects) {
+          if (!defect.startsWith("CROSSING: ") && !defect.startsWith("NUMBER_OVERLAP: ")) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
    * Returns warnings collected during the last export (unmapped equipment, missing stream data).
    *
    * @return warnings

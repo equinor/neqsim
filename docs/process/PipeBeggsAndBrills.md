@@ -381,7 +381,14 @@ Q_wall = ṁ × Cp × (T_out - T_in)
 
 ### 2. Joule-Thomson Effect
 
-Temperature change due to gas expansion:
+The downstream PH flash evaluates the expansion response once. At fixed enthalpy,
+the local derivative is μ_JT = (∂T/∂P)ₕ. For a small positive pressure loss, the
+following estimate helps check the sign and size of the temperature change.
+It does not add a heat duty to the steady-flow balance. This applies equally
+when the wall exchanges heat. The legacy flag is retained for configuration
+round trips. Isothermal mode continues to prescribe temperature.
+
+
 ```
 ΔT_JT = -μ_JT × ΔP
 
@@ -411,9 +418,6 @@ where V̇ is the volumetric flow rate
 ### Enabling Energy Components
 
 ```java
-// Enable Joule-Thomson effect
-pipe.setIncludeJouleThomsonEffect(true);
-
 // Enable friction heating
 pipe.setIncludeFrictionHeating(true);
 ```
@@ -580,7 +584,6 @@ gasLine.setElevation(0.0);
 
 // Adiabatic with JT effect
 gasLine.setHeatTransferMode(HeatTransferMode.ADIABATIC);
-gasLine.setIncludeJouleThomsonEffect(true);
 
 gasLine.run();
 
@@ -695,7 +698,7 @@ System.out.println("Average liquid holdup: " + pipe.getLiquidHoldup());
 | `setHeatTransferMode(HeatTransferMode mode)` | Set heat transfer calculation mode |
 | `setHeatTransferCoefficient(double U)` | Set overall U-value [W/(m²·K)] |
 | `setConstantSurfaceTemperature(double T, String unit)` | Set ambient/wall temperature |
-| `setIncludeJouleThomsonEffect(boolean)` | Enable/disable JT cooling |
+| `setIncludeJouleThomsonEffect(boolean)` | Legacy preference only. The PH flash already includes expansion. |
 | `setIncludeFrictionHeating(boolean)` | Enable/disable friction heating |
 | `run()` | Execute steady-state simulation |
 | `runTransient(double dt)` | Execute one transient time step |

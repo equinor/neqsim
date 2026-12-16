@@ -89,4 +89,46 @@ class GibbsReactorInventorySynchronizationTest {
       }
     }
   }
+
+  /** Steam reforming requires heat input. NeqSim's reactor power is positive for heat released. */
+  @Test
+  void isothermalReformerDutyScalesWithThroughput() {
+    SystemInterface fluid = new SystemSrkEos(1123.15, 25.0);
+    fluid.addComponent("methane", 1.0);
+    fluid.addComponent("water", 3.0);
+    fluid.addComponent("CO", 0);
+    fluid.addComponent("CO2", 0);
+    fluid.addComponent("hydrogen", 0);
+    fluid.setMixingRule("classic");
+    Stream feed = new Stream("feed", fluid);
+    GibbsReactor reactor = new GibbsReactor("reformer", feed);
+    reactor.setUseAllDatabaseSpecies(false);
+    reactor.setEnergyMode("isothermal");
+    double first = 0;
+    for (int factor : new int[] {1, 2, 1}) {
+      feed.setFlowRate(factor * 1000.0, "mole/hr");
+      feed.run();
+      reactor.run();
+      org.junit.jupiter.api.Assertions.assertTrue(reactor.hasConverged());
+      org.junit.jupiter.api.Assertions.assertTrue(reactor.getElementMassBalanceConverged());
+      double heat = reactor.getEnthalpyOfReactions();
+      org.junit.jupiter.api.Assertions.assertTrue(heat > 0, "endothermic heat input");
+      // Compare to the enthalpy difference of the actual streams on the same reference. Do not
+      // use the solver's minimum species seeds as the inlet inventory.
+      SystemInterface inlet = feed.getThermoSystem().clone();
+      SystemInterface outlet = reactor.getOutletStream().getThermoSystem().clone();
+      inlet.setUseIdealGasEnthalpyOfFormation(true);
+      outlet.setUseIdealGasEnthalpyOfFormation(true);
+      inlet.init(3);
+      outlet.init(3);
+      assertEquals(outlet.getEnthalpy() - inlet.getEnthalpy(), 1000 * heat, 1e-6);
+      org.junit.jupiter.api.Assertions.assertFalse(feed.getThermoSystem().isUsingIdealGasEnthalpyOfFormation());
+      assertEquals(-heat, reactor.getPower("kW"), 1e-10);
+      assertEquals(-1000.0 * heat, reactor.getPower(), 1e-8);
+      if (first == 0) {
+        first = heat;
+      }
+      assertEquals(first * factor, heat, 0.01 * first);
+    }
+  }
 }
