@@ -319,6 +319,6 @@ Full company setup, catalog format, discovery, and governance:
 
 - [Skills Guide](skills_guide.md) — full skill authoring and install walkthrough
 - [Enterprise Agent and Skill Repositories](enterprise_agent_skill_repos.md) — private company setup
-- [VISION_AGENTS.md](../../VISION_AGENTS.md) — what belongs in core vs. community
+- [Contributing skills and agents](../../CONTRIBUTING.md#contributing-skills-and-agents) — repository placement, authoring, and review
 - [.github/skills/README.md](../../.github/skills/README.md) — quick contribution guide
 - [community-agents.yaml](../../community-agents.yaml) / [community-skills.yaml](../../community-skills.yaml) — the catalogs
