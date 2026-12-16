@@ -1114,7 +1114,7 @@ these synthetic carbonate states.
 ### Gas over produced NaCl water with standard reactions
 
 With multiphase checking enabled, a gas–aqueous split containing water,
-NaCl, methane and CO₂, optionally with ethane or nitrogen, uses the coupled inventory
+NaCl, methane and CO₂, optionally with ethane, propane or nitrogen, uses the coupled inventory
 during phase refinement. The final chemical solve retains the standard
 mole-fraction reaction data and pH convention. The same rule applies to
 `ProducedWaterFluidBuilder.addGasToWater` and a directly assembled feed.
@@ -1123,7 +1123,12 @@ It excludes additional salts, H₂S, amines, other solvents and hydrate checks.
 For example, at 343.15 K and 60 bara the builder creates about 0.02904 mol
 of each salt ion per mole of 100 000 mg/L TDS brine. With 87% methane,
 3.5% CO₂ and 9.5% ethane by mole, the regression checks gas/brine mole
-ratios of 0.05 and 1.0 and repeats both with nitrogen in place of ethane.
+ratios of 0.05 and 1.0 and repeats both with nitrogen or propane in place of ethane.
+A separate five-gas regression at 333.15 K and 80 bara includes all three
+light hydrocarbons, nitrogen and CO₂ with 1.25 kg/s of water. It checks that
+each of the 0.025 mol/s Na⁺ and Cl⁻ feeds stays in the aqueous phase across
+two flashes. This scope requires a gas and an aqueous phase. It does not
+qualify a condensate phase, divalent salts or a change of pH basis.
 Compare the aqueous amount of each ion with its
 pre-flash amount. The gas should contain only numerical traces of either
 ion. Check inorganic carbon by summing CO₂, bicarbonate and carbonate
