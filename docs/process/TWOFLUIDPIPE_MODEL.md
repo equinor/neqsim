@@ -2523,6 +2523,18 @@ and `getSimulationValidationErrors()` reports the maximum error. This is a coars
 threshold. Smaller errors can still matter. The check leaves the solver, its convergence
 tolerances and the boundary fluxes unchanged. A fresh steady run clears the transient screen.
 
+A small volume error can still accompany clipped phase velocities. For legacy primitive
+recovery the same validity check also flags a phase at its velocity bound when it carries at
+least 5% of the cell mass. The bounds are 100 m/s for gas and 50 m/s for oil and water in
+either direction. The message identifies the position, phase and speed before clipping, so
+it can differ from the bounded profile. Conservative energy recovery uses a different
+velocity reconstruction and is exempt from this limiter check.
+
+Inspect each output interval. These checks describe the current endpoint only. A rejected
+adaptive trial that recovered on retry does not invalidate a later clean endpoint. If the
+check fails, review the time step, pressure profile and inventories before interpreting a
+shutdown time or a peak rate.
+
 In [Colab issue 426, case 1](https://github.com/EvenSol/NeqSim-Colab/issues/426), the default
 pressure march on a 600 m horizontal line gave a maximum mismatch of 10.75% at 70 s, before the
 rate returned from 2.5 to 1.5 kg/s. By 100 s the mismatch was 39.46%. For this one-way outlet,
