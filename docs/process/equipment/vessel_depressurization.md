@@ -160,6 +160,67 @@ vessel.setVesselGeometry(
 // Volume = pi/4 * D^2 * L + pi/6 * D^3
 ```
 
+### Initial mass and the EOS volume
+
+For a fresh vessel without a prescribed liquid level, `run()` scales the feed moles
+by the ratio of geometric vessel volume to **uncorrected equation-of-state (EOS)
+volume**. The energy balance uses the same volume convention in the constant-volume,
+internal-energy flash (`VUflash`). For a feed at the initial temperature, pressure
+and composition, the starting mass in kg is
+
+```text
+m0 = vessel_volume_m3 * feed_mass_kg / feed_EOS_volume_m3
+```
+
+Use `getVolume("m3")` for this check. With Péneloux volume translation enabled,
+`getDensity("kg/m3")` can give a different inventory estimate. Changing just the
+initial mass to match that estimate would change the EOS volume at the specified
+initial pressure and temperature. If you specify an initial liquid level, the
+[phase volumes are reassigned](#initial-liquid-level) and the bulk feed ratio
+above may no longer apply.
+
+This Python check uses Peng–Robinson with 98 mol% CO₂ and 2 mol% nitrogen in a
+4 m long, 1.5 m diameter cylinder with hemispherical heads. It checks the initial
+mass before any discharge.
+
+```python
+import math
+from neqsim import jneqsim as J
+
+Vessel = J.process.equipment.tank.VesselDepressurization
+length, diameter = 4.0, 1.5
+volume = math.pi * (diameter**2 * length / 4 + diameter**3 / 6)
+for temp_c, pressure_bar in [(20.0, 100.0), (40.0, 40.0)]:
+    fluid = J.thermo.system.SystemPrEos(273.15 + temp_c, pressure_bar)
+    fluid.addComponent("CO2", 0.98)
+    fluid.addComponent("nitrogen", 0.02)
+    fluid.setMixingRule("classic")
+    J.thermodynamicoperations.ThermodynamicOperations(fluid).TPflash()
+    fluid.initProperties()
+    expected = volume * fluid.getMass("kg") / fluid.getVolume("m3")
+    translated = volume * fluid.getDensity("kg/m3")
+
+    feed = J.process.equipment.stream.Stream("feed", fluid)
+    feed.setFlowRate(1000.0, "kg/hr")
+    feed.run()
+    vessel = Vessel("vessel", feed)
+    vessel.setVesselGeometry(length, diameter, Vessel.VesselOrientation.HORIZONTAL)
+    vessel.run()
+    assert math.isclose(vessel.getMass(), expected, rel_tol=1e-8)
+    print(temp_c, pressure_bar, round(vessel.getMass(), 1), round(translated, 1))
+```
+
+| Initial state | Vessel mass (kg) | Translated density × volume (kg) |
+| --- | ---: | ---: |
+| 20 °C, 100 bara | 7035.1 | 6797.8 |
+| 40 °C, 40 bara | 742.5 | 739.8 |
+
+The dense case differs by 3.49% relative to the translated estimate. These are
+two model predictions for the same geometry. An independent density measurement
+is needed to assess the actual inventory. The example records the density before
+changing the stream flow. If reusing the original fluid after a flow change,
+refresh its properties with `initProperties()` before reading density again.
+
 ### Wall Properties
 
 ```java
