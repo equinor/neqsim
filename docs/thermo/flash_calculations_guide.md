@@ -1250,11 +1250,12 @@ alone cannot rule out a dew point.
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.util.exception.IsNaNException;
 
 public final class HydrocarbonDewPointExample {
   private HydrocarbonDewPointExample() {}
 
-  public static void main(String[] args) {
+  public static void main(String[] args) throws IsNaNException {
     SystemInterface gas = new SystemSrkEos(298.15, 50.0);
     gas.addComponent("methane", 0.85);
     gas.addComponent("ethane", 0.08);
@@ -1274,7 +1275,7 @@ public final class HydrocarbonDewPointExample {
 ```
 <!-- flash-guide-direct-dew-java:end -->
 
-The finite-value guard makes solver failure explicit. The same API calls and the
+The example propagates `IsNaNException` and rejects a non-finite temperature. The same API calls and the
 upper-dew pressure checks are exercised by
 `DocExamplesCompilationTest.testFlashCalculationsGuideDewPointExamples()`.
 

@@ -44,6 +44,8 @@ def test_java_examples_are_linked_to_junit_regression() -> None:
     assert "System.out" not in example
     for token in (
         "public final class HydrocarbonDewPointExample",
+        "import neqsim.util.exception.IsNaNException;",
+        "public static void main(String[] args) throws IsNaNException",
         "operations.dewPointTemperatureFlash()",
         "Double.isFinite(dewPointCelsius)",
     ):

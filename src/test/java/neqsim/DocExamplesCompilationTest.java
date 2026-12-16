@@ -106,6 +106,7 @@ import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermo.system.SystemUMRPRUMCEos;
 import neqsim.thermo.util.mercury.MercuryPhaseEquilibrium;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.util.exception.IsNaNException;
 
 /**
  * Verifies that every code example shown in the engineering utilities documentation actually compiles and runs without
@@ -2640,11 +2641,12 @@ public class DocExamplesCompilationTest {
   }
 
   /**
-   * Covers the upper-pressure and direct hydrocarbon dew-point examples in
-   * docs/thermo/flash_calculations_guide.md.
+   * Covers the upper-pressure and direct hydrocarbon dew-point examples in docs/thermo/flash_calculations_guide.md.
+   *
+   * @throws IsNaNException if the direct dew-point flash fails
    */
   @Test
-  void testFlashCalculationsGuideDewPointExamples() {
+  void testFlashCalculationsGuideDewPointExamples() throws IsNaNException {
     SystemInterface condensate = new SystemSrkEos(353.15, 140.0);
     condensate.addComponent("nitrogen", 0.010);
     condensate.addComponent("CO2", 0.020);
