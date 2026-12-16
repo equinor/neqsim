@@ -37,7 +37,60 @@ final class OperatingReport {
    * @return whether to build the report
    */
   static boolean requested(JsonObject request) {
-    return request.has("includeOperatingReport") && request.get("includeOperatingReport").getAsBoolean();
+    return enabled(request, "includeOperatingReport") || enabled(request, "includeStreamSummary");
+  }
+
+  /**
+   * Read a boolean without coercing strings or throwing on an invalid request.
+   *
+   * @param request process options
+   * @param key option name
+   * @return true for an explicit JSON true
+   */
+  static boolean enabled(JsonObject request, String key) {
+    return request.has(key) && request.get(key).isJsonPrimitive() && request.getAsJsonPrimitive(key).isBoolean()
+        && request.get(key).getAsBoolean();
+  }
+
+  /**
+   * Select the inline fields only after validation and any requested archive have used the complete result. Preserve
+   * diagnostics for failed runs. Existing requests still include the design report by default.
+   *
+   * @param response standard runProcess envelope
+   */
+  static void selectInlineFields(JsonObject response) {
+    if (!response.has("processDefinition") || !response.get("processDefinition").isJsonObject()
+        || !new com.google.gson.JsonPrimitive("success").equals(response.get("status"))) {
+      return;
+    }
+    if (response.has("qualityGate") && response.get("qualityGate").isJsonObject()
+        && new com.google.gson.JsonPrimitive("failed").equals(response.getAsJsonObject("qualityGate").get("verdict"))) {
+      return;
+    }
+    JsonObject request = response.getAsJsonObject("processDefinition");
+    boolean compact = enabled(request, "includeStreamSummary") && response.has("operatingReport");
+    boolean design = request.has("includeDesignReport") ? enabled(request, "includeDesignReport") : !compact;
+    if (compact) {
+      removeInlineField(response, "report");
+      removeInlineField(response, "processDefinition");
+      removeInlineField(response, "pythonScript");
+    }
+    if (!design) {
+      removeInlineField(response, "designReport");
+    }
+  }
+
+  /**
+   * Remove a field from the legacy and canonical views together.
+   *
+   * @param response process envelope
+   * @param field payload key to remove
+   */
+  private static void removeInlineField(JsonObject response, String field) {
+    response.remove(field);
+    if (response.has("data") && response.get("data").isJsonObject()) {
+      response.getAsJsonObject("data").remove(field);
+    }
   }
 
   /**
@@ -50,6 +103,7 @@ final class OperatingReport {
    */
   static JsonObject build(ProcessSystem process, JsonProcessExporter exporter, JsonObject request) {
     JsonObject report = new JsonObject();
+    boolean compact = enabled(request, "includeStreamSummary");
     JsonObject streams = new JsonObject();
     double limit = request.has("maxDischargeTemperature_C") ? request.get("maxDischargeTemperature_C").getAsDouble()
         : 150.0;
@@ -57,7 +111,7 @@ final class OperatingReport {
     JsonArray warnings = new JsonArray();
     report.add("warnings", warnings);
     for (Map.Entry<String, StreamInterface> entry : exporter.getReferencedStreams().entrySet()) {
-      JsonObject row = streamState(entry.getValue());
+      JsonObject row = streamState(entry.getValue(), compact);
       streams.add(entry.getKey(), row);
       ports.put(entry.getValue(), row);
     }
@@ -65,6 +119,12 @@ final class OperatingReport {
     JsonObject equipment = new JsonObject();
     for (ProcessEquipmentInterface unit : process.getUnitOperations()) {
       JsonObject state = equipmentState(unit);
+      if (compact && (unit instanceof Compressor || unit instanceof Pump)) {
+        double power = unit instanceof Compressor ? ((Compressor) unit).getPower("kW") : ((Pump) unit).getPower("kW");
+        if (Double.isFinite(power)) {
+          state.addProperty("power_kW", power);
+        }
+      }
       if (unit instanceof ThreePhaseSeparator) {
         ThreePhaseSeparator sep = (ThreePhaseSeparator) unit;
         SeparatorResponse.LiquidQuality quality = new SeparatorResponse.LiquidQuality(sep);
@@ -124,9 +184,10 @@ final class OperatingReport {
    * Reads conditions and composition at a material port, retaining full precision for balances.
    *
    * @param stream live port
+   * @param compact omit component lists and reduce phase data to the gas mole fraction
    * @return stream result
    */
-  private static JsonObject streamState(StreamInterface stream) {
+  private static JsonObject streamState(StreamInterface stream, boolean compact) {
     JsonObject row = new JsonObject();
     SystemInterface fluid = stream.getFluid();
     if (fluid == null) {
@@ -137,6 +198,19 @@ final class OperatingReport {
     row.addProperty("massFlow_kg_h", stream.getFlowRate("kg/hr"));
     row.addProperty("temperature_K", stream.getTemperature("K"));
     row.addProperty("pressure_bara", stream.getPressure("bara"));
+    if (compact) {
+      // A liquid-only stream also has a first phase. Sum the molar phase fractions by type.
+      double vapor = 0.0;
+      for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
+        if (fluid.getPhase(i).getType() == neqsim.thermo.phase.PhaseType.GAS) {
+          vapor += fluid.getBeta(i);
+        }
+      }
+      if (fluid.getNumberOfPhases() > 0 && fluid.getTotalNumberOfMoles() > 0.0 && Double.isFinite(vapor)) {
+        row.addProperty("vaporMoleFraction", vapor);
+      }
+      return row;
+    }
     JsonObject composition = new JsonObject();
     for (int i = 0; i < fluid.getNumberOfComponents(); i++) {
       composition.addProperty(fluid.getComponent(i).getComponentName(), fluid.getComponent(i).getz());

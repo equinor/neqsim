@@ -150,7 +150,7 @@ Each tool has documented accuracy bounds and clear error behavior.
 | `manageIndustrialProfile`     | ADVISORY    | Deployment profile management                                   |
 | `listSimulationUnits`         | ADVISORY    | List addressable units in a process                             |
 | `listUnitVariables`           | ADVISORY    | List INPUT/OUTPUT variables for a unit                          |
-| `getSimulationVariable`       | ADVISORY    | Read a variable by string address                               |
+| `getSimulationVariable`       | ADVISORY    | Read one address or a batch on one solved model                |
 | `compareSimulationStates`     | ADVISORY    | Diff two process state snapshots                                |
 | `diagnoseAutomation`          | ADVISORY    | Self-healing diagnostics for automation addresses               |
 | `getAutomationLearningReport` | ADVISORY    | Automation correction and failure history                       |
@@ -173,6 +173,12 @@ runProcess("model_a1b2c3d4e5f6a7b8")
 listSimulationUnits("model_a1b2c3d4e5f6a7b8")
 getAdjustableParameters("model_a1b2c3d4e5f6a7b8")
 ```
+
+Use the same registered `modelId` as `processJson` for `listSimulationUnits`,
+`listUnitVariables` and `getSimulationVariable`. Sequential calls reuse the solved
+flowsheet while it remains cached for the same caller and revision. A revision
+invalidates the solve. Discover the addresses again if equipment or outlets change.
+Inline definitions still run independently on each call.
 
 This avoids re-sending and re-parsing a multi-kilobyte flowsheet on every question,
 keeps a chat session anchored to one model, and gives results a revision to cite.
@@ -476,7 +482,7 @@ Write operations (`setSimulationVariable`, `saveSimulationState`) are
 | ------------------------------- | ---------------------------------------------------------- |
 | `listSimulationUnits`         | List all addressable equipment in a process                |
 | `listUnitVariables`           | List all variables (INPUT/OUTPUT) for a unit               |
-| `getSimulationVariable`       | Read a variable by dot-notation address                    |
+| `getSimulationVariable`       | Read one address or a batch on one solved model           |
 | `setSimulationVariable`       | Set an INPUT variable and re-run the process               |
 | `saveSimulationState`         | Save a complete process state as a JSON snapshot           |
 | `compareSimulationStates`     | Diff two state snapshots to find what changed              |

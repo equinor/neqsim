@@ -1,6 +1,6 @@
 ---
 name: thermo-fluid
-last_verified: "2026-12-15"
+last_verified: "2026-12-16"
 description: Creates NeqSim thermodynamic fluids, selects EOS and mixing rules (SRK, PR, CPA, Huron Vidal, NRTL), and runs flashes and PT phase envelopes. Handles oil characterization, polar systems, water-glycol freezing diagrams, multiphase checks, phase stability, dew/bubble curves and critical points. Selects physical-property models for density, viscosity, thermal conductivity, binary/effective diffusion and gas-oil-water interfacial tension, with phase guards and validation.
 required_skills:
 - neqsim-cooling-water
@@ -28,6 +28,10 @@ before writing Python/Java. Only write code when the task needs a notebook,
 sweep, custom logic, or MCP cannot do the job. See `neqsim-api-patterns` skill §
 "MCP server vs. Python/Java API".
 
+For a nonreactive brine TP or hydrate boundary, `runFlash` accepts `eos="ECPA"`
+and explicit counterions. Use the neqsim-electrolyte-systems guidance for the
+aqueous activity keys and the water-mass basis. Keep reactive chemistry separate.
+
 ## Equation of State Selection Guide
 | Fluid Type | EOS Class | Mixing Rule |
 |-----------|-----------|-------------|
@@ -42,6 +46,11 @@ sweep, custom logic, or MCP cannot do the job. See `neqsim-api-patterns` skill �
 | Volume-corrected SRK | `SystemSrkEosvolcor` | `"classic"` |
 
 ## Required Fluid Setup Sequence
+
+Ensure that first use of an explicit SRK-CPA phase initializes association
+sites without replacing its composition. For non-equilibrium gas dissolution,
+check phase inventories, water density and phase type after `init(3)`.
+Relabeling a vapor-like root as aqueous leaves its properties unchanged.
 1. `new SystemSrkEos(T_kelvin, P_bara)` — temperature in KELVIN, pressure in bara
 2. `addComponent("methane", moleFraction)` for each component
 3. `setMixingRule("classic")` — NEVER skip this
@@ -126,6 +135,10 @@ fluid.getCharacterization().characterisePlusFraction();
 
 ## Flash Calculations
 
+For homogeneous reactive equilibrium, initialize with `init(0)` before setting
+both phase counts to one. Verify the active phase count after `reactiveTPflash()`
+and sum component amounts over the published phases for the element balance.
+
 For pressure jumps near a gas dew point, inspect both flash phase fractions and
 the hydraulic friction closure. An aqueous trial appended after a beta solve
 must be solved before returning; a trial seed is not an equilibrium phase.
@@ -159,6 +172,11 @@ ops.bubblePointPressureFlash();
 
 ## Property Retrieval
 
+Check that `getIdealGasGibbsEnergyOfFormation()` is finite before calculating equilibrium
+constants. Confirm enthalpy provenance separately with `hasIdealGasEnthalpyOfFormation()`.
+Check [ideal-gas Cp across the temperature range](../skills/neqsim-thermodynamic-initialization/SKILL.md#review-checklist)
+when converting that reference into a heating or reaction duty.
+
 Keep [component reference values](../../docs/thermo/reading_fluid_properties.md#pure-component-properties)
 separate from flashed phase properties. For specific gravity, use `getNormalLiquidDensity("kg/m3")`
 with a water density in kg/m³. The no-argument getter returns g/cm³.
@@ -188,6 +206,7 @@ Then read properties:
 - `fluid.getDensity("kg/m3")`, `fluid.getMolarMass("kg/mol")`, `fluid.getZ()`
 - `fluid.getPhase("gas").getDensity("kg/m3")`, `fluid.getPhase("oil").getViscosity("kg/msec")`
 - `fluid.getPhase("gas").getThermalConductivity("W/mK")`, `fluid.getPhase("gas").getCp("J/kgK")`
+- For liquid hydrocarbon conductivity, inspect `phase.getPhysicalProperties().getConductivityModelWarning()` after the flash and report any need for independent validation.
 - `fluid.getNumberOfPhases()`, `fluid.hasPhaseType("gas")`
 - Phase envelope: `ops.calcPTphaseEnvelope()`
 
@@ -291,6 +310,13 @@ to confirm it passes. See `neqsim-api-patterns` skill § "Documentation Code Ver
 After creating or editing any `.java` file, run `./mvnw spotless:apply` (Windows:
 `mvnw.cmd spotless:apply`) and `git add` the reformatted files — CI runs `spotless:check`
 and fails on any unformatted file. Never bypass with `git commit --no-verify`.
+
+## Steam cycles
+
+For pure-water PH and PS steps see [power generation](../skills/neqsim-power-generation/SKILL.md).
+Use mass-specific units explicitly, check the IF97 pressure range and verify entropy or
+enthalpy closure after initialization. Only interpret vapor fraction as quality
+when the vapor and liquid coexist.
 
 ## Water and seawater cooling
 

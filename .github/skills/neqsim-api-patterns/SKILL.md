@@ -13,6 +13,8 @@ For declarative flowsheets, `ProcessSystem.fromYamlFile(path)` and `fromYaml(tex
 Use progressive disclosure: search headings and read only the task-relevant section.
 For property-model selection, diffusion or gas-oil-water interfacial tension, read
 [references/physical-properties.md](references/physical-properties.md) and its tested guides.
+For liquid hydrocarbon conductivity, inspect `getConductivityModelWarning()` on
+the phase physical properties after flashing and report any limitation.
 For black-oil tables, conversion and reservoir export, use `docs/blackoil/README.md` and
 the `pvt-simulation` agent. For APIs absent from this recipe list, follow
 [source/runtime discovery](../../../docs/development/AGENT_CAPABILITY_DISCOVERY.md).

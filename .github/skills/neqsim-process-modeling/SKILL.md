@@ -1,7 +1,7 @@
 ---
 name: neqsim-process-modeling
 description: "Process modeling and flowsheet construction patterns for NeqSim. USE WHEN: building executable NeqSim process simulations, ProcessSystem flowsheets, or runnable process models with streams, separators, compressors, heat exchangers, valves, pumps, distillation columns, recycles, adjusters, topology checks, result extraction, and engineering validation - for example a multi-stage gas compression train with intercooling, an HP/LP separation train, or a gas treatment unit."
-last_verified: "2026-11-21"
+last_verified: "2026-12-16"
 ---
 
 # NeqSim Process Modeling Skill
@@ -116,6 +116,22 @@ index; maps from vendor curve sheets; limits from datasheets + piping class. For
 the governed enterprise checklist and readiness gates use
 `enterprise-process-model-build-verify` (`target_fidelity="optimization_ready"`).
 
+For MCP `runProcess` balances without composition arrays, set `includeStreamSummary`
+instead of `includeOperatingReport`. Read the same stream keys and check
+`truncation.omitted`. Request `includeDesignReport` explicitly in compact mode.
+See the [MCP guide](../../../docs/integration/mcp_server_guide.md).
+
+For a large MCP `runProcess` result, request `includeOperatingReport` in the process
+definition and check `truncation.omitted` before reading `operatingReport.streams`.
+For a `ProcessModel`, read `operatingReport[area].streams` for each named area.
+The table takes priority over the default report but can itself exceed the byte limit.
+Use `manageSession` with `getValues` for batched reads on the same solved process.
+
+For single-process `runProcess` screening, use per-compressor `compressorChart.generate`
+with `ratedSpeed` (rpm) and `numberOfSpeeds`, or select a named `template`.
+Keep global auto-sizing disabled. Verify duty, map coverage and the exported speed
+lines. Preserve screening provenance on replay and use qualified curves for rating.
+
 For MCP `runProcess` compressor protection, keep embedded compressor
 `antiSurge` as screening control only. Use root-level `antiSurgeSystems` when
 the model must bind `CompressorAntiSurgeApplication` to explicit named hot/cold
@@ -223,6 +239,11 @@ plant.setAutoRecycles(True)             # or let run()/runUntilConverged() do it
 
 ## Required Checks
 
+For a process-model agent reading several quantities from one solved state, pass
+`getSimulationVariable` a JSON array encoded as the address string. Use the
+[MCP guide](../../../docs/integration/mcp_server_guide.md) for units and limits.
+Check both the envelope and each reading before calculating balances.
+
 - Temperatures and pressures use explicit units in setters.
 - Fluids have a mixing rule before simulation.
 - Branching streams use cloned fluids or well-defined equipment outlet streams.
@@ -234,6 +255,11 @@ plant.setAutoRecycles(True)             # or let run()/runUntilConverged() do it
 - After solving a phase separator or column, verify the gas outlet contains a gas
   phase, the liquid outlet contains an oil/liquid/aqueous phase, and total plus
   per-component balances close. Getter existence alone is not product validation.
+- For adiabatic `GibbsReactor` studies with reviewed formation data, select
+  `setUseFormationEnthalpyBalance(true)` before running. Check `hasConverged()`,
+  `getAdiabaticEnergyResidual()` in W and each element balance. A passing
+  element-derived mass check can coexist with a failed stream-mass check
+  when component molar masses are rounded. Report both.
 - Every equipment item has a unique name inside the process.
 - Recycles and adjusters are added after their connected equipment.
 - **Pick the separator class by orientation, or set it explicitly.** Gas-capacity

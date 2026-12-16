@@ -1,6 +1,6 @@
 ---
 name: neqsim-rotating-equipment-design
-description: "NeqSim rotating-equipment studies. USE WHEN: dry gas seal or seal gas conditioning troubleshooting, regulator JT condensation, primary vent leakage, buffer/separation gas, API 692/ISO 6368 scope, startup and standby margins, compressor vendor maps/trains, turboexpanders, pump NPSH/API 610 or mechanical screening. APIs: DryGasSealAnalyzer, SealGasSupplyConditioning, DryGasSealMonitor, LabyrinthSealFlowCalculator, CompressorThermalModel."
+description: "NeqSim rotating-equipment studies. USE WHEN: labyrinth seal leakage, balance piston, choking, dry gas seal or seal gas conditioning troubleshooting, regulator JT condensation, primary vent leakage, buffer/separation gas, API 692/ISO 6368 scope, startup and standby margins, compressor vendor maps/trains, turboexpanders, pump NPSH/API 610 or mechanical screening. APIs: DryGasSealAnalyzer, SealGasSupplyConditioning, DryGasSealMonitor, LabyrinthSealFlowCalculator, CompressorThermalModel."
 last_verified: "2026-12-15"
 ---
 
@@ -103,6 +103,41 @@ fluid validity to `@thermo-fluid`, and regulator/controller dynamics to `@contro
 Reuse #4144/#4145 and roadmap #4149; do not claim that source discovery adds a curated
 MCP operation. Keep expensive diagnostics optional so ordinary compressor runs do
 not gain extra flashes.
+
+## Straight-through labyrinth seals
+
+Use the [leakage guide](../../../docs/process/equipment/labyrinth_seal_leakage.md)
+with `@rotating-equipment`. Record the actual source and receiving cavity in
+bara, inlet total temperature, fluid and mixing rule, hot radial clearance,
+shaft diameter, pitch, tip width and tooth count. A single shaft may have
+several different return paths. Keep one calculation per path and operating
+point. Distinguish running conditions from the stationary model assumption.
+
+1. Use `LabyrinthSealFlowCalculator` on a gas clone and the validated geometry.
+   Start with `calculateAllMethods()` in kg/s. Save the returned map and
+   `getValidityViolations()` before selecting individual methods. Recalculate
+   after every input change. Check `hasLiquidAtInlet()` on each case.
+2. Select `NEUMANN`, run the original law, then repeat with
+   `setUseIsentropicNozzle(true)`. Compare pressure and temperature profiles,
+   `getFirstWetTooth()`, mass flow and `isChoked()`. Request
+   `getCriticalBackPressure("bara")` only for a limit study. Recheck validity
+   after the search or JSON export. Distinguish receiver and limiting pressure.
+3. For `VERMES` with 3 to 34 teeth, only set
+   `setMartinVermesFlowCoefficient(k)` with a traceable orifice coefficient or
+   an explicitly labelled sensitivity. Use `clearMartinVermesFlowCoefficient()`
+   and `setUseIsentropicNozzle(false)` to restore the workbook definitions.
+4. Test the as-built, hot and worn clearances at common boundaries. Compare
+   kg/s against an independent, corrected meter on the same branch. Document
+   gas basis, temperature, absolute reference pressure, range and uncertainty.
+   A common supply meter includes other users. Reconcile them before fitting.
+   Report signed bias and worst deviation on withheld points. Keep predictions
+   unresolved for wet cavities, uncertain gap, reverse flow or unverified
+   rotation effects. Never add internal recirculation to net vent emissions.
+
+The 2026-12-15 comparison in the guide shows the nozzle option improves
+normalized pressure response on a three-tooth rig. Hot absolute leakage on
+another rig favored the original law. Retain the configured baseline when
+there is no evidence for changing it.
 
 ## Build pattern
 
@@ -284,4 +319,3 @@ Use `CompressorTrainTest`, `CompressorChartGeneratorTest`, `CompressorChartSpeed
 - `neqsim-power-generation` — gas-turbine/driver coupling
 - `neqsim-dynamic-simulation` — transient controllers and process response
 - `neqsim-vfp-lift-curves` — compressor capacity vs suction pressure as a VFP rate cap (scan the feasible flow band; a chart at low pressure ratio is not a bisection problem)
-

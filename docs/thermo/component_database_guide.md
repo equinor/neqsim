@@ -480,6 +480,8 @@ Cp continues to use NeqSim's existing polynomial, not the Shomate correlation.
 
 | Component | Formation enthalpy at 298.15 K (kJ/mol) | Source |
 |---|---:|---|
+| acetic acid | -433 | [NIST average of eight gas values](https://webbook.nist.gov/cgi/cbook.cgi?ID=C64197&Mask=1) |
+| formic acid | -378.600 | [Guthrie 1974](https://webbook.nist.gov/cgi/cbook.cgi?ID=C64186&Mask=1) |
 | methane | -74.87310 | [Chase 1998](https://webbook.nist.gov/cgi/cbook.cgi?ID=C74828&Mask=1) |
 | CO2 | -393.5224 | [Chase 1998](https://webbook.nist.gov/cgi/cbook.cgi?ID=C124389&Mask=1) |
 | water (ideal gas) | -241.8264 | [Chase 1998](https://webbook.nist.gov/cgi/cbook.cgi?ID=C7732185&Mask=1) |
@@ -501,8 +503,53 @@ unreviewed. The optional column is also preserved when adding missing standard
 components. Older custom databases without the column continue to work in
 legacy mode; they cannot silently opt into formation-based enthalpy.
 
-Blank provenance does not mean that formation enthalpy is physically zero.
-It means the entry has not been reviewed for this gas-phase reference. Supply
+#### Formic acid and missing Gibbs energies
+
+For HCOOH(g) at 298.15 K, the [WebBook gas data](https://webbook.nist.gov/cgi/cbook.cgi?ID=C64186&Mask=1)
+include the Guthrie formation enthalpy above and Millikan's entropy of 248.70 J/(mol K).
+The stored Gibbs energy is a **derived estimate**. For formation from one mole each of
+[graphite](https://webbook.nist.gov/cgi/cbook.cgi?ID=C7782425&Mask=2),
+[H2](https://webbook.nist.gov/cgi/cbook.cgi?ID=C1333740&Mask=1) and
+[O2](https://webbook.nist.gov/cgi/cbook.cgi?Name=O2&cTG=on),
+use ΔfS° ≈ 248.70 − 5.6 − 130.680 − 205.152 J/(mol K).
+Then ΔfG° = ΔfH° − TΔfS° ≈ −351 kJ/mol. The rounding reflects the spread in
+reported enthalpies and the precision of the entropy inputs. This is a gas reference,
+independent of liquid association parameters.
+
+Check `Double.isFinite(component.getIdealGasGibbsEnergyOfFormation())` before using
+the result. An unassigned zero now gives NaN. The recognized elemental gases H2, N2,
+O2, Cl2, Ar, Ne and He return zero by definition. The legacy reaction-potential accessor
+`getGibbsEnergyOfFormation()` continues to return the database field.
+
+#### Acetic acid gas reference
+
+For CH3COOH(g), use the [NIST WebBook gas-phase data for CAS 64-19-7](https://webbook.nist.gov/cgi/cbook.cgi?ID=C64197&Mask=1).
+At 298.15 K the average formation enthalpy is −433 ± 3 kJ/mol (eight values).
+With the WebBook entropy of 282.84 J/(mol K) from Weltner (1955) and the
+elemental entropies linked above, the formation reaction is
+2 C(graphite) + 2 H2(g) + O2(g) → CH3COOH(g). The entropy change is
+282.84 − 2 × 5.6 − 2 × 130.680 − 205.152 = −194.872 J/(mol K).
+The **derived** Gibbs energy is approximately −375 kJ/mol. The rounding allows for
+the enthalpy uncertainty and variation among published third-law entropies.
+The database stores the gas monomer reference. Liquid, associated vapor and
+aqueous acetate calculations require their own phase and speciation models.
+
+The previous zero Cp coefficients gave zero ideal-gas enthalpy change on heating.
+Both sensible and formation-based enthalpies now integrate a cubic fitted to
+Chao (1986) gas Cp data in the same WebBook entry. Use it over **273.15–1500 K**.
+For reproducibility, set x = (T − 298.15 K) / 1000 K and fit Cp − 63.44 J/(mol K)
+by unweighted least squares on x, x² and x³ at 273.15, 400, 600, 700, 800, 900,
+1100, 1200, 1300 and 1500 K. This fixes Cp at 298.15 K by construction.
+The expanded coefficients in `COMP.csv` take T in kelvin. The largest absolute
+error is 0.31 J/(mol K) over all 15 points and below 0.04 J/(mol K) at the
+four held-out temperatures (300, 500, 1000 and 1400 K). These checks measure
+agreement with the tabulation, not experimental uncertainty. Heating the ideal
+gas from 298.15 to 650 K adds 31.47 kJ/mol under either reference convention.
+No CPA association parameters change.
+
+#### Components without reviewed provenance
+
+Blank provenance means the gas-phase reference is unreviewed. Supply
 a finite value with `setIdealGasEnthalpyOfFormation(value)` on each phase's
 component before enabling the system option, or add a sourced database entry.
 The setter marks the value as `user-supplied`. Aqueous ionic formation properties

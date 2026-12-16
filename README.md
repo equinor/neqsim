@@ -377,7 +377,8 @@ Decide by **coupling and confidentiality**, not by "coding vs using":
 | Uses internal knowledge, internal tools, company policy, or confidential thresholds | **enterprise** (private repos) | never committed to public repos |
 
 One-line test: **validated & API-coupled → this repo · educational screening → community · company policy or confidential → enterprise/private.**
-See [VISION_AGENTS.md](VISION_AGENTS.md) and the [Where Does This Go? guide](https://github.com/equinor/neqsim-community-skills/blob/main/docs/where-does-this-go.md) for the full decision tree.
+See [Contributing skills and agents](CONTRIBUTING.md#contributing-skills-and-agents) for authoring and review rules
+and the [Where Does This Go? guide](https://github.com/equinor/neqsim-community-skills/blob/main/docs/where-does-this-go.md) for the full decision tree.
 
 ---
 
@@ -687,7 +688,7 @@ neqsim doctor              # quick diagnostic if something isn't working
 ```
 
 - [CONTRIBUTING.md](CONTRIBUTING.md) - Code of conduct, PR process, AI-assisted contributions
-- [VISION_AGENTS.md](VISION_AGENTS.md) - What belongs in the agentic system (core vs. community)
+- [Contributing skills and agents](CONTRIBUTING.md#contributing-skills-and-agents) - Repository placement, authoring, and review
 - [Developer setup guide](docs/development/DEVELOPER_SETUP.md) - Build, test, and project structure
 - [Contributing structure](docs/development/contributing-structure.md) - Where to place code, tests, and resources
 

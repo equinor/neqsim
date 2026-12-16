@@ -16,10 +16,11 @@ basis, measurement plan, and reporting requirements with accountable specialists
 | Conventional factors | Multiplies annual produced-water volume and pressure drop by the two constants implemented in `EmissionsCalculator` | Reproducing the implemented factor calculation and creating a transparent comparison basis | That the constants are current or applicable for a particular report |
 | Thermodynamic screening | Runs the `ProducedWaterDegassingSystem` SRK-CPA convenience model and reports released CO2, methane, and C2+ hydrocarbons by stage | Exploring sensitivity to stated flow, temperature, pressure, and assumed gas composition | Field calibration, salinity correction, certified uncertainty, or regulatory acceptance |
 
-The convenience model assumes 95 mol% water and distributes the remaining 5 mol%
+The default convenience model assumes 95 mol% water and distributes the remaining 5 mol%
 using the supplied gas fractions. It uses mixing rule 10 and database interaction
 parameters. `setSalinity` stores metadata only; it does not add salt or alter the
-thermodynamic calculation. See the
+thermodynamic calculation in this mode. `setEquilibriumGasContact` selects a
+separate salinity-dependent gas/brine model with an explicit gas supply. See the
 [supported-model guide](../process/equipment/util/produced_water_degassing.md) for
 the complete basis and limitations.
 

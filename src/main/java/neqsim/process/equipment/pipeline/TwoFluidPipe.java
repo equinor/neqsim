@@ -9975,6 +9975,76 @@ public class TwoFluidPipe extends Pipeline {
 
   // ============ Result access methods ============
 
+  /** Gross inconsistency screen for published transient results, independent of solver convergence tolerances. */
+  private static final double TRANSIENT_VOLUME_ERROR_LIMIT = 0.10;
+
+  /**
+   * Measure cell filling directly from the current conservative inventories and phase densities.
+   *
+   * <p>
+   * In a finite volume of length L and area A the phase volumes must sum to A L. The common length cancels when using
+   * mass per unit length. The normalized holdups returned by primitive recovery lose this information. Unlike
+   * {@link #getCoupledPressureMomentumVolumeResidual()}, this check also covers the legacy pressure march and measures
+   * the published state, not an internal pressure iteration.
+   * </p>
+   *
+   * @return largest absolute fractional volume mismatch over all cells, NaN before initialization, or positive infinity
+   * for an invalid inventory, occupied-phase density or area
+   */
+  public synchronized double getMaximumRelativeCellVolumeResidual() {
+    if (sections == null || sections.length == 0) {
+      return Double.NaN;
+    }
+    double maximum = 0.0;
+    for (TwoFluidSection cell : sections) {
+      double area = cell.getArea();
+      double occupied = occupiedArea(cell.getGasMassPerLength(), cell.getGasDensity())
+          + occupiedArea(cell.getOilMassPerLength(), cell.getOilDensity())
+          + occupiedArea(cell.getWaterMassPerLength(), cell.getWaterDensity());
+      if (!(area > 0.0) || !Double.isFinite(area) || !Double.isFinite(occupied)) {
+        return Double.POSITIVE_INFINITY;
+      }
+      maximum = Math.max(maximum, Math.abs(occupied / area - 1.0));
+    }
+    return maximum;
+  }
+
+  private static double occupiedArea(double massPerLength, double density) {
+    if (massPerLength == 0.0) {
+      return 0.0;
+    }
+    if (!(massPerLength > 0.0) || !(density > 0.0) || !Double.isFinite(density)) {
+      return Double.POSITIVE_INFINITY;
+    }
+    return massPerLength / density;
+  }
+
+  /**
+   * Check the stream and screen transient cells for a gross volume mismatch above 10%. This diagnostic does not change
+   * the time step, reject the result or certify that a smaller mismatch is accurate.
+   *
+   * @return true if the inherited checks pass and no transient cell fails the volume screen
+   */
+  @Override
+  public synchronized boolean isSimulationValid() {
+    return super.isSimulationValid()
+        && (lastMassBalanceReport == null || getMaximumRelativeCellVolumeResidual() <= TRANSIENT_VOLUME_ERROR_LIMIT);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public synchronized List<String> getSimulationValidationErrors() {
+    List<String> errors = super.getSimulationValidationErrors();
+    if (lastMassBalanceReport != null) {
+      double residual = getMaximumRelativeCellVolumeResidual();
+      if (!Double.isFinite(residual) || residual > TRANSIENT_VOLUME_ERROR_LIMIT) {
+        errors.add(getName() + ": transient cell-volume mismatch (maximum relative error " + residual + ", limit "
+            + TRANSIENT_VOLUME_ERROR_LIMIT + "). Check pressure coupling and phase inventories.");
+      }
+    }
+    return errors;
+  }
+
   /**
    * Get the total gas, oil, and water mass stored in the computational domain.
    *

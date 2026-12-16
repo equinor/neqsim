@@ -83,3 +83,8 @@ agents and skills, the diagram package `neqsim.process.processmodel.diagram`, an
   skill in the same change.
 
 For a solved MCP process, `runProcess` can return strict-checked process sheets when the definition includes `includeDrawio: true`. Inspect the returned verdict and review the rendered drawing before issue.
+
+For a working copy, explicitly set both `includeDrawio` and `allowDrawioWarnings`
+to true. A WARN result is an editable review copy only. Keep the findings with
+the file. Correct them, repeat strict checking and inspect the rendered sheets
+before issue. FAIL and UNAVAILABLE still withhold the drawing.

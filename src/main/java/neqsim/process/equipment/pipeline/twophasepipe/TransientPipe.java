@@ -10,6 +10,8 @@ import neqsim.process.equipment.pipeline.twophasepipe.DriftFluxModel.DriftFluxPa
 import neqsim.process.equipment.pipeline.twophasepipe.LiquidAccumulationTracker.SlugCharacteristics;
 import neqsim.process.equipment.pipeline.twophasepipe.PipeSection.FlowRegime;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.thermo.phase.PhaseInterface;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
@@ -387,16 +389,16 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
     double rho_L = 0, rho_G = 0, mu_L = 0, mu_G = 0, sigma = 0;
     double H_L = 0, H_G = 0, c_L = 0, c_G = 0;
     double U_SL = 0, U_SG = 0;
-    double gasBeta = 0; // Gas mass fraction
+    double gasFlowRate = 0.0;
 
     if (fluid.hasPhaseType("gas")) {
       rho_G = fluid.getPhase("gas").getDensity("kg/m3");
       mu_G = fluid.getPhase("gas").getViscosity("kg/msec");
       H_G = fluid.getPhase("gas").getEnthalpy("J/mol") / fluid.getPhase("gas").getMolarMass() * 1000;
       c_G = fluid.getPhase("gas").getSoundSpeed();
-      gasBeta = fluid.getPhase("gas").getBeta();
-
-      double gasFlowRate = inStream.getFlowRate("kg/sec") * gasBeta;
+      // Beta is a mole fraction. Use the flashed phase mass rate for mass continuity
+      // with dissimilar gas and liquid molar masses.
+      gasFlowRate = fluid.getPhase("gas").getFlowRate("kg/sec");
       U_SG = gasFlowRate / (rho_G * Math.PI * diameter * diameter / 4.0);
 
       // Calculate Joule-Thomson coefficient from gas phase thermodynamics
@@ -415,7 +417,6 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
       H_G = 0; // Default enthalpy
       c_G = 340; // Default sound speed (m/s)
       U_SG = 0;
-      gasBeta = 0;
     }
 
     if (fluid.hasPhaseType("oil") || fluid.hasPhaseType("aqueous")) {
@@ -446,7 +447,7 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
         c_L = fluid.getPhase(liqPhase).getSoundSpeed();
       }
 
-      double liqFlowRate = inStream.getFlowRate("kg/sec") * (1.0 - gasBeta);
+      double liqFlowRate = inStream.getFlowRate("kg/sec") - gasFlowRate;
       U_SL = liqFlowRate / (rho_L * Math.PI * diameter * diameter / 4.0);
     } else {
       // No liquid phase - use default values to avoid division by zero
@@ -465,7 +466,7 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
     double defaultSigma = hasWater && !hasOil ? 0.072 : 0.020;
     try {
       fluid.getInterphaseProperties().init(fluid);
-      sigma = fluid.getInterphaseProperties().getSurfaceTension(0, 1) * 1e-3; // mN/m to N/m
+      sigma = fluid.getInterphaseProperties().getSurfaceTension(0, 1); // already N/m
     } catch (Exception e) {
       sigma = 0; // Will be set to default below
     }
@@ -482,7 +483,7 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
     }
 
     // Calculate actual mixture density based on phase fractions
-    double alpha_L_init = U_SL / (U_SL + U_SG + 1e-10);
+    double alpha_L_init = U_SL + U_SG > 0.0 ? U_SL / (U_SL + U_SG) : 0.0;
     double alpha_G_init = 1.0 - alpha_L_init;
     double rho_m = alpha_L_init * rho_L + alpha_G_init * rho_G;
     if (rho_m < 1) {
@@ -524,13 +525,12 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
       sections[i].setGasSoundSpeed(c_G);
       sections[i].setLiquidSoundSpeed(c_L);
 
-      // Initialize with estimated holdup
-      double alpha_L = U_SL / (U_SL + U_SG + 1e-10);
-      sections[i].setLiquidHoldup(alpha_L);
-      sections[i].setGasHoldup(1.0 - alpha_L);
-
-      sections[i].setLiquidVelocity(U_SL / Math.max(alpha_L, 0.01));
-      sections[i].setGasVelocity(U_SG / Math.max(1 - alpha_L, 0.01));
+      // No slip at initialization. Each present phase travels at the mixture
+      // velocity, including trace phases below one percent by volume.
+      sections[i].setLiquidHoldup(alpha_L_init);
+      sections[i].setGasHoldup(alpha_G_init);
+      sections[i].setLiquidVelocity(U_SL > 0.0 ? U_M : 0.0);
+      sections[i].setGasVelocity(U_SG > 0.0 ? U_M : 0.0);
 
       sections[i].updateDerivedQuantities();
 
@@ -1204,60 +1204,28 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
       // Set inlet flux directly from specified mass flow for mass conservation
       // Use source stream properties to ensure correct energy influx
       SystemInterface fluid = inStream.getFluid();
-      double rho_mix_in = fluid.getDensity("kg/m3");
-      if (rho_mix_in < 1e-5)
-        rho_mix_in = oldSections[0].getMixtureDensity(); // Fallback
-
-      double A = oldSections[0].getArea();
-      double u_inlet = inletMassFlow / (rho_mix_in * A);
-      double p_inlet = oldSections[0].getPressure(); // Use pipe pressure for momentum balance
-
-      double rho_G_in = 0;
-      double rho_L_in = 0;
-      double h_G_in = 0;
-      double h_L_in = 0;
-      double alpha_G_in = 0;
-      double alpha_L_in = 0;
-
-      if (fluid.hasPhaseType("gas")) {
-        rho_G_in = fluid.getPhase("gas").getDensity("kg/m3");
-        h_G_in = fluid.getPhase("gas").getEnthalpy("J/mol") / fluid.getPhase("gas").getMolarMass() * 1000;
-        alpha_G_in = fluid.getPhase("gas").getVolume() / fluid.getVolume();
-      }
-
-      if (fluid.hasPhaseType("oil")) {
-        rho_L_in = fluid.getPhase("oil").getDensity("kg/m3");
-        h_L_in = fluid.getPhase("oil").getEnthalpy("J/mol") / fluid.getPhase("oil").getMolarMass() * 1000;
-        alpha_L_in += fluid.getPhase("oil").getVolume() / fluid.getVolume();
-      }
-      if (fluid.hasPhaseType("aqueous")) {
-        // Simplified: treat aqueous as liquid or mix with oil
-        double rho_aq = fluid.getPhase("aqueous").getDensity("kg/m3");
-        double h_aq = fluid.getPhase("aqueous").getEnthalpy("J/mol") / fluid.getPhase("aqueous").getMolarMass() * 1000;
-        double alpha_aq = fluid.getPhase("aqueous").getVolume() / fluid.getVolume();
-
-        // Weighted average for liquid properties if both exist
-        if (alpha_L_in > 0) {
-          double total_L = alpha_L_in + alpha_aq;
-          rho_L_in = (rho_L_in * alpha_L_in + rho_aq * alpha_aq) / total_L;
-          h_L_in = (h_L_in * alpha_L_in + h_aq * alpha_aq) / total_L;
-          alpha_L_in = total_L;
-        } else {
-          rho_L_in = rho_aq;
-          h_L_in = h_aq;
-          alpha_L_in = alpha_aq;
+      double area = oldSections[0].getArea();
+      double pressure = oldSections[0].getPressure();
+      double feedRate = fluid.getFlowRate("kg/sec");
+      double scale = feedRate > 0.0 ? inletMassFlow / (feedRate * area) : 0.0;
+      double velocity = 0.0;
+      double enthalpyFlux = 0.0;
+      // Use the same flashed mass rates and physical densities as initialization.
+      // Uncorrected EOS volume fractions do not reproduce the phase mass split.
+      for (int i = 0; i < fluid.getNumberOfPhases(); i++) {
+        PhaseInterface phase = fluid.getPhase(i);
+        double massFlux = phase.getFlowRate("kg/sec") * scale;
+        if (massFlux == 0.0) {
+          continue;
         }
+        int slot = phase.getType() == PhaseType.GAS ? 0 : 1;
+        fluxes[0][slot] += massFlux;
+        velocity += massFlux / phase.getDensity("kg/m3");
+        enthalpyFlux += massFlux * phase.getEnthalpy("J/mol") / phase.getMolarMass() * 1000;
       }
-
-      // Mass fluxes proportional to phase holdups
-      fluxes[0][0] = rho_G_in * alpha_G_in * u_inlet; // Gas mass flux
-      fluxes[0][1] = rho_L_in * alpha_L_in * u_inlet; // Liquid mass flux
-      fluxes[0][2] = (rho_G_in * alpha_G_in + rho_L_in * alpha_L_in) * u_inlet * u_inlet + p_inlet; // Momentum
-
-      // Energy flux: (enthalpy + kinetic energy) * mass_flux + pressure_work
-      double h_total_in = (rho_G_in * alpha_G_in * (h_G_in + 0.5 * u_inlet * u_inlet)
-          + rho_L_in * alpha_L_in * (h_L_in + 0.5 * u_inlet * u_inlet));
-      fluxes[0][3] = h_total_in * u_inlet + p_inlet * u_inlet;
+      double totalFlux = fluxes[0][0] + fluxes[0][1];
+      fluxes[0][2] = totalFlux * velocity + pressure;
+      fluxes[0][3] = enthalpyFlux + 0.5 * totalFlux * velocity * velocity + pressure * velocity;
     } else if (inletBCType == BoundaryCondition.CLOSED) {
       // Zero flux for closed boundary
       fluxes[0][0] = 0;
@@ -1317,7 +1285,7 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
    *
    * @param left left pipe section
    * @param right right pipe section
-   * @return flux array [mass_L, mass_G, momentum_L, momentum_G]
+   * @return fluxes of gas mass, liquid mass, total momentum and energy
    */
   private double[] calculateAUSMFlux(PipeSection left, PipeSection right) {
     double[] flux = new double[4];
@@ -1343,7 +1311,19 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
     // Interface sound speed
     double c_face = 0.5 * (c_left + c_right);
 
-    // 1. Mixture Mach numbers for Pressure Splitting
+    // The linear acoustic Riemann solution adds (p_left - p_right)/(2 rho c)
+    // to the face velocity. A centered pressure gradient alone cannot see
+    // alternating cell pressures. Apply the same velocity to both phases.
+    double densitySum = rho_G_left + rho_L_left + rho_G_right + rho_L_right;
+    double pressureMach = 0.0;
+    if (densitySum > 0.0 && Math.max(Math.abs(u_mix_left), Math.abs(u_mix_right)) < c_face) {
+      // Subtract the hydrostatic contribution so an equilibrium elevation
+      // difference alone does not drive phase transport.
+      double head = 0.5 * densitySum * GRAVITY * (right.getElevation() - left.getElevation());
+      pressureMach = (p_left - p_right - head) / (densitySum * c_face * c_face);
+    }
+
+    // 1. Mixture Mach numbers for pressure splitting
     double M_mix_left = u_mix_left / c_face;
     double M_mix_right = u_mix_right / c_face;
 
@@ -1358,7 +1338,7 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
 
     double M_plus_G = splitMachPlus(M_G_left);
     double M_minus_G = splitMachMinus(M_G_right);
-    double M_face_G = M_plus_G + M_minus_G;
+    double M_face_G = M_plus_G + M_minus_G + pressureMach;
 
     double mdot_G = (M_face_G > 0) ? M_face_G * c_face * rho_G_left : M_face_G * c_face * rho_G_right;
 
@@ -1368,7 +1348,7 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
 
     double M_plus_L = splitMachPlus(M_L_left);
     double M_minus_L = splitMachMinus(M_L_right);
-    double M_face_L = M_plus_L + M_minus_L;
+    double M_face_L = M_plus_L + M_minus_L + pressureMach;
 
     double mdot_L = (M_face_L > 0) ? M_face_L * c_face * rho_L_left : M_face_L * c_face * rho_L_right;
 
@@ -1564,7 +1544,8 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
     // Normalize and enforce strict bounds [0.001, 0.999] to prevent single-phase
     // collapse
     double total = alpha_G + alpha_L;
-    if (total > 0 && !Double.isNaN(total)) {
+    double totalVolume = Double.isFinite(total) && total > 0.0 ? total : 1.0;
+    if (total > 0 && Double.isFinite(total)) {
       alpha_G /= total;
       alpha_L /= total;
     } else {
@@ -1625,6 +1606,12 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
       // 2. Drift flux: v_G = C0*(alpha_G*v_G + alpha_L*v_L) + v_d
 
       double C0 = params.C0;
+      if (isHorizontalStratified(section)) {
+        // At zero inclination DriftFluxModel.estimateStratifiedLevel balances
+        // rho_G v_G^2 = rho_L v_L^2. Use the transported void fraction rather
+        // than re-estimating it from provisional equal velocities.
+        C0 = 1.0 / (alpha_G + alpha_L * Math.sqrt(rho_G / rho_L));
+      }
       double v_d = params.driftVelocity;
 
       // Sanity check on drift-flux parameters
@@ -1682,38 +1669,14 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
       section.setTemperature(oldSection.getTemperature());
     }
 
-    // Pressure update: compute from momentum equation for interior cells
-    // Boundary cells will be overridden by updateBoundaryPressures()
-    //
-    // The momentum flux contains pressure: F_mom = ρu² + p
-    // For AUSM+, we can extract pressure contribution from the flux difference.
-    // The pressure at cell center satisfies the momentum balance:
-    // ∂(ρu)/∂t + ∂(ρu² + p)/∂x = S (gravity + friction)
-    //
-    // After the finite volume update, the momentum residual gives:
-    // p_new ≈ p_old - c² × (ρ_new - ρ_old)
-    // This is the acoustic relation for weakly compressible flow.
-    //
-    // For interior cells (not boundaries), use acoustic relation:
+    // Linearize alpha_G + alpha_L = 1 at the old phase densities. For each
+    // phase d(rho) = dp / c^2. The resulting volume defect is divided by
+    // sum(alpha_i / (rho_i c_i^2)), the Wood mixture compressibility.
+    // A change in phase split alone must not produce an acoustic pressure wave.
     boolean isBoundaryCell = (sectionIndex == 0 || sectionIndex == numberOfSections - 1);
     if (!isBoundaryCell) {
-      double rho_m_old = oldSection.getMixtureDensity();
-      double rho_m_new = massConc_G + massConc_L;
-      double c_mix = section.getWallisSoundSpeed();
-
-      // Sanity check for sound speed - use reasonable bounds
-      if (Double.isNaN(c_mix) || c_mix < 10 || c_mix > 1000) {
-        c_mix = 200.0; // Default to typical mixture sound speed
-      }
-
-      // Acoustic pressure-density relation: dp = c² × dρ
-      double dRho = rho_m_new - rho_m_old;
-
-      // Limit density change to avoid spurious pressure oscillations
-      double maxDensityChange = 0.05 * rho_m_old; // Max 5% density change per step
-      dRho = Math.max(-maxDensityChange, Math.min(maxDensityChange, dRho));
-
-      double dP_acoustic = c_mix * c_mix * dRho;
+      double c_mix = oldSection.getWallisSoundSpeed();
+      double dP_acoustic = oldSection.getMixtureDensity() * c_mix * c_mix * (totalVolume - 1.0);
 
       // Limit pressure change per time step for stability (relaxation)
       double oldPressure = oldSection.getPressure();
@@ -1736,6 +1699,17 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
     }
 
     section.updateDerivedQuantities();
+  }
+
+  /**
+   * Identify sections where the stratified momentum balance has no gravity term.
+   *
+   * @param section current pipe section
+   * @return true for horizontal stratified flow
+   */
+  private static boolean isHorizontalStratified(PipeSection section) {
+    return section.getInclination() == 0.0 && (section.getFlowRegime() == FlowRegime.STRATIFIED_SMOOTH
+        || section.getFlowRegime() == FlowRegime.STRATIFIED_WAVY);
   }
 
   /**
@@ -1912,7 +1886,7 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
 
         // Initialize interface properties before getting surface tension
         fluid.getInterphaseProperties().init(fluid);
-        double sigmaCalc = fluid.getInterphaseProperties().getSurfaceTension(0, 1) * 1e-3;
+        double sigmaCalc = fluid.getInterphaseProperties().getSurfaceTension(0, 1); // N/m
         if (sigmaCalc > 1e-6) {
           section.setSurfaceTension(sigmaCalc);
         } else {

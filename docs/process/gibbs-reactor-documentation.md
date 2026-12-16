@@ -5,6 +5,19 @@ description: "Comprehensive reference for NeqSim's Gibbs free energy minimisatio
 
 # GibbsReactor and GibbsReactorCO2 — Reference Documentation
 
+## Isothermal heat duty
+
+For a converged isothermal `GibbsReactor`, `getEnthalpyOfReactions()` is the
+outlet minus inlet enthalpy rate in kW. Both streams are evaluated on copies
+with the ideal-gas formation reference enabled. This includes the EOS residual
+enthalpy once and preserves the connected streams' reference settings.
+
+The existing `getPower()` convention gives heat **released** in W, so an
+endothermic reformer reports negative power. Use `-getPower("kW")` for the
+required heat input. An unconverged isothermal solve or an unavailable
+formation reference gives NaN. Check `hasConverged()` and
+`getElementMassBalanceConverged()` before using duty. For adiabatic service, see the energy modes below.
+
 ## 1. Overview
 
 NeqSim provides two reactor classes for computing **chemical equilibrium** via Gibbs free energy minimisation:
@@ -149,7 +162,7 @@ This removes the $1/n_i$ singularity from the diagonal, dramatically improving c
 
 ### 2.5 Adiabatic Mode
 
-In adiabatic mode, the temperature is updated at each iteration to satisfy the enthalpy balance:
+With the formation balance enabled, the adiabatic temperature target is
 
 $$
 H_\text{outlet}(T^{(m+1)}) = H_\text{inlet}
@@ -161,7 +174,7 @@ $$
 \Delta T = \frac{H_\text{inlet} - H_\text{outlet}(T^{(m)})}{\overline{C}_p}
 $$
 
-where $\overline{C}_p$ is the mixture heat capacity. The inlet enthalpy is calculated from the Gibbs database polynomial correlations for $H_i(T)$.
+where $\overline{C}_p$ is the mixture heat capacity. The formation balance uses the same EOS reference for both streams.
 
 ---
 
@@ -193,8 +206,36 @@ reactor.setEnergyMode("adiabatic");
 
 | Mode | Behaviour |
 |------|-----------|
-| `ISOTHERMAL` | Temperature fixed at inlet value; reactor reports heat duty |
-| `ADIABATIC` | Temperature adjusts to satisfy $H_\text{out} = H_\text{in}$; no external heat |
+| `ISOTHERMAL` | Temperature fixed at inlet value. Reactor reports power released to the surroundings. |
+| `ADIABATIC` | No external heat. Select the fixed formation-basis target explicitly. |
+
+The default adiabatic calculation retains the incremental reaction-enthalpy
+update for compatibility. Its power diagnostic does not measure heat transfer
+across the adiabatic boundary.
+
+For adiabatic `GibbsReactor` studies with reviewed formation data, select
+`setUseFormationEnthalpyBalance(true)` before running. Check `hasConverged()`,
+`getAdiabaticEnergyResidual()` in W and each element balance. A passing
+element-derived mass check can coexist with a failed stream-mass check
+when component molar masses are rounded. Report both.
+
+The opt-in balance holds the actual feed enthalpy fixed before adding any
+species seeds. It evaluates each Newton composition in a separate homogeneous
+fluid with the same EOS and ideal-gas formation reference. The step is
+$(H_{feed}-H_{trial})/C_{p,trial}$ at fixed pressure and trial amounts.
+The composition criterion and a temperature correction within $10^{-6}$ K
+must both pass. The flashed outlet must also satisfy that temperature-equivalent
+energy tolerance. The signed residual is outlet minus inlet in W. It is NaN
+if no final balance was evaluated. Missing formation data raise an error.
+A converged run reports zero external power. A failed solve reports NaN.
+
+For example, feed 1 mol/s methane and 3 mol/s water at 1000 K and 10 bara with
+SRK, classic mixing and zero initial hydrogen, CO and CO2. Restrict the species
+to those five, use damping 0.05, 3000 maximum iterations and composition
+tolerance $10^{-7}$. The formation balance gives 789.856 K, matching the root
+of the isothermal equilibrium outlet enthalpy minus the original feed enthalpy.
+The legacy update gives 799.41 K. This comparison checks energy consistency,
+not experimental conversion or reactor sizing.
 
 #### Solver Parameters
 
@@ -327,7 +368,7 @@ The legacy methods remain unchanged for compatibility.
 ### 3.5 Results — Thermodynamic Quantities
 
 ```java
-double dH = reactor.getEnthalpyOfReactions();     // Cumulative ΔH (kJ)
+double dH = reactor.getEnthalpyOfReactions();     // Isothermal heat input (kW)
 double dT = reactor.getTemperatureChange();        // Cumulative ΔT (K, adiabatic mode)
 double power = reactor.getPower();                 // Power in W
 double powerKW = reactor.getPower("kW");           // Power in kW

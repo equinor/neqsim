@@ -1,6 +1,6 @@
 ---
 name: solve-task
-last_verified: "2026-12-14"
+last_verified: "2026-12-15"
 description: "Solves process-engineering problems using the NeqSim Java API with proportional depth: quick answer-first calculations, notebook-backed studies, or full reports. Delivers auditable task folders with validation evidence, runner-executed notebooks/scripts, and reports when needed. When NeqSim lacks a needed capability, extends it with Java classes and tests."
 required_skills:
 - neqsim-task-workflow
@@ -49,6 +49,11 @@ Then run `<python> -m neqsim_cli --show-task-root` if the toolkit is available.
 | Works, and a NeqSim checkout (`pom.xml`, `target/classes`) is reachable | **Workspace** | Everything: task folder, notebooks via `neqsim_dev_setup` on `target/classes`, runner, validators, report, **and Java extension of NeqSim**. |
 | Works, but no checkout (installed via the agent plugin / `pip install neqsim-dev-setup`) | **Toolkit** | Same task workflow; `neqsim_dev_setup` runs on the packaged `neqsim` JAR (it prints *plugin mode*; `ns.MISSING_CLASSES` lists classes newer than the JAR). No Java extension - record NIPs instead. |
 | `neqsim` CLI unavailable in every form | **Chat-only** | Compute through the NeqSim MCP tools (`runFlash`, `runProcess`, `runPVT`, ...). Create the task folder by hand from the layout below, keep `results.json` + assumptions, skip runner/report steps and say so. Offer the one-line fix: `pip install "neqsim-dev-setup @ git+https://github.com/equinor/neqsim.git#subdirectory=devtools"`. |
+
+For large `runProcess` cases set `includeOperatingReport` in the process definition.
+Check `truncation.omitted` before using `operatingReport.streams` for a single system
+or `operatingReport[area].streams` for each named area in a `ProcessModel`. If the table was
+omitted, use batched `manageSession` reads or request downloads separately.
 
 If `runProcess` reports a failed pipe increment, keep the run marked failed. Use the
 [last valid pressure](../../docs/integration/mcp_server_guide.md#diagnosing-a-failed-pipe-pressure-calculation)

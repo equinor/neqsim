@@ -136,7 +136,9 @@ public class NeqSimTools {
       @ToolArg(description = "Equation of state: SRK (Soave-Redlich-Kwong, general purpose), "
           + "PR (Peng-Robinson), CPA (CPA-SRK for associating fluids like water/methanol/glycol), "
           + "GERG2008 (high-accuracy natural gas), PCSAFT (PC-SAFT), "
-          + "UMRPRU (UMR-PRU with Mathias-Copeman)") String eos,
+          + "UMRPRU (UMR-PRU with Mathias-Copeman), ECPA (nonreactive TP or hydrateTP only, "
+          + "water and charge-balanced ions such as Na+ and Cl-, rule 10). "
+          + "See fluid.properties.aqueous for activities and molality per kg water.") String eos,
       @ToolArg(description = "Flash type: TP (temperature-pressure, most common), "
           + "PH (pressure-enthalpy), PS (pressure-entropy), " + "TV (temperature-volume), "
           + "dewPointT (dew point T at given P), dewPointP (dew point P at given T), "
@@ -264,8 +266,11 @@ public class NeqSimTools {
       + "getCapabilities, getSchema(run_process,input), and getExample. Set includeFullReport=true for an offline process report and includeEquipmentList=true for a professional mechanical and cost register in Excel, HTML and JSON. Then validateInput, run, "
       + "repair any diagnostics, and verify convergence plus mass/energy balance evidence. "
       + "Set includeOperatingReport=true inside processJson to read operatingReport.streams without a ZIP. "
+      + "Alternatively set includeStreamSummary=true for compact operatingReport rows with vaporMoleFraction. "
+      + "In compact mode set includeDesignReport=true to retain the inline design report. "
       + "Check truncation.omitted for large results. "
-      + "Set includeDrawio=true in the process definition for strictly checked editable process sheets.",
+      + "Set includeDrawio=true for strict editable sheets. Add allowDrawioWarnings=true to permit "
+      + "a WARN review copy. FAIL and UNAVAILABLE withhold XML.",
       inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Run process", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = true))
@@ -441,7 +446,7 @@ public class NeqSimTools {
    */
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run a process simulation and list all addressable equipment units. "
-      + "Returns unit names and types for use with listUnitVariables, "
+      + "Reuses the solved snapshot for a registered model. Returns unit names and types for listUnitVariables, "
       + "getSimulationVariable, and setSimulationVariable tools.",
       inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "List simulation units", readOnlyHint = true,
@@ -454,7 +459,7 @@ public class NeqSimTools {
       return policyBlocked;
     }
     try {
-      return standardizeResponse("listSimulationUnits", AutomationRunner.listUnits(resolveModel(processJson)),
+      return standardizeResponse("listSimulationUnits", AutomationRunner.listUnits(processJson),
           "general");
     } catch (Exception e) {
       return errorJson("Failed to list units: " + e.getMessage());
@@ -474,7 +479,7 @@ public class NeqSimTools {
   @Tool(description = "Run a process simulation and list all variables for a specific "
       + "equipment unit. Each variable has an address (for reading/writing), type "
       + "(INPUT = writable, OUTPUT = read-only), default unit, and description. "
-      + "Use listSimulationUnits first to discover available unit names.",
+      + "Use listSimulationUnits first. Pass the same modelId to reuse the solved snapshot.",
       inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "List unit variables", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
@@ -489,7 +494,7 @@ public class NeqSimTools {
     }
     try {
       return standardizeResponse("listUnitVariables",
-          AutomationRunner.listVariables(resolveModel(processJson), unitName), "general");
+          AutomationRunner.listVariables(processJson, unitName), "general");
     } catch (Exception e) {
       return errorJson("Failed to list variables: " + e.getMessage());
     } finally {
@@ -509,7 +514,9 @@ public class NeqSimTools {
   @Tool(description = "Run a process simulation and read a specific variable value "
       + "using dot-notation addressing. Example addresses: "
       + "'HP Sep.gasOutStream.temperature', 'Compressor.power', "
-      + "'Feed.flowRate'. Use listUnitVariables to discover valid addresses.",
+      + "'Feed.flowRate'. Use listUnitVariables to discover valid addresses. "
+      + "For one solved snapshot send address as JSON text containing 1-64 objects with address "
+      + "and optional unit. Check status and data.readings for individual errors.",
       inputSchema = @Tool.InputSchema(generator = JsonTextInputSchemaGenerator.class),
       annotations = @Tool.Annotations(title = "Get simulation variable", readOnlyHint = true,
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
@@ -518,7 +525,8 @@ public class NeqSimTools {
           + "or an absolute path to a readable UTF-8 .json process file on the server (<= 25 MB).") String processJson,
       @ToolArg(description = "Dot-notation variable address, e.g. "
           + "'HP Sep.gasOutStream.temperature' or 'Compressor.power'. "
-          + "Use listUnitVariables to find valid addresses.") String address,
+          + "For a batch, pass JSON array text such as [{\"address\":\"Feed.pressure\",\"unit\":\"bara\"}]. "
+          + "Each item defaults to the unit argument.") String address,
       @ToolArg(description = "Desired unit of measurement: "
           + "Temperature: C, K, F | Pressure: bara, barg, Pa, kPa, MPa, psi | "
           + "Flow: kg/hr, m3/hr, MSm3/day | Power: kW, MW, hp") String unit) {
@@ -528,7 +536,7 @@ public class NeqSimTools {
     }
     try {
       return standardizeResponse("getSimulationVariable",
-          AutomationRunner.getVariable(resolveModel(processJson), address, unit), "general");
+          AutomationRunner.getVariable(processJson, address, unit), "general");
     } catch (Exception e) {
       return errorJson("Failed to get variable: " + e.getMessage());
     } finally {

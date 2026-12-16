@@ -1,12 +1,89 @@
 package neqsim.pvtsimulation.simulation;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 public class ConstantMassExpansionTest {
+  /** Compare a cold inlet with the scalar Celsius reference for the volatile oil in NeqSim-Colab issue 415. */
+  @Test
+  void pairedScheduleSetsCellTemperatureBeforeSaturation() {
+    SystemInterface feed = new SystemSrkEos(298.15, 1.0);
+    feed.addComponent("methane", 68.0);
+    feed.addComponent("ethane", 6.0);
+    feed.addComponent("propane", 4.0);
+    feed.addComponent("n-butane", 3.5);
+    feed.addComponent("n-pentane", 1.8);
+    feed.addTBPfraction("C7", 7.7, 0.105, 0.745);
+    feed.addTBPfraction("C15", 7.0, 0.29, 0.84);
+    feed.setMixingRule("classic");
+    feed.init(0);
+    double[] pressures = {550, 500, 450, 400, 300};
+    ConstantMassExpansion reference = new ConstantMassExpansion(feed.clone());
+    reference.setTemperature(90, "C");
+    reference.setPressures(pressures);
+    reference.runCalc();
+    ConstantMassExpansion paired = new ConstantMassExpansion(feed.clone());
+    paired.setTemperature(25, "C");
+    paired.setTemperaturesAndPressures(new double[] {363.15, 363.15, 363.15, 363.15, 363.15}, pressures);
+    paired.runCalc();
+    assertEquals(361.6, reference.getSaturationPressure(), 0.1);
+    assertEquals(reference.getSaturationPressure(), paired.getSaturationPressure(), 1e-5);
+    assertArrayEquals(reference.getRelativeVolume(), paired.getRelativeVolume(), 1e-8);
+    assertTrue(Double.isNaN(paired.getIsoThermalCompressibility()[4]));
+    paired.getThermoSystem().setTemperature(298.15);
+    assertEquals(363.15, paired.runNativeExpansion()[0].getEquilibriumFluid().getTemperature(), 1e-8);
+  }
+
+  /** An isothermal expansion has a single saturation reference and one temperature per pressure. */
+  @Test
+  void rejectInvalidSchedulesBeforeChangingCellSettings() {
+    ConstantMassExpansion cell = new ConstantMassExpansion(new SystemSrkEos(298.15, 1.0));
+    double[] pressures = {300, 250};
+    cell.setTemperature(90.0, "C");
+    for (double[] invalid : new double[][] {null, {}, {350}, {350, 351}, {0, 0}, {Double.NaN, Double.NaN},
+        {Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY}}) {
+      assertThrows(IllegalArgumentException.class, () -> cell.setTemperaturesAndPressures(invalid, pressures));
+    }
+    assertThrows(IllegalArgumentException.class, () -> cell.setTemperaturesAndPressures(new double[] {350}, null));
+    assertThrows(IllegalArgumentException.class, () -> cell.setTemperaturesAndPressures(new double[0], new double[0]));
+    assertEquals(90.0, cell.getTemperature(), 0.0);
+  }
+
+  /** Check the local logarithmic density derivative independently of the EOS derivative in Colab issue 414. */
+  @Test
+  void compressibilityMatchesDensitySlopeWithAndWithoutTranslation() {
+    for (boolean translated : new boolean[] {true, false}) {
+      SystemInterface oil = new SystemSrkEos(370.65, 300.0);
+      oil.addComponent("methane", 40.2);
+      oil.addComponent("ethane", 7.6);
+      oil.addComponent("propane", 7.9);
+      oil.addComponent("n-butane", 4.1);
+      oil.addComponent("n-hexane", 2.8);
+      oil.addTBPfraction("C10", 20.0, 0.135, 0.786);
+      oil.addTBPfraction("C20", 10.0, 0.30, 0.86);
+      oil.setMixingRule("classic");
+      oil.useVolumeCorrection(translated);
+      oil.init(0);
+      ConstantMassExpansion cell = new ConstantMassExpansion(oil.clone());
+      cell.setPressures(new double[] {300.1, 300.0, 299.9});
+      cell.runCalc();
+      double[] density = cell.getOilDensity();
+      double slope = Math.log(density[0] / density[2]) / 0.2;
+      assertEquals(translated ? 3.1016e-4 : 2.8101e-4, slope, 1e-8);
+      assertEquals(slope, cell.getIsoThermalCompressibility()[1], 1e-9);
+      new ThermodynamicOperations(oil).TPflash();
+      oil.initProperties();
+      assertEquals(slope, oil.getPhase(0).getCorrectedIsothermalCompressibility(), 1e-9);
+      assertEquals(2.8101e-4, oil.getPhase(0).getIsothermalCompressibility(), 1e-8);
+    }
+  }
+
   @Test
   void testRunCalc() {
     SystemInterface tempSystem = new SystemSrkEos(273.15 + 83.5, 350.0);
@@ -49,7 +126,13 @@ public class ConstantMassExpansionTest {
     // CMEsim.runTuning();
     CMEsim.runCalc();
 
-    assertEquals(2.1873758493453708E-4, CMEsim.getIsoThermalCompressibility()[0], 0.00001);
+    SystemInterface first = tempSystem.clone();
+    first.setPressure(pressures[0]);
+    new ThermodynamicOperations(first).TPflash();
+    first.initPhysicalProperties();
+    assertEquals(2.1873758493453708E-4, first.getPhase(0).getIsothermalCompressibility(), 0.00001);
+    assertEquals(first.getPhase(0).getCorrectedIsothermalCompressibility(), CMEsim.getIsoThermalCompressibility()[0],
+        1e-9);
     // Relative volumes use Peneloux-corrected (physical-property) volumes, see #5195.
     assertEquals(0.9551658657673409, CMEsim.getRelativeVolume()[0], 0.001);
     assertEquals(0.99569265437, CMEsim.getRelativeVolume()[6], 0.001);
@@ -79,7 +162,7 @@ public class ConstantMassExpansionTest {
     saturated.initPhysicalProperties();
     assertEquals(saturated.getCorrectedVolume() * 1.0e5, cme.saturationVolume,
         saturated.getCorrectedVolume() * 1.0e5 * 1e-6);
-    double liquidCompressibility = -1.0 / saturated.getPhase(0).getVolume() / saturated.getPhase(0).getdPdVTn();
+    double liquidCompressibility = -1.0 / (saturated.getCorrectedVolume() * 1.0e5) / saturated.getPhase(0).getdPdVTn();
     assertEquals(liquidCompressibility, cme.getSaturationIsoThermalCompressibility(),
         Math.abs(liquidCompressibility) * 1e-6);
     assertEquals(1.0, cme.getRelativeVolume()[0], 0.01);

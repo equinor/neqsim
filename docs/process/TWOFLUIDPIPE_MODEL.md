@@ -2508,6 +2508,36 @@ pipe.setTimeIntegrationMethod(TimeIntegrator.Method.IMEX_PRESSURE_CORRECTION); /
 TimeIntegrator.Method current = pipe.getTimeIntegrationMethod(); // query
 ```
 
+### Checking transient cell volumes after a rate change
+
+A small mass-balance residual verifies the accounting of boundary flows. It cannot show whether
+the phase inventories at the published densities still fill each cell. Primitive recovery normalizes
+the holdups, which can hide both underfilling and overfilling. For gas, oil and water, compute
+the occupied area from each phase mass per unit length divided by its density. The diagnostic
+`getMaximumRelativeCellVolumeResidual()` returns the largest absolute difference between
+the occupied fraction and one. It examines the current cells on demand, without advancing the
+solution. Check it after each output interval to catch errors that later subside.
+
+After a transient interval, `isSimulationValid()` flags a mismatch above 10% in any cell
+and `getSimulationValidationErrors()` reports the maximum error. This is a coarse warning
+threshold. Smaller errors can still matter. The check leaves the solver, its convergence
+tolerances and the boundary fluxes unchanged. A fresh steady run clears the transient screen.
+
+In [Colab issue 426, case 1](https://github.com/EvenSol/NeqSim-Colab/issues/426), the default
+pressure march on a 600 m horizontal line gave a maximum mismatch of 10.75% at 70 s, before the
+rate returned from 2.5 to 1.5 kg/s. By 100 s the mismatch was 39.46%. For this one-way outlet,
+`TwoFluidPipeCellVolumeTest` checks an alternative with the same boundary conditions.
+Set these options before the initial steady run.
+
+```java
+pipe.setEnableInterfacialPressure(true);
+pipe.setImplicitInterfacialPressureCoupling(true);
+pipe.setEnableCoupledPressureMomentum(true);
+```
+
+On this 24-cell case the outlet returned to 1.51 kg/s at 150 s. This numerical replay does
+not qualify the peak flow, other meshes, risers or terrain-driven transients against measurements.
+
 ### Coupled pressure-momentum transient correction
 
 The historical transient path advances conservative phase mass and momentum and then reconstructs

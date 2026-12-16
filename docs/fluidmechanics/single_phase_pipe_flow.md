@@ -5,6 +5,16 @@ description: "Architecture and usage of PipeFlowSystem for single-phase gas pipe
 
 ## Overview
 
+For a steady, source-free thermal `OnePhasePipeLine`, check the inlet and outlet
+mass rates and each cell's density times velocity times local area under mesh
+refinement. Cell velocities use the physical density at the local pressure and
+temperature. Staggered face velocities serve the finite-volume equations.
+During transients, include inventory change in the mass balance.
+The steady continuity reconstruction requires a single-phase inlet. A multiphase
+inlet retains the previous staggered velocity calculation to avoid assigning
+the total stream rate to phase zero. Use a multiphase model to quantify slip
+or liquid holdup.
+
 NeqSim provides single-phase gas pipeline simulation capabilities through the `PipeFlowSystem` class, implementing a staggered grid finite volume method with TDMA (Tri-Diagonal Matrix Algorithm) solver.
 
 ## Architecture

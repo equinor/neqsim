@@ -43,6 +43,8 @@ public class DeBoerAsphalteneScreeningTest {
     screening.setInSituDensity(850.0);
 
     double api = screening.getAPIGravity();
+    assertEquals(141.5 / 0.85 - 131.5, screening.getInSituAPIEquivalent(), 1e-10);
+    assertEquals(screening.getInSituAPIEquivalent(), api);
     assertEquals(35.0, api, 0.5); // Allow some tolerance
   }
 
@@ -128,6 +130,8 @@ public class DeBoerAsphalteneScreeningTest {
     assertTrue(result.contains("DE BOER"));
     assertTrue(result.contains("Undersaturation"));
     assertTrue(result.contains("Risk Level"));
+    assertTrue(result.contains("In-situ API equivalent"));
+    assertTrue(result.contains("not stock-tank API gravity"));
   }
 
   @Test

@@ -50,6 +50,17 @@ public class WaxCharacterise implements java.io.Serializable, Cloneable {
     return clonedSystem;
   }
 
+  /**
+   * Evaluate the Pedersen wax split's n-paraffin reference density (Pedersen et al., Energy and Fuels 5, 1991). The
+   * correlation uses molar mass in g/mol. It does not account for crystal packing or thermal expansion.
+   *
+   * @param molarMass molar mass in kg/mol
+   * @return reference density in g/cm3
+   */
+  public static double paraffinDensity(double molarMass) {
+    return 0.3915 + 0.0675 * Math.log(molarMass * 1000.0);
+  }
+
   public abstract class WaxBaseModel implements WaxModelInterface {
     /** Serialization version UID. */
     private static final long serialVersionUID = 1000;
@@ -187,7 +198,7 @@ public class WaxCharacterise implements java.io.Serializable, Cloneable {
     }
 
     public double calcParaffinDensity(int componentNumber) {
-      return 0.3915 + 0.0675 * Math.log(thermoSystem.getPhase(0).getComponent(componentNumber).getMolarMass() * 1000.0);
+      return paraffinDensity(thermoSystem.getPhase(0).getComponent(componentNumber).getMolarMass());
     }
 
     public double calcPCwax(int componentNumber, String normalComponent) {

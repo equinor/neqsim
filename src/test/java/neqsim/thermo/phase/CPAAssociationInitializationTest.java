@@ -13,6 +13,35 @@ import neqsim.thermo.system.SystemUMRCPAEoS;
 /** Regression coverage for association-site initialization from the overall composition. */
 class CPAAssociationInitializationTest extends neqsim.NeqSimTest {
   @ParameterizedTest
+  @ValueSource(ints = {1, 2, 3})
+  void firstPositiveInitPreservesExplicitGasAndWaterInventories(int level) {
+    SystemInterface fluid = new SystemSrkCPAstatoil(295.15, 50.0);
+    fluid.addComponent("CO2", 0.10, 0);
+    fluid.addComponent("water", 20.0, 1);
+    fluid.createDatabase(true);
+    fluid.setMixingRule(10);
+    fluid.setPhaseType(0, PhaseType.GAS);
+    fluid.setPhaseType(1, PhaseType.AQUEOUS);
+    fluid.initBeta();
+    fluid.init_x_y();
+    fluid.init(level);
+    for (int pass = 0; pass < 2; pass++) {
+      PhaseInterface gas = fluid.getPhase(0);
+      PhaseInterface liquid = fluid.getPhase(1);
+      assertEquals(0.10, gas.getNumberOfMolesInPhase(), 1e-12);
+      assertEquals(20.0, liquid.getNumberOfMolesInPhase(), 1e-12);
+      assertEquals(1.0, gas.getComponent("CO2").getx(), 1e-12);
+      assertEquals(1.0, liquid.getComponent("water").getx(), 1e-12);
+      assertTrue(((PhaseSrkCPA) liquid).getTotalNumberOfAccociationSites() > 0);
+      assertEquals(PhaseType.AQUEOUS, liquid.getType());
+      assertTrue(liquid.getZ() > 0.03 && liquid.getZ() < 0.05);
+      fluid.init(3);
+    }
+    fluid.initPhysicalProperties();
+    assertEquals(1000.0, fluid.getPhase(1).getDensity("kg/m3"), 15.0);
+  }
+
+  @ParameterizedTest
   @ValueSource(strings = {"srk", "statoil", "electrolyte", "umr"})
   void reinitializationRestoresAssociatingComponentsFromOverallMoles(String model) {
     SystemInterface fluid = createFluid(model);

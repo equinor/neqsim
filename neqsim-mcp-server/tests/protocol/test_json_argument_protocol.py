@@ -129,6 +129,31 @@ def test_object_matches_string(client):
     )
 
 
+def test_ecpa_brine(client):
+    """Check tool argument mapping, aqueous values and hydrate temperature against the Java replay in #308."""
+    feed = {"methane": 0.9, "water": 0.1, "Na+": 0.0018015, "Cl-": 0.0018015}
+    arguments = dict(FLASH, eos="ECPA", components=feed, pressure=100.0)
+    for operation in ("TP", "hydrateTP"):
+        error, text = client.call("runFlash", dict(arguments, flashType=operation))
+        require(not error, "ECPA tool call failed", text[:500])
+        status, flash, fluid = phases(text)
+        require(status == "success" and flash["model"] == "ECPA", "ECPA flash failed", text[:500])
+        if operation == "TP":
+            water = fluid["properties"]["aqueous"]
+            require(
+                abs(float(water["waterActivity"]["value"]) - 0.96562) < 0.0001
+                and abs(float(water["molality.Na+"]["value"]) - 1.00304) < 0.0001,
+                "ECPA water activity or molality basis changed",
+                water,
+            )
+        else:
+            require(
+                abs(fluid["conditions"]["temperature_K"] - 283.45) < 0.03,
+                "ECPA hydrate temperature changed",
+                fluid["conditions"],
+            )
+
+
 def test_nested_definition_object(client):
     definition = {
         "fluid": {
@@ -155,6 +180,26 @@ def test_nested_definition_object(client):
         "object definition did not validate",
         payload,
     )
+
+    definition["includeStreamSummary"] = True
+    error, text = client.call("runProcess", {"processJson": definition})
+    result = json.loads(text)
+    require(not error and result.get("status") == "success", "compact process failed", text[:500])
+    for view in (result, result["data"]):
+        feed = view["operatingReport"]["streams"]["feed"]
+        require(
+            abs(feed["massFlow_kg_h"] - 50000.0) < 0.001
+            and abs(feed["vaporMoleFraction"] - 1.0) < 1e-8
+            and "moleFractions" not in feed
+            and "designReport" not in view
+            and "processDefinition" not in view
+            and "report" not in view,
+            "compact response lost stream values or retained bulk fields",
+            text[:500],
+        )
+    definition["includeDesignReport"] = True
+    error, text = client.call("runProcess", {"processJson": json.dumps(definition)})
+    require(not error and "designReport" in json.loads(text), "explicit design report missing", text[:500])
 
 
 def test_omitted_arguments(client):
@@ -269,6 +314,7 @@ def main():
     client = McpClient()
     tests = [
         ("object composition matches encoded string", test_object_matches_string),
+        ("electrolyte flash and hydrate boundary", test_ecpa_brine),
         ("nested object definition accepted", test_nested_definition_object),
         ("call without arguments member", test_omitted_arguments),
         ("schemas advertise object form", test_advertised_schemas),

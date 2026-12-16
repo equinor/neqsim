@@ -90,7 +90,8 @@ public class GibbsReactor extends TwoPortEquipment {
   }
 
   /**
-   * Returns true if the relative mass balance error is less than 0.001%.
+   * Returns true if the stream mass error is less than 0.001%. Independently rounded species molar masses can cause
+   * apparent discrepancies. Compare with {@link #getElementMassBalanceConverged()} and the individual element balances.
    *
    * @return true if mass balance is converged, false otherwise
    */
@@ -148,9 +149,11 @@ public class GibbsReactor extends TwoPortEquipment {
   }
 
   /**
-   * Get the cumulative enthalpy of reaction (sum of dH for all iterations).
+   * For isothermal operation, return outlet minus feed enthalpy on the ideal-gas formation basis. Positive values
+   * require heat input. Legacy adiabatic operation retains its reaction-enthalpy diagnostic. Formation-balanced
+   * adiabatic operation reports zero external heat on convergence and NaN otherwise.
    *
-   * @return enthalpyOfReactions in kJ
+   * @return enthalpy rate in kW, or NaN when the requested formation balance is unavailable
    */
   public double getEnthalpyOfReactions() {
     return enthalpyOfReactions;
@@ -166,7 +169,7 @@ public class GibbsReactor extends TwoPortEquipment {
   }
 
   /**
-   * Get the reactor power (default: W, negative enthalpyOfReactions*1000).
+   * Get power in W, positive for heat released and negative for heat supplied in isothermal operation.
    *
    * @return Power in Watts (W)
    */
@@ -363,6 +366,59 @@ public class GibbsReactor extends TwoPortEquipment {
   // ==================== Configuration Fields ====================
 
   private EnergyMode energyMode = EnergyMode.ISOTHERMAL;
+  /** Maximum temperature-equivalent energy residual for a formation-balanced solve, in K. */
+  private static final double ENERGY_TOLERANCE_K = 1.0e-6;
+  private volatile boolean useFormationEnthalpyBalance;
+  private volatile double adiabaticEnergyResidual = Double.NaN;
+
+  /**
+   * Select a fixed inlet enthalpy target for adiabatic operation. The default retains the legacy incremental
+   * temperature update. The opt-in calculation uses EOS stream enthalpies with a common ideal-gas formation reference,
+   * requires formation data for all selected species and checks the actual flashed outlet. Isothermal operation is
+   * unaffected.
+   *
+   * @param enabled true to close the adiabatic formation-basis balance
+   */
+  public void setUseFormationEnthalpyBalance(boolean enabled) {
+    useFormationEnthalpyBalance = enabled;
+  }
+
+  /**
+   * Return the last formation-basis outlet minus inlet enthalpy rate after the outlet flash.
+   *
+   * @return signed residual in W, or NaN if the formation-based adiabatic calculation was not completed
+   */
+  public double getAdiabaticEnergyResidual() {
+    return adiabaticEnergyResidual;
+  }
+
+  /**
+   * Calculate a Newton temperature correction for a fixed trial composition.
+   *
+   * @param trial independent homogeneous EOS fluid with the formation reference enabled
+   * @param rates reusable trial component flow rates in mol/s, in system order
+   * @param target feed enthalpy rate in W before any species are seeded
+   * @return signed temperature correction in K
+   */
+  private double formationTemperatureStep(SystemInterface trial, double[] rates, double target) {
+    // The Gibbs vector holds absolute amounts in system order. A phase on the working
+    // stream can still carry the previous mole fractions during a Newton step.
+    for (int i = 0; i < rates.length; i++) {
+      rates[i] = outlet_mole.get(i);
+    }
+    trial.setMolarFlowRates(rates);
+    trial.setTemperature(system.getTemperature());
+    trial.init(2);
+    // Steady, adiabatic first law without shaft work: H(T,n) - H_feed = 0.
+    // At fixed pressure and trial amounts dH/dT = Cp, including EOS departures.
+    double heatCapacity = trial.getCp("J/K");
+    double correction = (target - trial.getEnthalpy()) / heatCapacity;
+    if (!Double.isFinite(heatCapacity) || heatCapacity <= 0.0 || !Double.isFinite(correction)
+        || Math.abs(correction) > 1000.0 || system.getTemperature() + correction <= 0.0) {
+      throw new IllegalStateException("Invalid adiabatic temperature step. Check the feed and composition damping.");
+    }
+    return correction;
+  }
 
   /**
    * Set the energy mode of the reactor (isothermal or adiabatic).
@@ -566,7 +622,7 @@ public class GibbsReactor extends TwoPortEquipment {
   private double dampingComposition = 0.05; // Default damping factor for composition updates
   private boolean reconcileCompositionBeforeFugacity = false;
   private int actualIterations = 0;
-  private boolean converged = false;
+  private volatile boolean converged = false;
   private double finalConvergenceError = 0.0;
   private int minIterations = 100;
   private boolean useAdaptiveStepSize = false;
@@ -668,8 +724,8 @@ public class GibbsReactor extends TwoPortEquipment {
   private double dT = 0.0;
   private int tempUpdateIter = 0;
   double enthalpyOld = 0.0;
-  private double enthalpyOfReactions = 0.0;
-  private double temperatureChange = 0.0;
+  private volatile double enthalpyOfReactions = 0.0;
+  private volatile double temperatureChange = 0.0;
   private double deltaNorm = 0.0;
 
   private double GOLD = 0.0;
@@ -1218,6 +1274,8 @@ public class GibbsReactor extends TwoPortEquipment {
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
+    adiabaticEnergyResidual = Double.NaN;
+    enthalpyOfReactions = useFormationEnthalpyBalance && energyMode == EnergyMode.ADIABATIC ? Double.NaN : 0.0;
     // Ensure thread-local is initialized (handles deserialization case)
     ensureTempFugacitySystemInitialized();
     // Clear thread-local temp system to avoid cross-test contamination
@@ -1324,18 +1382,60 @@ public class GibbsReactor extends TwoPortEquipment {
     }
     calculateObjectiveFunctionValues(system);
 
-    solveGibbsEquilibrium();
+    boolean solved = solveGibbsEquilibrium();
 
     // The TP flash consumes bulk mole fractions. Reconcile these with the final
     // component inventories before the stream clones the working fluid.
     system.init_x_y();
     getOutletStream().run(id);
 
+    if (energyMode == EnergyMode.ISOTHERMAL) {
+      // Steady flow without shaft work: Q_in = H_out - H_in. Both streams need the same
+      // formation reference, including the sensible and residual contributions from their EOS.
+      // NeqSim streams carry mol/s, so getEnthalpy() is J/s and the stored difference is kW.
+      enthalpyOfReactions = solved
+          ? (formationEnthalpy(getOutletStream().getThermoSystem())
+              - formationEnthalpy(getInletStream().getThermoSystem())) / 1000.0
+          : Double.NaN;
+    } else if (useFormationEnthalpyBalance && solved) {
+      // Phase redistribution in the outlet flash can change the homogeneous solution's enthalpy.
+      // Refuse convergence when the published streams no longer close the same balance.
+      SystemInterface outlet = getOutletStream().getThermoSystem();
+      adiabaticEnergyResidual = formationEnthalpy(outlet) - formationEnthalpy(getInletStream().getThermoSystem());
+      double cp = outlet.getCp("J/K");
+      converged = Double.isFinite(cp) && cp > 0.0 && Double.isFinite(adiabaticEnergyResidual)
+          && Math.abs(adiabaticEnergyResidual) <= cp * ENERGY_TOLERANCE_K;
+      if (converged) {
+        enthalpyOfReactions = 0.0;
+      }
+    }
+
     // Mass balance check at the end
     if (!getMassBalanceConverged()) {
       logger.debug(
-          "WARNING: Mass balance not converged in GibbsReactor. Consider decreasing the iteration step (damping factor) for better closure.");
+          "GibbsReactor stream mass error {}%, element-derived mass error {}%. Check species molar masses "
+              + "and individual element balances before changing damping.",
+          getMassBalanceError(), getElementMassBalanceError());
     }
+  }
+
+  /**
+   * Compute stream enthalpy on a formation basis without modifying the connected stream or double counting the
+   * reference term if the caller already enabled it.
+   *
+   * @param streamFluid feed or final outlet fluid
+   * @return enthalpy rate in W, or NaN when the model cannot supply formation enthalpies
+   */
+  private double formationEnthalpy(SystemInterface streamFluid) {
+    SystemInterface reference = streamFluid.clone();
+    try {
+      reference.setUseIdealGasEnthalpyOfFormation(true);
+    } catch (IllegalStateException unavailable) {
+      logger.warn("Cannot report Gibbs reactor heat duty: {}", unavailable.getMessage());
+      return Double.NaN;
+    }
+    reference.init(2);
+    return reference.getEnthalpy();
   }
 
   /**
@@ -3068,6 +3168,23 @@ public class GibbsReactor extends TwoPortEquipment {
       logger.info("Tikhonov regularization enabled: threshold={}, tau={}", regularizationThreshold, regularizationTau);
     }
 
+    double accumulatedTemperatureChange = 0.0;
+    temperatureChange = 0.0;
+    SystemInterface trial = null;
+    double[] rates = null;
+    double target = Double.NaN;
+    if (energyMode == EnergyMode.ADIABATIC && useFormationEnthalpyBalance) {
+      target = formationEnthalpy(getInletStream().getThermoSystem());
+      if (!Double.isFinite(target)) {
+        throw new IllegalStateException("A finite formation-basis inlet enthalpy is required");
+      }
+      trial = system.clone();
+      trial.setUseIdealGasEnthalpyOfFormation(true);
+      rates = new double[system.getNumberOfComponents()];
+    }
+
+    // Accumulate locally so publishing the diagnostic is a single volatile write per iteration.
+    double accumulatedReactionEnthalpy = 0.0;
     for (int iteration = 1; iteration <= maxIterations; iteration++) {
       actualIterations = iteration;
 
@@ -3137,7 +3254,15 @@ public class GibbsReactor extends TwoPortEquipment {
       // Record Gibbs energy for diagnostics
       gibbsEnergyHistory.add(G);
 
-      if (energyMode == EnergyMode.ADIABATIC) {
+      boolean energyClosed = true;
+      if (trial != null) {
+        double step = formationTemperatureStep(trial, rates, target);
+        energyClosed = Math.abs(step) <= ENERGY_TOLERANCE_K;
+        accumulatedTemperatureChange += Math.abs(step);
+        temperatureChange = accumulatedTemperatureChange;
+        system.setTemperature(system.getTemperature() + step);
+        system.init(3);
+      } else if (energyMode == EnergyMode.ADIABATIC) {
         if (iteration == 1) {
           inletEnthalpy = calculateMixtureEnthalpy(processedComponents, outlet_mole, componentMap,
               system.getTemperature());
@@ -3147,7 +3272,8 @@ public class GibbsReactor extends TwoPortEquipment {
               system.getTemperature());
           double dH;
           dH = outletEnthalpy - enthalpyOld;
-          enthalpyOfReactions += dH;
+          accumulatedReactionEnthalpy += dH;
+          enthalpyOfReactions = accumulatedReactionEnthalpy;
           enthalpyOld = outletEnthalpy;
           double T_out = system.getTemperature() - dH * 1000 / (system.getCp("J/K"));
           dT = Math.abs(T_out - system.getTemperature());
@@ -3155,7 +3281,8 @@ public class GibbsReactor extends TwoPortEquipment {
             throw new RuntimeException(
                 "Temperature change per iteration (dT) exceeded 1000 K. Please reduce the step of iteration (alphaComposition or damping factor).");
           }
-          temperatureChange += dT;
+          accumulatedTemperatureChange += dT;
+          temperatureChange = accumulatedTemperatureChange;
           system.setTemperature(T_out);
           system.init(3);
           this.getOutletStream().getThermoSystem().setTemperature(system.getTemperature());
@@ -3163,10 +3290,11 @@ public class GibbsReactor extends TwoPortEquipment {
       }
 
       // Check convergence (require minimum iterations for stability)
-      if ((deltaXNorm < convergenceTolerance && iteration >= minIterations) || iteration == maxIterations) {
-        logger.info((deltaXNorm < convergenceTolerance ? "Converged" : "Max iterations reached") + " at iteration "
-            + iteration + " with delta norm = " + deltaXNorm);
-        converged = deltaXNorm < convergenceTolerance && iteration >= minIterations;
+      boolean ready = energyClosed && deltaXNorm < convergenceTolerance && iteration >= minIterations;
+      if (ready || iteration == maxIterations) {
+        logger.info((ready ? "Converged" : "Max iterations reached") + " at iteration " + iteration
+            + " with delta norm = " + deltaXNorm);
+        converged = ready;
         finalConvergenceError = deltaXNorm;
         updateSystemWithNewCompositions();
         this.getOutletStream().getThermoSystem().setTemperature(system.getTemperature());

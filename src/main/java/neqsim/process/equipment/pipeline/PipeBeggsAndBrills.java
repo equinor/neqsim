@@ -170,7 +170,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  *
  * <h2>Energy Equation Components</h2>
  * <p>
- * The energy balance can include three optional components:
+ * The following effects influence outlet temperature:
  * </p>
  * <ul>
  * <li><b>Wall heat transfer</b> - Heat exchange with surroundings using NTU-effectiveness method</li>
@@ -180,7 +180,7 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  *
  * <h3>Joule-Thomson Coefficient</h3>
  * <p>
- * The JT coefficient is calculated from rigorous thermodynamics (mass-weighted average across phases). Typical values:
+ * The pressure-enthalpy flash captures the expansion response directly. Typical local coefficients:
  * </p>
  * <ul>
  * <li>Methane: ~4×10⁻⁶ K/Pa (0.4 K/bar)</li>
@@ -263,7 +263,6 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
  * <pre>{@code
  * // High-pressure gas expansion
  * pipe.setHeatTransferMode(HeatTransferMode.ADIABATIC);
- * pipe.setIncludeJouleThomsonEffect(true);
  * pipe.run();
  *
  * // For natural gas with ~20 bar pressure drop:
@@ -724,8 +723,7 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
 
   private HeatTransferMode heatTransferMode = HeatTransferMode.ESTIMATED_INNER_H;
 
-  // Joule-Thomson effect: temperature change during gas expansion
-  // When enabled, JT coefficient is calculated from gas phase thermodynamics
+  // Retained for serialized configurations and bean accessors.
   private boolean includeJouleThomsonEffect = false;
 
   // Friction heating parameters for viscous dissipation
@@ -1578,6 +1576,7 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
     }
     hydrostaticPressureDrop = mixtureDensity * 32.2 * elevation; // 32.2 - g
 
+    liquidHoldup = El;
     liquidHoldupProfile.add(El);
 
     return hydrostaticPressureDrop;
@@ -2711,7 +2710,6 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
    * <ul>
    * <li>Gravitational potential energy, with static enthalpy decreasing as elevation increases</li>
    * <li>Wall heat transfer (LMTD method) - when not adiabatic</li>
-   * <li>Joule-Thomson effect - cooling/heating due to pressure change (calculated from thermodynamics)</li>
    * <li>Friction heating - viscous dissipation</li>
    * </ul>
    *
@@ -2744,35 +2742,11 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
       enthalpy = enthalpy + directElectricalHeatingPowerPerMeter * length;
     }
 
-    // 2. Joule-Thomson effect: temperature change due to pressure drop
-    // JT coefficient calculated from mixture thermodynamics (mass-weighted average)
-    // dH_JT = m_dot * Cp * μ_JT * dP (where dP is pressure drop, positive value)
-    if (includeJouleThomsonEffect) {
-      try {
-        double jouleThomsonCoeff = 0.0;
-        double totalMassFlow = system.getFlowRate("kg/sec");
+    // The downstream PH flash already evaluates (dT/dP)_h = mu_JT through the EOS.
+    // A temperature change at constant enthalpy is not a heat source. Adding m Cp mu_JT dP
+    // here would count expansion twice, even when the wall also exchanges heat.
 
-        // Calculate mass-weighted average JT coefficient across all phases
-        for (int phaseNum = 0; phaseNum < system.getNumberOfPhases(); phaseNum++) {
-          double phaseMassFlow = system.getPhase(phaseNum).getFlowRate("kg/sec");
-          double phaseFraction = phaseMassFlow / totalMassFlow;
-          double phaseJT = system.getPhase(phaseNum).getJouleThomsonCoefficient("K/Pa");
-          if (!Double.isNaN(phaseJT) && !Double.isInfinite(phaseJT)) {
-            jouleThomsonCoeff += phaseFraction * phaseJT;
-          }
-        }
-
-        if (jouleThomsonCoeff > 0) {
-          double pressureDropPa = pressureDrop * 1e5; // bar to Pa
-          double dT_JT = -jouleThomsonCoeff * pressureDropPa; // Cooling for expansion
-          enthalpy = enthalpy + massFlowRate * Cp * dT_JT;
-        }
-      } catch (Exception ex) {
-        // Skip JT effect if calculation fails
-      }
-    }
-
-    // 3. Friction heating: viscous dissipation adds energy to the fluid
+    // 2. Friction heating: viscous dissipation adds energy to the fluid
     // Q_friction = dP_friction * volumetric_flow_rate
     // Note: Use only friction pressure drop, not total (which includes hydrostatic)
     // Hydrostatic pressure change is reversible work, not dissipation
@@ -2794,38 +2768,19 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
   }
 
   /**
-   * Sets whether to include Joule-Thomson effect in energy calculations.
+   * Stores the legacy Joule-Thomson flag for configuration round trips. The pressure-enthalpy flash includes the
+   * thermodynamic response to pressure changes for either setting. Isothermal operation holds temperature fixed.
    *
-   * <p>
-   * The Joule-Thomson effect accounts for temperature change during gas expansion. For natural gas, this typically
-   * results in cooling during pressure drop. The JT coefficient is automatically calculated from the gas phase
-   * thermodynamics using NeqSim's rigorous equation of state, providing accurate values for the actual fluid
-   * composition and conditions.
-   * </p>
-   *
-   * <p>
-   * Typical Joule-Thomson coefficients (calculated automatically):
-   * <ul>
-   * <li>Methane: ~4×10⁻⁶ K/Pa (0.4 K/bar)</li>
-   * <li>Natural gas: 3-5×10⁻⁶ K/Pa</li>
-   * <li>CO2: ~10⁻⁵ K/Pa (1 K/bar)</li>
-   * </ul>
-   *
-   * @param include true to include JT effect, false otherwise
+   * @param include legacy preference, with no additional heat term
    */
   public void setIncludeJouleThomsonEffect(boolean include) {
     this.includeJouleThomsonEffect = include;
   }
 
   /**
-   * Gets whether Joule-Thomson effect is included in energy calculations.
+   * Returns the stored legacy preference, independent of the selected thermal boundary condition.
    *
-   * <p>
-   * When enabled, the energy equation accounts for temperature change due to gas expansion, typically resulting in
-   * cooling for natural gas flows. The JT coefficient is automatically calculated from the gas phase thermodynamics.
-   * </p>
-   *
-   * @return true if JT effect is included in the energy balance
+   * @return the last configured flag
    * @see #setIncludeJouleThomsonEffect(boolean)
    */
   public boolean isIncludeJouleThomsonEffect() {
@@ -3746,7 +3701,7 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
   /**
    * Getter for the field <code>mixtureViscosityProfile</code>.
    *
-   * @return list of mixture viscosity
+   * @return no-slip mixture viscosity by segment in cP (mPa s)
    */
   public List<Double> getMixtureViscosityProfile() {
     return new ArrayList<>(mixtureViscosityProfile);
@@ -3871,10 +3826,10 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
   }
 
   /**
-   * getSegmentMixtureViscosity.
+   * Get the no-slip mixture viscosity.
    *
    * @param index segment number
-   * @return Double
+   * @return viscosity in cP (mPa s)
    */
   public Double getSegmentMixtureViscosity(int index) {
     if (index >= 0 && index < mixtureViscosityProfile.size()) {
