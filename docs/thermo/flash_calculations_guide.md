@@ -1203,6 +1203,7 @@ For the upper crossing, set the temperature on the fluid itself and use the
 checked saturation search below. It works on a clone and requires no depletion
 schedule or gas withdrawal. The pressure is in bara and the temperature in K.
 
+<!-- flash-guide-upper-dew-python:start -->
 ```python
 from neqsim import jneqsim
 
@@ -1232,6 +1233,7 @@ for pressure, expected in [(120.29, {"gas", "oil"}), (120.30, {"gas"})]:
               for i in range(sample.getNumberOfPhases())}
     assert phases == expected
 ```
+<!-- flash-guide-upper-dew-python:end -->
 
 The [CVD refinement](../pvtsimulation/depletion_pvt_generation.md) checks a
 gas/oil-to-gas bracket and the incipient phase equilibrium. Its 10 bar scan can
@@ -1242,22 +1244,39 @@ alone cannot rule out a dew point.
 
 
 **Example:**
+
+<!-- flash-guide-direct-dew-java:start -->
 ```java
-// Natural gas dew point
-SystemInterface gas = new SystemSrkEos(298.15, 50.0);
-gas.addComponent("methane", 0.85);
-gas.addComponent("ethane", 0.08);
-gas.addComponent("propane", 0.04);
-gas.addComponent("n-butane", 0.02);
-gas.addComponent("n-pentane", 0.01);
-gas.setMixingRule("classic");
+import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
-ThermodynamicOperations ops = new ThermodynamicOperations(gas);
+public final class HydrocarbonDewPointExample {
+  private HydrocarbonDewPointExample() {}
 
-// Find dew point at 50 bar
-ops.dewPointTemperatureFlash();
-System.out.println("Hydrocarbon dew point: " + gas.getTemperature("C") + " °C");
+  public static void main(String[] args) {
+    SystemInterface gas = new SystemSrkEos(298.15, 50.0);
+    gas.addComponent("methane", 0.85);
+    gas.addComponent("ethane", 0.08);
+    gas.addComponent("propane", 0.04);
+    gas.addComponent("n-butane", 0.02);
+    gas.addComponent("n-pentane", 0.01);
+    gas.setMixingRule("classic");
+
+    ThermodynamicOperations operations = new ThermodynamicOperations(gas);
+    operations.dewPointTemperatureFlash();
+    double dewPointCelsius = gas.getTemperature("C");
+    if (!Double.isFinite(dewPointCelsius)) {
+      throw new IllegalStateException("Hydrocarbon dew-point flash did not converge");
+    }
+  }
+}
 ```
+<!-- flash-guide-direct-dew-java:end -->
+
+The finite-value guard makes solver failure explicit. The same API calls and the
+upper-dew pressure checks are exercised by
+`DocExamplesCompilationTest.testFlashCalculationsGuideDewPointExamples()`.
 
 ---
 
