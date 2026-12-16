@@ -159,6 +159,8 @@ class AsphalteneMultiMethodBenchmarkTest {
     AsphalteneMultiMethodBenchmark.MethodResult deBoer = benchmark.getMethodResult("DeBoer");
     assertNotNull(deBoer);
     assertNotNull(deBoer.riskLevel);
+    assertEquals("in_situ_density", deBoer.details.get("api_gravity_basis"));
+    assertEquals(141.5 / 0.75 - 131.5, (Double) deBoer.details.get("api_gravity"), 1e-10);
     assertTrue(deBoer.computationTimeMs >= 0);
   }
 

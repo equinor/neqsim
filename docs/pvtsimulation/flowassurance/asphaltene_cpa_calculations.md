@@ -53,8 +53,9 @@ precipitated pressure start, failed TP flash, unconverged bracket or exhausted s
 raises `IllegalStateException`. These failures must not be interpreted as no precipitation.
 
 A completed scan without a sampled transition returns `NaN` with `isOnsetFound() == false`.
-Every run clears its previous result. Both searches include the range endpoint and
-allow at most 100 coarse steps; use a step large enough to cover the requested range.
+Every run clears its previous result. Both searches include the range endpoint.
+The temperature search allows 100 coarse steps. The pressure search uses a 5 bar
+step and allows 1000 coarse steps per crossing by default. Bisection is separate.
 A coarse scan can miss a narrow precipitation interval, so a no-onset result applies
 only to the sampled states. The existing refinement widths are 0.1 bara and 0.5 K.
 
@@ -102,6 +103,13 @@ double onsetPressure = pressure.getOnsetPressure();
 boolean pressureOnsetFound = pressure.isOnsetFound();
 double lowerOnset = pressure.getLowerOnsetPressure(); // NaN if the precipitate persists to the minimum
 ```
+
+For a wide interval, keep the grid fine enough to resolve the precipitation window.
+For example, scanning from 1200 to 1 bara in 5 bar steps takes at most 240 coarse
+steps if no onset is found. At 1 bar spacing, use `pressure.setMaximumPressureSteps(1200)`
+before `run()` to cover the same range. The limit applies independently to each
+crossing. An exhausted search identifies the crossing, last pressure, step and
+minimum pressure. It throws without publishing a partial result.
 
 After the upper onset, the search continues down to find the lower onset, where the precipitate
 re-dissolves (normally below the bubble point); `setSearchLowerOnset(false)` skips it. The fluid is
@@ -475,15 +483,11 @@ Key parameters affecting onset pressure:
 ### Optimization Tips
 
 ```java
-// Reduce search range if approximate onset known
-flash.setMaxPressure(250.0);  // Instead of 400
-flash.setMinPressure(100.0);  // Instead of 1
-
-// Use larger tolerance for initial screening
-flash.setTolerance(1.0);  // Instead of 0.1
-
-// Larger steps for coarse search
-flash.setPressureStep(20.0);  // Instead of 10
+// Narrow the range only if the start is still undersaturated and the interval covers the target.
+AsphalteneOnsetPressureFlash flash = new AsphalteneOnsetPressureFlash(fluid, 500.0, 100.0);
+flash.setSearchLowerOnset(false); // Skip redissolution if only the upper onset is needed.
+flash.setPressureTolerance(1.0); // Coarser refinement for initial screening.
+flash.run();
 ```
 
 ## Common Issues and Solutions

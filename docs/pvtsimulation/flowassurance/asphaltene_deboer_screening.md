@@ -22,6 +22,14 @@ Provide all three values for the same reservoir fluid and condition basis.
 | Saturation pressure | bara | Bubble-point pressure at reservoir temperature |
 | In-situ oil density | kg/m³ | Live-oil density at reservoir pressure and temperature |
 
+The report's **in-situ API equivalent** expresses that live-oil density on an API scale
+using a nominal water density of 1000 kg/m³. `getInSituAPIEquivalent()` and its compatibility
+alias `getAPIGravity()` return the same value. For example, 658.4 kg/m³ gives 83.4.
+This number cannot substitute for stock-tank API gravity, which requires the specific
+gravity of stabilized oil at 60/60 °F. The screening uses the live density directly.
+The De Boer benchmark retains the numeric `api_gravity` field and identifies its
+`api_gravity_basis` as `in_situ_density`.
+
 NeqSim calculates the undersaturation pressure as
 
 $$
