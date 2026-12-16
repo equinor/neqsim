@@ -209,7 +209,7 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
   /**
    * Initialize both phase compositions and their fugacity derivatives from the current Newton amounts.
    *
-   * @throws IllegalStateException if the first phase has no positive inventory
+   * @throws IllegalStateException if the feed has no positive inventory
    */
   public void init() {
     initWithLevel(3);
@@ -252,17 +252,17 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
    * Synchronizes the phase compositions and K-values with the current Newton iterate before initializing the system.
    *
    * @param initLevel thermodynamic system initialization level
-   * @throws IllegalStateException if the first phase has no positive inventory
+   * @throws IllegalStateException if the feed has no positive inventory
    */
   private void initWithLevel(int initLevel) {
     double betaSum = 0;
     for (int i = 0; i < numberOfComponents; i++) {
       betaSum += uVector[i];
     }
-    // A solver may be constructed before the feed is populated. Reject an empty
-    // iterate before changing the fluid or dividing by a zero phase amount.
-    if (!(betaSum > 0.0)) {
-      throw new IllegalStateException("Two-phase Newton iteration requires a positive first-phase inventory");
+    // An intermediate Newton trial can cross a phase boundary. Its signed phase
+    // amount is not a measure of feed inventory. Check the conserved amount instead.
+    if (!(system.getTotalNumberOfMoles() > 0.0)) {
+      throw new IllegalStateException("Two-phase Newton iteration requires a positive feed inventory");
     }
     system.setBeta(betaSum);
     double secondBeta = secondPhaseFraction(betaSum, uVector);
