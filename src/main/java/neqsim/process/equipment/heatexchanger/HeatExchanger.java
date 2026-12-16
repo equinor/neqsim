@@ -117,6 +117,10 @@ public class HeatExchanger extends Heater
   int outStreamSpecificationNumber = 0;
   /** Calculated thermal effectiveness. */
   public volatile double thermalEffectiveness = 0.0;
+
+  /** Optional prescribed Q/Qmax, separate from the result of the previous NTU calculation. */
+  private volatile Double specifiedEffectiveness;
+  private Double lastSpecifiedEffectiveness;
   /** Selected exchanger flow arrangement. */
   private String flowArrangement = "concentric tube counterflow";
   /** Last side-0 utility composition, atomically published for recalculation checks [g/kg solution]. */
@@ -611,7 +615,7 @@ public class HeatExchanger extends Heater
     }
     SystemInterface sys2 = inStream[1].getThermoSystem();
     if (sys2.getTemperature() != lastInStream2Temperature || sys2.getPressure() != lastInStream2Pressure
-        || UAvalue != lastUAvalue) {
+        || UAvalue != lastUAvalue || !java.util.Objects.equals(specifiedEffectiveness, lastSpecifiedEffectiveness)) {
       return true;
     }
     double flow2 = sys2.getFlowRate("kg/hr");
@@ -651,6 +655,7 @@ public class HeatExchanger extends Heater
       lastInStream2FlowRate = inStream[1].getThermoSystem().getFlowRate("kg/hr");
     }
     lastUAvalue = UAvalue;
+    lastSpecifiedEffectiveness = specifiedEffectiveness;
 
     // Save Heater base-class state (stream 0) so super.needRecalculation() works correctly.
     // The Heater's inStream field (not shadowed array) refers to stream 0 via the constructor.
@@ -791,7 +796,8 @@ public class HeatExchanger extends Heater
 
       NTU = UAvalue / Cmin;
 
-      thermalEffectiveness = calcThermalEffectivenes(NTU, Cr);
+      Double fraction = specifiedEffectiveness;
+      thermalEffectiveness = fraction == null ? calcThermalEffectivenes(NTU, Cr) : fraction;
       // double corrected_Entalphy = dEntalphy; // *
       // inStream[1].getThermoSystem().getNumberOfMoles() /
       // inStream[0].getThermoSystem().getNumberOfMoles();
@@ -902,12 +908,13 @@ public class HeatExchanger extends Heater
   }
 
   /**
-   * setUAvalue.
+   * Select UA-based operation, clearing any prescribed effectiveness.
    *
    * @param UAvalue the UAvalue to set
    */
   public void setUAvalue(double UAvalue) {
     this.UAvalue = UAvalue;
+    specifiedEffectiveness = null;
   }
 
   /**
@@ -989,28 +996,28 @@ public class HeatExchanger extends Heater
   /** {@inheritDoc} */
   @Override
   public double getEntropyProduction(String unit) {
-    double entrop = 0.0;
-
+    // Both streams lie inside one adiabatic control volume. Their entropy changes already
+    // include the effect of internal heat transfer. Reflashing at TP would lose wet quality.
+    double entropy = 0.0;
     for (int i = 0; i < 2; i++) {
-      UUID id = UUID.randomUUID();
-      inStream[i].run(id);
       inStream[i].getFluid().init(2);
-      outStream[i].run(id);
       outStream[i].getFluid().init(2);
-      entrop += outStream[i].getThermoSystem().getEntropy(unit) - inStream[i].getThermoSystem().getEntropy(unit);
+      entropy += outStream[i].getThermoSystem().getEntropy(unit) - inStream[i].getThermoSystem().getEntropy(unit);
     }
+    return entropy;
+  }
 
-    int stream1 = 0;
-    int stream2 = 1;
-    if (inStream[0].getTemperature() < inStream[1].getTemperature()) {
-      stream2 = 0;
-      stream1 = 1;
+  /** {@inheritDoc} */
+  @Override
+  public double getExergyChange(String unit, double surroundingTemperature) {
+    double change = 0.0;
+    for (int i = 0; i < 2; i++) {
+      inStream[i].getFluid().init(2);
+      outStream[i].getFluid().init(2);
+      change += outStream[i].getThermoSystem().getExergy(surroundingTemperature, unit)
+          - inStream[i].getThermoSystem().getExergy(surroundingTemperature, unit);
     }
-    double heatTransferEntropyProd = Math.abs(getDuty())
-        * (1.0 / inStream[stream2].getTemperature() - 1.0 / (inStream[stream1].getTemperature()));
-    // System.out.println("heat entropy " + heatTransferEntropyProd);
-
-    return entrop + heatTransferEntropyProd;
+    return change;
   }
 
   /** {@inheritDoc} */
@@ -1084,11 +1091,16 @@ public class HeatExchanger extends Heater
   }
 
   /**
-   * Setter for the field <code>thermalEffectiveness</code>.
+   * Specify Q/Qmax for the steady effectiveness-NTU calculation until {@link #setUAvalue(double)} is called.
    *
-   * @param thermalEffectiveness a double
+   * @param thermalEffectiveness fraction of limiting duty from zero to one
+   * @throws IllegalArgumentException for non-finite or out-of-range fractions
    */
   public void setThermalEffectiveness(double thermalEffectiveness) {
+    if (!Double.isFinite(thermalEffectiveness) || thermalEffectiveness < 0.0 || thermalEffectiveness > 1.0) {
+      throw new IllegalArgumentException("Thermal effectiveness must be between zero and one");
+    }
+    specifiedEffectiveness = thermalEffectiveness;
     this.thermalEffectiveness = thermalEffectiveness;
   }
 
@@ -2468,7 +2480,7 @@ public class HeatExchanger extends Heater
     private StreamInterface hotStream = null;
     private StreamInterface coldStream = null;
     private double uaValue = 500.0;
-    private double thermalEffectiveness = -1.0;
+    private Double thermalEffectiveness;
     private double deltaT = -1.0;
     private double outTemperature = -1.0;
     private String outTemperatureUnit = "K";
@@ -2604,7 +2616,7 @@ public class HeatExchanger extends Heater
       hx.guessOutTemperature = guessOutTemperature;
       hx.guessOutTemperatureUnit = guessOutTemperatureUnit;
 
-      if (thermalEffectiveness > 0) {
+      if (thermalEffectiveness != null) {
         hx.setThermalEffectiveness(thermalEffectiveness);
       }
 
@@ -3717,6 +3729,7 @@ public class HeatExchanger extends Heater
     private final double lastInStream2Pressure;
     private final double lastInStream2FlowRate;
     private final double lastUAvalue;
+    private final Double lastSpecifiedEffectiveness;
     private final double lastTemperature;
     private final double lastPressure;
     private final double lastFlowRate;
@@ -3768,6 +3781,7 @@ public class HeatExchanger extends Heater
       lastInStream2Pressure = source.lastInStream2Pressure;
       lastInStream2FlowRate = source.lastInStream2FlowRate;
       lastUAvalue = source.lastUAvalue;
+      lastSpecifiedEffectiveness = source.lastSpecifiedEffectiveness;
       lastTemperature = source.lastTemperature;
       lastPressure = source.lastPressure;
       lastFlowRate = source.lastFlowRate;
@@ -3821,6 +3835,7 @@ public class HeatExchanger extends Heater
       target.lastInStream2Pressure = lastInStream2Pressure;
       target.lastInStream2FlowRate = lastInStream2FlowRate;
       target.lastUAvalue = lastUAvalue;
+      target.lastSpecifiedEffectiveness = lastSpecifiedEffectiveness;
       target.lastTemperature = lastTemperature;
       target.lastPressure = lastPressure;
       target.lastFlowRate = lastFlowRate;

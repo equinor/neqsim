@@ -733,6 +733,30 @@ public class GibbsReactor extends TwoPortEquipment {
   private double dG = 0.0;
 
   /**
+   * Sensible stream entropies omit the reaction reference term. Nonadiabatic operation also requires a heat boundary
+   * temperature. Propagate an unknown contribution to plant totals.
+   *
+   * @param unit entropy unit
+   * @return NaN until a complete reacting entropy balance is available
+   */
+  @Override
+  public double getEntropyProduction(String unit) {
+    return Double.NaN;
+  }
+
+  /**
+   * A change of chemical composition requires chemical exergies on a common reference basis.
+   *
+   * @param unit energy unit
+   * @param surroundingTemperature dead-state temperature in K
+   * @return NaN because physical stream exergy alone is incomplete
+   */
+  @Override
+  public double getExergyChange(String unit, double surroundingTemperature) {
+    return Double.NaN;
+  }
+
+  /**
    * Constructor for GibbsReactor.
    *
    * @param name Name of GibbsReactor
