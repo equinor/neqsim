@@ -1177,8 +1177,15 @@ vapor-pressure ancillary used by the phase selector. Its range is 216.592 K up t
 but excluding, 304.1282 K. The reported pressure follows the correlation, so the
 two EOS fugacities agree to the accuracy of that correlation. At saturation both
 roots are retained, with an incipient gas mole fraction of 1e-10. Very near the
-critical point, either model can raise `IsNaNException` when it cannot resolve
+critical point, a reference model can raise `IsNaNException` when it cannot resolve
 separate roots. Temperature flashes and mixture pressure flashes keep their existing routes.
+
+For pure CO2 in `SystemEOSCGEos`, the same ancillary supplies the initial pressure.
+The solver then corrects the pressure with EOS-CG fugacities using the log-pressure
+derivative above. It requires distinct, mechanically stable vapor and liquid roots.
+For example, at 28 °C the result is about 68.908 bara. A single liquid root returned
+for both phase requests cannot establish coexistence. Other EOS-CG components and
+mixtures use the general pressure solver.
 
 **Example:**
 ```java

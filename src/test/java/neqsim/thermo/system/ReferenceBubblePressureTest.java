@@ -69,6 +69,52 @@ class ReferenceBubblePressureTest {
   }
 
   /**
+   * EOS-CG near-critical CO2 pressures. Check coexistence and the phase change independently of the rounded pressure
+   * regression targets.
+   *
+   * @param temperature temperature in K
+   * @param expected saturation pressure in bara
+   * @throws Exception if the bubble point fails
+   */
+  @ParameterizedTest
+  @CsvSource({"289.15,52.10212", "293.15,57.28245", "297.15,62.86719", "299.15,65.82586", "301.15,68.90760"})
+  void eosCgCarbonDioxide(double temperature, double expected) throws Exception {
+    SystemInterface fluid = new SystemEOSCGEos(temperature, 10.0);
+    fluid.addComponent("CO2", 1.0);
+    new ThermodynamicOperations(fluid).bubblePointPressureFlash(false);
+    checkRoots(fluid, expected, 1e-9);
+    for (double offset : new double[] {-0.02, 0.02}) {
+      SystemInterface trial = new SystemEOSCGEos(temperature, fluid.getPressure() + offset);
+      trial.addComponent("CO2", 1.0);
+      new ThermodynamicOperations(trial).TPflash();
+      trial.initProperties();
+      assertEquals(1, trial.getNumberOfPhases());
+      double density = trial.getDensity("kg/m3");
+      assertTrue(offset < 0.0 ? density < 350.0 : density > 600.0);
+    }
+  }
+
+  /**
+   * Only pure CO2 pressure flashes use the EOS-CG coexistence calculation.
+   *
+   * @throws Exception on unexpected flash failure
+   */
+  @Test
+  void eosCgScope() throws Exception {
+    SystemEOSCGEos fluid = new SystemEOSCGEos(300.0, 20.0);
+    fluid.addComponent("nitrogen", 1.0);
+    assertFalse(fluid.tryDirectBubblePoint(true));
+    fluid.addComponent("CO2", 1.0);
+    assertFalse(fluid.tryDirectBubblePoint(true));
+    assertEquals(20.0, fluid.getPressure(), 1e-12);
+    SystemEOSCGEos pure = new SystemEOSCGEos(310.0, 20.0);
+    pure.addComponent("CO2", 1.0);
+    assertFalse(pure.tryDirectBubblePoint(false));
+    assertThrows(IsNaNException.class, () -> pure.tryDirectBubblePoint(true));
+    assertEquals(20.0, pure.getPressure(), 1e-12);
+  }
+
+  /**
    * Verify phase inventories, fugacities and TP states immediately on either side.
    *
    * @param fluid flashed system
