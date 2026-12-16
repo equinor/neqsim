@@ -85,35 +85,49 @@ public class PhaseSrkEos extends PhaseEos {
     if (numberOfComponents < 2 || mixingRuleType != EosMixingRuleType.CLASSIC || mixRule.getBmixType() != 0) {
       return false;
     }
+    // At most one component can exceed half the mixture. Only that component defines V*.
     for (int i = 0; i < numberOfComponents; i++) {
       ComponentEosInterface component = (ComponentEosInterface) componentArray[i];
       double fraction = component.getx();
-      if (fraction <= 0.5) {
-        continue;
+      if (fraction > 0.5) {
+        return isDenseSideOfInstability(component, fraction, volumeOverB, attractionScale);
       }
-      if (fraction >= 1.0 || temperature >= component.getTC()) {
-        return false;
-      }
-      double relativeCovolume = component.getBi() * numberOfMolesInPhase / getB();
-      double referenceVolume = CRITICAL_VOLUME_OVER_B * fraction * relativeCovolume;
-      if (!(referenceVolume > volumeOverB)) {
-        return false;
-      }
-      // At constant V*, differentiate sum(n_j ln n_j) - n ln(V* - B) - A ln(1+B/V*)/(BRT) twice in n_i.
-      // Here B_i=b_i, B_ii=0 and A_ii=2a_i(T). ComponentEos.Finit already supplied B_i and A_i.
-      // Scaling the diagonal by n gives a dimensionless, flow-independent curvature.
-      double packing = relativeCovolume / (referenceVolume - 1.0);
-      double logTerm = Math.log1p(1.0 / referenceVolume);
-      double inverse = 1.0 / (1.0 + referenceVolume);
-      double difference = logTerm - inverse;
-      double pureAttraction = component.getaT() * numberOfMolesInPhase * numberOfMolesInPhase / attractionScale;
-      double gradient = component.getAi() * numberOfMolesInPhase / attractionScale;
-      double curvature = 1.0 / fraction + packing * (2.0 + packing) - 2.0 * logTerm * pureAttraction
-          + 2.0 * difference * relativeCovolume * gradient
-          - (2.0 * difference - inverse * inverse) * relativeCovolume * relativeCovolume * getA() / attractionScale;
-      return curvature < 0.0;
     }
     return false;
+  }
+
+  /**
+   * Test the majority component's Helmholtz curvature at the reference volume V* defined above.
+   *
+   * @param component majority component in the trial phase
+   * @param fraction mole fraction of this component
+   * @param volumeOverB solved phase volume divided by total covolume B
+   * @param attractionScale n B R T in the units of the extensive attraction parameter A
+   * @return true if expansion from the solved volume reaches a negative curvature at V*
+   */
+  private boolean isDenseSideOfInstability(ComponentEosInterface component, double fraction, double volumeOverB,
+      double attractionScale) {
+    if (fraction >= 1.0 || temperature >= component.getTC()) {
+      return false;
+    }
+    double relativeCovolume = component.getBi() * numberOfMolesInPhase / getB();
+    double referenceVolume = CRITICAL_VOLUME_OVER_B * fraction * relativeCovolume;
+    if (!(referenceVolume > volumeOverB)) {
+      return false;
+    }
+    // At constant V*, differentiate sum(n_j ln n_j) - n ln(V* - B) - A ln(1+B/V*)/(BRT) twice in n_i.
+    // Here B_i=b_i, B_ii=0 and A_ii=2a_i(T). ComponentEos.Finit already supplied B_i and A_i.
+    // Scaling the diagonal by n gives a dimensionless, flow-independent curvature.
+    double packing = relativeCovolume / (referenceVolume - 1.0);
+    double logTerm = Math.log1p(1.0 / referenceVolume);
+    double inverse = 1.0 / (1.0 + referenceVolume);
+    double difference = logTerm - inverse;
+    double pureAttraction = component.getaT() * numberOfMolesInPhase * numberOfMolesInPhase / attractionScale;
+    double gradient = component.getAi() * numberOfMolesInPhase / attractionScale;
+    double curvature = 1.0 / fraction + packing * (2.0 + packing) - 2.0 * logTerm * pureAttraction
+        + 2.0 * difference * relativeCovolume * gradient
+        - (2.0 * difference - inverse * inverse) * relativeCovolume * relativeCovolume * getA() / attractionScale;
+    return curvature < 0.0;
   }
 
   /**
