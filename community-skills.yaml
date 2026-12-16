@@ -4,7 +4,7 @@
 # the core repo. Install with: neqsim skill install <name>
 #
 # To add your skill: submit a PR adding an entry to this file.
-# See VISION_AGENTS.md for core vs. community guidelines.
+# See CONTRIBUTING.md#contributing-skills-and-agents for repository placement.
 #
 # Format:
 #   - name: neqsim-<topic>           # must start with neqsim-

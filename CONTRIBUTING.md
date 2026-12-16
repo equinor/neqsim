@@ -43,11 +43,59 @@ neqsim doctor              # detailed environment health check
 > **`neqsim` not found?** Your Python Scripts directory may not be on PATH.
 > See [devtools/README.md](devtools/README.md#troubleshooting-neqsim-not-found) for fix instructions.
 
-See [VISION_AGENTS.md](VISION_AGENTS.md) for what belongs in the core repo vs. community contributions.
+## Contributing skills and agents
 
-**Not sure which repository a new agent or skill belongs in?** See the
-[Where Does This Go? placement guide](https://github.com/equinor/neqsim-community-skills/blob/main/docs/where-does-this-go.md)
-— one decision tree for core vs. community vs. enterprise, and skill vs. agent.
+Skills document reusable methods, API patterns, and troubleshooting guidance.
+Agents select skills and coordinate a class of tasks. For catalog discovery,
+installation, and tool exports, see the [Skills and Agents Guide](docs/integration/skills_guide.md).
+
+### Where new work belongs
+
+Choose the repository based on what the contribution implements and who can
+access its inputs. Use the [Where Does This Go? placement guide](https://github.com/equinor/neqsim-community-skills/blob/main/docs/where-does-this-go.md)
+for the full decision tree.
+
+| Home | What belongs there |
+| --- | --- |
+| **Core** ([`equinor/neqsim`](https://github.com/equinor/neqsim)) | Validated NeqSim Java engineering functionality with JUnit tests, and the co-located skills or agents that directly use those APIs. Update the guidance in the same PR when the API changes. |
+| **Community** ([`equinor/neqsim-community-skills`](https://github.com/equinor/neqsim-community-skills) / [`equinor/neqsim-community-agents`](https://github.com/equinor/neqsim-community-agents)) | Public screening methods, Python helpers, file readers, adapters, report helpers, and agents that compose existing capabilities. |
+| **Enterprise** ([skills repository setup](docs/integration/enterprise_agent_skill_repos.md#step-1-create-the-enterprise-skills-repository) / [agents repository setup](docs/integration/enterprise_agent_skill_repos.md#step-2-create-the-enterprise-agents-repository)) | Private, company-specific repositories for policy, internal tools and integrations, and data approved for sharing within the company. A company TEG sizing procedure or plant historian integration belongs here when approved for internal reuse. |
+| **Private or local workspace** | Personal workflows or restricted project and facility material that cannot be shared in the enterprise repositories. |
+
+Enterprise workflows can build on core and community capabilities. Public
+workflows must work with public or synthetic inputs and public dependencies.
+Maintain each skill or agent in its owning repository.
+
+### Authoring and review
+
+Check for an existing skill or agent before adding one. Extend an existing
+entry when it covers the same task. Put reusable methods in skills or the
+engine, and add an agent when users need a distinct task entry point.
+
+- **Core skills:** `neqsim new-skill "name"` scaffolds a core `SKILL.md`. Use a
+  kebab-case `name` that matches the directory and write a `description` that
+  tells agents when to load it. Document verified patterns and common mistakes.
+  Add the skill to the [core skill index](.github/skills/README.md#skill-index)
+  and reference it from the agents that use it.
+- **Core agents:** Use a kebab-case filename and include `name` and `description`
+  in the YAML frontmatter. Use `argument-hint` for the user-facing input hint
+  and `required_skills` for the skill dependencies (`[]` when there are none).
+  Add the agent to the [core agent index](.github/agents/README.md#available-agents).
+- **Shared instructions:** Discuss changes in a GitHub issue first. Keep
+  [AGENTS.md](AGENTS.md) focused on repository-wide rules and verify changes in
+  the tools that load it.
+
+Verify API references and run code examples against the target NeqSim version.
+Update `last_verified` when rechecking the guidance. Label screening methods
+and support engineering validation claims with independent benchmark evidence
+for the cases tested. The [capability discovery guide](docs/development/AGENT_CAPABILITY_DISCOVERY.md#distinguish-evidence-levels)
+explains the evidence levels, and the [skills and agents lint workflow](.github/workflows/ai-skills-and-agents-lint.yml)
+checks frontmatter, skill dependencies, NeqSim class references, and the core
+plugin build.
+
+Keep each PR focused and record what you tested. See
+[AI-assisted contributions](#ai-assisted-contributions-welcome) and
+[Governance](GOVERNANCE.md) for disclosure and review requirements.
 
 ## GitHub Actions Workflows
 

@@ -203,7 +203,7 @@ Every code example must work against NeqSim's actual API. Test by:
 
 ### When to contribute to core vs. keep personal
 
-See `VISION_AGENTS.md` for the full policy. Quick rule:
+See [Contributing skills and agents](../../CONTRIBUTING.md#contributing-skills-and-agents) for the full policy. Quick rule:
 
 - **Core skill** — references NeqSim Java classes, useful to multiple users, verified
 - **Community skill** — public, reusable workflow guidance that does not need to live in core
