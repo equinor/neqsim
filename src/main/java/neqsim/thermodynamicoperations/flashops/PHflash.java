@@ -7,6 +7,8 @@
 package neqsim.thermodynamicoperations.flashops;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import neqsim.thermo.ThermodynamicModelSettings;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemInterface;
 
 /**
@@ -278,10 +280,53 @@ public class PHflash extends Flash {
         && !tightlyConverged);
     lastIterationCount = iterations;
     if (!Double.isFinite(error) || (!stalled && !tightlyConverged && Math.abs(error) > 1e-8)) {
-      throw new ConvergenceException(
-          "PHflash did not converge after " + iterations + " iterations: relative enthalpy residual = " + error);
+      String message = "PHflash did not converge after " + iterations + " iterations: relative enthalpy residual = "
+          + error;
+      if (Double.isFinite(error) && findsThirdFluidPhase()) {
+        message += ". A separate TP flash at the last trial temperature and pressure found gas, oil and aqueous phases."
+            + " Enable setMultiPhaseCheck(true) on the feed before the inlet flash and recompute the inlet enthalpy.";
+      }
+      throw new ConvergenceException(message);
     }
     return 1.0 / nyTemp;
+  }
+
+  /**
+   * Check a rejected two-phase state for a missing fluid phase. A TP split at the last trial temperature is a
+   * diagnostic only. It cannot establish the temperature that closes the specified enthalpy. Run on a copy and discard
+   * the trial so a failure never silently changes the caller's phase policy or accepts an unbalanced state.
+   *
+   * @return true only for a resolved gas, oil and aqueous split
+   */
+  private boolean findsThirdFluidPhase() {
+    boolean warm = ThermodynamicModelSettings.isUseWarmStartKValues();
+    try {
+      if (system.doMultiPhaseCheck() || system.getNumberOfPhases() != 2 || system.getNumberOfComponents() < 3
+          || system.isChemicalSystem() || system.doSolidPhaseCheck() || system.isForcePhaseTypes()) {
+        return false;
+      }
+      SystemInterface trial = system.clone();
+      trial.setMultiPhaseCheck(true);
+      ThermodynamicModelSettings.setUseWarmStartKValues(false);
+      new TPflash(trial).run();
+      if (trial.getNumberOfPhases() != 3 || !trial.hasPhaseType(PhaseType.GAS) || !trial.hasPhaseType(PhaseType.OIL)
+          || !trial.hasPhaseType(PhaseType.AQUEOUS)) {
+        return false;
+      }
+      for (int i = 0; i < trial.getNumberOfPhases(); i++) {
+        double beta = trial.getBeta(i);
+        if (!Double.isFinite(beta) || beta <= ThermodynamicModelSettings.phaseFractionMinimumLimit) {
+          return false;
+        }
+      }
+      return true;
+    } catch (RuntimeException ex) {
+      // Preserve the original PH convergence failure if the optional diagnostic itself fails.
+      logger.debug("Could not check for a third fluid phase after PH failure: {}", ex.getMessage());
+      return false;
+    } finally {
+      ThermodynamicModelSettings.setUseWarmStartKValues(warm);
+    }
   }
 
   /**
