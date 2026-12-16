@@ -554,6 +554,22 @@ Stream richAmine = (Stream) absorber.getRichAmineOutStream();
 
 ### Design Calculations
 
+With a nonreacting lean stream containing the named amine, read `getRichAmineLoading()` immediately
+after `run()`. This is the overall molar ratio (CO2 + H2S) / amine in the rich outlet, including
+any gas released in the outlet flash. It is a material balance. Liquid speciation and the equilibrium
+capacity require a separate model. Include each transferred gas in the lean component list, even
+at zero initial flow.
+
+For an all-liquid lean feed, `getRequiredCirculationRate()` sizes the solution flow in m³/h
+from the net mol/s transferred, the lean density, the configured amine weight fraction and
+the difference between the overall rich loading and the configured lean loading. Set both
+design inputs consistently with the feed. Zero can also mean the sizing basis is unavailable,
+for example when the working capacity is nonpositive.
+
+For a separate design estimate, `calcRichAmineLoading` takes an **equilibrium loading in mol/mol**.
+Passing a solvent rate in kg/h gives a meaningless result. This call replaces the rich loading,
+so call `calcRequiredCirculationRate` afterwards to size for that estimate.
+
 ```java
 // Acid gas loading
 absorber.setLeanAmineLoading(0.01);

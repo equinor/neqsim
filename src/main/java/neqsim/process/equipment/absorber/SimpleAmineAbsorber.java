@@ -107,7 +107,7 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
   // ============================================================================
 
   /** Calculated acid gas loading (mol acid gas / mol amine). */
-  private double richAmineLoading = 0.0;
+  private volatile double richAmineLoading = 0.0;
 
   /** Lean amine acid gas loading (mol acid gas / mol amine). */
   private double leanAmineLoading = 0.01;
@@ -116,7 +116,7 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
   private double approachToEquilibrium = 0.70;
 
   /** Required solvent circulation rate (m3/h). */
-  private double requiredCirculationRate = 0.0;
+  private volatile double requiredCirculationRate = 0.0;
 
   /** Calculated number of theoretical stages. */
   private double calculatedTheoreticalStages = 0.0;
@@ -433,7 +433,8 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
   }
 
   /**
-   * Gets the calculated rich amine acid gas loading.
+   * Gets the overall rich stream loading after a two-feed run, or the last explicit
+   * {@link #calcRichAmineLoading(double)} design estimate. The overall ratio includes flashed gas.
    *
    * @return acid gas loading (mol acid gas / mol amine)
    */
@@ -459,6 +460,7 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
    */
   public double calcRequiredCirculationRate(double acidGasMolFlowMolPerSec, double amineDensityKgPerM3,
       double amineMolarMassKgPerMol) {
+    requiredCirculationRate = 0.0;
     double netLoading = richAmineLoading - leanAmineLoading;
     if (netLoading <= 0.0 || amineDensityKgPerM3 <= 0.0 || amineMolarMassKgPerMol <= 0.0) {
       return 0.0;
@@ -471,7 +473,8 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
   }
 
   /**
-   * Gets the required amine circulation rate.
+   * Gets the design circulation based on the configured lean loading and concentration. A two-feed run uses the
+   * calculated acid gas pickup and bulk liquid lean solvent density. Zero indicates no pickup or no valid sizing basis.
    *
    * @return circulation rate in m3/h
    */
@@ -650,6 +653,46 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
   // RUN
   // ============================================================================
 
+  /**
+   * Sum neutral acid gas over all phases. A vapor phase can form on flashing the rich outlet, so using only phase zero
+   * would lose the dissolved part of the material balance.
+   *
+   * @param fluid nonreacting solvent stream
+   * @return total carbon dioxide and hydrogen sulfide in mol/s
+   */
+  private static double acidGasFlow(SystemInterface fluid) {
+    double co2 = fluid.hasComponent("CO2") ? fluid.getComponent("CO2").getNumberOfmoles() : 0.0;
+    double h2s = fluid.hasComponent("H2S") ? fluid.getComponent("H2S").getNumberOfmoles() : 0.0;
+    return co2 + h2s;
+  }
+
+  /**
+   * Apply the solvent-side mole balance to the simple removal model. The rich loading is the outlet acid gas per mole
+   * of the specified amine. Only the increase in acid gas consumes the design working capacity. Reactive speciation
+   * needs an apparent-component balance including ions and is outside this estimate.
+   *
+   * @param lean inlet amine solution
+   * @param rich flashed outlet including the transferred gas
+   */
+  private void updateSolventDesign(SystemInterface lean, SystemInterface rich) {
+    if (rich.isChemicalSystem() || amineType == null || !rich.hasComponent(amineType)) {
+      return;
+    }
+    double amine = rich.getComponent(amineType).getNumberOfmoles();
+    if (amine <= 0.0 || !Double.isFinite(amine)) {
+      return;
+    }
+    double acid = acidGasFlow(rich);
+    richAmineLoading = acid / amine;
+    double pickup = acid - acidGasFlow(lean);
+    if (pickup > 0.0 && !lean.hasPhaseType("gas")) {
+      double density = lean.getDensity("kg/m3");
+      if (Double.isFinite(density)) {
+        calcRequiredCirculationRate(pickup, density, rich.getComponent(amineType).getMolarMass());
+      }
+    }
+  }
+
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
@@ -687,7 +730,10 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
 
     // Build rich amine system if lean amine stream is available
     if (leanAmineInStream != null && richAmineOutStream != null) {
-      SystemInterface richAmineSystem = leanAmineInStream.getThermoSystem().clone();
+      richAmineLoading = 0.0;
+      requiredCirculationRate = 0.0;
+      SystemInterface leanAmineSystem = leanAmineInStream.getThermoSystem();
+      SystemInterface richAmineSystem = leanAmineSystem.clone();
       // Acid gas picked up by amine appears in the rich amine
       if (sourGasInStream.getThermoSystem().hasComponent("CO2")) {
         double co2Moles = sourGasInStream.getThermoSystem().getPhase(0).getComponent("CO2").getNumberOfmoles();
@@ -711,11 +757,16 @@ public class SimpleAmineAbsorber extends SimpleAbsorber {
       }
       richAmineSystem.init(0);
       ThermodynamicOperations richOps = new ThermodynamicOperations(richAmineSystem);
+      boolean richFlashSucceeded = false;
       try {
         richOps.TPflash();
         richAmineSystem.init(2);
+        richFlashSucceeded = true;
       } catch (Exception ex) {
         logger.error("Flash failed for rich amine in amine absorber", ex);
+      }
+      if (richFlashSucceeded) {
+        updateSolventDesign(leanAmineSystem, richAmineSystem);
       }
       richAmineOutStream.setThermoSystem(richAmineSystem);
       richAmineOutStream.setCalculationIdentifier(id);

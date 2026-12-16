@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.processmodel.ProcessSystem;
+import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
 
 /**
@@ -304,5 +305,79 @@ public class AmineAbsorberDesignTest {
     StreamInterface richAmine = absorber.getRichAmineOutStream();
     assertNotNull(richAmine);
     assertNotNull(richAmine.getThermoSystem());
+  }
+
+  /** Verify the overall loading and independent circulation balance for the two-phase rich outlet in Colab 479. */
+  @Test
+  public void reportsRichLoadingAndDesignCirculationAfterRun() {
+    SystemSrkEos gas = new SystemSrkEos(313.15, 60.0);
+    gas.addComponent("methane", 95.0);
+    gas.addComponent("CO2", 5.0);
+    gas.addComponent("water", 0.0);
+    gas.addComponent("MDEA", 0.0);
+    gas.setMixingRule("classic");
+    Stream sour = new Stream("sour", gas);
+    sour.setFlowRate(100000.0, "kg/hr");
+    SystemInterface solvent = gas.clone();
+    solvent.setMolarComposition(new double[] {0.0, 0.0042, 0.87, 0.1258});
+    Stream lean = new Stream("lean", solvent);
+    lean.setFlowRate(150000.0, "kg/hr");
+    SimpleAmineAbsorber absorber = new SimpleAmineAbsorber("absorber", sour);
+    absorber.setLeanAmineInStream(lean);
+    absorber.setCO2RemovalEfficiency(0.99);
+    absorber.setLeanAmineLoading(0.033);
+    ProcessSystem process = new ProcessSystem();
+    process.add(sour);
+    process.add(lean);
+    process.add(absorber);
+    process.run();
+
+    SystemInterface rich = absorber.getRichAmineOutStream().getFluid();
+    double captured = 0.99 * sour.getFluid().getComponent("CO2").getNumberOfmoles();
+    double amine = lean.getFluid().getComponent("MDEA").getNumberOfmoles();
+    double initial = lean.getFluid().getComponent("CO2").getNumberOfmoles();
+    double loading = (initial + captured) / amine;
+    assertEquals(loading, rich.getComponent("CO2").getNumberOfmoles() / amine, 1e-10);
+    assertEquals(loading, absorber.getRichAmineLoading(), 1e-10);
+    double requiredMass = captured * 3600.0 * rich.getComponent("MDEA").getMolarMass() / (loading - 0.033) / 0.50;
+    assertEquals(requiredMass, absorber.getRequiredCirculationRate() * lean.getFluid().getDensity("kg/m3"), 1e-6);
+    assertEquals(0.033, absorber.getLeanAmineLoading(), 1e-12);
+
+    absorber.setCO2RemovalEfficiency(0.0);
+    absorber.run();
+    assertEquals(initial / amine, absorber.getRichAmineLoading(), 1e-10);
+    assertEquals(0.0, absorber.getRequiredCirculationRate(), 1e-12);
+  }
+
+  /** Include both acid gases and clear results when the configured solvent is absent on the next run. */
+  @Test
+  public void includesHydrogenSulfideAndClearsStaleResults() {
+    SystemSrkEos gas = new SystemSrkEos(313.15, 60.0);
+    gas.addComponent("methane", 97.0);
+    gas.addComponent("CO2", 2.0);
+    gas.addComponent("H2S", 1.0);
+    gas.setMixingRule("classic");
+    SystemSrkEos solvent = new SystemSrkEos(313.15, 60.0);
+    solvent.addComponent("water", 85.0);
+    solvent.addComponent("MDEA", 15.0);
+    solvent.addComponent("CO2", 0.2);
+    solvent.addComponent("H2S", 0.1);
+    solvent.setMixingRule("classic");
+    Stream sour = new Stream("gas", gas);
+    Stream lean = new Stream("solvent", solvent);
+    sour.run();
+    lean.run();
+    SimpleAmineAbsorber absorber = new SimpleAmineAbsorber("absorber", sour);
+    absorber.setLeanAmineInStream(lean);
+    absorber.setCO2RemovalEfficiency(0.5);
+    absorber.setH2SRemovalEfficiency(0.75);
+    absorber.run();
+    assertEquals((0.3 + 1.0 + 0.75) / 15.0, absorber.getRichAmineLoading(), 1e-10);
+    assertTrue(absorber.getRequiredCirculationRate() > 0.0);
+
+    absorber.setAmineType("DEA");
+    absorber.run();
+    assertEquals(0.0, absorber.getRichAmineLoading(), 1e-12);
+    assertEquals(0.0, absorber.getRequiredCirculationRate(), 1e-12);
   }
 }
