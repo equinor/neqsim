@@ -1,5 +1,6 @@
 package neqsim.thermo.phase;
 
+import neqsim.thermo.characterization.WaxCharacterise;
 import neqsim.thermo.component.ComponentCoutinhoWax;
 import neqsim.thermo.component.ComponentWax;
 import neqsim.thermo.component.ComponentWaxWilson;
@@ -53,6 +54,38 @@ public class PhaseWax extends PhaseSolid {
   public void init(double totalNumberOfMoles, int numberOfComponents, int initType, PhaseType pt, double beta) {
     super.init(totalNumberOfMoles, numberOfComponents, initType, pt, beta);
     setType(PhaseType.WAX);
+  }
+
+  /**
+   * Update the solid molar volume during {@link PhaseSolid#init(double, int, int, PhaseType, double)} from additive
+   * component volumes.
+   *
+   * <p>
+   * Use the same paraffin reference densities as the Pedersen wax split, with the composition of the precipitate. This
+   * is a volume estimate for all wax activity models, not a temperature-dependent crystal equation of state.
+   * </p>
+   *
+   * @return estimated wax density in kg/m3, or NaN for an empty or invalid composition
+   */
+  @Override
+  public double getDensityTemp() {
+    double volume = 0.0;
+    for (int i = 0; i < getNumberOfComponents(); i++) {
+      double fraction = getComponent(i).getx();
+      if (fraction == 0.0) {
+        continue;
+      }
+      double mass = getComponent(i).getMolarMass();
+      double density = 1000.0 * WaxCharacterise.paraffinDensity(mass);
+      if (!(fraction > 0.0) || !(density > 0.0) || !Double.isFinite(density)) {
+        molarVolume = Double.NaN;
+        return Double.NaN;
+      }
+      volume += fraction * mass / density;
+    }
+    // NeqSim stores molar volume in 1e-5 m3/mol. A solid has no liquid EOS volume translation.
+    molarVolume = volume > 0.0 && Double.isFinite(volume) ? volume * 1.0e5 : Double.NaN;
+    return getDensity();
   }
 
   /**
