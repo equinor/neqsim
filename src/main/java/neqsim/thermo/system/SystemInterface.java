@@ -94,11 +94,14 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
   public void addComponent(int index, double moles);
 
   /**
-   * addComponent.
+   * Change an existing component in one phase. A withdrawal is limited to that phase's available component inventory.
+   * The phase, overall component and system totals all change by the amount actually applied.
    *
-   * @param index Component number to add
-   * @param moles number of moles (per second) of the component to be added to the fluid
-   * @param phaseNumber Number of the phase to add the component to
+   * @param index component number
+   * @param moles signed change in mol or mol/s, negative for withdrawal
+   * @param phaseNumber logical phase number as in {@link #getPhase(int)}
+   * @throws IllegalArgumentException if the amount is non-finite, the phase is invalid or a withdrawal targets an
+   * inactive phase
    */
   public void addComponent(int index, double moles, int phaseNumber);
 
@@ -140,11 +143,14 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
   public void addComponent(String name, double moles, double TC, double PC, double acs);
 
   /**
-   * add a component to a fluid. If component already exists, the moles will be added to the existing component.
+   * Add a component to one phase or withdraw up to the amount of an existing component in that phase.
    *
    * @param name Name of the component to add. See NeqSim database for component in the database.
-   * @param moles number of moles (per second) of the component to be added to the fluid
-   * @param phaseNumber Number of the phase to add the component to
+   * @param moles signed change in mol or mol/s, negative for withdrawal
+   * @param phaseNumber logical phase number as in {@link #getPhase(int)}
+   * @throws IllegalArgumentException if the amount is non-finite, the phase is invalid or a withdrawal targets an
+   * inactive phase
+   * @see #addComponent(int, double, int)
    */
   public void addComponent(String name, double moles, int phaseNumber);
 
@@ -159,12 +165,15 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
   public void addComponent(String name, double value, String unitName);
 
   /**
-   * add a component to a fluid. I component already exists, it will be added to the component
+   * Change a component rate in one phase. The phase withdrawal limit applies after conversion to mol/s.
    *
    * @param name Name of the component to add. See NeqSim database for component in the database.
-   * @param value rate of the component to add to the fluid
+   * @param value signed component rate, negative for withdrawal
    * @param unitName the unit of the flow rate (eg. mol/sec, kg/sec, etc.)
-   * @param phaseNumber Number of the phase to add the component to
+   * @param phaseNumber logical phase number as in {@link #getPhase(int)}
+   * @throws IllegalArgumentException if the rate is non-finite, the phase is invalid or a withdrawal targets an
+   * inactive phase
+   * @see #addComponent(String, double, int)
    */
   public void addComponent(String name, double value, String unitName, int phaseNumber);
 
@@ -210,16 +219,16 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
   public SystemInterface addFluid(SystemInterface addSystem, int phaseNum);
 
   /**
-   * addGasToLiquid.
+   * Transfer a fraction of phase zero to phase one. A single phase is left unchanged.
    *
-   * @param fraction a double
+   * @param fraction fraction of the gas to transfer
    */
   public void addGasToLiquid(double fraction);
 
   /**
-   * addLiquidToGas.
+   * Transfer a fraction of phase one to phase zero. A single phase is left unchanged.
    *
-   * @param fraction a double
+   * @param fraction fraction of the liquid to transfer
    */
   public void addLiquidToGas(double fraction);
 
