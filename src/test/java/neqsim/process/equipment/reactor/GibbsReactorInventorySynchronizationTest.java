@@ -122,8 +122,12 @@ class GibbsReactorInventorySynchronizationTest {
     assertEquals(inlet.getEnthalpy(), outlet.getEnthalpy(), 0.1);
     assertEquals(outlet.getEnthalpy() - inlet.getEnthalpy(), reactor.getAdiabaticEnergyResidual(), 1e-6);
     assertEquals(0.0, reactor.getPower(), 1e-10);
-    // Independent zero of the isothermal outlet enthalpy minus the 1000 K feed enthalpy.
-    assertEquals(789.86, outlet.getTemperature(), 0.05);
+    // The 1000 K steam feed crosses the 800 K heat-capacity transition. Independently bracket
+    // the energy root with two fixed-temperature equilibrium solves at the same pressure.
+    double reference = 790.15;
+    org.junit.jupiter.api.Assertions.assertTrue(isothermalEnthalpy(feed, reference - 0.05) < inlet.getEnthalpy());
+    org.junit.jupiter.api.Assertions.assertTrue(isothermalEnthalpy(feed, reference + 0.05) > inlet.getEnthalpy());
+    assertEquals(reference, outlet.getTemperature(), 0.05);
 
     // Reuse the reactor at twice the throughput with the feed reference already enabled.
     feed.setFlowRate(8.0, "mole/sec");
@@ -131,7 +135,7 @@ class GibbsReactorInventorySynchronizationTest {
     feed.run();
     reactor.run();
     org.junit.jupiter.api.Assertions.assertTrue(reactor.hasConverged());
-    assertEquals(789.86, reactor.getOutletStream().getTemperature(), 0.05);
+    assertEquals(reference, reactor.getOutletStream().getTemperature(), 0.05);
     assertEquals(0.0, reactor.getAdiabaticEnergyResidual(), 0.1);
     org.junit.jupiter.api.Assertions.assertTrue(feed.getThermoSystem().isUsingIdealGasEnthalpyOfFormation());
 
@@ -201,5 +205,31 @@ class GibbsReactorInventorySynchronizationTest {
       }
       assertEquals(first * factor, heat, 0.01 * first);
     }
+  }
+
+  /**
+   * Evaluate the equilibrium product enthalpy at fixed temperature without the adiabatic iteration.
+   *
+   * @param feed original reformer feed
+   * @param temperature isothermal reactor temperature in K
+   * @return formation-inclusive enthalpy rate in W
+   */
+  private static double isothermalEnthalpy(Stream feed, double temperature) {
+    SystemInterface trial = feed.getFluid().clone();
+    trial.setTemperature(temperature);
+    Stream stream = new Stream("isothermal feed", trial);
+    stream.run();
+    GibbsReactor reactor = new GibbsReactor("isothermal reformer", stream);
+    reactor.setUseAllDatabaseSpecies(false);
+    reactor.setDampingComposition(0.05);
+    reactor.setMaxIterations(3000);
+    reactor.setConvergenceTolerance(1e-7);
+    reactor.setEnergyMode("isothermal");
+    reactor.run();
+    org.junit.jupiter.api.Assertions.assertTrue(reactor.hasConverged());
+    SystemInterface product = reactor.getOutletStream().getFluid().clone();
+    product.setUseIdealGasEnthalpyOfFormation(true);
+    product.init(3);
+    return product.getEnthalpy();
   }
 }
