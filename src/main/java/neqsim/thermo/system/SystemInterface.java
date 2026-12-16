@@ -2071,6 +2071,24 @@ public interface SystemInterface extends Cloneable, java.io.Serializable {
   }
 
   /**
+   * Checks for ionic material in the overall feed, including positive trace amounts. Unlike {@link #hasIons()}, this
+   * ignores registered ions with exactly zero moles. Chemical reactions can populate initially absent species, so
+   * reactive calculations that need the species list should continue to use {@link #hasIons()}.
+   *
+   * @return true if any ionic component has positive overall moles
+   */
+  public default boolean hasIonicInventory() {
+    PhaseInterface phase = getPhase(0);
+    for (int i = 0; i < phase.getNumberOfComponents(); i++) {
+      ComponentInterface component = phase.getComponent(i);
+      if ((component.getIonicCharge() != 0 || component.isIsIon()) && component.getNumberOfmoles() > 0.0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
    * hasSolidPhase.
    *
    * @return True if system contains a solid phase

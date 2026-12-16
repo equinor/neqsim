@@ -138,6 +138,77 @@ public class TPmultiflashConfinedIonTest extends neqsim.NeqSimTest {
   }
 
   /**
+   * At the HM348-KCL0100-PURE pressure trial, registered zero-mole ions must not introduce a numerical salt inventory
+   * or perturb the binary equilibrium.
+   */
+  @Test
+  void zeroIonInventoryMatchesBinaryFlash() {
+    double water = 55.99507932641118;
+    SystemInterface binary = flashReference(water, false, 0.0, true);
+    for (boolean multi : new boolean[] {true, false}) {
+      SystemInterface withIons = flashReference(water, true, 0.0, multi);
+      assertTrue(withIons.hasIons());
+      for (PhaseType type : new PhaseType[] {PhaseType.GAS, PhaseType.AQUEOUS}) {
+        PhaseInterface phase = withIons.getPhase(type);
+        PhaseInterface reference = binary.getPhase(type);
+        assertEquals(reference.getBeta(), phase.getBeta(), 1.0e-10);
+        assertEquals(reference.getMolarVolume(), phase.getMolarVolume(), reference.getMolarVolume() * 1.0e-9);
+        for (String ion : new String[] {"K+", "Cl-"}) {
+          assertEquals(0.0, phase.getComponent(ion).getz(), 0.0);
+          assertEquals(0.0, phase.getComponent(ion).getx(), 0.0);
+          assertEquals(0.0, phase.getComponent(ion).getNumberOfMolesInPhase(), 0.0);
+        }
+      }
+    }
+  }
+
+  /** A dense trial at trace salt must not displace the converged gas root. */
+  @Test
+  void positiveTraceSaltRetainsGasRootAndInventory() {
+    for (boolean multi : new boolean[] {false, true}) {
+      SystemInterface fluid = flashReference(55.99507932641098, true, 1.0e-12, multi);
+      for (String ion : new String[] {"K+", "Cl-"}) {
+        assertEquals(1.0e-12, fluid.getPhase(PhaseType.AQUEOUS).getComponent(ion).getNumberOfMolesInPhase(), 1.0e-22);
+      }
+    }
+  }
+
+  /**
+   * Flashes the water-compensated He and Morse trial at 75 degrees Celsius.
+   *
+   * @param water water feed in mol
+   * @param registerIons whether to register potassium and chloride
+   * @param salt salt feed in mol
+   * @param multi enable multiphase stability checking
+   * @return equilibrated fluid
+   */
+  private static SystemInterface flashReference(double water, boolean registerIons, double salt, boolean multi) {
+    SystemInterface fluid = new SystemElectrolyteCPAstatoil(348.15, 1.1744115277499998);
+    fluid.addComponent("CO2", 1.0);
+    fluid.addComponent("water", water);
+    if (registerIons) {
+      fluid.addComponent("K+", salt);
+      fluid.addComponent("Cl-", salt);
+    }
+    fluid.setMixingRule(10);
+    fluid.setMultiPhaseCheck(multi);
+    new ThermodynamicOperations(fluid).TPflash();
+    fluid.init(1);
+    assertEquals(2, fluid.getNumberOfPhases());
+    assertTrue(fluid.hasPhaseType(PhaseType.GAS));
+    assertTrue(fluid.hasPhaseType(PhaseType.AQUEOUS));
+    PhaseInterface gas = fluid.getPhase(PhaseType.GAS);
+    PhaseInterface aqueous = fluid.getPhase(PhaseType.AQUEOUS);
+    for (String name : new String[] {"CO2", "water"}) {
+      assertEquals(0.0, Math.log(gas.getFugacity(name) / aqueous.getFugacity(name)), 1.0e-8, name);
+      assertEquals("water".equals(name) ? water : 1.0,
+          gas.getComponent(name).getNumberOfMolesInPhase() + aqueous.getComponent(name).getNumberOfMolesInPhase(),
+          1.0e-10, name);
+    }
+    return fluid;
+  }
+
+  /**
    * Assert a two-phase split with an aqueous phase, equal CO2 and water fugacities and conserved sodium.
    *
    * @param fluid flashed fluid
