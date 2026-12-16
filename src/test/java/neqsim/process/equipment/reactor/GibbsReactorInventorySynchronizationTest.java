@@ -90,6 +90,77 @@ class GibbsReactorInventorySynchronizationTest {
     }
   }
 
+  @Test
+  void adiabaticReformerClosesFormationEnergyAndKeepsFeedReference() {
+    SystemInterface fluid = new SystemSrkEos(1000.0, 10.0);
+    fluid.addComponent("methane", 1.0);
+    fluid.addComponent("water", 3.0);
+    fluid.addComponent("hydrogen", 0.0);
+    fluid.addComponent("CO", 0.0);
+    fluid.addComponent("CO2", 0.0);
+    fluid.setMixingRule("classic");
+    Stream feed = new Stream("feed", fluid);
+    feed.run();
+    GibbsReactor reactor = new GibbsReactor("adiabatic reformer", feed);
+    reactor.setUseAllDatabaseSpecies(false);
+    reactor.setDampingComposition(0.05);
+    reactor.setMaxIterations(3000);
+    reactor.setConvergenceTolerance(1e-7);
+    reactor.setEnergyMode("adiabatic");
+    reactor.setUseFormationEnthalpyBalance(true);
+    reactor.run();
+    org.junit.jupiter.api.Assertions.assertTrue(reactor.hasConverged());
+    org.junit.jupiter.api.Assertions.assertTrue(reactor.getElementMassBalanceConverged());
+    SystemInterface inlet = feed.getThermoSystem().clone();
+    SystemInterface outlet = reactor.getOutletStream().getThermoSystem().clone();
+    org.junit.jupiter.api.Assertions.assertFalse(inlet.isUsingIdealGasEnthalpyOfFormation());
+    org.junit.jupiter.api.Assertions.assertFalse(outlet.isUsingIdealGasEnthalpyOfFormation());
+    inlet.setUseIdealGasEnthalpyOfFormation(true);
+    outlet.setUseIdealGasEnthalpyOfFormation(true);
+    inlet.init(3);
+    outlet.init(3);
+    assertEquals(inlet.getEnthalpy(), outlet.getEnthalpy(), 0.1);
+    assertEquals(outlet.getEnthalpy() - inlet.getEnthalpy(), reactor.getAdiabaticEnergyResidual(), 1e-6);
+    assertEquals(0.0, reactor.getPower(), 1e-10);
+    // Independent zero of the isothermal outlet enthalpy minus the 1000 K feed enthalpy.
+    assertEquals(789.86, outlet.getTemperature(), 0.05);
+
+    // Reuse the reactor at twice the throughput with the feed reference already enabled.
+    feed.setFlowRate(8.0, "mole/sec");
+    feed.getThermoSystem().setUseIdealGasEnthalpyOfFormation(true);
+    feed.run();
+    reactor.run();
+    org.junit.jupiter.api.Assertions.assertTrue(reactor.hasConverged());
+    assertEquals(789.86, reactor.getOutletStream().getTemperature(), 0.05);
+    assertEquals(0.0, reactor.getAdiabaticEnergyResidual(), 0.1);
+    org.junit.jupiter.api.Assertions.assertTrue(feed.getThermoSystem().isUsingIdealGasEnthalpyOfFormation());
+
+    reactor.setMaxIterations(1);
+    reactor.run();
+    org.junit.jupiter.api.Assertions.assertFalse(reactor.hasConverged());
+    org.junit.jupiter.api.Assertions.assertTrue(Double.isNaN(reactor.getAdiabaticEnergyResidual()));
+    org.junit.jupiter.api.Assertions.assertTrue(Double.isNaN(reactor.getPower()));
+  }
+
+  @Test
+  void formationBalanceRejectsUnreviewedNitricOxideInsteadOfChangingBasis() {
+    SystemInterface fluid = new SystemSrkEos(900.0, 10.0);
+    fluid.addComponent("nitrogen", 0.8);
+    fluid.addComponent("oxygen", 0.2);
+    fluid.addComponent("NO", 0.0);
+    fluid.setMixingRule("classic");
+    Stream feed = new Stream("feed", fluid);
+    feed.run();
+    GibbsReactor reactor = new GibbsReactor("missing reference", feed);
+    reactor.setEnergyMode("adiabatic");
+    reactor.setUseFormationEnthalpyBalance(true);
+    IllegalStateException error = org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+        () -> reactor.run());
+    org.junit.jupiter.api.Assertions.assertTrue(error.getMessage().contains("formation"));
+    org.junit.jupiter.api.Assertions.assertFalse(reactor.hasConverged());
+    org.junit.jupiter.api.Assertions.assertTrue(Double.isNaN(reactor.getPower()));
+  }
+
   /** Steam reforming requires heat input. NeqSim's reactor power is positive for heat released. */
   @Test
   void isothermalReformerDutyScalesWithThroughput() {

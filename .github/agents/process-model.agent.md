@@ -272,6 +272,14 @@ driver.run();
 double fuel = driver.getFuelFlowRate("kg/hr");   // fuel consumption sized to the load
 ```
 
+## Adiabatic reactor energy checks
+
+For adiabatic `GibbsReactor` studies with reviewed formation data, select
+`setUseFormationEnthalpyBalance(true)` before running. Check `hasConverged()`,
+`getAdiabaticEnergyResidual()` in W and each element balance. A passing
+element-derived mass check can coexist with a failed stream-mass check
+when component molar masses are rounded. Report both.
+
 ## Heat Integration (Pinch Analysis)
 For heat exchanger network design:
 
