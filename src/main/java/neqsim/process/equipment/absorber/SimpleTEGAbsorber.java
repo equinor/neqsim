@@ -67,7 +67,7 @@ public class SimpleTEGAbsorber extends SimpleAbsorber {
   /** Kremser absorption factor A = L / (K_water G) of the last run. */
   private double absorptionFactor = 0.0;
   /** Kremser gas water mole fraction in equilibrium with lean TEG before the last successful water transfer. */
-  private double leanEquilibriumWaterFraction = Double.NaN;
+  private volatile double leanEquilibriumWaterFraction = Double.NaN;
   /** TEG weight fraction of the equilibrium liquid phase used for the water K-value in the last run. */
   private double equilibriumLiquidTEGWeightFraction = Double.NaN;
   /** Logical phase number of the gas phase in the mixed contactor fluid of the last run. */
@@ -970,7 +970,8 @@ public class SimpleTEGAbsorber extends SimpleAbsorber {
     if (solventInStream == null || solventInStream.getThermoSystem() == null) {
       return 0.0;
     }
-    if (!(leanEquilibriumWaterFraction > 0.0 && leanEquilibriumWaterFraction < 1.0)) {
+    double waterFraction = leanEquilibriumWaterFraction;
+    if (!(waterFraction > 0.0 && waterFraction < 1.0)) {
       return Double.NaN;
     }
     try {
@@ -983,11 +984,11 @@ public class SimpleTEGAbsorber extends SimpleAbsorber {
       if (!(dryFraction > 0.0)) {
         return Double.NaN;
       }
-      double scale = (1.0 - leanEquilibriumWaterFraction) / dryFraction;
+      double scale = (1.0 - waterFraction) / dryFraction;
       for (int i = 0; i < composition.length; i++) {
         composition[i] *= scale;
       }
-      composition[water] = leanEquilibriumWaterFraction;
+      composition[water] = waterFraction;
       SystemInterface equilibriumGas = contactor.clone();
       equilibriumGas.setMolarComposition(composition);
       new ThermodynamicOperations(equilibriumGas).waterDewPointTemperatureFlash();
