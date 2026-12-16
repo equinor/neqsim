@@ -224,6 +224,11 @@ class SchemaCatalogTest {
       String field = "input".equals(direction) ? "includeOperatingReport" : "operatingReport";
       String description = properties.getAsJsonObject(field).get("description").getAsString();
       assertTrue(description.contains("includeOperatingReport"), description);
+      assertTrue(description.contains("includeStreamSummary"), description);
+      if ("input".equals(direction)) {
+        assertTrue(properties.has("includeDesignReport"));
+        assertTrue(properties.has("includeStreamSummary"));
+      }
       assertTrue(description.contains("operatingReport.streams"), description);
       assertTrue(description.contains("operatingReport[area].streams"), description);
       assertTrue(description.contains("truncation.omitted"), description);

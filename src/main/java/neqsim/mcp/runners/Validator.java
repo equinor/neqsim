@@ -158,10 +158,15 @@ public class Validator {
    */
   private static void validateReportOptions(JsonObject root, List<Issue> issues) {
     for (String key : Arrays.asList("includeFullReport", "includeEquipmentList", "includeDrawio", "allowDrawioWarnings",
-        "includeOperatingReport")) {
+        "includeOperatingReport", "includeStreamSummary", "includeDesignReport")) {
       if (root.has(key) && !(root.get(key).isJsonPrimitive() && root.getAsJsonPrimitive(key).isBoolean())) {
         issues.add(Issue.error("INVALID_REPORT_OPTION", key + " must be boolean", "Use true or false."));
       }
+    }
+    if (OperatingReport.enabled(root, "includeOperatingReport")
+        && OperatingReport.enabled(root, "includeStreamSummary")) {
+      issues.add(Issue.error("INVALID_REPORT_OPTION", "Two stream table formats requested",
+          "Choose either includeStreamSummary or includeOperatingReport."));
     }
     if (root.has("maxDischargeTemperature_C")) {
       JsonElement limit = root.get("maxDischargeTemperature_C");

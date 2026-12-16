@@ -181,6 +181,26 @@ def test_nested_definition_object(client):
         payload,
     )
 
+    definition["includeStreamSummary"] = True
+    error, text = client.call("runProcess", {"processJson": definition})
+    result = json.loads(text)
+    require(not error and result.get("status") == "success", "compact process failed", text[:500])
+    for view in (result, result["data"]):
+        feed = view["operatingReport"]["streams"]["feed"]
+        require(
+            abs(feed["massFlow_kg_h"] - 50000.0) < 0.001
+            and abs(feed["vaporMoleFraction"] - 1.0) < 1e-8
+            and "moleFractions" not in feed
+            and "designReport" not in view
+            and "processDefinition" not in view
+            and "report" not in view,
+            "compact response lost stream values or retained bulk fields",
+            text[:500],
+        )
+    definition["includeDesignReport"] = True
+    error, text = client.call("runProcess", {"processJson": json.dumps(definition)})
+    require(not error and "designReport" in json.loads(text), "explicit design report missing", text[:500])
+
 
 def test_omitted_arguments(client):
     client.message_id += 1

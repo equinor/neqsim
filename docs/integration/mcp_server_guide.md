@@ -536,6 +536,23 @@ Requested drawing and ZIP downloads retain priority over the table. Check
 selected values use `manageSession` with `create` followed by `getValues` on the
 same session and close the session afterwards.
 
+For a compact MCP table set `includeStreamSummary` to `true` **instead of**
+`includeOperatingReport`. Use the same stream and area keys. Each material
+port with fluid reports pressure (bara), temperature (K), mass flow (kg/h)
+and molar flow (mol/s). For a flowing stream, `vaporMoleFraction` is the sum
+of the gas phase mole fractions of the total stream. It is unavailable for an
+empty outlet. Read `operatingReport.equipment` for compressor and pump
+`power_kW` and heater or cooler `duty_kW`. Cooling duty is negative.
+
+Successful compact responses omit composition and phase arrays, the bulk
+`report`, `processDefinition` and `pythonScript`. Add `includeDesignReport: true`
+to retain the inline design report. Outside compact mode this report remains on
+by default and `includeDesignReport: false` hides it. This selection happens at
+the MCP transport boundary after validation and requested download generation.
+A direct Java runner call still has the untrimmed fields. Leave both
+`includeFullReport` and `includeEquipmentList` off for a table without a ZIP.
+Check `truncation.omitted` even in compact mode.
+
 Registration is content-addressed, so registering the same definition twice
 returns the same handle while the content matches. Handles expire on server
 restart. If the operator enables [project storage](https://github.com/equinor/neqsim/blob/master/neqsim-mcp-server/MCP_CONTRACT.md#saved-projects),

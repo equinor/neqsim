@@ -266,6 +266,8 @@ public class NeqSimTools {
       + "getCapabilities, getSchema(run_process,input), and getExample. Set includeFullReport=true for an offline process report and includeEquipmentList=true for a professional mechanical and cost register in Excel, HTML and JSON. Then validateInput, run, "
       + "repair any diagnostics, and verify convergence plus mass/energy balance evidence. "
       + "Set includeOperatingReport=true inside processJson to read operatingReport.streams without a ZIP. "
+      + "Alternatively set includeStreamSummary=true for compact operatingReport rows with vaporMoleFraction. "
+      + "In compact mode set includeDesignReport=true to retain the inline design report. "
       + "Check truncation.omitted for large results. "
       + "Set includeDrawio=true for strict editable sheets. Add allowDrawioWarnings=true to permit "
       + "a WARN review copy. FAIL and UNAVAILABLE withhold XML.",
