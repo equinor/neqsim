@@ -578,3 +578,64 @@ def test_linked_views(tmp_path):
     assert math.isclose(layout["lines"][0]["bore_m"], math.sqrt(0.04/math.pi))
     assert "MIX-100" in (tmp_path/"layout.svg").read_text()
     assert 'data-stream="S001"' in Path(man["html"]).read_text()
+
+
+@pytest.mark.parametrize(
+    "category,java_class,liquids,bottom",
+    [
+        ("separator", "GasScrubber", [("oil", 740)], "L0"),
+        ("separator", "Separator", [("liquid", None)], "L0"),
+        ("column", "DistillationColumn", [("oil", 800)], "L0"),
+        ("column", "SimpleTEGAbsorber", [("aqueous", None)], "L0"),
+        ("separator", "ThreePhaseSeparator", [("oil", None), ("aqueous", None)], "L1"),
+        ("separator", "ThreePhaseSeparator", [("aqueous", 980), ("oil", 1100)], "L1"),
+    ],
+)
+def test_vessel_nozzles_and_first_segments(tmp_path, category, java_class, liquids, bottom):
+    """Test actual path endpoints, including empty gas and reversed liquid density."""
+    products = [
+        _stream("G", "unknown", "product", "V", None, 0.0),
+    ]
+    for i, (phase, density) in enumerate(liquids):
+        products.append(
+            _stream(f"L{i}", "out", "product", "V", None, 1.0,
+                    [{"type": phase, "mass_fraction": 1.0, "density_kg_m3": density}])
+        )
+    unit = _unit("V", category, java_class, "a", ["F"], [s["id"] for s in reversed(products)])
+    unit["outlet_phases"] = {"G": "gas"}
+    data = {
+        "equipment": [unit],
+        "streams": [_stream("F", "feed", "feed", None, "V", len(liquids)), *products],
+    }
+    manifest = pd.build_pfd(data, str(tmp_path), title_block=TB)
+    with open(manifest["spec"], encoding="utf-8") as fp:
+        sheet = json.load(fp)["sheets"][0]
+    vessel = sheet["units"][0]
+    paths = {path["stream"]: path["points"] for path in sheet["paths"]}
+    for port in vessel["ports"]["out"]:
+        sid = port["stream"]
+        (x, y), (x1, y1) = paths[sid][:2]
+        assert [x, y] == [port["x"], port["y"]]
+        if sid in ("G", bottom):
+            sign = -1 if sid == "G" else 1
+            assert x == x1 == vessel["x"]
+            assert y == pytest.approx(vessel["y"] + sign * vessel["h"] / 2, abs=0.02)
+            assert sign * (y1 - y) > 0
+        else:
+            assert y == y1 and x1 > x
+            assert x == pytest.approx(vessel["x"] + vessel["w"] / 2, abs=0.02)
+
+
+def test_two_gas_products_have_distinct_top_nozzles(tmp_path):
+    data = _demo()
+    data["streams"][3]["results"]["A"]["phases"] = [{"type": "gas"}]
+    manifest = pd.build_pfd(data, str(tmp_path), title_block=TB)
+    with open(manifest["spec"], encoding="utf-8") as fp:
+        sheet = json.load(fp)["sheets"][0]
+    vessel = next(u for u in sheet["units"] if u["tag"] == "SEP-100")
+    gas = [v for v in vessel["ports"]["out"] if v["stream"] in ("S003", "S004")]
+    assert len({v["x"] for v in gas}) == 2
+    for port in gas:
+        assert port["y"] == pytest.approx(vessel["y"] - vessel["h"] / 2, abs=0.02)
+        path = next(r for r in sheet["paths"] if r["stream"] == port["stream"])
+        assert path["points"][1][1] < port["y"]
