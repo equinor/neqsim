@@ -298,7 +298,8 @@ mesh independence. Broader fluid and operating-envelope cases, then independent 
 commercial-simulator comparisons, remain required before either correlation is qualified.
 
 The next 8/12/18-cell continuation holds topology, route geometry, boundary rates and
-per-edge model selection fixed while changing only the SRK fluid composition. Every mesh
+per-edge model selection fixed. The CO2-rich gas-only case uses 288.15 K flowline ambient
+temperature so the entire profile stays above the SRK diagnostic label change. Every mesh
 again closes both network mass-balance residuals below 1e-6 kg/s, localizes every maximum
 profile discrepancy and leaves the caller edge mesh and `NOT_RUN` model status unchanged:
 
@@ -332,6 +333,15 @@ blocked: lean Beggs-Brill retains non-monotonic holdup and liquid velocity, and 
 Beggs-Brill retains non-monotonic temperature and holdup. The lean two-fluid 79.44% normalized
 holdup discrepancy is therefore bounded but not disguised. These values describe retained
 synthetic regression cases; they are not allowable project error bands.
+
+### Single-phase cooling and the SRK label
+
+At 160 bara and 303.15 K, the 0.85 CO2 / 0.15 methane injection stream also runs on the
+18-cell flowline with 277.15 K ambient temperature. Fresh SRK flashes at the local pressure and
+temperature of every cell in both models return one phase. The diagnostic label changes from
+gas to oil as the stream cools through roughly 285 K. Beggs-Brill assigns the local volume to
+that labelled phase, whereas the two-fluid model with phase transfer disabled retains the inlet
+inventory. A change in plotted holdup on this path does not establish vapour–liquid coexistence.
 
 ### CO2-rich injection phase-boundary acceptance
 

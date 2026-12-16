@@ -70,6 +70,76 @@ class TPflashIncipientPhaseStabilityTest {
   }
 
   /**
+   * A small Newton update can conceal a large fugacity mismatch on this near-critical isotherm. Compare fresh flashes
+   * with a reverse sweep, using the independent log-K and Rachford-Rice solve reported on PR 6016 (comment 7772058398)
+   * as a check against the trivial or phase-swapped solution.
+   */
+  @Test
+  void nearCriticalCarbonDioxideClosesFugacitiesAcrossPressureSweep() {
+    double[] fractions = new double[37];
+    double previous = 1.0;
+    for (int point = 0; point < fractions.length; point++) {
+      double pressure = (79600 + 25 * point) / 1000.0;
+      SystemInterface fluid = flash(carbonDioxideMixture(pressure));
+      String label = "fresh at " + pressure + " bara";
+      assertEquals(2, fluid.getNumberOfPhases(), label);
+      assertClosedState(fluid, label);
+      double vapor = fluid.getBeta(findPhase(fluid, PhaseType.GAS));
+      assertTrue(vapor < previous, label);
+      fractions[point] = vapor;
+      previous = vapor;
+    }
+    assertEquals(0.48732009, fractions[4], 1.0e-7, "79.700 bara");
+    assertEquals(0.38858652, fractions[16], 1.0e-7, "80.000 bara");
+    assertEquals(0.35409549, fractions[20], 1.0e-7, "80.100 bara");
+
+    SystemInterface reused = carbonDioxideMixture(80.5);
+    for (int point = fractions.length - 1; point >= 0; point--) {
+      double pressure = (79600 + 25 * point) / 1000.0;
+      reused.setPressure(pressure);
+      flash(reused);
+      String label = "reverse at " + pressure + " bara";
+      assertEquals(2, reused.getNumberOfPhases(), label);
+      assertClosedState(reused, label);
+      assertEquals(fractions[point], reused.getBeta(findPhase(reused, PhaseType.GAS)), 1.0e-7, label);
+    }
+  }
+
+  /**
+   * Build the dry SRK feed from the numerical reproduction in NeqSim-Colab issue 359, part B.
+   *
+   * @param pressure absolute pressure in bara
+   * @return a fresh unflashed fluid
+   */
+  private SystemInterface carbonDioxideMixture(double pressure) {
+    SystemSrkEos fluid = new SystemSrkEos(301.48, pressure);
+    fluid.addComponent("CO2", 96.0);
+    fluid.addComponent("nitrogen", 1.5);
+    fluid.addComponent("hydrogen", 1.5);
+    fluid.addComponent("methane", 1.0);
+    fluid.setMixingRule(2);
+    return fluid;
+  }
+
+  /** An absent heavy component must not seed a spurious split or change the inventory of a stable gas. */
+  @Test
+  void supplementaryStabilityPreservesZeroInventory() {
+    SystemInterface fluid = new SystemSrkEos(272.5, 100.0);
+    fluid.addComponent("n-heptane", 0.0);
+    fluid.addComponent("methane", 940.0);
+    fluid.addComponent("n-butane", 60.0);
+    fluid.setMixingRule("classic");
+    fluid.useVolumeCorrection(false);
+    fluid.setMultiPhaseCheck(true);
+    flash(fluid);
+    assertEquals(1, fluid.getNumberOfPhases());
+    assertEquals(PhaseType.GAS, fluid.getPhase(0).getType());
+    assertEquals(1000.0, fluid.getTotalNumberOfMoles(), 1.0e-12);
+    assertEquals(0.0, fluid.getPhase(0).getComponent("n-heptane").getx(), 0.0);
+    assertClosedState(fluid, "zero n-heptane");
+  }
+
+  /**
    * Sweep both SRK bubble boundaries from issue 6015, including the published separator flow checks.
    *
    * @throws Exception if the independent saturation calculation fails

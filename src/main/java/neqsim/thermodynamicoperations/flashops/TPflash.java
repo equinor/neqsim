@@ -1249,9 +1249,10 @@ public class TPflash extends Flash {
     minGibsLogFugCoef = new double[system.getPhase(0).getNumberOfComponents()];
 
     for (int i = 0; i < system.getPhase(0).getNumberOfComponents(); i++) {
-      if (system.getPhase(minGibbsPhase).getComponent(i).getz() > 1e-50) {
-        minGibsPhaseLogZ[i] = Math.log(system.getPhase(minGibbsPhase).getComponent(i).getz());
-      }
+      // Every tangent-plane trial uses ln(z_i) + ln(phi_i), including the amplified-K retry.
+      // Leaving a zero here would give an absent species the chemical potential of unit mole fraction.
+      double feedFraction = system.getPhase(minGibbsPhase).getComponent(i).getz();
+      minGibsPhaseLogZ[i] = Math.log(Math.max(feedFraction, Double.MIN_NORMAL));
       minGibsLogFugCoef[i] = system.getPhase(minGibbsPhase).getComponent(i).getLogFugacityCoefficient();
     }
 
@@ -1547,7 +1548,7 @@ public class TPflash extends Flash {
             secondOrderSolver.setSystem(system);
           }
           try {
-            deviation = secondOrderSolver.solve();
+            deviation = usingDirectVleSeed ? secondOrderSolver.solveDirectVleStep() : secondOrderSolver.solve();
             if (secondOrderSolver.wasLastStepDiscarded()) {
               sucsSubs();
             }

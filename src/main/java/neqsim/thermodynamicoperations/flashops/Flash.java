@@ -95,6 +95,8 @@ public abstract class Flash extends BaseOperation {
 
   /** Verified feed/trial ratios for use only if the established supplementary trials miss a split. */
   private transient double[] incipientVleRatios;
+  /** True only while solving the split established by the direct tangent-plane trial. */
+  transient boolean usingDirectVleSeed;
   private static final double LOG_MIN_EXP = Math.log(Double.MIN_NORMAL);
   private static final double LOG_MAX_EXP = Math.log(Double.MAX_VALUE);
   private static final double SUPPLEMENTARY_TPD_NUMERICAL_FLOOR = -1.0e-6;
@@ -148,6 +150,7 @@ public abstract class Flash extends BaseOperation {
    * Resets the diagnostic fields before a new stability decision is attempted.
    */
   protected void resetStabilityDiagnostics() {
+    usingDirectVleSeed = false;
     lastStabilityOutcome = STABILITY_OUTCOME_NOT_EVALUATED;
     lastStabilityAnalysisFailed = false;
     lastStabilityAnalysisFailureMessage = "";
@@ -866,16 +869,7 @@ public abstract class Flash extends BaseOperation {
         && !system.isForcePhaseTypes() && system.allowPhaseShift() && (system.hasComponent("CO2")
             || (system.getPhase(0).getType() == PhaseType.GAS && system.getPhase(1).getType() == PhaseType.OIL));
     for (int component = 0; component < d.length; component++) {
-      double logZ = minGibsPhaseLogZ[component];
-      if (checkVle) {
-        // TPflash leaves logZ unset below its trace cutoff. Interpreting the default
-        // zero as log(1) would give an absent component a finite trial inventory.
-        double z = clonedSystem.getPhase(0).getComponent(component).getz();
-        if (z <= 1.0e-50) {
-          logZ = Math.log(Math.max(z, Double.MIN_NORMAL));
-        }
-      }
-      d[component] = logZ + minGibsLogFugCoef[component];
+      d[component] = minGibsPhaseLogZ[component] + minGibsLogFugCoef[component];
     }
     if (checkVle) {
       // Try the Wilson direction with the larger Rachford-Rice endpoint excess first. A
@@ -888,7 +882,7 @@ public abstract class Flash extends BaseOperation {
     for (int j = start; ascendingTrials ? j <= end : j >= end; j += mult) {
       for (int i = 0; i < clonedSystem.getPhases()[0].getNumberOfComponents(); i++) {
         Wi[j][i] = clonedSystem.getPhase(j).getComponent(i).getx();
-        if (checkVle && Wi[j][i] == 0.0) {
+        if (Wi[j][i] == 0.0) {
           // Keep the log-space trial finite. Feed amounts and final compositions stay zero.
           Wi[j][i] = Double.MIN_NORMAL;
         }
@@ -1508,6 +1502,7 @@ public abstract class Flash extends BaseOperation {
       }
       // Preserve previously successful roots and use the same rollback checks for the fallback.
       if (!retryFoundInstability && incipientVleRatios != null) {
+        usingDirectVleSeed = true;
         for (int i = 0; i < incipientVleRatios.length; i++) {
           system.getPhase(0).getComponent(i).setK(incipientVleRatios[i]);
           system.getPhase(1).getComponent(i).setK(incipientVleRatios[i]);
@@ -1536,6 +1531,7 @@ public abstract class Flash extends BaseOperation {
           recordStabilityOutcome("unstable - supplementary stability trial");
           stable = false;
         } catch (Exception ex) {
+          usingDirectVleSeed = false;
           // Supplementary trial seeded a non-physical 2-phase split. Revert.
           logger.debug("Supplementary trial K-values produced non-physical state ({}); reverting to stable",
               ex.getMessage());

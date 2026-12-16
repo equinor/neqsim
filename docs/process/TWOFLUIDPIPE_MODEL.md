@@ -777,9 +777,10 @@ kg·m/s. Exactly absent phases contribute zero and cannot carry momentum. Phase 
 the supported forced-phase EOS at that phase's own composition. A bulk equilibrium VU flash
 must not restore hidden phases or redistribute finite-rate phase inventories.
 The conservative slot explicitly reapplies its requested gas/liquid root at every nonlinear trial.
-The cubic EOS diagnostic type can change at its internal $V/B=1.75$ classification boundary even
-while the selected dense root is continuous; that label is not used as a branch guard. Positive
-isothermal compressibility, a nonsingular volume/energy Jacobian, finite properties and a decreasing
+The diagnostic label can change along a continuous dense root. For example, dry SRK can retain
+the oil label beyond the generic $V/B=1.75$ cutoff, then label the same branch gas on a
+supercritical isotherm. The solver therefore uses the transported phase slot to choose the branch.
+Positive isothermal compressibility, a nonsingular volume/energy Jacobian, finite properties and a decreasing
 Newton residual remain mandatory.
 
 The energy equation owns total-enthalpy and phase kinetic-energy face transport, including the

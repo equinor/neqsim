@@ -552,13 +552,29 @@ history-independent. An outer flash that needs each inner result to be
 independent calls `Flash.discardSecondOrderSolver()` before the run, as
 `OptimizedVUflash` does for every trial state.
 
-**Newton step rejection.** If no line-search trial is accepted, the solver can
-take the shortest trial step (1/256). It discards that step if it moves any
-component by more than its feed amount $z_i$ or changes the phase fraction by
-more than one. The solver restores the previous iterate and reports the discard
-through `wasLastStepDiscarded()`. `TPflash` then takes a successive substitution
-step, and the next Newton iteration starts from that state. Smaller steps can
-cross the phase-fraction limit and enter endpoint recovery.
+**Safeguarded Newton steps.** The TP iteration uses a descent line search when a
+normalized tangent-plane trial supplies an interior split or a registered
+component has zero inventory. Each Armijo trial evaluates the reduced Gibbs
+energy with the trial amounts and their own fugacities. If the Hessian is
+indefinite, the Newton direction can point uphill. In that case the solver
+reverses the direction before backtracking. If all eight trials fail, it
+restores the previous iterate and reports the rejection through
+`wasLastStepDiscarded()`. `TPflash` takes a successive substitution step
+and restarts Newton from that state. When the relative change in phase
+amounts falls to $10^{-10}$ or less, the safeguarded step also checks
+the maximum absolute log-fugacity ratio using the accepted trial's cached
+fugacities. Both measures must meet the stopping tolerance.
+
+At 301.48 K and 80 bara, classic SRK gives a vapor mole fraction
+of 0.38858652 for a dry feed of 96 mol% CO₂, 1.5 mol% nitrogen, 1.5 mol%
+hydrogen and 1 mol% methane. The regression compares fresh and reverse
+pressure sweeps from 79.6 to 80.5 bara with an independent numerical solve
+of the same equilibrium equations at three pressures.
+
+**Other Newton steps.** The ordinary iteration retains its fixed-weight trial
+comparison and endpoint recovery. When all eight trials fail, it can take
+a step of 1/256 unless that step exceeds the feasible interval of a component
+or of the phase fraction. A discarded step triggers successive substitution.
 
 **Fresh-state stability recovery.** A fresh TP flash runs composition-perturbation
 tangent-plane trials when all of the following hold: pressure is below 50 bar; at least four active
@@ -650,12 +666,13 @@ A liquid trial uses the reciprocal. Both $\sum_i z_i K_i$ and
 $\sum_i z_i/K_i$ must exceed one so that Rachford–Rice has an interior root.
 The flash uses these ratios only if the existing supplementary trials do not
 find a split. A zero feed fraction contributes nothing to either sum or to
-the TPD. The numerical floor in the log-space trial adds no material to the feed.
+the TPD. Both the primary and supplementary trials use a finite floor
+for the logarithm of a zero feed fraction. This adds no material to the feed.
 
 In the two-phase Newton calculation, zero inventory fixes a component's amount
 in both phases at zero. The solver constrains its increment to zero and omits
 its logarithmic residual and Gibbs term. The remaining components keep the
-usual Newton step. For a second-phase fraction below `1e-3`, the Newton solver normalizes its composition
+usual Newton step. For a second-phase fraction below `1e-4`, the Newton solver normalizes its composition
 by summing the component amounts $z_i-u_i$ directly. Here $u_i$ is the first
 phase inventory per mole of feed. This avoids magnifying rounding error by
 subtracting the first-phase fraction from one.
