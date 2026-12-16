@@ -1082,6 +1082,8 @@ def test_mixed_template_and_satellite_detail_on_a_translated_grid():
     assert sheet.qa()["status"] == "PASS"
     wells = {a["id"]: a["bbox"] for a in sheet.annotations if a["type"] == "well"}
     assert set(wells) == {"P1", "P2", "P3", "P4", "I1", "I2"}
+    labels = {a["text"] for a in sheet.annotations if a["type"] == "text"}
+    assert {"P3", "P4", "I2"} <= labels
     for x0, y0, x1, y1 in wells.values():
         assert 22 <= x0 < x1 <= 400
         assert 132 <= y0 < y1 <= 206

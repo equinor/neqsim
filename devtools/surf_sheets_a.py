@@ -304,11 +304,40 @@ def field_plan(sh, ds, rs, ctx):
             ):
                 px, py = pm_b.pt(n["x_m"], n["y_m"])
                 D.symbol(sh, n["kind"], px, py, 1.4)
+    # Template wells are identified in the footprint caption. For a satellite,
+    # put its ID on the side away from its jumper, directly on the detail map.
+    neighbours = {}
+    for line in lines.values():
+        a, b = line["from"], line["to"]
+        neighbours.setdefault(a, nodes[b])
+        neighbours.setdefault(b, nodes[a])
     for n in nodes.values():
         if n["kind"].endswith("_well"):
             x, y = pm_b.pt(n["x_m"], n["y_m"])
-            sh.add(K.circle(x, y, 0.9, fill=INK, sw=0.2))
+            color = D.COLORS[n["service"]]
+            sh.add(K.circle(x, y, 0.9, fill=color, sw=0.2))
             sh.raw_box((x - 0.9, y - 0.9, x + 0.9, y + 0.9), "well", aid=n["id"])
+            if not n.get("structure"):
+                other = neighbours.get(n["id"], n)
+                right = n["x_m"] >= other["x_m"]
+                width = 4.0 + K.text_w(n["id"], 2.5, True)
+                if x + width > rect_b[2] or x - width < rect_b[0]:
+                    right = x - width < rect_b[0]
+                dx = 4.0 if right else -4.0
+                above = n["y_m"] >= other["y_m"]
+                if y - 7.0 < rect_b[1] or y + 7.0 > rect_b[3]:
+                    above = y + 7.0 > rect_b[3]
+                dy = -4.0 if above else 4.0
+                sh.add(K.line(x, y, x + dx, y + dy, stroke=color, sw=0.3))
+                sh.text(
+                    x + dx,
+                    y + dy + (2.5 if dy > 0 else -0.6),
+                    n["id"],
+                    2.5,
+                    "start" if right else "end",
+                    bold=True,
+                    fill=color,
+                )
         if n["kind"] not in ("plem", "plet", "host", "injection_source"):
             sh.items.append(
                 {"type": "asset", "id": n["id"], "kind": n["kind"], "tag": n["tag"]}
