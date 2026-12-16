@@ -2160,6 +2160,14 @@ impact; `neqsim-electrolyte-systems` for the aqueous-phase corrosivity of wet su
 | A new tie-back looks feasible on its own line but is routed through a shared trunk | Compute the back-pressure the added rate puts on the trunk inlet and compare it with the choke dP of the existing wells (Trestakk: +23/+51/+93 bar for +1.5/+3/+5 kSm3/d on a 12-in trunk against 14-95 bar of headroom); beyond the headroom the existing wells are throttled out or a dedicated line is needed |
 | Trunk ID and host arrival pressure are unknown | Calibrate the arrival pressure to measured wellhead/choke data for each plausible ID (10 and 12 in), show both, and bracket the arrival pressure with the host PSD window instead of reporting one number |
 
+### TransientPipe initialization and stability
+
+For a constant-feed `TransientPipe` check, reconstruct each inlet phase mass rate
+from density, holdup, cross-sectional area and phase velocity at zero time.
+Inspect the full pressure and velocity profiles after advancing. The inherited
+`isSimulationValid()` check alone cannot establish numerical stability. Compare
+CFL 0.5 with 0.1. Values below 0.1 are clamped to 0.1.
+
 ### TwoFluidPipe static terrain initialization
 
 The conservative interior operator reconstructs a common face pressure from adjacent mixture inertia and signed

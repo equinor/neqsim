@@ -268,6 +268,14 @@ public class DriftFluxModel implements Serializable {
     // For stratified flow, C0 and drift velocity concept doesn't apply directly
     // Instead, calculate holdup from momentum balance
 
+    if (theta == 0.0 && U_SL > 0.0 && U_SG > 0.0 && rho_L > 0.0 && rho_G > 0.0) {
+      // Horizontal limit of the momentum balance in estimateStratifiedLevel:
+      // rho_G v_G^2 = rho_L v_L^2. With alpha_G + alpha_L = 1, this
+      // gives v_G = U_SG + U_SL sqrt(rho_L / rho_G) without level iteration.
+      params.C0 = (U_SG + U_SL * Math.sqrt(rho_L / rho_G)) / (U_SL + U_SG);
+      params.driftVelocity = 0.0;
+      return;
+    }
     double h_L = estimateStratifiedLevel(U_SL, U_SG, D, theta, rho_L, rho_G, mu_L);
     double alpha_L = calculateHoldupFromLevel(h_L, D);
 
