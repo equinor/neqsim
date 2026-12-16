@@ -54,7 +54,11 @@ acceptance criteria with sources. The example also includes turndown and late-li
 Production-only studies can omit injection nodes, edges, water, pump and reservoir settings and the fracture
 criterion. The drawing register omits DWG-04 and DWG-06 in that case. For satellite wells without a template,
 use `structures: []` and omit the node structure references. The plan then uses well positions for its detail
-view and skips DWG-08. A mixed layout includes both template and satellite wells. Without risers or jumpers,
+view and skips DWG-08. A mixed layout includes both template and satellite wells.
+When a structure serves only one well, DWG-01 marks the structure on the overview and labels the well and
+structure together on the detail map (`well ID / structure ID`). The footprint stays at the detail map scale.
+Review the drawing QA for long identifiers and closely spaced wells.
+Without risers or jumpers,
 the register omits DWG-07 or DWG-09 respectively. The remaining drawings keep their original numbers.
 
 Route profiles follow the longest directed path without repeating a node. Parallel lines remain distinct.

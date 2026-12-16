@@ -1171,3 +1171,53 @@ def test_e2e_unconverged_injection_report_preserves_missing_evidence(
     assert "PROJECT-UMB FAIL" in text and "PROJECT-HYD FAIL" in text
     assert "HC-MASS-INJ" in text and "unconfirmed" in text
     assert "Mass closes below" not in text
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_single_well_structures_share_detail_labels(reverse):
+    """One footprint per well must retain both IDs without colliding at field scale."""
+    import fa_draw
+    import surf_sheets_a as sheets
+
+    spec = mini_spec()
+    template = spec["structures"][0]
+    spec["structures"] = []
+    labels = set()
+    for node in spec["nodes"]:
+        node.pop("structure", None)
+        if not node["kind"].endswith("_well"):
+            continue
+        structure = "S-" + node["id"]
+        node["structure"] = structure
+        labels.add(f"{node['id']} / {structure}")
+        spec["structures"].append(
+            dict(template, id=structure, name=structure,
+                 x_m=node["x_m"], y_m=node["y_m"], z_m=node["z_m"],
+                 length_m=10.0, width_m=10.0, slots=1)
+        )
+    if reverse:
+        spec["nodes"].reverse()
+        spec["structures"].reverse()
+    findings, model = surf_spec.check_spec(spec)
+    assert not codes(findings), findings
+    register = {
+        "equipment": surf_quantities.equipment_register(spec, model, "A"),
+        "lines": surf_quantities.line_register(spec, model, "A"),
+    }
+    ds = {
+        "reference_concept": "A",
+        "registers": {"A": register},
+        "geometry": {"A": surf_spec.case_for_concept(model, spec, "A")},
+        "concepts": model["concepts"],
+        "structures": spec["structures"],
+        "umbilical": {"spec": spec["umbilical"]},
+    }
+    sheet = fa_draw.Sheet(
+        "DWG-01", 1, 15, "Plan", spec["document"], "", "", min_text=2.2
+    )
+    sheets.field_plan(sheet, ds, None, {})
+    assert sheet.qa()["status"] == "PASS"
+    texts = {a["text"] for a in sheet.annotations if a["type"] == "text"}
+    assert len(labels) == 6
+    assert labels <= texts
+    assets = {item["id"]: item["members"] for item in sheet.items if item.get("kind") == "template"}
+    assert assets == {s["id"]: [s["id"][2:]] for s in spec["structures"]}

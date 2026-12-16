@@ -269,18 +269,29 @@ def field_plan(sh, ds, rs, ctx):
             sh.items.append(
                 {"type": "asset", "id": n["id"], "kind": n["kind"], "tag": n["tag"]}
             )
+    single_well_structures = {}
     for st in ds["structures"]:
         members = [n["id"] for n in nodes.values() if n.get("structure") == st["id"]]
         x, y = pm_a.pt(st["x_m"], st["y_m"])
-        sh.add(K.rect(x - 4.0, y - 3.0, 8.0, 6.0, fill="#f4f4f4", sw=0.5))
-        sh.text(x, y - 6.0, st["id"], 2.6, "middle", bold=True)
-        sh.raw_box((x - 4.0, y - 3.0, x + 4.0, y + 3.0), "template")
+        # At export-line scale several single-well structures can occupy less than
+        # one template symbol. Put their IDs beside the wells on the detail map.
+        single = len(members) == 1 and nodes[members[0]]["kind"].endswith("_well")
+        if single:
+            single_well_structures[members[0]] = st["id"]
+            sh.add(K.rect(x - 0.5, y - 0.5, 1.0, 1.0, fill=INK, sw=0.2))
+            sh.raw_box((x - 0.5, y - 0.5, x + 0.5, y + 0.5), "template")
+        else:
+            sh.add(K.rect(x - 4.0, y - 3.0, 8.0, 6.0, fill="#f4f4f4", sw=0.5))
+            sh.text(x, y - 6.0, st["id"], 2.6, "middle", bold=True)
+            sh.raw_box((x - 4.0, y - 3.0, x + 4.0, y + 3.0), "template")
         sh.items.append(
             {"type": "asset", "id": st["id"], "kind": "template", "members": members}
         )
         a = pm_b.pt(st["x_m"] - st["length_m"] / 2.0, st["y_m"] + st["width_m"] / 2.0)
         b = pm_b.pt(st["x_m"] + st["length_m"] / 2.0, st["y_m"] - st["width_m"] / 2.0)
         sh.add(K.rect(a[0], a[1], b[0] - a[0], b[1] - a[1], fill="#f4f4f4", sw=0.5))
+        if single:
+            continue
         sh.text(
             (a[0] + b[0]) / 2.0,
             a[1] - 2.2,
@@ -317,10 +328,23 @@ def field_plan(sh, ds, rs, ctx):
             color = D.COLORS[n["service"]]
             sh.add(K.circle(x, y, 0.9, fill=color, sw=0.2))
             sh.raw_box((x - 0.9, y - 0.9, x + 0.9, y + 0.9), "well", aid=n["id"])
-            if not n.get("structure"):
+            if not n.get("structure") or n["id"] in single_well_structures:
+                label = n["id"]
+                if label in single_well_structures:
+                    label = "%s / %s" % (label, single_well_structures[label])
                 other = neighbours.get(n["id"], n)
                 right = n["x_m"] >= other["x_m"]
-                width = 4.0 + K.text_w(n["id"], 2.5, True)
+                if n["x_m"] == other["x_m"]:
+                    # A vertical jumper leaves both sides free. Point away from
+                    # the closest well in another column, regardless of node order.
+                    adjacent = min(
+                        (pt for pt in wells if pt[0] != n["x_m"]),
+                        key=lambda pt: math.hypot(pt[0] - n["x_m"], pt[1] - n["y_m"]),
+                        default=None,
+                    )
+                    if adjacent is not None:
+                        right = n["x_m"] > adjacent[0]
+                width = 4.0 + K.text_w(label, 2.5, True)
                 if x + width > rect_b[2] or x - width < rect_b[0]:
                     right = x - width < rect_b[0]
                 dx = 4.0 if right else -4.0
@@ -332,7 +356,7 @@ def field_plan(sh, ds, rs, ctx):
                 sh.text(
                     x + dx,
                     y + dy + (2.5 if dy > 0 else -0.6),
-                    n["id"],
+                    label,
                     2.5,
                     "start" if right else "end",
                     bold=True,
@@ -342,6 +366,8 @@ def field_plan(sh, ds, rs, ctx):
             sh.items.append(
                 {"type": "asset", "id": n["id"], "kind": n["kind"], "tag": n["tag"]}
             )
+    if single_well_structures:
+        sh.text(210.0, 120.0, "Single-well labels show well ID / structure ID", 2.5, "middle")
     has_kp = _kp_marks(sh, ds, pm_a)
     D.north_arrow(sh, 396.0, 188.0)
     D.scale_bar(sh, 30.0, 112.0, pm_a, 2000.0)
