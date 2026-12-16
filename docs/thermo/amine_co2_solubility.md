@@ -148,6 +148,41 @@ Selected regression anchors (verified in
 > result is never substituted with zero partial pressure; check that the returned
 > value is finite before using it. Use `getCO2PartialPressure()` for design work.
 
+### Coupled MDEA flash
+
+For the standard eight-species CO2–water–MDEA system, `AmineSystem.runTPflash()`
+uses the gas and aqueous roots selected by the phase search. For an ordinary
+two-phase calculation, the MDEA solver takes over before repeated substitution
+at fixed species amounts. Multiphase requests retain the full phase search.
+
+The predictor holds the neutral activities and ionic activity coefficients
+fixed for one update. It solves electroneutrality for the hydronium change,
+then uses the carbon, amine and oxygen balances to update the species amounts.
+A bounded secant step accelerates CO2 transfer. Each phase split recalculates
+the fugacity coefficients and reaction residuals. Ions remain in the aqueous
+phase. If the prediction is unsuitable or fails to converge, the solver restores
+the feed and alternates full aqueous speciation with constrained phase splits.
+
+The returned two-phase state must satisfy both the neutral log fugacity
+tolerance (1e-8) and the reaction log residual tolerance (2e-6). Callers do
+not need to repeat the flash. If absorption consumes the gas, the solver checks
+an incipient vapor before accepting the aqueous state.
+
+`ReactiveAmineFlashTest` checks loadings on either side of gas disappearance,
+temperatures from 303.15 to 323.15 K and a pressure cycle from 1.01325 to 5 bara
+and back. These tests establish numerical closure. Experimental solubility
+accuracy, other amines, mixed acid gases and three-phase systems remain outside
+this check.
+
+To measure the median of 15 fresh flashes after eight warm-ups per case, run
+
+```bash
+./mvnw -Dtest=ReactiveAmineFlashTest -Dgroups=benchmark -DexcludedTestGroups=slow test
+```
+
+The timer includes property initialization in `runTPflash()` and excludes feed
+construction. The test checks equilibrium and feed conservation after each run.
+
 ---
 
 ## References
