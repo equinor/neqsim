@@ -46,11 +46,6 @@ class DynamicRiskSimulatorTest {
   }
 
   @Test
-  void testSimulatorCreation() {
-    assertNotNull(simulator, "Simulator should not be null");
-  }
-
-  @Test
   void testSetTimestepHours() {
     simulator.setTimestepHours(0.5);
     assertEquals(0.5, simulator.getTimestepHours(), 0.001);
@@ -202,12 +197,6 @@ class DynamicRiskSimulatorTest {
     stats.reset();
 
     assertEquals(0.0, stats.getTotalLoss(), 0.001);
-  }
-
-  @Test
-  void testDynamicRiskResultCreation() {
-    DynamicRiskResult result = new DynamicRiskResult();
-    assertNotNull(result, "DynamicRiskResult should not be null");
   }
 
   @Test

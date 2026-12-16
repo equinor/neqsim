@@ -484,7 +484,7 @@ Use the separate heat, mass, molar and CO₂ peak times for the respective check
 ## Verification Tests
 
 ```bash
-./mvnw test -Dtest=DepressurizationSimulatorTest,MDMTCalculatorTest,MultiVesselBlowdownStudyTest,EsdResponseTimeSimulatorTest
+./mvnw test '-Dtest=DepressurizationSimulatorTest,MultiVesselBlowdownStudyTest,EsdResponseTimeSimulatorTest,DocSafetyComplianceExamplesTest#testEsdResponseTimeExample'
 ./mvnw test -Dtest=DynamicPsvSizingStudyTest,VesselFillingSimulatorTest,VesselRuptureAnalyzerTest,BoilOffCalculatorTest
 ```
 

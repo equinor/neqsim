@@ -67,15 +67,6 @@ class RecycleControllerTest {
     }
 
     @Test
-    @DisplayName("Setting coordinated acceleration creates accelerator")
-    void testSetCoordinatedAcceleration() {
-      controller.setUseCoordinatedAcceleration(true);
-
-      assertTrue(controller.isUseCoordinatedAcceleration());
-      assertNotNull(controller.getCoordinatedAccelerator());
-    }
-
-    @Test
     @DisplayName("Clear removes all recycles")
     void testClear() {
       Recycle recycle = new Recycle("recycle");

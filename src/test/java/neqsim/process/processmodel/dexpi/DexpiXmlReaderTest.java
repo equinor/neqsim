@@ -62,24 +62,6 @@ public class DexpiXmlReaderTest extends NeqSimTest {
   }
 
   @Test
-  public void testReadInvalidXml() throws IOException {
-    // Create an invalid DEXPI XML file for testing
-    String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" + "<PlantModel>" + "  <Equipment>"
-        + "    <PlateHeatExchanger ComponentClass=\"PlateHeatExchanger\" ID=\"P-101\">" + "      <GenericAttributes>"
-        + "        <GenericAttribute Name=\"TagNameAssignmentClass\" Value=\"P-101\" />" + "      </GenericAttributes>"
-        + "    </PlateHeatExchanger>" + "  </Equipment>" + "</PlantModel2>";
-
-    // Create a temporary file to write the XML to
-    File tempFile = File.createTempFile("test", ".xml");
-    try (FileWriter writer = new FileWriter(tempFile)) {
-      writer.write(xml);
-    }
-
-    // Verify that a DexpiXmlReaderException is thrown
-    assertThrows(DexpiXmlReaderException.class, () -> DexpiXmlReader.read(tempFile));
-  }
-
-  @Test
   public void testReadInvalidXmlDoesNotLogToStderr() throws IOException {
     String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" + "<PlantModel>" + "  <Equipment>"
         + "    <PlateHeatExchanger ComponentClass=\"PlateHeatExchanger\" ID=\"P-101\">" + "      <GenericAttributes>"

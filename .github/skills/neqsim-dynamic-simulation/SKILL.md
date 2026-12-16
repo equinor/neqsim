@@ -1347,8 +1347,18 @@ controllers and their transmitters for identity-coalesced transaction preflight 
 exact rollback/replay and serialized continuation. Require distinct non-null controllers,
 finite responses, a positive finite timestep, and a new UUID for each accepted scan. This
 contract qualifies orchestration and state recovery, not tuning or safety integrity.
-Feed-forward, override, split-range, and minimum-speed/recycle structures remain
-legacy/non-transactional until separately qualified.
+
+For physical-step override control, create
+`OverrideControllerStructure(name, primaryController, overrideController, selectionType)` and
+register it with `ProcessSystem`. Both controllers execute once with the same UUID before strict
+HIGH-select or LOW-select logic publishes their common normalized output. Equal demands retain the
+primary. The structure exposes both controllers and their non-null transmitters for
+identity-coalesced transaction preflight and supports exact rollback/replay and serialized
+continuation. Require distinct non-null controllers, a non-null selection type, finite outputs, a
+positive finite timestep, and a new UUID for each accepted scan. This contract qualifies selector
+orchestration and state recovery, not tuning, actuator physics, fail action, or safety integrity.
+Feed-forward, split-range, and minimum-speed/recycle structures remain legacy/non-transactional
+until separately qualified.
 
 
 ### Use one physical pressure-, temperature- or flow-transmitter sample per control scan

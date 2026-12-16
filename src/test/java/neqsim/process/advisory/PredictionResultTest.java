@@ -21,11 +21,6 @@ public class PredictionResultTest {
   }
 
   @Test
-  void testCreation() {
-    assertNotNull(prediction);
-  }
-
-  @Test
   void testCreationWithHorizonOnly() {
     PredictionResult simple = new PredictionResult(Duration.ofHours(1));
     assertNotNull(simple);
@@ -160,17 +155,6 @@ public class PredictionResultTest {
     String str = value.toString();
     assertNotNull(str);
     assertTrue(str.contains("bara"));
-  }
-
-  @Test
-  void testConstraintViolationSeverity() {
-    assertEquals(PredictionResult.ConstraintViolation.Severity.LOW, PredictionResult.ConstraintViolation.Severity.LOW);
-    assertEquals(PredictionResult.ConstraintViolation.Severity.MEDIUM,
-        PredictionResult.ConstraintViolation.Severity.MEDIUM);
-    assertEquals(PredictionResult.ConstraintViolation.Severity.HIGH,
-        PredictionResult.ConstraintViolation.Severity.HIGH);
-    assertEquals(PredictionResult.ConstraintViolation.Severity.CRITICAL,
-        PredictionResult.ConstraintViolation.Severity.CRITICAL);
   }
 
   @Test

@@ -2,7 +2,6 @@ package neqsim.fluidmechanics.flownode.twophasenode.twophasepipeflownode;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.fluidmechanics.geometrydefinitions.pipe.PipeData;
@@ -311,10 +310,4 @@ public class StratifiedFlowNodeTest {
         "Total wall contact should equal pipe circumference");
   }
 
-  @Test
-  @Disabled
-  void testDisplay() {
-    StratifiedFlowNode node = new StratifiedFlowNode();
-    node.display();
-  }
 }

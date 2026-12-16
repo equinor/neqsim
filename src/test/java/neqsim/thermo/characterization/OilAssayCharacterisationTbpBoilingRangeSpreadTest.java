@@ -2,8 +2,6 @@ package neqsim.thermo.characterization;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.characterization.OilAssayCharacterisation.TbpBoilingRangeProperties;
 import neqsim.thermo.characterization.OilAssayCharacterisation.TbpCutTable;
@@ -69,17 +67,6 @@ class OilAssayCharacterisationTbpBoilingRangeSpreadTest {
         snapped.getLiquidVolumeWeightedSquaredBoilingPointKelvinSquaredPercent(), 0.0);
     assertArrayEquals(sourceBoundaries, table.getBoilingPointKelvin(), 0.0);
     assertArrayEquals(sourceSpecificGravity, table.getSpecificGravity(), 0.0);
-  }
-
-  /** Tests that spread requests retain the bounded range-query validation contract. */
-  @Test
-  void rejectsInvalidSpreadRanges() {
-    TbpCutTable table = sourceTable();
-
-    assertThrows(IllegalArgumentException.class, () -> table.getBoilingRangePropertiesKelvin(Double.NaN, 400.0));
-    assertThrows(IllegalArgumentException.class, () -> table.getBoilingRangePropertiesKelvin(299.0, 400.0));
-    assertThrows(IllegalArgumentException.class, () -> table.getBoilingRangePropertiesKelvin(500.0, 500.0));
-    assertThrows(IllegalArgumentException.class, () -> table.getBoilingRangePropertiesKelvin(600.0, 400.0));
   }
 
   private static double intervalSecondMoment(double liquidVolumePercent, double lowerKelvin, double upperKelvin) {

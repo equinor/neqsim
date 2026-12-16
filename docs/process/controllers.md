@@ -600,8 +600,29 @@ inner output of -0.2 and accumulates dimensionless IAE of 1.0. The next accepted
 Duplicate-UUID execution leaves those values unchanged, while
 transaction rollback/replay is bit-identical. This qualifies scheduling and state recovery for the concrete cascade
 structure; it does not qualify tuning, sensor/actuator dynamics, valve fail action, alarm/trip margins, SIL, voting,
-independence, or a safety function. Feed-forward, override, split-range, and minimum-speed/recycle structures remain
-legacy and fail closed for transactional use until separately qualified.
+independence, or a safety function.
+
+### Physical-step override control
+
+Register an `OverrideControllerStructure` when two controller responses share one declared normalized output basis and a
+HIGH-select or LOW-select determines the published demand. The UUID-aware path executes both controllers once with the
+same non-null process UUID before selection. The standalone-controller scan then recognizes both accepted UUIDs and does
+not integrate either controller twice. Reusing the UUID is idempotent; each accepted physical step requires a new UUID.
+
+The concrete structure exposes both controllers and their non-null transmitters as managed dependencies. Transaction
+preflight coalesces shared objects by Java identity. Rollback and Java serialization preserve stable structure identity,
+name/tag, exact controller bindings, selection type, selected output, override-active flag, active flag, controller and
+sampled-transmitter state, and accepted UUID. Null or aliased bindings, a missing selection type, invalid time steps, and
+non-finite controller responses fail before the structure publishes completion. Equal demands retain the primary because
+override activation uses strict greater-than or less-than comparison.
+
+The public selector regression uses dimensionless manual demands on the same normalized output basis. HIGH-select of 40%
+primary and 70% override returns 70% with the override active; LOW-select of 70% primary and 40% override returns 40%
+with the override active; equal 50% demands return 50% with the primary retained. These values are not inferred valve
+travel or engineering-unit conversions. Passing this contract qualifies deterministic scan, selection, rollback, replay,
+and restart mechanics only; it does not qualify tuning, actuator or valve physics, fail action, alarm/trip margins, SIL,
+independence, voting, or safety credit. Feed-forward, split-range, and minimum-speed/recycle structures remain legacy and
+fail closed for transactional use until separately qualified.
 
 ## Native Dynamic Control Blocks
 

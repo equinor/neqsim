@@ -513,16 +513,6 @@ public class ProcessSystemTest extends neqsim.NeqSimTest {
   }
 
   @Test
-  void testClear() {
-    p.clear();
-  }
-
-  @Test
-  void testClearAll() {
-    p.clearAll();
-  }
-
-  @Test
   void testCopy() {
     ProcessSystem sys2 = p.copy();
     // ProcessSystem uses identity equality, so a copy is deliberately not equal to its source.
@@ -537,114 +527,6 @@ public class ProcessSystemTest extends neqsim.NeqSimTest {
       sys2.getUnitOperations().get(0).setName(originalName + " copy");
       Assertions.assertEquals(originalName, p.getUnitOperations().get(0).getName());
     }
-  }
-
-  @Test
-  void testGetAllUnitNames() {
-  }
-
-  @Test
-  void testGetConditionMonitor() {
-  }
-
-  @Test
-  void testGetCoolerDuty() {
-  }
-
-  @Test
-  void testGetCostEstimator() {
-  }
-
-  @Test
-  void testGetEntropyProduction() {
-  }
-
-  @Test
-  void testGetExergyChange() {
-  }
-
-  @Test
-  void testGetHeaterDuty() {
-  }
-
-  @Test
-  void testGetMeasurementDevice() {
-  }
-
-  @Test
-  void testGetMechanicalWeight() {
-  }
-
-  @Test
-  void testGetPower() {
-  }
-
-  @Test
-  void testGetSurroundingTemperature() {
-  }
-
-  @Test
-  void testGetSystemMechanicalDesign() {
-  }
-
-  @Test
-  void testGetUnit() {
-  }
-
-  @Test
-  void testGetUnitOperations() {
-  }
-
-  @Test
-  void testOpen() {
-  }
-
-  @Test
-  void testPrintLogFile() {
-  }
-
-  @Test
-  void testReplaceObject() {
-  }
-
-  @Test
-  void testReportMeasuredValues() {
-  }
-
-  @Test
-  void testReportResults() {
-  }
-
-  @Test
-  void testRun() {
-  }
-
-  @Test
-  void testRunAsThread() {
-  }
-
-  @Test
-  void testSave() {
-  }
-
-  @Test
-  void testSetFluid() {
-  }
-
-  @Test
-  void testSetName() {
-  }
-
-  @Test
-  void testSetSystemMechanicalDesign() {
-  }
-
-  @Test
-  void testSize() {
-  }
-
-  @Test
-  void testView() {
   }
 
   @Test

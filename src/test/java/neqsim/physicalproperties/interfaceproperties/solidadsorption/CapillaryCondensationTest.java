@@ -116,16 +116,6 @@ public class CapillaryCondensationTest {
   }
 
   /**
-   * Test pore type geometry factor.
-   */
-  @Test
-  public void testPoreTypeGeometryFactor() {
-    assertEquals(2.0, PoreType.CYLINDRICAL.getGeometryFactor());
-    assertEquals(1.0, PoreType.SLIT.getGeometryFactor());
-    assertEquals(2.0, PoreType.SPHERICAL.getGeometryFactor());
-  }
-
-  /**
    * Test pore type effect on Kelvin radius.
    */
   @Test

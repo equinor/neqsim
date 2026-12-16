@@ -35,12 +35,14 @@ assignees: ''
 1. ...
 2. ...
 
-## Core vs. community
+## Repository placement
 
-<!-- Should this be in the core repo or a community skill? See VISION_AGENTS.md -->
+<!-- See CONTRIBUTING.md#contributing-skills-and-agents for repository placement. -->
 
-- [ ] **Core** — references NeqSim Java classes, useful to many users
-- [ ] **Community** — company-specific or experimental
+- [ ] **Core** — validated NeqSim Java functionality or a skill that directly uses it
+- [ ] **Community** — public screening methods or workflows that compose existing capabilities
+
+Company-specific work belongs in an approved enterprise or private repository.
 
 ## Related skills/agents
 

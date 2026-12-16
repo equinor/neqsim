@@ -5,6 +5,7 @@ import org.apache.logging.log4j.Logger;
 import neqsim.physicalproperties.methods.methodinterface.ViscosityInterface;
 import neqsim.physicalproperties.methods.solidphysicalproperties.SolidPhysicalPropertyMethod;
 import neqsim.physicalproperties.system.PhysicalProperties;
+import neqsim.thermo.phase.PhaseWax;
 
 /**
  * Viscosity class.
@@ -59,6 +60,11 @@ public class Viscosity extends SolidPhysicalPropertyMethod implements ViscosityI
    */
   @Override
   public double calcViscosity() {
+    // Wax crystals have no fluid viscosity. Waxy-oil rheology belongs to the suspending oil phase.
+    if (solidPhase.getPhase() instanceof PhaseWax) {
+      return Double.NaN;
+    }
+
     // Solids don't have viscosity in the fluid sense, but for modeling
     // purposes we return a very high value (similar to bitumen/asphalt)
     // Use temperature-dependent correlation for semi-solid behavior

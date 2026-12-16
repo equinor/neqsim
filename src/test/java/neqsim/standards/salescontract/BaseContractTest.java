@@ -2,7 +2,6 @@ package neqsim.standards.salescontract;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.system.SystemGERGwaterEos;
 import neqsim.thermo.system.SystemInterface;
@@ -51,12 +50,4 @@ class BaseContractTest extends neqsim.NeqSimTest {
     // standard.prettyPrint();
   }
 
-  @Test
-  @Disabled
-  void testDisplay() {
-    standard.display();
-
-    BaseContract bc = new BaseContract();
-    bc.display();
-  }
 }
