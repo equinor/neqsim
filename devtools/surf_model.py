@@ -7,6 +7,9 @@ cost calculation is implemented here: this module only creates and wires the exi
 plan as an editable stand-alone Python builder; a test proves both produce the same canonical topology definition.
 """
 
+import copy
+import hashlib
+import math
 import os
 
 import surf_spec
@@ -112,6 +115,12 @@ class Classes:
 
 
 # --- plan -------------------------------------------------------------------------------------------
+def _deck_digest(path):
+    """An edited E300 deck at the same path must invalidate both fluid and solve caches."""
+    with open(path, "rb") as deck:
+        return hashlib.file_digest(deck, "sha256").hexdigest()
+
+
 def fluid_def(spec, fid):
     """Fluid definition used by plan operations (components are mole fractions)."""
     fd = spec["fluids"][fid]
@@ -126,6 +135,7 @@ def fluid_def(spec, fid):
         out["pseudo_components"] = [dict(p) for p in fd["pseudo_components"]]
     if fd.get("e300_file"):
         out["e300_file"] = surf_spec.resolve_path(str(fd["e300_file"]))
+        out["e300_sha256"] = _deck_digest(out["e300_file"])
         out["eos"] = "E300"
     return out
 
@@ -152,12 +162,13 @@ def build_plan(spec, model, concept_id, case_id, domain, segment_factor=1):
         return []
     solver = spec["solver"]
     fid = case["production_fluid"] if domain == "production" else "injection_water"
+    fluid = fluid_def(spec, fid)
     ops = [
         {
             "op": "network",
             "domain": domain,
             "name": "%s %s %s" % (spec["study"]["id"], domain, concept_id),
-            "fluid": fluid_def(spec, fid),
+            "fluid": fluid,
             "template_t_c": (
                 80.0
                 if domain == "production"
@@ -287,7 +298,7 @@ def build_plan(spec, model, concept_id, case_id, domain, segment_factor=1):
                     "reservoir_p_bara": case["production_reservoir_pressure_bara"],
                     "pi_msm3d_per_bar2": w["productivity_index_msm3d_per_bar2"]
                     * case["productivity_scale"],
-                    "fluid": fluid_def(spec, case["production_fluid"]),
+                    "fluid": copy.deepcopy(fluid),
                     "tubing": dict(w["tubing"]) if w.get("tubing") else None,
                 }
             )
@@ -304,7 +315,7 @@ def build_plan(spec, model, concept_id, case_id, domain, segment_factor=1):
                     "reservoir_p_bara": case["injection_reservoir_pressure_bara"],
                     "jm_kg_s_per_bar": w["injectivity_kg_s_per_bar"],
                     "fracture_bara": w["fracture_pressure_bara"],
-                    "fluid": fluid_def(spec, "injection_water"),
+                    "fluid": copy.deepcopy(fluid),
                 }
             )
     for eid, e in dom_edges.items():
@@ -358,11 +369,17 @@ def make_fluid(C, fdef, t_c, p_bara):
     """
     if fdef.get("e300_file"):
         path = fdef["e300_file"]
-        if path not in _E300_CACHE:
-            _E300_CACHE[path] = C(
-                "neqsim.thermo.util.readwrite.EclipseFluidReadWrite"
-            ).read(path, True)
-        s = _E300_CACHE[path].clone()
+        digest = _deck_digest(path)
+        if digest != fdef.get("e300_sha256", digest):
+            raise ModelError(
+                "E300 file changed since model generation. Rebuild the plan for %s."
+                % path
+            )
+        cached = _E300_CACHE.get(path)
+        if cached is None or cached[0] != digest:
+            reader = C("neqsim.thermo.util.readwrite.EclipseFluidReadWrite")
+            _E300_CACHE[path] = (digest, reader.read(path, True))
+        s = _E300_CACHE[path][1].clone()
         s.setTemperature(K_OFFSET + t_c)
         s.setPressure(p_bara)
         s.setMultiPhaseCheck(bool(fdef.get("multiphase_check", True)))
@@ -411,6 +428,14 @@ def execute_plan(plan, jpype=None):
     d.topology = FNT(nw["name"])
     net = d.topology.getHydraulicNetwork()
     d.fluid = make_fluid(C, nw["fluid"], nw["template_t_c"], nw["template_p_bara"])
+    if nw["domain"] == "injection" and nw["fluid"].get("e300_file"):
+        # EclipseFluidReadWrite.read(path, true) adds zero moles of water to
+        # a dry deck. Component presence alone cannot qualify the feed.
+        water_moles = float(d.fluid.getComponent("water").getNumberOfmoles())
+        if not math.isfinite(water_moles) or water_moles <= 0:
+            raise ModelError(
+                "Injection requires liquid water. The injection_water E300 file contains no water."
+            )
     net.setFluidTemplate(d.fluid)
     net.setSolverType(C.enum("LoopedPipeNetwork", "SolverType", "NEWTON_RAPHSON"))
     net.setTolerance(nw["tolerance_pa"])

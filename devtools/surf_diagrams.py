@@ -104,9 +104,20 @@ def sheet_plan(ds):
     register = ds["registers"][ds["reference_concept"]]
     omitted = set()
     if not any(n["service"] == "injection" for n in register["equipment"]):
-        omitted.update(("DWG-04", "DWG-06"))
+        omitted.add("DWG-04")
+    # Pumps belong on the schematic but have no physical line profile.
+    services = {line["service"] for line in register["lines"]}
+    kinds = {line["kind"] for line in register["lines"]}
+    if "production" not in services:
+        omitted.add("DWG-05")
+    if "injection" not in services:
+        omitted.add("DWG-06")
+    if "riser" not in kinds:
+        omitted.add("DWG-07")
     if not ds["structures"]:
         omitted.add("DWG-08")
+    if "jumper" not in kinds:
+        omitted.add("DWG-09")
     return [entry for entry in plan if entry[0] not in omitted]
 
 

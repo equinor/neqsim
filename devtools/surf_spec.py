@@ -184,10 +184,23 @@ def fluid_components(fd):
 def _check_fluid(fid, fd, src_ids):
     """Findings for one fluid: library components, optional TBP pseudo-components, or an E300 file carrying the composition."""
     f = []
-    comps = fd.get("components") or {}
+    where = "fluids." + fid
+    if not isinstance(fd, dict):
+        return [finding("error", "FLUID", "fluid %s must be a mapping" % fid, where)]
+    comps = fd.get("components", {})
+    if comps is None:
+        comps = {}
+    if not isinstance(comps, dict):
+        return [
+            finding(
+                "error",
+                "FLUID-COMPONENTS",
+                "fluid %s components must map component names to mole fractions" % fid,
+                where + ".components",
+            )
+        ]
     pseudo = fd.get("pseudo_components") or []
     e300 = fd.get("e300_file")
-    where = "fluids." + fid
     if e300:
         if comps or pseudo:
             f.append(
@@ -220,7 +233,22 @@ def _check_fluid(fid, fd, src_ids):
                 )
             )
     else:
-        total = sum(float(v) for v in comps.values()) if comps else 0.0
+        # A sum of one can hide a negative fraction offset by another component.
+        # Keep zero amounts so the component list can be shared across cases.
+        total = 0.0
+        for name, amount in comps.items():
+            if not _num(amount) or not 0.0 <= amount <= 1.0:
+                f.append(
+                    finding(
+                        "error",
+                        "FLUID-FRACTION",
+                        "fluid %s component %s needs a numeric mole fraction in [0, 1]"
+                        % (fid, name),
+                        "%s.components.%s" % (where, name),
+                    )
+                )
+            else:
+                total += amount
         names = set(comps)
         for i, p in enumerate(pseudo):
             pw = "%s.pseudo_components[%d]" % (where, i)
@@ -517,7 +545,7 @@ def check_spec(spec):
         f.extend(_check_edge(e, nodes, model, src_ids))
     # v1 binds addLiquidInjectionZone and applies water-only hand checks.
     # A fluid identifier alone says nothing about the composition behind it.
-    if any(e["service"] == "injection" for e in edges.values()):
+    if any(e.get("service") == "injection" for e in edges.values()):
         water = fluids.get("injection_water") or {}
         components = water.get("components") or {}
         if not water.get("e300_file") and not any(
@@ -581,6 +609,16 @@ def _check_edge(e, nodes, model, src_ids):
                 "LENGTH-CONFLICT",
                 "edge %s declared_length_m %.1f disagrees with the route polyline %.1f m (1%% tolerance)"
                 % (eid, declared, route_len),
+                eid,
+            )
+        )
+    if a["service"] != b["service"] or e.get("service") != a["service"]:
+        f.append(
+            finding(
+                "error",
+                "SERVICE-MISMATCH",
+                "edge %s service %r does not match its end nodes (%s, %s)"
+                % (eid, e.get("service"), a["service"], b["service"]),
                 eid,
             )
         )
@@ -726,16 +764,6 @@ def _check_edge(e, nodes, model, src_ids):
                 "error",
                 "EDGE-SOURCE",
                 "edge %s cites unknown source %r" % (eid, e.get("source")),
-                eid,
-            )
-        )
-    if a["service"] != b["service"] or e.get("service") != a["service"]:
-        f.append(
-            finding(
-                "error",
-                "SERVICE-MISMATCH",
-                "edge %s service %r does not match its end nodes (%s, %s)"
-                % (eid, e.get("service"), a["service"], b["service"]),
                 eid,
             )
         )
