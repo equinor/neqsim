@@ -1491,8 +1491,8 @@ public class NeqSimTools {
    */
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run a dynamic (transient) process simulation. Takes a standard "
-      + "process JSON, automatically instruments it with PID controllers and "
-      + "measurement devices (pressure, level, temperature, flow transmitters), "
+      + "process JSON or registered model handle, automatically instruments it with PID "
+      + "controllers and measurement devices (pressure, level, temperature, flow transmitters), "
       + "then runs a transient simulation for the specified duration. "
       + "Returns time-series data from all transmitters. Use for startup/shutdown "
       + "analysis, controller tuning, and dynamic response studies.",
@@ -1501,8 +1501,9 @@ public class NeqSimTools {
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runDynamic(
       @ToolArg(description = "JSON specification with: 'processJson' (standard process "
-          + "definition), 'duration_seconds' (simulation length), 'timeStep_seconds' "
-          + "(step size, default 1.0), and optional 'tuning' ({pressure: {kp, ti}, "
+          + "definition or a modelId returned by manageModel), 'duration_seconds' "
+          + "(simulation length), 'timeStep_seconds' (step size, default 1.0), and optional "
+          + "'tuning' ({pressure: {kp, ti}, "
           + "level: {kp, ti}, flow: {kp, ti}, temperature: {kp, ti}}).") String dynamicJson) {
     String policyBlocked = enforceToolAccess("runDynamic");
     if (policyBlocked != null) {

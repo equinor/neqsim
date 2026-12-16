@@ -77,7 +77,7 @@ public class DynamicRunner {
 
       String processJsonStr = input.get("processJson").isJsonObject()
           ? GSON.toJson(input.getAsJsonObject("processJson"))
-          : input.get("processJson").getAsString();
+          : ModelRegistry.resolve(input.get("processJson").getAsString());
       String normalizedProcessJson = ProcessRunner.normalizeProcessJson(processJsonStr);
 
       java.util.concurrent.atomic.AtomicReference<ProcessSystem> initialized = new java.util.concurrent.atomic.AtomicReference<>();
