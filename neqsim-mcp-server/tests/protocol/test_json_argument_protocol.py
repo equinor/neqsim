@@ -129,6 +129,90 @@ def test_object_matches_string(client):
     )
 
 
+def test_hydrate_map_basis(client):
+    """Case 03: preserve the actual wet feed and station order across both argument forms."""
+    feed = {"methane": 0.891, "water": 0.099, "MEG": 0.01}
+    stations = [
+        {"km": 0.0, "pressure_bara": 75.0, "temperature_C": 10.0},
+        {"km": 2.5, "pressure_bara": 60.0, "temperature_C": 8.0},
+        {"km": 5.0, "pressure_bara": 45.0, "temperature_C": 7.0},
+    ]
+    request = {
+        "analysis": "hydrateRiskMap",
+        "model": "CPA",
+        "components": feed,
+        "profilePoints": stations,
+    }
+
+    def run(spec, encoded):
+        argument = json.dumps(spec) if encoded else spec
+        error, text = client.call("runFlowAssurance", {"flowAssuranceJson": argument})
+        require(not error, "hydrate request failed at the protocol layer", text[:400])
+        return json.loads(text)
+
+    def check_map(spec, encoded):
+        result = run(spec, encoded)
+        require(
+            result["status"] == "success"
+            and result["validation"]["valid"] is True
+            and result["autoValidation"]["passed"] is True
+            and result["qualityGate"]["engineeringReviewRequired"] is True,
+            "expected a validated hydrate map requiring engineering review",
+        )
+        data = result["data"]
+        provenance = result["provenance"]
+        require(
+            data.get("model") == provenance.get("thermodynamicModel") == "CPAs-SRK-EOS-statoil"
+            and data["mixingRule"] == 10
+            and provenance["mixingRule"] == "10"
+            and data["mixingRuleName"] == "CLASSIC_TX_CPA",
+            "resolved CPA basis missing or inconsistent",
+        )
+        # These inputs already sum to one at double precision. A tolerance on
+        # the composition could hide a missing trace, even for identical maps.
+        require(
+            data["feed"] == {"basis": "mole_fraction", "components": spec["components"]},
+            "hydrate map belongs to a different feed",
+        )
+        profile = data["profile"]
+        require(len(profile) == len(stations) and data["unknownPointCount"] == 0, "incomplete map")
+        margins = []
+        for point, station in zip(profile, stations):
+            require(
+                point["distance_km"] == station["km"]
+                and point["pressure_bara"] == station["pressure_bara"]
+                and point["actualTemperature_C"] == station["temperature_C"],
+                "station changed in transit",
+            )
+            # Differences in Celsius equal differences in kelvin. Only allow
+            # roundoff in subtraction and JSON conversion, not model error.
+            margin = station["temperature_C"] - point["hydrateTemperature_C"]
+            require(abs(margin - point["subcooling_C"]) < 1e-10, "wrong hydrate margin")
+            margins.append(margin)
+        require(abs(min(margins) - data["minimumSubcooling_C"]) < 1e-10, "wrong minimum margin")
+        return profile
+
+    native = check_map(request, False)
+    encoded = check_map(request, True)
+    require(native == encoded, "encoding changed the hydrate profile")
+    check_map(dict(request, components=dict(feed, nitrogen=1e-21)), False)
+
+    # A transport-level success can still carry an engineering error.
+    for encoded_input, invalid, field in (
+        (False, dict(request, model="unknown-eos"), "model"),
+        (True, dict(request, analysisConfig={"MEG_wt_pct": 20}), "analysisConfig"),
+    ):
+        rejected = run(invalid, encoded_input)
+        require(
+            rejected["status"] == "error"
+            and rejected["validation"]["valid"] is False
+            and rejected["qualityGate"]["verdict"] == "failed"
+            and "profile" not in rejected["data"]
+            and any(field in error["message"] for error in rejected["errors"]),
+            f"invalid {field} produced a usable map or lost the rejection reason",
+        )
+
+
 def test_ecpa_brine(client):
     """Check tool argument mapping, aqueous values and hydrate temperature against the Java replay in #308."""
     feed = {"methane": 0.9, "water": 0.1, "Na+": 0.0018015, "Cl-": 0.0018015}
@@ -241,7 +325,14 @@ def test_advertised_schemas(client):
         "runFlash schema changed ordinary parameter types or required fields",
         flash,
     )
+    flow = tools["runFlowAssurance"]["inputSchema"]["properties"]["flowAssuranceJson"]
+    require(
+        all(term in flow["description"] for term in ("profilePoints", "inhibitor", "mole basis")),
+        "hydrate map discovery omits stations or the inhibitor basis",
+        flow,
+    )
     expected = [
+        ("runFlowAssurance", "flowAssuranceJson", "object"),
         ("runProcess", "processJson", "object"),
         ("runBatch", "cases", "array"),
         ("runProcessLoop", "trials", "array"),
@@ -314,6 +405,7 @@ def main():
     client = McpClient()
     tests = [
         ("object composition matches encoded string", test_object_matches_string),
+        ("hydrate map feed, station margins and rejection", test_hydrate_map_basis),
         ("electrolyte flash and hydrate boundary", test_ecpa_brine),
         ("nested object definition accepted", test_nested_definition_object),
         ("call without arguments member", test_omitted_arguments),
