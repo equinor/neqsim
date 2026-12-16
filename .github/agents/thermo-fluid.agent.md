@@ -169,6 +169,8 @@ ops.bubblePointPressureFlash();
 
 Check that `getIdealGasGibbsEnergyOfFormation()` is finite before calculating equilibrium
 constants. Confirm enthalpy provenance separately with `hasIdealGasEnthalpyOfFormation()`.
+Check [ideal-gas Cp across the temperature range](../skills/neqsim-thermodynamic-initialization/SKILL.md#review-checklist)
+when converting that reference into a heating or reaction duty.
 
 Keep [component reference values](../../docs/thermo/reading_fluid_properties.md#pure-component-properties)
 separate from flashed phase properties. For specific gravity, use `getNormalLiquidDensity("kg/m3")`

@@ -132,6 +132,10 @@ For pure phases backed by independent fundamental EOS models, compare molar chem
 
 - Treat a nonfinite `getIdealGasGibbsEnergyOfFormation()` as missing thermochemistry.
   Increasing the initialization level cannot supply missing database values.
+- A reviewed enthalpy at 298.15 K alone cannot validate a temperature change. Check
+  `getCp0(T)` and the enthalpy increment in both reference modes. The
+  [acetic acid gas fit](../../../docs/thermo/component_database_guide.md#acetic-acid-gas-reference)
+  covers 273.15–1500 K. See [property retrieval](../../agents/thermo-fluid.agent.md#property-retrieval).
 
 1. Identify every property read after the initialization call.
 2. Map each property to the minimum required level from source code, not assumption.
