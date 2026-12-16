@@ -6,11 +6,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
+import neqsim.process.equipment.separator.Separator;
+import neqsim.process.equipment.stream.Stream;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemEOSCGEos;
 import neqsim.thermo.system.SystemGERG2008Eos;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemPrEos;
+import neqsim.thermo.system.SystemSrkCPAstatoil;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermo.system.SystemUMRPRUMCEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -61,8 +64,123 @@ class TPflashIncipientPhaseStabilityTest {
 
     assertTrue(new SystemEOSCGEos(288.15, 75.03).supportsDirectTpdStabilitySeed());
     assertTrue(new SystemPrEos(298.55, 73.71).supportsDirectTpdStabilitySeed());
-    assertFalse(new SystemSrkEos(298.55, 73.71).supportsDirectTpdStabilitySeed());
+    assertTrue(new SystemSrkEos(298.55, 73.71).supportsDirectTpdStabilitySeed());
+    assertFalse(new SystemSrkCPAstatoil(298.55, 73.71).supportsDirectTpdStabilitySeed());
     assertFalse(new SystemUMRPRUMCEos(298.55, 73.71).supportsDirectTpdStabilitySeed());
+  }
+
+  /**
+   * Sweep both SRK bubble boundaries from issue 6015, including the published separator flow checks.
+   *
+   * @throws Exception if the independent saturation calculation fails
+   */
+  @Test
+  void srkVaporDisappearsContinuouslyIntoLiquid() throws Exception {
+    checkBubbleSweep(188.98, 0.67321748, "propane", 29.53806685, new double[] {29.528, 29.533, 29.537},
+        new double[] {0.527, 0.265, 0.056});
+    checkBubbleSweep(200.56, 0.695, "CO2", 44.33541842,
+        new double[] {43.89206424, 43.98073507, 44.06940591, 44.15807675, 44.31325071},
+        new double[] {77.798, 62.672, 47.339, 31.789, 4.026});
+  }
+
+  /**
+   * Check fugacities, material balance and actual mass routing across saturation. The boundary is calculated
+   * independently of the TP flash. Gas rates are rounded numerical regressions for the 1000 kg/h feed.
+   *
+   * @param temperature temperature in K
+   * @param methane methane mole fraction
+   * @param other second component
+   * @param expectedBubble approximate bubble pressure in bara
+   * @param pressures increasing sub-bubble pressures in bara
+   * @param expectedGas gas outlet rates in kg/h
+   * @throws Exception if the saturation calculation fails
+   */
+  private void checkBubbleSweep(double temperature, double methane, String other, double expectedBubble,
+      double[] pressures, double[] expectedGas) throws Exception {
+    SystemInterface fluid = binary(temperature, 0.9 * expectedBubble, methane, other);
+    new ThermodynamicOperations(fluid).bubblePointPressureFlash(false);
+    double bubble = fluid.getPressure();
+    assertEquals(expectedBubble, bubble, 1e-5);
+    double previous = 1000.0;
+    double[] offsets = {-0.001, -1e-5, 0.0, 0.09};
+    for (int i = 0; i < pressures.length + offsets.length; i++) {
+      double pressure = i < pressures.length ? pressures[i] : bubble + offsets[i - pressures.length];
+      String label = other + " at " + pressure + " bara";
+      Stream feed = new Stream("feed", binary(temperature, pressure, methane, other));
+      feed.setFlowRate(1000.0, "kg/hr");
+      feed.run();
+      assertClosedState(feed.getFluid(), label);
+      Separator separator = new Separator("separator", feed);
+      separator.run();
+      double gas = separator.getGasOutStream().getFlowRate("kg/hr");
+      assertEquals(1000.0, gas + separator.getLiquidOutStream().getFlowRate("kg/hr"), 1e-6, label);
+      if (pressure < bubble) {
+        assertEquals(2, feed.getFluid().getNumberOfPhases(), label);
+        assertTrue(gas > 0.0 && gas < previous, label);
+        if (i < expectedGas.length) {
+          assertEquals(expectedGas[i], gas, 0.002, label);
+        }
+      } else {
+        assertEquals(1, feed.getFluid().getNumberOfPhases(), label);
+        assertEquals(PhaseType.OIL, feed.getFluid().getPhase(0).getType(), label);
+        assertEquals(0.0, gas, 1e-9, label);
+      }
+      previous = gas;
+    }
+  }
+
+  /**
+   * Reuse the same feed on both sides of the dew point, then return to the original pressure.
+   *
+   * @throws Exception if the dew pressure calculation fails
+   */
+  @Test
+  void srkDewCrossingRecoversSmallLiquid() throws Exception {
+    SystemInterface fluid = binary(250.0, 5.0, 0.9, "propane");
+    new ThermodynamicOperations(fluid).dewPointPressureFlash();
+    double dew = fluid.getPressure();
+    assertEquals(32.076, dew, 0.001);
+    for (double offset : new double[] {0.001, -0.001, 0.001}) {
+      fluid.setPressure(dew + offset);
+      flash(fluid);
+      assertClosedState(fluid, "dew pressure offset " + offset);
+      assertEquals(offset > 0.0 ? 2 : 1, fluid.getNumberOfPhases());
+      assertEquals(offset > 0.0 ? 0.999997308 : 1.0, fluid.getBeta(findPhase(fluid, PhaseType.GAS)), 1e-8);
+    }
+  }
+
+  /** Absent components have zero inventory, including when a second-order step would evaluate log(0). */
+  @Test
+  void zeroInventoryDoesNotChangeBubblePointSplit() {
+    SystemInterface reference = flash(binary(200.56, 44.06940591, 0.695, "CO2"));
+    SystemInterface padded = binary(200.56, 44.06940591, 0.695, "CO2");
+    padded.addComponent("nitrogen", 0.0);
+    padded.setMixingRule("classic");
+    flash(padded);
+    assertEquals(2, padded.getNumberOfPhases());
+    assertClosedState(padded, "zero nitrogen");
+    assertEquals(reference.getBeta(findPhase(reference, PhaseType.GAS)),
+        padded.getBeta(findPhase(padded, PhaseType.GAS)), 1e-8);
+    for (int phase = 0; phase < 2; phase++) {
+      assertEquals(0.0, padded.getPhase(phase).getComponent("nitrogen").getx(), 1e-20);
+    }
+  }
+
+  /**
+   * Creates the methane binaries used in the SRK pressure sweeps.
+   *
+   * @param temperature temperature in K
+   * @param pressure absolute pressure in bar
+   * @param methane methane mole fraction
+   * @param other second component
+   * @return unflashed SRK system with classic mixing
+   */
+  private SystemInterface binary(double temperature, double pressure, double methane, String other) {
+    SystemInterface fluid = new SystemSrkEos(temperature, pressure);
+    fluid.addComponent("methane", methane);
+    fluid.addComponent(other, 1.0 - methane);
+    fluid.setMixingRule("classic");
+    return fluid;
   }
 
   /**

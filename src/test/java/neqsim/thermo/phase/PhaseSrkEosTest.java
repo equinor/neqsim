@@ -21,6 +21,45 @@ public class PhaseSrkEosTest {
   }
 
   /**
+   * Check the homogeneous methane/CO2 feed of issue 6015 directly, before a flash can change its composition. At 30
+   * bara the two mechanical roots are distinct. Above the bubble pressure both trials reach the same dense root.
+   * Heating and compressing gives a gas with a similar molar volume on a supercritical isotherm.
+   */
+  @Test
+  void methaneCarbonDioxideLabelsFollowTheSolvedRoot() {
+    SystemSrkEos fluid = new SystemSrkEos(200.56, 30.0);
+    fluid.addComponent("methane", 0.695);
+    fluid.addComponent("CO2", 0.305);
+    fluid.setMixingRule("classic");
+    fluid.init(0);
+    fluid.init(1, 0);
+    PhaseSrkEos phase = (PhaseSrkEos) fluid.getPhase(0);
+    double gasVolume = phase.getMolarVolume();
+    Assertions.assertEquals(PhaseType.GAS, phase.getType());
+    fluid.setPhaseType(0, PhaseType.LIQUID);
+    fluid.init(1, 0);
+    Assertions.assertTrue(phase.getMolarVolume() < gasVolume);
+    Assertions.assertEquals(PhaseType.OIL, phase.getType());
+
+    fluid.setPressure(44.45);
+    fluid.init(1, 0);
+    double denseVolume = phase.getMolarVolume();
+    double logPhi = phase.getComponent(0).getLogFugacityCoefficient();
+    Assertions.assertEquals(PhaseType.OIL, phase.getType());
+    fluid.setPhaseType(0, PhaseType.GAS);
+    fluid.init(3, 0);
+    Assertions.assertEquals(denseVolume, phase.getMolarVolume(), 1.0e-9);
+    Assertions.assertEquals(logPhi, phase.getComponent(0).getLogFugacityCoefficient(), 1.0e-9);
+    Assertions.assertEquals(PhaseType.OIL, phase.getType());
+
+    fluid.setTemperature(250.0);
+    fluid.setPressure(300.0);
+    fluid.init(1, 0);
+    Assertions.assertTrue(phase.getMolarVolume() < denseVolume);
+    Assertions.assertEquals(PhaseType.GAS, phase.getType());
+  }
+
+  /**
    * Verify both root labels and the phase-specific GERG lookup in the pure CO2 pressure sweep.
    *
    * @param temperature temperature in K

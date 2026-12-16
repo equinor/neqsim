@@ -94,7 +94,6 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
     uTrialVector = new double[neq];
     linearSolver = LinearSolverFactory_DDRM.lu(neq);
 
-    setu();
     z = new double[numberOfComponents];
     refreshFeed();
   }
@@ -128,9 +127,16 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
    */
   private void refreshFeed() {
     boolean hasTrace = false;
+    boolean changed = false;
     for (int i = 0; i < numberOfComponents; i++) {
-      z[i] = system.getPhase(0).getComponent(i).getz();
+      double feed = system.getPhase(0).getComponent(i).getz();
+      changed |= z[i] != feed;
+      z[i] = feed;
       hasTrace |= z[i] > 0.0 && z[i] <= 1e-6;
+    }
+    if (changed) {
+      // Rebuild amounts when a component enters or leaves the feed of a reused solver.
+      setu();
     }
     boolean cubic = system.getClass() == neqsim.thermo.system.SystemSrkEos.class
         || system.getClass() == neqsim.thermo.system.SystemPrEos.class;
@@ -142,6 +148,10 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
    */
   public void setfvec() {
     for (int i = 0; i < numberOfComponents; i++) {
+      if (z[i] == 0.0) {
+        fvecVector.set(i, 0, 0.0);
+        continue;
+      }
       fvecVector.set(i, 0, Math
           .log(system.getPhase(0).getComponent(i).getFugacityCoefficient() * system.getPhase(0).getComponent(i).getx())
           - Math.log(
@@ -155,9 +165,14 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
   public void setJac() {
     double dij;
     double tempJ;
+    boolean hasAbsentComponent = false;
     double invBeta = 1.0 / system.getBeta();
     double invOneMinusBeta = 1.0 / (1.0 - system.getBeta());
     for (int i = 0; i < numberOfComponents; i++) {
+      if (z[i] == 0.0) {
+        hasAbsentComponent = true;
+        continue;
+      }
       double invYi = 1.0 / system.getPhase(0).getComponent(i).getx();
       double invXi = 1.0 / system.getPhase(1).getComponent(i).getx();
       for (int j = 0; j < numberOfComponents; j++) {
@@ -167,6 +182,19 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
         jacMatrix.set(i, j, tempJ);
       }
     }
+    if (hasAbsentComponent) {
+      // z_i = 0 implies u_i = 0. The unit equation fixes its increment at zero and
+      // decouples the active block without resizing the linear solver.
+      for (int i = 0; i < numberOfComponents; i++) {
+        if (z[i] == 0.0) {
+          for (int j = 0; j < numberOfComponents; j++) {
+            jacMatrix.set(i, j, 0.0);
+            jacMatrix.set(j, i, 0.0);
+          }
+          jacMatrix.set(i, i, 1.0);
+        }
+      }
+    }
   }
 
   /**
@@ -174,12 +202,14 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
    */
   public void setu() {
     for (int i = 0; i < numberOfComponents; i++) {
-      uVector[i] = system.getBeta() * system.getPhase(0).getComponent(i).getx();
+      uVector[i] = z[i] == 0.0 ? 0.0 : system.getBeta() * system.getPhase(0).getComponent(i).getx();
     }
   }
 
   /**
-   * init.
+   * Initialize both phase compositions and their fugacity derivatives from the current Newton amounts.
+   *
+   * @throws IllegalStateException if the first phase has no positive inventory
    */
   public void init() {
     initWithLevel(3);
@@ -193,22 +223,55 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
   }
 
   /**
+   * Computes the denominator for the second phase from the same component amounts used in its numerators.
+   *
+   * <p>
+   * In Michelsen's formulation, beta = sum(u_i) and the second phase contains z_i - u_i per mole of feed. When beta
+   * approaches one, rounding in its sum produces a relative error of order nComponents * machineEpsilon / (1 - beta) in
+   * the complement. Below a second-phase fraction of 0.001 the amplification exceeds a thousand. There we sum the small
+   * differences directly for both Newton and line-search compositions. Ordinary splits keep the constant-cost
+   * subtraction. This switch does not discard a phase or change the convergence tolerance.
+   * </p>
+   *
+   * @param beta first-phase mole fraction
+   * @param amounts first-phase component amounts per mole of feed
+   * @return second-phase mole fraction for composition normalization
+   */
+  private double secondPhaseFraction(double beta, double[] amounts) {
+    if (beta < 1.0 - 1.0e-3 || beta >= 1.0) {
+      return 1.0 - beta;
+    }
+    double second = 0.0;
+    for (int i = 0; i < numberOfComponents; i++) {
+      second += z[i] - amounts[i];
+    }
+    return second;
+  }
+
+  /**
    * Synchronizes the phase compositions and K-values with the current Newton iterate before initializing the system.
    *
    * @param initLevel thermodynamic system initialization level
+   * @throws IllegalStateException if the first phase has no positive inventory
    */
   private void initWithLevel(int initLevel) {
     double betaSum = 0;
     for (int i = 0; i < numberOfComponents; i++) {
       betaSum += uVector[i];
     }
+    // A solver may be constructed before the feed is populated. Reject an empty
+    // iterate before changing the fluid or dividing by a zero phase amount.
+    if (!(betaSum > 0.0)) {
+      throw new IllegalStateException("Two-phase Newton iteration requires a positive first-phase inventory");
+    }
     system.setBeta(betaSum);
+    double secondBeta = secondPhaseFraction(betaSum, uVector);
 
     for (int i = 0; i < numberOfComponents; i++) {
       system.getPhase(0).getComponent(i).setx(uVector[i] / betaSum);
-      system.getPhase(1).getComponent(i).setx((z[i] - uVector[i]) / (1.0 - betaSum));
-      system.getPhase(0).getComponent(i)
-          .setK(system.getPhase(0).getComponent(i).getx() / system.getPhase(1).getComponent(i).getx());
+      system.getPhase(1).getComponent(i).setx((z[i] - uVector[i]) / secondBeta);
+      system.getPhase(0).getComponent(i).setK(
+          z[i] == 0.0 ? 1.0 : system.getPhase(0).getComponent(i).getx() / system.getPhase(1).getComponent(i).getx());
       system.getPhase(1).getComponent(i).setK(system.getPhase(0).getComponent(i).getK());
     }
 
@@ -224,6 +287,10 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
   private double computeQ() {
     double q = 0.0;
     for (int i = 0; i < numberOfComponents; i++) {
+      // The limiting contribution of an absent component to n ln(x) is zero.
+      if (z[i] == 0.0) {
+        continue;
+      }
       double yi = system.getPhase(0).getComponent(i).getx();
       double xi = system.getPhase(1).getComponent(i).getx();
       double lnFugGas = Math.log(yi * system.getPhase(0).getComponent(i).getFugacityCoefficient());
@@ -242,6 +309,12 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
   private boolean isFeasible(double[] uTrial) {
     double betaTrial = 0.0;
     for (int i = 0; i < numberOfComponents; i++) {
+      if (z[i] == 0.0) {
+        if (uTrial[i] != 0.0) {
+          return false;
+        }
+        continue;
+      }
       // A fixed absolute margin can exclude every feasible split of a trace component.
       double margin = scaleTraceAmounts ? 1e-15 * z[i] : 1e-15;
       if (uTrial[i] < margin || uTrial[i] > z[i] - margin) {
@@ -296,9 +369,10 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
       betaTrial += uTrial[i];
     }
     system.setBeta(betaTrial);
+    double secondBeta = secondPhaseFraction(betaTrial, uTrial);
     for (int i = 0; i < numberOfComponents; i++) {
       system.getPhase(0).getComponent(i).setx(uTrial[i] / betaTrial);
-      system.getPhase(1).getComponent(i).setx((z[i] - uTrial[i]) / (1.0 - betaTrial));
+      system.getPhase(1).getComponent(i).setx((z[i] - uTrial[i]) / secondBeta);
     }
     system.init(1, 0);
     system.init(1, 1);
@@ -363,12 +437,17 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
         jacMatrix.set(i, i, diagonal + 1e-8 * Math.max(1.0, Math.abs(diagonal)));
       }
     } else {
-      // Levenberg-Marquardt regularization for stability
+      // Scale the regularization by the active Hessian alone. Adding an absent
+      // component must not alter the damping of the original mixture.
       double jacTrace = 0.0;
+      int activeComponents = 0;
       for (int i = 0; i < neq; i++) {
-        jacTrace += Math.abs(jacMatrix.get(i, i));
+        if (z[i] != 0.0) {
+          jacTrace += Math.abs(jacMatrix.get(i, i));
+          activeComponents++;
+        }
       }
-      double lambda = 1e-8 * jacTrace / neq;
+      double lambda = 1e-8 * jacTrace / activeComponents;
       for (int i = 0; i < neq; i++) {
         jacMatrix.set(i, i, jacMatrix.get(i, i) + lambda);
       }

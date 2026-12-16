@@ -18,6 +18,11 @@ public class PhaseSrkEos extends PhaseEos {
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
+  /** Critical SRK volume divided by covolume, from the stationary inflection below. */
+  private static final double CRITICAL_VOLUME_OVER_B = 1.0 / (Math.cbrt(2.0) - 1.0);
+  /** Critical value of a(T)/(bRT) at fixed composition. */
+  private static final double CRITICAL_ATTRACTION = CRITICAL_VOLUME_OVER_B * CRITICAL_VOLUME_OVER_B / 3.0;
+
   /**
    * Constructor for PhaseSrkEos.
    */
@@ -34,21 +39,22 @@ public class PhaseSrkEos extends PhaseEos {
    * {@inheritDoc}
    *
    * <p>
-   * For subcritical pure CO2, the generic volume-to-covolume cutoff can label the dense SRK root as gas. Classify the
-   * solved root using the unshifted SRK critical volume (Zc = 1/3). Keep the existing classification for mixtures,
-   * other components and models derived from this class.
+   * With x = v/b and q = a(T)/(bRT), the equation in Soave (1972),
+   * <a href="https://doi.org/10.1016/0009-2509(72)80096-4">Equilibrium constants from a modified Redlich-Kwong equation
+   * of state</a>, becomes Pb/(RT) = 1/(x-1) - q/[x(x+1)]. At fixed composition the first two derivatives with respect
+   * to x vanish together at xc = 1/(cbrt(2)-1), qc = xc^2/3. For q &gt; qc, the stable dense branch lies below xc, even
+   * when both trial types select the same compressed liquid. For pure CO2 this recovers v &lt; RTc/(3Pc) below Tc. For
+   * mixtures this identifies the mechanical branch only. Phase stability still requires a flash.
    * </p>
    */
   @Override
-  public void init(double totalNumberOfMoles, int numberOfComponents, int initType, PhaseType pt, double beta) {
-    super.init(totalNumberOfMoles, numberOfComponents, initType, pt, beta);
-    if (initType > 0 && numberOfComponents == 1 && getClass() == PhaseSrkEos.class && getType() == PhaseType.GAS
-        && "CO2".equals(componentArray[0].getName())) {
-      double tc = componentArray[0].getTC();
-      if (temperature < tc && molarVolume > 0.0 && molarVolume < R * tc / (3.0 * componentArray[0].getPC())) {
-        setType(PhaseType.OIL);
-      }
-    }
+  boolean isSubcriticalLiquidRoot(double volumeOverB) {
+    // Exclude derived models such as CPA. Use cached A = n^2 a and B = n b without further mixing-rule calls.
+    // This branch criterion is qualified for dry VLE. A water-bearing system can have
+    // two dense phases with different roles. Retain its existing gas/aqueous root policy.
+    return volumeOverB < CRITICAL_VOLUME_OVER_B && getClass() == PhaseSrkEos.class
+        && getA() > CRITICAL_ATTRACTION * getB() * numberOfMolesInPhase * R * temperature
+        && (!hasComponent("water", false) || getComponent("water").getz() == 0.0);
   }
 
   /**

@@ -818,10 +818,6 @@ public abstract class Flash extends BaseOperation {
     int accelerateInterval = 5;
     double fNorm = 1.0e10;
     double fNormOld = 0.0;
-    for (int i = 0; i < system.getPhases()[0].getNumberOfComponents(); i++) {
-      d[i] = minGibsPhaseLogZ[i] + minGibsLogFugCoef[i];
-    }
-
     SystemInterface clonedSystem = minimumGibbsEnergySystem;
     double[] sumw = new double[2];
     sumw[1] = 0.0;
@@ -863,9 +859,24 @@ public abstract class Flash extends BaseOperation {
     // Enhanced/LLE contexts retain nontrivial tangent-plane results. A liquid reference visits
     // vapor then liquid in ascending index order; the descending comparison otherwise skips both.
     boolean useNonTrivialFiltering = shouldApplyEnhancedMultiPhaseCheck() || shouldRunAutomaticLLECheck();
+    // Keep the existing dry CO2 trials. A resolved gas and oil trial pair can also expose
+    // incipient VLE in a CO2-free feed. Avoid extra trials for ordinary gas-only states.
     boolean checkVle = !useNonTrivialFiltering && !system.doMultiPhaseCheck() && !system.isChemicalSystem()
-        && !solidCheck && !system.hasComponent("water") && system.hasComponent("CO2")
-        && system.supportsDirectTpdStabilitySeed();
+        && !solidCheck && system.supportsDirectTpdStabilitySeed() && !system.hasComponent("water")
+        && !system.isForcePhaseTypes() && system.allowPhaseShift() && (system.hasComponent("CO2")
+            || (system.getPhase(0).getType() == PhaseType.GAS && system.getPhase(1).getType() == PhaseType.OIL));
+    for (int component = 0; component < d.length; component++) {
+      double logZ = minGibsPhaseLogZ[component];
+      if (checkVle) {
+        // TPflash leaves logZ unset below its trace cutoff. Interpreting the default
+        // zero as log(1) would give an absent component a finite trial inventory.
+        double z = clonedSystem.getPhase(0).getComponent(component).getz();
+        if (z <= 1.0e-50) {
+          logZ = Math.log(Math.max(z, Double.MIN_NORMAL));
+        }
+      }
+      d[component] = logZ + minGibsLogFugCoef[component];
+    }
     if (checkVle) {
       // Try the Wilson direction with the larger Rachford-Rice endpoint excess first. A
       // retained seed returns immediately, avoiding a second full stability iteration.
@@ -877,6 +888,10 @@ public abstract class Flash extends BaseOperation {
     for (int j = start; ascendingTrials ? j <= end : j >= end; j += mult) {
       for (int i = 0; i < clonedSystem.getPhases()[0].getNumberOfComponents(); i++) {
         Wi[j][i] = clonedSystem.getPhase(j).getComponent(i).getx();
+        if (checkVle && Wi[j][i] == 0.0) {
+          // Keep the log-space trial finite. Feed amounts and final compositions stay zero.
+          Wi[j][i] = Double.MIN_NORMAL;
+        }
         logWi[i] = Math.log(Wi[j][i]);
       }
       iterations = 0;
@@ -1011,7 +1026,9 @@ public abstract class Flash extends BaseOperation {
       }
 
       if (checkVle) {
-        boolean candidate = tm[j] < SUPPLEMENTARY_TPD_NUMERICAL_FLOOR;
+        // 1 - sum(W) is only a screening estimate. Verify the normalized TPD before
+        // retaining any seed, including the interval missed by the coarser SSI cutoff.
+        boolean candidate = tm[j] < tmLimit;
         tm[j] = 0.0;
         if (candidate && retainIncipientVleSeed(clonedSystem, j, d)) {
           return;
@@ -1083,6 +1100,13 @@ public abstract class Flash extends BaseOperation {
    * Use the feed as the other phase and retain the fugacity ratio scale so Rachford-Rice starts inside the interval
    * even near a dew point.
    *
+   * <p>
+   * Michelsen (1982), "The isothermal flash problem. Part I. Stability", doi:10.1016/0378-3812(82)85001-2. A single
+   * normalized composition with sum(x_i (ln(x_i) + ln(phi_i) - d_i)) below the ordinary stability limit proves
+   * instability. This direct test does not require a stationary trial, unlike the reduced 1 - sum(W) approximation used
+   * by the supplementary iterations.
+   * </p>
+   *
    * @param trial working stability system
    * @param phase trial phase index
    * @param d feed log composition plus log fugacity coefficient
@@ -1098,7 +1122,12 @@ public abstract class Flash extends BaseOperation {
       double z = trial.getPhase(phase).getComponent(i).getz();
       double x = trial.getPhase(phase).getComponent(i).getx();
       double logPhi = trial.getPhase(phase).getComponent(i).getLogFugacityCoefficient();
-      if (z <= 0.0 || x <= 0.0) {
+      if (z == 0.0) {
+        // The limit of x ln(x) is zero. Any finite K is immaterial to Rachford-Rice for z = 0.
+        ratios[i] = 1.0;
+        continue;
+      }
+      if (z < 0.0 || x <= 0.0) {
         return false;
       }
       tpd += x * (Math.log(x) + logPhi - d[i]);
@@ -1107,8 +1136,7 @@ public abstract class Flash extends BaseOperation {
       sumK += z * ratios[i];
       sumInverseK += z / ratios[i];
     }
-    if (!(tpd < SUPPLEMENTARY_TPD_NUMERICAL_FLOOR && sumK > 1.0 && sumInverseK > 1.0
-        && Double.isFinite(sumK + sumInverseK))) {
+    if (!(tpd < tmLimit && sumK > 1.0 && sumInverseK > 1.0 && Double.isFinite(sumK + sumInverseK))) {
       return false;
     }
     incipientVleRatios = ratios;

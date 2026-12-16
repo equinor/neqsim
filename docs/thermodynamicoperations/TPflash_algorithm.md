@@ -325,6 +325,7 @@ The following flowchart shows the complete two-phase flash algorithm as implemen
 | `maxNumberOfIterations` | 50 | Maximum iterations per convergence loop |
 | Convergence tolerance | 1e-10 | Update threshold for substitution and Newton steps |
 | Gibbs increase tolerance | 1e-8 | Relative increase that triggers K-reset |
+| Direct normalized TPD limit | -1e-8 | Re-evaluate the fugacities of a normalized, downhill VLE trial. Require finite K values and a Rachford–Rice root strictly inside the phase-fraction interval before seeding the ordinary split. |
 | Supplementary stability TPD limit | -1e-6 | Accept a converged amplified-K or composition-perturbation trial only when its reduced TPD exceeds that SSI solve's residual/step resolution and the trial composition is non-trivial |
 | Low-pressure heavy-tail stability retry | Unconstrained cubic-EOS VLE, `P < 50 bar`, at least four active hydrocarbon/inert components, `z_methane >= 0.5`, `sum(z_i; T_ci > T + 80 K) >= 0.01`, active `Delta T_c >= 300 K`, and both Wilson sums `> 2.4` | Run up to five tangent-plane trials, including heavy/light composition perturbations. Use a non-trivial negative-TPD trial to start a material-balanced Newton solve. Transfer K-values only from a distinct equilibrium with lower Gibbs energy, closed component balances, and log-fugacity residual below `1e-8`. |
 | Ordinary water-rich refinement feed threshold | 0.01 mole fraction water | Avoid phase-search overhead for valid trace-water flashes. An already-active neutral aqueous split bypasses only this feed threshold when `max abs(Delta z_i)` is non-finite or above `1e-8`, allowing the bounded beta correction below without another stability calculation. An incipient trace-water GAS+OIL endpoint with `min(beta) <= 1e-4` also bypasses the threshold when its confirmed log-fugacity residual is non-finite or at least `1e-8`; the guarded candidate must then pass the strict feasibility and lower-Gibbs gates. |
@@ -634,6 +635,30 @@ $$\text{tm} = 1 - \sum_{i=1}^{N_c} W_i$$
 **Criterion:**
 - If $\text{tm} \geq 0$ for all stationary points → **Stable** (single phase)
 - If $\text{tm} < 0$ for any stationary point → **Unstable** (phase split occurs)
+
+**Direct check near saturation.** A single normalized trial with negative TPD proves
+instability even before the trial reaches a stationary point. For eligible dry
+gas–oil trials and dry CO₂ feeds, the default flash can retain such a trial
+when the model supports direct seeding. Standard SRK qualifies at both the
+bubble and dew boundaries. The screening estimate and the normalized TPD must
+both be below `-1e-8`. Only candidates passing the screen require a fresh
+fugacity evaluation. The separate amplified-K iteration retains its `-1e-6`
+threshold on the reduced estimate.
+
+For a vapor trial, $K_i=\phi_i(\mathbf z)/\phi_i(\mathbf w)$.
+A liquid trial uses the reciprocal. Both $\sum_i z_i K_i$ and
+$\sum_i z_i/K_i$ must exceed one so that Rachford–Rice has an interior root.
+The flash uses these ratios only if the existing supplementary trials do not
+find a split. A zero feed fraction contributes nothing to either sum or to
+the TPD. The numerical floor in the log-space trial adds no material to the feed.
+
+In the two-phase Newton calculation, zero inventory fixes a component's amount
+in both phases at zero. The solver constrains its increment to zero and omits
+its logarithmic residual and Gibbs term. The remaining components keep the
+usual Newton step. For a second-phase fraction below `1e-3`, the Newton solver normalizes its composition
+by summing the component amounts $z_i-u_i$ directly. Here $u_i$ is the first
+phase inventory per mole of feed. This avoids magnifying rounding error by
+subtracting the first-phase fraction from one.
 
 ### 2.4 Solution Algorithm
 

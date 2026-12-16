@@ -32,6 +32,19 @@ Common families include:
 Do not choose a model from the family name alone. Confirm component coverage, mixture parameters,
 caloric behavior, and phase-equilibrium evidence against the operating envelope.
 
+### Dense roots in standard SRK
+
+Both vapor and liquid trials can select the same compressed liquid. For dry feeds, standard SRK checks the
+unshifted molar volume against the stationary inflection of the fixed-composition isotherm.
+With $x_c=1/(\sqrt[3]{2}-1)$, a mechanically stable root with $v/b < x_c$ and
+$a(T)/(bRT) > x_c^2/3$ lies on the liquid branch. This identifies liquids that the generic
+$v/b$ cutoff of 1.75 misses. The flash still determines how many phases coexist and their compositions.
+
+For example, 69.5 mol% methane and 30.5 mol% CO₂ at 200.56 K and 44.45 bara with the classic
+mixing rule give a single liquid (`OIL`). At 250 K and 300 bara, the same mixture has a smaller
+molar volume but a supercritical isotherm and keeps the `GAS` label. This additional SRK check
+does not apply to water-bearing feeds, CPA or other derived equations.
+
 ## Complete Java 8 model-selection example
 
 The program below selects SRK and the database-backed classic mixing rule by enum name, performs a
