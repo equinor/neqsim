@@ -51,6 +51,7 @@ import neqsim.process.util.fire.SeparatorFireExposure;
 import neqsim.process.util.monitor.SeparatorResponse;
 import neqsim.process.util.report.ReportConfig;
 import neqsim.process.util.report.ReportConfig.DetailLevel;
+import neqsim.thermo.phase.StateOfMatter;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSoreideWhitson;
 import neqsim.thermo.util.mercury.MercuryPhaseEquilibrium;
@@ -1472,7 +1473,14 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
       emptyGasSystem.init(0);
       gasOutStream.setThermoSystem(emptyGasSystem);
     }
-    if (thermoSystem2.hasPhaseType("aqueous") || thermoSystem2.hasPhaseType("oil")) {
+    boolean hasLiquid = false;
+    for (int i = 0; i < thermoSystem2.getNumberOfPhases(); i++) {
+      if (StateOfMatter.isLiquid(thermoSystem2.getPhase(i).getType())) {
+        hasLiquid = true;
+        break;
+      }
+    }
+    if (hasLiquid) {
       liquidOutStream.setThermoSystemFromPhase(thermoSystem2, "liquid");
       liquidOutStream.getFluid().init(2);
     } else {
@@ -1492,8 +1500,8 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     // oil/aqueous split after extracting the bulk separator liquid phases. The no-rerun
     // safeguard only applies to dry hydrocarbon liquid outlets, where an unnecessary
     // outlet flash can reclassify a heavy reflux stream.
-    if ((thermoSystem2.hasPhaseType("aqueous") || thermoSystem2.hasPhaseType("oil"))
-        && thermoSystem2.getNumberOfComponents() > 1 && (gasInLiquid != 0.0 || thermoSystem2.hasPhaseType("aqueous"))) {
+    if (hasLiquid && thermoSystem2.getNumberOfComponents() > 1
+        && (gasInLiquid != 0.0 || thermoSystem2.hasPhaseType("aqueous"))) {
       liquidOutStream.run(id);
     } else {
       finalizePhaseOutlet(liquidOutStream, id);
