@@ -387,7 +387,83 @@ public class Standard_ASTM_D6377 extends neqsim.standards.Standard {
     super("Standard_ASTM_D6377", "Standard_ASTM_D6377", thermoSystem);
   }
 
-  /** {@inheritDoc} */
+  /**
+   * Estimate wet-oil TVP in bara at the reference temperature by bracketing the first gas on depressurization. Use a
+   * local interval with a single gas transition and a separate aqueous phase throughout. Each multiphase TP flash uses
+   * a fresh copy of the supplied composition. The result depends on the EOS and its phase detection limits. This
+   * screening calculation leaves the feed, cached TVP and VPCR4 unchanged.
+   *
+   * @param lowerBara lower absolute pressure in bar, with gas, oil and aqueous phases
+   * @param upperBara upper absolute pressure in bar, with only oil and aqueous phases
+   * @return midpoint of the final gas-onset interval, at most 1e-6 bar wide
+   * @throws IllegalArgumentException if bounds are invalid, water is absent or the interval misses gas onset
+   * @throws IllegalStateException if a flash loses either liquid, returns invalid phases or bisection stalls
+   */
+  public double calculateFreeWaterTVP(double lowerBara, double upperBara) {
+    if (!(lowerBara > 0.0 && upperBara > lowerBara && Double.isFinite(upperBara))) {
+      throw new IllegalArgumentException("Expected finite absolute pressures with 0 < lowerBara < upperBara");
+    }
+    if (!thermoSystem.hasComponent("water") || !(thermoSystem.getComponent("water").getNumberOfmoles() > 0.0)) {
+      throw new IllegalArgumentException("Free-water TVP requires a water-bearing oil");
+    }
+    if (!hasGasWithFreeWater(lowerBara) || hasGasWithFreeWater(upperBara)) {
+      throw new IllegalArgumentException("Expected gas at the lower pressure and no gas at the upper pressure");
+    }
+
+    // The TP flash partitions water between both liquids. Bisect the phase change at fixed overall composition,
+    // without assigning a pure-water partial pressure or using a vapor fraction as a continuous residual.
+    double low = lowerBara;
+    double high = upperBara;
+    for (int step = 0; step < 64; step++) {
+      double mid = low + 0.5 * (high - low);
+      if (high - low <= 1.0e-6) {
+        return mid;
+      }
+      if (hasGasWithFreeWater(mid)) {
+        low = mid;
+      } else {
+        high = mid;
+      }
+    }
+    throw new IllegalStateException("Free-water TVP pressure bracket did not converge");
+  }
+
+  /**
+   * Determine whether gas coexists with two liquid phases at one pressure.
+   *
+   * @param pressureBara absolute trial pressure in bar
+   * @return true for a gas, oil and aqueous split, false for oil and aqueous only
+   * @throws IllegalStateException if the trial is outside the supported phase regime
+   */
+  private boolean hasGasWithFreeWater(double pressureBara) {
+    SystemInterface trial = thermoSystem.clone();
+    trial.setTemperature(referenceTemperature, "C");
+    trial.setPressure(pressureBara, "bara");
+    trial.setMultiPhaseCheck(true);
+    new ThermodynamicOperations(trial).TPflash();
+    boolean gas = trial.hasPhaseType("gas");
+    if (!trial.hasPhaseType("oil") || !trial.hasPhaseType("aqueous") || trial.getNumberOfPhases() != (gas ? 3 : 2)) {
+      throw new IllegalStateException("Free-water TVP requires oil and aqueous phases at " + pressureBara + " bara");
+    }
+    double total = 0.0;
+    for (int i = 0; i < trial.getNumberOfPhases(); i++) {
+      double fraction = trial.getBeta(i);
+      if (!(fraction > 0.0 && fraction < 1.0)) {
+        throw new IllegalStateException("Invalid phase fraction at " + pressureBara + " bara");
+      }
+      total += fraction;
+    }
+    if (Math.abs(total - 1.0) > 1.0e-8) {
+      throw new IllegalStateException("Unbalanced phase fractions at " + pressureBara + " bara");
+    }
+    return gas;
+  }
+
+  /**
+   * Calculate the conventional vapor-pressure outputs. The TVP returned by {@code getValue("TVP", "bara")} uses a
+   * two-phase bubble-pressure flash even with multiphase checking enabled. When free water is present, use
+   * {@link #calculateFreeWaterTVP(double, double)} separately to locate three-phase gas onset.
+   */
   @Override
   public void calculate() {
     noWaterVariantsCalculated = false;
