@@ -756,7 +756,8 @@ double byReduction = vessel.calculateRequiredOrificeDiameter(900.0, 1.0 - 7.913 
 double[] seconds = vessel.runOrificeSensitivity(new double[] {0.030, 0.050}, 7.913);
 ```
 
-Trials use independent copies of the current state, initializing the inventory if needed. Sizing
+Clear any fixed flow override with `vessel.clearFixedFlowRate()` before sizing. A fixed rate bypasses
+the orifice. Trials use independent copies of the current state, initializing the inventory if needed. Sizing
 bisects between 1 and 200 mm to a bracket width of 0.1 mm and returns a tested diameter in metres.
 It throws if the 200 mm trial misses the deadline. Sensitivity returns -1 for each trial that misses
 the target within 7200 seconds. Both use one-second steps, with a shorter final step for a fractional

@@ -136,6 +136,17 @@ class VesselOrificeSizingTest {
     assertThrows(IllegalStateException.class, () -> v.calculateRequiredOrificeDiameterForPressure(900.0, 7.913));
   }
 
+  /** An imposed mass rate bypasses the orifice, so diameter cannot be inferred from the resulting time. */
+  @Test
+  void rejectsFixedFlowOverride() {
+    VesselDepressurization v = vessel();
+    v.setFixedMassFlowRate(1.0);
+    assertThrows(IllegalStateException.class, () -> v.calculateRequiredOrificeDiameter(900.0, 0.5));
+    assertThrows(IllegalStateException.class, () -> v.runOrificeSensitivity(new double[] {0.05}, 80.0));
+    v.clearFixedFlowRate();
+    assertTrue(v.runOrificeSensitivity(new double[] {0.05}, 80.0)[0] > 0.0);
+  }
+
   /** Reproduce the full depressurization case with both deadlines and replay the bisection bounds. */
   @Test
   @Tag("slow")

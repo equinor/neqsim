@@ -3380,7 +3380,7 @@ public class VesselDepressurization extends ProcessEquipmentBaseClass {
    * @param targetPressureBar final absolute pressure [bara], above back pressure and below vessel pressure
    * @return tested orifice diameter [m]
    * @throws IllegalArgumentException for invalid time or pressure
-   * @throws IllegalStateException for a non-discharge vessel or an unreachable target at 200 mm
+   * @throws IllegalStateException for fixed flow, non-discharge mode or an unreachable target at 200 mm
    */
   public double calculateRequiredOrificeDiameterForPressure(double targetTime, double targetPressureBar) {
     if (!Double.isFinite(targetTime) || targetTime <= 0.0) {
@@ -3401,7 +3401,7 @@ public class VesselDepressurization extends ProcessEquipmentBaseClass {
       }
     }
     // Only the upper end of the bracket has demonstrated the requested pressure drop.
-    if (low == 0.001 && dischargeTime(low, targetPressureBar, targetTime) >= 0.0) {
+    if (low <= 0.001 && dischargeTime(low, targetPressureBar, targetTime) >= 0.0) {
       return low;
     }
     return high;
@@ -3417,6 +3417,9 @@ public class VesselDepressurization extends ProcessEquipmentBaseClass {
   private void validateDischargeTarget(double targetPressureBar) {
     if (flowDirection != FlowDirection.DISCHARGE) {
       throw new IllegalStateException("Orifice sizing requires discharge mode");
+    }
+    if (useFixedFlowRate) {
+      throw new IllegalStateException("Clear the fixed flow rate before sizing an orifice");
     }
     if (!(targetPressureBar > backPressure / 1e5 && targetPressureBar < getPressure("bara"))) {
       throw new IllegalArgumentException(
@@ -3468,7 +3471,7 @@ public class VesselDepressurization extends ProcessEquipmentBaseClass {
    * @param targetPressure target absolute pressure [bara]
    * @return times [s] in input order, with -1 for targets not reached within 7200 s
    * @throws IllegalArgumentException for invalid diameters or a target outside the discharge range
-   * @throws IllegalStateException if the vessel is not discharging
+   * @throws IllegalStateException if fixed flow overrides the orifice or the vessel is not discharging
    */
   public double[] runOrificeSensitivity(double[] orificeSizes, double targetPressure) {
     validateDischargeTarget(targetPressure);
