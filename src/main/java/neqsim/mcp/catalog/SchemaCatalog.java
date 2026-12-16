@@ -1122,7 +1122,12 @@ public final class SchemaCatalog {
             Arrays.asList("hydrateRiskMap", "hydrateDose", "waxAppearance", "asphalteneStability", "CO2Corrosion",
                 "scalePrediction", "erosion", "shutInRestart", "pipelineCooldown", "emulsionViscosity",
                 "demulsifierDoseOptimization", "waterPhaseBoundaries")));
-    properties.put("inhibitor", stringProp("MEG, methanol or ethanol"));
+    properties.put("inhibitor",
+        stringProp("hydrateDose only. For hydrateRiskMap include inhibitor moles in components."));
+    properties.put("profilePoints",
+        typedArraySchema(
+            "hydrateRiskMap stations with km, pressure_bara and temperature_C. Returns the resolved model, mixing rule "
+                + "and feed mole fractions alongside the profile. Dose settings in analysisConfig are unsupported."));
     properties.put("waterBasis", stringProp("hydrateDose requires freeWater"));
     properties.put("shutIn_s", numberProp("Closed inlet duration in seconds for shutInRestart"));
     properties.put("restart_s", numberProp("Restart duration in seconds"));

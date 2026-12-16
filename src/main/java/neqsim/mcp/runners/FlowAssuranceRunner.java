@@ -161,9 +161,11 @@ public class FlowAssuranceRunner {
       provenance.setCalculationType("flow assurance: " + analysis);
       boolean converged = !"waterPhaseBoundaries".equals(analysis) || data.get("complete").getAsBoolean();
       provenance.setConverged(converged);
-      if ("waterPhaseBoundaries".equals(analysis)) {
+      if ("waterPhaseBoundaries".equals(analysis) || "hydrateRiskMap".equals(analysis)) {
         provenance.setThermodynamicModel(data.get("model").getAsString());
         provenance.setMixingRule(data.get("mixingRule").getAsString());
+      }
+      if ("waterPhaseBoundaries".equals(analysis)) {
         provenance.addLimitation(data.get("explanation").getAsString());
       }
       provenance.setComputationTimeMs(System.currentTimeMillis() - startTime);
@@ -305,9 +307,17 @@ public class FlowAssuranceRunner {
    * @return JSON object with hydrate risk results
    */
   private static JsonObject runHydrateRiskMap(JsonObject input) {
+    if (input.has("analysisConfig")
+        && (!input.get("analysisConfig").isJsonObject() || input.getAsJsonObject("analysisConfig").size() != 0)) {
+      throw new IllegalArgumentException("hydrateRiskMap does not apply analysisConfig. Include inhibitors in "
+          + "components on the same mole basis as the wet feed.");
+    }
+    if (input.has("inhibitor") || input.has("tbpFractions") || input.has("plusFraction")) {
+      throw new IllegalArgumentException("hydrateRiskMap takes the complete feed in components. Separate inhibitor "
+          + "and characterized fraction fields are not applied.");
+    }
     SystemInterface fluid = createFluidFromInput(input);
-    neqsim.pvtsimulation.flowassurance.HydrateRiskMapper mapper = new neqsim.pvtsimulation.flowassurance.HydrateRiskMapper(
-        fluid);
+    HydrateRiskMapper mapper = new HydrateRiskMapper(fluid);
     if (input.has("profilePoints")) {
       JsonArray points = input.getAsJsonArray("profilePoints");
       for (int i = 0; i < points.size(); i++) {
@@ -319,7 +329,21 @@ public class FlowAssuranceRunner {
       mapper.addProfilePoint(0.0, input.get("pressure_bara").getAsDouble(), input.get("temperature_C").getAsDouble());
     }
     HydrateRiskMapper.RiskProfile riskProfile = mapper.calculate();
-    return JsonParser.parseString(riskProfile.toJson()).getAsJsonObject();
+    JsonObject data = JsonParser.parseString(riskProfile.toJson()).getAsJsonObject();
+    // The mapper flashes clones. Record its actual base system, including canonical names and trace inhibitors.
+    data.addProperty("model", fluid.getModelName());
+    data.addProperty("mixingRule", fluid.getMixingRule().getValue());
+    data.addProperty("mixingRuleName", fluid.getMixingRule().toString());
+    JsonObject fractions = new JsonObject();
+    for (int i = 0; i < fluid.getNumberOfComponents(); i++) {
+      fractions.addProperty(fluid.getComponent(i).getName(),
+          fluid.getComponent(i).getNumberOfmoles() / fluid.getTotalNumberOfMoles());
+    }
+    JsonObject feed = new JsonObject();
+    feed.addProperty("basis", "mole_fraction");
+    feed.add("components", fractions);
+    data.add("feed", feed);
+    return data;
   }
 
   /**
@@ -831,7 +855,7 @@ public class FlowAssuranceRunner {
    * @return the configured fluid system
    */
   private static SystemInterface createFluidFromInput(JsonObject input) {
-    String model = input.has("model") ? input.get("model").getAsString().toUpperCase() : "SRK";
+    String model = input.has("model") ? input.get("model").getAsString().toUpperCase(java.util.Locale.ROOT) : "SRK";
     double tempK = 288.15;
     if (input.has("temperature")) {
       tempK = parseTemperature(input.get("temperature"));
@@ -840,12 +864,20 @@ public class FlowAssuranceRunner {
     if (input.has("pressure")) {
       pBara = parsePressure(input.get("pressure"));
     }
-    SystemInterface fluid = createFluid(model, tempK, pBara);
+    boolean hydrateMap = input.has("analysis") && "hydrateRiskMap".equals(input.get("analysis").getAsString());
+    SystemInterface fluid = createFluid(model, tempK, pBara, hydrateMap);
     if (input.has("components")) {
       JsonObject comps = input.getAsJsonObject("components");
       for (Map.Entry<String, JsonElement> entry : comps.entrySet()) {
-        fluid.addComponent(entry.getKey(), entry.getValue().getAsDouble());
+        double amount = entry.getValue().getAsDouble();
+        if (hydrateMap && (!Double.isFinite(amount) || amount < 0.0)) {
+          throw new IllegalArgumentException("hydrateRiskMap requires finite, nonnegative component amounts.");
+        }
+        fluid.addComponent(entry.getKey(), amount);
       }
+    }
+    if (hydrateMap && (!Double.isFinite(fluid.getTotalNumberOfMoles()) || fluid.getTotalNumberOfMoles() <= 0.0)) {
+      throw new IllegalArgumentException("hydrateRiskMap requires a finite, positive total number of moles.");
     }
     String mixingRule = FluidDefaults.resolveMixingRule(input, model);
     fluid.setMixingRule(mixingRule);
@@ -859,10 +891,11 @@ public class FlowAssuranceRunner {
    * @param model EOS model name
    * @param tempK temperature in Kelvin
    * @param pBara pressure in bara
+   * @param requireKnownModel reject unsupported models instead of applying the legacy SRK default
    * @return the fluid system
    */
-  private static SystemInterface createFluid(String model, double tempK, double pBara) {
-    switch (model.toUpperCase()) {
+  private static SystemInterface createFluid(String model, double tempK, double pBara, boolean requireKnownModel) {
+    switch (model) {
     case "PR":
       return new SystemPrEos(tempK, pBara);
     case "CPA":
@@ -873,7 +906,13 @@ public class FlowAssuranceRunner {
       return new SystemPCSAFT(tempK, pBara);
     case "UMRPRU":
       return new SystemUMRPRUMCEos(tempK, pBara);
+    case "SRK":
+      return new SystemSrkEos(tempK, pBara);
     default:
+      if (requireKnownModel) {
+        throw new IllegalArgumentException(
+            "Unsupported hydrateRiskMap model. Use SRK, PR, CPA, GERG2008, PCSAFT or UMRPRU.");
+      }
       return new SystemSrkEos(tempK, pBara);
     }
   }
