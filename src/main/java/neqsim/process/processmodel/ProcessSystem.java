@@ -4518,47 +4518,6 @@ public class ProcessSystem extends SimulationBaseClass {
   }
 
   /**
-   * Mass flow that decides whether a unit is stagnant: its primary inlet stream, or - for source units such as a feed
-   * {@link neqsim.process.equipment.stream.Stream} - its own outlet.
-   *
-   * @param unit unit operation to inspect
-   * @return the deciding mass flow in kg/hr, or {@code Double.NaN} when it cannot be read
-   */
-  private double primaryFlowOf(ProcessEquipmentInterface unit) {
-    double flow = firstReadableFlow(unit.getInletStreams());
-    if (Double.isNaN(flow)) {
-      flow = firstReadableFlow(unit.getOutletStreams());
-    }
-    return flow;
-  }
-
-  /**
-   * Mass flow of the first stream in a list that can be read.
-   *
-   * @param streams streams to inspect; may be null or contain nulls
-   * @return the mass flow in kg/hr, or {@code Double.NaN} when none could be read
-   */
-  private double firstReadableFlow(java.util.List<neqsim.process.equipment.stream.StreamInterface> streams) {
-    if (streams == null) {
-      return Double.NaN;
-    }
-    for (neqsim.process.equipment.stream.StreamInterface stream : streams) {
-      if (stream == null) {
-        continue;
-      }
-      try {
-        double flow = stream.getFlowRate("kg/hr");
-        if (!Double.isNaN(flow) && !Double.isInfinite(flow)) {
-          return flow;
-        }
-      } catch (RuntimeException ex) {
-        logger.debug("Could not read flow rate while applying the automatic low-flow threshold", ex);
-      }
-    }
-    return Double.NaN;
-  }
-
-  /**
    * Clears every low-flow bypass threshold written by {@link #applyAutoLowFlowThreshold(double)} and reactivates the
    * affected units. Thresholds the caller configured are left untouched.
    *

@@ -57,25 +57,6 @@ public class DistillationSolverBenchmarkTest {
   }
 
   /**
-   * Run a 5-tray deethanizer with a given solver and return the column.
-   */
-  private DistillationColumn runDeethanizer(DistillationColumn.SolverType solverType) {
-    Stream feed = new Stream("feed_" + solverType.name(), createDeethanizerFeed().clone());
-    feed.setFlowRate(100.0, "kg/hr");
-    feed.run();
-
-    DistillationColumn column = new DistillationColumn("deethanizer_" + solverType.name(), 5, true, false);
-    column.addFeedStream(feed, 5);
-    column.getReboiler().setOutletTemperature(105.0 + 273.15);
-    column.setTopPressure(30.0);
-    column.setBottomPressure(32.0);
-    column.setMaxNumberOfIterations(50);
-    column.setSolverType(solverType);
-    column.run();
-    return column;
-  }
-
-  /**
    * Apply a bounded deethanizer temperature profile to avoid expensive PH flashes.
    *
    * @param column column receiving the tray temperature profile

@@ -4136,31 +4136,6 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
   }
 
   /**
-   * Return the smaller of two finite values, or the finite value when only one is finite.
-   *
-   * @param first first candidate value
-   * @param second second candidate value
-   * @return finite minimum, or zero if neither value is finite
-   */
-  private double finiteMinimum(double first, double second) {
-    if (Double.isFinite(first) && Double.isFinite(second)) {
-      return Math.min(first, second);
-    }
-    return finiteOr(first, finiteOr(second, 0.0));
-  }
-
-  /**
-   * Return a fallback for non-finite values.
-   *
-   * @param value value to inspect
-   * @param fallback fallback value
-   * @return value when finite, otherwise fallback
-   */
-  private double finiteOr(double value, double fallback) {
-    return Double.isFinite(value) ? value : fallback;
-  }
-
-  /**
    * Try isolated Newton polishing, then sequential ratio recovery if Newton is rejected.
    *
    * @param id calculation identifier
@@ -10296,16 +10271,6 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
   }
 
   /**
-   * Compute the average absolute temperature residual across all trays. The residual is the difference between the
-   * tray's stored temperature and its thermo system temperature after a flash.
-   *
-   * @return average absolute temperature change per tray (K)
-   */
-  private double computeTemperatureResidual() {
-    return computeTemperatureResidual(captureStoredTrayTemperatures());
-  }
-
-  /**
    * Capture current tray thermodynamic temperatures.
    *
    * @return current tray thermodynamic temperatures in Kelvin
@@ -10314,19 +10279,6 @@ public class DistillationColumn extends ProcessEquipmentBaseClass implements Dis
     double[] temperatures = new double[numberOfTrays];
     for (int i = 0; i < numberOfTrays; i++) {
       temperatures[i] = trays.get(i).getThermoSystem().getTemperature();
-    }
-    return temperatures;
-  }
-
-  /**
-   * Capture tray stored temperatures.
-   *
-   * @return tray stored temperatures in Kelvin
-   */
-  private double[] captureStoredTrayTemperatures() {
-    double[] temperatures = new double[numberOfTrays];
-    for (int i = 0; i < numberOfTrays; i++) {
-      temperatures[i] = trays.get(i).getTemperature();
     }
     return temperatures;
   }

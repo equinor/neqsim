@@ -1437,13 +1437,6 @@ public class OnePhaseFixedStaggeredGrid extends OnePhasePipeFlowSolver
     throw new IllegalStateException(report.getMessage());
   }
 
-  private void handleHydraulicFailure(OnePhaseFlowConvergenceReport report) {
-    if (failOnNonConvergence) {
-      throw new IllegalStateException(report.getMessage());
-    }
-    logger.warn("{}", report.getMessage());
-  }
-
   private void solveCoupledHydraulicEos(double initialFiniteVolumeMass) {
     ensureSupportedCoupledFlowDirection();
     double[] state = getCoupledState();

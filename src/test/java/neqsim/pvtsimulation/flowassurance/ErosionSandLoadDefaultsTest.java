@@ -183,16 +183,4 @@ public class ErosionSandLoadDefaultsTest {
     assertTrue(defaults.getCompletionType().contains("Natural"));
   }
 
-  /**
-   * Gets the erosion rate from the calculator.
-   *
-   * @param calc the calculator
-   * @return erosion rate in mm/year
-   */
-  private double getErosionRate(ErosionPredictionCalculator calc) {
-    // Access via JSON output since getErosionRate might not be a direct method name
-    String json = calc.toJson();
-    assertNotNull(json);
-    return calc.getErosionRate();
-  }
 }

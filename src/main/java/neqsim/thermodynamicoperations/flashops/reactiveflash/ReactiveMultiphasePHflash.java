@@ -576,27 +576,6 @@ public class ReactiveMultiphasePHflash extends BaseOperation {
   }
 
   /**
-   * Compute the derivative of the enthalpy residual with respect to 1/T.
-   *
-   * <p>
-   * Uses the chain rule: dQ/d(1/T) = dQ/dT * dT/d(1/T) = (Cp/|H_spec|) * (-T^2) = -T^2 * Cp/|H_spec|.
-   * </p>
-   *
-   * <p>
-   * The system Cp supplies only the initial sensible-enthalpy slope. Subsequent secant steps use complete
-   * thermochemical residuals and therefore capture equilibrium-composition shifts and reaction heat.
-   * </p>
-   *
-   * @param absHspec absolute value of H_spec for normalization
-   * @return dQ/d(1/T)
-   */
-  private double computeEnthalpyDerivative(double absHspec) {
-    double T = system.getTemperature();
-    double Cp = system.getCp();
-    return -T * T * Cp / absHspec;
-  }
-
-  /**
    * Check if the flash converged.
    *
    * @return true if converged

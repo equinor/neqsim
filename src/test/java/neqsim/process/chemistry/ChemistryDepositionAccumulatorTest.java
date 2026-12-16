@@ -58,7 +58,4 @@ public class ChemistryDepositionAccumulatorTest {
     assertNotNull(acc.toJson());
   }
 
-  private void assertEquals20(int actual, int expected) {
-    assertTrue(actual == expected, "expected " + expected + " got " + actual);
-  }
 }

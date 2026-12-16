@@ -725,24 +725,6 @@ public class PumpMechanicalDesign extends MechanicalDesign {
   }
 
   /**
-   * Estimate NPSH required based on suction specific speed correlation.
-   *
-   * @param flowM3h volume flow rate in m³/h
-   * @param speedRpm pump speed in rpm
-   */
-  private void estimateNpshRequired(double flowM3h, double speedRpm) {
-    double flowM3min = flowM3h / 60.0;
-
-    // NPSH required correlation (Hydraulic Institute)
-    // NPSHr = (N * sqrt(Q) / Nss)^(4/3) where Nss ~ 8500 (US units)
-    // Converted for metric: NPSHr ~ 3 + 0.0015 * N * sqrt(Q)
-    npshRequired = 3.0 + 0.0015 * speedRpm * Math.sqrt(flowM3min);
-
-    // Minimum practical value
-    npshRequired = Math.max(2.0, npshRequired);
-  }
-
-  /**
    * Calculate nozzle sizes based on flow rate and velocity limits.
    *
    * @param flowM3h volume flow rate in m³/h
