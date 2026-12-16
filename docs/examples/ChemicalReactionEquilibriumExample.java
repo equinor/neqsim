@@ -25,9 +25,9 @@ public final class ChemicalReactionEquilibriumExample {
     system.addComponent("CO2", 0.25);
     system.addComponent("hydrogen", 0.25);
     system.setMixingRule("classic");
+    system.init(0);
     system.setMaxNumberOfPhases(1);
     system.setNumberOfPhases(1);
-    system.init(0);
     system.init(1);
 
     ThermodynamicOperations operations = new ThermodynamicOperations(system);
