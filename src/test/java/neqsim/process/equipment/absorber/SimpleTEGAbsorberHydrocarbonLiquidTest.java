@@ -152,6 +152,9 @@ class SimpleTEGAbsorberHydrocarbonLiquidTest extends NeqSimTest {
     SimpleTEGAbsorber absorber = runCase(3.0, 29.75, 0.9992, SimpleTEGAbsorber.HydrocarbonLiquidRouting.GAS_OUTLET);
     assertTrue(absorber.hasHydrocarbonLiquid(), "a separate hydrocarbon liquid should form");
     assertNotNull(absorber.getHydrocarbonLiquidOutStream());
+    // The hydrocarbon diagnostic already contributes to a routed product.
+    assertEquals(2, absorber.getOutletStreams().size());
+    assertFalse(absorber.getOutletStreams().stream().anyMatch(s -> s == absorber.getHydrocarbonLiquidOutStream()));
     assertTrue(absorber.getHydrocarbonLiquidMoleFraction() > 0.0);
     assertTrue(absorber.isEquilibriumLiquidGlycolRich(), "the K-value phase must be the glycol phase, TEG wt frac = "
         + absorber.getEquilibriumLiquidTEGWeightFraction());

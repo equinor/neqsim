@@ -400,6 +400,19 @@ co-absorption, total mass residual, and water residual. A lower equilibrium gas
 water content is not automatically a better plant design if glycol circulation,
 hydrocarbon loss, regeneration duty, or emissions increase.
 
+## Contactor connections in a plant diagram
+
+For a `SimpleTEGAbsorber`, connect wet gas with `addGasInStream` and lean
+TEG with `addSolventInStream`. The generic `getInletStreams()` list follows
+connection order. The connected products in `getOutletStreams()` are dry gas
+and rich solvent, matching `getGasOutStream()` and `getLiquidOutStream()`.
+Use those same objects for downstream equipment so `ProcessModel.toDOT()`
+can trace the connections across areas.
+
+Count only these physical products in the contactor balance. The optional
+hydrocarbon liquid diagnostic is already included in the routed product.
+Counting it again would overstate the outlet flow.
+
 ## Related documentation
 
 - [Absorbers and strippers](../process/equipment/absorbers.md)

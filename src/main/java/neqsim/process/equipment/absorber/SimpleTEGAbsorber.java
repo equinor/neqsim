@@ -5,6 +5,7 @@ import java.awt.FlowLayout;
 import java.text.DecimalFormat;
 import java.text.FieldPosition;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -343,6 +344,35 @@ public class SimpleTEGAbsorber extends SimpleAbsorber {
     }
     // System.out.println("total enthalpy of streams: " + enthalpy);
     return enthalpy;
+  }
+
+  /**
+   * Expose the feeds used by the contactor balance, in connection order. The inherited separator mixer is not populated
+   * by this absorber. Keep the actual stream objects so plant graphs can match them by identity.
+   *
+   * @return read-only view of the connected inlet streams
+   */
+  @Override
+  public List<StreamInterface> getInletStreams() {
+    return Collections.unmodifiableList(streams);
+  }
+
+  /**
+   * List the physical products only. The internal mixed stream is not a product and any hydrocarbon liquid reported by
+   * {@link #getHydrocarbonLiquidOutStream()} is already routed into one of these outlets.
+   *
+   * @return connected dry gas and rich solvent outlets, in that order
+   */
+  @Override
+  public List<StreamInterface> getOutletStreams() {
+    List<StreamInterface> products = new ArrayList<>(2);
+    if (gasOutStream != null) {
+      products.add(gasOutStream);
+    }
+    if (solventOutStream != null) {
+      products.add(solventOutStream);
+    }
+    return Collections.unmodifiableList(products);
   }
 
   /** {@inheritDoc} */
