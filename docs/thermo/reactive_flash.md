@@ -20,6 +20,18 @@ to a species across all phases. A nonpositive correction factor or a remaining
 normalized element residual above 1e-8 rejects the update. The existing ionic
 path retains its own charge and element checks.
 
+For a neutral two-phase candidate, the final publication also checks the
+existing phase-fraction cutoff of 1e-12. A vanishing trial phase can remain
+when RAND accepts a small residual before the regular phase-removal step.
+Its inventory is included in the retained phase. Two finite phases are only
+coalesced when both compressibility and composition agree. Read the active
+phases from the fluid after the flash. `getEquilibriumMoles()` exposes the
+solver rows before coalescence.
+
+For a deliberately homogeneous calculation, call `init(0)` before setting
+both the maximum and active phase counts to one. Reversing that order can
+restore a second phase slot and turn the calculation into a phase search.
+
 **Key capabilities:**
 
 - Single-phase chemical equilibrium (gas-phase reactions, aqueous chemistry)
@@ -103,9 +115,9 @@ system.addComponent("water", 0.25);
 system.addComponent("CO2", 0.25);
 system.addComponent("hydrogen", 0.25);
 system.setMixingRule("classic");
+system.init(0);
 system.setMaxNumberOfPhases(1);
 system.setNumberOfPhases(1);
-system.init(0);
 system.init(1);
 
 // Option 1: Via ThermodynamicOperations (simplest)
@@ -134,9 +146,9 @@ system.addComponent("water", 0.25)
 system.addComponent("CO2", 0.25)
 system.addComponent("hydrogen", 0.25)
 system.setMixingRule("classic")
+system.init(0)
 system.setMaxNumberOfPhases(1)
 system.setNumberOfPhases(1)
-system.init(0)
 system.init(1)
 
 # Option 1: Via ThermodynamicOperations
@@ -170,9 +182,9 @@ system.addComponent("CO", 0.15);
 system.addComponent("CO2", 0.10);
 system.addComponent("hydrogen", 0.25);
 system.setMixingRule("classic");
+system.init(0);
 system.setMaxNumberOfPhases(1);
 system.setNumberOfPhases(1);
-system.init(0);
 system.init(1);
 
 ReactiveMultiphaseTPflash flash = new ReactiveMultiphaseTPflash(system);
@@ -191,9 +203,9 @@ system.addComponent("nitrogen", 0.375);
 system.addComponent("hydrogen", 0.375);
 system.addComponent("ammonia", 0.25);
 system.setMixingRule("classic");
+system.init(0);
 system.setMaxNumberOfPhases(1);
 system.setNumberOfPhases(1);
-system.init(0);
 system.init(1);
 
 ReactiveMultiphaseTPflash flash = new ReactiveMultiphaseTPflash(system);
@@ -326,9 +338,9 @@ SystemInterface system = new SystemElectrolyteCPAstatoil(298.15, 1.0);
 system.addComponent("CO2", 0.01);
 system.addComponent("water", 0.99);
 system.setMixingRule(10);
+system.init(0);
 system.setMaxNumberOfPhases(1);
 system.setNumberOfPhases(1);
-system.init(0);
 system.init(1);
 
 ReactiveMultiphaseTPflash flash = new ReactiveMultiphaseTPflash(system);

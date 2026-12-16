@@ -149,6 +149,10 @@ For pure phases backed by independent fundamental EOS models, compare molar chem
 
 ## Audit guidance
 
+For homogeneous reactive equilibrium, initialize with `init(0)` before setting
+both phase counts to one. Verify the active phase count after `reactiveTPflash()`
+and sum component amounts over the published phases for the element balance.
+
 Search production code for `init(2)` and `init(3)`. Prioritize calls inside iterative flashes, recycle loops, tray/column iteration, transient flow cells, and frequently executed unit operations. Do not bulk-replace them. Handle one bounded call path at a time, prove that downstream consumers need only a lower level, add regression coverage, and measure the benefit before opening a PR.
 
 ### HV allocation trials
