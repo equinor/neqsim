@@ -1773,6 +1773,12 @@ public abstract class Component implements ComponentInterface {
   /** {@inheritDoc} */
   @Override
   public final double getCp0(double temperature) {
+    if (temperature > CombustionGasCaloric.START) {
+      CombustionGasCaloric fit = CombustionGasCaloric.match(this);
+      if (fit != null) {
+        return fit.cp(temperature);
+      }
+    }
     return getCpA() + getCpB() * temperature + getCpC() * Math.pow(temperature, 2) + getCpD() * Math.pow(temperature, 3)
         + getCpE() * Math.pow(temperature, 4);
   }
@@ -1780,8 +1786,7 @@ public abstract class Component implements ComponentInterface {
   /** {@inheritDoc} */
   @Override
   public final double getCv0(double temperature) {
-    return getCpA() + getCpB() * temperature + getCpC() * Math.pow(temperature, 2) + getCpD() * Math.pow(temperature, 3)
-        + getCpE() * Math.pow(temperature, 4) - R;
+    return getCp0(temperature) - R;
   }
 
   /** {@inheritDoc} */
@@ -1811,6 +1816,12 @@ public abstract class Component implements ComponentInterface {
    * @return sensible ideal-gas molar enthalpy in J/mol
    */
   private double getSensibleIdealGasEnthalpy(double T) {
+    if (T > CombustionGasCaloric.START) {
+      CombustionGasCaloric fit = CombustionGasCaloric.match(this);
+      if (fit != null) {
+        return getSensibleIdealGasEnthalpy(CombustionGasCaloric.START) + fit.change(T, false);
+      }
+    }
     return (getCpA() * T + 1.0 / 2.0 * getCpB() * T * T + 1.0 / 3.0 * getCpC() * T * T * T
         + 1.0 / 4.0 * getCpD() * T * T * T * T)
         + 1.0 / 5.0 * getCpE() * T * T * T * T * T
@@ -1831,6 +1842,12 @@ public abstract class Component implements ComponentInterface {
   /** {@inheritDoc} */
   @Override
   public double getIdEntropy(double temperature) {
+    if (temperature > CombustionGasCaloric.START) {
+      CombustionGasCaloric fit = CombustionGasCaloric.match(this);
+      if (fit != null) {
+        return getIdEntropy(CombustionGasCaloric.START) + fit.change(temperature, true);
+      }
+    }
     return (getCpE() * temperature * temperature * temperature * temperature / 4.0
         + getCpD() * temperature * temperature * temperature / 3.0 + getCpC() * temperature * temperature / 2.0
         + getCpB() * temperature + getCpA() * Math.log(temperature)
