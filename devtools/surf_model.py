@@ -79,17 +79,13 @@ def start_jvm():
 def neqsim_version():
     """Name of the NeqSim jar or classes directory on the classpath (``unknown`` when it cannot be determined)."""
     try:
-        import jpype
+        from neqsim_dev_setup import loaded_neqsim_source
 
-        for part in str(jpype.getClassPath()).split(os.pathsep):
-            base = os.path.basename(part.rstrip("\\/"))
-            if (
-                base.lower().startswith("neqsim")
-                and base.lower().endswith(".jar")
-                and not base.lower().startswith("original")
-            ):
-                return base
-        return "workspace classes"
+        # JPype's dynamic loader need not put the wheel JAR on getClassPath().
+        source = loaded_neqsim_source(PKG + "FieldNetworkTopology")
+        if source is not None:
+            return source.name if source.is_file() else "workspace classes"
+        return "unknown"
     except Exception:  # noqa: BLE001
         return "unknown"
 
@@ -152,6 +148,8 @@ def build_plan(spec, model, concept_id, case_id, domain, segment_factor=1):
         e["to"] for e in dom_edges.values()
     }
     nodes = {k: v for k, v in model["nodes"].items() if k in used}
+    if not dom_edges:
+        return []
     solver = spec["solver"]
     fid = case["production_fluid"] if domain == "production" else "injection_water"
     ops = [

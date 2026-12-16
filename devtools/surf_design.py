@@ -266,10 +266,9 @@ def derive_case(spec, model, concept_id, case_id, prod, inj, umb, curves):
         if v.get("erosional_ratio") is not None
     ]
     q["erosional_ratio_max"] = _q(max(er) if er else None, "-")
-    q["host_arrival_temperature_c"] = _q(
-        (prod["host"]["temperature_c"], "HOST-IN"), "C"
-    )
-    q["host_inlet_rate_kg_s"] = _q((prod["host"]["mass_rate_kg_s"], "HOST-IN"), "kg/s")
+    host_id = next(n for n in prod["nodes"] if model["nodes"][n]["kind"] == "host")
+    q["host_arrival_temperature_c"] = _q((prod["host"]["temperature_c"], host_id), "C")
+    q["host_inlet_rate_kg_s"] = _q((prod["host"]["mass_rate_kg_s"], host_id), "kg/s")
     fr = []
     for w in inj["wells"]:
         lim = model["nodes"][w["node"]]["well"]["fracture_pressure_bara"]
@@ -488,14 +487,24 @@ def hand_checks(spec, model, concept_id, case_id, prod, inj, umb):
     """Independent hydrostatic, single-phase friction, thermal and mass-closure hand checks against the solved records."""
     edges = surf_spec.case_for_concept(model, spec, concept_id)
     checks = []
-    for eid in ("RI-INJ", "IFL-1"):
-        if eid not in inj["edges"]:
+    # Use the first solved riser and flowline in specification order.
+    checked = set()
+    for eid, e in edges.items():
+        if (
+            eid not in inj["edges"]
+            or e["kind"] not in ("riser", "flowline")
+            or e["kind"] in checked
+        ):
             continue
-        e, r = edges[eid], inj["edges"][eid]
+        r = inj["edges"][eid]
         rho = (r.get("outlet_fluid") or {}).get("density_kg_m3")
-        if not rho:
+        flow = r.get("flow_kg_s")
+        # Neither Re nor the plug-flow residence time supports a stopped
+        # stream. derive_case already fails an unconverged network.
+        if not _num(rho) or rho <= 0 or not _num(flow) or flow <= 0:
             continue
-        q = abs(r["flow_kg_s"])
+        checked.add(e["kind"])
+        q = flow
         v = q / (rho * math.pi * e["id_m"] ** 2 / 4.0)
         re_ = rho * v * e["id_m"] / MU_WATER
         f = swamee_jain(re_, 0.05e-3 / e["id_m"])
@@ -555,16 +564,24 @@ def hand_checks(spec, model, concept_id, case_id, prod, inj, umb):
         }
     )
     pw = sum(w["applied_rate_kg_s"] for w in inj["wells"])
-    pump = (
-        abs(inj["edges"]["INJ-PUMP"]["flow_kg_s"])
-        if "INJ-PUMP" in inj["edges"]
-        else None
-    )
-    if pump is not None:
+    # Multiple pumps may be in series. Compare well demand with net supply
+    # across the source boundary, counting each crossing once.
+    sources = {
+        n for n, node in model["nodes"].items() if node["kind"] == "injection_source"
+    }
+    boundary = [
+        (eid, 1 if edge["from"] in sources else -1)
+        for eid, edge in edges.items()
+        if (edge["from"] in sources) != (edge["to"] in sources)
+    ]
+    if boundary and all(
+        _num(inj["edges"].get(eid, {}).get("flow_kg_s")) for eid, _ in boundary
+    ):
+        pump = sum(sign * inj["edges"][eid]["flow_kg_s"] for eid, sign in boundary)
         checks.append(
             {
                 "id": "HC-MASS-INJ",
-                "description": "Pump rate equals total injection well rate",
+                "description": "Net source rate equals total injection well rate",
                 "model": pump,
                 "hand": pw,
                 "unit": "kg/s",

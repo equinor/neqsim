@@ -79,9 +79,9 @@ def test_allowance_is_applied_once_and_needs_a_basis():
     next(e for e in spec["edges"] if e["id"] == "FL-TRUNK")["allowance_fraction"] = 0.05
     f, _m = surf_spec.check_spec(spec)
     assert "ALLOWANCE" in codes(f)
-    next(e for e in spec["edges"] if e["id"] == "FL-TRUNK")[
-        "allowance_basis"
-    ] = "synthetic as-laid allowance"
+    next(e for e in spec["edges"] if e["id"] == "FL-TRUNK")["allowance_basis"] = (
+        "synthetic as-laid allowance"
+    )
     f, m = surf_spec.check_spec(spec)
     assert not codes(f)
     e = m["edges"]["FL-TRUNK"]
@@ -542,9 +542,9 @@ def test_e2e_report_stage_refuses_a_stale_dataset(mini_run, tmp_path):
 
 def test_e2e_strict_mode_exits_nonzero_when_a_gate_fails(mini_run, tmp_path):
     spec = mini_spec()
-    spec["acceptance_criteria"][4][
-        "value"
-    ] = 5.0  # host inlet limit far below the solved rate: both concepts infeasible
+    spec["acceptance_criteria"][4]["value"] = (
+        5.0  # host inlet limit far below the solved rate: both concepts infeasible
+    )
     p = tmp_path / "strict.yaml"
     p.write_text(yaml.safe_dump(spec, sort_keys=False), encoding="utf-8")
     out = tmp_path / "out"
@@ -554,9 +554,12 @@ def test_e2e_strict_mode_exits_nonzero_when_a_gate_fails(mini_run, tmp_path):
     ds = json.load(open(out / "dataset" / "surf_study.json", encoding="utf-8"))
     assert ds["selected_concept"] is None
     assert {r["feasibility"] for r in ds["comparison"]["rows"]} == {"infeasible"}
-    assert code in (
-        0,
-        1,
+    assert (
+        code
+        in (
+            0,
+            1,
+        )
     )  # an infeasible concept set is a result, not a gate failure; strict fails only on validation FAIL
     assert ds["validation"]["status"] in ("PASS", "FAIL")
 
@@ -756,11 +759,12 @@ def test_e2e_pseudo_component_fluid_and_tubing_well_solve():
     assert all(w["status"] == "FLOWING" for w in rec["wells"])
     rate = sum(w["applied_rate_kg_s"] for w in rec["wells"])
     rate_ref = sum(w["applied_rate_kg_s"] for w in base["wells"])
-    assert (
-        0.0 < rate < rate_ref
-    ), "the tubing pressure drop must reduce the rate (%s against %s)" % (
-        rate,
-        rate_ref,
+    assert 0.0 < rate < rate_ref, (
+        "the tubing pressure drop must reduce the rate (%s against %s)"
+        % (
+            rate,
+            rate_ref,
+        )
     )
     assert rec["nodes"]["P1"]["pressure_bara"] < base["nodes"]["P1"]["pressure_bara"]
 
@@ -805,3 +809,81 @@ def test_e2e_e300_fluid_is_read_and_cloned(tmp_path):
         abs(float(a.getPressure()) - 100.0) < 1e-9
         and abs(float(b.getPressure()) - 50.0) < 1e-9
     )
+
+
+def test_dry_gas_injection_fails_preflight():
+    spec = mini_spec()
+    spec["fluids"]["injection_water"]["components"] = {
+        "methane": 0.86,
+        "ethane": 0.07,
+        "propane": 0.03,
+        "CO2": 0.02,
+        "nitrogen": 0.02,
+    }
+    findings, _ = surf_spec.check_spec(spec)
+    assert "INJECTION-WATER" in codes(findings)
+
+
+def test_production_only_satellite_plan_preserves_drawing_numbers():
+    import surf_diagrams
+
+    spec = mini_spec()
+    spec["structures"] = []
+    for key in ("nodes", "edges"):
+        spec[key] = [x for x in spec[key] if x["service"] != "injection"]
+    for node in spec["nodes"]:
+        node.pop("structure", None)
+    del spec["fluids"]["injection_water"]
+    for case in spec["cases"]:
+        del (
+            case["injection_reservoir_pressure_bara"],
+            case["injection_pump_discharge_bara"],
+        )
+    spec["acceptance_criteria"] = [
+        x for x in spec["acceptance_criteria"] if x["id"] != "CR-FRAC"
+    ]
+    findings, model = surf_spec.check_spec(spec)
+    assert not codes(findings), findings
+    assert surf_model.build_plan(spec, model, "A", "BASE", "injection") == []
+    ds = {
+        "reference_concept": "A",
+        "structures": [],
+        "registers": {"A": {"equipment": spec["nodes"]}},
+    }
+    assert [row[0] for row in surf_diagrams.sheet_plan(ds)] == [
+        f"DWG-{i:02d}" for i in range(1, 16) if i not in (4, 6, 8)
+    ]
+
+
+@pytest.mark.parametrize("flow", [None, 0.0, -1.0])
+def test_stopped_injector_skips_forward_flow_checks_but_keeps_source_balance(flow):
+    spec = yaml.safe_load(
+        yaml.safe_dump(mini_spec())
+        .replace("INJ-SRC", "WI-SRC")
+        .replace("INJ-PUMP", "WI-PUMP")
+        .replace("RI-INJ", "WI-RISER")
+    )
+    findings, model = surf_spec.check_spec(spec)
+    assert not codes(findings), findings
+    prod = {"wells": [], "host": {"mass_rate_kg_s": 0.0}, "node_balance": {}}
+    inj = {
+        "wells": [{"applied_rate_kg_s": 1.0}],
+        "edges": {
+            "WI-PUMP": {"flow_kg_s": 2.0},
+            "WI-RISER": {"flow_kg_s": flow, "outlet_fluid": {"density_kg_m3": 1000.0}},
+        },
+    }
+    checks = surf_design.hand_checks(spec, model, "A", "BASE", prod, inj, {})
+    assert {c["id"]: c["status"] for c in checks} == {
+        "HC-MASS-INJ": "FAIL",
+        "HC-MASS-PROD": "PASS",
+    }
+
+
+def test_study_version_uses_loaded_jar(tmp_path, monkeypatch):
+    import neqsim_dev_setup
+
+    jar = tmp_path / "neqsim-3.31.0.jar"
+    jar.touch()
+    monkeypatch.setattr(neqsim_dev_setup, "loaded_neqsim_source", lambda probe: jar)
+    assert surf_model.neqsim_version() == jar.name

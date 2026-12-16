@@ -356,22 +356,22 @@ class SurfReportBuilder(psr_report.ReportBuilder):
         )
         trk.append(" ".join(" ".join(r) for r in rows))
         d = self.design
+        injection = ds["results"][self.ref][d]["injection"]
+        supply = "No water injection service is specified."
+        if not injection.get("empty_service"):
+            supply = "The injectors take %.1f kg/s with a pump power of %s kW." % (
+                sum(w["applied_rate_kg_s"] for w in injection["wells"]),
+                self.tok(self.R(d, "injection", "pump_power_kw"), ".0f"),
+            )
         self.P(
-            "For the reference concept %s the design case %s solves with a host inlet rate of %s kg/s at %s bara and %s degC; the four producers deliver %s kg/s in total and the two "
-            "injectors take %s kg/s with a pump power of %s kW (all steady NeqSim network solves, screening grade)."
+            "For reference concept %s the design case %s gives a host inlet rate of %s kg/s at %s bara and %s degC. %s"
             % (
                 self.ref,
                 d,
                 self.tok(self.R(d, "production", "host.mass_rate_kg_s"), ".1f"),
                 self.tok(self.R(d, "production", "host.pressure_bara"), ".0f"),
                 self.tok(self.R(d, "production", "host.temperature_c"), ".1f"),
-                self.tok(self.R(d, "production", "host.mass_rate_kg_s"), ".1f"),
-                "%.1f"
-                % sum(
-                    w["applied_rate_kg_s"]
-                    for w in ds["results"][self.ref][d]["injection"]["wells"]
-                ),
-                self.tok(self.R(d, "injection", "pump_power_kw"), ".0f"),
+                supply,
             ),
             track=trk,
         )
@@ -701,6 +701,7 @@ class SurfReportBuilder(psr_report.ReportBuilder):
     def interfaces(self):
         ds = self.ds
         self.H("4 Field, reservoir, well and host interfaces and lifecycle cases", 1)
+        has_injection = any(e["service"] == "injection" for e in self.spec["edges"])
         rows = []
         for c in ds["cases"]:
             rows.append(
@@ -712,8 +713,12 @@ class SurfReportBuilder(psr_report.ReportBuilder):
                         "%g" % c["host_pressure_bara"],
                         "%g" % c["production_reservoir_pressure_bara"],
                         "%g" % c["productivity_scale"],
-                        "%g" % c["injection_pump_discharge_bara"],
-                        "%g" % c["injection_reservoir_pressure_bara"],
+                        "%g" % c["injection_pump_discharge_bara"]
+                        if has_injection
+                        else "N/A",
+                        "%g" % c["injection_reservoir_pressure_bara"]
+                        if has_injection
+                        else "N/A",
                     ]
                 )
             )
@@ -916,8 +921,8 @@ class SurfReportBuilder(psr_report.ReportBuilder):
                 "No concept is feasible, so none is ranked. The failing criteria are listed in the table above."
             )
         self.P(
-            "Design drivers: the plateau mixture velocity in the riser and trunk (erosional ratio), the host back-pressure in the late-life case (arrival conditions) and the injection fracture margin; "
-            "hydrate margin and cooldown are not drivers in this synthetic example because the wellhead temperature is high."
+            "Review the limiting cases against each acceptance criterion before selecting a design. "
+            "An unassessed criterion leaves the corresponding design margin unknown."
         )
 
     # --- 6 model ---
@@ -927,7 +932,7 @@ class SurfReportBuilder(psr_report.ReportBuilder):
             "6 Generated SURF process/network architecture and model verification", 1
         )
         self.P(
-            "The model is generated from the study specification: the production and the injection service are each a FieldNetworkTopology over a LoopedPipeNetwork, with live WellFlow wells coupled "
+            "The model is generated from the study specification: each specified service is a FieldNetworkTopology over a LoopedPipeNetwork, with live WellFlow wells coupled "
             "by FieldWellNetworkCoupler and exposed as FieldWellNetworkProcessUnit equipment in a ProcessSystem of the SURF area that is composed with the host separator in a ProcessModel. "
             "Each production edge uses the Beggs and Brill multiphase element with route elevation profiles; injection edges use single-phase Darcy-Weisbach. No pressure-flow solver was added. "
             "Pressure, mass, component and enthalpy mixing and the signed-flow convention (rate positive from the from-node to the to-node) belong to the network."
@@ -1048,41 +1053,28 @@ class SurfReportBuilder(psr_report.ReportBuilder):
         self.H("7 Fluids, hydraulics, thermal design and flow assurance", 1)
         self.picture(*self._fig("profiles", 150))
         d = self.design
-        pe = ds["results"][self.ref][d]["derived"]["per_edge"]
-        trunk = next(
-            r["id"]
-            for r in ds["registers"][self.ref]["lines"]
-            if r["kind"] == "trunkline"
+        # A parallel or ring layout has no unique trunk path. Report a named
+        # physical segment rather than summing pressure losses on parallel legs.
+        longest = max(
+            (
+                r
+                for r in ds["registers"][self.ref]["lines"]
+                if r["service"] == "production"
+            ),
+            key=lambda line: line["installed_length_m"],
         )
+        segment = longest["id"]
         self.P(
-            "The longest production path loses %s bar between the manifold and the host in the design case and arrives at %s degC; the trunk %s alone drops %s bar over %s km."
+            "The design case arrives at the host at %s degC. The longest individual production line, %s, "
+            "has a signed pressure drop of %s bar over %.1f km."
             % (
-                "%.1f"
-                % sum(
-                    pe[e]["dp_bar"]
-                    for e in pe
-                    if ds["registers"][self.ref]["lines"]
-                    and any(
-                        r["id"] == e and r["service"] == "production"
-                        for r in ds["registers"][self.ref]["lines"]
-                    )
-                    and e in ("FL-TRUNK", "RI-1", "FL-T2", "FL-T2D")
-                ),
                 self.tok(self.R(d, "production", "host.temperature_c"), ".1f"),
-                trunk,
+                segment,
                 self.tok(
-                    "results.%s.%s.derived.per_edge.%s.dp_bar" % (self.ref, d, trunk),
+                    "results.%s.%s.derived.per_edge.%s.dp_bar" % (self.ref, d, segment),
                     ".1f",
                 ),
-                "%.1f"
-                % (
-                    next(
-                        r["installed_length_m"]
-                        for r in ds["registers"][self.ref]["lines"]
-                        if r["id"] == trunk
-                    )
-                    / 1000.0
-                ),
+                longest["installed_length_m"] / 1000.0,
             )
         )
         rows = []
@@ -1458,12 +1450,16 @@ class SurfReportBuilder(psr_report.ReportBuilder):
         self.P(
             "Datasheets are functional: they carry tags, services, counts, duties from the solved cases, interfaces and the design conditions inherited from the connected lines. Trees, manifolds, templates, PLEMs, PLETs "
             "and jumpers have no vendor dimensions, weights or ratings in the specification; these remain open (HO-08) and no ROV envelope or hub orientation is invented (%s)."
-            % self.sheet("DWG-08")
+            % self.sheet("DWG-08" if ds["structures"] else "DWG-01")
         )
         self.P(
             "Safety functions, valve closure times, shutdown sequences and cause-and-effect are not defined and are not invented here (HO-06). The isolation and depressurisation philosophy, chemical injection points and "
-            "instrumentation are listed as omitted systems on the functional sheets (%s, %s)."
-            % (self.sheet("DWG-03"), self.sheet("DWG-04"))
+            "instrumentation are listed as omitted systems on the functional sheets (%s)."
+            % ", ".join(
+                self.sheet(s["code"])
+                for s in ds["drawings_plan"]
+                if s["code"] in ("DWG-03", "DWG-04")
+            )
         )
 
     # --- 12-16 ---
@@ -1489,27 +1485,11 @@ class SurfReportBuilder(psr_report.ReportBuilder):
         ds = self.ds
         self.H("13 Safety, operability, reliability and maintainability", 1)
         self.P(
-            "Operability is screened through three operating cases and two concepts. No reliability, availability or maintainability study was performed and no safety integrity level, valve closure time or "
-            "shutdown sequence is defined. The two concepts differ in maintainability: concept A shares one trunk line (single point of failure for all wells but a single line to inspect), concept B gives each template "
-            "an independent path at the cost of about %.0f km additional line. Isolation, depressurisation and pigging are not assessed (HO-06, HO-07)."
-            % (
-                (
-                    ds["registers"].get("B", {"lines": []})
-                    and sum(
-                        r["installed_length_m"]
-                        for r in ds["registers"]["B"]["lines"]
-                        if r["service"] == "production"
-                    )
-                    - sum(
-                        r["installed_length_m"]
-                        for r in ds["registers"][self.ref]["lines"]
-                        if r["service"] == "production"
-                    )
-                )
-                / 1000.0
-            )
-            if "B" in ds["registers"]
-            else "the stated"
+            "Operability is screened across %d operating case(s) and %d concepts. "
+            "Reliability, availability and maintainability require a separate study. "
+            "No safety integrity level, valve closure time or shutdown sequence is defined. "
+            "Isolation, depressurisation and pigging are not assessed (HO-06, HO-07)."
+            % (len(self.cases), len(ds["concepts"]))
         )
 
     def installation(self):
@@ -1557,17 +1537,6 @@ class SurfReportBuilder(psr_report.ReportBuilder):
                 "host process",
             ),
             (
-                "Host water injection supply",
-                "pump discharge per case (%.0f to %.0f bara)"
-                % (
-                    min(c["injection_pump_discharge_bara"] for c in ds["cases"]),
-                    max(c["injection_pump_discharge_bara"] for c in ds["cases"]),
-                ),
-                "pump power %.0f kW (design case)"
-                % ds["results"][self.ref][d]["injection"]["pump_power_kw"],
-                "host utilities",
-            ),
-            (
                 "Chemical supply",
                 "%.0f bara supply at the host"
                 % ds["umbilical"]["spec"]["chemical_supply_pressure_bara"],
@@ -1594,6 +1563,19 @@ class SurfReportBuilder(psr_report.ReportBuilder):
                 "host structure",
             ),
         ]
+        injection = ds["results"][self.ref][d]["injection"]
+        if not injection.get("empty_service"):
+            pressures = [c["injection_pump_discharge_bara"] for c in ds["cases"]]
+            rows.insert(
+                1,
+                (
+                    "Host water injection supply",
+                    "pump discharge per case (%.0f to %.0f bara)"
+                    % (min(pressures), max(pressures)),
+                    "pump power %.0f kW (design case)" % injection["pump_power_kw"],
+                    "host utilities",
+                ),
+            )
         self.table(
             ["Interface", "Requirement / boundary", "Study value", "Owner"],
             rows,

@@ -164,10 +164,15 @@ def _arrangement(sh, ds, ref, st, x0, y0, w, h, scale_denom):
     a = pm.pt(st["x_m"] - st["length_m"] / 2.0, st["y_m"] + st["width_m"] / 2.0)
     b = pm.pt(st["x_m"] + st["length_m"] / 2.0, st["y_m"] - st["width_m"] / 2.0)
     sh.add(K.rect(a[0], a[1], b[0] - a[0], b[1] - a[1], fill="#f4f4f4", sw=0.6))
-    ea, eb = pm.pt(
-        st["x_m"] - st["length_m"] / 2.0 - 20.0, st["y_m"] + st["width_m"] / 2.0 + 20.0
-    ), pm.pt(
-        st["x_m"] + st["length_m"] / 2.0 + 20.0, st["y_m"] - st["width_m"] / 2.0 - 20.0
+    ea, eb = (
+        pm.pt(
+            st["x_m"] - st["length_m"] / 2.0 - 20.0,
+            st["y_m"] + st["width_m"] / 2.0 + 20.0,
+        ),
+        pm.pt(
+            st["x_m"] + st["length_m"] / 2.0 + 20.0,
+            st["y_m"] - st["width_m"] / 2.0 - 20.0,
+        ),
     )
     D.polyline(
         sh,
@@ -389,10 +394,9 @@ def jumper_sheet(sh, ds, rs, ctx):
     geom = ds["geometry"][ref]
     nodes = D.concept_nodes(ds, ref)
     jumpers = [r for r in lines.values() if r["kind"] == "jumper"]
-    pick = [
-        next(r for r in jumpers if r["service"] == "production"),
-        next(r for r in jumpers if r["service"] == "injection"),
-    ]
+    pick = []
+    for service in ("production", "injection"):
+        pick.extend([r for r in jumpers if r["service"] == service][:1])
     sh.scale_text = "NOT TO SCALE (end-point chords; dimensions from the specification)"
     sh.tb["scale"] = sh.scale_text
     for i, r in enumerate(pick):
@@ -766,8 +770,8 @@ def thermal_sheet(sh, ds, rs, ctx):
 STAGES = [
     (
         "S1",
-        "Install templates and manifolds",
-        ["T1", "T2"],
+        "Install specified subsea structures",
+        None,
         "lift and set; seabed preparation not assessed",
     ),
     (
@@ -796,7 +800,7 @@ STAGES = [
     ),
     (
         "S6",
-        "Commission injection, then production",
+        "Commission injection if present, then production",
         None,
         "start-up sequence requires transient analysis (HO-07)",
     ),
@@ -814,7 +818,7 @@ def installation_sheet(sh, ds, rs, ctx):
     sh.scale_text = "NOT TO SCALE (conceptual sequence; strip plan positions from the specification)"
     sh.tb["scale"] = sh.scale_text
     sets = {
-        "S1": [],
+        "S1": [s["id"] for s in ds["structures"]],
         "S2": [
             r["id"]
             for r in lines.values()
@@ -860,7 +864,7 @@ def installation_sheet(sh, ds, rs, ctx):
             if n["kind"] in ("manifold", "plem", "plet", "host", "injection_manifold"):
                 x, yy = strip.pt(n["x_m"], n["y_m"])
                 hi = (
-                    (code == "S1" and n.get("structure") in ("T1", "T2"))
+                    (code == "S1" and n.get("structure") in sets["S1"])
                     or (code == "S2" and n["kind"] in ("plem", "plet"))
                     or code in ("S5", "S6")
                 )
@@ -963,7 +967,9 @@ def results_sheet(sh, ds, rs, ctx):
                 "%.1f" % h["phases"]["gas_kg_s"],
                 "%.1f" % h["phases"]["oil_kg_s"],
                 "%.1f" % h["phases"]["aqueous_kg_s"],
-                "%.0f" % ds["results"][ref][c]["injection"]["pump_power_kw"],
+                "N/A"
+                if ds["results"][ref][c]["injection"].get("empty_service")
+                else "%.0f" % ds["results"][ref][c]["injection"]["pump_power_kw"],
             ]
         )
     D.table(

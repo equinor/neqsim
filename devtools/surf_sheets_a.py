@@ -139,11 +139,15 @@ def field_plan(sh, ds, rs, ctx):
     rect_a = (22.0, 52.0, 400.0, 104.0)
     pm_a = D.PlanMap(D.bbox_of(allp, 150.0), rect_a)
     tpl = [(n["x_m"], n["y_m"]) for n in nodes.values() if n.get("structure")]
-    bb = D.bbox_of(tpl, 260.0)
+    wells = [
+        (n["x_m"], n["y_m"]) for n in nodes.values() if n["kind"].endswith("_well")
+    ]
+    bb = D.bbox_of(tpl or wells or allp, 260.0)
     rect_b = (22.0, 132.0, 400.0, 206.0)
     pm_b = D.PlanMap(bb, rect_b)
-    den_a, den_b = int(round(pm_a.scale_denominator, -2)), int(
-        round(pm_b.scale_denominator, -2)
+    den_a, den_b = (
+        int(round(pm_a.scale_denominator, -2)),
+        int(round(pm_b.scale_denominator, -2)),
     )
     sh.scale_text = (
         "overall 1:%s, detail 1:%s (equal x and y); symbols not to scale"
@@ -168,7 +172,8 @@ def field_plan(sh, ds, rs, ctx):
     sh.text(
         22.0,
         120.0,
-        "TEMPLATE AREA DETAIL 1:%s" % format(den_b, ",d").replace(",", " "),
+        "%s DETAIL 1:%s"
+        % ("TEMPLATE AREA" if tpl else "FIELD", format(den_b, ",d").replace(",", " ")),
         2.8,
         bold=True,
     )
@@ -187,11 +192,13 @@ def field_plan(sh, ds, rs, ctx):
         ds,
         pm_a,
         (rect_a[0] - 2, rect_a[1] - 12, rect_a[2] + 2, rect_a[3] + 14),
-        lambda r: r["kind"] == "trunkline"
-        or (
-            r["service"] == "injection"
-            and r["kind"] == "flowline"
-            and r["installed_length_m"] > 8000
+        lambda r: (
+            r["kind"] == "trunkline"
+            or (
+                r["service"] == "injection"
+                and r["kind"] == "flowline"
+                and r["installed_length_m"] > 8000
+            )
         ),
     )
     _plan_lines(
@@ -279,6 +286,9 @@ def field_plan(sh, ds, rs, ctx):
                 px, py = pm_b.pt(n["x_m"], n["y_m"])
                 sh.add(K.circle(px, py, 0.9, fill=INK, sw=0.2))
     for n in nodes.values():
+        if not n.get("structure") and n["kind"].endswith("_well"):
+            x, y = pm_b.pt(n["x_m"], n["y_m"])
+            sh.add(K.circle(x, y, 0.9, fill=INK, sw=0.2))
         if n["kind"] not in ("plem", "plet", "host", "injection_source"):
             sh.items.append(
                 {"type": "asset", "id": n["id"], "kind": n["kind"], "tag": n["tag"]}
@@ -450,9 +460,8 @@ def network_schematic(sh, ds, rs, ctx):
     ref = ds["reference_concept"]
     sh.text(22.0, 31.0, "PRODUCTION NETWORK (concept %s)" % ref, 3.0, bold=True)
     pos_p = draw_graph(sh, ds, rs, ctx, "production", (50.0, 120.0), False)
-    sh.text(22.0, 134.0, "INJECTION NETWORK", 3.0, bold=True)
-    pos_i = draw_graph(sh, ds, rs, ctx, "injection", (150.0, 205.0), False)
-    host = pos_p["HOST-IN"]
+    nodes = D.concept_nodes(ds, ref)
+    host = next(pos_p[n] for n in pos_p if nodes[n]["kind"] == "host")
     D.polyline(
         sh, [(host[0] - 14.0, 36.0), (host[0] - 14.0, 124.0)], "#666", 0.4, "longdash"
     )
@@ -464,17 +473,24 @@ def network_schematic(sh, ds, rs, ctx):
         "end",
         fill="#444",
     )
-    srcx = pos_i["INJ-SRC"][0]
-    D.polyline(
-        sh, [(srcx + 12.0, 140.0), (srcx + 12.0, 212.0)], "#666", 0.4, "longdash"
-    )
-    sh.text(
-        srcx + 14.0,
-        143.0,
-        "BATTERY LIMIT 1: injection water supply (pressure specified)",
-        2.4,
-        fill="#444",
-    )
+    if D.service_edges(ds, ref, "injection"):
+        sh.text(22.0, 134.0, "INJECTION NETWORK", 3.0, bold=True)
+        pos_i = draw_graph(sh, ds, rs, ctx, "injection", (150.0, 205.0), False)
+        srcx = next(
+            pos_i[n][0] for n in pos_i if nodes[n]["kind"] == "injection_source"
+        )
+        D.polyline(
+            sh, [(srcx + 12.0, 140.0), (srcx + 12.0, 212.0)], "#666", 0.4, "longdash"
+        )
+        sh.text(
+            srcx + 14.0,
+            143.0,
+            "BATTERY LIMIT 1: injection water supply (pressure specified)",
+            2.4,
+            fill="#444",
+        )
+    else:
+        sh.text(22.0, 134.0, "No injection service in this concept.", 3.0)
     # pump symbol on the injection chain
     sh.legend += [
         (
@@ -489,7 +505,7 @@ def network_schematic(sh, ds, rs, ctx):
     sh.notes += [
         "Connectivity is read from the generated NeqSim topology (FieldNetworkTopology over LoopedPipeNetwork); each tag and size is the canonical dataset value.",
         "Production chokes, isolation valves and instrumentation are not modelled and are not shown; see the functional sheets for omitted systems.",
-        "The two services are separate hydraulic domains of the same canonical identity registry (different fluids).",
+        "Each specified service has a separate hydraulic domain.",
     ]
 
 

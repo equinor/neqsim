@@ -6,7 +6,7 @@ description: "Generate, solve, assess and document a subsea SURF system with `ne
 # SURF design study workflow
 
 `neqsim surf-study` turns a structured study specification (`surf_study.v1`) into a generated and solved NeqSim field
-network, a concept comparison, 15 A3 drawings, quantities and cost, and a 20-chapter report with a fail-closed validation
+network, a concept comparison, up to 15 A3 drawings, quantities and cost, and a 20-chapter report with a fail-closed validation
 report. The toolkit reuses `FieldNetworkTopology` over `LoopedPipeNetwork`, `FieldWellNetworkCoupler`,
 `FieldWellNetworkProcessUnit`, `SubseaProductionSystem` and `SURFCostEstimator` (see
 [SURF network integration](../fielddevelopment/SURF_NETWORK_INTEGRATION.md)) and the shared report kit of the
@@ -48,6 +48,20 @@ assert len(spec["concepts"]) >= 2
 Units are in key suffixes (`_barg` is rejected; use absolute `_bara`). Missing, `unavailable` or non-finite values stop the run
 before anything is solved. The specification must contain at least two concepts, three cases, flexible-line supplier U-values and
 acceptance criteria with sources.
+
+### Service and layout limits
+
+Production-only studies can omit injection nodes, edges, water, pump and reservoir settings and the fracture
+criterion. The drawing register omits DWG-04 and DWG-06 in that case. For satellite wells without a template,
+use `structures: []` and omit the node structure references. The plan then uses well positions for its detail
+view and skips DWG-08. The remaining drawings keep their original numbers.
+
+The injection model requires liquid water. Preflight rejects explicit dry gas compositions before the solve.
+A water component alone cannot establish the phase at downhole conditions. Check the fluid independently,
+including any imported E300 fluid. Gas injection and gas lift are outside this workflow.
+
+A sparse checkout with only the root POM and devtools can use the installed NeqSim package. The study records
+the loaded JAR name when available. A checkout with Java sources still uses the workspace build by default.
 
 ## Output layout
 

@@ -63,7 +63,7 @@ def title_block(ds, readiness_label, readiness_note):
 
 def sheet_plan(ds):
     """Sheet list (code, title, builder)."""
-    return [
+    plan = [
         ("DWG-01", "Overall field layout plan", A.field_plan),
         ("DWG-02", "SURF process and network schematic", A.network_schematic),
         (
@@ -100,6 +100,14 @@ def sheet_plan(ds):
         ("DWG-14", "Concept comparison", B.comparison_sheet),
         ("DWG-15", "Quantities, interfaces and drawing register", B.quantities_sheet),
     ]
+    # Preserve document numbers for cross-references when a service is absent.
+    register = ds["registers"][ds["reference_concept"]]
+    omitted = set()
+    if not any(n["service"] == "injection" for n in register["equipment"]):
+        omitted.update(("DWG-04", "DWG-06"))
+    if not ds["structures"]:
+        omitted.add("DWG-08")
+    return [entry for entry in plan if entry[0] not in omitted]
 
 
 MIN_TEXT_MM = 2.2
