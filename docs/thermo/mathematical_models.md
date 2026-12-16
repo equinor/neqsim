@@ -58,10 +58,7 @@ The implementation differentiates the following dimensionless Helmholtz
 energy twice in $n_i$ at fixed $T,V_*$ and fixed amounts of all other species.
 Terms linear in the amounts are omitted.
 
-$$
-\frac{F}{RT}=\sum_j n_j\ln n_j-n\ln(V_*-B)
--\frac{A}{BRT}\ln(1+B/V_*),\qquad A=\sum_{jk}n_j n_k a_{jk}(T).
-$$
+$$\frac{F}{RT}=\sum_j n_j\ln n_j-n\ln(V_*-B) -\frac{A}{BRT}\ln(1+B/V_*),\qquad A=\sum_{jk}n_j n_k a_{jk}(T).$$
 
 This one-direction check is a NeqSim adaptation of the stability matrix in
 [Heidemann and Khalil (1980)](https://doi.org/10.1002/aic.690260510).
