@@ -97,10 +97,12 @@ class DynamicRunnerTest {
       input.addProperty("duration_seconds", 2.0);
       input.addProperty("timeStep_seconds", 1.0);
 
-      JsonObject result = JsonParser.parseString(DynamicRunner.run(input.toString())).getAsJsonObject();
+      JsonObject result =
+          JsonParser.parseString(DynamicRunner.run(input.toString())).getAsJsonObject();
       assertEquals("success", result.get("status").getAsString(), result.toString());
       assertEquals(2, result.getAsJsonObject("data").get("totalSteps").getAsInt());
-      assertTrue(result.getAsJsonObject("data").getAsJsonObject("transmitters").has("PT-HP Sep"));
+      assertTrue(
+          result.getAsJsonObject("data").getAsJsonObject("transmitters").has("PT-HP Sep"));
     } finally {
       ModelRegistry.resetForTests();
     }
