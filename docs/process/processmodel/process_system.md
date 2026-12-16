@@ -437,7 +437,12 @@ sub-steps no longer than the smallest of these values. This is on by default.
 
 - The process clock advances by exactly `dt`, `getTimeStep()` is `dt` afterwards, and one
   measurement-history row is stored per call. Controllers, alarms and events run every sub-step.
-- When every element supports transient checkpoints (`getTransientTransactionCoverage().isComplete()`)
+- For a non-serializable external unit, call `process.setAutomaticInitialStateSnapshotEnabled(false)`
+before stepping if the caller will rebuild the process for restarts. This skips only automatic capture.
+It leaves an existing snapshot intact. Without a snapshot, `reset()` fails. Explicit `storeInitialState()`
+and `copy()` still require serialization. See [stepping with a Python unit operation](../../simulation/dynamic_simulation_guide.md#stepping-with-a-python-unit-operation).
+
+When every element supports transient checkpoints (`getTransientTransactionCoverage().isComplete()`)
   and no outer transaction is open, each sub-step is a transaction. A sub-step that throws, or that
   changed the state so much that it was longer than one inventory time constant of the new state
   (for example a controller opened a valve within it), is rolled back and retried shorter.
@@ -465,8 +470,8 @@ loop is faster than the open-loop gas cap. Covered by `TransientSubsteppingTest`
 
 ### Returning to the initial state
 
-`storeInitialState()` snapshots the process (it is also captured automatically on the first transient
-step) and `reset()` restores it, including time, measurement history and controller state, so long
+`storeInitialState()` snapshots the process (automatic capture on the first transient step is enabled
+by default) and `reset()` restores it, including time, measurement history and controller state, so long
 transient runs or reinforcement-learning episodes can restart without rebuilding the model.
 
 ```java
@@ -477,6 +482,11 @@ for (int i = 0; i < 1000; i++) {
 }
 process.reset();                       // back to the stored state; time = 0, history cleared
 ```
+
+For a non-serializable external unit, call `process.setAutomaticInitialStateSnapshotEnabled(false)`
+before stepping if the caller will rebuild the process for restarts. This skips only automatic capture.
+It leaves an existing snapshot intact. Without a snapshot, `reset()` fails. Explicit `storeInitialState()`
+and `copy()` still require serialization. See [stepping with a Python unit operation](../../simulation/dynamic_simulation_guide.md#stepping-with-a-python-unit-operation).
 
 When every element supports transient checkpoints (`isInPlaceResetAvailable()` is true), `reset()`
 restores the state into the existing equipment, controller and measurement-device objects, so

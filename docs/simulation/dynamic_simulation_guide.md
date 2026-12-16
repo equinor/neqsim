@@ -150,6 +150,29 @@ for (int step = 0; step < 60; step++) {
 
 ---
 
+### Stepping with a Python unit operation
+
+By default the first transient step takes a deep copy for `reset()`. A Python `unitop` registered through
+JPype cannot be serialized by Java. If the caller can rebuild the process and its Python state for a restart,
+disable **automatic initial-state capture** before the first step. The ordinary process loop still advances
+the clock and dispatches the registered units with a shared calculation identifier per step.
+
+```python
+# ps contains the feed, Python unit and downstream valve in execution order.
+ps.run()
+ps.setAutomaticInitialStateSnapshotEnabled(False)
+ps.setTimeStep(5.0)
+ps.runTransient()
+```
+
+Without a stored snapshot, `reset()` raises an exception. The setting preserves existing snapshots. If capture
+is re-enabled and no snapshot exists, the next step captures its starting state. Explicit `storeInitialState()`
+and `copy()` still require a serializable graph. Transactional stepping and adaptive rollback have separate
+checkpoint requirements. This option does not make Python state rollback-capable.
+
+On older releases without this setter, step the units explicitly in process order using the same calculation
+identifier for each unit in a step. The caller then manages timing and events.
+
 ## Time Stepping
 
 ### Choosing Time Step Size
