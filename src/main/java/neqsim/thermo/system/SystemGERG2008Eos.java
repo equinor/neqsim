@@ -4,6 +4,7 @@ import neqsim.thermo.phase.PhaseGERG2008Eos;
 import neqsim.thermo.phase.PhaseHydrate;
 import neqsim.thermo.phase.PhasePureComponentSolid;
 import neqsim.thermo.util.gerg.GERG2008Type;
+import neqsim.thermo.util.gerg.ReferenceFluidMapping;
 
 /**
  * This class defines a thermodynamic system using the GERG2008Eos equation of state.
@@ -81,6 +82,13 @@ public class SystemGERG2008Eos extends SystemEos {
     }
     this.useVolumeCorrection(false);
     commonInitialization();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  protected void validateNewDatabaseComponent(String name) {
+    super.validateNewDatabaseComponent(name);
+    ReferenceFluidMapping.checkGergComponent(name, gergModelType);
   }
 
   /** {@inheritDoc} */
