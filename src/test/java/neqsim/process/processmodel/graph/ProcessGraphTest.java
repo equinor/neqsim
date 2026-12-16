@@ -1970,58 +1970,6 @@ public class ProcessGraphTest {
   }
 
   /**
-   * Test summary of all supported equipment types.
-   */
-  @Test
-  void testEquipmentCoverageSummary() {
-    logger.info("\n========== EQUIPMENT COVERAGE SUMMARY ==========");
-    logger.info("The ProcessGraphBuilder supports the following equipment:");
-
-    logger.info("STREAMS:");
-    logger.info("  - Stream (basic process stream)");
-    logger.info("  - NeqStream (non-equilibrium stream)");
-
-    logger.info("HEAT TRANSFER:");
-    logger.info("  - Heater, Cooler, HeatExchanger");
-    logger.info("  - MultiStreamHeatExchanger");
-
-    logger.info("SEPARATION:");
-    logger.info("  - Separator, ThreePhaseSeparator, TwoPhaseSeparator");
-    logger.info("  - GasScrubber, GasScrubberSimple");
-    logger.info("  - DistillationColumn");
-    logger.info("  - Filter");
-
-    logger.info("COMPRESSION/EXPANSION:");
-    logger.info("  - Compressor, Pump, Expander");
-    logger.info("  - TurboExpanderCompressor");
-
-    logger.info("VALVES:");
-    logger.info("  - ThrottlingValve, ControlValve, CheckValve");
-    logger.info("  - ESDValve, HIPPSValve, PSDValve, BlowdownValve");
-
-    logger.info("MIXING/SPLITTING:");
-    logger.info("  - Mixer, StaticMixer");
-    logger.info("  - Splitter, ComponentSplitter");
-
-    logger.info("UTILITIES:");
-    logger.info("  - Recycle, Adjuster, SetPoint, Calculator");
-
-    logger.info("TRANSMITTERS:");
-    logger.info("  - TemperatureTransmitter, PressureTransmitter");
-    logger.info("  - VolumeFlowTransmitter, LevelTransmitter");
-    logger.info("  - WaterLevelTransmitter, OilLevelTransmitter");
-
-    logger.info("OTHER:");
-    logger.info("  - Ejector, Flare, Tank, Pipeline");
-    logger.info("  - Reactor (GibbsReactor)");
-    logger.info("  - Well, SubseaWell");
-    logger.info("================================================\n");
-
-    // This is an informational test
-    assertTrue(true);
-  }
-
-  /**
    * Test TurboExpanderCompressor graph connections.
    */
   @Test

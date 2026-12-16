@@ -529,29 +529,6 @@ public class TransientPipeVsBeggsAndBrillsComparisonTest {
     assertTrue(pressureDropBB > 0, "Beggs & Brill should have positive pressure drop");
   }
 
-  /**
-   * Summary comparison with multiple scenarios printed for review.
-   *
-   * <p>
-   * This test runs multiple scenarios and prints a summary table.
-   * </p>
-   */
-  @Test
-  @DisplayName("Summary comparison table")
-  public void testSummaryComparison() {
-    logger.info("\n========================================================");
-    logger.info("TransientPipe vs Beggs & Brill Comparison Summary");
-    logger.info("========================================================");
-    logger.info("Note: Some variation expected due to different modeling approaches:");
-    logger.info("- TransientPipe: Drift-flux mechanistic model");
-    logger.info("- Beggs & Brill: Empirical correlation");
-    logger.info("Typical expected tolerance: ±20-30% for multiphase flow");
-    logger.info("========================================================");
-
-    // This test just prints the header - individual tests print their results
-    assertTrue(true, "Summary test executed");
-  }
-
   // ========== Temperature Comparison Tests ==========
 
   /**

@@ -71,10 +71,6 @@ public class GasTurbineTest extends neqsim.NeqSimTest {
   }
 
   @Test
-  void testGetMechanicalDesign() {
-  }
-
-  @Test
   void testRun() {
     gasStream.run();
     GasTurbine gasturb = new GasTurbine("turbine", gasStream);

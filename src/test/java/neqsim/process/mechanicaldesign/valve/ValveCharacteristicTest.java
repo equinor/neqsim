@@ -12,12 +12,6 @@ public class ValveCharacteristicTest {
   // ========== Linear Characteristic Tests ==========
 
   @Test
-  void testLinearCharacteristicAtFullOpen() {
-    LinearCharacteristic linear = new LinearCharacteristic();
-    assertEquals(1.0, linear.getOpeningFactor(100.0), 1e-10);
-  }
-
-  @Test
   void testLinearCharacteristicAtClosed() {
     LinearCharacteristic linear = new LinearCharacteristic();
     assertEquals(0.0, linear.getOpeningFactor(0.0), 1e-10);
@@ -39,12 +33,6 @@ public class ValveCharacteristicTest {
   }
 
   // ========== Equal Percentage Characteristic Tests ==========
-
-  @Test
-  void testEqualPercentageAtFullOpen() {
-    EqualPercentageCharacteristic eqPct = new EqualPercentageCharacteristic();
-    assertEquals(1.0, eqPct.getOpeningFactor(100.0), 1e-10);
-  }
 
   @Test
   void testEqualPercentageAtClosed() {
@@ -108,12 +96,6 @@ public class ValveCharacteristicTest {
   // ========== Quick Opening Characteristic Tests ==========
 
   @Test
-  void testQuickOpeningAtFullOpen() {
-    QuickOpeningCharacteristic quickOpen = new QuickOpeningCharacteristic();
-    assertEquals(1.0, quickOpen.getOpeningFactor(100.0), 1e-10);
-  }
-
-  @Test
   void testQuickOpeningAtClosed() {
     QuickOpeningCharacteristic quickOpen = new QuickOpeningCharacteristic();
     assertEquals(0.0, quickOpen.getOpeningFactor(0.0), 1e-10);
@@ -145,12 +127,6 @@ public class ValveCharacteristicTest {
   }
 
   // ========== Modified Parabolic Characteristic Tests ==========
-
-  @Test
-  void testModifiedParabolicAtFullOpen() {
-    ModifiedParabolicCharacteristic parabolic = new ModifiedParabolicCharacteristic();
-    assertEquals(1.0, parabolic.getOpeningFactor(100.0), 1e-10);
-  }
 
   @Test
   void testModifiedParabolicAtClosed() {

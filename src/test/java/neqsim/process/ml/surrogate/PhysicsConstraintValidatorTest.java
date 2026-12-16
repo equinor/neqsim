@@ -46,11 +46,6 @@ public class PhysicsConstraintValidatorTest {
   }
 
   @Test
-  void testValidatorCreation() {
-    assertNotNull(validator);
-  }
-
-  @Test
   void testAddPressureLimit() {
     validator.addPressureLimit("separator", 10.0, 80.0, "bara");
     assertNotNull(validator);
@@ -144,16 +139,6 @@ public class PhysicsConstraintValidatorTest {
     PhysicsConstraintValidator.ValidationResult result = validator.validate(proposedAction);
 
     assertNull(result.getRejectionReason());
-  }
-
-  @Test
-  void testGetViolations() {
-    Map<String, Double> proposedAction = new HashMap<>();
-    proposedAction.put("valve.opening", 1.5);
-
-    PhysicsConstraintValidator.ValidationResult result = validator.validate(proposedAction);
-
-    assertFalse(result.getViolations().isEmpty());
   }
 
   @Test

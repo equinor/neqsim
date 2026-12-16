@@ -126,26 +126,6 @@ class EnKFParameterEstimatorTest {
   }
 
   @Test
-  void testEstimatorCreation() {
-    EnKFParameterEstimator estimator = new EnKFParameterEstimator(process);
-    assertNotNull(estimator);
-  }
-
-  @Test
-  void testAddTunableParameter() {
-    EnKFParameterEstimator estimator = new EnKFParameterEstimator(process);
-    estimator.addTunableParameter("Pipe1.heatTransferCoefficient", "W/(m2·K)", 1.0, 100.0, 15.0);
-    // No exception means success
-  }
-
-  @Test
-  void testAddMeasuredVariable() {
-    EnKFParameterEstimator estimator = new EnKFParameterEstimator(process);
-    estimator.addMeasuredVariable("HP Manifold.outletStream.temperature", "C", MEASUREMENT_NOISE_STD);
-    // No exception means success
-  }
-
-  @Test
   void testInitialize() {
     EnKFParameterEstimator estimator = new EnKFParameterEstimator(process);
     for (int i = 0; i < NUM_WELLS; i++) {

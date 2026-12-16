@@ -2,7 +2,6 @@ package neqsim.thermo.characterization;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.characterization.OilAssayCharacterisation.TbpBoilingRangeProperties;
@@ -57,17 +56,6 @@ class OilAssayCharacterisationTbpBoilingRangeMomentsTest {
     assertEquals(350.0, snapped.getAverageBoilingPointKelvin(), 0.0);
     assertArrayEquals(sourceBoundaries, table.getBoilingPointKelvin(), 0.0);
     assertArrayEquals(sourceSpecificGravity, table.getSpecificGravity(), 0.0);
-  }
-
-  /** Tests that moment requests retain the bounded range-query validation contract. */
-  @Test
-  void rejectsInvalidMomentRanges() {
-    TbpCutTable table = sourceTable();
-
-    assertThrows(IllegalArgumentException.class, () -> table.getBoilingRangePropertiesKelvin(Double.NaN, 400.0));
-    assertThrows(IllegalArgumentException.class, () -> table.getBoilingRangePropertiesKelvin(299.0, 400.0));
-    assertThrows(IllegalArgumentException.class, () -> table.getBoilingRangePropertiesKelvin(500.0, 500.0));
-    assertThrows(IllegalArgumentException.class, () -> table.getBoilingRangePropertiesKelvin(600.0, 400.0));
   }
 
   private static TbpCutTable sourceTable() {

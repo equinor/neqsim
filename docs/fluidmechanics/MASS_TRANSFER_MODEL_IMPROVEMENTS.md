@@ -364,7 +364,7 @@ All improvement areas identified in this document have been implemented:
 | `TwoPhaseFixedStaggeredGridSolver.java` | **MODIFIED** | Adaptive limiting, phase tracking, diagnostics |
 | `InterfacialAreaCalculator.java` | **ENHANCED** | Wave enhancement, entrainment, validation |
 | `MassTransferCoefficientCalculator.java` | **ENHANCED** | Turbulence effects, Marangoni correction |
-| `MassTransferEnhancedTest.java` | **NEW** | Comprehensive test with literature validation |
+| `MassTransferEnhancedTest.java` | **NEW** | Exercises mass-transfer configurations, interfacial area and coefficient calculations |
 
 ### Factory Methods for Common Scenarios
 

@@ -54,11 +54,6 @@ public class AutomaticScenarioGeneratorTest {
   }
 
   @Test
-  void testCreation() {
-    assertNotNull(generator);
-  }
-
-  @Test
   void testIdentifyFailures() {
     List<AutomaticScenarioGenerator.EquipmentFailure> failures = generator.getIdentifiedFailures();
 

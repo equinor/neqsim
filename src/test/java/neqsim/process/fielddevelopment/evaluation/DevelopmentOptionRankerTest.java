@@ -36,19 +36,6 @@ class DevelopmentOptionRankerTest {
   }
 
   @Test
-  @DisplayName("Test setting criterion weights")
-  void testSetWeight() {
-    ranker.setWeight(Criterion.NPV, 0.3);
-    ranker.setWeight(Criterion.IRR, 0.2);
-    ranker.setWeight(Criterion.CO2_INTENSITY, 0.2);
-    ranker.setWeight(Criterion.TECHNICAL_RISK, 0.15);
-    ranker.setWeight(Criterion.EXECUTION_RISK, 0.15);
-
-    // Weights should be stored
-    assertTrue(true);
-  }
-
-  @Test
   @DisplayName("Test basic ranking")
   void testBasicRanking() {
     // Add options
