@@ -44,74 +44,45 @@ $$E[T_f] = \frac{1}{\lambda} = \text{MTTF}$$
 
 $$T_f = -\frac{1}{\lambda} \ln(U), \quad U \sim \text{Uniform}(0,1)$$
 
-### Repair Time Model
+### Repair time and production accounting
 
-Repair times are modeled as exponential (or can be extended to log-normal):
+`OperationalRiskSimulator` samples exponential interarrival times for each equipment item and
+uses its configured MTTR as a fixed repair duration. The event generator can produce another
+failure during a repair. Availability counts the union of repair intervals inside the observation
+window. Failure counts include each sampled start.
 
-$$T_r \sim \text{Exponential}(\mu)$$
+The simulator integrates the saleable rate between successive failure and repair events. The
+baseline is the upper limit. While several repairs overlap, the lowest active single-failure rate
+limits production. This is an approximation. A coupled multi-failure process can lose more
+production, for example when two parallel trains both trip.
 
-Where $\mu = 1/\text{MTTR}$.
+### Delivery pressure
 
-### Production Calculation
+For a 120 bara export stream that falls to 55 bara on a compressor trip, a 100 bara delivery
+contract means zero saleable gas during repair, even if the simulated mass flow is unchanged.
+For a 55 bara minimum, that same flow meets the pressure requirement. Only pressure is checked.
+Other conditions such as temperature and composition require separate evaluation.
 
-For each time step $t$:
+Configure both calculations on the same solved process and streams.
 
-$$P(t) = P_{\text{design}} \times \prod_{i \in \text{operating}} C_{f,i}(t)$$
+```java
+OperationalRiskSimulator risk = new OperationalRiskSimulator(processSystem);
+risk.setFeedStreamName("Well Feed").setProductStreamName("Export Gas");
+risk.setMinimumProductPressure(100.0, "bara");
+risk.addEquipmentMtbf("Export Compressor", 25000.0, 72.0);
+OperationalRiskResult year = risk.setRandomSeed(42).runSimulation(1000, 365);
 
-Where:
-- $P_{\text{design}}$ = design production rate
-- $C_{f,i}(t)$ = capacity factor of equipment $i$ at time $t$
-
-### Cumulative Production
-
-$$P_{\text{total}} = \int_0^T P(t) \, dt \approx \sum_{t=0}^{T} P(t) \Delta t$$
-
----
-
-## Simulation Algorithm
-
+DegradedOperationOptimizer optimizer =
+    new DegradedOperationOptimizer(processSystem, "Well Feed", "Export Gas");
+optimizer.setMinimumProductPressure(100.0, "bara");
+DegradedOperationResult trip = optimizer.optimizeWithEquipmentDown("Export Compressor");
 ```
-Algorithm: Monte Carlo Production Simulation
-─────────────────────────────────────────────
-Input: Equipment list with (λ, MTTR, capacity_factor)
-       Simulation horizon T (days)
-       Number of iterations N
 
-For each iteration i = 1 to N:
-    Initialize: all equipment OPERATING
-    cumulative_production = 0
-
-    For each hour t = 0 to T × 24:
-        For each equipment e:
-            If e is OPERATING:
-                Sample U ~ Uniform(0,1)
-                If U < λ_e × Δt:
-                    e.state = FAILED
-                    e.repair_remaining = sample_repair_time(MTTR_e)
-
-            If e is FAILED:
-                e.repair_remaining -= Δt
-                If e.repair_remaining <= 0:
-                    e.state = OPERATING
-
-        # Calculate production this hour
-        capacity = 1.0
-        For each equipment e:
-            If e is FAILED:
-                capacity *= e.capacity_factor_when_failed
-
-        production_this_hour = design_rate × capacity
-        cumulative_production += production_this_hour
-
-    Store result[i] = cumulative_production
-
-Calculate statistics:
-    P50 = median(results)
-    P10 = percentile(results, 10)
-    P90 = percentile(results, 90)
-    Expected = mean(results)
-    Availability = mean(uptimes) / total_time
-```
+The baseline must meet the minimum. Review `year.getUnresolvedEquipment()` before using the
+forecast. An unresolved consequence receives zero production credit as a conservative assumption.
+For example, unchanged nominal flow after a complete trip without a product specification does
+not establish that the product can be sold. In this case the optimizer retains the nominal rate
+for diagnosis and reports `trip.isConverged() == false`. Check this flag before using capacity.
 
 ---
 
@@ -145,21 +116,19 @@ OperationalRiskResult result = simulator.runSimulation(10000, 365);
 
 ```java
 // Production statistics
-System.out.println("Expected production: " + result.getExpectedProduction() + " kg");
+System.out.println("Expected production: " + result.getMeanProduction() + " kg");
 System.out.println("P10 production: " + result.getP10Production() + " kg");
 System.out.println("P50 production: " + result.getP50Production() + " kg");
 System.out.println("P90 production: " + result.getP90Production() + " kg");
 
 // Availability
-System.out.println("Expected availability: " + result.getAvailability() + "%");
+System.out.println("Expected availability: " + result.getMeanAvailability() + "%");
 
 // Downtime events
-System.out.println("Expected downtime events: " + result.getExpectedDowntimeEvents());
-System.out.println("Expected total downtime: " + result.getExpectedDowntimeHours() + " hours");
+System.out.println("Expected downtime events: " + result.getMeanFailureCount());
+System.out.println("Expected total downtime: " + result.getMeanDowntimeHours() + " hours");
 
-// Confidence interval
-System.out.println("95% CI: [" + result.getLowerConfidenceLimit() +
-                   ", " + result.getUpperConfidenceLimit() + "]");
+System.out.println("Trips requiring review: " + result.getUnresolvedEquipment());
 ```
 
 ---
