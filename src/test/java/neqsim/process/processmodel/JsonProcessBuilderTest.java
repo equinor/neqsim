@@ -13,6 +13,9 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import org.junit.jupiter.api.Test;
 import com.google.gson.JsonObject;
+import neqsim.process.equipment.mixer.Mixer;
+import neqsim.process.equipment.splitter.Splitter;
+import neqsim.process.equipment.util.Recycle;
 import neqsim.process.equipment.heatexchanger.Heater;
 import neqsim.process.equipment.compressor.Compressor;
 import neqsim.process.equipment.compressor.CompressorDriver;
@@ -1033,6 +1036,69 @@ class JsonProcessBuilderTest {
     SimulationResult result = new JsonProcessBuilder().build(json);
     assertTrue(result.isSuccess(), "Build should succeed: " + result);
     assertNotNull(result.getProcessSystem().getUnit("3PS"));
+  }
+
+  /**
+   * Build a compression loop whose mixer is defined before its recycle. The named tear stream is deliberately declared
+   * last to exercise forward references.
+   *
+   * @param mixerReturn inlet reference for the returning gas
+   * @param outlet optional tear stream name, or null to use the builder's initial guess
+   * @return result of building and running the loop
+   */
+  private SimulationResult compressionLoop(String mixerReturn, String outlet) {
+    String tear = outlet == null ? "" : ",\"outlet\":\"" + outlet + "\"";
+    String json = "{\"autoRun\":true,\"fluid\":{\"model\":\"SRK\",\"temperature\":298.15,\"pressure\":50,"
+        + "\"mixingRule\":\"classic\",\"components\":{\"methane\":0.9,\"ethane\":0.1}},\"process\":["
+        + "{\"type\":\"Stream\",\"name\":\"feed\",\"properties\":{\"flowRate\":[10000,\"kg/hr\"]}},"
+        + "{\"type\":\"Mixer\",\"name\":\"mix\",\"inlets\":[\"feed\",\"" + mixerReturn + "\"]},"
+        + "{\"type\":\"Compressor\",\"name\":\"comp\",\"inlet\":\"mix.outlet\","
+        + "\"properties\":{\"outletPressure\":70,\"isentropicEfficiency\":0.75}},"
+        + "{\"type\":\"Splitter\",\"name\":\"spl\",\"inlet\":\"comp.outlet\","
+        + "\"properties\":{\"splitFactors\":[0.995,0.005]}},"
+        + "{\"type\":\"ThrottlingValve\",\"name\":\"valve\",\"inlet\":\"spl.split1\","
+        + "\"properties\":{\"outletPressure\":50}},"
+        + "{\"type\":\"Recycle\",\"name\":\"rcy\",\"inlet\":\"valve.outlet\"" + tear
+        + ",\"properties\":{\"accelerationMethod\":\"WEGSTEIN\",\"tolerance\":1e-7}},"
+        + "{\"type\":\"Stream\",\"name\":\"tear\",\"properties\":{\"flowRate\":[1e-6,\"kg/hr\"]}}]}";
+    return new JsonProcessBuilder().build(json);
+  }
+
+  /** Check the actual stream identity and the steady mass balance independently of the convergence flag. */
+  @Test
+  void explicitRecycleOutletReachesForwardMixer() {
+    for (String ref : new String[] {"rcy.outlet", "tear"}) {
+      SimulationResult result = compressionLoop(ref, "tear");
+      assertTrue(result.isSuccess(), result.getErrors().toString());
+      ProcessSystem process = result.getProcessSystem();
+      Mixer mixer = (Mixer) process.getUnit("mix");
+      Recycle recycle = (Recycle) process.getUnit("rcy");
+      assertSame(process.getUnit("tear"), recycle.getOutletStream());
+      assertSame(recycle.getOutletStream(), mixer.getInletStreams().get(1), ref);
+      // At steady state the 99.5% product must carry the entire fresh feed.
+      double circulation = 10000.0 / 0.995;
+      assertEquals(circulation, mixer.getOutletStream().getFlowRate("kg/hr"), 1e-4, ref);
+      assertEquals(0.005 * circulation, recycle.getOutletStream().getFlowRate("kg/hr"), 1e-4, ref);
+      assertEquals(10000.0, ((Splitter) process.getUnit("spl")).getSplitStream(0).getFlowRate("kg/hr"), 1e-4, ref);
+    }
+  }
+
+  /** An implicit tear still closes the same loop without a user-supplied outlet. */
+  @Test
+  void implicitRecycleOutletStillClosesCompressionLoop() {
+    SimulationResult result = compressionLoop("rcy.outlet", null);
+    assertTrue(result.isSuccess(), result.getErrors().toString());
+    Mixer mixer = (Mixer) result.getProcessSystem().getUnit("mix");
+    assertEquals(10000.0 / 0.995, mixer.getOutletStream().getFlowRate("kg/hr"), 1e-4);
+  }
+
+  /** A missing explicit outlet must not leave a successful process wired to an unused guess. */
+  @Test
+  void missingRecycleOutletFailsBeforeSimulation() {
+    SimulationResult result = compressionLoop("rcy.outlet", "typo");
+    assertTrue(result.isError());
+    assertTrue(result.getErrors().stream().anyMatch(e -> "INVALID_RECYCLE_OUTLET".equals(e.getCode())
+        && e.getMessage().contains("typo") && e.getMessage().contains("rcy")));
   }
 
   @Test
