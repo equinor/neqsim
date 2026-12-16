@@ -6,8 +6,101 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import neqsim.process.equipment.stream.Stream;
+import neqsim.process.equipment.valve.ThrottlingValve;
+import neqsim.thermo.system.SystemSrkEos;
 
 public class ControlValveSizingTest {
+  /**
+   * Set up the 20 t/h, 100 bara feed reported in EvenSol/NeqSim-Colab issue 438.
+   *
+   * @param standard sizing strategy to test
+   * @param outletBara absolute outlet pressure in bar
+   * @return gas valve ready for sizing
+   */
+  private ThrottlingValve gasValve(String standard, double outletBara) {
+    SystemSrkEos gas = new SystemSrkEos(293.15, 100.0);
+    gas.addComponent("methane", 0.90);
+    gas.addComponent("ethane", 0.06);
+    gas.addComponent("propane", 0.04);
+    gas.setMixingRule("classic");
+    Stream inlet = new Stream("gas", gas);
+    inlet.setFlowRate(20000.0, "kg/hr");
+    inlet.run();
+    ThrottlingValve valve = new ThrottlingValve("V", inlet);
+    valve.getMechanicalDesign().setValveSizingStandard(standard);
+    valve.setOutletPressure(outletBara, "bara");
+    return valve;
+  }
+
+  /** Direct edits on either IEC implementation must be visible in the mechanical design report. */
+  @Test
+  void designReportsActiveFactors() {
+    for (String standard : new String[] {"IEC 60534", "IEC 60534 full"}) {
+      ValveMechanicalDesign design = gasValve(standard, 50.0).getMechanicalDesign();
+      ControlValveSizing_IEC_60534 method = (ControlValveSizing_IEC_60534) design.getValveSizingMethod();
+      method.setxT(0.7);
+      method.setFL(0.82);
+      ValveMechanicalDesignResponse report = new ValveMechanicalDesignResponse(design);
+      assertEquals(0.7, report.getXtFactor(), 1e-12);
+      assertEquals(0.82, report.getFlFactor(), 1e-12);
+    }
+  }
+
+  /** Compare two downstream pressures beyond the configured gas capacity limit. */
+  @Test
+  void explicitChokingCapsGasSizingAndKeepsCgConventionsDistinct() {
+    ThrottlingValve high = gasValve("IEC 60534", 80.0);
+    ThrottlingValve low = gasValve("IEC 60534", 50.0);
+    ThrottlingValve capped = gasValve("default", 50.0);
+    capped.setAllowChoked(true);
+    high.run();
+    low.run();
+    capped.run();
+    assertEquals(28.985, low.getKv(), 0.01);
+    assertEquals(high.getKv(), low.getKv(), 1e-6);
+    assertEquals(low.getKv(), capped.getKv(), 1e-6);
+    assertEquals(1360.0 * low.getCv(), low.getCg(), 1e-8);
+    assertEquals(32.0 * low.getCv(), low.getCg(32.0), 1e-8);
+  }
+
+  /** Mechanical inputs must change the calculation and participate in invalidation and rollback. */
+  @Test
+  void designFactorsReachSizingAndTransientState() {
+    ThrottlingValve valve = gasValve("IEC 60534", 50.0);
+    ValveMechanicalDesign design = valve.getMechanicalDesign();
+    design.setxT(0.70);
+    design.setFL(0.82);
+    valve.run();
+    assertEquals(12.928, valve.getKv(), 0.01);
+    assertEquals(0.82, ((ControlValveSizing_IEC_60534) design.getValveSizingMethod()).getFL(), 1e-12);
+    ThrottlingValve.TransientState state = valve.captureTransientState();
+    design.setFL(0.90);
+    assertTrue(valve.needRecalculation());
+    design.setxT(0.14);
+    valve.restoreTransientState(state);
+    assertEquals(0.70, design.getxT(), 1e-12);
+    assertEquals(0.82, design.getFL(), 1e-12);
+  }
+
+  /** Reject ineffective or out-of-range parameters without changing the active factors. */
+  @Test
+  void designRejectsInvalidFactors() {
+    ValveMechanicalDesign design = gasValve("default", 50.0).getMechanicalDesign();
+    assertThrows(IllegalStateException.class, () -> design.setFL(0.8));
+    design.setxT(0.60);
+    assertEquals(0.60, design.getValveSizingMethod().getxT(), 1e-12);
+    design.setValveSizingStandard("IEC 60534 full");
+    design.setxT(0.65);
+    design.setFL(0.85);
+    for (double invalid : new double[] {0.0, -0.1, 1.1, Double.NaN, Double.POSITIVE_INFINITY}) {
+      assertThrows(IllegalArgumentException.class, () -> design.setxT(invalid));
+      assertThrows(IllegalArgumentException.class, () -> design.setFL(invalid));
+    }
+    assertEquals(0.65, design.getxT(), 1e-12);
+    assertEquals(0.85, design.getFL(), 1e-12);
+  }
+
   @Test
   public void testSizeControlValveLiquid() {
     ControlValveSizing_IEC_60534 sizemet = new ControlValveSizing_IEC_60534();
