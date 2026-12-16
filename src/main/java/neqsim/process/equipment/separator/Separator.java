@@ -194,7 +194,10 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
       if (thermoSystem.getNumberOfComponents() > 1) {
         ops.TPflashForModel();
       } else {
-        thermoSystem.setBeta(getFeedStream().getFluid().getBeta());
+        // Pure-fluid saturation fixes T at a given P but leaves the phase split free.
+        // Use the phase moles just scaled to the vessel volumes. The inlet
+        // vapour fraction describes flow and would overwrite that inventory.
+        thermoSystem.initBeta();
       }
       thermoSystem.init(3);
       thermoSystem.initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
