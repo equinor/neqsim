@@ -1,6 +1,6 @@
 ---
 name: thermo-fluid
-last_verified: "2026-12-15"
+last_verified: "2026-12-16"
 description: Creates NeqSim thermodynamic fluids, selects EOS and mixing rules (SRK, PR, CPA, Huron Vidal, NRTL), and runs flashes and PT phase envelopes. Handles oil characterization, polar systems, water-glycol freezing diagrams, multiphase checks, phase stability, dew/bubble curves and critical points. Selects physical-property models for density, viscosity, thermal conductivity, binary/effective diffusion and gas-oil-water interfacial tension, with phase guards and validation.
 required_skills:
 - neqsim-cooling-water
@@ -165,6 +165,8 @@ ops.bubblePointPressureFlash();
 
 Check that `getIdealGasGibbsEnergyOfFormation()` is finite before calculating equilibrium
 constants. Confirm enthalpy provenance separately with `hasIdealGasEnthalpyOfFormation()`.
+Check [ideal-gas Cp across the temperature range](../skills/neqsim-thermodynamic-initialization/SKILL.md#review-checklist)
+when converting that reference into a heating or reaction duty.
 
 Keep [component reference values](../../docs/thermo/reading_fluid_properties.md#pure-component-properties)
 separate from flashed phase properties. For specific gravity, use `getNormalLiquidDensity("kg/m3")`
