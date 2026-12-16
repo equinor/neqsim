@@ -7,11 +7,14 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import neqsim.NeqSimTest;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.process.equipment.util.StreamSaturatorUtil;
+import neqsim.process.equipment.heatexchanger.Cooler;
+import neqsim.process.processmodel.ProcessModel;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.thermo.component.ComponentInterface;
 import neqsim.thermo.phase.PhaseType;
@@ -21,6 +24,51 @@ import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 class SimpleTEGAbsorberTest extends NeqSimTest {
   private static final double BALANCE_TOLERANCE_KG_PER_HOUR = 1.0e-6;
+
+  /** The area and plant diagrams must both see the contactor's material ports (Colab issue 442). */
+  @Test
+  void plantGraphUsesTheConnectedContactorStreams() {
+    AbsorberCase example = runAbsorberCase(false);
+    SimpleTEGAbsorber contactor = example.absorber;
+    assertEquals(2, contactor.getInletStreams().size());
+    Assertions.assertSame(example.wetGas, contactor.getInletStreams().get(0));
+    Assertions.assertSame(example.leanTeg, contactor.getInletStreams().get(1));
+    assertEquals(2, contactor.getOutletStreams().size());
+    Assertions.assertSame(contactor.getGasOutStream(), contactor.getOutletStreams().get(0));
+    Assertions.assertSame(contactor.getLiquidOutStream(), contactor.getOutletStreams().get(1));
+    Assertions.assertThrows(UnsupportedOperationException.class, () -> contactor.getInletStreams().clear());
+    Assertions.assertThrows(UnsupportedOperationException.class, () -> contactor.getOutletStreams().clear());
+
+    ProcessSystem area = new ProcessSystem("A300");
+    area.add(example.wetGas);
+    area.add(example.leanTeg);
+    area.add(contactor);
+    area.add(new Cooler("dry gas cooler", contactor.getGasOutStream()));
+    area.add(new Cooler("rich TEG cooler", contactor.getLiquidOutStream()));
+    ProcessModel model = new ProcessModel();
+    model.add("A300", area);
+    String dot = model.toDOT();
+    String node = "\"A300::TEG contactor\"";
+    assertTrue(dot.contains("\"A300::" + example.wetGas.getName() + "\" -> " + node), dot);
+    assertTrue(dot.contains("\"A300::lean TEG\" -> " + node), dot);
+    assertTrue(dot.contains(node + " -> \"A300::dry gas cooler\""), dot);
+    assertTrue(dot.contains(node + " -> \"A300::rich TEG cooler\""), dot);
+  }
+
+  /** Unwired ports must not produce null graph entries, and solvent replacement must be visible. */
+  @Test
+  void genericPortsFollowContactorWiring() {
+    SimpleTEGAbsorber contactor = new SimpleTEGAbsorber("partial");
+    assertTrue(contactor.getInletStreams().isEmpty());
+    assertTrue(contactor.getOutletStreams().isEmpty());
+    AbsorberCase example = runAbsorberCase(false);
+    contactor.addGasInStream(example.wetGas);
+    assertEquals(1, contactor.getOutletStreams().size());
+    contactor.addSolventInStream(example.leanTeg);
+    StreamInterface replacement = example.leanTeg.clone("new solvent");
+    contactor.replaceSolventInStream(replacement);
+    Assertions.assertSame(replacement, contactor.getInletStreams().get(1));
+  }
 
   private static final class AbsorberCase {
     private final StreamInterface wetGas;
