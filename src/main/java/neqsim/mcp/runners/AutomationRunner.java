@@ -69,14 +69,14 @@ public class AutomationRunner {
   }
 
   /**
-   * Runs a process from JSON and returns the list of equipment unit names.
+   * Returns equipment names from an inline process or a registered model's solved snapshot.
    *
    * <p>
    * Builds and runs the process, then queries {@link ProcessAutomation#getUnitList()} to discover all addressable
    * equipment.
    * </p>
    *
-   * @param processJson the JSON process definition
+   * @param processJson inline JSON or a registered model handle
    * @return JSON string with list of unit names and their types
    */
   public static String listUnits(String processJson) {
@@ -106,10 +106,10 @@ public class AutomationRunner {
   }
 
   /**
-   * Runs a process from JSON and returns all variables for a specific equipment unit with self-healing. If the unit
-   * name is incorrect, attempts fuzzy matching and returns suggestions.
+   * Lists variables for one unit in an inline process or a registered model. If the unit name is incorrect, attempts
+   * fuzzy matching and returns suggestions.
    *
-   * @param processJson the JSON process definition
+   * @param processJson inline JSON or a registered model handle
    * @param unitName the equipment unit name to query variables for
    * @return JSON string with list of variables including address, type, unit, and description
    */
@@ -121,13 +121,18 @@ public class AutomationRunner {
       return errorJson("listUnitVariables", "INPUT_ERROR", "Unit name is null or empty");
     }
     try {
-      SimulationResult simResult = ProcessSystem.fromJsonAndRun(processJson);
-      if (simResult.isError()) {
-        return errorJson("listUnitVariables", "SIMULATION_ERROR",
-            "Process failed: " + simResult.getErrors().toString());
+      ProcessAutomation auto;
+      if (ModelRegistry.isModelHandle(processJson)) {
+        // Share the solved flowsheet with inventory and batch reads, but keep fuzzy-match diagnostics local.
+        auto = new ProcessAutomation(ModelRegistry.solvedProcess(processJson));
+      } else {
+        SimulationResult simResult = ProcessSystem.fromJsonAndRun(processJson);
+        if (simResult.isError()) {
+          return errorJson("listUnitVariables", "SIMULATION_ERROR",
+              "Process failed: " + simResult.getErrors().toString());
+        }
+        auto = simResult.getProcessSystem().getAutomation();
       }
-      ProcessSystem process = simResult.getProcessSystem();
-      ProcessAutomation auto = process.getAutomation();
 
       // Try direct access first; if it fails, use diagnostics
       List<SimulationVariable> vars;
