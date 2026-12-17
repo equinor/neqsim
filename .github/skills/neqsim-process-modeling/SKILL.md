@@ -1,7 +1,7 @@
 ---
 name: neqsim-process-modeling
 description: "Process modeling and flowsheet construction patterns for NeqSim. USE WHEN: building executable NeqSim process simulations, ProcessSystem flowsheets, or runnable process models with streams, separators, compressors, heat exchangers, valves, pumps, distillation columns, recycles, adjusters, topology checks, result extraction, and engineering validation - for example a multi-stage gas compression train with intercooling, an HP/LP separation train, or a gas treatment unit."
-last_verified: "2026-12-16"
+last_verified: "2026-12-17"
 ---
 
 # NeqSim Process Modeling Skill
@@ -252,9 +252,12 @@ Check both the envelope and each reading before calculating balances.
 - `getInletStreams()` and `getOutletStreams()` contain every externally connected,
   live stream. Their entries remain object-identical across reruns so downstream
   equipment never retains a stale product reference.
-- After solving a phase separator or column, verify the gas outlet contains a gas
-  phase, the liquid outlet contains an oil/liquid/aqueous phase, and total plus
-  per-component balances close. Getter existence alone is not product validation.
+- After solving a separator or column, verify the expected phases in each flowing
+  outlet. Check total and component balances across all products, including the
+  negligible flows used for absent phases. A stream getter alone cannot verify a split.
+- On a dry `ThreePhaseSeparator`, two distinct liquids can both be `OIL`. Use the
+  full oil stream for the balance and inspect its active phases by index to
+  distinguish the two inventories.
 - For adiabatic `GibbsReactor` studies with reviewed formation data, select
   `setUseFormationEnthalpyBalance(true)` before running. Check `hasConverged()`,
   `getAdiabaticEnergyResidual()` in W and each element balance. A passing

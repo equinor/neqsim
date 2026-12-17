@@ -1533,8 +1533,10 @@ public class Separator extends ProcessEquipmentBaseClass implements SeparatorInt
     }
     try {
       if (outletStream.getFluid().getNumberOfPhases() > 0) {
+        // Level 3 includes the caloric derivatives computed at level 2. Calling initProperties()
+        // here would repeat that EOS work on every retained phase before evaluating transport.
         outletStream.getFluid().init(3);
-        outletStream.getFluid().initProperties();
+        outletStream.getFluid().initPhysicalProperties();
       }
     } catch (Exception e) {
       logger.error(e.getMessage(), e);
