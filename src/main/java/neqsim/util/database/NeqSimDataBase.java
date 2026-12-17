@@ -32,9 +32,12 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
   private static String username = "remote";
   private static String password = "remote";
 
-  // Default databasetype
+  /** URL of the default in-memory thermodynamic database. */
+  private static final String EMBEDDED_URL = "jdbc:h2:mem:neqsimthermodatabase";
+  /** URL used to retain the populated database between connections. */
+  private static final String EMBEDDED_PERSISTENT_URL = EMBEDDED_URL + ";DB_CLOSE_DELAY=-1";
   private static String dataBaseType = "H2fromCSV";
-  private static String connectionString = "jdbc:h2:mem:neqsimthermodatabase";
+  private static String connectionString = EMBEDDED_URL;
   /** True if h2 database has been initialized, i.e., populated with tables */
   private static volatile boolean h2IsInitialized = false;
   /** True while h2 database is being initialized. */
@@ -260,6 +263,16 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
    */
   public static String getConnectionString() {
     return connectionString;
+  }
+
+  /**
+   * Checks whether lookups use the default embedded thermodynamic database.
+   *
+   * @return true if the built-in H2 connection is in use without a connection override
+   */
+  public static boolean usesDefaultThermodynamicDatabase() {
+    return System.getenv("NEQSIMTHERMODB_CS") == null && ("H2fromCSV".equals(dataBaseType) || "H2".equals(dataBaseType))
+        && (EMBEDDED_URL.equals(connectionString) || EMBEDDED_PERSISTENT_URL.equals(connectionString));
   }
 
   /**
@@ -566,7 +579,7 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
    */
   public static void initH2DatabaseFromCSVfiles() {
     h2IsInitalizing = true;
-    neqsim.util.database.NeqSimDataBase.connectionString = "jdbc:h2:mem:neqsimthermodatabase;DB_CLOSE_DELAY=-1";
+    neqsim.util.database.NeqSimDataBase.connectionString = EMBEDDED_PERSISTENT_URL;
     neqsim.util.database.NeqSimDataBase.dataBaseType = "H2";
 
     try {
