@@ -252,7 +252,6 @@ public class RiserMechanicalDesignCalculator extends PipeMechanicalDesignCalcula
     // a = H / (cosh(θ_top) - 1) approximately
 
     double thetaTop = Math.toRadians(90.0 - topAngle); // From horizontal
-    double thetaBottom = Math.toRadians(departureAngle); // From horizontal
 
     // Simplified catenary formula
     // T_top = w × H / sin(θ_top)

@@ -124,7 +124,7 @@ public class ManifoldMechanicalDesign extends MechanicalDesign {
     readDesignSpecifications();
 
     // Perform design verification
-    boolean passed = calculator.performDesignVerification();
+    calculator.performDesignVerification();
 
     // Update base class properties
     setWallThickness(calculator.getHeaderWallThickness());

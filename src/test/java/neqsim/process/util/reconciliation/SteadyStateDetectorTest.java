@@ -205,7 +205,7 @@ public class SteadyStateDetectorTest {
       detector.updateVariable("flow", 100.0 + i * 0.05);
     }
 
-    SteadyStateResult result = detector.evaluate();
+    detector.evaluate();
     // R-statistic may pass for slow drift, but slope test should catch it
     SteadyStateVariable v = detector.getVariable("flow");
     assertTrue(Math.abs(v.getSlope()) > 0.04, "Slope should be measurable");

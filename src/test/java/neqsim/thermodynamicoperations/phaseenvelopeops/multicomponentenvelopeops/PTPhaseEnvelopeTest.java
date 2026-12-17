@@ -200,9 +200,9 @@ public class PTPhaseEnvelopeTest {
     testOps.TPflash();
 
     testOps.calcPTphaseEnvelope();
-    double[] dewPointPressures = testOps.get("dewP");
+    testOps.get("dewP");
     double[] dewPointTemperatures = testOps.get("dewT");
-    double[] bubblePointPressures = testOps.get("bubP");
+    testOps.get("bubP");
     double[] bubblePointTemperatures = testOps.get("bubT");
     double[] bubblePointEnthalpies = testOps.get("bubH");
     double[] bubblePointVolumes = testOps.get("bubDens");

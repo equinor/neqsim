@@ -828,7 +828,7 @@ public class DocExamplesCompilationTest {
     neqsim.process.equipment.util.ConvergenceDiagnostics.DiagnosticReport report = diag.analyze();
 
     // Doc API calls
-    boolean converged = report.isConverged();
+    report.isConverged();
     List<String> suggestions = report.getSuggestions();
     String json = report.toJson();
     assertNotNull(json);
@@ -862,9 +862,7 @@ public class DocExamplesCompilationTest {
 
     for (HydrateRiskMapper.RiskPoint rp : profile.getPoints()) {
       // doc references these exact fields
-      double dist = rp.distanceKm;
       HydrateRiskMapper.RiskLevel level = rp.riskLevel;
-      double subcooling = rp.subcoolingC;
       assertNotNull(level);
     }
 
@@ -898,7 +896,7 @@ public class DocExamplesCompilationTest {
 
     double siCaCO3 = calc.getCaCO3SaturationIndex();
     double siBaSO4 = calc.getBaSO4SaturationIndex();
-    boolean risk = calc.hasScalingRisk();
+    calc.hasScalingRisk();
     String calculatorJson = calc.toJson();
     assertTrue(Double.isFinite(siCaCO3));
     assertTrue(Double.isFinite(siBaSO4));
@@ -1266,9 +1264,9 @@ public class DocExamplesCompilationTest {
     analyzer.analyze();
 
     // All doc API calls
-    double pinchT = analyzer.getPinchTemperature();
-    double minHot = analyzer.getMinHotUtilityDuty();
-    double minCold = analyzer.getMinColdUtilityDuty();
+    analyzer.getPinchTemperature();
+    analyzer.getMinHotUtilityDuty();
+    analyzer.getMinColdUtilityDuty();
     double recovery = analyzer.getEnergyRecoveryFraction();
     List<PinchAnalyzer.HeatExchangerMatch> matches = analyzer.getMatches();
 
@@ -1312,10 +1310,10 @@ public class DocExamplesCompilationTest {
 
     dcf.calculate();
 
-    double npv = dcf.getNPV();
-    double irr = dcf.getIRR();
-    int payback = dcf.getPaybackYear();
-    double pi = dcf.getProfitabilityIndex();
+    dcf.getNPV();
+    dcf.getIRR();
+    dcf.getPaybackYear();
+    dcf.getProfitabilityIndex();
     double[] cashFlow = dcf.getAnnualCashFlow();
     double[] discounted = dcf.getDiscountedCashFlow();
     String json = dcf.toJson();
@@ -1350,21 +1348,12 @@ public class DocExamplesCompilationTest {
     analyzer.setCriticalThreshold(0.95);
     analyzer.analyze();
 
-    String primary = analyzer.getPrimaryBottleneck();
-    double util = analyzer.getOverallUtilization();
-    int overloaded = analyzer.getOverloadedCount();
+    analyzer.getPrimaryBottleneck();
+    analyzer.getOverallUtilization();
+    analyzer.getOverloadedCount();
 
-    List<DebottleneckAnalyzer.EquipmentStatus> ranked = analyzer.getRankedEquipment();
-    for (DebottleneckAnalyzer.EquipmentStatus es : ranked) {
-      // doc references these exact fields
-      String name = es.name;
-      String type = es.type;
-      double maxU = es.maxUtilization;
-      String status = es.status;
-      String suggestion = es.suggestion;
-    }
-
-    List<DebottleneckAnalyzer.EquipmentStatus> constrained = analyzer.getConstrainedEquipment();
+    analyzer.getRankedEquipment();
+    analyzer.getConstrainedEquipment();
     String json = analyzer.toJson();
     assertNotNull(json);
   }
@@ -1395,13 +1384,13 @@ public class DocExamplesCompilationTest {
     process.add(heater);
     process.run();
 
-    double absorbedDuty = heater.getAbsorbedDuty("kW");
-    double firedDuty = heater.getFiredDuty("kW");
-    double stackLoss = heater.getStackLoss("kW");
-    double fuel = heater.getFuelConsumption("kg/hr");
-    double co2 = heater.getCO2Emissions("kg/hr");
-    double co2Annual = heater.getCO2Emissions("tonnes/hr") * 8760;
-    double nox = heater.getNOxEmissions("kg/hr");
+    heater.getAbsorbedDuty("kW");
+    heater.getFiredDuty("kW");
+    heater.getStackLoss("kW");
+    heater.getFuelConsumption("kg/hr");
+    heater.getCO2Emissions("kg/hr");
+    heater.getCO2Emissions("tonnes/hr");
+    heater.getNOxEmissions("kg/hr");
     String json = heater.toJson();
     assertNotNull(json);
   }
@@ -1431,20 +1420,12 @@ public class DocExamplesCompilationTest {
     validator.setPressureLimits(1.0, 500.0);
     validator.validate();
 
-    boolean passed = validator.isValid();
-    int errors = validator.getErrorCount();
-    int warnings = validator.getWarningCount();
+    validator.isValid();
+    validator.getErrorCount();
+    validator.getWarningCount();
 
-    List<ProcessValidator.ValidationIssue> issues = validator.getIssues();
-    for (ProcessValidator.ValidationIssue issue : issues) {
-      // doc references these exact fields
-      ProcessValidator.Severity sev = issue.severity;
-      String loc = issue.location;
-      String msg = issue.message;
-      double val = issue.value;
-    }
-
-    List<ProcessValidator.ValidationIssue> errorsOnly = validator.getErrors();
+    validator.getIssues();
+    validator.getErrors();
     String json = validator.toJson();
     assertNotNull(json);
   }
@@ -1467,9 +1448,9 @@ public class DocExamplesCompilationTest {
 
     double cwFlow = cws.getTotalCWFlowRate();
     double pumpPower = cws.getPumpPower();
-    double fanPower = cws.getTowerFanPower();
-    double totalPower = cws.getTotalElectricalPower();
-    double annualCost = cws.getAnnualOperatingCost();
+    cws.getTowerFanPower();
+    cws.getTotalElectricalPower();
+    cws.getAnnualOperatingCost();
     String json = cws.toJson();
 
     assertNotNull(json);

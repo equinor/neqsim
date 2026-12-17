@@ -104,8 +104,8 @@ public class CompressorChartKhader2015Test {
     Assertions.assertEquals(2986.0893888290793, compChart.getRealCurves().get(0).flow[0], 0.0001);
     Assertions.assertEquals(91.74070567392752, compChart.getRealCurves().get(0).head[0], 0.0001);
 
-    StoneWallCurve sw = compChart.getStoneWallCurve();
-    SurgeCurve sc = compChart.getSurgeCurve();
+    compChart.getStoneWallCurve();
+    compChart.getSurgeCurve();
 
     testFluid = new SystemSrkEos(298.15, 50.0);
 
@@ -143,11 +143,11 @@ public class CompressorChartKhader2015Test {
     CompressorChartKhader2015 testChart = new CompressorChartKhader2015(stream_1.getFluid(), 0.9);
     testChart.setCurves(chartConditions, speed, flow, head, flow, polyEff);
 
-    sw = testChart.getStoneWallCurve();
-    sc = testChart.getSurgeCurve();
+    testChart.getStoneWallCurve();
+    testChart.getSurgeCurve();
 
-    double cs = testChart.getReferenceFluid().getPhase(0).getSoundSpeed();
-    double D = testChart.getImpellerOuterDiameter();
+    testChart.getReferenceFluid().getPhase(0).getSoundSpeed();
+    testChart.getImpellerOuterDiameter();
     // Assertions.assertEquals(sw.flow.length, sc.flow.length);
   }
 

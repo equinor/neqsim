@@ -51,7 +51,7 @@ public class PTPhaseEnvelopeRobustnessTest {
     double[] cricondenbar = ops.get("cricondenbar");
     double[] cricondentherm = ops.get("cricondentherm");
     double[] dewT = ops.get("dewT");
-    double[] dewP = ops.get("dewP");
+    ops.get("dewP");
 
     assertNotNull(cricondenbar, "Pure methane should produce cricondenbar");
     assertNotNull(dewT, "Pure methane should produce dew points");
@@ -164,7 +164,7 @@ public class PTPhaseEnvelopeRobustnessTest {
     ops.calcPTphaseEnvelope();
 
     double[] cricondenbar = ops.get("cricondenbar");
-    double[] cricondentherm = ops.get("cricondentherm");
+    ops.get("cricondentherm");
     double[] dewT = ops.get("dewT");
 
     assertNotNull(dewT, "Binary CH4/CO2 should have dew curve");
@@ -188,10 +188,10 @@ public class PTPhaseEnvelopeRobustnessTest {
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
     ops.calcPTphaseEnvelope();
 
-    double[] cricondenbar = ops.get("cricondenbar");
+    ops.get("cricondenbar");
     double[] cricondentherm = ops.get("cricondentherm");
     double[] dewT = ops.get("dewT");
-    double[] bubT = ops.get("bubT");
+    ops.get("bubT");
 
     assertNotNull(dewT, "Binary CH4/C3 should have dew curve");
     assertTrue(dewT.length >= 3, "Dew curve should have enough points");
@@ -264,7 +264,7 @@ public class PTPhaseEnvelopeRobustnessTest {
     ops.calcPTphaseEnvelope();
 
     double[] cricondenbar = ops.get("cricondenbar");
-    double[] cricondentherm = ops.get("cricondentherm");
+    ops.get("cricondentherm");
     double[] dewT = ops.get("dewT");
 
     assertNotNull(dewT, "CH4/nC6 should have dew curve");
@@ -337,7 +337,7 @@ public class PTPhaseEnvelopeRobustnessTest {
     ops.calcPTphaseEnvelope();
 
     double[] dewT = ops.get("dewT");
-    double[] bubT = ops.get("bubT");
+    ops.get("bubT");
     double[] cricondenbar = ops.get("cricondenbar");
     double[] cricondentherm = ops.get("cricondentherm");
 
@@ -681,7 +681,7 @@ public class PTPhaseEnvelopeRobustnessTest {
     ops.calcPTphaseEnvelopeWithQualityLines(betas);
 
     double[] cricondenbar = ops.get("cricondenbar");
-    double[] cricondentherm = ops.get("cricondentherm");
+    ops.get("cricondentherm");
 
     for (double beta : betas) {
       String key = String.valueOf(beta);
@@ -719,7 +719,7 @@ public class PTPhaseEnvelopeRobustnessTest {
     ops.calcPTphaseEnvelope();
 
     double[] cricondenbar = ops.get("cricondenbar");
-    double[] cricondentherm = ops.get("cricondentherm");
+    ops.get("cricondentherm");
     double[] critPt = ops.get("criticalPoint1");
 
     // Literature: CH4/C2H6 90/10 cricondenbar is ~55-62 bar for SRK
@@ -818,7 +818,7 @@ public class PTPhaseEnvelopeRobustnessTest {
     ops.calcPTphaseEnvelope();
 
     double[] dewT = ops.get("dewT");
-    double[] bubT = ops.get("bubT");
+    ops.get("bubT");
     double[] cricondenbar = ops.get("cricondenbar");
     double[] critPt = ops.get("criticalPoint1");
 
@@ -851,7 +851,7 @@ public class PTPhaseEnvelopeRobustnessTest {
     ops.calcPTphaseEnvelope();
 
     double[] dewT = ops.get("dewT");
-    double[] cricondenbar = ops.get("cricondenbar");
+    ops.get("cricondenbar");
     double[] cricondentherm = ops.get("cricondentherm");
 
     assertNotNull(dewT, "Very lean gas should have dew curve");
@@ -952,7 +952,7 @@ public class PTPhaseEnvelopeRobustnessTest {
     ops.calcPTphaseEnvelope();
 
     double[] dewT = ops.get("dewT");
-    double[] bubT = ops.get("bubT");
+    ops.get("bubT");
     double[] cricondenbar = ops.get("cricondenbar");
     double[] cricondentherm = ops.get("cricondentherm");
 
@@ -1001,9 +1001,9 @@ public class PTPhaseEnvelopeRobustnessTest {
     double[] cct = ops.get("cricondentherm");
     double[] crit = ops.get("criticalPoint1");
     double[] dewT = ops.get("dewT");
-    double[] dewP = ops.get("dewP");
+    ops.get("dewP");
     double[] bubT = ops.get("bubT");
-    double[] bubP = ops.get("bubP");
+    ops.get("bubP");
 
     logger.info("=== Phase Envelope Reference Values (SRK EOS) ===");
     logger.info("Composition: N2=0.5%, CO2=2%, CH4=85%, C2=6%, C3=3%, " + "iC4=1%, nC4=1.5%, iC5=0.5%, nC5=0.5%");

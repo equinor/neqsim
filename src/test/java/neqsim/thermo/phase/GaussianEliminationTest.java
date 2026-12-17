@@ -102,7 +102,6 @@ public class GaussianEliminationTest {
     double m = 5.55;
     double x = 0.3;
     double klk_cross = 0.5; // non-zero for ed-ea cross associations
-    double klk_same = 0.0;
 
     // delta pattern: sites 0,1 = ed; sites 2,3 = ea
     double[][] klk = new double[4][4];

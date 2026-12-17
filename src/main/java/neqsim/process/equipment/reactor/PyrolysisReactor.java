@@ -455,7 +455,6 @@ public class PyrolysisReactor extends ProcessEquipmentBaseClass {
     double dryFeedKg = biomassFeedRateKgPerHr;
     double charMassKg = dryFeedKg * actualCharYield;
     double bioOilMassKg = dryFeedKg * actualBioOilYield;
-    double gasMassKg = dryFeedKg * actualGasYield;
 
     // ── Step 2: Elemental analysis of biomass ──
     double dafFraction = (100.0 - biomass.getAsh()) / 100.0;
@@ -464,7 +463,6 @@ public class PyrolysisReactor extends ProcessEquipmentBaseClass {
     double oWt = biomass.getOxygenWt() / 100.0;
     double nWt = biomass.getNitrogenWt() / 100.0;
     double sWt = biomass.getSulfurWt() / 100.0;
-    double ashFrac = biomass.getAsh() / 100.0;
 
     // ── Step 3: Build gas-phase fluid for Gibbs equilibrium ──
     // The gas fraction elemental composition is estimated by subtracting char and bio-oil

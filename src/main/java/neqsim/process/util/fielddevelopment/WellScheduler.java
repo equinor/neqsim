@@ -1028,7 +1028,6 @@ public class WellScheduler implements Serializable {
     // Simple greedy scheduling: assign earliest available slot for each
     // intervention
     List<Intervention> scheduledInterventions = new ArrayList<>();
-    List<LocalDate> occupiedEndDates = new ArrayList<>();
 
     for (Intervention intervention : allInterventions) {
       if (!intervention.overlaps(startDate, endDate)) {
@@ -1069,7 +1068,7 @@ public class WellScheduler implements Serializable {
     Map<LocalDate, Double> dailyRate = new LinkedHashMap<>();
     Map<LocalDate, String> dailyBottleneck = new LinkedHashMap<>();
 
-    long totalDays = ChronoUnit.DAYS.between(startDate, endDate) + 1;
+    ChronoUnit.DAYS.between(startDate, endDate);
 
     for (WellRecord well : wells.values()) {
       double uptime = well.calculateAvailability(startDate, endDate);

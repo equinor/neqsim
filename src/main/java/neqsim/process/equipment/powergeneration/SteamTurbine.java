@@ -90,7 +90,7 @@ public class SteamTurbine extends TwoPortEquipment implements CapacityConstraine
     // Inlet conditions
     double inletEnthalpy = inletFluid.getEnthalpy();
     double inletEntropy = inletFluid.getEntropy();
-    double massFlow = inletFluid.getFlowRate("kg/sec");
+    inletFluid.getFlowRate("kg/sec");
 
     // Isentropic expansion: flash at outlet pressure and inlet entropy
     SystemInterface isentropicFluid = inletFluid.clone();

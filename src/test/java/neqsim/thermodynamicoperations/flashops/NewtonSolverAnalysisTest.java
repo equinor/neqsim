@@ -333,7 +333,7 @@ class NewtonSolverAnalysisTest {
 
     long start = System.nanoTime();
     for (int iter = 0; iter < N; iter++) {
-      SimpleMatrix result = simpleMat.solve(simpleb);
+      simpleMat.solve(simpleb);
     }
     long simpleTime = System.nanoTime() - start;
 

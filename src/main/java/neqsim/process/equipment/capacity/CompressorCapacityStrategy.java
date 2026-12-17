@@ -167,7 +167,6 @@ public class CompressorCapacityStrategy implements EquipmentCapacityStrategy {
 
     // Otherwise, build constraints manually
     // Speed constraint
-    double speed = comp.getSpeed();
     double maxSpeed = comp.getMaximumSpeed();
     double minSpeed = comp.getMinimumSpeed();
     if (maxSpeed > 0) {
@@ -178,7 +177,7 @@ public class CompressorCapacityStrategy implements EquipmentCapacityStrategy {
     }
 
     // Power constraint
-    double power = comp.getPower("kW");
+    comp.getPower("kW");
     double maxPower = getMaxPower(comp);
     if (maxPower > 0) {
       CapacityConstraint powerConstraint = StandardConstraintType.COMPRESSOR_POWER.createConstraint()

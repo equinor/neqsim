@@ -443,7 +443,6 @@ public class FlowRateOptimizerTest {
     optimizer.configureProcessCompressorCharts();
 
     // First check total power at design flow
-    double designFlow = 50000.0;
     double totalPowerAtDesign = optimizer.calculateTotalCompressorPower("kW");
     logger.info("Total power at design flow: " + totalPowerAtDesign + " kW");
 

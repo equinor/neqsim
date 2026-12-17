@@ -1135,7 +1135,8 @@ class ModelRegistryTest {
    */
   @Test
   void projectRevisionsSurviveRestart(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) {
-    try (ProjectSettings settings = new ProjectSettings(directory)) {
+    try (ProjectSettings settings = new ProjectSettings()) {
+      settings.enableProjectStorage(directory);
       McpRequestContext.set(McpRequestContext.Principal.ofApiKey("shared01-first"));
       String id = editableModel();
       String original = ModelRegistry.resolve(id);
@@ -1175,18 +1176,18 @@ class ModelRegistryTest {
   /** Temporary operator settings for tests. Always restore the original environment. */
   private static final class ProjectSettings implements AutoCloseable {
     /** Prior directory. */
-    private final String directory;
+    private final String directory = System.getProperty("neqsim.mcp.projectDirectory");
     /** Prior desktop opt-in. */
-    private final String anonymous;
+    private final String anonymous = System.getProperty("neqsim.mcp.allowAnonymousProjects");
 
     /**
      * Enables isolated project storage for authenticated callers only.
      *
      * @param path test directory
      */
-    private ProjectSettings(java.nio.file.Path path) {
-      directory = System.setProperty("neqsim.mcp.projectDirectory", path.toString());
-      anonymous = System.setProperty("neqsim.mcp.allowAnonymousProjects", "false");
+    private void enableProjectStorage(java.nio.file.Path path) {
+      System.setProperty("neqsim.mcp.projectDirectory", path.toString());
+      System.setProperty("neqsim.mcp.allowAnonymousProjects", "false");
     }
 
     /** Restores both properties after the test. */
@@ -1218,7 +1219,8 @@ class ModelRegistryTest {
    */
   @Test
   void projectOptInAndAssets(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) {
-    try (ProjectSettings settings = new ProjectSettings(directory)) {
+    try (ProjectSettings settings = new ProjectSettings()) {
+      settings.enableProjectStorage(directory);
       JsonObject list = new JsonObject();
       list.addProperty("action", "listProjects");
       assertEquals("PROJECTS_DISABLED", execute(list).get("code").getAsString());
@@ -1256,7 +1258,8 @@ class ModelRegistryTest {
    */
   @Test
   void multiAreaProjectAndTrustedArchive(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) {
-    try (ProjectSettings settings = new ProjectSettings(directory)) {
+    try (ProjectSettings settings = new ProjectSettings()) {
+      settings.enableProjectStorage(directory);
       McpRequestContext.set(McpRequestContext.Principal.ofApiKey("multi-area"));
       String area = ModelRegistry.resolve(editableModel());
       String model = registerEditable(
@@ -1287,7 +1290,8 @@ class ModelRegistryTest {
    */
   @Test
   void projectAppendRace(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) throws Exception {
-    try (ProjectSettings settings = new ProjectSettings(directory)) {
+    try (ProjectSettings settings = new ProjectSettings()) {
+      settings.enableProjectStorage(directory);
       System.setProperty("neqsim.mcp.allowAnonymousProjects", "true");
       String id = editableModel();
       JsonObject request = projectSave(id, 1, execute(projectSave(id, 1, null)));
@@ -1315,7 +1319,8 @@ class ModelRegistryTest {
   @Test
   void projectQuotaAndCorruption(@org.junit.jupiter.api.io.TempDir java.nio.file.Path directory)
       throws java.sql.SQLException {
-    try (ProjectSettings settings = new ProjectSettings(directory)) {
+    try (ProjectSettings settings = new ProjectSettings()) {
+      settings.enableProjectStorage(directory);
       McpRequestContext.set(McpRequestContext.Principal.ofApiKey("private-test"));
       JsonObject request = projectSave(editableModel(), 1, null);
       JsonObject first = execute(request);

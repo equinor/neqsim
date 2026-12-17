@@ -78,7 +78,6 @@ class ProductionOptimizerAdvancedTest {
   void testGradientDescentMultiVariable() {
     Object[] setup = createSimpleProcess();
     ProcessSystem process = (ProcessSystem) setup[0];
-    Stream feed = (Stream) setup[1];
 
     ProductionOptimizer optimizer = new ProductionOptimizer();
 

@@ -594,14 +594,6 @@ public class FlowRegimeDetector implements Serializable {
    */
   private FlowRegime detectHorizontalFlowRegime(double U_SL, double U_SG, double D, double theta, double rho_L,
       double rho_G, double mu_L, double mu_G, double sigma) {
-    double U_M = U_SL + U_SG;
-
-    // Dimensionless parameters
-    double X = calcMartinelliParameter(U_SL, U_SG, D, rho_L, rho_G, mu_L, sigma);
-    double F = calcFroudeNumber(U_SG, D, rho_L, rho_G);
-    double K = calcKelvinHelmholtzParameter(U_SG, D, rho_L, rho_G, sigma);
-    double T = calcTurbulenceParameter(U_SL, D, rho_L, rho_G, mu_L);
-
     // Transition boundaries
     // A: Stratified to non-stratified (Kelvin-Helmholtz instability)
     // B: Intermittent to annular
@@ -720,96 +712,6 @@ public class FlowRegimeDetector implements Serializable {
   }
 
   /**
-   * Calculate Martinelli parameter X.
-   *
-   * @param U_SL superficial liquid velocity [m/s]
-   * @param U_SG superficial gas velocity [m/s]
-   * @param D pipe diameter [m]
-   * @param rho_L liquid density [kg/m³]
-   * @param rho_G gas density [kg/m³]
-   * @param mu_L liquid viscosity [Pa·s]
-   * @param sigma surface tension [N/m]
-   * @return Martinelli parameter X
-   */
-  private double calcMartinelliParameter(double U_SL, double U_SG, double D, double rho_L, double rho_G, double mu_L,
-      double sigma) {
-    if (U_SG < 1e-6) {
-      return 1e6;
-    }
-    if (U_SL < 1e-6) {
-      return 0;
-    }
-
-    // Simplified Lockhart-Martinelli
-    double Re_SL = rho_L * U_SL * D / mu_L;
-    double Re_SG = rho_G * U_SG * D / (mu_L * 0.01); // Approximate gas viscosity
-
-    double f_L = Re_SL > 2000 ? 0.316 * Math.pow(Re_SL, -0.25) : 16.0 / Re_SL;
-    double f_G = Re_SG > 2000 ? 0.316 * Math.pow(Re_SG, -0.25) : 16.0 / Re_SG;
-
-    double dpdx_L = 2 * f_L * rho_L * U_SL * U_SL / D;
-    double dpdx_G = 2 * f_G * rho_G * U_SG * U_SG / D;
-
-    return Math.sqrt(dpdx_L / Math.max(dpdx_G, 1e-10));
-  }
-
-  /**
-   * Calculate modified Froude number.
-   *
-   * @param U_SG superficial gas velocity [m/s]
-   * @param D pipe diameter [m]
-   * @param rho_L liquid density [kg/m3]
-   * @param rho_G gas density [kg/m3]
-   * @return modified Froude number [-]
-   */
-  private double calcFroudeNumber(double U_SG, double D, double rho_L, double rho_G) {
-    double deltaRho = rho_L - rho_G;
-    if (deltaRho < 1e-6) {
-      return 0;
-    }
-    return U_SG * Math.sqrt(rho_G / (deltaRho * GRAVITY * D));
-  }
-
-  /**
-   * Calculate Kelvin-Helmholtz stability parameter.
-   *
-   * @param U_SG superficial gas velocity [m/s]
-   * @param D pipe diameter [m]
-   * @param rho_L liquid density [kg/m3]
-   * @param rho_G gas density [kg/m3]
-   * @param sigma interfacial tension [N/m]
-   * @return Kelvin-Helmholtz parameter [-]
-   */
-  private double calcKelvinHelmholtzParameter(double U_SG, double D, double rho_L, double rho_G, double sigma) {
-    double deltaRho = rho_L - rho_G;
-    if (deltaRho < 1e-6) {
-      return 0;
-    }
-    return U_SG * Math.sqrt(rho_G * rho_L / (deltaRho * sigma));
-  }
-
-  /**
-   * Calculate turbulence parameter T.
-   *
-   * @param U_SL superficial liquid velocity [m/s]
-   * @param D pipe diameter [m]
-   * @param rho_L liquid density [kg/m3]
-   * @param rho_G gas density [kg/m3]
-   * @param mu_L liquid viscosity [Pa.s]
-   * @return turbulence parameter T [-]
-   */
-  private double calcTurbulenceParameter(double U_SL, double D, double rho_L, double rho_G, double mu_L) {
-    double deltaRho = rho_L - rho_G;
-    if (deltaRho < 1e-6) {
-      return 0;
-    }
-    double Re_SL = rho_L * U_SL * D / mu_L;
-    double f_SL = Re_SL > 2000 ? 0.316 * Math.pow(Re_SL, -0.25) : 16.0 / Math.max(Re_SL, 1);
-
-    return Math.sqrt(2 * f_SL * rho_L * U_SL * U_SL / (deltaRho * GRAVITY * D));
-  }
-
-  /**
    * Default interfacial tension for gas-oil systems [N/m]. Typical values: 0.015-0.030 N/m for hydrocarbon systems.
    */
   private static final double DEFAULT_GAS_OIL_IFT = 0.020;
@@ -845,7 +747,6 @@ public class FlowRegimeDetector implements Serializable {
     double We = rho_L * U_M * U_M * D / sigmaEffective;
 
     // Critical velocity for bubble dispersion (Taitel et al.)
-    double d_crit = 2.0 * Math.sqrt(sigmaEffective / (GRAVITY * (rho_L - rho_G)));
     double U_crit = 0.725 + 4.15 * Math.sqrt(U_SG);
 
     return U_M > U_crit && We > 20 && U_SG / U_M < 0.52;

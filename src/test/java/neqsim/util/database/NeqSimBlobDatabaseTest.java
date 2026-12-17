@@ -1,6 +1,7 @@
 package neqsim.util.database;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.sql.Connection;
 import java.sql.ResultSet;
@@ -25,7 +26,8 @@ class NeqSimBlobDatabaseTest {
 
     NeqSimBlobDatabase database = new NeqSimBlobDatabase();
     try (Connection connection = database.getConnection(); Statement statement = database.getStatement()) {
-      assertTrue(database.getConnection().isValid(1));
+      assertTrue(connection.isValid(1));
+      assertSame(connection, statement.getConnection());
       database.execute("CREATE TABLE blob_test (payload VARCHAR(20))");
       database.execute("INSERT INTO blob_test VALUES ('stored')");
       try (ResultSet result = database.getResultSet("SELECT payload FROM blob_test")) {

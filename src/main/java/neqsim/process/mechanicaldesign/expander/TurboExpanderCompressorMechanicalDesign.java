@@ -406,7 +406,7 @@ public class TurboExpanderCompressorMechanicalDesign extends MechanicalDesign {
     double compOutP = tec.getCompressorOutletStream().getPressure("bara");
     double compInT = tec.getCompressorFeedStream().getTemperature("C");
     double compOutT = tec.getCompressorOutletStream().getTemperature("C");
-    double compMassFlowKghr = tec.getCompressorFeedStream().getFlowRate("kg/hr");
+    tec.getCompressorFeedStream().getFlowRate("kg/hr");
     double compVolFlowM3hr = tec.getCompressorFeedStream().getFlowRate("m3/hr");
 
     operatingSpeed = tec.getSpeed();

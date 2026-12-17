@@ -724,13 +724,8 @@ public class SystemPitzerTest extends neqsim.NeqSimTest {
 
     // With VLLE, should get at least 2 phases (gas + aqueous), possibly 3 (gas + oil + aqueous)
     assertTrue(system.getNumberOfPhases() >= 2, "Should have at least 2 phases: " + system.getNumberOfPhases());
-    // Verify at least one phase has type AQUEOUS
-    boolean hasAqueous = false;
     boolean hasGas = false;
     for (int i = 0; i < system.getNumberOfPhases(); i++) {
-      if (system.getPhase(i).getType() == neqsim.thermo.phase.PhaseType.AQUEOUS) {
-        hasAqueous = true;
-      }
       if (system.getPhase(i).getType() == neqsim.thermo.phase.PhaseType.GAS) {
         hasGas = true;
       }

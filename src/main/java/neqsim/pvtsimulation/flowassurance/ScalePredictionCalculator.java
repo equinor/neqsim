@@ -470,14 +470,8 @@ public class ScalePredictionCalculator implements Serializable {
 
     for (int iter = 0; iter < 5; iter++) {
       // Amount of SO4 complexed
-      double cCaSO4 = KCaSO4 * freeCa * g2 * freeSO4 * g2;
-      double cMgSO4 = KMgSO4 * freeMg * g2 * freeSO4 * g2;
-      double cNaSO4 = KNaSO4 * freeNa * gammaMono * freeSO4 * g2 / gammaMono;
 
       // Amount of CO3/HCO3 complexed
-      double cCaHCO3 = KCaHCO3 * freeCa * g2 * freeHCO3 * gammaMono / gammaMono;
-      double cMgHCO3 = KMgHCO3 * freeMg * g2 * freeHCO3 * gammaMono / gammaMono;
-      double cCaCO3aq = KCaCO3 * freeCa * g2 * freeCO3 * g2;
 
       // Free concentrations
       freeCa = cCa / (1.0 + KCaSO4 * g2 * freeSO4 * g2 + KCaHCO3 * g2 * freeHCO3 * gammaMono / gammaMono

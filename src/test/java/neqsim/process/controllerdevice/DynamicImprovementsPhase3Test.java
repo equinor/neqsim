@@ -48,7 +48,7 @@ class DynamicImprovementsPhase3Test {
 
     // First reading at value 50
     tx.setValue(50.0);
-    double val1 = tx.getMeasuredValue();
+    tx.getMeasuredValue();
     // Now step to 100 — filtered value should NOT jump to 100 immediately
     tx.setValue(100.0);
     double val2 = tx.getMeasuredValue();
@@ -274,9 +274,6 @@ class DynamicImprovementsPhase3Test {
 
     // With holdup, the hot outlet should be closer to the inlet (more inertia → less cooling)
     // or at least different from no-holdup case
-    double hotInlet = 150.0;
-    double distNoHoldup = Math.abs(hotInlet - hotOutNoHoldup);
-    double distWithHoldup = Math.abs(hotInlet - hotOutWithHoldup);
     // The holdup model adds fluid thermal mass, so the response should be different
     Assertions.assertNotEquals(hotOutNoHoldup, hotOutWithHoldup, 0.001,
         "With holdup should differ from without holdup");
@@ -314,7 +311,7 @@ class DynamicImprovementsPhase3Test {
     proc.run();
 
     // After steady-state run, capture wall temperature
-    double wallTBefore = hx.getWallTemperature();
+    hx.getWallTemperature();
 
     UUID testId = UUID.randomUUID();
     // Run several transient steps — the wall ODE should change wallTemperature

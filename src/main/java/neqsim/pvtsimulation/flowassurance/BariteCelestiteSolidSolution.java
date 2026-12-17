@@ -185,7 +185,6 @@ public class BariteCelestiteSolidSolution implements Serializable {
 
     // Calculate total SI using the solid solution
     double gammaBa = solidActivityCoefficient(xBa);
-    double gammaSr = solidActivityCoefficient(1.0 - xBa);
     double siBa = (aBa * aSO4) / (kspBaSO4 * xBa * gammaBa);
     totalSI = Math.log10(Math.max(siBa, 1e-30));
     calculated = true;

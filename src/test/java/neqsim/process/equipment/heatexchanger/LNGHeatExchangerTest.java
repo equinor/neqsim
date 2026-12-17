@@ -122,7 +122,7 @@ class LNGHeatExchangerTest {
     runHX(hx, s1, s2);
 
     double[][] hotCurve = hx.getHotCompositeCurve();
-    double[][] coldCurve = hx.getColdCompositeCurve();
+    hx.getColdCompositeCurve();
     double mita = hx.getMITA();
     assertTrue(mita >= 0.0 || hotCurve == null, "MITA should be valid or curves absent");
   }

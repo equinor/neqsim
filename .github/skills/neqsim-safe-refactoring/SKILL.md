@@ -1,6 +1,7 @@
 ---
 name: neqsim-safe-refactoring
 description: "Refactor NeqSim source while preserving public APIs, physical results, state ownership and speed. Use for extracting responsibilities, consolidating duplicate implementations, reducing coupling, or simplifying code behind stable facades."
+last_verified: "2026-12-16"
 ---
 
 # Refactor a bounded responsibility
@@ -22,8 +23,9 @@ and `neqsim-regression-baselines` guidance. Load domain guidance only for touche
    use `docs/development/steady_state_performance_benchmark.md` with paired measurements.
    Check convergence, phase topology, balances, changed-state refresh and clone isolation
    as applicable. Do not replace failed evidence with weaker tolerances or skipped tests.
-6. Compare code-health findings against the reviewed baseline. Record any new findings
-   and justified compatibility changes; follow `docs/development/api-lifecycle.md`.
+6. Run the native code-health checks and inspect the broader analyzer reports. Compare
+   base and candidate findings for the affected code, and record any new findings and
+   justified compatibility changes; follow `docs/development/api-lifecycle.md`.
 7. Update affected docs/examples and hand the actual diff plus raw evidence to
    `@code-review` with `neqsim-code-review`. Do not supply a prescribed review verdict.
 

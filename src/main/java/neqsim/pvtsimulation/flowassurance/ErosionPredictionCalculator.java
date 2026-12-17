@@ -278,7 +278,6 @@ public class ErosionPredictionCalculator implements Serializable {
     double alpha = Math.toRadians(impactAngleDeg);
     // Ductile material model (Finnie/Bitter combined)
     double sinAlpha = Math.sin(alpha);
-    double cosAlpha = Math.cos(alpha);
 
     if (impactAngleDeg <= 0) {
       return 0.0;

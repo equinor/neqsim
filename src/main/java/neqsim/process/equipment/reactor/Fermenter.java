@@ -283,9 +283,7 @@ public class Fermenter extends StirredTankReactor {
     system.init(3);
     system.initProperties();
 
-    // Calculate energy balance
-    double outletEnthalpy = system.getEnthalpy();
-    double heatDutyValue = isIsothermal() ? (outletEnthalpy - inletEnthalpy) : 0.0;
+    system.getEnthalpy();
 
     // Calculate aeration power
     aerationPower = estimateAerationPower();

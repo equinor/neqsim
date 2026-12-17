@@ -387,7 +387,6 @@ public class NeqSimLeachman {
     // Create and initialize a 4x4 array for the derivatives.
     // Assuming doubleW is a simple wrapper with a public field 'val'.
     int rows = 4;
-    int cols = 4;
     doubleW[] a0 = new doubleW[rows];
     for (int i = 0; i < rows; i++) {
       a0[i] = new doubleW(0.0);

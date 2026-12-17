@@ -574,8 +574,6 @@ public class ValveMechanicalDesign extends MechanicalDesign {
    * Calculate actuator sizing requirements.
    */
   private void calculateActuatorSizing() {
-    ThrottlingValve valve1 = (ThrottlingValve) getProcessEquipment();
-
     // Seat area calculation
     double seatDiameterMm = nominalSizeInches * 25.4 * 0.85; // 85% of nominal
     double seatAreaMm2 = Math.PI * Math.pow(seatDiameterMm / 2.0, 2);

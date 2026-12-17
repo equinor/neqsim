@@ -16,10 +16,10 @@ public class FluidCompinentReportTest {
     testSystem.setMixingRule("classic");
     testSystem.setMultiPhaseCheck(true);
 
-    String report = testSystem.toCompJson();
+    testSystem.toCompJson();
     // logger.info(report);
     neqsim.util.unit.Units.activateFieldUnits();
-    report = testSystem.toCompJson();
+    testSystem.toCompJson();
     // logger.info(report);
   }
 }

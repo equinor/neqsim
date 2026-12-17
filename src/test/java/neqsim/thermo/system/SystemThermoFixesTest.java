@@ -100,7 +100,7 @@ class SystemThermoFixesTest {
     ops.TPflash();
 
     if (fluid.getNumberOfPhases() >= 2) {
-      double original = fluid.getBeta();
+      fluid.getBeta();
       fluid.setBeta(0.5);
       assertEquals(0.5, fluid.getBeta(), 1e-10, "setBeta should set value correctly for two-phase system");
     }

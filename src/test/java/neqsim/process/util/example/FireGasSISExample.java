@@ -116,7 +116,7 @@ public class FireGasSISExample {
 
     Stream flareHeaderOutlet = new Stream("Flare Header Outlet", flareHeader.getOutletStream());
 
-    Flare flare = new Flare("Blowdown Flare", flareHeaderOutlet);
+    new Flare("Blowdown Flare", flareHeaderOutlet);
 
     // ═══════════════════════════════════════════════════════════════
     // SAFETY INSTRUMENTED SYSTEM (SIS) SETUP

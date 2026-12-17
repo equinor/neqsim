@@ -367,7 +367,6 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
     double totalSkidWeight = 0.0;
 
     // double moduleWidth = 0.0, moduleHeight = 0.0, moduleLength = 0.0;
-    double materialsCost = 0.0;
     double gasDensity = ((SeparatorInterface) getProcessEquipment()).getThermoSystem().getPhase(0)
         .getPhysicalProperties().getDensity();
 
@@ -435,7 +434,6 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
     structualWeight = Wv * 0.1;
     electricalWeight = Wv * 0.08;
     totalSkidWeight = Wv + pipingWeight + structualWeight + electricalWeight;
-    materialsCost = totalSkidWeight / 1000.0 * (1000 * 6.0) / 1000.0; // kNOK
     moduleWidth = innerDiameter * 2;
     moduleLength = tantanLength * 1.5;
     moduleHeight = innerDiameter * 2 + 1.0;
@@ -602,15 +600,12 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
     double structualWeight = 0.0;
     double electricalWeight = 0.0;
     double totalSkidWeight = 0.0;
-    double materialsCost = 0.0;
 
     double gasDensity = separator.getThermoSystem().getPhase(0).getPhysicalProperties().getDensity();
 
     double liqDensity = getDefaultLiquidDensity();
-    double liqViscosity = getDefaultLiquidViscosity();
     if (separator.getThermoSystem().getNumberOfPhases() > 1) {
       liqDensity = separator.getThermoSystem().getPhase(1).getPhysicalProperties().getDensity();
-      liqViscosity = separator.getThermoSystem().getPhase(1).getPhysicalProperties().getViscosity();
     }
 
     // Apply safety factor to flow. Stored in m3/hr (see calcDesign) so the derived
@@ -657,7 +652,6 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
     structualWeight = Wv * 0.1;
     electricalWeight = Wv * 0.08;
     totalSkidWeight = Wv + pipingWeight + structualWeight + electricalWeight;
-    materialsCost = totalSkidWeight / 1000.0 * (1000 * 6.0) / 1000.0;
     moduleWidth = innerDiameter * 2;
     moduleLength = tantanLength * 1.5;
     moduleHeight = innerDiameter * 2 + 1.0;

@@ -286,6 +286,7 @@ public class TransientStepTransactionTest extends neqsim.NeqSimTest {
     ProcessSystem process = createProcess("lifecycle", unit);
 
     try (TransientStepTransaction transaction = process.beginTransientStepTransaction()) {
+      assertTrue(transaction.isOpen());
       unit.addValue(4.0);
     }
     assertEquals(0.0, unit.getValue(), TOLERANCE);

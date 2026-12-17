@@ -1286,7 +1286,6 @@ public class ThreePhaseSeparator extends Separator {
     // Oil layer thickness
     double oilLayerThickness = nll - nil;
     // Water layer thickness
-    double waterLayerThickness = nil;
 
     // Get densities and viscosity
     double oilDensity = thermoSystem.getPhase("oil").getDensity("kg/m3");

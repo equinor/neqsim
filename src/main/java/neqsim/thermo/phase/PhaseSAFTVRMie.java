@@ -1035,9 +1035,6 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
     double as12r = calcAS1Bare(eta, 2.0 * lambdaR);
     double b2r = calcBBare(eta, 2.0 * lambdaR, x0);
 
-    double innerA2 = Math.pow(x0, 2.0 * lambdaA) * (as12a + b2a) - 2.0 * Math.pow(x0, lambdaA + lambdaR) * (as1ar + bar)
-        + Math.pow(x0, 2.0 * lambdaR) * (as12r + b2r);
-
     // Numerical derivative of (eta * KHS * innerA2)
     double dEta = Math.max(Math.abs(eta) * 1.0e-5, 1.0e-12);
     double etaP = eta + dEta;
