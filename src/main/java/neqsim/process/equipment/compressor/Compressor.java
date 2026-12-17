@@ -1651,9 +1651,7 @@ public class Compressor extends TwoPortEquipment
       }
 
       inletEnthalpy = hinn;
-      boolean surgeCheck = false;
-      double orginalMolarFLow = thermoSystem.getTotalNumberOfMoles();
-      double fractionAntiSurge = 0.0;
+      double chartFlowRatio = 1.0;
       double kappa = 0.0;
       if (useCompressionRatio) {
         double outpres = presinn * compressionRatio;
@@ -2029,6 +2027,9 @@ public class Compressor extends TwoPortEquipment
           }
           return;
         } else {
+          double controlledFlow = 0.0;
+          int recycleAttempts = 0;
+          boolean inSurge;
           do {
             double actualFlowRate = thermoSystem.getFlowRate("m3/hr");
             double z_inlet = thermoSystem.getZ();
@@ -2063,6 +2064,12 @@ public class Compressor extends TwoPortEquipment
               z_inlet = VegaProps[1];
             }
 
+            // The implicit recycle returns at suction conditions. Only the map sees the gross flow.
+            // Keep the flashed inlet and its phase inventory intact for head inversion and the PH flash.
+            double netFlow = actualFlowRate;
+            if (controlledFlow > 0.0) {
+              actualFlowRate = controlledFlow;
+            }
             double polytropEff = getCompressorChart().getPolytropicEfficiency(actualFlowRate, getSpeed());
             polytropEff = applyInletGuideVaneEfficiency(polytropEff);
             double chartHead = applyInletGuideVaneHead(
@@ -2076,6 +2083,25 @@ public class Compressor extends TwoPortEquipment
                   + ": flow=" + actualFlowRate + " m3/hr, speed=" + getSpeed() + " rpm, head=" + chartHead + " "
                   + getCompressorChart().getHeadUnit() + ", efficiency=" + polytropEff
                   + " percent; require finite nonnegative head and efficiency in (0, 100]. Check the map flow/speed range.");
+            }
+            inSurge = getAntiSurge().isActive() && isSurge(chartHead, actualFlowRate);
+            if (inSurge) {
+              // Surge curves use the native chart head (metres or kJ/kg). Re-evaluate head and efficiency
+              // at the protected flow before doing the expensive pressure inversion.
+              controlledFlow = getAntiSurge().getSurgeControlFactor()
+                  * getCompressorChart().getSurgeCurve().getSurgeFlow(chartHead);
+              recycleAttempts++;
+              chartFlowRatio = controlledFlow / netFlow;
+              if (!Double.isFinite(chartFlowRatio) || controlledFlow <= actualFlowRate || !(netFlow > 0.0)
+                  || recycleAttempts > 32) {
+                getThermoSystem().setMultiPhaseCheck(originalMultiPhaseCheck);
+                throw new ChartOperatingPointException("Cannot establish anti-surge flow for " + getName() + " at "
+                    + actualFlowRate + " m3/hr. Check the surge curve and control factor.");
+              }
+              continue;
+            }
+            if (getAntiSurge().isActive()) {
+              getAntiSurge().setCurrentSurgeFraction(chartFlowRatio - 1.0);
             }
             setPolytropicEfficiency(polytropEff / 100.0);
             polytropicHead = chartHead;
@@ -2104,26 +2130,10 @@ public class Compressor extends TwoPortEquipment
               setOutletPressure(chartPressureForHead(polytropicFluidHead, polytropEff / 100.0,
                   thermoSystem.getPressure() * pressureRatio), "bara");
             }
-            if (getAntiSurge().isActive()) {
-              logger.info("surge flow " + getCompressorChart().getSurgeCurve().getSurgeFlow(polytropicHead) + " m3/hr");
-              surgeCheck = isSurge(polytropicHead, actualFlowRate);
-            }
-            if (getCompressorChart().getStoneWallCurve().isActive()) {
-              // logger.info("stone wall? " + isStoneWall(polytropicHead,
-              // thermoSystem.getFlowRate("m3/hr")));
-            }
-            if (surgeCheck && getAntiSurge().isActive()) {
-              thermoSystem.setTotalFlowRate(getAntiSurge().getSurgeControlFactor()
-                  * getCompressorChart().getSurgeCurve().getSurgeFlow(polytropicFluidHead), "Am3/hr");
-              thermoSystem.init(3);
-              fractionAntiSurge = thermoSystem.getTotalNumberOfMoles() / orginalMolarFLow - 1.0;
-              getAntiSurge().setCurrentSurgeFraction(fractionAntiSurge);
-            }
-
-            usePowerForOutlet = true;
-            dH = polytropicFluidHead * 1000.0 * thermoSystem.getMolarMass() / getPolytropicEfficiency()
-                * thermoSystem.getTotalNumberOfMoles();
-          } while (surgeCheck && getAntiSurge().isActive());
+          } while (inSurge);
+          usePowerForOutlet = true;
+          dH = polytropicFluidHead * 1000.0 * thermoSystem.getMolarMass() / getPolytropicEfficiency()
+              * thermoSystem.getTotalNumberOfMoles();
         }
       }
 
@@ -2154,7 +2164,7 @@ public class Compressor extends TwoPortEquipment
           }
         }
         if (usePowerForOutlet || differentialStep) {
-          double hout = hinn * (1 - 0 + fractionAntiSurge) + dH;
+          double hout = hinn + dH;
           thermoSystem.setPressure(pressure, pressureUnit);
           thermoOps = new ThermodynamicOperations(getThermoSystem());
           if (differentialStep && gasPropertyInlet && (useGERG2008 || useLeachman || useVega)) {
@@ -2421,11 +2431,10 @@ public class Compressor extends TwoPortEquipment
           thermoOps.PHflashVega(hout);
         }
       }
-      // thermoSystem.display();
-
-      if (getCompressorChart().isUseCompressorChart() && getAntiSurge().isActive()) {
-        thermoSystem.setTotalNumberOfMoles(orginalMolarFLow);
-        thermoSystem.init(3);
+      // The flash used net flow. The shaft port carries gross duty, just as getTotalWork() includes
+      // the recycle fraction. Specific head below is per kg passing through the impeller.
+      if (chartFlowRatio > 1.0) {
+        dH *= chartFlowRatio;
       }
 
       // Restore original multiPhaseCheck setting
@@ -2445,7 +2454,8 @@ public class Compressor extends TwoPortEquipment
         // Independent PS and PH solves can differ slightly at unit efficiency. Do not hide larger violations.
         alternateEfficiency = result > 0.0 && result <= 1.0 + 1e-7 ? Math.min(result, 1.0) : Double.NaN;
       }
-      polytropicFluidHead = actualWork / getThermoSystem().getFlowRate("kg/sec") / 1000.0 * getPolytropicEfficiency();
+      polytropicFluidHead = actualWork / (chartFlowRatio * getThermoSystem().getFlowRate("kg/sec")) / 1000.0
+          * getPolytropicEfficiency();
       polytropicHeadMeter = polytropicFluidHead * 1000.0 / 9.81;
       actualCompressionRatio = getThermoSystem().getPressure("bara") / presinn;
       // A chart has its own head unit. All chart-free paths report the computed fluid head in kJ/kg.
