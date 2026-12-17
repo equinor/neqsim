@@ -3,6 +3,8 @@ package neqsim.process.measurementdevice;
 import java.util.HashMap;
 import java.util.Map;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.thermo.component.ComponentInterface;
+import neqsim.thermo.system.SystemInterface;
 
 /**
  * CombustionEmissionsCalculator class.
@@ -13,12 +15,8 @@ public class CombustionEmissionsCalculator extends StreamMeasurementDeviceBaseCl
   /** Serialization version UID. */
   private static final long serialVersionUID = 1000;
 
-  // Composition of natural gas (in mole percent)
-  private static final Map<String, Double> NATURAL_GAS_COMPOSITION = new HashMap<>();
-
-  // CO2 emissions factor for each component (in kg CO2 per kg of component
-  // burned)
-  private static final Map<String, Double> CO2_EMISSIONS_FACTORS = new HashMap<>();
+  /** Molar mass of carbon dioxide in kg/mol. */
+  private static final double CO2_MOLAR_MASS = 0.0440095;
 
   // Component molar masses (kg/mol)
   private static final Map<String, Double> COMPONENT_MOLAR_MASS = new HashMap<>();
@@ -49,7 +47,7 @@ public class CombustionEmissionsCalculator extends StreamMeasurementDeviceBaseCl
   /**
    * Constructor for CombustionEmissionsCalculator.
    *
-   * @param name Name of WaterDewPointAnalyser
+   * @param name Name of the emissions calculator
    * @param stream a {@link neqsim.process.equipment.stream.StreamInterface} object
    */
   public CombustionEmissionsCalculator(String name, StreamInterface stream) {
@@ -57,59 +55,36 @@ public class CombustionEmissionsCalculator extends StreamMeasurementDeviceBaseCl
   }
 
   /**
-   * setComponents.
+   * @deprecated Composition is read directly from the stream on each measurement.
    */
+  @Deprecated
   public void setComponents() {
-    NATURAL_GAS_COMPOSITION.clear();
-    CO2_EMISSIONS_FACTORS.clear();
-    if (stream.getFluid().getPhase(0).hasComponent("methane")) {
-      NATURAL_GAS_COMPOSITION.put("Methane", stream.getFluid().getComponent("methane").getz());
-      CO2_EMISSIONS_FACTORS.put("Methane", 2.75);
-    }
-    if (stream.getFluid().getPhase(0).hasComponent("ethane")) {
-      NATURAL_GAS_COMPOSITION.put("Ethane", stream.getFluid().getComponent("ethane").getz());
-      CO2_EMISSIONS_FACTORS.put("Ethane", 3.75);
-    }
-    if (stream.getFluid().getPhase(0).hasComponent("propane")) {
-      NATURAL_GAS_COMPOSITION.put("Propane", stream.getFluid().getComponent("propane").getz());
-      CO2_EMISSIONS_FACTORS.put("Propane", 5.5);
-    }
-    if (stream.getFluid().getPhase(0).hasComponent("n-butane")) {
-      NATURAL_GAS_COMPOSITION.put("n-butane", stream.getFluid().getComponent("n-butane").getz());
-      CO2_EMISSIONS_FACTORS.put("n-butane", 6.5);
-    }
-    if (stream.getFluid().getPhase(0).hasComponent("i-butane")) {
-      NATURAL_GAS_COMPOSITION.put("i-butane", stream.getFluid().getComponent("i-butane").getz());
-      CO2_EMISSIONS_FACTORS.put("i-butane", 6.5);
-    }
-    if (stream.getFluid().getPhase(0).hasComponent("n-pentane")) {
-      NATURAL_GAS_COMPOSITION.put("n-pentane", stream.getFluid().getComponent("n-pentane").getz());
-      CO2_EMISSIONS_FACTORS.put("n-pentane", 7.5);
-    }
-    if (stream.getFluid().getPhase(0).hasComponent("i-pentane")) {
-      NATURAL_GAS_COMPOSITION.put("i-pentane", stream.getFluid().getComponent("i-pentane").getz());
-      CO2_EMISSIONS_FACTORS.put("i-pentane", 7.5);
-    }
-    if (stream.getFluid().getPhase(0).hasComponent("hexane")) {
-      NATURAL_GAS_COMPOSITION.put("hexane", stream.getFluid().getComponent("hexane").getz());
-      CO2_EMISSIONS_FACTORS.put("hexane", 8.5);
-    }
-    if (stream.getFluid().getPhase(0).hasComponent("nitrogen")) {
-      NATURAL_GAS_COMPOSITION.put("Nitrogen", stream.getFluid().getComponent("nitrogen").getz());
-      CO2_EMISSIONS_FACTORS.put("Nitrogen", 0.0);
-    }
-    if (stream.getFluid().getPhase(0).hasComponent("CO2")) {
-      NATURAL_GAS_COMPOSITION.put("CO2", stream.getFluid().getComponent("CO2").getz());
-      CO2_EMISSIONS_FACTORS.put("CO2", 0.0);
-    }
-    // Add more components as needed following the same pattern
+    // Retained for callers compiled against the original meter.
   }
 
-  /** {@inheritDoc} */
+  /**
+   * Total flue-gas CO2 assuming complete oxidation, including CO2 entering with the fuel. Each mole of carbon yields
+   * one mole of CO2. Use overall mole fractions so that diluents and any liquid phase are included in the feed mass
+   * balance.
+   *
+   * @param unit mass flow unit such as kg/hr or kg/sec
+   * @return CO2 mass flow, or NaN if a present component lacks elemental data
+   */
   @Override
   public double getMeasuredValue(String unit) {
-    setComponents();
-    return calculateCO2Emissions(NATURAL_GAS_COMPOSITION, CO2_EMISSIONS_FACTORS) * stream.getFluid().getFlowRate(unit);
+    SystemInterface fluid = stream.getFluid();
+    double carbonPerMole = 0.0;
+    for (int i = 0; i < fluid.getNumberOfComponents(); i++) {
+      ComponentInterface component = fluid.getComponent(i);
+      if (component.getz() == 0.0) {
+        continue;
+      }
+      if (component.getElements() == null || component.getElements().getElementNames() == null) {
+        return Double.NaN;
+      }
+      carbonPerMole += component.getz() * component.getElements().getNumberOfElements("C");
+    }
+    return fluid.getFlowRate(unit) * CO2_MOLAR_MASS * carbonPerMole / fluid.getMolarMass();
   }
 
   /**

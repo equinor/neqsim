@@ -225,6 +225,24 @@ System.out.println("Power output: " + turbine.getPower("MW") + " MW");
 
 ---
 
+### Checking combined-cycle balances
+
+- For complete oxidation, `CombustionEmissionsCalculator.getMeasuredValue("kg/hr")` reports total flue-gas CO2.
+  Each mole of feed carbon contributes one mole of CO2, including CO2 already present.
+  The result is NaN if a component with nonzero abundance lacks elemental data.
+- When modelling a steam generator with a two-stream `HeatExchanger`, call
+  `setThermalEffectiveness(0.8)` to transfer 80% of the limiting duty in the steady
+  effectiveness-NTU calculation. Calling `setUAvalue(...)` restores UA-based calculation.
+  The entropy generation rate is the sum of both outlet entropy rates minus both inlet rates.
+  Heat passes between streams inside this boundary, so adding a separate duty term counts it twice.
+- For an adiabatic `SteamTurbine`, check that positive shaft power equals the enthalpy rate drop.
+  The entropy rate increase gives entropy generation, and the stream exergy change is
+  minus shaft power minus ambient temperature in kelvin times entropy generation.
+  Read the calculated outlet directly. At saturation, temperature and pressure alone cannot determine quality.
+- `GibbsReactor` lacks a common reference for reacting entropy and chemical exergy.
+  Its entropy production, exergy change and exergy destruction return NaN, which propagates
+  through summed plant balances. Check for finite totals before reporting plant efficiency.
+
 ## HRSG
 
 The `HRSG` (Heat Recovery Steam Generator) class models counter-current heat exchange between hot gas turbine exhaust and a water/steam loop. It calculates the heat transferred and the steam production rate for given steam conditions.

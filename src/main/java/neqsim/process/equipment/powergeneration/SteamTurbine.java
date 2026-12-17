@@ -133,6 +133,24 @@ public class SteamTurbine extends TwoPortEquipment implements CapacityConstraine
     setCalculationIdentifier(id);
   }
 
+  /** {@inheritDoc} */
+  @Override
+  public double getEntropyProduction(String unit) {
+    inStream.getThermoSystem().init(2);
+    outStream.getThermoSystem().init(2);
+    // Adiabatic expansion: shaft work carries no entropy. Preserve the PH flash's wet outlet.
+    return outStream.getThermoSystem().getEntropy(unit) - inStream.getThermoSystem().getEntropy(unit);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double getExergyChange(String unit, double surroundingTemperature) {
+    inStream.getThermoSystem().init(2);
+    outStream.getThermoSystem().init(2);
+    return outStream.getThermoSystem().getExergy(surroundingTemperature, unit)
+        - inStream.getThermoSystem().getExergy(surroundingTemperature, unit);
+  }
+
   /**
    * Get power output of the steam turbine.
    *
