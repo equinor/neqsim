@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import com.google.gson.JsonParser;
 import neqsim.process.equipment.reactor.AnaerobicDigester;
 import neqsim.process.equipment.splitter.BiogasUpgrader;
 import neqsim.process.equipment.stream.Stream;
@@ -40,6 +41,15 @@ class BiogasToGridModuleTest {
     assertNotNull(module.getBiomethaneOutStream(), "Biomethane stream should exist");
     assertNotNull(module.getOffgasStream(), "Offgas stream should exist");
     assertNotNull(module.getDigestateStream(), "Digestate stream should exist");
+
+    // Ideal normal volume at 273.15 K and 101325 Pa. Allow rounding to 22.414 L/mol in the upgrader.
+    double molarFlow = module.getBiomethaneOutStream().getFlowRate("mole/sec") * 3600.0;
+    double normalVolume = molarFlow * 8.314462618 * 273.15 / 101325.0;
+    assertEquals(normalVolume, module.getBiomethaneFlowNm3PerHour(), normalVolume * 2e-6);
+    assertEquals(module.getUpgrader().getBiomethaneFlowNm3PerHr(), module.getBiomethaneFlowNm3PerHour(), 1e-8);
+    assertEquals(normalVolume,
+        JsonParser.parseString(module.toJson()).getAsJsonObject().get("biomethaneFlow_Nm3_per_hr").getAsDouble(),
+        normalVolume * 2e-6);
   }
 
   @Test

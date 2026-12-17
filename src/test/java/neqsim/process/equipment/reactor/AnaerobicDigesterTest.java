@@ -1,12 +1,14 @@
 package neqsim.process.equipment.reactor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.reactor.digestion.ModelFidelity;
 import neqsim.thermo.characterization.BioFeedstock;
+import neqsim.thermo.system.SystemInterface;
 
 /**
  * Tests for {@link AnaerobicDigester}.
@@ -220,5 +222,33 @@ class AnaerobicDigesterTest {
     assertEquals(1.0, digester.getDigestionResult().getCarbonClosureFraction(), 1.0e-12);
     assertEquals(0.50, digester.getTotalSolidsFraction(), 1.0e-12);
     assertTrue(digester.getResults().containsKey("calculationWarnings"));
+  }
+
+  /** Check atmospheric water loading independently of the EOS and preserve dry-gas production. */
+  @Test
+  void saturatesBiogasAtDigesterTemperature() {
+    AnaerobicDigester digester = new AnaerobicDigester("wet gas");
+    digester.setSubstrateType(AnaerobicDigester.SubstrateType.FOOD_WASTE);
+    digester.setFeedRate(5000.0, 0.20);
+    digester.setVesselVolume(5000.0);
+    // Water saturation pressures in Pa at 25, 37 and 55 C (CoolProp 8.1.0, IF97::Water, Region 4).
+    for (double[] point : new double[][] {{25, 3169.7}, {37, 6281.8}, {55, 15761.4}}) {
+      digester.setDigesterTemperature(point[0], "C");
+      digester.setSaturateBiogasWithWater(false);
+      digester.run();
+      SystemInterface dry = digester.getBiogasOutStream().getFluid();
+      assertFalse(dry.hasComponent("water"));
+      digester.setSaturateBiogasWithWater(true);
+      digester.run();
+      SystemInterface wet = digester.getBiogasOutStream().getFluid();
+      assertEquals(1, wet.getNumberOfPhases());
+      assertTrue(wet.hasPhaseType("gas"));
+      // Raoult's law is an ideal-gas check. Allow 3% relative for fugacity corrections at 1 atm.
+      double expected = point[1] / 101325.0;
+      assertEquals(expected, wet.getPhase("gas").getComponent("water").getx(), 0.03 * expected);
+      for (String gas : new String[] {"methane", "CO2", "H2S"}) {
+        assertEquals(dry.getComponent(gas).getNumberOfmoles(), wet.getComponent(gas).getNumberOfmoles(), 1e-9);
+      }
+    }
   }
 }
