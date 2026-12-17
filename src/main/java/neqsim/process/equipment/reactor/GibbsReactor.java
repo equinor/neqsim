@@ -620,7 +620,7 @@ public class GibbsReactor extends TwoPortEquipment {
   private int maxIterations = 5000;
   private double convergenceTolerance = 1e-3;
   private double dampingComposition = 0.05; // Default damping factor for composition updates
-  private boolean reconcileCompositionBeforeFugacity = false;
+  private volatile boolean reconcileCompositionBeforeFugacity = false;
   private int actualIterations = 0;
   private volatile boolean converged = false;
   private double finalConvergenceError = 0.0;
@@ -1274,6 +1274,7 @@ public class GibbsReactor extends TwoPortEquipment {
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
+    converged = false;
     adiabaticEnergyResidual = Double.NaN;
     enthalpyOfReactions = useFormationEnthalpyBalance && energyMode == EnergyMode.ADIABATIC ? Double.NaN : 0.0;
     // Ensure thread-local is initialized (handles deserialization case)
@@ -1307,7 +1308,7 @@ public class GibbsReactor extends TwoPortEquipment {
     }
 
     // Calculate initial element mole balance
-    calculateElementMoleBalance(system, elementMoleBalanceIn, true);
+    calculateElementMoleBalance(system, elementMoleBalanceIn, inlet_mole);
 
     // Prepare candidate species before minimizing Gibbs energy.
     if (useAllDatabaseSpecies) {
@@ -1351,7 +1352,7 @@ public class GibbsReactor extends TwoPortEquipment {
 
       // Update outlet_mole with actual final values. Feed-excluded species keep their feed
       // amount exactly (no minimum-concentration floor) so they are not reported as trace noise.
-      double outletMoles = excludedByFeed ? moles : Math.max(moles, 1E-6);
+      double outletMoles = excludedByFeed || isComponentInert(compName) ? moles : Math.max(moles, 1E-6);
       outlet_mole.add(outletMoles);
 
       // Only add to variableComponents if not inert and not excluded because of a missing element
@@ -1361,7 +1362,7 @@ public class GibbsReactor extends TwoPortEquipment {
     }
 
     // Calculate final element mole balance
-    calculateElementMoleBalance(system, elementMoleBalanceOut, false);
+    calculateElementMoleBalance(system, elementMoleBalanceOut, outlet_mole);
 
     // Calculate difference (outlet - inlet)
     for (int i = 0; i < elementNames.length; i++) {
@@ -1384,10 +1385,18 @@ public class GibbsReactor extends TwoPortEquipment {
 
     boolean solved = solveGibbsEquilibrium();
 
-    // The TP flash consumes bulk mole fractions. Reconcile these with the final
-    // component inventories before the stream clones the working fluid.
+    // A TP flash can make a previously inactive phase the first phase. Share the accepted bulk
+    // inventory before Stream.run clones it, then audit what downstream equipment actually sees.
     system.init_x_y();
+    synchronizeOutletSlots();
+    double[] accepted = new double[system.getNumberOfComponents()];
+    for (int i = 0; i < accepted.length; i++) {
+      accepted[i] = system.getComponent(i).getNumberOfmoles();
+    }
     getOutletStream().run(id);
+    boolean inventoryClosed = checkPublishedInventory(accepted);
+    solved = solved && inventoryClosed;
+    converged = solved;
 
     if (energyMode == EnergyMode.ISOTHERMAL) {
       // Steady flow without shaft work: Q_in = H_out - H_in. Both streams need the same
@@ -1417,6 +1426,56 @@ public class GibbsReactor extends TwoPortEquipment {
               + "and individual element balances before changing damping.",
           getMassBalanceError(), getElementMassBalanceError());
     }
+  }
+
+  /**
+   * Copy overall amounts and fractions from the homogeneous reactor to inactive phase slots. The legacy solver updates
+   * phase zero incrementally, so an unused slot may retain a trial inventory many times larger than the accepted
+   * solution. Phase splits belong to the outlet flash.
+   */
+  private void synchronizeOutletSlots() {
+    neqsim.thermo.phase.PhaseInterface active = system.getPhase(0);
+    for (neqsim.thermo.phase.PhaseInterface phase : system.getPhases()) {
+      if (phase == null || phase == active) {
+        continue;
+      }
+      for (int i = 0; i < system.getNumberOfComponents(); i++) {
+        phase.getComponent(i).setNumberOfmoles(active.getComponent(i).getNumberOfmoles());
+        phase.getComponent(i).setz(active.getComponent(i).getz());
+      }
+    }
+  }
+
+  /**
+   * Recompute diagnostics from the flashed outlet. A small Newton step alone cannot certify conservation, and an inert
+   * has no independent row in the Newton system.
+   *
+   * @param accepted component amounts in mol/s before the outlet flash
+   * @return true if the TP flash preserved each amount and inerts retained their feed rates
+   */
+  private boolean checkPublishedInventory(double[] accepted) {
+    SystemInterface outlet = getOutletStream().getThermoSystem();
+    List<Double> published = new ArrayList<>(outlet.getNumberOfComponents());
+    boolean balanced = outlet.getNumberOfComponents() == accepted.length;
+    for (int i = 0; i < outlet.getNumberOfComponents(); i++) {
+      String name = outlet.getComponent(i).getComponentName();
+      double amount = outlet.getComponent(i).getNumberOfmoles();
+      published.add(amount);
+      Integer index = processedComponentIndexMap.get(name);
+      if (index == null) {
+        balanced = false;
+        continue;
+      }
+      double expected = isComponentInert(name) ? initialMoles.getOrDefault(name, 0.0) : accepted[index];
+      // A nonreactive phase redistribution conserves each species, even if two elemental errors
+      // would cancel in the combined mass. Allow roundoff in the inventory reconstruction.
+      balanced &= Double.isFinite(amount) && Math.abs(amount - expected) <= 1e-12 + 1e-9 * expected;
+    }
+    calculateElementMoleBalance(outlet, elementMoleBalanceOut, published);
+    for (int i = 0; i < elementNames.length; i++) {
+      elementMoleBalanceDiff[i] = elementMoleBalanceOut[i] - elementMoleBalanceIn[i];
+    }
+    return balanced;
   }
 
   /**
@@ -1457,7 +1516,7 @@ public class GibbsReactor extends TwoPortEquipment {
 
       // Do not seed a minimum amount for species that cannot form (a required element is absent
       // from the feed). They must stay at their feed amount.
-      if (feedExcludedComponents.contains(compName.toLowerCase())) {
+      if (isComponentInert(compName) || feedExcludedComponents.contains(compName.toLowerCase())) {
         continue;
       }
 
@@ -1477,9 +1536,9 @@ public class GibbsReactor extends TwoPortEquipment {
    *
    * @param system The thermodynamic system
    * @param elementBalance Array to store the element balance
-   * @param isInput true if this is input balance, false if output balance
+   * @param inventory amounts in system component order, in mol/s
    */
-  private void calculateElementMoleBalance(SystemInterface system, double[] elementBalance, boolean isInput) {
+  private void calculateElementMoleBalance(SystemInterface system, double[] elementBalance, List<Double> inventory) {
     // Reset balance
     for (int i = 0; i < elementBalance.length; i++) {
       elementBalance[i] = 0.0;
@@ -1489,13 +1548,7 @@ public class GibbsReactor extends TwoPortEquipment {
     for (int i = 0; i < system.getNumberOfComponents(); i++) {
       String compName = system.getComponent(i).getComponentName();
 
-      // Use inlet_mole for input, outlet_mole for output
-      double moles;
-      if (isInput) {
-        moles = (i < inlet_mole.size()) ? inlet_mole.get(i) : 0.0;
-      } else {
-        moles = (i < outlet_mole.size()) ? outlet_mole.get(i) : 0.0;
-      }
+      double moles = inventory.get(i);
 
       // Get element composition from database
       GibbsComponent comp = componentMap.get(compName.toLowerCase());
@@ -2110,7 +2163,7 @@ public class GibbsReactor extends TwoPortEquipment {
       }
       // Do not enforce a minimum for species that cannot form (a required element is absent from
       // the feed); they must stay at their feed amount (typically zero).
-      if (feedExcludedComponents.contains(compName.toLowerCase())) {
+      if (isComponentInert(compName) || feedExcludedComponents.contains(compName.toLowerCase())) {
         continue;
       }
       double currentMoles = system.getComponent(i).getNumberOfMolesInPhase();
@@ -2479,7 +2532,7 @@ public class GibbsReactor extends TwoPortEquipment {
       calculateObjectiveFunctionValues(system);
 
       // Recalculate element mole balances
-      calculateElementMoleBalance(system, elementMoleBalanceOut, false);
+      calculateElementMoleBalance(system, elementMoleBalanceOut, outlet_mole);
       for (int i = 0; i < elementNames.length; i++) {
         elementMoleBalanceDiff[i] = elementMoleBalanceOut[i] - elementMoleBalanceIn[i];
       }
@@ -2540,17 +2593,22 @@ public class GibbsReactor extends TwoPortEquipment {
         phase.getComponent(componentIndex).setz(componentMoles[componentIndex] / totalInventory);
       }
     }
+    // Component.setNumberOfMolesInPhase multiplies its argument by x. Supplying the
+    // component amount here would weight each update by the preceding iterate's fraction.
     for (int componentIndex = 0; componentIndex < componentMoles.length; componentIndex++) {
-      system.getPhase(0).getComponent(componentIndex).setNumberOfMolesInPhase(componentMoles[componentIndex]);
+      system.getPhase(0).getComponent(componentIndex).setx(componentMoles[componentIndex] / totalInventory);
+      system.getPhase(0).getComponent(componentIndex).setNumberOfMolesInPhase(totalInventory);
     }
   }
 
   /**
-   * Get the fugacity coefficient array for all components in a specified phase using the current outlet composition.
-   * Uses direct phase composition assignment for efficiency.
+   * Read the homogeneous reaction state's fugacity coefficients in component order. The default isothermal iteration
+   * retains the initial coefficients. With composition reconciliation enabled these are evaluated at the last reaction
+   * composition, before the outlet stream's separate TP flash. For a flashed phase use the corresponding outlet phase
+   * directly.
    *
-   * @param phaseNameOrIndex Name or index of the phase (e.g., "gas", "oil", "aqueous", or 0/1/2)
-   * @return Fugacity coefficient (phi) array for all components in the specified phase, or Double.NaN if not found
+   * @param phaseNameOrIndex phase name or index, with unrecognized names falling back to phase zero
+   * @return fugacity coefficients for all components of the selected phase
    */
   public double[] getFugacityCoefficient(Object phaseNameOrIndex) {
     return getFugacityCoefficient(system, phaseNameOrIndex);
@@ -2639,7 +2697,7 @@ public class GibbsReactor extends TwoPortEquipment {
    *
    * @param reconcile whether to refresh the working state before objective evaluation
    */
-  void setReconcileCompositionBeforeFugacity(boolean reconcile) {
+  public void setReconcileCompositionBeforeFugacity(boolean reconcile) {
     this.reconcileCompositionBeforeFugacity = reconcile;
   }
 
@@ -2686,7 +2744,8 @@ public class GibbsReactor extends TwoPortEquipment {
   }
 
   /**
-   * Check if iterations converged.
+   * Check whether the iterations converged and the outlet flash preserved the accepted inventory. Check
+   * {@link #getElementMassBalanceConverged()} separately for the 0.001% elemental mass criterion.
    *
    * @return true if converged, false otherwise
    */
@@ -3334,7 +3393,7 @@ public class GibbsReactor extends TwoPortEquipment {
 
       // Debug logging for element balance during iterations
       SystemInterface currentOutletSystem = getOutletStream().getThermoSystem();
-      calculateElementMoleBalance(currentOutletSystem, elementMoleBalanceOut, false);
+      calculateElementMoleBalance(currentOutletSystem, elementMoleBalanceOut, outlet_mole);
       double elementErrorNorm = 0.0;
       logger.debug("Iteration " + iteration + " element balance:");
       for (int i = 0; i < elementNames.length; i++) {

@@ -363,7 +363,30 @@ physical conservation. It converts the conserved C/H/O/N/S/Ar inventories to
 mass with one consistent set of atomic molar masses. The legacy stream-based
 diagnostic uses component molar masses, which are rounded independently and can
 show a small apparent imbalance even when every element is conserved exactly.
-The legacy methods remain unchanged for compatibility.
+The legacy stream mass criterion remains unchanged. The element diagnostics use
+the actual stream after its outlet flash. A change in species amounts across that
+flash or a change in an inert feed rate invalidates solver convergence. Check the
+separate element criterion too, since a small Newton step alone need not meet the
+0.001% element-derived mass limit.
+
+#### Choosing the fugacity basis
+
+The default isothermal iteration retains the initial fugacity coefficients while
+updating mole fractions. This is a fixed-coefficient approximation. For an EOS
+evaluation at each accepted homogeneous composition, enable
+`setReconcileCompositionBeforeFugacity(true)` before running the reactor.
+For example, in SRK methanol synthesis the equilibrium reaction quotient for
+CO + 2 H₂ ⇌ CH₃OH depends only on temperature. Use $a_i = y_i \phi_i P/(1\,\mathrm{bar})$ and
+compare $a_{\mathrm{CH_3OH}}/(a_{\mathrm{CO}} a_{\mathrm{H_2}}^2)$ at two
+pressures with a common temperature, species set and thermodynamic reference.
+
+`getFugacityCoefficient(0)` returns an array in component order for the
+homogeneous reaction state. Its argument selects a phase. A component name
+such as `methanol` is not a component selector. The outlet stream then performs
+a separate TP flash. If it splits, use each outlet phase's own composition
+and fugacity coefficients together. Combining bulk fractions with one phase's
+coefficients gives an inconsistent quotient. This sequential calculation does
+not solve simultaneous chemical and multiphase equilibrium.
 
 ### 3.5 Results — Thermodynamic Quantities
 
@@ -680,7 +703,7 @@ double so2_ppm = outlet.getComponent("SO2").getz() * 1e6;
 
 - All phases in the inlet contribute their **total component inventory**. The cloned working fluid is consolidated into one homogeneous phase before reaction iterations. The final outlet stream is flashed.
 - Immediately before the outlet flash, the working fluid's bulk and phase mole fractions are reconciled with its component inventories. This makes `getz()` in the flashed stream describe the reported component moles. Check `hasConverged()` and the element-balance diagnostics separately before treating those amounts as an equilibrium prediction.
-- The `GibbsReactorCO2` wrapper also refreshes the working composition and fugacity properties after each iteration. Absolute Newton-vector amounts are synchronized into every stored phase slot before deriving bulk fractions. This prevents incremental trace-species updates beside a large CO₂ inventory, or later reactivation of an inactive slot, from feeding a non-normalized composition to the outlet flash. Components outside the Gibbs database retain their feed inventory. The generic `GibbsReactor` retains its previous iteration behavior while its adiabatic numerical baselines are reviewed. Some acid-gas cases can still exhaust the iteration limit; matching selected ppm assertions is not proof of convergence.
+- The `GibbsReactorCO2` wrapper also refreshes the working composition and fugacity properties after each iteration. Absolute Newton-vector amounts are synchronized into every stored phase slot before deriving bulk fractions. This prevents incremental trace-species updates beside a large CO₂ inventory, or later reactivation of an inactive slot, from feeding a non-normalized composition to the outlet flash. Components outside the Gibbs database retain their feed inventory. Generic reactors opt into this iterative update with `setReconcileCompositionBeforeFugacity(true)`. Both modes synchronize bulk inventory before the outlet flash. Some acid-gas cases can still exhaust the iteration limit; matching selected ppm assertions is not proof of convergence.
 - This is a homogeneous reaction calculation followed by a phase flash, not simultaneous multiphase reactive equilibrium. A condensed feed does not by itself establish validity of the homogeneous reaction model.
 - For solid sulfur (S₈) precipitation, use `ThermodynamicOperations.TPSolidflash()` on the outlet.
 
