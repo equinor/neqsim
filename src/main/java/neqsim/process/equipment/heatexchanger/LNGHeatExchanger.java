@@ -1068,6 +1068,33 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
   // Run
   // ════════════════════════════════════════════════════════════════════
 
+  /**
+   * Sizes the thermal duty constraint from the last solved multi-stream heat load. Run the flowsheet after changing
+   * streams or specifications and before sizing. The inherited single-stream heater sizing path requires a utility
+   * inlet that a cryogenic exchanger does not have. The duty is the larger absolute side load in watts, as defined by
+   * {@link #getDuty()}. Use {@link #sizeCore()} separately for fin and core geometry.
+   *
+   * @param safetyFactor finite design duty multiplier greater than one
+   * @throws IllegalArgumentException for an invalid multiplier
+   * @throws IllegalStateException if the exchanger cannot supply a valid positive design duty
+   */
+  @Override
+  public void autoSize(double safetyFactor) {
+    if (!Double.isFinite(safetyFactor) || safetyFactor <= 1.0) {
+      throw new IllegalArgumentException("safetyFactor must be finite and greater than 1.0");
+    }
+    // Re-running just this unit during plant sizing would mix new upstream conditions with old recycle streams.
+    if (streamCount < 2 || (pendingStreams != null && !pendingStreams.isEmpty()) || !isSpecificationMet()) {
+      throw new IllegalStateException("Solve the connected streams before sizing " + getName() + ": "
+          + getSolverStatus() + " " + getSolverMessage());
+    }
+    double designDuty = safetyFactor * getDuty();
+    if (!Double.isFinite(designDuty) || designDuty <= 0.0) {
+      throw new IllegalStateException("A finite positive design duty is required for " + getName());
+    }
+    recordAutoSizedDuty(designDuty);
+  }
+
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
