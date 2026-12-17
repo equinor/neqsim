@@ -116,12 +116,20 @@ class GasLiftCalculatorTest {
 
     GasLiftResult result = calculator.calculate();
 
-    // Should need some compression power (can be 0 if no gas needed)
-    assertTrue(result.compressionPower >= 0, "Compression power should be non-negative");
-    // If there is injection gas, there should be power
-    if (result.injectionRateAtOptimal > 0) {
-      assertTrue(result.compressionPower >= 0, "Should have compression power when injecting");
-    }
+    assertTrue(result.getInjectionRate() > 0.0);
+    // Independently convert standard flow to suction volume at equal temperature.
+    double standardRate = result.getInjectionRate() * 1e6 / 86400.0;
+    double inletRate = standardRate * 1.01325 / 5.0;
+    double expectedKw = 1.3 / 0.3 * 500000.0 * inletRate * (Math.pow(100.0 / 5.0, 0.3 / 1.3) - 1.0) / 750.0;
+    assertEquals(expectedKw, result.getCompressionPower(), 1e-8);
+    calculator.setCompressorSuctionPressure(500.0, "kPa");
+    assertEquals(expectedKw, calculator.calculate().getCompressionPower(), 1e-8);
+    calculator.setCompressorSuctionPressure(100.0, "bara");
+    assertEquals(0.0, calculator.calculate().getCompressionPower());
+    calculator.setCompressorSuctionPressure(101.0, "bara");
+    assertEquals(0.0, calculator.calculate().getCompressionPower());
+    assertThrows(IllegalArgumentException.class, () -> calculator.setCompressorSuctionPressure(0, "bara"));
+    assertThrows(IllegalArgumentException.class, () -> calculator.setCompressorSuctionPressure(Double.NaN, "bara"));
   }
 
   @Test

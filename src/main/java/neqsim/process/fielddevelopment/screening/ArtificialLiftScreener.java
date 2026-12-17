@@ -194,6 +194,8 @@ public class ArtificialLiftScreener implements Serializable {
   private boolean electricityAvailable = true;
   private boolean hydraulicPowerAvailable = false;
   private double gasLiftPressure = 100.0; // bara
+  /** Use the calculator default when the lift-gas source is unspecified. */
+  private Double gasLiftSuctionBara;
   private double electricityPower = 500.0; // kW available
 
   // Economic parameters
@@ -369,6 +371,9 @@ public class ArtificialLiftScreener implements Serializable {
     calc.setWaterCut(waterCut);
     calc.setFormationGOR(formationGOR);
     calc.setInjectionPressure(gasLiftPressure, "bara");
+    if (gasLiftSuctionBara != null) {
+      calc.setCompressorSuctionPressure(gasLiftSuctionBara, "bara");
+    }
 
     GasLiftCalculator.GasLiftResult glResult = calc.calculate();
 
@@ -796,6 +801,19 @@ public class ArtificialLiftScreener implements Serializable {
    */
   public ArtificialLiftScreener setElectricityAvailable(boolean available) {
     this.electricityAvailable = available;
+    return this;
+  }
+
+  /**
+   * Set the lift-gas compressor suction pressure. It defaults to 5 bara and may differ from wellhead pressure.
+   *
+   * @param pressure gas supply pressure
+   * @param unit pressure unit
+   * @return this for chaining
+   * @throws IllegalArgumentException if the absolute pressure is nonpositive or nonfinite
+   */
+  public ArtificialLiftScreener setGasLiftSuctionPressure(double pressure, String unit) {
+    gasLiftSuctionBara = GasLiftCalculator.suctionPressureBara(pressure, unit);
     return this;
   }
 
