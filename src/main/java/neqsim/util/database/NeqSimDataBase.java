@@ -532,8 +532,9 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
       database.execute(sqlString);
       if ("COMP".equalsIgnoreCase(tableName) && "data/COMP_EXT.csv".equals(path)
           && database.getConnection().getMetaData().getURL().startsWith("jdbc:h2:")) {
-        database.execute("CREATE INDEX COMP_NAME_IDX ON COMP(NAME)");
+        createLookupIndex(database, "CREATE INDEX COMP_NAME_IDX ON COMP(NAME)");
       }
+      createInteractionIndex(database, tableName);
       // System.out.println("Updated table " + tableName + " from file: " + url.getPath());
     } catch (Exception ex) {
       logger.error("Failed updating table " + tableName, ex);
@@ -551,6 +552,7 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
       database.execute("DROP TABLE IF EXISTS " + tableName);
       String sqlString = "CREATE TABLE " + tableName + " AS SELECT * FROM CSVREAD('" + path + "')";
       database.execute(sqlString);
+      createInteractionIndex(database, tableName);
     } catch (Exception ex) {
       logger.error("Failed updating table " + tableName + " from " + path, ex);
       // Restore a usable table (falling back to the bundled default CSV) so the database is not
@@ -562,6 +564,32 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
           "- failed to load table " + tableName + " from " + path + ": " + ex.getMessage());
       invalidInputException.initCause(ex);
       throw new RuntimeException(invalidInputException);
+    }
+  }
+
+  /**
+   * Indexes the pair columns when an H2 interaction table is created or replaced.
+   *
+   * @param database database that owns the table
+   * @param tableName name of the table just created
+   */
+  private static void createInteractionIndex(NeqSimDataBase database, String tableName) {
+    if ("INTER".equalsIgnoreCase(tableName) && database.getConnection() instanceof org.h2.jdbc.JdbcConnection) {
+      createLookupIndex(database, "CREATE INDEX INTER_PAIR_IDX ON INTER(COMP1, COMP2)");
+    }
+  }
+
+  /**
+   * Adds an optional index without treating a successfully loaded table as invalid if indexing fails.
+   *
+   * @param database database that owns the table
+   * @param sql index definition
+   */
+  private static void createLookupIndex(NeqSimDataBase database, String sql) {
+    try {
+      database.getStatement().execute(sql);
+    } catch (SQLException ex) {
+      logger.warn("Could not create lookup index: {}", sql, ex);
     }
   }
 
