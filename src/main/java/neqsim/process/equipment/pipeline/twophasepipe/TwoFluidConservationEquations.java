@@ -3579,12 +3579,6 @@ public class TwoFluidConservationEquations implements Serializable {
     return fluxes;
   }
 
-  /** Build the immutable donor ledger from one phase flux. */
-  private static DirectionalPhaseFaceFlux directionalFlux(PhaseFlux flux, PhaseState left, PhaseState right,
-      double area) {
-    return directionalFlux(flux, left, right, area, 0.0);
-  }
-
   /** Build the immutable donor ledger with an additional cross-sectional pressure traction. */
   private static DirectionalPhaseFaceFlux directionalFlux(PhaseFlux flux, PhaseState left, PhaseState right,
       double area, double additionalPressureTraction) {
@@ -4542,66 +4536,6 @@ public class TwoFluidConservationEquations implements Serializable {
     return new PhaseState(density, velocity, sec.getPressure(),
         water ? sec.getWaterSoundSpeed() : sec.getOilSoundSpeed(),
         (water ? sec.getWaterEnthalpy() : sec.getOilEnthalpy()) + 0.5 * velocity * velocity, holdup);
-  }
-
-  /**
-   * Create oil phase state for flux calculation in three-phase flow. Uses true holdup from mass per length for
-   * mass-consistent flux.
-   *
-   * @param sec the pipe section
-   * @return oil phase state object
-   */
-  private PhaseState createOilState(TwoFluidSection sec) {
-    PhaseState state = new PhaseState();
-    // Use default density if not properly set
-    double rhoO = sec.getOilDensity();
-    if (rhoO < 100) {
-      rhoO = 700.0; // Default oil density
-    }
-    state.density = rhoO;
-    state.velocity = sec.getOilVelocity();
-    state.pressure = sec.getPressure();
-    state.soundSpeed = sec.getOilSoundSpeed();
-    state.enthalpy = sec.getLiquidEnthalpy() * sec.getOilFractionInLiquid();
-    // Use true holdup from conservative variables for mass-consistent flux
-    double A = sec.getArea();
-    if (A > 0) {
-      state.holdup = sec.getOilMassPerLength() / (rhoO * A);
-      state.holdup = Math.max(0, Math.min(1, state.holdup));
-    } else {
-      state.holdup = sec.getOilHoldup();
-    }
-    return state;
-  }
-
-  /**
-   * Create water phase state for flux calculation in three-phase flow. Uses true holdup from mass per length for
-   * mass-consistent flux.
-   *
-   * @param sec the pipe section
-   * @return water phase state object
-   */
-  private PhaseState createWaterState(TwoFluidSection sec) {
-    PhaseState state = new PhaseState();
-    // Use default density if not properly set
-    double rhoW = sec.getWaterDensity();
-    if (rhoW < 100) {
-      rhoW = 1000.0; // Default water density
-    }
-    state.density = rhoW;
-    state.velocity = sec.getWaterVelocity();
-    state.pressure = sec.getPressure();
-    state.soundSpeed = sec.getWaterSoundSpeed();
-    state.enthalpy = sec.getLiquidEnthalpy() * sec.getWaterCut();
-    // Use true holdup from conservative variables for mass-consistent flux
-    double A = sec.getArea();
-    if (A > 0) {
-      state.holdup = sec.getWaterMassPerLength() / (rhoW * A);
-      state.holdup = Math.max(0, Math.min(1, state.holdup));
-    } else {
-      state.holdup = sec.getWaterHoldup();
-    }
-    return state;
   }
 
   /**

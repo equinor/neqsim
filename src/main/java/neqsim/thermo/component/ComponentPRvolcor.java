@@ -151,10 +151,6 @@ public class ComponentPRvolcor extends ComponentPR {
     return CiT;
   }
 
-  private double calculatePenelouxShift() {
-    return (0.1154 - 0.4406 * (0.29056 - 0.08775 * getAcentricFactor())) * R * criticalTemperature / criticalPressure;
-  }
-
   /**
    * getCij.
    *

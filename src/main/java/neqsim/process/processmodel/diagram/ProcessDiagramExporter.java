@@ -501,41 +501,6 @@ public class ProcessDiagramExporter implements Serializable {
   }
 
   /**
-   * Appends rank subgraphs for enforcing vertical ordering (legacy method).
-   *
-   * <p>
-   * Deprecated: Use {@link #appendRankSubgraphs(StringBuilder, Map, ProcessGraph)} instead.
-   * </p>
-   *
-   * @param sb the string builder
-   * @param rankGroups the rank groups
-   */
-  @SuppressWarnings("unused")
-  private void appendRankSubgraphsLegacy(StringBuilder sb, Map<Integer, List<ProcessNode>> rankGroups) {
-    sb.append("  // Rank enforcement for gravity-based layout\n");
-
-    // Gas equipment at top (rank 0)
-    if (rankGroups.containsKey(0)) {
-      sb.append("  { rank=min; ");
-      for (ProcessNode node : rankGroups.get(0)) {
-        sb.append("\"").append(escapeString(node.getName())).append("\"; ");
-      }
-      sb.append("}\n");
-    }
-
-    // Liquid equipment at bottom (rank 2)
-    if (rankGroups.containsKey(2)) {
-      sb.append("  { rank=max; ");
-      for (ProcessNode node : rankGroups.get(2)) {
-        sb.append("\"").append(escapeString(node.getName())).append("\"; ");
-      }
-      sb.append("}\n");
-    }
-
-    sb.append("\n");
-  }
-
-  /**
    * Appends cluster subgraphs for grouping equipment by phase zone.
    *
    * <p>

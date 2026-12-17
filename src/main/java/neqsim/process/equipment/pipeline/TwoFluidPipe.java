@@ -4852,44 +4852,6 @@ public class TwoFluidPipe extends Pipeline {
   }
 
   /**
-   * Check for and handle terrain-induced slug events.
-   *
-   * <p>
-   * Called during transient simulation to detect when accumulated liquid in low points reaches critical level and
-   * triggers a terrain-induced slug.
-   * </p>
-   *
-   * @param dt Time step (s)
-   */
-  private void checkTerrainSlugEvents(double dt) {
-    if (!enableTerrainTracking || !enableSevereSlugModel || sections == null || sections.length == 0) {
-      return;
-    }
-
-    for (int i = 0; i < sections.length; i++) {
-      TwoFluidSection sec = sections[i];
-      if (sec == null) {
-        continue;
-      }
-      if (sec.isTerrainSlugPending() && sec.getLiquidHoldup() > terrainSlugCriticalHoldup) {
-        // Initiate terrain-induced slug
-        if (slugTracker != null) {
-          // Create a new slug starting at this position
-          double slugVolume = sec.getArea() * sec.getLength() * sec.getLiquidHoldup();
-          double slugLength = sec.getLength() * sec.getLiquidHoldup() / 0.7; // Assume 70%
-                                                                             // holdup in
-          // slug
-
-          // Log terrain slug event
-          logger.debug("Terrain-induced slug initiated at section {} (position {} m), " + "volume {} m³", i,
-              sec.getPosition(), slugVolume);
-        }
-        sec.setTerrainSlugPending(false);
-      }
-    }
-  }
-
-  /**
    * March the steady-state pressure from one section to the next.
    *
    * <p>

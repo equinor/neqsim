@@ -452,7 +452,4 @@ public class ControlValveSizing implements ControlValveSizingInterface, Serializ
     return Kv * KV_TO_CV_FACTOR;
   }
 
-  private double Cv_to_Kv(double Cv) {
-    return Cv / KV_TO_CV_FACTOR;
-  }
 }

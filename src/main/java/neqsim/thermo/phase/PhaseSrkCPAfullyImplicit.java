@@ -472,23 +472,6 @@ public class PhaseSrkCPAfullyImplicit extends PhaseSrkCPAs {
   private transient int workNs = 0;
 
   /**
-   * Ensure work arrays are allocated for the given association site count.
-   *
-   * @param ns number of association sites
-   */
-  private void ensureWorkArrays(int ns) {
-    if (ns != workNs) {
-      workKlk = new double[ns][ns];
-      workHess = new double[ns][ns];
-      workKsi = new double[ns];
-      workM = new double[ns];
-      workKlkKsi = new double[ns];
-      workXV = new double[ns];
-      workNs = ns;
-    }
-  }
-
-  /**
    * Override CPA matrix initialization.
    *
    * <p>
@@ -566,28 +549,6 @@ public class PhaseSrkCPAfullyImplicit extends PhaseSrkCPAs {
       }
       temp += componentArray[i].getNumberOfAssociationSites();
     }
-  }
-
-  /**
-   * Get delta[i][j] from the parent's delta array. This array is populated by calcDelta() and updateDeltaWithG().
-   *
-   * @param i site index i
-   * @param j site index j
-   * @return delta value
-   */
-  private double getDeltaij(int i, int j) {
-    return delta[i][j];
-  }
-
-  /**
-   * Get deltaNog[i][j] from the parent's deltaNog array.
-   *
-   * @param i site index i
-   * @param j site index j
-   * @return deltaNog value
-   */
-  private double getDeltaNogij(int i, int j) {
-    return deltaNog[i][j];
   }
 
   /**
