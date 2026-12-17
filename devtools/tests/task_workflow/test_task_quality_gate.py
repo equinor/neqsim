@@ -188,6 +188,17 @@ def test_rewritten_original_prompt_is_flagged(tmp_path):
     assert "audit log is missing" in vtr.check_user_input_log(task)[0]
 
 
+def test_record_prompt_locks_a_hand_filled_prompt_once(tmp_path):
+    task = _write_task(tmp_path, BASE_RESULTS)
+    log = task / "user_input.md"
+    log.write_text("```text\n<!-- ORIGINAL_USER_PROMPT -->\nPasted later\n```\n")
+
+    first = _run_validator(task, "--record-prompt", str(task))
+    assert first.returncode == 0 and (task / ".user_input_fingerprint.json").exists()
+    again = _run_validator(task, "--record-prompt", str(task))
+    assert again.returncode == 1 and "not replaced" in again.stderr
+
+
 def test_enterprise_gate_skips_quick_tasks(tmp_path):
     results = {k: v for k, v in BASE_RESULTS.items() if k != "uncertainty"}
     task = tmp_path / "2026-01-01_quick"

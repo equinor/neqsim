@@ -1560,7 +1560,33 @@ def main() -> int:
         help="Promote the engineering-validation requirement to an error for "
         "Standard/Comprehensive tasks",
     )
+    parser.add_argument(
+        "--record-prompt",
+        metavar="TASK_DIR",
+        help="Fingerprint the original prompt in TASK_DIR/user_input.md once it has "
+        "been filled in by hand (when new-task ran without --prompt). Refuses to "
+        "replace an existing fingerprint.",
+    )
     args = parser.parse_args()
+
+    if args.record_prompt:
+        task = Path(args.record_prompt)
+        if (task / PROMPT_FINGERPRINT_FILE).exists():
+            print(
+                f"{PROMPT_FINGERPRINT_FILE} already exists - the recorded prompt is "
+                "not replaced; append corrections to user_input.md section 6",
+                file=sys.stderr,
+            )
+            return 1
+        if not record_prompt_fingerprint(task):
+            print(
+                "user_input.md has no original prompt yet - paste it under "
+                "<!-- ORIGINAL_USER_PROMPT --> first",
+                file=sys.stderr,
+            )
+            return 1
+        print(f"Recorded {task / PROMPT_FINGERPRINT_FILE}")
+        return 0
 
     repo_root = Path(__file__).resolve().parent.parent
 
