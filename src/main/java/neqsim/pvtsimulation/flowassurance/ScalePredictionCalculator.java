@@ -309,7 +309,7 @@ public class ScalePredictionCalculator implements Serializable {
 
     // Auto-calculate pH if requested
     if (autoCalcPH && co2PartialPressure > 0 && bicarbonateMgL > 0) {
-      pH = estimatePH(TK, ionicStrength, gammaMonovalent);
+      pH = estimatePH(TK);
     }
 
     // Concentrations in mol/L
@@ -593,25 +593,23 @@ public class ScalePredictionCalculator implements Serializable {
   }
 
   /**
-   * Estimates pH from CO2 partial pressure and bicarbonate concentration.
+   * Estimate pH from positive CO2 partial pressure and bicarbonate on the dilute-water basis. Plummer and Busenberg
+   * (1982), The solubilities of calcite, aragonite and vaterite in CO2-H2O solutions, doi:10.1016/0016-7037(82)90056-4.
+   * Use the same log10 KH and K1 functions as the naphthenate screen. The ideal balance is [H+] = K1 KH pCO2 / [HCO3-].
    *
-   * @param TK temperature in Kelvin
-   * @param ionicStrength ionic strength mol/L
-   * @param gamma activity coefficient for monovalent ions
-   * @return estimated pH
+   * <p>
+   * KH uses mol/(kg atm), so convert bar to atm. Dividing mg/L by 61017 mg/mol gives mol/L, approximated here as mol/kg
+   * water. This screen neglects salting out and CO2 fugacity corrections.
+   * </p>
+   *
+   * @param temperatureK temperature in kelvin
+   * @return concentration-based pH estimate
    */
-  private double estimatePH(double TK, double ionicStrength, double gamma) {
-    double KH = calcHenryCO2(TK);
-    double K1 = calcK1Carbonate(TK);
-    double co2aq = KH * co2PartialPressure;
-    double cHCO3 = bicarbonateMgL / 61017.0;
-
-    // pH = -log10([H+]), where [H+] = K1 * [CO2(aq)] / [HCO3-]
-    if (cHCO3 > 0 && co2aq > 0) {
-      double hConc = K1 * co2aq / cHCO3;
-      return -Math.log10(hConc);
-    }
-    return 7.0;
+  private double estimatePH(double temperatureK) {
+    double logKH = NaphthenatePrecipitationModel.log10HenryConstantCO2(temperatureK);
+    double logK1 = NaphthenatePrecipitationModel.log10FirstDissociationConstantCO2(temperatureK);
+    double bicarbonateMolPerL = bicarbonateMgL / 61017.0;
+    return Math.log10(bicarbonateMolPerL) - logK1 - logKH - Math.log10(co2PartialPressure / 1.01325);
   }
 
   // --- Solubility Products (Ksp) ---
@@ -732,18 +730,6 @@ public class ScalePredictionCalculator implements Serializable {
   // --- Carbonate Equilibrium Constants ---
 
   /**
-   * Calculates the first dissociation constant of carbonic acid.
-   *
-   * @param TK temperature in Kelvin
-   * @return K1 in mol/L
-   */
-  private double calcK1Carbonate(double TK) {
-    // Plummer & Busenberg (1982) simplified
-    double logK1 = -356.3094 - 0.06091964 * TK + 21834.37 / TK + 126.8339 * Math.log10(TK) - 1684915.0 / (TK * TK);
-    return Math.pow(10, logK1);
-  }
-
-  /**
    * Calculates the second dissociation constant of carbonic acid.
    *
    * @param TK temperature in Kelvin
@@ -752,18 +738,6 @@ public class ScalePredictionCalculator implements Serializable {
   private double calcK2Carbonate(double TK) {
     double logK2 = -107.8871 - 0.03252849 * TK + 5151.79 / TK + 38.92561 * Math.log10(TK) - 563713.9 / (TK * TK);
     return Math.pow(10, logK2);
-  }
-
-  /**
-   * Calculates CO2 Henry's law constant in mol/L/bar.
-   *
-   * @param TK temperature in Kelvin
-   * @return Henry's constant
-   */
-  private double calcHenryCO2(double TK) {
-    // Simplified: KH decreases with temperature
-    double logKH = -6.8346 + 1684.88 / TK + 21.6215 * Math.log10(TK) - 0.012174 * TK;
-    return Math.pow(10, logKH);
   }
 
   // --- Accessors for the multi-mineral scale equilibrium solver ---
