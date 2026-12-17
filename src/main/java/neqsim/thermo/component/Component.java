@@ -270,6 +270,8 @@ public abstract class Component implements ComponentInterface {
     java.sql.ResultSet dataSet = null;
     try (neqsim.util.database.NeqSimDataBase database = new neqsim.util.database.NeqSimDataBase()) {
       if (!name.equals("default")) {
+        // Only the first match is used, so H2 can stop scanning once it finds one.
+        database.getStatement().setMaxRows(1);
         try {
           if (NeqSimDataBase.createTemporaryTables()) {
             dataSet = database.getResultSet(("SELECT * FROM comptemp WHERE name='" + name + "'"));

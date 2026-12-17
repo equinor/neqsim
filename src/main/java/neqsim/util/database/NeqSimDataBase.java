@@ -296,7 +296,7 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
    * @return True if component is found.
    */
   public static boolean hasComponent(String name) {
-    return countRowsByName("comp", name) > 0;
+    return containsComponent("comp", name);
   }
 
   /**
@@ -306,11 +306,11 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
    * @return True if component is found.
    */
   public static boolean hasTempComponent(String name) {
-    return countRowsByName("comptemp", name) > 0;
+    return containsComponent("comptemp", name);
   }
 
   /**
-   * Count the rows of a table whose NAME column equals the given value.
+   * Check whether a table contains a row with the given component name.
    *
    * <p>
    * The name is bound as a parameter rather than concatenated into the SQL text. Component names legitimately contain
@@ -320,19 +320,19 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
    *
    * @param tableName Name of the table to query; must be a literal known to this class.
    * @param name Value to match against the NAME column.
-   * @return Number of matching rows.
+   * @return true if a matching row exists
    */
-  private static int countRowsByName(String tableName, String name) {
+  private static boolean containsComponent(String tableName, String name) {
     if (name == null) {
-      return 0;
+      return false;
     }
-    String sql = "select count(*) from " + tableName + " WHERE NAME=?";
-    try (neqsim.util.database.NeqSimDataBase database = new neqsim.util.database.NeqSimDataBase();
+    String sql = "SELECT 1 FROM " + tableName + " WHERE NAME=?";
+    try (NeqSimDataBase database = new NeqSimDataBase();
         java.sql.PreparedStatement statement = database.getConnection().prepareStatement(sql)) {
       statement.setString(1, name);
-      try (java.sql.ResultSet dataSet = statement.executeQuery()) {
-        dataSet.next();
-        return dataSet.getInt(1);
+      statement.setMaxRows(1);
+      try (ResultSet dataSet = statement.executeQuery()) {
+        return dataSet.next();
       }
     } catch (Exception ex) {
       throw new RuntimeException(ex);
