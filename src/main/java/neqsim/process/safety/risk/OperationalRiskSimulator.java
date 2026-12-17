@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.TreeMap;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.process.equipment.ProcessEquipmentInterface;
@@ -63,8 +64,8 @@ public class OperationalRiskSimulator implements Serializable {
   /** Equipment reliability data. */
   private Map<String, EquipmentReliability> equipmentReliability;
 
-  /** Production impact analyzer. */
-  private transient ProductionImpactAnalyzer impactAnalyzer;
+  /** Optional minimum delivery pressure in bara. */
+  private Double minimumProductPressureBara;
 
   /** Feed stream name. */
   private String feedStreamName;
@@ -188,6 +189,19 @@ public class OperationalRiskSimulator implements Serializable {
   }
 
   /**
+   * Requires this delivery pressure before crediting a failed case with saleable flow.
+   *
+   * @param pressure minimum product pressure
+   * @param unit pressure unit, for example bara or kPa
+   * @return this simulator for chaining
+   * @throws IllegalArgumentException for an invalid absolute pressure
+   */
+  public OperationalRiskSimulator setMinimumProductPressure(double pressure, String unit) {
+    minimumProductPressureBara = ProductionImpactAnalyzer.minimumPressureBara(pressure, unit);
+    return this;
+  }
+
+  /**
    * Sets the random seed for reproducibility.
    *
    * @param seed the random seed
@@ -246,15 +260,15 @@ public class OperationalRiskSimulator implements Serializable {
     Random random = new Random(randomSeed);
     double timeHorizonHours = timeHorizonDays * 24.0;
 
-    // Initialize impact analyzer if needed
-    if (impactAnalyzer == null) {
-      impactAnalyzer = new ProductionImpactAnalyzer(processSystem);
-      impactAnalyzer.setFeedStreamName(feedStreamName);
-      impactAnalyzer.setProductStreamName(productStreamName);
-    }
-
-    // Calculate baseline production
+    // A new analysis per run avoids reusing the previous product, baseline or pressure threshold.
+    ProductionImpactAnalyzer impactAnalyzer = new ProductionImpactAnalyzer(processSystem, feedStreamName,
+        productStreamName);
     processSystem.run();
+    if (minimumProductPressureBara != null) {
+      impactAnalyzer.setMinimumProductPressure(minimumProductPressureBara, "bara");
+      impactAnalyzer.validateBaselineProductSpecification(processSystem);
+    }
+    OperationalRiskResult result = new OperationalRiskResult();
     double baselineProduction = getBaselineProductionRate();
     double maxPossibleProduction = baselineProduction * timeHorizonHours;
 
@@ -269,9 +283,15 @@ public class OperationalRiskSimulator implements Serializable {
     for (String equipName : equipmentReliability.keySet()) {
       try {
         ProductionImpactResult impact = impactAnalyzer.analyzeFailureImpact(equipName);
-        productionWithFailure.put(equipName, impact.getProductionWithFailure());
+        double rate = impact.getProductionWithFailure();
+        if (!impact.isConverged() || !Double.isFinite(rate) || rate < 0.0) {
+          result.addUnresolvedEquipment(equipName);
+          rate = 0.0;
+        }
+        productionWithFailure.put(equipName, Math.min(baselineProduction, rate));
       } catch (Exception e) {
         logger.warn("Could not analyze failure impact for {}: {}", equipName, e.getMessage());
+        result.addUnresolvedEquipment(equipName);
         productionWithFailure.put(equipName, 0.0);
       }
     }
@@ -287,7 +307,6 @@ public class OperationalRiskSimulator implements Serializable {
     }
 
     // Build result
-    OperationalRiskResult result = new OperationalRiskResult();
     result.setIterations(iterations);
     result.setTimeHorizonDays(timeHorizonDays);
     result.setBaselineProductionRate(baselineProduction);
@@ -308,11 +327,6 @@ public class OperationalRiskSimulator implements Serializable {
       Map<String, Double> productionWithFailure) {
 
     SimulationState state = new SimulationState();
-    double currentTime = 0.0;
-    state.totalProduction = 0.0;
-    state.uptimeHours = 0.0;
-    state.downtimeHours = 0.0;
-    state.failureCount = 0;
 
     // Generate failure events for each equipment
     List<FailureEvent> events = new ArrayList<FailureEvent>();
@@ -329,7 +343,11 @@ public class OperationalRiskSimulator implements Serializable {
           double timeToFailure = -Math.log(1 - random.nextDouble()) / lambda;
           time += timeToFailure;
           if (time < timeHorizonHours) {
-            events.add(new FailureEvent(equipName, time, rel.getMttr()));
+            double rate = productionWithFailure.get(equipName);
+            double end = Math.min(timeHorizonHours, time + Math.max(0.0, rel.getMttr()));
+            events.add(new FailureEvent(time, rate, 1));
+            events.add(new FailureEvent(end, rate, -1));
+            state.failureCount++;
           }
         } else {
           break; // No failures
@@ -337,37 +355,28 @@ public class OperationalRiskSimulator implements Serializable {
       }
     }
 
-    // Sort events by time
-    events.sort((a, b) -> Double.compare(a.startTime, b.startTime));
-
-    // Process events in time order
+    // Sweep half-open outage intervals. The lowest active single-failure rate limits delivery during
+    // overlap. Counts preserve equal rates when one of several concurrent repairs finishes.
+    events.sort((a, b) -> Double.compare(a.time, b.time));
+    TreeMap<Double, Integer> active = new TreeMap<Double, Integer>();
+    double previous = 0.0;
+    double lostProduction = 0.0;
     for (FailureEvent event : events) {
-      // Production at baseline until failure
-      double uptime = event.startTime - currentTime;
-      if (uptime > 0) {
-        state.totalProduction += baselineProduction * uptime;
-        state.uptimeHours += uptime;
+      if (!active.isEmpty()) {
+        double hours = event.time - previous;
+        lostProduction += (baselineProduction - active.firstKey()) * hours;
+        state.downtimeHours += hours;
       }
-
-      // Production during failure (at degraded rate)
-      Double degradedRate = productionWithFailure.get(event.equipmentName);
-      if (degradedRate == null) {
-        degradedRate = 0.0;
+      int count = active.getOrDefault(event.rate, 0) + event.change;
+      if (count == 0) {
+        active.remove(event.rate);
+      } else {
+        active.put(event.rate, count);
       }
-      state.totalProduction += degradedRate * event.duration;
-      state.downtimeHours += event.duration;
-      state.failureCount++;
-
-      currentTime = event.startTime + event.duration;
+      previous = event.time;
     }
-
-    // Production from last event to end
-    if (currentTime < timeHorizonHours) {
-      double remaining = timeHorizonHours - currentTime;
-      state.totalProduction += baselineProduction * remaining;
-      state.uptimeHours += remaining;
-    }
-
+    state.uptimeHours = Math.max(0.0, timeHorizonHours - state.downtimeHours);
+    state.totalProduction = Math.max(0.0, baselineProduction * timeHorizonHours - lostProduction);
     return state;
   }
 
@@ -414,15 +423,23 @@ public class OperationalRiskSimulator implements Serializable {
     int failureCount;
   }
 
+  /** Start or end of one repair interval within the observation window. */
   private static class FailureEvent {
-    final String equipmentName;
-    final double startTime;
-    final double duration;
+    final double time;
+    final double rate;
+    final int change;
 
-    FailureEvent(String name, double start, double duration) {
-      this.equipmentName = name;
-      this.startTime = start;
-      this.duration = duration;
+    /**
+     * Records a change in the number of active outages at a given production rate.
+     *
+     * @param time elapsed hours
+     * @param rate saleable rate in kg/h
+     * @param change plus one for failure, minus one for repair
+     */
+    FailureEvent(double time, double rate, int change) {
+      this.time = time;
+      this.rate = rate;
+      this.change = change;
     }
   }
 
