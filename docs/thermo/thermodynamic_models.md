@@ -517,6 +517,15 @@ derivatives `getdrhodP()` and `getdrhodT()` therefore return (kg/m3)/bar and (kg
 The utility `NeqSimSpanWagner.getPressureDerivatives(T, rho)` accepts Kelvin and mol/m3
 and returns `[dP/dT, dP/drho]` in Pa/K and Pa/(mol/m3), without another density solve.
 
+For pure ammonia, `PhaseAmmoniaEos.getViscosity()` returns Pa·s. It evaluates the
+[Monogenidou, Assael and Huber (2018) correlation](https://doi.org/10.1063/1.5036724)
+using the molar density of the selected Gao EOS branch. The correlation includes a
+dilute-gas term, an initial-density correction and a residual term. Its published
+range extends from the triple point to 725 K at pressures up to 50 MPa. Outside
+this range the result is an extrapolation. For example, at 30 bara the viscosity
+is about 25.14 µPa·s at 700 K. The value at 773.15 K (27.54 µPa·s) lies outside
+the published temperature range. These values concern pure ammonia only.
+
 For pure ammonia, `PhaseAmmoniaEos.getGibbsEnergy()` returns extensive Gibbs energy
 in J. Divide by the phase mole count for J/mol. With enthalpy in J/mol and entropy
 in J/(mol K), its Helmholtz relation is $g = h - Ts$ at the same temperature in K.
