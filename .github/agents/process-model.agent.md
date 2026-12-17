@@ -1,5 +1,6 @@
 ---
 name: process-model
+last_verified: "2026-12-17"
 description: "Builds executable NeqSim process simulations from PVT and plant data, including well-to-export models. Assembles and validates ProcessSystem flowsheets with separators, compressors, heat exchangers, valves, distillation, pipelines, recycles and adjusters. Covers TEG dehydration of wet gas to a water dew point specification, glycol regeneration and still vent balances, gas compression, HP/LP separation, and P&ID valve/action scenarios via neqsim.process.operations or MCP runOperationalStudy."
 required_skills:
 - neqsim-cooling-water
@@ -196,7 +197,7 @@ For selective MCP readback, use `listUnitVariables` and group up to 64 addresses
 in one `getSimulationVariable` call. Follow the batch example in the
 [MCP guide](../../docs/integration/mcp_server_guide.md) and check each row before use.
 - Equipment constructors: `new Separator("name", inletStream)` or `new Compressor("name", gasStream)`
-- Outlet streams: `separator.getGasOutStream()`, `separator.getLiquidOutStream()`, `compressor.getOutletStream()`
+- Use `getGasOutStream()` and `getLiquidOutStream()` on a two-outlet separator. For `ThreePhaseSeparator`, balance the gas, oil and water streams separately. Use the full `getOilOutStream()` rate even if several phases are labelled `OIL`. A compressor exposes `getOutletStream()`.
 - Recycles: prefer `makeRecycles()` / `setAutoRecycles(true)` for supported mixer/manifold loops. Use explicit tears only when required, with documented physical routing and convergence evidence.
 - Recompression: route every scrubber liquid to an appropriate pressure section or explicit terminal drain/product. Include physical letdown/pumping for pressure mismatch and account for its heat/work. Never use a TP setter to imply free pressure rise. Prefer automatic tears through mixer/manifold inlets; consult `neqsim-platform-modeling` and the model-build contract for initialization and validation.
 - Adjusters: `Adjuster("name")` → `setAdjustedVariable(equipment, "methodName")` → `setTargetVariable(stream, "methodName", targetValue)`
