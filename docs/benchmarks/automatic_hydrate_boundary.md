@@ -9,6 +9,8 @@ For methane with water and one fitted promoter the standard onset temperature an
 
 For `run_flow_assurance` with `analysis=hydrateRiskMap`, specify the complete wet feed in `components` on one mole basis. For example, 891 mol methane, 99 mol water and 10 mol MEG give 0.01 mole fraction MEG in the whole feed. This differs from a mass fraction in the aqueous phase. Separate `inhibitor`, `tbpFractions`, `plusFraction` and nonempty `analysisConfig` inputs are rejected. A missing model defaults to SRK. An unknown model is an error.
 
+Supply either one pair of `pressure_bara` and `temperature_C` or a nonempty `profilePoints` array. Each station contains exactly `km`, `pressure_bara` and `temperature_C` as finite JSON numbers. Absolute pressure must be positive and temperature must exceed −273.15 °C. The server rejects mixed forms, unsupported fields and invalid stations before solving the profile. For example, to compare 60 bara at 8 °C with 75 bara at 20 °C, put both points in the array. A single top-level point cannot serve as a default for the other stations.
+
 Before comparing margins, check the component names and normalized amounts in `data.feed.components` against the intended feed, including trace components. For `model=CPA` with the default rule, expect `data.model` to be `CPAs-SRK-EOS-statoil`, `data.mixingRule` to be 10 and `data.mixingRuleName` to be `CLASSIC_TX_CPA`. Compare each station in order using distance in km, absolute pressure in bar and temperature in °C. Equal onset temperatures alone cannot establish equal feeds. Keep the original request for replay. Treat `partialData` on error as diagnostic information only.
 
 ## Calculate and read the result

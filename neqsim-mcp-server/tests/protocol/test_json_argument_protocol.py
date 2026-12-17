@@ -200,6 +200,10 @@ def test_hydrate_map_basis(client):
     # A transport-level success can still carry an engineering error.
     for encoded_input, invalid, field in (
         (False, dict(request, model="unknown-eos"), "model"),
+        (False, dict(request, pressure_bara=60, temperature_C=8), "profilePoints"),
+        (True, dict(request, MEG_wt_pct=20), "MEG_wt_pct"),
+        (True, dict(request, profilePoints=[dict(stations[0], temperature_C=-275)]), "temperature_C"),
+        (False, dict(request, profilePoints=[dict(stations[0], pressure_bara=0)]), "pressure_bara"),
         (True, dict(request, analysisConfig={"MEG_wt_pct": 20}), "analysisConfig"),
     ):
         rejected = run(invalid, encoded_input)

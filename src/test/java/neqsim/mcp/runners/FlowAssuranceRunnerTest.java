@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import neqsim.mcp.catalog.ExampleCatalog;
@@ -162,6 +163,45 @@ class FlowAssuranceRunnerTest {
     assertEquals(1e-21, other.getAsJsonObject("feed").getAsJsonObject("components").get("nitrogen").getAsDouble(),
         1e-34);
     assertEquals(data.get("minimumSubcooling_C").getAsDouble(), other.get("minimumSubcooling_C").getAsDouble(), 1e-7);
+  }
+
+  /** A profile must never silently replace a supplied operating point or ignore an inhibitor dose. */
+  @Test
+  void hydrateMapRejectsAmbiguousOrInvalidStations() {
+    String point = "{km:0,pressure_bara:75,temperature_C:20}";
+    String[] invalid = {"pressure_bara:60,temperature_C:8,profilePoints:[" + point + "]",
+        "pressure_bara:60,profilePoints:[" + point + "]", "temperature_C:8,profilePoints:[" + point + "]",
+        "pressure_bara:60,temperature_C:8,MEG_wt_pct:20", "pressure_bara:60,temperature_C:8,compositionBasis:'mass'",
+        "pressure_bara:60,temperature_C:-273.15", "pressure_bara:60,temperature_C:'8'",
+        "pressure_bara:[60],temperature_C:8", "profilePoints:[null]", "pressure_bara:0,temperature_C:8",
+        "pressure_bara:60", "profilePoints:[]", "profilePoints:[{pressure_bara:60,temperature_C:8}]",
+        "profilePoints:[{km:1,pressure_bara:60,temperature_C:8,MEG_wt_pct:20}]",
+        "profilePoints:[{km:1e309,pressure_bara:60,temperature_C:8}]",
+        "profilePoints:[" + point + ",{km:2,pressure_bara:-1,temperature_C:8}]"};
+    for (String fields : invalid) {
+      String input = "{analysis:'hydrateRiskMap',model:'CPA',components:{methane:0.9,water:0.1}," + fields + "}";
+      JsonObject result = JsonParser.parseString(FlowAssuranceRunner.run(input)).getAsJsonObject();
+      assertEquals("error", result.get("status").getAsString(), fields);
+      assertTrue(!result.has("data") && !result.has("partialData"), fields);
+    }
+  }
+
+  /** A single operating point is the zero-distance representation of the same one-station profile. */
+  @Test
+  void hydrateMapSinglePointMatchesProfile() {
+    JsonObject input = JsonParser.parseString(ExampleCatalog.flowAssuranceHydrate()).getAsJsonObject();
+    JsonObject single = JsonParser.parseString(FlowAssuranceRunner.run(input.toString())).getAsJsonObject();
+    JsonObject point = new JsonObject();
+    point.addProperty("km", 0);
+    point.add("pressure_bara", input.remove("pressure_bara"));
+    point.add("temperature_C", input.remove("temperature_C"));
+    JsonArray points = new JsonArray();
+    points.add(point);
+    input.add("profilePoints", points);
+    JsonObject profile = JsonParser.parseString(FlowAssuranceRunner.run(input.toString())).getAsJsonObject();
+    assertEquals("success", single.get("status").getAsString());
+    assertEquals("success", profile.get("status").getAsString());
+    assertEquals(single.get("data"), profile.get("data"));
   }
 
   /** An unsupported model or ignored dose must not silently produce a plausible untreated map. */
