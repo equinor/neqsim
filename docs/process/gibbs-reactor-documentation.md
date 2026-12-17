@@ -154,7 +154,20 @@ $$
 n_j^{(m+1)} = n_j^{(m)} + \alpha \cdot n_j^{(m)} \cdot \Delta\ln n_j
 $$
 
-This removes the $1/n_i$ singularity from the diagonal, dramatically improving convergence for systems spanning many orders of magnitude in concentration.
+The fixed-damping isothermal solver starts with a lower bound of 1e-6 mol on
+the amount used in the Jacobian diagonal. This lets trace products grow. If
+the full step falls below the default 1e-3 threshold after the minimum iteration
+count and the requested tolerance still requires refinement, the solver switches
+to the logarithmic derivative at the updated amount (minimum 1e-15 mol).
+It scales only columns for species below 1e-6 mol, including their element
+balance entries. Convergence still uses the full unscaled Newton step, including
+the Lagrange multiplier changes. Adaptive, Armijo, regularized and adiabatic
+runs keep their existing treatment.
+
+The [steam reforming regression](../../src/test/java/neqsim/process/equipment/reactor/GibbsReactorTraceReformingTest.java)
+checks a 3e-5 tolerance at 25 bara and independently counts C, H, O and N atoms
+in both streams. A small step alone does not establish agreement with experimental
+equilibrium compositions.
 
 **References:**
 - Gordon, S. and McBride, B. J. (1994). *Computer Program for Calculation of Complex Chemical Equilibrium Compositions and Applications.* NASA Reference Publication 1311.

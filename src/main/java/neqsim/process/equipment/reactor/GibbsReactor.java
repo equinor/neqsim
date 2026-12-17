@@ -345,7 +345,13 @@ public class GibbsReactor extends TwoPortEquipment {
   /** Minimum mole amount to prevent numerical issues with log(0). */
   private static final double MIN_MOLES = 1e-6;
 
-  /** Minimum value for Jacobian calculations to avoid division by zero. */
+  /** Norm at which the ordinary Newton solve meets its default convergence requirement. */
+  private static final double DEFAULT_CONVERGENCE_TOLERANCE = 1.0e-3;
+
+  /** Positive lower bound on species amounts after a composition update and during final refinement. */
+  private static final double MIN_UPDATED_MOLES = 1.0e-15;
+
+  /** Minimum amount in the initial Jacobian, allowing trace products to grow from their initial guesses. */
   private static final double MIN_JACOBIAN_MOLES = 1e-6;
 
   /** Small threshold for detecting zero element coefficients. */
@@ -618,7 +624,9 @@ public class GibbsReactor extends TwoPortEquipment {
 
   // Newton-Raphson iteration control
   private int maxIterations = 5000;
-  private double convergenceTolerance = 1e-3;
+
+  /** Requested limit on the full Newton step. */
+  private double convergenceTolerance = DEFAULT_CONVERGENCE_TOLERANCE;
   private double dampingComposition = 0.05; // Default damping factor for composition updates
   private boolean reconcileCompositionBeforeFugacity = false;
   private int actualIterations = 0;
@@ -706,8 +714,8 @@ public class GibbsReactor extends TwoPortEquipment {
 
   /**
    * Column scaling factors from the NASA CEA log-mole transformation applied to the Jacobian. Each entry j stores the
-   * factor by which Jacobian column j was multiplied. The Newton step deltaX_scaled must be divided by these factors to
-   * obtain the true deltaX in mole units.
+   * factor by which Jacobian column j was multiplied. The Newton step deltaX_scaled must be multiplied by these factors
+   * to obtain the true deltaX in mole units.
    */
   private transient double[] columnScaleFactors = null;
 
@@ -1804,6 +1812,15 @@ public class GibbsReactor extends TwoPortEquipment {
    * avoid singular matrices.
    */
   private void calculateJacobian() {
+    calculateJacobian(false);
+  }
+
+  /**
+   * Build the Jacobian, optionally using the true logarithmic derivative for trace species.
+   *
+   * @param refineTrace true for the final fixed-step isothermal refinement
+   */
+  private void calculateJacobian(boolean refineTrace) {
     // If there are no optimization variables (all components inert or none present), nothing to do
     if (variableComponents.isEmpty()) {
       return;
@@ -1817,6 +1834,8 @@ public class GibbsReactor extends TwoPortEquipment {
     int totalVars = numComponents + numActiveElements; // variables + active Lagrange multipliers
 
     jacobianMatrix = new double[totalVars][totalVars];
+    columnScaleFactors = new double[totalVars];
+    java.util.Arrays.fill(columnScaleFactors, 1.0);
     jacobianRowLabels.clear();
     jacobianColLabels.clear();
 
@@ -1852,8 +1871,10 @@ public class GibbsReactor extends TwoPortEquipment {
       // Find outlet mole corresponding to this variable component (use processedComponentIndexMap)
       int globalIdx = processedComponentIndexMap.getOrDefault(compI, -1);
       double ni = (globalIdx >= 0 && globalIdx < outlet_mole.size()) ? outlet_mole.get(globalIdx) : MIN_MOLES;
-      double niForJacobian = Math.max(ni, MIN_JACOBIAN_MOLES); // Use minimum of 1e-6 for Jacobian
-      // calculation
+      double niForJacobian = Math.max(ni, refineTrace ? MIN_UPDATED_MOLES : MIN_JACOBIAN_MOLES);
+      if (refineTrace && ni < MIN_JACOBIAN_MOLES) {
+        columnScaleFactors[i] = niForJacobian;
+      }
       for (int j = 0; j < numComponents; j++) {
         String compJ = variableComponents.get(j);
         int globalJ = processedComponentIndexMap.getOrDefault(compJ, -1);
@@ -1897,11 +1918,17 @@ public class GibbsReactor extends TwoPortEquipment {
       }
     }
 
-    // Initialize column scale factors to identity (no scaling).
-    // NASA CEA-style log-mole column scaling can be enabled via setUseLogMoleScaling(true).
-    columnScaleFactors = new double[totalVars];
-    for (int j = 0; j < totalVars; j++) {
-      columnScaleFactors[j] = 1.0;
+    // Gordon & McBride, NASA RP-1311, Part I (1994): d(n) = n d(ln n). Scale the entire
+    // trace column, including the element balances. This keeps RT/n from dominating the matrix.
+    // unscaleNewtonStep restores mole units before the convergence test and composition update.
+    if (refineTrace) {
+      for (int j = 0; j < numComponents; j++) {
+        if (columnScaleFactors[j] != 1.0) {
+          for (int i = 0; i < totalVars; i++) {
+            jacobianMatrix[i][j] *= columnScaleFactors[j];
+          }
+        }
+      }
     }
 
     // Inverse is calculated lazily by getJacobianInverse() for diagnostics only.
@@ -2028,7 +2055,7 @@ public class GibbsReactor extends TwoPortEquipment {
    *
    * <p>
    * The Jacobian was column-scaled: J_scaled[:,j] = J[:,j] * n_j. Solving gives deltaX_scaled, and the true step is
-   * deltaX[j] = deltaX_scaled[j] / n_j. Falls back to pseudo-inverse if LU solve fails (e.g., singular matrix).
+   * deltaX[j] = deltaX_scaled[j] * n_j. Falls back to pseudo-inverse if LU solve fails (e.g., singular matrix).
    * </p>
    *
    * @param objectiveVector the right-hand side vector F
@@ -2052,7 +2079,7 @@ public class GibbsReactor extends TwoPortEquipment {
       for (int i = 0; i < nRows; i++) {
         result[i] = data[i];
       }
-      // Unscale: deltaX_true[j] = deltaX_scaled[j] / columnScaleFactors[j]
+      // Recover the mole increments by multiplying by the column scales.
       unscaleNewtonStep(result);
       return result;
     } catch (RuntimeException e) {
@@ -2296,8 +2323,17 @@ public class GibbsReactor extends TwoPortEquipment {
    * @return The delta vector (dX) for updating variables, or null if calculation fails
    */
   public double[] performNewtonRaphsonIteration() {
-    // Calculate the Jacobian matrix (and legacy inverse for backward compatibility)
-    calculateJacobian();
+    return performNewtonRaphsonIteration(false);
+  }
+
+  /**
+   * Solve the current Newton equations using the selected trace treatment.
+   *
+   * @param refineTrace true to use log-mole scaling for trace species
+   * @return unscaled mole and multiplier increments or null if the solve failed
+   */
+  private double[] performNewtonRaphsonIteration(boolean refineTrace) {
+    calculateJacobian(refineTrace);
 
     if (jacobianMatrix == null) {
       logger.warn("Cannot perform Newton-Raphson iteration: Jacobian is null");
@@ -2389,7 +2425,7 @@ public class GibbsReactor extends TwoPortEquipment {
       double newValue = oldValue + deltaComposition * alphaComposition;
 
       // Ensure non-negative values and minimum concentration
-      newValue = Math.max(newValue, 1e-15);
+      newValue = Math.max(newValue, MIN_UPDATED_MOLES);
 
       outlet_mole.set(globalIdx, newValue);
 
@@ -2982,7 +3018,7 @@ public class GibbsReactor extends TwoPortEquipment {
         int globalIdx = processedComponentIndexMap.getOrDefault(compName, -1);
         if (globalIdx >= 0 && globalIdx < outlet_mole.size()) {
           double trialValue = savedMoles.get(globalIdx) + alpha * deltaX[i];
-          outlet_mole.set(globalIdx, Math.max(trialValue, 1e-15));
+          outlet_mole.set(globalIdx, Math.max(trialValue, MIN_UPDATED_MOLES));
         }
       }
 
@@ -3183,6 +3219,7 @@ public class GibbsReactor extends TwoPortEquipment {
       rates = new double[system.getNumberOfComponents()];
     }
 
+    boolean refineTrace = false;
     // Accumulate locally so publishing the diagnostic is a single volatile write per iteration.
     double accumulatedReactionEnthalpy = 0.0;
     for (int iteration = 1; iteration <= maxIterations; iteration++) {
@@ -3222,7 +3259,7 @@ public class GibbsReactor extends TwoPortEquipment {
       logger.debug("Iteration " + iteration + ": F vector norm = " + fNorm);
 
       // Perform Newton-Raphson iteration step (computes Jacobian internally)
-      double[] deltaX = performNewtonRaphsonIteration();
+      double[] deltaX = refineTrace ? performNewtonRaphsonIteration(true) : performNewtonRaphsonIteration();
 
       if (deltaX == null) {
         logger.warn("Newton-Raphson iteration failed at iteration " + iteration);
@@ -3303,6 +3340,14 @@ public class GibbsReactor extends TwoPortEquipment {
               "Maximum number of iterations reached without convergence. Please increase the maximum number of iterations (maxIterations) and try again.");
         }
         return converged;
+      }
+
+      // Switch only after the ordinary isothermal solve meets its default step tolerance.
+      // The initial 1e-6 floor helps new products enter the active set, but retaining it near
+      // equilibrium overstates Newton corrections for depleted species (Colab 485).
+      if (energyMode == EnergyMode.ISOTHERMAL && !useArmijoLineSearch && !useRegularization && !useAdaptiveStepSize
+          && iteration >= minIterations && deltaXNorm < DEFAULT_CONVERGENCE_TOLERANCE) {
+        refineTrace = true;
       }
 
       // Determine step size: Armijo line search, adaptive (NASA CEA-style), or fixed damping
