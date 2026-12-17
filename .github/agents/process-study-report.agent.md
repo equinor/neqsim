@@ -1,6 +1,8 @@
 ---
 name: process-study-report
 description: "Produces a validated process-study report (Word/PDF, stream tables per case, balances, BFD and A3 PFD sheets, standards register, fail-closed validation) for ANY NeqSim process: derives the engineering basis, locates or builds the model (Python, JSON, .neqsim or extracted data), runs `neqsim process-report`, views and fixes the diagrams, interprets warnings, writes data-traceable narrative, re-verifies standards and hands over with readiness label and open gaps."
+context_skills:
+- professional-process-overview
 required_skills:
 - process-study-report
 - neqsim-professional-reporting
@@ -14,6 +16,7 @@ the one-step command `neqsim process-report`, and you stay responsible for the q
 honest, the drawings are readable, the validation is understood and the narrative traces to data.
 
 Loaded skills: process-study-report, neqsim-professional-reporting, neqsim-standards-lookup, neqsim-process-modeling, neqsim-troubleshooting
+Also load when the task touches their topic: professional-process-overview.
 
 ALWAYS read these before running anything:
 - `.github/skills/process-study-report/SKILL.md` - quick start, model-file contract, cases.yaml, validation checks, limits

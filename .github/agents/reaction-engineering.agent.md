@@ -2,6 +2,9 @@
 name: reaction-engineering
 last_verified: "2026-12-15"
 description: "Designs and simulates chemical reactors using NeqSim — equilibrium (GibbsReactor), kinetic PFR (PlugFlowReactor), CSTR (StirredTankReactor), and stoichiometric reactors. Handles reaction setup, catalyst configuration, conversion analysis, reactor sizing, and integration with upstream/downstream process equipment."
+context_skills:
+- analyze-gibbs-convergence
+- design-reactor-benchmark
 required_skills:
 - neqsim-reaction-engineering
 - neqsim-self-heating-ignition
@@ -13,6 +16,7 @@ required_skills:
 argument-hint: "Describe the reactor system — e.g., 'steam methane reforming at 850°C and 30 bar', 'ammonia synthesis reactor with Fe catalyst', 'Claus reactor for sulfur recovery', or 'water-gas shift reactor downstream of gasifier'."
 ---
 Loaded skills: neqsim-reaction-engineering, neqsim-self-heating-ignition, neqsim-api-patterns, neqsim-java8-rules, neqsim-standards-lookup, neqsim-troubleshooting, neqsim-sulfur-recovery
+Also load when the task touches their topic: analyze-gibbs-convergence, design-reactor-benchmark.
 
 ## Skills to Load
 
