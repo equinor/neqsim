@@ -1,5 +1,6 @@
 package neqsim.util.database;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.net.URL;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -362,8 +363,7 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
    */
   public static void useExtendedComponentDatabase(boolean useExtendedDatabase) {
     if (useExtendedDatabase) {
-      updateTable("COMP", "data/COMP_EXT.csv");
-      includeMissingStandardComponents();
+      loadExtendedComponentTable();
     } else {
       updateTable("COMP", "data/COMP.csv");
     }
@@ -377,7 +377,7 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
   }
 
   /**
-   * Preserve standard components and optional columns when loading the extended database.
+   * Load the extended component table and merge standard components and optional columns.
    *
    * <p>
    * The standard resource is authoritative for shared neutral components. Existing extended rows retain their own ID
@@ -387,12 +387,19 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
    * optional identity metadata.
    * </p>
    */
-  private static void includeMissingStandardComponents() {
+  @SuppressFBWarnings(value = {"SQL_NONCONSTANT_STRING_PASSED_TO_EXECUTE",
+      "SQL_PREPARED_STATEMENT_GENERATED_FROM_NONCONSTANT_STRING"}, justification = "Statements use only packaged classpath CSV URLs and quoted ResultSet metadata; no caller input reaches the generated SQL.")
+  private static void loadExtendedComponentTable() {
+    URL extended = NeqSimDataBase.class.getClassLoader().getResource("data/COMP_EXT.csv");
     URL standard = NeqSimDataBase.class.getClassLoader().getResource("data/COMP.csv");
+    if (extended == null || standard == null) {
+      throw new IllegalStateException("Extended component loading requires data/COMP_EXT.csv and data/COMP.csv");
+    }
+    String extendedSource = "CSVREAD('file:" + extended + "')";
     String source = "CSVREAD('file:" + standard + "')";
     try (NeqSimDataBase database = new NeqSimDataBase()) {
       java.util.Set<String> extendedColumns = new java.util.HashSet<String>();
-      try (ResultSet columns = database.getResultSet("SELECT * FROM COMP WHERE 1=0")) {
+      try (ResultSet columns = database.getResultSet("SELECT * FROM " + extendedSource + " WHERE 1=0")) {
         java.sql.ResultSetMetaData metadata = columns.getMetaData();
         for (int i = 1; i <= metadata.getColumnCount(); i++) {
           extendedColumns.add(metadata.getColumnName(i));
@@ -405,12 +412,13 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
           standardColumns.add(metadata.getColumnName(i));
         }
       }
+      StringBuilder extraColumns = new StringBuilder();
       StringBuilder names = new StringBuilder();
       StringBuilder values = new StringBuilder();
       for (String column : standardColumns) {
         String quoted = "\"" + column.replace("\"", "\"\"") + "\"";
         if (!extendedColumns.contains(column)) {
-          database.execute("ALTER TABLE COMP ADD " + quoted + " VARCHAR");
+          extraColumns.append(", CAST(NULL AS VARCHAR) AS ").append(quoted);
         }
         if (names.length() > 0) {
           names.append(',');
@@ -423,6 +431,11 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
           values.append("standard.").append(quoted);
         }
       }
+      // Project missing columns during import. H2 otherwise copies the entire extended table for each ALTER.
+      database.execute("DROP TABLE IF EXISTS COMP");
+      database.execute("CREATE TABLE COMP AS SELECT *" + extraColumns + " FROM " + extendedSource);
+      // The merge and property updates probe NAME for every standard component. Names need not be unique.
+      database.execute("CREATE INDEX COMP_NAME_IDX ON COMP(NAME)");
       database.execute("INSERT INTO COMP (" + names + ") SELECT " + values + " FROM " + source
           + " standard WHERE NOT EXISTS (SELECT 1 FROM COMP extended WHERE extended.NAME=standard.NAME)");
       // Standard component properties also govern matching neutral names already in COMP_EXT.
@@ -494,7 +507,7 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
         }
         update.executeBatch();
       }
-    } catch (Exception ex) {
+    } catch (SQLException | RuntimeException ex) {
       throw new IllegalStateException("Failed to preserve standard components in the extended database", ex);
     }
   }
