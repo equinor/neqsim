@@ -491,6 +491,11 @@ public class HeatExchanger extends Heater
     ThermodynamicOperations testOps = new ThermodynamicOperations(systemOut0);
     testOps.PHflash(enthalpyOutRef);
     outStream[nonOutStreamSpecifiedStreamNumber].setFluid(systemOut0);
+    // Book the transferred heat with the same sign convention as the UA/NTU path: duty is the
+    // enthalpy change of stream 1 [J/s]. Before this, getDuty() returned 0 for the "out stream"
+    // and "outTemperature" specifications although heat was transferred.
+    duty = outStreamSpecificationNumber == 1 ? deltaEnthalpy : -deltaEnthalpy;
+    hotColdDutyBalance = 1.0;
   }
 
   /**
