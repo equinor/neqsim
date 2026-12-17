@@ -621,8 +621,36 @@ primary and 70% override returns 70% with the override active; LOW-select of 70%
 with the override active; equal 50% demands return 50% with the primary retained. These values are not inferred valve
 travel or engineering-unit conversions. Passing this contract qualifies deterministic scan, selection, rollback, replay,
 and restart mechanics only; it does not qualify tuning, actuator or valve physics, fail action, alarm/trip margins, SIL,
-independence, voting, or safety credit. Feed-forward, split-range, and minimum-speed/recycle structures remain legacy and
-fail closed for transactional use until separately qualified.
+independence, voting, or safety credit.
+
+### Physical-step feed-forward control
+
+Register a `FeedForwardControllerStructure(name, controller, disturbanceMeasurement)` with its controller and both
+measurements. On one accepted UUID it advances the feedback controller once, reads the scan-held disturbance when the
+device exposes one, and publishes
+
+$$u=u_{fb}+K_{ff}d$$
+
+where `u` and `u_fb` share the controller-output unit, `d` uses the declared measurement unit, and `K_ff` is
+declared in controller-output units per disturbance-measurement unit. The structure performs no unit conversion or
+output clamping. The public regression uses `u_fb=40%`, `d=5` and `K_ff=2%/unit`, giving exactly 50%. Duplicate
+UUIDs do not advance the controller or reread the disturbance. Managed dependencies, rollback/replay, and serialized
+continuation preserve exact controller and measurement identities. Non-finite gains, samples, controller responses, or
+combined outputs fail before structure completion.
+
+### Physical-step split-range control
+
+Register a `SplitRangeControllerStructure(name, controller, ...)` when one normalized 0-100% controller response is
+mapped to two or more final-element demands. Each element declares finite bounds satisfying
+`0 <= low < high <= 100`. The demand is 0% at or below `low`, 100% at or above `high`, and
+`100 (u-low)/(high-low)` between them. Bounds are not sorted, clipped, or filled: overlaps and gaps are explicit design
+choices. At `u=75%`, equal [0,50] and [50,100] ranges give 100% and 50%. At `u=50%`, custom [0,40] and [60,100]
+ranges give 100% and 0%, preserving the declared gap.
+
+The UUID-aware split-range path advances its controller once and preserves the raw and mapped outputs through duplicate
+suppression, rollback/replay, and restart. These two signal-transform contracts do not qualify controller tuning,
+actuator lag, stiction, valve fail action, final-element flow, alarm/trip margins, SIL, voting, independence, or safety
+credit. The minimum-speed/recycle structure remains legacy and fail closed pending the compressor-owned qualification.
 
 ## Native Dynamic Control Blocks
 

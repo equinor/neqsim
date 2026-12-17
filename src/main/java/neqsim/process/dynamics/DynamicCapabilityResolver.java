@@ -8,8 +8,10 @@ import neqsim.process.ProcessElementInterface;
 import neqsim.process.SimulationInterface;
 import neqsim.process.controllerdevice.ControllerDeviceInterface;
 import neqsim.process.controllerdevice.structure.CascadeControllerStructure;
+import neqsim.process.controllerdevice.structure.FeedForwardControllerStructure;
 import neqsim.process.controllerdevice.structure.OverrideControllerStructure;
 import neqsim.process.controllerdevice.structure.RatioControllerStructure;
+import neqsim.process.controllerdevice.structure.SplitRangeControllerStructure;
 import neqsim.process.equipment.adsorber.AdsorptionBed;
 import neqsim.process.equipment.adsorber.MercuryRemovalBed;
 import neqsim.process.equipment.battery.BatteryStorage;
@@ -153,7 +155,8 @@ public final class DynamicCapabilityResolver {
 
     if (ControllerDeviceInterface.class.isAssignableFrom(type)
         || MeasurementDeviceInterface.class.isAssignableFrom(type) || type == RatioControllerStructure.class
-        || type == CascadeControllerStructure.class || type == OverrideControllerStructure.class) {
+        || type == CascadeControllerStructure.class || type == OverrideControllerStructure.class
+        || type == FeedForwardControllerStructure.class || type == SplitRangeControllerStructure.class) {
       return DynamicCapability.CONTROL_DYNAMIC;
     }
 
