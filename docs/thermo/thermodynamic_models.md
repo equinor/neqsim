@@ -207,6 +207,27 @@ at 5–60 °C. An opt-in, caloric-data-fitted water alpha is available through
 | 2B | 1 donor + 1 acceptor | Alcohols |
 | CR-1 | Cross-association | Water-MEG, Water-methanol |
 
+**Pure methanol and the liquid branch.** In simplified SRK-CPA, the generic
+cubic volume-to-covolume threshold can be crossed while methanol is still
+a compressed liquid. For pure methanol below its critical temperature, a
+root below the component critical volume keeps the polar liquid label
+(`aqueous`). The label selects liquid transport correlations. It does not
+imply that the feed contains water. At 50 bara the CPA bubble temperature
+is about 486.2 K, so the 190–200 °C interval is on the liquid side.
+
+**Choosing methanol–water interaction parameters.** For this binary,
+`SystemSrkCPAstatoil` with mixing rule 10 uses the CPA interaction value
+$k_{ij}=-0.153$ from `INTER.csv` (row ID 7225). The zero cross-association
+type selects the geometric mean of the two self-association strengths
+(Elliott combining rule, ECR) in `CPAMixingRuleHandler`. This differs
+from the CR-1 option in the table. The numerical value and combining rule
+match the binary freezing-curve fit in [Folas (2007), Chapter 2, pp. 29–31 and
+Fig. 2.8](https://backend.orbit.dtu.dk/ws/portalfiles/portal/123926886/CDocuments_and_SettingsalbDesktopPh.D._Georgios_K._Folas.pdf.pdf#page=50).
+The row does not record its original regression dataset. A fit to solid–liquid
+equilibrium need not predict atmospheric distillation accurately. For a VLE
+study, check both bubble temperatures and vapor compositions against
+independent measurements and keep any refit local to that study.
+
 **Trace associating components and the volume root.** A component keeps its
 association sites in a phase where it is depleted, so one phase can hold water in
 bulk and CO2 or a glycol at a mole fraction of $10^{-30}$. Each row of the
