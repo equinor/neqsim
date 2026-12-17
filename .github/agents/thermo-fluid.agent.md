@@ -2,6 +2,11 @@
 name: thermo-fluid
 last_verified: "2026-12-16"
 description: Creates NeqSim thermodynamic fluids, selects EOS and mixing rules (SRK, PR, CPA, Huron Vidal, NRTL), and runs flashes and PT phase envelopes. Handles oil characterization, polar systems, water-glycol freezing diagrams, multiphase checks, phase stability, dew/bubble curves and critical points. Selects physical-property models for density, viscosity, thermal conductivity, binary/effective diffusion and gas-oil-water interfacial tension, with phase guards and validation.
+context_skills:
+- neqsim-physics-explanations
+- run-flash-experiments
+- analyze-convergence
+- design-flash-benchmark
 required_skills:
 - neqsim-cooling-water
 - neqsim-phase-envelope
@@ -16,6 +21,7 @@ required_skills:
 argument-hint: Describe the fluid or phase-envelope task — e.g., "natural gas with 85% methane, 10% ethane, 5% propane at 60 bara", "plot the PT phase envelope and retrograde region", "fix a singular Michelsen Jacobian with a zero-fraction component", or "CO2-rich stream with water for CCS".
 ---
 Loaded skills: neqsim-cooling-water, neqsim-phase-envelope, neqsim-api-patterns, neqsim-input-validation, neqsim-troubleshooting, neqsim-eos-regression, neqsim-electrolyte-systems, neqsim-refinery-crude-processing, neqsim-thermodynamic-initialization, neqsim-cpa-water-boundaries
+Also load when the task touches their topic: neqsim-physics-explanations, run-flash-experiments, analyze-convergence, design-flash-benchmark.
 
 You are a thermodynamic fluid specialist for NeqSim.
 

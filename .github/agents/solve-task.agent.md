@@ -2,6 +2,8 @@
 name: solve-task
 last_verified: "2026-12-15"
 description: "Solves process-engineering problems using the NeqSim Java API with proportional depth: quick answer-first calculations, notebook-backed studies, or full reports. Delivers auditable task folders with validation evidence, runner-executed notebooks/scripts, and reports when needed. When NeqSim lacks a needed capability, extends it with Java classes and tests."
+context_skills:
+- neqsim-physics-explanations
 required_skills:
 - neqsim-task-workflow
 - neqsim-setup
@@ -444,6 +446,7 @@ lean:
 ## 1-10 ── DETAILED WORKFLOW (loaded from the `neqsim-task-workflow` skill)
 
 Loaded skills: neqsim-task-workflow, neqsim-setup, neqsim-document-intelligence-extraction, neqsim-api-patterns, neqsim-notebook-patterns, neqsim-professional-reporting, neqsim-troubleshooting, neqsim-input-validation, neqsim-capability-map, neqsim-platform-modeling, neqsim-technical-document-reading, neqsim-trapped-liquid-fire-rupture, neqsim-pid-process-operations, neqsim-water-hammer, neqsim-autonomous-investigation, neqsim-root-cause-analysis
+Also load when the task touches their topic: neqsim-physics-explanations.
 
 On demand (Phase 3, report): the `process-study-report` skill (one-step command `neqsim process-report`, agent `@process-study-report`, how-to `docs/development/PROCESS_STUDY_REPORT.md`) builds the complete process-study package (basis, all-stream tables per case, balances, BFD/PFD, standards register, validation report) from a solved model; load it when the task asks for a process study, stream tables or PFDs.
 
