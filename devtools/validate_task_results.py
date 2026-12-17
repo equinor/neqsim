@@ -1144,6 +1144,262 @@ def _has_engineering_validation(results: dict) -> bool:
     return False
 
 
+def _read_config_block(task_folder: Path, block: str) -> dict:
+    """Read the direct children of one top-level block of study_config.yaml.
+
+    Uses the same dependency-free approach as :func:`_read_gate_waivers`. A
+    child with an inline scalar maps to that string; a child whose value is a
+    nested list maps to the list of its ``- ...`` item lines; ``[]`` maps to an
+    empty list.
+
+    Parameters
+    ----------
+    task_folder : Path
+        Task folder holding study_config.yaml.
+    block : str
+        Top-level key, for example ``"notebooks"``.
+
+    Returns
+    -------
+    dict
+        Child key to scalar string or list of item lines; empty when absent.
+    """
+    config = task_folder / "study_config.yaml"
+    if not config.is_file():
+        return {}
+    try:
+        text = config.read_text(encoding="utf-8-sig")
+    except OSError:
+        return {}
+    children: dict = {}
+    in_block = False
+    child_indent = None
+    current = None
+    for raw in text.splitlines():
+        line = raw.split("#", 1)[0].rstrip()
+        if not line.strip():
+            continue
+        if not line.startswith((" ", "\t")):
+            in_block = line.strip().rstrip(":") == block
+            child_indent = None
+            current = None
+            continue
+        if not in_block:
+            continue
+        indent = len(line) - len(line.lstrip())
+        if child_indent is None:
+            child_indent = indent
+        stripped = line.strip()
+        if indent == child_indent and ":" in stripped and not stripped.startswith("-"):
+            key, _, value = stripped.partition(":")
+            value = value.strip().strip("'\"")
+            if value in ("", "[]"):
+                children[key.strip()] = []
+                current = key.strip() if value == "" else None
+            else:
+                children[key.strip()] = value
+                current = None
+        elif current is not None and stripped.startswith("-") and indent > child_indent:
+            children[current].append(stripped)
+    return children
+
+
+def check_study_config_consistency(task_folder: Path) -> list[str]:
+    """Warn when study_config.yaml settings contradict its quality gates.
+
+    A script-backed study legitimately sets ``notebooks.required: false``, but
+    the ``notebook_execution`` gate still asks for executed analysis. Without
+    declared scripts under ``analysis.scripts`` nothing can satisfy that gate,
+    and an agent may be tempted to relax the gate instead of reporting the
+    conflict (equinor/neqsim-copilot-plugin#73). Warning only.
+
+    Parameters
+    ----------
+    task_folder : Path
+        Task folder holding study_config.yaml.
+
+    Returns
+    -------
+    list of str
+        Warnings, empty when the configuration is consistent or absent.
+    """
+    notebooks = _read_config_block(task_folder, "notebooks")
+    gates = _read_config_block(task_folder, "quality_gates")
+    analysis = _read_config_block(task_folder, "analysis")
+    if not notebooks or not gates:
+        return []
+    warnings: list[str] = []
+    notebooks_required = str(notebooks.get("required", "true")).lower() != "false"
+    gate = str(gates.get("notebook_execution", "")).lower()
+    scripts = analysis.get("scripts") or []
+    if not notebooks_required and gate == "required" and not scripts:
+        warnings.append(
+            "study_config: notebooks.required is false but "
+            "quality_gates.notebook_execution is required and analysis.scripts is "
+            "empty - declare the executed analysis scripts under analysis.scripts, "
+            "or ask the user to approve a waiver; do not relax the gate silently"
+        )
+    return warnings
+
+
+#: Values that turn a quality gate off or weaken it below the template default.
+_WEAKENED_GATE_VALUES = {"skip", "optional"}
+
+#: Gates the template sets to ``required``; ``optional`` weakens these.
+_TEMPLATE_REQUIRED_GATES = {
+    "figure_discussion",
+    "consistency_checker",
+    "notebook_execution",
+}
+
+
+def check_gate_waiver_approvals(task_folder: Path, results: dict) -> list[str]:
+    """Warn when a quality gate is weakened without a recorded approval.
+
+    Gates define what "done" means. Turning one off must be a reviewable
+    decision, so each weakened gate needs a ``results.json`` ``gate_waivers``
+    entry ``{"gate", "reason", "approved_by"}``. Weakened means ``skip``,
+    ``optional`` for a gate the template requires, ``minimum_figures: 0`` or
+    ``require_results_json: false``. Warning only.
+
+    Parameters
+    ----------
+    task_folder : Path
+        Task folder holding study_config.yaml.
+    results : dict
+        Parsed results.json.
+
+    Returns
+    -------
+    list of str
+        One warning listing the gates without an approval, or empty.
+    """
+    gates = _read_config_block(task_folder, "quality_gates")
+    weakened = []
+    for gate, value in gates.items():
+        if not isinstance(value, str):
+            continue
+        val = value.lower()
+        if val == "skip" or (val == "optional" and gate in _TEMPLATE_REQUIRED_GATES):
+            weakened.append(gate)
+        elif gate == "minimum_figures" and val in ("0", "0.0"):
+            weakened.append(gate)
+        elif gate == "require_results_json" and val == "false":
+            weakened.append(gate)
+    if not weakened:
+        return []
+    approved = set()
+    for entry in results.get("gate_waivers") or []:
+        if (
+            isinstance(entry, dict)
+            and str(entry.get("reason") or "").strip()
+            and str(entry.get("approved_by") or "").strip()
+        ):
+            approved.add(str(entry.get("gate") or "").strip())
+    missing = [g for g in weakened if g not in approved]
+    if not missing:
+        return []
+    return [
+        "quality gates weakened in study_config.yaml without a recorded approval: "
+        + ", ".join(missing)
+        + " - add results.json gate_waivers entries {gate, reason, approved_by} "
+        "for user-approved waivers, otherwise restore the gate"
+    ]
+
+
+#: Sidecar written by ``neqsim new-task`` with a hash of the seeded prompt.
+PROMPT_FINGERPRINT_FILE = ".user_input_fingerprint.json"
+_PROMPT_MARKER = "<!-- ORIGINAL_USER_PROMPT -->"
+
+
+def original_prompt_text(user_input: str) -> str | None:
+    """Return the original-prompt block of user_input.md, or None if absent.
+
+    The block runs from the ``ORIGINAL_USER_PROMPT`` marker to the closing code
+    fence. Line endings and surrounding whitespace are normalised so that a
+    file re-saved on another platform keeps the same fingerprint.
+    """
+    if _PROMPT_MARKER not in user_input:
+        return None
+    tail = user_input.split(_PROMPT_MARKER, 1)[1].replace("\r\n", "\n")
+    block = tail.split("\n```", 1)[0]
+    return block.strip()
+
+
+def prompt_fingerprint(prompt: str) -> str:
+    """Return the SHA-256 hex digest of a normalised prompt block."""
+    import hashlib
+
+    return hashlib.sha256(prompt.encode("utf-8")).hexdigest()
+
+
+def record_prompt_fingerprint(task_folder: Path) -> bool:
+    """Write the fingerprint of the seeded original prompt next to user_input.md.
+
+    Called by ``neqsim new-task`` after it seeds the prompt. Nothing is written
+    when the prompt is still the template placeholder.
+
+    Returns
+    -------
+    bool
+        True when a fingerprint was written.
+    """
+    log = Path(task_folder) / "user_input.md"
+    try:
+        prompt = original_prompt_text(log.read_text(encoding="utf-8-sig"))
+    except OSError:
+        return False
+    if not prompt or prompt.startswith("[Paste the user's original prompt"):
+        return False
+    record = {
+        "file": "user_input.md",
+        "original_prompt_sha256": prompt_fingerprint(prompt),
+        "note": "Written by neqsim new-task. user_input.md is append-only; "
+        "corrections go to its Corrections section.",
+    }
+    (Path(task_folder) / PROMPT_FINGERPRINT_FILE).write_text(
+        json.dumps(record, indent=2) + "\n", encoding="utf-8"
+    )
+    return True
+
+
+def check_user_input_log(task_folder: Path) -> list[str]:
+    """Warn when the seeded original prompt in user_input.md was removed or edited.
+
+    ``user_input.md`` is the task's audit log. Corrections are appended, never
+    written over the original record (equinor/neqsim-copilot-plugin#73). Only
+    tasks created with a fingerprint are checked. Warning only.
+    """
+    fingerprint = task_folder / PROMPT_FINGERPRINT_FILE
+    if not fingerprint.is_file():
+        return []
+    try:
+        expected = json.loads(fingerprint.read_text(encoding="utf-8-sig")).get(
+            "original_prompt_sha256"
+        )
+    except (OSError, json.JSONDecodeError, AttributeError):
+        return [f"{PROMPT_FINGERPRINT_FILE}: unreadable - do not edit this file"]
+    if not expected:
+        return []
+    log = task_folder / "user_input.md"
+    if not log.is_file():
+        return [
+            "user_input.md: the audit log is missing - restore it; the log is "
+            "append-only and must not be deleted or recreated"
+        ]
+    try:
+        prompt = original_prompt_text(log.read_text(encoding="utf-8-sig"))
+    except OSError:
+        return ["user_input.md: cannot be read"]
+    if prompt is None or prompt_fingerprint(prompt) != expected:
+        return [
+            "user_input.md: the original prompt recorded at task creation was "
+            "removed or edited - restore it and append any correction to "
+            "section 6 (Corrections) instead"
+        ]
+    return []
+
+
 def _read_gate_waivers(task_folder: Path) -> dict:
     """Read explicitly waived quality gates from study_config.yaml.
 
@@ -1304,7 +1560,33 @@ def main() -> int:
         help="Promote the engineering-validation requirement to an error for "
         "Standard/Comprehensive tasks",
     )
+    parser.add_argument(
+        "--record-prompt",
+        metavar="TASK_DIR",
+        help="Fingerprint the original prompt in TASK_DIR/user_input.md once it has "
+        "been filled in by hand (when new-task ran without --prompt). Refuses to "
+        "replace an existing fingerprint.",
+    )
     args = parser.parse_args()
+
+    if args.record_prompt:
+        task = Path(args.record_prompt)
+        if (task / PROMPT_FINGERPRINT_FILE).exists():
+            print(
+                f"{PROMPT_FINGERPRINT_FILE} already exists - the recorded prompt is "
+                "not replaced; append corrections to user_input.md section 6",
+                file=sys.stderr,
+            )
+            return 1
+        if not record_prompt_fingerprint(task):
+            print(
+                "user_input.md has no original prompt yet - paste it under "
+                "<!-- ORIGINAL_USER_PROMPT --> first",
+                file=sys.stderr,
+            )
+            return 1
+        print(f"Recorded {task / PROMPT_FINGERPRINT_FILE}")
+        return 0
 
     repo_root = Path(__file__).resolve().parent.parent
 
@@ -1371,6 +1653,13 @@ def main() -> int:
             warnings.extend(check_document_evidence(task_folder))
             warnings.extend(check_work_record(task_folder))
             warnings.extend(check_continuous(task_folder))
+            warnings.extend(check_study_config_consistency(task_folder))
+            warnings.extend(check_user_input_log(task_folder))
+            warnings.extend(
+                check_gate_waiver_approvals(
+                    task_folder, parsed if isinstance(parsed, dict) else {}
+                )
+            )
             warnings.extend(
                 check_tooling_improvements(
                     task_folder, parsed if isinstance(parsed, dict) else {}

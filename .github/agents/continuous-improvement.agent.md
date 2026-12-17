@@ -44,6 +44,15 @@ Loaded skills: neqsim-continuous-task-improvement, neqsim-professional-reporting
    build the topology-aware model with design limits, and pass a
    representativeness check. Quote YAML values containing colons in
    `goal.yaml` / `cycle_plan.yaml`.
+9. **Acceptance criteria and audit logs are not yours to tune.** Never loosen a
+   confirmed `goal.yaml` (objective, target, constraints, margins), drift floors,
+   `gate_sigma` or `study_config.yaml` `quality_gates` to make a cycle pass or a
+   goal "met". Propose the change with its reason; the engineer re-confirms by
+   updating `confirmed_by` (`task-solve` refuses a goal edited after
+   confirmation). `user_input.md`, `continuous/user_input.yaml` entries and the
+   ledger history are append-only: never delete, recreate or rewrite them.
+   A denied edit is not retried by another route; report applied and
+   attempted changes separately.
 
 ## Workflow
 

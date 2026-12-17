@@ -311,6 +311,17 @@ consistency checks are missing, `python step3_report/generate_report.py` prints
 warnings and includes them in the generated report. Treat required warnings as
 blockers unless the task owner explicitly accepts the limitation.
 
+Quality gates are protections, not settings an agent tunes to make a task pass.
+A gate is weakened (`skip`, `optional` for a required gate, `minimum_figures:
+0`) only with the task owner's explicit approval, recorded in `results.json` as
+`gate_waivers: [{"gate", "reason", "approved_by"}]`; `validate_task_results`
+warns about any weakened gate without one. It also warns when a script-backed
+study (`notebooks.required: false`) keeps `notebook_execution: required` without
+declared `analysis.scripts`, and when the original prompt that `neqsim new-task`
+seeded into the append-only `user_input.md` has been edited or the log deleted
+(fingerprint in `.user_input_fingerprint.json`). Corrections to the log go to
+its section 6 (Corrections).
+
 By default, task notebooks use **NeqSim Runner** (`execution_engine:
 neqsim_runner`) instead of a shared VS Code/Jupyter kernel. Each notebook run is
 submitted through `neqsim_runner.agent_bridge.AgentBridge`, executed in an

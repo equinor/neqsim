@@ -200,7 +200,11 @@ Then do sections 5 to 8, in that order.
 ## 5. Set the goal
 
 `goal.yaml` says what "solved" means. A solve loop refuses to run until
-somebody confirms it.
+somebody confirms it. The confirmation covers the goal as it was when the first
+solve ran (digest in `continuous/goal_confirmation.json`): if the objective,
+target or constraints are edited later, `task-solve` refuses until the engineer
+re-confirms by updating `confirmed_by`. That keeps an agent from loosening the
+goal to declare it met.
 
 ```yaml
 confirmed_by: "A. Engineer"            # required before task-solve
@@ -1126,6 +1130,7 @@ Never commit `continuous/data/` or plant data to a public repository.
 |---------|-------|-----|
 | `Task is locked by ... until ...` | Another cycle is running, or one crashed | Wait, or delete `continuous/LOCK` if no cycle is running |
 | `goal.yaml is not confirmed` | `confirmed_by` is empty | Confirm the goal (section 5) |
+| `goal.yaml changed after it was confirmed by ...` | The objective, target or constraints were edited after confirmation | Review the change; re-confirm by updating `confirmed_by` (for example a new name or date) |
 | `goal.yaml has no objective.metric` | The goal was not filled in | Set `objective.metric` to a KPI a stage produces |
 | Source `stale` | No new rows for `stale_after_hours` | Check that the export or historian is still delivering |
 | Source `not_installed` | Adapter package missing | Install it into the shared environment (section 14) |
