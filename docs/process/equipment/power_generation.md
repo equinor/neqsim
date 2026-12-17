@@ -317,6 +317,12 @@ The pinch, energy-balance and no-steam cases are verified in `HRSGTest`.
 
 ## Combined Cycle System
 
+The combined cycle uses the fuel power already calculated by its gas turbine. The detailed
+combustor multiplies the ISO 6976 molar lower heating value at the 0 °C combustion reference
+by 1000 J/kJ and the fuel flow in mol/s. For 1 kg/s of methane this gives about 50.04 MW.
+`getOverallEfficiency()` divides total net power by this input. The volumetric `Stream.LCV()`
+requires a matching reference volume flow and cannot be multiplied by a molar rate.
+
 The `CombinedCycleSystem` class integrates a `GasTurbine`, `HRSG`, and `SteamTurbine` into a single equipment unit. It models the full gas turbine combined cycle (GTCC) workflow:
 
 1. Fuel gas combustion in the gas turbine
