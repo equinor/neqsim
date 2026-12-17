@@ -47,6 +47,8 @@ public final class UnsplitTransientSolver implements Serializable {
   private static final double MINIMUM_SCALE = 1.0;
   private static final double MINIMUM_PRESSURE_SCALE = 1.0e5;
   private static final int DEFAULT_MAXIMUM_ACTIVE_SET_UPDATES = 20;
+  private static final int MAXIMUM_OWNER_PRESERVING_PROBE_REFINEMENTS = 4;
+  private static final double OWNER_PRESERVING_PROBE_REDUCTION = 0.1;
 
   private int maximumIterations = 20;
   private int maximumLineSearchSteps = 12;
@@ -133,6 +135,7 @@ public final class UnsplitTransientSolver implements Serializable {
     private final DirectionalPhaseFaceFlux[][] directionalPhaseFaceFluxes;
     private final double[] cellLengthsM;
     private final double[][] phaseMassSourcesPerLength;
+    private final int[] linearizationOwnerIds;
 
     /**
      * Create an evaluation.
@@ -141,7 +144,7 @@ public final class UnsplitTransientSolver implements Serializable {
      * @param phaseDensities gas, oil and water densities with shape {@code [3][cellCount]}
      */
     public Evaluation(double[][] conservativeRates, double[][] phaseDensities) {
-      this(conservativeRates, phaseDensities, null, null, null);
+      this(conservativeRates, phaseDensities, null, null, null, null);
     }
 
     /**
@@ -154,7 +157,7 @@ public final class UnsplitTransientSolver implements Serializable {
      */
     public Evaluation(double[][] conservativeRates, double[][] phaseDensities,
         DirectionalPhaseFaceFlux[][] directionalPhaseFaceFluxes) {
-      this(conservativeRates, phaseDensities, directionalPhaseFaceFluxes, null, null);
+      this(conservativeRates, phaseDensities, directionalPhaseFaceFluxes, null, null, null);
     }
 
     /**
@@ -171,6 +174,32 @@ public final class UnsplitTransientSolver implements Serializable {
     public Evaluation(double[][] conservativeRates, double[][] phaseDensities,
         DirectionalPhaseFaceFlux[][] directionalPhaseFaceFluxes, double[] cellLengthsM,
         double[][] phaseMassSourcesPerLength) {
+      this(conservativeRates, phaseDensities, directionalPhaseFaceFluxes, cellLengthsM, phaseMassSourcesPerLength,
+          null);
+    }
+
+    /**
+     * Create an evaluation carrying an optional per-cell owner of nonsmooth closure terms.
+     *
+     * <p>
+     * Owner identifiers are compared only while constructing a finite-difference column. A probe that changes an
+     * identifier is shortened toward the current owner; no owner is frozen into a later Newton trial. This is a NeqSim
+     * one-sided active-owner realization of the generalized-Jacobian idea in Qi and Sun (1993), <i>A nonsmooth version
+     * of Newton's method</i>, Mathematical Programming 58, 353-367,
+     * <a href="https://doi.org/10.1007/BF01581275">doi:10.1007/BF01581275</a>. The paper supplies the nonsmooth Newton
+     * framework; the reflection and bounded 0.1 refinement are local numerical choices qualified by the owner-crossing
+     * regression and public riser matrix.
+     *
+     * @param conservativeRates six or more rates per cell in conservative-variable order
+     * @param phaseDensities gas, oil and water densities with shape {@code [3][cellCount]}
+     * @param directionalPhaseFaceFluxes internal-face ledgers with shape {@code [cellCount - 1][3]}, or null
+     * @param cellLengthsM physical cell lengths in m, or null
+     * @param phaseMassSourcesPerLength phase mass sources in kg/(m s), or null
+     * @param linearizationOwnerIds opaque per-cell closure-owner identifiers, or null for a smooth model
+     */
+    public Evaluation(double[][] conservativeRates, double[][] phaseDensities,
+        DirectionalPhaseFaceFlux[][] directionalPhaseFaceFluxes, double[] cellLengthsM,
+        double[][] phaseMassSourcesPerLength, int[] linearizationOwnerIds) {
       if (conservativeRates == null || phaseDensities == null) {
         throw new IllegalArgumentException("Model evaluation arrays cannot be null");
       }
@@ -180,6 +209,7 @@ public final class UnsplitTransientSolver implements Serializable {
       this.cellLengthsM = cellLengthsM == null ? null : cellLengthsM.clone();
       this.phaseMassSourcesPerLength = phaseMassSourcesPerLength == null ? null
           : copyMatrixArray(phaseMassSourcesPerLength);
+      this.linearizationOwnerIds = linearizationOwnerIds == null ? null : linearizationOwnerIds.clone();
     }
 
     private void validate(int cellCount) {
@@ -246,6 +276,9 @@ public final class UnsplitTransientSolver implements Serializable {
           }
         }
       }
+      if (linearizationOwnerIds != null && linearizationOwnerIds.length != cellCount) {
+        throw new IllegalArgumentException("Linearization-owner count must match the cell count");
+      }
     }
 
     /**
@@ -267,6 +300,11 @@ public final class UnsplitTransientSolver implements Serializable {
      */
     public double[][] getPhaseMassSourcesPerLength() {
       return phaseMassSourcesPerLength == null ? null : copyMatrixArray(phaseMassSourcesPerLength);
+    }
+
+    /** @return defensive per-cell linearization-owner identifiers, or null when the model did not provide them */
+    public int[] getLinearizationOwnerIds() {
+      return linearizationOwnerIds == null ? null : linearizationOwnerIds.clone();
     }
 
     /** @return defensive conservative rates for an internal augmented residual */
@@ -1369,6 +1407,51 @@ public final class UnsplitTransientSolver implements Serializable {
         }
         ResidualEvaluation perturbed = evaluateResidual(previousState, previousPressure, perturbedState,
             perturbedPressure, cellAreas, timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+        // A colored stencil cannot overlap another column of the same color. Each owner change can therefore be
+        // assigned to one perturbed cell and corrected without reducing the other columns in this model evaluation.
+        boolean[] reflected = new boolean[cellCount];
+        int refinement = 0;
+        while (refinement <= MAXIMUM_OWNER_PRESERVING_PROBE_REFINEMENTS) {
+          boolean changed = false;
+          for (int cell = color; cell < cellCount; cell += colorCount) {
+            int firstRowCell = Math.max(0, cell - cellStencilHalfWidth);
+            int lastRowCell = Math.min(cellCount - 1, cell + cellStencilHalfWidth);
+            if (!changesLinearizationOwner(base.modelEvaluation, perturbed.modelEvaluation, firstRowCell,
+                lastRowCell)) {
+              continue;
+            }
+            if (!reflected[cell]) {
+              increments[cell] = -increments[cell];
+              reflected[cell] = true;
+            } else if (refinement < MAXIMUM_OWNER_PRESERVING_PROBE_REFINEMENTS) {
+              increments[cell] *= OWNER_PRESERVING_PROBE_REDUCTION;
+            } else {
+              continue;
+            }
+            if (variable < CONSERVATIVE_VARIABLE_COUNT) {
+              perturbedState[cell][variable] = candidateState[cell][variable] + increments[cell];
+              if (perturbedState[cell][variable] == candidateState[cell][variable]) {
+                perturbedState[cell][variable] = increments[cell] < 0.0 ? Math.nextDown(candidateState[cell][variable])
+                    : Math.nextUp(candidateState[cell][variable]);
+              }
+              increments[cell] = perturbedState[cell][variable] - candidateState[cell][variable];
+            } else {
+              perturbedPressure[cell] = candidatePressure[cell] + increments[cell];
+              if (perturbedPressure[cell] == candidatePressure[cell]) {
+                perturbedPressure[cell] = increments[cell] < 0.0 ? Math.nextDown(candidatePressure[cell])
+                    : Math.nextUp(candidatePressure[cell]);
+              }
+              increments[cell] = perturbedPressure[cell] - candidatePressure[cell];
+            }
+            changed = true;
+          }
+          if (!changed) {
+            break;
+          }
+          perturbed = evaluateResidual(previousState, previousPressure, perturbedState, perturbedPressure, cellAreas,
+              timeStep, startTime, outletPressure, outletPressureFixed, model, timeWeight);
+          refinement++;
+        }
         for (int cell = color; cell < cellCount; cell += colorCount) {
           int column = cell * BLOCK_SIZE + variable;
           int firstRowCell = Math.max(0, cell - cellStencilHalfWidth);
@@ -1385,6 +1468,33 @@ public final class UnsplitTransientSolver implements Serializable {
       }
     }
     return jacobian;
+  }
+
+  /**
+   * Return whether a probe changed an explicitly reported nonsmooth owner in the affected cell stencil.
+   *
+   * <p>
+   * A changed owner means that a forward difference spans two constitutive residuals. The caller first reflects the
+   * affected column to obtain a same-owner one-sided derivative. If reflection also changes owner, only that column is
+   * reduced by a factor of 0.1, at most four times. This retains the configured scale for smooth columns and never
+   * freezes the later Newton trial.
+   *
+   * @param base residual evaluation at the current Newton iterate
+   * @param probe finite-difference residual evaluation
+   * @param firstCell first cell whose closure can affect the colored column
+   * @param lastCell last cell whose closure can affect the colored column
+   * @return true when any explicitly reported owner differs
+   */
+  private static boolean changesLinearizationOwner(Evaluation base, Evaluation probe, int firstCell, int lastCell) {
+    if (base.linearizationOwnerIds == null || probe.linearizationOwnerIds == null) {
+      return false;
+    }
+    for (int cell = firstCell; cell <= lastCell; cell++) {
+      if (base.linearizationOwnerIds[cell] != probe.linearizationOwnerIds[cell]) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**

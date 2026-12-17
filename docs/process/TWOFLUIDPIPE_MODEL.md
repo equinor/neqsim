@@ -3731,6 +3731,27 @@ passes. This closes the prerequisite five-second numerical gate; it is not
 180/600 s Tengesdal experimental qualification and does not establish physical
 restart, slug-load accuracy, or hydraulic pigging.
 
+#### Owner-preserving generalized Jacobian at discrete closures
+
+The transactional unsplit model reports an opaque closure owner for each cell. The production
+adapter currently maps that owner to the classified gas/liquid flow regime. During colored
+finite-difference assembly, a probe that changes any owner in the affected stencil is not used to
+differentiate across the constitutive jump. The solver first reflects only that column to the
+opposite one-sided probe. If the reflected probe also changes owner, its magnitude is reduced by
+`0.1`, at most four times. Other columns in the same color retain their configured increments, and
+the subsequent Newton trial is evaluated with live classification; no regime is frozen into an
+accepted state.
+
+This is a NeqSim active-owner realization of the generalized-Jacobian framework in Qi and Sun,
+[“A nonsmooth version of Newton's method” (1993)](https://doi.org/10.1007/BF01581275). The paper
+provides the nonsmooth Newton basis. Reflection, the `0.1` reduction and four-refinement bound are
+local numerical choices. A discontinuous-owner unit fixture verifies the same-owner derivative and
+the exact extra evaluation count. The unchanged pressure-interpolated five-second Tengesdal matrix
+passes at 16 cells / 0.1 s, 16 / 0.05 s and 24 / 0.05 s in the focused replay. Smooth models and
+columns that retain their owner keep the previous evaluation count. This is numerical continuation
+evidence only; the 180/600 s conservation/refinement and public amplitude/period/cycle gates remain
+independent requirements.
+
 ### Standing benchmark acceptance metrics
 
 Use `TwoFluidBenchmarkMetrics` to compare a rate sweep, a section profile, mesh realizations, and

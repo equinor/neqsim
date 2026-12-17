@@ -38,6 +38,12 @@ merged friction-owner, pressure-outlet-donor and trace-momentum repair passes th
 conservation and the 15% gas-inventory refinement gate. Treat that as numerical prerequisite
 evidence only.
 
+If a finite-difference Newton probe crosses a discrete flow-regime or closure owner, preserve the
+model-reported owner while constructing that Jacobian column: reflect the probe first, then reduce
+only that column by 0.1 up to four times when both directions cross. Keep the later Newton trial live;
+never freeze the residual row or momentum variable. Re-run the unchanged five-second 16/0.1,
+16/0.05 and 24/0.05 gate. This is numerical generalized-Jacobian evidence only.
+
 The separate public Tengesdal gate uses complete cycles from the final 300 s and runs the same
 three discretizations with fixed stream phase rates and a cell face at the physical bend. The
 numerical restart prerequisite retains its original fixture. Historical realizations published zero

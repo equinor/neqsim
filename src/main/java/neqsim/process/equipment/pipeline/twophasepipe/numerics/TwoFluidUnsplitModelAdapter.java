@@ -326,11 +326,14 @@ public final class TwoFluidUnsplitModelAdapter implements UnsplitTransientSolver
       }
     }
     double[] cellLengthsM = new double[trialSections.length];
+    int[] linearizationOwnerIds = new int[trialSections.length];
     for (int cell = 0; cell < trialSections.length; cell++) {
       cellLengthsM[cell] = trialSections[cell].getLength();
+      linearizationOwnerIds[cell] = trialSections[cell].getFlowRegime().ordinal();
     }
     return new UnsplitTransientSolver.Evaluation(transport.getRates(), closureDensities,
-        transport.getDirectionalPhaseFaceFluxes(), cellLengthsM, transport.getPhaseMassSourcesPerLength());
+        transport.getDirectionalPhaseFaceFluxes(), cellLengthsM, transport.getPhaseMassSourcesPerLength(),
+        linearizationOwnerIds);
   }
 
   /**

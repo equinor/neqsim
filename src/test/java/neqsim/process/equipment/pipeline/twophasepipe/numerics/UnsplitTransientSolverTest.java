@@ -189,6 +189,30 @@ class UnsplitTransientSolverTest {
   }
 
   @Test
+  void jacobianReflectsAProbeThatCrossesTheReportedClosureOwner() {
+    double[][] state = filledState(1);
+    state[0][4] = 1.0;
+    double[] pressure = {5.0e6};
+    double ownerBoundary = 1.0 + 2.5e-7;
+    final int[] evaluations = {0};
+    UnsplitTransientSolver.Model model = (midpointState, midpointPressure, closureState, closurePressure, time,
+        outletPressure, outletPressureFixed) -> {
+      evaluations[0]++;
+      int owner = midpointState[0][4] < ownerBoundary ? 0 : 1;
+      double[][] rates = new double[1][6];
+      rates[0][4] = 2.0 * midpointState[0][4] + 1000.0 * owner;
+      return new UnsplitTransientSolver.Evaluation(rates, constantDensities(1), null, null, null, new int[] {owner});
+    };
+
+    double[][] jacobian = new UnsplitTransientSolver().scaledJacobian(state, pressure, state, pressure, unitAreas(1),
+        0.1, 0.0, Double.NaN, false, model);
+
+    assertEquals(0.9, jacobian[4][4], 1.0e-8,
+        "The derivative must remain with the current owner instead of spanning the discontinuity");
+    assertEquals(10, evaluations[0], "Initial and frozen bases, seven colored probes and one reflected probe");
+  }
+
+  @Test
   void rejectsInvalidAcceptedStateAndFixedBoundary() {
     UnsplitTransientSolver solver = new UnsplitTransientSolver();
     double[][] state = filledState(1);

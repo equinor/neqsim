@@ -133,6 +133,21 @@ class TwoFluidUnsplitModelAdapterTest {
   }
 
   @Test
+  void transactionalEvaluationReportsDefensiveClosureOwners() {
+    TwoFluidSection[] accepted = {section(0.0), section(10.0), section(20.0)};
+    TwoFluidUnsplitModelAdapter adapter = adapter(isothermalEquations(), accepted);
+
+    UnsplitTransientSolver.Evaluation evaluation = adapter.evaluate(states(accepted), pressures(accepted),
+        states(accepted), pressures(accepted), 0.0, Double.NaN, false);
+
+    int[] owners = evaluation.getLinearizationOwnerIds();
+    assertEquals(accepted.length, owners.length);
+    owners[0] = -1;
+    assertNotEquals(-1, evaluation.getLinearizationOwnerIds()[0],
+        "Callers must not mutate the closure-owner ledger retained by the residual evaluation");
+  }
+
+  @Test
   void directionalComplementarityCandidateIsIndependentlyPreparedWithSolvedFaces() {
     TwoFluidSection[] accepted = {section(0.0), section(10.0), section(20.0)};
     TwoFluidConservationEquations equations = isothermalEquations();

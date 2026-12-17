@@ -73,6 +73,15 @@ Tengesdal startup probe uses this configuration at 16 cells with 0.1 and 0.05 s 
 complete conservatively before any tracking-enabled 180/600 s publication or experimental-cycle
 claim.
 
+At discrete closure transitions, the unsplit finite-difference Jacobian may optionally receive an
+opaque per-cell closure-owner identifier. If a positive probe changes that owner, the linearizer
+first reflects the probe and, only if both directions cross, reduces that column's probe by a factor
+of 0.1 up to four times. The accepted Newton trial remains free to change closure; no residual row or
+state variable is frozen. This is a NeqSim owner-preserving generalized-Jacobian choice, informed by
+the semismooth framework of Qi and Sun (1993), DOI `10.1007/BF01581275`. It is numerical stability
+evidence only: the unchanged 16/0.1, 16/0.05 and 24/0.05 five-second matrix must pass before longer
+or experimental qualification claims.
+
 The earlier 65.163 kPa inlet-pressure amplitude is below
 the unchanged 68.6 kPa lower bound; the unchanged liquid-trough detector finds no
 completed cycle intervals, and pressure limits still activate. Do not use these
@@ -2561,4 +2570,3 @@ A supporting 100 s run with the outer reporting/advance interval reduced from 0.
 0.05 s completes without rejected substeps, but changes peak-to-peak pressure from
 43.369 to 58.071 kPa. This sensitivity is further evidence that the optional model is
 not yet numerically or experimentally qualified for severe-slug predictions.
-
