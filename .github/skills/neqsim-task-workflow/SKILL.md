@@ -1,7 +1,7 @@
 ---
 name: neqsim-task-workflow
 description: "The full NeqSim engineering task workflow that @solve-task orchestrates. USE WHEN: executing any Standard or Comprehensive task end to end - setup and scale classification, scope and research, deep analysis, notebooks with benchmark validation and uncertainty/risk, quality gates, report and work record, knowledge capture, task-type guidance, delegation, NeqSim Improvement Proposals and lessons learned. Load one phase section at a time."
-last_verified: "2026-12-06"
+last_verified: "2026-12-17"
 ---
 
 # NeqSim Task Workflow
@@ -42,6 +42,49 @@ should be able to recover the exact starting input from it.
 
 Do NOT paraphrase, summarise, or "clean up" the user's wording. Paste it as
 given. Never delete previous entries — only append.
+
+**`user_input.md` is an audit log, not a draft.** Never delete, recreate,
+overwrite or reorder it, and never edit the prompt under
+`<!-- ORIGINAL_USER_PROMPT -->` once it is seeded — not even to "fix" a
+paraphrase. If an earlier entry is wrong (for example the seeded prompt was an
+agent paraphrase, or a facility name was later corrected), leave it in place
+and append an entry to **section 6 (Corrections)** that quotes what was wrong,
+gives the verbatim correct text, and states who made the correction and when.
+`neqsim new-task` fingerprints the seeded prompt and the validator warns when it
+has changed or the log is missing.
+
+### Quality gates are protections, not configuration to tune
+
+`study_config.yaml` `quality_gates` (benchmark validation, work record,
+uncertainty, risk register, figure discussion, consistency checker, notebook
+execution, `minimum_figures`, human review) define what "done" means. **Never
+loosen a gate to make a task pass or to fit a smaller workflow** - not to
+`skip`/`optional`, not by lowering `minimum_figures`, not by removing a key.
+
+- A gate may be waived only when the user explicitly asks for it, or the user
+  approves your proposal after you have explained what the gate protects and
+  why it does not apply. Ask first; do not edit and explain afterwards.
+- Record every approved waiver in `results.json` `gate_waivers` as
+  `{"gate", "reason", "approved_by"}`. The validator warns about any `skip`
+  without such an entry.
+- A gate that cannot be met is a **finding**, not a setting: leave the gate
+  as it is and record the reason in `results.json` limitations/`data_gaps`.
+- Changing the analysis engine (for example `notebooks.required: false` for a
+  script-backed study) does not change the gates. Keep the configuration
+  consistent: the validator flags `notebooks.required: false` together with
+  `quality_gates.notebook_execution: required` - resolve it with the user, or
+  report it in the final answer; never resolve it by silently relaxing the gate.
+
+### Report attempted, denied and partial edits plainly
+
+When an edit is denied by the user or a tool, it is **not applied**; do not
+retry it through another tool, a different patch shape, a shell command or a
+delete-and-recreate. After a multi-file patch fails or is partly denied,
+re-read each touched file to establish exactly which hunks landed before
+continuing. In the final answer, separate **applied** changes from **attempted
+but not applied** ones, describe destructive operations literally ("deleted and
+recreated `user_input.md`", not "corrected the log"), and list any
+inconsistency the partial edits left behind.
 
 ### All downloaded documents go INSIDE the task folder
 
@@ -446,7 +489,9 @@ notebooks:
      files are present.
 3. If `study.scale`, `report.depth`, `notebooks.plan`, `inputs.documents`, or
    `quality_gates` are set to anything other than `auto`, treat those values as
-   higher priority than scale inferred from the prompt.
+   higher priority than scale inferred from the prompt. The agent never lowers
+   a `quality_gates` value itself; see section 0.5 "Quality gates are
+   protections, not configuration to tune".
 4. If `inputs.documents_required` is true or `inputs.documents` lists source
   files, verify the files are under `step1_scope_and_research/references/`,
   classify them, extract relevant engineering data, normalize units/component

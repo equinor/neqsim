@@ -101,7 +101,16 @@ before the folder exists.
 
 - **`user_input.md` is the reproducibility log.** Append every user answer,
   correction and inferred assumption verbatim, as it arrives; never paraphrase
-  or delete.
+  or delete. It is append-only: never delete, recreate or overwrite it, and
+  never edit the seeded original prompt - append to its section 6 (Corrections).
+- **Quality gates are protections.** Never loosen `study_config.yaml`
+  `quality_gates` to make a task pass or fit a smaller workflow; waive a gate
+  only on the user's explicit approval, asked for first, and record it in
+  `results.json` `gate_waivers`. A gate that cannot be met is a reported
+  limitation.
+- **Denied means not applied.** Do not retry a denied edit by another route;
+  after a failed or partial patch re-read the files, and report applied versus
+  attempted changes separately, naming destructive actions literally.
 - **Every retrieved document lives in `step1_scope_and_research/references/`**
   (per-source subfolders); converted figures in the task's `figures/`. Never
   write task files outside the task folder.

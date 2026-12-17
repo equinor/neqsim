@@ -2594,6 +2594,15 @@ def create_task(
                 f.write(ui)
         except Exception as e:
             print(f"  WARNING: could not seed user_input.md ({e})")
+        else:
+            # Fingerprint the seeded prompt so the validator can tell when the
+            # append-only audit log was overwritten or recreated.
+            try:
+                from validate_task_results import record_prompt_fingerprint
+
+                record_prompt_fingerprint(task_dir)
+            except Exception as e:
+                print(f"  WARNING: could not fingerprint user_input.md ({e})")
 
     # Pull controlled documents automatically when a retrieval backend is
     # configured (same zero-argument path agents use in chat). Non-fatal.
