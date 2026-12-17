@@ -4,6 +4,7 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import neqsim.process.mechanicaldesign.valve.ValveCharacteristic;
 
 /**
@@ -280,19 +281,20 @@ public class ChokeOperatingEnvelope implements Serializable {
     if (sandService && trimType != TrimType.ROTATING_DISC && Double.isFinite(calculatedMinimumFraction)) {
       if (fraction < calculatedMinimumFraction) {
         return new Finding(name, Status.FAIL,
-            String.format("%.1f %% of maximum Cv is below the %.1f %% minimum " + "calculated for the sand load",
-                100.0 * fraction, 100.0 * calculatedMinimumFraction));
+            String.format(Locale.ROOT,
+                "%.1f %% of maximum Cv is below the %.1f %% minimum calculated for the sand load", 100.0 * fraction,
+                100.0 * calculatedMinimumFraction));
       }
       return new Finding(name, Status.PASS,
-          String.format("%.1f %% of maximum Cv is above the %.1f %% minimum " + "calculated for the sand load",
+          String.format(Locale.ROOT, "%.1f %% of maximum Cv is above the %.1f %% minimum calculated for the sand load",
               100.0 * fraction, 100.0 * calculatedMinimumFraction));
     }
     if (fraction < recommended) {
-      return new Finding(name, Status.WARN, String.format("%.1f %% of maximum Cv is below the %.0f %% (%s)",
-          100.0 * fraction, 100.0 * recommended, basis));
+      return new Finding(name, Status.WARN, String.format(Locale.ROOT,
+          "%.1f %% of maximum Cv is below the %.0f %% (%s)", 100.0 * fraction, 100.0 * recommended, basis));
     }
-    return new Finding(name, Status.PASS,
-        String.format("%.1f %% of maximum Cv is above the %.0f %% (%s)", 100.0 * fraction, 100.0 * recommended, basis));
+    return new Finding(name, Status.PASS, String.format(Locale.ROOT, "%.1f %% of maximum Cv is above the %.0f %% (%s)",
+        100.0 * fraction, 100.0 * recommended, basis));
   }
 
   /**
