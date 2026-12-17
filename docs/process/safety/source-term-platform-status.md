@@ -210,6 +210,9 @@ The current implementation includes:
   deterministic and fingerprint-protected, fails closed to `UNQUALIFIED`, and refuses scoped
   qualification without reviewed independent evidence. It validates the audit structure only;
   current built-in models still have no accountable qualification decisions.
+  The [decision verifier](release-flow-models.md#accountable-qualification-decisions) can
+  cross-check an imported scope and its selected evidence against a trusted model manifest.
+  The synthetic decision fixtures exercise the contract, not independent review.
 - The ideal-gas Fanno model retains an independently published NASA GFSSP nitrogen benchmark
   (NTRS 20070036728) with exact SI inputs, a 1% mass-flux error bound, choked-exit assertion and a
   machine-readable comparison receipt. This is analytical evidence for one ideal-gas case, not

@@ -162,8 +162,8 @@ are inferred.
 
 ## Validation and limits
 
-Run `SourceTermSessionTest`, `SourceTermFrameTest`, `ReleaseFlowModelTest` and `LeakModelTest`,
-then `devtools/validate_source_term_contract.py`. The tests cover both containers, real vessel
+Run `SourceTermSessionTest`, `ReleaseFlowModelTest` and `LeakModelTest`, then follow the
+[contract fixture and validation steps](source-term-contract.md). The tests cover both containers, real vessel
 transients, evolving composition, per-area provenance, external capture, fail-closed lifecycle,
 invalid steps, disabled openings and callback isolation. These are synthetic software regressions,
 not independent engineering qualification.

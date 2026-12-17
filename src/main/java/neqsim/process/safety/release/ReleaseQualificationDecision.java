@@ -1,11 +1,14 @@
 package neqsim.process.safety.release;
 
+import java.io.IOException;
 import java.io.Serializable;
+import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -19,6 +22,9 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.Strictness;
+import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonToken;
 
 /**
  * Immutable, supplier-neutral qualification decision for one release-model evidence manifest.
@@ -111,9 +117,7 @@ public final class ReleaseQualificationDecision implements Serializable {
     }
     String reviewer = requireText(reviewerId, "reviewer id");
     String owner = requireText(accountableOwnerId, "accountable owner id");
-    if (reviewer.equalsIgnoreCase(owner)) {
-      throw new IllegalArgumentException("Reviewer and accountable owner must be different");
-    }
+    requireSeparateRoles(reviewer, owner);
     if (reviewedAt == null) {
       throw new IllegalArgumentException("Review instant required");
     }
@@ -180,6 +184,15 @@ public final class ReleaseQualificationDecision implements Serializable {
   private static void requireManifest(ReleaseModelEvidence manifest) {
     if (manifest == null) {
       throw new IllegalArgumentException("Evidence manifest required");
+    }
+    requireText(manifest.getManifestId(), "manifest id");
+    codes(manifest.getApplicability(), "declared applicability", false);
+    codes(manifest.getLimitations(), "declared limitation", false);
+    Set<String> ids = new HashSet<String>();
+    for (ReleaseModelEvidence.Record record : manifest.getRecords()) {
+      if (!ids.add(requireText(record.getId(), "record id"))) {
+        throw new IllegalArgumentException("Ambiguous manifest record id: " + record.getId());
+      }
     }
   }
 
@@ -291,10 +304,22 @@ public final class ReleaseQualificationDecision implements Serializable {
    * @return original nonblank text
    */
   private static String requireText(String value, String name) {
-    if (value == null || value.trim().isEmpty()) {
+    if (value == null || value.isEmpty() || padding(value.charAt(0)) || padding(value.charAt(value.length() - 1))) {
       throw new IllegalArgumentException(name + " required");
     }
     return value;
+  }
+
+  /** @return whether the character is forbidden padding on an identifier or reference */
+  private static boolean padding(char c) {
+    return Character.isWhitespace(c) || Character.isSpaceChar(c) || Character.isISOControl(c);
+  }
+
+  /** Rejects a self-review after identifier validation. */
+  private static void requireSeparateRoles(String reviewer, String owner) {
+    if (reviewer.equalsIgnoreCase(owner)) {
+      throw new IllegalArgumentException("Reviewer and accountable owner must be different");
+    }
   }
 
   /**
@@ -383,42 +408,176 @@ public final class ReleaseQualificationDecision implements Serializable {
    * @throws IllegalArgumentException for malformed, unknown or internally inconsistent decisions
    */
   public static void verifyEnvelope(String json) {
-    try {
-      JsonObject root = JsonParser.parseString(json).getAsJsonObject();
-      if (!SCHEMA_VERSION.equals(root.get("schemaVersion").getAsString())
-          || !SCHEMA_URI.equals(root.get("schemaUri").getAsString())) {
-        throw new IllegalArgumentException("Unsupported qualification schema");
-      }
-      String fingerprint = root.remove("fingerprint").getAsString();
-      if (!fingerprint.equals(digest(JSON.toJson(canonical(root))))) {
-        throw new IllegalArgumentException("Qualification fingerprint mismatch");
-      }
+    verify(json, null);
+  }
 
-      Disposition disposition = Disposition.valueOf(root.get("disposition").getAsString());
-      boolean hasReview = root.has("review");
-      if (disposition == Disposition.UNQUALIFIED) {
-        if (hasReview || root.getAsJsonArray("pendingActions").size() == 0
-            || root.getAsJsonArray("reviewedApplicability").size() != 0
-            || root.getAsJsonArray("evidenceRecordIds").size() != 0) {
-          throw new IllegalArgumentException("Unqualified decision must remain fail closed");
-        }
-      } else {
-        if (!hasReview || root.getAsJsonArray("pendingActions").size() != 0
-            || root.getAsJsonArray("evidenceRecordIds").size() == 0) {
-          throw new IllegalArgumentException("Reviewed decision is incomplete");
-        }
-        JsonObject review = root.getAsJsonObject("review");
-        if (!review.get("independent").getAsBoolean() || review.get("reviewerId").getAsString()
-            .equalsIgnoreCase(review.get("accountableOwnerId").getAsString())) {
-          throw new IllegalArgumentException("Independent review separation is invalid");
-        }
-        if (disposition == Disposition.QUALIFIED_FOR_SCOPE
-            && root.getAsJsonArray("reviewedApplicability").size() == 0) {
-          throw new IllegalArgumentException("Scoped qualification has no applicability");
+  /**
+   * Checks an imported decision against a separately obtained, trusted model evidence manifest. This checks scope and
+   * evidence references, not reviewer identity or the adequacy of the evidence.
+   *
+   * @param json serialized decision
+   * @param manifest trusted manifest for the expected model and version
+   * @throws IllegalArgumentException for invalid decisions or mismatched evidence
+   */
+  public static void verifyEnvelope(String json, ReleaseModelEvidence manifest) {
+    requireManifest(manifest);
+    verify(json, manifest);
+  }
+
+  /** Reads exactly the version-one fields without silently coercing types or overwriting duplicate keys. */
+  private static void verify(String json, ReleaseModelEvidence manifest) {
+    try (JsonReader reader = new JsonReader(new StringReader(json))) {
+      reader.setStrictness(Strictness.STRICT);
+      JsonObject root = new JsonObject();
+      reader.beginObject();
+      while (reader.hasNext()) {
+        String key = uniqueName(reader, root);
+        switch (key) {
+        case "review":
+          root.add(key, readReview(reader));
+          break;
+        case "declaredApplicability":
+        case "reviewedApplicability":
+        case "retainedLimitations":
+        case "evidenceRecordIds":
+        case "pendingActions":
+          root.add(key, readArray(reader, key));
+          break;
+        case "schemaVersion":
+        case "schemaUri":
+        case "disposition":
+        case "manifestId":
+        case "fingerprint":
+          root.addProperty(key, readText(reader, key));
+          break;
+        default:
+          throw new IllegalArgumentException("Unexpected decision field: " + key);
         }
       }
-    } catch (RuntimeException ex) {
+      reader.endObject();
+      if (reader.peek() != JsonToken.END_DOCUMENT || root.size() != (root.has("review") ? 11 : 10)) {
+        throw new IllegalArgumentException("Expected one complete decision");
+      }
+      checkDecision(root, manifest);
+    } catch (IOException | RuntimeException ex) {
       throw new IllegalArgumentException("Invalid release qualification envelope: " + ex.getMessage(), ex);
+    }
+  }
+
+  /** Reads a field name once, including names expressed with JSON escape sequences. */
+  private static String uniqueName(JsonReader reader, JsonObject object) throws IOException {
+    String key = reader.nextName();
+    if (object.has(key)) {
+      throw new IllegalArgumentException("Repeated field: " + key);
+    }
+    return key;
+  }
+
+  /** Reads a string without implicit numeric conversion. */
+  private static String readText(JsonReader reader, String name) throws IOException {
+    if (reader.peek() != JsonToken.STRING) {
+      throw new IllegalArgumentException("Expected text: " + name);
+    }
+    return requireText(reader.nextString(), name);
+  }
+
+  /** Reads the closed review object with a literal independence attestation. */
+  private static JsonObject readReview(JsonReader reader) throws IOException {
+    JsonObject review = new JsonObject();
+    List<String> fields = Arrays.asList("reviewerId", "reviewerOrganization", "accountableOwnerId", "decisionReference",
+        "reviewedAt");
+    reader.beginObject();
+    while (reader.hasNext()) {
+      String key = uniqueName(reader, review);
+      if (fields.contains(key)) {
+        review.addProperty(key, readText(reader, key));
+      } else if ("independent".equals(key) && reader.peek() == JsonToken.BOOLEAN && reader.nextBoolean()) {
+        review.addProperty(key, true);
+      } else {
+        throw new IllegalArgumentException("Invalid review field: " + key);
+      }
+    }
+    reader.endObject();
+    if (review.size() != fields.size() + 1) {
+      throw new IllegalArgumentException("Incomplete review");
+    }
+    requireSeparateRoles(review.get("reviewerId").getAsString(), review.get("accountableOwnerId").getAsString());
+    String timestamp = review.get("reviewedAt").getAsString();
+    if (!timestamp.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:[.][0-9]{1,9})?Z")) {
+      throw new IllegalArgumentException("Expected UTC review instant");
+    }
+    java.time.OffsetDateTime.parse(timestamp);
+    return review;
+  }
+
+  /** Reads unique identifiers, retaining their original order for the fingerprint. */
+  private static JsonArray readArray(JsonReader reader, String key) throws IOException {
+    Set<String> unique = new HashSet<String>();
+    JsonArray result = new JsonArray();
+    reader.beginArray();
+    while (reader.hasNext()) {
+      String value = readText(reader, key);
+      if (!unique.add(value) || (!"evidenceRecordIds".equals(key) && !value.matches("[A-Z][A-Z0-9_]*"))) {
+        throw new IllegalArgumentException("Invalid or repeated value: " + key);
+      }
+      result.add(value);
+    }
+    reader.endArray();
+    return result;
+  }
+
+  /** Returns previously validated strings in wire order. */
+  private static List<String> values(JsonObject root, String key) {
+    List<String> result = new ArrayList<String>();
+    for (JsonElement entry : root.getAsJsonArray(key)) {
+      result.add(entry.getAsString());
+    }
+    return result;
+  }
+
+  /** Checks digest, disposition, scope and optionally the external evidence binding. */
+  private static void checkDecision(JsonObject root, ReleaseModelEvidence manifest) {
+    if (!SCHEMA_VERSION.equals(root.get("schemaVersion").getAsString())
+        || !SCHEMA_URI.equals(root.get("schemaUri").getAsString())) {
+      throw new IllegalArgumentException("Unsupported qualification schema");
+    }
+    String fingerprint = root.remove("fingerprint").getAsString();
+    if (!fingerprint.equals(digest(JSON.toJson(canonical(root))))) {
+      throw new IllegalArgumentException("Qualification fingerprint mismatch");
+    }
+    Disposition disposition = Disposition.valueOf(root.get("disposition").getAsString());
+    List<String> declared = values(root, "declaredApplicability");
+    List<String> reviewed = values(root, "reviewedApplicability");
+    List<String> limitations = values(root, "retainedLimitations");
+    List<String> records = values(root, "evidenceRecordIds");
+    boolean pending = !values(root, "pendingActions").isEmpty();
+    boolean qualified = disposition == Disposition.QUALIFIED_FOR_SCOPE;
+    requireSubset(reviewed, declared, "reviewed applicability");
+    if (declared.isEmpty() || (qualified && reviewed.isEmpty()) || (!qualified && limitations.isEmpty())) {
+      throw new IllegalArgumentException("Incomplete decision scope");
+    }
+    if (disposition == Disposition.UNQUALIFIED) {
+      if (root.has("review") || !pending || !reviewed.isEmpty() || !records.isEmpty()) {
+        throw new IllegalArgumentException("Unqualified decision must remain fail closed");
+      }
+    } else if (!root.has("review") || pending || records.isEmpty()) {
+      throw new IllegalArgumentException("Reviewed decision is incomplete");
+    }
+    if (manifest != null) {
+      if (!manifest.getManifestId().equals(root.get("manifestId").getAsString())
+          || !manifest.getApplicability().equals(declared)) {
+        throw new IllegalArgumentException("Decision does not match trusted manifest");
+      }
+      requireSubset(limitations, manifest.getLimitations(), "retained limitations");
+      if (pending && !limitations.equals(manifest.getLimitations())) {
+        throw new IllegalArgumentException("Unqualified decision must retain all limitations");
+      }
+      if (!pending) {
+        evidenceIds(records, manifest);
+        if (qualified && !containsIndependentRecord(records, manifest)) {
+          throw new IllegalArgumentException("No reviewed independent evidence");
+        }
+      }
     }
   }
 }
