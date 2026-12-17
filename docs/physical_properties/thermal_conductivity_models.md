@@ -9,6 +9,7 @@ This guide documents the thermal conductivity calculation methods available in N
 
 - [Overview](#overview)
 - [Available Models](#available-models)
+  - [Pure methanol vapour](#pure-methanol-vapour)
   - [PFCT (Pedersen)](#pfct-pedersen)
   - [Chung Method](#chung-method)
   - [Chung Dense Method](#chung-dense-method)
@@ -45,6 +46,17 @@ use one of the documented keys and cover model selection in tests.
 ---
 
 ## Available Models
+
+### Pure methanol vapour
+
+The default gas method for pure methanol uses the dilute term and residual
+polynomial of [Sykioti et al. (2013)](https://doi.org/10.1063/1.4829449),
+Eqs. (8) and (9). It omits the critical enhancement. Use a reference model
+for near-critical work. The [vapour viscosity guide](viscosity_models#pure-methanol-vapour)
+describes the common temperature and density transition to PFCT. During that
+transition the residual polynomial uses at most 660 K, the upper limit of the
+published correlation. Select `PFCT` explicitly to recover the previous gas
+method. Liquid and mixture model selection is unchanged.
 
 ### PFCT (Pedersen)
 

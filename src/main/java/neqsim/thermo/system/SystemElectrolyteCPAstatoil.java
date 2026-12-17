@@ -17,7 +17,7 @@ public class SystemElectrolyteCPAstatoil extends SystemFurstElectrolyteEos {
 
   /** Water and carbonate products, the NaCl pair and the light gas feed covered by the standard inventory solve. */
   private static final java.util.List<String> STANDARD_BRINE_COMPONENTS = java.util.Arrays.asList("water", "Na+", "Cl-",
-      "H3O+", "OH-", "CO2", "HCO3-", "CO3--", "methane", "ethane", "nitrogen");
+      "H3O+", "OH-", "CO2", "HCO3-", "CO3--", "methane", "ethane", "propane", "nitrogen");
 
   /** Whether carbonate chemistry uses the molality-based reaction data. */
   private boolean useMolalCarbonateChemistry;
@@ -138,7 +138,7 @@ public class SystemElectrolyteCPAstatoil extends SystemFurstElectrolyteEos {
    * mole-fraction reactions. The phase check excludes single-liquid states and duplicate aqueous stability seeds.
    * Evaluate before the multiphase stability trial temporarily strips ions from the feed.
    *
-   * @return true for a reactive methane and CO2 gas over NaCl brine, optionally containing ethane or nitrogen
+   * @return true for a reactive methane and CO2 gas over NaCl brine, optionally containing ethane, propane or nitrogen
    */
   public boolean supportsStandardBrineInventory() {
     if (useMolalCarbonateChemistry || !isChemicalSystem() || getHydrateCheck() || !doMultiPhaseCheck()

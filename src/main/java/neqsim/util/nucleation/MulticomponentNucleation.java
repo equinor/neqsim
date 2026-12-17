@@ -328,7 +328,7 @@ public class MulticomponentNucleation {
     } catch (Exception e) {
       liquidPhaseIndex = system.getPhaseNumberOfPhase("aqueous");
     }
-    PhaseInterface liquidPhase = system.getPhase(liquidPhaseIndex);
+    system.getPhase(liquidPhaseIndex);
 
     // Compute mole-fraction-weighted pseudocomponent properties
     effectiveMW = 0.0;

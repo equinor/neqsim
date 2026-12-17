@@ -300,7 +300,7 @@ public class GasLiftOptimizerTest {
     // Verify curve shape
     double lowGas = curve.getOilRate(5000);
     double optGas = curve.getOilRate(30000);
-    double highGas = curve.getOilRate(45000);
+    curve.getOilRate(45000);
 
     assertTrue(lowGas > 50.0, "Should increase from natural flow");
     assertTrue(optGas > lowGas, "Should increase toward optimal");

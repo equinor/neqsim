@@ -209,8 +209,6 @@ public class MechanicalDesignJsonExportTest {
     assertTrue(response instanceof CompressorMechanicalDesignResponse,
         "Should return CompressorMechanicalDesignResponse");
 
-    CompressorMechanicalDesignResponse compResponse = (CompressorMechanicalDesignResponse) response;
-
     // Verify compressor-specific fields are present
     String json = compressor.getMechanicalDesign().toJson();
     assertNotNull(json);

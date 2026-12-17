@@ -158,7 +158,7 @@ public class PipeMukherjeeAndBrillTest {
     process.add(pipe);
     process.run();
 
-    double dp = pipe.getPressureDrop();
+    pipe.getPressureDrop();
     // Downhill flow can have negative dp (gravity gain > friction loss) or positive
     Assertions.assertNotNull(pipe.getFlowPatternProfile());
 

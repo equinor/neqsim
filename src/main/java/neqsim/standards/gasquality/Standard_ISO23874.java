@@ -110,7 +110,6 @@ public class Standard_ISO23874 extends neqsim.standards.Standard {
       hcSystem = new SystemSrkEos(273.15 - 20.0, evaluationPressure);
       for (int i = 0; i < thermoSystem.getPhase(0).getNumberOfComponents(); i++) {
         String name = thermoSystem.getPhase(0).getComponent(i).getName();
-        String type = thermoSystem.getPhase(0).getComponent(i).getComponentType();
 
         // Include only hydrocarbons and inerts (N2, He) that affect HC dew point
         if (!"water".equals(name) && !"H2S".equals(name)) {

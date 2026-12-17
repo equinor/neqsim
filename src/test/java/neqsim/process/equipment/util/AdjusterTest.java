@@ -46,7 +46,6 @@ public class AdjusterTest {
   @Test
   void testRun2() {
     double wellheadpressure = 120.0;
-    double bottomholepressure = 200.0;
 
     neqsim.thermo.system.SystemInterface fluid1 = neqsim.thermo.FluidCreator.create("light oil");
     fluid1.setMixingRule("classic");

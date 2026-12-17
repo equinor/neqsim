@@ -1745,46 +1745,6 @@ public class JsonProcessBuilder {
   }
 
   /**
-   * Pass 2: Wires inlet connections for a unit (all units now exist).
-   *
-   * @param name the unit name
-   * @param unitDef the JSON definition
-   */
-  private void wireUnit(String name, JsonObject unitDef) {
-    ProcessEquipmentInterface equipment = namedEquipment.get(name);
-    if (equipment == null || equipment instanceof StreamInterface) {
-      return; // Streams don't need wiring
-    }
-
-    // Handle multiple inlets (e.g., Mixer)
-    if (unitDef.has("inlets")) {
-      JsonArray inletsArr = unitDef.getAsJsonArray("inlets");
-      for (JsonElement inletElem : inletsArr) {
-        String inletRef = inletElem.getAsString();
-        StreamInterface stream = resolveStreamReference(inletRef);
-        if (stream == null) {
-          errors.add(new SimulationResult.ErrorDetail("STREAM_NOT_FOUND",
-              "Inlet reference '" + inletRef + "' not found for unit '" + name + "'", name,
-              "Ensure the referenced unit exists and was defined before this unit"));
-        } else {
-          wireInletStream(equipment, stream);
-        }
-      }
-    } else if (unitDef.has("inlet")) {
-      // Single inlet
-      String inletRef = unitDef.get("inlet").getAsString();
-      StreamInterface inletStream = resolveStreamReference(inletRef);
-      if (inletStream == null) {
-        errors.add(new SimulationResult.ErrorDetail("STREAM_NOT_FOUND",
-            "Inlet reference '" + inletRef + "' not found for unit '" + name + "'", name,
-            "Ensure the referenced unit exists"));
-      } else {
-        wireInletStream(equipment, inletStream);
-      }
-    }
-  }
-
-  /**
    * Checks whether a unit definition needs inlet wiring.
    *
    * @param unitDef the JSON definition
@@ -1813,22 +1773,8 @@ public class JsonProcessBuilder {
   }
 
   /**
-   * Attempts to wire all inlet references for a unit. Returns true only if ALL references resolve successfully,
-   * allowing downstream units to use this unit's outlets. Does not add error details on failure (those are added by the
-   * fallback wireUnit call).
-   *
-   * @param name the unit name
-   * @param unitDef the JSON definition
-   * @return true if all inlet references resolved and were wired
-   */
-  private boolean tryWireUnit(String name, JsonObject unitDef) {
-    return tryWireUnit(name, unitDef, false);
-  }
-
-  /**
-   * Attempts to wire all inlet references for a unit. Returns true only if the unit's inlets could be wired, allowing
-   * downstream units to use this unit's outlets. Does not add error details on failure (those are added by the fallback
-   * wireUnit call).
+   * Attempts to wire inlet references so downstream units can use this unit's outlets. The caller reports any units
+   * that remain unwired after the final attempt.
    *
    * <p>
    * During the iterative wiring pass {@code allowPartial} is {@code false}, so a Mixer/Manifold with a not-yet-resolved
@@ -2056,74 +2002,6 @@ public class JsonProcessBuilder {
     }
 
     return true;
-  }
-
-  /**
-   * Builds a single process unit from its JSON definition and adds it to the process.
-   *
-   * @param process the process system to add the unit to
-   * @param unitDef the JSON object defining the unit
-   * @param defaultFluid the default fluid to use for streams
-   * @param index the unit index (for error reporting)
-   * @deprecated Use createUnit + wireUnit two-pass approach instead
-   */
-  @Deprecated
-  private void buildUnit(ProcessSystem process, JsonObject unitDef, SystemInterface defaultFluid, int index) {
-    createUnit(process, unitDef, defaultFluid, index);
-    String type = unitDef.has("type") ? unitDef.get("type").getAsString() : "";
-    String name = unitDef.has("name") ? unitDef.get("name").getAsString() : type + "_" + (index + 1);
-    wireUnit(name, unitDef);
-  }
-
-  /**
-   * Creates a unit and wires its inlet stream based on the JSON definition.
-   *
-   * @param process the process system
-   * @param type the equipment type
-   * @param name the equipment name
-   * @param unitDef the JSON definition
-   * @param defaultFluid the default fluid
-   * @return the created equipment, or null if creation failed
-   */
-  private ProcessEquipmentInterface createAndWireUnit(ProcessSystem process, String type, String name,
-      JsonObject unitDef, SystemInterface defaultFluid) {
-
-    // Handle Stream type specially - it needs a fluid
-    if ("Stream".equalsIgnoreCase(type)) {
-      return createStream(name, unitDef, defaultFluid);
-    }
-
-    // Create equipment via factory
-    ProcessEquipmentInterface equipment = EquipmentFactory.createEquipment(name, type);
-
-    // Handle multiple inlets (e.g., Mixer with "inlets" array)
-    if (unitDef.has("inlets")) {
-      JsonArray inletsArr = unitDef.getAsJsonArray("inlets");
-      for (JsonElement inletElem : inletsArr) {
-        String inletRef = inletElem.getAsString();
-        StreamInterface stream = resolveStreamReference(inletRef);
-        if (stream == null) {
-          errors.add(new SimulationResult.ErrorDetail("STREAM_NOT_FOUND",
-              "Inlet reference '" + inletRef + "' not found for unit '" + name + "'", name,
-              "Ensure the referenced unit exists and was defined before this unit"));
-        } else {
-          wireInletStream(equipment, stream);
-        }
-      }
-    } else if (unitDef.has("inlet")) {
-      // Single inlet
-      String inletRef = unitDef.get("inlet").getAsString();
-      StreamInterface inletStream = resolveStreamReference(inletRef);
-      if (inletStream == null) {
-        errors.add(new SimulationResult.ErrorDetail("STREAM_NOT_FOUND",
-            "Inlet reference '" + inletRef + "' not found for unit '" + name + "'", name,
-            "Ensure the referenced unit exists and was defined before this unit"));
-        return null;
-      }
-      wireInletStream(equipment, inletStream);
-    }
-
-    return equipment;
   }
 
   /**

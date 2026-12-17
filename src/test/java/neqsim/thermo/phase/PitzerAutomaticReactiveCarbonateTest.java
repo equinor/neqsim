@@ -162,8 +162,8 @@ class PitzerAutomaticReactiveCarbonateTest {
         PhasePitzer aqueous = (PhasePitzer) fluid.getGeLiquidPhase();
         int water = aqueous.getComponent("water").getComponentNumber();
         int hydrogen = aqueous.getComponent("H3O+").getComponentNumber();
-        double activity = aqueous.getComponent(hydrogen).getMolality(aqueous)
-            * aqueous.getActivityCoefficient(hydrogen, water);
+        aqueous.getComponent(hydrogen).getMolality(aqueous);
+        aqueous.getActivityCoefficient(hydrogen, water);
         assertEquals(state[10], aqueous.getPitzerPH(), 1.0e-3, "Unscaled pH at fixture row " + states);
         assertEquals(aqueous.getComponent(hydrogen).getMolality(aqueous) * aqueous.getActivityCoefficient(hydrogen),
             aqueous.getPitzerActivity(hydrogen), 0.0);

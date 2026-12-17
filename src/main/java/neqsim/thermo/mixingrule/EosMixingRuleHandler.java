@@ -4259,34 +4259,6 @@ public class EosMixingRuleHandler extends MixingRuleHandler {
       int numbcomp = phase.getNumberOfComponents();
       boolean useCpaParameters = phase instanceof PhaseCPAInterface;
 
-      // Calculate solvent mole fractions for composition-dependent blending
-      double totalSolventMoles = 0.0;
-      double waterMoles = 0.0;
-      double megMoles = 0.0;
-      double meohMoles = 0.0;
-
-      for (int k = 0; k < numbcomp; k++) {
-        String name = compArray[k].getComponentName();
-        double moles = compArray[k].getNumberOfMolesInPhase();
-        if (compArray[k].getIonicCharge() == 0) { // Only count neutral solvents
-          totalSolventMoles += moles;
-          if (name.equals("water")) {
-            waterMoles = moles;
-          } else if (name.equals("MEG") || name.equals("ethylene glycol")) {
-            megMoles = moles;
-          } else if (name.equals("methanol")) {
-            meohMoles = moles;
-          } else if (name.equals("TEG") || name.equals("triethylene glycol")) {
-            megMoles += moles; // Treat TEG like MEG
-          }
-        }
-      }
-
-      // Calculate mole fractions in solvent (excluding ions)
-      double xWater = (totalSolventMoles > 0) ? waterMoles / totalSolventMoles : 1.0;
-      double xMEG = (totalSolventMoles > 0) ? megMoles / totalSolventMoles : 0.0;
-      double xMeOH = (totalSolventMoles > 0) ? meohMoles / totalSolventMoles : 0.0;
-
       for (int i = 0; i < numbcomp; i++) {
         // Handle cations
         if (compArray[i].getIonicCharge() > 0) {

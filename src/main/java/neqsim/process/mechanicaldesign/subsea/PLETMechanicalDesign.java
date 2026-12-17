@@ -161,8 +161,6 @@ public class PLETMechanicalDesign extends MechanicalDesign {
    * Calculate foundation requirements.
    */
   private void calculateFoundationRequirements() {
-    double waterDepth = plet.getWaterDepth();
-    double dryWeight = plet.getDryWeight() * 1000; // Convert to kg
     double submergedWeight = plet.getSubmergedWeight() * 1000;
 
     // Soil bearing capacity (assume soft clay, 50 kPa)
@@ -232,7 +230,6 @@ public class PLETMechanicalDesign extends MechanicalDesign {
    */
   private void calculatePileRequirements() {
     double verticalLoad = plet.getSubmergedWeight() * 9.81; // kN
-    double horizontalLoad = estimateEnvironmentalLoad();
 
     // Soil properties (assume medium clay)
     double soilUndrained = 50.0; // kPa

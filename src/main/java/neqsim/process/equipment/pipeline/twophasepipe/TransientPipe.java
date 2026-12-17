@@ -966,38 +966,6 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
   }
 
   /**
-   * Get the controlling mass flow rate for pressure profile calculation.
-   *
-   *
-   * <p>
-   * Returns the appropriate mass flow rate based on boundary conditions:
-   * <ul>
-   * <li>CONSTANT_FLOW inlet: use inlet mass flow</li>
-   * <li>CONSTANT_FLOW outlet: use outlet mass flow</li>
-   * <li>Both CONSTANT_PRESSURE: use inlet mass flow as fallback</li>
-   * </ul>
-   *
-   * @return Mass flow rate in kg/s
-   */
-  private double getMassFlowForPressureProfile() {
-    if (inletBCType == BoundaryCondition.CONSTANT_FLOW && inletMassFlow > 0) {
-      return inletMassFlow;
-    } else if (outletBCType == BoundaryCondition.CONSTANT_FLOW && outletMassFlow > 0) {
-      return outletMassFlow;
-    } else if (inletMassFlow > 0) {
-      return inletMassFlow;
-    } else if (outletMassFlow > 0) {
-      return outletMassFlow;
-    }
-    // Fallback: estimate from inlet section velocity
-    if (sections != null && sections.length > 0) {
-      PipeSection inlet = sections[0];
-      return inlet.getMixtureDensity() * inlet.getMixtureVelocity() * inlet.getArea();
-    }
-    return 1.0; // Default fallback
-  }
-
-  /**
    * Update pressure at boundary sections only to maintain boundary condition consistency.
    *
    * <p>
@@ -1034,149 +1002,6 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
       double dP_gravity = rho_m * GRAVITY * Math.sin(theta) * dx;
 
       outlet.setPressure(prev.getPressure() - dP_gravity);
-    }
-  }
-
-  /**
-   * Update pressure profile based on friction and gravity pressure gradients.
-   *
-   * <p>
-   * <b>Legacy method:</b> Marches from inlet to outlet (or outlet to inlet), computing pressure drop in each cell based
-   * on the local friction and gravity gradients. This ensures the pressure profile is consistent with the flow. For
-   * single-phase flow, uses the direct Darcy-Weisbach calculation.
-   * </p>
-   *
-   * <p>
-   * <b>Note:</b> This method is preserved for compatibility but is no longer called in transient mode to avoid
-   * overriding momentum-conserving pressure from the conservative solver.
-   * </p>
-   */
-  private void updatePressureProfile() {
-    // Determine the controlling mass flow rate based on boundary conditions
-    double massFlow = getMassFlowForPressureProfile();
-
-    // For CONSTANT_FLOW inlet + CONSTANT_PRESSURE outlet: march from outlet to
-    // inlet
-    if (inletBCType == BoundaryCondition.CONSTANT_FLOW && outletBCType == BoundaryCondition.CONSTANT_PRESSURE) {
-      double P = outletPressureValue;
-      sections[numberOfSections - 1].setPressure(P);
-
-      // Calculate pressure gradient based on flow conditions
-      for (int i = numberOfSections - 2; i >= 0; i--) {
-        PipeSection section = sections[i + 1];
-
-        // Get flow properties - use effective properties that account for slug presence
-        double rho_m = section.getEffectiveMixtureDensity();
-        double mu_m = section.getGasHoldup() * section.getGasViscosity()
-            + section.getEffectiveLiquidHoldup() * section.getLiquidViscosity();
-
-        // Calculate mixture velocity from mass flow
-        double A = section.getArea();
-        double u_m = massFlow / (rho_m * A);
-
-        // Gravity contribution
-        double theta = section.getInclination();
-        double dP_gravity = -rho_m * GRAVITY * Math.sin(theta) * dx;
-
-        // Friction contribution (Darcy-Weisbach)
-        double Re = rho_m * Math.abs(u_m) * diameter / Math.max(mu_m, 1e-10);
-        double f;
-        if (Re < 10) {
-          f = 6.4;
-        } else if (Re < 2300) {
-          f = 64.0 / Re;
-        } else {
-          // Haaland correlation
-          double relRough = roughness / diameter;
-          double term = Math.pow(relRough / 3.7, 1.11) + 6.9 / Re;
-          f = Math.pow(-1.8 * Math.log10(term), -2);
-          f = Math.max(f, 0.001);
-        }
-        double dP_friction = -f * rho_m * u_m * Math.abs(u_m) / (2.0 * diameter) * dx;
-
-        // Total pressure change for this cell
-        double dP = dP_gravity + dP_friction;
-
-        // Pressure increases going upstream (subtracting negative gradient)
-        P -= dP;
-        sections[i].setPressure(P);
-      }
-    } else if (inletBCType == BoundaryCondition.CONSTANT_PRESSURE && outletBCType == BoundaryCondition.CONSTANT_FLOW) {
-      // CONSTANT_PRESSURE inlet + CONSTANT_FLOW outlet: march from inlet to outlet
-      double P = inletPressureValue;
-      sections[0].setPressure(P);
-
-      for (int i = 1; i < numberOfSections; i++) {
-        PipeSection section = sections[i - 1];
-
-        // Use effective properties that account for slug presence
-        double rho_m = section.getEffectiveMixtureDensity();
-        double mu_m = section.getGasHoldup() * section.getGasViscosity()
-            + section.getEffectiveLiquidHoldup() * section.getLiquidViscosity();
-
-        double A = section.getArea();
-        double u_m = massFlow / (rho_m * A);
-
-        double theta = section.getInclination();
-        double dP_gravity = -rho_m * GRAVITY * Math.sin(theta) * dx;
-
-        double Re = rho_m * Math.abs(u_m) * diameter / Math.max(mu_m, 1e-10);
-        double f;
-        if (Re < 10) {
-          f = 6.4;
-        } else if (Re < 2300) {
-          f = 64.0 / Re;
-        } else {
-          double relRough = roughness / diameter;
-          double term = Math.pow(relRough / 3.7, 1.11) + 6.9 / Re;
-          f = Math.pow(-1.8 * Math.log10(term), -2);
-          f = Math.max(f, 0.001);
-        }
-        double dP_friction = -f * rho_m * u_m * Math.abs(u_m) / (2.0 * diameter) * dx;
-
-        double dP = dP_gravity + dP_friction;
-        P += dP; // dP is negative, so pressure decreases
-        P = Math.max(P, 1e5);
-        sections[i].setPressure(P);
-      }
-    } else if (inletBCType == BoundaryCondition.CONSTANT_PRESSURE) {
-      // March from inlet to outlet (default for CONSTANT_PRESSURE inlet)
-      double P = inletPressureValue;
-      sections[0].setPressure(P);
-
-      for (int i = 1; i < numberOfSections; i++) {
-        PipeSection section = sections[i - 1];
-
-        // Use effective properties that account for slug presence
-        double rho_m = section.getEffectiveMixtureDensity();
-        double mu_m = section.getGasHoldup() * section.getGasViscosity()
-            + section.getEffectiveLiquidHoldup() * section.getLiquidViscosity();
-
-        double A = section.getArea();
-        double u_m = massFlow / (rho_m * A);
-
-        double theta = section.getInclination();
-        double dP_gravity = -rho_m * GRAVITY * Math.sin(theta) * dx;
-
-        double Re = rho_m * Math.abs(u_m) * diameter / Math.max(mu_m, 1e-10);
-        double f;
-        if (Re < 10) {
-          f = 6.4;
-        } else if (Re < 2300) {
-          f = 64.0 / Re;
-        } else {
-          double relRough = roughness / diameter;
-          double term = Math.pow(relRough / 3.7, 1.11) + 6.9 / Re;
-          f = Math.pow(-1.8 * Math.log10(term), -2);
-          f = Math.max(f, 0.001);
-        }
-        double dP_friction = -f * rho_m * u_m * Math.abs(u_m) / (2.0 * diameter) * dx;
-
-        double dP = dP_gravity + dP_friction;
-        P += dP; // dP is negative, so pressure decreases
-        P = Math.max(P, 1e5);
-        sections[i].setPressure(P);
-      }
     }
   }
 
@@ -1523,7 +1348,6 @@ public class TransientPipe extends TwoPortEquipment implements PipeLineInterface
     double massConc_G = Math.max(U[0], 1e-10);
     double massConc_L = Math.max(U[1], 1e-10);
     double momentum = U[2];
-    double totalEnergy = U[3];
 
     // Get current densities (will be updated by thermo)
     double rho_G = section.getGasDensity();

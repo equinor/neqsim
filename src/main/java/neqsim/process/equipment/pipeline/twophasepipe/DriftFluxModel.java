@@ -367,14 +367,11 @@ public class DriftFluxModel implements Serializable {
    * @return Total pressure gradient (Pa/m), negative means pressure decreases in flow direction
    */
   public double calculatePressureGradient(PipeSection section, DriftFluxParameters params) {
-    double D = section.getDiameter();
     double theta = section.getInclination();
     double roughness = section.getRoughness();
 
     double rho_L = section.getLiquidDensity();
     double rho_G = section.getGasDensity();
-    double mu_L = section.getLiquidViscosity();
-    double mu_G = section.getGasViscosity();
 
     double alpha_L = params.liquidHoldup;
     double alpha_G = params.voidFraction;
@@ -406,16 +403,6 @@ public class DriftFluxModel implements Serializable {
    * @return friction pressure gradient (Pa/m)
    */
   private double calculateFrictionGradient(PipeSection section, DriftFluxParameters params, double roughness) {
-    double D = section.getDiameter();
-    double rho_L = section.getLiquidDensity();
-    double rho_G = section.getGasDensity();
-    double mu_L = section.getLiquidViscosity();
-    double mu_G = section.getGasViscosity();
-
-    double U_SL = section.getSuperficialLiquidVelocity();
-    double U_SG = section.getSuperficialGasVelocity();
-    double U_M = U_SL + U_SG;
-
     FlowRegime regime = section.getFlowRegime();
 
     switch (regime) {

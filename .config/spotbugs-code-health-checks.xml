@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FindBugsFilter>
+  <!-- Initial blocking set: no occurrences in the base or candidate reports. -->
+  <Match>
+    <Bug pattern="NP_ALWAYS_NULL,NP_ALWAYS_NULL_EXCEPTION,NP_STORE_INTO_NONNULL_FIELD,NP_NONNULL_PARAM_VIOLATION" />
+  </Match>
+  <Match>
+    <Bug pattern="SA_LOCAL_SELF_ASSIGNMENT,SA_FIELD_SELF_ASSIGNMENT,SA_LOCAL_SELF_COMPARISON,SA_FIELD_SELF_COMPARISON" />
+  </Match>
+  <Match>
+    <Bug pattern="EC_UNRELATED_TYPES,EC_UNRELATED_CLASS_AND_INTERFACE,EC_ARRAY_AND_NONARRAY,HE_USE_OF_UNHASHABLE_CLASS" />
+  </Match>
+</FindBugsFilter>

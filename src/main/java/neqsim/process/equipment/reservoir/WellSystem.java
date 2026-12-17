@@ -1235,7 +1235,6 @@ public class WellSystem extends ProcessEquipmentBaseClass {
       // Get phase properties
       double rhoL = 800.0;
       double rhoG = 50.0;
-      double muL = 0.001;
       double alphaL = 0.5;
       double alphaG = 0.5;
 
@@ -1245,11 +1244,11 @@ public class WellSystem extends ProcessEquipmentBaseClass {
       }
       if (tempFluid.hasPhaseType("oil")) {
         rhoL = tempFluid.getPhase("oil").getDensity("kg/m3");
-        muL = tempFluid.getPhase("oil").getViscosity("kg/msec");
+        tempFluid.getPhase("oil").getViscosity("kg/msec");
         alphaL = 1.0 - alphaG;
       } else if (tempFluid.hasPhaseType("aqueous")) {
         rhoL = tempFluid.getPhase("aqueous").getDensity("kg/m3");
-        muL = tempFluid.getPhase("aqueous").getViscosity("kg/msec");
+        tempFluid.getPhase("aqueous").getViscosity("kg/msec");
         alphaL = 1.0 - alphaG;
       }
 

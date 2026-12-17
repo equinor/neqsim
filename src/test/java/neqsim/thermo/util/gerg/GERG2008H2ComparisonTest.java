@@ -258,7 +258,6 @@ public class GERG2008H2ComparisonTest {
     logger.info(StringUtils.repeat("=", 80));
 
     double T = 300.0;
-    double xH2 = 0.50;
 
     double[] x = new double[22];
     x[1] = 0.50; // Methane
@@ -386,7 +385,6 @@ public class GERG2008H2ComparisonTest {
     logger.info("SUMMARY: Maximum Deviations Between GERG-2008 and GERG-2008-H2");
     logger.info(StringUtils.repeat("=", 80));
 
-    double T = 300.0;
     double P = 10000.0;
 
     // Different binary systems

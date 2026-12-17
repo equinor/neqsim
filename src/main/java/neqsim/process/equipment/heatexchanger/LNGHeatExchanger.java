@@ -1490,7 +1490,6 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
     double h = fin.getFinHeight() - fin.getFinThickness();
     double t = fin.getFinThickness();
     double ls = fin.getStripLength();
-    double dh = fin.getHydraulicDiameter();
 
     // Dimensionless ratios
     double alpha = s / h;
@@ -1574,7 +1573,6 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
       double totalDP = 0.0;
       double jSum = 0.0;
       double fSum = 0.0;
-      int nPoints = effectiveZones + 1;
 
       // Assume core frontal area from core geometry if available, else 1 m2
       double aFrontal = 1.0;
@@ -1839,37 +1837,6 @@ public class LNGHeatExchanger extends MultiStreamHeatExchanger2 {
   // ════════════════════════════════════════════════════════════════════
   // Composite temperature helpers
   // ════════════════════════════════════════════════════════════════════
-
-  /**
-   * Compute mass-flow-weighted composite temperature at a given position from cold end.
-   *
-   * @param inletTempC inlet temperatures in deg C per stream
-   * @param outletTempC outlet temperatures in deg C per stream
-   * @param massFlowKgS mass flow rates in kg/s per stream
-   * @param hotSide true for hot composite, false for cold composite
-   * @param posFromColdEnd position index from cold end (0 to numberOfZones)
-   * @return weighted average temperature in deg C
-   */
-  private double compositeTemp(double[] inletTempC, double[] outletTempC, double[] massFlowKgS, boolean hotSide,
-      int posFromColdEnd) {
-    double weightedSum = 0.0;
-    double massSum = 0.0;
-    for (int i = 0; i < streamCount; i++) {
-      if (registeredIsHot.get(i) != hotSide) {
-        continue;
-      }
-      double frac;
-      if (hotSide) {
-        frac = (double) (numberOfZones - posFromColdEnd) / numberOfZones;
-      } else {
-        frac = (double) posFromColdEnd / numberOfZones;
-      }
-      double temp = inletTempC[i] + frac * (outletTempC[i] - inletTempC[i]);
-      weightedSum += massFlowKgS[i] * temp;
-      massSum += massFlowKgS[i];
-    }
-    return massSum > 0.0 ? weightedSum / massSum : 0.0;
-  }
 
   /**
    * Compute mass-flow-weighted composite temperature using pre-computed per-zone temperatures.

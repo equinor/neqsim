@@ -2499,9 +2499,6 @@ public class TwoFluidPipe extends Pipeline {
           double rhoWater = flash.getPhase("aqueous").getDensity("kg/m3");
           double muOil = flash.getPhase("oil").getViscosity("kg/msec");
           double muWater = flash.getPhase("aqueous").getViscosity("kg/msec");
-          double waterCut = sec.getWaterCut();
-          double oilFraction = 1.0 - waterCut;
-
           // Use the same in-situ oil/water property closure as the hydraulic split.
           // A separate Brinkman formula here imposed a different viscosity every flash
           // and prevented the intervening momentum sweeps from reaching a fixed point.
@@ -3692,7 +3689,6 @@ public class TwoFluidPipe extends Pipeline {
     double rhoL = sec.getLiquidDensity();
     double sigma = sec.getSurfaceTension();
     double inclination = sec.getInclination(); // radians
-    double g = 9.81;
 
     // Conservative phase state owns phase presence. Flow direction does not determine phase
     // presence, so closures use mass-flow magnitudes while momentum transport retains its sign.
@@ -4770,7 +4766,6 @@ public class TwoFluidPipe extends Pipeline {
     // ========== UPHILL LIQUID FALLBACK ==========
     else if (isUphill) {
       double sinTheta = Math.sin(inclination);
-      double cosTheta = Math.cos(inclination);
 
       // Critical gas velocity for liquid carryover (Turner droplet model + film flow)
       // For film flow: vG_crit = C * sqrt(g * D * (rhoL - rhoG) * sin(theta) / rhoG)
@@ -4849,44 +4844,6 @@ public class TwoFluidPipe extends Pipeline {
     // 11.0 times the median of the same profile, which is far beyond what the momentum balance
     // alone produces on that terrain.
     return baseHoldup;
-  }
-
-  /**
-   * Check for and handle terrain-induced slug events.
-   *
-   * <p>
-   * Called during transient simulation to detect when accumulated liquid in low points reaches critical level and
-   * triggers a terrain-induced slug.
-   * </p>
-   *
-   * @param dt Time step (s)
-   */
-  private void checkTerrainSlugEvents(double dt) {
-    if (!enableTerrainTracking || !enableSevereSlugModel || sections == null || sections.length == 0) {
-      return;
-    }
-
-    for (int i = 0; i < sections.length; i++) {
-      TwoFluidSection sec = sections[i];
-      if (sec == null) {
-        continue;
-      }
-      if (sec.isTerrainSlugPending() && sec.getLiquidHoldup() > terrainSlugCriticalHoldup) {
-        // Initiate terrain-induced slug
-        if (slugTracker != null) {
-          // Create a new slug starting at this position
-          double slugVolume = sec.getArea() * sec.getLength() * sec.getLiquidHoldup();
-          double slugLength = sec.getLength() * sec.getLiquidHoldup() / 0.7; // Assume 70%
-                                                                             // holdup in
-          // slug
-
-          // Log terrain slug event
-          logger.debug("Terrain-induced slug initiated at section {} (position {} m), " + "volume {} m³", i,
-              sec.getPosition(), slugVolume);
-        }
-        sec.setTerrainSlugPending(false);
-      }
-    }
   }
 
   /**
@@ -8620,7 +8577,6 @@ public class TwoFluidPipe extends Pipeline {
           double volLiquid = volOil + volWater;
 
           double waterCut = volLiquid > 0 ? volWater / volLiquid : 0;
-          double oilFraction = 1.0 - waterCut;
           sec.setInputWaterVolumeFraction(waterCut);
 
           // Update individual phase properties for three-phase tracking
@@ -9774,7 +9730,6 @@ public class TwoFluidPipe extends Pipeline {
     // Incoming characteristic from boundary (J- carries back-pressure data)
     // Back-pressure determines the target pressure at outlet
     double Ptarget = outletPressureSet ? outletPressure : outlet.getPressure();
-    double rhoOutlet = Math.max(outlet.getGasDensity(), 0.1);
 
     // Sound speed at target pressure (isentropic relation)
     double cTarget = cInt
@@ -11543,7 +11498,6 @@ public class TwoFluidPipe extends Pipeline {
     // Compute desired section density (inverse of desired dx) along the pipe
     // Higher gradient → shorter sections
     double[] density = new double[baseSections];
-    double totalDensity = 0;
     double baseDx = length / baseSections;
     for (int i = 0; i < baseSections; i++) {
       double pos = (i + 0.5) * baseDx;
@@ -11554,7 +11508,6 @@ public class TwoFluidPipe extends Pipeline {
       double localGrad = gradients[idx] * (1 - frac) + gradients[idx + 1] * frac;
       // Refinement: scale by 1 to refinementFactor based on gradient
       density[i] = 1.0 + (refinementFactor - 1.0) * (localGrad / maxGrad);
-      totalDensity += density[i];
     }
 
     // Convert density to section lengths: higher density → shorter section

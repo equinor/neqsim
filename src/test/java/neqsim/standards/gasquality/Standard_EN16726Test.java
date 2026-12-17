@@ -3,6 +3,7 @@ package neqsim.standards.gasquality;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.system.SystemInterface;
@@ -87,5 +88,39 @@ class Standard_EN16726Test extends neqsim.NeqSimTest {
   void testUnits() {
     Standard_EN16726 standard = new Standard_EN16726(testSystem);
     assertEquals("MJ/m3", standard.getUnit("SuperiorWobbeIndex"));
+  }
+
+  /** Exercise named components and ISO aliases with nonzero oxygen and carbonyl sulfide. */
+  @Test
+  void resolvesAliasesAndComponentUnits() {
+    SystemInterface gas = new SystemSrkEos(288.15, 1.01325);
+    gas.addComponent("methane", 0.997999);
+    gas.addComponent("oxygen", 0.002);
+    gas.addComponent("COS", 0.000001);
+    gas.setMixingRule("classic");
+    new ThermodynamicOperations(gas).TPflash();
+    Standard_EN16726 standard = new Standard_EN16726(gas);
+    standard.calculate();
+    assertEquals(standard.getValue("WI"), standard.getValue("SuperiorWobbeIndex"));
+    assertEquals(standard.getValue("GCV"), standard.getValue("SuperiorCalorificValue"));
+    assertEquals("MJ/m3", standard.getUnit("SuperiorCalorificValue"));
+    assertEquals(standard.getValue("relativeDensity"), standard.getValue("RelativeDensity"));
+    assertEquals("-", standard.getUnit("RelativeDensity"));
+    assertEquals(0.2, standard.getValue("oxygen"), 1e-10);
+    assertEquals("mol%", standard.getUnit("oxygen"));
+    assertEquals(60.07 / 22.414, standard.getValue("COS"), 1e-10);
+    assertEquals("mg/m3", standard.getUnit("COS"));
+    assertEquals(standard.getValue("COS"), standard.getValue("totalSulfur"), 1e-10);
+  }
+
+  /** Typos must never produce a plausible Wobbe index or unit. */
+  @Test
+  void rejectsUnknownKeys() {
+    Standard_EN16726 standard = new Standard_EN16726(testSystem);
+    standard.calculate();
+    assertThrows(IllegalArgumentException.class, () -> standard.getValue("WobbeIndx"));
+    assertThrows(IllegalArgumentException.class, () -> standard.getValue("unknown", "MJ/m3"));
+    assertThrows(IllegalArgumentException.class, () -> standard.getUnit("unknown"));
+    assertThrows(IllegalArgumentException.class, () -> standard.getValue(null));
   }
 }

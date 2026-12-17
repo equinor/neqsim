@@ -414,13 +414,11 @@ public class Leachman {
       // derivatives of tau
       double dBdTau = B * ti * Math.pow(tau, -1);
       double d2BdTau2 = B * ti * (ti - 1) * Math.pow(tau, -2);
-      double d3BdTau3 = B * ti * (ti - 1) * (ti - 2) * Math.pow(tau, -3);
 
       double dedTau = 0;
 
       // derivatives of delta and tau
       double d2Bddeltadtau = B * di * ti * Math.pow(delta, -1) * Math.pow(tau, -1);
-      double d2edDeltadTau = 0;
 
       ar[0][0].val += B * E;
       // d(alpha^r)/d(delta)
@@ -467,7 +465,6 @@ public class Leachman {
       // derivatives of tau
       double dBdTau = B * ti * Math.pow(tau, -1);
       double d2BdTau2 = B * ti * (ti - 1) * Math.pow(tau, -2);
-      double d3BdTau3 = B * ti * (ti - 1) * (ti - 2) * Math.pow(tau, -3);
 
       double dedTau = 2 * betai * (tau - gammai);
       double d2edTau2 = 2 * betai;
@@ -533,11 +530,9 @@ public class Leachman {
     // Define reduced variables
     double tau = Tc / T; // Reduced temperature
     double delta = D / Dc; // Reduced density
-    double lntau = Math.log(tau);
 
     a0[0].val = Math.log(delta) + 1.5 * Math.log(tau) + a0k[0] + a0k[1] * tau;
     for (int k = 2; k < K; k++) {
-      double d = a0k[k];
       a0[0].val += a0k[k] * Math.log(1 - Math.exp(b0k[k] * tau));
       // System.out.println("a0k:" + a0k[k]);
       // System.out.println("b0k:" + b0k[k]);
@@ -692,7 +687,6 @@ public class Leachman {
     Dcx.val = Dc; // Assign the pre-initialized critical density
 
     // Optionally calculate Vcx if needed
-    double Vcx = 1 / Dcx.val;
   }
 
   // The following routine must be called once before any other routine.

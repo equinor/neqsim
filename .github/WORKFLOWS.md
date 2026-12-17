@@ -79,7 +79,7 @@ requests publication. Manual dispatch remains available for releases and repairs
 
 | Workflow | Actions Display Name | Events | Responsibility and Side Effects |
 |---|---|---|---|
-| [ai-code-health.yml](workflows/ai-code-health.yml) | [AI] Code Health | PR, push, manual | Source dependency contracts, reviewed debt baseline, PMD/SpotBugs findings, protected coding-grader smoke tests and evidence artifacts; never commits or pushes. |
+| [ai-code-health.yml](workflows/ai-code-health.yml) | [AI] Code Health | PR, push, manual | Native Checkstyle, PMD and SpotBugs gates for blocking rules; broader analyzer reports and coding-grader smoke tests. |
 | [ai-devtools-python-tests.yml](workflows/ai-devtools-python-tests.yml) | [AI] Devtools Python Tests | PR, push | Python toolkit, hermetic agent installation/discovery, production guard, and ledger tests. |
 | [ai-pvt-study-qualification.yml](workflows/ai-pvt-study-qualification.yml) | [AI] PVT Study Qualification | PR, master push, manual | Compiled-source forward proxy, strict oil and condensate CLI studies, and numerical holdout. |
 | [ai-skills-and-agents-lint.yml](workflows/ai-skills-and-agents-lint.yml) | [AI] Skills and Agents Lint | PR, push | Agent/skill structure, API references, and mapping consistency. |

@@ -95,15 +95,38 @@ class RefrigerantFluidTest {
   }
 
   @Test
-  void aModelWhoseBubblePointIsNotAnEquilibriumIsRejected() {
-    // The GERG-2008 bubble-point flash returns 21.5 bara for propane at 314 K where the saturation pressure is 14.3.
+  void gergPropaneResolvesSaturationAcrossTheFormerSingleRootRegion() {
     SystemInterface gerg = new neqsim.thermo.system.SystemGERG2008Eos(273.15, 1.0);
     gerg.addComponent("propane", 1.0);
     gerg.createDatabase(true);
     gerg.setMixingRule(2);
-    final RefrigerantFluid fluid = RefrigerantFluid.of("propane GERG-2008", gerg);
+    RefrigerantFluid fluid = RefrigerantFluid.of("propane GERG-2008", gerg);
     assertEquals(4.745, fluid.getSaturationPressure(273.15), 0.01);
-    assertThrows(IllegalStateException.class, () -> fluid.getSaturationPressure(318.15));
+    assertEquals(13.685, fluid.getSaturationPressure(313.15), 0.01);
+    assertEquals(15.33, fluid.getSaturationPressure(318.15), 0.05);
+    assertEquals(17.123, fluid.getSaturationPressure(323.15), 0.01);
+    assertTrue(fluid.getLatentHeat(318.15) > 0.0);
+  }
+
+  @Test
+  void aModelWhoseBubblePointIsNotAnEquilibriumIsRejected() {
+    // Inject a false bubble pressure well above propane saturation (about 15.3 bara at 318.15 K).
+    // Both neighbouring TP flashes should find liquid, independently of the real bubble solver.
+    SystemInterface model = new SystemSrkEos(318.15, 1.0) {
+      private static final long serialVersionUID = 1L;
+
+      @Override
+      public boolean tryDirectBubblePoint(boolean fixedTemperature) {
+        setPressure(25.0);
+        return true;
+      }
+    };
+    model.addComponent("propane", 1.0);
+    model.createDatabase(true);
+    model.setMixingRule(2);
+    RefrigerantFluid fluid = RefrigerantFluid.of("invalid propane saturation", model);
+    Exception error = assertThrows(IllegalStateException.class, () -> fluid.getSaturationPressure(318.15));
+    assertTrue(error.getMessage().contains("does not resolve separate liquid and vapour phases"));
   }
 
   @Test

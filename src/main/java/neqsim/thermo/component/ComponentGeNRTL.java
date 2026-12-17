@@ -44,7 +44,6 @@ public class ComponentGeNRTL extends ComponentGE {
     double G2 = 0;
     double dAdT = 0;
     double dBdT = 0;
-    double dEdT;
     double dGdt = 0;
     double dG2dt = 0;
     double[][] Gmatrix = new double[numberOfComponents][numberOfComponents];
@@ -81,7 +80,6 @@ public class ComponentGeNRTL extends ComponentGE {
     double dA4dT = 0;
     double dA5dT = 0;
     double dA6dT = 0;
-    double dFdT = 0.0;
     for (int j = 0; j < numberOfComponents; j++) {
       double Dij = HVgij[this.getComponentNumber()][j];
       double Dji = HVgij[j][this.getComponentNumber()];
@@ -111,7 +109,6 @@ public class ComponentGeNRTL extends ComponentGE {
       B += G * comp_Array[j].getx();
       dBdT += dGdt * comp_Array[j].getx();
       E = G2 * comp_Array[j].getx();
-      dEdT = dG2dt * comp_Array[j].getx();
 
       double C = 0;
       double D = 0;

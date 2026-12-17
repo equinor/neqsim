@@ -162,8 +162,6 @@ public class PipelinePressureDropComparisonTest {
     // Simplified: P1² - P2² = K * Q² where K depends on f, L, D, gas properties
 
     // Using fundamental form with SI units:
-    double area = Math.PI / 4.0 * diameter * diameter;
-    double rhoStd = P1_Pa * gasGravity * 0.0289 / (R_GAS * Tb); // approx std density
 
     // Convert to actual velocity and use Darcy-Weisbach conceptually
     // For gas: P1² - P2² = (16 * f * L * G * Z * T * Q²) / (π² * D⁵ * Tb) * Pb
@@ -599,7 +597,7 @@ public class PipelinePressureDropComparisonTest {
     double density = fluid.getDensity("kg/m3");
     double viscosity = fluid.getViscosity("kg/msec");
     double compressibilityZ = fluid.getZ();
-    double molarMass = fluid.getMolarMass("kg/mol");
+    fluid.getMolarMass("kg/mol");
     double temperature = fluid.getTemperature();
 
     // Calculate volumetric flow rate

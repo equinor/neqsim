@@ -501,8 +501,8 @@ public class MPCIntegrationTest {
     mpc.identifyModel(60.0);
 
     // Run a few control steps
-    double[] initialMVs = mpc.getCurrentMVs();
-    double[] initialCVs = mpc.getCurrentCVs();
+    mpc.getCurrentMVs();
+    mpc.getCurrentCVs();
 
     for (int i = 0; i < 3; i++) {
       mpc.step();

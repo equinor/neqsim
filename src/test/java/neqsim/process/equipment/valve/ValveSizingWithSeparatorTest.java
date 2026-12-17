@@ -106,8 +106,6 @@ public class ValveSizingWithSeparatorTest {
     // characteristic
 
     // Store the Kv values (these are at 100% equivalent)
-    double gasKvAt100 = gasKv;
-    double liquidKvAt100 = liquidKv;
 
     // Now verify by running transient - the flow should remain the same
     gasValve.setCalculateSteadyState(false);

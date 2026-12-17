@@ -75,6 +75,19 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
 
   public double power = 0.0;
 
+  /** Fuel lower heating value rate used by the current turbine calculation, in W. */
+  private volatile double fuelEnergyInput;
+
+  /**
+   * Returns the fuel input on the same basis as the turbine efficiency, without another ISO 6976 calculation. The
+   * detailed combustor uses the 0 C reference, while specified efficiency and power demand use 15.55 C.
+   *
+   * @return lower heating value rate in W
+   */
+  public double getFuelEnergyInput() {
+    return fuelEnergyInput;
+  }
+
   /**
    * Required net shaft/electric power in Watts for the inverse (power-demand) mode. When {@link #powerDemandMode} is
    * {@code true}, {@link #run(UUID)} sizes the fuel flow to deliver this power from the fuel lower heating value and
@@ -339,6 +352,7 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
   @Override
   public void run(UUID id) {
     calculatedThermalEfficiency = 0.0;
+    fuelEnergyInput = 0.0;
     EnergyPort shaftPowerPort = getEnergyPort("shaftPower");
     if (shaftPowerPort.isConnected() && shaftPowerPort.getMode() == EnergyPortMode.SPECIFICATION) {
       requiredPower = shaftPowerPort.getPowerMagnitude();
@@ -378,6 +392,7 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
     calorificValue.calculate();
     double heatOfCombustion = calorificValue.getValue("InferiorCalorificValue") * 1000.0
         * inStream.getFlowRate("mole/sec");
+    fuelEnergyInput = heatOfCombustion;
     thermoSystem.init(2);
     double targetEnthalpy = airCompressor.getOutletStream().getFluid().getEnthalpy() + thermoSystem.getEnthalpy()
         + heatOfCombustion;
@@ -429,6 +444,7 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
     // Use the legacy 15.55 C combustion reference on a molar basis.
     if (thermalEfficiency > 0.0) {
       double fuelHeat = getFuelMolarLCV() * inStream.getFlowRate("mole/sec");
+      fuelEnergyInput = fuelHeat;
       power = thermalEfficiency * fuelHeat;
       this.heat = fuelHeat - power;
     }
@@ -468,6 +484,7 @@ public class GasTurbine extends TwoPortEquipment implements CapacityConstrainedE
     inStream.run(id);
     double lcvMolar = getFuelMolarLCV(); // J/mol
     double fuelHeat = requiredPower / thermalEfficiency; // W
+    fuelEnergyInput = fuelHeat;
     double requiredMolarFlow = lcvMolar > 0.0 ? fuelHeat / lcvMolar : 0.0; // mol/s
     inStream.setFlowRate(requiredMolarFlow, "mole/sec");
     inStream.run(id);

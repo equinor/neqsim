@@ -90,7 +90,7 @@ public class SteamTurbine extends TwoPortEquipment implements CapacityConstraine
     // Inlet conditions
     double inletEnthalpy = inletFluid.getEnthalpy();
     double inletEntropy = inletFluid.getEntropy();
-    double massFlow = inletFluid.getFlowRate("kg/sec");
+    inletFluid.getFlowRate("kg/sec");
 
     // Isentropic expansion: flash at outlet pressure and inlet entropy
     SystemInterface isentropicFluid = inletFluid.clone();
@@ -131,6 +131,24 @@ public class SteamTurbine extends TwoPortEquipment implements CapacityConstraine
     outStream.setThermoSystem(outletFluid);
     outStream.setCalculationIdentifier(id);
     setCalculationIdentifier(id);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double getEntropyProduction(String unit) {
+    inStream.getThermoSystem().init(2);
+    outStream.getThermoSystem().init(2);
+    // Adiabatic expansion: shaft work carries no entropy. Preserve the PH flash's wet outlet.
+    return outStream.getThermoSystem().getEntropy(unit) - inStream.getThermoSystem().getEntropy(unit);
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  public double getExergyChange(String unit, double surroundingTemperature) {
+    inStream.getThermoSystem().init(2);
+    outStream.getThermoSystem().init(2);
+    return outStream.getThermoSystem().getExergy(surroundingTemperature, unit)
+        - inStream.getThermoSystem().getExergy(surroundingTemperature, unit);
   }
 
   /**

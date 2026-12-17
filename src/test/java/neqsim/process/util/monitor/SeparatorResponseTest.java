@@ -53,10 +53,10 @@ public class SeparatorResponseTest {
     processOps.add(pump1);
     processOps.run();
 
-    String sepjson = separator.toJson();
+    separator.toJson();
     String sep3json = separator3phase.toJson();
-    String hxjson = hx1.toJson();
-    String pumpjson = pump1.toJson();
+    hx1.toJson();
+    pump1.toJson();
     JsonObject jsonObject = JsonParser.parseString(sep3json).getAsJsonObject();
     JsonObject quality = jsonObject.getAsJsonObject("liquidQuality");
     org.junit.jupiter.api.Assertions.assertTrue(quality.get("oilInWaterPpmMass").getAsDouble() > 0);

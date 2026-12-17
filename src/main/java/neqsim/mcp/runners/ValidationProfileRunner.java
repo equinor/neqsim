@@ -377,7 +377,6 @@ public final class ValidationProfileRunner {
     response.addProperty("equipmentType", equipmentType);
     response.addProperty("profile", profileName);
 
-    JsonArray applicable = new JsonArray();
     String lowerType = equipmentType.toLowerCase();
 
     // Map equipment to standards from profile

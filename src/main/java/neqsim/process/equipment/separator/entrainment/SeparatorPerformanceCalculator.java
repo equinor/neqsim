@@ -288,7 +288,6 @@ public class SeparatorPerformanceCalculator implements Serializable {
     // --- Gas-liquid separation ---
     if (gasLiquidDSD != null && (oilDensity > 0 || waterDensity > 0)) {
       double liquidDensity = (oilDensity > 0) ? oilDensity : waterDensity;
-      double liquidViscosity = (oilDensity > 0) ? oilViscosity : waterViscosity;
 
       calcGasLiquidSeparation(gasDensity, liquidDensity, gasViscosity, gasVelocity, vesselDiameter, vesselLength,
           orientation, liquidLevelFraction);
@@ -635,7 +634,6 @@ public class SeparatorPerformanceCalculator implements Serializable {
     } else {
       // Horizontal: droplets must settle across the gas cap height
       availableHeight = diameter * (1.0 - liquidLevelFrac);
-      double gasArea = Math.PI * diameter * diameter / 4.0 * gasAreaFraction;
       gasResidenceTime = (gasVelocity > 0) ? length / gasVelocity : 0.0;
     }
 

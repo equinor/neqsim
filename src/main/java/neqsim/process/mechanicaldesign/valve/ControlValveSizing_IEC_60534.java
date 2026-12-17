@@ -625,8 +625,6 @@ public class ControlValveSizing_IEC_60534 extends ControlValveSizing {
     // Calculate effective Kv based on valve opening percentage
     double effectiveKv = adjustedKv;
     // Gas properties
-    double Vm = Z * R * T / (locP1 * 1000.0); // Molar volume (m^3/kmol)
-    double rho = MW * 1e-3 / Vm; // Gas density (kg/m^3)
     double dP = locP1 - locP2; // Pressure difference (bar)
 
     // Choked flow check
@@ -696,8 +694,6 @@ public class ControlValveSizing_IEC_60534 extends ControlValveSizing {
     double Qloc_std = Qloc * (locP1 / P_STD_KPA) * (T_STD / T) / Z;
 
     // Gas properties
-    double Vm = Z * R * T / (locP1 * 1000.0); // Molar volume (m^3/kmol)
-    double rho = MW * 1e-3 / Vm; // Gas density (kg/m^3)
     double dP = locP1 - locP2; // Pressure difference (bar)
 
     // Choked flow check

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.system.SystemEOSCGEos;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSpanWagnerEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
@@ -17,6 +18,32 @@ public class SpanWagnerTest {
     sys.init(1);
     sys.init(2);
     sys.init(3);
+  }
+
+  /** Both phase trials must reach the unique gas root above Tc and below Pc (Colab 476). */
+  @Test
+  public void gasDensityIsIndependentOfTrialPhase() {
+    for (double temperature : new double[] {305.0, 310.0, 313.15, 315.0, 320.0, 330.0}) {
+      for (double pressure : new double[] {10.0, 20.0, 40.0}) {
+        String state = temperature + " K, " + pressure + " bara";
+        SystemInterface fluid = new SystemSpanWagnerEos(temperature, pressure);
+        new ThermodynamicOperations(fluid).TPflash();
+        fluid.initProperties();
+        double density = fluid.getDensity("kg/m3");
+        assertTrue(Double.isFinite(density) && density > 0.0, state);
+        assertEquals(1, fluid.getNumberOfPhases(), state);
+        assertTrue(fluid.getPhase(0).getdPdVTn() < 0.0, state);
+        // EOS-CG uses the pure CO2 reference EOS in this limit.
+        SystemInterface reference = new SystemEOSCGEos(temperature, pressure);
+        reference.addComponent("CO2", 1.0);
+        new ThermodynamicOperations(reference).TPflash();
+        reference.initProperties();
+        assertEquals(reference.getDensity("kg/m3"), density, density * 5.0e-4, state);
+        double gas = NeqSimSpanWagner.getProperties(temperature, pressure * 1e5, PhaseType.GAS)[0];
+        double liquidTrial = NeqSimSpanWagner.getProperties(temperature, pressure * 1e5, PhaseType.LIQUID)[0];
+        assertEquals(gas, liquidTrial, gas * 1.0e-9, state);
+      }
+    }
   }
 
   @Test

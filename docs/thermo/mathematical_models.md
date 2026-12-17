@@ -32,6 +32,41 @@ Common families include:
 Do not choose a model from the family name alone. Confirm component coverage, mixture parameters,
 caloric behavior, and phase-equilibrium evidence against the operating envelope.
 
+### Dense roots in standard SRK
+
+Both vapor and liquid trials can select the same compressed liquid. For dry feeds, standard SRK checks the
+unshifted molar volume against the stationary inflection of the fixed-composition isotherm.
+With $x_c=1/(\sqrt[3]{2}-1)$, a mechanically stable root with $v/b < x_c$ and
+$a(T)/(bRT) > x_c^2/3$ lies on the liquid branch. This identifies liquids that the generic
+$v/b$ cutoff of 1.75 misses. The flash still determines how many phases coexist and their compositions.
+
+For example, 69.5 mol% methane and 30.5 mol% CO₂ at 200.56 K and 44.45 bara with the classic
+mixing rule give a single liquid (`OIL`). At 250 K and 300 bara, the same mixture has a smaller
+molar volume but a supercritical isotherm and keeps the `GAS` label. This additional SRK check
+does not apply to water-bearing feeds, CPA or other derived equations.
+
+A mixture may have a monotone fixed-composition isotherm and still be unstable to
+composition changes. For classic SRK with linear covolume, NeqSim also checks the
+dense side of a mixture instability. Let $B=\sum n_i b_i$ and let $i$ be the
+component with mole fraction above one half. For $T<T_{c,i}$ and a solved volume
+below $V_* = x_c n_i b_i$, expansion to $V_*$ places that component at its
+pure SRK critical molar density. At this reference volume, a negative diagonal
+of the fixed-temperature, fixed-volume Helmholtz stability matrix proves that
+there is an unstable state on the expansion path.
+
+The implementation differentiates the following dimensionless Helmholtz
+energy twice in $n_i$ at fixed $T,V_*$ and fixed amounts of all other species.
+Terms linear in the amounts are omitted.
+
+$$\frac{F}{RT}=\sum_j n_j\ln n_j-n\ln(V_*-B) -\frac{A}{BRT}\ln(1+B/V_*),\qquad A=\sum_{jk}n_j n_k a_{jk}(T).$$
+
+This one-direction check is a NeqSim adaptation of the stability matrix in
+[Heidemann and Khalil (1980)](https://doi.org/10.1002/aic.690260510).
+A nonnegative diagonal is inconclusive. The existing label then remains in
+place. The test uses cached mixing derivatives and does not solve for the
+mixture critical point or change the equilibrium compositions. A component
+listed with zero water inventory is treated as dry.
+
 ## Complete Java 8 model-selection example
 
 The program below selects SRK and the database-backed classic mixing rule by enum name, performs a

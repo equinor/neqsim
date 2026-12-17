@@ -815,12 +815,6 @@ public final class DexpiEngineeringMaterializer {
     return index == null ? 0 : index.intValue();
   }
 
-  private static int nextIndex(Map<String, Integer> indexes, String equipmentTag) {
-    int index = currentIndex(indexes, equipmentTag);
-    indexes.put(equipmentTag, Integer.valueOf(index + 1));
-    return index;
-  }
-
   private static double[] findPosition(Element element) {
     NodeList positions = element.getElementsByTagName("Position");
     if (positions.getLength() > 0) {

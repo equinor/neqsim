@@ -225,7 +225,6 @@ public class InterphaseDropletFlow extends InterphaseTwoPhasePipeFlow
     if (isContinuousPhase) {
       // Continuous phase: Ranz-Marshall with particle Re
       int continuousPhase = isBubbleFlow ? 1 : 0;
-      int dispersedPhase = isBubbleFlow ? 0 : 1;
       double relativeVelocity = getParticleRelativeVelocity(node);
       double nuContinuous = node.getBulkSystem().getPhase(continuousPhase).getPhysicalProperties()
           .getKinematicViscosity();
@@ -303,7 +302,6 @@ public class InterphaseDropletFlow extends InterphaseTwoPhasePipeFlow
     if (isContinuousPhase) {
       // Continuous phase: Ranz-Marshall with particle Re
       int continuousPhase = isBubbleFlow ? 1 : 0;
-      int dispersedPhase = isBubbleFlow ? 0 : 1;
       double relativeVelocity = getParticleRelativeVelocity(node);
 
       double nuContinuous = node.getBulkSystem().getPhase(continuousPhase).getPhysicalProperties()

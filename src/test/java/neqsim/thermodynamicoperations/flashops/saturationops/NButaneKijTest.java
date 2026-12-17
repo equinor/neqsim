@@ -59,9 +59,6 @@ public class NButaneKijTest {
     int nButaneIdx = -1;
     int naIdx = -1;
     int clIdx = -1;
-    int waterIdx = -1;
-    int megIdx = -1;
-    int methaneIdx = -1;
 
     for (int i = 0; i < fluid.getNumberOfComponents(); i++) {
       String name = fluid.getComponent(i).getName();
@@ -73,15 +70,6 @@ public class NButaneKijTest {
       }
       if (name.equals("Cl-")) {
         clIdx = i;
-      }
-      if (name.equals("water")) {
-        waterIdx = i;
-      }
-      if (name.equals("MEG")) {
-        megIdx = i;
-      }
-      if (name.equals("methane")) {
-        methaneIdx = i;
       }
     }
 

@@ -341,11 +341,9 @@ public class BiogasToGridModule extends ProcessModule {
     biomethaneOutStream = cooler.getOutletStream();
 
     // ── Collect results ──
-    try {
-      biomethaneFlowNm3PerHour = biomethaneOutStream.getFlowRate("Nm3/hr");
-    } catch (Exception e) {
-      biomethaneFlowNm3PerHour = biomethaneOutStream.getFlowRate("kg/hr");
-    }
+    // Compression and cooling preserve total moles. Use the upgrader's normal-volume basis
+    // (22.414 L/mol at 0 C and 1 atm) for both the module getter and the JSON summary.
+    biomethaneFlowNm3PerHour = upgrader.getBiomethaneFlowNm3PerHr();
     try {
       compressorPowerKW = compressor.getPower() / 1000.0;
     } catch (Exception e) {

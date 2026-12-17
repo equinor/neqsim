@@ -480,11 +480,6 @@ public class PipelineEvaporationStudy {
     return new StepEstimate(maximumDonorFraction, Math.max(gasChange, liquidChange));
   }
 
-  private double interfacialAreaPerLength(double liquidVolumeRatio, double initialLiquidVolumeFlow) {
-    return interfacialAreaPerLength(liquidVolumeRatio, initialLiquidVolumeFlow,
-        gasDissolution ? config.getGasVelocity() : config.getLiquidVelocity());
-  }
-
   private double interfacialAreaPerLength(double liquidVolumeRatio, double initialLiquidVolumeFlow,
       double dispersedPhaseVelocity) {
     if (gasDissolution) {

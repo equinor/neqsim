@@ -80,6 +80,13 @@ The outlet temperature is calculated by an isenthalpic flash. The sign and
 magnitude of the Joule–Thomson temperature change depend on the fluid,
 temperature, pressure, and thermodynamic model.
 
+When a liquid begins to boil, latent heat can make the equilibrium enthalpy
+rise steeply over a small temperature interval. The [mixture PH solver](../../thermodynamicoperations/README.md#fixed-temperature-entropy-and-fixed-pressure-enthalpy)
+uses the temperatures already evaluated on each side of the target to limit
+overshoot. For wet feeds that can split into gas, oil and water, enable the
+multiphase check before running the inlet stream so the inlet enthalpy and
+valve outlet use the same phase policy.
+
 ## Requested outlet pressure above the inlet
 
 A throttling valve is a pressure-letdown device: it does not add shaft work or

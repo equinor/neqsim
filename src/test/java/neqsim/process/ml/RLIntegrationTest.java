@@ -427,7 +427,7 @@ class RLIntegrationTest {
     SeparatorCompressorMultiAgentEnv env = new SeparatorCompressorMultiAgentEnv();
     env.setMaxEpisodeSteps(100);
 
-    Map<String, double[]> obs = env.reset();
+    env.reset();
 
     // Create actions for both agents
     Map<String, double[]> actions = new HashMap<>();

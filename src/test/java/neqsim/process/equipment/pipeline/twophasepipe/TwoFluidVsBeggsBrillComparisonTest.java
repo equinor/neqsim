@@ -2658,7 +2658,7 @@ class TwoFluidVsBeggsBrillComparisonTest {
     pipe.run();
 
     // Get profiles
-    double[] P = pipe.getPressureProfile();
+    pipe.getPressureProfile();
     double[] H = pipe.getLiquidHoldupProfile();
     double[] waterCutProfile = pipe.getWaterCutProfile();
     double[] waterHoldup = pipe.getWaterHoldupProfile();

@@ -19,6 +19,8 @@ import neqsim.thermo.phase.PhaseEosInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemPrEos;
+import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermodynamicoperations.BaseOperation;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
 
@@ -95,6 +97,8 @@ public abstract class Flash extends BaseOperation {
 
   /** Verified feed/trial ratios for use only if the established supplementary trials miss a split. */
   private transient double[] incipientVleRatios;
+  /** True only while solving the split established by the direct tangent-plane trial. */
+  transient boolean usingDirectVleSeed;
   private static final double LOG_MIN_EXP = Math.log(Double.MIN_NORMAL);
   private static final double LOG_MAX_EXP = Math.log(Double.MAX_VALUE);
   private static final double SUPPLEMENTARY_TPD_NUMERICAL_FLOOR = -1.0e-6;
@@ -148,6 +152,7 @@ public abstract class Flash extends BaseOperation {
    * Resets the diagnostic fields before a new stability decision is attempted.
    */
   protected void resetStabilityDiagnostics() {
+    usingDirectVleSeed = false;
     lastStabilityOutcome = STABILITY_OUTCOME_NOT_EVALUATED;
     lastStabilityAnalysisFailed = false;
     lastStabilityAnalysisFailureMessage = "";
@@ -783,6 +788,20 @@ public abstract class Flash extends BaseOperation {
   }
 
   /**
+   * Limit the binary stability trial to molecular ammonia and water with the qualified cubic models. Subclasses may
+   * have different association, reaction or liquid-phase models.
+   *
+   * @return true when a vapor-liquid split may be seeded from the binary trial
+   */
+  private boolean isAmmoniaWaterVleTrial() {
+    return (system.getClass() == SystemPrEos.class || system.getClass() == SystemSrkEos.class)
+        && system.hasComponent("ammonia") && system.hasComponent("water")
+        && system.getPhase(0).getComponent("ammonia").getz() > 0.0
+        && system.getPhase(0).getComponent("water").getz() > 0.0 && !solidCheck && !system.doSolidPhaseCheck()
+        && !system.isChemicalSystem() && !system.isForcePhaseTypes() && system.allowPhaseShift();
+  }
+
+  /**
    * Evaluates ordinary trial phases in homogeneous-reference order.
    *
    * <p>
@@ -818,10 +837,6 @@ public abstract class Flash extends BaseOperation {
     int accelerateInterval = 5;
     double fNorm = 1.0e10;
     double fNormOld = 0.0;
-    for (int i = 0; i < system.getPhases()[0].getNumberOfComponents(); i++) {
-      d[i] = minGibsPhaseLogZ[i] + minGibsLogFugCoef[i];
-    }
-
     SystemInterface clonedSystem = minimumGibbsEnergySystem;
     double[] sumw = new double[2];
     sumw[1] = 0.0;
@@ -863,20 +878,36 @@ public abstract class Flash extends BaseOperation {
     // Enhanced/LLE contexts retain nontrivial tangent-plane results. A liquid reference visits
     // vapor then liquid in ascending index order; the descending comparison otherwise skips both.
     boolean useNonTrivialFiltering = shouldApplyEnhancedMultiPhaseCheck() || shouldRunAutomaticLLECheck();
+    // Keep the existing dry CO2 trials. A resolved gas and oil trial pair can also expose
+    // incipient VLE in a CO2-free feed. Avoid extra trials for ordinary gas-only states.
     boolean checkVle = !useNonTrivialFiltering && !system.doMultiPhaseCheck() && !system.isChemicalSystem()
-        && !solidCheck && !system.hasComponent("water") && system.hasComponent("CO2")
-        && system.supportsDirectTpdStabilitySeed();
+        && !solidCheck && system.supportsDirectTpdStabilitySeed()
+        && (!system.hasComponent("water") || system.getPhase(0).getComponent("water").getz() == 0.0)
+        && !system.isForcePhaseTypes() && system.allowPhaseShift() && (system.hasComponent("CO2")
+            || (system.getPhase(0).getType() == PhaseType.GAS && system.getPhase(1).getType() == PhaseType.OIL));
+    for (int component = 0; component < d.length; component++) {
+      d[component] = minGibsPhaseLogZ[component] + minGibsLogFugCoef[component];
+    }
     if (checkVle) {
       // Try the Wilson direction with the larger Rachford-Rice endpoint excess first. A
       // retained seed returns immediately, avoiding a second full stability iteration.
       start = sumw[1] > sumw[0] ? 0 : 1;
       end = 1 - start;
       mult = end > start ? 1 : -1;
+    } else if (d.length == 2 && isAmmoniaWaterVleTrial()) {
+      // Strong ammonia-water attraction can leave a dense feed with a downhill ammonia-rich
+      // vapor trial. Keep the reference-based order and verify the normalized TPD directly
+      // before the legacy reset discards the trial (Michelsen, Fluid Phase Equilibria 9, 1982).
+      checkVle = true;
     }
     boolean ascendingTrials = (useNonTrivialFiltering || checkVle) && mult > 0;
     for (int j = start; ascendingTrials ? j <= end : j >= end; j += mult) {
       for (int i = 0; i < clonedSystem.getPhases()[0].getNumberOfComponents(); i++) {
         Wi[j][i] = clonedSystem.getPhase(j).getComponent(i).getx();
+        if (Wi[j][i] == 0.0) {
+          // Keep the log-space trial finite. Feed amounts and final compositions stay zero.
+          Wi[j][i] = Double.MIN_NORMAL;
+        }
         logWi[i] = Math.log(Wi[j][i]);
       }
       iterations = 0;
@@ -1011,7 +1042,16 @@ public abstract class Flash extends BaseOperation {
       }
 
       if (checkVle) {
-        boolean candidate = tm[j] < SUPPLEMENTARY_TPD_NUMERICAL_FLOOR;
+        // 1 - sum(W) is only a screening estimate. Verify the normalized TPD before
+        // retaining any seed, including the interval missed by the coarser SSI cutoff.
+        boolean candidate = tm[j] < tmLimit;
+        // A slow trial can stop with 1 - sum(W) slightly positive while the stationary TPD is negative.
+        // Near stationarity the energy error is quadratic in the residual. Allow one decade for a flat
+        // mode. This budgets two bounded corrections without changing the physical acceptance tests.
+        if (!candidate && !secondOrderStabilityAnalysis && iterations > 2 * accelerateInterval && fNorm < 1.0e-3
+            && tm[j] < 10.0 * fNorm * fNorm) {
+          candidate = refineMarginalVleTrial(clonedSystem, j, d, logWi, deltalogWi, Wi[j], fNorm);
+        }
         tm[j] = 0.0;
         if (candidate && retainIncipientVleSeed(clonedSystem, j, d)) {
           return;
@@ -1079,9 +1119,98 @@ public abstract class Flash extends BaseOperation {
   }
 
   /**
+   * Refines a marginal stability trial in log weights before the normalized TPD check.
+   *
+   * <p>
+   * This is a bounded adaptation of dominant eigenvalue acceleration for successive substitution (Michelsen, 1982, "The
+   * isothermal flash problem. Part I. Stability", doi:10.1016/0378-3812(82)85001-2). For a contracting mode, successive
+   * increments satisfy deltaNext = lambda * deltaPrevious. Least-squares projection estimates lambda and the remaining
+   * geometric sum is deltaNext / (1 - lambda). The existing trial work arrays are reused.
+   * </p>
+   *
+   * @param trial working stability system
+   * @param phase trial phase index
+   * @param d feed log composition plus log fugacity coefficient
+   * @param logWeights current unnormalized log weights
+   * @param delta previous log-weight increment, overwritten with the new increment
+   * @param weights trial weight workspace
+   * @param residual norm of the last square-root-weighted stationarity residual
+   * @return true if the extrapolated trial is ready for independent stability verification
+   */
+  private boolean refineMarginalVleTrial(SystemInterface trial, int phase, double[] d, double[] logWeights,
+      double[] delta, double[] weights, double residual) {
+    // Skip trials whose composition is already close to the feed on the scale of the last
+    // substitution. This factor of ten limits the work spent resolving nearly trivial trials.
+    double distance = 0.0;
+    for (int i = 0; i < d.length; i++) {
+      ComponentInterface component = trial.getPhase(phase).getComponent(i);
+      distance += Math.abs(component.getx() - component.getz());
+    }
+    if (!(distance > 10.0 * residual)) {
+      return false;
+    }
+    trial.init(1, phase);
+    double projection = 0.0;
+    double normSquared = 0.0;
+    for (int i = 0; i < d.length; i++) {
+      ComponentInterface component = trial.getPhase(phase).getComponent(i);
+      if (component.getz() == 0.0) {
+        delta[i] = 0.0;
+        continue;
+      }
+      double increment = d[i] - component.getLogFugacityCoefficient() - logWeights[i];
+      projection += increment * delta[i];
+      normSquared += delta[i] * delta[i];
+      delta[i] = increment;
+    }
+    if (!(projection > 0.0 && projection < normSquared)) {
+      return false;
+    }
+    // Cap the extrapolation by the original iteration budget when the estimated mode approaches unity.
+    double factor = Math.min(50.0, normSquared / (normSquared - projection));
+    for (int i = 0; i < d.length; i++) {
+      weights[i] = safeExp(logWeights[i] + factor * delta[i]);
+    }
+    normalizeStabilityTrial(trial.getPhase(phase), weights);
+    // Evaluate a fresh substitution at the extrapolated composition. The geometric estimate
+    // alone can undershoot a flat minimum near the bubble or dew point.
+    trial.init(1, phase);
+    // With a step f times the first increment, the projected ratio r of the new increment
+    // to the first one is approximately 1 - f(1 - lambda). Thus f/(1-r) estimates the
+    // remaining acceleration. Take the plain substitution if the projection is unreliable.
+    double correlation = 0.0;
+    double stepSquared = 0.0;
+    for (int i = 0; i < d.length; i++) {
+      ComponentInterface component = trial.getPhase(phase).getComponent(i);
+      logWeights[i] += factor * delta[i];
+      weights[i] = component.getz() == 0.0 ? 0.0 : d[i] - component.getLogFugacityCoefficient() - logWeights[i];
+      correlation += weights[i] * delta[i];
+      stepSquared += delta[i] * delta[i];
+    }
+    if (correlation >= 0.0 && correlation < stepSquared) {
+      factor = Math.min(50.0, factor * stepSquared / (stepSquared - correlation));
+    } else {
+      factor = 1.0;
+    }
+    for (int i = 0; i < d.length; i++) {
+      weights[i] = trial.getPhase(phase).getComponent(i).getz() == 0.0 ? 0.0
+          : safeExp(logWeights[i] + factor * weights[i]);
+    }
+    normalizeStabilityTrial(trial.getPhase(phase), weights);
+    return true;
+  }
+
+  /**
    * Verifies the normalized tangent-plane distance directly, without assuming stationarity of the substitution iterate.
    * Use the feed as the other phase and retain the fugacity ratio scale so Rachford-Rice starts inside the interval
    * even near a dew point.
+   *
+   * <p>
+   * Michelsen (1982), "The isothermal flash problem. Part I. Stability", doi:10.1016/0378-3812(82)85001-2. A single
+   * normalized composition with sum(x_i (ln(x_i) + ln(phi_i) - d_i)) below the ordinary stability limit proves
+   * instability. This direct test does not require a stationary trial, unlike the reduced 1 - sum(W) approximation used
+   * by the supplementary iterations.
+   * </p>
    *
    * @param trial working stability system
    * @param phase trial phase index
@@ -1098,7 +1227,12 @@ public abstract class Flash extends BaseOperation {
       double z = trial.getPhase(phase).getComponent(i).getz();
       double x = trial.getPhase(phase).getComponent(i).getx();
       double logPhi = trial.getPhase(phase).getComponent(i).getLogFugacityCoefficient();
-      if (z <= 0.0 || x <= 0.0) {
+      if (z == 0.0) {
+        // The limit of x ln(x) is zero. Any finite K is immaterial to Rachford-Rice for z = 0.
+        ratios[i] = 1.0;
+        continue;
+      }
+      if (z < 0.0 || x <= 0.0) {
         return false;
       }
       tpd += x * (Math.log(x) + logPhi - d[i]);
@@ -1107,8 +1241,7 @@ public abstract class Flash extends BaseOperation {
       sumK += z * ratios[i];
       sumInverseK += z / ratios[i];
     }
-    if (!(tpd < SUPPLEMENTARY_TPD_NUMERICAL_FLOOR && sumK > 1.0 && sumInverseK > 1.0
-        && Double.isFinite(sumK + sumInverseK))) {
+    if (!(tpd < tmLimit && sumK > 1.0 && sumInverseK > 1.0 && Double.isFinite(sumK + sumInverseK))) {
       return false;
     }
     incipientVleRatios = ratios;
@@ -1480,6 +1613,7 @@ public abstract class Flash extends BaseOperation {
       }
       // Preserve previously successful roots and use the same rollback checks for the fallback.
       if (!retryFoundInstability && incipientVleRatios != null) {
+        usingDirectVleSeed = true;
         for (int i = 0; i < incipientVleRatios.length; i++) {
           system.getPhase(0).getComponent(i).setK(incipientVleRatios[i]);
           system.getPhase(1).getComponent(i).setK(incipientVleRatios[i]);
@@ -1508,6 +1642,7 @@ public abstract class Flash extends BaseOperation {
           recordStabilityOutcome("unstable - supplementary stability trial");
           stable = false;
         } catch (Exception ex) {
+          usingDirectVleSeed = false;
           // Supplementary trial seeded a non-physical 2-phase split. Revert.
           logger.debug("Supplementary trial K-values produced non-physical state ({}); reverting to stable",
               ex.getMessage());

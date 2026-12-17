@@ -1462,7 +1462,6 @@ class TransientPipeTest {
     logger.info("  Avg: " + String.format("%.2f", avgP) + " bara");
     logger.info("  Range: " + String.format("%.2f", maxP - minP) + " bar");
 
-    double minInletFlow = inletFlowRates.stream().min(Double::compareTo).orElse(0.0);
     double maxInletFlow = inletFlowRates.stream().max(Double::compareTo).orElse(0.0);
 
     logger.info("\nInlet flow rate variation:");

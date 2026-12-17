@@ -177,7 +177,7 @@ class PhysicsIntegrationTest {
 
     // First assessment at current conditions
     PhysicsBasedRiskMonitor.PhysicsBasedRiskAssessment assessment1 = riskMonitor.assess();
-    double risk1 = assessment1.getOverallRiskScore();
+    assessment1.getOverallRiskScore();
 
     // Now change conditions - increase temperature significantly
     feed.getThermoSystem().setTemperature(273.15 + 90); // 90°C
@@ -185,7 +185,7 @@ class PhysicsIntegrationTest {
 
     // Second assessment after condition change
     PhysicsBasedRiskMonitor.PhysicsBasedRiskAssessment assessment2 = riskMonitor.assess();
-    double risk2 = assessment2.getOverallRiskScore();
+    assessment2.getOverallRiskScore();
 
     // Risk should change when process conditions change
     // Note: Due to valve pressure drop, actual change may be complex
@@ -206,7 +206,6 @@ class PhysicsIntegrationTest {
     if (bottleneck != null && !bottleneck.isEmpty()) {
       // Bottleneck equipment risk should consider utilization
       Double bottleneckRisk = assessment.getEquipmentRiskScores().get(bottleneck);
-      Double bottleneckUtil = assessment.getEquipmentUtilizations().get(bottleneck);
 
       assertNotNull(bottleneckRisk, "Bottleneck should have risk score");
 

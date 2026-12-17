@@ -249,7 +249,6 @@ public class ProcessScenarioRunner {
 
     // Initialize KPI tracking
     ScenarioKPI.Builder kpiBuilder = ScenarioKPI.builder();
-    double simulationStartTime = System.currentTimeMillis() / 1000.0;
 
     // Apply scenario perturbations
     if (scenario != null) {
@@ -333,7 +332,6 @@ public class ProcessScenarioRunner {
     }
 
     // Calculate simulation duration
-    double simulationEndTime = System.currentTimeMillis() / 1000.0;
     kpiBuilder.simulationDuration(duration);
     kpiBuilder.errorCount(errorCount);
 

@@ -114,6 +114,9 @@ not replace mass, energy, specification, physical-state, or MESH convergence evi
   the public tolerance unchanged. Other sequential solvers retain their established convergence
   target; the margin ensures sum-rates terminal products agree with the damped reference near phase
   boundaries.
+- A reboiler-only stripper can preserve the saturated liquid draw when a small component-balance
+  correction produces vapor in the bottoms. The alternate balance must close with nonnegative
+  overhead flows, and independent TP flashes must confirm single-phase liquid and gas products.
 - A separated terminal product whose unintended minority phase is at most `1e-8` of the mole
   inventory is rebuilt as the intended outlet phase using the complete component-mole vector. This
   canonical phase definition preserves total and per-component flow while preventing a numerical

@@ -126,10 +126,10 @@ class ProducedWaterFluidBuilderTest extends neqsim.NeqSimTest {
   /**
    * Check both gas loadings on a fresh flash and after reuse of the equilibrated fluid.
    *
-   * @param diluent ethane from the notebook or a nitrogen substitution
+   * @param diluent ethane from the notebook, nitrogen or propane
    */
   @ParameterizedTest
-  @ValueSource(strings = {"ethane", "nitrogen"})
+  @ValueSource(strings = {"ethane", "nitrogen", "propane"})
   void conservesReactiveProducedWaterInventory(String diluent) {
     for (double ratio : new double[] {0.05, 1.0}) {
       SystemElectrolyteCPAstatoil system = gasOverBrine(ratio, diluent);
@@ -144,6 +144,38 @@ class ProducedWaterFluidBuilderTest extends neqsim.NeqSimTest {
       operations.TPflash();
       assertBrineBalance(system, ratio, salt, water);
       assertEquals(ph, system.getPhase("aqueous").getpH(), 1.0e-5);
+    }
+  }
+
+  /** The five-gas NaCl control isolates the propane effect from the divalent ions in the corrosion example. */
+  @Test
+  void fiveGasBrineKeepsSaltAndGasInventory() {
+    SystemElectrolyteCPAstatoil system = new SystemElectrolyteCPAstatoil(333.15, 80.0);
+    system.addComponent("nitrogen", 1.0);
+    system.addComponent("CO2", 1.1);
+    system.addComponent("methane", 88.3);
+    system.addComponent("ethane", 5.0);
+    system.addComponent("propane", 1.5);
+    system.addComponent("water", 1.25, "kg/sec");
+    system.addComponent("Na+", 0.025, "mol/sec");
+    system.addComponent("Cl-", 0.025, "mol/sec");
+    system.chemicalReactionInit();
+    system.setMixingRule(10);
+    system.setMultiPhaseCheck(true);
+    ThermodynamicOperations ops = new ThermodynamicOperations(system);
+    for (int i = 0; i < 2; i++) {
+      ops.TPflash();
+      assertEquals(2, system.getNumberOfPhases());
+      for (String ion : new String[] {"Na+", "Cl-"}) {
+        assertEquals(0.025, system.getPhase("aqueous").getComponent(ion).getNumberOfMolesInPhase(), 1e-9);
+        assertEquals(0.0, system.getPhase("gas").getComponent(ion).getNumberOfMolesInPhase(), 1e-12);
+      }
+      assertEquals(1.0, total(system, "nitrogen"), 1e-8);
+      assertEquals(88.3, total(system, "methane"), 1e-8);
+      assertEquals(5.0, total(system, "ethane"), 1e-8);
+      assertEquals(1.5, total(system, "propane"), 1e-8);
+      assertEquals(1.1, total(system, "CO2") + total(system, "HCO3-") + total(system, "CO3--"), 1e-8);
+      assertTrue(system.getChemicalReactionOperations().getMaximumAbsoluteReactionLogResidual() < 2e-6);
     }
   }
 
@@ -191,7 +223,8 @@ class ProducedWaterFluidBuilderTest extends neqsim.NeqSimTest {
       assertEquals(0.0, gas.getComponent(ion).getNumberOfMolesInPhase(), 1.0e-12);
     }
     assertEquals(0.87 * ratio, total(system, "methane"), 1.0e-9);
-    String diluent = system.hasComponent("ethane") ? "ethane" : "nitrogen";
+    String diluent = system.hasComponent("ethane") ? "ethane"
+        : (system.hasComponent("propane") ? "propane" : "nitrogen");
     assertEquals(0.095 * ratio, total(system, diluent), 1.0e-9);
     double bicarbonate = total(system, "HCO3-");
     double carbonate = total(system, "CO3--");

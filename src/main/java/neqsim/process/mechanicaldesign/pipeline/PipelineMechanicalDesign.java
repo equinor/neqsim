@@ -668,7 +668,7 @@ public class PipelineMechanicalDesign extends MechanicalDesign {
     MechanicalDesignResponse response = new MechanicalDesignResponse(this);
 
     // Add pipeline-specific data from calculator
-    java.util.Map<String, Object> calcData = getCalculator().toMap();
+    getCalculator().toMap();
 
     // Merge calculator data into response
     com.google.gson.JsonObject jsonObj = com.google.gson.JsonParser.parseString(response.toJson()).getAsJsonObject();

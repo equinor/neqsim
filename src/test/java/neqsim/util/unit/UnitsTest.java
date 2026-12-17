@@ -12,7 +12,7 @@ public class UnitsTest {
     testSystem.addComponent("methane", 0.68);
     testSystem.addComponent("ethane", 0.1);
     testSystem.setMixingRule("classic");
-    neqsim.thermo.ThermodynamicModelTest testModel = new neqsim.thermo.ThermodynamicModelTest(testSystem);
+    new neqsim.thermo.ThermodynamicModelTest(testSystem);
     ThermodynamicOperations testOps = new ThermodynamicOperations(testSystem);
     testOps.TPflash();
     neqsim.util.unit.Units.activateDefaultUnits();

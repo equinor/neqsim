@@ -422,7 +422,7 @@ class TPFlashBenchmarkTest {
     t0 = System.nanoTime();
     RachfordRice rr = new RachfordRice();
     try {
-      double beta = rr.calcBeta(sys.getKvector(), sys.getzvector());
+      rr.calcBeta(sys.getKvector(), sys.getzvector());
     } catch (Exception e) {
       // ignore
     }
