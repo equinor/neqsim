@@ -1197,6 +1197,13 @@ public class TPflash extends Flash {
 
     BalancedTwoPhaseState balancedWaterRichInput = balancedWaterRichInputBeforeOrdinaryIteration();
     system.init(0);
+    if (system instanceof neqsim.thermo.system.SystemLeachmanEos && !solidCheck && !system.doSolidPhaseCheck()
+        && !system.isForcePhaseTypes() && !system.getHydrateCheck()
+        && new neqsim.thermo.util.leachman.NeqSimLeachman(system.getPhase(0), "").hasOnlyVaporRoot()) {
+      system.setNumberOfPhases(1);
+      system.init(1);
+      return;
+    }
     prepareMultiphaseEndpointRescueSeed();
     if (gammaPhiModel != null) {
       gammaPhiModel.prepareGammaPhiFlash();
