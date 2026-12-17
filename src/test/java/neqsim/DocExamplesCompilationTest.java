@@ -91,6 +91,7 @@ import neqsim.pvtsimulation.flowassurance.HydrateRiskMapper;
 import neqsim.pvtsimulation.flowassurance.ScaleMassCalculator;
 import neqsim.pvtsimulation.flowassurance.ScalePredictionCalculator;
 import neqsim.pvtsimulation.flowassurance.WaterCompatibilityScreener;
+import neqsim.pvtsimulation.simulation.ConstantVolumeDepletion;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.phase.PitzerParameterDatasets;
 import neqsim.thermo.phase.PitzerParameterQualification;
@@ -105,6 +106,7 @@ import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermo.system.SystemUMRPRUMCEos;
 import neqsim.thermo.util.mercury.MercuryPhaseEquilibrium;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.util.exception.IsNaNException;
 
 /**
  * Verifies that every code example shown in the engineering utilities documentation actually compiles and runs without
@@ -2618,4 +2620,57 @@ public class DocExamplesCompilationTest {
     assertEquals(co2.getCondenserDuty(), highStage.getRefrigerationDuty(), 1.0e-6);
     assertEquals(1.51, cascadeCop, 0.05);
   }
+
+  /**
+   * Covers the upper-pressure and direct hydrocarbon dew-point examples in docs/thermo/flash_calculations_guide.md.
+   *
+   * @throws IsNaNException if the direct dew-point flash fails
+   */
+  @Test
+  void testFlashCalculationsGuideDewPointExamples() throws IsNaNException {
+    SystemInterface condensate = new SystemSrkEos(353.15, 140.0);
+    condensate.addComponent("nitrogen", 0.010);
+    condensate.addComponent("CO2", 0.020);
+    condensate.addComponent("methane", 0.760);
+    condensate.addComponent("ethane", 0.080);
+    condensate.addComponent("propane", 0.050);
+    condensate.addComponent("i-butane", 0.015);
+    condensate.addComponent("n-butane", 0.020);
+    condensate.addComponent("i-pentane", 0.010);
+    condensate.addComponent("n-pentane", 0.010);
+    condensate.addComponent("n-hexane", 0.010);
+    condensate.addComponent("n-heptane", 0.008);
+    condensate.addComponent("n-octane", 0.007);
+    condensate.setMixingRule("classic");
+    condensate.init(0);
+
+    ConstantVolumeDepletion cell = new ConstantVolumeDepletion(condensate.clone());
+    cell.setRefineSaturationConditions(true);
+    cell.calcSaturationConditions();
+    assertEquals(120.292, cell.getSaturationPressure(), 0.01);
+
+    SystemInterface insideEnvelope = condensate.clone();
+    insideEnvelope.setPressure(120.29, "bara");
+    new ThermodynamicOperations(insideEnvelope).TPflash();
+    assertTrue(insideEnvelope.hasPhaseType("gas"));
+    assertTrue(insideEnvelope.hasPhaseType("oil"));
+
+    SystemInterface outsideEnvelope = condensate.clone();
+    outsideEnvelope.setPressure(120.30, "bara");
+    new ThermodynamicOperations(outsideEnvelope).TPflash();
+    assertTrue(outsideEnvelope.hasPhaseType("gas"));
+    assertFalse(outsideEnvelope.hasPhaseType("oil"));
+
+    SystemInterface gas = new SystemSrkEos(298.15, 50.0);
+    gas.addComponent("methane", 0.85);
+    gas.addComponent("ethane", 0.08);
+    gas.addComponent("propane", 0.04);
+    gas.addComponent("n-butane", 0.02);
+    gas.addComponent("n-pentane", 0.01);
+    gas.setMixingRule("classic");
+
+    new ThermodynamicOperations(gas).dewPointTemperatureFlash();
+    assertTrue(Double.isFinite(gas.getTemperature("C")));
+  }
+
 }
