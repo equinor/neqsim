@@ -19,6 +19,8 @@ import neqsim.thermo.phase.PhaseEosInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemPrEos;
+import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermodynamicoperations.BaseOperation;
 import neqsim.util.ExcludeFromJacocoGeneratedReport;
 
@@ -783,6 +785,20 @@ public abstract class Flash extends BaseOperation {
   }
 
   /**
+   * Limit the binary stability trial to molecular ammonia and water with the qualified cubic models. Subclasses may
+   * have different association, reaction or liquid-phase models.
+   *
+   * @return true when a vapor-liquid split may be seeded from the binary trial
+   */
+  private boolean isAmmoniaWaterVleTrial() {
+    return (system.getClass() == SystemPrEos.class || system.getClass() == SystemSrkEos.class)
+        && system.hasComponent("ammonia") && system.hasComponent("water")
+        && system.getPhase(0).getComponent("ammonia").getz() > 0.0
+        && system.getPhase(0).getComponent("water").getz() > 0.0 && !solidCheck && !system.doSolidPhaseCheck()
+        && !system.isChemicalSystem() && !system.isForcePhaseTypes() && system.allowPhaseShift();
+  }
+
+  /**
    * Evaluates ordinary trial phases in homogeneous-reference order.
    *
    * <p>
@@ -872,6 +888,11 @@ public abstract class Flash extends BaseOperation {
       start = sumw[1] > sumw[0] ? 0 : 1;
       end = 1 - start;
       mult = end > start ? 1 : -1;
+    } else if (d.length == 2 && isAmmoniaWaterVleTrial()) {
+      // Strong ammonia-water attraction can leave a dense feed with a downhill ammonia-rich
+      // vapor trial. Keep the reference-based order and verify the normalized TPD directly
+      // before the legacy reset discards the trial (Michelsen, Fluid Phase Equilibria 9, 1982).
+      checkVle = true;
     }
     boolean ascendingTrials = (useNonTrivialFiltering || checkVle) && mult > 0;
     for (int j = start; ascendingTrials ? j <= end : j >= end; j += mult) {

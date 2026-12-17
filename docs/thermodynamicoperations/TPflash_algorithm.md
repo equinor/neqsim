@@ -699,6 +699,24 @@ $$\sum_i |w_i - x_i^{\text{existing}}| < \epsilon_{\text{trivial}}$$
 
 If the trial composition is too close to an existing phase, it is rejected.
 
+**Ammonia–water vapor trials**
+
+For a molecular ammonia–water binary in standard PR or SRK, a strongly
+attractive interaction can yield a dense feed and an ammonia-rich vapor
+trial. Before accepting a single phase, the solver checks the normalized
+trial against the feed tangent plane. It retains the fugacity ratios only
+when the tangent-plane distance is sufficiently negative and the
+Rachford–Rice equation has a root strictly between zero and one. The
+ordinary flash still determines the final phase amounts.
+
+For example, at 385 K, 15 bara and 40 mol% ammonia, PR with a specified
+classic interaction parameter of $-0.27$ gives liquid and vapor ammonia
+mole fractions near 0.3387 and 0.9366. The lever rule gives a vapor
+fraction near 0.1025. This is a consistency check for that parameter
+choice. It does not calibrate the interaction parameter or change the
+database default. See [Michelsen (1982), Part I, Stability](https://doi.org/10.1016/0378-3812(82)85001-2)
+for the tangent-plane criterion.
+
 ---
 
 ## 3. Multi-Phase Flash Algorithm
