@@ -530,6 +530,10 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
       database.execute("DROP TABLE IF EXISTS " + tableName);
       String sqlString = "CREATE TABLE " + tableName + " AS SELECT * FROM CSVREAD('file:" + url + "')";
       database.execute(sqlString);
+      if ("COMP".equalsIgnoreCase(tableName) && "data/COMP_EXT.csv".equals(path)
+          && database.getConnection().getMetaData().getURL().startsWith("jdbc:h2:")) {
+        database.execute("CREATE INDEX COMP_NAME_IDX ON COMP(NAME)");
+      }
       // System.out.println("Updated table " + tableName + " from file: " + url.getPath());
     } catch (Exception ex) {
       logger.error("Failed updating table " + tableName, ex);
