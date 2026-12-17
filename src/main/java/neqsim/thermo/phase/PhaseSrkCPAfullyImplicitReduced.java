@@ -315,7 +315,6 @@ public class PhaseSrkCPAfullyImplicitReduced extends PhaseSrkCPAs {
     boolean restartTriggered = false;
 
     // Reusable temp array for expanding reduced types to full site fractions
-    double[] xSiteFullTemp = new double[ns];
 
     do {
       iterations++;

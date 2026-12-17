@@ -37,7 +37,7 @@ class QfuncFlashTest {
     testSystem.initProperties();
 
     // Store original state
-    double originalPressure = testSystem.getPressure();
+    testSystem.getPressure();
     double originalEntropy = testSystem.getEntropy();
     double originalTemperature = testSystem.getTemperature();
 
@@ -352,7 +352,7 @@ class QfuncFlashTest {
 
     double originalPressure = testSystem.getPressure();
     double originalEntropy = testSystem.getEntropy();
-    double originalTemperature = testSystem.getTemperature();
+    testSystem.getTemperature();
 
     // Change temperature, then flash back
     testSystem.setTemperature(400.0);
@@ -466,7 +466,7 @@ class QfuncFlashTest {
     // Store original state
     double volume = testSystem.getVolume();
     double enthalpy = testSystem.getEnthalpy();
-    double entropy = testSystem.getEntropy();
+    testSystem.getEntropy();
     double internalEnergy = testSystem.getInternalEnergy();
     double originalT = testSystem.getTemperature();
     double originalP = testSystem.getPressure();
@@ -506,7 +506,7 @@ class QfuncFlashTest {
     testSystem.initProperties();
 
     // Store original state
-    double originalPressure = testSystem.getPressure();
+    testSystem.getPressure();
     double originalEnthalpy = testSystem.getEnthalpy();
     double originalTemperature = testSystem.getTemperature();
 
@@ -563,7 +563,7 @@ class QfuncFlashTest {
     testSystem.initProperties();
 
     // Store original state
-    double originalPressure = testSystem.getPressure();
+    testSystem.getPressure();
     double originalInternalEnergy = testSystem.getInternalEnergy();
     double originalTemperature = testSystem.getTemperature();
 
@@ -620,7 +620,7 @@ class QfuncFlashTest {
     testSystem.initProperties();
 
     // Store original state
-    double originalTemperature = testSystem.getTemperature();
+    testSystem.getTemperature();
     double originalVolume = testSystem.getVolume();
     double originalPressure = testSystem.getPressure();
 

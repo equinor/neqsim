@@ -407,7 +407,6 @@ public class MultiEffectEvaporator extends ProcessEquipmentBaseClass {
 
     SystemInterface currentLiquid = inletStream.getThermoSystem().clone();
     SystemInterface totalVapor = null;
-    double totalVaporMoles = 0.0;
 
     // Process through each effect
     for (int effect = 0; effect < numberOfEffects; effect++) {

@@ -51,17 +51,11 @@ def riser_sheet(sh, ds, rs, ctx):
             bold=True,
             fill=RED,
         )
-        pts = [
-            pm.pt(p[0] if r["service"] == "injection" or True else p[0], p[2])
-            for p in g
-        ]
-        if r["service"] == "production":
-            pts = [pm.pt(p[0], p[2]) for p in g]
+        pts = [pm.pt(p[0], p[2]) for p in g]
         D.polyline(sh, pts, D.COLORS[r["service"]], 1.0)
         sea_y = pm.pt(0.0, 0.0)[1]
         D.polyline(sh, [(x0 + 4.0, sea_y), (x0 + 156.0, sea_y)], "#1f78b4", 0.5, "dash")
         sh.text(x0 + 6.0, sea_y - 1.6, "sea surface (z = 0 m)", 2.4, fill="#1f78b4")
-        pm.pt(0.0, g[0][2])[1] if g[0][2] < g[-1][2] else pm.pt(0.0, g[-1][2])[1]
         z_sea = min(p[2] for p in g)
         D.polyline(
             sh,
@@ -116,14 +110,15 @@ def riser_sheet(sh, ds, rs, ctx):
             % (r["id_mm"], r["design_pressure_bara"], r["design_temperature_c"]),
             2.5,
         )
-        rec = ds["results"][ref][d_case][
-            "production" if r["service"] == "production" else "injection"
-        ]["edges"][r["id"]]
+        rec = ds["results"][ref][d_case][r["service"]]["edges"][r["id"]]
         rows = [
-            ["Inlet pressure (bara)", "%.1f" % rec["inlet_pressure_bara"]],
-            ["Outlet pressure (bara)", "%.1f" % rec["outlet_pressure_bara"]],
-            ["Outlet temperature (degC)", "%.1f" % rec["outlet_temperature_c"]],
-            ["Flow (kg/s, %s case)" % d_case, "%.1f" % rec["flow_kg_s"]],
+            [label, "%.1f" % value if value is not None else "N/A"]
+            for label, value in (
+                ("Inlet pressure (bara)", rec["inlet_pressure_bara"]),
+                ("Outlet pressure (bara)", rec["outlet_pressure_bara"]),
+                ("Outlet temperature (degC)", rec["outlet_temperature_c"]),
+                ("Flow (kg/s, %s case)" % d_case, rec["flow_kg_s"]),
+            )
         ]
         D.table(
             sh,
@@ -136,10 +131,10 @@ def riser_sheet(sh, ds, rs, ctx):
             row_h=4.2,
         )
     sh.legend += [
-        ("line", D.COLORS["production"], "solid", "production riser polyline"),
-        ("line", D.COLORS["injection"], "solid", "injection riser polyline"),
-        ("line", "#1f78b4", "dash", "sea surface"),
+        ("line", D.COLORS[service], "solid", "%s riser polyline" % service)
+        for service in sorted({r["service"] for r in risers})
     ]
+    sh.legend.append(("line", "#1f78b4", "dash", "sea surface"))
     sh.notes += [
         "The riser shapes are the specification polylines. They are not an equilibrium solution: a lazy-wave or catenary label does not define the geometry.",
         "Static and dynamic response, VIV and fatigue, interference and coupled host/mooring analysis require a qualified external solver (hand-off HO-01).",
@@ -164,10 +159,15 @@ def _arrangement(sh, ds, ref, st, x0, y0, w, h, scale_denom):
     a = pm.pt(st["x_m"] - st["length_m"] / 2.0, st["y_m"] + st["width_m"] / 2.0)
     b = pm.pt(st["x_m"] + st["length_m"] / 2.0, st["y_m"] - st["width_m"] / 2.0)
     sh.add(K.rect(a[0], a[1], b[0] - a[0], b[1] - a[1], fill="#f4f4f4", sw=0.6))
-    ea, eb = pm.pt(
-        st["x_m"] - st["length_m"] / 2.0 - 20.0, st["y_m"] + st["width_m"] / 2.0 + 20.0
-    ), pm.pt(
-        st["x_m"] + st["length_m"] / 2.0 + 20.0, st["y_m"] - st["width_m"] / 2.0 - 20.0
+    ea, eb = (
+        pm.pt(
+            st["x_m"] - st["length_m"] / 2.0 - 20.0,
+            st["y_m"] + st["width_m"] / 2.0 + 20.0,
+        ),
+        pm.pt(
+            st["x_m"] + st["length_m"] / 2.0 + 20.0,
+            st["y_m"] - st["width_m"] / 2.0 - 20.0,
+        ),
     )
     D.polyline(
         sh,
@@ -389,10 +389,9 @@ def jumper_sheet(sh, ds, rs, ctx):
     geom = ds["geometry"][ref]
     nodes = D.concept_nodes(ds, ref)
     jumpers = [r for r in lines.values() if r["kind"] == "jumper"]
-    pick = [
-        next(r for r in jumpers if r["service"] == "production"),
-        next(r for r in jumpers if r["service"] == "injection"),
-    ]
+    pick = []
+    for service in ("production", "injection"):
+        pick.extend([r for r in jumpers if r["service"] == service][:1])
     sh.scale_text = "NOT TO SCALE (end-point chords; dimensions from the specification)"
     sh.tb["scale"] = sh.scale_text
     for i, r in enumerate(pick):
@@ -508,8 +507,8 @@ def jumper_sheet(sh, ds, rs, ctx):
             }
         )
     sh.legend += [
-        ("line", D.COLORS["production"], "solid", "production jumper"),
-        ("line", D.COLORS["injection"], "solid", "injection jumper"),
+        ("line", D.COLORS[r["service"]], "solid", "%s jumper" % r["service"])
+        for r in pick
     ]
     sh.notes += [
         "Conceptual end-point drawing: the jumper is a straight chord between the specified end points; bends, spans, supports and stresses are not defined.",
@@ -529,7 +528,7 @@ def umbilical_sheet(sh, ds, rs, ctx):
     sh.text(
         22.0,
         31.0,
-        "%s %s - host to template umbilical terminations (functional service specification)"
+        "%s %s - host to subsea umbilical terminations (functional service specification)"
         % (umb["tag"], umb["id"]),
         3.0,
         bold=True,
@@ -766,8 +765,8 @@ def thermal_sheet(sh, ds, rs, ctx):
 STAGES = [
     (
         "S1",
-        "Install templates and manifolds",
-        ["T1", "T2"],
+        "Install specified subsea structures",
+        None,
         "lift and set; seabed preparation not assessed",
     ),
     (
@@ -796,7 +795,7 @@ STAGES = [
     ),
     (
         "S6",
-        "Commission injection, then production",
+        "Commission injection if present, then production",
         None,
         "start-up sequence requires transient analysis (HO-07)",
     ),
@@ -814,7 +813,7 @@ def installation_sheet(sh, ds, rs, ctx):
     sh.scale_text = "NOT TO SCALE (conceptual sequence; strip plan positions from the specification)"
     sh.tb["scale"] = sh.scale_text
     sets = {
-        "S1": [],
+        "S1": [s["id"] for s in ds["structures"]],
         "S2": [
             r["id"]
             for r in lines.values()
@@ -860,7 +859,7 @@ def installation_sheet(sh, ds, rs, ctx):
             if n["kind"] in ("manifold", "plem", "plet", "host", "injection_manifold"):
                 x, yy = strip.pt(n["x_m"], n["y_m"])
                 hi = (
-                    (code == "S1" and n.get("structure") in ("T1", "T2"))
+                    (code == "S1" and n.get("structure") in sets["S1"])
                     or (code == "S2" and n["kind"] in ("plem", "plet"))
                     or code in ("S5", "S6")
                 )
@@ -954,6 +953,8 @@ def results_sheet(sh, ds, rs, ctx):
     arr = []
     for c in cases:
         h = ds["results"][ref][c]["production"]["host"]
+        injection = ds["results"][ref][c]["injection"]
+        power = injection.get("pump_power_kw")
         arr.append(
             [
                 c,
@@ -963,7 +964,11 @@ def results_sheet(sh, ds, rs, ctx):
                 "%.1f" % h["phases"]["gas_kg_s"],
                 "%.1f" % h["phases"]["oil_kg_s"],
                 "%.1f" % h["phases"]["aqueous_kg_s"],
-                "%.0f" % ds["results"][ref][c]["injection"]["pump_power_kw"],
+                (
+                    "N/A"
+                    if injection.get("empty_service") or power is None
+                    else "%.0f" % power
+                ),
             ]
         )
     D.table(
@@ -978,7 +983,7 @@ def results_sheet(sh, ds, rs, ctx):
         title="Host arrival conditions and injection pump power (kg/s per phase)",
     )
     sh.notes += [
-        "Values are the solved steady NeqSim results of each concept and case; PASS/FAIL follows the specification criteria and a non-converged case is never PASS.",
+        "Values from unconverged cases are diagnostic only. A missing pump duty is shown as N/A. An unconverged case fails every criterion.",
         "A criterion that could not be assessed is shown as NOT ASSESSED and blocks ranking of the concept.",
     ]
 

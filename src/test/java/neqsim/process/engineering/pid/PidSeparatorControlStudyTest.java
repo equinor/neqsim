@@ -303,12 +303,6 @@ public class PidSeparatorControlStudyTest extends NeqSimTest {
     return ((Number) map.get(key)).doubleValue();
   }
 
-  /** Reads one nested numeric map field. */
-  @SuppressWarnings("unchecked")
-  private static double number(Map<String, Object> map, String parent, String key) {
-    return number((Map<String, Object>) map.get(parent), key);
-  }
-
   /** Controlled fixture identities. */
   private static final class Fixture {
     private final EngineeringProject project;

@@ -55,7 +55,6 @@ Scan these sources systematically:
 | Source | What to Look For |
 |--------|-----------------|
 | `git log --since=6months src/main/java/neqsim/` | New classes, major refactors, algorithm changes |
-| `CHANGELOG_AGENT_NOTES.md` | Documented API changes and new features |
 | `docs/development/TASK_LOG.md` | Solved engineering tasks with validated results |
 | `src/main/java/neqsim/thermo/` | EOS implementations, mixing rules, property models |
 | `src/main/java/neqsim/process/equipment/` | Equipment models, solvers, design methods |

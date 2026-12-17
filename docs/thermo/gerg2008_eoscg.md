@@ -49,6 +49,24 @@ Published reference-EOS formulations can represent density, speed of sound, and 
 ### Application
 GERG-2008 is the standard reference equation for **natural gas** transport, processing, and custody transfer. It covers 21 components typical of natural gas.
 
+### Checking impurity coverage
+
+When you add a new database component, `SystemGERG2008Eos` and `SystemEOSCGEos`
+warn if the selected model has no explicit slot for it. For example, NO and
+methanol can be omitted during normalization, while standard GERG can treat
+SO2 and MEA as hydrocarbons. Select a model with suitable fluid and binary
+parameters before interpreting density or compressibility.
+
+For GERG with ammonia, call `useAmmoniaExtendedModel()` before adding ammonia
+to avoid the warning. Selecting the extension after adding ammonia still works.
+EOS-CG has named slots for ammonia, SO2 and MEA. A named slot alone does not
+establish the accuracy of a particular mixture.
+
+The compatibility mapping below still applies. The default Log4j2 configuration
+sends warnings to standard error once per new component per system. If your
+application supplies its own logging configuration, enable WARN for
+`neqsim.thermo.util.gerg.ReferenceFluidMapping`.
+
 ### Supported Components (21)
 Methane, Nitrogen, Carbon Dioxide, Ethane, Propane, Butanes, Pentanes, Hexane, Heptane, Octane, Nonane, Decane, Hydrogen, Oxygen, Carbon Monoxide, Water, Helium, Argon.
 

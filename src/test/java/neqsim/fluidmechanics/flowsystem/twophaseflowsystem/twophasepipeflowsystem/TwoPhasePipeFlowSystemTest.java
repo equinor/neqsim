@@ -193,7 +193,6 @@ public class TwoPhasePipeFlowSystemTest {
     double[] height = {0, 0, 0};
     double[] length = {0.0, 1.0, 2.0};
     double[] outerTemperature = {278.0, 278.0, 278.0};
-    double[] roughness = {1.0e-5, 1.0e-5, 1.0e-5};
     double[] outHeatCoef = {5.0, 5.0, 5.0};
     double[] wallHeatCoef = {15.0, 15.0, 15.0};
 

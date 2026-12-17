@@ -107,7 +107,13 @@ def _find_packaged_jars():
 
 
 def _is_source_checkout(root):
-    return root is not None and (Path(root) / "pom.xml").exists()
+    # A cone-mode checkout of devtools also contains the top-level POM but
+    # lacks the Java tree. Select the packaged path before attempting Maven.
+    return (
+        root is not None
+        and (Path(root) / "pom.xml").is_file()
+        and (Path(root) / "src/main/java").is_dir()
+    )
 
 
 # Representative class used to find where the running JVM loaded NeqSim from.
@@ -273,7 +279,9 @@ def _long_path(path):
     # Generated NeqSim class names exceed MAX_PATH on Windows without the extended prefix.
     text = str(Path(path).resolve())
     if os.name == "nt" and not text.startswith("\\\\?\\"):
-        text = "\\\\?\\UNC\\" + text[2:] if text.startswith("\\\\") else "\\\\?\\" + text
+        text = (
+            "\\\\?\\UNC\\" + text[2:] if text.startswith("\\\\") else "\\\\?\\" + text
+        )
     return text
 
 

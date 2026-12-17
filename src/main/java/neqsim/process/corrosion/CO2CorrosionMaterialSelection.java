@@ -248,7 +248,6 @@ public class CO2CorrosionMaterialSelection implements Serializable {
    */
   private void selectCRAGrade() {
     boolean isSour = h2sPartialPressureBar >= 0.003;
-    boolean highCl = chlorideConcentrationMgL > 50000;
     boolean veryHighCl = chlorideConcentrationMgL > 120000;
 
     // 13Cr limits: T < 150°C, pH2S < 0.01 bar, Cl⁻ < 80000 mg/L

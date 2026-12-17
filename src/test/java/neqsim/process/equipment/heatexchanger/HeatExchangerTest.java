@@ -234,23 +234,12 @@ public class HeatExchangerTest extends neqsim.NeqSimTest {
   private static double referenceEntropyProduction(HeatExchanger heatExchanger, String unit) {
     double entropy = 0.0;
     for (int index = 0; index < 2; index++) {
-      UUID id = UUID.randomUUID();
-      heatExchanger.getInStream(index).run(id);
       heatExchanger.getInStream(index).getFluid().init(3);
-      heatExchanger.getOutStream(index).run(id);
       heatExchanger.getOutStream(index).getFluid().init(3);
       entropy += heatExchanger.getOutStream(index).getThermoSystem().getEntropy(unit)
           - heatExchanger.getInStream(index).getThermoSystem().getEntropy(unit);
     }
-
-    int hotStream = 0;
-    int coldStream = 1;
-    if (heatExchanger.getInStream(0).getTemperature() < heatExchanger.getInStream(1).getTemperature()) {
-      hotStream = 1;
-      coldStream = 0;
-    }
-    return entropy + Math.abs(heatExchanger.getDuty()) * (1.0 / heatExchanger.getInStream(coldStream).getTemperature()
-        - 1.0 / heatExchanger.getInStream(hotStream).getTemperature());
+    return entropy;
   }
 
   /**

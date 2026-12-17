@@ -1107,7 +1107,7 @@ public class NeqSimTools {
    */
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run a flow assurance analysis on a fluid mixture. "
-      + "Supports: hydrateRiskMap (hydrate formation temperatures/pressures), "
+      + "Supports: hydrateRiskMap (hydrate onset and margin at each station), "
       + "hydrateDose (free-water CPA), waxAppearance (WAT), asphalteneStability (onset pressure), "
       + "CO2Corrosion (corrosion rate), scalePrediction, erosion, "
       + "pipelineCooldown (temperature profile during shutdown), and "
@@ -1120,8 +1120,10 @@ public class NeqSimTools {
           + "'model' (SRK/PR/CPA), 'temperature_C', 'pressure_bara', "
           + "'analysis' (hydrateRiskMap, hydrateDose, waxAppearance, asphalteneStability, CO2Corrosion, "
           + "scalePrediction, erosion, pipelineCooldown, emulsionViscosity, "
-          + "demulsifierDoseOptimization), and "
-          + "'analysisConfig' with analysis-specific parameters.") String flowAssuranceJson) {
+          + "demulsifierDoseOptimization). For hydrateRiskMap use a single pressure_bara and temperature_C "
+          + "or ordered profilePoints with km, pressure_bara and temperature_C. Include water and any "
+          + "inhibitor in components on the same mole basis. Do not use analysisConfig for this map. "
+          + "Verify the returned feed, model and mixingRule before comparing margins.") String flowAssuranceJson) {
     String policyBlocked = enforceToolAccess("runFlowAssurance");
     if (policyBlocked != null) {
       return policyBlocked;
@@ -1491,8 +1493,8 @@ public class NeqSimTools {
    */
   @ToolGuardrails(input = JsonArgumentGuardrail.class)
   @Tool(description = "Run a dynamic (transient) process simulation. Takes a standard "
-      + "process JSON, automatically instruments it with PID controllers and "
-      + "measurement devices (pressure, level, temperature, flow transmitters), "
+      + "process JSON or registered model handle, automatically instruments it with PID "
+      + "controllers and measurement devices (pressure, level, temperature, flow transmitters), "
       + "then runs a transient simulation for the specified duration. "
       + "Returns time-series data from all transmitters. Use for startup/shutdown "
       + "analysis, controller tuning, and dynamic response studies.",
@@ -1501,8 +1503,9 @@ public class NeqSimTools {
           destructiveHint = false, idempotentHint = true, openWorldHint = false))
   public String runDynamic(
       @ToolArg(description = "JSON specification with: 'processJson' (standard process "
-          + "definition), 'duration_seconds' (simulation length), 'timeStep_seconds' "
-          + "(step size, default 1.0), and optional 'tuning' ({pressure: {kp, ti}, "
+          + "definition or a modelId returned by manageModel), 'duration_seconds' "
+          + "(simulation length), 'timeStep_seconds' (step size, default 1.0), and optional "
+          + "'tuning' ({pressure: {kp, ti}, "
           + "level: {kp, ti}, flow: {kp, ti}, temperature: {kp, ti}}).") String dynamicJson) {
     String policyBlocked = enforceToolAccess("runDynamic");
     if (policyBlocked != null) {

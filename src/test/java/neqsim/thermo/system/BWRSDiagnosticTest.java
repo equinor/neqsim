@@ -41,7 +41,6 @@ public class BWRSDiagnosticTest {
 
     String[] names = {"BWRS", "GERG", "PR"};
     SystemInterface[] systems = {bwrs, gerg, pr};
-    double R = 8.3144621;
 
     for (int s = 0; s < 3; s++) {
       logger.info("--- " + names[s] + " ---");

@@ -18,6 +18,7 @@ import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
 import neqsim.thermo.characterization.BioFeedstock;
 import neqsim.thermo.system.SystemInterface;
+import neqsim.thermo.system.SystemSrkCPAstatoil;
 import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
@@ -609,17 +610,22 @@ public class AnaerobicDigester extends Fermenter {
     double co2MolPerHr = (digestionResult.getCarbonDioxideNm3PerDay() / 24.0) * 1000.0 / 22.414;
     double h2sMolPerHr = (digestionResult.getHydrogenSulfideNm3PerDay() / 24.0) * 1000.0 / 22.414;
 
-    SystemInterface biogasFluid = new SystemSrkEos(digesterTemperature, 1.01325);
+    // Use the associating EOS for both the saturation flash and subsequent wet-gas stream
+    // flashes. Switching back to classic SRK would condense part of the equilibrium water.
+    SystemInterface biogasFluid = saturateBiogasWithWater ? new SystemSrkCPAstatoil(digesterTemperature, 1.01325)
+        : new SystemSrkEos(digesterTemperature, 1.01325);
     biogasFluid.addComponent("methane", Math.max(1e-10, ch4MolPerHr), "mole/hr");
     biogasFluid.addComponent("CO2", Math.max(1e-10, co2MolPerHr), "mole/hr");
     biogasFluid.addComponent("H2S", Math.max(1e-10, h2sMolPerHr), "mole/hr");
-    biogasFluid.setMixingRule("classic");
     if (saturateBiogasWithWater) {
+      biogasFluid.setMixingRule(10);
       try {
         new ThermodynamicOperations(biogasFluid).saturateWithWater();
       } catch (Exception e) {
         logger.warn("Could not saturate digester product gas with water; returning dry gas", e);
       }
+    } else {
+      biogasFluid.setMixingRule("classic");
     }
     biogasFluid.init(3);
 

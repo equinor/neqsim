@@ -317,7 +317,7 @@ public class BeggsAndBrillsValidationExample {
 
     // Debug: Get pipe's internal calculation info
     double pipeInsideDiam = pipe.getDiameter();
-    double pipeLength = pipe.getLength(); // This should be total length
+    pipe.getLength(); // This should be total length
 
     // Results
     logger.info("Input Parameters:");

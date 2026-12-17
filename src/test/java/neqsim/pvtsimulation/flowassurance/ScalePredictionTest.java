@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import com.google.gson.JsonParser;
 
 /**
  * Comprehensive test suite for mineral scale prediction improvements.
@@ -512,5 +513,61 @@ public class ScalePredictionTest {
       assertEquals(Double.NEGATIVE_INFINITY, p.getFeCO3SaturationIndex());
       assertFalse(p.toJson().contains("Infinity"));
     }
+  }
+
+  /**
+   * Check the CO2 partial pressure basis independently of the model helpers. Reference pH values use the Plummer and
+   * Busenberg (1982) log10 KH and K1 fits, 1000 mg/L bicarbonate and pH = log10([HCO3-]) - log10(K1 KH pCO2), with pCO2
+   * in atm. The tolerance covers rounding.
+   */
+  @Test
+  void automaticPhUsesAtmospheresAndAbsoluteTemperature() {
+    ScalePredictionCalculator calc = new ScalePredictionCalculator();
+    calc.setBicarbonateConcentration(1000.0);
+    calc.setPressureBara(10.0);
+    calc.enableAutoPH();
+    // Temperature (C), CO2 pressure (bar), pH. The first row is exactly one atmosphere of CO2.
+    double[][] references = {{25.0, 1.01325, 6.03435319}, {60.0, 1.0, 6.29455148}, {90.0, 2.0, 6.23996517}};
+    for (double[] point : references) {
+      calc.setTemperatureCelsius(point[0]);
+      calc.setCO2PartialPressure(point[1]);
+      calc.calculate();
+      double ph = JsonParser.parseString(calc.toJson()).getAsJsonObject().getAsJsonObject("waterChemistry").get("pH")
+          .getAsDouble();
+      assertEquals(point[2], ph, 1e-7);
+    }
+  }
+
+  /** Reproduce NeqSim-Colab issue 503 and check the mixed-water path against an imposed pH. */
+  @Test
+  void mixedWaterRecoversCarbonateSaturationIndices() {
+    ScalePredictionCalculator calc = new ScalePredictionCalculator();
+    calc.setCalciumConcentration(400.0);
+    calc.setBicarbonateConcentration(1000.0);
+    calc.setSodiumConcentration(10000.0);
+    calc.setTotalDissolvedSolids(30000.0);
+    calc.setTemperatureCelsius(60.0);
+    calc.setPressureBara(10.0);
+    calc.setCO2PartialPressure(1.0);
+    calc.enableAutoPH();
+    calc.calculate();
+    assertEquals(-0.03091, calc.getCaCO3SaturationIndex(), 1e-4);
+    assertEquals(1.86768e-6, calc.getFreeCarbonateMolPerL(), 1e-10);
+
+    // Add iron to exercise siderite too. The midpoint of the two feeds has 1000 mg/L HCO3-.
+    calc.setIronConcentration(5.0);
+    calc.setPH(6.29455148);
+    calc.calculate();
+    WaterCompatibilityScreener screen = new WaterCompatibilityScreener();
+    screen.setFormationWater(400, 0, 0, 5, 1500, 100, 30000, 60, 10, 1, 7);
+    screen.setInjectionWater(400, 0, 0, 5, 500, 100, 30000, 60, 10, 1, 7);
+    screen.setFormationWaterMgNa(0, 10000);
+    screen.setInjectionWaterMgNa(0, 10000);
+    screen.setMixingRatios(new double[] {50.0});
+    screen.calculate();
+    WaterCompatibilityScreener.MixingResult mix = screen.getResults().get(0);
+    assertEquals(calc.getCaCO3SaturationIndex(), mix.siCaCO3, 1e-7);
+    assertEquals(calc.getFeCO3SaturationIndex(), mix.siFeCO3, 1e-7);
+    assertEquals(calc.getCaSO4SaturationIndex(), mix.siCaSO4, 1e-7);
   }
 }

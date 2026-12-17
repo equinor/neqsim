@@ -1,7 +1,7 @@
 ---
 name: neqsim-continuous-task-improvement
 description: "Living tasks and continuous task solving with NeqSim (neqsim task-living/cycle/solve/resume/update/backtest/schedule/loop/promote/report/ledger). USE WHEN: a solved task must keep improving daily or on events, resume from persisted state, rerun only affected calculations on new evidence, backtest and tune drift settings, track model parameters with an EnKF/EnIF calibrate stage, rank actions by value of information, or issue a reviewed Final Report."
-last_verified: "2026-11-17"
+last_verified: "2026-12-17"
 ---
 
 # Continuous Task Improvement (Living Tasks)
@@ -50,7 +50,13 @@ All commands run through the shared interpreter:
    expectations. See the template written by `task-living`.
 3. **Confirm the goal** — fill `objective.metric/direction/target` and set
    `confirmed_by`. `task-solve` refuses an unconfirmed goal
-   (`--allow-unconfirmed` for experiments only).
+   (`--allow-unconfirmed` for experiments only). The first solve records the
+   approved goal digest in `continuous/goal_confirmation.json`; a later edit to
+   the objective, target or constraints under the same `confirmed_by` is
+   refused until the engineer re-confirms by updating `confirmed_by`. Agents
+   never loosen a confirmed goal, drift floor or quality gate to declare
+   success, and never rewrite `user_input.md`, `continuous/user_input.yaml` or
+   the ledger history (all append-only).
 4. **Backtest before scheduling** — replay archived data with a simulated clock:
    ```bash
    neqsim task-backtest <task> --start 2025-10-02 --end 2026-09-30 --repeat

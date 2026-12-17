@@ -294,6 +294,7 @@ class HeatExchangerAutomationWorkflowTest {
     double before = exchanger.getThermalInventoryEnergyJ();
     assertThrows(IllegalStateException.class, () -> {
       try (TransientStepTransaction transaction = process.beginTransientStepTransaction()) {
+        assertTrue(transaction.isOpen());
         process.runTransient(1.0, UUID.randomUUID());
         throw new IllegalStateException("Rejected downstream trial");
       }

@@ -280,7 +280,6 @@ public class WellFlowTest {
     WellFlow wellflow = new WellFlow("well flow unit");
     wellflow.setInletStream(producedGasStream);
 
-    double permeability = 50.0; // milli darcy
     // wellflow.setDarcyLawParameters(permeability, );
     // wellflow.setWellProductionIndex(10.000100751427403E-3);
   }

@@ -93,10 +93,7 @@ an absent MCP wrapper, search miss or stale catalog snapshot.
 3. **Check the capability map** skill for known coverage:
    - Load `neqsim-capability-map` skill for the structured inventory
 
-4. **Check for recent changes**:
-   - Read `CHANGELOG_AGENT_NOTES.md` for any recent additions
-
-5. **Use runtime MCP discovery when the server is available**:
+4. **Use runtime MCP discovery when the server is available**:
    - Call `runCapability` with `action: search` and a domain phrase to search the exact NeqSim
      artifact currently deployed, including functionality absent from curated MCP tools.
    - Route `static-json` matches back to `runCapability`; route `process-json` matches to

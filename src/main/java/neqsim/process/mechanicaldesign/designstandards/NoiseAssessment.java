@@ -48,7 +48,6 @@ public class NoiseAssessment implements Serializable {
     // Simplified IEC 60534-8-3 correlation
     // Acoustic power ~ m_dot * (dP/P1)^3.6 * c / (rho * d^2)
     double deltaP = upstreamPressureBar - downstreamPressureBar;
-    double sonicVelocity = Math.sqrt(1.3 * 8314.0 * temperatureK / molecularWeight);
     double density = (upstreamPressureBar * 1.0e5 * molecularWeight) / (8314.0 * temperatureK);
 
     double mechanicalStreamPower = massFlowKgS * deltaP * 1.0e5 / Math.max(density, 0.01);

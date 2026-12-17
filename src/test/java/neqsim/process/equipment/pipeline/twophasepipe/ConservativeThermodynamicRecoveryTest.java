@@ -234,10 +234,22 @@ class ConservativeThermodynamicRecoveryTest {
     Assertions.assertEquals(velocities[2], section.getWaterVelocity(), 1.0e-12);
   }
 
-  /** A dense forced liquid root remains continuous when its diagnostic V/B label changes to gas. */
+  /** Check the old V/B threshold and the SRK label change on the same continuous dense root. */
   @Test
   void recoversDenseLiquidRootAcrossDiagnosticPhaseLabelThreshold() {
-    SystemInterface oil = new SystemSrkEos(280.68567477177237, 122.34918190055178);
+    checkDenseRecovery(280.68567477177237, 280.65202711299895, PhaseType.OIL);
+    checkDenseRecovery(291.0, 290.0, PhaseType.GAS);
+  }
+
+  /**
+   * Recover a dense liquid from an oil-labelled initial trial, even when the diagnostic label changes.
+   *
+   * @param target target temperature in K
+   * @param seed initial temperature in K
+   * @param type expected diagnostic type at the target state
+   */
+  private void checkDenseRecovery(double target, double seed, PhaseType type) {
+    SystemInterface oil = new SystemSrkEos(target, 122.34918190055178);
     String[] names = {"ethane", "methane", "n-butane", "n-heptane", "n-pentane", "propane"};
     double[] masses = {672.3325722515265, 1054.0116218166766, 453.6737999732843, 568.7758257191477, 272.3509453771906,
         756.6837526417859};
@@ -248,18 +260,24 @@ class ConservativeThermodynamicRecoveryTest {
     }
     oil.setMolarComposition(moles);
     homogeneous(oil, PhaseType.OIL);
-    Assertions.assertEquals(PhaseType.GAS, oil.getPhase(0).getType());
+    Assertions.assertEquals(type, oil.getPhase(0).getType());
     Assertions.assertTrue(oil.getPhase(0).getDensity("kg/m3") > 300.0);
 
     SystemInterface[] phases = {null, oil, null};
     TwoFluidSection section = cell(phases, new double[] {0.0, 1.0, 0.0}, new double[] {0.0, 2.35, 0.0});
     double[] state = section.getStateVector();
     section.setPressure(122.36169374792278e5);
-    section.setTemperature(280.65202711299895);
+    section.setTemperature(seed);
+    SystemInterface seedFluid = oil.clone();
+    seedFluid.setTemperature(section.getTemperature());
+    seedFluid.setPressure(section.getPressure() / 1.0e5);
+    seedFluid.setPhaseType(0, PhaseType.OIL);
+    seedFluid.init(3);
+    Assertions.assertEquals(PhaseType.OIL, seedFluid.getPhase(0).getType());
     ConservativeThermodynamicRecovery.Result result = ConservativeThermodynamicRecovery.recover(section, phases);
 
     Assertions.assertEquals(122.34918190055178e5, result.getPressurePa(), 1.0);
-    Assertions.assertEquals(280.68567477177237, result.getTemperatureK(), 1.0e-4);
+    Assertions.assertEquals(target, result.getTemperatureK(), 1.0e-4);
     Assertions.assertTrue(result.getPhaseState(1).getPhase(0).getDensity("kg/m3") > 300.0);
     result.applyTo(section);
     Assertions.assertArrayEquals(state, section.getStateVector(), 0.0);

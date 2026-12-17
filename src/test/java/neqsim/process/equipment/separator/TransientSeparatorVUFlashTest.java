@@ -551,19 +551,6 @@ public class TransientSeparatorVUFlashTest {
   }
 
   /**
-   * Calculate variance of a list of values
-   */
-  private double calculateVariance(List<Double> values) {
-    if (values.size() < 2) {
-      return 0.0;
-    }
-
-    double mean = values.stream().mapToDouble(Double::doubleValue).average().orElse(0.0);
-    double variance = values.stream().mapToDouble(val -> Math.pow(val - mean, 2)).average().orElse(0.0);
-    return variance;
-  }
-
-  /**
    * Returns total component inventories in system component order.
    *
    * @param system thermodynamic system

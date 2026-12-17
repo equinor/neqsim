@@ -438,7 +438,7 @@ public class ThrottlingValve extends TwoPortEquipment
     double enthalpy = thermoSystem.getEnthalpy();
 
     double outPres = getOutletStream().getThermoSystem().getPressure();
-    double molarFlowStart = getInletStream().getThermoSystem().getFlowRate("mole/sec");
+    getInletStream().getThermoSystem().getFlowRate("mole/sec");
     // first estimate of flow from current outlet pressure
     // Calculate molar flow rate for gas directly here (without calling
     // calculateMolarFlowRateGas)

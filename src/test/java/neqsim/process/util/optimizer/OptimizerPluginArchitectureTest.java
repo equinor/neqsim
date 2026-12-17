@@ -204,7 +204,7 @@ public class OptimizerPluginArchitectureTest {
     envelope.setSurgeLine(surgeFlows, surgeHeads, surgeSpeeds);
 
     // Test within envelope
-    boolean within = envelope.isWithinEnvelope(2000, 80, 9000);
+    envelope.isWithinEnvelope(2000, 80, 9000);
     // Note: this may vary depending on affinity law scaling
     assertNotNull(envelope.getSurgeFlows());
 

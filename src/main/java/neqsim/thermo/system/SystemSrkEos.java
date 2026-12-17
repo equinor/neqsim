@@ -41,6 +41,9 @@ public class SystemSrkEos extends SystemEos {
   public SystemSrkEos(double T, double P, boolean checkForSolids) {
     super(T, P, checkForSolids);
     modelName = "SRK-EOS";
+    // The ordinary SRK gas and liquid roots are qualified at both saturation boundaries.
+    // Derived models (including CPA) have their own stability and association requirements.
+    setDirectTpdStabilitySeedSupported(getClass() == SystemSrkEos.class);
     getCharacterization().setTBPModel("PedersenSRK");
     attractiveTermNumber = 0;
 

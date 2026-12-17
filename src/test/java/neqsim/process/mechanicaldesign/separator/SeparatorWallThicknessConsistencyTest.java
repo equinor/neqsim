@@ -45,6 +45,77 @@ class SeparatorWallThicknessConsistencyTest extends neqsim.NeqSimTest {
     return separator;
   }
 
+  /** Fixed geometry must propagate to wall, shell, weight and capacity on every call. */
+  @Test
+  void specifiedGeometrySurvivesWallAndWeightCalculation() {
+    Separator separator = createSeparator(2.8, false, false);
+    separator.setSeparatorLength(11.2);
+    separator.setDesignLiquidLevelFraction(0.35);
+    SeparatorMechanicalDesign design = separator.getMechanicalDesign();
+    design.setMaxOperationPressure(60.0);
+    design.calcDesignForSpecifiedGeometry();
+    assertEquals(2.8, separator.getInternalDiameter(), 0.0);
+    assertEquals(11.2, separator.getSeparatorLength(), 0.0);
+    assertEquals(0.35, separator.getDesignLiquidLevelFraction(), 0.0);
+    assertEquals(Math.PI * 1.4 * 1.4 * 11.2, design.getVolumeTotal(), 1e-6);
+    assertCoherentDesign(separator);
+    double capacity = design.getMaxDesignGassVolumeFlow();
+    assertTrue(capacity > 0.0);
+    double wall = design.getWallThickness();
+
+    // At unchanged K and densities the horizontal capacity scales with diameter squared and free area.
+    separator.setInternalDiameter(1.4);
+    separator.setSeparatorLength(6.0);
+    separator.setDesignLiquidLevelFraction(0.5);
+    design.calcDesignForSpecifiedGeometry();
+    assertEquals(1.4, design.getInnerDiameter(), 0.0);
+    assertEquals(6.0, design.getTantanLength(), 0.0);
+    assertTrue(design.getWallThickness() < wall);
+    assertEquals(capacity * 0.25 * 0.5 / 0.65, design.getMaxDesignGassVolumeFlow(), capacity * 1e-10);
+    assertCoherentDesign(separator);
+
+    // The single-call option does not disable normal hydraulic sizing.
+    design.calcDesign();
+    Separator fresh = createSeparator(1.4, false, false);
+    fresh.getMechanicalDesign().setMaxOperationPressure(60.0);
+    fresh.getMechanicalDesign().calcDesign();
+    assertEquals(fresh.getInternalDiameter(), design.getInnerDiameter(), 1e-9);
+    assertEquals(fresh.getSeparatorLength(), design.getTantanLength(), 1e-9);
+  }
+
+  /** Invalid geometry must be rejected before the pressure-wall calculation. */
+  @Test
+  void rejectsInvalidSpecifiedGeometry() {
+    Separator separator = createSeparator(2.8, false, false);
+    SeparatorMechanicalDesign design = separator.getMechanicalDesign();
+    design.setTantanLength(0.0);
+    assertThrows(IllegalArgumentException.class, design::calcDesignForSpecifiedGeometry);
+    design.setTantanLength(11.2);
+    design.setInnerDiameter(Double.NaN);
+    assertThrows(IllegalArgumentException.class, design::calcDesignForSpecifiedGeometry);
+    design.setInnerDiameter(2.8);
+    separator.setDesignLiquidLevelFraction(1.1);
+    assertThrows(IllegalArgumentException.class, design::calcDesignForSpecifiedGeometry);
+  }
+
+  /** Vertical vessels use the whole cross-section. Scrubbers have their own sizing routine. */
+  @Test
+  void specifiedVerticalGeometryUsesFullGasArea() {
+    Separator separator = createSeparator(2.8, false, false);
+    separator.setSeparatorLength(11.2);
+    separator.setDesignLiquidLevelFraction(0.5);
+    SeparatorMechanicalDesign design = separator.getMechanicalDesign();
+    design.calcDesignForSpecifiedGeometry();
+    double horizontalCapacity = design.getMaxDesignGassVolumeFlow();
+    separator.setOrientation("vertical");
+    design.calcDesignForSpecifiedGeometry();
+    assertEquals(2.0 * horizontalCapacity, design.getMaxDesignGassVolumeFlow(), 1e-6);
+    assertEquals(11.2, design.getTantanLength(), 0.0);
+    assertCoherentDesign(separator);
+    SeparatorMechanicalDesign scrubber = createSeparator(2.8, true, false).getMechanicalDesign();
+    assertThrows(UnsupportedOperationException.class, scrubber::calcDesignForSpecifiedGeometry);
+  }
+
   /** The wall basis must explain the selected thickness even after the design inputs change. */
   @Test
   void jsonPreservesWallSizingInputs() {

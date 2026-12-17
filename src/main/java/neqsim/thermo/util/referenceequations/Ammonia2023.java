@@ -10,6 +10,7 @@ import neqsim.thermo.phase.PhaseType;
  * equations are implemented in a compact form and only provide the properties required by {@code PhaseAmmoniaEos}.
  *
  * @author esol
+ * @version 1.0
  */
 public class Ammonia2023 {
   private PhaseInterface phase;
@@ -60,8 +61,8 @@ public class Ammonia2023 {
   private static final double[] SAT_LIQ_N = {2.447, 5.8341, -25.944, 53.383, -54.411, 22.771};
   private static final double[] SAT_LIQ_T = {0.384, 1.65, 2.2, 2.75, 3.35, 4.0};
 
-  // --- Simple viscosity correlation coefficients ----------------------------
-  // Fitted to CoolProp viscosity data at 293.15 K
+  /** Collision diameter in nm, Monogenidou et al. (2018), Table 2. */
+  private static final double SIGMA_NM = 0.2957;
 
   // state holder for density evaluation
   private double rhoMolar; // mol/m3
@@ -603,23 +604,49 @@ public class Ammonia2023 {
   }
 
   /**
-   * Dynamic viscosity of ammonia in Pa·s.
-   *
-   * <p>
-   * Correlation obtained by a least-squares fit to CoolProp data in the range 250–400&nbsp;K and 1–20&nbsp;bar. The
-   * functional form includes temperature-only, density-only and mixed temperature–density terms and reproduces CoolProp
-   * within roughly 1&nbsp;% in the fitted region.
-   * </p>
+   * Dynamic viscosity from Monogenidou, Assael and Huber, J. Phys. Chem. Ref. Data 47, 023102 (2018),
+   * doi:10.1063/1.5036724, Eqs. (1)–(8) and Tables 2–3. The published range is the triple point to 725 K and pressures
+   * up to 50 MPa. Values beyond it are extrapolations.
    *
    * @return dynamic viscosity in Pa·s
    */
   public double getViscosity() {
-    double T = phase.getTemperature();
-    double rho = getDensity(); // kg/m3
+    return viscosity(phase.getTemperature(), getMolarDensity());
+  }
 
-    double mu = 2.96712939e-5 + -2.64322748e-7 * T + 9.76290851e-10 * T * T + -1.03914665e-12 * T * T * T;
-    mu += 1.87902771e-6 * rho + -1.17331240e-8 * rho * T + 1.78334448e-11 * rho * T * T + 3.89672644e-10 * rho * rho;
-    return mu;
+  /**
+   * Evaluate gas, initial-density and residual contributions in microPa·s at a specified state.
+   *
+   * @param temperature absolute temperature in K
+   * @param molarDensity density in mol/m³
+   * @return dynamic viscosity in Pa·s
+   */
+  static double viscosity(double temperature, double molarDensity) {
+    // Eqs. (2)–(4). The kinetic prefactor includes the square root of molar mass in g/mol.
+    double reducedTemperature = temperature / 386.0;
+    double logT = Math.log(reducedTemperature);
+    double logCrossSection = 0.39175 + logT * (-0.59918 + logT * (-0.00022 + logT * (0.19871 - 0.06942 * logT)));
+    double dilute = 0.0881362 * Math.sqrt(temperature) / (SIGMA_NM * SIGMA_NM * Math.exp(logCrossSection));
+
+    // Rainwater–Friend second viscosity virial coefficient, Eqs. (5)–(7).
+    // With sigma in nm, N_A sigma^3 = 0.015570573 L/mol. Convert mol/m³ to mol/L once.
+    double q = 1.0 / Math.sqrt(Math.sqrt(reducedTemperature));
+    double q2 = q * q;
+    double q4 = q2 * q2;
+    double q10 = q4 * q4 * q2;
+    double virial = -19.572881
+        + q * (219.73999 + q * (-1015.3226 + q * (2471.0125 + q * (-3375.1717 + q * (2491.6597 - 787.26086 * q)))))
+        + 14.085455 * q10 - 0.34664158 * q10 * q10 * q2;
+    double initialDensity = dilute * virial * 0.015570573 * molarDensity / 1000.0;
+
+    // Eq. (8) uses T/Tc, the reciprocal of the Helmholtz temperature variable.
+    double tr = temperature / T_CRIT;
+    double delta = molarDensity / RHO_CRIT;
+    double delta2 = delta * delta;
+    double delta4 = delta2 * delta2;
+    double residual = Math.cbrt(delta2) * Math.sqrt(tr) * (0.0393308 + 16.724735 * delta + 1.1975934 * delta4
+        + 0.0016995 * delta4 * delta4 / (tr * tr * tr * tr) - 4.2399794 * tr * delta2);
+    return 1.0e-6 * (dilute + initialDensity + residual);
   }
 
   /**

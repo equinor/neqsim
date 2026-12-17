@@ -228,6 +228,14 @@ through the temperature iteration and its independent equilibrium check. The no-
 selects the lowest host-water fugacity among eligible lattices. See the [structure comparison and inhibitor
 benchmark](../thermo/hydrate_models.md#structure-selection) for measured temperature errors.
 
+For synchronous fixed sI and sII calls outside the Pitzer model, a failed
+274 K start can occur when the water content puts the onset near that
+temperature. On a NaN result the solver retries with the pressure and
+inhibitor estimate and up to three nearby starting temperatures, keeping
+the requested structure throughout. A failed search does not establish
+that hydrates cannot form. Use the no-argument overload for automatic
+structure selection.
+
 **Example:**
 ```java
 SystemInterface fluid = new SystemSrkCPAstatoil(280.0, 100.0);

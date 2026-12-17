@@ -726,11 +726,31 @@ System.out.println("Average liquid holdup: " + pipe.getLiquidHoldup());
 | `getFIVAnalysis()` | Map<String, Object> | Complete vibration analysis |
 | `getFIVAnalysisJson()` | String (JSON) | Vibration analysis as JSON |
 
+### Erosional velocity and API RP 14E units
+
+The `API_RP_14E` method name identifies the correlation. The default remains
+**SI C = 100** for compatibility, equivalent to about 82 in US customary units.
+To select API C = 100 explicitly, call `pipe.setApiRp14eCFactor(100.0)`.
+The setter accepts US customary C and converts it once. For no-slip mixture
+density in kg/m³ and velocity in m/s, the conversion from ft/s and lb/ft³ is
+
+$$C_{SI} = C_{US} \sqrt{0.45359237/0.3048}, \qquad v_e=C_{SI}/\sqrt{\rho_m}.$$
+
+For example, at 116.666 kg/m³ the legacy screen gives 9.26 m/s and API C = 100
+gives 11.29 m/s. API RP 14E (1991), section 2.5(a), gives the customary-unit
+equation and service guidance. Check the applicability of the selected factor
+to the service, especially with solids or corrosion.
+
+* `getErosionalCFactorSI()` and the `erosionalCFactorSI` entry in `getFIVAnalysis()` show the effective SI coefficient.
+* `getErosionalVelocity()` uses the last increment. `getMaxErosionalVelocityRatio()` screens the full profile with the same coefficient.
+* The overloads with an explicit coefficient still take **SI** values and leave the setting unchanged.
+* `getMaxAllowableVelocity()` uses the erosional screen unless Rhone-Poulenc is active and gives a positive limit.
+
 ### Vibration Design Limits
 
 | Method | Default | Description |
 |--------|---------|-------------|
-| `setMaxDesignVelocity(double)` | 15 m/s | Maximum erosional velocity |
+| `setMaxDesignVelocity(double)` | 20 m/s | Design velocity, separate from the erosional limit |
 | `setMaxDesignLOF(double)` | 0.6 | Maximum LOF for two-phase |
 | `setMaxDesignFRMS(double)` | 500 N/m | Maximum RMS force |
 | `setMaxDesignAIV(double)` | 25 kW | Maximum acoustic power |

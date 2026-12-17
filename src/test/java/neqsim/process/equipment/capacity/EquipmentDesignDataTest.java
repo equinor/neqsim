@@ -29,7 +29,7 @@ class EquipmentDesignDataTest {
     Separator sep = (Separator) process.getUnit("HP Sep");
 
     // Default values before applying design data
-    double defaultDiameter = sep.getInternalDiameter();
+    sep.getInternalDiameter();
 
     JsonObject designCapacities = new JsonObject();
     JsonObject sepDesign = new JsonObject();

@@ -712,6 +712,13 @@ public class DexpiSimulationBuilder {
    * @param element DEXPI element carrying the operating values
    */
   private void applyOperatingSpecification(ProcessEquipmentInterface equipment, String id, Element element) {
+    if (equipment instanceof Compressor) {
+      applyCompressorEfficiency((Compressor) equipment, id, element);
+    } else if (equipment instanceof ThrottlingValve
+        && "HIPPS".equals(getGenericAttribute(element, "SafetyFunctionType"))) {
+      addDiagnostic(BuildDiagnostic.Severity.WARNING, "DEXPI_BUILD_HIPPS_NOT_SIMULATED", id,
+          equipment.getName() + " rebuilt as a throttling valve without HIPPS voting, SIL or closure dynamics");
+    }
     double pressure = DexpiFlowsheetGraph.operatingPressureBara(element);
     double temperature = DexpiFlowsheetGraph.operatingTemperatureK(element);
     boolean needsPressure = equipment instanceof Compressor || equipment instanceof Pump
@@ -737,6 +744,33 @@ public class DexpiSimulationBuilder {
       }
       ((Heater) equipment).setOutTemperature(temperature);
     }
+  }
+
+  /**
+   * Restore only the explicitly dimensionless NeqSim extension. Validate before calling the compressor setter, which
+   * otherwise clamps invalid inputs and can hide an error such as a percentage in a fraction field.
+   *
+   * @param compressor rebuilt compressor
+   * @param id DEXPI equipment identifier
+   * @param element source equipment
+   */
+  private void applyCompressorEfficiency(Compressor compressor, String id, Element element) {
+    String value = getGenericAttribute(element, DexpiMetadata.ISENTROPIC_EFFICIENCY_FRACTION);
+    if (value != null) {
+      try {
+        double fraction = Double.parseDouble(value);
+        if (fraction > 0.0 && fraction <= 1.0) {
+          compressor.setIsentropicEfficiency(fraction);
+          return;
+        }
+      } catch (NumberFormatException invalidFraction) {
+        // Report malformed and out-of-range values together with the actual fallback below.
+      }
+    }
+    addDiagnostic(BuildDiagnostic.Severity.WARNING, "DEXPI_BUILD_PERFORMANCE_DEFAULT_APPLIED", id,
+        compressor.getName() + " has " + (value == null ? "no" : "an invalid")
+            + " isentropic efficiency fraction. Using " + compressor.getIsentropicEfficiency()
+            + " by default. Verify compressor performance before using power or discharge temperature.");
   }
 
   /**

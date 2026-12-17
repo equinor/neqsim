@@ -191,6 +191,27 @@ def test_solve_until_goal_and_infeasible(reference, tmp_path):
     assert state["state"] == "infeasible"
 
 
+def test_goal_edited_after_confirmation_needs_reconfirmation(reference, tmp_path):
+    """A confirmed goal must not be loosened to declare it met (plugin#73)."""
+    from neqsim_continuous.plan import load_goal
+    from neqsim_continuous.solve import check_goal_confirmation
+
+    task = _copy(reference, tmp_path, "goal_lock")
+    goal_path = os.path.join(task, "continuous", "goal.yaml")
+    check_goal_confirmation(task, load_goal(task))
+    assert os.path.exists(os.path.join(task, "continuous", "goal_confirmation.json"))
+
+    goal = yaml.safe_load(open(goal_path))
+    goal["objective"]["target"] = 0.1
+    yaml.safe_dump(goal, open(goal_path, "w"))
+    with pytest.raises(ValueError, match="changed after it was confirmed"):
+        nc.solve(task, until="goal", no_agent=True)
+
+    goal["confirmed_by"] = "A. Engineer, re-confirmed lower target"
+    yaml.safe_dump(goal, open(goal_path, "w"))
+    check_goal_confirmation(task, load_goal(task))
+
+
 def test_living_report_follows_every_change(reference, tmp_path):
     task = _copy(reference, tmp_path, "report")
     report = os.path.join(task, "continuous", "LIVING_REPORT.md")

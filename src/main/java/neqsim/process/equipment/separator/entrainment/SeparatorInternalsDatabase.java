@@ -265,7 +265,7 @@ public class SeparatorInternalsDatabase implements Serializable {
         return;
       }
       BufferedReader reader = new BufferedReader(new InputStreamReader(is, "UTF-8"));
-      String header = reader.readLine(); // Skip header
+      reader.readLine(); // Skip header
       String line;
       while ((line = reader.readLine()) != null) {
         line = line.trim();
@@ -313,7 +313,7 @@ public class SeparatorInternalsDatabase implements Serializable {
         return;
       }
       BufferedReader reader = new BufferedReader(new InputStreamReader(is, "UTF-8"));
-      String header = reader.readLine(); // Skip header
+      reader.readLine(); // Skip header
       String line;
       while ((line = reader.readLine()) != null) {
         line = line.trim();
@@ -360,7 +360,7 @@ public class SeparatorInternalsDatabase implements Serializable {
         return;
       }
       BufferedReader reader = new BufferedReader(new InputStreamReader(is, "UTF-8"));
-      String header = reader.readLine(); // Skip header
+      reader.readLine(); // Skip header
       String line;
       while ((line = reader.readLine()) != null) {
         line = line.trim();

@@ -578,7 +578,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * Run a PH flash with optional temperature bracketing and single-residual convergence.
+   * Run a PH flash with optional single-residual convergence.
    *
    * <p>
    * Intended for callers that repeat the flash inside their own iteration. The specialized seawater and
@@ -587,8 +587,8 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    *
    * @param Hspec specified total enthalpy in J
    * @param type flash type, 0 for the standard temperature iteration
-   * @param singleResidualTolerance positive relative enthalpy tolerance enabling temperature bracketing and
-   * single-residual convergence; zero or negative keeps the standard PH flash
+   * @param singleResidualTolerance positive relative enthalpy tolerance enabling single-residual convergence and
+   * bracket protection at every step. Zero or negative keeps the standard PH flash.
    */
   public void PHflash(double Hspec, int type, double singleResidualTolerance) {
     if (system instanceof SystemWaterIF97 || isPureComponentWithinEnthalpyRange(Hspec)) {
@@ -2127,7 +2127,31 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
     if (runPitzerHydrateFlash(false, 0, asynchronous)) {
       return;
     }
-    // guessing temperature
+    setHydrateTemperatureGuess();
+    runHydrateFormationTemperatureFlash(asynchronous);
+
+    // The secant search is sensitive to where it starts, so one failed start does not mean the
+    // fluid has no hydrate temperature. Concentrated brines in particular converge from a start
+    // near the ice point but not from the pressure based guess above. Retrying across the range
+    // where hydrates of the common formers are stable can recover a verified root. If every
+    // attempt fails, report that no result is available; this does not prove the absence of hydrates.
+    double[] retryTemperatures = {273.15, 268.15, 278.15, 263.15, 283.15, 258.15};
+    for (int attempt = 0; attempt < retryTemperatures.length && Double.isNaN(system.getTemperature()); attempt++) {
+      system.setTemperature(retryTemperatures[attempt]);
+      runHydrateFormationTemperatureFlash(asynchronous);
+    }
+
+    if (Double.isNaN(system.getTemperature())) {
+      throw new neqsim.util.exception.IsNaNException(this, "hydrateFormationTemperature",
+          "Hydrate formation temperature did not converge at " + system.getPressure()
+              + " bara. No hydrate equilibrium temperature is available for this fluid.");
+    }
+    // logger.info("Hydrate structure " + (((ComponentHydrate)
+    // system.getPhase(4).getComponent("water")).getHydrateStructure() + 1));
+  }
+
+  /** Seeds the hydrate temperature search using pressure and the inhibitor-to-water ratio. */
+  private void setHydrateTemperatureGuess() {
     // Mole numbers are defined before the first init; overall fractions z are not.
     double factor = 1.0;
     double waterMoles = 0.0;
@@ -2155,27 +2179,6 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
     if (system.getTemperature() < 200.0) {
       system.setTemperature(200.0); // Don't start too low
     }
-
-    runHydrateFormationTemperatureFlash(asynchronous);
-
-    // The secant search is sensitive to where it starts, so one failed start does not mean the
-    // fluid has no hydrate temperature. Concentrated brines in particular converge from a start
-    // near the ice point but not from the pressure based guess above. Retrying across the range
-    // where hydrates of the common formers are stable can recover a verified root. If every
-    // attempt fails, report that no result is available; this does not prove the absence of hydrates.
-    double[] retryTemperatures = {273.15, 268.15, 278.15, 263.15, 283.15, 258.15};
-    for (int attempt = 0; attempt < retryTemperatures.length && Double.isNaN(system.getTemperature()); attempt++) {
-      system.setTemperature(retryTemperatures[attempt]);
-      runHydrateFormationTemperatureFlash(asynchronous);
-    }
-
-    if (Double.isNaN(system.getTemperature())) {
-      throw new neqsim.util.exception.IsNaNException(this, "hydrateFormationTemperature",
-          "Hydrate formation temperature did not converge at " + system.getPressure()
-              + " bara. No hydrate equilibrium temperature is available for this fluid.");
-    }
-    // logger.info("Hydrate structure " + (((ComponentHydrate)
-    // system.getPhase(4).getComponent("water")).getHydrateStructure() + 1));
   }
 
   /**
@@ -2233,6 +2236,21 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
     }
     if (!isRunAsThread()) {
       getOperation().run();
+      // The 274 K secant start can stall near the onset of water-lean gases. Retry a failed
+      // synchronous sI or sII solve from the pressure-based estimate. Keep the requested lattice,
+      // since the automatic solver could return the other structure at a higher temperature.
+      if ((structure == 1 || structure == 2) && Double.isNaN(system.getTemperature())) {
+        setHydrateTemperatureGuess();
+        // Bound the work to the pressure guess and the first three starts from the automatic retry list.
+        for (double start : new double[] {system.getTemperature(), 273.15, 268.15, 278.15}) {
+          system.setTemperature(start);
+          operation = new HydrateFormationTemperatureFlash(system, structure);
+          getOperation().run();
+          if (Double.isFinite(system.getTemperature())) {
+            break;
+          }
+        }
+      }
     } else {
       run();
     }
@@ -2610,6 +2628,21 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   // operation.setBeta((1-1e-7));
   // operation.run();
   // }
+  /**
+   * Trace from the dew side on a private copy, stopping if both temperature and pressure turn upward together before a
+   * critical crossing. This synchronous alternative to {@link #calcPTphaseEnvelope()} lets gas quality studies retain
+   * the initial dew branch when continuation folds back toward high pressure.
+   *
+   * @return tracer whose {@link PTPhaseEnvelopeMichelsen#isStoppedAtDewTurn()} flags a partial dew branch
+   * @throws IllegalStateException if no point converges or a trace limit is reached
+   */
+  public PTPhaseEnvelopeMichelsen calcPTphaseEnvelopeUntilDewTurn() {
+    PTPhaseEnvelopeMichelsen tracer = new PTPhaseEnvelopeMichelsen(system.clone(), fileName, 1.0 - 1e-10, 1.0, false);
+    operation = tracer;
+    tracer.runUntilDewTurn();
+    return tracer;
+  }
+
   /**
    * calcPTphaseEnvelope.
    */

@@ -166,7 +166,8 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
         loc_ATT = calcATT(this, temperature, pressure, numberOfComponents);
       }
 
-      if (getVolume() / getB() > 1.75) {
+      double volumeOverB = getVolume() / getB();
+      if (volumeOverB > 1.75 && !isSubcriticalLiquidRoot(volumeOverB)) {
         setType(PhaseType.GAS);
       } else {
         double sumHydrocarbons = 0.0;
@@ -192,6 +193,16 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
       // setType(PhaseType.AQUEOUS);
       // }
     }
+  }
+
+  /**
+   * Allows a model to recognize a liquid root above the generic volume-to-covolume cutoff.
+   *
+   * @param volumeOverB unshifted phase volume divided by the phase covolume
+   * @return true when the model identifies the solved volume as a subcritical liquid
+   */
+  boolean isSubcriticalLiquidRoot(double volumeOverB) {
+    return false;
   }
 
   /**

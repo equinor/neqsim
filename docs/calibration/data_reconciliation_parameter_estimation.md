@@ -130,6 +130,14 @@ double uncertainty = result.getUncertainty(0);
 double rSquared = result.getRSquared();
 ```
 
+Use `result.printSummary()` for an explicit report. The solver no longer writes
+per-sample deviations to standard output. To inspect them, enable DEBUG logging
+for `neqsim.statistics.parameterfitting.StatisticsBaseClass`. Relative bias and
+mean absolute relative deviation are percentages. The RMS residual is computed
+from the unscaled differences, so a temperature-only fit in kelvin reports RMS
+in kelvin. For a fit mixing different units, use the uncertainty-weighted
+chi-square and inspect each measured quantity separately.
+
 ### 3. Apply Tuned Parameters
 
 ```java

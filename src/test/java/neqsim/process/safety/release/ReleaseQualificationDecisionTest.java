@@ -4,6 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collections;
@@ -95,6 +101,105 @@ class ReleaseQualificationDecisionTest extends neqsim.NeqSimTest {
         ReleaseQualificationDecision.Disposition.QUALIFIED_FOR_SCOPE, Collections.singletonList("CHOKED_SHORT_ORIFICE"),
         Collections.singletonList("NO_SOLID_BEARING_FLOW"), Collections.singletonList("numerical-case"), "reviewer",
         "independent-lab", true, "owner", "review:123", Instant.parse("2026-12-02T08:00:00Z")));
+  }
+
+  @Test
+  void rejectAmbiguousQualificationInputs() {
+    ReleaseModelEvidence trusted = manifest(true);
+    ReleaseModelEvidence ambiguous = new ReleaseModelEvidence(trusted.getManifestId(), trusted.getApplicability(),
+        trusted.getLimitations(), Arrays.asList(new ReleaseModelEvidence.Record("external-case",
+            ReleaseModelEvidence.Type.NUMERICAL, "local", "local result", false), trusted.getRecords().get(1)));
+    assertThrows(IllegalArgumentException.class, () -> scoped(ambiguous, "reviewer"));
+    assertThrows(IllegalArgumentException.class, () -> scoped(trusted, " OWNER "));
+    String valid = scoped(trusted, "reviewer").toJson();
+    String conflicting = "{\"disposition\":\"REJECTED\"," + valid.substring(1);
+    assertThrows(IllegalArgumentException.class, () -> ReleaseQualificationDecision.verifyEnvelope(conflicting));
+  }
+
+  private ReleaseQualificationDecision scoped(ReleaseModelEvidence evidence, String reviewer) {
+    return ReleaseQualificationDecision.reviewed(evidence, ReleaseQualificationDecision.Disposition.QUALIFIED_FOR_SCOPE,
+        Collections.singletonList("CHOKED_SHORT_ORIFICE"), Collections.singletonList("NO_SOLID_BEARING_FLOW"),
+        Collections.singletonList("external-case"), reviewer, "independent-lab", true, "owner", "review:123",
+        Instant.parse("2026-12-02T08:00:00Z"));
+  }
+
+  @Test
+  void strictReaderRejectsNestedDuplicatesAndTrailingTokens() {
+    String valid = scoped(manifest(true), "reviewer").toJson();
+    String nested = valid.replace("\"review\":{", "\"review\":{\"independent\":false,");
+    assertThrows(IllegalArgumentException.class, () -> ReleaseQualificationDecision.verifyEnvelope(nested));
+    assertThrows(IllegalArgumentException.class, () -> ReleaseQualificationDecision.verifyEnvelope(valid + " {}"));
+    assertThrows(IllegalArgumentException.class, () -> scoped(manifest(true), "\u00a0OWNER\u00a0"));
+    ReleaseQualificationDecision.verifyEnvelope(" \n" + valid + "\n", manifest(true));
+  }
+
+  @Test
+  void digestAloneDoesNotEstablishReviewOrScope() throws Exception {
+    String valid = scoped(manifest(true), "reviewer").toJson();
+    for (String replacement : Arrays.asList("\"true\"", "1", "false")) {
+      String changed = fingerprint(valid.replace("\"independent\":true", "\"independent\":" + replacement));
+      assertThrows(IllegalArgumentException.class, () -> ReleaseQualificationDecision.verifyEnvelope(changed));
+    }
+    for (String changed : Arrays.asList(valid.replace("2026-12-02T08:00:00Z", "yesterday"),
+        valid.replace("\"reviewer\"", "\"OWNER\""), valid.replace("\"reviewer\"", "\" \""),
+        valid.replace("\"reviewedApplicability\":[\"CHOKED_SHORT_ORIFICE\"]", "\"reviewedApplicability\":[\"OTHER\"]"),
+        valid.replace("\"reviewerId\"", "\"unknown\""),
+        valid.replace("\"external-case\"", "\"external-case\",\"external-case\""))) {
+      String rehashed = fingerprint(changed);
+      assertThrows(IllegalArgumentException.class, () -> ReleaseQualificationDecision.verifyEnvelope(rehashed));
+    }
+  }
+
+  @Test
+  void trustedManifestMustMatchTheActualSelection() throws Exception {
+    ReleaseModelEvidence trusted = manifest(true);
+    String valid = scoped(trusted, "reviewer").toJson();
+    assertThrows(IllegalArgumentException.class,
+        () -> ReleaseQualificationDecision.verifyEnvelope(valid, manifest(false)));
+    assertThrows(IllegalArgumentException.class, () -> ReleaseQualificationDecision.verifyEnvelope(valid, null));
+    for (String changed : Arrays.asList(valid.replace("test-model:1.0.0", "test-model:1.0.1"),
+        valid.replace("external-case", "numerical-case"), valid.replace("external-case", "missing"),
+        valid.replace("NO_SOLID_BEARING_FLOW", "UNDECLARED"), valid.replace("CHOKED_SHORT_ORIFICE", "OTHER"))) {
+      String rehashed = fingerprint(changed);
+      ReleaseQualificationDecision.verifyEnvelope(rehashed);
+      assertThrows(IllegalArgumentException.class,
+          () -> ReleaseQualificationDecision.verifyEnvelope(rehashed, trusted));
+    }
+  }
+
+  @Test
+  void pendingDecisionsMustRetainAllManifestLimitations() throws Exception {
+    ReleaseModelEvidence trusted = new ReleaseModelEvidence("test:1", Collections.singletonList("FLOW"),
+        Arrays.asList("FIRST", "SECOND"), manifest(true).getRecords());
+    String pending = ReleaseQualificationDecision.unqualified(trusted, Collections.singletonList("REVIEW")).toJson();
+    String reduced = fingerprint(pending.replace(",\"SECOND\"", ""));
+    ReleaseQualificationDecision.verifyEnvelope(reduced);
+    assertThrows(IllegalArgumentException.class, () -> ReleaseQualificationDecision.verifyEnvelope(reduced, trusted));
+  }
+
+  @Test
+  void emitSyntheticDecisionsForIndependentSchemaValidation() throws Exception {
+    ReleaseModelEvidence trusted = manifest(true);
+    Path directory = Files.createDirectories(Paths.get("target", "source-term-benchmarks", "qualification"));
+    for (ReleaseQualificationDecision decision : Arrays.asList(
+        ReleaseQualificationDecision.unqualified(trusted, Collections.singletonList("REVIEW")),
+        scoped(trusted, "reviewer"),
+        ReleaseQualificationDecision.reviewed(trusted, ReleaseQualificationDecision.Disposition.REJECTED,
+            Collections.<String>emptyList(), trusted.getLimitations(), Collections.singletonList("numerical-case"),
+            "reviewer", "lab", true, "owner", "review:negative", Instant.parse("2026-12-02T08:00:00Z")))) {
+      ReleaseQualificationDecision.verifyEnvelope(decision.toJson(), trusted);
+      Files.write(directory.resolve(decision.getDisposition().name() + ".json"),
+          decision.toJson().getBytes(StandardCharsets.UTF_8));
+    }
+  }
+
+  /** Rehashes mutations that preserve the original canonical key order. */
+  private String fingerprint(String json) throws Exception {
+    JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+    root.remove("fingerprint");
+    byte[] bytes = MessageDigest.getInstance("SHA-256").digest(root.toString().getBytes(StandardCharsets.UTF_8));
+    root.addProperty("fingerprint", String.format(java.util.Locale.ROOT, "%064x", new BigInteger(1, bytes)));
+    return root.toString();
   }
 
   private ReleaseModelEvidence manifest(boolean independent) {

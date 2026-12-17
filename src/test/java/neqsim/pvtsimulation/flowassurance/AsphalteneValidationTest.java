@@ -483,9 +483,6 @@ public class AsphalteneValidationTest {
     logger.printf(org.apache.logging.log4j.Level.INFO, "%-12s | %-12s | %-12s | %-15s%n", "[bar]", "", "", "[kg/m³]");
     logger.info(StringUtils.repeat("-", 60));
 
-    double previousDensity = 0;
-    boolean densityIncreases = true;
-
     for (double pressure = 400.0; pressure >= 50.0; pressure -= 50.0) {
       fluid.setPressure(pressure);
       fluid.init(0);
@@ -512,16 +509,6 @@ public class AsphalteneValidationTest {
         logger.printf(org.apache.logging.log4j.Level.INFO, "%12.0f | %12d | %12.3f | %15.1f%n", pressure, numPhases,
             vaporFrac, liquidDensity);
 
-        // As pressure drops below bubble point, remaining liquid should become denser
-        // (light components leave)
-        if (vaporFrac > 0.01 && previousDensity > 0) {
-          if (liquidDensity < previousDensity - 50) { // Allow some tolerance
-            densityIncreases = false;
-          }
-        }
-        if (liquidDensity > 0) {
-          previousDensity = liquidDensity;
-        }
       } catch (Exception e) {
         logger.printf(org.apache.logging.log4j.Level.INFO, "%12.0f | Error: %s%n", pressure, e.getMessage());
       }

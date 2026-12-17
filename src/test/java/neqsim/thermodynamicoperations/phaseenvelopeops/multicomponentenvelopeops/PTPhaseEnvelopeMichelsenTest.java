@@ -46,8 +46,8 @@ public class PTPhaseEnvelopeMichelsenTest {
 
     double[] dewP = testOps.get("dewP");
     double[] dewT = testOps.get("dewT");
-    double[] bubP = testOps.get("bubP");
-    double[] bubT = testOps.get("bubT");
+    testOps.get("bubP");
+    testOps.get("bubT");
 
     assertNotNull(dewP, "dewP should not be null");
     assertNotNull(dewT, "dewT should not be null");

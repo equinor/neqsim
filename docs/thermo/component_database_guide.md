@@ -255,6 +255,33 @@ Polynomial coefficients for ideal gas heat capacity: $C_p^{ig} = A + BT + CT^2 +
 
 **Usage:** Enthalpy, entropy, and Gibbs energy departure functions for all EoS models.
 
+#### High-temperature combustion gases
+
+The standard database rows for nitrogen, oxygen, carbon dioxide and water use the
+stored polynomial through 800 K. Above 800 K, `Component.getCp0(T)` uses the
+gas-phase Shomate coefficients in the NIST Chemistry WebBook, SRD 69
+(Chase, NIST-JANAF Thermochemical Tables, 1998).
+
+| Species and source | Shomate switch (K) | Cp at 1500 K | Cp at 2000 K | Cp at 2500 K |
+|---|---:|---:|---:|---:|
+| [N₂](https://webbook.nist.gov/cgi/cbook.cgi?ID=C7727379&Mask=1) | 2000 | 34.85 | 35.98 | 36.62 |
+| [O₂](https://webbook.nist.gov/cgi/cbook.cgi?ID=C7782447&Mask=1) | 2000 | 36.55 | 37.75 | 38.85 |
+| [CO₂](https://webbook.nist.gov/cgi/cbook.cgi?ID=C124389&Mask=1) | 1200 | 58.40 | 60.34 | 61.47 |
+| [H₂O](https://webbook.nist.gov/cgi/cbook.cgi?ID=C7732185&Mask=1) | 1700 | 47.11 | 51.20 | 53.89 |
+
+All Cp values are in J/(mol K). For t = T/1000, the reference function is
+`A + B*t + C*t² + D*t³ + E/t²`. To keep Cp continuous, NeqSim adds the mismatch
+at 800 K and reduces that correction linearly to zero at 1000 K. At the tabulated
+switch it removes the small mismatch between the fits in the same way over 100 K.
+The analytical integrals of Cp and Cp/T include both corrections. They preserve
+the sensible enthalpy and entropy references and any formation enthalpy offset.
+
+Changing any of the five Cp coefficients selects the supplied polynomial instead.
+The raw coefficients alone do not describe the high-temperature branch. Above
+6000 K the model holds Cp at its last value for numerical continuation only.
+The fit describes intact ideal-gas molecules. It does not model dissociation or
+validate a combustion process, flame temperature or turbine performance.
+
 #### Copied ideal-gas heat capacities (issue #5313)
 
 The [reference inventory](data/copied_cp_references.csv) identifies the 34 neutral

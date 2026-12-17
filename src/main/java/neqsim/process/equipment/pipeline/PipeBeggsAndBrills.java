@@ -3948,6 +3948,9 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
    */
   private RhonePoulencVelocity rhonePoulencVelocity = null;
 
+  /** SI coefficient for the no-slip screen. Zero preserves the legacy default on older serialized pipes. */
+  private volatile double erosionalCFactorSI;
+
   /**
    * Get support arrangement for FIV calculations.
    *
@@ -3964,6 +3967,34 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
    */
   public void setSupportArrangement(String arrangement) {
     this.supportArrangement = arrangement;
+  }
+
+  /**
+   * Set C in the US customary units of API RP 14E, section 2.5(a)(1). For example, use 100 for a continuous-service
+   * screen or 125 for intermittent service where applicable. The explicit velocity and profile overloads still take SI
+   * coefficients. Rhone-Poulenc retains priority when enabled.
+   *
+   * @param cFactor coefficient for velocity in ft/s and no-slip density in lb/ft3
+   * @throws IllegalArgumentException if the converted coefficient is non-positive or non-finite
+   */
+  public void setApiRp14eCFactor(double cFactor) {
+    // Convert both ft/s and lb/ft3. With the exact foot and pound definitions the multiplier
+    // simplifies to sqrt(kg per lb / metres per ft), approximately 1.2199.
+    double converted = cFactor * Math.sqrt(0.45359237 / 0.3048);
+    if (!Double.isFinite(converted) || converted <= 0.0) {
+      throw new IllegalArgumentException("API RP 14E C-factor must be positive and finite in SI units");
+    }
+    erosionalCFactorSI = converted;
+    clearCapacityConstraints();
+  }
+
+  /**
+   * Get the effective coefficient for the erosional velocity and profile ratio.
+   *
+   * @return SI coefficient for m/s and kg/m3, default 100 (about 82 in US customary units)
+   */
+  public double getErosionalCFactorSI() {
+    return erosionalCFactorSI > 0.0 ? erosionalCFactorSI : 100.0;
   }
 
   /**
@@ -4054,12 +4085,22 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
   }
 
   /**
-   * Calculate erosional velocity with default C-factor of 100.
+   * Get the maximum profile ratio with the same coefficient as {@link #getErosionalVelocity()}.
+   *
+   * @return maximum velocity ratio along the pipe, or NaN when no profile is available
+   */
+  public double getMaxErosionalVelocityRatio() {
+    return getMaxErosionalVelocityRatio(getErosionalCFactorSI());
+  }
+
+  /**
+   * Calculate erosional velocity using the configured SI coefficient (legacy default 100). Use
+   * {@link #setApiRp14eCFactor(double)} to specify C in US customary units.
    *
    * @return erosional velocity in m/s
    */
   public double getErosionalVelocity() {
-    return getErosionalVelocity(100.0);
+    return getErosionalVelocity(getErosionalCFactorSI());
   }
 
   /**
@@ -4352,6 +4393,7 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
 
     result.put("supportArrangement", supportArrangement);
     result.put("mixtureVelocity_m_s", getMixtureVelocity());
+    result.put("erosionalCFactorSI", getErosionalCFactorSI());
     result.put("erosionalVelocity_m_s", getErosionalVelocity());
     result.put("velocityRatio",
         getErosionalVelocity() > 0 ? getMixtureVelocity() / getErosionalVelocity() : Double.NaN);
@@ -4504,7 +4546,8 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
    * Get the effective maximum allowable velocity using the currently configured method.
    *
    * <p>
-   * Returns Rhone-Poulenc max velocity if enabled, otherwise the API RP 14E erosional velocity.
+   * Returns Rhone-Poulenc max velocity if enabled, otherwise the erosional velocity with the configured
+   * {@link #getErosionalCFactorSI() SI coefficient}. The legacy default is SI 100, about 82 in US customary units.
    * </p>
    *
    * @return maximum allowable velocity in m/s
@@ -4519,6 +4562,8 @@ public class PipeBeggsAndBrills extends Pipeline implements neqsim.process.desig
 
   /**
    * Get the name of the currently active maximum velocity method.
+   *
+   * The method identifies the correlation. See {@link #getErosionalCFactorSI()} for its coefficient.
    *
    * @return "RHONE_POULENC" or "API_RP_14E"
    */

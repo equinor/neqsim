@@ -41,13 +41,13 @@ public class Adjuster extends ProcessEquipmentBaseClass {
   double targetValue = 0.0;
   String targetUnit = "";
   private double tolerance = 1e-6;
-  double inputValue = 0.0;
+  volatile double inputValue = 0.0;
   double oldInputValue = 0.0;
   private double error = 1e6;
   private double oldError = 1.0e6;
-  int iterations = 0;
-  private int consecutiveBoundHits = 0;
-  private static final int MAX_CONSECUTIVE_BOUND_HITS = 3;
+  private volatile boolean hasPreviousSample;
+  private volatile boolean boundLimited;
+  private volatile boolean stallReported;
   private static final double MAX_RELATIVE_STEP = 0.5;
   private boolean activateWhenLess = false;
   private boolean active = true;
@@ -65,14 +65,35 @@ public class Adjuster extends ProcessEquipmentBaseClass {
   }
 
   /**
-   * Checks if the given value is at or very near one of the adjusted variable bounds.
+   * Allow round-off from flow unit conversions without treating a nearby interior point as a limit.
    *
-   * @param value the value to check
-   * @return true if the value is within a small tolerance of maxAdjustedValue or minAdjustedValue
+   * @param limit lower or upper bound
+   * @return whether the current input is on this finite limit
    */
-  private boolean isNearBound(double value) {
-    double boundTolerance = Math.max(Math.abs(value) * 1e-6, 1e-10);
-    return Math.abs(value - maxAdjustedValue) < boundTolerance || Math.abs(value - minAdjustedValue) < boundTolerance;
+  private boolean atLimit(double limit) {
+    return Double.isFinite(limit) && Math.abs(inputValue - limit) <= 8.0 * Math.ulp(limit);
+  }
+
+  /**
+   * Probe toward the interior to measure the sign of the gain, including for a zero starting value. A larger flow can
+   * reduce downstream pressure, so the residual alone cannot give the direction.
+   *
+   * @return first trial value inside the interval
+   */
+  private double inwardProbe() {
+    double step = Math.min(Math.max(0.01 * Math.abs(inputValue), 1e-3), 0.5 * (maxAdjustedValue - minAdjustedValue));
+    return atLimit(maxAdjustedValue) ? inputValue - step : inputValue + step;
+  }
+
+  /**
+   * Record a stalled adjustment once until progress resumes. Keep the measured residual visible.
+   */
+  private void reportStall() {
+    if (!stallReported) {
+      logger.warn("Adjuster {} cannot establish a direction at input {} with target residual {}", getName(), inputValue,
+          error);
+      stallReported = true;
+    }
   }
 
   /**
@@ -236,6 +257,8 @@ public class Adjuster extends ProcessEquipmentBaseClass {
       return;
     }
 
+    boolean wasBoundLimited = boundLimited;
+    boundLimited = false;
     oldError = error;
 
     // Get streams from equipment (handles both Stream and other equipment types)
@@ -283,35 +306,45 @@ public class Adjuster extends ProcessEquipmentBaseClass {
       targetValueCurrent = targetStream.getThermoSystem().getVolume(targetUnit);
     }
 
-    if (activateWhenLess && targetValueCurrent > targetValue) {
+    double deviation = targetValue - targetValueCurrent;
+    error = deviation;
+    if (activateWhenLess && deviation < 0.0) {
       error = 0.0;
-      activateWhenLess = true;
+    }
+    if (Math.abs(error) < tolerance) {
+      // The stream already corresponds to the measured output. Do not apply an unevaluated last step.
+      hasPreviousSample = false;
+      stallReported = false;
       setCalculationIdentifier(id);
       return;
     }
 
-    iterations++;
-    double deviation = targetValue - targetValueCurrent;
-
-    error = deviation;
-
-    if (iterations >= 2 && Math.abs(inputValue - oldInputValue) < 1e-12) {
-      if (Math.abs(error) < tolerance) {
-        return;
+    boolean atBound = atLimit(minAdjustedValue) || atLimit(maxAdjustedValue);
+    if (wasBoundLimited && atBound && inputValue == oldInputValue && error == oldError) {
+      boundLimited = true;
+      setCalculationIdentifier(id);
+      return;
+    }
+    if (!Double.isFinite(inputValue) || !Double.isFinite(error) || minAdjustedValue == maxAdjustedValue) {
+      hasPreviousSample = false;
+      reportStall();
+      setCalculationIdentifier(id);
+      return;
+    }
+    if (hasPreviousSample && Math.abs(inputValue - oldInputValue) < 1e-12) {
+      // A clamped or ignored step supplies no derivative information.
+      if (atBound) {
+        reportStall();
       }
-      // Value is at or near a bound and target is unreachable - accept current state
-      if (isNearBound(inputValue)) {
-        error = tolerance * 0.9;
-        setCalculationIdentifier(id);
-        return;
-      }
-      iterations = 1;
+      hasPreviousSample = false;
     }
 
     double newAdjustedValue = inputValue;
 
-    if (iterations < 2) {
-      if (adjustedValueSetter != null) {
+    if (!hasPreviousSample) {
+      if (atBound) {
+        newAdjustedValue = inwardProbe();
+      } else if (adjustedValueSetter != null) {
         double perturbation = inputValue * 0.01 * Math.signum(deviation);
         if (Math.abs(perturbation) < 1e-6) {
           perturbation = 1e-3 * Math.signum(deviation);
@@ -331,42 +364,31 @@ public class Adjuster extends ProcessEquipmentBaseClass {
         newAdjustedValue = inputValue + deviation;
       }
     } else {
-      double derivate = (error - oldError) / (inputValue - oldInputValue);
-      if (Math.abs(derivate) < 1e-12) {
-        derivate = 1e-12;
+      double slope = (error - oldError) / (inputValue - oldInputValue);
+      if (!Double.isFinite(slope) || Math.abs(slope) < 1e-12) {
+        reportStall();
+        hasPreviousSample = false;
+        setCalculationIdentifier(id);
+        return;
       }
-      double newVal = error / derivate;
-
-      // Apply step damping: limit the step to MAX_RELATIVE_STEP of the current value
+      // Secant correction for the residual r = target - measured. A constrained solution requires a
+      // measured slope from a distinct feasible input and a correction pointing outside the interval.
+      double step = -error / slope;
+      if (oldInputValue >= minAdjustedValue && oldInputValue <= maxAdjustedValue
+          && ((atLimit(maxAdjustedValue) && step > 0.0) || (atLimit(minAdjustedValue) && step < 0.0))) {
+        boundLimited = true;
+        oldInputValue = inputValue;
+        hasPreviousSample = false;
+        stallReported = false;
+        setCalculationIdentifier(id);
+        return;
+      }
       double maxStep = Math.max(Math.abs(inputValue) * MAX_RELATIVE_STEP, 1e-6);
-      if (Math.abs(newVal) > maxStep) {
-        newVal = Math.signum(newVal) * maxStep;
-      }
-
-      newAdjustedValue = inputValue - newVal;
+      newAdjustedValue = inputValue + Math.max(-maxStep, Math.min(maxStep, step));
+      stallReported = false;
     }
 
-    // Clamp to bounds and track consecutive bound hits
-    boolean hitBound = false;
-    if (newAdjustedValue > maxAdjustedValue) {
-      newAdjustedValue = maxAdjustedValue;
-      hitBound = true;
-    }
-    if (newAdjustedValue < minAdjustedValue) {
-      newAdjustedValue = minAdjustedValue;
-      hitBound = true;
-    }
-
-    if (hitBound) {
-      consecutiveBoundHits++;
-      if (consecutiveBoundHits >= MAX_CONSECUTIVE_BOUND_HITS) {
-        // Target is unreachable within bounds - accept current state
-        error = tolerance * 0.9;
-        consecutiveBoundHits = 0;
-      }
-    } else {
-      consecutiveBoundHits = 0;
-    }
+    newAdjustedValue = Math.max(minAdjustedValue, Math.min(maxAdjustedValue, newAdjustedValue));
 
     // Apply the new adjusted value
     if (adjustedValueSetter != null) {
@@ -385,18 +407,29 @@ public class Adjuster extends ProcessEquipmentBaseClass {
     }
 
     oldInputValue = inputValue;
+    hasPreviousSample = true;
 
     setCalculationIdentifier(id);
   }
 
-  /** {@inheritDoc} */
+  /**
+   * Checks for a satisfied target, an inactive minimum constraint or a locally bound-limited solution.
+   *
+   * @return true if no further adjustment is requested
+   */
   @Override
   public boolean solved() {
-    if (Math.abs(error) < tolerance) {
-      return true;
-    } else {
-      return false;
-    }
+    return Math.abs(error) < tolerance || boundLimited;
+  }
+
+  /**
+   * Distinguish a constrained solution from a target met within tolerance. The local secant assumes a monotone response
+   * and cannot rule out other roots of a non-monotone process.
+   *
+   * @return true when the last measured correction pointed out of the feasible interval at a bound
+   */
+  public boolean isBoundLimited() {
+    return boundLimited;
   }
 
   /**
@@ -424,6 +457,10 @@ public class Adjuster extends ProcessEquipmentBaseClass {
    * @param active true to enable the Adjuster, false to disable
    */
   public void setActive(boolean active) {
+    if (this.active != active) {
+      hasPreviousSample = false;
+      boundLimited = false;
+    }
     this.active = active;
   }
 
@@ -467,6 +504,7 @@ public class Adjuster extends ProcessEquipmentBaseClass {
    */
   public void setError(double error) {
     this.error = error;
+    boundLimited = false;
   }
 
   /**

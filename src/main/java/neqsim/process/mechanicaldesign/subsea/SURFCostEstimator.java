@@ -1597,21 +1597,21 @@ public class SURFCostEstimator {
         + "whatever the estimate class label says");
     if (routeSegments.isEmpty()) {
       if (exportPipelineLengthKm > 0.0) {
-        warnings
-            .add("The aggregate path includes an export pipeline of " + String.format("%.1f", exportPipelineLengthKm)
-                + " km, " + String.format("%.0f", exportPipelineDiameterInches)
-                + " in; set the export pipeline length to 0 or add route segments if there is none");
+        warnings.add(String.format(Locale.ROOT,
+            "The aggregate path includes an export pipeline of %.1f km, %.0f in; "
+                + "set the export pipeline length to 0 or add route segments if there is none",
+            exportPipelineLengthKm, exportPipelineDiameterInches));
       }
       if (infieldFlowlineLengthKm > 0.0) {
-        warnings
-            .add("The aggregate path includes an infield flowline of " + String.format("%.1f", infieldFlowlineLengthKm)
-                + " km, " + String.format("%.0f", infieldFlowlineDiameterInches)
-                + " in; replace it with route segments when the routes are known");
+        warnings.add(String.format(Locale.ROOT,
+            "The aggregate path includes an infield flowline of %.1f km, %.0f in; "
+                + "replace it with route segments when the routes are known",
+            infieldFlowlineLengthKm, infieldFlowlineDiameterInches));
       }
     }
     if (Double.isNaN(treeUnitCostUSD)) {
-      warnings.add("Christmas tree cost is the library rate (" + String.format("%.0f", treePressureRatingPsi) + " psi, "
-          + String.format("%.1f", treeBoreSizeInches) + " in bore); set a project unit cost with setTreeUnitCostUSD");
+      warnings.add(String.format(Locale.ROOT, "Christmas tree cost is the library rate (%.0f psi, %.1f in bore); "
+          + "set a project unit cost with setTreeUnitCostUSD", treePressureRatingPsi, treeBoreSizeInches));
     }
     return warnings;
   }

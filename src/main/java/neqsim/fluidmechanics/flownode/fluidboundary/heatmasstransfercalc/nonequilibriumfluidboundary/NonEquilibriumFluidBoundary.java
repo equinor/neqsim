@@ -511,7 +511,6 @@ public abstract class NonEquilibriumFluidBoundary
     // double oldErr = 0.0;
     double factor = 10.0;
     // if(bulkSystem.isChemicalSystem()) factor=100.0;
-    long tStart = System.currentTimeMillis();
     setuMassTrans();
     do {
       // oldErr = err;

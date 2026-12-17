@@ -114,6 +114,59 @@ def _checkpoint(
     return write_state(task_dir, current)
 
 
+GOAL_CONFIRMATION_FILE = "goal_confirmation.json"
+
+
+def _goal_digest(goal):
+    """SHA-256 of the goal content, excluding the confirmation itself."""
+    import hashlib
+    import json
+
+    content = {k: v for k, v in goal.items() if k != "confirmed_by"}
+    text = json.dumps(content, sort_keys=True, default=str)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def check_goal_confirmation(task_dir, goal):
+    """Bind ``confirmed_by`` to the goal content it approved.
+
+    The first solve under a confirmation records the goal digest. A later solve
+    with the same ``confirmed_by`` but a changed objective, target or constraint
+    is refused: a confirmed goal must not be loosened to declare it met
+    (equinor/neqsim-copilot-plugin#73). The engineer re-confirms an intended
+    change by updating ``confirmed_by``.
+    """
+    import json
+    import os
+
+    confirmed_by = goal.get("confirmed_by")
+    if not confirmed_by:
+        return
+    path = os.path.join(continuous_dir(task_dir), GOAL_CONFIRMATION_FILE)
+    digest = _goal_digest(goal)
+    record = {}
+    if os.path.exists(path):
+        with open(path, "r", encoding="utf-8") as f:
+            record = json.load(f)
+    if record.get("confirmed_by") == confirmed_by:
+        if record.get("goal_sha256") != digest:
+            raise ValueError(
+                "goal.yaml changed after it was confirmed by {!r} - the objective, "
+                "target or constraints differ from what was approved. Ask the "
+                "engineer to review the change and re-confirm it by updating "
+                "confirmed_by; do not solve against an unapproved goal".format(
+                    confirmed_by
+                )
+            )
+        return
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(
+            {"confirmed_by": confirmed_by, "goal_sha256": digest, "recorded": _now()},
+            f,
+            indent=2,
+        )
+
+
 def solve(
     task_dir,
     until="goal",
@@ -133,6 +186,7 @@ def solve(
         raise ValueError(
             "goal.yaml is not confirmed (set confirmed_by) - refusing to solve"
         )
+    check_goal_confirmation(task_dir, goal)
     plan = load_plan(task_dir)
     config = plan.get("solve", {})
     stages = config.get("stages", DEFAULT_SOLVE_STAGES)

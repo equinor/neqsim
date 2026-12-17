@@ -129,6 +129,76 @@ def test_waiver_does_not_mask_structural_errors(tmp_path):
     assert "unexpected 'ok'" in out.stdout
 
 
+def test_waiver_without_recorded_approval_is_flagged(tmp_path):
+    """Weakening a gate needs a reviewable approval in results.json (plugin#73)."""
+    task = _write_task(tmp_path, BASE_RESULTS)
+    _waive(task, "benchmark_validation", "consistency_checker")
+    with open(task / "study_config.yaml", "a", encoding="utf-8") as handle:
+        handle.write("  minimum_figures: 0\n")
+
+    out = _run_validator(task).stdout
+    assert "weakened in study_config.yaml without a recorded approval" in out
+    assert "benchmark_validation, consistency_checker, minimum_figures" in out
+
+    results = dict(BASE_RESULTS)
+    results["gate_waivers"] = [
+        {"gate": g, "reason": "No model to benchmark.", "approved_by": "user"}
+        for g in ("benchmark_validation", "consistency_checker", "minimum_figures")
+    ]
+    (task / "results.json").write_text(json.dumps(results), encoding="utf-8")
+    assert "without a recorded approval" not in _run_validator(task).stdout
+
+
+def test_script_backed_config_conflicting_with_notebook_gate_is_flagged(tmp_path):
+    task = _write_task(tmp_path, BASE_RESULTS)
+    config = (
+        "analysis:\n  engine: script\n  scripts: []\n"
+        "notebooks:\n  required: false\n  plan: []\n"
+        "quality_gates:\n  notebook_execution: required\n"
+    )
+    (task / "study_config.yaml").write_text(config, encoding="utf-8")
+    assert "quality_gates.notebook_execution is required" in _run_validator(task).stdout
+
+    declared = config.replace(
+        "  scripts: []\n",
+        "  scripts:\n    - file: 01_pull.py\n      purpose: Read OTS.\n",
+    )
+    (task / "study_config.yaml").write_text(declared, encoding="utf-8")
+    assert "notebook_execution is required" not in _run_validator(task).stdout
+
+
+def test_rewritten_original_prompt_is_flagged(tmp_path):
+    """user_input.md is append-only; editing or deleting the seeded prompt warns."""
+    sys.path.insert(0, DEVTOOLS)
+    import validate_task_results as vtr
+
+    task = _write_task(tmp_path, BASE_RESULTS)
+    log = task / "user_input.md"
+    seeded = "# Log\n\n```text\n<!-- ORIGINAL_USER_PROMPT -->\nFind step tests\n```\n"
+    log.write_text(seeded, encoding="utf-8")
+    assert vtr.record_prompt_fingerprint(task)
+    assert vtr.check_user_input_log(task) == []
+
+    log.write_text(seeded + "\n## 6. Corrections\n\nfacility is X\n", encoding="utf-8")
+    assert vtr.check_user_input_log(task) == []
+
+    log.write_text(seeded.replace("Find step tests", "Find step tests, read-only"))
+    assert "removed or edited" in _run_validator(task).stdout
+    log.unlink()
+    assert "audit log is missing" in vtr.check_user_input_log(task)[0]
+
+
+def test_record_prompt_locks_a_hand_filled_prompt_once(tmp_path):
+    task = _write_task(tmp_path, BASE_RESULTS)
+    log = task / "user_input.md"
+    log.write_text("```text\n<!-- ORIGINAL_USER_PROMPT -->\nPasted later\n```\n")
+
+    first = _run_validator(task, "--record-prompt", str(task))
+    assert first.returncode == 0 and (task / ".user_input_fingerprint.json").exists()
+    again = _run_validator(task, "--record-prompt", str(task))
+    assert again.returncode == 1 and "not replaced" in again.stderr
+
+
 def test_enterprise_gate_skips_quick_tasks(tmp_path):
     results = {k: v for k, v in BASE_RESULTS.items() if k != "uncertainty"}
     task = tmp_path / "2026-01-01_quick"

@@ -15,6 +15,7 @@ public final class NeqSimSpanWagner {
   // Gas constant and critical parameters for CO2
   private static final double R = 8.31451; // J/mol/K
   private static final double TC = 304.1282; // K
+  private static final double PC = 7.3773e6; // Pa
   private static final double RHOC = 10624.9063; // mol/m3
 
   // Ideal-gas coefficients
@@ -133,7 +134,10 @@ public final class NeqSimSpanWagner {
    */
   private static double density(double tau, double pressure, PhaseType type) {
     double delta;
-    if (type == PhaseType.LIQUID) {
+    // Above Tc and below Pc, pure CO2 has one gas root. A TP stability trial may still
+    // request liquid. Starting at three times the critical density can then send Newton
+    // through zero into the nonphysical region of the Span-Wagner (1996) Helmholtz EOS.
+    if (type == PhaseType.LIQUID && (tau > 1.0 || pressure >= PC)) {
       delta = 3.0; // improved high-density initial guess
     } else {
       delta = pressure / (R * (TC / tau)) / RHOC; // gas-like guess
@@ -224,14 +228,13 @@ public final class NeqSimSpanWagner {
     }
     if (temperature >= TC) {
       // At or above critical point
-      return 7.3773e6;
+      return PC;
     }
 
     // Span-Wagner saturation pressure correlation (Eq. 3.14 in the paper)
     // ln(P/Pc) = Tc/T * sum(a_i * theta^t_i)
     // where theta = 1 - T/Tc
     double theta = 1.0 - temperature / TC;
-    double pc = 7.3773e6; // Pa
 
     // Coefficients from Span-Wagner paper Table 34
     double[] a = {-7.0602087, 1.9391218, -1.6463597, -3.2995634};
@@ -243,6 +246,6 @@ public final class NeqSimSpanWagner {
     }
 
     double lnPratio = (TC / temperature) * sum;
-    return pc * Math.exp(lnPratio);
+    return PC * Math.exp(lnPratio);
   }
 }

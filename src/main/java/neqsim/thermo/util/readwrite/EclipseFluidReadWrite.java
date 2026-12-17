@@ -1387,13 +1387,10 @@ public class EclipseFluidReadWrite {
         }
       }
       for (int i = 0; i < nCompsPerFluid * nFluids; i++) {
-        // figure out which base component i corresponds to
-        // and which fluid-block it belongs to
-        int fluidIndexI = i / nCompsPerFluid;
+        // Map each replicated component back to its base component index.
         int baseIndexI = i % nCompsPerFluid;
 
         for (int j = 0; j < nCompsPerFluid * nFluids; j++) {
-          int fluidIndexJ = j / nCompsPerFluid;
           int baseIndexJ = j % nCompsPerFluid;
 
           // Then, to replicate the original kij,

@@ -77,8 +77,8 @@ public class LangmuirAdsorptionTest {
 
     adsorption.calcAdsorption(0);
 
-    double methaneAdsorption = adsorption.getSurfaceExcess("methane");
-    double co2Adsorption = adsorption.getSurfaceExcess("CO2");
+    adsorption.getSurfaceExcess("methane");
+    adsorption.getSurfaceExcess("CO2");
 
     // CO2 typically adsorbs more strongly on activated carbon
     double selectivity = adsorption.getSelectivity(1, 0, 0);

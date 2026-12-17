@@ -396,7 +396,6 @@ public class PipeMukherjeeAndBrill extends Pipeline {
       double theta) {
 
     double sinT = Math.sin(theta);
-    double cosT = Math.cos(theta);
 
     // Modified Froude numbers
     double frL = vSl * vSl / (GRAVITY * diameter);

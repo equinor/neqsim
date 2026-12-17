@@ -329,7 +329,6 @@ public class ThrottlingValveMultiphaseChokeTest {
 
     // First, calculate flow at 50% opening
     double testOpening = 50.0;
-    double effectiveDiameter = 0.0254 * Math.sqrt(testOpening / 100.0); // 1 inch * sqrt(0.5)
     chokeMethod.setChokeDiameter(1.0, "in");
 
     // Get flow at 50% opening using calcValveSize

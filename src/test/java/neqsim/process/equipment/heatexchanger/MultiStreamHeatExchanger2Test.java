@@ -138,11 +138,11 @@ public class MultiStreamHeatExchanger2Test {
 
     // Assertions for solved outlet temperatures
     double solvedHot1OutletTemp = heatEx.getOutStream(0).getTemperature("C");
-    double hot2OutletTemp = heatEx.getOutStream(1).getTemperature("C");
-    double hot3OutletTemp = heatEx.getOutStream(2).getTemperature("C");
+    heatEx.getOutStream(1).getTemperature("C");
+    heatEx.getOutStream(2).getTemperature("C");
     double cold1OutletTemp = heatEx.getOutStream(3).getTemperature("C");
     double solvedCold2OutletTemp = heatEx.getOutStream(4).getTemperature("C");
-    double cold3OutletTemp = heatEx.getOutStream(5).getTemperature("C");
+    heatEx.getOutStream(5).getTemperature("C");
 
     // Allow some margin due to numerical method
     // assertEquals(80.0, hot2OutletTemp, 0.1);

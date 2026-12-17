@@ -219,7 +219,6 @@ public class TubeInsertModel implements Serializable {
    */
   private double calcTwistedTapeHeatEnhancement(double Re, double Pr) {
     double y = Math.max(2.0, twistRatio);
-    double deltaOverD = tapeThickness / (tapeThickness / 0.05); // Approximate
 
     // Geometric correction for blocked area
     double blockageFactor = Math.PI / (Math.PI - 4.0 * tapeThickness * tapeWidthFraction / (tapeThickness / 0.05));
@@ -286,7 +285,6 @@ public class TubeInsertModel implements Serializable {
    */
   private double calcWireMatrixHeatEnhancement(double Re, double Pr) {
     // Wire matrix creates turbulence at much lower Re
-    double effectiveRe = Re * (1.0 + 3.0 * matrixDensity);
 
     if (Re < 500) {
       // Strong enhancement in laminar regime (early turbulence)

@@ -59,7 +59,7 @@ class SystemElectrolyteCPAAdvancedTest {
     // Verify W(T) calculation
     double w25 = IonParametersAdvanced.calcW("Na+", 298.15);
     double w50 = IonParametersAdvanced.calcW("Na+", 323.15);
-    double w0 = IonParametersAdvanced.calcW("Na+", 273.15);
+    IonParametersAdvanced.calcW("Na+", 273.15);
 
     // W at reference T reflects fitted value; sign depends on fitting
     assertTrue(Math.abs(w25) > 0, "W should be non-zero at reference temperature");

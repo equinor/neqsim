@@ -222,7 +222,7 @@ public class TaxModelTest {
     assertEquals(200000.0, lossCarried, TOLERANCE);
 
     // Year 2: Profit - should use loss carry-forward
-    TaxModel.TaxResult result2 = model.calculateTax(500000.0, 100000.0, 0.0, 0.0);
+    model.calculateTax(500000.0, 100000.0, 0.0, 0.0);
     // Profit = 400,000 for each tax base, minus loss cf of 100,000 each = 300,000 taxable each
 
     // Loss carry-forward should be reduced

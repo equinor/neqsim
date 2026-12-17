@@ -199,7 +199,7 @@ class FieldDevelopmentDesignOrchestratorTest {
     @Test
     @DisplayName("Should run complete design workflow")
     void shouldRunCompleteWorkflow() {
-      boolean result = orchestrator.runCompleteDesignWorkflow();
+      orchestrator.runCompleteDesignWorkflow();
 
       // Workflow should complete (even with validation warnings)
       assertNotNull(orchestrator.getRunId());

@@ -2,6 +2,7 @@ package neqsim.process.equipment.pipeline;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.stream.Stream;
@@ -74,5 +75,46 @@ class PipeBeggsAndBrillsErosionalRatioTest {
     PipeBeggsAndBrills pipe = runPipe();
     assertEquals(pipe.getMaxErosionalVelocityRatio(100.0) * 100.0 / 150.0, pipe.getMaxErosionalVelocityRatio(150.0),
         1e-9);
+  }
+
+  /** Check API RP 14E in its original units, including an already initialized velocity constraint. */
+  @Test
+  void apiFactorConvertsCustomaryVelocityAndDensityTogether() {
+    PipeBeggsAndBrills pipe = runPipe();
+    double rho = pipe.getNoSlipMixtureDensity();
+    double poundsPerCubicFoot = rho / 16.01846337396014;
+    double legacyLimit = 100.0 / Math.sqrt(rho);
+    assertEquals(legacyLimit, pipe.getMaxAllowableVelocity(), 1e-10);
+    assertEquals(legacyLimit, pipe.getCapacityConstraints().get("velocity").getMaxValue(), 1e-10);
+    double legacyRatio = pipe.getMaxErosionalVelocityRatio(100.0);
+    assertEquals(legacyRatio, pipe.getMaxErosionalVelocityRatio(), 1e-10);
+    for (double c : new double[] {100.0, 125.0, 150.0}) {
+      pipe.setApiRp14eCFactor(c);
+      double limit = (c / Math.sqrt(poundsPerCubicFoot)) * 0.3048;
+      assertEquals(limit, pipe.getErosionalVelocity(), 1e-10);
+      assertEquals(limit, pipe.getMaxAllowableVelocity(), 1e-10);
+      assertEquals(limit, pipe.getCapacityConstraints().get("velocity").getMaxValue(), 1e-10);
+      assertEquals(limit, (Double) pipe.getFIVAnalysis().get("erosionalVelocity_m_s"), 1e-10);
+      assertEquals(limit * Math.sqrt(rho), (Double) pipe.getFIVAnalysis().get("erosionalCFactorSI"), 1e-10);
+      assertEquals(legacyRatio * legacyLimit / limit, pipe.getMaxErosionalVelocityRatio(), 1e-10);
+      assertEquals(legacyLimit, pipe.getErosionalVelocity(100.0), 1e-10);
+    }
+  }
+
+  /** Invalid selections must leave the configured screen unchanged. */
+  @Test
+  void rejectsInvalidApiFactorsAndPreservesRhonePoulencPriority() {
+    PipeBeggsAndBrills pipe = runPipe();
+    pipe.useRhonePoulencVelocity();
+    double rp = pipe.getRhonePoulencMaxVelocity();
+    assertTrue(rp > 0.0);
+    pipe.setApiRp14eCFactor(125.0);
+    assertEquals(rp, pipe.getMaxAllowableVelocity(), 1e-10);
+    double configured = pipe.getErosionalVelocity();
+    for (double c : new double[] {0.0, -1.0, Double.NaN, Double.POSITIVE_INFINITY, Double.MAX_VALUE}) {
+      assertThrows(IllegalArgumentException.class, () -> pipe.setApiRp14eCFactor(c));
+    }
+    pipe.disableRhonePoulencVelocity();
+    assertEquals(configured, pipe.getMaxAllowableVelocity(), 1e-10);
   }
 }

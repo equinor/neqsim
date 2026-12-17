@@ -180,8 +180,6 @@ public class OilWaterFlowRegimeDetector implements Serializable, Cloneable {
 
     // 3. Check for stratified flow (Trallero criterion)
     // Stratification occurs when gravity dominates over turbulent mixing
-    double deltaRho = Math.abs(rhoWater - rhoOil);
-    double rhoMix = waterCut * rhoWater + (1.0 - waterCut) * rhoOil;
     double muCont = oilContinuous ? muOil : muWater;
     double rhoCont = oilContinuous ? rhoOil : rhoWater;
 

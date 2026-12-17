@@ -182,6 +182,8 @@ def test_create_and_list_external_task(defaults, tmp_path, capsys):
     assert (task / "step3_report" / "generate_report.py").is_file()
     assert (task / "step1_scope_and_research" / "references").is_dir()
     assert not (tmp_path / "fallback").exists()
+    fingerprint = json.loads((task / ".user_input_fingerprint.json").read_text())
+    assert len(fingerprint["original_prompt_sha256"]) == 64
     new_task.list_tasks()
     assert root in capsys.readouterr().out
 

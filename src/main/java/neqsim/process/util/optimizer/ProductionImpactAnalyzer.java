@@ -186,13 +186,25 @@ public class ProductionImpactAnalyzer implements Serializable {
    * @return this analyzer for chaining
    */
   public ProductionImpactAnalyzer setMinimumProductPressure(double pressure, String unit) {
+    this.minimumProductPressureBara = minimumPressureBara(pressure, unit);
+    clearCache();
+    return this;
+  }
+
+  /**
+   * Converts the delivery threshold shared by impact, optimization and risk calculations.
+   *
+   * @param pressure minimum product pressure
+   * @param unit input pressure unit
+   * @return absolute pressure in bar
+   * @throws IllegalArgumentException for a non-positive or non-finite absolute pressure
+   */
+  public static double minimumPressureBara(double pressure, String unit) {
     double pressureBara = new PressureUnit(pressure, unit).getValue("bara");
     if (!Double.isFinite(pressureBara) || pressureBara <= 0.0) {
       throw new IllegalArgumentException("Minimum product pressure must be finite and positive");
     }
-    this.minimumProductPressureBara = pressureBara;
-    clearCache();
-    return this;
+    return pressureBara;
   }
 
   /**
@@ -567,7 +579,7 @@ public class ProductionImpactAnalyzer implements Serializable {
    *
    * @param process baseline process
    */
-  private void validateBaselineProductSpecification(ProcessSystem process) {
+  public void validateBaselineProductSpecification(ProcessSystem process) {
     if (minimumProductPressureBara == null) {
       return;
     }
@@ -623,7 +635,7 @@ public class ProductionImpactAnalyzer implements Serializable {
    * @param failedProduction failed-case production rate
    * @return true when rates are numerically unchanged
    */
-  private boolean productionIsUnchanged(double baselineProduction, double failedProduction) {
+  static boolean productionIsUnchanged(double baselineProduction, double failedProduction) {
     double scale = Math.max(1.0, Math.max(Math.abs(baselineProduction), Math.abs(failedProduction)));
     return Math.abs(baselineProduction - failedProduction) <= UNCHANGED_PRODUCTION_RELATIVE_TOLERANCE * scale;
   }

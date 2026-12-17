@@ -181,9 +181,24 @@ to return 40%, and 50%/50% to return 50% with the primary retained. Duplicate UU
 controller state. Rollback replay is bit-identical and serialization preserves next-step continuation. Null or aliased
 bindings, a null selection type, invalid time steps, and non-finite responses fail before structure completion.
 
-Subclasses and other control-structure families remain fail-closed until they provide complete snapshots and dependency
-declarations. Passing this gate proves scan, rollback, replay, and restart mechanics only; it does not qualify loop
-tuning or safety integrity.
+The concrete `FeedForwardControllerStructure` is covered for a declared signal transform
+`u = u_fb + K_ff d`. It advances the feedback controller once on the shared UUID and consumes a held disturbance sample
+when available. The gain unit is controller-output unit per declared disturbance-measurement unit; no conversion or
+clamping is inferred. The analytical regression requires 40% feedback plus gain 2%/unit times disturbance 5 to return
+exactly 50%. Managed dependencies preserve the controller, its transmitter, and the separate disturbance measurement
+once by identity. Snapshot, rollback, replay, and serialization preserve exact bindings, gain, output, activity, and
+accepted UUID. Non-finite gain, input, controller response, or combined output fails before completion.
+
+The concrete `SplitRangeControllerStructure` is covered for normalized 0-100% controller output. Each element has
+finite bounds `0 <= low < high <= 100`; its demand is zero below the lower bound, 100 above the upper bound, and linear
+between them. Overlaps and gaps remain caller-declared. Equal [0,50]/[50,100] ranges map 75% to 100%/50%, while a
+[0,40]/[60,100] gap maps 50% to 100%/0%. The structure advances its controller once per UUID, exposes the controller and
+transmitter for transaction coverage, and snapshots exact bindings, copied ranges, raw and element outputs, activity,
+and accepted UUID. Invalid ranges, timing, or non-finite controller responses fail before completion.
+
+Subclasses and the minimum-speed/recycle control structure remain fail-closed until they provide complete snapshots and
+dependency declarations. Passing these gates proves scan, transform, rollback, replay, and restart mechanics only; it
+does not qualify loop tuning, actuator physics, final-element flow, or safety integrity.
 
 This is an additive compatibility boundary. Legacy `runTransient(...)`, `reset()`, and the two-argument
 `runTransientAdaptive(dt, id)` retain their current behavior. Built-in equipment must adopt the participant contract
