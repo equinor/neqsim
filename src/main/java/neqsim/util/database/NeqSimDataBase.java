@@ -387,10 +387,8 @@ public class NeqSimDataBase extends NeqSimDatabaseBase {
    * optional identity metadata.
    * </p>
    */
-  @SuppressFBWarnings(
-      value = {"SQL_NONCONSTANT_STRING_PASSED_TO_EXECUTE",
-          "SQL_PREPARED_STATEMENT_GENERATED_FROM_NONCONSTANT_STRING"},
-      justification = "Statements use only packaged classpath CSV URLs and quoted ResultSet metadata; no caller input reaches the generated SQL.")
+  @SuppressFBWarnings(value = {"SQL_NONCONSTANT_STRING_PASSED_TO_EXECUTE",
+      "SQL_PREPARED_STATEMENT_GENERATED_FROM_NONCONSTANT_STRING"}, justification = "Statements use only packaged classpath CSV URLs and quoted ResultSet metadata; no caller input reaches the generated SQL.")
   private static void loadExtendedComponentTable() {
     URL extended = NeqSimDataBase.class.getClassLoader().getResource("data/COMP_EXT.csv");
     URL standard = NeqSimDataBase.class.getClassLoader().getResource("data/COMP.csv");
