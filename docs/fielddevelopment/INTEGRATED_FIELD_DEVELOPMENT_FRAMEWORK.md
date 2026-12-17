@@ -1572,6 +1572,21 @@ each topic maps to NeqSim capabilities:
 
 ---
 
+### Gas-lift compressor power
+
+The gas-lift screen assumes a 5 bara supply unless specified. Set
+`screener.setGasLiftSuctionPressure(18.0, "bara")` or
+`calculator.setCompressorSuctionPressure(18.0, "bara")` when gas is available at 18 bara.
+The producing wellhead pressure controls well hydraulics. Set the suction pressure separately
+because a separator or gas header may supply the compressor at a different pressure.
+
+The single-stage ideal-gas estimate assumes constant heat capacity ratio 1.3, standard
+inlet temperature and 75% efficiency by default. It uses 1.01325 bar times the standard gas
+flow, equivalent to suction pressure times actual inlet flow at the same temperature.
+Suction pressure sets the pressure ratio. Gas already at or above injection pressure
+requires zero additional compression. At 0.64 MSm³/d, 5 to 145 bara needs about 5.1 MW.
+Use a compressor flowsheet for actual suction temperature, gas composition, staging and intercooling.
+
 ## Recommended Workflow by Project Phase
 
 ### Feasibility (Week 1-4)

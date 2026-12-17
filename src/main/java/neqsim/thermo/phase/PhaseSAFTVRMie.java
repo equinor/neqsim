@@ -646,28 +646,6 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
   }
 
   /**
-   * Recomputes the base SAFT quantities (nSAFT, dnSAFTdV, etc.) for the current molarVolume. This is used during
-   * numerical association derivative computation to update the SAFT state without running a full volInit (which would
-   * recurse).
-   */
-  private void recomputeSAFTBaseQuantities() {
-    // Recompute the packing fraction and its volume derivatives for the current molarVolume
-    volumeSAFT = getVolume() * 1.0e-5;
-    double nMoles = getNumberOfMolesInPhase();
-    double dAvg3 = 0.0;
-    for (int i = 0; i < numberOfComponents; i++) {
-      double xi = getComponent(i).getNumberOfMolesInPhase() / nMoles;
-      dAvg3 += xi * getComponent(i).getmSAFTi() * Math.pow(((ComponentSAFTVRMie) getComponent(i)).getdSAFTi(), 3.0);
-    }
-    nSAFT = Math.PI / 6.0 * ThermodynamicConstantsInterface.avagadroNumber * dAvg3 / volumeSAFT;
-    if (nSAFT < 0 || nSAFT > 0.55) {
-      nSAFT = Math.max(1e-15, Math.min(0.54, nSAFT));
-    }
-    dnSAFTdV = -nSAFT / volumeSAFT;
-    dnSAFTdVdV = 2.0 * nSAFT / (volumeSAFT * volumeSAFT);
-  }
-
-  /**
    * Computes the effective chain ln(g) as a composition-weighted average over components. ln(g_eff) = sum_i [w_i *
    * ln(g_Mie_ii)] where w_i = x_i*(m_i-1) / sum_j x_j*(m_j-1). For a single-component system this reduces to
    * ln(g_Mie_ii). For mixtures, components with m_i = 1 do not contribute (their chain weight is zero).
@@ -1496,94 +1474,6 @@ public class PhaseSAFTVRMie extends PhaseSrkEos {
     double gcpavvP = (dlnIdV_P2 - gcpavAssoc) / dV2;
     double gcpavvM = (gcpavAssoc - dlnIdV_M2) / dV2;
     gcpavvvAssoc = (gcpavvP - gcpavvM) / dV2;
-  }
-
-  /**
-   * Computes the effective association g_Mie as a composition-weighted average over associating component pairs. For
-   * pure components, returns g_Mie(sigma; eta, T) directly. Uses the full Mie RDF from Lafitte 2013 Eq. 35 instead of
-   * the simple hard-sphere g_HS contact value.
-   *
-   * @param etaVal packing fraction
-   * @return effective g_Mie for association delta computation
-   */
-  private double calcAssocGMieEffective(double etaVal) {
-    if (etaVal < 1.0e-10 || etaVal > 0.55) {
-      double om = 1.0 - Math.max(etaVal, 0.0);
-      return (1.0 - Math.max(etaVal, 0.0) / 2.0) / (om * om * om);
-    }
-
-    double nMoles = getNumberOfMolesInPhase();
-    double lnGSum = 0.0;
-    double weightSum = 0.0;
-
-    for (int i = 0; i < numberOfComponents; i++) {
-      if (!hasAssociationParams(i)) {
-        continue;
-      }
-      ComponentSAFTVRMie ci = (ComponentSAFTVRMie) getComponent(i);
-      double xi = ci.getNumberOfMolesInPhase() / nMoles;
-      int nSitesI = ci.getNumberOfAssociationSites();
-
-      for (int j = 0; j < numberOfComponents; j++) {
-        if (!hasAssociationParams(j)) {
-          continue;
-        }
-        ComponentSAFTVRMie cj = (ComponentSAFTVRMie) getComponent(j);
-        double xj = cj.getNumberOfMolesInPhase() / nMoles;
-        int nSitesJ = cj.getNumberOfAssociationSites();
-
-        double weight = xi * nSitesI * xj * nSitesJ;
-        if (weight < 1.0e-30) {
-          continue;
-        }
-
-        // Cross parameters (same combining rules as dispersion)
-        double sigI = ci.getSigmaSAFTi();
-        double sigJ = cj.getSigmaSAFTi();
-        double sigIJ = (sigI + sigJ) / 2.0;
-        double si3 = sigI * sigI * sigI;
-        double sj3 = sigJ * sigJ * sigJ;
-        double sij3 = sigIJ * sigIJ * sigIJ;
-        double epsIJ_k = Math.sqrt(ci.getEpsikSAFT() * cj.getEpsikSAFT()) * Math.sqrt(si3 * sj3) / sij3;
-        double lrIJ = 3.0 + Math.sqrt((ci.getLambdaRSAFTVRMie() - 3.0) * (cj.getLambdaRSAFTVRMie() - 3.0));
-        double laIJ = 3.0 + Math.sqrt((ci.getLambdaASAFTVRMie() - 3.0) * (cj.getLambdaASAFTVRMie() - 3.0));
-        double dIJ = ComponentSAFTVRMie.calcEffectiveDiameter(sigIJ, epsIJ_k, temperature, lrIJ, laIJ);
-        double cMieIJ = ComponentSAFTVRMie.calcMiePrefactor(lrIJ, laIJ);
-        double x0IJ = (dIJ > 0) ? sigIJ / dIJ : 1.0;
-        double betaIJ = epsIJ_k / temperature;
-        double zetaStIJ = etaVal * x0IJ * x0IJ * x0IJ;
-
-        double gMieIJ = calcGMie(etaVal, zetaStIJ, lrIJ, laIJ, betaIJ, cMieIJ, x0IJ);
-        lnGSum += weight * Math.log(gMieIJ);
-        weightSum += weight;
-      }
-    }
-
-    if (weightSum > 0.0) {
-      return Math.exp(lnGSum / weightSum);
-    }
-    // Fallback to simple HS
-    double om = 1.0 - etaVal;
-    return (1.0 - etaVal / 2.0) / (om * om * om);
-  }
-
-  /**
-   * Second derivative of ln(g_HS) with respect to packing fraction eta.
-   *
-   * @param eta packing fraction
-   * @return d2(ln g)/d(eta)2
-   */
-  private double calcD2LngDeta2(double eta) {
-    // ln(g) = ln(2-eta) - ln(2) - 3*ln(1 - eta)
-    // d(ln g)/d(eta) = -1/(2-eta) + 3/(1-eta) = (5 - 2*eta)/((2-eta)*(1-eta))
-    // d2(ln g)/d(eta)2: numerical for robustness
-    double dE = Math.max(Math.abs(eta) * 1.0e-5, 1.0e-12);
-    double eP = eta + dE;
-    double eM = Math.max(eta - dE, 1.0e-15);
-    dE = (eP - eM) / 2.0;
-    double fP = (5.0 - 2.0 * eP) / ((2.0 - eP) * (1.0 - eP));
-    double fM = (5.0 - 2.0 * eM) / ((2.0 - eM) * (1.0 - eM));
-    return (fP - fM) / (2.0 * dE);
   }
 
   /**

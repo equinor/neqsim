@@ -3344,103 +3344,143 @@ public class VesselDepressurization extends ProcessEquipmentBaseClass {
   // ================================================================================
 
   /**
-   * Calculates required orifice diameter to meet API 521 blowdown time requirement.
+   * Estimates the discharge orifice diameter for a fractional reduction in absolute pressure.
    *
    * <p>
-   * API 521 requires depressurization to 50% of initial pressure (or 6.9 barg, whichever is lower) within 15 minutes
-   * for fire case.
+   * The fraction is the pressure removed. For example, from 85 bara to 7.913 bara use {@code 1.0 - 7.913 / 85.0}. To
+   * specify the final pressure directly, use {@link #calculateRequiredOrificeDiameterForPressure(double, double)}.
    * </p>
    *
-   * @param targetTime Target blowdown time [s], typically 900s (15 min)
-   * @param pressureReduction Fraction of pressure to reduce (0.5 = 50%)
-   * @return Required orifice diameter [m]
+   * @param targetTime maximum discharge time [s]
+   * @param pressureReduction fraction removed, strictly between zero and one
+   * @return tested orifice diameter [m]
+   * @throws IllegalArgumentException for invalid inputs or a target outside the discharge range
+   * @throws IllegalStateException if the vessel cannot be sized within the search range
    */
   public double calculateRequiredOrificeDiameter(double targetTime, double pressureReduction) {
-    double originalOrifice = orificeDiameter;
-    double initialPressure = thermoSystem.getPressure();
-    double targetPressure = initialPressure * (1.0 - pressureReduction);
-
-    // Binary search for orifice size
-    double minOrifice = 0.001; // 1 mm
-    double maxOrifice = 0.2; // 200 mm
-    double tolerance = 0.0001; // 0.1 mm
-
-    UUID uuid = UUID.randomUUID();
-    SystemInterface originalSystem = thermoSystem.clone();
-
-    while (maxOrifice - minOrifice > tolerance) {
-      double testOrifice = (minOrifice + maxOrifice) / 2.0;
-      setOrificeDiameter(testOrifice);
-
-      // Reset to initial state
-      thermoSystem = originalSystem.clone();
-      clearHistory();
-
-      // Simulate until target pressure or time exceeded
-      double dt = 1.0;
-      double time = 0;
-      while (thermoSystem.getPressure() > targetPressure && time < targetTime * 2) {
-        runTransient(dt, uuid);
-        time += dt;
-      }
-
-      if (time <= targetTime) {
-        // Orifice too big, try smaller
-        maxOrifice = testOrifice;
-      } else {
-        // Orifice too small, try larger
-        minOrifice = testOrifice;
-      }
+    if (!(pressureReduction > 0.0 && pressureReduction < 1.0)) {
+      throw new IllegalArgumentException(
+          "Use a reduction fraction in (0, 1) or calculateRequiredOrificeDiameterForPressure for bara");
     }
-
-    double requiredOrifice = (minOrifice + maxOrifice) / 2.0;
-
-    // Restore original state
-    setOrificeDiameter(originalOrifice);
-    thermoSystem = originalSystem.clone();
-    clearHistory();
-
-    return requiredOrifice;
+    return calculateRequiredOrificeDiameterForPressure(targetTime, getPressure("bara") * (1.0 - pressureReduction));
   }
 
   /**
-   * Runs sensitivity analysis on orifice size.
+   * Estimates the orifice diameter to reach a specified absolute pressure by a deadline.
    *
    * <p>
-   * Calculates blowdown time for a range of orifice diameters. Useful for selecting optimal orifice size considering
-   * multiple constraints.
+   * Each trial starts from the same vessel state and advances the configured discharge model in one-second steps,
+   * shortening the last step at a fractional deadline. Bisection assumes that a larger diameter reaches the target no
+   * later. Within the 1 to 200 mm search range the returned diameter has passed the simulation and the bracket width is
+   * at most 0.1 mm. Verify the selected diameter with a time-step sensitivity study.
    * </p>
    *
-   * @param orificeSizes Array of orifice diameters to test [m]
-   * @param targetPressure Target pressure [bar]
-   * @return Array of blowdown times [s] for each orifice size
+   * @param targetTime maximum discharge time [s]
+   * @param targetPressureBar final absolute pressure [bara], above back pressure and below vessel pressure
+   * @return tested orifice diameter [m]
+   * @throws IllegalArgumentException for invalid time or pressure
+   * @throws IllegalStateException for fixed flow, non-discharge mode or an unreachable target at 200 mm
+   */
+  public double calculateRequiredOrificeDiameterForPressure(double targetTime, double targetPressureBar) {
+    if (!Double.isFinite(targetTime) || targetTime <= 0.0) {
+      throw new IllegalArgumentException("Target time must be finite and positive in seconds");
+    }
+    validateDischargeTarget(targetPressureBar);
+    double low = 0.001;
+    double high = 0.2;
+    if (dischargeTime(high, targetPressureBar, targetTime) < 0.0) {
+      throw new IllegalStateException("Target pressure was not reached by the deadline with a 200 mm orifice");
+    }
+    while (high - low > 0.0001) {
+      double diameter = (low + high) / 2.0;
+      if (dischargeTime(diameter, targetPressureBar, targetTime) >= 0.0) {
+        high = diameter;
+      } else {
+        low = diameter;
+      }
+    }
+    // Only the upper end of the bracket has demonstrated the requested pressure drop.
+    if (low <= 0.001 && dischargeTime(low, targetPressureBar, targetTime) >= 0.0) {
+      return low;
+    }
+    return high;
+  }
+
+  /**
+   * Checks the pressure interval for an orifice discharge trial.
+   *
+   * @param targetPressureBar final absolute pressure [bara]
+   * @throws IllegalStateException if the vessel is not discharging
+   * @throws IllegalArgumentException if the pressure is outside the discharge range
+   */
+  private void validateDischargeTarget(double targetPressureBar) {
+    if (flowDirection != FlowDirection.DISCHARGE) {
+      throw new IllegalStateException("Orifice sizing requires discharge mode");
+    }
+    if (useFixedFlowRate) {
+      throw new IllegalStateException("Clear the fixed flow rate before sizing an orifice");
+    }
+    if (!(targetPressureBar > backPressure / 1e5 && targetPressureBar < getPressure("bara"))) {
+      throw new IllegalArgumentException(
+          "Target pressure in bara must be above back pressure and below vessel pressure");
+    }
+  }
+
+  /**
+   * Runs a trial on an independent vessel so wall temperatures, outlet streams, time and histories cannot carry over to
+   * the next diameter or to the caller.
+   *
+   * @param diameter orifice diameter [m]
+   * @param targetPressureBar target absolute pressure [bara]
+   * @param deadline maximum elapsed time [s]
+   * @return elapsed time [s] or -1 if the target was not reached
+   */
+  private double dischargeTime(double diameter, double targetPressureBar, double deadline) {
+    VesselDepressurization trial = (VesselDepressurization) copy();
+    // Equipment copy uses serialization. The three transient wall fields need their own snapshots so that
+    // a warm start retains the actual temperature gradients instead of reverting to a lumped wall.
+    if (heatTransferType == HeatTransferType.TRANSIENT_WALL) {
+      trial.wallModel = wallModel == null ? null : new TransientWallHeatTransfer(wallModel);
+      trial.gasWallModel = gasWallModel == null ? null : new TransientWallHeatTransfer(gasWallModel);
+      trial.liquidWallModel = liquidWallModel == null ? null : new TransientWallHeatTransfer(liquidWallModel);
+    }
+    // Keep currentTime so a partially opened valve continues its existing ramp.
+    trial.setOrificeDiameter(diameter);
+    trial.setTargetPressure(targetPressureBar);
+    UUID id = UUID.randomUUID();
+    if (!trial.inventoryInitialized) {
+      trial.run(id);
+    }
+    double elapsed = 0.0;
+    while (elapsed < deadline) {
+      double step = Math.min(1.0, deadline - elapsed);
+      trial.runTransient(step, id);
+      elapsed += step;
+      if (trial.getPressure() <= trial.targetPressure) {
+        return elapsed;
+      }
+    }
+    return -1.0;
+  }
+
+  /**
+   * Simulates independent discharge times from the current state for a series of orifices.
+   *
+   * @param orificeSizes finite positive orifice diameters [m]
+   * @param targetPressure target absolute pressure [bara]
+   * @return times [s] in input order, with -1 for targets not reached within 7200 s
+   * @throws IllegalArgumentException for invalid diameters or a target outside the discharge range
+   * @throws IllegalStateException if fixed flow overrides the orifice or the vessel is not discharging
    */
   public double[] runOrificeSensitivity(double[] orificeSizes, double targetPressure) {
+    validateDischargeTarget(targetPressure);
     double[] times = new double[orificeSizes.length];
-    double originalOrifice = orificeDiameter;
-    SystemInterface originalSystem = thermoSystem.clone();
-    UUID uuid = UUID.randomUUID();
-
     for (int i = 0; i < orificeSizes.length; i++) {
-      setOrificeDiameter(orificeSizes[i]);
-      thermoSystem = originalSystem.clone();
-      clearHistory();
-
-      double dt = 1.0;
-      double time = 0;
-      double maxTime = 7200; // 2 hour max
-      while (thermoSystem.getPressure() / 1e5 > targetPressure && time < maxTime) {
-        runTransient(dt, uuid);
-        time += dt;
+      if (!Double.isFinite(orificeSizes[i]) || orificeSizes[i] <= 0.0) {
+        throw new IllegalArgumentException("Orifice diameters must be finite and positive in metres");
       }
-      times[i] = time;
+      times[i] = dischargeTime(orificeSizes[i], targetPressure, 7200.0);
     }
-
-    // Restore original state
-    setOrificeDiameter(originalOrifice);
-    thermoSystem = originalSystem.clone();
-    clearHistory();
-
     return times;
   }
 

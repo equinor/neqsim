@@ -478,11 +478,6 @@ They contain verified patterns, rules, and domain knowledge.
 | `neqsim-relief-flare-network` | PSV sizing, flare loads, radiation | API 520/521/537, fire case, header back-pressure & Mach |
 | `neqsim-utilities-specification` | Steam, cooling water, instrument air, fuel gas | Project-adopted requirements, ISA-7.0.01 / ISO 8573-1 as applicable, utility level selection |
 
-### API Changelog
-
-See `CHANGELOG_AGENT_NOTES.md` in the repo root for recent API changes,
-new classes, deprecated methods, and migration guidance.
-
 ---
 
 ## Best Practices

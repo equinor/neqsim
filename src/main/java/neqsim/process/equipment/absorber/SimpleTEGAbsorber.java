@@ -5,6 +5,7 @@ import java.awt.FlowLayout;
 import java.text.DecimalFormat;
 import java.text.FieldPosition;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -66,6 +67,8 @@ public class SimpleTEGAbsorber extends SimpleAbsorber {
   public static final double GLYCOL_RICH_TEG_WEIGHT_FRACTION = 0.5;
   /** Kremser absorption factor A = L / (K_water G) of the last run. */
   private double absorptionFactor = 0.0;
+  /** Kremser gas water mole fraction in equilibrium with lean TEG before the last successful water transfer. */
+  private volatile double leanEquilibriumWaterFraction = Double.NaN;
   /** TEG weight fraction of the equilibrium liquid phase used for the water K-value in the last run. */
   private double equilibriumLiquidTEGWeightFraction = Double.NaN;
   /** Logical phase number of the gas phase in the mixed contactor fluid of the last run. */
@@ -239,6 +242,7 @@ public class SimpleTEGAbsorber extends SimpleAbsorber {
   /** {@inheritDoc} */
   @Override
   public void addStream(StreamInterface newStream) {
+    leanEquilibriumWaterFraction = Double.NaN;
     streams.add(newStream);
     if (numberOfInputStreams == 0) {
       mixedStream = streams.get(0).clone(this.getName() + " mixed stream");
@@ -283,6 +287,7 @@ public class SimpleTEGAbsorber extends SimpleAbsorber {
    * @param newStream a {@link neqsim.process.equipment.stream.StreamInterface} object
    */
   public void replaceSolventInStream(StreamInterface newStream) {
+    leanEquilibriumWaterFraction = Double.NaN;
     // TODO: fails if solventStreamNumber is 0, i.e. no solventinstream set?
     solventInStream = newStream;
     streams.set(solventStreamNumber, solventInStream);
@@ -339,6 +344,35 @@ public class SimpleTEGAbsorber extends SimpleAbsorber {
     }
     // System.out.println("total enthalpy of streams: " + enthalpy);
     return enthalpy;
+  }
+
+  /**
+   * Expose the feeds used by the contactor balance, in connection order. The inherited separator mixer is not populated
+   * by this absorber. Keep the actual stream objects so plant graphs can match them by identity.
+   *
+   * @return read-only view of the connected inlet streams
+   */
+  @Override
+  public List<StreamInterface> getInletStreams() {
+    return Collections.unmodifiableList(streams);
+  }
+
+  /**
+   * List the physical products only. The internal mixed stream is not a product and any hydrocarbon liquid reported by
+   * {@link #getHydrocarbonLiquidOutStream()} is already routed into one of these outlets.
+   *
+   * @return connected dry gas and rich solvent outlets, in that order
+   */
+  @Override
+  public List<StreamInterface> getOutletStreams() {
+    List<StreamInterface> products = new ArrayList<>(2);
+    if (gasOutStream != null) {
+      products.add(gasOutStream);
+    }
+    if (solventOutStream != null) {
+      products.add(solventOutStream);
+    }
+    return Collections.unmodifiableList(products);
   }
 
   /** {@inheritDoc} */
@@ -459,6 +493,7 @@ public class SimpleTEGAbsorber extends SimpleAbsorber {
   /** {@inheritDoc} */
   @Override
   public void run(UUID id) {
+    leanEquilibriumWaterFraction = Double.NaN;
     try {
       double y1 = 0.0;
       // double yN = gasInStream.getThermoSystem().getPhase(0).getComponent("water").getx();
@@ -651,6 +686,8 @@ public class SimpleTEGAbsorber extends SimpleAbsorber {
       // .getDensity()/ 3.14 / vtemp);
       // System.out.println("diameter " + d);
       setCalculationIdentifier(id);
+      // Recomputing y0 after the transfer would use the rich solvent's changed fugacity coefficients.
+      leanEquilibriumWaterFraction = y0;
     } catch (ComponentInventoryException ex) {
       throw ex;
     } catch (Exception ex) {
@@ -669,18 +706,25 @@ public class SimpleTEGAbsorber extends SimpleAbsorber {
    * rich TEG outlet density (kg/m3).
    * </p>
    *
-   * @return gas load factor in m/s, or 0 if the liquid density does not exceed the gas density
+   * @return gas load factor in m/s, or 0 for missing phases, invalid area or insufficient density contrast
    */
   @Override
   public double getGasLoadFactor() {
-    double intArea = Math.PI * getInternalDiameter() * getInternalDiameter() / 4.0;
-    double vs = getGasOutStream().getThermoSystem().getFlowRate("m3/sec") / intArea;
-    double gasDensity = getGasOutStream().getThermoSystem().getPhase(0).getPhysicalProperties().getDensity();
-    double liquidDensity = getSolventOutStream().getThermoSystem().getPhase(0).getPhysicalProperties().getDensity();
-    if (liquidDensity <= gasDensity) {
+    PhaseInterface gas = outletGasPhase();
+    if (gas == null || getSolventOutStream() == null || getSolventOutStream().getThermoSystem() == null) {
       return 0.0;
     }
-    return vs * Math.sqrt(gasDensity / (liquidDensity - gasDensity));
+    SystemInterface rich = getSolventOutStream().getThermoSystem();
+    // Recombination can change the phase order independently of the contactor flash.
+    int liquidIndex = findSolventPhase(rich, -1);
+    if (liquidIndex < 0) {
+      return 0.0;
+    }
+    PhaseInterface liquid = rich.getPhase(liquidIndex);
+    liquid.initPhysicalProperties("density");
+    double fs = getFsFactor();
+    double densityDifference = liquid.getDensity("kg/m3") - gas.getDensity("kg/m3");
+    return densityDifference > 0.0 ? fs / Math.sqrt(densityDifference) : 0.0;
   }
 
   /** {@inheritDoc} */
@@ -838,6 +882,31 @@ public class SimpleTEGAbsorber extends SimpleAbsorber {
   }
 
   /**
+   * Selects the active gas phase after outlet routing.
+   *
+   * @return gas phase or null if there is no gas
+   */
+  private PhaseInterface outletGasPhase() {
+    SystemInterface outlet = getGasOutStream() == null ? null : getGasOutStream().getThermoSystem();
+    return outlet == null ? null : outlet.getPhaseOfType("gas");
+  }
+
+  /**
+   * Calculates the area-independent term in both Fs and its inverse diameter calculation.
+   *
+   * @return actual gas volume rate times the square root of gas density, or zero without gas
+   */
+  private double gasCapacityTerm() {
+    PhaseInterface gas = outletGasPhase();
+    if (gas == null) {
+      return 0.0;
+    }
+    // Phase.getFlowRate initializes the density used for this actual volume rate, excluding entrained oil.
+    double gasVolume = gas.getFlowRate("m3/sec");
+    return gasVolume * Math.sqrt(gas.getDensity("kg/m3"));
+  }
+
+  /**
    * Calculates the Fs factor (gas capacity factor) for structured packing in the contactor.
    *
    * <p>
@@ -858,16 +927,8 @@ public class SimpleTEGAbsorber extends SimpleAbsorber {
    */
   @Override
   public double getFsFactor() {
-    if (getGasOutStream() == null || getGasOutStream().getThermoSystem() == null) {
-      return 0.0;
-    }
     double intArea = Math.PI * getInternalDiameter() * getInternalDiameter() / 4.0;
-    if (intArea <= 0.0) {
-      return 0.0;
-    }
-    double vs = getGasOutStream().getThermoSystem().getFlowRate("m3/sec") / intArea;
-    double rhoGas = getGasOutStream().getThermoSystem().getPhase(0).getPhysicalProperties().getDensity();
-    return vs * Math.sqrt(rhoGas);
+    return intArea > 0.0 ? gasCapacityTerm() / intArea : 0.0;
   }
 
   /**
@@ -920,41 +981,55 @@ public class SimpleTEGAbsorber extends SimpleAbsorber {
    * @return minimum internal diameter in metres, or 0 if streams are not initialized
    */
   public double getMinimumDiameterForFsLimit() {
-    if (getGasOutStream() == null || getGasOutStream().getThermoSystem() == null) {
-      return 0.0;
-    }
-    double gasFlowM3s = getGasOutStream().getThermoSystem().getFlowRate("m3/sec");
-    double rhoGas = getGasOutStream().getThermoSystem().getPhase(0).getPhysicalProperties().getDensity();
     double maxFs = getMaxAllowableFsFactor();
-    if (maxFs <= 0.0) {
-      return 0.0;
-    }
-    return Math.sqrt(4.0 * gasFlowM3s * Math.sqrt(rhoGas) / (Math.PI * maxFs));
+    return maxFs > 0.0 ? Math.sqrt(4.0 * gasCapacityTerm() / (Math.PI * maxFs)) : 0.0;
   }
 
   /**
    * Calculates the lean TEG equilibrium water dew point temperature at the contactor pressure.
    *
    * <p>
-   * Returns the water dew point that the lean TEG can achieve in equilibrium. This is used to verify that the lean TEG
-   * quality provides sufficient margin below the treated gas dew point specification.
+   * Uses the last run's Kremser equilibrium estimate from {@link #calcY0()} and the dry contactor gas composition. The
+   * fixed-gas flash uses a pure condensed water reference. This screening limit is independent of the specified treated
+   * gas water content. Run the contactor again after changing the feeds.
    * </p>
    *
-   * @return equilibrium water dew point in Kelvin, or 0 if solvent stream is not available
+   * @return equilibrium water dew point in kelvin, 0 without a solvent stream, or NaN if unavailable or the flash fails
    */
   public double getLeanTEGEquilibriumWaterDewPoint() {
     if (solventInStream == null || solventInStream.getThermoSystem() == null) {
       return 0.0;
     }
+    double waterFraction = leanEquilibriumWaterFraction;
+    if (!(waterFraction > 0.0 && waterFraction < 1.0)) {
+      return Double.NaN;
+    }
     try {
-      SystemInterface tempSystem = solventInStream.getThermoSystem().clone();
-      tempSystem.setTemperature(273.15 + 20.0);
-      ThermodynamicOperations ops = new ThermodynamicOperations(tempSystem);
-      ops.waterDewPointTemperatureFlash();
-      return tempSystem.getTemperature();
-    } catch (Exception ex) {
-      logger.error("Failed to calculate lean TEG equilibrium water dew point", ex);
-      return 0.0;
+      SystemInterface contactor = mixedStream.getThermoSystem();
+      PhaseInterface gas = contactor.getPhase(gasPhaseIndex);
+      double[] composition = gas.getMolarComposition();
+      int water = gas.getComponent("water").getComponentNumber();
+      // Only water was transferred. Preserve the relative amounts of all dry gas components and exclude any oil.
+      double dryFraction = 1.0 - composition[water];
+      if (!(dryFraction > 0.0)) {
+        return Double.NaN;
+      }
+      double scale = (1.0 - waterFraction) / dryFraction;
+      for (int i = 0; i < composition.length; i++) {
+        composition[i] *= scale;
+      }
+      composition[water] = waterFraction;
+      SystemInterface equilibriumGas = contactor.clone();
+      equilibriumGas.setMolarComposition(composition);
+      new ThermodynamicOperations(equilibriumGas).waterDewPointTemperatureFlash();
+      // The legacy flash also tests pure MEG if present. A MEG-controlled limit is not a water dew point.
+      if (equilibriumGas.getPhase(1).getComponent("water").getx() < 0.5) {
+        return Double.NaN;
+      }
+      return equilibriumGas.getTemperature();
+    } catch (neqsim.util.exception.IsNaNException | RuntimeException ex) {
+      logger.warn("Failed to calculate lean TEG equilibrium water dew point for {}", getName(), ex);
+      return Double.NaN;
     }
   }
 
@@ -972,7 +1047,7 @@ public class SimpleTEGAbsorber extends SimpleAbsorber {
    */
   public boolean hasAdequateTEGQualityMargin(double targetDewPointC, double marginC) {
     double eqDewPointK = getLeanTEGEquilibriumWaterDewPoint();
-    if (eqDewPointK <= 0.0) {
+    if (!Double.isFinite(eqDewPointK) || eqDewPointK <= 0.0) {
       return false;
     }
     double eqDewPointC = eqDewPointK - 273.15;
@@ -1129,20 +1204,9 @@ public class SimpleTEGAbsorber extends SimpleAbsorber {
         break;
       }
     }
-    double bestScore = Double.NEGATIVE_INFINITY;
-    for (int phaseNumber = 0; phaseNumber < numberOfPhases; phaseNumber++) {
-      if (phaseNumber == gasPhaseIndex) {
-        continue;
-      }
-      PhaseInterface phase = system.getPhase(phaseNumber);
-      double score = tegWeightFraction(phase);
-      if (Double.isNaN(score)) {
-        score = polarWeightFraction(phase);
-      }
-      if (score > bestScore) {
-        bestScore = score;
-        solventPhaseIndex = phaseNumber;
-      }
+    solventPhaseIndex = findSolventPhase(system, gasPhaseIndex);
+    if (solventPhaseIndex < 0) {
+      throw new ComponentInventoryException("SimpleTEGAbsorber requires a liquid solvent phase");
     }
     for (int phaseNumber = 0; phaseNumber < numberOfPhases; phaseNumber++) {
       if (phaseNumber != gasPhaseIndex && phaseNumber != solventPhaseIndex) {
@@ -1151,6 +1215,33 @@ public class SimpleTEGAbsorber extends SimpleAbsorber {
       }
     }
     return hydrocarbonPhases;
+  }
+
+  /**
+   * Selects the liquid richest in TEG, falling back to polar mass fraction for other solvents.
+   *
+   * @param system contactor or outlet fluid
+   * @param excludedPhase contactor gas index, or -1 to consider every non-gas phase
+   * @return logical solvent index, or -1 when no liquid is available
+   */
+  private static int findSolventPhase(SystemInterface system, int excludedPhase) {
+    double bestScore = Double.NEGATIVE_INFINITY;
+    int selected = -1;
+    for (int i = 0; i < system.getNumberOfPhases(); i++) {
+      PhaseInterface phase = system.getPhase(i);
+      if (i == excludedPhase || phase.getType() == PhaseType.GAS) {
+        continue;
+      }
+      double score = tegWeightFraction(phase);
+      if (Double.isNaN(score)) {
+        score = polarWeightFraction(phase);
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        selected = i;
+      }
+    }
+    return selected;
   }
 
   /**

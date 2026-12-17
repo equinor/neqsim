@@ -389,71 +389,7 @@ public class NeqSimGERG2008 {
    * @return fluid number from 1, or 0 for a component that the model has no fluid for
    */
   private int fluidNumber(int component) {
-    switch (phase.getComponent(component).getComponentName()) {
-    case "methane":
-      return 1;
-    case "nitrogen":
-      return 2;
-    case "CO2":
-      return 3;
-    case "ethane":
-      return 4;
-    case "propane":
-      return 5;
-    case "i-butane":
-      return 6;
-    case "n-butane":
-      return 7;
-    case "i-pentane":
-      return 8;
-    case "n-pentane":
-      return 9;
-    case "n-hexane":
-      return 10;
-    case "n-heptane":
-      return 11;
-    case "n-octane":
-      return 12;
-    case "n-nonane":
-      return 13;
-    case "nC10":
-      return 14;
-    case "hydrogen":
-      return 15;
-    case "oxygen":
-      return 16;
-    case "CO":
-      return 17;
-    case "water":
-      return 18;
-    case "H2S":
-      return 19;
-    case "helium":
-      return 20;
-    case "argon":
-      return 21;
-    case "ammonia":
-      return 22;
-    default:
-      // Other components are lumped with the normal alkane of the nearest molar mass above propane.
-      double molarMass = phase.getComponent(component).getMolarMass();
-      if (molarMass > 44.096759796142 / 1000.0 && molarMass < 58.1236991882324 / 1000.0) {
-        return 7;
-      } else if (molarMass > 58.1236991882324 / 1000.0 && molarMass < 72.15064 / 1000.0) {
-        return 8;
-      } else if (molarMass > 72.15064 / 1000.0 && molarMass < 86.2 / 1000.0) {
-        return 10;
-      } else if (molarMass > 86.2 / 1000.0 && molarMass < 100.204498291016 / 1000.0) {
-        return 11;
-      } else if (molarMass > 100.204498291016 / 1000.0 && molarMass < 107.0 / 1000.0) {
-        return 12;
-      } else if (molarMass > 107.0 / 1000.0 && molarMass < 121.0 / 1000.0) {
-        return 13;
-      } else if (molarMass > 121.0 / 1000.0) {
-        return 14;
-      }
-      return 0;
-    }
+    return ReferenceFluidMapping.fluidNumber(phase.getComponent(component), false);
   }
 
   /**

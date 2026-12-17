@@ -390,22 +390,25 @@ mechDesign.setValveSizingStandard("IEC 60534");
 
 ### Configuring IEC 60534 Parameters
 
-When using IEC 60534 sizing, the following parameters can be configured on the
-sizing method object:
+Select the standard before setting the factors. Selecting a standard creates a fresh
+sizing method. The design reports the active method's factors, including changes made
+directly on the IEC sizing object. The legacy `default` method leaves choking disabled.
+For gas sizing with a choked capacity limit, select `IEC 60534` or explicitly enable
+the limit on the default method. Supply the valve data sheet value for $x_T$.
 
 | Parameter | Method | Default | Description |
 |-----------|--------|---------|-------------|
 | $x_T$ | `setxT(double)` | 0.137 | Pressure drop ratio factor at choked flow. Typical values: globe valve 0.69-0.80, butterfly 0.25-0.50, ball 0.15-0.25 |
-| $F_L$ | `setFL(double)` | 1.0 | Liquid pressure recovery factor |
-| $F_D$ | `setFD(double)` | 1.0 | Valve style modifier |
+| $F_L$ | `setFL(double)` | 0.90 | Liquid pressure recovery factor for IEC methods |
+| $F_D$ | `setFd(double)` | 1.0 | Valve style modifier |
 | Choked-flow capacity limit | `setAllowChoked(boolean)` | `true` | Caps gas flow at the configured $F_\gamma x_T$ limit; the legacy `default` sizing strategy instead defaults to `false` |
 
 ```java
-// Access the sizing method and configure parameters
+// Illustrative factors. Use the applicable trim and travel data for the selected service.
 mechDesign.setValveSizingStandard("IEC 60534");
-mechDesign.getValveSizingMethod().setxT(0.75);  // Globe valve typical value
-mechDesign.getValveSizingMethod().setFL(0.90);   // Liquid recovery factor
-valve.setAllowChoked(true);                      // Set explicitly for this service
+mechDesign.setxT(0.75);
+mechDesign.setFL(0.90);  // Available on IEC 60534 and IEC 60534 full
+valve.setAllowChoked(true);
 ```
 
 ### Computing and Retrieving Cv/Kv
@@ -424,7 +427,8 @@ valve.calcKv();
 
 double kv = valve.getKv();  // Flow coefficient (metric)
 double cv = valve.getCv();  // Flow coefficient (US/imperial, Cv = 1.156 * Kv)
-double cg = valve.getCg();  // Gas sizing coefficient
+double cg = valve.getCg();          // Legacy ISA scale, 1360 times Cv
+double vendorCg = valve.getCg(32.0); // Example only, replace 32 with the vendor C1
 
 System.out.printf("Kv = %.2f, Cv = %.2f, Cg = %.2f%n", kv, cv, cg);
 ```

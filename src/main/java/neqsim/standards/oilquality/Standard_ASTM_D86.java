@@ -484,22 +484,6 @@ public class Standard_ASTM_D86 extends neqsim.standards.Standard {
   }
 
   /**
-   * Converts an ASTM D86 temperature to the equivalent TBP temperature using the Riazi-Daubert relation T_TBP = a
-   * (T_D86)^b (temperatures in Kelvin).
-   *
-   * @param d86K ASTM D86 temperature in Kelvin
-   * @param percent the volume percent distilled (0 to 100)
-   * @return TBP temperature in Kelvin
-   */
-  private double d86ToTbpK(double d86K, double percent) {
-    if (Double.isNaN(d86K) || d86K <= 0.0) {
-      return d86K;
-    }
-    double[] ab = conversionCoefficients(percent);
-    return ab[0] * Math.pow(d86K, ab[1]);
-  }
-
-  /**
    * Computes the cumulative recovered liquid-volume fraction for the vapour formed at a flash point.
    *
    * @param fluid the flashed fluid holding gas and liquid phases

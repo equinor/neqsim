@@ -43,6 +43,9 @@ public class GasPhysicalProperties extends PhysicalProperties {
     if (phase instanceof PhaseSpanWagnerEos) {
       conductivityCalc = new CO2ConductivityMethod(this);
       viscosityCalc = new CO2ViscosityMethod(this);
+    } else if (MethanolGasTransport.isPureMethanol(phase)) {
+      conductivityCalc = new MethanolGasTransport.Conductivity(this);
+      viscosityCalc = new MethanolGasTransport.Viscosity(this);
     } else if (phase.getNumberOfComponents() == 1 && "hydrogen".equalsIgnoreCase(phase.getComponent(0).getName())) {
       conductivityCalc = new HydrogenConductivityMethod(this);
       viscosityCalc = new PFCTViscosityMethodHeavyOil(this);

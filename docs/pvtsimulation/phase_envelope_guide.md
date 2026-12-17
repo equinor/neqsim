@@ -54,6 +54,24 @@ form a second liquid, the bubble curve continues as a liquid-liquid boundary tha
 limit and `calcPTphaseEnvelope()` throws `IllegalStateException`; the traced segments remain available from the
 operation.
 
+### Retaining the initial dew branch
+
+For gas-quality screening, `ThermodynamicOperations.calcPTphaseEnvelopeUntilDewTurn()`
+starts on the dew side at 1 bara using a copy of the feed. Inspect the returned
+tracer’s `isStoppedAtDewTurn()`. When true, `getEnvelopeSegments()` on the
+operations object retains the dew trace through the last sample where both
+temperature and pressure fell before both rose. The first rising step is excluded.
+A turn in only one coordinate leaves continuation unchanged.
+
+This is a sampling criterion. The location depends on step size and does not
+identify a critical point or establish phase stability. On this partial result,
+`isEnvelopeClosed()` is false and the critical point and global extrema are
+unavailable (NaN). Use the retained temperatures (K) and pressures (bara) for
+screening and verify the warm dew branch with separate dew-temperature flashes
+at the pressures of interest. If the flag is false, apply the usual convergence
+checks below. Pressure and point limits still raise an exception.
+Use the default `calcPTphaseEnvelope()` to follow additional folds.
+
 ### Convergence and UMR-PRU
 
 The `SystemUMRPRUMCEosNew` tracer uses the current phase composition and phase

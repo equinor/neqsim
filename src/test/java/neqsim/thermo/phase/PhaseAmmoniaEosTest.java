@@ -74,7 +74,8 @@ class PhaseAmmoniaEosTest {
     assertEquals(47.49260694762637, liq.getCv(), 1.0e-3);
     assertEquals(1374.6068258903206, liq.getSoundSpeed(), 1.0e-2);
     assertEquals(0.5004989173082783, liq.getThermalConductivity(), 1.0e-4);
-    assertEquals(1.3860846498812973e-4, liq.getViscosity(), 1.0e-6);
+    // Monogenidou et al. (2018) evaluated with HEOS ammonia in CoolProp 8.1.0.
+    assertEquals(1.3385052065192882e-4, liq.getViscosity(), 1.0e-9);
     assertTrue(liq.getCp() > liq.getCv());
   }
 

@@ -1,8 +1,10 @@
 package neqsim.process.equipment.pipeline;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.Field;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import neqsim.process.equipment.pipeline.twophasepipe.TwoFluidSection;
@@ -76,6 +78,33 @@ class TwoFluidPipeCellVolumeTest {
       assertTrue(pipe.getSimulationValidationErrors().get(0).contains("cell-volume mismatch"));
     }
     pipe.run();
+    assertTrue(pipe.isSimulationValid());
+    assertTrue(pipe.getSimulationValidationErrors().isEmpty());
+  }
+
+  /** Reproduce clipping without depending on a long unstable trajectory or forcing a future solver to fail. */
+  @Test
+  void clippedVelocityInvalidatesAnOtherwiseFullTransientCell() throws ReflectiveOperationException {
+    TwoFluidPipe pipe = line(6, true);
+    advance(pipe, 1);
+    assertTrue(pipe.isSimulationValid());
+
+    // Isolate primitive recovery from transport. The public section snapshots are defensive copies.
+    Field field = TwoFluidPipe.class.getDeclaredField("sections");
+    field.setAccessible(true);
+    TwoFluidSection cell = ((TwoFluidSection[]) field.get(pipe))[1];
+    double before = pipe.getMaximumRelativeCellVolumeResidual();
+    for (double speed : new double[] {-140.0, 140.0}) {
+      cell.setGasMomentumPerLength(speed * cell.getGasMassPerLength());
+      cell.extractPrimitiveVariables();
+      assertEquals(Math.copySign(100.0, speed), cell.getGasVelocity(), 1.0e-9);
+      assertEquals(before, pipe.getMaximumRelativeCellVolumeResidual(), 1.0e-12);
+      assertFalse(pipe.isSimulationValid());
+      assertTrue(pipe.getSimulationValidationErrors().stream()
+          .anyMatch(message -> message.contains("velocity limiter") && message.contains("gas=")));
+    }
+    cell.setGasMomentumPerLength(2.0 * cell.getGasMassPerLength());
+    cell.extractPrimitiveVariables();
     assertTrue(pipe.isSimulationValid());
     assertTrue(pipe.getSimulationValidationErrors().isEmpty());
   }

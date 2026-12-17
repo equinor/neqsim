@@ -14,6 +14,7 @@ import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.TwoPortEquipment;
 import neqsim.process.equipment.stream.Stream;
 import neqsim.process.equipment.stream.StreamInterface;
+import neqsim.process.mechanicaldesign.valve.ControlValveSizing_IEC_60534;
 import neqsim.process.mechanicaldesign.valve.ValveMechanicalDesign;
 import neqsim.process.mechanicaldesign.valve.ValveTrimSizingResult;
 import neqsim.process.util.monitor.ValveResponse;
@@ -105,6 +106,7 @@ public class ThrottlingValve extends TwoPortEquipment
   private double lastFp = Double.NaN;
   private double lastFoulingFraction = Double.NaN;
   private double lastXt = Double.NaN;
+  private volatile double lastFl = Double.NaN;
   private String lastPressureUnit = null;
   private String lastSpecification = null;
   private boolean lastValveKvSet = false;
@@ -270,8 +272,8 @@ public class ThrottlingValve extends TwoPortEquipment
         || pressure != lastOutletPressure || Kv != lastKv || percentValveOpening != lastPercentValveOpening
         || requestedValveOpening != lastRequestedValveOpening || deltaPressure != lastDeltaPressure || Fp != lastFp
         || foulingFraction != lastFoulingFraction || getMechanicalDesign().getValveSizingMethod().getxT() != lastXt
-        || valveKvSet != lastValveKvSet || isoThermal != lastIsoThermal || acceptNegativeDP != lastAcceptNegativeDP
-        || isCalcPressure != lastIsCalcPressure
+        || getMechanicalDesign().getFL() != lastFl || valveKvSet != lastValveKvSet || isoThermal != lastIsoThermal
+        || acceptNegativeDP != lastAcceptNegativeDP || isCalcPressure != lastIsCalcPressure
         || getMechanicalDesign().getValveSizingMethod().isAllowChoked() != lastAllowChoked
         || allowLaminar != lastAllowLaminar || !java.util.Objects.equals(pressureUnit, lastPressureUnit)
         || !java.util.Objects.equals(getSpecification(), lastSpecification)) {
@@ -316,6 +318,7 @@ public class ThrottlingValve extends TwoPortEquipment
     lastFp = Fp;
     lastFoulingFraction = foulingFraction;
     lastXt = getMechanicalDesign().getValveSizingMethod().getxT();
+    lastFl = getMechanicalDesign().getFL();
     lastPressureUnit = pressureUnit;
     lastSpecification = getSpecification();
     lastValveKvSet = valveKvSet;
@@ -966,6 +969,10 @@ public class ThrottlingValve extends TwoPortEquipment
     allowChoked = snapshot.allowChoked;
     getMechanicalDesign().getValveSizingMethod().setAllowChoked(snapshot.sizingAllowChoked);
     getMechanicalDesign().getValveSizingMethod().setxT(snapshot.sizingXt);
+    if (snapshot.sizingFl > 0.0
+        && getMechanicalDesign().getValveSizingMethod() instanceof ControlValveSizing_IEC_60534) {
+      ((ControlValveSizing_IEC_60534) getMechanicalDesign().getValveSizingMethod()).setFL(snapshot.sizingFl);
+    }
     allowLaminar = snapshot.allowLaminar;
     lastInletTemperature = snapshot.lastInletTemperature;
     lastInletPressure = snapshot.lastInletPressure;
@@ -979,6 +986,7 @@ public class ThrottlingValve extends TwoPortEquipment
     lastFp = snapshot.lastFp;
     lastFoulingFraction = snapshot.lastFoulingFraction;
     lastXt = snapshot.lastXt;
+    lastFl = snapshot.lastFl;
     lastPressureUnit = snapshot.lastPressureUnit;
     lastSpecification = snapshot.lastSpecification;
     lastValveKvSet = snapshot.lastValveKvSet;
@@ -1044,6 +1052,7 @@ public class ThrottlingValve extends TwoPortEquipment
     private final boolean allowChoked;
     private final boolean sizingAllowChoked;
     private final double sizingXt;
+    private final double sizingFl;
     private final boolean allowLaminar;
     private final double lastInletTemperature;
     private final double lastInletPressure;
@@ -1057,6 +1066,7 @@ public class ThrottlingValve extends TwoPortEquipment
     private final double lastFp;
     private final double lastFoulingFraction;
     private final double lastXt;
+    private final double lastFl;
     private final String lastPressureUnit;
     private final String lastSpecification;
     private final boolean lastValveKvSet;
@@ -1115,6 +1125,7 @@ public class ThrottlingValve extends TwoPortEquipment
       allowChoked = source.allowChoked;
       sizingAllowChoked = source.getMechanicalDesign().getValveSizingMethod().isAllowChoked();
       sizingXt = source.getMechanicalDesign().getValveSizingMethod().getxT();
+      sizingFl = source.getMechanicalDesign().getFL();
       allowLaminar = source.allowLaminar;
       lastInletTemperature = source.lastInletTemperature;
       lastInletPressure = source.lastInletPressure;
@@ -1128,6 +1139,7 @@ public class ThrottlingValve extends TwoPortEquipment
       lastFp = source.lastFp;
       lastFoulingFraction = source.lastFoulingFraction;
       lastXt = source.lastXt;
+      lastFl = source.lastFl;
       lastPressureUnit = source.lastPressureUnit;
       lastSpecification = source.lastSpecification;
       lastValveKvSet = source.lastValveKvSet;
@@ -1488,7 +1500,11 @@ public class ThrottlingValve extends TwoPortEquipment
     return travelModel;
   }
 
-  /** {@inheritDoc} */
+  /**
+   * Return the legacy ISA equation scale. For a vendor coefficient use {@link #getCg(double)} with the supplied C1.
+   *
+   * @return 1360 times the US Cv
+   */
   @Override
   public double getCg() {
     double Cl = 1360.0;

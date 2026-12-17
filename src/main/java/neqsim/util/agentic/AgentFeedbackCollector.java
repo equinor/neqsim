@@ -412,8 +412,7 @@ public class AgentFeedbackCollector implements Serializable {
     }
     if ("MISSING_API".equals(category)) {
       return "Agent '" + agent + "' encountered " + count
-          + " missing API errors. Review discovered API gaps and implement "
-          + "the missing classes/methods. Check CHANGELOG_AGENT_NOTES.md for recent changes.";
+          + " missing API errors. Review discovered API gaps and implement the missing classes/methods.";
     }
     if ("INVALID_INPUT".equals(category)) {
       return "Agent '" + agent + "' received " + count

@@ -648,31 +648,6 @@ public class ComponentSrkCPAMM extends ComponentSrkCPAs {
   private double srEpsiV = 0.0;
 
   /**
-   * Initialize short-range parameters for this component from the electrolyte mixing rule.
-   *
-   * @param phase the MM phase
-   * @param temperature temperature in K
-   * @param pressure pressure in bar
-   * @param numberOfComponents number of components
-   */
-  private void initSRParameters(PhaseElectrolyteCPAMM phase, double temperature, double pressure,
-      int numberOfComponents) {
-    if (!phase.isShortRangeOn()) {
-      return;
-    }
-    srWi = phase.calcWi(getComponentNumber(), temperature, pressure, numberOfComponents);
-    srWiT = phase.calcWiT(getComponentNumber(), temperature, pressure, numberOfComponents);
-
-    // epsi = dEps/dn_i = N_A * pi/6 * sigma_i³ / V
-    double V = phase.getMolarVolume() * 1e-5 * phase.getNumberOfMolesInPhase();
-    if (V > 1e-30) {
-      double sigma = getLennardJonesMolecularDiameter() * 1e-10; // m
-      srEpsi = N_A * Math.PI / 6.0 * sigma * sigma * sigma / V;
-      srEpsiV = -srEpsi / V;
-    }
-  }
-
-  /**
    * Amount derivative of the packing fraction, {@code dη/dn_i = N_A π σ_i³ / (6 V)}.
    *
    * @param mmPhase the MM phase

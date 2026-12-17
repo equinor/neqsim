@@ -578,7 +578,7 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   }
 
   /**
-   * Run a PH flash with optional temperature bracketing and single-residual convergence.
+   * Run a PH flash with optional single-residual convergence.
    *
    * <p>
    * Intended for callers that repeat the flash inside their own iteration. The specialized seawater and
@@ -587,8 +587,8 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
    *
    * @param Hspec specified total enthalpy in J
    * @param type flash type, 0 for the standard temperature iteration
-   * @param singleResidualTolerance positive relative enthalpy tolerance enabling temperature bracketing and
-   * single-residual convergence; zero or negative keeps the standard PH flash
+   * @param singleResidualTolerance positive relative enthalpy tolerance enabling single-residual convergence and
+   * bracket protection at every step. Zero or negative keeps the standard PH flash.
    */
   public void PHflash(double Hspec, int type, double singleResidualTolerance) {
     if (system instanceof SystemWaterIF97 || isPureComponentWithinEnthalpyRange(Hspec)) {
@@ -2610,6 +2610,21 @@ public class ThermodynamicOperations implements java.io.Serializable, Cloneable 
   // operation.setBeta((1-1e-7));
   // operation.run();
   // }
+  /**
+   * Trace from the dew side on a private copy, stopping if both temperature and pressure turn upward together before a
+   * critical crossing. This synchronous alternative to {@link #calcPTphaseEnvelope()} lets gas quality studies retain
+   * the initial dew branch when continuation folds back toward high pressure.
+   *
+   * @return tracer whose {@link PTPhaseEnvelopeMichelsen#isStoppedAtDewTurn()} flags a partial dew branch
+   * @throws IllegalStateException if no point converges or a trace limit is reached
+   */
+  public PTPhaseEnvelopeMichelsen calcPTphaseEnvelopeUntilDewTurn() {
+    PTPhaseEnvelopeMichelsen tracer = new PTPhaseEnvelopeMichelsen(system.clone(), fileName, 1.0 - 1e-10, 1.0, false);
+    operation = tracer;
+    tracer.runUntilDewTurn();
+    return tracer;
+  }
+
   /**
    * calcPTphaseEnvelope.
    */

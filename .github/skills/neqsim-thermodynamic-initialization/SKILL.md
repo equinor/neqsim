@@ -121,6 +121,12 @@ one common overall component inventory in every slot and derive the scalar total
 from that inventory once; phase-specific amounts are a different quantity. The
 phase-removal regression for issue #4427 is `SystemThermoEmptySystemCloneTest`.
 
+For a phase-specific withdrawal, limit the decrement to the component available
+in the selected active phase before updating any totals. Apply the same change
+to each physical slot's overall component amount and once to the system total.
+For a transfer, bound both legs by that available amount. Avoid `init(0)` here
+because it can reset the phase mapping. See `SystemThermoPhaseWithdrawalTest`.
+
 After a homogeneous reaction updates component amounts, derive the scalar total from
 the exact amount vector and synchronize overall amounts and `z` across every stored
 phase before `init_x_y()` and `init(1)`. `init_x_y()` updates active slots; it cannot

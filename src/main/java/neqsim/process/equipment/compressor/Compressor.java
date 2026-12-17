@@ -711,11 +711,12 @@ public class Compressor extends TwoPortEquipment
   /** {@inheritDoc} */
   @Override
   public void setInletStream(StreamInterface inletStream) {
-    this.inStream = inletStream;
-    try {
-      this.outStream = inletStream.clone(this.getName() + " out stream");
-    } catch (Exception ex) {
-      logger.error(ex.getMessage(), ex);
+    synchronized (operatingPointLock) {
+      // A downstream unit can already hold the discharge when ProcessModel replaces a boundary feed.
+      // TwoPortEquipment refreshes the fluid without disconnecting that consumer. Force the first
+      // calculation even for an equivalent feed because the discharge now holds the inlet state.
+      super.setInletStream(inletStream);
+      lastInletComposition = null;
     }
   }
 

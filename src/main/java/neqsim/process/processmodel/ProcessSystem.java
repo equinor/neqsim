@@ -164,6 +164,8 @@ public class ProcessSystem extends SimulationBaseClass {
   private final Map<String, Integer> equipmentCounter = new HashMap<>();
   private ProcessEquipmentInterface lastAddedUnit = null;
   private transient ProcessSystem initialStateSnapshot;
+  // An absent field in older serialized processes defaults to false, preserving automatic capture.
+  private volatile boolean automaticInitialStateSnapshotDisabled;
   /**
    * Multiphase (three-phase) flash setting applied to every fluid in this process system. {@code null} means the
    * multiphase check of each fluid is left untouched. See {@link #setMultiPhaseCheck(boolean)}.
@@ -4518,47 +4520,6 @@ public class ProcessSystem extends SimulationBaseClass {
   }
 
   /**
-   * Mass flow that decides whether a unit is stagnant: its primary inlet stream, or - for source units such as a feed
-   * {@link neqsim.process.equipment.stream.Stream} - its own outlet.
-   *
-   * @param unit unit operation to inspect
-   * @return the deciding mass flow in kg/hr, or {@code Double.NaN} when it cannot be read
-   */
-  private double primaryFlowOf(ProcessEquipmentInterface unit) {
-    double flow = firstReadableFlow(unit.getInletStreams());
-    if (Double.isNaN(flow)) {
-      flow = firstReadableFlow(unit.getOutletStreams());
-    }
-    return flow;
-  }
-
-  /**
-   * Mass flow of the first stream in a list that can be read.
-   *
-   * @param streams streams to inspect; may be null or contain nulls
-   * @return the mass flow in kg/hr, or {@code Double.NaN} when none could be read
-   */
-  private double firstReadableFlow(java.util.List<neqsim.process.equipment.stream.StreamInterface> streams) {
-    if (streams == null) {
-      return Double.NaN;
-    }
-    for (neqsim.process.equipment.stream.StreamInterface stream : streams) {
-      if (stream == null) {
-        continue;
-      }
-      try {
-        double flow = stream.getFlowRate("kg/hr");
-        if (!Double.isNaN(flow) && !Double.isInfinite(flow)) {
-          return flow;
-        }
-      } catch (RuntimeException ex) {
-        logger.debug("Could not read flow rate while applying the automatic low-flow threshold", ex);
-      }
-    }
-    return Double.NaN;
-  }
-
-  /**
    * Clears every low-flow bypass threshold written by {@link #applyAutoLowFlowThreshold(double)} and reactivates the
    * affected units. Thresholds the caller configured are left untouched.
    *
@@ -7295,6 +7256,28 @@ public class ProcessSystem extends SimulationBaseClass {
   }
 
   /**
+   * Controls automatic capture of the initial state for {@link #reset()}. Enabled by default. Disable before stepping a
+   * process with non-serializable units, such as Python proxies, when the caller owns initialization. This policy does
+   * not discard an existing snapshot, change explicit {@link #storeInitialState()} calls or relax the requirements for
+   * transactional stepping. Re-enabling capture without a stored snapshot makes the next transient step store its
+   * starting state.
+   *
+   * @param enabled whether to capture a missing reset snapshot before transient integration
+   */
+  public void setAutomaticInitialStateSnapshotEnabled(boolean enabled) {
+    automaticInitialStateSnapshotDisabled = !enabled;
+  }
+
+  /**
+   * Reports the automatic reset snapshot policy, independent of whether a snapshot already exists.
+   *
+   * @return true if a missing initial state is captured before transient integration
+   */
+  public boolean isAutomaticInitialStateSnapshotEnabled() {
+    return !automaticInitialStateSnapshotDisabled;
+  }
+
+  /**
    * Stores a snapshot of the current process system state that can later be restored with {@link #reset()}.
    */
   public void storeInitialState() {
@@ -7302,8 +7285,10 @@ public class ProcessSystem extends SimulationBaseClass {
   }
 
   /**
-   * Restores the process system to the stored initial state. The initial state is captured automatically the first time
-   * a transient run is executed, or manually via {@link #storeInitialState()}.
+   * Restores the process system to the stored initial state. By default the first transient step stores this state.
+   * With automatic capture disabled, use {@link #storeInitialState()} explicitly on a serializable process.
+   *
+   * @throws IllegalStateException if no initial state has been stored
    */
   public void reset() {
     if (initialStateSnapshot == null) {
@@ -7368,7 +7353,9 @@ public class ProcessSystem extends SimulationBaseClass {
   }
 
   private void ensureInitialStateSnapshot() {
-    captureInitialState(false);
+    if (isAutomaticInitialStateSnapshotEnabled()) {
+      captureInitialState(false);
+    }
   }
 
   private void captureInitialState(boolean force) {

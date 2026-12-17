@@ -781,9 +781,9 @@ Always load the skill before using the classes; it records the verified API and 
 
 ## L. Gap-Detection Protocol (for the Capability Scout — run in Step 1)
 
-Use this map together with `CHANGELOG_AGENT_NOTES.md` **before** a task reaches
-Step 2 (notebook analysis), so missing capability is discovered while the plan
-is still cheap to change — not mid-simulation.
+Use this map **before** a task reaches Step 2 (notebook analysis), so missing
+capability is discovered while the plan is still cheap to change — not
+mid-simulation.
 
 ### Classify every required capability
 

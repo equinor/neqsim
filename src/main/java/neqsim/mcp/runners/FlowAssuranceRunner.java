@@ -46,6 +46,12 @@ public class FlowAssuranceRunner {
   /** Strict JSON for boundary results: unavailable numerical fields remain explicit nulls. */
   private static final Gson BOUNDARY_GSON = new GsonBuilder().setPrettyPrinting().serializeNulls().create();
 
+  // These are the fields consumed by the map, not the union of options for every flow assurance analysis.
+  private static final List<String> HYDRATE_MAP_FIELDS = Collections.unmodifiableList(Arrays.asList("analysis",
+      "analysisConfig", "model", "mixingRule", "components", "pressure_bara", "temperature_C", "profilePoints"));
+  private static final List<String> HYDRATE_STATION_FIELDS = Collections
+      .unmodifiableList(Arrays.asList("km", "pressure_bara", "temperature_C"));
+
   private static final List<String> SUPPORTED_ANALYSES = Collections.unmodifiableList(Arrays.asList("hydrateRiskMap",
       "hydrateDose", "waxAppearance", "asphalteneStability", "CO2Corrosion", "scalePrediction", "erosion",
       "pipelineCooldown", "shutInRestart", "emulsionViscosity", "demulsifierDoseOptimization", "waterPhaseBoundaries"));
@@ -161,9 +167,11 @@ public class FlowAssuranceRunner {
       provenance.setCalculationType("flow assurance: " + analysis);
       boolean converged = !"waterPhaseBoundaries".equals(analysis) || data.get("complete").getAsBoolean();
       provenance.setConverged(converged);
-      if ("waterPhaseBoundaries".equals(analysis)) {
+      if ("waterPhaseBoundaries".equals(analysis) || "hydrateRiskMap".equals(analysis)) {
         provenance.setThermodynamicModel(data.get("model").getAsString());
         provenance.setMixingRule(data.get("mixingRule").getAsString());
+      }
+      if ("waterPhaseBoundaries".equals(analysis)) {
         provenance.addLimitation(data.get("explanation").getAsString());
       }
       provenance.setComputationTimeMs(System.currentTimeMillis() - startTime);
@@ -305,21 +313,98 @@ public class FlowAssuranceRunner {
    * @return JSON object with hydrate risk results
    */
   private static JsonObject runHydrateRiskMap(JsonObject input) {
-    SystemInterface fluid = createFluidFromInput(input);
-    neqsim.pvtsimulation.flowassurance.HydrateRiskMapper mapper = new neqsim.pvtsimulation.flowassurance.HydrateRiskMapper(
-        fluid);
-    if (input.has("profilePoints")) {
-      JsonArray points = input.getAsJsonArray("profilePoints");
-      for (int i = 0; i < points.size(); i++) {
-        JsonObject pt = points.get(i).getAsJsonObject();
-        mapper.addProfilePoint(pt.get("km").getAsDouble(), pt.get("pressure_bara").getAsDouble(),
-            pt.get("temperature_C").getAsDouble());
-      }
-    } else if (input.has("pressure_bara") && input.has("temperature_C")) {
-      mapper.addProfilePoint(0.0, input.get("pressure_bara").getAsDouble(), input.get("temperature_C").getAsDouble());
+    if (input.has("analysisConfig")
+        && (!input.get("analysisConfig").isJsonObject() || input.getAsJsonObject("analysisConfig").size() != 0)) {
+      throw new IllegalArgumentException("hydrateRiskMap does not apply analysisConfig. Include inhibitors in "
+          + "components on the same mole basis as the wet feed.");
     }
+    for (String field : input.keySet()) {
+      if (!HYDRATE_MAP_FIELDS.contains(field)) {
+        throw new IllegalArgumentException("Unsupported hydrateRiskMap field '" + field
+            + "'. Include inhibitors in components on the same mole basis as the wet feed.");
+      }
+    }
+    SystemInterface fluid = createFluidFromInput(input);
+    HydrateRiskMapper mapper = new HydrateRiskMapper(fluid);
+    addHydrateStations(mapper, input);
     HydrateRiskMapper.RiskProfile riskProfile = mapper.calculate();
-    return JsonParser.parseString(riskProfile.toJson()).getAsJsonObject();
+    JsonObject data = JsonParser.parseString(riskProfile.toJson()).getAsJsonObject();
+    // The mapper flashes clones. Record its actual base system, including canonical names and trace inhibitors.
+    data.addProperty("model", fluid.getModelName());
+    data.addProperty("mixingRule", fluid.getMixingRule().getValue());
+    data.addProperty("mixingRuleName", fluid.getMixingRule().toString());
+    JsonObject fractions = new JsonObject();
+    for (int i = 0; i < fluid.getNumberOfComponents(); i++) {
+      fractions.addProperty(fluid.getComponent(i).getName(),
+          fluid.getComponent(i).getNumberOfmoles() / fluid.getTotalNumberOfMoles());
+    }
+    JsonObject feed = new JsonObject();
+    feed.addProperty("basis", "mole_fraction");
+    feed.add("components", fractions);
+    data.add("feed", feed);
+    return data;
+  }
+
+  /**
+   * Checks all requested locations before any hydrate flash. Silently preferring a profile over a supplied operating
+   * point can change the sign of the minimum margin. Preserve input order, including repeated distances.
+   *
+   * @param mapper destination for the operating points
+   * @param input single station or profile request
+   */
+  private static void addHydrateStations(HydrateRiskMapper mapper, JsonObject input) {
+    if (!input.has("profilePoints")) {
+      addHydrateStation(mapper, input, 0.0);
+      return;
+    }
+    if (input.has("pressure_bara") || input.has("temperature_C")) {
+      throw new IllegalArgumentException("Use either profilePoints or a single pressure_bara and temperature_C pair.");
+    }
+    JsonElement points = input.get("profilePoints");
+    if (!points.isJsonArray() || points.getAsJsonArray().size() == 0) {
+      throw new IllegalArgumentException("Expected a nonempty profilePoints array.");
+    }
+    for (JsonElement element : points.getAsJsonArray()) {
+      if (!element.isJsonObject() || !element.getAsJsonObject().keySet().containsAll(HYDRATE_STATION_FIELDS)
+          || element.getAsJsonObject().size() != HYDRATE_STATION_FIELDS.size()) {
+        throw new IllegalArgumentException(
+            "Each profilePoints entry must contain only km, pressure_bara and temperature_C.");
+      }
+      JsonObject station = element.getAsJsonObject();
+      addHydrateStation(mapper, station, stationNumber(station, "km"));
+    }
+  }
+
+  /**
+   * Adds one physical operating point using absolute pressure and Celsius temperature.
+   *
+   * @param mapper destination for the station
+   * @param station object containing the operating conditions
+   * @param distanceKm position along the profile in kilometres
+   */
+  private static void addHydrateStation(HydrateRiskMapper mapper, JsonObject station, double distanceKm) {
+    double pressure = stationNumber(station, "pressure_bara");
+    double temperature = stationNumber(station, "temperature_C");
+    if (pressure <= 0.0 || temperature <= -273.15) {
+      throw new IllegalArgumentException("Expected positive pressure_bara and temperature_C above absolute zero.");
+    }
+    mapper.addProfilePoint(distanceKm, pressure, temperature);
+  }
+
+  /**
+   * Reads a finite station coordinate without coercing text or a one-element array to a number.
+   *
+   * @param station station or single-point request
+   * @param field required coordinate including its unit
+   * @return coordinate in the declared unit
+   */
+  private static double stationNumber(JsonObject station, String field) {
+    JsonElement value = station.get(field);
+    if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()
+        || !Double.isFinite(value.getAsDouble())) {
+      throw new IllegalArgumentException("Expected a finite number for " + field + ".");
+    }
+    return value.getAsDouble();
   }
 
   /**
@@ -831,7 +916,7 @@ public class FlowAssuranceRunner {
    * @return the configured fluid system
    */
   private static SystemInterface createFluidFromInput(JsonObject input) {
-    String model = input.has("model") ? input.get("model").getAsString().toUpperCase() : "SRK";
+    String model = input.has("model") ? input.get("model").getAsString().toUpperCase(java.util.Locale.ROOT) : "SRK";
     double tempK = 288.15;
     if (input.has("temperature")) {
       tempK = parseTemperature(input.get("temperature"));
@@ -840,12 +925,20 @@ public class FlowAssuranceRunner {
     if (input.has("pressure")) {
       pBara = parsePressure(input.get("pressure"));
     }
-    SystemInterface fluid = createFluid(model, tempK, pBara);
+    boolean hydrateMap = input.has("analysis") && "hydrateRiskMap".equals(input.get("analysis").getAsString());
+    SystemInterface fluid = createFluid(model, tempK, pBara, hydrateMap);
     if (input.has("components")) {
       JsonObject comps = input.getAsJsonObject("components");
       for (Map.Entry<String, JsonElement> entry : comps.entrySet()) {
-        fluid.addComponent(entry.getKey(), entry.getValue().getAsDouble());
+        double amount = entry.getValue().getAsDouble();
+        if (hydrateMap && (!Double.isFinite(amount) || amount < 0.0)) {
+          throw new IllegalArgumentException("hydrateRiskMap requires finite, nonnegative component amounts.");
+        }
+        fluid.addComponent(entry.getKey(), amount);
       }
+    }
+    if (hydrateMap && (!Double.isFinite(fluid.getTotalNumberOfMoles()) || fluid.getTotalNumberOfMoles() <= 0.0)) {
+      throw new IllegalArgumentException("hydrateRiskMap requires a finite, positive total number of moles.");
     }
     String mixingRule = FluidDefaults.resolveMixingRule(input, model);
     fluid.setMixingRule(mixingRule);
@@ -859,10 +952,11 @@ public class FlowAssuranceRunner {
    * @param model EOS model name
    * @param tempK temperature in Kelvin
    * @param pBara pressure in bara
+   * @param requireKnownModel reject unsupported models instead of applying the legacy SRK default
    * @return the fluid system
    */
-  private static SystemInterface createFluid(String model, double tempK, double pBara) {
-    switch (model.toUpperCase()) {
+  private static SystemInterface createFluid(String model, double tempK, double pBara, boolean requireKnownModel) {
+    switch (model) {
     case "PR":
       return new SystemPrEos(tempK, pBara);
     case "CPA":
@@ -873,7 +967,13 @@ public class FlowAssuranceRunner {
       return new SystemPCSAFT(tempK, pBara);
     case "UMRPRU":
       return new SystemUMRPRUMCEos(tempK, pBara);
+    case "SRK":
+      return new SystemSrkEos(tempK, pBara);
     default:
+      if (requireKnownModel) {
+        throw new IllegalArgumentException(
+            "Unsupported hydrateRiskMap model. Use SRK, PR, CPA, GERG2008, PCSAFT or UMRPRU.");
+      }
       return new SystemSrkEos(tempK, pBara);
     }
   }

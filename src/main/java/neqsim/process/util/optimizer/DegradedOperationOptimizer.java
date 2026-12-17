@@ -66,6 +66,9 @@ public class DegradedOperationOptimizer implements Serializable {
   /** Name of the product stream. */
   private String productStreamName;
 
+  /** Optional minimum delivery pressure in bara. */
+  private Double minimumProductPressureBara;
+
   /** Tolerance for optimization convergence. */
   private double tolerance = 0.01;
 
@@ -164,6 +167,21 @@ public class DegradedOperationOptimizer implements Serializable {
    */
   public DegradedOperationOptimizer setProductStreamName(String name) {
     this.productStreamName = name;
+    clearCache();
+    return this;
+  }
+
+  /**
+   * Sets the minimum delivery pressure for counting production in each degraded operating point.
+   *
+   * @param pressure minimum product pressure
+   * @param unit pressure unit, for example bara or kPa
+   * @return this optimizer for chaining
+   * @throws IllegalArgumentException for an invalid absolute pressure
+   */
+  public DegradedOperationOptimizer setMinimumProductPressure(double pressure, String unit) {
+    minimumProductPressureBara = ProductionImpactAnalyzer.minimumPressureBara(pressure, unit);
+    clearCache();
     return this;
   }
 
@@ -239,7 +257,7 @@ public class DegradedOperationOptimizer implements Serializable {
 
       // Calculate metrics
       result.calculateMetrics();
-      result.setConverged(true);
+      checkConsequence(result, failureMode.isCompleteFailure());
 
     } catch (Exception e) {
       logger.error("Optimization failed for {}: {}", equipmentName, e.getMessage());
@@ -289,7 +307,7 @@ public class DegradedOperationOptimizer implements Serializable {
       result.setOperatingMode(determineOperatingMode(optimal, baselineProduction));
 
       result.calculateMetrics();
-      result.setConverged(true);
+      checkConsequence(result, !failedEquipment.isEmpty());
 
     } catch (Exception e) {
       logger.error("Multi-failure optimization failed: {}", e.getMessage());
@@ -314,7 +332,7 @@ public class DegradedOperationOptimizer implements Serializable {
 
     // Try reduced capacity
     DegradedOperationResult reduced = optimizeWithEquipmentDown(failedEquipment);
-    modes.put(OperatingMode.REDUCED_CAPACITY, reduced.getOptimalProduction());
+    modes.put(OperatingMode.REDUCED_CAPACITY, reduced.isConverged() ? reduced.getOptimalProduction() : 0.0);
 
     // Try bypass mode (if applicable)
     DegradedOperationResult bypass = optimizeWithEquipmentDown(failedEquipment, EquipmentFailureMode.bypassed());
@@ -358,13 +376,28 @@ public class DegradedOperationOptimizer implements Serializable {
     plan.addAction(
         new RecoveryAction(RecoveryAction.Phase.RESTORATION, "Gradually increase feed rate to baseline", 1.0));
 
-    plan.setExpectedProductionDuringRecovery(optimized.getOptimalProduction());
+    plan.setExpectedProductionDuringRecovery(optimized.isConverged() ? optimized.getOptimalProduction() : 0.0);
     plan.setEstimatedRecoveryTime(mode.getMttr() + 2.0); // Add buffer
 
     return plan;
   }
 
   // Private helper methods
+
+  /**
+   * Keep an unchanged nominal trip rate available for diagnosis without certifying it as saleable.
+   *
+   * @param result optimized rates
+   * @param completeTrip whether any equipment was fully tripped
+   */
+  private void checkConsequence(DegradedOperationResult result, boolean completeTrip) {
+    boolean unresolved = completeTrip && minimumProductPressureBara == null && ProductionImpactAnalyzer
+        .productionIsUnchanged(result.getBaselineProduction(), result.getOptimalProduction());
+    result.setConverged(!unresolved);
+    if (unresolved) {
+      result.setNotes("Unchanged nominal trip flow. Set a minimum product pressure to verify saleable production.");
+    }
+  }
 
   private void applyFailure(ProcessSystem process, String equipmentName, EquipmentFailureMode mode) {
     ProcessEquipmentInterface equipment = process.getUnit(equipmentName);
@@ -405,6 +438,7 @@ public class DegradedOperationOptimizer implements Serializable {
     }
     StreamInterface feed = (StreamInterface) feedUnit;
 
+    boolean evaluated = false;
     // Search from high to low flow rates
     double[] flowFactors = {1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1};
 
@@ -416,6 +450,7 @@ public class DegradedOperationOptimizer implements Serializable {
         process.run();
         double production = getProductionRate(process);
         double power = getTotalPower(process);
+        evaluated = true;
 
         if (production > best.production) {
           best.flowRate = testFlow;
@@ -429,6 +464,9 @@ public class DegradedOperationOptimizer implements Serializable {
       }
     }
 
+    if (!evaluated) {
+      throw new IllegalStateException("No degraded operating point could be evaluated");
+    }
     return best;
   }
 
@@ -450,21 +488,34 @@ public class DegradedOperationOptimizer implements Serializable {
     return setpoints;
   }
 
+  /**
+   * Evaluate delivery pressure after every trial, including single and simultaneous failures.
+   *
+   * @param process baseline or trial process
+   * @return saleable product flow in kg/h
+   * @throws IllegalStateException for an unresolved pressure or an off-specification baseline
+   */
   private double getProductionRate(ProcessSystem process) {
-    if (productStreamName == null) {
-      return 0.0;
-    }
-    ProcessEquipmentInterface unit = process.getUnit(productStreamName);
+    ProcessEquipmentInterface unit = productStreamName == null ? null : process.getUnit(productStreamName);
+    StreamInterface product = null;
     if (unit instanceof StreamInterface) {
-      return ((StreamInterface) unit).getFlowRate("kg/hr");
+      product = (StreamInterface) unit;
+    } else if (unit instanceof neqsim.process.equipment.TwoPortInterface) {
+      product = ((neqsim.process.equipment.TwoPortInterface) unit).getOutletStream();
     }
-    if (unit instanceof neqsim.process.equipment.TwoPortInterface) {
-      StreamInterface outlet = ((neqsim.process.equipment.TwoPortInterface) unit).getOutletStream();
-      if (outlet != null) {
-        return outlet.getFlowRate("kg/hr");
+    if (minimumProductPressureBara != null) {
+      double pressure = product == null ? Double.NaN : product.getPressure("bara");
+      if (!Double.isFinite(pressure)) {
+        throw new IllegalStateException("Cannot resolve product pressure");
+      }
+      if (pressure < minimumProductPressureBara) {
+        if (process == processSystem) {
+          throw new IllegalStateException("Baseline product is below the minimum delivery pressure");
+        }
+        return 0.0;
       }
     }
-    return 0.0;
+    return product == null ? 0.0 : product.getFlowRate("kg/hr");
   }
 
   private double getTotalPower(ProcessSystem process) {

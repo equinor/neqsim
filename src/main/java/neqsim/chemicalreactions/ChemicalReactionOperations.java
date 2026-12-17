@@ -110,21 +110,6 @@ public class ChemicalReactionOperations implements neqsim.thermo.ThermodynamicCo
   }
 
   /**
-   * Check if a phase is actually aqueous (not just liquid). This is stricter than getReactivePhaseIndex() which also
-   * accepts liquid.
-   *
-   * @param phaseNum the phase number to check
-   * @return true if the phase is aqueous, false otherwise
-   */
-  private boolean isPhaseAqueous(int phaseNum) {
-    if (phaseNum < 0 || phaseNum >= system.getNumberOfPhases()) {
-      return false;
-    }
-    String phaseTypeName = system.getPhase(phaseNum).getPhaseTypeName();
-    return "aqueous".equalsIgnoreCase(phaseTypeName);
-  }
-
-  /**
    * Re-initialize equilibrium helpers for the selected reactive phase.
    *
    * <p>

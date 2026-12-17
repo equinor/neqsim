@@ -3,6 +3,7 @@ package neqsim.process.fielddevelopment.screening;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
+import neqsim.thermo.ThermodynamicConstantsInterface;
 import neqsim.util.unit.LengthUnit;
 import neqsim.util.unit.PressureUnit;
 import neqsim.util.unit.TemperatureUnit;
@@ -97,7 +98,8 @@ public class GasLiftCalculator implements Serializable {
   private double valvePressureDrop = 3.0; // bar per valve
   private int maxValves = 8;
   private double compressorEfficiency = 0.75;
-  private double compressionRatio = 3.0; // typical
+  /** Null preserves the 5 bara supply assumption for existing and previously serialized screens. */
+  private Double compressorSuctionBara;
 
   // Calculated results
   private double optimalGLR = 0.0;
@@ -553,30 +555,56 @@ public class GasLiftCalculator implements Serializable {
   }
 
   /**
-   * Calculates compression power for gas lift injection.
+   * Estimate single-stage ideal gas compressor power in kW at standard suction temperature. See NASA Glenn,
+   * <a href="https://www.grc.nasa.gov/www/k-12/airplane/compth.html">Compressor Thermodynamics</a>, specific work
+   * equation. With constant heat capacity ratio k, cp = kR/(k-1). For this screening assumption the inlet pressure
+   * times actual volume flow equals the standard pressure times standard volume flow. Suction pressure therefore enters
+   * only the pressure ratio.
    */
   private void calculateCompressionPower() {
-    if (injectionRateAtOptimal <= 0) {
-      this.compressionPower = 0.0;
+    double suctionBara = compressorSuctionBara == null ? 5.0 : compressorSuctionBara;
+    if (injectionRateAtOptimal <= 0.0 || injectionPressure <= suctionBara) {
+      compressionPower = 0.0;
       return;
     }
 
-    // Convert MSm3/day to Sm3/s
-    double gasRateSm3s = injectionRateAtOptimal * 1e6 / 86400.0;
+    double standardFlow = injectionRateAtOptimal * 1e6 / 86400.0; // MSm3/day to Sm3/s
+    double standardPressurePa = ThermodynamicConstantsInterface.referencePressure * 1e5;
+    double k = 1.3;
+    double exponent = (k - 1.0) / k;
+    // expm1 retains precision when only a small pressure boost is needed.
+    double temperatureRiseRatio = Math.expm1(exponent * Math.log(injectionPressure / suctionBara));
+    double isentropicWatts = standardPressurePa * standardFlow * temperatureRiseRatio / exponent;
+    compressionPower = isentropicWatts / (compressorEfficiency * 1000.0);
+  }
 
-    // Isentropic compression power
-    // P = (n/(n-1)) * P1 * Q * ((P2/P1)^((n-1)/n) - 1)
+  /**
+   * Convert and validate the gas supply pressure for both lift screens.
+   *
+   * @param pressure suction pressure
+   * @param unit pressure unit
+   * @return absolute pressure in bar
+   * @throws IllegalArgumentException if the absolute pressure is nonpositive or nonfinite
+   */
+  static double suctionPressureBara(double pressure, String unit) {
+    double bara = PressureUnit.convert(pressure, unit, "bara");
+    if (!Double.isFinite(bara) || bara <= 0.0) {
+      throw new IllegalArgumentException("Compressor suction pressure must be finite and positive in bara");
+    }
+    return bara;
+  }
 
-    double p1 = 5.0 * 1e5; // Suction pressure (Pa) - assume low pressure source
-    double p2 = injectionPressure * 1e5; // Discharge pressure (Pa)
-
-    double n = 1.3; // Polytropic exponent for natural gas
-    double ratio = Math.pow(p2 / p1, (n - 1) / n) - 1;
-
-    double isentropicPower = (n / (n - 1)) * p1 * gasRateSm3s * ratio;
-
-    // Account for efficiency
-    this.compressionPower = isentropicPower / compressorEfficiency / 1000.0; // kW
+  /**
+   * Set the lift-gas compressor inlet pressure independently of the producing wellhead. Default is 5 bara.
+   *
+   * @param pressure gas supply pressure
+   * @param unit pressure unit
+   * @return this for chaining
+   * @throws IllegalArgumentException if the absolute pressure is nonpositive or nonfinite
+   */
+  public GasLiftCalculator setCompressorSuctionPressure(double pressure, String unit) {
+    compressorSuctionBara = suctionPressureBara(pressure, unit);
+    return this;
   }
 
   // ===================== Setters =====================

@@ -4847,41 +4847,6 @@ public class TwoFluidPipe extends Pipeline {
   }
 
   /**
-   * Check for and handle terrain-induced slug events.
-   *
-   * <p>
-   * Called during transient simulation to detect when accumulated liquid in low points reaches critical level and
-   * triggers a terrain-induced slug.
-   * </p>
-   *
-   * @param dt Time step (s)
-   */
-  private void checkTerrainSlugEvents(double dt) {
-    if (!enableTerrainTracking || !enableSevereSlugModel || sections == null || sections.length == 0) {
-      return;
-    }
-
-    for (int i = 0; i < sections.length; i++) {
-      TwoFluidSection sec = sections[i];
-      if (sec == null) {
-        continue;
-      }
-      if (sec.isTerrainSlugPending() && sec.getLiquidHoldup() > terrainSlugCriticalHoldup) {
-        // Initiate terrain-induced slug
-        if (slugTracker != null) {
-          // Create a new slug starting at this position
-          double slugVolume = sec.getArea() * sec.getLength() * sec.getLiquidHoldup();
-
-          // Log terrain slug event
-          logger.debug("Terrain-induced slug initiated at section {} (position {} m), " + "volume {} m³", i,
-              sec.getPosition(), slugVolume);
-        }
-        sec.setTerrainSlugPending(false);
-      }
-    }
-  }
-
-  /**
    * March the steady-state pressure from one section to the next.
    *
    * <p>
@@ -10010,15 +9975,40 @@ public class TwoFluidPipe extends Pipeline {
   }
 
   /**
-   * Check the stream and screen transient cells for a gross volume mismatch above 10%. This diagnostic does not change
-   * the time step, reject the result or certify that a smaller mismatch is accurate.
+   * Legacy primitive recovery can clip a published velocity even when pressure coupling closes the cell volume. Reuse
+   * the adaptive acceptance test with the unclipped momentum and phase masses. Check the published speed first to avoid
+   * allocating a state vector for ordinary cells. Conservative energy recovery does not impose these caps.
    *
-   * @return true if the inherited checks pass and no transient cell fails the volume screen
+   * @return the first resolved phase at a recovery bound, or null for an unclipped endpoint
+   */
+  private String transientVelocityWarning() {
+    if (useConservativeEnergyRecovery || sections == null) {
+      return null;
+    }
+    for (TwoFluidSection cell : sections) {
+      if (Math.abs(cell.getGasVelocity()) >= GAS_VELOCITY_RECOVERY_BOUND
+          || Math.abs(cell.getOilVelocity()) >= LIQUID_VELOCITY_RECOVERY_BOUND
+          || Math.abs(cell.getWaterVelocity()) >= LIQUID_VELOCITY_RECOVERY_BOUND) {
+        String warning = describeEngagedVelocityLimiter(cell.getStateVector(), cell.getPosition());
+        if (warning != null) {
+          return warning;
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Screen the current transient endpoint for a gross volume mismatch above 10% or a resolved phase at its velocity
+   * recovery bound. This diagnostic does not change the step, reject the result or certify transient accuracy.
+   *
+   * @return true if the inherited checks and both transient screens pass
    */
   @Override
   public synchronized boolean isSimulationValid() {
     return super.isSimulationValid()
-        && (lastMassBalanceReport == null || getMaximumRelativeCellVolumeResidual() <= TRANSIENT_VOLUME_ERROR_LIMIT);
+        && (lastMassBalanceReport == null || (getMaximumRelativeCellVolumeResidual() <= TRANSIENT_VOLUME_ERROR_LIMIT
+            && transientVelocityWarning() == null));
   }
 
   /** {@inheritDoc} */
@@ -10030,6 +10020,10 @@ public class TwoFluidPipe extends Pipeline {
       if (!Double.isFinite(residual) || residual > TRANSIENT_VOLUME_ERROR_LIMIT) {
         errors.add(getName() + ": transient cell-volume mismatch (maximum relative error " + residual + ", limit "
             + TRANSIENT_VOLUME_ERROR_LIMIT + "). Check pressure coupling and phase inventories.");
+      }
+      String warning = transientVelocityWarning();
+      if (warning != null) {
+        errors.add(getName() + ": " + warning + " (velocity before clipping).");
       }
     }
     return errors;
