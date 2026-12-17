@@ -1174,6 +1174,28 @@ void bubblePointPressureFlash(boolean derivatives)
 The derivative pressure solver retries with successive substitution if its pressure step is
 invalid or its final composition fails the bubble-point closure check.
 
+All three pressure calls (no argument, false or true) first ask the model for a direct solution.
+For a pure component in standard GERG-2008, the Wilson estimate initializes a pressure
+iteration. Equality of the liquid and vapor fugacities determines saturation. Both density
+roots must be distinct and mechanically stable. The pressure iteration uses
+$d\ln(\phi_l/\phi_v)/d\ln P=Z_l-Z_v$ at fixed temperature. If both density requests
+reach the same root, its confirmed type guides bisection.
+
+For pure CO2 in `SystemSpanWagnerEos`, the pressure comes from the Span–Wagner
+vapor-pressure ancillary used by the phase selector. Its range is 216.592 K up to,
+but excluding, 304.1282 K. The reported pressure follows the correlation, so the
+two EOS fugacities agree to the accuracy of that correlation. At saturation both
+roots are retained, with an incipient gas mole fraction of 1e-10. Very near the
+critical point, a reference model can raise `IsNaNException` when it cannot resolve
+separate roots. Temperature flashes and mixture pressure flashes keep their existing routes.
+
+For pure CO2 in `SystemEOSCGEos`, the same ancillary supplies the initial pressure.
+The solver then corrects the pressure with EOS-CG fugacities using the log-pressure
+derivative above. It requires distinct, mechanically stable vapor and liquid roots.
+For example, at 28 °C the result is about 68.908 bara. A single liquid root returned
+for both phase requests cannot establish coexistence. Other EOS-CG components and
+mixtures use the general pressure solver.
+
 **Example:**
 ```java
 SystemInterface fluid = new SystemSrkEos(298.15, 10.0);

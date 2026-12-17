@@ -1,6 +1,9 @@
 package neqsim.thermo.system;
 
+import neqsim.thermo.component.ComponentInterface;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.phase.PhaseGERG2008Eos;
+import neqsim.util.exception.IsNaNException;
 import neqsim.thermo.phase.PhaseHydrate;
 import neqsim.thermo.phase.PhasePureComponentSolid;
 import neqsim.thermo.util.gerg.GERG2008Type;
@@ -81,6 +84,74 @@ public class SystemGERG2008Eos extends SystemEos {
     }
     this.useVolumeCorrection(false);
     commonInitialization();
+  }
+
+  /**
+   * Solve the pure-fluid bubble pressure by equating the fugacities of two distinct GERG density roots. The residual
+   * uses the GERG-2008 Helmholtz model of Kunz and Wagner (2012), doi:10.1021/je300655b.
+   *
+   * @param fixedTemperature true for a pressure calculation at specified temperature
+   * @return true when the pure-fluid pressure solve was handled here
+   * @throws IsNaNException if no distinct, mechanically stable saturation roots can be resolved
+   */
+  @Override
+  public boolean tryDirectBubblePoint(boolean fixedTemperature) throws IsNaNException {
+    if (!fixedTemperature || getNumberOfComponents() != 1 || gergModelType != GERG2008Type.STANDARD
+        || !(getPhase(0) instanceof PhaseGERG2008Eos)) {
+      return false;
+    }
+    ComponentInterface component = getComponent(0);
+    double temperature = getTemperature();
+    if (!(temperature > 0.0 && temperature < component.getTC())) {
+      throw new IsNaNException(this, "tryDirectBubblePoint", "A subcritical temperature is required");
+    }
+    // Wilson's K correlation at K = 1 supplies only the starting pressure. The database vapor-pressure
+    // extrapolation can already be outside the two-root interval (e.g. propane at 313.15 K).
+    double pressureGuess = component.getPC()
+        * Math.exp(5.373 * (1.0 + component.getAcentricFactor()) * (1.0 - component.getTC() / temperature));
+    init(0);
+    setBeta(1.0e-10);
+    PhaseGERG2008Eos vapor = (PhaseGERG2008Eos) getPhase(0);
+    PhaseGERG2008Eos liquid = (PhaseGERG2008Eos) getPhase(1);
+    vapor.getComponent(0).setK(1.0);
+    liquid.getComponent(0).setK(1.0);
+    double low = 0.0;
+    // Leave a margin above the tabulated critical pressure for differences between database and EOS constants.
+    double high = 1.1 * component.getPC();
+    for (int iteration = 0; iteration < 40 && pressureGuess > low && pressureGuess < high; iteration++) {
+      setPressure(pressureGuess);
+      init(1);
+      double gap = vapor.getZ() - liquid.getZ();
+      double next = Double.NaN;
+      if (gap > 1.0e-8 && liquid.getZ() > 0.0 && vapor.getdPdVTn() < 0.0 && liquid.getdPdVTn() < 0.0) {
+        // At fixed T, d(mu)/dP = V. Thus d ln(phiL/phiV) / d ln(P) = ZL - ZV.
+        // Require a small pressure correction as well as equal fugacity when the roots approach one another.
+        double residual = liquid.getComponent(0).getLogFugacityCoefficient()
+            - vapor.getComponent(0).getLogFugacityCoefficient();
+        if (!Double.isFinite(residual)) {
+          break;
+        }
+        if (Math.abs(residual) <= 1.0e-9 * Math.min(1.0, gap)) {
+          return true;
+        }
+        if (residual > 0.0) {
+          low = pressureGuess;
+        } else {
+          high = pressureGuess;
+        }
+        next = pressureGuess * Math.exp(residual / gap);
+      } else if (vapor.getConfirmedFluidRootType() == PhaseType.LIQUID) {
+        // Near Tc even the Wilson seed may have only one root. A dense root reproduced by both requests
+        // places the trial above saturation, a vapor root below. Neither is a converged bubble point.
+        high = pressureGuess;
+      } else if (liquid.getConfirmedFluidRootType() == PhaseType.GAS) {
+        low = pressureGuess;
+      } else {
+        break;
+      }
+      pressureGuess = next > low && next < high ? next : 0.5 * (low + high);
+    }
+    throw new IsNaNException(this, "tryDirectBubblePoint", "Could not resolve two GERG saturation roots");
   }
 
   /** {@inheritDoc} */
