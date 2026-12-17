@@ -242,7 +242,8 @@ class RatioControllerStructurePhysicalStepTest extends neqsim.NeqSimTest {
 
     /** {@inheritDoc} */
     @Override
-    public void runTransient(double dt) {}
+    public void runTransient(double dt) {
+    }
 
     /** {@inheritDoc} */
     @Override
