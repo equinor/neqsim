@@ -352,11 +352,48 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
   /** {@inheritDoc} */
   @Override
   public void calcDesign() {
+    calculateVesselDesign(true);
+  }
+
+  /**
+   * Calculates the pressure wall, weight and gas capacity using the current internal diameter and tangent length in
+   * metres. Use this on a solved two- or three-phase separator with a specified operating envelope. The wall
+   * calculation replaces any imported wall thickness. It does not verify liquid residence time or vessel fitness. A
+   * subsequent {@link #calcDesign()} sizes the vessel again.
+   *
+   * @throws IllegalArgumentException for invalid dimensions or horizontal liquid area fraction
+   * @throws UnsupportedOperationException for equipment with a specialized mechanical design
+   */
+  public void calcDesignForSpecifiedGeometry() {
+    if (getClass() != SeparatorMechanicalDesign.class) {
+      throw new UnsupportedOperationException("Specified geometry requires the standard separator design");
+    }
+    if (!Double.isFinite(innerDiameter) || innerDiameter <= 0.0 || !Double.isFinite(tantanLength)
+        || tantanLength <= 0.0) {
+      throw new IllegalArgumentException("Specify finite positive separator diameter and tangent length in metres");
+    }
+    Separator separator = (Separator) getProcessEquipment();
+    double liquidFraction = separator.getDesignLiquidLevelFraction();
+    if ("horizontal".equals(separator.getOrientation())
+        && (!Double.isFinite(liquidFraction) || liquidFraction < 0.0 || liquidFraction > 1.0)) {
+      throw new IllegalArgumentException("Horizontal separator design liquid area fraction must be in [0, 1]");
+    }
+    calculateVesselDesign(false);
+  }
+
+  /**
+   * Uses one final geometry for the pressure wall, internals, volume and weight correlations.
+   *
+   * @param sizeGeometry true to determine dimensions hydraulically, false to retain the supplied dimensions
+   */
+  private void calculateVesselDesign(boolean sizeGeometry) {
     prepareVesselDesign();
 
     Separator separator = (Separator) getProcessEquipment();
     separator.getThermoSystem().initPhysicalProperties();
-    separator.setDesignLiquidLevelFraction(1.0 - Fg);
+    if (sizeGeometry) {
+      separator.setDesignLiquidLevelFraction(1.0 - Fg);
+    }
 
     double emptyVesselWeight = 0.0;
     double internalsWeight = 0.0;
@@ -390,27 +427,36 @@ public class SeparatorMechanicalDesign extends MechanicalDesign {
     double gasAreaFraction = "horizontal".equals(separator.getOrientation()) ? Fg : 1.0;
     double liquidAreaFraction = "horizontal".equals(separator.getOrientation()) ? 1.0 - Fg : 1.0;
 
-    innerDiameter = Math.sqrt(4.0 * (getMaxDesignVolumeFlow() / 3600.0)
-        / (neqsim.thermo.ThermodynamicConstantsInterface.pi * allowableGasVelocity * gasAreaFraction));
+    if (sizeGeometry) {
+      innerDiameter = Math.sqrt(4.0 * (getMaxDesignVolumeFlow() / 3600.0)
+          / (neqsim.thermo.ThermodynamicConstantsInterface.pi * allowableGasVelocity * gasAreaFraction));
 
-    // Calculate max allowable gas volume flow based on sized diameter
-    // This is the design capacity used for capacity utilization calculations
-    double crossSectionalArea = Math.PI * Math.pow(innerDiameter / 2.0, 2);
-    maxDesignGassVolumeFlow = allowableGasVelocity * crossSectionalArea * gasAreaFraction * 3600.0;
+      // Calculate max allowable gas volume flow based on sized diameter
+      // This is the design capacity used for capacity utilization calculations
+      double crossSectionalArea = Math.PI * Math.pow(innerDiameter / 2.0, 2);
+      maxDesignGassVolumeFlow = allowableGasVelocity * crossSectionalArea * gasAreaFraction * 3600.0;
 
-    // alternative design
-    double bubbleDiameter = 250.0e-6;
-    double bubVelocity = 9.82 * Math.pow(bubbleDiameter, 2.0) * (liqDensity - gasDensity) / 18.0 / liqViscosity;
-    double Ar = ((SeparatorInterface) getProcessEquipment()).getThermoSystem().getLiquidVolume() / 1e5 / bubVelocity;
-    double Daim = Math.sqrt(Ar / 4.0);
-    double Length2 = 4.0 * Daim;
+      // alternative design
+      double bubbleDiameter = 250.0e-6;
+      double bubVelocity = 9.82 * Math.pow(bubbleDiameter, 2.0) * (liqDensity - gasDensity) / 18.0 / liqViscosity;
+      double Ar = ((SeparatorInterface) getProcessEquipment()).getThermoSystem().getLiquidVolume() / 1e5 / bubVelocity;
+      double Daim = Math.sqrt(Ar / 4.0);
+      double Length2 = 4.0 * Daim;
 
-    if (Daim > innerDiameter) {
-      innerDiameter = Daim;
-      tantanLength = Length2;
+      if (Daim > innerDiameter) {
+        innerDiameter = Daim;
+        tantanLength = Length2;
+      }
+      gasAreaFraction = sizeForLiquidHoldup(separator, liquidAreaFraction, maxDesignVolumeFlow / 3600.0,
+          allowableGasVelocity);
+    } else {
+      // The installed geometry supplies area. No liquid holdup sizing or level adjustment in this pass.
+      sizedAsScrubber = false;
+      scrubberCyclones = false;
+      if ("horizontal".equals(separator.getOrientation())) {
+        gasAreaFraction = 1.0 - separator.getDesignLiquidLevelFraction();
+      }
     }
-    gasAreaFraction = sizeForLiquidHoldup(separator, liquidAreaFraction, maxDesignVolumeFlow / 3600.0,
-        allowableGasVelocity);
     maxDesignGassVolumeFlow = allowableGasVelocity * Math.PI * innerDiameter * innerDiameter / 4.0 * gasAreaFraction
         * 3600.0;
     maxDesignVolumeFlow = maxDesignGassVolumeFlow;

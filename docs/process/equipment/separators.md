@@ -34,6 +34,34 @@ Without an explicit retention-time setter, sizing enforces the loaded oil retent
 and the water minimum when an aqueous phase is present. These are preliminary cylindrical-volume
 checks; detailed level geometry and separation performance still require their dedicated methods.
 
+### Calculate a wall and weight at specified separator dimensions
+
+For a standard two- or three-phase separator, `calcDesign()` selects new dimensions.
+For a single calculation at supplied dimensions, set the diameter and tangent length
+on the separator and call `calcDesignForSpecifiedGeometry()`. Both objects share the
+same dimensions, so set them again if a sizing pass has already replaced them.
+
+```java
+separator.setInternalDiameter(2.8); // m
+separator.setSeparatorLength(11.2); // m
+separator.run();
+SeparatorMechanicalDesign design = separator.getMechanicalDesign();
+design.setMaxOperationPressure(60.0, "bara");
+design.setMaxOperationTemperature(70.0, "C");
+design.calcDesignForSpecifiedGeometry();
+```
+
+Supply the project operating envelope explicitly. The example values are illustrative.
+Check `wallThicknessBasis` in `design.toJson()` for the pressure, material stress, joint
+efficiency and allowance used by the standard calculation. The method recalculates the
+wall even if one was imported. It uses the horizontal design liquid area fraction for
+gas capacity and the full cross-section for vertical gas capacity. It skips liquid
+retention sizing, so verify retention, operating levels and separation separately.
+
+The option applies to this call only. Running `calcDesign()`, automatic sizing or a
+system design and cost pass afterwards can replace the dimensions. Specialised equipment
+such as gas scrubbers uses its own design routines.
+
 ## Table of Contents
 
 - [Overview](#overview)
