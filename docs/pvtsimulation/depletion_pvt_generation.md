@@ -136,9 +136,14 @@ wet/critical qualification or recoverable-reserves acceptance.
 
 The [reproducible binary SRK audit](../../src/test/resources/neqsim/pvtsimulation/native-depletion/README.md)
 adds independent phase-equilibrium, lever-rule and gas-withdrawal predictions for
-nine synthetic DLE/CVD states. The historical legacy phase-count scan selects
-359.241739 bara versus the independent upper dew of 359.245071 bara; its CVD
-cell volume misses the frozen `1e-6` relative bound by `6.530e-6`.
+nine synthetic DLE/CVD states. In the archived audit, the phase-count scan gave
+359.241739 bara against the independent upper dew of 359.245071 bara. The
+relative CVD cell-volume error was `6.530e-6`, above the `1e-6` limit.
+
+With improved SRK phase detection, the default scan gives 359.245039 bara for
+this binary. The scan bisects a change in phase count, so its endpoint depends
+on TP stability detection. The regression checks the scan within `1e-4` bar of
+the independent dew and the refined result within `1e-5` bar.
 
 Native `replayNative` now enables `ConstantVolumeDepletion.setRefineSaturationConditions(true)`.
 The scan first selects a coarse upper gas/oil-to-gas bracket below 1000 bara.
