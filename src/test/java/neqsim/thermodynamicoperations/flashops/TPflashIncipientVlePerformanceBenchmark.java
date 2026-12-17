@@ -24,8 +24,8 @@ import neqsim.thermo.system.SystemSrkEos;
  *
  * <p>
  * Run the same compiled source in independent baseline and candidate JVMs. Construction, cloning and validation are
- * outside the measured interval. The matrix includes affected GERG-2008, EOS-CG and PR boundary states plus eligible
- * and noneligible single-phase controls. Timings are observations, never CI assertions.
+ * outside the measured interval. The matrix includes affected SRK, GERG-2008, EOS-CG and PR boundary states plus
+ * eligible and noneligible single-phase controls. Timings are observations, never CI assertions.
  * </p>
  *
  * @author Even Solbraa
@@ -33,7 +33,8 @@ import neqsim.thermo.system.SystemSrkEos;
  */
 public final class TPflashIncipientVlePerformanceBenchmark {
   private static final Logger logger = LogManager.getLogger(TPflashIncipientVlePerformanceBenchmark.class);
-  private static final String[] CASES = {"srk-control", "pr-control", "gerg-bubble", "gerg-dew", "eoscg-bubble"};
+  private static final String[] CASES = {"srk-control", "pr-control", "srk-bubble", "srk-co2-bubble", "srk-co2-liquid",
+      "srk-dew", "gerg-bubble", "gerg-dew", "eoscg-bubble"};
 
   /** Prevents construction of the benchmark utility. */
   private TPflashIncipientVlePerformanceBenchmark() {
@@ -141,6 +142,20 @@ public final class TPflashIncipientVlePerformanceBenchmark {
       SystemInterface fluid = new SystemSrkEos(323.15, 20.0);
       fluid.addComponent("methane", 0.95);
       fluid.addComponent("ethane", 0.05);
+      return finish(fluid);
+    }
+    // Issue 6015. Compare the two suspect splits, the nearby compressed liquid and the opposite boundary.
+    if ("srk-bubble".equals(caseName) || "srk-dew".equals(caseName)) {
+      boolean dew = "srk-dew".equals(caseName);
+      SystemInterface fluid = dew ? new SystemSrkEos(250.0, 32.077) : new SystemSrkEos(188.98, 29.533);
+      fluid.addComponent("methane", dew ? 0.9 : 0.67321748);
+      fluid.addComponent("propane", dew ? 0.1 : 0.32678252);
+      return finish(fluid);
+    }
+    if ("srk-co2-bubble".equals(caseName) || "srk-co2-liquid".equals(caseName)) {
+      SystemInterface fluid = new SystemSrkEos(200.56, "srk-co2-bubble".equals(caseName) ? 44.06940591 : 44.45);
+      fluid.addComponent("methane", 0.695);
+      fluid.addComponent("CO2", 0.305);
       return finish(fluid);
     }
     if ("pr-control".equals(caseName)) {

@@ -197,9 +197,8 @@ public final class ConservativeThermodynamicRecovery {
       fluid.init(3);
       fluid.initPhysicalProperties(PhysicalPropertyType.MASS_DENSITY);
       PhaseInterface eosPhase = fluid.getPhase(0);
-      // PhaseEos labels a root GAS when V/B exceeds 1.75, including a continuous dense root
-      // selected with the forced liquid branch near a supercritical transition. The conservative
-      // slot owns the requested root; the diagnostic label must not redefine that ownership.
+      // A continuous dense root can change its diagnostic label near a supercritical transition.
+      // The conservative slot owns the requested root even when the EOS classifies it as gas.
       if (!(eosPhase instanceof PhaseIdealGas)) {
         double compressibility = eosPhase.getIsothermalCompressibility();
         if (!(compressibility > 0.0) || !Double.isFinite(compressibility)) {

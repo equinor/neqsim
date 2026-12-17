@@ -71,6 +71,14 @@ checks; detailed level geometry and separation performance still require their d
 
 ### Two-Phase Separator
 
+`Separator` has one gas outlet and one combined liquid outlet. A flash can
+produce two distinct liquids with the same phase type, for example a
+hydrocarbon-rich liquid and a CO₂-rich liquid both labelled `oil`. Both
+contribute to the liquid outlet, even with multiphase checking disabled.
+If no gas forms, the liquid outlet carries the entire feed. Use the outlet's
+total flow for the liquid balance. Looking up a phase by name returns only
+the first matching phase.
+
 ```java
 import neqsim.process.equipment.separator.Separator;
 import neqsim.process.equipment.stream.StreamInterface;

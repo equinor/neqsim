@@ -361,6 +361,15 @@ For robust three-phase detection in complex systems (sour gas, CO₂-rich stream
 - **Pure-component stability trials** — catch LLE instability at temperatures well below the lightest component's critical temperature, where Wilson K-values are ineffective
 - **Cosine-similarity trivial-solution filtering** — rejects spurious two-phase results where both phases have nearly identical composition
 
+For dry vapor–liquid flashes, standard SRK can retain a small phase using a
+[direct tangent-plane test](../thermodynamicoperations/TPflash_algorithm.md#23-stationary-points-and-stability-criterion).
+For example, 67.321748 mol% methane in propane at 188.98 K and 29.533 bara
+with classic mixing yields about 0.265 kg/h of vapor per 1000 kg/h of feed.
+Above the bubble pressure the vapor disappears. The SRK model identifies
+[compressed liquid roots](mathematical_models.md#dense-roots-in-standard-srk)
+even if the gas and liquid trials reach the same volume. The stability tolerance
+sets the resolution of phase appearance. There is no universal vapor mass cutoff.
+
 Wilson stability trials reject failed EOS initializations and nonfinite log-fugacity coefficients instead of interpreting skipped updates as convergence. Rejected trials leave the current phase set intact so the remaining stability trials can still test phase appearance.
 
 ```java

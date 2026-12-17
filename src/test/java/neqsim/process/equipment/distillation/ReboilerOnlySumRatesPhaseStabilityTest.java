@@ -13,6 +13,7 @@ import neqsim.process.processmodel.ProcessModel;
 import neqsim.process.processmodel.ProcessSystem;
 import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSrkEos;
+import neqsim.thermodynamicoperations.ThermodynamicOperations;
 
 /** Regression coverage for phase-stable sum-rates solves of reboiler-only columns. */
 public class ReboilerOnlySumRatesPhaseStabilityTest {
@@ -237,6 +238,14 @@ public class ReboilerOnlySumRatesPhaseStabilityTest {
     }
     assertComponentClosure(dampedCase);
     assertComponentClosure(sumRatesCase);
+    // A phase label alone could hide a vapor split created by the component-balance correction.
+    // Rebuild the bottoms from its published composition with no retained phases or K values.
+    StreamInterface bottoms = sumRates.getLiquidOutStream();
+    SystemInterface fresh = createFluid(bottoms.getTemperature("K"), bottoms.getPressure("bara"),
+        bottoms.getThermoSystem().getMolarComposition());
+    new ThermodynamicOperations(fresh).TPflash();
+    assertEquals(1, fresh.getNumberOfPhases());
+    assertEquals("oil", fresh.getPhase(0).getPhaseTypeName());
   }
 
   /** Native sum-rates must match the damped phase state and products across the issue envelope. */

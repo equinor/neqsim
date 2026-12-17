@@ -1144,6 +1144,13 @@ reboiler-only stripper. Condenser-only and full condenser/reboiler columns remai
 substitution because reflux and overhead-energy coupling are not represented directly by the
 sum-rates accelerator.
 
+On a reboiler-only stripper, balancing the terminal products against the feeds can shift the
+saturated liquid across its bubble point. If the resulting vapor flow is no larger than the sum
+of the absolute component corrections in the bottoms, the column can retry the balance with the
+original reboiler liquid draw. The overhead receives the remaining inventory after side draws.
+The retry requires nonnegative component flows, small corrections to both products and separate
+TP flashes confirming a liquid bottom and a vapor overhead at the respective outlet conditions.
+
 Separated terminal products use a canonical trace-phase rule: if the intended gas or liquid phase
 contains all but `1e-8` of the product mole inventory, the smaller phase is merged into that intended
 outlet while preserving every component mole. This prevents a parts-per-billion phase from changing
