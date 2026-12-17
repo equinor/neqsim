@@ -7,6 +7,7 @@ import neqsim.util.exception.IsNaNException;
 import neqsim.thermo.phase.PhaseHydrate;
 import neqsim.thermo.phase.PhasePureComponentSolid;
 import neqsim.thermo.util.gerg.GERG2008Type;
+import neqsim.thermo.util.gerg.ReferenceFluidMapping;
 
 /**
  * This class defines a thermodynamic system using the GERG2008Eos equation of state.
@@ -152,6 +153,13 @@ public class SystemGERG2008Eos extends SystemEos {
       pressureGuess = next > low && next < high ? next : 0.5 * (low + high);
     }
     throw new IsNaNException(this, "tryDirectBubblePoint", "Could not resolve two GERG saturation roots");
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  protected void validateNewDatabaseComponent(String name) {
+    super.validateNewDatabaseComponent(name);
+    ReferenceFluidMapping.checkGergComponent(name, gergModelType);
   }
 
   /** {@inheritDoc} */

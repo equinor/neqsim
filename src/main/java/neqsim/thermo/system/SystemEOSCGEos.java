@@ -5,6 +5,7 @@ import neqsim.thermo.phase.PhaseHydrate;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhasePureComponentSolid;
 import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.util.gerg.ReferenceFluidMapping;
 
 /** Thermodynamic system using the EOS-CG equation of state. */
 public class SystemEOSCGEos extends SystemEos {
@@ -64,6 +65,13 @@ public class SystemEOSCGEos extends SystemEos {
     }
     this.useVolumeCorrection(false);
     commonInitialization();
+  }
+
+  /** {@inheritDoc} */
+  @Override
+  protected void validateNewDatabaseComponent(String name) {
+    super.validateNewDatabaseComponent(name);
+    ReferenceFluidMapping.checkEosCgComponent(name);
   }
 
   /** {@inheritDoc} */
