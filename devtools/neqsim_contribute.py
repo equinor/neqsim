@@ -190,7 +190,7 @@ def _contribute_bugfix():
 
     print("    5. Submit a PR with a clear description")
     print()
-    print("  AI-assisted PRs welcome! Mark with [AI-Assisted] in the title.")
+    print("  AI-assisted PRs welcome!")
     print("  See CONTRIBUTING.md for full guidelines.")
     print()
 

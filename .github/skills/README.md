@@ -190,7 +190,7 @@ Every code example must work against NeqSim's actual API. Test by:
 
 - One skill per PR
 - Title: `[Skill] Add neqsim-my-topic skill`
-- AI-assisted PRs are welcome — mark as `[AI-Assisted]` in the title
+- AI-assisted PRs are welcome
 
 ### What makes a great skill?
 
