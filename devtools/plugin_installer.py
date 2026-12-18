@@ -1425,14 +1425,7 @@ def import_check(python, out):
         missing_skills.update(entry["missing_skills"])
     imports = sorted(packages | set(skill_packages()))
     bundled_distributions = bundled_skill_distribution_keys()
-    requirements = sorted(
-        (
-            spec
-            for spec in requirements
-            if not requirement_distribution_keys([spec]) & bundled_distributions
-        ),
-        key=str.lower,
-    )
+    requirements = sorted(requirements, key=str.lower)
     if not imports and not requirements and not missing_skills:
         return True, set()
     code = (
@@ -1440,6 +1433,7 @@ def import_check(python, out):
         "packages = json.loads(sys.argv[1])\n"
         "requirements = json.loads(sys.argv[2])\n"
         "missing_skills = json.loads(sys.argv[3])\n"
+        "bundled_distributions = set(json.loads(sys.argv[4]))\n"
         "bad = []\n"
         "for name in packages:\n"
         "    try:\n"
@@ -1451,13 +1445,20 @@ def import_check(python, out):
         "        bad.append('%s (%s: %s)' % (name, type(exc).__name__, exc))\n"
         "if requirements:\n"
         "    try:\n"
-        "        from pip._vendor.packaging.requirements import Requirement\n"
+        "        from pip._vendor.packaging.requirements import InvalidRequirement, Requirement\n"
         "    except ImportError:\n"
-        "        from packaging.requirements import Requirement\n"
+        "        from packaging.requirements import InvalidRequirement, Requirement\n"
         "    from importlib import metadata\n"
         "    checked = 0\n"
         "    for spec in requirements:\n"
-        "        req = Requirement(spec)\n"
+        "        try:\n"
+        "            req = Requirement(spec)\n"
+        "        except InvalidRequirement:\n"
+        "            print('  WARNING invalid requirement %r; not checked' % spec)\n"
+        "            continue\n"
+        "        name = __import__('re').sub(r'[-_.]+', '-', req.name).lower()\n"
+        "        if 'distribution:' + name in bundled_distributions:\n"
+        "            continue\n"
         "        if req.marker and not req.marker.evaluate():\n"
         "            continue\n"
         "        checked += 1\n"
@@ -1498,6 +1499,7 @@ def import_check(python, out):
             json.dumps(imports),
             json.dumps(requirements),
             json.dumps(sorted(missing_skills)),
+            json.dumps(sorted(bundled_distributions)),
         ],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
