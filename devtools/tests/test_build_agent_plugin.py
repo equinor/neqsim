@@ -1806,7 +1806,7 @@ class HookPluginOnlyTest(unittest.TestCase):
             "schema_version": 2,
             "skills": {
                 "alpha": {
-                    "packages": [],
+                    "packages": ["json", "_neqsim_cross_plugin_missing_module_"],
                     "requirements": [
                         "neqsim-bundled-skill>=99",
                         "neqsim-skill-cross-plugin-screening",
@@ -1822,10 +1822,20 @@ class HookPluginOnlyTest(unittest.TestCase):
         with self.ns["log"].open("w", encoding="utf-8") as out:
             self.assertEqual(
                 self.ns["import_check"](sys.executable, out),
-                (False, {"distribution:neqsim-missing-runtime"}),
+                (
+                    False,
+                    {
+                        "_neqsim_cross_plugin_missing_module_",
+                        "distribution:neqsim-missing-runtime",
+                    },
+                ),
             )
         self.assertIn(
-            "IMPORT_FAILED=1",
+            "IMPORT_FAILED=2",
+            self.ns["log"].read_text(encoding="utf-8"),
+        )
+        self.assertIn(
+            "FAILED _neqsim_cross_plugin_missing_module_",
             self.ns["log"].read_text(encoding="utf-8"),
         )
         self.assertIn(
