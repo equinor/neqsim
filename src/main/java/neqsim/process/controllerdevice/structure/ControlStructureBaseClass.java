@@ -34,6 +34,11 @@ public abstract class ControlStructureBaseClass extends NamedBaseClass
     super(name);
   }
 
+  /** Supplies a name for streams written before control structures inherited process identity. */
+  private void readObjectNoData() {
+    setName("Control Structure");
+  }
+
   /** {@inheritDoc} */
   @Override
   public DynamicCapability getDynamicCapability() {

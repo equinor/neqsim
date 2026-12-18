@@ -24,6 +24,9 @@ import neqsim.thermo.system.SystemInterface;
  * @version $Id: $Id
  */
 public interface PhaseInterface extends ThermodynamicConstantsInterface, Cloneable {
+  /** Preserves class tokens serialized by NeqSim 3.31.0. */
+  long serialVersionUID = -4434263771344612125L;
+
   /**
    * Calculates half the sum of species molalities times squared ionic charges on a water-only reporting basis. The
    * model's own solvent convention for activity calculations is unchanged.

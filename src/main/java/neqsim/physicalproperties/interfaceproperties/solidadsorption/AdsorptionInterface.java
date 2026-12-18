@@ -12,6 +12,8 @@ package neqsim.physicalproperties.interfaceproperties.solidadsorption;
  * @version 2.0
  */
 public interface AdsorptionInterface extends neqsim.thermo.ThermodynamicConstantsInterface {
+  /** Preserves class tokens serialized by NeqSim 3.31.0. */
+  long serialVersionUID = -6072742722361497457L;
 
   /**
    * Calculate adsorption for the specified phase.
