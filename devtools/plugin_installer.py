@@ -1121,11 +1121,11 @@ def requirement_distribution_keys(requirements):
     return keys
 
 
-def bundled_skill_distribution_keys(plugin_root=None):
-    """Return distributions bundled by this or sibling marketplace plugins."""
+def bundled_skill_distributions(plugin_root=None):
+    """Map bundled distributions to their top-level import packages."""
     plugin_root = Path(windows_long_path(Path(plugin_root or root)))
     marketplace_root = Path(windows_long_path(plugin_root.parent))
-    keys = set()
+    distributions = {}
     try:
         plugin_roots = [plugin_root]
         plugin_roots.extend(
@@ -1158,8 +1158,13 @@ def bundled_skill_distribution_keys(plugin_root=None):
                     re.MULTILINE,
                 )
                 if name:
-                    keys.update(requirement_distribution_keys([name.group(1)]))
-    return keys
+                    packages = {
+                        path.parent.name
+                        for path in (manifest.parent / "src").glob("*/__init__.py")
+                    }
+                    for key in requirement_distribution_keys([name.group(1)]):
+                        distributions.setdefault(key, set()).update(packages)
+    return {key: sorted(packages) for key, packages in distributions.items()}
 
 
 def write_skill_registry(python, status, failed_packages=()):
@@ -1440,7 +1445,7 @@ def import_check(python, out):
         requirements.update(entry["requirements"])
         missing_skills.update(entry["missing_skills"])
     imports = sorted(packages | set(skill_packages()))
-    bundled_distributions = bundled_skill_distribution_keys()
+    bundled_distributions = bundled_skill_distributions()
     requirements = sorted(requirements, key=str.lower)
     if not imports and not requirements and not missing_skills:
         return True, set()
@@ -1449,7 +1454,7 @@ def import_check(python, out):
         "packages = json.loads(sys.argv[1])\n"
         "requirements = json.loads(sys.argv[2])\n"
         "missing_skills = json.loads(sys.argv[3])\n"
-        "bundled_distributions = set(json.loads(sys.argv[4]))\n"
+        "bundled_distributions = json.loads(sys.argv[4])\n"
         "bad = []\n"
         "for name in packages:\n"
         "    try:\n"
@@ -1473,11 +1478,20 @@ def import_check(python, out):
         "            print('  WARNING invalid requirement %r; not checked' % spec)\n"
         "            continue\n"
         "        name = __import__('re').sub(r'[-_.]+', '-', req.name).lower()\n"
-        "        if 'distribution:' + name in bundled_distributions:\n"
-        "            continue\n"
         "        if req.marker and not req.marker.evaluate():\n"
         "            continue\n"
         "        checked += 1\n"
+        "        bundled = bundled_distributions.get('distribution:' + name, [])\n"
+        "        if bundled:\n"
+        "            errors = []\n"
+        "            for package in bundled:\n"
+        "                try:\n"
+        "                    importlib.import_module(package)\n"
+        "                except Exception as exc:\n"
+        "                    errors.append('%s: %s: %s' % (package, type(exc).__name__, exc))\n"
+        "            if errors:\n"
+        "                bad.append('distribution:%s (bundled imports failed: %s)' % (name, '; '.join(errors)))\n"
+        "            continue\n"
         "        if req.name.lower() == 'python':\n"
         "            installed = platform.python_version()\n"
         "        else:\n"
@@ -1515,7 +1529,7 @@ def import_check(python, out):
             json.dumps(imports),
             json.dumps(requirements),
             json.dumps(sorted(missing_skills)),
-            json.dumps(sorted(bundled_distributions)),
+            json.dumps(bundled_distributions),
         ],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,

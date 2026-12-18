@@ -158,7 +158,11 @@ fail readiness. Invalid PEP 508 declarations are omitted with a build warning;
 the installer also logs and skips invalid requirements in older manifests.
 Skipped declarations are not verified and should be corrected at their source.
 The installer verifies distribution versions as well as package
-imports before marking a skill ready. Its registry is scoped to the plugin
+imports before marking a skill ready. For legacy requirements naming a bundled
+skill, it checks that the skill's discovered packages import in the selected
+interpreter instead of checking individual distribution metadata. If no packages
+can be discovered, it checks the distribution normally. An import check does not
+verify the bundled skill's version. Its registry is scoped to the plugin
 root, version, and selected interpreter. Install and refresh workers atomically
 claim an ownership-token lock; a registry refresh is refused unless the matching
 installation stamp is still valid.
