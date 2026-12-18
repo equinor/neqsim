@@ -99,7 +99,8 @@ def _mini_repo(root: Path) -> bap.PluginSpec:
     )
     _write(
         skills / "cat" / "neqsim-beta" / "pyproject.toml",
-        '[project]\nname = \'beta\'\nversion = \'0\'\ndependencies = ["alpha", "msal", "neqsim-skill-gamma"]\n'
+        '[project]\nname = \'beta\'\nversion = \'0\'\n'
+        'dependencies = ["alpha", "beta>=99", "msal", "neqsim-skill-gamma"]\n'
         '[project.optional-dependencies]\ndev = ["pytest>=8.0"]\n'
         'live = [\n  "requests>=2.28",\n  "msal>=1.24",\n'
         '  "pypdm @ git+https://github.com/equinor/PyPDM.git",\n]\n'
@@ -425,7 +426,6 @@ class BuildPluginTest(unittest.TestCase):
         self.assertEqual(
             runtime_checks["neqsim-beta"]["requirements"],
             [
-                "alpha",
                 "msal",
                 "neqsim-skill-gamma",
                 "numpy",
@@ -453,6 +453,37 @@ class BuildPluginTest(unittest.TestCase):
         self.assertTrue(
             all(not Path(source).is_absolute() for source in manifest["sources"])
         )
+
+    def test_runtime_checks_skip_distributions_of_skills_bundled_elsewhere(self):
+        skills = {
+            name: path for name, path in bap.iter_skills(self.spec.skills_roots)
+        }
+        beta = skills["neqsim-beta"]
+        bundled = self.root / "other" / "neqsim-cross"
+        _write(
+            bundled / "SKILL.md",
+            "---\nname: neqsim-cross\ndescription: Cross.\n---\n",
+        )
+        _write(
+            bundled / "pyproject.toml",
+            "[project]\nname = 'neqsim-cross-dist'\nversion = '0'\n",
+        )
+        _write(bundled / "src" / "cross_package" / "__init__.py", "")
+        pyproject = beta / "pyproject.toml"
+        pyproject.write_text(
+            pyproject.read_text(encoding="utf-8").replace(
+                'dependencies = ["alpha",',
+                'dependencies = ["alpha", "neqsim-cross-dist",',
+            ),
+            encoding="utf-8",
+        )
+
+        checks = bap.skill_runtime_checks([beta], [*skills.values(), bundled])[
+            "neqsim-beta"
+        ]
+        self.assertNotIn("neqsim-cross-dist", checks["requirements"])
+        self.assertIn("cross_package", checks["packages"])
+        self.assertIn("neqsim-cross", checks["required_skills"])
 
     def test_core_plugin_has_no_live_requirements(self):
         spec = bap.PluginSpec(
@@ -1679,6 +1710,42 @@ class HookPluginOnlyTest(unittest.TestCase):
         self.assertEqual(data["skills"]["alpha"]["status"], "failed")
         self.assertIn(
             "FAILED distribution:neqsim-missing-distribution",
+            self.ns["log"].read_text(encoding="utf-8"),
+        )
+
+    def test_import_check_skips_requirements_for_bundled_skill_distributions(self):
+        skill_root = self.root / "skills" / "alpha"
+        _write(skill_root / "SKILL.md", "alpha")
+        _write(
+            skill_root / "pyproject.toml",
+            "[project]\nname = 'neqsim-bundled-skill'\n",
+        )
+        runtime_checks = {
+            "schema_version": 2,
+            "skills": {
+                "alpha": {
+                    "packages": [],
+                    "requirements": [
+                        "neqsim-bundled-skill>=99",
+                        "neqsim-missing-runtime>=1.0",
+                    ],
+                    "required_skills": [],
+                    "missing_skills": [],
+                }
+            },
+        }
+        _write(self.root / "skill-runtime-checks.json", json.dumps(runtime_checks))
+        with self.ns["log"].open("w", encoding="utf-8") as out:
+            self.assertEqual(
+                self.ns["import_check"](sys.executable, out),
+                (False, {"distribution:neqsim-missing-runtime"}),
+            )
+        self.assertIn(
+            "IMPORT_FAILED=1",
+            self.ns["log"].read_text(encoding="utf-8"),
+        )
+        self.assertNotIn(
+            "neqsim-bundled-skill",
             self.ns["log"].read_text(encoding="utf-8"),
         )
 
