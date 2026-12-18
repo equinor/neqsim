@@ -151,7 +151,10 @@ the completed staging tree as the build source if the rename remains blocked.
 Skill bundles also include `skill-runtime-checks.json`, generated from each
 skill's mandatory project dependencies, frontmatter package declarations, and
 the transitive dependency closure of required skills. Missing required skills
-fail readiness. The installer verifies distribution versions as well as package
+fail readiness. Invalid PEP 508 declarations are omitted with a build warning;
+the installer also logs and skips invalid requirements in older manifests.
+Skipped declarations are not verified and should be corrected at their source.
+The installer verifies distribution versions as well as package
 imports before marking a skill ready. Its registry is scoped to the plugin
 root, version, and selected interpreter. Install and refresh workers atomically
 claim an ownership-token lock; a registry refresh is refused unless the matching

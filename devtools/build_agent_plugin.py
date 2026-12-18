@@ -62,6 +62,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agent_frontmatter as af
 import install_agent
 
+try:
+    from pip._vendor.packaging.requirements import InvalidRequirement, Requirement
+except ImportError:
+    from packaging.requirements import InvalidRequirement, Requirement
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WORKSPACE = REPO_ROOT.parent
 PLUGIN_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
@@ -866,11 +871,8 @@ def _declared_skill_packages(skill: Path) -> list[str]:
         if isinstance(declared, str):
             declared = [declared]
         for item in declared if isinstance(declared, list) else []:
-            without_notes = re.sub(r"\s*\([^)]*\)", "", item)
-            for package in re.split(r"\s+and\s+|,\s*", without_notes):
-                package = package.strip()
-                if _REQ_NAME_RE.match(package):
-                    requirements.add(package)
+            if item.strip():
+                requirements.add(item.strip())
     return sorted(requirements, key=str.lower)
 
 
@@ -892,7 +894,9 @@ def _declared_skill_dependencies(skill: Path) -> list[str]:
 
 
 def skill_runtime_checks(
-    skill_dirs: Iterable[Path], all_skill_dirs: Iterable[Path] | None = None
+    skill_dirs: Iterable[Path],
+    all_skill_dirs: Iterable[Path] | None = None,
+    warnings: list[str] | None = None,
 ) -> dict[str, dict[str, list[str]]]:
     """Map each skill to imports and transitive requirements from required skills."""
     skill_dirs = list(skill_dirs)
@@ -911,15 +915,26 @@ def skill_runtime_checks(
     for skill in all_skill_dirs:
         skill_by_name.setdefault(skill.name, skill)
         pyproject = skill / "pyproject.toml"
-        if not pyproject.is_file():
-            dependencies_by_skill[skill.name] = _declared_skill_packages(skill)
-        else:
+        dependencies = _declared_skill_packages(skill)
+        if pyproject.is_file():
             distribution = _project_name(pyproject)
             if distribution:
                 skill_by_distribution[_norm_name(distribution)] = skill.name
-            dependencies_by_skill[skill.name] = (
-                skill_required_dependencies(pyproject) + _declared_skill_packages(skill)
-            )
+            dependencies += skill_required_dependencies(pyproject)
+        dependencies_by_skill[skill.name] = []
+        for spec in dependencies:
+            try:
+                Requirement(spec)
+            except InvalidRequirement:
+                message = (
+                    f"{skill.name}: invalid Python requirement {spec!r}; not checked"
+                )
+                if warnings is None:
+                    print(f"WARNING: {message}", file=sys.stderr)
+                else:
+                    warnings.append(message)
+            else:
+                dependencies_by_skill[skill.name].append(spec)
         required_skills_by_skill[skill.name] = _declared_skill_dependencies(skill)
 
     checks = {}
@@ -964,11 +979,12 @@ def write_skill_runtime_checks(
     dest_root: Path,
     skill_dirs: Iterable[Path],
     all_skill_dirs: Iterable[Path] | None = None,
+    warnings: list[str] | None = None,
 ) -> None:
     """Write the runtime checks used to determine per-skill installation readiness."""
     data = {
         "schema_version": 2,
-        "skills": skill_runtime_checks(skill_dirs, all_skill_dirs),
+        "skills": skill_runtime_checks(skill_dirs, all_skill_dirs, warnings),
     }
     (dest_root / SKILL_RUNTIME_CHECKS_FILE).write_text(
         json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8"
@@ -1278,7 +1294,7 @@ def build_plugin(
     if spec.pip_install_roots:
         live_count = write_live_requirements(staging, skill_sources)
         live_requirements = LIVE_REQUIREMENTS_FILE
-        write_skill_runtime_checks(staging, skill_sources, all_skill_dirs)
+        write_skill_runtime_checks(staging, skill_sources, all_skill_dirs, warnings)
         if write_session_warmups(staging, skill_sources, errors):
             warmup_file = WARMUP_PLUGIN_FILE
     write_hooks(

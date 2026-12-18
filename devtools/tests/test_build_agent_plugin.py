@@ -391,6 +391,33 @@ class BuildPluginTest(unittest.TestCase):
         self.assertEqual(worker_args[3], "--lock-token")
         self.assertEqual(worker_args[4], ns["current_worker_token"]())
 
+    def test_runtime_checks_validate_frontmatter_requirements(self):
+        skill = self.root / "example"
+        _write(
+            skill / "SKILL.md",
+            "---\nname: example\n"
+            "python_packages: ['requests>=2,<3', 'neqsim (>=3.29)', "
+            "'neqsim 3.29 or later (for the mineral buffer)', "
+            "'pypdm 1.7.4 on Python 3.11 / 1.8.0 on Python 3.12+']\n"
+            "required_packages:\n"
+            '- "numpy>=1; python_version >= \'3.11\'"\n'
+            "---\n",
+        )
+        warnings = []
+        checks = bap.skill_runtime_checks([skill], warnings=warnings)
+        self.assertEqual(
+            checks["example"]["requirements"],
+            [
+                "neqsim (>=3.29)",
+                "numpy>=1; python_version >= '3.11'",
+                "requests>=2,<3",
+            ],
+        )
+        self.assertEqual(len(warnings), 2)
+        self.assertTrue(
+            all("example:" in warning and "not checked" in warning for warning in warnings)
+        )
+
     def test_live_requirements_aggregated_and_installed_by_hook(self):
         result = self._build()
         self.assertEqual(result["errors"], [])
@@ -1679,6 +1706,42 @@ class HookPluginOnlyTest(unittest.TestCase):
         self.assertEqual(data["skills"]["alpha"]["status"], "failed")
         self.assertIn(
             "FAILED distribution:neqsim-missing-distribution",
+            self.ns["log"].read_text(encoding="utf-8"),
+        )
+
+    def test_import_check_warns_about_invalid_legacy_requirement_and_continues(self):
+        _write(self.root / "skills" / "alpha" / "SKILL.md", "alpha")
+        runtime_checks = {
+            "schema_version": 2,
+            "skills": {
+                "alpha": {
+                    "packages": [],
+                    "requirements": [
+                        "neqsim 3.29 or later (for the mineral buffer)",
+                        "python>=3.0",
+                        "neqsim-missing-distribution>=99",
+                    ],
+                    "required_skills": [],
+                    "missing_skills": [],
+                }
+            },
+        }
+        _write(self.root / "skill-runtime-checks.json", json.dumps(runtime_checks))
+        with self.ns["log"].open("w", encoding="utf-8") as out:
+            ok, failed = self.ns["import_check"](sys.executable, out)
+        self.assertFalse(ok)
+        self.assertEqual(failed, {"distribution:neqsim-missing-distribution"})
+        text = self.ns["log"].read_text(encoding="utf-8")
+        self.assertIn("WARNING invalid requirement", text)
+        self.assertIn("not checked", text)
+        self.assertIn("IMPORT_OK=2 IMPORT_FAILED=1", text)
+
+        runtime_checks["skills"]["alpha"]["requirements"].pop()
+        _write(self.root / "skill-runtime-checks.json", json.dumps(runtime_checks))
+        with self.ns["log"].open("w", encoding="utf-8") as out:
+            self.assertEqual(self.ns["import_check"](sys.executable, out), (True, set()))
+        self.assertIn(
+            "IMPORT_OK=2 IMPORT_FAILED=0",
             self.ns["log"].read_text(encoding="utf-8"),
         )
 
