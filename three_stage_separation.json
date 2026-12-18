@@ -1,0 +1,14 @@
+{
+  "fluid": {"model":"SRK","temperature":353.15,"pressure":80.0,"mixingRule":"classic",
+    "components":{"methane":0.60,"ethane":0.08,"propane":0.06,"n-butane":0.04,"n-pentane":0.03,"n-hexane":0.04,"n-heptane":0.15}},
+  "autoRun": true,
+  "process": [
+    {"type":"Stream","name":"feed","properties":{"flowRate":[100000.0,"kg/hr"]}},
+    {"type":"Separator","name":"HP Sep","inlet":"feed"},
+    {"type":"ThrottlingValve","name":"HP-MP Valve","inlet":"HP Sep.liquidOut","properties":{"outletPressure":[15.0,"bara"]}},
+    {"type":"Heater","name":"MP Heater","inlet":"HP-MP Valve.out","properties":{"outTemperature":[70.0,"C"]}},
+    {"type":"Separator","name":"MP Sep","inlet":"MP Heater.out"},
+    {"type":"ThrottlingValve","name":"MP-LP Valve","inlet":"MP Sep.liquidOut","properties":{"outletPressure":[2.0,"bara"]}},
+    {"type":"Separator","name":"LP Sep","inlet":"MP-LP Valve.out"}
+  ]
+}
